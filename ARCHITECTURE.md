@@ -345,6 +345,8 @@ A **PG-backed** memory engine projected to VFS as Markdown (`/workspace/memory/.
 
 `memory_node` (`apps/api/app/agents/core/nodes/memory_node.py`) is the end-graph hook on the comms turn. It runs LLM-based memory extraction passively, so conversational disclosures become durable memories without explicit `add_memory` calls. Subagents do NOT run it — they see the same thread comms already ingested.
 
+Each run learns only what the thread gained since its mark, one run per thread at a time. The mark moves only once `retain` returns, and `retain` raises when extraction failed, so an outage is retried on the next turn. The new exchanges are stored verbatim first, whatever extraction finds. `gaia_memory_job_total` counts how each run ended, which the `gaia-memory-jobs-failing` alert reads.
+
 ### Frontend types
 
 - `libs/shared/ts/src/types/memory.ts`.

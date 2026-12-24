@@ -9,7 +9,7 @@ from pydantic import ValidationError
 import pytest
 
 from app.constants.memory import MemoryKind, MemoryShelfLife
-from app.memory.extraction import ExtractionContext, extract_memories
+from app.memory.extraction import ExtractionContext, MemoryExtractionError, extract_memories
 from app.memory.schemas import ExtractedMemoryBatch
 from tests.helpers import BindableToolsFakeModel, captured_wide_event
 
@@ -127,15 +127,12 @@ async def test_a_batch_with_only_valid_facts_rejects_nothing() -> None:
 async def test_a_malformed_batch_outside_the_facts_still_fails_the_extraction() -> None:
     """Only facts are validated one by one; a broken envelope is still a failed call, not an empty success."""
     async with captured_wide_event() as event:
-        batch = await _extract_from_reply(
-            {"facts": [], "agenda_updates": [{"item": "Book the venue", "resolved": "maybe"}]}
-        )
+        with pytest.raises(MemoryExtractionError):
+            await _extract_from_reply(
+                {"facts": [], "agenda_updates": [{"item": "Book the venue", "resolved": "maybe"}]}
+            )
 
-    assert batch == ExtractedMemoryBatch()
-    assert [error["msg"] for error in event["errors"]] == [
-        "memory_llm_failed",
-        "memory_extraction_failed",
-    ]
+    assert [error["msg"] for error in event["errors"]] == ["memory_llm_failed"]
 
 
 def test_a_non_list_facts_value_is_validated_as_a_whole() -> None:

@@ -1,0 +1,36 @@
+# gaia-memory-jobs-failing: fires when one save in eight fails; quiet on a single failure, under the two-failure floor.
+rule_files: [../gaia-rules.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: gaia-memory-jobs-failing fires at the December 2026 failure rate, one save in eight
+    interval: 1h
+    input_series:
+      - series: 'gaia_memory_job_total{job="gaia-api",job_name="retain",outcome="failed"}'
+        values: '0+1x12'
+      - series: 'gaia_memory_job_total{job="gaia-api",job_name="retain",outcome="ok"}'
+        values: '0+7x12'
+    alert_rule_test:
+      - eval_time: 10h
+        alertname: gaia-memory-jobs-failing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: api
+              job_name: retain
+            exp_annotations:
+              description: >-
+                GAIA replies normally but forgets what it was just told, and the user sees nothing wrong. retain stores what a chat taught; consolidate rewrites the notes GAIA reads before every reply. Read the error on the failed memory_retain or memory_consolidation events.
+              runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-memory-jobs-failing
+
+  - name: gaia-memory-jobs-failing stays quiet on one failed rewrite
+    interval: 1h
+    input_series:
+      - series: 'gaia_memory_job_total{job="gaia-api",job_name="consolidate",outcome="failed"}'
+        values: '0x7 1x5'
+      - series: 'gaia_memory_job_total{job="gaia-api",job_name="consolidate",outcome="ok"}'
+        values: '0+1x12'
+    alert_rule_test:
+      - eval_time: 10h
+        alertname: gaia-memory-jobs-failing
+        exp_alerts: []

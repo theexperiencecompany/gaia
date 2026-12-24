@@ -74,15 +74,18 @@ MODEL_CACHE_DIR = os.getenv("MEMORY_MODEL_CACHE_DIR") or None
 # (a GAIA_EMBEDDING_MODEL override) still goes through MODEL_CACHE_DIR.
 BAKED_MODELS_DIR = os.getenv("MEMORY_BAKED_MODELS_DIR") or None
 
-# Raw-conversation retention: extracted facts lose verbatim micro-details, so
-# each transcript is also chunked and embedded to keep them searchable verbatim.
-TRANSCRIPT_CHUNK_TURNS = 4
+# Raw-conversation retention: extracted facts lose verbatim micro-details, so each
+# exchange is also embedded to keep it searchable verbatim. One chunk per exchange ties
+# four-turn windows on hit@3 and beats them on hit@1 (0.65 vs 0.57, 60 LongMemEval questions).
 TRANSCRIPT_CHUNK_MAX_CHARS = 1_600
+# How much of the opening line each later window of a long exchange repeats.
+TRANSCRIPT_CHUNK_QUESTION_CHARS = 200
 # Overlap when a single long turn is split across windows, so an item near a
 # window boundary isn't cut in half and stays matchable from either side.
 TRANSCRIPT_CHUNK_OVERLAP_CHARS = 200
-TRANSCRIPT_CHUNKS_PER_SESSION_CAP = 40
-TRANSCRIPT_RECALL_LIMIT = 3
+TRANSCRIPT_CHUNKS_PER_INGEST_CAP = 200
+# hit rate 0.82 at 3 passages, 0.88 at 5 (60 LongMemEval questions)
+TRANSCRIPT_RECALL_LIMIT = 5
 
 # Hybrid recall pipeline: candidate counts per retriever and the RRF
 # fusion constant (k=60). Rerank pool capped at 16 -- never below the
@@ -219,6 +222,14 @@ MEMORY_INGEST_MARK_KEY = "user:{user_id}:memory:ingested:{thread_id}"
 # Losing it degrades to a full re-ingest (the old behaviour), never to a lost
 # disclosure, so a generous month is the right side to err on.
 MEMORY_INGEST_MARK_TTL = 30 * 86_400
+# One ingestion per thread, and one reconcile-and-store per user, at a time: two that overlap
+# each miss what the other is storing and keep the same fact twice. Extraction runs 12s at p95.
+MEMORY_INGEST_LOCK_KEY = "user:{user_id}:memory:ingest_lock:{thread_id}"
+MEMORY_WRITE_LOCK_KEY = "user:{user_id}:memory:write_lock"
+MEMORY_LOCK_LEASE_SECONDS = 30
+MEMORY_LOCK_RENEW_SECONDS = 10
+MEMORY_LOCK_ACQUIRE_TIMEOUT_SECONDS = 60
+MEMORY_LOCK_MAX_HOLD_SECONDS = 180
 # How many already-ingested messages ride along ahead of the delta so a new
 # message that only makes sense in context ("yes, that one") still resolves.
 MEMORY_DELTA_CONTEXT_MESSAGES = 6

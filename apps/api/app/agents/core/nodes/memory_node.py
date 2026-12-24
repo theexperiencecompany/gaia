@@ -29,6 +29,7 @@ from app.config.oauth_config import get_memory_extraction_prompt
 from app.constants.log_tags import LogTag
 from app.constants.memory import (
     MEMORY_DELTA_CONTEXT_MESSAGES,
+    MEMORY_INGEST_LOCK_KEY,
     MEMORY_INGEST_MARK_KEY,
     MEMORY_INGEST_MARK_TTL,
     MIN_USER_CONTENT_CHARS,
@@ -38,6 +39,8 @@ from app.db.redis import redis_cache
 from app.db.repositories.conversations import conversation_repository
 from app.memory.engine import memory_engine
 from app.memory.fast_recall import precompute_next_turn
+from app.memory.locks import memory_lock
+from app.memory.metrics import MemoryJob, count_memory_job
 from app.models.agent_models import AgentConfigurable, agent_configurable
 from app.override.langgraph_bigtool.utils import State
 from app.utils.background_tasks import spawn_background_task
@@ -156,6 +159,18 @@ def _format_messages_for_user_memory(
     return formatted
 
 
+def _first_new_turn(transcript: list[dict[str, str]]) -> int:
+    """Return the index of the first turn after the delta marker; 0 when nothing is context."""
+    return next(
+        (
+            index + 1
+            for index, turn in enumerate(transcript)
+            if turn == {"role": _ROLE_MARKER, "content": _DELTA_MARKER}
+        ),
+        0,
+    )
+
+
 async def _messages_to_ingest(
     user_id: str, thread_id: str | None, messages: Sequence[AnyMessage]
 ) -> tuple[Sequence[AnyMessage], int]:
@@ -234,41 +249,52 @@ async def _store_user_memory_background(messages: Sequence[AnyMessage], turn: In
             ):
                 log.set(memory_ingest={"skipped": "system_generated_conversation"})
                 return
-            to_ingest, context_count = await _messages_to_ingest(
-                turn.user_id, turn.session_id, messages
+            # A quick second message starts this again while the first is still extracting;
+            # waiting its turn, it reads the first one's mark and learns only what is new.
+            lock = memory_lock(
+                MEMORY_INGEST_LOCK_KEY.format(user_id=turn.user_id, thread_id=turn.session_id)
             )
-            delta = to_ingest[context_count:]
-            if delta and not _delta_worth_learning(delta):
-                # Not advancing the mark keeps the trivial turn in the next
-                # delta, so its content is still extracted alongside the next
-                # substantive turn instead of being silently dropped.
-                log.set(
-                    memory_ingest={
-                        "skipped": "trivial_delta",
-                        "thread_messages": len(messages),
-                        "delta_messages": len(delta),
-                    }
-                )
-                return
-            formatted = _format_messages_for_user_memory(to_ingest, context_count)
-            if not formatted:
-                return
-            log.set(
-                memory_ingest={
-                    "thread_messages": len(messages),
-                    "ingested_messages": len(to_ingest) - context_count,
-                    "context_messages": context_count,
-                }
-            )
-            await memory_engine.retain(
-                turn.user_id,
-                formatted,
-                source_type=MemorySourceType.CONVERSATION,
-                conversation_id=turn.conversation_id,
-                extraction_hints=turn.extraction_prompt,
-                user_name=turn.user_name,
-            )
-            await _mark_ingested(turn.user_id, turn.session_id, messages)
+            async with lock.hold():
+                await _ingest_new_messages(messages, turn)
+
+
+async def _ingest_new_messages(messages: Sequence[AnyMessage], turn: IngestTurn) -> None:
+    """Learn from what the thread gained since its mark, then move the mark."""
+    to_ingest, context_count = await _messages_to_ingest(turn.user_id, turn.session_id, messages)
+    delta = to_ingest[context_count:]
+    if delta and not _delta_worth_learning(delta):
+        # Not advancing the mark keeps the trivial turn in the next
+        # delta, so its content is still extracted alongside the next
+        # substantive turn instead of being silently dropped.
+        log.set(
+            memory_ingest={
+                "skipped": "trivial_delta",
+                "thread_messages": len(messages),
+                "delta_messages": len(delta),
+            }
+        )
+        return
+    formatted = _format_messages_for_user_memory(to_ingest, context_count)
+    if not formatted:
+        return
+    log.set(
+        memory_ingest={
+            "thread_messages": len(messages),
+            "ingested_messages": len(to_ingest) - context_count,
+            "context_messages": context_count,
+        }
+    )
+    with count_memory_job(MemoryJob.RETAIN):
+        await memory_engine.retain(
+            turn.user_id,
+            formatted,
+            source_type=MemorySourceType.CONVERSATION,
+            conversation_id=turn.conversation_id,
+            new_from=_first_new_turn(formatted),
+            extraction_hints=turn.extraction_prompt,
+            user_name=turn.user_name,
+        )
+    await _mark_ingested(turn.user_id, turn.session_id, messages)
 
 
 async def _precompute_next_turn_background(

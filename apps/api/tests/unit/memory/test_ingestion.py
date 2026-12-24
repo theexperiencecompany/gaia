@@ -34,8 +34,8 @@ from app.constants.memory import (
     STATE_FACT_TTL_DAYS,
     TRANSCRIPT_CHUNK_MAX_CHARS,
     TRANSCRIPT_CHUNK_OVERLAP_CHARS,
-    TRANSCRIPT_CHUNK_TURNS,
-    TRANSCRIPT_CHUNKS_PER_SESSION_CAP,
+    TRANSCRIPT_CHUNK_QUESTION_CHARS,
+    TRANSCRIPT_CHUNKS_PER_INGEST_CAP,
     MemoryDocType,
     MemoryEntityType,
     MemoryKind,
@@ -49,6 +49,7 @@ from app.db.tables.memory import MemoryEpisode, MemoryEpisodeEntry, MemoryRecord
 from app.db.vector import memory_vectors
 from app.embeddings.engine import active_model
 from app.memory import cap_counter, ingestion, pg_store, vector_index
+from app.memory.extraction import MemoryExtractionError
 from app.memory.ingestion import (
     RetainResult,
     TranscriptTurn,
@@ -153,6 +154,7 @@ class Boundaries:
     get_memories_by_ids: AsyncMock
     insert_memories: AsyncMock
     supersede_memory: AsyncMock
+    reaffirm_memory: AsyncMock
     get_memory: AsyncMock
     get_entities_for_memories: AsyncMock
     upsert_entities: AsyncMock
@@ -218,6 +220,7 @@ def boundaries() -> Any:
         "get_episode": AsyncMock(return_value=None),
         "get_memories_by_ids": AsyncMock(return_value=[]),
         "supersede_memory": AsyncMock(return_value=None),
+        "reaffirm_memory": AsyncMock(return_value=None),
         "get_memory": AsyncMock(return_value=None),
         "get_entities_for_memories": AsyncMock(return_value={}),
         "upsert_entities": AsyncMock(return_value={}),
@@ -273,6 +276,7 @@ def boundaries() -> Any:
             get_memories_by_ids=patches["get_memories_by_ids"],
             insert_memories=insert_mock,
             supersede_memory=patches["supersede_memory"],
+            reaffirm_memory=patches["reaffirm_memory"],
             get_memory=patches["get_memory"],
             get_entities_for_memories=patches["get_entities_for_memories"],
             upsert_entities=patches["upsert_entities"],
@@ -479,36 +483,24 @@ class TestStoreConversationChunks:
             "user: what is the plan\nassistant: ship the memory pipeline"
         ]
 
-    async def test_turns_are_flushed_every_chunk_turn_limit(self, boundaries: Boundaries) -> None:
-        messages: list[TranscriptTurn] = [
-            {"role": "user", "content": f"turn {index}"} for index in range(9)
-        ]
-        await ingestion._store_conversation_chunks(
-            USER, messages, conversation_id="c", local_now=datetime(2026, 1, 1, tzinfo=UTC)
-        )
-        documents = boundaries.chunk_documents
-        assert [len(doc.splitlines()) for doc in documents] == [
-            TRANSCRIPT_CHUNK_TURNS,
-            TRANSCRIPT_CHUNK_TURNS,
-            1,
-        ]
-
-    async def test_a_chunk_after_a_flush_starts_counting_from_empty(
-        self, boundaries: Boundaries
-    ) -> None:
-        first: list[TranscriptTurn] = [
-            {"role": "user", "content": "hi"} for _ in range(TRANSCRIPT_CHUNK_TURNS)
-        ]
-        # "user: " plus this content is one character short of the chunk limit.
-        long_turn = "x" * (TRANSCRIPT_CHUNK_MAX_CHARS - len("user: ") - 1)
+    async def test_each_exchange_is_its_own_chunk(self, boundaries: Boundaries) -> None:
         await ingestion._store_conversation_chunks(
             USER,
-            [*first, {"role": "user", "content": long_turn}, {"role": "user", "content": "ok"}],
+            [
+                {"role": "gaia", "content": "good morning"},
+                {"role": "user", "content": "plan my day"},
+                {"role": "tool", "content": "3 events"},
+                {"role": "gaia", "content": "done"},
+                {"role": "user", "content": "thanks"},
+            ],
             conversation_id="c",
             local_now=datetime(2026, 1, 1, tzinfo=UTC),
         )
-
-        assert boundaries.chunk_documents[1:] == [f"user: {long_turn}\nuser: ok"]
+        assert boundaries.chunk_documents == [
+            "gaia: good morning",
+            "user: plan my day\ntool: 3 events\ngaia: done",
+            "user: thanks",
+        ]
 
     async def test_message_without_a_role_defaults_to_user(self, boundaries: Boundaries) -> None:
         # retain() takes loose dicts and casts them to TranscriptTurn, so a
@@ -549,41 +541,52 @@ class TestStoreConversationChunks:
         )
         boundaries.upsert_conversation_chunks.assert_not_awaited()
 
-    async def test_oversized_turn_is_split_into_overlapping_windows(
+    async def test_a_long_exchange_is_split_into_overlapping_windows_that_open_with_the_question(
         self, boundaries: Boundaries
     ) -> None:
         body = "".join(f"item{index:04d} " for index in range(400))
-        assert len(body) > TRANSCRIPT_CHUNK_MAX_CHARS
         await ingestion._store_conversation_chunks(
             USER,
-            [{"role": "user", "content": body}],
+            [{"role": "user", "content": "list them"}, {"role": "gaia", "content": body}],
             conversation_id="c",
             local_now=datetime(2026, 1, 1, tzinfo=UTC),
         )
         documents = boundaries.chunk_documents
-        assert len(documents) > 1
-        assert all(len(doc) <= TRANSCRIPT_CHUNK_MAX_CHARS for doc in documents)
-        # No content is lost across the split, and consecutive windows overlap.
-        assert documents[0].startswith("user: ")
-        assert body[-20:] in documents[-1]
         step = TRANSCRIPT_CHUNK_MAX_CHARS - TRANSCRIPT_CHUNK_OVERLAP_CHARS
-        assert documents[0][step:] == documents[1][: TRANSCRIPT_CHUNK_MAX_CHARS - step]
+        text = f"user: list them\ngaia: {body}"
+        assert documents == [
+            text[:TRANSCRIPT_CHUNK_MAX_CHARS],
+            f"user: list them\n...\n{text[step : step + TRANSCRIPT_CHUNK_MAX_CHARS]}",
+            f"user: list them\n...\n{text[2 * step : 2 * step + TRANSCRIPT_CHUNK_MAX_CHARS]}",
+        ]
+        assert documents[-1].endswith(body[-20:])
 
-    async def test_oversized_turn_flushes_the_pending_group_first(
+    @pytest.mark.parametrize(
+        ("length", "windows"),
+        [(TRANSCRIPT_CHUNK_MAX_CHARS, 1), (TRANSCRIPT_CHUNK_MAX_CHARS + 1, 2)],
+    )
+    async def test_only_an_exchange_over_the_limit_is_split(
+        self, boundaries: Boundaries, length: int, windows: int
+    ) -> None:
+        await ingestion._store_conversation_chunks(
+            USER,
+            [{"role": "user", "content": "x" * (length - len("user: "))}],
+            conversation_id="c",
+            local_now=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+        assert len(boundaries.chunk_documents) == windows
+
+    async def test_a_long_question_is_repeated_only_up_to_its_limit(
         self, boundaries: Boundaries
     ) -> None:
         await ingestion._store_conversation_chunks(
             USER,
-            [
-                {"role": "user", "content": "short one"},
-                {"role": "assistant", "content": "x" * (TRANSCRIPT_CHUNK_MAX_CHARS + 50)},
-            ],
+            [{"role": "user", "content": "q" * 3000}],
             conversation_id="c",
             local_now=datetime(2026, 1, 1, tzinfo=UTC),
         )
-        documents = boundaries.chunk_documents
-        assert documents[0] == "user: short one"
-        assert len(documents) > 1
+        opening = boundaries.chunk_documents[1].split("\n...\n")[0]
+        assert len(opening) == TRANSCRIPT_CHUNK_QUESTION_CHARS
 
     async def test_an_embedder_returning_a_wrong_number_of_vectors_stores_nothing(
         self, boundaries: Boundaries
@@ -601,35 +604,53 @@ class TestStoreConversationChunks:
 
         boundaries.upsert_conversation_chunks.assert_not_awaited()
 
-    async def test_chunks_are_capped_per_session(self, boundaries: Boundaries) -> None:
-        messages: list[TranscriptTurn] = [
-            {"role": "user", "content": f"turn {index} " + "y" * 400} for index in range(400)
-        ]
-        await ingestion._store_conversation_chunks(
-            USER, messages, conversation_id="c", local_now=datetime(2026, 1, 1, tzinfo=UTC)
-        )
-        assert len(boundaries.chunk_documents) == TRANSCRIPT_CHUNKS_PER_SESSION_CAP
-
-    async def test_chunk_ids_source_and_day_are_derived_from_session_and_day(
+    async def test_an_oversized_ingestion_keeps_the_newest_chunks_and_says_what_it_dropped(
         self, boundaries: Boundaries
     ) -> None:
+        extra = 3
+        messages: list[TranscriptTurn] = [
+            {"role": "user", "content": f"turn {index}"}
+            for index in range(TRANSCRIPT_CHUNKS_PER_INGEST_CAP + extra)
+        ]
+        async with captured_wide_event() as event:
+            await ingestion._store_conversation_chunks(
+                USER, messages, conversation_id="c", local_now=datetime(2026, 1, 1, tzinfo=UTC)
+            )
+        assert len(boundaries.chunk_documents) == TRANSCRIPT_CHUNKS_PER_INGEST_CAP
+        assert boundaries.chunk_documents[0] == f"user: turn {extra}"
+        (warning,) = event["warnings"]
+        assert (warning["msg"], warning["dropped"]) == ("memory_transcript_chunks_capped", extra)
+
+    async def test_a_chunk_is_keyed_by_its_own_text_and_filed_under_the_day(
+        self, boundaries: Boundaries
+    ) -> None:
+        when = datetime(2026, 3, 5, 12, 0, tzinfo=UTC)
+        first: list[TranscriptTurn] = [{"role": "user", "content": "a"}]
+        second: list[TranscriptTurn] = [{"role": "user", "content": "b"}]
+        for turns in (first, second, [*first, *second]):
+            await ingestion._store_conversation_chunks(
+                USER, turns, conversation_id="conv-7", local_now=when
+            )
+        calls = boundaries.upsert_conversation_chunks.await_args_list
+        one, two, both = ([chunk.id for chunk in call.args[2]] for call in calls)
+        assert one != two
+        assert both == [*one, *two]
+        assert calls[0].args[:2] == (USER, active_model().name)
+        assert one[0].startswith(f"{USER}:conv-7:")
+        assert calls[0].args[2][0].conversation_id == "conv-7"
+        assert calls[0].args[2][0].date == date_type(2026, 3, 5)
+
+    async def test_an_exchange_repeated_word_for_word_is_stored_once(
+        self, boundaries: Boundaries
+    ) -> None:
+        # Two rows with one key in a single upsert is an error in Postgres.
         await ingestion._store_conversation_chunks(
             USER,
-            [
-                {"role": "user", "content": "a"},
-                {"role": "user", "content": "b"},
-            ]
-            * 3,
-            conversation_id="conv-7",
-            local_now=datetime(2026, 3, 5, 12, 0, tzinfo=UTC),
+            [{"role": "user", "content": "same"}, {"role": "user", "content": "same"}],
+            conversation_id="c",
+            local_now=datetime(2026, 1, 1, tzinfo=UTC),
         )
-        user_id, model, chunks = last_await(boundaries.upsert_conversation_chunks).args
-        assert (user_id, model) == (USER, active_model().name)
-        assert [chunk.id for chunk in chunks] == [
-            f"{USER}:conv-7:{index}" for index in range(len(chunks))
-        ]
-        assert all(chunk.conversation_id == "conv-7" for chunk in chunks)
-        assert all(chunk.date == date_type(2026, 3, 5) for chunk in chunks)
+        assert boundaries.chunk_documents == ["user: same"]
 
     async def test_each_chunk_is_paired_with_its_own_embedding(
         self, boundaries: Boundaries
@@ -830,6 +851,40 @@ class TestApplyReconciled:
         assert boundaries.inserted_records == []
         assert applied.inserted == []
         assert boundaries.vector_items == []
+
+    @pytest.mark.regression
+    async def test_a_restated_fact_restarts_the_shelf_life_of_the_one_it_repeats(
+        self, boundaries: Boundaries
+    ) -> None:
+        """A state fact the user kept repeating still expired 60 days after the first time."""
+        said = datetime(2026, 8, 1, tzinfo=UTC)
+        fact = make_fact("sam has 12 clients", shelf_life=MemoryShelfLife.STATE)
+        await ingestion._apply_reconciled(
+            USER,
+            [make_reconciled(fact, ReconcileOutcome.DUPLICATE, target_memory_id="t1")],
+            source_type=MemorySourceType.CONVERSATION,
+            conversation_id=None,
+            mentioned_at=said,
+        )
+        boundaries.reaffirm_memory.assert_awaited_once_with(
+            "t1",
+            USER,
+            mentioned_at=said,
+            shelf_life=MemoryShelfLife.STATE,
+            forget_after=said + timedelta(days=STATE_FACT_TTL_DAYS),
+        )
+
+    async def test_a_duplicate_with_no_target_reaffirms_nothing(
+        self, boundaries: Boundaries
+    ) -> None:
+        applied = await ingestion._apply_reconciled(
+            USER,
+            [make_reconciled(make_fact(), ReconcileOutcome.DUPLICATE)],
+            source_type=MemorySourceType.CONVERSATION,
+            conversation_id=None,
+        )
+        assert applied.duplicates == 1
+        boundaries.reaffirm_memory.assert_not_awaited()
 
     async def test_extends_supersedes_its_parent(self, boundaries: Boundaries) -> None:
         parent = make_row(content="sam drinks tea")
@@ -1346,6 +1401,48 @@ class TestRetain:
         boundaries.reconcile.assert_not_awaited()
         assert boundaries.inserted_records == []
 
+    @pytest.mark.regression
+    async def test_a_turn_with_nothing_to_extract_still_keeps_its_transcript(
+        self, boundaries: Boundaries
+    ) -> None:
+        """Only turns that yielded a fact were stored, so most of a chat could never be quoted back."""
+        boundaries.extract_memories.return_value = ExtractedMemoryBatch()
+        await retain(
+            USER,
+            [{"role": "user", "content": "compare the two"}, {"role": "gaia", "content": "pick B"}],
+            source_type=MemorySourceType.CONVERSATION,
+            conversation_id="conv-1",
+        )
+        assert boundaries.chunk_documents == ["user: compare the two\ngaia: pick B"]
+
+    @pytest.mark.regression
+    async def test_the_transcript_is_kept_when_extraction_fails(
+        self, boundaries: Boundaries
+    ) -> None:
+        boundaries.extract_memories.side_effect = MemoryExtractionError("down")
+        with pytest.raises(MemoryExtractionError):
+            await retain(
+                USER,
+                [{"role": "user", "content": "I moved to Goa"}],
+                source_type=MemorySourceType.CONVERSATION,
+                conversation_id="conv-1",
+            )
+        assert boundaries.chunk_documents == ["user: I moved to Goa"]
+
+    async def test_context_from_earlier_turns_is_extracted_from_but_not_stored_again(
+        self, boundaries: Boundaries
+    ) -> None:
+        turns = [{"role": "user", "content": "old"}, {"role": "user", "content": "new"}]
+        await retain(
+            USER,
+            turns,
+            source_type=MemorySourceType.CONVERSATION,
+            conversation_id="conv-1",
+            new_from=1,
+        )
+        assert boundaries.chunk_documents == ["user: new"]
+        assert last_await(boundaries.extract_memories).args[0] == turns
+
     async def test_agenda_only_extraction_rewrites_the_agenda_document(
         self, boundaries: Boundaries
     ) -> None:
@@ -1354,7 +1451,7 @@ class TestRetain:
         boundaries.extract_memories.return_value = ExtractedMemoryBatch(
             agenda_updates=[AgendaUpdate(item="GAIA owes the user the Q3 draft", resolved=False)]
         )
-        boundaries.reconcile.side_effect = lambda _user, facts, embeddings: [
+        boundaries.reconcile.side_effect = lambda _user, facts, embeddings, **_: [
             make_reconciled(fact, embedding=embedding) for fact, embedding in zip(facts, embeddings)
         ]
         await retain(
@@ -1712,7 +1809,7 @@ class TestShelfLifeRouting:
         boundaries.extract_memories.return_value = ExtractedMemoryBatch(
             facts=[gaia_output, user_fact]
         )
-        boundaries.reconcile.side_effect = lambda _user, facts, embeddings: [
+        boundaries.reconcile.side_effect = lambda _user, facts, embeddings, **_: [
             make_reconciled(fact, embedding=embedding) for fact, embedding in zip(facts, embeddings)
         ]
 
@@ -1737,7 +1834,7 @@ class TestShelfLifeRouting:
             category_path="work",
         )
         boundaries.extract_memories.return_value = ExtractedMemoryBatch(facts=[commitment])
-        boundaries.reconcile.side_effect = lambda _user, facts, embeddings: [
+        boundaries.reconcile.side_effect = lambda _user, facts, embeddings, **_: [
             make_reconciled(fact, embedding=embedding) for fact, embedding in zip(facts, embeddings)
         ]
 
@@ -1757,7 +1854,7 @@ class TestShelfLifeRouting:
         boundaries.extract_memories.return_value = ExtractedMemoryBatch(
             agenda_updates=[AgendaUpdate(item="ship the billing migration", resolved=False)]
         )
-        boundaries.reconcile.side_effect = lambda _user, facts, embeddings: [
+        boundaries.reconcile.side_effect = lambda _user, facts, embeddings, **_: [
             make_reconciled(fact, embedding=embedding) for fact, embedding in zip(facts, embeddings)
         ]
 
@@ -2091,7 +2188,7 @@ class TestRetainAgendaSideEffects:
         boundaries.extract_memories.return_value = ExtractedMemoryBatch(
             facts=[make_fact("sam likes green tea")]
         )
-        boundaries.reconcile.side_effect = lambda _user, facts, embeddings: [
+        boundaries.reconcile.side_effect = lambda _user, facts, embeddings, **_: [
             make_reconciled(fact, embedding=embedding) for fact, embedding in zip(facts, embeddings)
         ]
 
@@ -2107,7 +2204,7 @@ class TestRetainAgendaSideEffects:
         boundaries.extract_memories.return_value = ExtractedMemoryBatch(
             facts=[make_fact("sam likes green tea")]
         )
-        boundaries.reconcile.side_effect = lambda _user, facts, embeddings: [
+        boundaries.reconcile.side_effect = lambda _user, facts, embeddings, **_: [
             make_reconciled(fact, embedding=embedding) for fact, embedding in zip(facts, embeddings)
         ]
 
@@ -2126,7 +2223,7 @@ class TestRetainAgendaSideEffects:
         boundaries.extract_memories.return_value = ExtractedMemoryBatch(
             facts=[make_fact("sam likes green tea"), make_fact("sam lives in pune")]
         )
-        boundaries.reconcile.side_effect = lambda _user, facts, embeddings: [
+        boundaries.reconcile.side_effect = lambda _user, facts, embeddings, **_: [
             make_reconciled(fact, embedding=embedding) for fact, embedding in zip(facts, embeddings)
         ]
 
@@ -2214,7 +2311,7 @@ class TestRetainFreePlanCap:
         boundaries.extract_memories.return_value = ExtractedMemoryBatch(
             facts=[make_fact("fact a"), make_fact("fact b")]
         )
-        boundaries.reconcile.side_effect = lambda _user, facts, embeddings: [
+        boundaries.reconcile.side_effect = lambda _user, facts, embeddings, **_: [
             make_reconciled(fact, embedding=embedding) for fact, embedding in zip(facts, embeddings)
         ]
 

@@ -17,8 +17,8 @@ from dataclasses import dataclass
 from datetime import UTC, date as date_type, datetime, timedelta
 import hashlib
 import math
-import re
 import time
+import unicodedata
 
 from app.constants.memory import (
     ANN_CANDIDATES,
@@ -60,7 +60,6 @@ from app.utils.log_identifiers import user_text_shape
 from shared.py.wide_events import MemoryContext, UserContext, log
 
 _SECONDS_PER_DAY = 86_400.0
-_TOKEN_PATTERN = re.compile(r"[a-z0-9']+")
 
 
 @dataclass
@@ -563,12 +562,20 @@ async def _episode_summary_search(user_id: str, query: str, limit: int) -> list[
 
 
 def tokenize(query: str) -> list[str]:
-    """Lowercase alphanumeric tokens long enough to be meaningful."""
-    return [
-        token
-        for token in _TOKEN_PATTERN.findall(query.lower())
-        if len(token) >= EPISODE_SEARCH_MIN_TOKEN_LENGTH
-    ]
+    """Lowercase words, in any script, long enough to be meaningful."""
+    spaced = "".join(
+        char if _is_word_char(char) else " " for char in query.lower().replace("\u2019", "'")
+    )
+    return [word for word in spaced.split() if len(word) >= EPISODE_SEARCH_MIN_TOKEN_LENGTH]
+
+
+def _is_word_char(char: str) -> bool:
+    """Whether char is part of a word: a letter, a digit, an apostrophe, or a mark on a letter.
+
+    Hindi and other Indic vowels are combining marks, which \\w leaves out.
+    """
+    category = unicodedata.category(char)
+    return char == "'" or category[0] in "LM" or category == "Nd"
 
 
 def _drop_below_relevance(scored: list[_ScoredCandidate]) -> list[_ScoredCandidate]:

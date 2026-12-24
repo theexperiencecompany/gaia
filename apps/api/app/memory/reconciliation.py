@@ -48,10 +48,17 @@ async def reconcile(
     user_id: str,
     facts: list[ExtractedFact],
     embeddings: list[list[float]],
+    *,
+    stated_at: datetime | None = None,
 ) -> list[ReconciledFact]:
-    """Decide NEW/UPDATES/EXTENDS/DUPLICATE for each fact, in input order."""
+    """Decide NEW/UPDATES/EXTENDS/DUPLICATE for each fact, in input order.
+
+    stated_at (default now) is when the user said it: an old conversation replayed late
+    never overrides what they have said since.
+    """
     if not facts:
         return []
+    stated_at = stated_at or datetime.now(UTC)
 
     model = active_model().name
     similar_lists = await asyncio.gather(
@@ -63,7 +70,16 @@ async def reconcile(
 
     results: list[ReconciledFact | None] = [None] * len(facts)
     ambiguous: list[tuple[int, list[tuple[str, float]]]] = []
+    seen: set[str] = set()
     for index, similar in enumerate(similar_lists):
+        normalized = _normalize(facts[index].content)
+        if normalized in seen:
+            # The store cannot show this one yet: its twin is earlier in this same batch.
+            results[index] = ReconciledFact(
+                fact=facts[index], embedding=embeddings[index], outcome=ReconcileOutcome.DUPLICATE
+            )
+            continue
+        seen.add(normalized)
         if similar and similar[0][1] >= active_model().reconcile_similarity:
             ambiguous.append((index, similar))
         else:
@@ -72,7 +88,9 @@ async def reconcile(
             )
 
     if ambiguous:
-        decided = await _reconcile_ambiguous(user_id, facts, embeddings, ambiguous)
+        decided = await _reconcile_ambiguous(
+            user_id, facts, embeddings, ambiguous, stated_at=stated_at
+        )
         for index, reconciled in decided.items():
             results[index] = reconciled
 
@@ -122,6 +140,8 @@ async def _reconcile_ambiguous(
     facts: list[ExtractedFact],
     embeddings: list[list[float]],
     ambiguous: list[tuple[int, list[tuple[str, float]]]],
+    *,
+    stated_at: datetime,
 ) -> dict[int, ReconciledFact]:
     """Resolve the close-match band: exact-text duplicates cheaply, the rest via one LLM call."""
     model = active_model()
@@ -179,6 +199,13 @@ async def _reconcile_ambiguous(
         # An LLM target outside the candidate set is hallucinated — fall back to NEW.
         if outcome is not ReconcileOutcome.NEW and target not in allowed_ids_per_pair[pair_index]:
             outcome, target = ReconcileOutcome.NEW, None
+        elif (
+            outcome is ReconcileOutcome.UPDATES
+            and target is not None
+            and candidate_rows[target].mentioned_at > stated_at
+        ):
+            # The store already holds what replaced this, so it is history, not news.
+            outcome, target = ReconcileOutcome.DUPLICATE, None
         decided[fact_index] = ReconciledFact(
             fact=facts[fact_index],
             embedding=embeddings[fact_index],

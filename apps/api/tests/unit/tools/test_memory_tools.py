@@ -335,7 +335,7 @@ class TestFormatEntryLine:
             relevance_score=0.9512,
         )
         assert _format_entry_line(2, entry) == (
-            "2. Likes coffee\n   (id: mem-1, folder: food, date: 2026-03-12, score: 0.95)"
+            "2. Likes coffee [mentioned 2026-03-12]\n   (id: mem-1, folder: food, score: 0.95)"
         )
 
     def test_falls_back_to_created_at_when_never_mentioned(self) -> None:
@@ -345,7 +345,7 @@ class TestFormatEntryLine:
             created_at=datetime(2025, 1, 2, tzinfo=UTC),
             relevance_score=None,
         )
-        assert "date: 2025-01-02" in _format_entry_line(1, entry)
+        assert "[mentioned 2025-01-02]" in _format_entry_line(1, entry)
 
     def test_mentioned_at_wins_over_created_at(self) -> None:
         entry = MemoryEntry(
@@ -354,12 +354,25 @@ class TestFormatEntryLine:
             created_at=datetime(2025, 1, 2, tzinfo=UTC),
             mentioned_at=datetime(2026, 3, 12, tzinfo=UTC),
         )
-        assert "date: 2026-03-12" in _format_entry_line(1, entry)
+        assert "[mentioned 2026-03-12]" in _format_entry_line(1, entry)
 
     def test_undated_entry_omits_the_date_field(self) -> None:
         entry = MemoryEntry(id="mem-1", content="c")
         line = _format_entry_line(1, entry)
-        assert "date:" not in line
+        assert "[mentioned" not in line
+
+    @pytest.mark.regression
+    def test_when_it_happened_and_what_it_replaced_reach_the_agent(self) -> None:
+        """The agent saw only the day a fact was mentioned, so "when is the flight" had no answer."""
+        entry = MemoryEntry(
+            id="mem-1",
+            content="Sam flies to Lisbon",
+            occurred_start=datetime(2027, 1, 9, tzinfo=UTC),
+            previous_content="Sam flies to Porto",
+        )
+        line = _format_entry_line(1, entry)
+        assert "[occurred 2027-01-09]" in line
+        assert "[previously: Sam flies to Porto]" in line
 
     def test_missing_score_omits_the_score_field(self) -> None:
         entry = MemoryEntry(id="mem-1", content="c", relevance_score=None)
