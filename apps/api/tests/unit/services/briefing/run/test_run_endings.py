@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import replace
-from unittest.mock import call
+from unittest.mock import AsyncMock, MagicMock, call
 
 from playwright._impl._errors import TargetClosedError
 import pytest
@@ -34,7 +34,7 @@ from tests.briefing_run_world import (
     winback,
 )
 from tests.factories import make_user_id
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 from app.constants import briefing as briefing_constants
 from app.constants.briefing import (
@@ -52,6 +52,7 @@ from app.constants.notifications import (
     NotificationKind,
     ProactiveMessageClass,
 )
+from app.db.repositories.briefings import briefing_repository
 from app.models.brief_document_models import (
     BriefDelivery,
     DeliveryStep,
@@ -71,6 +72,7 @@ from app.services.briefing import delivery, errors
 from app.services.briefing.kinds import KIND_SPECS
 from app.services.briefing.message import brief_message
 from app.services.briefing.pipeline import run_brief
+from app.services.briefing.publish import finish_started_delivery
 from app.services.briefing.wind_down import ladder_state
 from app.services.conversation.fixed_text import fixed_message
 from app.services.outbound_delivery import OutboundResult
@@ -335,7 +337,7 @@ class TestHowARunEnds:
 
         payload = world.stored()
         message = brief_message(payload)
-        post = world.post.await_args.kwargs
+        post = last_await(world.post).kwargs
         assert set(post) == {
             "user",
             "channel",
@@ -350,9 +352,9 @@ class TestHowARunEnds:
         assert post["message"].text == message
         assert [link.url for link in post["message"].links] == [BRIEF_LINK]
         assert post["message"].image_url.startswith(CHAT_EDITION_URL)
-        user_id, briefing_id, text, card, _links = world.brief_message.await_args.args
+        user_id, briefing_id, text, card, _links = last_await(world.brief_message).args
         assert (user_id, briefing_id, text, card.briefing_id) == (USER, BRIEF_ID, message, BRIEF_ID)
-        redirect = world.notify.await_args.args[0].content.actions[0].config.redirect
+        redirect = last_await(world.notify).args[0].content.actions[0].config.redirect
         assert redirect.url == f"/brief/{BRIEF_ID}"
         assert world.delivered_to() == [*ORCHESTRATED, "telegram"]
 
@@ -363,7 +365,7 @@ class TestHowARunEnds:
 
         payload = world.stored()
         message = brief_message(payload)
-        post = world.post.await_args.kwargs
+        post = last_await(world.post).kwargs
         assert (post["message"].text, post["message"].image_url, post["message"].origin) == (
             brief_message(payload),
             None,
@@ -418,14 +420,14 @@ class TestHowARunEnds:
 
         await run_brief(USER, BriefingKind.DAILY)
 
-        assert [c.channel_type for c in world.notify.await_args.args[0].channels] == ["inapp"]
+        assert [c.channel_type for c in last_await(world.notify).args[0].channels] == ["inapp"]
 
     async def test_the_notification_is_keyed_by_its_brief_and_opens_it_in_place(
         self, world: World
     ) -> None:
         await run_brief(USER, BriefingKind.DAILY)
 
-        request = world.notify.await_args.args[0]
+        request = last_await(world.notify).args[0]
         assert (request.id, request.priority) == (
             notification_id(USER, "brief", BRIEF_ID),
             BRIEF_NOTIFICATION_PRIORITY,
@@ -513,3 +515,16 @@ class TestHowARunEnds:
         finally:
             run.cancel()
         world.nothing_sent()
+
+
+async def test_a_stored_brief_with_no_plan_has_no_delivery_to_finish(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stored = stored_brief(DATE, BriefForm.EDITION, message="Gym").model_copy(
+        update={"delivery": None}
+    )
+    monkeypatch.setattr(briefing_repository, "find_for_date", AsyncMock(return_value=stored))
+    user = UserDocument(email="user@example.com", id=USER, timezone=TZ)
+    clock = MagicMock(today=DATE)
+
+    assert await finish_started_delivery(user, clock, BriefingKind.DAILY) is False

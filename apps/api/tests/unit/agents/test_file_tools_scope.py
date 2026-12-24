@@ -11,6 +11,7 @@ the true conversation id is not recoverable from thread_id.
 
 from unittest.mock import AsyncMock, patch
 
+from langchain_core.runnables import RunnableConfig
 import pytest
 
 from app.agents.tools.file_tools import search_uploaded_files
@@ -21,7 +22,7 @@ EXECUTOR_THREAD_ID = f"executor_{CONVERSATION_ID}"
 USER_ID = "user-1"
 
 
-def _executor_config() -> dict[str, object]:
+def _executor_config() -> RunnableConfig:
     """Build a configurable shaped exactly as prepare_executor_execution builds it."""
     return {
         "configurable": {

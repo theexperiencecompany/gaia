@@ -92,7 +92,7 @@ def build_registry(
             raise ValueError(f"two link target specs for {spec.type}")
         if spec.type not in spec.target.TYPES:
             raise ValueError(f"the {spec.type} spec takes {spec.target.__name__} targets")
-        registry[spec.type] = cast(LinkTargetSpec[LinkTarget], spec)
+        registry[spec.type] = cast(LinkTargetSpec[LinkTarget], spec)  # ty: ignore[disjoint-cast]  # looked up by a target's own type, so each spec gets its own model
     missing = set(ShortLinkTargetType) - registry.keys()
     if missing:
         raise ValueError(f"no link target spec for {sorted(missing)}")

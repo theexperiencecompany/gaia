@@ -1,6 +1,6 @@
+import { StepRow } from "@shared/cards/thread/StepRow";
 import type { ToolCallEntry } from "@shared/chat";
 import type { JSX } from "react";
-import { StepRow } from "@/features/chat/components/bubbles/bot/SubagentRow";
 
 const NO_APPROVALS = new Set<string>();
 const NO_OUTCOMES = new Map();

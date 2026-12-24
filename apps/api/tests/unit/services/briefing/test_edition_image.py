@@ -19,6 +19,7 @@ from PIL import Image, JpegImagePlugin
 import pytest
 from tests.briefing_factories import make_briefing_payload
 from tests.factories import make_user_id
+from tests.helpers import present
 import time_machine
 
 from app.config.settings import settings
@@ -228,7 +229,9 @@ async def test_a_token_signed_with_the_secret_but_not_the_edition_salt_serves_no
     assert stored.edition is not None
     key = stored.edition.key
     far = int((_NOW + timedelta(days=EDITION_URL_TTL_DAYS)).timestamp())
-    unsalted = URLSafeSerializer(settings.INSTANCE_SECRET, salt=salt).dumps([key, "png", far])
+    unsalted = URLSafeSerializer(present(settings.INSTANCE_SECRET), salt=salt).dumps(
+        [key, "png", far]
+    )
 
     response = await client.get(f"{API_V1_PREFIX}/briefings/editions/{key}/png?t={unsalted}")
 

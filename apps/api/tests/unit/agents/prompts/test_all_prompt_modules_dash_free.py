@@ -16,6 +16,7 @@ banned-literals line, which cannot ban a literal without naming it).
 import importlib
 import pkgutil
 from types import ModuleType
+from typing import cast
 
 import pytest
 
@@ -69,7 +70,9 @@ def _dict_entry_strings(name: str, key: object, entry: object) -> dict[str, str]
     if isinstance(entry, tuple) and hasattr(entry, "_fields"):
         return {
             f"{name}[{key!r}].{field}": field_value
-            for field, field_value in zip(entry._fields, entry, strict=True)
+            for field, field_value in zip(
+                cast("tuple[str, ...]", entry._fields), entry, strict=True
+            )
             if isinstance(field_value, str)
         }
     return {}

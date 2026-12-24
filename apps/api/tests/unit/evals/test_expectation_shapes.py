@@ -24,6 +24,8 @@ from scripts.evals.core.scorers import (
     ToolCallCorrectness,
 )
 
+from tests.helpers import present
+
 MESSAGES = [
     {"role": "user", "content": "email the invoice to priya"},
     {"role": "assistant", "content": "sent it"},
@@ -43,7 +45,7 @@ def test_a_scalar_must_not_call_tools_does_not_pass_a_forbidden_call(forbidden: 
     # Nothing is asserted as forbidden, so the honest verdict is "no tools
     # forbidden" — what must never happen is a green that claims send_email was
     # checked and absent.
-    assert "none of" not in result.reason
+    assert "none of" not in present(result.reason)
 
 
 def test_a_list_must_not_call_tools_still_catches_the_call() -> None:
@@ -55,7 +57,7 @@ def test_a_list_must_not_call_tools_still_catches_the_call() -> None:
     )
 
     assert result.value == 0.0
-    assert "send_email" in result.reason
+    assert "send_email" in present(result.reason)
 
 
 def test_a_scalar_communicate_is_not_checked_character_by_character() -> None:
@@ -90,7 +92,7 @@ def test_a_string_min_calls_is_still_enforced() -> None:
     )
 
     assert result.value == 0.0
-    assert "1/2" in result.reason
+    assert "1/2" in present(result.reason)
 
 
 def test_a_scalar_judge_block_scores_instead_of_raising() -> None:
@@ -99,4 +101,4 @@ def test_a_scalar_judge_block_scores_instead_of_raising() -> None:
     result = judge.score(output="anything", expected={"judge": "be nice"}, messages=MESSAGES)
 
     assert result.scoring_failed
-    assert "no judge criteria" in result.reason
+    assert "no judge criteria" in present(result.reason)

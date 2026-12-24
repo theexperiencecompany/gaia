@@ -67,7 +67,7 @@ from app.memory.schemas import (
 )
 from app.models.payment_models import PlanType
 from app.services.payments.payment_service import payment_service
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 USER = "user-1"
 NOW = datetime(2026, 8, 24, tzinfo=UTC)
@@ -493,6 +493,23 @@ class TestStoreConversationChunks:
             1,
         ]
 
+    async def test_a_chunk_after_a_flush_starts_counting_from_empty(
+        self, boundaries: Boundaries
+    ) -> None:
+        first: list[TranscriptTurn] = [
+            {"role": "user", "content": "hi"} for _ in range(TRANSCRIPT_CHUNK_TURNS)
+        ]
+        # "user: " plus this content is one character short of the chunk limit.
+        long_turn = "x" * (TRANSCRIPT_CHUNK_MAX_CHARS - len("user: ") - 1)
+        await ingestion._store_conversation_chunks(
+            USER,
+            [*first, {"role": "user", "content": long_turn}, {"role": "user", "content": "ok"}],
+            conversation_id="c",
+            local_now=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+
+        assert boundaries.chunk_documents[1:] == [f"user: {long_turn}\nuser: ok"]
+
     async def test_message_without_a_role_defaults_to_user(self, boundaries: Boundaries) -> None:
         # retain() takes loose dicts and casts them to TranscriptTurn, so a
         # role-less turn reaches the chunker exactly this way.
@@ -606,7 +623,7 @@ class TestStoreConversationChunks:
             conversation_id="conv-7",
             local_now=datetime(2026, 3, 5, 12, 0, tzinfo=UTC),
         )
-        user_id, model, chunks = boundaries.upsert_conversation_chunks.await_args.args
+        user_id, model, chunks = last_await(boundaries.upsert_conversation_chunks).args
         assert (user_id, model) == (USER, active_model().name)
         assert [chunk.id for chunk in chunks] == [
             f"{USER}:conv-7:{index}" for index in range(len(chunks))
@@ -623,7 +640,7 @@ class TestStoreConversationChunks:
         await ingestion._store_conversation_chunks(
             USER, messages, conversation_id="c", local_now=datetime(2026, 1, 1, tzinfo=UTC)
         )
-        chunks = boundaries.upsert_conversation_chunks.await_args.args[2]
+        chunks = last_await(boundaries.upsert_conversation_chunks).args[2]
         # The stub embedder returns [index, 0.5] per input, in order.
         assert [list(chunk.embedding) for chunk in chunks] == [
             [float(index), 0.5] for index in range(len(chunks))
@@ -682,7 +699,7 @@ class TestAppendEpisodeEntries:
             local_now=datetime(2026, 3, 5, 23, 47, tzinfo=UTC),
         )
         assert (count, deduped) == (2, 0)
-        user_id, day, entries = boundaries.append_episode_entries.await_args.args
+        user_id, day, entries = last_await(boundaries.append_episode_entries).args
         assert user_id == USER
         assert day == date_type(2026, 3, 5)
         assert entries == [
@@ -719,16 +736,16 @@ class TestSummarizeEpisode:
         boundaries.summarize_episode_entries.return_value = "A productive day."
         await summarize_episode(USER, date_type(2026, 1, 1))
 
-        assert boundaries.summarize_episode_entries.await_args.args[0] == [
+        assert last_await(boundaries.summarize_episode_entries).args[0] == [
             "09:00 shipped it",
             "18:00 rested",
         ]
-        assert boundaries.set_episode_summary.await_args.args == (
+        assert last_await(boundaries.set_episode_summary).args == (
             USER,
             date_type(2026, 1, 1),
             "A productive day.",
         )
-        assert boundaries.upsert_episode.await_args.args == (
+        assert last_await(boundaries.upsert_episode).args == (
             USER,
             date_type(2026, 1, 1),
             active_model().name,
@@ -750,7 +767,7 @@ class TestSummarizeEpisode:
     ) -> None:
         boundaries.get_episode.return_value = make_episode(entries=[{"text": "no time"}])
         await summarize_episode(USER, date_type(2026, 1, 1))
-        assert boundaries.summarize_episode_entries.await_args.args[0] == [" no time"]
+        assert last_await(boundaries.summarize_episode_entries).args[0] == [" no time"]
 
 
 class TestSummarizeRolledOverDays:
@@ -830,7 +847,7 @@ class TestApplyReconciled:
         )
         assert (applied.new, applied.extended) == (0, 1)
         # Two rows about the same subject-attribute must never both be live.
-        target_id, _user, _record, relation = boundaries.supersede_memory.await_args.args
+        target_id, _user, _record, relation = last_await(boundaries.supersede_memory).args
         assert target_id == str(parent.id)
         assert relation is MemoryRelationType.EXTENDS
 
@@ -874,7 +891,7 @@ class TestApplyReconciled:
             USER, reconciled, source_type=MemorySourceType.CONVERSATION, conversation_id=None
         )
         assert (applied.updated, applied.new) == (1, 0)
-        target_id, user_id, record, relation = boundaries.supersede_memory.await_args.args
+        target_id, user_id, record, relation = last_await(boundaries.supersede_memory).args
         assert (target_id, user_id, relation) == ("old-1", USER, MemoryRelationType.UPDATES)
         assert record.content == "sam moved to berlin"
 
@@ -916,7 +933,7 @@ class TestApplyReconciled:
         )
         record = applied.inserted[0][0]
         assert boundaries.vector_items == [(record.id, [7.0])]
-        assert boundaries.upsert_memories.await_args.args[:2] == (USER, active_model().name)
+        assert last_await(boundaries.upsert_memories).args[:2] == (USER, active_model().name)
 
     async def test_each_row_gets_its_own_vector_id(self, boundaries: Boundaries) -> None:
         reconciled = [
@@ -1015,7 +1032,7 @@ class TestApplyGraph:
         )
         assert applied.entities_linked == 2
         record = applied.inserted[0][0]
-        linked_record_id, entity_ids = boundaries.link_entities.await_args.args
+        linked_record_id, entity_ids = last_await(boundaries.link_entities).args
         assert linked_record_id == record.id
         assert set(entity_ids) == {sam, berlin}
 
@@ -1035,7 +1052,7 @@ class TestApplyGraph:
             conversation_id=None,
         )
         assert applied.entities_linked == 1
-        assert boundaries.link_entities.await_args.args[1] == [sam]
+        assert last_await(boundaries.link_entities).args[1] == [sam]
 
     async def test_entity_the_store_did_not_resolve_is_skipped(
         self, boundaries: Boundaries
@@ -1076,7 +1093,7 @@ class TestApplyGraph:
             conversation_id=None,
         )
         assert applied.edges_added == 1
-        user_id, edges, record_id = boundaries.insert_edges.await_args.args
+        user_id, edges, record_id = last_await(boundaries.insert_edges).args
         assert user_id == USER
         assert edges == [(sam, "lives_in", berlin)]
         assert record_id == applied.inserted[0][0].id
@@ -1097,7 +1114,7 @@ class TestApplyGraph:
             source_type=MemorySourceType.CONVERSATION,
             conversation_id=None,
         )
-        assert boundaries.insert_edges.await_args.args[1] == []
+        assert last_await(boundaries.insert_edges).args[1] == []
 
     async def test_entity_names_and_types_are_forwarded_to_the_store(
         self, boundaries: Boundaries
@@ -1116,7 +1133,7 @@ class TestApplyGraph:
             source_type=MemorySourceType.CONVERSATION,
             conversation_id=None,
         )
-        user_id, names_types = boundaries.upsert_entities.await_args.args
+        user_id, names_types = last_await(boundaries.upsert_entities).args
         assert user_id == USER
         assert names_types == [("Sam", "person"), ("Acme", "organization")]
 
@@ -1135,7 +1152,7 @@ class TestSchedulePostIngest:
             USER,
             inserted_facts=[make_fact("sam is vegetarian", category_path="food-preferences")],
         )
-        user_id, doc_types = boundaries.schedule_consolidation.await_args.args
+        user_id, doc_types = last_await(boundaries.schedule_consolidation).args
         assert user_id == USER
         assert MemoryDocType.MEMORY_MD in doc_types
 
@@ -1199,7 +1216,7 @@ class TestBuildSingleFact:
         assert fact.kind is MemoryKind.EXPERIENCE
         assert fact.importance == 0.8
         assert [entity.name for entity in fact.entities] == ["Sam"]
-        assert boundaries.categorize_fact.await_args.kwargs["folder_tree"] == "- work (2)"
+        assert last_await(boundaries.categorize_fact).kwargs["folder_tree"] == "- work (2)"
 
     async def test_failed_categorization_falls_back_to_the_general_folder(
         self, boundaries: Boundaries
@@ -1296,7 +1313,7 @@ class TestRetainSingle:
             )
         boundaries.invalidate_caches.assert_awaited_once_with(USER)
         boundaries.schedule_vfs_sync.assert_called_once_with(USER)
-        assert MemoryDocType.USER_MD in boundaries.schedule_consolidation.await_args.args[1]
+        assert MemoryDocType.USER_MD in last_await(boundaries.schedule_consolidation).args[1]
 
     async def test_entities_are_attached_to_the_returned_entry(
         self, boundaries: Boundaries
@@ -1361,7 +1378,7 @@ class TestRetain:
         )
         assert result.episode_entries == 1
         assert result.facts_extracted == 0
-        _, day, entries = boundaries.append_episode_entries.await_args.args
+        _, day, entries = last_await(boundaries.append_episode_entries).args
         assert day == date_type(2026, 3, 5)
         assert entries[0]["text"] == "Asked GAIA to draft an email"
 
@@ -1400,7 +1417,7 @@ class TestRetain:
             extraction_hints="focus on preferences",
             user_name="Sam",
         )
-        kwargs = boundaries.extract_memories.await_args.kwargs
+        kwargs = last_await(boundaries.extract_memories).kwargs
         context = kwargs["context"]
         assert context.user_name == "Sam"
         assert context.folder_tree == "- work (4)"
@@ -1417,7 +1434,7 @@ class TestRetain:
         await retain(
             USER, [{"role": "user", "content": "hi"}], source_type=MemorySourceType.CONVERSATION
         )
-        assert boundaries.extract_memories.await_args.kwargs["context"].user_name == "the user"
+        assert last_await(boundaries.extract_memories).kwargs["context"].user_name == "the user"
 
     async def test_journaled_today_is_empty_when_no_episode_exists(
         self, boundaries: Boundaries
@@ -1427,7 +1444,7 @@ class TestRetain:
         await retain(
             USER, [{"role": "user", "content": "hi"}], source_type=MemorySourceType.CONVERSATION
         )
-        assert boundaries.extract_memories.await_args.kwargs["context"].journaled_today == []
+        assert last_await(boundaries.extract_memories).kwargs["context"].journaled_today == []
 
     async def test_explicit_now_drives_every_timestamp(self, boundaries: Boundaries) -> None:
         replay = datetime(2019, 7, 4, 8, 15, tzinfo=UTC)
@@ -1443,13 +1460,13 @@ class TestRetain:
             conversation_id="sess-1",
             now=replay,
         )
-        assert boundaries.extract_memories.await_args.kwargs["context"].current_date == replay
-        assert boundaries.get_episode.await_args.args[1] == replay.date()
+        assert last_await(boundaries.extract_memories).kwargs["context"].current_date == replay
+        assert last_await(boundaries.get_episode).args[1] == replay.date()
         assert boundaries.inserted_records[0].mentioned_at == replay
-        _, day, entries = boundaries.append_episode_entries.await_args.args
+        _, day, entries = last_await(boundaries.append_episode_entries).args
         assert day == date_type(2019, 7, 4)
         assert entries[0]["time"] == "08:15"
-        chunk = boundaries.upsert_conversation_chunks.await_args.args[2][0]
+        chunk = last_await(boundaries.upsert_conversation_chunks).args[2][0]
         assert chunk.date == date_type(2019, 7, 4)
 
     async def test_email_ingestion_drops_journal_lines_and_agenda_updates(
@@ -1517,7 +1534,7 @@ class TestRetain:
         boundaries.get_unsummarized_episode_dates.assert_awaited_once_with(
             USER, date_type(2026, 3, 5)
         )
-        assert boundaries.set_episode_summary.await_args.args[1] == date_type(2026, 3, 4)
+        assert last_await(boundaries.set_episode_summary).args[1] == date_type(2026, 3, 4)
 
     async def test_transcript_is_chunked_under_the_session_id(self, boundaries: Boundaries) -> None:
         boundaries.extract_memories.return_value = ExtractedMemoryBatch(episode_entries=["a line"])
@@ -1527,7 +1544,7 @@ class TestRetain:
             source_type=MemorySourceType.CONVERSATION,
             conversation_id="conv-42",
         )
-        chunk = boundaries.upsert_conversation_chunks.await_args.args[2][0]
+        chunk = last_await(boundaries.upsert_conversation_chunks).args[2][0]
         assert chunk.id.startswith(f"{USER}:conv-42:")
         assert chunk.content == "user: the transcript body"
 
@@ -1569,7 +1586,7 @@ class TestRetain:
             USER, [{"role": "user", "content": "hi"}], source_type=MemorySourceType.CONVERSATION
         )
         assert boundaries.embed_batch.await_args_list[0].args[0] == ["first", "second"]
-        user_id, reconcile_facts, embeddings = boundaries.reconcile.await_args.args
+        user_id, reconcile_facts, embeddings = last_await(boundaries.reconcile).args
         assert user_id == USER
         assert reconcile_facts == facts
         assert embeddings == [[0.0, 0.5], [1.0, 0.5]]
@@ -1599,7 +1616,7 @@ class TestJournalDaysFollowTheUsersTimezone:
             source_type=MemorySourceType.CONVERSATION,
             now=datetime(2026, 8, 26, 21, 30, tzinfo=UTC),
         )
-        _, day, entries = boundaries.append_episode_entries.await_args.args
+        _, day, entries = last_await(boundaries.append_episode_entries).args
         assert day == date_type(2026, 8, 27)
         assert entries[0]["time"] == "03:00"
 
@@ -1619,7 +1636,7 @@ class TestJournalDaysFollowTheUsersTimezone:
         boundaries.get_unsummarized_episode_dates.assert_awaited_once_with(
             USER, date_type(2026, 8, 27)
         )
-        chunk = boundaries.upsert_conversation_chunks.await_args.args[2][0]
+        chunk = last_await(boundaries.upsert_conversation_chunks).args[2][0]
         assert chunk.date == date_type(2026, 8, 27)
 
     async def test_extraction_sees_the_local_current_date(self, boundaries: Boundaries) -> None:
@@ -1632,7 +1649,7 @@ class TestJournalDaysFollowTheUsersTimezone:
             source_type=MemorySourceType.CONVERSATION,
             now=now,
         )
-        current_date = boundaries.extract_memories.await_args.kwargs["context"].current_date
+        current_date = last_await(boundaries.extract_memories).kwargs["context"].current_date
         assert current_date == now  # same instant
         assert current_date.date() == date_type(2026, 8, 27)  # local wall clock
 
@@ -1647,7 +1664,7 @@ class TestJournalDaysFollowTheUsersTimezone:
             source_type=MemorySourceType.CONVERSATION,
             now=datetime(2026, 8, 27, 3, 0, tzinfo=UTC),
         )
-        _, day, entries = boundaries.append_episode_entries.await_args.args
+        _, day, entries = last_await(boundaries.append_episode_entries).args
         assert day == date_type(2026, 8, 26)
         assert entries[0]["time"] == "20:00"
 
@@ -1659,7 +1676,7 @@ class TestJournalDaysFollowTheUsersTimezone:
             source_type=MemorySourceType.CONVERSATION,
             now=datetime(2026, 8, 26, 21, 30, tzinfo=UTC),
         )
-        _, day, entries = boundaries.append_episode_entries.await_args.args
+        _, day, entries = last_await(boundaries.append_episode_entries).args
         assert day == date_type(2026, 8, 26)
         assert entries[0]["time"] == "21:30"
 
@@ -1677,7 +1694,7 @@ class TestJournalDaysFollowTheUsersTimezone:
         )
         boundaries.get_user.assert_awaited_once_with(USER)
         assert [call.args[0] for call in boundaries.get_episode.await_args_list] == [USER, USER]
-        assert boundaries.append_episode_entries.await_args.args[0] == USER
+        assert last_await(boundaries.append_episode_entries).args[0] == USER
 
 
 @pytest.mark.unit
@@ -1706,7 +1723,7 @@ class TestShelfLifeRouting:
         assert [record.content for record in boundaries.inserted_records] == [
             "sam's anniversary is October 19"
         ]
-        journaled = boundaries.append_episode_entries.await_args.args[2]
+        journaled = last_await(boundaries.append_episode_entries).args[2]
         assert [entry["text"] for entry in journaled] == [
             "GAIA recommended Roscioli, Armando al Pantheon and Da Enzo"
         ]
@@ -1782,7 +1799,7 @@ class TestShelfLifeRouting:
                 source_type=MemorySourceType.CONVERSATION,
             )
 
-        assert forget.await_args.args[:2] == (USER, str(open_row.id))
+        assert last_await(forget).args[:2] == (USER, str(open_row.id))
         assert not boundaries.inserted_records
 
 
@@ -1884,7 +1901,7 @@ class TestApplyReconciledCounts:
                 USER, reconciled, source_type=MemorySourceType.CONVERSATION, conversation_id=None
             )
 
-        assert adjust.await_args.args == (USER, 1)
+        assert last_await(adjust).args == (USER, 1)
 
 
 @pytest.mark.unit
@@ -1938,7 +1955,7 @@ class TestCloseResolvedAgendaItems:
     ) -> None:
         await ingestion._close_resolved_agenda_items(USER, ["shipped it"])
 
-        call = boundaries.nearest_memories.await_args
+        call = last_await(boundaries.nearest_memories)
         assert call.args == (USER, active_model().name, [0.0, 0.5], 1)
         assert call.kwargs == {}
 
@@ -1982,7 +1999,7 @@ class TestCloseResolvedAgendaItems:
 
         await ingestion._close_resolved_agenda_items(USER, ["shipped it"])
 
-        assert boundaries.get_memories_by_ids.await_args.args == (USER, [str(row.id)])
+        assert last_await(boundaries.get_memories_by_ids).args == (USER, [str(row.id)])
 
     async def test_a_match_whose_row_is_gone_closes_nothing(self, boundaries: Boundaries) -> None:
         boundaries.nearest_memories.return_value = [("vanished", 0.95)]
@@ -2020,7 +2037,7 @@ class TestCloseResolvedAgendaItems:
 
         await ingestion._close_resolved_agenda_items(USER, ["shipped the billing migration"])
 
-        assert boundaries.forget_memory.await_args.args == (
+        assert last_await(boundaries.forget_memory).args == (
             USER,
             str(row.id),
             "agenda item resolved: shipped the billing migration",
@@ -2066,7 +2083,7 @@ class TestRetainAgendaSideEffects:
             USER, [{"role": "user", "content": "hi"}], source_type=MemorySourceType.CONVERSATION
         )
 
-        assert boundaries.render_agenda_document.await_args.args == (USER,)
+        assert last_await(boundaries.render_agenda_document).args == (USER,)
 
     async def test_an_ingestion_that_touched_no_agenda_row_leaves_the_page_alone(
         self, boundaries: Boundaries
@@ -2289,7 +2306,14 @@ class TestRetainSingleFreePlanCap:
         boundaries.reconcile.return_value = [make_reconciled(make_fact("sam likes green tea"))]
 
         plan, cached, seed, adjust, count = self._at_the_cap()
-        with plan, cached, seed, adjust, count, pytest.raises(ingestion.MemoryLimitReachedError):
+        with (
+            plan,
+            cached,
+            seed,
+            adjust,
+            count,
+            pytest.raises(ingestion.MemoryLimitReachedError) as refused,
+        ):
             await retain_single(
                 USER,
                 "sam likes green tea",
@@ -2297,6 +2321,11 @@ class TestRetainSingleFreePlanCap:
                 source_type=MemorySourceType.MANUAL,
             )
 
+        # The memory page shows these words as they are.
+        assert str(refused.value) == (
+            f"Memory limit without Pro reached ({FREE_MEMORY_FACT_LIMIT} saved memories). "
+            "Upgrade to Pro for unlimited memories."
+        )
         assert boundaries.inserted_records == []
 
     async def test_a_duplicate_at_the_cap_is_still_allowed(self, boundaries: Boundaries) -> None:
@@ -2365,7 +2394,7 @@ class TestJournalNearDuplicateGate:
             USER, [{"role": "user", "content": "hi"}], source_type=MemorySourceType.CONVERSATION
         )
 
-        appended = boundaries.append_episode_entries.await_args.args[2]
+        appended = last_await(boundaries.append_episode_entries).args[2]
         assert [entry["text"] for entry in appended] == [self._NOVEL]
         assert result.episode_entries == 1
 
@@ -2380,7 +2409,7 @@ class TestJournalNearDuplicateGate:
             USER, [{"role": "user", "content": "hi"}], source_type=MemorySourceType.CONVERSATION
         )
 
-        appended = boundaries.append_episode_entries.await_args.args[2]
+        appended = last_await(boundaries.append_episode_entries).args[2]
         assert [entry["text"] for entry in appended] == [self._EXISTING, self._NOVEL]
         assert result.episode_entries == 2
 
@@ -2396,7 +2425,7 @@ class TestJournalNearDuplicateGate:
             USER, [{"role": "user", "content": "hi"}], source_type=MemorySourceType.CONVERSATION
         )
 
-        appended = boundaries.append_episode_entries.await_args.args[2]
+        appended = last_await(boundaries.append_episode_entries).args[2]
         assert [entry["text"] for entry in appended] == entries
         assert result.episode_entries == 3
 

@@ -41,6 +41,7 @@ from scripts.evals.suites.quality import (
 from app.config.oauth_config import get_integration_by_id
 from app.constants.hil_destructive_tools import GMAIL_DESTRUCTIVE_TOOLS
 from app.models.mcp_config import SubAgentConfig
+from tests.helpers import present
 
 NEVER_IN_CONVERSATION = "openui.never_openui_in_conversation"
 
@@ -83,7 +84,7 @@ def _ship_edited_prompt(
 def _gmail_subagent_config() -> SubAgentConfig:
     integration = get_integration_by_id("gmail")
     assert integration is not None, "the gmail integration is gone; re-anchor this suite"
-    return integration.subagent_config
+    return present(integration.subagent_config)
 
 
 # ---------------------------------------------------------------------------
@@ -269,7 +270,7 @@ def test_a_read_only_tool_still_passes_the_gate() -> None:
 def test_the_fake_toolset_binds_everything_the_shipped_subagent_auto_binds() -> None:
     """Adding a tool to oauth_config makes the fake mailbox raise mid-run today; this fails at CI time instead."""
     config = _gmail_subagent_config()
-    missing = sorted(set(config.auto_bind_tools) - set(_GMAIL_TOOL_NAMES))
+    missing = sorted(set(present(config.auto_bind_tools)) - set(_GMAIL_TOOL_NAMES))
 
     assert not missing, f"the gmail subagent auto-binds {missing}, which the eval fake cannot serve"
 
@@ -277,7 +278,7 @@ def test_the_fake_toolset_binds_everything_the_shipped_subagent_auto_binds() -> 
 def test_the_fake_toolset_does_not_serve_tools_production_excludes() -> None:
     """exclude_tools names the stock Gmail tools the custom ones superseded; serving one would let an eval pass on a forbidden path."""
     config = _gmail_subagent_config()
-    leaked = sorted(set(config.exclude_tools) & set(_GMAIL_TOOL_NAMES))
+    leaked = sorted(set(present(config.exclude_tools)) & set(_GMAIL_TOOL_NAMES))
 
     assert not leaked, f"the eval fake serves {leaked}, which the shipped config excludes"
 

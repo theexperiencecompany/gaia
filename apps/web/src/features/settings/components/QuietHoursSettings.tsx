@@ -2,9 +2,9 @@
 
 import { Slider, Switch } from "@heroui/react";
 import { Moon02Icon } from "@icons";
+import { toneVariants } from "@shared/cards/tone";
 import { formatHour } from "@shared/utils";
 import { sliderVariants } from "@/components/shared/controlVariants";
-import { toneVariants } from "@/components/shared/tone";
 import { SettingsSectionHeader } from "@/features/settings/components/ui/SettingsSection";
 import { useQuietHours } from "@/features/settings/hooks/useQuietHours";
 import {

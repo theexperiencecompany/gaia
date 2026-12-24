@@ -61,6 +61,7 @@ def _onboarding_status(user: UserDocument) -> OnboardingStatusResponse:
         preferences=onboarding_data.preferences or OnboardingPreferences.model_validate({}),
         first_message_conversation_id=onboarding_data.first_message_conversation_id,
         getting_started_conversation_id=onboarding_data.getting_started_conversation_id,
+        steps_reached=[step for step in OnboardingStep if step in onboarding_data.steps_reached],
     )
 
 
@@ -276,15 +277,8 @@ async def save_onboarding_answers(user_id: str, answers: OnboardingAnswers) -> O
     Written long before completion: the platform-link opener and the seeded
     first conversation are composed from these stored answers.
     """
-    # Unsent stays unset: a page cached from before Q3 must not null a stored answer.
-    heard_from = answers.model_dump(include={"heard_from"}, exclude_unset=True)
-    preferences = OnboardingPreferences(
-        profession=answers.profession,
-        needs=answers.needs,
-        other_need=answers.other_need,
-        language=answers.language,
-        **heard_from,
-    )
+    # Unsent stays unset: a page cached from before a question existed must not null a stored answer.
+    preferences = OnboardingPreferences.model_validate(answers.model_dump(exclude_unset=True))
 
     @unit_of_work
     async def save() -> UserDocument:
@@ -295,19 +289,23 @@ async def save_onboarding_answers(user_id: str, answers: OnboardingAnswers) -> O
         return updated
 
     updated_user = await save()
+    user = _onboarding_user(updated_user)
 
     # Detached on purpose: the wizard's next screens are the latency budget for
     # the model call the seeded conversation needs; a miss only costs the chips.
+    # Written from every stored answer: completion looks it up by those, not by this save's.
     spawn_background_task(
         prewarm_first_question(
-            user_id, preferences, next(iter(linked_platforms_of(updated_user)), None)
+            user_id,
+            user.onboarding.preferences,
+            next(iter(linked_platforms_of(updated_user)), None),
         ),
         name=f"prewarm_first_question:{user_id}",
     )
     # On the person, so every later event and cohort can be cut by acquisition source.
     if answers.heard_from is not None:
         identify_user(UserId(user_id), {"heard_from": answers.heard_from.value})
-    return _onboarding_user(updated_user)
+    return user
 
 
 async def record_onboarding_step(

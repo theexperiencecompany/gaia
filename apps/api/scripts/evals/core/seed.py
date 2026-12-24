@@ -20,7 +20,7 @@ from typing import Any
 from . import opiksink
 from .journal import RunJournal
 from .providers import EvalConfig, price_book
-from .runner import RUNS_DIR, SUITE_REGISTRY
+from .runner import RUNS_DIR, SUITE_REGISTRY, project_of
 from .types import CaseTrace, PriceBook
 
 # ``errored`` belongs here even though it carries no score: the live run logs
@@ -142,7 +142,7 @@ def _group_runs_by_project(
         if suite is None:
             print(f"[seed] skip {run_dir.name}: suite '{suite_name}' is not registered")
             continue
-        grouped.setdefault(suite.project, []).append(run_dir.name)
+        grouped.setdefault(project_of(suite), []).append(run_dir.name)
     return grouped
 
 

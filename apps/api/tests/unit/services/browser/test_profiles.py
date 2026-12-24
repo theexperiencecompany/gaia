@@ -14,7 +14,7 @@ import pytest
 from app.constants.browser import BROWSER_PROFILE_TTL_SECONDS
 from app.models.browser_models import BrowserProfileDocument
 from app.services.browser import profiles
-from tests.helpers import value_error_match
+from tests.helpers import present, value_error_match
 
 
 def _doc(
@@ -122,7 +122,7 @@ class TestListSavedLogins:
 
         assert login.updated_at == last_used
         assert login.expires_at == last_used + timedelta(seconds=BROWSER_PROFILE_TTL_SECONDS)
-        assert login.expires_at > login.updated_at
+        assert present(login.expires_at) > present(login.updated_at)
 
 
 @pytest.mark.unit

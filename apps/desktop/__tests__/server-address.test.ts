@@ -22,6 +22,16 @@ describe("normalizeServerAddress", () => {
     });
   });
 
+  it.each([
+    ["localhost:3000", "https://localhost:3000"],
+    ["gaia.example.com:8443/c?x=1", "https://gaia.example.com:8443"],
+  ])(
+    "takes the digits after a bare hostname as its port (%s)",
+    (address, origin) => {
+      expect(normalizeServerAddress(address)).toEqual({ ok: true, origin });
+    },
+  );
+
   it("keeps an explicit http scheme and port", () => {
     expect(normalizeServerAddress(" http://192.168.1.20:8080 ")).toEqual({
       ok: true,

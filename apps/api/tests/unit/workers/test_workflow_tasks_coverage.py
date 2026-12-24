@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from app.models.user_models import AuthenticatedUser, UserDocument
-from app.services.limit_upsell import LimitHitOrigin, current_limit_origin
+from app.services.limit_hits import LimitHitOrigin, current_limit_origin
 from app.workers.tasks.workflow_tasks import _in_run_timezone, execute_workflow_by_id
 
 MODULE = "app.workers.tasks.workflow_tasks"
@@ -34,6 +34,7 @@ def _workflow(user_id: str = USER_ID, occurrence_count: int = 2) -> MagicMock:
     wf = MagicMock()
     wf.id = "wf-1"
     wf.user_id = user_id
+    wf.owner_id = user_id
     wf.steps = []
     wf.recurrence = True
     wf.due_at = None

@@ -16,23 +16,25 @@ from sqlalchemy import (
     column,
     text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped
 
 from app.constants.auth import InstanceRole
 from app.constants.hil import PermissionScope
 from app.constants.platform_links import Platform
 from app.db.postgresql import Base
-from app.db.tables.column_kinds import IdIssuer, external_id
+from app.db.tables.column_kinds import IdIssuer, external_id, leaving
 from app.db.tables.columns import (
     INTEGRATIONS_ID,
     USERS_ID,
     AwareDateTime,
     OnDelete,
+    array_of,
     canonical_email,
     created_at_column,
     each_one_of,
+    jsonb,
     literal_members,
+    mapped_column,
     members,
     not_blank,
     object_id,
@@ -78,16 +80,16 @@ class UserRow(Base):
         Text, comment="The approval mode the user chose; NULL applies the default at read time"
     )
     hil_never_auto_tools: Mapped[list[str]] = mapped_column(
-        ARRAY(Text),
+        array_of(Text),
         nullable=False,
         server_default="{}",
         comment="Tools auto mode never judges: they always get an approval card",
     )
     notification_channel_prefs: Mapped[dict[str, object] | None] = mapped_column(
-        JSONB, comment="Per-channel notification opt-ins, read and written whole"
+        jsonb(), comment="Per-channel notification opt-ins, read and written whole"
     )
-    chat_channel_priority: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
-    starred_voice_ids: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    chat_channel_priority: Mapped[list[str] | None] = mapped_column(array_of(Text))
+    starred_voice_ids: Mapped[list[str] | None] = mapped_column(array_of(Text))
     selected_voice_id: Mapped[str | None] = mapped_column(
         Text, **external_id(IdIssuer.VOICE_PROVIDER)
     )
@@ -97,7 +99,7 @@ class UserRow(Base):
     memory_backfilled: Mapped[datetime | None] = mapped_column(AwareDateTime())
     last_inactive_email_sent: Mapped[datetime | None] = mapped_column(AwareDateTime())
     inactive_email_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    last_limit_email_sent: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    last_limit_email_sent: Mapped[datetime | None] = mapped_column(AwareDateTime(), **leaving())
     highest_activity_tier: Mapped[str | None] = mapped_column(Text)
     highest_activity_tier_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     first_steps_collapsed: Mapped[bool | None] = mapped_column(Boolean)
@@ -105,7 +107,7 @@ class UserRow(Base):
     welcome_email_sent_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     marketing_contact_added_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     feature_flags: Mapped[dict[str, bool] | None] = mapped_column(
-        JSONB, comment="FeatureFlag name to on/off, read and written whole"
+        jsonb(), comment="FeatureFlag name to on/off, read and written whole"
     )
 
     __table_args__ = (
@@ -152,13 +154,13 @@ class UserOnboardingRow(Base):
     completed_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     phase: Mapped[str | None] = mapped_column(Text)
     profession: Mapped[str | None] = mapped_column(Text)
-    needs: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    needs: Mapped[list[str] | None] = mapped_column(array_of(Text))
     response_style: Mapped[str | None] = mapped_column(Text)
     other_need: Mapped[str | None] = mapped_column(Text)
     language: Mapped[str | None] = mapped_column(Text)
     heard_from: Mapped[str | None] = mapped_column(Text)
     clarify_answers: Mapped[list[dict[str, object]]] = mapped_column(
-        JSONB,
+        jsonb(),
         nullable=False,
         server_default="[]",
         comment="The clarifying questions' answers as asked, read whole",
@@ -168,24 +170,24 @@ class UserOnboardingRow(Base):
     getting_started_conversation_id: Mapped[str | None] = mapped_column(Text)
     holo_conversation_id: Mapped[str | None] = mapped_column(Text)
     starting_jobs_fingerprint: Mapped[str | None] = mapped_column(Text)
-    starting_jobs_chips: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    starting_jobs_chips: Mapped[list[str] | None] = mapped_column(array_of(Text))
     first_message: Mapped[str | None] = mapped_column(Text)
     gmail_personalization_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     bio_status: Mapped[str | None] = mapped_column(Text)
     writing_style: Mapped[dict[str, object] | None] = mapped_column(
-        JSONB, comment="The user's writing style summary and example, read whole"
+        jsonb(), comment="The user's writing style summary and example, read whole"
     )
     triage_summary: Mapped[dict[str, object] | None] = mapped_column(
-        JSONB, comment="The inbox triage summary shown in onboarding, read whole"
+        jsonb(), comment="The inbox triage summary shown in onboarding, read whole"
     )
     social_profiles: Mapped[list[dict[str, object]]] = mapped_column(
-        JSONB,
+        jsonb(),
         nullable=False,
         server_default="[]",
         comment="Social profiles found for the user, read whole",
     )
     suggested_workflows: Mapped[list[str]] = mapped_column(
-        ARRAY(Text), nullable=False, server_default="{}"
+        array_of(Text), nullable=False, server_default="{}"
     )
     house: Mapped[str | None] = mapped_column(Text)
     personality_phrase: Mapped[str | None] = mapped_column(Text)
@@ -426,6 +428,32 @@ class DeviceTokenRow(Base):
     )
 
 
+class MobileDeviceRow(Base):
+    """A phone linked to a web account through Settings → Link mobile."""
+
+    __tablename__ = "mobile_devices"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    user_id: Mapped[str] = user_id_column()
+    device_id: Mapped[str] = mapped_column(
+        Text, nullable=False, **external_id(IdIssuer.CLIENT_DEVICE)
+    )
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    model: Mapped[str | None] = mapped_column(Text)
+    platform: Mapped[str] = mapped_column(Text, nullable=False, server_default="ios")
+    os_version: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = created_at_column()
+    last_seen_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    updated_at: Mapped[datetime] = updated_at_column()
+    session_token_hash: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+
+    __table_args__ = (
+        object_id(),
+        one_of("platform", members(PlatformType)),
+        UniqueConstraint("user_id", "device_id"),
+    )
+
+
 class UserInstructionsRow(Base):
     """The standing instructions a user (or the agent for them) wrote for one scope."""
 
@@ -456,7 +484,7 @@ class InstanceSettingRow(Base):
 
     key: Mapped[str] = mapped_column(Text, nullable=False)
     value: Mapped[dict[str, object]] = mapped_column(
-        JSONB,
+        jsonb(),
         nullable=False,
         server_default="{}",
         comment="The setting's value, shaped by its key's owner, read and written whole",

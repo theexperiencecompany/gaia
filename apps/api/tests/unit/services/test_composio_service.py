@@ -17,6 +17,7 @@ from app.constants.integrations import (
     GMAIL_INTEGRATION_ID,
 )
 from app.services.composio import auth_config_resolver
+from app.services.composio.composio_service import ComposioService
 from app.services.composio.error_detail import (
     AuthConfigNotFoundError,
     is_auth_config_not_found,
@@ -52,6 +53,7 @@ class TestComposioServiceInit:
         mock_composio_cls.assert_called_once_with(
             provider=mock_provider,
             api_key="test-key",
+            base_url="https://backend.composio.dev",
             timeout=120,
             toolkit_versions=None,
         )
@@ -569,6 +571,21 @@ class TestCheckConnectionStatus:
             limit=COMPOSIO_ACCOUNT_LIST_LIMIT,
         )
 
+    async def test_names_every_authorized_account(self):
+        svc = _make_service()
+        accounts = [
+            MagicMock(id=account_id, status="ACTIVE", auth_config=MagicMock(is_disabled=False))
+            for account_id in ("ca_1", "ca_2")
+        ]
+        for account in accounts:
+            account.auth_config.id = GMAIL_AC
+        svc.composio.connected_accounts.list = MagicMock(return_value=MagicMock(items=accounts))
+
+        with patch.object(settings, "COMPOSIO_AUTH_CONFIG_OVERRIDES", {"gmail": GMAIL_AC}):
+            result = await svc.list_active_account_ids(["gmail", "unknown"], "user1")
+
+        assert result == {"gmail": {"ca_1", "ca_2"}, "unknown": set()}
+
     @pytest.mark.asyncio
     async def test_returns_false_for_disabled(self):
         svc = _make_service()
@@ -914,6 +931,7 @@ class TestInitComposioService:
             mock_settings.COMPOSIO_KEY = "env-key"
             service = mod.init_composio_service().loader_func()
         assert mock_composio_cls.call_args.kwargs["api_key"] == "stored-key"
+        assert isinstance(service, ComposioService)
         assert service.composio is fake_sdk
 
     def test_env_fallback_when_nothing_is_stored(self):
@@ -927,6 +945,7 @@ class TestInitComposioService:
         ):
             service = mod.init_composio_service().loader_func()
         assert mock_composio_cls.call_args.kwargs["api_key"] == "env-key"
+        assert isinstance(service, ComposioService)
         assert service.composio is fake_sdk
 
     def test_unconfigured_fails_loud_instead_of_building_a_dead_service(self):
@@ -1048,3 +1067,17 @@ class TestIsAuthConfigNotFound:
         assert str(error) == (
             "Gmail is not set up for this Composio project: auth config ac_1 does not exist there"
         )
+
+
+@pytest.mark.asyncio
+async def test_a_link_without_its_connect_url_is_an_error() -> None:
+    svc = _make_service()
+    svc.composio.connected_accounts.link.return_value = MagicMock(redirect_url=None)
+
+    with (
+        patch.object(settings, "COMPOSIO_AUTH_CONFIG_OVERRIDES", {"gmail": GMAIL_AC}),
+        pytest.raises(
+            RuntimeError, match=r"^Composio minted a connection without its Connect Link$"
+        ),
+    ):
+        await svc.connect_account("gmail", "user1", state_token="tok")

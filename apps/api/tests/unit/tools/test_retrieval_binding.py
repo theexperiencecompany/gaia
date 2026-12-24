@@ -1,6 +1,6 @@
 """retrieve_tools binding mode: which requested names bind, which are refused, and what is logged."""
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Generator, Iterator, Mapping
 from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, call, patch
@@ -62,7 +62,7 @@ def test_out_of_scope_guidance_names_the_tools_and_who_runs_them() -> None:
 @contextmanager
 def _binding_deps(
     *, mcp_names_for: dict[str, set[str]] | None = None, unconnected: dict | None = None
-) -> Iterator[MagicMock]:
+) -> Generator[MagicMock]:
     async def _mcp_names(
         user_id: str | None, _active_targets: Mapping[str, object] | None = None
     ) -> retrieval._UserMcpTools:

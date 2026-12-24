@@ -1,7 +1,5 @@
 import type { TriggerConfig } from "../api/generated";
 
-export type { TriggerConfig } from "../api/generated";
-
 /**
  * Framework-agnostic trigger helpers shared between web and mobile. Web's full handler
  * registry pulls in HeroUI/React; these pure helpers suffice for a consumer that just needs

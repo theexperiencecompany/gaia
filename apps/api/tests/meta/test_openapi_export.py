@@ -21,6 +21,7 @@ from app.constants.chat import GROUPED_TOOL_CARDS
 from app.models.tool_card_registry import TOOL_CARDS
 from app.models.tool_card_schema import with_tool_card_schemas
 from app.schemas.errors import NON_JSON_ROUTE_ERROR_RESPONSES
+from tests.helpers import at
 
 API_ROOT = Path(__file__).resolve().parents[2]
 
@@ -109,9 +110,8 @@ _REF_PREFIX = "#/components/schemas/"
 
 
 def _published(app: FastAPI) -> dict[str, Any]:
-    schemas: dict[str, Any] = with_identifier_component_names(
-        with_tool_card_schemas(app.openapi())
-    )["components"]["schemas"]
+    published = with_identifier_component_names(with_tool_card_schemas(app.openapi()))
+    schemas: dict[str, Any] = at(published, "components", "schemas")
     return schemas
 
 

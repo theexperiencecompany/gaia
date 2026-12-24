@@ -14,8 +14,9 @@ from app.agents.tools.instructions_tools import (
     update_user_instructions,
 )
 from app.agents.tools.manual_tool import read_manual
-from app.agents.workspace.operational_docs import get_manual, manual_index_text
+from app.agents.workspace.operational_docs import UNBILLED_DOC, get_manual, manual_index_text
 from app.config.settings import settings
+from tests.helpers import present
 
 
 async def _read(topic: str) -> str:
@@ -82,7 +83,7 @@ class TestAccountTopic:
             assert tool in result, tool
 
     async def test_account_states_the_billing_limit(self) -> None:
-        body = get_manual("account").body
+        body = present(get_manual("account")).body
 
         assert "cannot modify or cancel subscriptions" in body
         assert "read-only" in body
@@ -109,14 +110,16 @@ class TestApprovalsTopic:
         tools = {
             tool.name: tool for tool in (update_user_instructions, update_integration_instructions)
         }
-        calls = re.findall(r"`(update_\w+_instructions)\((\w+)=", get_manual("approvals").body)
+        calls = re.findall(
+            r"`(update_\w+_instructions)\((\w+)=", present(get_manual("approvals")).body
+        )
 
         assert calls
         for name, argument in calls:
             assert argument in tools[name].args, f"{name} has no parameter {argument}"
 
     def test_it_says_an_explicit_ask_rule_reaches_read_only_calls_too(self) -> None:
-        body = get_manual("approvals").body
+        body = present(get_manual("approvals")).body
 
         assert re.search(r"read-only[^.]*\bunless\b", body, re.IGNORECASE)
 
@@ -125,7 +128,7 @@ class TestApprovalsTopic:
 
 
 class TestBillingTopic:
-    """A self-hosted instance has no support desk, so the manual must not send users to one."""
+    """What GAIA may say about plans: Pro is the only one, and a self-hosted server sells none."""
 
     async def test_production_routes_subscription_changes_to_a_support_ticket(
         self, monkeypatch: pytest.MonkeyPatch
@@ -135,15 +138,21 @@ class TestBillingTopic:
 
         result = await _read("billing")
 
-        assert "Send them to Settings, or open a support ticket." in result
+        assert "Send them to Settings, or open a support\n  ticket." in result
 
-    async def test_selfhost_never_mentions_a_support_ticket(
+    async def test_it_says_there_is_no_free_plan(self) -> None:
+        result = await _read("billing")
+
+        assert (
+            "GAIA has one plan: **Pro**. There is no free plan and no trial. Without Pro, you\n"
+            "can't chat with GAIA, and it won't start new work for you."
+        ) in result
+
+    async def test_a_self_hosted_server_has_no_plan_to_talk_about(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(settings, "ENV", "selfhost")
         monkeypatch.setattr(settings, "AUTH_MODE", "local")
 
-        result = await _read("billing")
-
-        assert "support ticket" not in result
-        assert "Send them to Settings." in result
+        assert await _read("billing") == UNBILLED_DOC
+        assert "Everything is included on this server." in UNBILLED_DOC

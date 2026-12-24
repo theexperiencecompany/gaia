@@ -11,7 +11,7 @@ from langchain_core.messages import ToolMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import InjectedToolCallId, tool
 from langgraph.config import get_stream_writer
-from langgraph.graph import END, START, StateGraph
+from langgraph.graph import END, START
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import StreamMode
 import pytest
@@ -24,6 +24,7 @@ from app.models.conversation_log_models import ApprovalDecided
 from app.models.execute_models import AllowedEffect, Exposure
 from app.services.hil import ledger_decide
 from shared.py.approvals import ActionResult, ApprovalOutcome
+from tests.helpers import state_graph
 
 pytestmark = pytest.mark.usefixtures("no_stored_home_timezone")
 
@@ -84,7 +85,7 @@ async def test_an_approved_tool_streams_its_card_on_the_run_that_redeems_it() ->
     repo.settle = AsyncMock(return_value=True)
     repo.finish_action = AsyncMock(return_value=True)
     graph: CompiledStateGraph = (
-        StateGraph(_State)
+        state_graph(_State)
         .add_node("redeem", _redeem_node)
         .add_edge(START, "redeem")
         .add_edge("redeem", END)

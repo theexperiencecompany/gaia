@@ -66,7 +66,7 @@ missing record means the module was killed or crashed, and says so.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Generator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, suppress
 import dataclasses
@@ -89,7 +89,8 @@ import sys
 import threading
 import time
 from types import FrameType
-from typing import IO
+from typing import IO, cast
+import urllib.parse
 from urllib.parse import urlparse
 
 from lib import mutation_report as report
@@ -160,6 +161,7 @@ DURATIONS_FILE = "shard.durations.json"
 HISTORY_RUNS = 5
 # gitea-mq's batch branches (`gitea-mq/batch/N`): the runs whose proofs the next batch reuses.
 QUEUE_BRANCH_PREFIX = "gitea-mq/"
+MANUAL_EVENT = "workflow_dispatch"
 # A run that never finished its shards uploaded nothing worth downloading.
 UNMEASURED_CONCLUSIONS = frozenset({"cancelled", "skipped"})
 # The clean modules a shard proved, keyed by what the proof rests on (ModuleWork.proof_key):
@@ -197,9 +199,10 @@ LOCAL_LOG_DIR = Path("verify-logs/mutation")
 LOCAL_WORKERS_PER_LANE = 2
 # Measured: a lane's mutmut process holds ~0.5 GB and each forked worker ~0.15 GB more.
 LOCAL_LANE_MEMORY_BYTES = 2 * 1024**3
-# Services lanes at once: each holds its own test databases, and test-services.sh makes 16
+# Worker ids the services lanes share out, one per mutant child: test-services.sh makes 16
 # RabbitMQ vhosts, gw0 being the unit lanes'.
-LOCAL_MAX_SERVICES_LANES = 8
+LOCAL_SERVICES_WORKERS = 15
+LOCAL_MAX_SERVICES_LANES = 7
 # Held for a whole local run: each run clears LOCAL_LOG_DIR, which a second one would do mid-run.
 LOCAL_LOCK = Path("verify-logs/mutation.lock")
 SHARD_LOG_TAIL_BYTES = 200_000
@@ -369,7 +372,9 @@ class ModuleWork:
             testfiles=tuple(str(f) for f in testfiles),
             ranges=_compact(item["changed_lines"]),
             mutants=int(str(item["mutants"])),
-            mutant_lines=tuple((int(line), int(count)) for line, count in mutant_lines),
+            mutant_lines=tuple(
+                (int(line), int(count)) for line, count in cast("list[list[int]]", mutant_lines)
+            ),
         )
 
     @classmethod
@@ -477,7 +482,7 @@ def _planned_group() -> str:
     if not plan or not label:
         return ""
     try:
-        groups: dict[str, str] = json.loads(Path(plan).read_text())
+        groups = cast("dict[str, str]", json.loads(Path(plan).read_text()))
         return groups[label]
     except (OSError, ValueError, KeyError) as exc:
         raise UsageError(
@@ -815,12 +820,12 @@ def floor_rates(history: Path) -> dict[str, float]:
         for module, rate in _run_floor_rates(run).items():
             if module not in measured:
                 floors[module] = max(floors.get(module, 0.0), rate)
-        measured |= _run_durations(run).keys()
+        measured.update(_run_durations(run))
     return floors
 
 
 def proven_keys(history: Path) -> dict[str, set[str]]:
-    """Read every proof earlier batch runs recorded or carried forward."""
+    """Read every proof earlier runs recorded or carried forward."""
     proven: dict[str, set[str]] = {}
     if not history.is_dir():
         return proven
@@ -832,15 +837,27 @@ def proven_keys(history: Path) -> dict[str, set[str]]:
 
 def batch_runs(repo: str) -> list[str]:
     """Return the ids of the newest completed ci.yml runs on this repo's merge-queue batch branches."""
+    return _completed_runs(
+        repo, "event=push", lambda branch: branch.startswith(QUEUE_BRANCH_PREFIX)
+    )
+
+
+def manual_runs(repo: str, branch: str) -> list[str]:
+    """Return the ids of the newest completed manual ci.yml runs of one branch of this repo."""
+    query = f"event={MANUAL_EVENT}&branch={urllib.parse.quote(branch, safe='')}"
+    return _completed_runs(repo, query, branch.__eq__)
+
+
+def _completed_runs(repo: str, query: str, wanted: Callable[[str], bool]) -> list[str]:
     listing = GitHub.from_env().get(
-        f"repos/{repo}/actions/workflows/ci.yml/runs?event=push&status=completed&per_page=100"
+        f"repos/{repo}/actions/workflows/ci.yml/runs?{query}&status=completed&per_page=100"
     )
     runs = []
     for run in records(listing, "workflow_runs"):
         head_repo = run.get("head_repository")
         branch = run.get("head_branch")
-        # A fork's run could upload any proofs it liked: same-repo batch branches only.
-        if not (isinstance(branch, str) and branch.startswith(QUEUE_BRANCH_PREFIX)):
+        # A fork's run could upload any proofs it liked: same-repo branches only.
+        if not (isinstance(branch, str) and wanted(branch)):
             continue
         if not (isinstance(head_repo, dict) and head_repo.get("full_name") == repo):
             continue
@@ -851,19 +868,26 @@ def batch_runs(repo: str) -> list[str]:
 
 
 def cmd_history(_args: list[str]) -> int:
-    """Land the durations and proofs the newest batch runs uploaded, one directory per run id."""
+    """Land the durations and proofs earlier runs uploaded, one directory per run id.
+
+    The newest batch runs', and on a manual run its own branch's earlier manual runs' too, so
+    a second one mutates only what changed. The queue never trusts a manual run's proof.
+    """
     out = Path(os.environ["MUTATION_HISTORY_DIR"])
     out.mkdir(parents=True, exist_ok=True)
     repo = os.environ["GITHUB_REPOSITORY"]
     try:
         earlier = batch_runs(repo)
+        if os.environ.get("GITHUB_EVENT_NAME") == MANUAL_EVENT:
+            earlier += manual_runs(repo, os.environ["GITHUB_REF_NAME"])
     except GitHubError as err:
         print(
-            f"::warning::mutation history: the batch runs are unreadable ({err}); "
+            f"::warning::mutation history: the earlier runs are unreadable ({err}); "
             "the plan uses the estimates"
         )
         return 0
-    for run in earlier:
+
+    def download(run: str) -> None:
         # No such artifact (a run that mutated nothing) is not an error: the next run may have it.
         subprocess.run(
             ["gh", "run", "download", run, "--repo", repo, "-p", f"{DURATIONS_ARTIFACT}-*"]
@@ -871,15 +895,19 @@ def cmd_history(_args: list[str]) -> int:
             capture_output=True,
             check=False,
         )
+
+    # Every job waits for this one, so the runs download side by side: 17 s one after another.
+    with ThreadPoolExecutor(max_workers=2 * HISTORY_RUNS) as pool:
+        list(pool.map(download, earlier))
     measured = measured_durations(out)
     print(
-        f"mutation history: {len(measured)} module(s) measured across {len(earlier)} batch run(s)"
+        f"mutation history: {len(measured)} module(s) measured across {len(earlier)} earlier run(s)"
     )
     return 0
 
 
 def unproven(modules: list[ModuleWork], history: str | None) -> list[ModuleWork]:
-    """Drop the modules an earlier batch run proved clean at the same proof key."""
+    """Drop the modules an earlier run proved clean at the same proof key."""
     proven = proven_keys(Path(history)) if history else {}
     reused = {work.module: work.proof_key() for work in modules}
     reused = {module: key for module, key in reused.items() if key in proven.get(module, set())}
@@ -889,7 +917,7 @@ def unproven(modules: list[ModuleWork], history: str | None) -> list[ModuleWork]
         Path(carried).write_text(json.dumps(reused))
     if reused:
         print(
-            f"{len(reused)} module(s) already proven clean by an earlier batch, with the module, its "
+            f"{len(reused)} module(s) already proven clean by an earlier run, with the module, its "
             "tests and this tool unchanged since — not mutated again:"
         )
         for module in sorted(reused):
@@ -1016,7 +1044,7 @@ def services_precondition(work: Sequence[ModuleWork]) -> str | None:
 
 
 @contextmanager
-def shard_base() -> Iterator[Path | None]:
+def shard_base() -> Generator[Path | None]:
     """Stage ONE real copy of app/ + tests/ + scripts/ that every module hardlinks."""
     base = workdir_base() / f".mutation-base-{os.getpid()}"
     shutil.rmtree(base, ignore_errors=True)
@@ -1339,12 +1367,17 @@ def local_lanes(modules: list[ModuleWork], services_lanes: int = 1) -> list[list
     return shared + [[m] for m in modules if not m.needs_services]
 
 
-def local_services_worker(lane_index: int) -> str:
-    """Return the xdist worker id services lane lane_index runs its contract tests as.
+def local_services_children(services_lanes: int, workers: int) -> int:
+    """Return how many mutant children each services lane may run, every one on its own worker id."""
+    return max(min(workers, LOCAL_SERVICES_WORKERS // services_lanes), 1)
+
+
+def local_services_worker(lane_index: int, children: int) -> str:
+    """Return the first worker id of services lane lane_index; its mutant children count up from it.
 
     gw0 stays with the unit lanes, which share it as they always have.
     """
-    return f"gw{lane_index + 1}"
+    return f"gw{1 + lane_index * children}"
 
 
 def local_parallelism(lanes: int, budget: int, ram_bytes: int) -> tuple[int, int]:
@@ -1384,6 +1417,8 @@ def _run_local(args: list[str]) -> int:
     jobs, workers = local_parallelism(len(lanes), budget, ram)
     jobs = int(os.environ.get("MUTATION_JOBS") or jobs)
     children = isolated_children(os.environ.get("MUTMUT_MAX_CHILDREN"), workers)
+    services_lanes = sum(lane[0].needs_services for lane in lanes)
+    services_children = local_services_children(max(services_lanes, 1), int(children))
     print(
         f"mutation: {len(modules)} module(s) on {nproc} vCPUs — budget {budget}, "
         f"{jobs} in parallel x {children} mutant worker(s)",
@@ -1423,7 +1458,12 @@ def _run_local(args: list[str]) -> int:
 
     def run_lane(index: int, lane: list[ModuleWork]) -> list[tuple[ModuleWork, str]]:
         lane_env = (
-            {"PYTEST_XDIST_WORKER": local_services_worker(index)} if lane[0].needs_services else {}
+            {
+                "PYTEST_XDIST_WORKER": local_services_worker(index, services_children),
+                "MUTMUT_MAX_CHILDREN": str(services_children),
+            }
+            if lane[0].needs_services
+            else {}
         )
         return [run_one(work, lane_env) for work in lane]
 
@@ -1541,7 +1581,7 @@ def _testfiles(arg: str) -> tuple[str, ...]:
         raise UsageError("argument 2 must be a JSON array of path strings")
     if not files:
         raise UsageError("argument 2 is an empty JSON array — no test file to run")
-    return tuple(files)
+    return tuple(cast("list[str]", files))
 
 
 class Phases:

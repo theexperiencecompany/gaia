@@ -4,7 +4,7 @@ Each payload model names its effect, so the row's effect is derived from the pay
 written with and a row can never carry one effect's arguments under another's name.
 """
 
-from typing import ClassVar
+from typing import ClassVar, override
 
 from pydantic import BaseModel, ConfigDict, JsonValue
 
@@ -70,6 +70,7 @@ class SubscriptionAutomationSync(OutboxPayload):
     user_id: str
     sync: SubscriptionWorkflowSync
 
+    @override
     def ordering_key(self) -> str | None:
         """Order one user's moves: a resume must never overtake the pause written before it."""
         return f"{self.effect.value}:{self.user_id}"

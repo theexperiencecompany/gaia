@@ -29,7 +29,7 @@ import re
 import signal
 import tarfile
 import time
-from typing import Literal, TypeAlias, overload
+from typing import Literal, TypeAlias, TypedDict, Unpack, overload, override
 import uuid
 
 from e2b import (
@@ -244,6 +244,52 @@ async def _spawn_process(
     )
 
 
+async def _run_docker(*args: str, stdin: bytes | None = None) -> tuple[int, bytes, str]:
+    """Run docker with the given args on the host and return exit code and output."""
+    proc = await _spawn_process(["docker", *args], stdin=stdin)
+    stdout, stderr = await proc.communicate(stdin)
+    return proc.returncode or 0, stdout, stderr.decode(errors="replace")
+
+
+async def ensure_local_sandbox_image() -> None:
+    """Build the sandbox image on the host daemon unless it is already there."""
+    rc, _, _ = await _run_docker("image", "inspect", "--format", "{{.Id}}", LOCAL_SANDBOX_IMAGE)
+    if rc == 0:
+        return
+    build_args = [arg for value in _IMAGE_BUILD_ARGS for arg in ("--build-arg", value)]
+    rc, _, stderr = await _run_docker(
+        "build", "--tag", LOCAL_SANDBOX_IMAGE, *build_args, "-", stdin=_DOCKERFILE
+    )
+    if rc != 0:
+        raise LocalSandboxError(f"docker build failed for {LOCAL_SANDBOX_IMAGE}: {stderr.strip()}")
+    log.info(f"{LogTag.SANDBOX} built the local sandbox image", image=LOCAL_SANDBOX_IMAGE)
+
+
+class CommandOptions(TypedDict, total=False):
+    """The keywords of E2B's commands.run, which the local sandbox mirrors."""
+
+    background: bool | None
+    envs: dict[str, str] | None
+    user: str | None
+    cwd: str | None
+    on_stdout: Callable[[str], None] | None
+    on_stderr: Callable[[str], None] | None
+    timeout: float | None
+
+
+@dataclass(frozen=True)
+class CommandRequest:
+    """CommandOptions with E2B's defaults applied."""
+
+    background: bool | None = None
+    envs: dict[str, str] | None = None
+    user: str | None = None
+    cwd: str | None = None
+    on_stdout: Callable[[str], None] | None = None
+    on_stderr: Callable[[str], None] | None = None
+    timeout: float | None = 60
+
+
 class LocalDockerSandbox:
     """Per-user sandbox backed by docker exec against a sibling container.
 
@@ -255,7 +301,6 @@ class LocalDockerSandbox:
         if not user_id:
             raise ValueError("user_id is required")
         self.user_id = user_id
-        self.image = LOCAL_SANDBOX_IMAGE
         # Guards ensure_started() against concurrent first acquires racing two
         # `docker run`s into a name clash.
         self._start_lock = asyncio.Lock()
@@ -270,16 +315,11 @@ class LocalDockerSandbox:
     def sandbox_id(self) -> str:
         return self.container_name
 
+    @override
     def __repr__(self) -> str:
         return f"<LocalDockerSandbox {self.container_name}>"
 
     # ── low-level docker plumbing ────────────────────────────────────────
-
-    async def _run_docker(self, *args: str, stdin: bytes | None = None) -> tuple[int, bytes, str]:
-        """Run docker with the given args on the host and return exit code and output."""
-        proc = await _spawn_process(["docker", *args], stdin=stdin)
-        stdout, stderr = await proc.communicate(stdin)
-        return proc.returncode or 0, stdout, stderr.decode(errors="replace")
 
     async def _exec_argv(
         self,
@@ -301,12 +341,12 @@ class LocalDockerSandbox:
 
     async def _exec_capture(self, cmd_args: list[str]) -> tuple[int, bytes, str]:
         """Run a command inside the container, capturing (exit_code, stdout, stderr)."""
-        return await self._run_docker(*await self._exec_argv(cmd_args))
+        return await _run_docker(*await self._exec_argv(cmd_args))
 
     # ── container lifecycle ──────────────────────────────────────────────
 
     async def _container_state(self) -> _ContainerState:
-        rc, stdout, stderr = await self._run_docker(
+        rc, stdout, stderr = await _run_docker(
             "container",
             "inspect",
             "-f",
@@ -336,7 +376,7 @@ class LocalDockerSandbox:
 
     async def _ensure_network(self) -> None:
         """Create the isolated sandbox bridge network unless an earlier start did."""
-        rc, _, stderr = await self._run_docker(
+        rc, _, stderr = await _run_docker(
             "network",
             "create",
             "--driver",
@@ -349,19 +389,6 @@ class LocalDockerSandbox:
             raise LocalSandboxError(
                 f"docker network create failed for {LOCAL_SANDBOX_NETWORK}: {stderr.strip()}"
             )
-
-    async def _ensure_image(self) -> None:
-        """Build the sandbox image on the host daemon unless an earlier create did."""
-        rc, _, _ = await self._run_docker("image", "inspect", "--format", "{{.Id}}", self.image)
-        if rc == 0:
-            return
-        build_args = [arg for value in _IMAGE_BUILD_ARGS for arg in ("--build-arg", value)]
-        rc, _, stderr = await self._run_docker(
-            "build", "--tag", self.image, *build_args, "-", stdin=_DOCKERFILE
-        )
-        if rc != 0:
-            raise LocalSandboxError(f"docker build failed for {self.image}: {stderr.strip()}")
-        log.info(f"{LogTag.SANDBOX} built the local sandbox image", image=self.image)
 
     async def _residence_args(self) -> list[str]:
         """Prepare the user's workspace subpaths; return the args that mount them and keep the container."""
@@ -378,10 +405,10 @@ class LocalDockerSandbox:
         return "infinity"
 
     async def _create_container(self) -> tuple[int, str]:
-        await self._ensure_image()
+        await ensure_local_sandbox_image()
         residence_args = await self._residence_args()
         await self._ensure_network()
-        rc, _, stderr = await self._run_docker(
+        rc, _, stderr = await _run_docker(
             "run",
             "-d",
             "--name",
@@ -414,7 +441,7 @@ class LocalDockerSandbox:
             f"HOME={SANDBOX_USER_HOME}",
             # PID 1 is sleep, which reaps nothing: tini reaps the agents' orphaned children.
             "--init",
-            self.image,
+            LOCAL_SANDBOX_IMAGE,
             "sleep",
             self._sleep_for(),
         )
@@ -440,7 +467,7 @@ class LocalDockerSandbox:
                 state = _MISSING_CONTAINER
             if not state.running:
                 if state.exists:
-                    rc, _, stderr = await self._run_docker("start", self.container_name)
+                    rc, _, stderr = await _run_docker("start", self.container_name)
                     action = "start"
                 else:
                     rc, stderr = await self._create_container()
@@ -490,7 +517,7 @@ class LocalDockerSandbox:
 
     async def pause(self) -> None:
         """Stop the container (its files survive on the workspace volume)."""
-        rc, _, stderr = await self._run_docker("stop", self.container_name)
+        rc, _, stderr = await _run_docker("stop", self.container_name)
         if rc != 0:
             raise LocalSandboxError(
                 f"docker stop failed for {self.container_name}: {stderr.strip()}"
@@ -498,7 +525,7 @@ class LocalDockerSandbox:
 
     async def kill(self) -> bool:
         """Force-remove the container. False (never raises) if already gone."""
-        rc, stdout, stderr = await self._run_docker("rm", "-f", self.container_name)
+        rc, stdout, stderr = await _run_docker("rm", "-f", self.container_name)
         if rc == 0:
             # Docker 29 exits 0 for a forced remove of a missing container, silently or
             # with "No such container"; only an actual removal echoes the name.
@@ -522,63 +549,36 @@ class LocalDockerSandbox:
         def __init__(self, sandbox: LocalDockerSandbox) -> None:
             self._sandbox = sandbox
 
-        async def run(
-            self,
-            cmd: str,
-            *,
-            background: bool | None = None,
-            envs: dict[str, str] | None = None,
-            user: str | None = None,
-            cwd: str | None = None,
-            on_stdout: Callable[[str], None] | None = None,
-            on_stderr: Callable[[str], None] | None = None,
-            timeout: float | None = 60,
-        ) -> CommandResult:
-            return await self._sandbox.commands_run(
-                cmd,
-                background=background,
-                envs=envs,
-                user=user,
-                cwd=cwd,
-                on_stdout=on_stdout,
-                on_stderr=on_stderr,
-                timeout=timeout,
-            )
+        async def run(self, cmd: str, **options: Unpack[CommandOptions]) -> CommandResult:
+            return await self._sandbox.commands_run(cmd, CommandRequest(**options))
 
     @property
     def commands(self) -> CommandsFacade:
         return LocalDockerSandbox.CommandsFacade(self)
 
-    async def commands_run(
-        self,
-        cmd: str,
-        *,
-        background: bool | None,
-        envs: dict[str, str] | None,
-        user: str | None,
-        cwd: str | None,
-        on_stdout: Callable[[str], None] | None,
-        on_stderr: Callable[[str], None] | None,
-        timeout: float | None,
-    ) -> CommandResult:
+    async def commands_run(self, cmd: str, request: CommandRequest) -> CommandResult:
         """Run a command in the container through a login shell.
 
         Non-zero exits raise CommandExitException with captured output. The
         timeout is enforced inside the container, where killing the command's
         process group actually stops it; exceeding it raises TimeoutException.
         """
-        if background:
+        if request.background:
             raise NotImplementedError(
                 "commands.run(background=True) is not supported by the local "
                 "sandbox; detach inside the command itself (nohup … &)"
             )
+        timeout = request.timeout
         deadline = timeout if timeout is not None and timeout > 0 else None
         # e2b runs commands through a login shell (`bash -l -c`) so profile
         # environment is present — mirror it exactly.
         shell = ["/bin/bash", "-l", "-c", cmd]
         if deadline is not None:
             shell = ["timeout", "--signal=KILL", f"{deadline}s", *shell]
-        argv = ["docker", *await self._exec_argv(shell, user=user, envs=envs, cwd=cwd)]
+        argv = [
+            "docker",
+            *await self._exec_argv(shell, user=request.user, envs=request.envs, cwd=request.cwd),
+        ]
         loop = asyncio.get_running_loop()
         started = loop.time()
         proc = await _spawn_process(argv)
@@ -600,8 +600,8 @@ class LocalDockerSandbox:
             _deliver(decoder.decode(b"", final=True), parts, callback)
 
         pumps = [
-            asyncio.create_task(pump(proc.stdout, stdout_parts, on_stdout)),
-            asyncio.create_task(pump(proc.stderr, stderr_parts, on_stderr)),
+            asyncio.create_task(pump(proc.stdout, stdout_parts, request.on_stdout)),
+            asyncio.create_task(pump(proc.stderr, stderr_parts, request.on_stderr)),
         ]
         waiter = asyncio.create_task(proc.wait())
         host_deadline = (
@@ -682,7 +682,7 @@ class LocalDockerSandbox:
                 _raise_filetool_error("files.write(mkdir)", parent, exit_code, stderr)
             # docker cp is a host-side command (not an exec): stream the tar in
             # on stdin and unpack it straight into the parent directory.
-            exit_code, _, stderr = await sbx._run_docker(
+            exit_code, _, stderr = await _run_docker(
                 "cp",
                 "--archive",
                 "-",
@@ -762,12 +762,15 @@ class EphemeralDockerSandbox(LocalDockerSandbox):
         self._lifetime_seconds = lifetime_seconds
 
     @property
+    @override
     def container_name(self) -> str:
         return self._container_name
 
+    @override
     async def _residence_args(self) -> list[str]:
         return ["--rm"]
 
+    @override
     def _sleep_for(self) -> str:
         return str(self._lifetime_seconds)
 

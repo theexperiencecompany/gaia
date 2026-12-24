@@ -3,7 +3,6 @@
 import { ButtonGroup, Chip, Dropdown, Menu, Tooltip } from "@heroui/react";
 import {
   Alert01Icon,
-  ArrowDown01Icon,
   CursorMagicSelection03Icon,
   DateTimeIcon,
   Mail01Icon,
@@ -16,6 +15,7 @@ import {
   overlayVariants,
 } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { ChevronDown } from "@/components/shared/icons";
 import { shapeVariants } from "@/components/shared/shape";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 import { useIntegrationLookup } from "@/features/integrations/hooks/useIntegrationLookup";
@@ -360,7 +360,7 @@ export function MissingIntegrationsAlert({
               isIconOnly
               isDisabled={!!connectingId}
             >
-              <ArrowDown01Icon className="size-3.5" />
+              <ChevronDown className="size-3.5" />
             </GaiaButton>
             <Dropdown.Popover placement="bottom end">
               <Menu aria-label="Missing integrations to connect">

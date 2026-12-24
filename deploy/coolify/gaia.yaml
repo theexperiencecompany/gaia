@@ -107,6 +107,8 @@ services:
       interval: 30s
       timeout: 5s
       retries: 5
+      start_period: 30s
+      start_interval: 1s
 
   gaia-web:
     image: ghcr.io/theexperiencecompany/gaia-web:${GAIA_VERSION:-latest}
@@ -121,6 +123,8 @@ services:
       interval: 30s
       timeout: 10s
       retries: 5
+      start_period: 60s
+      start_interval: 1s
 
   gaia-backend:
     image: ghcr.io/theexperiencecompany/gaia:${GAIA_VERSION:-latest}
@@ -175,10 +179,12 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "postgres"]
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "127.0.0.1"]
       interval: 10s
       timeout: 10s
       retries: 5
+      start_period: 60s
+      start_interval: 1s
 
   redis:
     image: redis:8-alpine
@@ -190,6 +196,8 @@ services:
       interval: 10s
       timeout: 10s
       retries: 5
+      start_period: 60s
+      start_interval: 1s
 
   rabbitmq:
     image: rabbitmq:4.1.8-management

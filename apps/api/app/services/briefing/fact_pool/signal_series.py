@@ -8,6 +8,7 @@ values read; an amount the app gives no unit for is a series with no unit.
 from collections.abc import Sequence
 from itertools import groupby
 import re
+from typing import cast
 
 from app.models.brief_pool_models import DataSeries, SeriesPoint
 from app.models.scout_models import Signal
@@ -25,11 +26,14 @@ def _in_whole_units(amount: float, unit: str | None) -> tuple[float, str | None]
     match = _HUNDREDTHS.match(unit or "")  # pragma: no mutate — any non-"cents" blank misses alike
     if match is None:
         return amount, unit
-    return round(amount / _CENTS_PER_UNIT, _MONEY_DECIMALS), match.group("unit")
+    return cast(
+        "tuple[float, str | None]",
+        (round(amount / _CENTS_PER_UNIT, _MONEY_DECIMALS), match.group("unit")),
+    )
 
 
 def _slug(text: str) -> str:
-    return "_".join(_ID_WORD.findall(text.casefold()))
+    return cast("str", "_".join(_ID_WORD.findall(text.casefold())))
 
 
 def _group(signal: Signal) -> tuple[str, str, str | None]:

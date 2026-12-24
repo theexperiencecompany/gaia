@@ -9,32 +9,19 @@
 
 import {
   getCategoryInitial,
+  getToolLogoPath as getIconPath,
   getToolIconConfig,
-  getWebIntegrationLogoPath,
-  iconAliases,
   normalizeCategoryName,
   toolIconConfigs,
 } from "@shared/icons";
 
 export {
   getCategoryInitial,
+  getIconPath,
   getToolIconConfig,
-  iconAliases,
   normalizeCategoryName,
   toolIconConfigs,
 };
-
-/** Web-only icons that aren't shared with mobile (brand assets). */
-const webOnlyIconUrls: Record<string, string> = {
-  gaia: "/brand/gaia_logo.svg",
-};
-
-/** Get the full web URL for an image-based icon */
-export function getIconPath(category: string): string | null {
-  const config = getToolIconConfig(category);
-  if (!config?.isImage) return null;
-  return webOnlyIconUrls[config.icon] ?? getWebIntegrationLogoPath(config.icon);
-}
 
 /** WebP → OG-compatible format mapping (Satori doesn't support WebP) */
 const webpToOgFormat: Record<string, string> = {
@@ -43,9 +30,6 @@ const webpToOgFormat: Record<string, string> = {
 
 /** Get an OG-compatible icon path (converts WebP to PNG/SVG when available) */
 export function getOgIconPath(category: string): string | null {
-  const config = getToolIconConfig(category);
-  if (!config?.isImage) return null;
-
   const iconPath = getIconPath(category);
   if (!iconPath) return null;
 

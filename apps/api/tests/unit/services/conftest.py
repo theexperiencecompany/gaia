@@ -156,7 +156,7 @@ def mock_webhook_subscription_repository():
     mock_repo = MagicMock()
     mock_repo.get_by_dodo_id = AsyncMock(return_value=SAMPLE_SUBSCRIPTION)
     mock_repo.get_active_for_user = AsyncMock(return_value=None)
-    mock_repo.create = AsyncMock()
+    mock_repo.create_if_absent = AsyncMock(side_effect=lambda document: document)
     mock_repo.apply_update_by_dodo_id = AsyncMock(return_value=True)
     with patch("app.services.payments.subscription_events.subscription_repository", mock_repo):
         yield mock_repo

@@ -1,13 +1,14 @@
 import asyncio
 from collections import defaultdict, deque
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
 import contextlib
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 from urllib.parse import urlsplit, urlunsplit
 
-from crawl4ai import AsyncWebCrawler, BrowserConfig, CrawlerRunConfig
+from crawl4ai import AsyncWebCrawler, BrowserConfig, CrawlerRunConfig, ProxyConfig
+from crawl4ai.async_crawler_strategy import AsyncPlaywrightCrawlerStrategy
 from crawl4ai.content_filter_strategy import BM25ContentFilter
 from crawl4ai.markdown_generation_strategy import DefaultMarkdownGenerator
 
@@ -131,7 +132,7 @@ def _browser_config(cdp_url: str | None, *, proxy_url: str | None = None) -> Bro
             headless=True,
             browser_mode="dedicated",
             verbose=False,
-            proxy_config=proxy_url,
+            proxy_config=ProxyConfig.from_string(proxy_url),
             extra_args=["--proxy-bypass-list=<-loopback>"],
         )
     return BrowserConfig(headless=True, browser_mode="dedicated", verbose=False)
@@ -162,7 +163,7 @@ def _spawn_shielded_close(crawler: AsyncWebCrawler, context_name: str) -> asynci
 
 
 @asynccontextmanager
-async def managed_crawler(*, context_name: str = "crawl4ai") -> AsyncIterator[AsyncWebCrawler]:
+async def managed_crawler(*, context_name: str = "crawl4ai") -> AsyncGenerator[AsyncWebCrawler]:
     """Yield a started AsyncWebCrawler for the active engine, whose teardown survives cancellation.
 
     async with AsyncWebCrawler runs close() inside __aexit__, so a CancelledError
@@ -191,7 +192,9 @@ async def managed_crawler(*, context_name: str = "crawl4ai") -> AsyncIterator[As
 
             await page.route("**/*", _handle)
 
-        crawler.crawler_strategy.set_hook("on_page_context_created", _ssrf_route)
+        cast(AsyncPlaywrightCrawlerStrategy, crawler.crawler_strategy).set_hook(
+            "on_page_context_created", _ssrf_route
+        )
         try:
             await crawler.start()
         except BaseException:
@@ -360,12 +363,13 @@ async def _recover_with_single_url_crawls(
                     errors[url] = f"{context_name} recovery error: {e}"
                     continue
 
-                if not single_results:
+                fetched = cast("Sequence[object]", single_results)
+                if not fetched:
                     errors[url] = f"{context_name} returned no result"
                     continue
 
                 content, error = _extract_content_or_error(
-                    result=single_results[0],
+                    result=fetched[0],
                     context_name=context_name,
                     max_content_chars=params.max_content_chars,
                 )
@@ -604,5 +608,7 @@ async def batch_fetch_with_crawl4ai(
         )
         return {}, {**errors, **dict.fromkeys(urls, error)}
 
-    contents, fetch_errors = _assemble_batch_results(urls, results, params=params)
+    contents, fetch_errors = _assemble_batch_results(
+        urls, cast("Sequence[object]", results), params=params
+    )
     return contents, {**errors, **fetch_errors}

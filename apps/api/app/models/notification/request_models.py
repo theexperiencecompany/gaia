@@ -1,7 +1,8 @@
-from typing import Any, Generic, TypeVar
+from typing import Generic, TypeVar
 
 from pydantic import BaseModel, Field
 
+from app.models.field_types import WireJsonObject
 from app.models.notification.notification_models import BulkActions, NotificationView
 
 DataT = TypeVar("DataT")
@@ -43,7 +44,7 @@ class NotificationResponse(BaseModel, Generic[DataT]):
     data: DataT | None = None
 
 
-class ActionExecutionResponse(NotificationResponse[dict[str, Any]]):
+class ActionExecutionResponse(NotificationResponse[WireJsonObject]):
     """The execute-action envelope, under a name of its own.
 
     Parameterising the generic inline exports the component as

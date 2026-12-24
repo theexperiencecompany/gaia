@@ -30,6 +30,7 @@ from shared.py.analytics import UserId
 from shared.py.analytics.catalog.settings import (
     SettingsNotificationsToggled,
 )
+from tests.helpers import last_await
 
 NOTIF_BASE = "/api/v1/notifications"
 ANALYTICS_PATCH = "app.api.v1.endpoints.notification.capture"
@@ -171,7 +172,7 @@ class TestGetNotifications:
         response = await client.get(f"{NOTIF_BASE}?status=read&channel_type=email&limit=7&offset=3")
         assert response.status_code == 200
 
-        call = mock_get.await_args
+        call = last_await(mock_get)
         assert call.args[0] == FAKE_USER_ID
         filters = call.kwargs["filters"]
         assert filters.status == NotificationStatus.READ
@@ -660,9 +661,22 @@ class TestRegisterDevice:
             json={
                 "token": "invalid_token",
                 "platform": "ios",
+                "device_id": "iphone-15",
             },
         )
         assert response.status_code == 400
+
+    @pytest.mark.parametrize("named", [{}, {"device_id": ""}, {"device_id": "x" * 129}])
+    async def test_a_push_token_must_name_the_phone_it_is_on(
+        self, device_tokens: MagicMock, client: AsyncClient, named: dict[str, str]
+    ):
+        """Unlinking a phone finds its push tokens by this id."""
+        response = await client.post(
+            f"{NOTIF_BASE}/register-device",
+            json={"token": PUSH_TOKEN, "platform": "ios", **named},
+        )
+        assert response.status_code == 422
+        device_tokens.register.assert_not_awaited()
 
     async def test_register_device_limit_exceeded(
         self, device_tokens: MagicMock, client: AsyncClient
@@ -670,7 +684,7 @@ class TestRegisterDevice:
         device_tokens.count_for_user.return_value = MAX_DEVICES_PER_USER
         response = await client.post(
             f"{NOTIF_BASE}/register-device",
-            json={"token": PUSH_TOKEN, "platform": "ios"},
+            json={"token": PUSH_TOKEN, "platform": "ios", "device_id": "iphone-15"},
         )
         assert response.status_code == 400
         device_tokens.get.assert_awaited_once_with(PUSH_TOKEN, user_id=FAKE_USER_ID)
@@ -684,11 +698,14 @@ class TestRegisterDevice:
         device_tokens.register.return_value = False
         response = await client.post(
             f"{NOTIF_BASE}/register-device",
-            json={"token": PUSH_TOKEN, "platform": "android"},
+            json={"token": PUSH_TOKEN, "platform": "android", "device_id": "pixel-9"},
         )
         assert response.status_code == 200
         device_tokens.register.assert_awaited_once_with(
-            user_id=FAKE_USER_ID, token=PUSH_TOKEN, platform=PlatformType.ANDROID, device_id=None
+            user_id=FAKE_USER_ID,
+            token=PUSH_TOKEN,
+            platform=PlatformType.ANDROID,
+            device_id="pixel-9",
         )
 
     async def test_register_device_service_failure(
@@ -697,7 +714,7 @@ class TestRegisterDevice:
         device_tokens.register.side_effect = RuntimeError("database down")
         response = await client.post(
             f"{NOTIF_BASE}/register-device",
-            json={"token": PUSH_TOKEN, "platform": "ios"},
+            json={"token": PUSH_TOKEN, "platform": "ios", "device_id": "iphone-15"},
         )
         assert response.status_code == 500
         assert response.json()["message"] == "Failed to register device token"
@@ -710,7 +727,7 @@ class TestRegisterDevice:
     async def test_register_device_exception(self, _count: AsyncMock, client: AsyncClient):
         response = await client.post(
             f"{NOTIF_BASE}/register-device",
-            json={"token": PUSH_TOKEN, "platform": "ios"},
+            json={"token": PUSH_TOKEN, "platform": "ios", "device_id": "iphone-15"},
         )
         assert response.status_code == 500
         assert response.json()["message"] == "Failed to register device token"

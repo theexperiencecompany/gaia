@@ -33,6 +33,7 @@ from app.services.hil.intent import (
 from app.services.hil.jev_judge import JevVerdict
 from app.services.hil.utils import PriorCall, unpack_tool_call
 from tests.factories import make_tool
+from tests.helpers import last_await
 
 from .conftest import CONVERSATION_ID, STREAM_ID, USER_ID, make_request
 
@@ -183,7 +184,7 @@ async def test_gate_threads_never_auto_prefs_into_the_judge() -> None:
         ) as judge,
     ):
         await gate._judge(request, context, unpack_tool_call(request), "s", None)
-    assert judge.await_args.args[0].never_auto is True
+    assert last_await(judge).args[0].never_auto is True
 
 
 async def _never_auto_for(request: ToolCallRequest, never_auto_tools: list[str]) -> bool:
@@ -204,7 +205,7 @@ async def _never_auto_for(request: ToolCallRequest, never_auto_tools: list[str])
         ) as judge,
     ):
         await gate._judge(request, context, unpack_tool_call(request), "s", None)
-    return bool(judge.await_args.args[0].never_auto)
+    return bool(last_await(judge).args[0].never_auto)
 
 
 def _mcp_request(integration_id: str) -> ToolCallRequest:
@@ -299,7 +300,7 @@ async def test_a_forbidden_verdict_asks_the_user_instead_of_refusing() -> None:
     assert result is not None
     assert result.additional_kwargs[HIL_STATUS_KWARG] == "pending"
     ledger.register.assert_awaited_once()
-    assert requested.await_args.args[2].auto_reason == ASK_OBJECTION
+    assert last_await(requested).args[2].auto_reason == ASK_OBJECTION
 
 
 async def test_no_user_message_asks_and_says_there_was_nothing_to_check_against() -> None:
@@ -370,4 +371,4 @@ async def test_ask_carries_auto_mode_reason_to_card_and_model() -> None:
     assert result is not None
     assert result.additional_kwargs[HIL_STATUS_KWARG] == "pending"
     assert "Auto mode wasn't sure: vague scope" in result.content
-    assert requested.await_args.args[2].auto_reason == AUTO_ASK_NOTE
+    assert last_await(requested).args[2].auto_reason == AUTO_ASK_NOTE

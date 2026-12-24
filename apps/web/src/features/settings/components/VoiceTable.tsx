@@ -15,10 +15,10 @@ import {
   PlayIcon,
   StarIcon,
 } from "@icons";
+import { toneVariants } from "@shared/cards/tone";
 import { useCallback, useDeferredValue, useMemo } from "react";
 import { tableVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { toneVariants } from "@/components/shared/tone";
 import type { VoiceOption } from "@/features/settings/api/voiceApi";
 import { GenderIcon } from "@/features/settings/components/VoiceFilters";
 import { useVoicePreview } from "@/features/settings/hooks/useVoicePreview";

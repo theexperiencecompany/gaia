@@ -8,6 +8,7 @@ filter); everything semantic happens upstream in the engine.
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import cast as typing_cast
 import uuid
 
 from sqlalchemy import ARRAY, ColumnElement, Select, cast, func, literal, or_, select, update
@@ -24,6 +25,7 @@ from app.constants.memory import (
 from app.db.live_parents import live_parents
 from app.db.tables.conversations import ConversationRow
 from app.db.tables.memory import MemoryEntityLink, MemoryRecord
+from app.db.typed_sql import typed_sql
 from app.memory.pg_store._session import (
     LIKE_ESCAPE_CHAR,
     escape_like,
@@ -87,7 +89,7 @@ async def count_live_memories(user_id: str) -> int:
         result = await session.execute(
             select(func.count()).select_from(_active_memories_query(user_id).subquery())
         )
-        return result.scalar_one()
+        return typing_cast("int", result.scalar_one())
 
 
 async def get_memory(memory_id: str, user_id: str) -> MemoryRecord | None:
@@ -225,9 +227,14 @@ async def list_memories(
         filters.append(category_filter)
 
     async with memory_session() as session:
-        total = (
-            await session.execute(select(func.count()).select_from(MemoryRecord).where(*filters))
-        ).scalar_one()
+        total = typing_cast(
+            "int",
+            (
+                await session.execute(
+                    select(func.count()).select_from(MemoryRecord).where(*filters)
+                )
+            ).scalar_one(),
+        )
         result = await session.execute(
             select(MemoryRecord)
             .where(*filters)
@@ -246,7 +253,7 @@ async def fts_search(user_id: str, query: str, limit: int) -> list[tuple[MemoryR
     search_tsv column.
     """
     tsquery = func.websearch_to_tsquery("english", query)
-    rank = func.ts_rank_cd(MemoryRecord.search_tsv, tsquery)
+    rank = typed_sql(func.ts_rank_cd(MemoryRecord.search_tsv, tsquery))
     async with memory_session() as session:
         result = await session.execute(
             select(MemoryRecord, rank)
@@ -289,7 +296,7 @@ async def fast_candidates(
     if tokens:
         tsquery = func.to_tsquery("english", " | ".join(tokens))
         matched.append(MemoryRecord.search_tsv.op("@@")(tsquery))
-        rank = func.ts_rank_cd(MemoryRecord.search_tsv, tsquery)
+        rank = typed_sql(func.ts_rank_cd(MemoryRecord.search_tsv, tsquery))
     semantic_first = (
         (
             func.array_position(cast(pg_array(semantic_uuids), _UUID_ARRAY), MemoryRecord.id)

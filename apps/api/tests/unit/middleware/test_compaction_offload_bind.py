@@ -17,13 +17,17 @@ from langgraph.types import Command
 import pytest
 
 from app.agents.middleware import compaction as compaction_mod
-from app.agents.middleware.compaction import WorkspaceCompactionMiddleware
+from app.agents.middleware.compaction import (
+    ToolRules,
+    WorkspaceCompactionMiddleware,
+    _CompactionTarget,
+)
 from app.agents.tools.coding import query_json_tool
 from app.agents.tools.coding.query_json_tool import query_json
-from app.agents.workspace.offload import mark_offload, read_offload, tools_for_offload
-from tests.helpers import tool_call_request
+from app.agents.workspace.offload import OffloadInfo, mark_offload, read_offload, tools_for_offload
+from tests.helpers import last_await, tool_call_request, unchecked
 
-INFO = {
+INFO: OffloadInfo = {
     "path": "/w/x.jsonl",
     "bytes": 10,
     "fmt": "jsonl",
@@ -33,11 +37,12 @@ INFO = {
 
 
 def _marked(fmt: str = "jsonl") -> ToolMessage:
+    info: OffloadInfo = {**INFO, "fmt": unchecked(fmt)}  # a case picks an undeclared fmt
     return ToolMessage(
         content="digest",
         tool_call_id="1",
         name="GMAIL_FETCH_MESSAGES",
-        additional_kwargs=mark_offload({}, {**INFO, "fmt": fmt}),  # type: ignore[typeddict-item]  # loose dict expanded into a TypedDict parameter
+        additional_kwargs=mark_offload({}, info),
     )
 
 
@@ -109,7 +114,9 @@ def test_bind_ignores_non_str_junk_in_selected_tool_ids() -> None:
 
 async def test_awrap_excluded_tool_carrying_a_marker_still_binds() -> None:
     # The bind keys on the marker, not on compaction firing.
-    mw = WorkspaceCompactionMiddleware(excluded_tools={"GMAIL_FETCH_MESSAGES"})
+    mw = WorkspaceCompactionMiddleware(
+        tool_rules=ToolRules(excluded={"GMAIL_FETCH_MESSAGES"}),
+    )
 
     async def handler(_req: ToolCallRequest) -> ToolMessage:
         return _marked()
@@ -120,7 +127,9 @@ async def test_awrap_excluded_tool_carrying_a_marker_still_binds() -> None:
 
 
 async def test_awrap_miners_already_bound_leave_a_plain_message() -> None:
-    mw = WorkspaceCompactionMiddleware(excluded_tools={"GMAIL_FETCH_MESSAGES"})
+    mw = WorkspaceCompactionMiddleware(
+        tool_rules=ToolRules(excluded={"GMAIL_FETCH_MESSAGES"}),
+    )
     marked = _marked()
 
     async def handler(_req: ToolCallRequest) -> ToolMessage | Command[str]:
@@ -136,7 +145,9 @@ async def test_awrap_a_compacted_command_output_replaces_the_original_message() 
     mw = WorkspaceCompactionMiddleware()
     original = ToolMessage(content="huge", tool_call_id="1", name="GMAIL_FETCH_MESSAGES")
     compacted = _marked()
-    command: Command[str] = Command(update={"messages": [original], "selected_tool_ids": ["read"]})
+    command: Command[str] = Command[str](
+        update={"messages": [original], "selected_tool_ids": ["read"]}
+    )
 
     async def handler(_req: ToolCallRequest) -> ToolMessage | Command[str]:
         return command
@@ -172,13 +183,13 @@ async def test_awrap_without_a_vfs_session_offloads_under_the_thread() -> None:
     with patch.object(compaction_mod, "compact_tool_output", compact):
         await mw.awrap_tool_call(_request([]), handler)
 
-    assert compact.await_args.kwargs["conversation_id"] == "c1"
-    assert compact.await_args.kwargs["user_id"] == "u1"
+    assert last_await(compact).kwargs["workspace"].conversation_id == "c1"
+    assert last_await(compact).kwargs["workspace"].user_id == "u1"
 
 
 async def test_awrap_command_result_passes_through_untouched() -> None:
     mw = WorkspaceCompactionMiddleware()
-    cmd: Command[str] = Command(update={"messages": []})
+    cmd: Command[str] = Command[str](update={"messages": []})
     req = _request([], name="x")
 
     async def handler(_req: ToolCallRequest) -> ToolMessage | Command[str]:
@@ -222,14 +233,16 @@ async def test_persist_writes_raw_jsonl_and_query_json_can_mine_it(
         conversation_id="c1",
     )
     out = compaction_mod._stub_spill_message(
-        content_str=content,
+        _CompactionTarget(
+            content_str=content,
+            tool_name="search",
+            tool_call_id="1",
+            reason="large_output",
+            status="success",
+            existing_additional_kwargs={},
+        ),
         fmt=fmt,
         sandbox_path=sandbox_path,
-        tool_name="search",
-        tool_call_id="1",
-        reason="large_output",
-        status="success",
-        existing_additional_kwargs={},
     )
 
     assert captured["content"] == content  # RAW jsonl written, not a metadata wrapper
@@ -270,14 +283,16 @@ async def test_persist_text_output_marks_grep_only(
         conversation_id="c1",
     )
     out = compaction_mod._stub_spill_message(
-        content_str=content,
+        _CompactionTarget(
+            content_str=content,
+            tool_name="run",
+            tool_call_id="1",
+            reason="large_output",
+            status="success",
+            existing_additional_kwargs={},
+        ),
         fmt=fmt,
         sandbox_path=sandbox_path,
-        tool_name="run",
-        tool_call_id="1",
-        reason="large_output",
-        status="success",
-        existing_additional_kwargs={},
     )
 
     assert captured["content"] == content and captured["rel"].endswith(".txt")
@@ -303,7 +318,10 @@ def _composio_result(count: int) -> str:
 
 
 async def test_awrap_an_excluded_tool_behind_execute_is_left_alone() -> None:
-    mw = WorkspaceCompactionMiddleware(max_output_chars=100, excluded_tools={"NOISY_TOOL"})
+    mw = WorkspaceCompactionMiddleware(
+        max_output_chars=100,
+        tool_rules=ToolRules(excluded={"NOISY_TOOL"}),
+    )
     original = ToolMessage(content="x" * 5000, tool_call_id="1", name="execute")
 
     async def handler(_req: ToolCallRequest) -> ToolMessage | Command[str]:
@@ -322,7 +340,9 @@ async def test_awrap_a_record_limited_tool_behind_execute_is_filed_as_records(
         return Path("/host"), f"/workspace/sessions/{conversation_id}/{relative_path}"
 
     monkeypatch.setattr(compaction_mod, "write_session_file", fake_write)
-    mw = WorkspaceCompactionMiddleware(max_output_records={"GMAIL_FETCH_MESSAGES": 50})
+    mw = WorkspaceCompactionMiddleware(
+        tool_rules=ToolRules(max_records={"GMAIL_FETCH_MESSAGES": 50}),
+    )
 
     async def handler(_req: ToolCallRequest) -> ToolMessage | Command[str]:
         return ToolMessage(content=_composio_result(60), tool_call_id="1", name="execute")
@@ -343,7 +363,9 @@ async def test_awrap_a_record_limited_tool_behind_execute_is_filed_as_records(
 
 
 async def test_awrap_a_record_limited_tool_at_its_limit_stays_inline() -> None:
-    mw = WorkspaceCompactionMiddleware(max_output_records={"GMAIL_FETCH_MESSAGES": 50})
+    mw = WorkspaceCompactionMiddleware(
+        tool_rules=ToolRules(max_records={"GMAIL_FETCH_MESSAGES": 50}),
+    )
     original = ToolMessage(content=_composio_result(50), tool_call_id="1", name="execute")
 
     async def handler(_req: ToolCallRequest) -> ToolMessage | Command[str]:
@@ -353,7 +375,9 @@ async def test_awrap_a_record_limited_tool_at_its_limit_stays_inline() -> None:
 
 
 async def test_awrap_a_record_limited_tool_with_no_records_stays_inline() -> None:
-    mw = WorkspaceCompactionMiddleware(max_output_records={"GMAIL_FETCH_MESSAGES": 50})
+    mw = WorkspaceCompactionMiddleware(
+        tool_rules=ToolRules(max_records={"GMAIL_FETCH_MESSAGES": 50}),
+    )
     original = ToolMessage(content="plain text " * 100, tool_call_id="1", name="execute")
 
     async def handler(_req: ToolCallRequest) -> ToolMessage | Command[str]:
@@ -372,7 +396,10 @@ class _AttributeCall:
 
 
 async def test_awrap_an_attribute_form_execute_call_is_judged_as_its_real_tool() -> None:
-    mw = WorkspaceCompactionMiddleware(max_output_chars=100, excluded_tools={"NOISY_TOOL"})
+    mw = WorkspaceCompactionMiddleware(
+        max_output_chars=100,
+        tool_rules=ToolRules(excluded={"NOISY_TOOL"}),
+    )
     request = _execute_request("NOISY_TOOL")
     args: dict[str, object] = {"task_description": "t", "tool_name": "NOISY_TOOL", "data": {}}
     object.__setattr__(request, "tool_call", _AttributeCall("execute", args))

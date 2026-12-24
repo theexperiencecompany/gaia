@@ -1,9 +1,6 @@
 "use client";
 
-import type {
-  BriefingScheduleState,
-  DailyBriefDays,
-} from "@gaia/shared/api/generated";
+import type { BriefingScheduleState } from "@gaia/shared/api/generated";
 import {
   ListBox,
   Select,
@@ -11,17 +8,22 @@ import {
   ToggleButton,
   ToggleButtonGroup,
 } from "@heroui/react";
-import { formatClockTime, formatDate, formatHour } from "@shared/utils";
+import {
+  DAILY_BRIEF_DAYS,
+  dailyBriefNote,
+  type ScheduleChange,
+} from "@shared/settings";
+import { formatHour } from "@shared/utils";
 import type { ReactNode } from "react";
 import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { GaiaListBoxItem } from "@/components/shared/GaiaListBoxItem";
 import { GaiaSelectValue } from "@/components/shared/GaiaSelectValue";
 import { LoadError } from "@/components/shared/LoadError";
-import { quietHoursLanding } from "@/features/briefing";
 import { NOTIFICATION_PLATFORMS } from "@/features/notification/constants";
 import { paywallCopyFor } from "@/features/pricing/constants";
 import { useIsPaid } from "@/features/pricing/hooks/useIsPaid";
+import { usePaywallAction } from "@/features/pricing/hooks/usePaywallAction";
 import {
   BriefChannelChips,
   type BriefChatTarget,
@@ -30,20 +32,11 @@ import { BriefsOffBlockedModal } from "@/features/settings/components/BriefsOffB
 import { ChatChannelSelect } from "@/features/settings/components/ChatChannelSelect";
 import { SettingsRow } from "@/features/settings/components/ui/SettingsRow";
 import { SettingsSection } from "@/features/settings/components/ui/SettingsSection";
-import {
-  type ScheduleChange,
-  useBriefingScheduleSettings,
-} from "@/features/settings/hooks/useBriefingScheduleSettings";
+import { useBriefingScheduleSettings } from "@/features/settings/hooks/useBriefingScheduleSettings";
 import { useChatChannelSettings } from "@/features/settings/hooks/useChatChannelSettings";
 import { usePlatformLinks } from "@/features/settings/hooks/usePlatformLinks";
-import { useUpgradeModalStore } from "@/stores/upgradeModalStore";
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
-
-const DAYS: { days: DailyBriefDays; label: string }[] = [
-  { days: "every_day", label: "Every day" },
-  { days: "weekdays", label: "Weekdays" },
-];
 
 const DAILY_LABEL = "Daily brief";
 const WEEKLY_LABEL = "Weekly digest";
@@ -113,17 +106,7 @@ function BriefChoice({
 
 function DailyBrief({ schedule, chat, saving, update }: BriefKindProps) {
   const { daily } = schedule;
-  const landsAt = quietHoursLanding(schedule);
-  const note = [
-    landsAt === null
-      ? null
-      : `Lands at ${formatClockTime(landsAt)}, when your quiet hours end.`,
-    schedule.next_daily_brief_at
-      ? `Next one ${formatDate(schedule.next_daily_brief_at, "dayTime")}.`
-      : null,
-  ]
-    .filter(Boolean)
-    .join(" ");
+  const note = dailyBriefNote(schedule);
 
   return (
     <BriefKind
@@ -142,11 +125,11 @@ function DailyBrief({ schedule, chat, saving, update }: BriefKindProps) {
           selectedKeys={[daily.days]}
           isDisabled={saving}
           onSelectionChange={(keys) => {
-            const match = DAYS.find(({ days }) => keys.has(days));
+            const match = DAILY_BRIEF_DAYS.find(({ days }) => keys.has(days));
             if (match) update({ daily: { days: match.days } });
           }}
         >
-          {DAYS.map(({ days, label }) => (
+          {DAILY_BRIEF_DAYS.map(({ days, label }) => (
             <ToggleButton key={days} id={days}>
               {label}
             </ToggleButton>
@@ -246,8 +229,8 @@ export function BriefingScheduleSettings() {
     keepBriefs,
   } = useBriefingScheduleSettings();
   const chat = useBriefChat();
-  const { hasEverSubscribed } = useIsPaid();
-  const openUpgradeModal = useUpgradeModalStore((s) => s.openModal);
+  const { hasEverSubscribed, paymentFailed } = useIsPaid();
+  const act = usePaywallAction();
 
   return (
     <SettingsSection
@@ -265,20 +248,17 @@ export function BriefingScheduleSettings() {
       {schedule?.paused_for_plan && (
         <SettingsRow
           label="Your briefs are paused"
-          description="Briefs on a schedule are part of GAIA Pro, so none are sent on the free plan."
+          description="Briefs on a schedule are part of GAIA Pro, so none are sent without it."
         >
           <GaiaButton
             size="sm"
             variant="primary"
             className="font-medium"
             onPress={() =>
-              openUpgradeModal(undefined, {
-                dismissible: true,
-                source: "settings_briefings",
-              })
+              act({ dismissible: true, source: "settings_briefings" })
             }
           >
-            {paywallCopyFor(hasEverSubscribed).cta}
+            {paywallCopyFor({ hasEverSubscribed, paymentFailed }).cta}
           </GaiaButton>
         </SettingsRow>
       )}

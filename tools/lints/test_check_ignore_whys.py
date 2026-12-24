@@ -1,10 +1,9 @@
 """Behaviour tests for tools/lints/check_ignore_whys.py.
 
 The checker replaces the set-ratchet: every escape hatch in the root
-``pyproject.toml`` (ruff ``ignore``, ruff ``per-file-ignores``, weakening mypy
-overrides) must carry a why-comment — trailing, or in a comment block directly
-above (for override blocks: directly above the header, matching the repo's
-convention of a rationale paragraph per block). Strict adjacency: a distant
+``pyproject.toml`` (ruff ``ignore``, ruff ``per-file-ignores``, a ty rule below
+error, ty's ``exclude``) must carry a why-comment — trailing, or in a comment block
+directly above. Strict adjacency: a distant
 comment must not silently cover a newly appended entry.
 """
 
@@ -29,13 +28,13 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "apps/x/handlers.py" = ["ARG001"]  # DI binds by name; unused params are contract
 
-[tool.mypy]
-check_untyped_defs = true
+[tool.ty.src]
+# Runs in another toolchain, whose packages this environment lacks.
+exclude = ["apps/x/templates/"]
 
-# Legacy module: staged-strict migration pending, tracked by the island's growth.
-[[tool.mypy.overrides]]
-module = "legacy.*"
-disallow_untyped_defs = false
+[tool.ty.rules]
+all = "error"
+truthiness = "ignore"  # bans a habit the code relies on
 """
 
 
@@ -98,42 +97,6 @@ def test_undocumented_per_file_entry_fails(repo: Path) -> None:
     assert '"apps/y/routes.py"' in result.stderr
 
 
-def test_weakening_mypy_override_without_comment_fails(repo: Path) -> None:
-    text = MINIMAL.replace(
-        "# Legacy module: staged-strict migration pending, tracked by the island's growth.\n",
-        "",
-    )
-    (repo / "pyproject.toml").write_text(text)
-    result = run(repo)
-    assert result.returncode == 1
-    assert "mypy-override[legacy.*]" in result.stderr
-
-
-def test_tightening_override_is_not_an_escape_hatch(repo: Path) -> None:
-    """A strict-island block (flags set true) needs no justification."""
-    text = MINIMAL + (
-        "\n[[tool.mypy.overrides]]\n"
-        'module = "app.db.repositories.*"\n'
-        "disallow_untyped_defs = true\n"
-        "warn_return_any = true\n"
-    )
-    (repo / "pyproject.toml").write_text(text)
-    result = run(repo)
-    assert result.returncode == 0, result.stderr
-
-
-def test_multi_line_block_comment_counts(repo: Path) -> None:
-    """Any prose line inside the contiguous block above the header documents it."""
-    text = MINIMAL.replace(
-        "# Legacy module: staged-strict migration pending, tracked by the island's growth.\n",
-        "# Why legacy.* stays loose:\n"
-        "# staged-strict migration pending, tracked by the island's growth.\n",
-    )
-    (repo / "pyproject.toml").write_text(text)
-    result = run(repo)
-    assert result.returncode == 0, result.stderr
-
-
 def test_distant_group_comment_does_not_cover_new_entry(repo: Path) -> None:
     """Strict adjacency: a comment above sibling A must not justify appended B."""
     text = MINIMAL.replace(
@@ -146,21 +109,36 @@ def test_distant_group_comment_does_not_cover_new_entry(repo: Path) -> None:
     assert 'ignore["E741"] has no why-comment' in result.stderr
 
 
-def test_single_line_module_array_does_not_swallow_weakening_keys(repo: Path) -> None:
-    """Treat keys after a one-line ``module = ["x"]`` as keys, not module names."""
-    text = MINIMAL + ('\n[[tool.mypy.overrides]]\nmodule = ["vendor.sdk"]\nignore_errors = true\n')
-    (repo / "pyproject.toml").write_text(text)
+@pytest.mark.parametrize("level", ["ignore", "warn"])
+@pytest.mark.parametrize(
+    "header",
+    ["", '\n[[tool.ty.overrides]]\ninclude = ["**/tests/**"]\n[tool.ty.overrides.rules]\n'],
+)
+def test_a_lowered_ty_rule_without_a_why_fails(repo: Path, header: str, level: str) -> None:
+    (repo / "pyproject.toml").write_text(f'{MINIMAL}{header}unsound-return = "{level}"\n')
     result = run(repo)
     assert result.returncode == 1
-    assert "mypy-override[vendor.sdk] (ignore_errors)" in result.stderr
+    assert "ty-rule[unsound-return] has no why-comment" in result.stderr
 
 
-def test_warn_unused_ignores_false_is_a_weakening(repo: Path) -> None:
-    """It defaults true; setting it false hides dead ``type: ignore`` comments."""
-    text = MINIMAL + (
-        '\n[[tool.mypy.overrides]]\nmodule = "flaky.*"\nwarn_unused_ignores = false\n'
+def test_a_ty_rule_held_at_error_is_not_an_escape_hatch(repo: Path) -> None:
+    (repo / "pyproject.toml").write_text(MINIMAL + 'unsound-return = "error"\n')
+    result = run(repo)
+    assert result.returncode == 0, result.stderr
+
+
+def test_files_ty_skips_need_a_why(repo: Path) -> None:
+    text = MINIMAL.replace(
+        "# Runs in another toolchain, whose packages this environment lacks.\n", ""
     )
     (repo / "pyproject.toml").write_text(text)
     result = run(repo)
     assert result.returncode == 1
-    assert "mypy-override[flaky.*] (warn_unused_ignores)" in result.stderr
+    assert "ty-exclude has no why-comment" in result.stderr
+
+
+def test_a_multi_line_block_comment_counts(repo: Path) -> None:
+    text = MINIMAL.replace("# Runs in another", "# Why these are skipped:\n# they run in another")
+    (repo / "pyproject.toml").write_text(text)
+    result = run(repo)
+    assert result.returncode == 0, result.stderr

@@ -21,6 +21,7 @@ from app.models.tell_models import AllowanceNotice, AllowanceState, Tell
 from app.services import usage_heads_up
 from app.services.usage_heads_up import notify_monthly_heads_up_once, notify_tracked_todos_paused
 from app.utils.timezone import Timezone
+from tests.helpers import disconnect_pool, last_await
 
 USER = "u-heads-up"
 WINDOW = "20990115"
@@ -33,7 +34,7 @@ async def fake_redis() -> AsyncIterator[fakeredis.aioredis.FakeRedis]:
     with patch.object(redis_cache, "redis", client):
         yield client
     await client.flushall()
-    await client.connection_pool.disconnect()
+    await disconnect_pool(client)
 
 
 @pytest.fixture
@@ -67,7 +68,7 @@ class TestMonthlyHeadsUp:
     ) -> None:
         await notify_monthly_heads_up_once(USER)
 
-        request = created.await_args.args[0]
+        request = last_await(created).args[0]
         assert request.id == str(
             uuid5(NAMESPACE_URL, "gaia-notification:u-heads-up:usage_heads_up:monthly:20990115")
         )
@@ -121,7 +122,7 @@ class TestTrackedTodosPaused:
         notify = AsyncMock()
         with patch.object(usage_heads_up, "tell_user", notify):
             await notify_tracked_todos_paused(user_id, reset_at, self.MELBOURNE)
-        return notify.await_args.args[0]
+        return last_await(notify).args[0]
 
     async def test_names_the_reset_day_in_the_users_zone(self) -> None:
         request = await self._sent(USER, self.RESET)

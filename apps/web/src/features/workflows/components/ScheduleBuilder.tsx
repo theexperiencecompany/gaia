@@ -1,6 +1,6 @@
 import { Input, ListBox, Select, TextField } from "@heroui/react";
 import { Clock01Icon, InformationCircleIcon } from "@icons";
-import { to12Hour, to24Hour } from "@shared/utils";
+import { describeCron, to12Hour, to24Hour } from "@shared/utils";
 import { useEffect, useMemo, useState } from "react";
 import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaListBoxItem } from "@/components/shared/GaiaListBoxItem";
@@ -10,7 +10,6 @@ import { useCronValidation } from "../hooks/useCronValidation";
 import {
   buildCronExpression,
   type CronSchedule,
-  describeCron,
   parseCronExpression,
 } from "../utils/cronUtils";
 import type { TimezoneAutocompleteProps } from "./TimezoneAutocomplete";

@@ -26,6 +26,7 @@ from httpx import AsyncClient
 import pytest
 
 from app.models.payment_models import ProcessedWebhookUpdate, SubscriptionDocument
+from app.models.webhook_models import DodoWebhookPayload
 from app.services.payments.payment_webhook_service import payment_webhook_service
 
 pytestmark = pytest.mark.stress
@@ -215,15 +216,17 @@ class _FakeSubscriptionRepository:
     def __init__(self) -> None:
         self.created: list[SubscriptionDocument] = []
 
-    async def get_by_dodo_id(self, dodo_id: str) -> SubscriptionDocument | None:
+    async def get_by_dodo_id(
+        self, dodo_id: str, *, lock: bool = False
+    ) -> SubscriptionDocument | None:
         return next((sub for sub in self.created if sub.dodo_subscription_id == dodo_id), None)
 
-    async def create(self, doc: SubscriptionDocument) -> SubscriptionDocument:
+    async def create_if_absent(self, doc: SubscriptionDocument) -> SubscriptionDocument:
         self.created.append(doc)
         return doc
 
 
-def _dodo_subscription_active_payload() -> dict[str, Any]:
+def _dodo_subscription_active_payload() -> DodoWebhookPayload:
     return {
         "business_id": "biz_123",
         "type": "subscription.active",

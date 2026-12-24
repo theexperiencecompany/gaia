@@ -25,7 +25,7 @@ class DeviceConnectionManager:
         return cast("DeviceConnectionManager", cls._instance)
 
     def __init__(self) -> None:
-        # _connections is set in __new__; annotate for mypy.
+        # _connections is set in __new__; annotate for ty.
         self._connections: dict[str, WebSocket]
 
     def add(self, device_id: str, websocket: WebSocket) -> None:
@@ -41,6 +41,10 @@ class DeviceConnectionManager:
 
     def get(self, device_id: str) -> WebSocket | None:
         return self._connections.get(device_id)
+
+    def device_ids(self) -> list[str]:
+        """Return every device this pod holds a socket for."""
+        return list(self._connections)
 
     def owns(self, device_id: str) -> bool:
         return device_id in self._connections

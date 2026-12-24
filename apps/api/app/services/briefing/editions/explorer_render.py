@@ -14,6 +14,7 @@ from functools import lru_cache
 import json
 from pathlib import Path
 import re
+from typing import cast
 
 from app.constants.briefing import (
     DECK_MAX_LINES,
@@ -115,7 +116,7 @@ def explorer_family_ids() -> tuple[str, ...]:
 @lru_cache(maxsize=1)
 def _raw_assets() -> dict[str, str]:
     """Return assets.json: asset key -> base64 file bytes."""
-    raw: dict[str, str] = json.loads(_ASSETS_JSON.read_text())
+    raw = cast("dict[str, str]", json.loads(_ASSETS_JSON.read_text()))
     return raw
 
 

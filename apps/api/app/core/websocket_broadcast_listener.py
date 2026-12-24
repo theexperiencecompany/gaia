@@ -14,22 +14,15 @@ meaningful to a socket that is connected *now* — a message held for a replica
 that is down would have no socket to land on when it came back.
 """
 
-import asyncio
-import contextlib
 import json
 
 from pydantic import BaseModel, ValidationError
 
 from app.constants.log_tags import LogTag
-from app.constants.websocket import (
-    WEBSOCKET_BROADCAST_CHANNEL,
-    WEBSOCKET_LISTENER_RESUBSCRIBE_SECONDS,
-)
+from app.constants.websocket import WEBSOCKET_BROADCAST_CHANNEL
+from app.core.channel_listener import ChannelListener
 from app.core.websocket_manager import websocket_manager
-from app.db.redis import PubSubMessage, redis_cache
 from shared.py.wide_events import log, log_context
-
-_listener_task: asyncio.Task[None] | None = None
 
 
 class _Broadcast(BaseModel):
@@ -74,72 +67,6 @@ async def _dispatch(raw: str) -> None:
         )
 
 
-async def _consume() -> None:
-    """Subscribe once to the broadcast channel and fan messages to local sockets."""
-    client = redis_cache.redis
-    if client is None:
-        return
-    pubsub = client.pubsub()
-    await pubsub.subscribe(WEBSOCKET_BROADCAST_CHANNEL)
-    try:
-        while True:
-            message: PubSubMessage | None = await pubsub.get_message(
-                ignore_subscribe_messages=True, timeout=1.0
-            )
-            if message is None or message.get("type") != "message":
-                continue
-            raw = message["data"]
-            if isinstance(raw, bytes):
-                raw = raw.decode()
-            await _dispatch(raw)
-    finally:
-        with contextlib.suppress(Exception):
-            await pubsub.unsubscribe(WEBSOCKET_BROADCAST_CHANNEL)
-            await pubsub.aclose()
-
-
-async def _listener_loop() -> None:
-    """One wide event per subscription lifetime, so a wedged listener is visible.
-
-    The boundary is per attempt, not around the loop: it emits when a
-    subscription ends, carrying how long it survived and why it dropped. One
-    boundary around the whole loop would emit a single event at process exit.
-    """
-    if redis_cache.redis is None:
-        async with log_context("websocket_broadcast_subscription"):
-            log.error(f"{LogTag.STARTUP} WebSocket broadcast listener disabled (no Redis)")
-        return
-    while True:
-        async with log_context("websocket_broadcast_subscription"):
-            try:
-                await _consume()
-            except asyncio.CancelledError:
-                raise
-            except Exception as e:
-                log.warning(
-                    f"{LogTag.STARTUP} WebSocket broadcast listener dropped, resubscribing",
-                    error=str(e),
-                    error_type=type(e).__name__,
-                )
-        await asyncio.sleep(WEBSOCKET_LISTENER_RESUBSCRIBE_SECONDS)
-
-
-def start_websocket_broadcast_listener() -> None:
-    """Start the shared per-pod broadcast listener (idempotent)."""
-    global _listener_task
-    if _listener_task is not None and not _listener_task.done():
-        return
-    _listener_task = asyncio.get_running_loop().create_task(_listener_loop())
-    log.info(f"{LogTag.STARTUP} WebSocket broadcast listener started")
-
-
-async def stop_websocket_broadcast_listener() -> None:
-    """Cancel and await the broadcast listener."""
-    global _listener_task
-    if _listener_task is None:
-        return
-    _listener_task.cancel()
-    with contextlib.suppress(asyncio.CancelledError):
-        await _listener_task
-    _listener_task = None
-    log.info(f"{LogTag.STARTUP} WebSocket broadcast listener stopped")
+websocket_broadcast_listener = ChannelListener(
+    "websocket_broadcast_subscription", WEBSOCKET_BROADCAST_CHANNEL, _dispatch
+)

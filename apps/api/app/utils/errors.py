@@ -11,6 +11,8 @@ structured error onto the wide event so it appears in the final log.
 """
 
 from dataclasses import dataclass, field
+from http import HTTPStatus
+from typing import override
 
 from app.constants.error_codes import INTEGRATION_NOT_CONNECTED
 
@@ -27,6 +29,7 @@ class AppError(Exception):
     public: dict[str, object] = field(default_factory=dict)
     meta: dict[str, object] = field(default_factory=dict)
 
+    @override
     def __str__(self) -> str:
         # The dataclass-generated __init__ never populates Exception.args, so
         # the default Exception.__str__ would return "". Surface the message so
@@ -182,3 +185,17 @@ __all__ = [
     "ShownTextTakenBackError",
     "create_error",
 ]
+
+
+class OwnerNotFoundError(AppError):
+    """Raised (403) when a record or background run names an owner that is not a user."""
+
+    def __init__(self, owner_id: str | None) -> None:
+        super().__init__(
+            message="The owner is not a GAIA user",
+            why="only a user may own a todo or workflow or have an agent act for them; "
+            "the template owner owns templates and never acts",
+            status_code=HTTPStatus.FORBIDDEN,
+            code="owner_not_a_user",
+            meta={"owner_id": owner_id},
+        )

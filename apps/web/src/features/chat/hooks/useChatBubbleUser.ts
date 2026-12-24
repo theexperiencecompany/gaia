@@ -1,5 +1,5 @@
+import { getEmojiCount, isOnlyEmojis } from "@shared/utils";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
-import { getEmojiCount, isOnlyEmojis } from "@/features/chat/utils/emojiUtils";
 import type { ChatBubbleUserProps } from "@/types/features/chatBubbleTypes";
 import type { AttachedFileData } from "@/types/shared/fileTypes";
 

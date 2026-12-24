@@ -2,17 +2,16 @@
 
 import { Spinner } from "@heroui/react";
 import { Cancel01Icon } from "@icons";
+import {
+  getFileTypeExtension,
+  getFormattedFileType,
+} from "@shared/cards/file-types";
 import { formatFileSize } from "@shared/utils";
 import Image from "next/image";
 import type { ReactNode } from "react";
 import { useState } from "react";
-
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { FileTypeIcon } from "@/features/chat/components/files/FileTypeIcon";
-import {
-  getFileTypeExtension,
-  getFormattedFileType,
-} from "@/features/chat/components/files/fileTypeConfig";
 import { isPrivateBlobUrl } from "@/lib/privateBlob";
 import { cn } from "@/lib/utils";
 

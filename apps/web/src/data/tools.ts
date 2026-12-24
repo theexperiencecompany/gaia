@@ -3,7 +3,7 @@
  * These are the open-source projects and amazing tools we love and want to celebrate
  */
 
-import { faviconUrl } from "@/lib/favicon";
+import { faviconUrl } from "@shared/cards/favicon";
 
 export interface Tool {
   name: string;

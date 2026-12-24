@@ -20,7 +20,7 @@ from app.models.share_models import ShareGrantPayload
 from app.services.share_service import _serializer, mint_share_url, redeem_share_grant
 from app.services.storage.juicefs import JuiceFSUnavailable
 from app.utils.errors import AppError
-from tests.helpers import tamper_signature
+from tests.helpers import present, tamper_signature
 
 MODULE = "app.services.share_service"
 
@@ -252,7 +252,7 @@ class TestRedeemShareGrant:
         # (any other itsdangerous use in this app) must not mint file grants.
         url = _mint_url(tmp_path)
         payload = _serializer().loads(_token_of(url))
-        unsalted = URLSafeTimedSerializer(settings.SHARE_GRANT_SECRET).dumps(payload)
+        unsalted = URLSafeTimedSerializer(present(settings.SHARE_GRANT_SECRET)).dumps(payload)
 
         assert await redeem_share_grant(unsalted) is None
 

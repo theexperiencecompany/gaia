@@ -917,4 +917,4 @@ Global scrollbar is already styled (8px, pill-shaped, `zinc-700` thumb). Use `.n
 - [ ] Icons from `@icons` only
 - [ ] Status colors use `/10` opacity backgrounds
 - [ ] Width: `w-fit min-w-[400px]` or `w-full`
-- [ ] If it's a native tool card: registered in `TOOL_RENDERERS`
+- [ ] If it's a native tool card: one shared card in `libs/shared/ts/src/cards`, registered in `CARD_RENDERERS`

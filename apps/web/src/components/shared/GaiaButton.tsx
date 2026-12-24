@@ -1,7 +1,7 @@
 "use client";
 
 import { Button, type ButtonProps } from "@heroui/react";
-
+import type { TextTone } from "@shared/cards/tone";
 import {
   buttonOverlayVariants,
   buttonVariants,
@@ -14,7 +14,6 @@ import type {
   ButtonVariants,
 } from "./buttonVariants.types";
 import type { Shape } from "./shape";
-import type { TextTone } from "./tone";
 
 /** HeroUI's button variants plus GAIA's, closed: a misspelt or v2 variant is a type error. */
 export type GaiaButtonVariant = NonNullable<ButtonVariants["variant"]>;

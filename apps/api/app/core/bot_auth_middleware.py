@@ -12,6 +12,7 @@ allowing bot requests to use the same endpoints as normal web auth.
 
 from collections.abc import Awaitable, Callable
 import secrets
+from typing import override
 
 from fastapi import Request, Response
 from jwt import PyJWTError
@@ -57,6 +58,7 @@ class BotAuthMiddleware(BaseHTTPMiddleware):
             "/health",
         ]
 
+    @override
     async def dispatch(
         self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:

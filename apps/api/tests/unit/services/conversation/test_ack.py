@@ -1,9 +1,10 @@
 """The instant reaction: one JEV call decides whether a user's message gets an emoji tap, and which."""
 
 import asyncio
-from collections.abc import AsyncIterator, Coroutine, Mapping
+from collections.abc import AsyncGenerator, Coroutine, Mapping
 from contextlib import asynccontextmanager
 import json
+from typing import cast
 from unittest.mock import AsyncMock, Mock, patch
 
 import httpx
@@ -71,7 +72,11 @@ def _kind_answer(probabilities: dict[str, float]) -> JevDecisionsResponse:
 def _failures(event: Mapping[str, object]) -> list[dict[str, object]]:
     warnings = event.get("warnings", [])
     assert isinstance(warnings, list)
-    return [w for w in warnings if w["msg"] == "reaction_ack.jev_failed"]
+    return [
+        w
+        for w in cast("list[dict[str, object]]", warnings)
+        if w["msg"] == "reaction_ack.jev_failed"
+    ]
 
 
 class TestPlatformPalette:
@@ -373,7 +378,7 @@ _PROBE_S = 0.05
 
 
 @asynccontextmanager
-async def _silent_jev() -> AsyncIterator[str]:
+async def _silent_jev() -> AsyncGenerator[str]:
     """Serve an OpenRouter base whose Decisions route accepts the connection and never answers."""
     held: list[asyncio.StreamWriter] = []
 

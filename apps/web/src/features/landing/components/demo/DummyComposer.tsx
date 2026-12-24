@@ -1,11 +1,5 @@
 import { Kbd, TextArea, Tooltip } from "@heroui/react";
-import {
-  ArrowRight01Icon,
-  ArrowUp02Icon,
-  AttachmentIcon,
-  PlusSignIcon,
-  ToolsIcon,
-} from "@icons";
+import { ArrowUp02Icon, AttachmentIcon, PlusSignIcon, ToolsIcon } from "@icons";
 import type React from "react";
 import { useRef, useState } from "react";
 import {
@@ -13,6 +7,7 @@ import {
   overlayVariants,
 } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { ChevronRight } from "@/components/shared/icons";
 import { Button as ShadcnButton } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -122,7 +117,7 @@ const DummyComposer: React.FC<{
                     })}
                   </div>
                 ))}
-                <ArrowRight01Icon width={18} height={18} className="ml-3" />
+                <ChevronRight width={18} height={18} className="ml-3" />
               </div>
             </div>
           </GaiaButton>

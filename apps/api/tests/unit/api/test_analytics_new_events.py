@@ -82,6 +82,7 @@ from shared.py.analytics.catalog.workflows import (
     WorkflowUpdated,
 )
 from shared.py.approvals import ApprovalOutcome, ApprovalStatus
+from tests.helpers import last_await
 
 pytestmark = pytest.mark.unit
 
@@ -338,7 +339,7 @@ class TestSkillNewEvents:
             mock_upd.return_value = _make_skill()
             resp = await client.put(f"{SK}/sk_abc123", json={"description": "new"})
         assert resp.status_code == 200
-        assert mock_upd.await_args.kwargs["author"] is SkillAuthor.USER
+        assert last_await(mock_upd).kwargs["author"] is SkillAuthor.USER
 
     async def test_enable_captures(self, client: AsyncClient) -> None:
         with (

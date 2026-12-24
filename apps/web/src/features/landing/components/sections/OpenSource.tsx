@@ -1,10 +1,9 @@
 import { Avatar, AvatarGroup } from "@heroui/react";
-import { ArrowRight01Icon } from "@icons";
 import Image from "next/image";
 import Link from "next/link";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { avatarVariants } from "@/components/shared/controlVariants";
-import { StarFilledIcon } from "@/components/shared/icons";
+import { ChevronRight, StarFilledIcon } from "@/components/shared/icons";
 import { RaisedButton } from "@/components/ui/raised-button";
 import Spinner from "@/components/ui/spinner";
 import { useGitHubContributors } from "@/hooks/useGitHubContributors";
@@ -173,7 +172,7 @@ export default function OpenSource() {
               color="#292929"
             >
               Read Docs
-              <ArrowRight01Icon width={15} />
+              <ChevronRight width={15} />
             </RaisedButton>
           </Link>
           <Link

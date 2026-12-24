@@ -27,6 +27,7 @@ from shared.py.analytics.catalog.settings import (
     SettingsBriefsOffResolved,
 )
 from tests.conftest import FAKE_USER
+from tests.helpers import present
 
 pytestmark = pytest.mark.service
 
@@ -54,7 +55,10 @@ async def _user() -> AsyncIterator[None]:
         await user_repository.delete(user_id)
     await user_repository.create(
         UserDocument(
-            id=FAKE_USER.user_id, email=FAKE_USER.email, name=FAKE_USER.name, timezone="UTC"
+            id=FAKE_USER.user_id,
+            email=present(FAKE_USER.email),
+            name=FAKE_USER.name,
+            timezone="UTC",
         )
     )
     await user_repository.create(

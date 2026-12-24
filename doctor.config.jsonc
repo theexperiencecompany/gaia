@@ -149,6 +149,78 @@
       {
         "files": ["**/lib/dependency-readiness.ts"],
         "rules": ["react-doctor/no-fetch-response-used-without-status-check"]
+      },
+      // The card kits and the phone's icon set are libraries of small parts under one
+      // import, mirrored name for name between web and phone so a shared card finds the
+      // same part in both. Splitting them only buys Fast Refresh, a development nicety,
+      // which falls back to a reload for the few edits these files get.
+      {
+        "files": [
+          "apps/mobile/src/components/card-kit/**",
+          "apps/mobile/src/components/icons/**",
+          "apps/web/src/components/card-kit/**",
+          "src/components/card-kit/**",
+          "src/components/icons/**"
+        ],
+        "rules": [
+          "react-doctor/only-export-components",
+          "react-doctor/no-multi-component-file"
+        ]
+      },
+      // These writes change nothing the app has cached: a support request, a share
+      // sheet or a copied link, and opening a chat app's own linking page, whose
+      // result arrives when the links are next read.
+      {
+        "files": [
+          "**/app/settings/help.tsx",
+          "**/components/card-kit/files.tsx",
+          "**/settings/hooks/usePlatformLinks.ts"
+        ],
+        "rules": ["react-doctor/query-mutation-missing-invalidation"]
+      },
+      // Set only as the thread passes its end, to show or hide the jump button, never
+      // on every scroll event.
+      {
+        "files": ["**/chat/ChatThread.tsx"],
+        "rules": ["react-doctor/rn-no-scroll-state"]
+      },
+      // The padding is the phone's safe area, which moves only when the phone turns.
+      {
+        "files": [
+          "**/chat/ChatSidebar.tsx",
+          "**/chat/ChatThread.tsx",
+          "**/chat/ToolPicker.tsx",
+          "**/settings/components/SettingsScreen.tsx"
+        ],
+        "rules": ["react-doctor/rn-scrollview-dynamic-padding"]
+      },
+      // Rows that are always a handful: a card's few tabs, at most five attachments,
+      // and the development gallery of every card, which exists to draw them all.
+      {
+        "files": [
+          "**/app/dev/cards.tsx",
+          "**/components/card-kit/tab-panels.tsx",
+          "**/chat/AttachmentStrip.tsx"
+        ],
+        "rules": ["react-doctor/rn-no-scrollview-mapped-list"]
+      },
+      // The first data is baked into the page a WebView loads, and later data is sent
+      // into that page: following the prop would reload the page on every change.
+      {
+        "files": ["**/components/card-kit/web-embed.tsx"],
+        "rules": ["react-doctor/no-derived-useState"]
+      },
+      // One random line per thinking phase: picked in render it would change with
+      // every streamed word.
+      {
+        "files": ["**/chat/components/ChatScreen.tsx"],
+        "rules": ["react-hooks-js/set-state-in-effect"]
+      },
+      // memoryApi is each app's own client handed to the shared hook, not a parent's
+      // callback: calling it with the page is how the hook loads that page.
+      {
+        "files": ["**/src/settings/memories.ts"],
+        "rules": ["react-doctor/no-pass-live-state-to-parent"]
       }
     ]
   }

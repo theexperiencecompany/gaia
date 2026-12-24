@@ -71,4 +71,4 @@ If you find duplicated logic across apps, consolidate it here. Update all import
 - **Infisical is not required for local dev** — missing Infisical env vars log a warning and return in non-production. In production (`ENV=production`) they raise `InfisicalConfigError`.
 - **Local env vars take precedence** over Infisical secrets — Infisical only injects keys that are not already set in `os.environ`.
 - **TypeScript package has no build step** — `main` and `types` both point to `src/index.ts`. It is consumed directly from source via workspace resolution.
-- No inline imports. All Python code must have full type annotations enforced by mypy + ruff.
+- No inline imports. All Python code must have full type annotations enforced by ty + ruff.

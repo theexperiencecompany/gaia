@@ -3,10 +3,10 @@
 import { Skeleton } from "@heroui/react";
 import { AiWebBrowsingIcon } from "@icons";
 import { ApiError } from "@shared/api";
+import { RecapSlideshow } from "@shared/cards/RecapSlideshow";
 import { useQuery } from "@tanstack/react-query";
 import Image from "next/image";
 import { useMemo } from "react";
-import { RecapSlideshow } from "@/components/browser/RecapSlideshow";
 import SearchedImageDialog from "@/features/chat/components/bubbles/bot/SearchedImageDialog";
 import { browserApi } from "../api/browserApi";
 

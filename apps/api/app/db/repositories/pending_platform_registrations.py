@@ -1,7 +1,7 @@
 """Repository for the pending_platform_registrations table.
 
-Global, one row per (user, platform): the handle a user registered upstream but has not yet
-linked. The UNIQUE (platform, platform_user_id) keeps two accounts from claiming the same handle;
+Global, one row per handle a user registered upstream and has not linked, or could not give
+back. The UNIQUE (platform, platform_user_id) keeps two accounts from claiming the same handle;
 created_at anchors the sweep that releases abandoned registrations.
 """
 
@@ -12,7 +12,6 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from app.constants.platform_links import Platform
 from app.db.repositories.postgres_base import ASCENDING, PostgresRepository
 from app.db.tables.identity import PendingPlatformRegistrationRow
-from app.db.unit_of_work import unit_of_work
 from app.models.platform_models import (
     PendingPlatformRegistrationDocument,
     PendingPlatformRegistrationUpdate,
@@ -29,15 +28,13 @@ class PendingPlatformRegistrationsRepository(
     update_model = PendingPlatformRegistrationUpdate
     uses_object_id = True
 
-    @unit_of_work
     async def record(
         self, *, user_id: str, platform: Platform, platform_user_id: str, created_at: datetime
     ) -> PendingPlatformRegistrationDocument | None:
         """Record the user's pending registration of this handle, restarting its expiry clock.
 
         Returns None when the handle is already pending on a different account, leaving that
-        account's registration and this user's earlier one as they were. A handle this user
-        registered earlier on the platform is replaced.
+        account's registration as it was. Handles this user registered earlier stay recorded.
         """
         document = PendingPlatformRegistrationDocument(
             user_id=user_id,
@@ -51,19 +48,14 @@ class PendingPlatformRegistrationsRepository(
             set_={"created_at": inserted.excluded.created_at},
             where=_Row.user_id == inserted.excluded.user_id,
         ).returning(*self._document_columns())
-        recorded = await self._one(claim)
-        if recorded is not None:
-            await self._delete_where(
-                _Row.user_id == user_id,
-                _Row.platform == platform,
-                _Row.platform_user_id != platform_user_id,
-            )
-        return recorded
+        return await self._one(claim)
 
-    async def get_for_user(
+    async def list_for_user(
         self, user_id: str, platform: str
-    ) -> PendingPlatformRegistrationDocument | None:
-        return await self._find_one(_Row.user_id == user_id, _Row.platform == platform)
+    ) -> list[PendingPlatformRegistrationDocument]:
+        return await self._find(
+            _Row.user_id == user_id, _Row.platform == platform, sort=[("created_at", ASCENDING)]
+        )
 
     async def find_older_than(
         self, platform: str, cutoff: datetime

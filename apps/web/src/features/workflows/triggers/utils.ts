@@ -5,13 +5,13 @@
  */
 
 import type { MyIntegrationItem } from "@shared/api/generated";
+import { describeCron } from "@shared/utils";
 import {
   getTriggerDisplayInfoBySlug,
   type TriggerDisplayInfo,
 } from "@shared/workflows";
 
 import type { Workflow } from "../api/workflowApi";
-import { describeCron } from "../utils/cronUtils";
 import type { TriggerConfigDraft, TriggerSchema } from "./types";
 
 /**

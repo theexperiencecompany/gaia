@@ -6,7 +6,7 @@ compact_tool_output, and for the same reason.
 """
 
 from collections.abc import Awaitable, Callable
-from typing import cast
+from typing import cast, override
 
 from langchain.agents.middleware import AgentMiddleware
 from langchain.agents.middleware.types import ToolCallRequest
@@ -20,6 +20,7 @@ from app.agents.llm.vision import describe_tool_media
 class MediaDescriptionMiddleware(AgentMiddleware):
     """Attaches a text description to any tool result whose images the model can't see."""
 
+    @override
     async def awrap_tool_call(
         self,
         request: ToolCallRequest,

@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.workers.tasks.app_learner_tasks import provision_app_learner_task
+from tests.helpers import last_await
 
 _MOD = "app.workers.tasks.app_learner_tasks"
 USER_ID = "507f1f77bcf86cd799439011"
@@ -24,7 +25,7 @@ class TestProvisionAppLearnerTask:
             result = await provision_app_learner_task({}, USER_ID, CONNECTED)
 
         provision.assert_awaited_once()
-        user_id, connected = provision.await_args.args
+        user_id, connected = last_await(provision).args
         assert user_id == USER_ID
         # The queue carries the payload as a plain dict; the task rebuilds the typed event.
         assert (connected.integration_id, connected.gaia_account_id) == ("splitwise", "ca_1")

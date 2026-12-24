@@ -246,7 +246,7 @@ class TimeSlot(BaseModel):
 
     model_config = ConfigDict(extra="forbid", serialize_by_alias=True)
 
-    # A literal alias: the mypy plugin reads it as one, and TIME_KEY is its twin.
+    # A literal alias: the checker reads it as one, and TIME_KEY is its twin.
     placeholder: str = Field(alias="$time", min_length=1)
     format: str = Field(min_length=1, description="strftime layout the tool takes")
 

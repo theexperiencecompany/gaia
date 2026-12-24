@@ -45,6 +45,23 @@ DELIVERY_CHANNEL_TYPES: Final = (*NotificationChannel, CHANNEL_TYPE_PUSH, CHANNE
 #: The push category the mobile app answers with approve/deny buttons.
 APPROVAL_PUSH_CATEGORY: Final = "hil_approval"
 
+EXPO_PUSH_SEND_URL: Final = "https://exp.host/--/api/v2/push/send"
+EXPO_PUSH_RECEIPTS_URL: Final = "https://exp.host/--/api/v2/push/getReceipts"
+EXPO_PUSH_TIMEOUT_SECONDS: Final = 10.0
+#: Expo's code for a phone that uninstalled the app or turned its token over.
+EXPO_DEVICE_GONE_ERROR: Final = "DeviceNotRegistered"
+#: The job that sends a push, the prefix of its per-notification id, and its retries: 15 s doubling over 5 tries.
+PUSH_SEND_TASK: Final = "send_push"
+PUSH_SEND_JOB_PREFIX: Final = "push:"
+PUSH_SEND_MAX_TRIES: Final = 5
+PUSH_SEND_RETRY_DELAY: Final = timedelta(seconds=15)
+#: The job that reads a push's receipts: Expo says to look after 15 minutes, and keeps them for 24 hours.
+PUSH_RECEIPTS_TASK: Final = "check_push_receipts"
+PUSH_RECEIPTS_DELAY: Final = timedelta(minutes=15)
+PUSH_RECEIPTS_MAX_TRIES: Final = 4
+#: The wide event's reason when Expo stayed away through every try.
+PUSH_FAILED_REASON: Final = "expo_unavailable"
+
 # External channel types a notification can be delivered on
 EXTERNAL_NOTIFICATION_CHANNELS = (
     NotificationChannel.TELEGRAM,

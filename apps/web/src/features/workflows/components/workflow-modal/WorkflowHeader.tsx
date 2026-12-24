@@ -21,13 +21,13 @@ import {
   ToggleOffIcon,
   ToggleOnIcon,
 } from "@icons";
+import { toneVariants } from "@shared/cards/tone";
 import { type Control, Controller, type FieldErrors } from "react-hook-form";
 import {
   chipVariants,
   inputVariants,
 } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { toneVariants } from "@/components/shared/tone";
 import { cn } from "@/lib/utils";
 import type { Workflow } from "../../api/workflowApi";
 import type { WorkflowFormData } from "../../schemas/workflowFormSchema";

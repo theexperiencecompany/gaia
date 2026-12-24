@@ -2,9 +2,10 @@
 
 from dataclasses import replace
 from datetime import UTC, datetime
+from typing import cast
 
 import pytest
-from tests.helpers import captured_wide_event
+from tests.helpers import at, captured_wide_event
 
 from app.constants.scouts import SCOUT_SIGNAL_CEILING
 from app.models.scout_models import PeopleRole, SignalFields, SignalImportance, SignalSource
@@ -796,7 +797,7 @@ class TestReadingProse:
         records = answer_of(text)
 
         assert isinstance(records, list)
-        assert [(r["title"], r["text"]) for r in records] == [
+        assert [(at(r, "title"), at(r, "text")) for r in records] == [
             ("Nike ran 4 new ads.", "Nike ran 4 new ads. Two are video."),
             ("Allbirds paused its campaign.", "Allbirds paused its campaign."),
         ]
@@ -869,7 +870,13 @@ def test_of_two_repeated_units_the_one_that_repeats_most_is_read() -> None:
 
     records = answer_of(text)
 
-    assert isinstance(records, list) and [r.get("title") for r in records] == ["A", "B", "C"]
+    assert isinstance(records, list) and [
+        r.get("title") for r in cast("list[dict[str, object]]", records)
+    ] == [
+        "A",
+        "B",
+        "C",
+    ]
 
 
 def test_an_account_answer_and_a_list_are_both_read() -> None:

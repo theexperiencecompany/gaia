@@ -13,7 +13,7 @@ fails the gate. `skipped` means `detect` proved the lane had nothing to check
 push). There is no informational tier. A lane that ran and reported nothing is
 `NO VERDICT` and fails too.
 
-Inside a grouped job (lint-node, lint-python, verify-python, lint-mixed, scan, web-test,
+Inside a grouped job (lint-node, lint-python, verify-python, verify-contracts, lint-mixed, test-harness, scan, web-test,
 ts-build-test) every check is an nx task: `runner.py run-job`
 runs the job's affected ones and `verdict.py post-statuses` posts each one that
 did not pass as its own `ci / <area> / <check>` commit status, records every

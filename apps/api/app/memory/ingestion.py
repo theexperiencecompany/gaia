@@ -79,7 +79,7 @@ class TranscriptTurn(TypedDict):
 
 
 class MemoryLimitReachedError(Exception):
-    """An explicit memory add was blocked by the free plan's live-fact cap.
+    """An explicit memory add was blocked by the live-fact cap for people without Pro.
 
     Raised only by retain_single (add_memory tool / POST endpoint) so the
     caller can surface an upgrade prompt. Passive ingestion never raises — it
@@ -89,7 +89,7 @@ class MemoryLimitReachedError(Exception):
     def __init__(self, limit: int) -> None:
         self.limit = limit
         super().__init__(
-            f"Free plan memory limit reached ({limit} saved memories). "
+            f"Memory limit without Pro reached ({limit} saved memories). "
             "Upgrade to Pro for unlimited memories."
         )
 
@@ -450,7 +450,7 @@ async def retain(
             # ``retain``'s signature stays ``list[dict[str, str]]`` because the same
             # list goes to the extractor; the turns are exactly ``TranscriptTurn``.
             user_id,
-            cast(list[TranscriptTurn], messages),
+            cast(list[TranscriptTurn], messages),  # ty: ignore[disjoint-cast]  # each turn is a plain dict with exactly these keys
             conversation_id=conversation_id,
             local_now=local_now,
         )
@@ -739,7 +739,8 @@ async def _store_conversation_chunks(
         nonlocal current, current_len
         if current:
             chunks.append("\n".join(current))
-            current, current_len = [], 0
+            current = []
+            current_len = 0
 
     for message in messages:
         content = message.get("content", "")

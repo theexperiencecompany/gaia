@@ -16,14 +16,14 @@ export type {
   CreateCustomIntegrationResponse,
 } from "@shared/api/generated";
 
-export type {
-  IntegrationConnectionData,
-  IntegrationStatusRecord as IntegrationStatus,
-} from "@shared/types";
+export type { IntegrationStatusRecord as IntegrationStatus } from "@shared/types";
+
+/** Where a sign-in went: this tab is leaving for it, or the desktop app opened a browser. */
+type SignInStarted = "redirecting" | "opened";
 
 /** `addIntegration`'s result: the API's answer plus the two client-side states. */
 export type AddIntegrationOutcome = Omit<AddIntegrationResponse, "status"> & {
-  status: AddIntegrationResponse["status"] | "redirecting" | "bearer_required";
+  status: AddIntegrationResponse["status"] | SignInStarted | "bearer_required";
 };
 
 /** `connectIntegration`'s result: the API's answer plus the client-side redirect. */
@@ -31,7 +31,7 @@ export type ConnectIntegrationOutcome = Omit<
   ConnectIntegrationResponse,
   "status"
 > & {
-  status: ConnectIntegrationResponse["status"] | "redirecting";
+  status: ConnectIntegrationResponse["status"] | SignInStarted;
 };
 
 /**

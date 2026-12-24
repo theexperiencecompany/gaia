@@ -14,6 +14,7 @@ parameter names. ContextVars set before call_next propagate into the
 downstream task, and a set inside one request's task never leaks into another's.
 """
 
+from collections.abc import Mapping
 from contextvars import ContextVar
 
 from app.models.user_models import AuthenticatedUser
@@ -33,7 +34,9 @@ def get_authenticated_user() -> AuthenticatedUser | None:
     return _authenticated_user.get()
 
 
-def resolve_caller(args: tuple[object, ...], kwargs: dict[str, object]) -> AuthenticatedUser | None:
+def resolve_caller(
+    args: tuple[object, ...], kwargs: Mapping[str, object]
+) -> AuthenticatedUser | None:
     """Resolve the calling user for a decorator wrapping an endpoint handler.
 
     Tries the request-scoped auth context first (immune to per-endpoint

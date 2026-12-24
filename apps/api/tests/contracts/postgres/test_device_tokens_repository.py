@@ -44,7 +44,7 @@ async def _register(
     token: str = TOKEN,
     user_id: str = USER,
     platform: PlatformType = PlatformType.IOS,
-    device_id: str | None = None,
+    device_id: str = "iphone-15",
 ) -> bool:
     return await repo.register(user_id=user_id, token=token, platform=platform, device_id=device_id)
 
@@ -65,7 +65,9 @@ class TestDeviceTokensRepository:
             " FROM device_tokens WHERE token = :token",
             token=TOKEN,
         )
-        assert (user_id, platform, device_id, is_active) == (USER, "ios", None, True)
+        assert (user_id, platform, device_id, is_active) == (USER, "ios", "iphone-15", True)
+        assert isinstance(created_at, datetime)
+        assert isinstance(updated_at, datetime)
         assert before <= created_at == updated_at <= datetime.now(UTC)
 
     async def test_registering_a_known_token_updates_it_in_place_and_keeps_created_at(

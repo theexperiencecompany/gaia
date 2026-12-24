@@ -9,11 +9,13 @@ additional_kwargs (F2).
 from __future__ import annotations
 
 from types import SimpleNamespace
+from typing import Literal
 
 from langchain_core.messages import ToolMessage
 import pytest
 
 from app.agents.workspace.offload import (
+    OffloadInfo,
     extract_offload_records,
     mark_offload,
     read_offload,
@@ -21,8 +23,15 @@ from app.agents.workspace.offload import (
     tools_for_offload,
 )
 from app.constants.offload import GREP_TOOL_NAME, OFFLOAD_KEY, QUERY_JSON_TOOL_NAME
+from tests.helpers import unchecked
 
-INFO = {"path": "/w/x.jsonl", "bytes": 10, "fmt": "jsonl", "producer": "p", "records": 3}
+INFO: OffloadInfo = {
+    "path": "/w/x.jsonl",
+    "bytes": 10,
+    "fmt": "jsonl",
+    "producer": "p",
+    "records": 3,
+}
 
 
 def _msg(additional_kwargs: dict) -> ToolMessage:
@@ -33,8 +42,8 @@ def _msg(additional_kwargs: dict) -> ToolMessage:
 
 
 def test_mark_offload_is_non_mutating_and_round_trips() -> None:
-    base = {"existing": 1}
-    out = mark_offload(base, INFO)  # type: ignore[arg-type]  # fixture passes a loose dict as OffloadInfo
+    base: dict[str, object] = {"existing": 1}
+    out = mark_offload(base, INFO)
     assert base == {"existing": 1}  # input untouched
     assert out[OFFLOAD_KEY] == INFO and out["existing"] == 1
     assert read_offload(_msg(out)) == INFO
@@ -54,33 +63,33 @@ def test_read_offload_path_not_str_is_none() -> None:
 
 def test_read_offload_non_dict_additional_kwargs_returns_none() -> None:
     # F2: must not raise AttributeError when additional_kwargs isn't a dict.
-    assert read_offload(SimpleNamespace(additional_kwargs="not-a-dict")) is None  # type: ignore[arg-type]  # SimpleNamespace fakes a ToolMessage
-    assert read_offload(SimpleNamespace(additional_kwargs=None)) is None  # type: ignore[arg-type]  # SimpleNamespace fakes a ToolMessage
-    assert read_offload(SimpleNamespace()) is None  # type: ignore[arg-type]  # SimpleNamespace fakes a ToolMessage
+    assert read_offload(unchecked(SimpleNamespace(additional_kwargs="not-a-dict"))) is None
+    assert read_offload(unchecked(SimpleNamespace(additional_kwargs=None))) is None
+    assert read_offload(unchecked(SimpleNamespace())) is None
 
 
 # --- tools_for_offload ------------------------------------------------------- #
 
 
 @pytest.mark.parametrize("fmt", ["json", "jsonl"])
-def test_tools_for_offload_structured_gets_jq_and_grep(fmt: str) -> None:
-    assert tools_for_offload({**INFO, "fmt": fmt}) == [QUERY_JSON_TOOL_NAME, GREP_TOOL_NAME]  # type: ignore[typeddict-item]  # loose dict expanded into a TypedDict parameter
+def test_tools_for_offload_structured_gets_jq_and_grep(fmt: Literal["json", "jsonl"]) -> None:
+    assert tools_for_offload({**INFO, "fmt": fmt}) == [QUERY_JSON_TOOL_NAME, GREP_TOOL_NAME]
 
 
 def test_tools_for_offload_text_gets_grep_only() -> None:
-    assert tools_for_offload({**INFO, "fmt": "text"}) == [GREP_TOOL_NAME]  # type: ignore[typeddict-item]  # loose dict expanded into a TypedDict parameter
+    assert tools_for_offload({**INFO, "fmt": "text"}) == [GREP_TOOL_NAME]
 
 
 @pytest.mark.parametrize("fmt", ["csv", "", "JSON", "yaml"])
 def test_tools_for_offload_unknown_fmt_gets_grep(fmt: str) -> None:
-    assert tools_for_offload({**INFO, "fmt": fmt}) == [GREP_TOOL_NAME]  # type: ignore[typeddict-item]  # loose dict expanded into a TypedDict parameter
+    marker: OffloadInfo = {**INFO, "fmt": unchecked(fmt)}  # outside the declared set
+    assert tools_for_offload(marker) == [GREP_TOOL_NAME]
 
 
 def test_tools_for_offload_missing_fmt_defaults_to_grep() -> None:
     # F1: a marker that only satisfied read_offload's `path` check must not KeyError.
-    assert tools_for_offload({"path": "/w/x", "bytes": 1, "producer": "p", "records": None}) == [  # type: ignore[typeddict-item]  # fixture omits the required fmt key on purpose
-        GREP_TOOL_NAME
-    ]
+    marker = unchecked({"path": "/w/x", "bytes": 1, "producer": "p", "records": None})  # no fmt
+    assert tools_for_offload(marker) == [GREP_TOOL_NAME]
 
 
 # --- sniff_offload_fmt ------------------------------------------------------- #

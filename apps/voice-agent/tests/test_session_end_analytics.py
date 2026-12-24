@@ -30,7 +30,7 @@ def _run_session_end(analytics: MagicMock) -> None:
         room=SimpleNamespace(name=f"voice_{USER_ID}"),
         add_shutdown_callback=callbacks.append,
     )
-    session = SimpleNamespace(on=lambda _event: lambda handler: handler)
+    session = SimpleNamespace(on=lambda _event, handler: handler)
     identity = {"room": ctx.room.name, "user_id": USER_ID, "job_id": "job-1"}
 
     _register_session_logging(

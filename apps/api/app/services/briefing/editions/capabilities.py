@@ -8,7 +8,7 @@ lead and its quote are not its to print.
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import get_args
+from typing import cast, get_args
 
 from app.constants.briefing import EditionFamily
 from app.models.brief_composition_models import BriefBlock, BriefBlockKind, ChartBlock, ChartKind
@@ -28,7 +28,7 @@ class EditionCapabilities:
         return block.kind in self.blocks
 
 
-_EVERY_BLOCK: frozenset[BriefBlockKind] = frozenset(get_args(BriefBlockKind)) - {"chart"}
+_EVERY_BLOCK = cast("frozenset[BriefBlockKind]", frozenset(get_args(BriefBlockKind)) - {"chart"})
 _EVERY_CHART = frozenset(ChartKind)
 _DRAWS_EVERYTHING = EditionCapabilities(blocks=_EVERY_BLOCK, charts=_EVERY_CHART)
 

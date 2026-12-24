@@ -125,11 +125,11 @@ vi.mock("@/features/integrations/api/integrationsApi", () => {
   };
 });
 
+import { formatToolName } from "@shared/utils";
 import { toolIconConfigs } from "@/config/toolIconConfig";
 import { LockedCategorySection } from "@/features/chat/components/composer/LockedCategorySection";
 import SlashCommandDropdown from "@/features/chat/components/composer/SlashCommandDropdown";
 import type { SlashCommandMatch } from "@/features/chat/hooks/useSlashCommands";
-import { formatToolName } from "@/features/chat/utils/chatUtils";
 
 class ResizeObserverStub implements ResizeObserver {
   private readonly cb: ResizeObserverCallback;

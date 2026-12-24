@@ -28,6 +28,7 @@ from scripts.payment_setup import (
 from scripts.plan_catalogue import ProductPrice, build_plan_catalogue
 
 from app.models.payment_models import PlanDocument, PlanDuration, PlanTier, PlanUpdate
+from tests.helpers import last_await
 
 MONTHLY = ProductPrice(product_id="monthly-id", amount=3000, currency="USD")
 YEARLY = ProductPrice(product_id="yearly-id", amount=30000, currency="USD")
@@ -200,7 +201,7 @@ async def test_invalidate_plan_cache_drops_every_key() -> None:
         cache.client = client
         await invalidate_plan_cache()
 
-    assert set(client.delete.await_args.args) == {"plans:active", "plans:all"}
+    assert set(last_await(client.delete).args) == {"plans:active", "plans:all"}
 
 
 async def test_apply_clears_the_cached_catalogue_after_the_writes(

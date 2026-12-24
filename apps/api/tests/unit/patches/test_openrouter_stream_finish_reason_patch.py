@@ -22,6 +22,7 @@ from pydantic_core import PydanticUndefined
 import pytest
 
 from app.patches.openrouter_stream_finish_reason_patch import apply
+from tests.helpers import present
 
 _CHUNK_WITHOUT_REASON = {"delta": {"content": ""}, "index": 0}
 
@@ -75,7 +76,7 @@ class TestFinishReasonPatch:
             }
         )
         assert chunk.finish_reason is None
-        assert chunk.delta.tool_calls[0].function.name == "f"
+        assert present(present(chunk.delta.tool_calls)[0].function).name == "f"
 
     def test_a_renamed_field_raises_instead_of_silently_patching_nothing(
         self, monkeypatch: pytest.MonkeyPatch

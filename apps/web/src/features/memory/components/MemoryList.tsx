@@ -1,24 +1,20 @@
 "use client";
 
 import { InputGroup, Skeleton, TextField } from "@heroui/react";
-import {
-  AiBrain01Icon,
-  ArrowLeft01Icon,
-  ArrowRight01Icon,
-  PlusSignIcon,
-  Search01Icon,
-} from "@icons";
+import { AiBrain01Icon, PlusSignIcon, Search01Icon } from "@icons";
+import { useMemoryList } from "@shared/settings";
 import { useCallback, useState } from "react";
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
 import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { ChevronLeft, ChevronRight } from "@/components/shared/icons";
 import { memoryApi } from "@/features/memory/api/memoryApi";
 import { AddMemoryModal } from "@/features/memory/components/AddMemoryModal";
 import { EditMemoryModal } from "@/features/memory/components/EditMemoryModal";
 import { MemoryEmptyState } from "@/features/memory/components/MemoryEmptyState";
 import { MemoryRow } from "@/features/memory/components/MemoryRow";
 import { useMemoryActions } from "@/features/memory/hooks/useMemoryActions";
-import { useMemoryListData } from "@/features/memory/hooks/useMemoryListData";
+
 import { useConfirmation } from "@/hooks/useConfirmation";
 import { toast } from "@/lib/toast";
 
@@ -49,7 +45,7 @@ async function confirmClearAll(confirm: Confirm, total: number) {
 }
 
 export function MemoryList({ onChanged }: MemoryListProps) {
-  const list = useMemoryListData();
+  const list = useMemoryList(memoryApi);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isClearing, setIsClearing] = useState(false);
   const { confirm, confirmationProps } = useConfirmation();
@@ -175,7 +171,7 @@ export function MemoryList({ onChanged }: MemoryListProps) {
             isDisabled={page <= 1}
             onPress={() => list.setPage(page - 1)}
           >
-            <ArrowLeft01Icon className="size-4" />
+            <ChevronLeft className="size-4" />
           </GaiaButton>
           <GaiaButton
             isIconOnly
@@ -186,7 +182,7 @@ export function MemoryList({ onChanged }: MemoryListProps) {
             isDisabled={page >= totalPages}
             onPress={() => list.setPage(page + 1)}
           >
-            <ArrowRight01Icon className="size-4" />
+            <ChevronRight className="size-4" />
           </GaiaButton>
         </div>
       )}

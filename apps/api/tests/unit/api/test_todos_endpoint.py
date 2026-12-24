@@ -4,7 +4,7 @@ Covers the MAX_PAGE_NUMBER page bound on the todo list endpoint, the
 happy path with the service faked, and analytics captures on mutations.
 """
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import UTC, datetime, time
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -52,6 +52,7 @@ from shared.py.analytics.catalog.triggers import TriggerGateEdited
 from tests.brief_schedule_helpers import NO_BRIEFS, WEEKLY_ONLY, make_schedule
 from tests.briefing_helpers import briefs_on
 from tests.conftest import FAKE_USER
+from tests.helpers import last_await
 
 TODOS_ENDPOINT = "app.api.v1.endpoints.todos"
 _TZ_BACKFILL = "app.api.v1.dependencies.oauth_dependencies._backfill_user_timezone"
@@ -132,7 +133,7 @@ class TestListTodos:
         body = resp.json()
         assert body["data"] == []
         assert body["meta"]["page"] == 1
-        assert list_todos.await_args.args[0] == "507f1f77bcf86cd799439011"
+        assert last_await(list_todos).args[0] == "507f1f77bcf86cd799439011"
 
     async def test_list_passes_resolved_dates_to_service(self, client: AsyncClient) -> None:
         with patch(
@@ -146,7 +147,7 @@ class TestListTodos:
             )
 
         assert resp.status_code == 200
-        params = list_todos.await_args.args[1]
+        params = last_await(list_todos).args[1]
         assert params.page == 2
         assert params.per_page == 10
         # The explicit range must survive resolution into the search params.
@@ -165,7 +166,7 @@ class TestListTodos:
             resp = await client.get("/api/v1/todos?due_today=true", headers=_IST_HEADER)
 
         assert resp.status_code == 200
-        params = list_todos.await_args.args[1]
+        params = last_await(list_todos).args[1]
         assert params.day_window is not None
         assert _is_ist_midnight(params.day_window.today_start)
         assert params.due_date_start == params.day_window.today_start
@@ -189,8 +190,8 @@ class TestListTodos:
         assert resp.status_code == 200
         assert resp.json()["today"] == 2
         get_inbox.assert_awaited_once_with(FAKE_USER.user_id)
-        assert compute_counts.await_args.kwargs["user_id"] == FAKE_USER.user_id
-        assert _is_ist_midnight(compute_counts.await_args.kwargs["window"].today_start)
+        assert last_await(compute_counts).kwargs["user_id"] == FAKE_USER.user_id
+        assert _is_ist_midnight(last_await(compute_counts).kwargs["window"].today_start)
 
     async def test_list_logs_the_search_context(self, client: AsyncClient) -> None:
         with (
@@ -484,7 +485,7 @@ class TestTodoWideEventContext:
             user={"id": "507f1f77bcf86cd799439011"},
             todo={"operation": "create_subtask", "id": "d7071d09ca908f903e13d1b4"},
         )
-        assert add_subtask.await_args.kwargs["user_id"] == "507f1f77bcf86cd799439011"
+        assert last_await(add_subtask).kwargs["user_id"] == "507f1f77bcf86cd799439011"
 
 
 class TestListQueryHelpers:
@@ -601,8 +602,8 @@ class TestCreateTodoEndpoint:
             resp = await client.post("/api/v1/todos", json={"title": "Buy milk"})
 
         assert resp.status_code == 201
-        assert create.await_args.args[0].title == "Buy milk"
-        assert create.await_args.args[1] == "507f1f77bcf86cd799439011"
+        assert last_await(create).args[0].title == "Buy milk"
+        assert last_await(create).args[1] == "507f1f77bcf86cd799439011"
         queue.assert_not_called()
 
 
@@ -759,7 +760,7 @@ class TestUpdateTodoRecurrence:
             )
 
         assert resp.status_code == 200
-        assert update.await_args.args[1].recurrence == rrule
+        assert last_await(update).args[1].recurrence == rrule
         assert resp.json()["recurrence"] == rrule
 
     async def test_a_refused_tracked_schedule_is_a_422_with_the_reason(
@@ -1019,7 +1020,7 @@ class TestEditSubscriptionGate:
         )
 
     @contextmanager
-    def _stored(self, todo: TodoDocument) -> Iterator[tuple[AsyncMock, MagicMock]]:
+    def _stored(self, todo: TodoDocument) -> Generator[tuple[AsyncMock, MagicMock]]:
         """Serve todo to its owner only, and store a gate write on it."""
 
         async def get(todo_id: str, *, user_id: str) -> TodoDocument | None:
@@ -1053,8 +1054,8 @@ class TestEditSubscriptionGate:
 
         assert resp.status_code == 200
         stored = AuthoredGate(condition="the email is about an invoice", author=GateAuthor.USER)
-        assert write.await_args.args == ("d7071d09ca908f903e13d1b4",)
-        assert write.await_args.kwargs == {
+        assert last_await(write).args == ("d7071d09ca908f903e13d1b4",)
+        assert last_await(write).kwargs == {
             "user_id": self.OWNER,
             "subscription_id": "watch-1",
             "gate": stored,
@@ -1109,7 +1110,7 @@ class TestEditSubscriptionGate:
             )
 
         assert resp.status_code == 200
-        assert write.await_args.kwargs["gate"] == self.GAIA_GATE.model_copy(
+        assert last_await(write).kwargs["gate"] == self.GAIA_GATE.model_copy(
             update={"enabled": False}
         )
         gate = resp.json()["trigger_subscriptions"][0]["gate"]

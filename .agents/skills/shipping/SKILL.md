@@ -68,6 +68,13 @@ ejected PR has lost its label, so it needs shipping again.
 Ship again without a code change only when the cause isn't your code: a runner outage, a test
 with an open `flaky-test` issue, or a mutation module reported "TIMED_OUT ... not started".
 
+## When CI gets slower
+
+`mise ci:status` lists the CI and deploy steps that recently got slower under `slower`, each from
+an open `ci-slower` issue naming what landed when it started. If that was your PR, fix it in a new
+PR. The issue closes itself once the step is fast again. A person who accepts the new time closes
+it as "not planned".
+
 ## Stacks
 
 Use a stack (`gh-stack` skill) when a change is over 50 files or has parts worth reviewing alone.

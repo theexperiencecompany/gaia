@@ -22,6 +22,7 @@ import pytest
 from app.constants.workflows import WorkflowDelivery
 from app.models.agent_config import AgentConfigurableView
 from app.models.workflow_models import TriggerConfig, TriggerType, WorkflowWithIntegrations
+from tests.helpers import last_await
 
 MODULE = "app.agents.tools.workflow_tool"
 UTILS_MODULE = "app.services.workflow.workflow_utils"
@@ -201,7 +202,7 @@ class TestWorkflowToolPayloadsAreJsonSafe:
             )
 
         assert result is not None
-        request = mock_service.create_workflow.await_args.kwargs["request"]
+        request = last_await(mock_service.create_workflow).kwargs["request"]
         assert request.prompt == "The detailed execution instructions."
 
     async def test_a_workflow_created_directly_streams_its_created_card(self) -> None:

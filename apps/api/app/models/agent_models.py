@@ -86,7 +86,7 @@ class AgentUserContext(TypedDict, total=False):
     resolved zone from the parent configurable instead).
     """
 
-    user_id: str
+    user_id: str | None
     email: str | None
     name: str | None
     timezone: str | None

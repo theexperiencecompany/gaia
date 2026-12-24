@@ -20,6 +20,7 @@ from app.services.gaia_tasks_fs import (
     load_stale_bodies,
     sync_user_gaia_tasks,
 )
+from tests.helpers import present
 
 pytestmark = pytest.mark.unit
 
@@ -128,7 +129,7 @@ async def test_the_index_rows_come_from_the_users_heads_inside_the_window(todos:
 
     projections = await fetch_active_projections(USER_ID)
 
-    ((user,), window) = todos.list_tracked_heads_since.await_args
+    ((user,), window) = present(todos.list_tracked_heads_since.await_args)
     cutoff = window["completed_since"]
     assert user == USER_ID
     assert (

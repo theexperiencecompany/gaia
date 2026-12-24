@@ -9,6 +9,8 @@ test skips without ``USE_REAL_SERVICES=1``, so that is not a corner case.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from dataclasses import replace
 import io
 import json
 import os
@@ -117,7 +119,7 @@ def test_a_finding_message_may_contain_colons(tmp_path: Path) -> None:
     _emit(
         tmp_path,
         "--lane",
-        "mypy",
+        "types-api",
         "--status",
         "fail",
         "--summary",
@@ -125,7 +127,7 @@ def test_a_finding_message_may_contain_colons(tmp_path: Path) -> None:
         "--finding",
         "app/x.py:9:error: Incompatible return value type (got: int)",
     )
-    (found,) = _read(tmp_path, "mypy")["findings"]
+    (found,) = _read(tmp_path, "types-api")["findings"]
     assert found["message"] == "error: Incompatible return value type (got: int)"
 
 
@@ -164,7 +166,7 @@ def test_a_skip_annotates_as_a_warning_not_an_error(
     _emit(
         tmp_path,
         "--lane",
-        "python-mypy",
+        "types-api",
         "--status",
         "skip",
         "--summary",
@@ -220,7 +222,7 @@ def test_consolidate_lets_a_skipped_lane_report_nothing(tmp_path: Path) -> None:
     # CANNOT write a verdict. Demanding one would red every TS-only PR.
     _emit(tmp_path, "--lane", "biome", "--status", "pass", "--summary", "ok")
 
-    assert _consolidate(tmp_path, "biome=success,python-mypy=skipped") == 0
+    assert _consolidate(tmp_path, "biome=success,types-api=skipped") == 0
 
 
 def test_a_timed_out_lane_is_not_reported_as_a_failure(
@@ -1123,14 +1125,176 @@ def test_a_check_that_opts_out_of_reuse_or_no_nx_task_decides_always_runs(
     assert sorted(_plan(reuse_pr, monkeypatch, tmp_path, head)) == ["biome", "ruff"]
 
 
+# --- passed-jobs --------------------------------------------------------------
+# A manual run does not start a job its branch's earlier manual run passed, unless
+# something the job reads changed since. No proof of that means the job runs.
+
+MANUAL_CHECKS = {
+    c.task: c
+    for c in [
+        replace(REUSE_CHECKS["ci:biome"], job="lint-node"),
+        replace(REUSE_CHECKS["api:test"], job="test-python"),
+        replace(REUSE_CHECKS["ci:knip"], job="scan"),
+    ]
+}
+GREEN = {
+    "lint-node": "success",
+    "test-python (unit-a)": "success",
+    "test-python (unit-b)": "success",
+    "scan": "success",
+}
+
+
+def _manual_runs(
+    api: FakeGitHub, *runs: tuple[int, str, str | None, Mapping[str, str | None]]
+) -> None:
+    """Serve the branch's manual runs, newest first: (id, head sha, base tip, {job row: conclusion})."""
+    listing = [{"id": n, "status": "completed", "head_sha": sha} for n, sha, _, _ in runs]
+    rows = {
+        str(n): [
+            {
+                "name": "detect",
+                "conclusion": "success",
+                "check_run_url": f"https://api.github.com/repos/{REPO}/check-runs/{n}0",
+            },
+            *({"name": name, "conclusion": conclusion} for name, conclusion in jobs.items()),
+        ]
+        for n, _, _, jobs in runs
+    }
+    title = f"{verdict.VALIDATED_BASE_TITLE} master"
+    notes = {f"{n}0": [{"title": title, "message": tip}] for n, _, tip, _ in runs if tip}
+    api.on(
+        "GET",
+        r"/actions/workflows/ci\.yml/runs$",
+        Reply(body={"workflow_runs": listing}),
+        query={"event": "workflow_dispatch", "branch": "pr"},
+    )
+    api.on(
+        "GET",
+        r"/actions/runs/\d+/jobs$",
+        responder=lambda req: Reply(body={"jobs": rows[req.path.split("/")[-2]]}),
+    )
+    api.on(
+        "GET",
+        r"/check-runs/\d+/annotations$",
+        responder=lambda req: Reply(body=notes.get(req.path.split("/")[-2], [])),
+    )
+
+
+def _passed_jobs(
+    pr: _Pr, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *extra: str
+) -> list[str]:
+    def nx(changed: list[str]) -> dict[str, list[dict[str, str]]]:
+        reached = {".ts": "ci:biome", ".py": "api:test"}
+        return {
+            reached[Path(path).suffix]: [{"kind": "input-file", "file": path}]
+            for path in changed
+            if Path(path).suffix in reached
+        }
+
+    monkeypatch.setattr(verdict, "_affected_tasks", nx)
+    monkeypatch.setattr(nx_affected, "checks", lambda: MANUAL_CHECKS)
+    _git(pr.repo, "update-ref", "refs/remotes/origin/master", "master")
+    _git(pr.repo, "checkout", "-q", "pr")
+    out = tmp_path / "out"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(out))
+    argv = ["--repo", REPO, "--workflow", "ci.yml", "--branch", "pr", "--base", "master"]
+    assert verdict.cmd_passed_jobs([*argv, "--run-id", str(CURRENT_RUN), *extra]) == 0
+    jobs: list[str] = json.loads(out.read_text().removeprefix("passed_jobs="))
+    return jobs
+
+
+def test_a_job_that_passed_and_reads_nothing_changed_is_not_started_again(
+    reuse_pr: _Pr, api: FakeGitHub, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _push(reuse_pr, "apps/api/x.py", "a fix")
+    _manual_runs(api, (7, reuse_pr.head, reuse_pr.base, GREEN))
+
+    # The fix reaches test-python; scan holds an audit, which a new advisory breaks on its own.
+    assert _passed_jobs(reuse_pr, monkeypatch, tmp_path) == ["lint-node"]
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        pytest.param({**GREEN, "test-python (unit-b)": "failure"}, id="one-slice-failed"),
+        pytest.param({**GREEN, "test-python (unit-b)": "cancelled"}, id="one-slice-cancelled"),
+        pytest.param({**GREEN, "test-python (unit-b)": None}, id="one-slice-never-ended"),
+        pytest.param({"lint-node": "success", "test-python": "skipped"}, id="never-ran"),
+    ],
+)
+def test_a_job_runs_again_unless_every_row_of_it_passed(
+    rows: dict[str, str | None],
+    reuse_pr: _Pr,
+    api: FakeGitHub,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    _push(reuse_pr, "docs/a.md", "x")
+    _manual_runs(api, (7, reuse_pr.head, reuse_pr.base, rows))
+
+    assert _passed_jobs(reuse_pr, monkeypatch, tmp_path) == ["lint-node"]
+
+
+def test_the_newest_run_a_job_ended_in_decides(
+    reuse_pr: _Pr, api: FakeGitHub, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A job skipped as passed by the run between still counts; one that failed there does not."""
+    _push(reuse_pr, "docs/a.md", "x")
+    newer = {"lint-node": "skipped", "test-python (unit-a)": "failure"}
+    _manual_runs(
+        api,
+        (8, reuse_pr.head, reuse_pr.base, newer),
+        (7, reuse_pr.head, reuse_pr.base, GREEN),
+    )
+
+    assert _passed_jobs(reuse_pr, monkeypatch, tmp_path) == ["lint-node"]
+
+
+@pytest.mark.parametrize("why", ["no base recorded", "a manual re-run", "github unreadable"])
+def test_without_proof_every_job_runs(
+    why: str, reuse_pr: _Pr, api: FakeGitHub, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _push(reuse_pr, "docs/a.md", "x")
+    recorded = None if why == "no base recorded" else reuse_pr.base
+    _manual_runs(api, (7, reuse_pr.head, recorded, GREEN))
+    if why == "github unreadable":
+        api.on("GET", r"/actions/runs/\d+/jobs$", Reply(503, {"message": "unavailable"}))
+    extra = ["--run-attempt", "2"] if why == "a manual re-run" else []
+
+    assert _passed_jobs(reuse_pr, monkeypatch, tmp_path, *extra) == []
+
+
+def test_master_moving_under_a_job_starts_it_again(
+    reuse_pr: _Pr, api: FakeGitHub, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _git(reuse_pr.repo, "checkout", "-q", "master")
+    _commit(reuse_pr.repo, "apps/web/b.ts", "new on master")
+    _git(reuse_pr.repo, "checkout", "-q", "pr")
+    _git(reuse_pr.repo, "merge", "-q", "--no-edit", "master")
+    _manual_runs(api, (7, reuse_pr.head, reuse_pr.base, GREEN))
+
+    assert _passed_jobs(reuse_pr, monkeypatch, tmp_path) == ["test-python"]
+
+
 # --- queue-verified -----------------------------------------------------------
-# A master push whose SHA a green merge_group run already checked skips the
-# lanes. Anything short of proof of that run means the full tier.
+# A master push whose SHA a queue run's gate already passed skips the lanes.
+# Anything short of proof of that gate means the full tier.
 
 MASTER_SHA = "a" * 40
 MASTER_TREE = "e" * 40
 QUEUE_RUNS = r"/actions/workflows/ci\.yml/runs$"
+QUEUE_JOBS = r"/actions/runs/\d+/jobs$"
 MASTER_COMMIT = rf"/git/commits/{MASTER_SHA}$"
+
+
+def _gate(conclusion: str | None) -> Reply:
+    """Reply with a queue run's jobs: its gate, and one job the gate does not wait for."""
+    jobs = [
+        {"name": "test-python (browser)", "conclusion": None},
+        {"name": "quality-gate", "conclusion": conclusion},
+    ]
+    return Reply(body={"jobs": jobs})
 
 
 def _queue_run(**overrides: Any) -> dict[str, Any]:
@@ -1167,9 +1331,26 @@ def test_a_sha_a_green_merge_group_run_checked_is_verified(
         "queue_run_url": f"https://github.com/{REPO}/actions/runs/41",
     }
     (asked,) = api.requests
-    assert {"head_sha": MASTER_SHA, "status": "success"}.items() <= asked.query.items()
+    assert asked.query["head_sha"] == MASTER_SHA
     # No event filter: a gitea-mq batch is a push run, and must be found too.
     assert "event" not in asked.query
+
+
+@pytest.mark.parametrize(
+    "run",
+    [
+        pytest.param({"status": "in_progress", "conclusion": None}, id="a-job-still-running"),
+        pytest.param({"conclusion": "failure"}, id="an-advisory-job-failed"),
+    ],
+)
+def test_a_queue_run_whose_gate_passed_is_verified_whatever_its_other_jobs_do(
+    run: dict[str, Any], api: FakeGitHub, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Run 51412384146: the queue merged with one browser job running, and master ran every check again."""
+    api.on("GET", QUEUE_JOBS, _gate("success"))
+    api.on("GET", QUEUE_RUNS, Reply(body={"workflow_runs": [_queue_run(**run)]}))
+
+    assert _verified(monkeypatch, tmp_path)["queue_run"] == "41"
 
 
 def test_a_sha_a_green_gitea_mq_batch_run_checked_is_verified(
@@ -1187,6 +1368,7 @@ def test_a_sha_a_green_gitea_mq_batch_run_checked_is_verified(
         pytest.param([], id="no-queue-run"),
         pytest.param([_queue_run(conclusion="failure")], id="failed-run"),
         pytest.param([_queue_run(conclusion="cancelled")], id="cancelled-run"),
+        pytest.param([_queue_run(status="in_progress", conclusion=None)], id="gate-not-passed-yet"),
         pytest.param([_queue_run(head_sha="b" * 40)], id="other-sha"),
         pytest.param([_queue_run(event="push")], id="not-a-merge-group"),
         pytest.param([_queue_run(event="push", head_branch="feat/x")], id="push-off-the-queue"),
@@ -1204,6 +1386,7 @@ def test_anything_but_a_green_queue_run_for_this_sha_is_the_full_tier(
 ) -> None:
     # The query parameters are a filter, not a guarantee: each run is re-checked.
     api.on("GET", QUEUE_RUNS, Reply(body={"workflow_runs": runs}))
+    api.on("GET", QUEUE_JOBS, _gate(None))
     api.on("GET", MASTER_COMMIT, Reply(body={"tree": {"sha": MASTER_TREE}}))
 
     assert _verified(monkeypatch, tmp_path) == {"queue_run": "", "queue_run_url": ""}
@@ -1238,6 +1421,15 @@ def test_a_squash_landing_whose_tree_a_green_batch_tested_is_verified(
     assert _verified(monkeypatch, tmp_path)["queue_run"] == "43"
 
 
+def test_a_squash_landing_is_verified_while_its_batch_still_runs_a_job_past_the_gate(
+    api: FakeGitHub, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _squash_landed(api, _batch_run(status="in_progress", conclusion=None))
+    api.on("GET", QUEUE_JOBS, _gate("success"))
+
+    assert _verified(monkeypatch, tmp_path)["queue_run"] == "43"
+
+
 @pytest.mark.parametrize(
     "run",
     [
@@ -1255,6 +1447,7 @@ def test_a_squash_landing_without_a_green_batch_of_its_tree_is_the_full_tier(
     run: dict[str, Any], api: FakeGitHub, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     _squash_landed(api, run)
+    api.on("GET", QUEUE_JOBS, _gate("failure"))
 
     assert _verified(monkeypatch, tmp_path) == {"queue_run": "", "queue_run_url": ""}
 

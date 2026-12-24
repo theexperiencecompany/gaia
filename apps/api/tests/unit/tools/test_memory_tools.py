@@ -37,6 +37,7 @@ from app.agents.tools.memory_tools import (
     update_memory_document,
 )
 from app.constants.memory import (
+    FREE_MEMORY_FACT_LIMIT,
     MEMORY_DOC_FILENAMES,
     MEMORY_TOOL_CONTENT_MAX_CHARS,
     MEMORY_TOOL_DOCUMENT_MAX_CHARS,
@@ -44,6 +45,7 @@ from app.constants.memory import (
     MemorySourceType,
     ReconcileOutcome,
 )
+from app.memory.ingestion import MemoryLimitReachedError
 from app.memory.management import MemoryNotFoundError
 from app.memory.retrieval import EpisodeHit
 from app.models.agent_models import RunUserMissingError
@@ -56,6 +58,7 @@ from app.models.memory_models import (
     MemoryEpisodesResponse,
     MemorySearchResult,
 )
+from tests.helpers import last_await
 from tests.tool_helpers import tool_coroutine
 
 # ---------------------------------------------------------------------------
@@ -435,6 +438,25 @@ class TestModuleWiring:
 # ---------------------------------------------------------------------------
 
 
+class TestAddMemoryAtTheCap:
+    async def test_someone_without_pro_sees_the_card_and_hears_nothing_was_saved(
+        self, stream: MagicMock
+    ) -> None:
+        full = AsyncMock(side_effect=MemoryLimitReachedError(FREE_MEMORY_FACT_LIMIT))
+        with patch(f"{MODULE}.memory_engine.retain_single", full):
+            result = await tool_coroutine(add_memory)(config=_make_config(), content="likes tea")
+
+        assert result.startswith(
+            f"Memory limit reached: without Pro, GAIA keeps up to {FREE_MEMORY_FACT_LIMIT} "
+            "memories, and this user's memory is full. The new fact was NOT saved."
+        )
+        [event] = [call.args[0] for call in stream.call_args_list]
+        assert event["tool_data"]["data"]["message"] == (
+            f"Without Pro, GAIA keeps up to {FREE_MEMORY_FACT_LIMIT} memories, and they are all "
+            "used. Everything already saved keeps working. Upgrade to Pro for unlimited memories."
+        )
+
+
 class TestAddMemory:
     """Tests for the add_memory tool."""
 
@@ -485,7 +507,7 @@ class TestAddMemory:
             config=_make_config(), content="c", folder="work/gaia"
         )
 
-        assert mock_engine.retain_single.await_args.kwargs["category_path"] == "work/gaia"
+        assert last_await(mock_engine.retain_single).kwargs["category_path"] == "work/gaia"
 
     @pytest.mark.parametrize(
         ("outcome", "expected_label", "expected_phrase"),
@@ -642,7 +664,7 @@ class TestSearchMemory:
 
         await tool_coroutine(search_memory, str)(config=_make_config(), query="q", limit=0)
 
-        assert mock_engine.recall.await_args.kwargs["limit"] == DEFAULT_RECALL_LIMIT
+        assert last_await(mock_engine.recall).kwargs["limit"] == DEFAULT_RECALL_LIMIT
 
     @patch(f"{MODULE}.memory_engine")
     async def test_no_results(
@@ -670,7 +692,7 @@ class TestSearchMemory:
         )
 
         assert "in 'relationships'" in result
-        assert mock_engine.recall.await_args.kwargs["category_prefix"] == "relationships"
+        assert last_await(mock_engine.recall).kwargs["category_prefix"] == "relationships"
         assert _payloads(stream)[0]["folder"] == "relationships"
 
     @patch(f"{MODULE}.memory_engine")
@@ -1398,7 +1420,7 @@ class TestUpdateMemoryDocument:
         )
 
         assert "now v5" in result
-        assert mock_engine.update_document.await_args.args[2] == ""
+        assert last_await(mock_engine.update_document).args[2] == ""
 
     @patch(f"{MODULE}.memory_engine")
     async def test_unknown_doc_type_is_rejected_before_any_write(

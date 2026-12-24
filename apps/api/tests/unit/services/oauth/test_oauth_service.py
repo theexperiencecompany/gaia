@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from fastapi import HTTPException
 import pytest
 from tests.factories import make_integration_config
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await, unchecked
 import time_machine
 
 from app.constants.integrations import AccountConnectOutcome
@@ -133,7 +133,9 @@ class TestStoreUserInfo:
 
     async def test_raises_400_when_email_is_none(self, mock_user_repo):
         with pytest.raises(HTTPException) as exc_info:
-            await store_user_info("Test", None, "https://pic.example.com/pic.jpg", auth_method=None)
+            await store_user_info(
+                "Test", unchecked(None), "https://pic.example.com/pic.jpg", auth_method=None
+            )
         assert exc_info.value.status_code == 400
 
     async def test_updates_existing_user_with_picture(self, mock_user_repo, mock_track_login):
@@ -624,9 +626,10 @@ class TestHandleOAuthConnection:
                 integration_config=config,
                 background_tasks=MagicMock(),
                 connected_account_id="ca_new",
+                replaces_account_id="acct_1",
             )
 
-        mock_record_account.assert_awaited_once_with("user123", config, "ca_new")
+        mock_record_account.assert_awaited_once_with("user123", config, "ca_new", "acct_1")
         publish.assert_awaited_once_with(
             IntegrationConnection(
                 user_id="user123",
@@ -664,7 +667,7 @@ class TestHandleOAuthConnection:
                 connected_account_id="ca_new",
             )
 
-        (connection,) = publish.await_args.args
+        (connection,) = last_await(publish).args
         assert (connection.newly_connected, connection.reconnected) == (
             newly_connected,
             reconnected,
@@ -1014,7 +1017,7 @@ class TestHandleOAuthConnection:
                 connected_account_id="ca_new",
             )
 
-        (connection,) = publish.await_args.args
+        (connection,) = last_await(publish).args
         assert connection.primary_live is primary_live
 
     async def test_a_new_primary_moves_the_workflow_triggers_onto_it(self, mock_record_account):

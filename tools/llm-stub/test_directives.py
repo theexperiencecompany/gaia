@@ -13,6 +13,7 @@ from pathlib import Path
 import sys
 import time
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -79,26 +80,26 @@ def _tool_result(name: str) -> Message:
 # --------------------------------------------------------------------------- #
 
 
-def test_parse_say_only():
+def test_parse_say_only() -> None:
     assert parse_directives("[[say:Hello there]]") == [SayDirective(text="Hello there")]
 
 
-def test_parse_plain_text_has_no_directives():
+def test_parse_plain_text_has_no_directives() -> None:
     assert parse_directives("just chatting, no directives") == []
 
 
-def test_parse_tool_with_json_args():
+def test_parse_tool_with_json_args() -> None:
     got = parse_directives('[[tool:create_reminder {"when": "tomorrow", "title": "Dentist"}]]')
     assert got == [
         ToolDirective(name="create_reminder", args={"when": "tomorrow", "title": "Dentist"})
     ]
 
 
-def test_parse_tool_without_args_defaults_to_empty_object():
+def test_parse_tool_without_args_defaults_to_empty_object() -> None:
     assert parse_directives("[[tool:list_todos]]") == [ToolDirective(name="list_todos", args={})]
 
 
-def test_parse_ordered_multi_directive():
+def test_parse_ordered_multi_directive() -> None:
     text = (
         'noise [[tool:web_search {"q": "weather"}]] more '
         '[[tool:create_reminder {"title": "x"}]] tail [[say:All done]]'
@@ -110,7 +111,7 @@ def test_parse_ordered_multi_directive():
     ]
 
 
-def test_a_quoted_script_is_text_to_the_end_of_its_string():
+def test_a_quoted_script_is_text_to_the_end_of_its_string() -> None:
     """A recorded task quoting its own script back, escaped, is text — not a real directive."""
     quoted = (
         'earlier: "[[tool:create_todo {\\"title\\": \\"sim\\"}]] [[tool:list_todos]] '
@@ -119,18 +120,18 @@ def test_a_quoted_script_is_text_to_the_end_of_its_string():
     assert parse_directives(quoted) == [SayDirective(text="new")]
 
 
-def test_parse_malformed_json_raises():
+def test_parse_malformed_json_raises() -> None:
     with pytest.raises(DirectiveError) as exc:
         parse_directives('[[tool:create_reminder {"when": tomorrow}]]')
     assert "create_reminder" in str(exc.value)
 
 
-def test_parse_non_object_args_raises():
+def test_parse_non_object_args_raises() -> None:
     with pytest.raises(DirectiveError):
         parse_directives("[[tool:create_reminder [1, 2, 3]]]")
 
 
-def test_parse_tool_missing_name_raises():
+def test_parse_tool_missing_name_raises() -> None:
     with pytest.raises(DirectiveError):
         parse_directives('[[tool: {"a": 1}]]')
 
@@ -150,22 +151,22 @@ def _tool_directive(name: str, args: dict[str, Any]) -> str:
     return f"[[tool:{name} {json.dumps(args)}]]"
 
 
-def test_parse_tool_with_empty_json_object_args():
+def test_parse_tool_with_empty_json_object_args() -> None:
     assert parse_directives("[[tool:noop {}]]") == [ToolDirective(name="noop", args={})]
 
 
-def test_parse_empty_say_yields_empty_text():
+def test_parse_empty_say_yields_empty_text() -> None:
     assert parse_directives("[[say:]]") == [SayDirective(text="")]
 
 
-def test_parse_json_string_may_contain_literal_close_delimiter():
+def test_parse_json_string_may_contain_literal_close_delimiter() -> None:
     script = _tool_directive("web_search", {"q": "how do wiki links ]] close"})
     assert parse_directives(script) == [
         ToolDirective(name="web_search", args={"q": "how do wiki links ]] close"})
     ]
 
 
-def test_parse_nested_directive_one_level():
+def test_parse_nested_directive_one_level() -> None:
     """Comms → executor → subagent: handoff carries the subagent's script."""
     inner = _tool_directive("fetch_emails", {"max_results": 5})
     script = _tool_directive("handoff", {"subagent_id": "gmail", "task": inner})
@@ -174,7 +175,7 @@ def test_parse_nested_directive_one_level():
     ]
 
 
-def test_parse_nested_directive_two_levels():
+def test_parse_nested_directive_two_levels() -> None:
     """Scenario 5, fully composed: call_executor wraps handoff wraps a tool."""
     inner = _tool_directive("fetch_emails", {"max_results": 5})
     mid = _tool_directive("handoff", {"subagent_id": "gmail", "task": inner})
@@ -188,7 +189,7 @@ def test_parse_nested_directive_two_levels():
     assert parse_directives(inner) == [ToolDirective(name="fetch_emails", args={"max_results": 5})]
 
 
-def test_parse_directive_following_a_nested_one_is_not_swallowed():
+def test_parse_directive_following_a_nested_one_is_not_swallowed() -> None:
     inner = _tool_directive("fetch_emails", {"max_results": 5})
     script = _tool_directive("handoff", {"subagent_id": "gmail", "task": inner}) + " [[say:outer]]"
     assert parse_directives(script) == [
@@ -197,20 +198,20 @@ def test_parse_directive_following_a_nested_one_is_not_swallowed():
     ]
 
 
-def test_parse_unterminated_tool_directive_raises():
+def test_parse_unterminated_tool_directive_raises() -> None:
     """A truncated script must fail loud, not degrade into the canned reply."""
     with pytest.raises(DirectiveError) as exc:
         parse_directives('[[tool:handoff {"subagent_id": "gmail"}')
     assert "handoff" in str(exc.value)
 
 
-def test_parse_unterminated_say_directive_raises():
+def test_parse_unterminated_say_directive_raises() -> None:
     with pytest.raises(DirectiveError) as exc:
         parse_directives("[[say:never closed")
     assert "say" in str(exc.value)
 
 
-def test_nested_handoff_script_resolves_through_all_three_tiers():
+def test_nested_handoff_script_resolves_through_all_three_tiers() -> None:
     inner = _tool_directive("fetch_emails", {"max_results": 5})
     script = _tool_directive("handoff", {"subagent_id": "gmail", "task": inner}) + " [[say:done]]"
 
@@ -229,14 +230,14 @@ def test_nested_handoff_script_resolves_through_all_three_tiers():
     )
 
 
-def test_a_scripted_hand_off_names_the_open_messages_it_takes():
+def test_a_scripted_hand_off_names_the_open_messages_it_takes() -> None:
     script = _tool_directive(CALL_EXECUTOR_TOOL, {"task": "work"}) + " [[say:On it.]]"
     assert resolve_response([_user(f"[#3] {script}")], COMMS_TOOLS) == ToolCallResponse(
         name=CALL_EXECUTOR_TOOL, args={"task": "work", "for_messages": [3]}
     )
 
 
-def test_a_scripted_reaction_answers_the_newest_message_with_the_react_tool():
+def test_a_scripted_reaction_answers_the_newest_message_with_the_react_tool() -> None:
     tools = COMMS_TOOLS | {REACT_TOOL}
     assert resolve_response([_user("[#4] thanks [[react:❤️]]")], tools) == ToolCallResponse(
         name=REACT_TOOL, args={"emoji": "❤️", "message_id": 4}
@@ -248,7 +249,7 @@ def test_a_scripted_reaction_answers_the_newest_message_with_the_react_tool():
 # --------------------------------------------------------------------------- #
 
 
-def test_trailing_context_user_message_does_not_hide_script():
+def test_trailing_context_user_message_does_not_hide_script() -> None:
     """The stub must script from the newest user message that carries directives."""
     messages = [
         _user("[[say:SCRIPTED]]"),
@@ -257,7 +258,7 @@ def test_trailing_context_user_message_does_not_hide_script():
     assert resolve_response(messages, EXECUTOR_TOOLS) == SayResponse(text="SCRIPTED")
 
 
-def test_bigtool_executor_retrieves_then_calls():
+def test_bigtool_executor_retrieves_then_calls() -> None:
     """Bind first, call second; the retrieval turn never advances the script cursor."""
     script = '[[tool:create_todo {"title": "x"}]] [[say:Done]]'
     bigtool = frozenset({"retrieve_tools"})
@@ -284,13 +285,13 @@ def test_bigtool_executor_retrieves_then_calls():
     assert resolve_response(after_call, bound) == SayResponse(text="Done")
 
 
-def test_executor_first_turn_emits_first_tool():
+def test_executor_first_turn_emits_first_tool() -> None:
     messages = [_user('[[tool:create_reminder {"title": "x"}]] [[say:Done]]')]
     got = resolve_response(messages, EXECUTOR_TOOLS)
     assert got == ToolCallResponse(name="create_reminder", args={"title": "x"})
 
 
-def test_executor_after_one_tool_emits_say():
+def test_executor_after_one_tool_emits_say() -> None:
     messages = [
         _user('[[tool:create_reminder {"title": "x"}]] [[say:Reminder set!]]'),
         _assistant_tool_call("create_reminder", {"title": "x"}),
@@ -299,7 +300,7 @@ def test_executor_after_one_tool_emits_say():
     assert resolve_response(messages, EXECUTOR_TOOLS) == SayResponse(text="Reminder set!")
 
 
-def test_executor_multi_tool_ordering():
+def test_executor_multi_tool_ordering() -> None:
     script = '[[tool:web_search {"q": "x"}]] [[tool:create_reminder {"title": "y"}]] [[say:ok]]'
     # No tools called yet -> first directive.
     assert resolve_response([_user(script)], EXECUTOR_TOOLS) == ToolCallResponse(
@@ -318,11 +319,11 @@ def test_executor_multi_tool_ordering():
     assert resolve_response(after_both, EXECUTOR_TOOLS) == SayResponse(text="ok")
 
 
-def test_no_directives_yields_canned_reply():
+def test_no_directives_yields_canned_reply() -> None:
     assert resolve_response([_user("hi")], EXECUTOR_TOOLS) == SayResponse(text=DEFAULT_REPLY)
 
 
-def test_tools_only_no_say_falls_back_to_default_after_completion():
+def test_tools_only_no_say_falls_back_to_default_after_completion() -> None:
     messages = [
         _user("[[tool:create_reminder]]"),
         _assistant_tool_call("create_reminder"),
@@ -331,7 +332,7 @@ def test_tools_only_no_say_falls_back_to_default_after_completion():
     assert resolve_response(messages, EXECUTOR_TOOLS) == SayResponse(text=DEFAULT_REPLY)
 
 
-def test_latest_user_message_wins():
+def test_latest_user_message_wins() -> None:
     # A prior turn's directives must not leak into a fresh user message.
     messages = [
         _user('[[tool:create_reminder {"title": "old"}]] [[say:old]]'),
@@ -348,7 +349,7 @@ def test_latest_user_message_wins():
 # --------------------------------------------------------------------------- #
 
 
-def test_comms_forwards_executor_tool_via_call_executor():
+def test_comms_forwards_executor_tool_via_call_executor() -> None:
     script = '[[tool:create_reminder {"title": "x"}]] [[say:Reminder set!]]'
     got = resolve_response([_user(script)], COMMS_TOOLS)
     assert got == ToolCallResponse(
@@ -357,7 +358,7 @@ def test_comms_forwards_executor_tool_via_call_executor():
     )
 
 
-def test_comms_after_forwarding_stays_silent():
+def test_comms_after_forwarding_stays_silent() -> None:
     """The say is the result's, re-voiced when it arrives; said at the hand-off it showed twice."""
     script = '[[tool:create_reminder {"title": "x"}]] [[say:Reminder set!]]'
     messages = [
@@ -380,7 +381,9 @@ def test_comms_after_forwarding_stays_silent():
         ),
     ],
 )
-def test_comms_after_forwarding_says_only_a_reply_it_breaks(closing: str, expected: Response):
+def test_comms_after_forwarding_says_only_a_reply_it_breaks(
+    closing: str, expected: Response
+) -> None:
     """A fail scripts the front door's own turn; a narrated hand-off's reply comes once, from the work."""
     script = f'[[tool:create_reminder {{"title": "x"}}]] {closing}'
     messages = [
@@ -391,7 +394,7 @@ def test_comms_after_forwarding_says_only_a_reply_it_breaks(closing: str, expect
     assert resolve_response(messages, COMMS_TOOLS) == expected
 
 
-def test_comms_single_forward_covers_multiple_executor_tools():
+def test_comms_single_forward_covers_multiple_executor_tools() -> None:
     script = '[[tool:web_search {"q": "x"}]] [[tool:create_reminder {"title": "y"}]] [[say:ok]]'
     # One call_executor turn stands in for BOTH executor-tool directives.
     messages = [
@@ -404,7 +407,7 @@ def test_comms_single_forward_covers_multiple_executor_tools():
     )
 
 
-def test_comms_direct_tool_when_bound():
+def test_comms_direct_tool_when_bound() -> None:
     # add_memory is bound to comms -> emit it directly, no forwarding.
     script = '[[tool:add_memory {"text": "likes tea"}]] [[say:noted]]'
     assert resolve_response([_user(script)], COMMS_TOOLS) == ToolCallResponse(
@@ -417,7 +420,7 @@ def test_comms_direct_tool_when_bound():
 # --------------------------------------------------------------------------- #
 
 
-def test_parse_request_extracts_tool_names_and_stream():
+def test_parse_request_extracts_tool_names_and_stream() -> None:
     body = {
         "model": "x-ai/grok",
         "stream": True,
@@ -433,14 +436,14 @@ def test_parse_request_extracts_tool_names_and_stream():
     assert req.available_tools == frozenset({"create_reminder", "web_search"})
 
 
-def test_parse_request_defaults():
+def test_parse_request_defaults() -> None:
     req = parse_request({"messages": [_user("hi")]})
     assert req.model == "llm-stub"
     assert req.stream is False
     assert req.available_tools == frozenset()
 
 
-def test_message_text_flattens_content_blocks():
+def test_message_text_flattens_content_blocks() -> None:
     messages = [
         {"role": "user", "content": [{"type": "text", "text": "[[say:block reply]]"}]},
     ]
@@ -452,7 +455,7 @@ def test_message_text_flattens_content_blocks():
 # --------------------------------------------------------------------------- #
 
 
-def test_build_chat_completion_tool_call_shape():
+def test_build_chat_completion_tool_call_shape() -> None:
     payload = build_chat_completion(
         "m", ToolCallResponse(name="create_reminder", args={"title": "x"}), 50
     )
@@ -466,14 +469,14 @@ def test_build_chat_completion_tool_call_shape():
     assert json.loads(call["function"]["arguments"]) == {"title": "x"}
 
 
-def test_build_chat_completion_say_shape():
+def test_build_chat_completion_say_shape() -> None:
     payload = build_chat_completion("m", SayResponse(text="hi"), 50)
     choice = payload["choices"][0]
     assert choice["finish_reason"] == "stop"
     assert choice["message"]["content"] == "hi"
 
 
-def test_stream_chunks_tool_call_assembly():
+def test_stream_chunks_tool_call_assembly() -> None:
     chunks = list(
         stream_chunks("m", ToolCallResponse(name="create_reminder", args={"title": "x"}), 50)
     )
@@ -493,7 +496,7 @@ def test_stream_chunks_tool_call_assembly():
     assert choice_chunks[-1]["choices"][0]["finish_reason"] == "tool_calls"
 
 
-def test_stream_chunks_content_assembly():
+def test_stream_chunks_content_assembly() -> None:
     chunks = list(stream_chunks("m", SayResponse(text="Reminder set successfully!"), 50))
     choice_chunks = [c for c in chunks if c["choices"]]
     text = "".join(c["choices"][0]["delta"].get("content", "") for c in choice_chunks)
@@ -503,14 +506,14 @@ def test_stream_chunks_content_assembly():
     assert all("finish_reason" in c["choices"][0] for c in choice_chunks)
 
 
-def test_a_streamed_reply_ends_with_the_usage_a_real_provider_reports():
+def test_a_streamed_reply_ends_with_the_usage_a_real_provider_reports() -> None:
     """GAIA refuses a success with no usage, so a zero-usage stub would make every sim call a metering error."""
     chunks = list(stream_chunks("m", SayResponse(text="Reminder set successfully!"), 50))
     assert chunks[-1]["choices"] == []
     assert chunks[-1]["usage"] == {"prompt_tokens": 50, "completion_tokens": 6, "total_tokens": 56}
 
 
-def test_a_non_streamed_reply_reports_non_zero_usage():
+def test_a_non_streamed_reply_reports_non_zero_usage() -> None:
     payload = build_chat_completion("m", SayResponse(text="hi"), 50)
     assert payload["usage"] == {"prompt_tokens": 50, "completion_tokens": 1, "total_tokens": 51}
 
@@ -539,7 +542,7 @@ def _cancelled_record(quoted_task: str) -> Message:
     }
 
 
-def test_steer_does_not_drop_the_original_plan():
+def test_steer_does_not_drop_the_original_plan() -> None:
     task = (
         "Plan: "
         + _tool_directive("create_todo", {"title": "A"})
@@ -561,7 +564,7 @@ def test_steer_does_not_drop_the_original_plan():
     )
 
 
-def test_plan_and_all_steers_run_in_one_pass_then_say():
+def test_plan_and_all_steers_run_in_one_pass_then_say() -> None:
     task = (
         "Plan: "
         + _tool_directive("create_todo", {"title": "A"})
@@ -592,7 +595,7 @@ def test_plan_and_all_steers_run_in_one_pass_then_say():
     ]
 
 
-def test_interjection_directive_is_executed_after_plan():
+def test_interjection_directive_is_executed_after_plan() -> None:
     task = "task " + _tool_directive("create_todo", {"title": "A"}) + " [[say:done]]"
     messages = [
         _user(task),
@@ -605,19 +608,19 @@ def test_interjection_directive_is_executed_after_plan():
     )
 
 
-def test_cancelled_record_not_re_executed_work_tier():
+def test_cancelled_record_not_re_executed_work_tier() -> None:
     ghost = _tool_directive("create_todo", {"title": "GHOST"})
     got = resolve_response([_cancelled_record(f"do {ghost}")], WORK_TOOLS)
     assert isinstance(got, SayResponse)  # the quoted GHOST directive is not run
 
 
-def test_cancelled_record_not_forwarded_comms_tier():
+def test_cancelled_record_not_forwarded_comms_tier() -> None:
     ghost = _tool_directive("create_todo", {"title": "GHOST"})
     got = resolve_response([_cancelled_record(f"do {ghost}")], COMMS_TOOLS)
     assert isinstance(got, SayResponse)  # comms does not forward a quoted cancel record
 
 
-def test_interrupt_note_with_quoted_directive_is_ignored():
+def test_interrupt_note_with_quoted_directive_is_ignored() -> None:
     ghost = _tool_directive("create_todo", {"title": "GHOST"})
     note = {
         "role": "user",
@@ -626,7 +629,7 @@ def test_interrupt_note_with_quoted_directive_is_ignored():
     assert isinstance(resolve_response([note], WORK_TOOLS), SayResponse)
 
 
-def test_an_unbound_internal_tool_is_retrieved_even_when_execute_is_exposed():
+def test_an_unbound_internal_tool_is_retrieved_even_when_execute_is_exposed() -> None:
     """Internal tools bind through retrieve_tools; an execute call would skip the tool yet advance the script."""
     script = '[[tool:create_todo {"title": "x"}]] [[say:Done]]'
     executor = frozenset({"retrieve_tools", "execute"})
@@ -645,7 +648,7 @@ def test_an_unbound_internal_tool_is_retrieved_even_when_execute_is_exposed():
     )
 
 
-def test_a_tool_retrieval_left_unbound_runs_through_execute_once():
+def test_a_tool_retrieval_left_unbound_runs_through_execute_once() -> None:
     """Retrieval returns an integration tool's schema instead of binding it, so execute runs it."""
     script = '[[tool:GMAIL_SEND_EMAIL {"recipient_email": "a@b.c"}]] [[say:Done]]'
     executor = frozenset({"retrieve_tools", "execute"})
@@ -670,6 +673,7 @@ def test_a_tool_retrieval_left_unbound_runs_through_execute_once():
         },
     )
 
+    assert isinstance(execute_call, ToolCallResponse)
     after_execute = after_retrieval + [
         _assistant_tool_call("execute", execute_call.args),
         _tool_result("execute"),
@@ -677,14 +681,14 @@ def test_a_tool_retrieval_left_unbound_runs_through_execute_once():
     assert resolve_response(after_execute, executor) == SayResponse(text="Done")
 
 
-def test_an_unbound_tool_runs_through_execute_when_nothing_can_bind_it():
+def test_an_unbound_tool_runs_through_execute_when_nothing_can_bind_it() -> None:
     script = '[[tool:GMAIL_SEND_EMAIL {"recipient_email": "a@b.c"}]] [[say:Done]]'
     first = resolve_response([_user(script)], frozenset({"execute"}))
     assert isinstance(first, ToolCallResponse)
     assert first.name == "execute"
 
 
-def test_a_quoted_copy_of_a_directive_in_the_same_message_is_plain_text():
+def test_a_quoted_copy_of_a_directive_in_the_same_message_is_plain_text() -> None:
     """A quoted, escaped copy of prior calls must neither run nor fail a message with a real script."""
     quoted = 'Last run: call_executor({"task": "[[tool:create_todo {\\"title\\": \\"sim\\"}]]"})'
     script = '[[tool:create_todo {"title": "sim"}]] [[say:done]]'
@@ -695,7 +699,7 @@ def test_a_quoted_copy_of_a_directive_in_the_same_message_is_plain_text():
     ]
 
 
-def test_a_malformed_directive_still_fails_loud():
+def test_a_malformed_directive_still_fails_loud() -> None:
     with pytest.raises(DirectiveError):
         parse_directives("[[tool:create_todo {bad}]]")
 
@@ -822,7 +826,7 @@ def _result(tag: str, body: str) -> Message:
     return _user(f"<{tag}>\n{body}\n</{tag}>\n")
 
 
-def test_the_front_door_re_voices_the_executor_result_handed_to_it():
+def test_the_front_door_re_voices_the_executor_result_handed_to_it() -> None:
     script = '[[tool:create_reminder {"title": "x"}]] [[say:On it.]]'
     messages = [
         _user(script),
@@ -845,7 +849,7 @@ def test_the_front_door_re_voices_the_executor_result_handed_to_it():
         "reply: Pantry stocked.]",
     ],
 )
-def test_the_front_door_re_voices_the_conversation_steps_finished_work_note(note: str):
+def test_the_front_door_re_voices_the_conversation_steps_finished_work_note(note: str) -> None:
     """Regression (live test): the result was re-voiced as the newest script's say instead."""
     script = '[[tool:create_todo {"title": "x"}]] [[say:On it.]]'
     messages = [
@@ -860,7 +864,7 @@ def test_the_front_door_re_voices_the_conversation_steps_finished_work_note(note
     assert resolve_response(messages, COMMS_TOOLS) == SayResponse(text="Pantry stocked.")
 
 
-def test_a_result_older_than_the_newest_script_is_not_re_voiced():
+def test_a_result_older_than_the_newest_script_is_not_re_voiced() -> None:
     messages = [_result("executor_error", "it broke"), _user("[[say:fresh]]")]
     assert resolve_response(messages, COMMS_TOOLS) == SayResponse(text="fresh")
 
@@ -870,14 +874,14 @@ def test_a_result_older_than_the_newest_script_is_not_re_voiced():
 # --------------------------------------------------------------------------- #
 
 
-def test_parse_fail_directive():
+def test_parse_fail_directive() -> None:
     assert parse_directives("[[say:part]] [[fail:boom]]") == [
         SayDirective(text="part"),
         FailDirective(message="boom"),
     ]
 
 
-def test_fail_fires_only_after_every_tool_directive_ran():
+def test_fail_fires_only_after_every_tool_directive_ran() -> None:
     script = _user('[[tool:create_reminder {"title": "x"}]] [[say:half]] [[fail:boom]]')
     assert resolve_response([script], EXECUTOR_TOOLS) == ToolCallResponse(
         name="create_reminder", args={"title": "x"}
@@ -886,12 +890,12 @@ def test_fail_fires_only_after_every_tool_directive_ran():
     assert resolve_response(done, EXECUTOR_TOOLS) == SayResponse(text="half", fail="boom")
 
 
-def test_comms_fail_breaks_its_final_reply():
+def test_comms_fail_breaks_its_final_reply() -> None:
     script = _user("[[say:half]] [[fail:boom]]")
     assert resolve_response([script], COMMS_TOOLS) == SayResponse(text="half", fail="boom")
 
 
-def test_a_failing_stream_sends_its_text_then_breaks():
+def test_a_failing_stream_sends_its_text_then_breaks() -> None:
     chunks = stream_chunks("m", SayResponse(text="half an answer", fail="boom"), 50)
     sent = [next(chunks) for _ in range(4)]
     with pytest.raises(ScriptedFault, match="boom"):
@@ -905,7 +909,7 @@ def test_a_failing_stream_sends_its_text_then_breaks():
 # --------------------------------------------------------------------------- #
 
 
-def test_parse_wait_and_pace_directives():
+def test_parse_wait_and_pace_directives() -> None:
     assert parse_directives("[[wait:250]] [[pace:40]] [[say:hi]]") == [
         WaitDirective(ms=250),
         PaceDirective(ms=40),
@@ -914,12 +918,12 @@ def test_parse_wait_and_pace_directives():
 
 
 @pytest.mark.parametrize("bad", ["[[wait:soon]]", "[[wait:-5]]", "[[pace:]]", "[[wait:1.5]]"])
-def test_a_wait_or_pace_that_is_not_a_whole_millisecond_count_raises(bad: str):
+def test_a_wait_or_pace_that_is_not_a_whole_millisecond_count_raises(bad: str) -> None:
     with pytest.raises(DirectiveError):
         parse_directives(bad)
 
 
-def test_a_wait_delays_only_the_tool_call_it_precedes():
+def test_a_wait_delays_only_the_tool_call_it_precedes() -> None:
     script = '[[tool:web_search {"q": "x"}]] [[wait:3000]] [[tool:create_reminder {"title": "y"}]] [[say:ok]]'
     first = [_user(script)]
     assert resolve_response(first, EXECUTOR_TOOLS) == ToolCallResponse(
@@ -933,12 +937,12 @@ def test_a_wait_delays_only_the_tool_call_it_precedes():
     assert resolve_response(done, EXECUTOR_TOOLS) == SayResponse(text="ok")
 
 
-def test_consecutive_waits_add_up_and_a_trailing_wait_delays_the_reply():
+def test_consecutive_waits_add_up_and_a_trailing_wait_delays_the_reply() -> None:
     script = _user("[[wait:1000]] [[say:hi]] [[wait:500]]")
     assert resolve_response([script], COMMS_TOOLS) == SayResponse(text="hi", delay_ms=1500)
 
 
-def test_the_front_door_forwards_at_once_and_the_executor_waits():
+def test_the_front_door_forwards_at_once_and_the_executor_waits() -> None:
     script = '[[wait:2000]] [[tool:create_reminder {"title": "x"}]] [[say:Set]]'
     assert resolve_response([_user(script)], COMMS_TOOLS) == ToolCallResponse(
         name=CALL_EXECUTOR_TOOL, args={"task": script, **SCRIPTED_HAND_OFF_ARGS, "for_messages": []}
@@ -948,7 +952,7 @@ def test_the_front_door_forwards_at_once_and_the_executor_waits():
     )
 
 
-def test_a_tool_retrieval_never_carries_the_wait_the_tool_does():
+def test_a_tool_retrieval_never_carries_the_wait_the_tool_does() -> None:
     script = _user('[[wait:700]] [[tool:create_todo {"title": "x"}]] [[say:Done]]')
     bigtool = frozenset({"retrieve_tools"})
     retrieve = resolve_response([script], bigtool)
@@ -965,7 +969,7 @@ def test_a_tool_retrieval_never_carries_the_wait_the_tool_does():
     )
 
 
-def test_a_steer_s_wait_delays_the_tool_it_brings():
+def test_a_steer_s_wait_delays_the_tool_it_brings() -> None:
     messages = [
         _user('[[tool:web_search {"q": "x"}]] [[say:ok]]'),
         _assistant_tool_call("web_search"),
@@ -979,7 +983,7 @@ def test_a_steer_s_wait_delays_the_tool_it_brings():
     )
 
 
-def test_pace_sets_the_reply_s_streaming_cadence():
+def test_pace_sets_the_reply_s_streaming_cadence() -> None:
     assert resolve_response(
         [_user("[[pace:20]] [[say:one two three]]")], COMMS_TOOLS
     ) == SayResponse(text="one two three", pace_ms=20)
@@ -994,7 +998,7 @@ def _content_pieces(lines: list[str]) -> list[str]:
     ]
 
 
-def test_a_paced_reply_streams_one_word_per_chunk_spaced_by_the_pace():
+def test_a_paced_reply_streams_one_word_per_chunk_spaced_by_the_pace() -> None:
     async def collect() -> tuple[list[str], float]:
         started = time.perf_counter()
         response = SayResponse(text="one two three", pace_ms=30)
@@ -1006,15 +1010,17 @@ def test_a_paced_reply_streams_one_word_per_chunk_spaced_by_the_pace():
     assert elapsed >= 0.06
 
 
-def test_an_unpaced_reply_streams_its_usual_pieces_without_sleeping():
-    async def collect() -> tuple[list[str], float]:
-        started = time.perf_counter()
-        lines = [line async for line in sse_lines("m", SayResponse(text="one two three"), 5)]
-        return lines, time.perf_counter() - started
+def test_an_unpaced_reply_streams_its_usual_pieces_without_sleeping(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sleep = AsyncMock()
+    monkeypatch.setattr(asyncio, "sleep", sleep)
 
-    lines, elapsed = asyncio.run(collect())
-    assert "".join(_content_pieces(lines)) == "one two three"
-    assert elapsed < 0.05
+    async def collect() -> list[str]:
+        return [line async for line in sse_lines("m", SayResponse(text="one two three"), 5)]
+
+    assert "".join(_content_pieces(asyncio.run(collect()))) == "one two three"
+    sleep.assert_not_awaited()
 
 
 # --------------------------------------------------------------------------- #
@@ -1022,14 +1028,14 @@ def test_an_unpaced_reply_streams_its_usual_pieces_without_sleeping():
 # --------------------------------------------------------------------------- #
 
 
-def test_parse_narrate_directive():
+def test_parse_narrate_directive() -> None:
     assert parse_directives("[[narrate:On it.]] [[say:done]]") == [
         NarrateDirective(text="On it."),
         SayDirective(text="done"),
     ]
 
 
-def test_the_front_door_streams_narration_with_its_hand_off():
+def test_the_front_door_streams_narration_with_its_hand_off() -> None:
     script = '[[pace:20]] [[narrate:On it, checking.]] [[tool:create_reminder {"title": "x"}]] [[say:Done.]]'
     assert resolve_response([_user(script)], COMMS_TOOLS) == ToolCallResponse(
         name=CALL_EXECUTOR_TOOL,
@@ -1039,14 +1045,14 @@ def test_the_front_door_streams_narration_with_its_hand_off():
     )
 
 
-def test_the_executor_never_narrates():
+def test_the_executor_never_narrates() -> None:
     script = '[[narrate:On it.]] [[tool:create_reminder {"title": "x"}]] [[say:Done.]]'
     assert resolve_response([_user(script)], EXECUTOR_TOOLS) == ToolCallResponse(
         name="create_reminder", args={"title": "x"}
     )
 
 
-def test_narration_streams_word_by_word_before_the_tool_call():
+def test_narration_streams_word_by_word_before_the_tool_call() -> None:
     async def collect() -> list[str]:
         response = ToolCallResponse(
             name=CALL_EXECUTOR_TOOL, args={"task": "t"}, text="Let me look.", pace_ms=5
@@ -1176,6 +1182,7 @@ def test_after_the_ask_the_wake_runs_the_approved_call_then_the_closing() -> Non
     tools = EXECUTOR_TOOLS | {"finish_task", "execute"}
 
     redeem = resolve_response(asked, tools)
+    assert isinstance(redeem, ToolCallResponse)
     closing = resolve_response(
         [*asked, _assistant_tool_call("execute", redeem.args), _tool_result("execute")], tools
     )

@@ -10,7 +10,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("@/features/short-links/api/shortLinksApi", () => api);
 
-import FileArtifactSection from "@/features/chat/components/bubbles/bot/FileArtifactSection";
+import { FileListCard } from "@shared/cards/FileListCard";
 import { FileCard } from "@/features/chat/components/files/FileCard";
 
 // useIsMobile reads matchMedia, which jsdom lacks.
@@ -34,8 +34,8 @@ const FILENAME = "q3-board-meeting-notes-final.md";
 function renderArtifact() {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <FileArtifactSection
-        artifact_data={[
+      <FileListCard
+        events={[
           {
             session_id: "conv-1",
             event: "upsert",

@@ -6,7 +6,8 @@ import dynamic from "next/dynamic";
 // none needed until the demo renders it. next/dynamic with { ssr: false } only
 // works in a Client Component, so this loader is the boundary for DemoFinalCards.tsx.
 const EmailComposeCard = dynamic(
-  () => import("@/features/mail/components/EmailComposeCard"),
+  () =>
+    import("@shared/cards/EmailComposeCard").then((m) => m.EmailComposeCard),
   { ssr: false },
 );
 

@@ -5,7 +5,7 @@ discovery, schema and dispatch functions every other caller uses. A refusal is a
 the app's model can act on; only the auth 401 is the middleware's HTTP answer.
 """
 
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import datetime
 from enum import StrEnum
@@ -16,6 +16,7 @@ import uuid
 
 from fastapi import FastAPI
 from mcp.server.fastmcp import Context, FastMCP
+from mcp.server.session import ServerSession
 from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
@@ -72,6 +73,7 @@ from app.services.sandbox.script_run import (
     ScriptTimedOut,
     run_script,
 )
+from app.utils.callables import callable_name
 from app.utils.output_limiter import DEFAULT_HEAD_BYTES, DEFAULT_TAIL_BYTES, truncate_head_tail
 from shared.py.analytics.catalog.attribution import Actor
 from shared.py.analytics.catalog.properties import Identifier
@@ -135,6 +137,9 @@ class _ToolError(BaseModel):
 #: The app.state attribute holding the mounted server's session manager, for the lifespan to run.
 _SESSIONS_STATE = "mcp_session_manager"
 
+#: What FastMCP hands each tool; the mounted server keeps no lifespan state.
+ToolContext = Context[ServerSession, object]
+
 
 def mount_mcp_server(app: FastAPI, addresses: AuthorizationServerAddresses) -> None:
     """Serve the stateless MCP server at MCP_RESOURCE_PATH; any replica answers any request."""
@@ -144,7 +149,7 @@ def mount_mcp_server(app: FastAPI, addresses: AuthorizationServerAddresses) -> N
 
 
 @asynccontextmanager
-async def running_mcp_sessions(app: FastAPI) -> AsyncIterator[None]:
+async def running_mcp_sessions(app: FastAPI) -> AsyncGenerator[None]:
     """Run the mounted server's session manager for the block; Starlette never runs a mounted app's lifespan."""
     manager = getattr(app.state, _SESSIONS_STATE, None)
     if not isinstance(manager, StreamableHTTPSessionManager):
@@ -189,7 +194,7 @@ def _failures_logged(
         except Exception as e:
             log.error(
                 f"{LogTag.API} connected app MCP tool failed",
-                tool=tool.__name__,
+                tool=callable_name(tool),
                 error_type=type(e).__name__,
                 exc_info=True,
             )
@@ -200,14 +205,14 @@ def _failures_logged(
     return run
 
 
-async def search_tools(query: str, ctx: Context) -> CallToolResult:
+async def search_tools(query: str, ctx: ToolContext) -> CallToolResult:
     """Find the user's GAIA tools for a task, best match first, each with whether it reads or writes."""
     principal = _principal(ctx)
     found = await search_exposed_tools(principal.user_id, query)
     return _ok(_FoundTools(tools=found))
 
 
-async def get_tool_schema(tool_name: Identifier, ctx: Context) -> CallToolResult:
+async def get_tool_schema(tool_name: Identifier, ctx: ToolContext) -> CallToolResult:
     """Read one tool's description, the arguments execute's data must match, and what it returns."""
     principal = _principal(ctx)
     contract = await exposed_tool_contract(principal.user_id, tool_name)
@@ -219,7 +224,7 @@ async def get_tool_schema(tool_name: Identifier, ctx: Context) -> CallToolResult
 async def execute(
     tool_name: Identifier,
     data: dict[str, object],
-    ctx: Context,
+    ctx: ToolContext,
     idempotency_key: Identifier | None = None,
 ) -> CallToolResult:
     """Run one tool by its exact name with data matching its schema.
@@ -251,7 +256,7 @@ def _capped(result: ToolExecutionResult) -> str:
     return capped if capped == text else f"{_TRUNCATED_NOTE}\n{capped}"
 
 
-async def run_code(script: str, ctx: Context) -> CallToolResult:
+async def run_code(script: str, ctx: ToolContext) -> CallToolResult:
     """Run a bash script in a fresh GAIA sandbox, for work that takes many tool calls.
 
     Python in it calls the tools search_tools finds with from gaia import execute, schema; a call
@@ -342,7 +347,7 @@ _READ_ONLY_RUN_CODE = DispatchError(
 
 async def ask_gaia(
     message: Annotated[str, Field(max_length=CHAT_MESSAGE_MAX_CHARS)],
-    ctx: Context,
+    ctx: ToolContext,
     conversation_id: str | None = None,
     idempotency_key: Identifier | None = None,
 ) -> CallToolResult:
@@ -378,7 +383,7 @@ async def ask_gaia(
     return _answered(answer)
 
 
-async def ask_gaia_status(conversation_id: str, seq: int, ctx: Context) -> CallToolResult:
+async def ask_gaia_status(conversation_id: str, seq: int, ctx: ToolContext) -> CallToolResult:
     """Read GAIA's answer to an ask_gaia call that returned pending: its reply, pending, or why it failed."""
     principal = _principal(ctx)
     if not ConnectedAppAccess.of(principal.scopes).can_write:
@@ -389,7 +394,7 @@ async def ask_gaia_status(conversation_id: str, seq: int, ctx: Context) -> CallT
     return _answered(answer)
 
 
-def _principal(ctx: Context) -> ConnectedAppPrincipal:
+def _principal(ctx: ToolContext) -> ConnectedAppPrincipal:
     """Return the app the auth middleware signed this request in as; it admits no /mcp call without one."""
     request = ctx.request_context.request
     principal = get_connected_app(request) if isinstance(request, Request) else None
@@ -400,7 +405,7 @@ def _principal(ctx: Context) -> ConnectedAppPrincipal:
     return principal
 
 
-def _user(ctx: Context) -> AuthenticatedUser:
+def _user(ctx: ToolContext) -> AuthenticatedUser:
     """Return the user the auth middleware signed this request in as, beside its app."""
     request = ctx.request_context.request
     user = get_current_user(request) if isinstance(request, Request) else None

@@ -2,6 +2,7 @@
 
 from collections.abc import Collection, Mapping
 import re
+from typing import cast
 
 from pymongo.database import Database
 from sqlalchemy.engine import RowMapping
@@ -310,7 +311,7 @@ def _strip_legacy_call_defaults(step: object) -> object:
     if not isinstance(step, Mapping):
         return step
     stripped: dict[str, object] = {}
-    for key, value in step.items():
+    for key, value in cast("Mapping[str, object]", step).items():
         if key == "handoff" and value is None:
             continue
         if key == "steps" and value == []:

@@ -7,6 +7,7 @@ from httpx import AsyncClient
 from limits.storage import MemoryStorage
 from limits.strategies import FixedWindowRateLimiter
 import pytest
+from tests.helpers import last_await
 
 from app.api.v1.middleware.rate_limiter import limiter
 from app.constants.link_preview import LINK_PREVIEW_PER_MINUTE
@@ -46,7 +47,7 @@ async def test_allowed_host_is_previewed_without_a_session(client: AsyncClient, 
 
     assert response.status_code == 200
     assert response.json()["title"] == "heygaia/gaia"
-    assert scrape.await_args.args == (REPO,)
+    assert last_await(scrape).args == (REPO,)
 
 
 @pytest.mark.parametrize(

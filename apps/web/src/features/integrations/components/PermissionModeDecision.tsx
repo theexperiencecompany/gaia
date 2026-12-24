@@ -1,8 +1,8 @@
 "use client";
 
 import { Description, Radio, RadioGroup } from "@heroui/react";
+import { toneVariants } from "@shared/cards/tone";
 import type { HilMode } from "@shared/chat";
-import { toneVariants } from "@/components/shared/tone";
 import type { IntegrationPermissions } from "@/features/integrations/hooks/useIntegrationPermissions";
 import { MODE_OPTIONS } from "@/features/integrations/utils/permissionCopy";
 import { cn } from "@/lib/utils";

@@ -15,7 +15,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validato
 
 from app.constants.todos import GAIA_WAKE_TRIGGERS
 from app.models.arq_payload import ArqPayload
-from app.models.field_types import FiniteFloat, Int32, NonBlankStr
+from app.models.field_types import FiniteFloat, Int32, NonBlankStr, WireJsonObject
 from app.models.trigger_configs import SubscriptionTriggerName
 from app.models.trigger_gate_models import QuietHoursBypass, TriggerGate, TriggerGateView
 from app.schemas.common import ResponseModel
@@ -230,7 +230,7 @@ class TriggerSubscription(BaseModel):
         default_factory=list,
         description="Empty for account-level triggers, which register no instance",
     )
-    trigger_data: dict[str, Any] = Field(
+    trigger_data: WireJsonObject = Field(
         default_factory=dict,
         description=(
             "Registration-time knobs the payload cannot express (a calendar's "
@@ -299,7 +299,7 @@ class TriggerSubscription(BaseModel):
 class TriggerSubscriptionView(TriggerSubscription, ResponseModel):
     """A subscription as the API returns it, its gate with what the user reads about it."""
 
-    gate: TriggerGateView | None = Field(
+    gate: TriggerGateView | None = Field(  # ty: ignore[incompatible-mutable-override]  # the API's view of the gate, set once when the response is built
         default=None,
         description="The check a fired event must pass before an EXECUTE subscription runs",
     )

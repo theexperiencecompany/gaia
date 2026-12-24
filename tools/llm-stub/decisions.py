@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import re
-from typing import Any
+from typing import Any, cast
 
 # The confidence a scripted answer carries: above every decision line GAIA applies.
 SCRIPTED_CONFIDENCE = 0.99
@@ -44,7 +44,7 @@ def scripted_choice(state: object) -> str | None:
     reply = state.get("reply") if isinstance(state, dict) else None
     if not isinstance(reply, str):
         return None
-    found = _JEV_DIRECTIVE_RE.findall(reply)
+    found = cast("list[str]", _JEV_DIRECTIVE_RE.findall(reply))
     if len(found) > 1:
         raise DecisionsScriptError(f"more than one [[jev:…]] directive in {reply[:120]!r}")
     return found[0] if found else None

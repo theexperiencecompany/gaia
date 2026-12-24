@@ -744,7 +744,7 @@ class TestBriefingsReads:
         self, repo
     ):
         user_id = _user("u-weekly-first")
-        stored: dict[tuple[str, BriefingKind], str] = {}
+        stored: dict[tuple[dt.date, BriefingKind], str] = {}
         for date, kinds in [
             (dt.date(2026, 8, 6), (BriefingKind.DAILY, BriefingKind.WEEKLY)),
             (dt.date(2026, 8, 5), (BriefingKind.WEEKLY, BriefingKind.DAILY)),
@@ -993,7 +993,7 @@ class TestBriefingsRetention:
             dt.date(2026, 8, 3): 4,
             dt.date(2026, 8, 4): 0,
         }
-        ids: dict[str, str] = {}
+        ids: dict[dt.date, str] = {}
         for date, days in ages.items():
             stored = await _upsert(
                 repo,

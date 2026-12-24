@@ -5,7 +5,7 @@ The executor's bound tools and the execute resolver both key on name, so GAIA's
 proxy silently replaced the server's tool and the model never saw it.
 """
 
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Generator
 from contextlib import contextmanager
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -48,7 +48,7 @@ async def dodo_like_server_url() -> AsyncIterator[str]:
 
 
 @contextmanager
-def _integration_at(server_url: str) -> Iterator[None]:
+def _integration_at(server_url: str) -> Generator[None]:
     resolved = MagicMock()
     resolved.name = "Dodo Payments"
     resolved.source = "platform"

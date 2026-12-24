@@ -28,7 +28,7 @@ from app.models.payment_models import (
     SubscriptionStatus,
 )
 from app.services.payments.payment_service import DodoPaymentService
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 from tests.unit.services.conftest import SAMPLE_USER_DOC, _set_user
 
 SERVICE_MODULE = "app.services.payments.payment_service"
@@ -139,7 +139,7 @@ class TestVerifyPaymentReconcilesWithDodo:
                 side_effect=[None, _activated_row()]
             )
             activation_repo.get_by_dodo_id = AsyncMock(return_value=None)
-            activation_repo.create = AsyncMock()
+            activation_repo.create_if_absent = AsyncMock()
 
             result = await service.verify_payment_completion(
                 USER_ID, subscription_id=DODO_SUBSCRIPTION_ID
@@ -159,7 +159,7 @@ class TestVerifyPaymentReconcilesWithDodo:
         ]
         # The row was written by the shared activation, not by a second
         # implementation living in the verification path.
-        created = activation_repo.create.await_args.args[0]
+        created = last_await(activation_repo.create_if_absent).args[0]
         assert created.dodo_subscription_id == DODO_SUBSCRIPTION_ID
         assert created.user_id == USER_ID
         assert created.status == "active"
@@ -173,7 +173,7 @@ class TestVerifyPaymentReconcilesWithDodo:
             patch(f"{ACTIVATION_MODULE}.subscription_repository") as activation_repo,
         ):
             service_repo.get_latest_active_for_user = AsyncMock(return_value=None)
-            activation_repo.create = AsyncMock()
+            activation_repo.create_if_absent = AsyncMock()
 
             async with captured_wide_event() as event:
                 result = await service.verify_payment_completion(
@@ -181,7 +181,7 @@ class TestVerifyPaymentReconcilesWithDodo:
                 )
 
         assert result.payment_completed is False
-        activation_repo.create.assert_not_awaited()
+        activation_repo.create_if_absent.assert_not_awaited()
         # A refusal to hand a subscription to a stranger is the audit trail's
         # whole reason to exist — it names who asked and why they were refused.
         assert event["audit"] == [
@@ -204,7 +204,7 @@ class TestVerifyPaymentReconcilesWithDodo:
             patch(f"{ACTIVATION_MODULE}.subscription_repository") as activation_repo,
         ):
             service_repo.get_latest_active_for_user = AsyncMock(return_value=None)
-            activation_repo.create = AsyncMock()
+            activation_repo.create_if_absent = AsyncMock()
 
             async with captured_wide_event() as event:
                 result = await service.verify_payment_completion(
@@ -212,7 +212,7 @@ class TestVerifyPaymentReconcilesWithDodo:
                 )
 
         assert result.payment_completed is False
-        activation_repo.create.assert_not_awaited()
+        activation_repo.create_if_absent.assert_not_awaited()
         cast(MagicMock, service.client).subscriptions.retrieve.assert_called_once_with("sub_forged")
         # An id Dodo has never seen is the forged-hint case: the wide event has
         # to say which user tried it and why nothing was reconciled.
@@ -235,7 +235,7 @@ class TestVerifyPaymentReconcilesWithDodo:
             patch(f"{ACTIVATION_MODULE}.subscription_repository") as activation_repo,
         ):
             service_repo.get_latest_active_for_user = AsyncMock(return_value=None)
-            activation_repo.create = AsyncMock()
+            activation_repo.create_if_absent = AsyncMock()
 
             async with captured_wide_event() as event:
                 result = await service.verify_payment_completion(
@@ -243,7 +243,7 @@ class TestVerifyPaymentReconcilesWithDodo:
                 )
 
         assert result.payment_completed is False
-        activation_repo.create.assert_not_awaited()
+        activation_repo.create_if_absent.assert_not_awaited()
         # The status Dodo actually reported is what makes this triageable —
         # "failed" and "on_hold" need very different follow-ups.
         assert event["warnings"] == [
@@ -348,7 +348,7 @@ class TestVerifyPaymentMaterializesFromTheCheckoutSession:
             service_repo.create = AsyncMock(return_value=_activated_row())
             service_users.get = AsyncMock(return_value=None)
             activation_repo.get_by_dodo_id = AsyncMock(return_value=None)
-            activation_repo.create = AsyncMock()
+            activation_repo.create_if_absent = AsyncMock()
 
             result = await service.verify_payment_completion(USER_ID)
 
@@ -365,7 +365,7 @@ class TestVerifyPaymentMaterializesFromTheCheckoutSession:
         )
         # The row is written by the shared activation, not by a second
         # implementation living in the verification path.
-        created = activation_repo.create.await_args.args[0]
+        created = last_await(activation_repo.create_if_absent).args[0]
         assert created.dodo_subscription_id == DODO_SUBSCRIPTION_ID
         assert created.user_id == USER_ID
         service_repo.create.assert_not_awaited()
@@ -397,7 +397,7 @@ class TestVerifyPaymentMaterializesFromTheCheckoutSession:
             service_repo.get_by_dodo_id = AsyncMock(return_value=None)
             service_repo.create = AsyncMock(return_value=_activated_row())
             activation_repo.get_by_dodo_id = AsyncMock(return_value=None)
-            activation_repo.create = AsyncMock()
+            activation_repo.create_if_absent = AsyncMock()
 
             result = await service.verify_payment_completion(USER_ID)
 
@@ -411,7 +411,7 @@ class TestVerifyPaymentMaterializesFromTheCheckoutSession:
         ] == ["cks_block_2", "cks_block_1", "cks_paid"]
         # The payment behind the paid session is the one that gets resolved.
         cast(MagicMock, service.client).payments.retrieve.assert_called_once_with("pay_1")
-        activation_repo.create.assert_awaited_once()
+        activation_repo.create_if_absent.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_one_session_dodo_cannot_answer_for_does_not_end_the_scan(self) -> None:
@@ -440,7 +440,7 @@ class TestVerifyPaymentMaterializesFromTheCheckoutSession:
                 side_effect=[None, _activated_row()]
             )
             activation_repo.get_by_dodo_id = AsyncMock(return_value=None)
-            activation_repo.create = AsyncMock()
+            activation_repo.create_if_absent = AsyncMock()
 
             async with captured_wide_event() as event:
                 result = await service.verify_payment_completion(USER_ID)
@@ -473,13 +473,13 @@ class TestVerifyPaymentMaterializesFromTheCheckoutSession:
             checkout_repo.list_recent_for_user = AsyncMock(return_value=[_recorded_checkout()])
             service_repo.get_latest_active_for_user = AsyncMock(return_value=None)
             service_repo.create = AsyncMock()
-            activation_repo.create = AsyncMock()
+            activation_repo.create_if_absent = AsyncMock()
 
             async with captured_wide_event() as event:
                 result = await service.verify_payment_completion(USER_ID)
 
         assert result.payment_completed is False
-        activation_repo.create.assert_not_awaited()
+        activation_repo.create_if_absent.assert_not_awaited()
         service_repo.create.assert_not_awaited()
         # Both recovery routes refuse a stranger's subscription the same way,
         # and both leave the same audit trail naming who asked.
@@ -516,7 +516,7 @@ class TestVerifyPaymentMaterializesFromTheCheckoutSession:
             _set_user(service_users, SAMPLE_USER_DOC)
             _set_user(activation_users, SAMPLE_USER_DOC)
             activation_repo.get_by_dodo_id = AsyncMock(return_value=None)
-            activation_repo.create = AsyncMock()
+            activation_repo.create_if_absent = AsyncMock()
 
             result = await service.verify_payment_completion(USER_ID)
 

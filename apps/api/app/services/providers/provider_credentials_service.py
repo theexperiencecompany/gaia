@@ -29,6 +29,7 @@ from app.services.runtime.secrets_store import (
     fernet_key_from,
     get_instance_secret,
 )
+from app.utils.narrowing import is_json_object
 from shared.py.wide_events import log
 
 _CACHE_TTL_SECONDS = 60.0
@@ -210,16 +211,18 @@ async def delete(provider: CredentialProviderName) -> None:
     await resolve(provider)
 
 
-def invalidate_locally(provider: CredentialProviderName) -> None:
-    """Drop every pod-local cached view of a provider so consumers rebuild.
+def invalidate_locally(*changed: CredentialProviderName) -> None:
+    """Drop every pod-local cached view of the changed providers so consumers rebuild.
 
     Also the remote-update path: the runtime-config subscriber calls this for
-    saves served by another pod.
+    saves served by another pod. The hooks refresh every provider, so they run once.
     """
-    _cache.pop(provider, None)
+    for provider in changed:
+        _cache.pop(provider, None)
 
-    registry_key = PROVIDER_SPECS[provider].registry_key
-    if registry_key is not None:
+        registry_key = PROVIDER_SPECS[provider].registry_key
+        if registry_key is None:
+            continue
         try:
             providers.reset(registry_key)
         except KeyError:
@@ -311,7 +314,7 @@ async def _decrypt_config(data_encrypted: str) -> ProviderConfig | None:
         )
         return None
     parsed: object = json.loads(plaintext)
-    if not isinstance(parsed, dict):
+    if not is_json_object(parsed):
         raise ValueError("decrypted provider credential payload is not a JSON object")
     return _coerce_config(parsed)
 

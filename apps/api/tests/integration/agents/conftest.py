@@ -15,6 +15,7 @@ from langchain_core.tools import tool
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from langgraph.graph import END, StateGraph
 from langgraph.prebuilt import ToolNode
+from psycopg import AsyncConnection
 from psycopg_pool import AsyncConnectionPool
 import pytest
 
@@ -22,7 +23,12 @@ from app.agents.llm import client as llm_client
 from app.agents.llm.client import _build_default_llm, _sim_llm, with_llm_retry
 from app.config.settings import settings
 from app.db import redis as redis_module
-from tests.helpers import create_fake_llm, create_fake_llm_with_tool_calls, pg_advisory_lock
+from tests.helpers import (
+    create_fake_llm,
+    create_fake_llm_with_tool_calls,
+    ensure_migrated_database,
+    worker_database_url,
+)
 from tests.integration.conftest import SimpleState
 
 POSTGRES_TEST_URL = os.environ.get(
@@ -64,7 +70,8 @@ def single_llm_attempt(monkeypatch: pytest.MonkeyPatch):
 
     def _single_attempt(runnable: Runnable, **policy: Any) -> Runnable:
         # The caller's attempt budget is what this fixture removes; the rest of its policy stands.
-        return with_llm_retry(runnable, **{**policy, "max_attempts": 1})
+        policy["max_attempts"] = 1
+        return with_llm_retry(runnable, **policy)
 
     monkeypatch.setattr(llm_client, "with_llm_retry", _single_attempt)
 
@@ -205,23 +212,24 @@ async def pg_checkpointer():
         "autocommit": True,
         "prepare_threshold": 0,
     }
-    pool = AsyncConnectionPool(
-        conninfo=POSTGRES_TEST_URL,
+    if os.environ.get("USE_REAL_SERVICES") != "1":
+        # Not opted in: skip without ever dialing localhost (hermetic run).
+        pytest.skip("PostgreSQL not available at " + POSTGRES_TEST_URL)
+    # Opted in: a missing Postgres fails loud. A database per worker, because retention
+    # sweeps every thread and stripped another worker's checkpoint before its fork.
+    url = worker_database_url("checkpoints")
+    await ensure_migrated_database(url)
+    pool = AsyncConnectionPool[AsyncConnection[dict[str, Any]]](
+        conninfo=url,
         max_size=5,
         kwargs=connection_kwargs,
         open=False,
         timeout=10,
     )
-    if os.environ.get("USE_REAL_SERVICES") != "1":
-        # Not opted in: skip without ever dialing localhost (hermetic run).
-        pytest.skip("PostgreSQL not available at " + POSTGRES_TEST_URL)
-    # Opted in (e.g., CI): a missing Postgres propagates
-    # as a loud failure instead of a skip.
     await pool.open(wait=True, timeout=10)
 
     checkpointer = AsyncPostgresSaver(conn=pool)
-    async with pg_advisory_lock(POSTGRES_TEST_URL):
-        await checkpointer.setup()
+    await checkpointer.setup()
 
     yield checkpointer
 

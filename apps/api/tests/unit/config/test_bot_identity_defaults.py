@@ -1,7 +1,5 @@
 """Hosted GAIA reads its bot handles from the shared identity file; self-host does not."""
 
-from typing import Any, cast
-
 import pytest
 
 from app.config.deployment import DeploymentKind
@@ -21,7 +19,7 @@ def _boot(kind: DeploymentKind, monkeypatch: pytest.MonkeyPatch) -> Settings:
     """Build Settings from this test's kwargs only, never a developer's .env."""
     for name in _HANDLE_ENV:
         monkeypatch.delenv(name, raising=False)
-    return Settings(**cast(Any, required_settings_stubs(kind)))
+    return Settings.model_validate(required_settings_stubs(kind))
 
 
 def test_hosted_falls_back_to_the_shared_identity_file(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -52,7 +52,7 @@ from app.services.conversation.outcome import EntryOutcome
 from app.utils import background_tasks
 from app.utils.errors import ConversationNotFoundError
 from shared.py.conversation_wire import ReplyOutcome
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 from tests.unit.services.conversation.log_helpers import todo_run as typed_todo_run
 
 pytestmark = pytest.mark.unit
@@ -166,7 +166,7 @@ async def test_the_run_is_logged_as_started_only_once_the_chat_is_its_own(seams:
         await run_todo_on_executor(replace(REQUEST, on_started=started))
 
     assert seams.order == ["started", "wake", "run"]
-    dispatched = run.await_args.kwargs["run"]
+    dispatched = last_await(run).kwargs["run"]
     assert dispatched.task_id == seams.task_ids[0]
     assert UUID(dispatched.task_id).version == 4
     # The todo's job continues a run that ran past its slot, so the runner must not queue its own.
@@ -174,7 +174,7 @@ async def test_the_run_is_logged_as_started_only_once_the_chat_is_its_own(seams:
     claim.assert_awaited_once_with(
         "run-conv", build_lock_value(dispatched.stream_id, dispatched.task_id), taking_over=None
     )
-    (finished,) = seams.finish.await_args.args
+    (finished,) = last_await(seams.finish).args
     assert (finished.run_id, finished.write_up, finished.result_text) == (
         "run_1",
         "written up",
@@ -194,7 +194,7 @@ async def test_a_wake_the_log_refuses_frees_the_lock_and_runs_nothing(seams: _Se
         await run_todo_on_executor(REQUEST)
 
     spawned.assert_not_called()
-    conversation_id, stream_id, task_id = seams.release.await_args.args
+    conversation_id, stream_id, task_id = last_await(seams.release).args
     assert conversation_id == "run-conv"
     assert stream_id and task_id
 
@@ -246,7 +246,7 @@ class TestARunPastItsTimeSlot:
 
         assert delivered is None
         assert paused_when_cut == [True]
-        (paused,) = handed.await_args.args
+        (paused,) = last_await(handed).args
         assert (paused.task_id, paused.woke, paused.todo_run) == (
             seams.task_ids[0],
             WOKE,
@@ -277,9 +277,9 @@ class TestARunPastItsTimeSlot:
             assert await run_todo_on_executor(replace(REQUEST, continues=paused)) is None
 
         # The check follows the claim, so the lock the continuation took is given back.
-        conversation_id, stream_id, task_id = released.await_args.args
+        conversation_id, stream_id, task_id = last_await(released).args
         assert (conversation_id, task_id) == ("run-conv", "task-paused")
-        assert claim.await_args.args[1] == build_lock_value(stream_id, task_id)
+        assert last_await(claim).args[1] == build_lock_value(stream_id, task_id)
         run.assert_not_awaited()
         seams.finish.assert_not_awaited()
 
@@ -302,7 +302,7 @@ class TestARunPastItsTimeSlot:
         ):
             await run_todo_on_executor(REQUEST)
 
-        conversation_id, user_id, task_id, stream_id = ended.await_args.args
+        conversation_id, user_id, task_id, stream_id = last_await(ended).args
         assert (conversation_id, user_id, task_id) == ("run-conv", "user-1", seams.task_ids[0])
         assert stream_id
 
@@ -348,13 +348,13 @@ class TestARunPastItsTimeSlot:
 
         is_open.assert_awaited_once_with("run-conv", "user-1", "task-paused")
         # The paused run's kept lock passes to the continuation in one step.
-        assert claim.await_args.kwargs == {
+        assert last_await(claim).kwargs == {
             "taking_over": build_lock_value("s-paused", "task-paused")
         }
-        dispatched = run.await_args.kwargs["run"]
+        dispatched = last_await(run).kwargs["run"]
         assert (dispatched.task_id, dispatched.resumes) == ("task-paused", True)
         # Every slot of the run spends one per-request token ceiling.
-        assert run.await_args.kwargs["configurable"]["root_request_id"] == "root-1"
+        assert last_await(run).kwargs["configurable"]["root_request_id"] == "root-1"
         seams.wake.assert_not_awaited()
         seams.reset.assert_not_awaited()
         assert finished is not None
@@ -572,7 +572,7 @@ class TestTheExecutorThreadReset:
 
         run.assert_not_called()
         seams.wake.assert_not_awaited()
-        assert seams.release.await_args.args[0] == "run-conv"
+        assert last_await(seams.release).args[0] == "run-conv"
 
 
 async def test_the_executor_config_is_a_background_run_bound_to_the_todo() -> None:
@@ -593,7 +593,7 @@ async def test_the_executor_config_is_a_background_run_bound_to_the_todo() -> No
         "thread_id": "run-conv",
         "stream_id": "stream-1",
     }
-    kwargs = built.await_args.kwargs
+    kwargs = last_await(built).kwargs
     assert kwargs["identity"].conversation_id == "run-conv"
     assert kwargs["identity"].agent_name == "executor_agent"
     assert kwargs["identity"].user["user_id"] == "user-1"
@@ -610,7 +610,7 @@ async def test_a_run_held_to_app_reads_hands_that_to_its_executor() -> None:
     with patch.object(todo_run, "build_agent_config", built):
         await _todo_run_configurable(replace(REQUEST, apps_read_only=True), "stream-1")
 
-    assert built.await_args.kwargs["turn"].apps_read_only is True
+    assert last_await(built).kwargs["turn"].apps_read_only is True
 
 
 async def test_the_executors_memory_recall_queries_the_todo_title_not_its_brief() -> None:
@@ -620,7 +620,7 @@ async def test_the_executors_memory_recall_queries_the_todo_title_not_its_brief(
     with patch.object(todo_run, "build_agent_config", built):
         await _todo_run_configurable(request, "stream-1")
 
-    assert built.await_args.kwargs["turn"].user_request == "Watch the Acme thread"
+    assert last_await(built).kwargs["turn"].user_request == "Watch the Acme thread"
 
 
 class TestARunThatFinishedHandsItsResultOn:
@@ -655,8 +655,8 @@ class TestARunThatFinishedHandsItsResultOn:
 
         assert names == [todo_run.TODO_EXECUTOR_TASK_NAME]
         assert live_session == [True]
-        assert seams.wake.await_args.args == (REQUEST, seams.task_ids[-1])
-        kwargs = run_executor.await_args.kwargs
+        assert last_await(seams.wake).args == (REQUEST, seams.task_ids[-1])
+        kwargs = last_await(run_executor).kwargs
         assert kwargs["task"] == REQUEST.task
         assert kwargs["configurable"] == {
             "user_id": "user-1",
@@ -670,11 +670,11 @@ class TestARunThatFinishedHandsItsResultOn:
         assert run.user_message_id is None
         assert run.t_dispatch_perf is not None
         seams.state.assert_awaited_once_with("run-conv", "user-1")
-        log_port, conversation_id, user_id, woke, timeout = seams.outcome.await_args.args
+        log_port, conversation_id, user_id, woke, timeout = last_await(seams.outcome).args
         assert log_port.state is seams.state
         assert (conversation_id, user_id, woke) == ("run-conv", "user-1", WOKE)
         assert timeout == BACKGROUND_EXECUTOR_WAIT_TIMEOUT
-        (finished,) = seams.finish.await_args.args
+        (finished,) = last_await(seams.finish).args
         assert finished == _finished_run(REQUEST, task_id, _done(task_id))
         handed.assert_not_awaited()
 
@@ -792,8 +792,8 @@ async def test_a_first_hand_off_is_due_at_once() -> None:
         await todo_run.hand_paused_run_to_job(paused)
 
     held.assert_awaited_once_with("run-conv", "task-1", timedelta(0))
-    assert enqueue.await_args.args[3] == 0
-    assert enqueue.await_args.kwargs == {"_defer_by": timedelta(0)}
+    assert last_await(enqueue).args[3] == 0
+    assert last_await(enqueue).kwargs == {"_defer_by": timedelta(0)}
 
 
 async def test_a_paused_run_is_held_alive_until_its_continuation_is_due() -> None:

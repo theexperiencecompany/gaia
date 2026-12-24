@@ -1,6 +1,6 @@
 import { Chip } from "@heroui/react";
 import { ViewIcon, ViewOffSlashIcon } from "@icons";
-import { toneVariants } from "@/components/shared/tone";
+import { toneVariants } from "@shared/cards/tone";
 import { isTooDark } from "@/features/calendar/utils/calendarUtils";
 import type {
   CalendarChipProps,

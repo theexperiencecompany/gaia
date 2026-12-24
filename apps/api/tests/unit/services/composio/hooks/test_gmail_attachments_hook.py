@@ -11,14 +11,15 @@ The generic capability itself (schema modifier for every toolkit, which tools
 the shared before-hook acts on) is tested in test_file_upload_hooks.py.
 """
 
-from types import SimpleNamespace
 from typing import ClassVar
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
+from composio.types import Tool, ToolExecuteParams, ToolExecutionResponse
 from pydantic import BaseModel
 import pytest
 
 from app.models.integrations.gmail import GmailComposeArguments
+from app.models.mail_card_models import AttachmentDisplay
 from app.services.composio.hooks import file_upload_hooks
 from app.services.composio.hooks.file_upload_hooks import (
     NATIVE_UPLOAD_PARAM,
@@ -47,6 +48,7 @@ from app.services.composio.hooks.registry import (
     master_after_execute_hook,
 )
 from app.utils.errors import AppError
+from tests.helpers import bare_envelope, present, unchecked
 
 HOOKS = "app.services.composio.hooks.gmail_hooks"
 SHARED = "app.services.composio.hooks.file_upload_hooks"
@@ -64,8 +66,10 @@ def _compose(arguments: dict) -> GmailComposeArguments:
     return GmailComposeArguments.model_validate(arguments)
 
 
-def _schema(props: dict, required: list[str] | None = None) -> SimpleNamespace:
-    return SimpleNamespace(input_parameters={"properties": props, "required": required or []})
+def _schema(props: dict, required: list[str] | None = None) -> MagicMock:
+    tool = MagicMock(spec=Tool)
+    tool.input_parameters = {"properties": props, "required": required or []}
+    return tool
 
 
 def _native_attachment_schema() -> dict:
@@ -101,7 +105,7 @@ class TestStrictGmailResolution:
     """Gmail resolves strict: anything unexpected in attachments aborts."""
 
     def test_no_attachments_is_noop(self):
-        params = {"arguments": {"subject": "hi"}, "user_id": "u1"}
+        params: ToolExecuteParams = {"arguments": {"subject": "hi"}, "user_id": "u1"}
         assert (
             resolve_tool_attachments(
                 "GMAIL_SEND_EMAIL", "gmail", params, native_param=NATIVE_UPLOAD_PARAM
@@ -114,13 +118,16 @@ class TestStrictGmailResolution:
         # Exercises the `params.get("arguments", {})` fallback: no arguments at all.
         assert (
             resolve_tool_attachments(
-                "GMAIL_SEND_EMAIL", "gmail", {"user_id": "u1"}, native_param=NATIVE_UPLOAD_PARAM
+                "GMAIL_SEND_EMAIL",
+                "gmail",
+                unchecked({"user_id": "u1"}),
+                native_param=NATIVE_UPLOAD_PARAM,
             )
             == []
         )
 
     def test_single_reference_becomes_a_bare_object(self):
-        params = {
+        params: ToolExecuteParams = {
             "arguments": {"attachments": [{"url": "https://x/y.pdf"}]},
             "user_id": "u1",
         }
@@ -142,7 +149,7 @@ class TestStrictGmailResolution:
         ]
 
     def test_multiple_references_become_a_list(self):
-        params = {
+        params: ToolExecuteParams = {
             "arguments": {"attachments": [{"url": "https://x/a.pdf"}, {"url": "https://x/b.pdf"}]},
             "user_id": "u1",
         }
@@ -164,7 +171,7 @@ class TestStrictGmailResolution:
             url: str | None = None
             name: str | None = None
 
-        params = {
+        params: ToolExecuteParams = {
             "arguments": {"attachments": [_GenItem(url="https://x/y.pdf", name="y.pdf")]},
             "user_id": "u1",
         }
@@ -178,28 +185,34 @@ class TestStrictGmailResolution:
         assert passed_refs[0].url == "https://x/y.pdf"
 
     def test_missing_user_id_aborts(self):
-        params = {"arguments": {"attachments": [{"url": "https://x"}]}}
+        params: ToolExecuteParams = {"arguments": {"attachments": [{"url": "https://x"}]}}
         with pytest.raises(HookAbortError, match="user context"):
             resolve_tool_attachments(
                 "GMAIL_SEND_EMAIL", "gmail", params, native_param=NATIVE_UPLOAD_PARAM
             )
 
     def test_non_list_attachments_aborts(self):
-        params = {"arguments": {"attachments": "not-a-list"}, "user_id": "u1"}
+        params: ToolExecuteParams = {"arguments": {"attachments": "not-a-list"}, "user_id": "u1"}
         with pytest.raises(HookAbortError, match="must be a list"):
             resolve_tool_attachments(
                 "GMAIL_SEND_EMAIL", "gmail", params, native_param=NATIVE_UPLOAD_PARAM
             )
 
     def test_invalid_reference_aborts(self):
-        params = {"arguments": {"attachments": [{"name": "no-source"}]}, "user_id": "u1"}
+        params: ToolExecuteParams = {
+            "arguments": {"attachments": [{"name": "no-source"}]},
+            "user_id": "u1",
+        }
         with pytest.raises(HookAbortError, match="Invalid attachment reference"):
             resolve_tool_attachments(
                 "GMAIL_SEND_EMAIL", "gmail", params, native_param=NATIVE_UPLOAD_PARAM
             )
 
     def test_resolver_failure_becomes_abort(self):
-        params = {"arguments": {"attachments": [{"url": "https://bad"}]}, "user_id": "u1"}
+        params: ToolExecuteParams = {
+            "arguments": {"attachments": [{"url": "https://bad"}]},
+            "user_id": "u1",
+        }
         with patch(
             f"{SHARED}.resolve_attachments_sync",
             side_effect=AppError(message="upload failed", status_code=400),
@@ -213,7 +226,7 @@ class TestStrictGmailResolution:
 class TestBeforeHookPropagatesAbort:
     def test_before_hook_does_not_swallow_abort(self):
         """Attachment failures must propagate past the hook's try/except, not run the tool without the file."""
-        params = {
+        params: ToolExecuteParams = {
             "arguments": {
                 "subject": "s",
                 "body": "b",
@@ -241,7 +254,7 @@ class TestRegistryAbortContract:
             raise HookAbortError("must not run")
 
         registry.register_before_hook(boom)
-        params = {"arguments": {}}
+        params: ToolExecuteParams = {"arguments": {}}
         # An incidental bug is swallowed: the tool call still proceeds.
         assert registry.execute_before_hooks("T", "tk", params) == params
 
@@ -253,7 +266,7 @@ class TestRegistryAbortContract:
 
 class TestNormalizeComposeBody:
     def test_converts_markdown_body_to_html_and_flags(self):
-        args = {"body": "**hi**"}
+        args: dict[str, object] = {"body": "**hi**"}
         _normalize_compose_body(args)
         assert args["is_html"] is True
         assert args["body"] != "**hi**"  # converted to HTML
@@ -296,6 +309,13 @@ class TestComposeRecipients:
         assert _compose_recipients(
             "GMAIL_FORWARD_MESSAGE", _compose({"recipients": ["a@b.com", "c@d.com"]})
         ) == ["a@b.com", "c@d.com"]
+
+    def test_forward_without_recipients_shows_none(self) -> None:
+        assert _compose_recipients("GMAIL_FORWARD_MESSAGE", _compose({"recipients": None})) == []
+
+    def test_a_null_main_recipient_is_left_out(self) -> None:
+        compose = _compose({"recipient_email": None, "extra_recipients": ["c@d.com"]})
+        assert _compose_recipients("GMAIL_SEND_EMAIL", compose) == ["c@d.com"]
 
     def test_compose_prepends_recipient_then_extras(self):
         assert _compose_recipients(
@@ -351,19 +371,19 @@ class TestStreamComposePreview:
         # Streaming it now would render a card whose Send button recomposes the
         # mail from its visible fields, silently dropping every attachment.
         sent, writer = self._capture()
-        display = [{"name": "f.pdf", "mimetype": "application/pdf"}]
+        display = [AttachmentDisplay(name="f.pdf", mimetype="application/pdf")]
         with patch(f"{HOOKS}.current_stream_writer", return_value=writer):
             _stream_compose_preview("GMAIL_CREATE_EMAIL_DRAFT", _compose(DRAFT_ARGS), display)
         assert sent == []
-        assert _pending_draft_card.get().subject == "Subj"
+        assert present(_pending_draft_card.get()).subject == "Subj"
 
     def test_after_hook_streams_the_held_card_with_every_field(self):
         sent, writer = self._capture()
-        display = [{"name": "f.pdf", "mimetype": "application/pdf"}]
+        display = [AttachmentDisplay(name="f.pdf", mimetype="application/pdf")]
         with patch(f"{HOOKS}.current_stream_writer", return_value=writer):
             _stream_compose_preview("GMAIL_CREATE_EMAIL_DRAFT", _compose(DRAFT_ARGS), display)
             gmail_draft_saved_after_hook(
-                "GMAIL_CREATE_EMAIL_DRAFT", "gmail", {"data": {"id": "draft-1"}}
+                "GMAIL_CREATE_EMAIL_DRAFT", "gmail", bare_envelope({"id": "draft-1"})
             )
         assert sent == [
             {
@@ -376,7 +396,7 @@ class TestStreamComposePreview:
                         "bcc": ["b@x.com"],
                         "cc": ["c@x.com"],
                         "is_html": True,
-                        "attachments": display,
+                        "attachments": [{"name": "f.pdf", "mimetype": "application/pdf"}],
                         "draft_id": "draft-1",
                         "open_url": None,
                     }
@@ -401,7 +421,7 @@ class TestCreateDraftAfterHook:
 
     def test_the_data_passes_through_untouched(self):
         sent, writer = self._capture()
-        response = {"data": {"id": "d-1", "message": {"threadId": "t"}}}
+        response = bare_envelope({"id": "d-1", "message": {"threadId": "t"}})
         with patch(f"{HOOKS}.current_stream_writer", return_value=writer):
             _stream_compose_preview("GMAIL_CREATE_EMAIL_DRAFT", _compose(DRAFT_ARGS), [])
             assert (
@@ -413,7 +433,7 @@ class TestCreateDraftAfterHook:
         sent, writer = self._capture()
         with patch(f"{HOOKS}.current_stream_writer", return_value=writer):
             gmail_draft_saved_after_hook(
-                "GMAIL_CREATE_EMAIL_DRAFT", "gmail", {"data": {"id": "d-1"}}
+                "GMAIL_CREATE_EMAIL_DRAFT", "gmail", bare_envelope({"id": "d-1"})
             )
         assert sent == []
 
@@ -422,10 +442,10 @@ class TestCreateDraftAfterHook:
         with patch(f"{HOOKS}.current_stream_writer", return_value=writer):
             _stream_compose_preview("GMAIL_CREATE_EMAIL_DRAFT", _compose(DRAFT_ARGS), [])
             gmail_draft_saved_after_hook(
-                "GMAIL_CREATE_EMAIL_DRAFT", "gmail", {"data": {"id": "d-1"}}
+                "GMAIL_CREATE_EMAIL_DRAFT", "gmail", bare_envelope({"id": "d-1"})
             )
             gmail_draft_saved_after_hook(
-                "GMAIL_CREATE_EMAIL_DRAFT", "gmail", {"data": {"id": "d-2"}}
+                "GMAIL_CREATE_EMAIL_DRAFT", "gmail", bare_envelope({"id": "d-2"})
             )
         assert len(sent) == 1
 
@@ -436,17 +456,17 @@ class TestCreateDraftAfterHook:
         sent, writer = self._capture()
         with patch(f"{HOOKS}.current_stream_writer", return_value=writer):
             _stream_compose_preview("GMAIL_CREATE_EMAIL_DRAFT", _compose(DRAFT_ARGS), [])
-            gmail_draft_saved_after_hook("GMAIL_CREATE_EMAIL_DRAFT", "gmail", {"data": {}})
+            gmail_draft_saved_after_hook("GMAIL_CREATE_EMAIL_DRAFT", "gmail", bare_envelope({}))
         assert sent[0]["email_compose_data"][0]["draft_id"] is None
 
     def test_card_with_attachments_and_no_draft_id_is_not_streamed(self):
         # Every send path open to such a card recomposes the mail from its
         # visible fields, so it would go out without the files it is showing.
         sent, writer = self._capture()
-        display = [{"name": "f.pdf", "mimetype": "application/pdf"}]
+        display = [AttachmentDisplay(name="f.pdf", mimetype="application/pdf")]
         with patch(f"{HOOKS}.current_stream_writer", return_value=writer):
             _stream_compose_preview("GMAIL_CREATE_EMAIL_DRAFT", _compose(DRAFT_ARGS), display)
-            gmail_draft_saved_after_hook("GMAIL_CREATE_EMAIL_DRAFT", "gmail", {"data": {}})
+            gmail_draft_saved_after_hook("GMAIL_CREATE_EMAIL_DRAFT", "gmail", bare_envelope({}))
         assert sent == []
 
     def test_card_without_attachments_never_carries_a_draft_id(self):
@@ -457,7 +477,7 @@ class TestCreateDraftAfterHook:
         with patch(f"{HOOKS}.current_stream_writer", return_value=writer):
             _stream_compose_preview("GMAIL_CREATE_EMAIL_DRAFT", _compose(DRAFT_ARGS), [])
             gmail_draft_saved_after_hook(
-                "GMAIL_CREATE_EMAIL_DRAFT", "gmail", {"data": {"id": "d-1"}}
+                "GMAIL_CREATE_EMAIL_DRAFT", "gmail", bare_envelope({"id": "d-1"})
             )
         assert sent[0]["email_compose_data"][0]["draft_id"] is None
 
@@ -465,12 +485,16 @@ class TestCreateDraftAfterHook:
         sent, writer = self._capture()
         with patch(f"{HOOKS}.current_stream_writer", return_value=writer):
             _stream_compose_preview("GMAIL_CREATE_EMAIL_DRAFT", _compose(DRAFT_ARGS), [])
-            gmail_draft_saved_after_hook("GMAIL_CREATE_EMAIL_DRAFT", "gmail", {"data": "oops"})
+            gmail_draft_saved_after_hook(
+                "GMAIL_CREATE_EMAIL_DRAFT", "gmail", bare_envelope(unchecked("oops"))
+            )
         assert sent[0]["email_compose_data"][0]["draft_id"] is None
 
     def test_no_writer_does_not_raise(self):
         _stream_compose_preview("GMAIL_CREATE_EMAIL_DRAFT", _compose(DRAFT_ARGS), [])
-        gmail_draft_saved_after_hook("GMAIL_CREATE_EMAIL_DRAFT", "gmail", {"data": {"id": "d-1"}})
+        gmail_draft_saved_after_hook(
+            "GMAIL_CREATE_EMAIL_DRAFT", "gmail", bare_envelope({"id": "d-1"})
+        )
 
 
 class TestBeforeHookUsesTheRecordedParamName:
@@ -478,7 +502,7 @@ class TestBeforeHookUsesTheRecordedParamName:
 
     def test_resolution_writes_back_under_the_swapped_name(self):
         file_upload_hooks._swapped_upload_params["GMAIL_SEND_EMAIL"] = "file"
-        params = {
+        params: ToolExecuteParams = {
             "arguments": {
                 "recipient_email": "r@x.com",
                 "subject": "s",
@@ -508,7 +532,7 @@ class TestBeforeHookUsesTheRecordedParamName:
         # declared, and the file would vanish either way.
         file_upload_hooks._swapped_upload_params.clear()
         own = [{"title": "legacy block"}]
-        params = {
+        params: ToolExecuteParams = {
             "arguments": {"recipient_email": "r@x.com", "subject": "s", "attachments": own},
             "user_id": "u1",
         }
@@ -526,7 +550,7 @@ class TestBeforeHookUsesTheRecordedParamName:
 class TestBeforeHookHappyPath:
     def test_resolves_normalises_and_cards_the_draft(self):
         sent: list[dict] = []
-        params = {
+        params: ToolExecuteParams = {
             "arguments": {
                 "to": "r@x.com",
                 "subject": "Hello",
@@ -542,7 +566,7 @@ class TestBeforeHookHappyPath:
         ):
             out = gmail_compose_before_hook("GMAIL_CREATE_EMAIL_DRAFT", "gmail", params)
             gmail_draft_saved_after_hook(
-                "GMAIL_CREATE_EMAIL_DRAFT", "gmail", {"data": {"id": "draft-9"}}
+                "GMAIL_CREATE_EMAIL_DRAFT", "gmail", bare_envelope({"id": "draft-9"})
             )
 
         args = out["arguments"]
@@ -560,22 +584,22 @@ class TestBeforeHookHappyPath:
 
     def test_aborted_draft_leaves_no_card_for_the_next_run(self):
         sent: list[dict] = []
-        good = {
+        good: ToolExecuteParams = {
             "arguments": {"to": "r@x.com", "subject": "kept", "body": "b"},
             "user_id": "u1",
         }
-        bad = {"arguments": {"subject": "no recipient"}, "user_id": "u1"}
+        bad: ToolExecuteParams = {"arguments": {"subject": "no recipient"}, "user_id": "u1"}
         with patch(f"{HOOKS}.current_stream_writer", return_value=sent.append):
             gmail_compose_before_hook("GMAIL_CREATE_EMAIL_DRAFT", "gmail", good)
             gmail_compose_before_hook("GMAIL_CREATE_EMAIL_DRAFT", "gmail", bad)
             gmail_draft_saved_after_hook(
-                "GMAIL_CREATE_EMAIL_DRAFT", "gmail", {"data": {"id": "d-1"}}
+                "GMAIL_CREATE_EMAIL_DRAFT", "gmail", bare_envelope({"id": "d-1"})
             )
         assert sent == []
 
     def test_invalid_compose_call_does_not_stream(self):
         sent: list[dict] = []
-        params = {"arguments": {"subject": "no recipient"}, "user_id": "u1"}
+        params: ToolExecuteParams = {"arguments": {"subject": "no recipient"}, "user_id": "u1"}
         with patch(f"{HOOKS}.current_stream_writer", return_value=sent.append):
             gmail_compose_before_hook("GMAIL_SEND_EMAIL", "gmail", params)
         assert sent == []
@@ -590,7 +614,7 @@ class TestComposePreviewDefaults:
             _stream_compose_preview(
                 "GMAIL_CREATE_EMAIL_DRAFT", _compose({"recipient_email": "r@x.com"}), []
             )
-            gmail_draft_saved_after_hook("GMAIL_CREATE_EMAIL_DRAFT", "gmail", {"data": {}})
+            gmail_draft_saved_after_hook("GMAIL_CREATE_EMAIL_DRAFT", "gmail", bare_envelope({}))
         assert sent[0]["email_compose_data"][0] == {
             "to": ["r@x.com"],
             "subject": "",
@@ -661,7 +685,7 @@ class TestThreadAfterHook:
             patch(f"{HOOKS}.process_get_thread_response", return_value=self._PROCESSED) as proc,
         ):
             result = gmail_thread_after_hook(
-                "GMAIL_FETCH_MESSAGE_BY_THREAD_ID", "gmail", {"data": raw}
+                "GMAIL_FETCH_MESSAGE_BY_THREAD_ID", "gmail", bare_envelope(raw)
             )
         proc.assert_called_once_with(raw)
         assert result == self._PROCESSED
@@ -698,7 +722,7 @@ class TestThreadAfterHook:
     def test_without_a_writer_still_returns_processed_thread(self):
         with patch(f"{HOOKS}.process_get_thread_response", return_value=self._PROCESSED):
             result = gmail_thread_after_hook(
-                "GMAIL_FETCH_MESSAGE_BY_THREAD_ID", "gmail", {"data": {"id": "t1"}}
+                "GMAIL_FETCH_MESSAGE_BY_THREAD_ID", "gmail", bare_envelope({"id": "t1"})
             )
         assert result == self._PROCESSED
 
@@ -707,7 +731,7 @@ class TestThreadAfterHook:
         raw = {"error": "Not found"}
         with patch(f"{HOOKS}.current_stream_writer", return_value=sent.append):
             result = gmail_thread_after_hook(
-                "GMAIL_FETCH_MESSAGE_BY_THREAD_ID", "gmail", {"data": raw}
+                "GMAIL_FETCH_MESSAGE_BY_THREAD_ID", "gmail", bare_envelope(raw)
             )
         assert result is raw
         assert sent == []
@@ -771,7 +795,7 @@ class TestNativeReadbacks:
         ],
     )
     def test_readback_reaches_the_agent_as_composio_returned_it(self, tool, data):
-        response = {"data": data, "successful": True, "error": None}
+        response: ToolExecutionResponse = {"data": data, "successful": True, "error": None}
         result = master_after_execute_hook(tool, "gmail", response)
         assert result == {"data": data, "successful": True, "error": None}
 
@@ -779,7 +803,9 @@ class TestNativeReadbacks:
 class TestModifyLabelsProgress:
     def test_progress_counts_messages_and_labels(self):
         sent: list[dict] = []
-        params = {"arguments": {"message_ids": ["m1"], "label_ids": ["A", "B", "C"]}}
+        params: ToolExecuteParams = {
+            "arguments": {"message_ids": ["m1"], "label_ids": ["A", "B", "C"]}
+        }
         with patch(f"{HOOKS}.current_stream_writer", return_value=sent.append):
             gmail_modify_labels_before_hook("GMAIL_ADD_LABEL_TO_EMAIL", "gmail", params)
         assert sent == [{"progress": "Adding labels to 1 message(s) with 3 label(s)..."}]
@@ -810,14 +836,14 @@ class TestSendDraftAfterHook:
         sent: list[dict] = []
         with patch(f"{HOOKS}.current_stream_writer", return_value=sent.append):
             result = gmail_send_draft_after_hook(
-                "GMAIL_SEND_DRAFT", "gmail", {"data": self._raw(successful=True)}
+                "GMAIL_SEND_DRAFT", "gmail", bare_envelope(self._raw(successful=True))
             )
         assert sent == [self._SENT_CARD]
         assert result == {"id": "s1", "successful": True, "message": "Draft sent successfully"}
 
     def test_successful_send_without_writer_still_returns_summary(self):
         result = gmail_send_draft_after_hook(
-            "GMAIL_SEND_DRAFT", "gmail", {"data": self._raw(successful=True)}
+            "GMAIL_SEND_DRAFT", "gmail", bare_envelope(self._raw(successful=True))
         )
         assert result == {"id": "s1", "successful": True, "message": "Draft sent successfully"}
 
@@ -825,7 +851,7 @@ class TestSendDraftAfterHook:
         sent: list[dict] = []
         raw = self._raw()
         with patch(f"{HOOKS}.current_stream_writer", return_value=sent.append):
-            result = gmail_send_draft_after_hook("GMAIL_SEND_DRAFT", "gmail", {"data": raw})
+            result = gmail_send_draft_after_hook("GMAIL_SEND_DRAFT", "gmail", bare_envelope(raw))
         assert sent == [self._SENT_CARD]
         assert result is raw
 
@@ -845,7 +871,9 @@ class TestGetContactsAfterHook:
             "nextPageToken": "tok2",
         }
         with patch(f"{HOOKS}.current_stream_writer", return_value=sent.append):
-            result = gmail_get_contacts_after_hook("GMAIL_GET_CONTACTS", "gmail", {"data": raw})
+            result = gmail_get_contacts_after_hook(
+                "GMAIL_GET_CONTACTS", "gmail", bare_envelope(raw)
+            )
         assert sent == [
             {
                 "contacts_data": [
@@ -866,4 +894,6 @@ class TestGetContactsAfterHook:
 
     def test_error_payload_is_returned_untouched(self):
         raw = {"error": "quota"}
-        assert gmail_get_contacts_after_hook("GMAIL_GET_CONTACTS", "gmail", {"data": raw}) is raw
+        assert (
+            gmail_get_contacts_after_hook("GMAIL_GET_CONTACTS", "gmail", bare_envelope(raw)) is raw
+        )

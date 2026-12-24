@@ -21,17 +21,15 @@ async def gone_candidates(
     return [
         BriefCandidate(
             origin=CandidateOrigin.APP_SIGNAL,
-            source=memory.integration_id,
-            app=apps[memory.integration_id],
+            source=integration_id,
+            app=apps[integration_id],
             state=ItemState.LOOKBACK,
             outcome=BriefOutcome.CHANGED,
             title=memory.last_title or memory.external_id,
-            detail=GONE_DETAIL.format(
-                app=apps[memory.integration_id], state=memory.gone_state or "open"
-            ),
-            ref=OutsideRef(integration_id=memory.integration_id, external_id=memory.external_id),
+            detail=GONE_DETAIL.format(app=apps[integration_id], state=memory.gone_state or "open"),
+            ref=OutsideRef(integration_id=integration_id, external_id=memory.external_id),
             gone=True,
         )
         for memory in await signal_memory_repository.find_gone_since(user_id, since)
-        if memory.integration_id in apps
+        if (integration_id := memory.integration_id) is not None and integration_id in apps
     ]

@@ -6,8 +6,8 @@ vi.mock("@/features/workflows/components/WorkflowModal", () => ({
   default: () => null,
 }));
 
-import WorkflowDraftCard from "@/features/workflows/components/WorkflowDraftCard";
-import { draftFromLegacyCard } from "@/features/workflows/utils/draftedWorkflow";
+import { WorkflowDraftCard } from "@shared/cards/WorkflowDraftCard";
+import { draftFromLegacyCard } from "@shared/cards/workflow-draft";
 import type { WorkflowDraftData } from "@/types/features/toolDataTypes";
 
 const BILLING = "The email is from a customer and is about billing";

@@ -11,8 +11,14 @@ from app.api.v1.endpoints.platform_links import mint_link_code
 from app.api.v1.middleware.tiered_rate_limiter import RateLimitExceededException
 from app.config.settings import settings
 from app.constants.cache import PLATFORM_LINK_TOKEN_PREFIX
+from app.constants.integrations import ConnectEntry
+from app.models.oauth_models import ConnectStart
 from app.models.payment_models import PlanType
-from app.models.platform_models import DisconnectPlatformResponse, PlatformLinkResult
+from app.models.platform_models import (
+    DisconnectPlatformResponse,
+    InitiatePlatformConnectResponse,
+    PlatformLinkResult,
+)
 from app.models.user_models import (
     AuthenticatedUser,
     OnboardingNeed,
@@ -29,6 +35,7 @@ from app.utils.log_identifiers import hash_platform_user_id
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import IntegrationConnected, IntegrationDisconnected
 from tests.conftest import FAKE_USER
+from tests.helpers import last_await
 
 pytestmark = pytest.mark.usefixtures("onboarding_finish_on_link")
 
@@ -593,7 +600,7 @@ class TestDisconnectPlatform:
 
         assert resp.status_code == 200
         # The unlink must run against THIS user's account, for THIS platform.
-        assert mock_disconnect.await_args.args == (FAKE_USER_ID, "discord")
+        assert last_await(mock_disconnect).args == (FAKE_USER_ID, "discord")
 
     @pytest.mark.asyncio
     async def test_disconnect_schedules_account_sync_for_the_user(
@@ -701,6 +708,29 @@ class TestDisconnectPlatform:
 
 class TestInitiatePlatformConnect:
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("client_type", "start"),
+        [
+            ("web", ConnectStart(entry=ConnectEntry.WEB)),
+            ("desktop", ConnectStart(entry=ConnectEntry.DESKTOP, through_link=True)),
+            ("mobile", ConnectStart(entry=ConnectEntry.PHONE, through_link=True)),
+        ],
+    )
+    async def test_the_apps_link_through_gaias_page_and_a_browser_tab_directly(
+        self, client: AsyncClient, client_type: str, start: ConnectStart
+    ) -> None:
+        answer = InitiatePlatformConnectResponse(auth_type="oauth", auth_url="https://x.example")
+        with patch(
+            "app.api.v1.endpoints.platform_links.start_platform_connect",
+            AsyncMock(return_value=answer),
+        ) as connect:
+            await client.post(
+                f"{BASE}/slack/connect", json={}, headers={"X-Client-Type": client_type}
+            )
+
+        assert connect.await_args is not None
+        assert connect.await_args.kwargs["start"] == start
+
     async def test_invalid_platform(self, client: AsyncClient) -> None:
         resp = await client.post(f"{BASE}/badplatform/connect", json={})
         assert resp.status_code == 400
@@ -1042,7 +1072,7 @@ class TestImessagePremiumGate:
         assert resp.status_code == 200
         # Both arguments: a pending record filed under the wrong user is a leak
         # the sweep can still reap, but the swap-on-reconnect path never sees.
-        assert mock_pending.await_args.args == (FAKE_USER_ID, "+15551234567")
+        assert last_await(mock_pending).args == (FAKE_USER_ID, "+15551234567")
 
     @pytest.mark.asyncio
     async def test_other_platform_connect_is_not_throttled(self, client: AsyncClient) -> None:

@@ -8,9 +8,9 @@ import {
   PinIcon,
   StarIcon,
 } from "@icons";
+import { toneVariants } from "@shared/cards/tone";
 import { useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { toneVariants } from "@/components/shared/tone";
 
 interface DemoChatTabProps {
   label: string;

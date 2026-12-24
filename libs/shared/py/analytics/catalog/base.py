@@ -5,7 +5,7 @@ from datetime import timedelta
 from enum import Enum, StrEnum
 import re
 import types
-from typing import Annotated, ClassVar, Literal, Union, get_args, get_origin
+from typing import Annotated, ClassVar, Literal, Union, cast, get_args, get_origin, override
 
 from pydantic import BaseModel, ConfigDict
 
@@ -72,6 +72,7 @@ class AnalyticsEvent(BaseModel):
     at_most_once_ttl: ClassVar[timedelta | None] = None
 
     @classmethod
+    @override
     def __pydantic_init_subclass__(cls, **kwargs: object) -> None:
         """Validate and register a concrete event the moment its class is defined."""
         super().__pydantic_init_subclass__(**kwargs)
@@ -101,7 +102,7 @@ class AnalyticsEvent(BaseModel):
 
     def to_properties(self) -> dict[str, object]:
         """Dump the PostHog properties, leaving a None field out rather than sending null."""
-        return self.model_dump(mode="json", exclude_none=True)
+        return cast("dict[str, object]", self.model_dump(mode="json", exclude_none=True))
 
 
 class ServerEvent(AnalyticsEvent):

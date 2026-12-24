@@ -1,8 +1,9 @@
 import EventSource from "react-native-sse";
-import { getAuthToken } from "@/features/auth/utils/auth-storage";
-import { API_BASE_URL, CLIENT_TYPE_HEADERS } from "./constants";
+import { buildAuthHeaders } from "./api";
+import { apiUrl } from "./constants";
+import { currentSession, onPersonChange } from "./session";
 
-/** The server sends a keepalive every 15 s; three missed means the connection is dead. */
+/** The server sends a keepalive every 15s; three missed means the connection is dead. */
 export const EVENT_STREAM_STALL_MS = 45_000;
 
 /** The stream was refused with an HTTP status (react-native-sse reports it as an error event). */
@@ -16,36 +17,42 @@ export class EventStreamHttpError extends Error {
   }
 }
 
-function getTimezone(): string {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone;
-  } catch {
-    return "UTC";
-  }
+export interface EventStreamOptions {
+  origin?: string;
+  /** Resume after this log seq / stream id; omitted opens on the whole screen. */
+  after?: number | string | null;
 }
 
 /**
  * Read one GET event stream until it ends: resolves when the server closes it or
- * the signal aborts, rejects when it is refused, fails, or goes silent. Each
+ * the signal aborts or someone else signs in, rejects when it is refused, fails, or goes silent. Each
  * non-empty `data:` payload is handed over raw. Reconnecting is the caller's job.
  */
 export async function readEventStream(
   endpoint: string,
   onData: (raw: string) => void,
   signal: AbortSignal,
+  options: EventStreamOptions = {},
 ): Promise<void> {
-  const token = await getAuthToken();
-  if (!token) throw new Error("Not authenticated");
+  const session = currentSession();
+  if (!session) {
+    throw new Error("Not authenticated");
+  }
   if (signal.aborted) return;
 
+  const origin = options.origin ?? session.origin;
+  const query =
+    options.after === undefined || options.after === null
+      ? ""
+      : `${endpoint.includes("?") ? "&" : "?"}after=${encodeURIComponent(String(options.after))}`;
+  const url = `${apiUrl(endpoint, origin)}${query}`;
+
   await new Promise<void>((resolve, reject) => {
-    const es = new EventSource(`${API_BASE_URL}${endpoint}`, {
+    const es = new EventSource(url, {
       method: "GET",
       headers: {
-        Authorization: `Bearer ${token}`,
+        ...buildAuthHeaders(),
         Accept: "text/event-stream",
-        "x-timezone": getTimezone(),
-        ...CLIENT_TYPE_HEADERS,
       },
       pollingInterval: 0,
       timeoutBeforeConnection: 0,
@@ -55,6 +62,7 @@ export async function readEventStream(
     const finish = (error: Error | null) => {
       if (stall) clearTimeout(stall);
       signal.removeEventListener("abort", onAbort);
+      stopWatching();
       es.removeAllEventListeners();
       es.close();
       if (error) reject(error);
@@ -70,6 +78,7 @@ export async function readEventStream(
     const onAbort = () => finish(null);
 
     signal.addEventListener("abort", onAbort);
+    const stopWatching = onPersonChange(onAbort);
     armStall();
     es.addEventListener("message", (event) => {
       armStall();

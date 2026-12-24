@@ -3,6 +3,8 @@
 ~$5 of free credit per month (~1k queries); budget-capped so it never bills.
 """
 
+from typing import override
+
 import httpx
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -60,6 +62,7 @@ class BraveProvider(CredentialSearchProvider):
     name = "brave"
     monthly_free_limit = 1_000
 
+    @override
     async def search(self, query: str, count: int) -> SearchResponse:
         """Query Brave and map results to the shared search shape."""
         api_key = await self._credential()

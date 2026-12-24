@@ -14,6 +14,7 @@ from app.models.user_models import AuthenticatedUser
 from app.services.bot_service import BOT_RATE_LIMIT, BOT_RATE_WINDOW, BotService
 from app.utils.errors import ConversationIdTakenError
 from shared.py.analytics import PlatformIdentity
+from tests.helpers import last_await
 
 
 def _session(
@@ -284,10 +285,10 @@ class TestGetOrCreateSession:
         result = await BotService.get_or_create_session("discord", "user123", None, sample_user)
 
         UUID(result)
-        created, owner = mock_create_conversation.await_args.args
+        created, owner = last_await(mock_create_conversation).args
         assert created.conversation_id == result
         assert owner is sample_user
-        claim = mock_bot_repo.claim_session.await_args.kwargs
+        claim = last_await(mock_bot_repo.claim_session).kwargs
         assert claim["candidate_conversation_id"] == result
 
     async def test_the_claim_carries_the_platform_user_and_channel(
@@ -301,7 +302,7 @@ class TestGetOrCreateSession:
 
         await BotService.get_or_create_session("slack", "user123", "C42", sample_user)
 
-        claim = mock_bot_repo.claim_session.await_args.kwargs
+        claim = last_await(mock_bot_repo.claim_session).kwargs
         assert claim["platform"] == "slack"
         assert claim["platform_user_id"] == "user123"
         assert claim["channel_id"] == "C42"
@@ -394,7 +395,7 @@ class TestADmKeysOffTheUserWhateverItsChannelId:
             "discord", "user123", self.DM_CHANNEL, sample_user, is_dm=True
         )
 
-        claim = mock_bot_repo.claim_session.await_args.kwargs
+        claim = last_await(mock_bot_repo.claim_session).kwargs
         assert claim["session_key"] == "discord:user123:user123"
         assert claim["channel_id"] is None
 
@@ -410,7 +411,7 @@ class TestADmKeysOffTheUserWhateverItsChannelId:
 
         await BotService.get_or_create_session("discord", "user123", self.DM_CHANNEL, sample_user)
 
-        claim = mock_bot_repo.claim_session.await_args.kwargs
+        claim = last_await(mock_bot_repo.claim_session).kwargs
         assert claim["session_key"] == f"discord:user123:{self.DM_CHANNEL}"
         # No DM merge: the one lookup is the session's own key.
         assert mock_bot_repo.get_by_session_key.await_args_list == [
@@ -529,7 +530,7 @@ class TestADmKeysOffTheUserWhateverItsChannelId:
         assert mock_bot_repo.get_by_session_key.await_args_list == [
             call("telegram:user123:user123")
         ]
-        claim = mock_bot_repo.claim_session.await_args.kwargs
+        claim = last_await(mock_bot_repo.claim_session).kwargs
         assert claim["session_key"] == "telegram:user123:user123"
 
     @pytest.mark.usefixtures("fake_redis")
@@ -555,7 +556,7 @@ class TestADmKeysOffTheUserWhateverItsChannelId:
         # The channel must be normalized to None (not "") before minting the
         # fresh session, or the new session document stores an empty-string
         # channel_id instead of a real DM.
-        claim = mock_bot_repo.claim_session.await_args.kwargs
+        claim = last_await(mock_bot_repo.claim_session).kwargs
         assert claim["channel_id"] is None
 
 
@@ -583,12 +584,12 @@ class TestResetSession:
 
         assert result is not None
         mock_bot_repo.delete_by_session_key.assert_awaited_once_with("discord:user123:user123")
-        claim = mock_bot_repo.claim_session.await_args.kwargs
+        claim = last_await(mock_bot_repo.claim_session).kwargs
         assert (claim["session_key"], claim["platform_user_id"]) == (
             "discord:user123:user123",
             "user123",
         )
-        assert mock_create_conversation.await_args.args[1] is sample_user
+        assert last_await(mock_create_conversation).args[1] is sample_user
 
     async def test_resetting_a_channel_session_deletes_that_channels_key(
         self,

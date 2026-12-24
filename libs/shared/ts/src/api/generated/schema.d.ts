@@ -2120,6 +2120,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/connect-handback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Connect Handback Endpoint
+         * @description Finish a sign-in the phone app started, with the one-time code its callback handed the app.
+         */
+        post: operations["integrations_connect_handback_endpoint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/connect-link": {
         parameters: {
             query?: never;
@@ -2160,7 +2180,8 @@ export interface paths {
          * @description Show what a connect link connects, and for which account, without spending the code.
          *
          *     Same credential and rate limit as /connect-link; answers only the integration
-         *     and a masked email, so a guessed code learns nothing it could not use anyway.
+         *     and a masked email, so a guessed code learns nothing it could not use anyway. A visitor signed
+         *     in to another account is told so, as the callback will refuse that browser.
          */
         post: operations["integrations_connect_link_preview_endpoint"];
         delete?: never;
@@ -2713,8 +2734,9 @@ export interface paths {
          * Mcp Oauth Callback
          * @description Handle OAuth callback from MCP server, for the user its state was minted for.
          *
-         *     The flow must come back to a browser that started it: one signed in as that user, or,
-         *     with no session (a chat app's connect link), the browser the connect link was opened in.
+         *     The flow must come back to a browser that started it: one signed in as that user, or, with
+         *     no session, the one their connect link was opened in. The phone's is neither, so its sign-in is
+         *     handed to the app.
          *     Handles both success (with code) and error responses from OAuth server.
          */
         get: operations["mcp_mcp_oauth_callback"];
@@ -3209,6 +3231,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/mobile-auth/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Mobile Devices
+         * @description Phones linked to the signed-in web account.
+         */
+        get: operations["mobile_auth_list_mobile_devices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mobile-auth/devices/{device_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Unlink Mobile Device
+         * @description Unlink a phone: its bearer token and its pushes stop at once.
+         */
+        delete: operations["mobile_auth_unlink_mobile_device"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mobile-auth/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Link Signed In Phone
+         * @description Link the phone an Apple or Google sign-in was made on and return the token it signs in with.
+         */
+        post: operations["mobile_auth_link_signed_in_phone"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mobile-auth/qr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Qr Login
+         * @description Mint a one-time QR sign-in code for the signed-in web user.
+         */
+        post: operations["mobile_auth_create_qr_login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mobile-auth/qr/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Claim Qr Login
+         * @description Consume a QR code once, link the phone and return the token it signs in with.
+         */
+        post: operations["mobile_auth_claim_qr_login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notes": {
         parameters: {
             query?: never;
@@ -3525,6 +3647,7 @@ export interface paths {
          *         status: Connection status from Composio ('success' or 'failed')
          *         state: Secure state token for CSRF protection and redirect path
          *         background_tasks: FastAPI background tasks for async operations
+         *         browser: The browser the provider sent back
          *         connectedAccountId: Unique identifier for the connected account (optional for failures)
          *         error: Error code from OAuth provider (optional)
          *
@@ -3540,7 +3663,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/oauth/login/google/mobile": {
+    "/api/v1/oauth/login/{provider}/mobile": {
         parameters: {
             query?: never;
             header?: never;
@@ -3548,14 +3671,13 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Login Google Mobile
-         * @description Start Google OAuth flow directly for mobile apps, bypassing the WorkOS hosted UI.
-         *     Users go straight to Google's sign-in page instead of the WorkOS selection screen.
+         * Login Provider Mobile
+         * @description Start Apple or Google sign-in for the mobile app, straight on the provider's own page.
          *
          *     Args:
          *         redirect_uri: The deep link URI to redirect back to (from Linking.createURL)
          */
-        get: operations["oauth_login_google_mobile"];
+        get: operations["oauth_login_provider_mobile"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3602,6 +3724,9 @@ export interface paths {
          * Login Workos Desktop
          * @description Start the WorkOS SSO authentication flow for desktop app.
          *     Uses gaia:// protocol for callback redirect.
+         *
+         *     Args:
+         *         nonce: Handed back beside the token, so the app takes only a sign-in it started
          *
          *     Returns:
          *         RedirectResponse: Redirects the user to the WorkOS SSO authorization URL
@@ -6537,7 +6662,7 @@ export interface components {
         ActionExecutionResponse: {
             /** Data */
             data?: {
-                [key: string]: unknown;
+                [key: string]: components["schemas"]["JsonValue"];
             } | null;
             /** Message */
             message: string;
@@ -6695,7 +6820,7 @@ export interface components {
             method?: "GET" | "POST" | "PUT" | "DELETE";
             /** Payload */
             payload?: {
-                [key: string]: unknown;
+                [key: string]: components["schemas"]["JsonValue"];
             } | null;
             /** Success Message */
             success_message?: string | null;
@@ -7233,10 +7358,7 @@ export interface components {
             /** Email Memory Processed At */
             email_memory_processed_at?: string | null;
             first_steps?: components["schemas"]["FirstStepsState"] | null;
-            /** Hil Preferences */
-            hil_preferences?: {
-                [key: string]: unknown;
-            } | null;
+            hil_preferences?: components["schemas"]["HILPreferences"] | null;
             /** Impersonated */
             impersonated?: boolean | null;
             impersonator?: components["schemas"]["Impersonator"] | null;
@@ -9038,7 +9160,7 @@ export interface components {
             channel_type: components["schemas"]["NotificationChannel"] | ("push" | "conversation");
             /** Config */
             config?: {
-                [key: string]: unknown;
+                [key: string]: components["schemas"]["JsonValue"];
             };
             /**
              * Enabled
@@ -9076,7 +9198,7 @@ export interface components {
          * @description User notification channel preferences.
          *
          *     One field per ``USER_CONFIGURABLE_CHANNELS`` member; the fields are spelled out
-         *     so FastAPI and mypy see real types, and a unit test pins the set against the
+         *     so FastAPI and ty see real types, and a unit test pins the set against the
          *     enum so the two cannot drift.
          */
         ChannelPreferences: {
@@ -9547,6 +9669,22 @@ export interface components {
             last_used_at: string | null;
         };
         /**
+         * ConnectHandbackRequest
+         * @description The one-time code a finished sign-in handed the phone app.
+         */
+        ConnectHandbackRequest: {
+            /** Code */
+            code: string;
+        };
+        /**
+         * ConnectHandbackResponse
+         * @description The integration a sign-in handed back to the phone app connected.
+         */
+        ConnectHandbackResponse: {
+            /** Integrationid */
+            integrationId: string;
+        };
+        /**
          * ConnectIntegrationRequest
          * @description Request to connect an integration.
          */
@@ -9564,6 +9702,13 @@ export interface components {
              * @default /integrations
              */
             redirect_path?: string;
+            /**
+             * Return To
+             * @description What the sign-in opens in: this browser, ending at redirect_path; the phone app's sheet, ending back in the app; or, for the desktop app, the system browser, through GAIA's own connect link
+             * @default web
+             * @enum {string}
+             */
+            return_to?: "web" | "phone" | "desktop";
         };
         /**
          * ConnectIntegrationResponse
@@ -9612,6 +9757,11 @@ export interface components {
             integration_id: string;
             /** Integration Name */
             integration_name: string;
+            /**
+             * Signed In As
+             * @description The visitor's own email, when signed in to a GAIA account the link is not for
+             */
+            signed_in_as: string | null;
         };
         /**
          * ConnectOption
@@ -11816,9 +11966,9 @@ export interface components {
             filename: string;
             /** Page Wise Summary */
             page_wise_summary?: {
-                [key: string]: unknown;
+                [key: string]: components["schemas"]["JsonValue"];
             }[] | {
-                [key: string]: unknown;
+                [key: string]: components["schemas"]["JsonValue"];
             } | string | null;
             /** Public Id */
             public_id?: string | null;
@@ -12459,6 +12609,26 @@ export interface components {
          * @enum {string}
          */
         HeardFrom: "friend" | "twitter" | "linkedin" | "youtube" | "tiktok" | "instagram" | "reddit" | "product_hunt" | "hacker_news" | "google" | "ai_assistant" | "newsletter" | "podcast" | "github" | "discord" | "somewhere_else";
+        /**
+         * HILPreferences
+         * @description Stored on the user document under ``hil_preferences``.
+         */
+        HILPreferences: {
+            /**
+             * Mode
+             * @default auto
+             * @enum {string}
+             */
+            mode?: "always_allow" | "always_ask" | "auto";
+            /** Never Auto Tools */
+            never_auto_tools?: string[];
+            /** Standing Permissions */
+            standing_permissions?: components["schemas"]["StandingPermission"][];
+            /** Tool Overrides */
+            tool_overrides?: {
+                [key: string]: boolean;
+            };
+        };
         /**
          * HILPreferencesResponse
          * @description A user's HIL preferences as returned by the preferences endpoints.
@@ -13756,7 +13926,7 @@ export interface components {
             next_cursor?: string | null;
             /** Prompts */
             prompts: {
-                [key: string]: unknown;
+                [key: string]: components["schemas"]["JsonValue"];
             }[];
         };
         /**
@@ -13776,7 +13946,7 @@ export interface components {
         MCPProxyResourceReadResponse: {
             /** Contents */
             contents: {
-                [key: string]: unknown;
+                [key: string]: components["schemas"]["JsonValue"];
             }[];
         };
         /**
@@ -13798,7 +13968,7 @@ export interface components {
             next_cursor?: string | null;
             /** Resources */
             resources: {
-                [key: string]: unknown;
+                [key: string]: components["schemas"]["JsonValue"];
             }[];
         };
         /**
@@ -13820,7 +13990,7 @@ export interface components {
             next_cursor?: string | null;
             /** Resource Templates */
             resource_templates: {
-                [key: string]: unknown;
+                [key: string]: components["schemas"]["JsonValue"];
             }[];
         };
         /**
@@ -13847,7 +14017,7 @@ export interface components {
         MCPProxyToolCallResponse: {
             /** Content */
             content: {
-                [key: string]: unknown;
+                [key: string]: components["schemas"]["JsonValue"];
             }[];
             /**
              * Is Error
@@ -14673,6 +14843,12 @@ export interface components {
             };
         };
         /**
+         * MobileLoginProvider
+         * @description The sign-in buttons on the phone's login screen.
+         * @enum {string}
+         */
+        MobileLoginProvider: "apple" | "google";
+        /**
          * MobileLoginUrlResponse
          * @description The hosted authorization URL a mobile client should open.
          */
@@ -14689,7 +14865,7 @@ export interface components {
             component: string;
             /** Props */
             props?: {
-                [key: string]: unknown;
+                [key: string]: components["schemas"]["JsonValue"];
             };
         };
         /** MultiURLResponse */
@@ -15020,7 +15196,7 @@ export interface components {
             email_subject?: string | null;
             /** Rich Content */
             rich_content?: {
-                [key: string]: unknown;
+                [key: string]: components["schemas"]["JsonValue"];
             } | null;
             /** Title */
             title: string;
@@ -15500,6 +15676,8 @@ export interface components {
             /** Phase */
             phase: string | null;
             preferences: components["schemas"]["OnboardingPreferences"];
+            /** Steps Reached */
+            steps_reached?: components["schemas"]["OnboardingStep"][];
         };
         /**
          * OnboardingStep
@@ -15938,6 +16116,29 @@ export interface components {
             example: components["schemas"]["WritingStyleExampleBlocks"] | null;
             /** Style Summary */
             style_summary: string;
+        };
+        /**
+         * PhoneIdentity
+         * @description What a phone says about itself, which Settings lists it by.
+         */
+        PhoneIdentity: {
+            /** Device Id */
+            device_id: string;
+            /** Device Model */
+            device_model?: string | null;
+            /** Device Name */
+            device_name: string;
+            /** Os Version */
+            os_version?: string | null;
+            platform: components["schemas"]["PlatformType"];
+        };
+        /**
+         * PhoneLinkResponse
+         * @description The token the phone signs in with from now on.
+         */
+        PhoneLinkResponse: {
+            /** Token */
+            token: string;
         };
         /**
          * PinMessageResponse
@@ -16871,9 +17072,9 @@ export interface components {
         PushTokenRequest: {
             /**
              * Device Id
-             * @description Optional device identifier
+             * @description The phone's install id, the one it was linked with
              */
-            device_id?: string | null;
+            device_id: string;
             /** @description Device platform (ios or android) */
             platform: components["schemas"]["PlatformType"];
             /**
@@ -16897,6 +17098,98 @@ export interface components {
              * @description Operation success status
              */
             success: boolean;
+        };
+        /**
+         * QrClaimRequest
+         * @description The scanned code and the phone that scanned it.
+         */
+        QrClaimRequest: {
+            /** Code */
+            code: string;
+            /** Device Id */
+            device_id: string;
+            /** Device Model */
+            device_model?: string | null;
+            /** Device Name */
+            device_name: string;
+            /** Os Version */
+            os_version?: string | null;
+            platform: components["schemas"]["PlatformType"];
+        };
+        /**
+         * QrClaimResponse
+         * @description The phone's own token and the account it is signed in to.
+         */
+        QrClaimResponse: {
+            /** Token */
+            token: string;
+            user: components["schemas"]["QrUser"];
+        };
+        /**
+         * QrCreateResponse
+         * @description A fresh sign-in code for the web to show, and how many seconds it lives.
+         */
+        QrCreateResponse: {
+            /** Code */
+            code: string;
+            /** Expires In */
+            expires_in: number;
+        };
+        /**
+         * QrDevice
+         * @description One linked phone, as Settings lists it.
+         */
+        QrDevice: {
+            /** Id */
+            id: string;
+            /** Last Seen At */
+            last_seen_at?: string | null;
+            /**
+             * Linked At
+             * Format: date-time
+             */
+            linked_at: string;
+            /** Model */
+            model?: string | null;
+            /** Name */
+            name: string;
+            /** Os Version */
+            os_version?: string | null;
+            /** Platform */
+            platform: string;
+        };
+        /**
+         * QrDevicesResponse
+         * @description The user's linked phones.
+         */
+        QrDevicesResponse: {
+            /** Devices */
+            devices: components["schemas"]["QrDevice"][];
+        };
+        /**
+         * QrUnlinkResponse
+         * @description Whether the phone was unlinked.
+         */
+        QrUnlinkResponse: {
+            /** Ok */
+            ok: boolean;
+        };
+        /**
+         * QrUser
+         * @description The account a code signs in to, as kept in Redis and returned to the phone.
+         */
+        QrUser: {
+            /** Email */
+            email: string;
+            /**
+             * Name
+             * @default
+             */
+            name?: string;
+            /** Picture */
+            picture?: string | null;
+            /** User Id */
+            user_id: string;
         };
         /**
          * QuestionNotification
@@ -17802,8 +18095,7 @@ export interface components {
             error?: components["schemas"]["DispatchError"] | null;
             /** Ok */
             ok: boolean;
-            /** Output */
-            output?: unknown;
+            output?: components["schemas"]["JsonValue"];
             /** Resolved Name */
             resolved_name: string;
         };
@@ -20475,7 +20767,7 @@ export interface components {
             description: string;
             /** Input Schema */
             input_schema: {
-                [key: string]: unknown;
+                [key: string]: components["schemas"]["JsonValue"];
             };
             /**
              * Observed Call Count
@@ -20484,11 +20776,11 @@ export interface components {
             observed_call_count?: number;
             /** Observed Output Schema */
             observed_output_schema?: {
-                [key: string]: unknown;
+                [key: string]: components["schemas"]["JsonValue"];
             } | null;
             /** Provider Output Schema */
             provider_output_schema?: {
-                [key: string]: unknown;
+                [key: string]: components["schemas"]["JsonValue"];
             } | null;
             /** Tool Name */
             tool_name: string;
@@ -20792,7 +21084,7 @@ export interface components {
              * @description Registration-time knobs the payload cannot express (a calendar's minutes_before_start). Persisted so a resync rebuilds the trigger with the user's original config instead of resetting to defaults.
              */
             trigger_data: {
-                [key: string]: unknown;
+                [key: string]: components["schemas"]["JsonValue"];
             };
             /** Trigger Name */
             trigger_name: string;
@@ -22843,6 +23135,8 @@ export type ConnectedAppAccessLevel = components['schemas']['ConnectedAppAccessL
 export type ConnectedAppIdentity = components['schemas']['ConnectedAppIdentity'];
 export type ConnectedAppListResponse = components['schemas']['ConnectedAppListResponse'];
 export type ConnectedAppResponse = components['schemas']['ConnectedAppResponse'];
+export type ConnectHandbackRequest = components['schemas']['ConnectHandbackRequest'];
+export type ConnectHandbackResponse = components['schemas']['ConnectHandbackResponse'];
 export type ConnectIntegrationRequest = components['schemas']['ConnectIntegrationRequest'];
 export type ConnectIntegrationResponse = components['schemas']['ConnectIntegrationResponse'];
 export type ConnectLinkPreviewRequest = components['schemas']['ConnectLinkPreviewRequest'];
@@ -23006,6 +23300,7 @@ export type HandoffMode = components['schemas']['HandoffMode'];
 export type HandoffStatus = components['schemas']['HandoffStatus'];
 export type HealthResponse = components['schemas']['HealthResponse'];
 export type HeardFrom = components['schemas']['HeardFrom'];
+export type HILPreferences = components['schemas']['HILPreferences'];
 export type HILPreferencesResponse = components['schemas']['HILPreferencesResponse'];
 export type HistoryFeatureUsage = components['schemas']['HistoryFeatureUsage'];
 export type HistoryUsagePeriod = components['schemas']['HistoryUsagePeriod'];
@@ -23134,6 +23429,7 @@ export type MessageReaction = components['schemas']['MessageReaction'];
 export type MessageRequest = components['schemas']['MessageRequest'];
 export type MessageSearchResult = components['schemas']['MessageSearchResult'];
 export type MintPlatformLinkCodeResponse = components['schemas']['MintPlatformLinkCodeResponse'];
+export type MobileLoginProvider = components['schemas']['MobileLoginProvider'];
 export type MobileLoginUrlResponse = components['schemas']['MobileLoginUrlResponse'];
 export type ModalConfig = components['schemas']['ModalConfig'];
 export type MultiURLResponse = components['schemas']['MultiURLResponse'];
@@ -23202,6 +23498,8 @@ export type PersonalizationResponse = components['schemas']['PersonalizationResp
 export type PersonalizationTodo = components['schemas']['PersonalizationTodo'];
 export type PersonalizationWorkflow = components['schemas']['PersonalizationWorkflow'];
 export type PersonalizationWritingStyle = components['schemas']['PersonalizationWritingStyle'];
+export type PhoneIdentity = components['schemas']['PhoneIdentity'];
+export type PhoneLinkResponse = components['schemas']['PhoneLinkResponse'];
 export type PinMessageResponse = components['schemas']['PinMessageResponse'];
 export type PinnedMessagesResponse = components['schemas']['PinnedMessagesResponse'];
 export type PinnedUpdate = components['schemas']['PinnedUpdate'];
@@ -23249,6 +23547,13 @@ export type PublishIntegrationResponse = components['schemas']['PublishIntegrati
 export type PublishWorkflowResponse = components['schemas']['PublishWorkflowResponse'];
 export type PushTokenRequest = components['schemas']['PushTokenRequest'];
 export type PushTokenResponse = components['schemas']['PushTokenResponse'];
+export type QrClaimRequest = components['schemas']['QrClaimRequest'];
+export type QrClaimResponse = components['schemas']['QrClaimResponse'];
+export type QrCreateResponse = components['schemas']['QrCreateResponse'];
+export type QrDevice = components['schemas']['QrDevice'];
+export type QrDevicesResponse = components['schemas']['QrDevicesResponse'];
+export type QrUnlinkResponse = components['schemas']['QrUnlinkResponse'];
+export type QrUser = components['schemas']['QrUser'];
 export type QuestionNotification = components['schemas']['QuestionNotification'];
 export type QuietHours = components['schemas']['QuietHours'];
 export type QuoteBlock = components['schemas']['QuoteBlock'];
@@ -29414,6 +29719,57 @@ export interface operations {
             };
         };
     };
+    integrations_connect_handback_endpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectHandbackRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectHandbackResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     integrations_connect_link_endpoint: {
         parameters: {
             query?: never;
@@ -32591,6 +32947,251 @@ export interface operations {
             };
         };
     };
+    mobile_auth_list_mobile_devices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrDevicesResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    mobile_auth_unlink_mobile_device: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrUnlinkResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    mobile_auth_link_signed_in_phone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhoneIdentity"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneLinkResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    mobile_auth_create_qr_login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrCreateResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    mobile_auth_claim_qr_login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QrClaimRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrClaimResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     notes_memories_get_all_notes_endpoint: {
         parameters: {
             query?: never;
@@ -33558,13 +34159,15 @@ export interface operations {
             };
         };
     };
-    oauth_login_google_mobile: {
+    oauth_login_provider_mobile: {
         parameters: {
             query?: {
                 redirect_uri?: string | null;
             };
             header?: never;
-            path?: never;
+            path: {
+                provider: components["schemas"]["MobileLoginProvider"];
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -33657,7 +34260,9 @@ export interface operations {
     };
     oauth_login_workos_desktop: {
         parameters: {
-            query?: never;
+            query?: {
+                nonce?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;

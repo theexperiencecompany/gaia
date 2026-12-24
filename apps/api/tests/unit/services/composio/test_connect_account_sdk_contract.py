@@ -15,6 +15,7 @@ not ours, so they are pinned here against the installed SDK too.
 """
 
 import inspect
+from unittest.mock import MagicMock
 
 from composio.core.models.auth_configs import AuthConfigs as AuthConfigsResource
 from composio.core.models.connected_accounts import (
@@ -61,7 +62,7 @@ class TestConnectAccountSdkContract:
             id="ca_test",
             status="INITIATED",
             redirect_url="https://connect.composio.dev/x",
-            client=None,
+            client=MagicMock(),
         )
 
         # connect_account returns these two straight to the caller; `id` is also

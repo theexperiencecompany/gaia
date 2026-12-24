@@ -1,11 +1,10 @@
-import { isConversationIdTaken } from "@shared/conversation";
 import { v4 as uuidv4 } from "uuid";
 
 import { setUserProperties } from "@/lib/analytics";
 import { db, type IConversation } from "@/lib/db/chatDb";
 import { useChatStore } from "@/stores/chatStore";
 import type { FileData } from "@/types/shared/fileTypes";
-import { deliverSend, persistConversation } from "./connection";
+import { delivery } from "./connection";
 import {
   type LocalSend,
   type LocalSendBody,
@@ -80,16 +79,7 @@ function startConversation(): {
 async function abandonConversation(conversationId: string): Promise<void> {
   useLiveConversationStore.getState().discard(conversationId);
   useChatStore.getState().removeConversation(conversationId);
-  await db.deleteConversationAndLog(conversationId);
-}
-
-async function queueAndDeliver(
-  conversationId: string,
-  send: LocalSend,
-): Promise<void> {
-  useLiveConversationStore.getState().queueSend(conversationId, send);
-  persistConversation(conversationId, { immediately: true });
-  await deliverSend(conversationId, send.body.message_id);
+  await db.deleteConversationsAndLogsBulk([conversationId]);
 }
 
 /** Send a user message: its bubble shows at once, and the reply arrives on the conversation's events. */
@@ -125,25 +115,8 @@ export async function sendMessage(
     failed: false,
   });
 
-  if (existingId) {
-    await queueAndDeliver(existingId, buildSend());
-    return;
-  }
-  // The open chat switches to the new id at once: queue before awaiting, so its next send delivers after this one.
-  const started = startConversation();
-  try {
-    await Promise.all([
-      started.saved,
-      queueAndDeliver(started.conversationId, buildSend()),
-    ]);
-  } catch (error) {
-    if (!isConversationIdTaken(error)) throw error;
-    await started.saved;
-    await abandonConversation(started.conversationId);
-    const restarted = startConversation();
-    await Promise.all([
-      restarted.saved,
-      queueAndDeliver(restarted.conversationId, buildSend()),
-    ]);
-  }
+  await delivery.send(existingId, buildSend, {
+    start: startConversation,
+    abandon: abandonConversation,
+  }).delivered;
 }

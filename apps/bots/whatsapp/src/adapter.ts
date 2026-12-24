@@ -40,7 +40,7 @@ import {
   type PlatformName,
   REACTION_OUTCOME,
   type ReactionOutcome,
-  readBodyBounded,
+  readBodyBytesBounded,
   readResponseBytesCapped,
   renderCardText,
   renderForPlatform,
@@ -207,7 +207,7 @@ export class WhatsAppAdapter extends BaseBotAdapter {
             return c.text("Payload Too Large", 413);
           }
 
-          const rawBody = await readBodyBounded(
+          const rawBody = await readBodyBytesBounded(
             c.req.raw,
             WEBHOOK_MAX_BODY_BYTES,
           );
@@ -247,7 +247,7 @@ export class WhatsAppAdapter extends BaseBotAdapter {
           wideLog.set({ event_type: eventType });
           const outcome = await this.handleVerifiedEvent(
             eventType,
-            rawBody,
+            new TextDecoder().decode(rawBody),
             c.req.header("x-webhook-batch") === "true",
           );
           wideLog.set({ http_status: outcome.status });

@@ -1,17 +1,13 @@
 "use client";
 
 import { Accordion, Skeleton } from "@heroui/react";
-import {
-  ArrowLeft01Icon,
-  ArrowRight01Icon,
-  BookOpen01Icon,
-  Calendar01Icon,
-} from "@icons";
+import { BookOpen01Icon, Calendar01Icon } from "@icons";
 import type { MemoryEpisode } from "@shared/api/generated";
+import { toneVariants } from "@shared/cards/tone";
 import { addDays, format, isToday, parseISO, subDays } from "date-fns";
 import { type ReactNode, useEffect, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { toneVariants } from "@/components/shared/tone";
+import { ChevronLeft, ChevronRight } from "@/components/shared/icons";
 import { memoryApi } from "@/features/memory/api/memoryApi";
 import { MemoryEmptyState } from "@/features/memory/components/MemoryEmptyState";
 import { JOURNAL_RANGE_DAYS } from "@/features/memory/constants";
@@ -150,7 +146,7 @@ export function MemoryTimeline() {
             aria-label="Previous two weeks"
             onPress={() => setRangeEnd(subDays(rangeEnd, JOURNAL_RANGE_DAYS))}
           >
-            <ArrowLeft01Icon className="size-4" />
+            <ChevronLeft className="size-4" />
           </GaiaButton>
           <GaiaButton
             isIconOnly
@@ -164,7 +160,7 @@ export function MemoryTimeline() {
               setRangeEnd(next > new Date() ? new Date() : next);
             }}
           >
-            <ArrowRight01Icon className="size-4" />
+            <ChevronRight className="size-4" />
           </GaiaButton>
         </div>
       </div>

@@ -1,0 +1,278 @@
+import {
+  ActionMenu,
+  Box,
+  Button,
+  Paragraph,
+  Text,
+  TextEntry,
+  toolkitIcon,
+} from "@card-kit";
+import { approvalsApi, toast } from "@card-kit/app";
+import { useMemo, useState } from "react";
+import { APPROVAL_COPY } from "../chat/approvalCopy";
+import type {
+  ApprovalDecision,
+  ApprovalRequestData,
+  ApprovalScope,
+} from "../chat/approvals";
+import {
+  approvalAgeSeconds,
+  formatApprovalAge,
+  RECONFIRM_AGE_SECONDS,
+} from "../chat/approvals";
+import { endAfterDecision } from "../utils/approvalSettle";
+import { flattenArgsPreview } from "../utils/argsPreview";
+import { ShieldAlertIcon } from "./brand-icons";
+
+/** Labelled facts in the card's inner panel. */
+function detailRows(
+  rows: readonly ApprovalRequestData["description"]["details"][number][],
+) {
+  return (
+    <Box className="mt-3 space-y-2 rounded-2xl bg-zinc-900 p-3">
+      {rows.map((detail) => (
+        <Box key={detail.label} className="text-xs">
+          <Box className="mb-0.5 text-[11px] text-zinc-500">{detail.label}</Box>
+          <Box className="break-words text-zinc-200">{detail.value}</Box>
+        </Box>
+      ))}
+    </Box>
+  );
+}
+
+interface ApprovalRequestCardProps {
+  data: ApprovalRequestData;
+  /** A batch decision ("Approve all"/"Decline all") is in flight — lock this card
+   * so a per-card click can't send a second, conflicting decision for the same id. */
+  disabled?: boolean;
+}
+
+/** Every argument of the call, for anyone who wants more than the plain-language facts. */
+function ArgsPreview({ args }: { args: Record<string, unknown> }) {
+  const { rows, omitted } = useMemo(() => flattenArgsPreview(args), [args]);
+  if (rows.length === 0) return null;
+  let lastGroup: string | null = null;
+  return (
+    <Box className="mt-2 space-y-2 rounded-2xl bg-zinc-900 p-3">
+      {rows.map((row) => {
+        const showGroup = row.group !== null && row.group !== lastGroup;
+        lastGroup = row.group;
+        return (
+          <Box key={`${row.group ?? "top"}:${row.key}:${row.value}`}>
+            {showGroup && (
+              <Box className="mb-1 text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+                {row.group}
+              </Box>
+            )}
+            <Box className="text-xs">
+              <Box className="mb-0.5 text-[11px] text-zinc-500">
+                {row.key.replace(/^./, (char) => char.toUpperCase())}
+              </Box>
+              <Box className="text-zinc-200">{row.value}</Box>
+            </Box>
+          </Box>
+        );
+      })}
+      {omitted > 0 && (
+        <Box className="text-[11px] text-zinc-500">+{omitted} more</Box>
+      )}
+    </Box>
+  );
+}
+
+type Phase = "idle" | "reconfirm" | "submitting";
+
+export function ApprovalRequestCard({
+  data,
+  disabled = false,
+}: ApprovalRequestCardProps) {
+  const [submitting, setSubmitting] = useState<ApprovalDecision | null>(null);
+  const [feedback, setFeedback] = useState("");
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [showAllArgs, setShowAllArgs] = useState(false);
+  const [openedAt] = useState(() => Date.now());
+  const locked = submitting !== null || disabled || phase === "submitting";
+
+  const ageSeconds = approvalAgeSeconds(data.asked_at, openedAt);
+  const needsReconfirm = (ageSeconds ?? 0) >= RECONFIRM_AGE_SECONDS;
+  const { description } = data;
+  const facts = description.details.filter((detail) => !detail.expandable);
+  const longText = description.details.filter((detail) => detail.expandable);
+  const integrationIcon = data.integration_name
+    ? toolkitIcon(data.integration_name, 20)
+    : null;
+
+  const submit = async (
+    decision: ApprovalDecision,
+    scope: ApprovalScope = "once",
+  ) => {
+    setSubmitting(decision);
+    setPhase("submitting");
+    // A note rides either decision, as on the review sheet: with Approve it is the
+    // change, and the work asks again with it instead of running the call as it stands.
+    try {
+      const outcome = await approvalsApi.postApprovalDecision(
+        data.approval_id,
+        {
+          decision,
+          feedback: feedback.trim() || undefined,
+          scope,
+        },
+      );
+      // The server's screen ends the card with the action's result; reaching the
+      // catch means the submit genuinely failed.
+      if (endAfterDecision(decision, outcome) === null) {
+        setSubmitting(null);
+        setPhase("idle");
+        toast.error(APPROVAL_COPY.alreadyDecided);
+        return;
+      }
+    } catch {
+      toast.error(APPROVAL_COPY.submitFailed);
+      setSubmitting(null);
+      setPhase("idle");
+    }
+  };
+
+  const onApproveTap = () => {
+    if (needsReconfirm && phase === "idle") {
+      setPhase("reconfirm");
+      return;
+    }
+    // No commit grace: the tap IS the decision. The ledger CAS makes a
+    // double tap harmless, so there is nothing a waiting room would protect.
+    void submit("approve");
+  };
+
+  if (data.status !== "waiting") return null;
+
+  if (phase === "reconfirm") {
+    return (
+      <Box className="w-full max-w-md rounded-2xl bg-zinc-800 p-4 text-white">
+        <Box className="text-sm leading-snug text-zinc-100">
+          {`Asked ${formatApprovalAge(ageSeconds).replace("asked ", "")} ago — still want this?`}
+        </Box>
+        <Box className="mt-1 text-xs text-zinc-400">{description.headline}</Box>
+        <Box className="mt-3 flex items-center gap-2">
+          <Button
+            size="sm"
+            onPress={() => {
+              setPhase("idle");
+              onApproveTap();
+            }}
+            variant="primary"
+          >
+            {APPROVAL_COPY.reconfirmApprove}
+          </Button>
+          <Button
+            variant="default-soft"
+            size="sm"
+            onPress={() => setPhase("idle")}
+          >
+            {APPROVAL_COPY.back}
+          </Button>
+        </Box>
+      </Box>
+    );
+  }
+
+  return (
+    <Box className="w-full max-w-md rounded-2xl bg-zinc-800 p-4 text-white">
+      <Box className="flex items-start gap-2.5">
+        <Box className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-zinc-900">
+          {integrationIcon ?? (
+            <ShieldAlertIcon
+              width={17}
+              height={17}
+              className="text-amber-400"
+            />
+          )}
+        </Box>
+        <Box className="min-w-0 flex-1">
+          <Paragraph className="text-xs font-medium text-amber-400">
+            {APPROVAL_COPY.needsApproval}
+            {data.integration_name && (
+              <Text className="font-normal text-zinc-500">
+                {APPROVAL_COPY.inIntegration(data.integration_name)}
+              </Text>
+            )}
+          </Paragraph>
+          <Box className="text-sm leading-snug text-zinc-100">
+            {description.headline}
+          </Box>
+          {ageSeconds != null && (
+            <Box className="mt-0.5 text-[11px] text-zinc-500">
+              {formatApprovalAge(ageSeconds)}
+            </Box>
+          )}
+        </Box>
+      </Box>
+
+      {data.auto_reason?.trim() && (
+        <Box className="mt-2 text-xs leading-snug text-zinc-400">
+          {data.auto_reason.trim()}
+        </Box>
+      )}
+
+      {facts.length > 0 && detailRows(facts)}
+
+      {description.details.length === 0 || showAllArgs ? (
+        <>
+          {longText.length > 0 && detailRows(longText)}
+          <ArgsPreview args={data.args_preview} />
+        </>
+      ) : (
+        <Button
+          className="mt-1 self-start"
+          size="sm"
+          variant="ghost"
+          inset="none"
+          tone="faint"
+          onPress={() => setShowAllArgs(true)}
+        >
+          {APPROVAL_COPY.showAllDetails}
+        </Button>
+      )}
+
+      <Box className="mt-3 flex flex-wrap items-center gap-2">
+        <TextEntry
+          className="w-full sm:w-auto sm:flex-1"
+          value={feedback}
+          onChange={setFeedback}
+          isDisabled={locked}
+          placeholder={APPROVAL_COPY.feedbackPlaceholder}
+        />
+        <Button
+          size="sm"
+          isDisabled={locked}
+          onPress={onApproveTap}
+          variant="primary"
+        >
+          {APPROVAL_COPY.approve}
+        </Button>
+        <Button
+          variant="default-soft"
+          size="sm"
+          isDisabled={locked}
+          onPress={() => submit("deny")}
+        >
+          {APPROVAL_COPY.deny}
+        </Button>
+        {!data.always_asks && (
+          <ActionMenu
+            aria-label={APPROVAL_COPY.moreOptions}
+            isDisabled={locked}
+            actions={[
+              {
+                id: "always",
+                label: APPROVAL_COPY.alwaysAllow(description.action),
+                hint: APPROVAL_COPY.alwaysAllowHint,
+                onPress: () => submit("approve", "always_tool"),
+              },
+            ]}
+          />
+        )}
+      </Box>
+    </Box>
+  );
+}

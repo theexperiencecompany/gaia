@@ -19,7 +19,7 @@ def _doc(canvas: str | None, activity: str | None) -> SimpleNamespace:
 
 
 async def _project(
-    monkeypatch: pytest.MonkeyPatch, doc: SimpleNamespace, want: list[dict[str, Any]]
+    monkeypatch: pytest.MonkeyPatch, doc: SimpleNamespace, want: list[object]
 ) -> list[dict[str, Any]]:
     from app.db.repositories.todos import todo_repository
 

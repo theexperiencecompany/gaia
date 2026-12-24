@@ -79,8 +79,10 @@ export function formatTimeRange(startTime: string, endTime: string): string {
   return `${startStr} to ${endStr}`;
 }
 
-/** Normalizes any date-ish input into a YYYY-MM-DD bucket key. */
+/** The calendar day an event names, as YYYY-MM-DD: its own day, whatever UTC offset follows. */
 export function bucketDate(input: string): string {
+  const day = /^\d{4}-\d{2}-\d{2}/.exec(input);
+  if (day) return day[0];
   const t = new Date(input);
   if (Number.isNaN(t.getTime())) return new Date().toISOString().slice(0, 10);
   return t.toISOString().slice(0, 10);

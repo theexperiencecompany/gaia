@@ -6,7 +6,7 @@ The subscription state changes themselves are the reducer's (test_subscription_e
 from collections.abc import Awaitable, Callable, Coroutine
 from datetime import UTC, datetime
 import functools
-from typing import get_args
+from typing import Any, get_args
 from unittest.mock import ANY, AsyncMock, MagicMock, patch
 
 from dodopayments.types import WebhookEventType
@@ -40,7 +40,7 @@ from shared.py.analytics.catalog.billing import (
     SubscriptionRenewed,
 )
 from shared.py.wide_events import log
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 from tests.unit.services.conftest import (
     FAKE_EMAIL,
     FAKE_USER_ID,
@@ -352,7 +352,9 @@ class TestProcessWebhookIdempotency:
         """Drift guard: an unknown Dodo event type failed validation live (subscription.updated, 2026-09-06)."""
         sdk_types = set(get_args(WebhookEventType))
         ours = {member.value for member in DodoWebhookEventType}
-        assert ours == sdk_types
+        # Dodo sends this one; the pinned SDK predates it.
+        assert ours - sdk_types == {"subscription.reactivated"}
+        assert sdk_types <= ours
 
     async def test_an_event_we_do_not_act_on_is_ignored_not_failed(
         self,
@@ -372,7 +374,7 @@ class TestProcessWebhookIdempotency:
         mock_processed_webhook_repository,
     ):
         """It will not validate any better on a retry, so the claim is released for a corrected manual redelivery."""
-        bad_data = {"type": "payment.succeeded", "data": {}}
+        bad_data: dict[str, Any] = {"type": "payment.succeeded", "data": {}}
         with pytest.raises(ValidationError) as rejected:
             DodoWebhookEvent(**bad_data)
 
@@ -400,7 +402,11 @@ class TestProcessWebhookIdempotency:
         mock_processed_webhook_repository,
     ):
         """A missing data object logs as empty fields; the reason given is the envelope's, not the log model's."""
-        bad_data = {"business_id": "biz_1", "type": "payment.succeeded", "timestamp": "t"}
+        bad_data: dict[str, Any] = {
+            "business_id": "biz_1",
+            "type": "payment.succeeded",
+            "timestamp": "t",
+        }
         with pytest.raises(ValidationError) as rejected:
             DodoWebhookEvent(**bad_data)
 
@@ -782,9 +788,9 @@ class TestHandleSubscriptionActive:
         assert result.status == "processed"
         assert result.message == "Subscription activated"
         assert result.subscription_id == "sub_xyz789"
-        mock_webhook_subscription_repository.create.assert_awaited_once()
+        mock_webhook_subscription_repository.create_if_absent.assert_awaited_once()
 
-    async def test_a_redelivery_for_the_recorded_state_writes_nothing(
+    async def test_a_redelivery_for_the_recorded_state_moves_only_the_clock(
         self,
         webhook_service,
         mock_processed_webhook_repository,
@@ -810,8 +816,9 @@ class TestHandleSubscriptionActive:
 
         assert result.status == "processed"
         assert result.message == "Subscription already in this state"
-        mock_webhook_subscription_repository.create.assert_not_awaited()
-        mock_webhook_subscription_repository.apply_update_by_dodo_id.assert_not_awaited()
+        mock_webhook_subscription_repository.create_if_absent.assert_not_awaited()
+        update = mock_webhook_subscription_repository.apply_update_by_dodo_id.await_args.args[1]
+        assert update.model_fields_set == {"last_event_at"}
 
     async def test_finds_user_by_email_when_user_id_missing(
         self,
@@ -895,7 +902,7 @@ class TestHandleSubscriptionActive:
         mock_track_subscription,
     ):
         """If the repository create fails, the webhook returns a failed result."""
-        mock_webhook_subscription_repository.create = AsyncMock(
+        mock_webhook_subscription_repository.create_if_absent = AsyncMock(
             side_effect=Exception("insert failed")
         )
         event_data = _make_webhook_event("subscription.active", SUBSCRIPTION_DATA_PAYLOAD)
@@ -1378,6 +1385,7 @@ class TestPaymentWebhookServiceInit:
             DodoWebhookEventType.SUBSCRIPTION_FAILED,
             DodoWebhookEventType.SUBSCRIPTION_ON_HOLD,
             DodoWebhookEventType.SUBSCRIPTION_PLAN_CHANGED,
+            DodoWebhookEventType.SUBSCRIPTION_REACTIVATED,
         }
 
 
@@ -1569,6 +1577,7 @@ class TestAFailedHandlerReleasesItsClaim:
             "subscription.failed",
             "subscription.on_hold",
             "subscription.plan_changed",
+            "subscription.reactivated",
         ],
     )
     @pytest.mark.regression
@@ -1672,7 +1681,7 @@ class TestTheHandlerHandsTheReducerTheEventAsDodoSentIt:
         ) as apply_event:
             result = await webhook_service.process_webhook(event_data, "wh_stamped")
 
-        event = apply_event.await_args.args[0]
+        event = last_await(apply_event).args[0]
         assert event.kind is SubscriptionEventKind.RENEWED
         assert event.occurred_at == datetime(2025, 3, 4, 5, 6, 7, tzinfo=UTC)
         assert event.data.subscription_id == SUBSCRIPTION_DATA_PAYLOAD["subscription_id"]

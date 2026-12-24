@@ -238,7 +238,8 @@ class TestCreateTodoFlow:
         task_id = todos_after_plan[0]["id"]
 
         # Patch the sentinel so the pre-programmed Turn-2 tool call uses the real ID.
-        turn2_ai: AIMessage = fake_llm.responses[2]
+        turn2_ai = fake_llm.responses[2]
+        assert isinstance(turn2_ai, AIMessage)
         turn2_ai.tool_calls[0]["args"]["updates"][0]["task_id"] = task_id
 
         # Turn 2: same graph, same thread — update_tasks reads todos from checkpoint.
@@ -383,7 +384,9 @@ class TestCreateTodoFlow:
             config=thread_config,
         )
         real_id = result_turn1["todos"][0]["id"]
-        fake_llm.responses[2].tool_calls[0]["args"]["updates"][0]["task_id"] = real_id
+        third = fake_llm.responses[2]
+        assert isinstance(third, AIMessage)
+        third.tool_calls[0]["args"]["updates"][0]["task_id"] = real_id
 
         result_turn2 = await graph.ainvoke(
             {"messages": [HumanMessage(content="Update the batch")]},
@@ -457,7 +460,9 @@ class TestCreateTodoFlow:
             config=thread_config,
         )
         real_id = result_turn1["todos"][0]["id"]
-        fake_llm.responses[2].tool_calls[0]["args"]["updates"][0]["task_id"] = real_id
+        third = fake_llm.responses[2]
+        assert isinstance(third, AIMessage)
+        third.tool_calls[0]["args"]["updates"][0]["task_id"] = real_id
 
         result_turn2 = await graph.ainvoke(
             {"messages": [HumanMessage(content="Touch the task")]},

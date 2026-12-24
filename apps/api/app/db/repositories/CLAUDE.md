@@ -89,7 +89,8 @@ the outer one; a repository call outside any unit runs in a short transaction of
 A context variable rather than a session parameter, because a forgotten session argument
 would silently run outside the transaction. `current_unit()` returns the open unit, for
 its `after_commit` and `discard`. Statements in one unit take turns on its one connection,
-so an `asyncio.gather` inside a unit is safe. The connection is taken on the first statement.
+so an `asyncio.gather` inside a unit is safe; when one step fails, a step still running that
+already used the unit gets `UnitFailedError` on its next statement. The connection is taken on the first statement.
 There is no context-manager form: a block cannot be re-run (below). When only part of a
 function is the transaction, that part is a nested or private `@unit_of_work` function, and
 slow work (a model, an outside API) stays outside it.
@@ -105,8 +106,9 @@ slow work (a model, an outside API) stays outside it.
   and marks a row failed (logged and alerted) after `OUTBOX_MAX_ATTEMPTS`. Handlers must
   be idempotent: a drainer that dies mid-effect leaves the row to run again. The
   `after-commit-effects` lint fails an `after_commit` callback that reaches any of these.
-- A failed statement aborts the whole transaction. Never catch a driver error to carry
-  on inside a unit; state the expected conflict in SQL instead (below).
+- A failed statement aborts the whole transaction, and Postgres answers the commit without an
+  error. So a unit whose statement failed raises `UnitFailedError` even when the failure was
+  caught. State the expected conflict in SQL instead (below).
 - A transaction Postgres aborts as a conflict loser (deadlock_detected 40P01,
   serialization_failure 40001) succeeds when re-run from its start. The outermost
   `@unit_of_work` function is re-run whole in a fresh unit, up to
@@ -153,7 +155,7 @@ declares a `CachePolicy`; the base it picks is its scope rule.
 cached user-scoped read must name. Four key families per scope (`cache.py`):
 
 ```
-{prefix}:{scope}:{id}            entity cache: read-through on get, written after commit, evicted on delete
+{prefix}:{scope}:{id}            entity cache: read-through on get, dropped after every committed write
 {prefix}:{scope}:ver:{id}        entity version; every write bumps it, a read publishes only if unchanged
 {prefix}:{scope}:gen             generation counter (Redis INCR)
 {prefix}:{scope}:q:{gen}:{hash}  query cache: any @cached_query finder, keyed under the current generation
@@ -161,7 +163,7 @@ cached user-scoped read must name. Four key families per scope (`cache.py`):
 
 A write marks its scope written in the unit; the unit's own later reads of that scope
 (entity and `cached_query` finders) go to Postgres and publish nothing. Once the unit
-commits, the after image is stored, the entity version is bumped and the generation is
+commits, the entity is dropped from the cache, its version is bumped and the generation is
 bumped. The generation bump orphans every query cache of the scope at once, so there
 is no manual invalidation and no `KEYS` scan. A rolled-back write never reaches Redis.
 Redis being down degrades to pure Postgres (a `None` generation means skip the query
@@ -172,8 +174,8 @@ hash of its arguments, under the scope's current generation.
 
 ## Type safety is enforced three ways
 
-1. **Strict-mypy island.** `app.db.repositories.*` (plus migrated document/update
-   models) is compiled under mypy's strict flags, so `todo_repository.update(...)`
+1. **Typed generics.** `app.db.repositories.*` (plus migrated document/update
+   models) is checked by ty at its strictest, so `todo_repository.update(...)`
    accepting only `TodoUpdate` is enforced at the call site. The island only grows.
 2. **The `repository-boundaries` and `sql-boundary` lints** (`tools/lints/`): no `Any`
    or `dict[str, Any]` or missing annotations in public repository signatures; entity
@@ -205,4 +207,3 @@ hash of its arguments, under the scope's current generation.
    DB or Redis. **A repository without contract tests does not merge.** Run them with
    `mise test:one:services <files>`. `test_schema_checks.py` fails when an enum gains
    a member the migrations' CHECKs do not admit.
-6. Add the domain's modules to the strict-mypy island.

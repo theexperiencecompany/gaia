@@ -1,8 +1,8 @@
+import { rowShows } from "@shared/conversation";
 import { useParams, useRouter } from "next/navigation";
 import { useMemo, useRef } from "react";
 
 import { SystemPurpose } from "@/features/chat/api/chatApi";
-import { rowShows } from "@/features/chat/components/interface/rows/rows";
 import { useChatRows } from "@/features/chat/hooks/useChatRows";
 import { useConversationRow } from "@/features/chat/hooks/useConversationList";
 

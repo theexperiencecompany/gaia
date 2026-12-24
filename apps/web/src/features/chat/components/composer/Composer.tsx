@@ -1,8 +1,7 @@
+import { ALLOWED_FILE_TYPES } from "@shared/constants/attachments";
 import type React from "react";
 import { useEffect, useImperativeHandle, useMemo, useRef } from "react";
-
 import FilePreview from "@/features/chat/components/files/FilePreview";
-import { ALLOWED_FILE_TYPES } from "@/features/chat/constants/files";
 import { useCalendarEventSelection } from "@/features/chat/hooks/useCalendarEventSelection";
 import { useComposerPaste } from "@/features/chat/hooks/useComposerPaste";
 import { useComposerSeeds } from "@/features/chat/hooks/useComposerSeeds";

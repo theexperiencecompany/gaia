@@ -86,6 +86,8 @@ const BACKEND_UNREACHABLE_PATTERNS = [
   /^aborted$/,
   /No response received|Connection lost before receiving a response/,
   /Connection interrupted/,
+  // grammY's HttpError: it hides the socket's own error in a field.
+  /Network request for '\w+' failed/,
 ];
 const TIMEOUT_PATTERN = /timed out|timeout/i;
 

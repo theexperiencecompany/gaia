@@ -1,10 +1,10 @@
 import { Skeleton, Tooltip } from "@heroui/react";
 import { GlobalIcon } from "@icons";
 import type { URLResponse } from "@shared/api/generated";
+import { toneVariants } from "@shared/cards/tone";
 import Image from "next/image";
 import { memo, type ReactNode, useEffect, useRef, useState } from "react";
 import { overlayVariants } from "@/components/shared/controlVariants";
-import { toneVariants } from "@/components/shared/tone";
 import {
   usePrefetchUrlMetadata,
   useUrlMetadata,

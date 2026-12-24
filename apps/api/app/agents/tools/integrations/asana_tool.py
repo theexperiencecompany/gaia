@@ -1,16 +1,16 @@
 """Asana tools using Composio custom tool infrastructure."""
 
-from composio import Composio
 from composio.types import ExecuteRequestFn
 
 from app.models.agent_models import run_local_today
 from app.models.common_models import GatherContextInput
 from app.models.integrations.asana import AsanaTaskSearch
 from app.models.integrations.composio import CustomToolAuthCredentials
+from app.services.composio.langchain_composio_service import ComposioClient
 from app.utils.context_utils import execute_tool
 
 
-def register_asana_custom_tools(composio: Composio) -> list[str]:
+def register_asana_custom_tools(composio: ComposioClient) -> list[str]:
     """Register Asana tools as Composio custom tools."""
 
     @composio.tools.custom_tool(toolkit="ASANA")

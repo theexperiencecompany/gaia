@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 
+import { ApprovalGroupCard } from "@shared/cards/ApprovalGroupCard";
 import type { ApprovalRequestData } from "@shared/chat";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { chatApi } from "@/features/chat/api/chatApi";
-import ApprovalRequestGroup from "@/features/chat/components/bubbles/bot/ApprovalRequestGroup";
 import { toast } from "@/lib/toast";
 
 vi.mock("@/features/chat/api/chatApi", () => ({
@@ -46,7 +46,7 @@ describe("ApprovalReviewSheet", () => {
 
   it("draws no client-timed ghost for a withdrawn approval; its tool row shows the server's status", () => {
     render(
-      <ApprovalRequestGroup
+      <ApprovalGroupCard
         items={[{ ...card("a", "gmail"), status: "withdrawn" }]}
       />,
     );
@@ -55,11 +55,11 @@ describe("ApprovalReviewSheet", () => {
 
   it("offers a review sheet at three pendings, not below", () => {
     const { rerender } = render(
-      <ApprovalRequestGroup items={[card("a", "gmail")]} />,
+      <ApprovalGroupCard items={[card("a", "gmail")]} />,
     );
     expect(screen.queryByRole("button", { name: /review/i })).toBeNull();
     rerender(
-      <ApprovalRequestGroup
+      <ApprovalGroupCard
         items={[card("a", "gmail"), card("b", "cal"), card("c", "gmail")]}
       />,
     );
@@ -74,7 +74,7 @@ describe("ApprovalReviewSheet", () => {
       ],
     });
     render(
-      <ApprovalRequestGroup
+      <ApprovalGroupCard
         items={[card("a", "gmail"), card("b", "cal"), card("c", "gmail")]}
       />,
     );
@@ -103,7 +103,7 @@ describe("ApprovalReviewSheet", () => {
 
   it("mid-review arrivals keep existing decisions", () => {
     const { rerender } = render(
-      <ApprovalRequestGroup
+      <ApprovalGroupCard
         items={[card("a", "gmail"), card("b", "cal"), card("c", "gmail")]}
       />,
     );
@@ -118,7 +118,7 @@ describe("ApprovalReviewSheet", () => {
       ),
     );
     rerender(
-      <ApprovalRequestGroup
+      <ApprovalGroupCard
         items={[
           card("a", "gmail"),
           card("b", "cal"),
@@ -135,7 +135,7 @@ describe("ApprovalReviewSheet", () => {
 
   it("groups rows by integration with honest totals", () => {
     render(
-      <ApprovalRequestGroup
+      <ApprovalGroupCard
         items={[card("a", "gmail"), card("b", "cal"), card("c", "gmail")]}
       />,
     );

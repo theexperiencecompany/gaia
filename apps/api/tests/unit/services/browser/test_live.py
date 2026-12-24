@@ -1,6 +1,6 @@
 import asyncio
 from collections import defaultdict
-from collections.abc import AsyncIterator, Coroutine, Iterator
+from collections.abc import AsyncGenerator, Coroutine, Iterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
@@ -163,7 +163,8 @@ class _Host:
         self.probed.append(session.session_id)
         return self.failure
 
-    def spawn(self, coro: Coroutine[object, object, None], *, name: str) -> None:
+    def spawn(self, coro: Coroutine[object, object, None], *, name: str, endless: bool) -> None:
+        assert endless, "the lease lasts as long as the browser, so no shutdown may wait for it"
         self.leases.append((name, coro))
 
     def sink(self, name: str) -> CardSink:
@@ -204,7 +205,7 @@ class _ProcessLock:
         self._lock = lock
 
     @asynccontextmanager
-    async def hold(self) -> AsyncIterator[bool]:
+    async def hold(self) -> AsyncGenerator[bool]:
         async with self._lock:
             yield True
 
@@ -1190,7 +1191,7 @@ async def test_an_open_refused_the_opening_lock_says_another_is_still_opening(
 ) -> None:
     class Taken:
         @asynccontextmanager
-        async def hold(self) -> AsyncIterator[bool]:
+        async def hold(self) -> AsyncGenerator[bool]:
             yield False
 
     monkeypatch.setattr(live, "DistributedLock", lambda key, **_: Taken())

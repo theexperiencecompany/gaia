@@ -78,7 +78,8 @@ test.describe("cross-surface", {
         timeout: TURN_MS,
       });
       await screen
-        .getByText("Todo made.", { exact: false })
+        // Exact: the sent message holds these words too, inside its script.
+        .getByText("Todo made.")
         .waitFor({ timeout: TURN_MS });
       // The reply streams before the tool finishes, so the record is the proof
       // the chat turn completed; the page then opens onto it.

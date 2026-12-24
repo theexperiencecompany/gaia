@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import type { DraftedWorkflow } from "@shared/api/generated";
+import type { DraftApproval } from "@shared/cards/workflow-draft";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { DraftApproval } from "./draftApproval";
 import { useDraftApproval } from "./useDraftApproval";
 
 const postApprovalDecision = vi.fn();

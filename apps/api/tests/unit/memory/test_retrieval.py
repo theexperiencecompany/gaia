@@ -64,7 +64,7 @@ from app.memory.retrieval import (
 )
 from app.utils.log_identifiers import user_text_shape
 from shared.py.wide_events import wide_task
-from tests.helpers import WideEventRecorder, captured_wide_event
+from tests.helpers import WideEventRecorder, captured_wide_event, last_await, unchecked
 
 USER = "507f1f77bcf86cd799439011"
 
@@ -207,7 +207,7 @@ class TestRecencyBoost:
     def test_falls_back_to_created_at_when_never_mentioned(self) -> None:
         now = datetime.now(UTC)
         row = make_row(created_at=now - timedelta(days=365))
-        row.mentioned_at = None  # column is NOT NULL; the ``or`` is the guard
+        unchecked(row).mentioned_at = None  # column is NOT NULL; the ``or`` is the guard
         assert _recency_boost(row, now) == pytest.approx(
             1.0 + RECENCY_BOOST_WEIGHT * math.exp(-365.0 / RECENCY_BOOST_DECAY_DAYS)
         )
@@ -819,11 +819,11 @@ class TestGraphSiblings:
             patch.object(pg_store, "get_memories_for_entities", new=fetch),
         ):
             await _graph_siblings(USER, base, kinds=[MemoryKind.FACT])
-        kwargs = fetch.await_args.kwargs
+        kwargs = last_await(fetch).kwargs
         assert kwargs["exclude_memory_ids"] == [base[0].id]
         assert kwargs["kinds"] == [MemoryKind.FACT.value]
         assert kwargs["limit"] == GRAPH_EXPANSION_MAX_SIBLINGS
-        assert fetch.await_args.args[0] == USER
+        assert last_await(fetch).args[0] == USER
 
     async def test_no_kinds_filter_is_forwarded_as_none(self) -> None:
         base = [make_row("base")]
@@ -837,7 +837,7 @@ class TestGraphSiblings:
             patch.object(pg_store, "get_memories_for_entities", new=fetch),
         ):
             await _graph_siblings(USER, base, kinds=None)
-        assert fetch.await_args.kwargs["kinds"] is None
+        assert last_await(fetch).kwargs["kinds"] is None
 
     async def test_duplicate_entities_across_memories_are_deduplicated(self) -> None:
         base = [make_row("a"), make_row("b")]
@@ -852,7 +852,7 @@ class TestGraphSiblings:
             patch.object(pg_store, "get_memories_for_entities", new=fetch),
         ):
             await _graph_siblings(USER, base, kinds=None)
-        assert fetch.await_args.args[1] == [shared.id]
+        assert last_await(fetch).args[1] == [shared.id]
 
 
 # ---------------------------------------------------------------------------
@@ -871,7 +871,7 @@ class TestBuildEntries:
         assert entries[0].relevance_score == 0.1235
         # Entities must be fetched for exactly these rows: an unscoped fetch
         # returns nothing and every entry silently loses its entity refs.
-        assert fetch_entities.await_args.args == ([row.id],)
+        assert last_await(fetch_entities).args == ([row.id],)
 
     async def test_updated_entry_carries_the_superseded_content(self) -> None:
         parent = make_row("lives in Bengaluru")
@@ -893,11 +893,11 @@ class TestBuildEntries:
         # The liveness fetch must be scoped to the OWNER of the recalled rows:
         # unscoped (None) it returns nothing and every parent silently reads
         # as deleted, dropping previous_content across the board.
-        assert fetch_parents.await_args.args[0] == child.user_id
+        assert last_await(fetch_parents).args[0] == child.user_id
         # Both lookups must target exactly these rows: an unscoped fetch
         # silently drops every parent and every entity ref.
-        assert fetch_parents.await_args.args == (child.user_id, [str(parent.id)])
-        assert fetch_entities.await_args.args == ([child.id],)
+        assert last_await(fetch_parents).args == (child.user_id, [str(parent.id)])
+        assert last_await(fetch_entities).args == ([child.id],)
         assert entries[0].previous_content == "lives in Bengaluru"
 
     async def test_no_parent_lookup_when_nothing_superseded_anything(self) -> None:
@@ -945,7 +945,7 @@ class TestBuildEntries:
         # The liveness fetch must be scoped to the OWNER of the recalled rows:
         # unscoped (None) it returns nothing and every parent silently reads
         # as deleted, dropping previous_content across the board.
-        assert fetch_parents.await_args.args[0] == child.user_id
+        assert last_await(fetch_parents).args[0] == child.user_id
         assert entries[0].previous_content is None
 
     async def test_missing_parent_row_leaves_previous_content_empty(self) -> None:
@@ -1425,7 +1425,7 @@ class TestRecallQualityRegressions:
         # The liveness fetch must be scoped to the OWNER of the recalled rows:
         # unscoped (None) it returns nothing and every parent silently reads
         # as deleted, dropping previous_content across the board.
-        assert fetch_parents.await_args.args[0] == child.user_id
+        assert last_await(fetch_parents).args[0] == child.user_id
         assert entries[0].previous_content is None
 
     async def test_expired_forget_after_parent_content_is_not_injected(self) -> None:
@@ -1448,7 +1448,7 @@ class TestRecallQualityRegressions:
         # The liveness fetch must be scoped to the OWNER of the recalled rows:
         # unscoped (None) it returns nothing and every parent silently reads
         # as deleted, dropping previous_content across the board.
-        assert fetch_parents.await_args.args[0] == child.user_id
+        assert last_await(fetch_parents).args[0] == child.user_id
         assert entries[0].previous_content is None
 
 
@@ -1539,10 +1539,10 @@ class TestRecallEpisodes:
             patch.object(retrieval, "_episode_summary_search", new=AsyncMock(return_value=[])),
         ):
             await recall_episodes(USER, "Nadia's BIRTHDAY at 5")
-        assert search.await_args.args == (USER, ["nadia's", "birthday"])
-        assert search.await_args.kwargs["limit"] == EPISODE_ENTRY_CANDIDATES
+        assert last_await(search).args == (USER, ["nadia's", "birthday"])
+        assert last_await(search).kwargs["limit"] == EPISODE_ENTRY_CANDIDATES
         expected_since = date_type(2026, 3, 15) - timedelta(days=EPISODE_SEARCH_DAYS)
-        assert search.await_args.kwargs["since"] == expected_since
+        assert last_await(search).kwargs["since"] == expected_since
 
 
 class TestEpisodeSummarySearch:
@@ -1600,7 +1600,7 @@ class TestRecallTranscripts:
             patch.object(memory_vectors, "nearest_conversation_chunks", new=query_chunks),
         ):
             await recall_transcripts(USER, "q", limit=11)
-        assert query_chunks.await_args.args[3] == 11
+        assert last_await(query_chunks).args[3] == 11
 
 
 @pytest.mark.unit
@@ -1616,7 +1616,7 @@ class TestEpisodeSearchWindowFollowsTheUsersTimezone:
         ):
             await retrieval.recall_episodes("u1", "ran the release")
 
-        assert search.await_args.kwargs["since"] == local - timedelta(days=EPISODE_SEARCH_DAYS)
+        assert last_await(search).kwargs["since"] == local - timedelta(days=EPISODE_SEARCH_DAYS)
 
 
 class TestInteractiveRecallEmbeds:

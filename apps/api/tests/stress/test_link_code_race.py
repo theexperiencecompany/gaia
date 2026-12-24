@@ -22,7 +22,7 @@ import pytest
 
 from app.api.v1.endpoints.bot_links import redeem_link_code
 from app.db.redis import redis_cache
-from app.models.bot_models import RedeemLinkCodeRequest
+from app.models.bot_models import RedeemLinkCodeRequest, RedeemLinkCodeResponse
 from app.models.platform_models import PlatformLinkCompletion, PlatformLinkResult
 from app.models.user_models import OnboardingNeed, OnboardingPreferences
 from app.services.platform_link_code_service import mint_platform_link_code
@@ -142,7 +142,7 @@ class TestLinkCodeRedemptionRace:
         # Nobody is told their live link expired: the twins that lost the claim
         # answer with the success the winner is delivering.
         assert [r for r in responses if isinstance(r, Exception)] == []
-        assert all(r.linked for r in responses)
+        assert all(isinstance(r, RedeemLinkCodeResponse) and r.linked for r in responses)
 
     async def test_a_failed_redemption_leaves_the_code_redeemable(self, fake_redis):
         """The retry a refusal asks for is the same code."""

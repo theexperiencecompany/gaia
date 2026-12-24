@@ -24,6 +24,7 @@ from app.services.workflow.integration_pause import (
     resume_watches_for_connected_account,
     resume_workflows_for_reconnected_integration,
 )
+from tests.helpers import last_await
 
 MODULE = "app.services.workflow.integration_pause"
 
@@ -478,6 +479,7 @@ class TestPauseAtFireTime:
         w = MagicMock()
         w.id = workflow_id
         w.user_id = user_id
+        w.owner_id = user_id
         w.title = "Morning digest"
         w.needs = integrations
         return w
@@ -764,8 +766,8 @@ class TestResumeAfterABlockedRun:
         # A stale list would resume this workflow again on some later, unrelated
         # reconnect of the same integration.
         repo.update_for_user.assert_awaited_once()
-        assert repo.update_for_user.await_args.args[:2] == ("wf-1", USER_ID)
-        assert repo.update_for_user.await_args.args[2].blocked_on_integrations == []
+        assert last_await(repo.update_for_user).args[:2] == ("wf-1", USER_ID)
+        assert last_await(repo.update_for_user).args[2].blocked_on_integrations == []
 
     async def test_one_workflow_that_cannot_resume_does_not_stop_the_rest(self) -> None:
         first, second = _workflow("wf-1", "PR digest"), _workflow("wf-2", "Issue digest")
@@ -814,8 +816,8 @@ class TestResumeAfterABlockedRun:
             assert await resume_workflows_for_reconnected_integration(USER_ID, "github") == 0
         confirm.assert_awaited_once_with(USER_ID, ["github", "slack"])
         service.activate_workflow.assert_not_awaited()
-        assert repo.update_for_user.await_args.args[:2] == ("wf-1", USER_ID)
-        assert repo.update_for_user.await_args.args[2].blocked_on_integrations == ["slack"]
+        assert last_await(repo.update_for_user).args[:2] == ("wf-1", USER_ID)
+        assert last_await(repo.update_for_user).args[2].blocked_on_integrations == ["slack"]
 
     async def test_one_still_blocked_workflow_does_not_stop_the_rest_from_resuming(self) -> None:
         first, second = _workflow("wf-1", "PR digest"), _workflow("wf-2", "Issue digest")

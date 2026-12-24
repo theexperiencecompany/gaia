@@ -1,201 +1,112 @@
+import type { MyIntegrationItem } from "@gaia/shared/api/generated";
 import {
-  INTEGRATION_STATE_ORDER,
-  integrationConnectionState,
-} from "@gaia/shared";
+  readConnectHandback,
+  readConnectReturn,
+} from "@gaia/shared/utils/connectReturn";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import * as Haptics from "expo-haptics";
-import { useCallback, useEffect, useMemo, useRef } from "react";
-import { wsManager } from "@/lib/websocket-client";
-import { WS_EVENTS } from "@/lib/websocket-events";
+import * as WebBrowser from "expo-web-browser";
+import { CONNECT_RETURN_URI } from "@/lib/constants";
 import {
-  type ConnectIntegrationResult,
-  connectIntegration,
-  disconnectIntegration,
   fetchIntegrations,
+  finishConnect,
+  addIntegration as postAdd,
+  connectIntegration as postConnect,
 } from "../api/integrations-api";
-import type { Integration } from "../types";
 
-const INTEGRATIONS_QUERY_KEY = ["integrations"] as const;
+const INTEGRATIONS_QUERY = {
+  queryKey: ["integrations"],
+  queryFn: fetchIntegrations,
+};
+const NONE: MyIntegrationItem[] = [];
 
-const OAUTH_POLL_INTERVAL_MS = 1000;
-const OAUTH_POLL_DURATION_MS = 5000;
-
-interface UseIntegrationsResult {
-  integrations: Integration[];
-  isLoading: boolean;
-  error: Error | null;
-  refetch: () => void;
-  connect: (integrationId: string) => Promise<ConnectIntegrationResult>;
-  disconnect: (integrationId: string) => Promise<boolean>;
+interface ConnectOptions {
+  bearerToken?: string;
+  accountId?: string;
 }
 
-function patchStatus(
-  integrations: Integration[] | undefined,
-  integrationId: string,
-  status: Integration["status"],
-): Integration[] | undefined {
-  if (!integrations) return integrations;
-  return integrations.map((item) =>
-    item.id === integrationId ? { ...item, status } : item,
-  );
+interface ConnectOutcome {
+  /** "dismissed" when the service's sign-in closed before it finished. */
+  status: "connected" | "dismissed" | "error";
+  toolsCount: number | null;
 }
 
-export function useIntegrations(): UseIntegrationsResult {
+export function useIntegrations() {
   const queryClient = useQueryClient();
-  const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const pollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const query = useQuery({
-    queryKey: INTEGRATIONS_QUERY_KEY,
-    queryFn: fetchIntegrations,
-    staleTime: 30 * 1000,
+  const {
+    data: integrations = NONE,
+    isPending,
+    isError,
+    refetch,
+  } = useQuery({
+    ...INTEGRATIONS_QUERY,
+    staleTime: 30_000,
+    // A sign-in can finish while another app is in front.
+    refetchOnWindowFocus: true,
   });
 
-  const integrations = useMemo(() => {
-    return (query.data ?? []).toSorted((a, b) => {
-      const priorityA =
-        INTEGRATION_STATE_ORDER[integrationConnectionState(a.status)];
-      const priorityB =
-        INTEGRATION_STATE_ORDER[integrationConnectionState(b.status)];
-      if (priorityA !== priorityB) return priorityA - priorityB;
-      return a.name.localeCompare(b.name);
+  /** Runs the service's own sign-in over the app when it asks for one, then brings the user's list up to date. */
+  const finish = async (
+    id: string,
+    started: {
+      status: string;
+      redirectUrl: string | null;
+      toolsCount: number | null;
+    },
+  ): Promise<ConnectOutcome> => {
+    const signIn =
+      started.status === "redirect" && started.redirectUrl
+        ? await WebBrowser.openAuthSessionAsync(
+            started.redirectUrl,
+            CONNECT_RETURN_URI,
+          )
+        : null;
+    const handback =
+      signIn?.type === "success" ? readConnectHandback(signIn.url) : null;
+    if (handback) await finishConnect(handback);
+    const latest = await queryClient.fetchQuery({
+      ...INTEGRATIONS_QUERY,
+      staleTime: 0,
     });
-  }, [query.data]);
-
-  const invalidateIntegrations = useCallback(() => {
-    void queryClient.invalidateQueries({ queryKey: INTEGRATIONS_QUERY_KEY });
-  }, [queryClient]);
-
-  useEffect(() => {
-    const handleConnected = () => {
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      invalidateIntegrations();
-    };
-
-    const handleDisconnected = () => {
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-      invalidateIntegrations();
-    };
-
-    const unsubConnected = wsManager.subscribe(
-      WS_EVENTS.INTEGRATION_CONNECTED,
-      handleConnected,
-    );
-    const unsubDisconnected = wsManager.subscribe(
-      WS_EVENTS.INTEGRATION_DISCONNECTED,
-      handleDisconnected,
-    );
-
-    return () => {
-      unsubConnected();
-      unsubDisconnected();
-    };
-  }, [invalidateIntegrations]);
-
-  const stopOAuthPolling = useCallback(() => {
-    if (pollTimerRef.current) {
-      clearInterval(pollTimerRef.current);
-      pollTimerRef.current = null;
+    if (signIn?.type === "success")
+      return {
+        status: handback ? "connected" : readConnectReturn(signIn.url),
+        toolsCount: null,
+      };
+    if (started.status === "redirect") {
+      // Closed by hand: the sign-in may still have finished first.
+      const isConnected = latest.some(
+        (item) => item.id === id && item.status === "connected",
+      );
+      return {
+        status: isConnected ? "connected" : "dismissed",
+        toolsCount: null,
+      };
     }
-    if (pollTimeoutRef.current) {
-      clearTimeout(pollTimeoutRef.current);
-      pollTimeoutRef.current = null;
-    }
-  }, []);
-
-  const startOAuthPolling = useCallback(() => {
-    stopOAuthPolling();
-
-    pollTimerRef.current = setInterval(() => {
-      invalidateIntegrations();
-    }, OAUTH_POLL_INTERVAL_MS);
-
-    pollTimeoutRef.current = setTimeout(() => {
-      stopOAuthPolling();
-    }, OAUTH_POLL_DURATION_MS);
-  }, [stopOAuthPolling, invalidateIntegrations]);
-
-  useEffect(() => {
-    return () => {
-      stopOAuthPolling();
+    return {
+      status: started.status === "connected" ? "connected" : "error",
+      toolsCount: started.toolsCount,
     };
-  }, [stopOAuthPolling]);
+  };
 
-  const connect = useCallback(
-    async (integrationId: string): Promise<ConnectIntegrationResult> => {
-      const previous = queryClient.getQueryData<Integration[]>(
-        INTEGRATIONS_QUERY_KEY,
-      );
-
-      // Optimistic flip — instant feedback while OAuth resolves.
-      queryClient.setQueryData<Integration[] | undefined>(
-        INTEGRATIONS_QUERY_KEY,
-        (current) => patchStatus(current, integrationId, "connected"),
-      );
-
-      const result = await connectIntegration(integrationId);
-
-      if (result.success) {
-        void Haptics.notificationAsync(
-          Haptics.NotificationFeedbackType.Success,
-        );
-        // Poll up to 5s in case the WS event lags the OAuth redirect.
-        startOAuthPolling();
-      } else {
-        // Roll back on cancel/failure.
-        if (previous) {
-          queryClient.setQueryData(INTEGRATIONS_QUERY_KEY, previous);
-        }
-        if (!result.cancelled) {
-          void Haptics.notificationAsync(
-            Haptics.NotificationFeedbackType.Warning,
-          );
-        }
-      }
-
-      return result;
-    },
-    [queryClient, startOAuthPolling],
-  );
-
-  const disconnect = useCallback(
-    async (integrationId: string): Promise<boolean> => {
-      const previous = queryClient.getQueryData<Integration[]>(
-        INTEGRATIONS_QUERY_KEY,
-      );
-
-      queryClient.setQueryData<Integration[] | undefined>(
-        INTEGRATIONS_QUERY_KEY,
-        (current) => patchStatus(current, integrationId, "not_connected"),
-      );
-
-      const success = await disconnectIntegration(integrationId);
-
-      if (success) {
-        void Haptics.notificationAsync(
-          Haptics.NotificationFeedbackType.Success,
-        );
-        invalidateIntegrations();
-      } else {
-        if (previous) {
-          queryClient.setQueryData(INTEGRATIONS_QUERY_KEY, previous);
-        }
-        void Haptics.notificationAsync(
-          Haptics.NotificationFeedbackType.Warning,
-        );
-      }
-
-      return success;
-    },
-    [queryClient, invalidateIntegrations],
-  );
+  const connectIntegration = async (
+    id: string,
+    { bearerToken, accountId }: ConnectOptions = {},
+  ) =>
+    finish(
+      id,
+      await postConnect(id, {
+        bearer_token: bearerToken,
+        account_id: accountId,
+      }),
+    );
+  const addIntegration = async (id: string) => finish(id, await postAdd(id));
 
   return {
     integrations,
-    isLoading: query.isLoading,
-    error: query.error,
-    refetch: invalidateIntegrations,
-    connect,
-    disconnect,
+    isPending,
+    isError,
+    refetch,
+    connectIntegration,
+    addIntegration,
   };
 }

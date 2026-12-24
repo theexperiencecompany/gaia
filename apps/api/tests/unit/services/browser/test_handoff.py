@@ -36,6 +36,7 @@ from app.services.hil.notify import take_handoff_asks
 from app.utils.artifact_utils import FILE_LINKS
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.browser import BrowserHandoffResolved
+from tests.helpers import present
 from tests.unit.services.browser.conftest import FakeHostClient, browser_owner, live_browser
 
 _USER = "6812f0b3c9a14e2b7d5a91cc"
@@ -313,7 +314,9 @@ async def test_a_handoff_in_a_followed_chat_is_told_in_that_chat_app_with_its_li
     # No push: the user is in that chat.
     assert told.conversation_id == "c1"
     assert [c.channel_type for c in told.channels] == ["telegram"]
-    assert told.links == (TellLink(purpose=LinkPurpose.LIVE_BROWSER, url=card.live_view_url),)
+    assert told.links == (
+        TellLink(purpose=LinkPurpose.LIVE_BROWSER, url=present(card.live_view_url)),
+    )
 
 
 @pytest.mark.parametrize(

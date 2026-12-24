@@ -9,6 +9,7 @@ import {
   deliverTurn,
   evaluateAssertion,
   linkDevUser,
+  settleUntilPassed,
 } from "../../harness/src/runner";
 import { TranscriptRecorder } from "../../harness/src/transcript";
 import type { TranscriptEventInput } from "../../harness/src/transcript.types";
@@ -152,6 +153,43 @@ describe("evaluateAssertion — reactedTo", () => {
     expect(
       evaluateAssertion(transcript(inbound("in1", "one")), { reactedTo: [] }),
     ).toEqual([]);
+  });
+});
+
+describe("settleUntilPassed", () => {
+  const expected = [{ delivered: ["Tracking it.", "May I?"] }];
+  const { promise: never } = Promise.withResolvers<void>();
+
+  /** Settles a turn that has said "Tracking it." and reports whether the wait is over. */
+  function settling() {
+    vi.useFakeTimers();
+    const recorder = new TranscriptRecorder("telegram");
+    recorder.record(send("m1", "Tracking it."));
+    const state = { over: false };
+    void settleUntilPassed(150_000, never, recorder, 0, expected).then(() => {
+      state.over = true;
+    });
+    return { recorder, state };
+  }
+
+  it("waits for the scheduled delivery, then only a quiet moment more", async () => {
+    const { recorder, state } = settling();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(state.over).toBe(false);
+
+    recorder.record(send("m2", "May I?"));
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(state.over).toBe(false);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(state.over).toBe(true);
+    vi.useRealTimers();
+  });
+
+  it("gives up after the settle window when the delivery never comes", async () => {
+    const { state } = settling();
+    await vi.advanceTimersByTimeAsync(160_000);
+    expect(state.over).toBe(true);
+    vi.useRealTimers();
   });
 });
 

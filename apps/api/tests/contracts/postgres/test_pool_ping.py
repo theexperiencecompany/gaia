@@ -1,8 +1,10 @@
 """The app pool's liveness check on real Postgres: only an idle connection is checked, and a dead one replaced."""
 
+import asyncio
 from collections.abc import AsyncGenerator
 from unittest.mock import patch
 
+import asyncpg
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -44,9 +46,15 @@ async def test_only_a_connection_idle_past_the_limit_is_pinged(
 async def test_an_idle_connection_the_server_closed_is_replaced_unseen(
     engine: AsyncEngine, pg_engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    dead = await _backend(engine)
+    closed = asyncio.Event()
+    async with engine.connect() as connection:
+        dead = await connection.scalar(text("SELECT pg_backend_pid()"))
+        driver = (await connection.get_raw_connection()).driver_connection
+        assert isinstance(driver, asyncpg.Connection)
+        driver.add_termination_listener(lambda _: closed.set())
     async with pg_engine.connect() as connection:
         await connection.execute(text("SELECT pg_terminate_backend(:pid)"), {"pid": dead})
+    await asyncio.wait_for(closed.wait(), 5)
     monkeypatch.setattr(postgresql, "PING_AFTER_IDLE_SECONDS", 0.0)
 
     assert await _backend(engine) != dead

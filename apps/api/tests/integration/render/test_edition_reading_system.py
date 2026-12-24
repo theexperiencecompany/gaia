@@ -81,7 +81,9 @@ def expectations(payload: BriefingPayload) -> dict[str, Any]:
 
 async def reading_problems(payload: BriefingPayload) -> list[str]:
     """Render the payload's family at the export scale and return every broken reading rule."""
-    html = EXPLORER_RENDERER[payload.template_family](payload, link=_LINK, edition_no=42)
+    html = EXPLORER_RENDERER[EditionFamily(payload.template_family)](
+        payload, link=_LINK, edition_no=42
+    )
     async with chromium_page(
         {"width": EXPLORER_CANVAS_PX, "height": 900}, EXPLORER_SCALE
     ) as rendering:

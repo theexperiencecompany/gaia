@@ -45,13 +45,13 @@ async def _run(args: argparse.Namespace) -> None:
             if workflow.prompt not in shipped:
                 tally[f"{key}: edited by the user, left alone"] += 1
                 continue
-            if await playbook_repository.get_for_workflow(workflow.id, workflow.user_id):
+            if await playbook_repository.get_for_workflow(workflow.id, workflow.owner_id):
                 tally[f"{key}: already has a playbook"] += 1
                 continue
             tally[f"{key}: recipe {'installed' if args.apply else 'to install'}"] += 1
             if args.apply:
                 await install_recipe(
-                    key, workflow.id, workflow.user_id, workflow.prompt, workflow.steps
+                    key, workflow.id, workflow.owner_id, workflow.prompt, workflow.steps
                 )
     for line, count in sorted(tally.items()):
         print(f"{count:5d}  {line}")

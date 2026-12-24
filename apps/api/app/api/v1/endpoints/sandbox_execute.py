@@ -36,6 +36,7 @@ from app.constants.execute import (
 )
 from app.models.connected_app_models import ConnectedAppAccess
 from app.models.execute_models import DispatchError, DispatchErrorKind, Exposure
+from app.models.field_types import WireJson
 from app.services.connected_apps.clients import connected_app
 from app.services.connected_apps.grants import get_active_grant
 from app.services.sandbox.execute_token import SandboxExecuteClaims, claims_from_authorization
@@ -58,7 +59,7 @@ class SandboxExecuteRequest(BaseModel):
 class SandboxExecuteResponse(BaseModel):
     ok: bool
     resolved_name: str
-    output: Any = None
+    output: WireJson = None
     error: DispatchError | None = None
 
 

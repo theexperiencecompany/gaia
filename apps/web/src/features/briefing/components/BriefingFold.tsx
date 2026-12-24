@@ -1,19 +1,16 @@
 "use client";
 
 import { ArrowExpand01Icon } from "@icons";
+import { briefPath, type FoldedBriefSummary } from "@shared/cards/brief";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-
 import { LetterModal, LetterSheet } from "@/components/shared/LetterModal";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { LoadError } from "@/components/shared/LoadError";
 import { LETTER_CONTROL_PROPS } from "@/components/shared/letterControlProps";
-
 import { briefingQuery } from "../api/briefingApi";
 import { type BriefTriggerState, useOpenBrief } from "../hooks/useOpenBrief";
 import { BRIEF_LETTER_WIDTH } from "../letterTokens";
-
-import { briefPath, type FoldedBriefSummary } from "../utils/briefCard";
 import { BriefingEdition, BriefingText } from "./BriefingEdition";
 import { EditionUnfold } from "./EditionUnfold";
 

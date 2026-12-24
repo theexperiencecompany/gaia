@@ -90,7 +90,7 @@ _AGENDA_EMPTY_BODY = "- (nothing open)"
 # One live debounce waiter per user, in-process. A process restart loses the
 # pending debounce; the next ingestion reschedules it and documents converge.
 # Across replicas the pending set is in Redis, claimed via atomic GETDEL.
-_waiters: dict[str, asyncio.Task] = {}
+_waiters: dict[str, asyncio.Task[None]] = {}
 
 
 def infer_doc_types(facts: list[ExtractedFact]) -> set[MemoryDocType]:

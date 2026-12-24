@@ -14,6 +14,8 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
+from app.utils.narrowing import is_json_object
+
 SESSION_META_FILENAME = ".meta.json"
 SESSION_META_SCHEMA_VERSION = 1
 
@@ -41,7 +43,7 @@ def read_session_meta(meta: Path) -> dict[str, object]:
         loaded = json.loads(meta.read_text(encoding="utf-8"))
     except (ValueError, OSError):
         return {}
-    return loaded if isinstance(loaded, dict) else {}
+    return loaded if is_json_object(loaded) else {}
 
 
 def write_session_meta(meta: Path, data: dict[str, object]) -> None:

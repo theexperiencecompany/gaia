@@ -54,7 +54,7 @@ def apply() -> None:
         )
 
         # Name-mangled private attribute (CustomTool.__parse_info) isn't a
-        # public attribute mypy can resolve on the class; the cast to Any
+        # public attribute ty can resolve on the class; the cast to Any
         # describes that to the type checker without changing the access itself.
         custom_tool_cls = t.cast(t.Any, CustomTool)
         _original_parse_info = custom_tool_cls._CustomTool__parse_info

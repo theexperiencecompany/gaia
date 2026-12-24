@@ -102,7 +102,7 @@ def _bind_async_tool_wrapper(
 
     async def wrapped(req: ToolCallRequest) -> ToolMessage | Command[str]:
         """Run the middleware's async wrap_tool_call hook around the rest of the chain."""
-        return await middleware.awrap_tool_call(req, handler)
+        return cast("ToolMessage | Command[str]", await middleware.awrap_tool_call(req, handler))
 
     return wrapped
 

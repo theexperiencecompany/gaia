@@ -16,7 +16,8 @@
     "../e2e.config.ts",
     "../e2e.explore.config.ts",
     "../e2e.selfhost.config.ts",
-    "../e2e.worker.config.ts"
+    "../e2e.worker.config.ts",
+    "../e2e.mobile.config.ts"
   ],
   "exclude": ["node_modules", "../.e2e", "../apps/web/.next"]
 }

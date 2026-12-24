@@ -583,6 +583,43 @@ class TestDecodeMessageBody:
         result = decode_message_body(GmailApiMessage.model_validate(msg))
         assert result == html
 
+    @pytest.mark.regression
+    def test_a_message_with_an_attachment_reads_the_text_nested_beside_it(self) -> None:
+        def part(mime_type: str, text: str, filename: str = "") -> dict[str, Any]:
+            data = base64.urlsafe_b64encode(text.encode()).decode()
+            return {"mimeType": mime_type, "filename": filename, "body": {"data": data}}
+
+        alternative = {
+            "mimeType": "multipart/alternative",
+            "parts": [part("text/plain", "Hi"), part("text/html", "<p>Hi</p>")],
+        }
+        parts = [
+            part("text/html", "<p>report</p>", "report.html"),
+            alternative,
+            part("text/html", "<p>list footer</p>"),
+        ]
+        msg = GmailApiMessage.model_validate({"payload": {"parts": parts}})
+
+        assert decode_message_body(msg) == "<p>Hi</p>"
+
+    def test_html_that_does_not_decode_leaves_the_plain_text(self) -> None:
+        plain = base64.urlsafe_b64encode(b"Hello").decode()
+        parts = [
+            {"mimeType": "text/html", "body": {"data": "_w=="}},
+            {"mimeType": "text/plain", "body": {"data": plain}},
+        ]
+        msg = GmailApiMessage.model_validate({"payload": {"parts": parts}})
+
+        assert decode_message_body(msg) == "Hello"
+
+    @pytest.mark.regression
+    def test_a_message_that_is_only_an_attachment_has_no_text(self) -> None:
+        data = base64.urlsafe_b64encode(b"a,b").decode()
+        part = {"mimeType": "text/plain", "filename": "a.csv", "body": {"data": data}}
+        msg = GmailApiMessage.model_validate({"payload": {"parts": [part]}})
+
+        assert decode_message_body(msg) == ""
+
     def test_multipart_plain_only(self) -> None:
         plain = "Just plain text"
         plain_encoded = base64.urlsafe_b64encode(plain.encode()).decode()

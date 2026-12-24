@@ -17,7 +17,7 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
 import time
-from typing import NamedTuple
+from typing import NamedTuple, override
 from uuid import UUID
 
 from langchain.agents.middleware import AgentMiddleware
@@ -75,6 +75,7 @@ class RunawayBreaksGuard(AsyncCallbackHandler):
         # None once a run has streamed real text: it is a reply, and no longer watched.
         self._text_by_run: dict[UUID, str | None] = {}
 
+    @override
     async def on_llm_new_token(
         self,
         token: str | list[str | dict[str, object]],
@@ -215,6 +216,7 @@ class EmptyCompletionRetryMiddleware(AgentMiddleware):
     read by a person, who cannot.
     """
 
+    @override
     async def awrap_model_call(
         self,
         request: ModelRequest,

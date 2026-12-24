@@ -9,7 +9,7 @@ live coverage live in the sibling suites.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -42,7 +42,7 @@ def _fake_local_sandbox(alive: bool = True, *, created: bool = False) -> Any:
 
 
 @contextmanager
-def _selfhost_no_key(*, local_code_sandbox: bool = True) -> Iterator[None]:
+def _selfhost_no_key(*, local_code_sandbox: bool = True) -> Generator[None]:
     """Flip settings to self-host with NO resolvable E2B credential."""
     with (
         patch.object(lifecycle.settings, "ENV", "selfhost"),
@@ -55,6 +55,25 @@ def _selfhost_no_key(*, local_code_sandbox: bool = True) -> Iterator[None]:
 # --------------------------------------------------------------------------
 # routing
 # --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("opted_in", "e2b_key", "builds"),
+    [(True, None, 1), (True, "k", 0), (False, None, 0)],
+    ids=["local", "an E2B key runs code instead", "not opted in"],
+)
+async def test_the_image_is_built_ahead_only_where_local_sandboxes_run(
+    opted_in: bool, e2b_key: str | None, builds: int
+) -> None:
+    ensure = AsyncMock()
+    with (
+        _selfhost_no_key(local_code_sandbox=opted_in),
+        patch.object(lifecycle, "_resolved_e2b_api_key", AsyncMock(return_value=e2b_key)),
+        patch.object(lifecycle, "ensure_local_sandbox_image", ensure),
+    ):
+        await lifecycle.warm_local_sandbox_image()
+
+    assert ensure.await_count == builds
 
 
 async def test_use_local_sandbox_requires_selfhost_and_no_resolvable_key() -> None:

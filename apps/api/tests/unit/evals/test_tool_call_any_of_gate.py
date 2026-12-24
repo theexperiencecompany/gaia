@@ -24,7 +24,7 @@ def test_any_listed_tool_satisfies_the_entry() -> None:
 
 
 def test_calls_to_different_listed_tools_add_up_to_min_calls() -> None:
-    calls = [{"name": "edit", "args": {}}, {"name": "write", "args": {}}]
+    calls: list[dict[str, object]] = [{"name": "edit", "args": {}}, {"name": "write", "args": {}}]
     assert _score(calls, [{"tool": ["edit", "write"], "min_calls": 2}]) == 1.0
     assert _score(calls[:1], [{"tool": ["edit", "write"], "min_calls": 2}]) == 0.0
 
@@ -34,6 +34,8 @@ def test_an_unlisted_tool_does_not_count() -> None:
 
 
 def test_args_check_applies_across_the_listed_tools() -> None:
-    calls = [{"name": "write", "args": {"content": "MOT runs out in November"}}]
+    calls: list[dict[str, object]] = [
+        {"name": "write", "args": {"content": "MOT runs out in November"}}
+    ]
     assert _score(calls, [{"tool": ["edit", "write"], "args": {"content": "November"}}]) == 1.0
     assert _score(calls, [{"tool": ["edit", "write"], "args": {"content": "December"}}]) == 0.0

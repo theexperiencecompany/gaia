@@ -10,6 +10,7 @@ the runtime-config subscriber runs when another pod's update arrives.
 import json
 import time
 from typing import Any
+from unittest.mock import patch
 
 from cryptography.fernet import Fernet
 import pytest
@@ -37,7 +38,7 @@ from app.services.providers.provider_credentials_service import (
 )
 from app.services.runtime.config_updates import RUNTIME_CONFIG_CHANNEL
 from app.services.runtime.secrets_store import fernet_key_from
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, present
 
 INSTANCE_SECRET = "test-instance-secret"
 
@@ -604,7 +605,7 @@ class TestInvalidate:
 
         assert registry_reset_calls == ["openrouter_llm"]
         _, cached = service_module._cache[CredentialProviderName.OPENROUTER]
-        assert cached.api_key == "sk-v1"
+        assert present(cached).api_key == "sk-v1"
 
     async def test_delete_invalidates_too(
         self, repo, fixed_secret, redis_fake, registry_reset_calls, aux_cache_calls, monkeypatch
@@ -827,3 +828,26 @@ class TestCacheLifecycle:
         service_module.invalidate_locally(CredentialProviderName.GEMINI)
 
         assert runs == ["ran"]
+
+
+async def test_several_changed_providers_are_all_dropped_but_refresh_the_consumers_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    refreshes: list[int] = []
+    registry_keys = {
+        name: spec.registry_key for name, spec in service_module.PROVIDER_SPECS.items()
+    }
+    without_client = next(name for name, key in registry_keys.items() if key is None)
+    # First, so stopping at it would leave the others' clients on the old key.
+    changed = (without_client, CredentialProviderName.GEMINI, CredentialProviderName.OPENROUTER)
+    monkeypatch.setattr(service_module, "_local_invalidation_hooks", [lambda: refreshes.append(1)])
+    monkeypatch.setattr(service_module, "_cache", dict.fromkeys(changed, (0.0, None)))
+    with patch.object(service_module.providers, "reset") as reset:
+        service_module.invalidate_locally(*changed)
+
+    assert service_module._cache == {}
+    assert [call.args[0] for call in reset.call_args_list] == [
+        registry_keys[CredentialProviderName.GEMINI],
+        registry_keys[CredentialProviderName.OPENROUTER],
+    ]
+    assert refreshes == [1]

@@ -3,7 +3,7 @@
 Code hands GAIA facts and links only; no producer here words the message.
 """
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -44,6 +44,7 @@ from app.services.hil.notify import (
 )
 from app.services.hil.utils import GatedApproval, GatedCall
 from tests.factories import stable_object_id
+from tests.helpers import last_await
 
 from .conftest import CONVERSATION_ID, USER_ID
 
@@ -93,7 +94,7 @@ def _tell(channels: list[ChannelConfig], answered: AskedWhere) -> Tell:
 @contextmanager
 def _user_whose_chat_app_is_telegram(
     source: ConversationSource, *, followed: bool = True
-) -> Iterator[AsyncMock]:
+) -> Generator[AsyncMock]:
     """Only USER_ID's own conversation has a source, and only USER_ID reaches Telegram; followed says whether a bot session follows it."""
 
     async def get_source(conversation_id: str, *, user_id: str) -> ConversationSource | None:
@@ -150,7 +151,7 @@ async def test_an_approval_nobody_follows_goes_to_the_chat_app_as_a_reply_with_n
             AskedWhere.REPLY_HERE,
         )
     )
-    assert tell.await_args.args[0].links == ()
+    assert last_await(tell).args[0].links == ()
     tell.address.assert_awaited_once_with("ap_1", f"telegram:{USER_ID}")
 
 

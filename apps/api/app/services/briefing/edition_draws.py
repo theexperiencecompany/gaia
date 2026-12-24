@@ -1,6 +1,6 @@
 """Draw a brief's edition (its family, stamp and painting) from the user's shuffle bags, and persist the draws once it went out."""
 
-from collections.abc import Mapping, Set
+from collections.abc import Mapping, Set as AbstractSet
 from dataclasses import dataclass, field
 import random
 
@@ -27,7 +27,7 @@ def draw_from_bag(
     bag: BriefingBag,
     weights: Mapping[str, int],
     *,
-    eligible: Set[str] | None = None,
+    eligible: AbstractSet[str] | None = None,
 ) -> BagDraw:
     """Draw today's member from one of the user's shuffle bags, off their loaded state.
 

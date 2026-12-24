@@ -34,7 +34,7 @@ from app.helpers.lifespan_helpers import StartupService
 from app.services.todos.desk_mail_buckets import desk_bucketed_views
 from app.utils.concurrency import reset_captured_loop
 from shared.py.wide_events import spawn_logged_task
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 _MOD = "app.core.provider_registration"
 
@@ -102,7 +102,7 @@ class TestBlockingStartupHonorsStrategy:
         await unified_startup()
 
         auto_init_spy.assert_awaited_once()
-        assert auto_init_spy.await_args.kwargs.get("strict") is True, (
+        assert last_await(auto_init_spy).kwargs.get("strict") is True, (
             "blocking startup must run auto-init strict so ERROR providers fail loud"
         )
 
@@ -281,6 +281,30 @@ class TestStartupResync:
 
         assert [call.args[0] for call in spawn.call_args_list] == ["tools_cache_warmup"]
         resync.assert_not_called()
+
+
+class TestLocalSandboxImage:
+    async def test_a_self_host_with_local_code_builds_the_image_at_boot(
+        self, auto_init_spy: AsyncMock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(settings, "BACKGROUND_WORK", False)
+        monkeypatch.setattr(settings, "ENV", "selfhost")
+        monkeypatch.setattr(settings, "LOCAL_CODE_SANDBOX", True)
+        monkeypatch.setattr(provider_registration, "ensure_blob_store_ready", AsyncMock())
+        built = asyncio.Event()
+
+        async def build() -> None:
+            built.set()
+
+        monkeypatch.setattr(provider_registration, "warm_local_sandbox_image", build)
+        spawn = MagicMock(side_effect=provider_registration.spawn_logged_task)
+        monkeypatch.setattr(provider_registration, "spawn_logged_task", spawn)
+
+        await unified_startup()
+
+        await asyncio.wait_for(built.wait(), timeout=5)
+        # A failed build is logged under its task's name.
+        assert "local_sandbox_image" in [call.args[0] for call in spawn.call_args_list]
 
 
 class TestServicesReady:

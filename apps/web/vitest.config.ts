@@ -1,5 +1,34 @@
 import path from "node:path";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
+
+// Every co-located test under src/, not just src/__tests__: narrow globs silently
+// drop any test placed next to its module (it never runs and nothing tells you).
+const TESTS = ["src/**/*.test.ts", "src/**/*.test.tsx"];
+
+// Tests a VM context cannot run: they redefine window or location, load a native
+// module (Tailwind) or a module hook, or compare an error's class across realms.
+const OWN_PROCESS_TESTS = [
+  "src/__tests__/area-css-shared-sources.test.ts",
+  "src/__tests__/chat-chart-palette.test.tsx",
+  "src/__tests__/content-css-size.test.ts",
+  "src/__tests__/css-token-completeness.test.ts",
+  "src/__tests__/edge-worker.test.ts",
+  "src/__tests__/genericLibrary.test.ts",
+  "src/__tests__/lazy-mention-editor-prefetch.test.ts",
+  "src/__tests__/maintenance-screen.test.tsx",
+  "src/__tests__/route-error-recovery.test.tsx",
+  "src/__tests__/short-link-owner-chrome.test.tsx",
+  "src/__tests__/tailwind-source-globs.test.ts",
+  "src/__tests__/tooltip-parity.test.ts",
+  "src/__tests__/unstyled-utilities.test.ts",
+  "src/app/api/public-pages/revalidate/route.test.ts",
+  "src/components/shared/HydrateOnVisible.test.tsx",
+  "src/features/artifacts/openui/components/HtmlArtifact.test.tsx",
+  "src/features/artifacts/openui/components/data.test.tsx",
+  "src/features/chat/api/chatApi.events.test.ts",
+  "src/features/connected-apps/components/ConsentForm.test.tsx",
+  "src/lib/api/server.test.ts",
+];
 
 export default defineConfig({
   esbuild: {
@@ -9,10 +38,23 @@ export default defineConfig({
   test: {
     // Per project: parallel nx test tasks sharing the root cache race to clear it (ENOTEMPTY).
     fsModuleCachePath: "node_modules/.vitest-cache",
-    // Every co-located test under src/, not just src/__tests__ — narrow globs
-    // silently drop any test placed next to its module (it never runs and
-    // nothing tells you).
-    include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
+    // A VM context per file reuses the process and its compiled modules: 80 s for a
+    // suite that took 290-480 s with a fresh process per file on a CI runner.
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "vm",
+          pool: "vmForks",
+          include: TESTS,
+          exclude: [...configDefaults.exclude, ...OWN_PROCESS_TESTS],
+        },
+      },
+      {
+        extends: true,
+        test: { name: "process", pool: "forks", include: OWN_PROCESS_TESTS },
+      },
+    ],
     // The icon barrel is 5,000+ files, loaded again for every jsdom test file;
     // pre-bundled it is one. Client only: bundling it for node splits next-intl.
     deps: {
@@ -50,7 +92,11 @@ export default defineConfig({
     // (which import "@icons" / "@shared/*") resolve under vitest.
     alias: {
       "@": path.resolve(__dirname, "src"),
-      "@icons": "@theexperiencecompany/gaia-icons/solid-rounded",
+      "@card-kit": path.resolve(__dirname, "src/components/card-kit"),
+      "@icons": path.resolve(
+        __dirname,
+        "node_modules/@theexperiencecompany/gaia-icons/dist/solid-rounded",
+      ),
       "@shared-assets": path.resolve(__dirname, "../../libs/shared/assets"),
       "@shared": path.resolve(__dirname, "../../libs/shared/ts/src"),
       // Tests render server modules outside Next's react-server build, where the

@@ -6,11 +6,12 @@ nothing else writes status, billing dates, the plan-cache drop, subscription:* a
 the automation pause and resume: three call sites each doing their own version left a
 recovered subscription lapsed and double-counted a replayed activation.
 
-An event older than the row's last applied one is stale and ignored; one that changes
-nothing writes and captures nothing; what changed decides the side effects, once per
-transition. What must not be lost (the welcome email, the automation moves, the paid-state
-sync) is an outbox row written in the change's own transaction (app/services/outbox/); only
-the plan-cache drop and analytics run after commit.
+Each event holds the row while it decides, so two reports of one subscription take turns. One
+older than the last the row has seen is stale and ignored; one that changes nothing moves only
+the row's clock; what changed decides the side effects, once per transition. What must not be
+lost (the welcome email, the automation moves, the paid-state sync) is an outbox row written in
+the change's own transaction (app/services/outbox/); only the plan-cache drop and analytics run
+after commit.
 """
 
 from collections.abc import Awaitable, Callable
@@ -77,6 +78,7 @@ class SubscriptionEventKind(StrEnum):
     FAILED = "failed"
     ON_HOLD = "on_hold"
     PLAN_CHANGED = "plan_changed"
+    CANCEL_WITHDRAWN = "cancel_withdrawn"
 
 
 @dataclass(frozen=True)
@@ -142,6 +144,10 @@ def _active_state(data: DodoSubscriptionData) -> SubscriptionUpdate:
         desired.previous_billing_date = data.previous_billing_date
     if data.discount_id is not None:
         desired.discount_id = data.discount_id
+    if "cancel_at_next_billing_date" in data.model_fields_set:
+        # A renewal after a cancel was taken back is what tells us it no longer ends.
+        desired.cancel_at_next_billing_date = data.cancel_at_next_billing_date
+        desired.cancelled_at = data.cancelled_at
     return desired
 
 
@@ -179,6 +185,15 @@ def _plan_changed_state(data: DodoSubscriptionData) -> SubscriptionUpdate:
     )
 
 
+def _cancel_withdrawn_state(data: DodoSubscriptionData) -> SubscriptionUpdate:
+    """Build the update for a scheduled cancel taken back; the status never moved, so it stays out."""
+    return SubscriptionUpdate(
+        cancel_at_next_billing_date=False,
+        cancelled_at=None,
+        customer_id=data.customer.customer_id,
+    )
+
+
 # What each event kind says the row should now have.
 DESIRED_STATE: dict[SubscriptionEventKind, Callable[[DodoSubscriptionData], SubscriptionUpdate]] = {
     SubscriptionEventKind.ACTIVATED: _active_state,
@@ -188,6 +203,7 @@ DESIRED_STATE: dict[SubscriptionEventKind, Callable[[DodoSubscriptionData], Subs
     SubscriptionEventKind.FAILED: partial(_lapsed_state, SubscriptionStatus.FAILED),
     SubscriptionEventKind.ON_HOLD: partial(_lapsed_state, SubscriptionStatus.ON_HOLD),
     SubscriptionEventKind.PLAN_CHANGED: _plan_changed_state,
+    SubscriptionEventKind.CANCEL_WITHDRAWN: _cancel_withdrawn_state,
 }
 
 
@@ -279,6 +295,16 @@ def _capture_transition(
                     billing_interval=data.payment_frequency_interval,
                 ),
             )
+        case (
+            SubscriptionEventKind.ACTIVATED
+            | SubscriptionEventKind.CANCELLED
+            | SubscriptionEventKind.EXPIRED
+            | SubscriptionEventKind.FAILED
+            | SubscriptionEventKind.ON_HOLD
+            | SubscriptionEventKind.PLAN_CHANGED
+            | SubscriptionEventKind.CANCEL_WITHDRAWN
+        ):
+            pass
 
 
 def paid_person_properties(
@@ -321,7 +347,8 @@ async def sync_paid_person_properties(request: PaidPersonSync) -> None:
 
 
 @unit_of_work
-async def _create_row(event: SubscriptionEvent) -> SubscriptionEventResult:
+async def _create_row(event: SubscriptionEvent) -> SubscriptionEventResult | None:
+    """Write the row for a subscription GAIA has not seen; None when another report of it just did."""
     data = event.data
     user_id = await resolve_subscription_owner(data)
     if not user_id:
@@ -332,7 +359,7 @@ async def _create_row(event: SubscriptionEvent) -> SubscriptionEventResult:
         return SubscriptionEventResult(SubscriptionEventOutcome.NO_OWNER, None)
 
     now = datetime.now(UTC)
-    await subscription_repository.create(
+    created = await subscription_repository.create_if_absent(
         SubscriptionDocument(
             dodo_subscription_id=data.subscription_id,
             user_id=user_id,
@@ -354,6 +381,8 @@ async def _create_row(event: SubscriptionEvent) -> SubscriptionEventResult:
             updated_at=now,
         )
     )
+    if created is None:
+        return None
     await outbox_repository.add(_owed_by_activation(event, user_id), user_id=user_id)
     current_unit().after_commit(partial(_after_activation, event, user_id))
     log.info(f"{LogTag.PAYMENT} Subscription activated", subscription_id=data.subscription_id)
@@ -465,10 +494,14 @@ async def apply_subscription_event(event: SubscriptionEvent) -> SubscriptionEven
     not, so the caller can decide whether the activation may still be on its way.
     """
     data = event.data
-    row = await subscription_repository.get_by_dodo_id(data.subscription_id)
+    row = await subscription_repository.get_by_dodo_id(data.subscription_id, lock=True)
+    if row is None and event.kind is SubscriptionEventKind.ACTIVATED:
+        created = await _create_row(event)
+        if created is not None:
+            return created
+        # The webhook and the payment's own confirmation arrive together: the other one won.
+        row = await subscription_repository.get_by_dodo_id(data.subscription_id, lock=True)
     if row is None:
-        if event.kind is SubscriptionEventKind.ACTIVATED:
-            return await _create_row(event)
         # Whether a missing row is an error is the caller's call: it may still be on its way.
         log.set_ns(
             "payment",
@@ -485,12 +518,20 @@ async def apply_subscription_event(event: SubscriptionEvent) -> SubscriptionEven
             subscription_id=data.subscription_id,
             event_at=event.occurred_at.strftime(EVENT_TIME_FORMAT),
             # Guarded by ``_is_stale``: a row with no last event is never stale.
-            row_last_event_at=as_utc(row.last_event_at).strftime(EVENT_TIME_FORMAT),
+            row_last_event_at=as_utc(row.last_event_at).strftime(EVENT_TIME_FORMAT)
+            if row.last_event_at is not None
+            else None,
         )
         return SubscriptionEventResult(SubscriptionEventOutcome.STALE, row.user_id)
 
     changes = _changes(row, DESIRED_STATE[event.kind](event.data))
     if not changes.model_fields_set:
+        # Without this, an older event arriving next would look newer than the row and win.
+        await subscription_repository.apply_update_by_dodo_id(
+            data.subscription_id,
+            SubscriptionUpdate(last_event_at=event.occurred_at),
+            if_not_newer_than=event.occurred_at,
+        )
         log.info(
             f"{LogTag.PAYMENT} Subscription already in the reported state",
             event_kind=event.kind.value,
@@ -499,9 +540,7 @@ async def apply_subscription_event(event: SubscriptionEvent) -> SubscriptionEven
         )
         return SubscriptionEventResult(SubscriptionEventOutcome.UNCHANGED, row.user_id)
 
-    # The staleness rule again, as a condition on the write: row is a snapshot, and
-    # a second delivery can apply a newer event between that read and this write.
-    # Matching on the id alone would let this older patch land on top of it.
+    # The staleness rule again, as a condition on the write itself.
     applied = await subscription_repository.apply_update_by_dodo_id(
         data.subscription_id,
         changes.model_copy(update={"last_event_at": event.occurred_at}),

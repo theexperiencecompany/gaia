@@ -8,9 +8,9 @@ is missing or the mint fails). The user_id strip keeps model-supplied
 identity out of hook params (mirrors gmail).
 """
 
-from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
+from composio.types import Tool, ToolExecuteParams
 from pydantic import ValidationError
 import pytest
 
@@ -20,29 +20,31 @@ from app.services.composio.hooks.outlook_hooks import (
     outlook_hide_user_id_schema_modifier,
 )
 from app.services.composio.hooks.registry import HookAbortError
+from tests.helpers import at, unchecked
 
 HOOKS = "app.services.composio.hooks.outlook_hooks"
 
 
 class TestOutlookHideUserIdSchemaModifier:
     def test_strips_user_id_from_props_and_required(self):
-        schema = SimpleNamespace(
+        schema = MagicMock(
+            spec=Tool,
             input_parameters={
                 "properties": {
                     "user_id": {"type": "string"},
                     "attachment": {"type": "string"},
                 },
                 "required": ["user_id"],
-            }
+            },
         )
         out = outlook_hide_user_id_schema_modifier("OUTLOOK_SEND_EMAIL", "outlook", schema)
-        assert "user_id" not in out.input_parameters["properties"]
+        assert "user_id" not in at(out.input_parameters, "properties")
         assert out.input_parameters["required"] == []
-        assert "attachment" in out.input_parameters["properties"]
+        assert "attachment" in at(out.input_parameters, "properties")
 
     def test_safe_without_user_id(self):
-        schema = SimpleNamespace(
-            input_parameters={"properties": {"attachment": {"type": "string"}}}
+        schema = MagicMock(
+            spec=Tool, input_parameters={"properties": {"attachment": {"type": "string"}}}
         )
         out = outlook_hide_user_id_schema_modifier("OUTLOOK_SEND_EMAIL", "outlook", schema)
         assert out.input_parameters["properties"] == {"attachment": {"type": "string"}}
@@ -50,12 +52,12 @@ class TestOutlookHideUserIdSchemaModifier:
 
 class TestOutlookAttachmentBeforeHook:
     def test_missing_attachment_key_is_noop(self):
-        params = {"arguments": {"subject": "hi"}, "user_id": "u1"}
+        params: ToolExecuteParams = {"arguments": {"subject": "hi"}, "user_id": "u1"}
         assert outlook_attachment_before_hook("OUTLOOK_SEND_EMAIL", "outlook", params) is params
 
     def test_url_value_passes_through(self):
         arguments = {"attachment": "https://drive/download/1"}
-        params = {"arguments": arguments, "user_id": "u1"}
+        params: ToolExecuteParams = {"arguments": arguments, "user_id": "u1"}
         with patch(f"{HOOKS}.mint_share_url") as mint:
             out = outlook_attachment_before_hook("OUTLOOK_SEND_EMAIL", "outlook", params)
         assert mint.called is False
@@ -66,7 +68,7 @@ class TestOutlookAttachmentBeforeHook:
         # cleartext (CWE-319), so reject it rather than forward it. https:// and
         # workspace paths remain fine.
         arguments = {"attachment": "http://drive/download/1"}
-        params = {"arguments": arguments, "user_id": "u1"}
+        params: ToolExecuteParams = {"arguments": arguments, "user_id": "u1"}
         with (
             patch(f"{HOOKS}.mint_share_url") as mint,
             pytest.raises(HookAbortError, match="cleartext"),
@@ -83,7 +85,7 @@ class TestOutlookAttachmentBeforeHook:
 
     def test_url_list_passes_through(self):
         arguments = {"attachment": ["https://x/a.pdf"]}
-        params = {"arguments": arguments, "user_id": "u1"}
+        params: ToolExecuteParams = {"arguments": arguments, "user_id": "u1"}
         with patch(f"{HOOKS}.mint_share_url") as mint:
             outlook_attachment_before_hook("OUTLOOK_SEND_EMAIL", "outlook", params)
         assert mint.called is False
@@ -92,7 +94,7 @@ class TestOutlookAttachmentBeforeHook:
         # "Accepts a single file or a list of files" — a list is a shape the
         # model will pick, and a raw /workspace path in it is just as unfetchable
         # by Composio as a bare one.
-        params = {
+        params: ToolExecuteParams = {
             "arguments": {"attachment": ["/workspace/sessions/c/deck.pdf"]},
             "user_id": "u1",
         }
@@ -102,7 +104,7 @@ class TestOutlookAttachmentBeforeHook:
         assert out["arguments"]["attachment"] == ["https://api/s?token=t"]
 
     def test_mixed_list_mints_only_the_workspace_paths(self):
-        params = {
+        params: ToolExecuteParams = {
             "arguments": {"attachment": ["https://x/a.pdf", "/workspace/b.pdf"]},
             "user_id": "u1",
         }
@@ -112,20 +114,20 @@ class TestOutlookAttachmentBeforeHook:
         assert out["arguments"]["attachment"] == ["https://x/a.pdf", "https://api/s?token=t"]
 
     def test_workspace_path_in_a_list_without_user_aborts(self):
-        params = {"arguments": {"attachment": ["/workspace/a.pdf"]}}
+        params: ToolExecuteParams = {"arguments": {"attachment": ["/workspace/a.pdf"]}}
         with pytest.raises(HookAbortError, match="user context"):
             outlook_attachment_before_hook("OUTLOOK_SEND_EMAIL", "outlook", params)
 
     def test_non_dict_arguments_are_rejected_at_the_boundary(self):
         # Not a tool call at all: it fails to parse (the registry logs and runs
         # the tool with its params untouched) and nothing is minted.
-        params = {"arguments": ["not-a-dict"], "user_id": "u1"}
+        params = unchecked({"arguments": ["not-a-dict"], "user_id": "u1"})
         with patch(f"{HOOKS}.mint_share_url") as mint, pytest.raises(ValidationError):
             outlook_attachment_before_hook("OUTLOOK_SEND_EMAIL", "outlook", params)
         assert mint.called is False
 
     def test_workspace_path_mints_with_tool_attribution(self):
-        params = {
+        params: ToolExecuteParams = {
             "arguments": {"attachment": "/workspace/sessions/c/deck.pdf"},
             "user_id": "u1",
         }
@@ -142,12 +144,12 @@ class TestOutlookAttachmentBeforeHook:
         assert out["arguments"]["attachment"] == "https://api/files/s/tok/deck.pdf"
 
     def test_missing_user_id_aborts(self):
-        params = {"arguments": {"attachment": "/workspace/a.pdf"}}
+        params: ToolExecuteParams = {"arguments": {"attachment": "/workspace/a.pdf"}}
         with pytest.raises(HookAbortError, match="user context"):
             outlook_attachment_before_hook("OUTLOOK_SEND_EMAIL", "outlook", params)
 
     def test_mint_failure_aborts_loud(self):
-        params = {
+        params: ToolExecuteParams = {
             "arguments": {"attachment": "/workspace/missing.pdf"},
             "user_id": "u1",
         }

@@ -14,7 +14,7 @@ step twice for one turn and desynchronise the script from the run.
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, override
 
 from langchain_core.callbacks import CallbackManagerForLLMRun
 from langchain_core.language_models import BaseChatModel, LanguageModelInput
@@ -48,9 +48,11 @@ class ScriptedModel(BaseChatModel):
     script: list[ScriptedCall]
 
     @property
+    @override
     def _llm_type(self) -> str:
         return "playbook-scripted"
 
+    @override
     def bind_tools(
         self,
         tools: Sequence[dict[str, object] | type | Callable[..., object] | BaseTool],
@@ -66,6 +68,7 @@ class ScriptedModel(BaseChatModel):
         del tools, tool_choice, kwargs
         return self
 
+    @override
     def _generate(
         self,
         messages: list[BaseMessage],

@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 
 import type { ToolCallsDataEntryData } from "@shared/api/generated";
+import { StepRow } from "@shared/cards/thread/StepRow";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { StepRow } from "@/features/chat/components/bubbles/bot/SubagentRow";
 
 vi.mock("@icons", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),

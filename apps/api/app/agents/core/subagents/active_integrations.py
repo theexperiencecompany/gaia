@@ -26,12 +26,6 @@ def _key(conversation_id: str) -> str:
 async def mark_active(conversation_id: str, integration_id: str) -> None:
     """Record an activated integration for its conversation, refreshing the TTL."""
     client = redis_cache.client
-    if client is None:
-        log.warning(
-            f"{LogTag.AGENT} Activation stamp dropped: no Redis client",
-            integration_id=integration_id,
-        )
-        return
     key = _key(conversation_id)
     await client.sadd(key, integration_id)
     await client.expire(key, ACTIVATION_ACTIVE_TTL)
@@ -42,8 +36,6 @@ async def get_active(conversation_id: str | None) -> set[str]:
     if not conversation_id:
         return set()
     client = redis_cache.client
-    if client is None:
-        return set()
     try:
         members = await client.smembers(_key(conversation_id))
     except Exception as e:

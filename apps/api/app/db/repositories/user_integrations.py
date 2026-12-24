@@ -8,7 +8,7 @@ user's cached record once its unit commits.
 
 from collections.abc import Sequence
 from datetime import UTC, datetime
-from typing import ClassVar, NamedTuple
+from typing import ClassVar, NamedTuple, cast, override
 
 from sqlalchemy import (
     ColumnClause,
@@ -33,6 +33,7 @@ from app.db.repositories.cache import CachePolicy, cached_query
 from app.db.repositories.errors import RepositoryError
 from app.db.repositories.postgres_cached_base import CachedUserScopedPostgresRepository
 from app.db.tables.integrations import UserIntegrationAccountRow, UserIntegrationRow
+from app.db.typed_sql import typed_sql
 from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.integration_models import (
     IntegrationAccount,
@@ -55,7 +56,10 @@ _ACCOUNT_FIELDS = tuple(IntegrationAccount.model_fields)
 
 def account_values(account: IntegrationAccount) -> dict[str, object]:
     """Return the user_integration_accounts columns an account is stored as; its status is derived."""
-    return account.model_dump(exclude=set(IntegrationAccount.model_computed_fields))
+    return cast(
+        "dict[str, object]",
+        account.model_dump(exclude=set(IntegrationAccount.model_computed_fields)),
+    )
 
 
 def _accounts_subquery() -> ColumnElement[object]:
@@ -63,7 +67,7 @@ def _accounts_subquery() -> ColumnElement[object]:
     for name in _ACCOUNT_FIELDS:
         pairs.extend((name, getattr(_Account, name)))
     account = func.jsonb_build_object(*pairs)
-    return (
+    return typed_sql(
         select(func.jsonb_agg(aggregate_order_by(account, _Account.position)))
         .where(_Account.user_id == _OUTER_USER_ID, _Account.integration_id == _OUTER_INTEGRATION_ID)
         .scalar_subquery()
@@ -129,9 +133,11 @@ class UserIntegrationsRepository(
 
     # ------------------------------------------------- row <-> document mapping
 
+    @override
     def _document_columns(self) -> list[ColumnElement[object]]:
         return [*super()._document_columns(), _accounts_subquery()]
 
+    @override
     def _to_model(self, row: RowMapping) -> UserIntegrationDocument:
         fields: dict[str, object] = {
             name: row[name]
@@ -144,6 +150,7 @@ class UserIntegrationsRepository(
     # ------------------------------------------------- write primitives
 
     @unit_of_work
+    @override
     async def create(self, doc: UserIntegrationDocument) -> UserIntegrationDocument:
         """Insert the record, then its accounts, in one unit."""
         stored = await super().create(doc)
@@ -170,7 +177,7 @@ class UserIntegrationsRepository(
         if stored is None:
             return None
         if not doc.accounts:
-            await self._after_write([stored], [])
+            await self._after_write([stored])
             return stored
         await self._insert_accounts(doc.user_id, doc.integration_id, doc.accounts)
         return await self._refresh(doc.user_id, doc.integration_id)
@@ -252,7 +259,7 @@ class UserIntegrationsRepository(
         stored = await self._find_one(*_record_of(user_id, integration_id))
         if stored is None:
             raise RepositoryError(f"user_integrations record {integration_id} vanished mid-write")
-        await self._after_write([stored], [])
+        await self._after_write([stored])
         return stored
 
     @unit_of_work
@@ -277,7 +284,7 @@ class UserIntegrationsRepository(
         stored = await self._one(statement)
         if stored is None:
             raise RepositoryError(f"user_integrations upsert returned no row for {integration_id}")
-        await self._after_write([stored], [])
+        await self._after_write([stored])
         return stored
 
     @unit_of_work
@@ -292,7 +299,7 @@ class UserIntegrationsRepository(
         )
         stored = await self._one(statement)
         if stored is not None:
-            await self._after_write([stored], [])
+            await self._after_write([stored])
         return stored
 
     # ------------------------------------------------- reads
@@ -304,6 +311,7 @@ class UserIntegrationsRepository(
         return await self._find_one(*_record_of(user_id, integration_id))
 
     @cached_query(list[UserIntegrationDocument])
+    @override
     async def list_for_user(
         self,
         user_id: str,

@@ -16,8 +16,8 @@ vi.mock("@/features/briefing/components/EditionUnfold", () => ({
   PanelFace: () => null,
 }));
 
+import type { FoldedBriefSummary } from "@shared/cards/brief";
 import { BriefLetter } from "@/features/briefing/components/BriefLetter";
-import type { FoldedBriefSummary } from "@/features/briefing/utils/briefCard";
 
 const HEADLINE = "Three decisions are waiting on you";
 

@@ -6,7 +6,6 @@
 // ---------------------------------------------------------------------------
 
 import type {
-  ArtifactDataCard,
   CalendarEventDisplay,
   CalendarListCard,
   ContactCard,
@@ -35,6 +34,7 @@ import type {
   WorkflowCreatedData,
   WorkflowDraftData,
 } from "../api/generated";
+import type { ChartData } from "../tool-utils/chart-data";
 
 export type {
   RecurrenceData,
@@ -264,19 +264,7 @@ export interface CodeChartData {
   type?: string;
   title?: string;
   description?: string;
-  chart_data?: {
-    type: string;
-    title: string;
-    x_label: string;
-    y_label: string;
-    x_unit?: string | null;
-    y_unit?: string | null;
-    elements: Array<{
-      label: string;
-      value: number;
-      group: string;
-    }>;
-  };
+  chart_data?: ChartData;
 }
 
 export interface CodeData {
@@ -318,38 +306,6 @@ export interface GoogleDocsData {
 // ---------------------------------------------------------------------------
 
 export type { WorkflowCreatedData, WorkflowDraftData };
-
-// ---------------------------------------------------------------------------
-// Artifacts
-// ---------------------------------------------------------------------------
-
-/** One artifact_data event: a file the agent wrote, or one it removed. */
-export type ArtifactData = ArtifactDataCard["data"];
-
-// ---------------------------------------------------------------------------
-// Memory
-// ---------------------------------------------------------------------------
-
-export interface SharedMemoryData {
-  operation?: string;
-  status?: string;
-  results?: Array<{
-    id: string;
-    content: string;
-    relevance_score?: number;
-    metadata?: Record<string, unknown>;
-  }>;
-  memories?: Array<{
-    id: string;
-    content: string;
-    metadata?: Record<string, unknown>;
-    created_at?: string;
-  }>;
-  count?: number;
-  content?: string;
-  memory_id?: string;
-  error?: string;
-}
 
 // ---------------------------------------------------------------------------
 // Rate limit

@@ -7,7 +7,7 @@ already took them. A gated workflow's batch never drains inside the user's
 quiet hours: it waits for their end, and one run there takes every event.
 """
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any
@@ -31,7 +31,13 @@ from app.services.triggers.handlers.gmail import GmailTriggerHandler
 from app.utils.timezone import Timezone
 from app.workers.task_envelope import arq_task
 from app.workers.tasks.workflow_tasks import execute_workflow_by_id
-from tests.helpers import captured_wide_event, live_through, trigger_gate_seams
+from tests.helpers import (
+    captured_wide_event,
+    last_await,
+    live_through,
+    present,
+    trigger_gate_seams,
+)
 
 MODULE = "app.workers.tasks.workflow_tasks"
 
@@ -39,6 +45,7 @@ MODULE = "app.workers.tasks.workflow_tasks"
 def _workflow() -> MagicMock:
     wf = MagicMock()
     wf.user_id = "6812f0b3c9a14e2b7d5a91cc"
+    wf.owner_id = "6812f0b3c9a14e2b7d5a91cc"
     wf.steps = []
     wf.recurrence = None
     wf.due_at = None
@@ -55,7 +62,7 @@ def _onboarded_user() -> UserDocument:
 
 async def _run_task(
     context: dict[str, Any] | None,
-    drained: list[dict[str, Any]],
+    drained: list[dict[str, Any]] | None,
     budget_error: Exception | None = None,
 ) -> tuple[str, AsyncMock, AsyncMock, AsyncMock, Any, Any, Any]:
     with (
@@ -102,14 +109,14 @@ class TestTriggerBatchDrain:
         assert result == "Workflow wf-1 executed successfully"
         drain.assert_awaited_once_with("trigger_batch:wf-1")
         run_chat.assert_awaited_once()
-        context = run_chat.await_args.args[2]
+        context = last_await(run_chat).args[2]
         assert context["trigger_data"]["count"] == 12
         assert context["trigger_data"]["events"] == events
         # The wide event carries the batch size — how a burst is audited later.
         log_mock.set_ns.assert_any_call("workflow", trigger_batch_size=12)
         # Events that landed mid-run get their follow-up on the workflow's window.
         refill.assert_awaited_once()
-        wf_id, batch_key, window_seconds, refill_context = refill.await_args.args
+        wf_id, batch_key, window_seconds, refill_context = last_await(refill).args
         assert (wf_id, batch_key, window_seconds) == ("wf-1", "trigger_batch:wf-1", 900)
         assert refill_context["trigger_type"] == "integration"
         # The refill window must be derived from THIS workflow's trigger config,
@@ -137,7 +144,7 @@ class TestTriggerBatchDrain:
         assert result == "Workflow wf-1 executed successfully"
         drain.assert_not_awaited()
         refill.assert_not_awaited()
-        assert "trigger_data" not in run_chat.await_args.args[2]
+        assert "trigger_data" not in last_await(run_chat).args[2]
 
 
 class TestGatesRunBeforeTheDrain:
@@ -163,7 +170,7 @@ class TestRefillOnEveryExit:
         )
 
         refill.assert_awaited_once()
-        wf_id, batch_key, window_seconds, _context = refill.await_args.args
+        wf_id, batch_key, window_seconds, _context = last_await(refill).args
         assert (wf_id, batch_key, window_seconds) == ("wf-1", "trigger_batch:wf-1", 900)
 
     async def test_a_refill_scheduling_error_never_masks_the_run_result(self) -> None:
@@ -292,7 +299,7 @@ class _Inbox(GmailTriggerHandler):
 
 
 @contextmanager
-def _live_stack(workflow: Workflow, runs: list[tuple[datetime, int]]) -> Iterator[None]:
+def _live_stack(workflow: Workflow, runs: list[tuple[datetime, int]]) -> Generator[None]:
     """Run the dispatcher and the worker for real around the JEV call and the agent run."""
 
     async def run_chat(
@@ -346,7 +353,7 @@ async def _live_through(
     async def fire(job: JobDef) -> None:
         fired_at.append(datetime.now(UTC))
         await arq_task(execute_workflow_by_id)({}, *job.args, **job.kwargs)
-        await queue.delete(job_key_prefix + job.job_id)
+        await queue.delete(job_key_prefix + present(job.job_id))
         await queue.zrem(default_queue_name, job.job_id)
 
     with _live_stack(workflow, runs):

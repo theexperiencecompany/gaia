@@ -4,7 +4,7 @@ Each call pings every datastore and names them with latencies and error types,
 so on the public hosted API it is both an amplifier and an information leak.
 """
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from unittest.mock import patch
 
@@ -22,7 +22,7 @@ METRICS_TOKEN = "metrics-token-for-tests"  # pragma: allowlist secret
 
 
 @asynccontextmanager
-async def _noop_lifespan(app: FastAPI) -> AsyncIterator[None]:
+async def _noop_lifespan(app: FastAPI) -> AsyncGenerator[None]:
     yield
 
 

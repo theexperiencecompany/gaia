@@ -18,7 +18,7 @@ from pathlib import Path
 import ssl
 import sys
 import threading
-from typing import Any
+from typing import Any, override
 
 from pydantic import SecretStr
 import pytest
@@ -112,7 +112,8 @@ class _SecurePage(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def log_message(self, *_: Any) -> None:
+    @override
+    def log_message(self, format: str, *_: Any) -> None:
         return
 
 

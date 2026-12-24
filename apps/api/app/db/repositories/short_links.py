@@ -14,6 +14,7 @@ as a DeletedTarget. Partial unique indexes hold one live link per owner and targ
 
 from collections.abc import Sequence
 from datetime import UTC, datetime
+from typing import override
 
 from pydantic import BaseModel
 from sqlalchemy import ColumnElement, and_, func, inspect, or_, select
@@ -49,7 +50,8 @@ _TARGET_COLUMNS = (
 
 
 def _target_columns(target: LinkTarget | DeletedTarget) -> dict[str, object]:
-    values: dict[str, object] = dict.fromkeys(_TARGET_COLUMNS)
+    values: dict[str, object] = {}
+    values.update(dict.fromkeys(_TARGET_COLUMNS))
     values["target_type"] = target.type.value
     match target:
         case RecordTarget():
@@ -121,6 +123,7 @@ class ShortLinksRepository(UserScopedPostgresRepository[ShortLink, ShortLinkUpda
     identity_field = "slug"
     composed_fields = frozenset({_TARGET, _SNAPSHOT})
 
+    @override
     def _document_columns(self) -> list[ColumnElement[object]]:
         return [
             *super()._document_columns(),
@@ -128,6 +131,7 @@ class ShortLinksRepository(UserScopedPostgresRepository[ShortLink, ShortLinkUpda
             *(self._column(column) for column in _SNAPSHOT_COLUMNS.values()),
         ]
 
+    @override
     def _to_model(self, row: RowMapping) -> ShortLink:
         fields: dict[str, object] = {
             name: row[name] for name in ShortLink.model_fields if name not in self.composed_fields
@@ -135,6 +139,7 @@ class ShortLinksRepository(UserScopedPostgresRepository[ShortLink, ShortLinkUpda
         fields.update(target=_target_of(row), snapshot=_snapshot_of(row))
         return ShortLink.model_validate(fields)
 
+    @override
     def _dump(self, model: BaseModel, *, exclude_unset: bool = False) -> dict[str, object]:
         values = super()._dump(model, exclude_unset=exclude_unset)
         if isinstance(model, ShortLink):

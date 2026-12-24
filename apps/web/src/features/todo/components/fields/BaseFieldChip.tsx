@@ -1,9 +1,9 @@
 "use client";
 
 import { Popover } from "@heroui/react";
-import { ArrowDown01Icon } from "@icons";
 import { useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { ChevronDown } from "@/components/shared/icons";
 import { cn } from "@/lib/utils";
 
 interface BaseFieldChipProps {
@@ -80,8 +80,9 @@ export default function BaseFieldChip({
             <span className="text-zinc-400">{placeholder}</span>
           )}
         </span>
-        <ArrowDown01Icon
-          size={14}
+        <ChevronDown
+          width={14}
+          height={14}
           className={cn("transition-transform", isOpen && "rotate-180")}
         />
       </GaiaButton>

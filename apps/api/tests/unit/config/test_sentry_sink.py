@@ -11,7 +11,7 @@ suppression of the HTTP request roll-up. The forwarded path also stamps the
 scope (logger/module tags, PII-scrubbed extras) and picks the capture level.
 """
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 import json
 import logging
@@ -207,7 +207,7 @@ def test_skips_below_error_level() -> None:
 
 
 @contextmanager
-def _intercepted_stdlib_logger(name: str) -> Iterator[logging.Logger]:
+def _intercepted_stdlib_logger(name: str) -> Generator[logging.Logger]:
     """Route a stdlib logger into loguru the way configure_loguru routes the root logger."""
     stdlib_logger = logging.getLogger(name)
     handler = _InterceptHandler()
@@ -494,7 +494,7 @@ def test_a_swallowed_tool_listing_failure_still_reaches_sentry() -> None:
 
 def _event(**overrides: object) -> Event:
     """Build a minimal message event, shaped like what capture_message builds."""
-    return cast("Event", {"logentry": {"message": "boom"}, **overrides})
+    return {"logentry": {"message": "boom"}, **overrides}
 
 
 def test_a_wide_event_user_becomes_the_sentry_user() -> None:
@@ -820,15 +820,12 @@ def test_a_trace_named_by_its_raw_url_is_renamed_unrouted() -> None:
 
 
 def _routed_event(route: str, request: dict[str, object], **fields: object) -> Event:
-    return cast(
-        Event,
-        {
-            "transaction": route,
-            "transaction_info": {"source": "route"},
-            "request": request,
-            **fields,
-        },
-    )
+    return {
+        "transaction": route,
+        "transaction_info": {"source": "route"},
+        "request": request,
+        **fields,
+    }
 
 
 def test_only_capability_path_params_are_filtered_out_of_the_event() -> None:
@@ -909,3 +906,11 @@ def test_a_span_without_a_query_keeps_its_data() -> None:
     raw = cast(Event, {"spans": [{"op": "db", "data": {"db.system": "postgresql"}}]})
 
     assert scrub_request(raw)["spans"] == [{"op": "db", "data": {"db.system": "postgresql"}}]
+
+
+def test_scrubbing_keeps_every_other_field_and_drops_identifiers_at_any_depth() -> None:
+    scrubbed = sentry_config._scrub_pii(
+        {"status": 500, "user": {"email": "a@example.com", "plan": "pro"}}
+    )
+
+    assert scrubbed == {"status": 500, "user": {"plan": "pro"}}

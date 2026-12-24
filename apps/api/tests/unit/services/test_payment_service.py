@@ -53,7 +53,7 @@ from shared.py.analytics.catalog.billing import SubscriptionActivated
 from shared.py.ids import new_object_id
 from shared.py.wide_events import log
 from tests.factories import stable_object_id
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 from tests.unit.services.conftest import (
     FAKE_EMAIL,
     FAKE_USER_ID,
@@ -959,7 +959,7 @@ class TestCancelSubscription:
             FAKE_USER_ID,
         )
         mock_subscription_repository.get_latest_for_user.assert_not_awaited()
-        event = apply_event.await_args.args[0]
+        event = last_await(apply_event).args[0]
         assert event.kind is SubscriptionEventKind.CANCELLED
         assert event.data.subscription_id == "sub_xyz789"
         assert event.data.cancel_at_next_billing_date is True
@@ -1438,7 +1438,7 @@ class TestVerifyPaymentCompletion:
         materialize_mocks.subscriptions.get_latest_active_for_user = AsyncMock(
             side_effect=[None, created]
         )
-        materialize_mocks.subscriptions.create = AsyncMock(return_value=created)
+        materialize_mocks.subscriptions.create_if_absent = AsyncMock(return_value=created)
         materialize_mocks.checkouts.list_recent_for_user = AsyncMock(
             return_value=[self._pending_checkout()]
         )
@@ -1452,14 +1452,16 @@ class TestVerifyPaymentCompletion:
         materialize_mocks.checkouts.list_recent_for_user.assert_awaited_once_with(
             FAKE_USER_ID, limit=CHECKOUT_SESSION_SCAN_LIMIT
         )
-        materialize_mocks.subscriptions.get_by_dodo_id.assert_awaited_once_with("sub_from_checkout")
+        materialize_mocks.subscriptions.get_by_dodo_id.assert_awaited_once_with(
+            "sub_from_checkout", lock=True
+        )
         # A user who just paid is refused by the gate until the cached tier is
         # dropped, and the workflows paused when they lapsed only come back
         # here — both belong to the activation the write now runs through.
         materialize_mocks.drop_plan_cache.assert_awaited_once_with(FAKE_USER_ID)
         # The materialized row must carry the Dodo subscription verbatim — a
         # drifted field here prints a wrong receipt.
-        doc = materialize_mocks.subscriptions.create.call_args.args[0]
+        doc = materialize_mocks.subscriptions.create_if_absent.call_args.args[0]
         assert doc.dodo_subscription_id == "sub_from_checkout"
         assert doc.user_id == FAKE_USER_ID
         assert doc.product_id == "prod_abc123"
@@ -1510,7 +1512,7 @@ class TestVerifyPaymentCompletion:
             side_effect=[None, existing]
         )
         materialize_mocks.subscriptions.get_by_dodo_id = AsyncMock(return_value=existing)
-        materialize_mocks.subscriptions.create = AsyncMock()
+        materialize_mocks.subscriptions.create_if_absent = AsyncMock()
         materialize_mocks.checkouts.list_recent_for_user = AsyncMock(
             return_value=[self._pending_checkout()]
         )
@@ -1520,8 +1522,10 @@ class TestVerifyPaymentCompletion:
         result = await payment_service.verify_payment_completion(FAKE_USER_ID)
 
         assert result.payment_completed is True
-        materialize_mocks.subscriptions.get_by_dodo_id.assert_awaited_once_with("sub_from_checkout")
-        materialize_mocks.subscriptions.create.assert_not_called()
+        materialize_mocks.subscriptions.get_by_dodo_id.assert_awaited_once_with(
+            "sub_from_checkout", lock=True
+        )
+        materialize_mocks.subscriptions.create_if_absent.assert_not_called()
         materialize_mocks.track_activation.assert_not_called()
 
     async def test_no_pending_checkout_returns_not_completed(
@@ -1605,7 +1609,7 @@ class TestVerifyPaymentCompletion:
             after = datetime.now(UTC)
 
         assert result.payment_completed is True
-        event = apply_event.await_args.args[0]
+        event = last_await(apply_event).args[0]
         assert event.kind is SubscriptionEventKind.ACTIVATED
         assert event.data.subscription_id == "sub_from_checkout"
         assert event.occurred_at.tzinfo is UTC
@@ -1793,7 +1797,7 @@ class TestVerifyPaymentCompletion:
         materialize_mocks.subscriptions.get_latest_active_for_user = AsyncMock(
             side_effect=[None, created]
         )
-        materialize_mocks.subscriptions.create = AsyncMock(return_value=created)
+        materialize_mocks.subscriptions.create_if_absent = AsyncMock(return_value=created)
         materialize_mocks.checkouts.list_recent_for_user = AsyncMock(
             return_value=[self._pending_checkout()]
         )
@@ -1803,7 +1807,10 @@ class TestVerifyPaymentCompletion:
         result = await payment_service.verify_payment_completion(FAKE_USER_ID)
 
         assert result.payment_completed is True
-        assert materialize_mocks.subscriptions.create.call_args.args[0].user_id == FAKE_USER_ID
+        assert (
+            materialize_mocks.subscriptions.create_if_absent.call_args.args[0].user_id
+            == FAKE_USER_ID
+        )
         materialize_mocks.users.get_by_email.assert_awaited_with(FAKE_EMAIL)
 
     async def test_ignores_subscription_owned_by_other_user(
@@ -2322,7 +2329,7 @@ class TestCreateProCheckout:
             mock_settings.PAYWALL_DISCOUNT_CODE = "SAVE20"
             await payment_service.create_pro_checkout(FAKE_USER_ID)
 
-        assert mint.await_args.kwargs["discount_code"] == "SAVE20"
+        assert last_await(mint).kwargs["discount_code"] == "SAVE20"
 
     async def test_mints_a_session_for_the_resolved_pro_product(
         self,

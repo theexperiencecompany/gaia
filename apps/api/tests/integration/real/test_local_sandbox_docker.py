@@ -31,6 +31,7 @@ from app.services.agent_lab.agents_home import (
 from app.services.sandbox import lifecycle, local_sandbox, script_run
 from app.services.sandbox.lifecycle import acquire_sandbox
 from app.services.sandbox.local_sandbox import (
+    LOCAL_SANDBOX_IMAGE,
     LocalDockerSandbox,
     get_local_sandbox,
     pop_local_sandbox,
@@ -82,7 +83,7 @@ async def throwaway_workspace_volume(monkeypatch: pytest.MonkeyPatch) -> Any:
             f"{volume}:/v",
             "--entrypoint",
             "sh",
-            self.image,
+            LOCAL_SANDBOX_IMAGE,
             "-c",
             'mkdir -p "$@" && chown -R "$0" /v',
             f"{os.getuid()}:{os.getgid()}",

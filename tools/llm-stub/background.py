@@ -15,7 +15,7 @@ that shape outright, and a call with no tools is never an agent turn. Pure stdli
 from __future__ import annotations
 
 import json
-from typing import Any, TypeAlias
+from typing import Any, TypeAlias, cast
 
 from directives import (
     DEFAULT_REPLY,
@@ -58,7 +58,8 @@ def _answered_tool(
 ) -> dict[str, Any] | None:
     """Pick the one tool a background call asks for; None for an agent turn or a tool-less call."""
     if isinstance(tool_choice, dict):
-        name = (tool_choice.get("function") or {}).get("name")
+        function = cast("dict[str, dict[str, object]]", tool_choice).get("function")
+        name = (function or {}).get("name")
         named = [t for t in tools if (t.get("function") or {}).get("name") == name]
         if not named:
             # Fail loud: a request forcing a tool it never offered is the caller's bug.
@@ -74,11 +75,11 @@ def emptiest(schema: dict[str, Any], defs: dict[str, Any]) -> JsonValue:
     if "$ref" in schema:
         return emptiest(defs[schema["$ref"].rsplit("/", 1)[-1]], defs)
     if "const" in schema:
-        return schema["const"]
+        return cast("JsonValue", schema["const"])
     if "enum" in schema:
-        return schema["enum"][0]
+        return cast("JsonValue", schema["enum"][0])
     if "default" in schema:
-        return schema["default"]
+        return cast("JsonValue", schema["default"])
     variants = schema.get("anyOf") or schema.get("oneOf")
     if variants:
         nullable = next((v for v in variants if v.get("type") == "null"), None)

@@ -40,11 +40,11 @@ _RESPONSE_MESSAGE_DESC = "Response message"
 #: Onboarding Q2 "Something else": one short line, sent verbatim in the first message.
 OTHER_NEED_MAX_LENGTH = 120
 #: Q2 is "pick up to three": every extra pick dilutes the first thread's opener and
-#: the bot's first message down to a feature list. Mirrored in the web constants.
+#: the bot's first message down to a feature list. Mirrored in the shared TS questions.
 NEEDS_MAX_SELECTION = 3
 #: Q1 is answered in sentences, not job titles, so this is a "one line" cap,
-#: not a "job title" one. Mirrored by PROFESSION_MAX_LENGTH in the web
-#: onboarding constants — the field's maxLength must match or typing goes dead.
+#: not a "job title" one. Mirrored by PROFESSION_MAX_LENGTH in the shared
+#: TS onboarding questions — the field's maxLength must match or typing goes dead.
 PROFESSION_MAX_LENGTH = 80
 
 _KNOWN_FEATURE_FLAGS = frozenset(FeatureFlag)
@@ -170,8 +170,8 @@ class OnboardingNeed(StrEnum):
 
 
 #: The two role-specific pains each Q1 slug unlocks. Keys are the
-#: professionOptions values in apps/web onboarding constants ("other" unlocks
-#: none); mirrored one-for-one by roleNeedOptions on the web.
+#: professionOptions values in the shared onboarding options ("other" unlocks
+#: none); mirrored one-for-one by roleNeedOptions there.
 ROLE_NEEDS: dict[str, tuple[OnboardingNeed, OnboardingNeed]] = {
     "founder": (OnboardingNeed.FOUNDER_TEAM_UPDATES, OnboardingNeed.FOUNDER_COMPETITORS),
     "executive": (OnboardingNeed.EXECUTIVE_REPORTS, OnboardingNeed.EXECUTIVE_DECISIONS),
@@ -196,9 +196,9 @@ def role_of_need(need: OnboardingNeed) -> str | None:
 
 class OnboardingPreferences(BaseModel):
     profession: str | None = Field(
-        # default= by keyword: mypy's dataclass-transform support ignores a
+        # default= by keyword: the checker's dataclass-transform support ignores a
         # positional default, so Field(None, ...) typed as REQUIRED while runtime
-        # defaulted it — red for mypy, green for pydantic. Keyword form both agree on.
+        # defaulted it — red for the checker, green for pydantic. Keyword form both agree on.
         default=None,
         description="User's profession or main area of focus",
     )
@@ -230,16 +230,19 @@ class OnboardingPreferences(BaseModel):
     @field_validator("language", mode="before")
     @classmethod
     def validate_language(cls, v: object) -> object:
+        """Keep only the primary subtag of a browser locale."""
         return clean_language(v) if isinstance(v, str) else v
 
     @field_validator("other_need")
     @classmethod
     def validate_other_need(cls, v: str | None) -> str | None:
+        """Tidy what the user typed; nothing left reads as no answer."""
         return clean_other_need(v)
 
     @field_validator("profession")
     @classmethod
     def validate_profession(cls, v: str | None) -> str | None:
+        """Tidy the profession; an empty one reads as unset."""
         # Empty string normalises to None: "unset", not "set to nothing".
         if v is None or v == "":
             return None
@@ -248,6 +251,7 @@ class OnboardingPreferences(BaseModel):
     @field_validator("response_style")
     @classmethod
     def validate_response_style(cls, v: str | None) -> str | None:
+        """Trim the style, which may be a preset or the user's own words; an empty one reads as unset."""
         if v is not None and v != "":
             valid_styles = {"brief", "detailed", "casual", "professional"}
             v = v.strip()
@@ -291,6 +295,7 @@ class OnboardingAnswers(BaseModel):
     @field_validator("language", mode="before")
     @classmethod
     def validate_language(cls, v: object) -> object:
+        """Keep only the primary subtag of a browser locale."""
         return clean_language(v) if isinstance(v, str) else v
 
     @field_validator("needs", mode="before")
@@ -306,15 +311,18 @@ class OnboardingAnswers(BaseModel):
     @field_validator("profession")
     @classmethod
     def validate_profession(cls, v: str) -> str:
+        """Tidy the profession, refusing one with nothing in it."""
         return clean_profession(v)
 
     @field_validator("other_need")
     @classmethod
     def validate_other_need(cls, v: str | None) -> str | None:
+        """Tidy what the user typed; nothing left reads as no answer."""
         return clean_other_need(v)
 
     @model_validator(mode="after")
     def require_an_answer_to_q2(self) -> "OnboardingAnswers":
+        """Refuse a wizard run that skipped Q2."""
         # Q2 is answered by a pick or by typed words; an empty Q2 leaves the
         # first message with nothing to ask about.
         if not self.needs and not self.other_need:
@@ -323,6 +331,7 @@ class OnboardingAnswers(BaseModel):
 
     @model_validator(mode="after")
     def role_needs_match_the_profession(self) -> "OnboardingAnswers":
+        """Refuse a need that is only offered to another role."""
         # A role pair is only ever shown to its role, so a mismatch is a client
         # bug or a replayed request, and the playbooks would coach the wrong job.
         for need in self.needs:
@@ -446,7 +455,7 @@ class UserDocument(StoredDocument, HoldsQuietHours):
     email_memory_count: Int32 | None = None
     gmail_scanned_at: datetime | None = None
 
-    @computed_field  # type: ignore[prop-decorator]  # pydantic’s computed_field over @property trips mypy’s prop-decorator check
+    @computed_field
     @property
     def email_memory_processed(self) -> bool:
         """Whether the user's email has been turned into memories: exactly when it was stamped done."""
@@ -456,8 +465,6 @@ class UserDocument(StoredDocument, HoldsQuietHours):
     memory_backfilled: datetime | None = None
     last_inactive_email_sent: datetime | None = None
     inactive_email_count: Int32 = 0
-    # Usage-limit upsell email dedupe (1/week — see send_limit_reached_email).
-    last_limit_email_sent: datetime | None = None
     # Best activity-badge tier ever reached (monotonic; drives first-time
     # promotion emails — see usage_activity.sync_activity_tiers).
     highest_activity_tier: BadgeTier | None = None
@@ -555,7 +562,6 @@ class AuthenticatedUser(BaseModel):
     memory_backfilled: datetime | None = None
     last_inactive_email_sent: datetime | None = None
     inactive_email_count: int | None = None
-    last_limit_email_sent: datetime | None = None
     highest_activity_tier: BadgeTier | None = None
     highest_activity_tier_at: datetime | None = None
     nurture: NurtureState | None = None
@@ -596,6 +602,8 @@ class OnboardingStatusResponse(BaseModel):
     # The "Getting started" conversation seeded at completion — what the web
     # redirects into once the wizard closes.
     getting_started_conversation_id: str | None = None
+    # How far this run got on any device, so a screen seen on one is not repeated on another.
+    steps_reached: list[OnboardingStep] = Field(default_factory=list)
 
 
 class OnboardingUser(BaseModel):
@@ -648,7 +656,7 @@ class AuthenticatedUserResponse(BaseModel):
     created_at: datetime | None = None
     updated_at: datetime | None = None
     last_active_at: datetime | None = None
-    hil_preferences: dict[str, Any] | None = None
+    hil_preferences: HILPreferences | None = None
     notification_channel_prefs: dict[str, bool] | None = None
     platform_links: dict[str, PlatformLinkRecord] | None = None
     platform_links_connected_at: dict[str, datetime] | None = None

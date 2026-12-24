@@ -57,14 +57,14 @@ class LedgerWakeUndeliveredError(RuntimeError):
 class UnknownResumeOwnerError(RuntimeError):
     """An approved row names a background owner no resume knows how to continue."""
 
-    def __init__(self, approval_id: str, owner_run_type: str) -> None:
+    def __init__(self, approval_id: str, owner_run_type: str | None) -> None:
         super().__init__(f"approval {approval_id} names unknown owner {owner_run_type!r}")
 
 
 class ResumeNotQueuedError(RuntimeError):
     """The approved owner's continuation could not be queued, so nothing would continue it."""
 
-    def __init__(self, approval_id: str, owner_run_type: str) -> None:
+    def __init__(self, approval_id: str, owner_run_type: str | None) -> None:
         super().__init__(f"the {owner_run_type} resume for approval {approval_id} was not queued")
 
 

@@ -78,6 +78,6 @@ async def pending_approvals_by_owner(
     for row in rows:
         state = states[(row.conversation_id, row.user_id)]
         waiting = any(row.approval_id in work.pending_approvals for work in state.work)
-        if waiting and row.owner_id not in oldest:
+        if waiting and row.owner_id is not None and row.owner_id not in oldest:
             oldest[row.owner_id] = row
     return oldest

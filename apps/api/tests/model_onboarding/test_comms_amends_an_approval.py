@@ -7,10 +7,11 @@ Needs OPENAI_API_KEY (or COMMS_EVAL_VIA_OPENROUTER=1), and Mongo for the turn's 
 """
 
 from datetime import UTC, datetime
-from typing import Any, cast
+from typing import Any
 from unittest.mock import AsyncMock, patch
 
 from langchain_core.messages import AIMessage
+from langgraph.store.memory import InMemoryStore
 import pytest
 
 from app.agents.core.graph_builder.build_graph import comms_tools
@@ -19,6 +20,7 @@ from app.agents.core.nodes.manage_system_prompts import manage_system_prompts_no
 from app.constants.chat import ConversationSource
 from app.constants.conversation import MESSAGE_HANDLE
 from app.constants.general import CALL_EXECUTOR_NAME
+from app.override.langgraph_bigtool.utils import State
 from app.services.hil.open_items import OpenItem, OpenItemKind
 from app.services.hil.prompts import OPEN_ITEMS_HEADER
 from tests._harness.context_chain import comms_turn_messages
@@ -53,8 +55,8 @@ async def _reply_to_the_open_approval(source: ConversationSource) -> AIMessage:
             ),
         )
     assert any(OPEN_ITEMS_HEADER in str(message.content) for message in built)
-    ordered = manage_system_prompts_node(cast(Any, {"messages": built}), config, None)
-    return cast(AIMessage, await model.ainvoke(ordered["messages"]))
+    ordered = manage_system_prompts_node(State(messages=[*built]), config, InMemoryStore())
+    return await model.ainvoke(ordered["messages"])
 
 
 @pytest.mark.parametrize("attempt", range(REPEATS))

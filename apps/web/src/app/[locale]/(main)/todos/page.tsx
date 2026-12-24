@@ -1,30 +1,13 @@
-import TodoListPage from "@/features/todo/components/TodoListPage";
-import { Priority, type TodoFilters } from "@/types/features/todoTypes";
+import { Suspense } from "react";
 
-interface TodosPageProps {
-  searchParams: Promise<{
-    project?: string;
-    priority?: string;
-    completed?: string;
-  }>;
-}
+import { TodoListFromUrl } from "@/features/todo/components/TodoListFromUrl";
+import { TodoListSkeleton } from "@/features/todo/components/TodoListSkeleton";
 
-export default async function TodosPage({
-  searchParams,
-}: Readonly<TodosPageProps>) {
-  const { project, priority, completed } = await searchParams;
-
-  const filters: TodoFilters = {};
-
-  if (project) {
-    filters.project_id = project;
-  }
-
-  if (priority && Object.values(Priority).includes(priority as Priority)) {
-    filters.priority = priority as Priority;
-  }
-
-  filters.completed = completed === "true";
-
-  return <TodoListPage filters={filters} />;
+/** The browser reads the filters from the URL, so the page itself prerenders. */
+export default function TodosPage() {
+  return (
+    <Suspense fallback={<TodoListSkeleton />}>
+      <TodoListFromUrl />
+    </Suspense>
+  );
 }

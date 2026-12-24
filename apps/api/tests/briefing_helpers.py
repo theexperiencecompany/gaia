@@ -3,7 +3,7 @@
 from collections.abc import (
     Awaitable,
     Callable,
-    Iterator,
+    Generator,
 )
 from contextlib import contextmanager
 from datetime import date, datetime
@@ -35,7 +35,7 @@ def briefs_on(
 
 
 @contextmanager
-def brief_loop_awake() -> Iterator[None]:
+def brief_loop_awake() -> Generator[None]:
     """Serve brief_will_carry's reads past the workflow: a user with no dormancy or winback."""
     with (
         patch.object(

@@ -48,6 +48,7 @@ SUBSCRIPTION_EVENT_KINDS: dict[DodoWebhookEventType, SubscriptionEventKind] = {
     DodoWebhookEventType.SUBSCRIPTION_FAILED: SubscriptionEventKind.FAILED,
     DodoWebhookEventType.SUBSCRIPTION_ON_HOLD: SubscriptionEventKind.ON_HOLD,
     DodoWebhookEventType.SUBSCRIPTION_PLAN_CHANGED: SubscriptionEventKind.PLAN_CHANGED,
+    DodoWebhookEventType.SUBSCRIPTION_REACTIVATED: SubscriptionEventKind.CANCEL_WITHDRAWN,
 }
 
 # The message is the only thing distinguishing what a delivery did in Dodo's
@@ -60,6 +61,7 @@ SUBSCRIPTION_APPLIED_MESSAGES: dict[SubscriptionEventKind, str] = {
     SubscriptionEventKind.FAILED: "Subscription failed",
     SubscriptionEventKind.ON_HOLD: "Subscription on hold",
     SubscriptionEventKind.PLAN_CHANGED: "Subscription plan changed",
+    SubscriptionEventKind.CANCEL_WITHDRAWN: "Scheduled cancel withdrawn",
 }
 
 
@@ -295,6 +297,8 @@ class PaymentWebhookService:
                     event_type=event.type,
                     failure_reason=result.message,
                 )
+            case WebhookProcessingStatus.PROCESSED | WebhookProcessingStatus.IGNORED:
+                pass
         return result, event
 
     @staticmethod

@@ -10,21 +10,18 @@ Because it is now the sole enforcement point for the whole pod, the listener
 re-subscribes on a dropped connection instead of dying silently.
 """
 
-import asyncio
 import contextlib
 import json
 
 from app.constants.device_bridge import (
-    DEVICE_LISTENER_RESUBSCRIBE_SECONDS,
     DEVICE_REVOKE_CHANNEL,
     FRAME_REVOKE,
 )
 from app.constants.log_tags import LogTag
-from app.db.redis import PubSubMessage, redis_cache
+from app.core.channel_listener import ChannelListener
 from app.services.device.connection_manager import device_connection_manager
+from app.services.device.device_service import active_device_ids
 from shared.py.wide_events import log, log_context
-
-_listener_task: asyncio.Task[None] | None = None
 
 
 async def _dispatch_revoke(device_id: str) -> None:
@@ -46,70 +43,23 @@ async def _dispatch_revoke(device_id: str) -> None:
             await websocket.close(code=1008)
 
 
-async def _consume() -> None:
-    """Subscribe once and dispatch revokes until the connection drops."""
-    client = redis_cache.redis
-    if client is None:
-        return
-    pubsub = client.pubsub()
-    await pubsub.subscribe(DEVICE_REVOKE_CHANNEL)
-    try:
-        while True:
-            message: PubSubMessage | None
-            message = await pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0)
-            if message is None or message.get("type") != "message":
-                continue
-            data = message["data"]
-            if isinstance(data, bytes):
-                data = data.decode("utf-8")
-            await _dispatch_revoke(data)
-    finally:
-        with contextlib.suppress(Exception):
-            await pubsub.unsubscribe(DEVICE_REVOKE_CHANNEL)
-            await pubsub.aclose()
+async def close_revoked(device_ids: list[str]) -> list[str]:
+    """Close this pod's socket of each device in device_ids that is no longer active; return those."""
+    active = await active_device_ids(device_ids)
+    revoked = [device_id for device_id in device_ids if device_id not in active]
+    for device_id in revoked:
+        await _dispatch_revoke(device_id)
+    return revoked
 
 
-async def _listener_loop() -> None:
-    """One wide event per subscription lifetime, so a wedged listener is visible.
-
-    The boundary is per attempt, not around the loop: it emits when the
-    subscription ends, carrying how long it survived and why it dropped. One
-    boundary around the whole loop would emit a single event at process exit.
-    """
-    if not redis_cache.redis:
-        async with log_context("device_revoke_subscription"):
-            log.warning(f"{LogTag.API} Device revoke listener disabled (no Redis connection)")
-        return
-    while True:
-        async with log_context("device_revoke_subscription"):
-            try:
-                await _consume()
-            except asyncio.CancelledError:
-                raise
-            except Exception as e:
-                log.warning(
-                    f"{LogTag.API} Device revoke listener dropped, resubscribing",
-                    error=str(e),
-                    error_type=type(e).__name__,
-                )
-        await asyncio.sleep(DEVICE_LISTENER_RESUBSCRIBE_SECONDS)
+async def _close_revokes_missed() -> None:
+    """Close the sockets of devices revoked while nobody was listening."""
+    await close_revoked(device_connection_manager.device_ids())
 
 
-def start_revoke_listener() -> None:
-    """Start the shared per-pod device-revoke listener (idempotent)."""
-    global _listener_task
-    if _listener_task is not None and not _listener_task.done():
-        return
-    _listener_task = asyncio.get_running_loop().create_task(_listener_loop())
-    log.info(f"{LogTag.API} Device revoke listener started")
-
-
-async def stop_revoke_listener() -> None:
-    """Cancel and await the revoke listener."""
-    global _listener_task
-    if _listener_task is None:
-        return
-    _listener_task.cancel()
-    with contextlib.suppress(asyncio.CancelledError):
-        await _listener_task
-    _listener_task = None
+device_revoke_listener = ChannelListener(
+    "device_revoke_subscription",
+    DEVICE_REVOKE_CHANNEL,
+    _dispatch_revoke,
+    catch_up=_close_revokes_missed,
+)

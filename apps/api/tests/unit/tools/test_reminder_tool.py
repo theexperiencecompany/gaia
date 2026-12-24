@@ -9,6 +9,7 @@ import pytest
 from app.constants.log_tags import LogTag
 from app.constants.reminders import REMINDER_ALREADY_EXISTS_RESULT
 from app.models.reminder_models import ReminderCreation, StaticReminderPayload
+from tests.tool_helpers import tool_coroutine
 
 # ---------------------------------------------------------------------------
 # Module-level patch for rate limiting
@@ -76,7 +77,7 @@ class TestCreateReminderTool:
         from app.models.reminder_models import StaticReminderPayload
 
         payload = StaticReminderPayload(title="Wake up", body="Time to wake up")
-        result = await create_reminder_tool.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(create_reminder_tool)(
             config=_cfg(),
             payload=payload,
             scheduled_at="2026-03-21 08:00:00",
@@ -116,7 +117,7 @@ class TestCreateReminderTool:
         from app.models.reminder_models import StaticReminderPayload
 
         payload = StaticReminderPayload(title="Wake up", body="Time to wake up")
-        await create_reminder_tool.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        await tool_coroutine(create_reminder_tool)(
             config=_cfg(conversation_id="conv-abc123"),
             payload=payload,
             scheduled_at="2026-03-21 08:00:00",
@@ -128,9 +129,7 @@ class TestCreateReminderTool:
         from app.models.reminder_models import StaticReminderPayload
 
         payload = StaticReminderPayload(title="Test", body="Body")
-        result = await create_reminder_tool.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
-            config=_cfg_no_user(), payload=payload
-        )
+        result = await tool_coroutine(create_reminder_tool)(config=_cfg_no_user(), payload=payload)
         assert result == {"error": "User ID is required to create a reminder"}
 
     @patch(f"{MODULE}.reminder_scheduler")
@@ -142,9 +141,7 @@ class TestCreateReminderTool:
         from app.models.reminder_models import StaticReminderPayload
 
         payload = StaticReminderPayload(title="Test", body="Body")
-        result = await create_reminder_tool.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
-            config=_cfg(), payload=payload
-        )
+        result = await tool_coroutine(create_reminder_tool)(config=_cfg(), payload=payload)
         assert "Invalid cron" in result["error"]
 
     @patch(f"{MODULE}.reminder_scheduler")
@@ -159,7 +156,7 @@ class TestCreateReminderTool:
         from app.models.reminder_models import StaticReminderPayload
 
         payload = StaticReminderPayload(title="Test", body="Body")
-        result = await create_reminder_tool.coroutine(config=_cfg(), payload=payload)  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(create_reminder_tool)(config=_cfg(), payload=payload)
         assert "DB down" in result["error"]
 
 
@@ -177,14 +174,14 @@ class TestListUserRemindersTool:
 
         from app.agents.tools.reminder_tool import list_user_reminders_tool
 
-        result = await list_user_reminders_tool.coroutine(config=_cfg())  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(list_user_reminders_tool)(config=_cfg())
         assert isinstance(result, list)
         assert len(result) == 2
 
     async def test_no_user_id(self) -> None:
         from app.agents.tools.reminder_tool import list_user_reminders_tool
 
-        result = await list_user_reminders_tool.coroutine(config=_cfg_no_user())  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(list_user_reminders_tool)(config=_cfg_no_user())
         assert result == {"error": "User ID is required to list reminders"}
 
     @patch(f"{MODULE}.reminder_scheduler")
@@ -193,7 +190,7 @@ class TestListUserRemindersTool:
 
         from app.agents.tools.reminder_tool import list_user_reminders_tool
 
-        result = await list_user_reminders_tool.coroutine(config=_cfg())  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(list_user_reminders_tool)(config=_cfg())
         assert result == []
 
     @patch(f"{MODULE}.reminder_scheduler")
@@ -202,7 +199,7 @@ class TestListUserRemindersTool:
 
         from app.agents.tools.reminder_tool import list_user_reminders_tool
 
-        result = await list_user_reminders_tool.coroutine(config=_cfg())  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(list_user_reminders_tool)(config=_cfg())
         assert "err" in result["error"]
 
 
@@ -218,7 +215,7 @@ class TestGetReminderTool:
 
         from app.agents.tools.reminder_tool import get_reminder_tool
 
-        result = await get_reminder_tool.coroutine(config=_cfg(), reminder_id="rem-1")  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(get_reminder_tool)(config=_cfg(), reminder_id="rem-1")
         assert result["id"] == "rem-1"
 
     @patch(f"{MODULE}.reminder_scheduler")
@@ -227,15 +224,13 @@ class TestGetReminderTool:
 
         from app.agents.tools.reminder_tool import get_reminder_tool
 
-        result = await get_reminder_tool.coroutine(config=_cfg(), reminder_id="bad")  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(get_reminder_tool)(config=_cfg(), reminder_id="bad")
         assert result == {"error": "Reminder not found"}
 
     async def test_no_user_id(self) -> None:
         from app.agents.tools.reminder_tool import get_reminder_tool
 
-        result = await get_reminder_tool.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
-            config=_cfg_no_user(), reminder_id="r1"
-        )
+        result = await tool_coroutine(get_reminder_tool)(config=_cfg_no_user(), reminder_id="r1")
         assert result == {"error": "User ID is required to get reminder"}
 
     @patch(f"{MODULE}.reminder_scheduler")
@@ -244,7 +239,7 @@ class TestGetReminderTool:
 
         from app.agents.tools.reminder_tool import get_reminder_tool
 
-        result = await get_reminder_tool.coroutine(config=_cfg(), reminder_id="r1")  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(get_reminder_tool)(config=_cfg(), reminder_id="r1")
         assert "err" in result["error"]
 
 
@@ -260,9 +255,7 @@ class TestDeleteReminderTool:
 
         from app.agents.tools.reminder_tool import delete_reminder_tool
 
-        result = await delete_reminder_tool.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
-            config=_cfg(), reminder_id="rem-1"
-        )
+        result = await tool_coroutine(delete_reminder_tool)(config=_cfg(), reminder_id="rem-1")
         assert result == {"status": "cancelled"}
 
     @patch(f"{MODULE}.reminder_scheduler")
@@ -271,17 +264,13 @@ class TestDeleteReminderTool:
 
         from app.agents.tools.reminder_tool import delete_reminder_tool
 
-        result = await delete_reminder_tool.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
-            config=_cfg(), reminder_id="rem-1"
-        )
+        result = await tool_coroutine(delete_reminder_tool)(config=_cfg(), reminder_id="rem-1")
         assert result == {"error": "Failed to cancel reminder"}
 
     async def test_no_user_id(self) -> None:
         from app.agents.tools.reminder_tool import delete_reminder_tool
 
-        result = await delete_reminder_tool.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
-            config=_cfg_no_user(), reminder_id="r1"
-        )
+        result = await tool_coroutine(delete_reminder_tool)(config=_cfg_no_user(), reminder_id="r1")
         assert result == {"error": "User ID is required to delete reminder"}
 
     @patch(f"{MODULE}.reminder_scheduler")
@@ -290,7 +279,7 @@ class TestDeleteReminderTool:
 
         from app.agents.tools.reminder_tool import delete_reminder_tool
 
-        result = await delete_reminder_tool.coroutine(config=_cfg(), reminder_id="r1")  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(delete_reminder_tool)(config=_cfg(), reminder_id="r1")
         assert "err" in result["error"]
 
 
@@ -306,7 +295,7 @@ class TestUpdateReminderTool:
 
         from app.agents.tools.reminder_tool import update_reminder_tool
 
-        result = await update_reminder_tool.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(update_reminder_tool)(
             config=_cfg(), reminder_id="rem-1", repeat="0 9 * * *"
         )
         assert result == {"status": "updated"}
@@ -322,7 +311,7 @@ class TestUpdateReminderTool:
 
         from app.agents.tools.reminder_tool import update_reminder_tool
 
-        result = await update_reminder_tool.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(update_reminder_tool)(
             config=_cfg(),
             reminder_id="rem-1",
             stop_after="2026-06-01 12:00:00",
@@ -338,7 +327,7 @@ class TestUpdateReminderTool:
 
         from app.agents.tools.reminder_tool import update_reminder_tool
 
-        result = await update_reminder_tool.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(update_reminder_tool)(
             config=_cfg(), reminder_id="rem-1", max_occurrences=5
         )
         assert result == {"error": "Failed to update reminder"}
@@ -346,15 +335,13 @@ class TestUpdateReminderTool:
     async def test_no_user_id(self) -> None:
         from app.agents.tools.reminder_tool import update_reminder_tool
 
-        result = await update_reminder_tool.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
-            config=_cfg_no_user(), reminder_id="r1"
-        )
+        result = await tool_coroutine(update_reminder_tool)(config=_cfg_no_user(), reminder_id="r1")
         assert result == {"error": "User ID is required to update reminder"}
 
     async def test_invalid_stop_after_format(self) -> None:
         from app.agents.tools.reminder_tool import update_reminder_tool
 
-        result = await update_reminder_tool.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(update_reminder_tool)(
             config=_cfg(), reminder_id="r1", stop_after="not-a-date"
         )
         assert "Invalid stop_after format" in result["error"]
@@ -365,7 +352,7 @@ class TestUpdateReminderTool:
 
         from app.agents.tools.reminder_tool import update_reminder_tool
 
-        result = await update_reminder_tool.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(update_reminder_tool)(
             config=_cfg(), reminder_id="r1", repeat="0 9 * * *"
         )
         assert "err" in result["error"]
@@ -376,7 +363,7 @@ class TestUpdateReminderTool:
 
         from app.agents.tools.reminder_tool import update_reminder_tool
 
-        result = await update_reminder_tool.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(update_reminder_tool)(
             config=_cfg(),
             reminder_id="rem-1",
             payload={"title": "New title", "body": "New body"},
@@ -504,7 +491,7 @@ class TestSearchRemindersTool:
 
         from app.agents.tools.reminder_tool import search_reminders_tool
 
-        result = await search_reminders_tool.coroutine(config=_cfg(), query="Meeting")  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(search_reminders_tool)(config=_cfg(), query="Meeting")
         # Only r1 should match
         assert isinstance(result, list)
         assert len(result) == 1
@@ -517,15 +504,13 @@ class TestSearchRemindersTool:
 
         from app.agents.tools.reminder_tool import search_reminders_tool
 
-        result = await search_reminders_tool.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
-            config=_cfg(), query="ZZZ_NONEXISTENT"
-        )
+        result = await tool_coroutine(search_reminders_tool)(config=_cfg(), query="ZZZ_NONEXISTENT")
         assert result == []
 
     async def test_no_user_id(self) -> None:
         from app.agents.tools.reminder_tool import search_reminders_tool
 
-        result = await search_reminders_tool.coroutine(config=_cfg_no_user(), query="X")  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(search_reminders_tool)(config=_cfg_no_user(), query="X")
         assert result == {"error": "User ID is required to search reminders"}
 
     @patch(f"{MODULE}.reminder_scheduler")
@@ -534,7 +519,7 @@ class TestSearchRemindersTool:
 
         from app.agents.tools.reminder_tool import search_reminders_tool
 
-        result = await search_reminders_tool.coroutine(config=_cfg(), query="X")  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(search_reminders_tool)(config=_cfg(), query="X")
         assert "err" in result["error"]
 
     @patch(f"{MODULE}.reminder_scheduler")
@@ -544,5 +529,5 @@ class TestSearchRemindersTool:
 
         from app.agents.tools.reminder_tool import search_reminders_tool
 
-        result = await search_reminders_tool.coroutine(config=_cfg(), query="meeting")  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(search_reminders_tool)(config=_cfg(), query="meeting")
         assert len(result) == 1

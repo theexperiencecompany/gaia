@@ -92,16 +92,27 @@ def test_noqa_with_reason_passes(repo: Path) -> None:
 
 def test_type_ignore_with_codes_but_no_reason_fails(repo: Path) -> None:
     f = repo / "app.py"
-    f.write_text("builder = make(**kw)  # type: ignore[arg-type]\n")
+    f.write_text("builder = make(**kw)  # ty: ignore[invalid-argument-type]\n")
     _git(repo, "add", "-A")
     result = run(repo)
     assert result.returncode == 1
-    assert "type-ignore" in result.stderr
+    assert "ty-ignore" in result.stderr
+
+
+def test_a_mypy_style_ignore_fails_even_with_a_reason(repo: Path) -> None:
+    f = repo / "app.py"
+    f.write_text("builder = make(**kw)  # type: ignore[arg-type]  # upstream ships no stubs\n")
+    _git(repo, "add", "-A")
+    result = run(repo)
+    assert result.returncode == 1
+    assert "name the ty rule" in result.stderr
 
 
 def test_type_ignore_with_reason_passes(repo: Path) -> None:
     f = repo / "app.py"
-    f.write_text("builder = make(**kw)  # type: ignore[arg-type]  # upstream ships no stubs\n")
+    f.write_text(
+        "builder = make(**kw)  # ty: ignore[invalid-argument-type]  # upstream ships no stubs\n"
+    )
     _git(repo, "add", "-A")
     assert run(repo).returncode == 0
 
@@ -109,7 +120,7 @@ def test_type_ignore_with_reason_passes(repo: Path) -> None:
 def test_nosonar_alone_is_not_a_reason(repo: Path) -> None:
     """NOSONAR names another tool's directive; it explains nothing."""
     f = repo / "app.py"
-    f.write_text("run(cmd)  # type: ignore[attr-defined]  # NOSONAR python:S7483\n")
+    f.write_text("run(cmd)  # ty: ignore[unresolved-attribute]  # NOSONAR python:S7483\n")
     _git(repo, "add", "-A")
     result = run(repo)
     assert result.returncode == 1
@@ -118,7 +129,7 @@ def test_nosonar_alone_is_not_a_reason(repo: Path) -> None:
 def test_nosonar_after_a_real_reason_passes(repo: Path) -> None:
     f = repo / "app.py"
     f.write_text(
-        "run(cmd)  # type: ignore[attr-defined]  # SDK stubs absent upstream  # NOSONAR python:S7483\n"
+        "run(cmd)  # ty: ignore[unresolved-attribute]  # SDK stubs absent upstream  # NOSONAR python:S7483\n"
     )
     _git(repo, "add", "-A")
     assert run(repo).returncode == 0

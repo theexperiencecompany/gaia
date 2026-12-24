@@ -163,7 +163,12 @@ class EmailVerdict(BaseModel):
 
     @property
     def skip_certainty(self) -> float | None:
-        """How sure JEV is that nothing is asked of the user: 1 - the highest skip judgment."""
+        """How sure JEV is that nothing is asked of the user: 1 - the highest skip judgment.
+
+        A verdict code gave is certain.
+        """
+        if not self.answers and self.skips:
+            return 1.0
         if not all(judgment in self.answers for judgment in _SKIP_JUDGMENTS):
             return None
         return 1 - max(self.answers[judgment] for judgment in _SKIP_JUDGMENTS)
