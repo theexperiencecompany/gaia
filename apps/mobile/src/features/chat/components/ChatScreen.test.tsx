@@ -140,6 +140,37 @@ describe("a message being written", () => {
     expect(box().value).toBe("On my way");
   });
 
+  it("holds an update back while the phone has no copy of it, until it is saved or cleared", async () => {
+    const app = await openApp();
+    const { hasUnsavedDraft } = await import("../draft-store");
+    const log = vi.spyOn(console, "error").mockReturnValue();
+    const save = vi.spyOn(app.chatDb, "saveDraft");
+    const fail = () => {
+      throw new Error("database or disk is full");
+    };
+
+    save.mockImplementationOnce(fail);
+    type("On my way");
+    expect(hasUnsavedDraft()).toBe(true);
+    await app.open(LISBON);
+    type("Is Thursday free?");
+    expect(hasUnsavedDraft()).toBe(true);
+    await app.open(null);
+    type("On my way!");
+    expect(hasUnsavedDraft()).toBe(false);
+
+    save.mockImplementation(fail);
+    type("On my way now");
+    expect(hasUnsavedDraft()).toBe(true);
+    type("");
+    expect(hasUnsavedDraft()).toBe(false);
+    type("For Ada only");
+    await app.signIn(BEN);
+    expect(hasUnsavedDraft()).toBe(false);
+    save.mockRestore();
+    log.mockRestore();
+  });
+
   it("belongs to its chat, and a new chat has its own", async () => {
     const app = await openApp();
     type("Something new");

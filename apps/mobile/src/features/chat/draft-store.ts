@@ -71,15 +71,21 @@ export const useDraftStore = create<DraftState>((set) => ({
     }),
 }));
 
+/** The chats whose words are only on the screen, because saving them failed. */
+const unsaved = new Set<string>();
+
 // With every letter: the app can be closed at any moment.
 useDraftStore.subscribe(({ drafts }, previous) => {
   if (drafts === previous.drafts) return;
-  try {
-    for (const [key, text] of Object.entries(drafts))
-      if (text !== previous.drafts[key]) chatDb.saveDraft(key, text);
-  } catch (error) {
-    // The words are still on the screen; only the copy is missing.
-    reportStorageError(error);
+  for (const [key, text] of Object.entries(drafts)) {
+    if (text === previous.drafts[key]) continue;
+    unsaved.delete(key);
+    try {
+      chatDb.saveDraft(key, text);
+    } catch (error) {
+      if (text) unsaved.add(key);
+      reportStorageError(error);
+    }
   }
 });
 
@@ -91,13 +97,16 @@ export function useDraft(): string {
   return useDraftStore(({ drafts }) => drafts[key] ?? "");
 }
 
-/** Whether a restart would lose part of the message being written: its words are saved, the rest is not. */
+/** Whether a restart would lose something being written: a file, a tool or a reply, or words that could not be saved. */
 export function hasUnsavedDraft(): boolean {
   const { attachments, tool, replyTo } = useDraftStore.getState();
-  return Boolean(attachments.length > 0 || tool || replyTo);
+  return Boolean(unsaved.size > 0 || attachments.length > 0 || tool || replyTo);
 }
 
 /** Forget everything being written; the phone's copy goes with the chats. */
-export const forgetDrafts = () => useDraftStore.setState(NOTHING_WRITTEN);
+export function forgetDrafts(): void {
+  unsaved.clear();
+  useDraftStore.setState(NOTHING_WRITTEN);
+}
 
 export const useAppendToInput = () => useDraftStore((state) => state.append);
