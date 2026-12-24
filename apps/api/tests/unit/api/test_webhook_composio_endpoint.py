@@ -26,7 +26,7 @@ from app.services.composio.webhook_metrics import (
     create_composio_webhook_series,
 )
 from app.services.integrations.integration_expiry import AccountExpired
-from tests.helpers import last_await, series_labels
+from tests.helpers import captured_wide_event, last_await, series_labels
 from tests.integration_account_factories import EXPIRED_AT
 
 ENDPOINT = "/api/v1/webhook/composio"
@@ -400,6 +400,14 @@ class TestTheBackgroundExpiry:
         pause.assert_not_awaited()
         pause_watches.assert_not_awaited()
         announce.assert_not_awaited()
+
+    async def test_the_job_says_whose_connection_it_expired(self) -> None:
+        with patch(f"{TASKS}.expire_account", AsyncMock(return_value=None)):
+            async with captured_wide_event() as event:
+                await _tasks().expire_composio_connection({}, "user-1", "gmail", "revoked", "ca_1")
+
+        assert event["user"] == {"id": "user-1"}
+        assert event["webhook"] == {"integration_id": "gmail"}
 
     async def test_a_stall_is_logged_rather_than_disappearing_with_the_task(self) -> None:
         async def _never_finishes(*_a: object, **_k: object) -> None:
@@ -791,6 +799,32 @@ class TestBackgroundTriggerProcessing:
             pytest.raises(asyncio.CancelledError),
         ):
             await _tasks().dispatch_trigger_event({}, _trigger_delivery())
+
+    async def test_the_event_goes_to_its_own_types_handler_and_says_whose_it_is(self) -> None:
+        handler = MagicMock(process_event=AsyncMock())
+        with patch(f"{TASKS}.get_handler_by_event", return_value=handler) as get_handler:
+            async with captured_wide_event() as event:
+                await _tasks().dispatch_trigger_event({}, _trigger_delivery())
+
+        get_handler.assert_called_once_with("GMAIL_NEW_GMAIL_MESSAGE")
+        assert event["user"] == {"id": "user-1"}
+        assert event["webhook"] == {
+            "event_type": "GMAIL_NEW_GMAIL_MESSAGE",
+            "trigger_id": "uuid-1",
+        }
+
+    async def test_a_handler_that_hangs_is_cut_off_and_counted_failed(self) -> None:
+        async def hang(**_event: object) -> None:
+            await asyncio.sleep(5)
+
+        before = _webhook_count("gaia_trigger_webhook_total", "failed")
+        with (
+            patch(f"{TASKS}.WEBHOOK_TASK_TIMEOUT", 0.01),
+            patch(f"{TASKS}.get_handler_by_event", return_value=MagicMock(process_event=hang)),
+        ):
+            await _tasks().dispatch_trigger_event({}, _trigger_delivery())
+
+        assert _webhook_count("gaia_trigger_webhook_total", "failed") == before + 1
 
     async def test_an_event_no_handler_knows_fails_its_job(self) -> None:
         with (

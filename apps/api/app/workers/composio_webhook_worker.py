@@ -19,12 +19,13 @@ from app.workers.tasks.composio_webhook_tasks import (
 
 def build_composio_webhook_worker() -> Worker:
     """Build the arq Worker that does webhook deliveries' work, COMPOSIO_WEBHOOK_QUEUE_MAX_JOBS at a time."""
-    dispatch = arq_function(
+    # mutmut reads a keyword argument's pragma on its call's first line.
+    dispatch = arq_function(  # pragma: no mutate — name=None registers the same name
         dispatch_trigger_event,
         name=DISPATCH_TRIGGER_EVENT_TASK,
         timeout_seconds=WORKER_JOB_TIMEOUT_SECONDS,
     )
-    expire = arq_function(
+    expire = arq_function(  # pragma: no mutate — name=None registers the same name
         expire_composio_connection,
         name=EXPIRE_CONNECTION_TASK,
         timeout_seconds=WORKER_JOB_TIMEOUT_SECONDS,
