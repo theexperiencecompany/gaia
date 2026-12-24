@@ -217,7 +217,7 @@ async def _seed_first_conversation(
         return None
 
 
-async def get_user_onboarding_status(user_id: str) -> OwnOnboardingStatus:
+async def get_user_onboarding_status(user_id: str) -> OnboardingStatusResponse:
     """Get user's onboarding status and preferences."""
     try:
         user = await user_repository.get(user_id)
@@ -225,10 +225,7 @@ async def get_user_onboarding_status(user_id: str) -> OwnOnboardingStatus:
         if user is None:
             raise HTTPException(status_code=404, detail="User not found")
 
-        return OwnOnboardingStatus(
-            **dict(_onboarding_status(user)),
-            has_used_gaia=await conversation_repository.has_used_gaia(user_id),
-        )
+        return _onboarding_status(user)
 
     except HTTPException:
         raise
@@ -241,6 +238,14 @@ async def get_user_onboarding_status(user_id: str) -> OwnOnboardingStatus:
             exc_info=True,
         )
         raise HTTPException(status_code=500, detail="An internal error occurred") from e
+
+
+async def get_own_onboarding_status(user_id: str) -> OwnOnboardingStatus:
+    """Get the status with whether they ever used GAIA: a query more, so apart from what each page load asks."""
+    status = await get_user_onboarding_status(user_id)
+    return OwnOnboardingStatus(
+        **dict(status), has_used_gaia=await conversation_repository.has_used_gaia(user_id)
+    )
 
 
 async def update_onboarding_preferences(

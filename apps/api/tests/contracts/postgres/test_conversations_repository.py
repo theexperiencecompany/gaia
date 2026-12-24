@@ -334,6 +334,18 @@ async def test_a_linked_chat_app_counts_once_they_write_there_themselves(
     assert await repo.has_used_gaia(owner) is True
 
 
+async def test_words_in_a_thread_gaia_opened_do_not_count_for_a_linked_chat_app(
+    repo: ConversationRepository, owner: str
+) -> None:
+    await repo.create(_doc(owner, source=ConversationSource.TELEGRAM))
+    thread = _doc(
+        owner, system_purpose=next(iter(SystemPurpose)), source=ConversationSource.WORKFLOW_SYSTEM
+    )
+    await repo.create(thread)
+    await _say(thread, _asked("run this workflow"))
+    assert await repo.has_used_gaia(owner) is False
+
+
 async def test_owner_ids_names_the_one_holder_of_an_id(
     repo: ConversationRepository, owner: str
 ) -> None:
