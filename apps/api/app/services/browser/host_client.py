@@ -111,8 +111,10 @@ async def _request(
     return response
 
 
-async def create_session(storage_state: StorageState | None, host_url: str) -> CreatedSession:
-    """Create an isolated browser session, seeding storage_state when given.
+async def create_session(
+    storage_state: StorageState | None, host_url: str, user_id: str
+) -> CreatedSession:
+    """Create user_id an isolated browser session, seeding storage_state when given.
 
     The session lives on a lease: each write of its record renews it for the record's lifetime.
     """
@@ -121,7 +123,7 @@ async def create_session(storage_state: StorageState | None, host_url: str) -> C
         "/sessions",
         host_url,
         timeout=_CREATE_TIMEOUT_SECONDS,
-        body=CreateSessionRequest(storage_state=storage_state),
+        body=CreateSessionRequest(storage_state=storage_state, user_id=user_id),
     )
     return CreatedSession.model_validate(response.json())
 

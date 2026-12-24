@@ -104,7 +104,9 @@ def _event(loguru: MagicMock) -> dict[str, Any]:
 def test_a_created_session_comes_back_as_websocket_urls_carrying_its_own_token(
     client: TestClient, host: _HostStub
 ) -> None:
-    resp = client.post("/sessions", json={"storage_state": {"cookies": [], "origins": []}})
+    resp = client.post(
+        "/sessions", json={"storage_state": {"cookies": [], "origins": []}, "user_id": "u1"}
+    )
 
     assert resp.status_code == 200
     assert resp.json() == {
@@ -113,7 +115,7 @@ def test_a_created_session_comes_back_as_websocket_urls_carrying_its_own_token(
         "live_ws": f"ws://bh:8930/live/s1?token={_LIVE_TOKEN}",
         "engine": "chromium",
     }
-    assert last_await(host.create_context).args == ({"cookies": [], "origins": []},)
+    assert last_await(host.create_context).args == ({"cookies": [], "origins": []}, "u1")
 
 
 def test_the_sandbox_reaches_the_cdp_route_at_its_own_address_and_the_live_view_stays_internal(

@@ -33,11 +33,12 @@ from app.browser_host.cdp_mux import (
     cdp_call,
 )
 from app.browser_host.cdp_shapes import CreatedContext, CreatedTarget, TargetInfoReply, TargetList
-from app.browser_host.egress_proxy import EgressProxy, EgressUpstream
+from app.browser_host.egress_proxy import EgressProxy, open_relays, relay_for
 from app.browser_host.engine import (
     ChromiumBinary,
     Engine,
     launch_engine,
+    proxy_bypass_list,
     resolve_chromium_binary,
 )
 from app.browser_host.gate_records import GateRecord, SecretDocument
@@ -225,8 +226,9 @@ class BrowserHost:
         self._memory = memory
         self.failed = False
         self._chromium: ChromiumBinary | None = None
-        # The relay every engine reaches sites through, when BROWSER_HOST_EGRESS_PROXY is set.
-        self._egress: EgressProxy | None = None
+        # The relays sites are reached through, one per BROWSER_HOST_EGRESS_PROXY address: each user
+        # keeps one, and the engines' own traffic takes the first.
+        self._egress: list[EgressProxy] = []
         # Chromium's own User-Agent without the headless marker, learned on its first launch.
         self._user_agent: str | None = None
         self._engine: Engine | None = None
@@ -255,18 +257,14 @@ class BrowserHost:
         self._engine = await self._launch()
         log.info(f"{LogTag.BROWSER} browser host started")
 
-    async def _start_egress(self, url: SecretStr) -> None:
-        """Start the egress relay and prove the proxy behind it opens a tunnel; raise otherwise."""
-        egress = await EgressProxy.open(EgressUpstream.parse(url))
-        try:
-            await egress.check()
-        except BaseException:
-            egress.close()
-            raise
-        self._egress = egress
+    async def _start_egress(self, urls: SecretStr) -> None:
+        self._egress = await open_relays(urls)
         log.info(
             f"{LogTag.BROWSER} browser host egress goes through a proxy",
-            browser={"operation": "egress_check", "upstream": egress.upstream.address},
+            browser={
+                "operation": "egress_check",
+                "upstreams": [relay.upstream.address for relay in self._egress],
+            },
         )
 
     async def stop(self) -> None:
@@ -282,8 +280,8 @@ class BrowserHost:
             self._retiring.clear()
             for engine in engines:
                 await self._stop_engine(engine)
-        if self._egress is not None:
-            self._egress.close()
+        for relay in self._egress:
+            relay.close()
         log.info(f"{LogTag.BROWSER} browser host stopped")
 
     @property
@@ -293,8 +291,12 @@ class BrowserHost:
 
     # --- session registry ---
 
-    async def create_context(self, storage_state: StorageState | None) -> HostSession:
+    async def create_context(
+        self, storage_state: StorageState | None, user_id: str | None = None
+    ) -> HostSession:
         """Create an isolated context with one blank page, seeded with storage_state when given.
+
+        user_id's sessions all reach sites from one address, when the host has several.
 
         Raises AtCapacityError once admission refuses, so the caller gets a clean
         429 instead of an engine that slowly runs out of memory.
@@ -309,7 +311,7 @@ class BrowserHost:
             try:
                 mux = self._connect(engine.root_ws_url)
                 await mux.start()
-                session = await self._open_session(mux, engine, storage_state)
+                session = await self._open_session(mux, engine, storage_state, user_id)
                 async with self._lock:
                     # The reservation becomes the session in one critical section, so a
                     # concurrent create never sees it counted twice.
@@ -335,10 +337,17 @@ class BrowserHost:
         return session
 
     async def _open_session(
-        self, mux: CdpMux, engine: Engine, storage_state: StorageState | None
+        self, mux: CdpMux, engine: Engine, storage_state: StorageState | None, user_id: str | None
     ) -> HostSession:
+        options = _CTX_OPTS
+        if user_id is not None and len(self._egress) > 1 and engine.kind is BrowserEngine.CHROMIUM:
+            options = {
+                **_CTX_OPTS,
+                "proxyServer": relay_for(user_id, self._egress).url,
+                "proxyBypassList": proxy_bypass_list(),
+            }
         context_id = CreatedContext.model_validate(
-            await cdp_call(mux, "Target.createBrowserContext", _CTX_OPTS)
+            await cdp_call(mux, "Target.createBrowserContext", options)
         ).browser_context_id
         # Downloads are refused before the context can navigate, scoped to it alone.
         await cdp_call(
@@ -623,7 +632,7 @@ class BrowserHost:
             browser_host_settings.BROWSER_ENGINE,
             self._chromium,
             self._user_agent,
-            None if self._egress is None else self._egress.url,
+            self._egress[0].url if self._egress else None,
         )
         self._supervisors[engine] = asyncio.create_task(self._supervise(engine))
         if engine.kind is BrowserEngine.CHROMIUM:

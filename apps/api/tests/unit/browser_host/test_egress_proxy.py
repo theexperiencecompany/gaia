@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+from collections import Counter
 from collections.abc import AsyncIterator
 from typing import Any
 from unittest.mock import MagicMock
@@ -17,11 +18,18 @@ import pytest
 import pytest_asyncio
 
 from app.browser_host import egress_proxy as egress_mod, host as host_mod
-from app.browser_host.egress_proxy import EgressProxy, EgressProxyError, EgressUpstream
+from app.browser_host.egress_proxy import (
+    EgressProxy,
+    EgressProxyError,
+    EgressUpstream,
+    open_relays,
+    relay_for,
+)
+from app.browser_host.engine import proxy_bypass_list
 from app.config.browser_host_settings import browser_host_settings
 from app.constants.browser import BrowserEngine
 from shared.py.wide_events import log
-from tests.unit.browser_host.conftest import Launcher, StubEngine, make_host
+from tests.unit.browser_host.conftest import FakeEngine, Launcher, StubEngine, make_host
 
 pytestmark = pytest.mark.unit
 
@@ -442,3 +450,89 @@ async def test_a_host_whose_proxy_refuses_it_fails_to_start_and_launches_nothing
 
     assert launcher.launched == []
     resolve.assert_not_called()
+
+
+# --- several addresses ---
+
+
+def _two(upstream: _Upstream, other: str) -> SecretStr:
+    return SecretStr(f"{upstream.url().get_secret_value()} {other}")
+
+
+async def test_an_address_that_does_not_answer_is_left_out_and_the_rest_serve(
+    upstream: _Upstream, unused_tcp_port: int
+) -> None:
+    relays = await open_relays(_two(upstream, f"http://127.0.0.1:{unused_tcp_port}"))
+
+    assert [relay.upstream.port for relay in relays] == [upstream.port]
+    relays[0].close()
+
+
+async def test_no_address_answering_fails_with_why(unused_tcp_port: int) -> None:
+    with pytest.raises(EgressProxyError, match="did not answer"):
+        await open_relays(SecretStr(f"http://127.0.0.1:{unused_tcp_port}"))
+
+
+async def test_a_malformed_address_beside_a_good_one_fails_without_echoing_it(
+    upstream: _Upstream,
+) -> None:
+    with pytest.raises(EgressProxyError) as raised:
+        await open_relays(_two(upstream, "socks5://u:hunter2@10.0.0.1:1"))
+
+    assert "hunter2" not in str(raised.value)
+
+
+def _relays(count: int) -> list[EgressProxy]:
+    return [EgressProxy(EgressUpstream("10.0.0.1", port, None)) for port in range(count)]
+
+
+def test_a_user_keeps_one_address_and_the_users_spread_over_all_of_them() -> None:
+    relays = _relays(5)
+    users = [f"user-{n}" for n in range(500)]
+    first = {user: relay_for(user, relays) for user in users}
+
+    assert {user: relay_for(user, relays[::-1]) for user in users} == first
+    assert min(Counter(id(relay) for relay in first.values()).values()) > 60
+
+
+def test_losing_an_address_moves_only_its_own_users() -> None:
+    relays = _relays(5)
+    users = [f"user-{n}" for n in range(200)]
+    before = {user: relay_for(user, relays) for user in users}
+
+    after = {user: relay_for(user, relays[1:]) for user in users}
+
+    assert all(after[user] is before[user] for user in users if before[user] is not relays[0])
+
+
+@pytest.mark.parametrize(
+    ("kind", "user_id", "addresses", "own"),
+    [
+        (BrowserEngine.CHROMIUM, "u1", 3, True),
+        (BrowserEngine.CHROMIUM, None, 3, False),
+        (BrowserEngine.CHROMIUM, "u1", 1, False),
+        (BrowserEngine.OBSCURA, "u1", 3, False),
+    ],
+)
+async def test_a_users_context_gets_its_own_address_only_when_there_are_several(
+    kind: BrowserEngine, user_id: str | None, addresses: int, own: bool
+) -> None:
+    engine = FakeEngine()
+    host = make_host(StubEngine(kind=kind), mux=engine)
+    relays = _relays(addresses)
+    for port, relay in enumerate(relays):
+        relay._port = 9000 + port
+    host._egress = relays
+
+    session = await host.create_context(None, user_id)
+
+    options = engine.params_for("Target.createBrowserContext")[0]
+    assert options is not None
+    if own:
+        assert options["proxyServer"] == relay_for("u1", relays).url
+        assert options["proxyBypassList"] == proxy_bypass_list()
+    else:
+        assert "proxyServer" not in options
+    host._egress = []
+    session.end_timers()
+    await host.stop()

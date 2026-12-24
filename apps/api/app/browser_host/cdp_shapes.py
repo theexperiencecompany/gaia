@@ -234,6 +234,7 @@ class CommandParams(CdpModel):
     function_declaration: str = ""
     object_id: str | None = None
     arguments: list[JsonValue] | None = None
+    await_promise: bool = False
 
 
 class _ScriptParams(CdpModel):

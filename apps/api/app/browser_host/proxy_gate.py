@@ -250,8 +250,7 @@ class CdpGate:
         key = PermitKey(self._page(session), PermitAction.CODE, code_hash(code))
         if self._record.take(key):
             return await self._send(message)
-        params = command.params.model_dump(by_alias=True, exclude_unset=True)
-        reply = await self._read_only({**message, "params": params})
+        reply = await self._read_only(command.params, message)
         if not is_side_effect_reply(reply):
             return reply
         if await self._inspect.typed_only_field(session) is not None:
@@ -261,15 +260,17 @@ class CdpGate:
             )
         return await self._hold_code(session, CHANGING_PAGE_JS, code, key)
 
-    async def _read_only(self, message: CdpFrame) -> CdpFrame:
+    async def _read_only(self, params: CommandParams, message: CdpFrame) -> CdpFrame:
         """Run page JavaScript that may change nothing, waiting for its answer only when that is a promise.
 
         Chrome 159 counts waiting for a value that is already there as a side effect.
         """
-        checked = {**message["params"], "throwOnSideEffect": True}
-        waits = checked.pop("awaitPromise", False)
+        checked = {
+            **params.model_dump(by_alias=True, exclude_unset=True, exclude={"await_promise"}),
+            "throwOnSideEffect": True,
+        }
         reply = await self._send({**message, "params": checked})
-        if not waits or not _may_be_promise(reply):
+        if not params.await_promise or not _may_be_promise(reply):
             return reply
         waited = await self._send({**message, "params": {**checked, "awaitPromise": True}})
         return reply if is_side_effect_reply(waited) else waited

@@ -222,7 +222,7 @@ async def create_session(request: Request, payload: CreateSessionRequest) -> Cre
     log.set(browser={"operation": "create"})
     try:
         session = await _within_deadline(
-            request, partial(_host.create_context, payload.storage_state)
+            request, partial(_host.create_context, payload.storage_state, payload.user_id)
         )
     except AtCapacityError as exc:
         admission = {

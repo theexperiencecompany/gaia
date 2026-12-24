@@ -108,7 +108,7 @@ async def open_host_session(
     domain = host_of(start_url)
     saved_login = await load_storage_state(user_id, domain)
     seeded_domains = {domain} if saved_login is not None and domain is not None else set()
-    host = await host_client.create_session(saved_login, host_url)
+    host = await host_client.create_session(saved_login, host_url, user_id)
     session = BrowserHostSession(
         session_id=host.session_id,
         cdp_url=host.cdp_ws,

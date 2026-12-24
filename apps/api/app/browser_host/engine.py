@@ -152,6 +152,14 @@ def _ad_host_patterns() -> list[str]:
     return [pattern for host in AD_HOSTS for pattern in (host, f"*.{host}")]
 
 
+def proxy_bypass_list() -> str:
+    """Return what Chromium reaches without its proxy: ad hosts alone, which then meet the host rules' refusal.
+
+    A proxy is handed names unresolved, so through it an ad host would load.
+    """
+    return ";".join([_PROXY_EVERYTHING, *_ad_host_patterns()])
+
+
 def chromium_argv(
     chromium: ChromiumBinary, profile_dir: str, user_agent: str | None, egress_proxy: str | None
 ) -> list[str]:
@@ -180,9 +188,7 @@ def chromium_argv(
         args.append(f"--user-agent={user_agent}")
     if egress_proxy is not None:
         args.append(f"--proxy-server={egress_proxy}")
-        # A proxy is handed names unresolved, so ad hosts skip it and meet the refusal above.
-        bypass = ";".join([_PROXY_EVERYTHING, *_ad_host_patterns()])
-        args.append(f"--proxy-bypass-list={bypass}")
+        args.append(f"--proxy-bypass-list={proxy_bypass_list()}")
         args.append(f"--force-webrtc-ip-handling-policy={_WEBRTC_PROXIED_ONLY}")
     if chromium.desktop:
         # Chromium reads the last of a repeated switch, so these replace the defaults above.

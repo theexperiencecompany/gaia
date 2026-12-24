@@ -142,6 +142,7 @@ async def test_create_session_receives_the_loaded_storage_state(
     await _round_trip()
 
     assert host_client.created == [(sentinel_state, _HOST)]
+    assert host_client.created_for == ["u1"]
 
 
 async def test_session_fields_are_mapped_from_the_host_response(

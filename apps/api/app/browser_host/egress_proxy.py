@@ -12,7 +12,9 @@ from __future__ import annotations
 
 import asyncio
 import base64
+from collections.abc import Sequence
 from dataclasses import dataclass
+import hashlib
 import re
 from urllib.parse import unquote, urlsplit
 
@@ -24,7 +26,9 @@ from shared.py.wide_events import log
 
 _LOOPBACK = "127.0.0.1"
 _UPSTREAM_SCHEME = "http"
-_MALFORMED = "BROWSER_HOST_EGRESS_PROXY must be http://[user:password@]host:port"
+_MALFORMED = (
+    "BROWSER_HOST_EGRESS_PROXY must be http://[user:password@]host:port, or several apart by spaces"
+)
 _CRLF = b"\r\n"
 _HEAD_END = _CRLF + _CRLF
 # Chrome's own cap on a response head; a longer head either way is dropped, not buffered.
@@ -314,3 +318,41 @@ class EgressProxy:
             )
         to_client.write(head if tunnel else close_response_head(head))
         await _pipe(upstream, to_client)
+
+
+async def open_relays(urls: SecretStr) -> list[EgressProxy]:
+    """Open a relay to every whitespace-separated proxy in urls that opens a tunnel; raise when none does.
+
+    One that does not is left out with an error: its users move to another address.
+    """
+    relays: list[EgressProxy] = []
+    failure: EgressProxyError | None = None
+    for url in urls.get_secret_value().split():
+        relay = await EgressProxy.open(EgressUpstream.parse(SecretStr(url)))
+        try:
+            await relay.check()
+        except EgressProxyError as exc:
+            relay.close()
+            failure = exc
+            log.error(
+                f"{LogTag.BROWSER} egress proxy left out",
+                error_type=type(exc).__name__,
+                browser={"operation": "egress_check", "upstream": relay.upstream.address},
+            )
+        except BaseException:
+            for opened in (relay, *relays):
+                opened.close()
+            raise
+        else:
+            relays.append(relay)
+    if not relays:
+        raise failure or EgressProxyError(_MALFORMED)
+    return relays
+
+
+def relay_for(user_id: str, relays: Sequence[EgressProxy]) -> EgressProxy:
+    """Return the relay a user always browses through; adding or removing another moves only the users it gains or had."""
+    return max(
+        relays,
+        key=lambda relay: hashlib.sha256(f"{user_id}|{relay.upstream.address}".encode()).digest(),
+    )

@@ -17,9 +17,10 @@ from app.constants.browser import (
 
 
 class CreateSessionRequest(BaseModel):
-    """Create-session payload: optional storage state to seed the new context."""
+    """Create-session payload: storage state to seed the new context, and the user, who keeps one address."""
 
     storage_state: StorageState | None = None
+    user_id: str | None = None
 
 
 class LeaseRequest(BaseModel):

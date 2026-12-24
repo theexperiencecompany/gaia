@@ -88,9 +88,9 @@ class BrowserHostSettings(BaseSettings):
     # Fortress's license, which its binary verifies offline at launch. The pinned
     # release runs its strongest engine with or without it (measured 2026-12-03).
     TILION_LICENSE_KEY: SecretStr | None = None
-    # Every engine's traffic goes through this proxy, http://[user:password@]host:port,
-    # with a startup check that it answers; unset, the engines reach sites directly.
-    # The credential stays in the host (app/browser_host/egress_proxy.py), off argv and logs.
+    # The proxy sites are reached through, http://[user:password@]host:port, checked at startup.
+    # Several, apart by spaces, give each user one of their own; all should sit in FORTRESS_TIMEZONE.
+    # The credentials stay in the host (app/browser_host/egress_proxy.py), off argv and logs.
     BROWSER_HOST_EGRESS_PROXY: SecretStr | None = None
     # Test-only: exact origins (scheme://host:port, comma-separated) a navigation may
     # reach though they resolve private, for the hermetic browser stack's fixture site.
