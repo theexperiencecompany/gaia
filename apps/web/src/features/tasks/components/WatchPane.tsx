@@ -75,7 +75,7 @@ export default function WatchPane({
         rows={2}
         className={inputVariants({
           variant: "sunken",
-          placeholder: "subtle",
+          placeholder: "faint",
           className: toneVariants({
             tone: "strong",
             className: "block w-full resize-none text-sm leading-5",
@@ -154,7 +154,7 @@ export default function WatchPane({
                   }
                   placeholder="Your answer"
                   className={inputVariants({
-                    placeholder: "subtle",
+                    placeholder: "faint",
                     className: toneVariants({
                       tone: "strong",
                       className: "text-sm",

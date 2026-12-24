@@ -21,11 +21,11 @@ export default function Segmented<Key extends string>({
     <fieldset
       aria-label={label}
       className={surfaceVariants({
-          tone: "inset",
-          size: "sm",
-          pad: "none",
-          className: "mx-0 flex h-9 min-w-0 gap-1 border-0 p-1",
-        })}
+        tone: "inset",
+        size: "sm",
+        pad: "none",
+        className: "mx-0 flex h-9 min-w-0 gap-1 border-0 p-1",
+      })}
     >
       {options.map((option) => {
         const isOn = option.key === value;
@@ -35,11 +35,11 @@ export default function Segmented<Key extends string>({
             size="sm"
             variant={isOn ? "default-solid" : "text"}
             tone={isOn ? "strong" : "muted"}
-            hoverTone={isOn ? "none" : "bright"}
+            hoverTone={isOn ? "none" : "ink"}
             inset="tight"
             aria-pressed={isOn}
             onPress={() => onChange(option.key)}
-            className="h-7 min-w-0 flex-1 gap-1.5 text-[13px] font-medium"
+            className="h-7 min-w-0 flex-1 gap-1.5 text-sm font-medium"
           >
             {option.icon}
             {option.label}

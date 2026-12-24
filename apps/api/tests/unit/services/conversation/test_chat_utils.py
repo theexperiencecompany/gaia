@@ -8,7 +8,7 @@ import pytest
 
 from app.agents.prompts.convo_prompts import CONVERSATION_DESCRIPTION_GENERATOR
 from app.models.agent_models import get_user_id
-from app.models.message_models import MessageDict, SelectedWorkflowData
+from app.models.message_models import MessageDict
 from app.services.conversation.chat_utils import (
     PromptResponse,
     _generate_description_from_message,
@@ -74,31 +74,19 @@ class TestGenerateDescriptionFromMessage:
 
         assert get_user_id(mock_ainvoke.call_args.kwargs["config"]) == USER_ID
 
-    @pytest.mark.parametrize(("title", "said"), [("Morning brief", True), (None, False)])
-    async def test_the_prompt_names_the_workflow_only_when_there_is_one(
-        self, title: str | None, said: bool
-    ) -> None:
-        workflow = (
-            SelectedWorkflowData(id="w1", title=title, description="", steps=[]) if title else None
-        )
+    async def test_the_prompt_is_the_users_words_and_the_tool_they_picked(self) -> None:
         with patch(
             "app.services.conversation.chat_utils.do_prompt_no_stream",
             new_callable=AsyncMock,
             return_value=PromptResponse(response="A title"),
         ) as ask:
             await _generate_description_from_message(
-                {"role": "user", "content": "go"},
-                selected_tool=None,
-                selected_workflow=workflow,
-                user_id=USER_ID,
+                {"role": "user", "content": "go"}, selected_tool="calendar", user_id=USER_ID
             )
 
-        expected = CONVERSATION_DESCRIPTION_GENERATOR.format(
-            user_message="go",
-            selected_tool=None,
-            workflow_context=" - Workflow: Morning brief" if said else "",
+        assert last_await(ask).kwargs["prompt"] == CONVERSATION_DESCRIPTION_GENERATOR.format(
+            user_message="go", selectedTool="calendar"
         )
-        assert last_await(ask).kwargs["prompt"] == expected
 
 
 SAID: MessageDict = {"role": "user", "content": "plan my week"}

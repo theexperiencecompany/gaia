@@ -7,6 +7,7 @@ from app.agents.prompts.mail_thread_prompts import (
     MAIL_THREAD_REJECTED,
     MAIL_THREAD_UNREADABLE,
 )
+from app.constants.mail_threads import MAIL_THREAD_LABEL
 from app.models.mail_thread_models import DraftChange, MailDecision, ThreadState
 from app.services.checked_call import CheckedCall, Rejected
 from app.services.hil.utils import untrusted_fence
@@ -14,7 +15,6 @@ from app.services.tasks.jobs.mail_thread.facts import MailFacts, written_out, wr
 from app.services.tasks.jobs.mail_thread.standing import DraftStanding
 from app.services.tasks.jobs.shape import JobRun, Question
 
-MAIL_THREAD_LABEL = "mail_thread_look"
 _ATTEMPTS = 3
 #: "[your name]", "[insert link]": a blank the model left for someone else to fill.
 _PLACEHOLDER = re.compile(

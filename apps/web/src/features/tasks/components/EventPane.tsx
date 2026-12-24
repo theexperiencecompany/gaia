@@ -233,7 +233,7 @@ export default function EventPane({
                 >
                   <item.Icon className="size-4 shrink-0 text-ink-muted" />
                   {item.name}
-                  <span className="truncate text-[13px] text-ink-faint">
+                  <span className="truncate text-xs text-ink-faint">
                     {item.hint}
                   </span>
                   {isOn && (
@@ -280,7 +280,7 @@ export default function EventPane({
           </section>
         ))}
         {matches.length === 0 && anywhere.length === 0 && (
-          <p className="px-2 py-6 text-center text-[13px] text-ink-faint">
+          <p className="px-2 py-6 text-center text-sm text-ink-faint">
             Nothing matches
           </p>
         )}
