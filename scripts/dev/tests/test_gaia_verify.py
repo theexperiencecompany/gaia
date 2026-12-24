@@ -143,7 +143,11 @@ def test_each_run_writes_its_verdicts_under_its_own_log_dir(
 def _checkout_without_node_modules(tmp_path: Path) -> Path:
     """Build a git checkout carrying ci:local and the nx lib it reads, and no node_modules."""
     root = tmp_path / "checkout"
-    for rel in ("scripts/dev/gaia_verify.py", "scripts/ci/lib/nx_affected.py"):
+    for rel in (
+        "scripts/dev/gaia_verify.py",
+        "scripts/ci/lib/nx_affected.py",
+        "scripts/ci/lib/only_checks.py",
+    ):
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(REPO_ROOT / rel, root / rel)
     subprocess.run(["git", "init", "-q"], cwd=root, check=True)

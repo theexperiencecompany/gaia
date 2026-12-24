@@ -76,6 +76,9 @@ Subcommands:
         job's post then skips it.
     reuse-plan --repo R --workflow W --branch B --base B --head-sha S --run-id N --event E
         Write `reused`: the checks whose last pass on this PR still holds.
+    passed-jobs --repo R --workflow W --branch B --base B --run-id N
+        On a manual run: the jobs this branch's earlier manual runs passed and
+        nothing changed since. detect does not start them again.
     queue-verified --repo R --workflow W --sha S
         Write `queue_run` / `queue_run_url`: the green merge_group run that
         already checked S, or empty (full tier), including when the API fails.
@@ -111,6 +114,7 @@ import sys
 import time
 import tomllib
 from typing import NamedTuple, TypedDict, cast
+import urllib.parse
 import zipfile
 
 from lib import nx_affected, output_findings, test_slices
@@ -2064,13 +2068,13 @@ def _validated_base(head_sha: str) -> str | None:
     return next(parent for parent in commits[1:] if parent != head_sha)
 
 
-def _recorded_base(gh: GitHub, job: Json) -> str | None:
+def _recorded_base(gh: GitHub, job: Json, title: str = VALIDATED_BASE_TITLE) -> str | None:
     """Return the base tip an earlier run's plan annotated on its detect job, if it left one."""
     url = text_of(job, "check_run_url")
     if "api.github.com/" not in url:
         return None
     for note in gh.get_list(f"{url.split('api.github.com/', 1)[1]}/annotations"):
-        if note.get("title") == VALIDATED_BASE_TITLE:
+        if note.get("title") == title:
             return str(note.get("message", "")).strip() or None
     return None
 
@@ -2262,6 +2266,111 @@ def cmd_reuse_plan(args: list[str]) -> int:
     return 0
 
 
+# A manual run reuses whole jobs, not checks: it starts up to 40 of them, and each branch ran
+# the full set 2.5 times on average (2026-12-23), mostly repeating jobs nothing had touched.
+MANUAL_LOOKBACK_RUNS = 10
+
+
+def _job_of(row: Json) -> str:
+    """Return the ci.yml job a run's row belongs to: `web-build / cf-build`, `test-python (unit-a)`."""
+    return text_of(row, "name").partition(" ")[0]
+
+
+def _job_outcomes(rows: list[Json]) -> dict[str, bool]:
+    """Say for each job that ran to an end whether every one of its rows passed."""
+    outcomes: dict[str, bool] = {}
+    for row in rows:
+        conclusion = row.get("conclusion")
+        if conclusion in ("skipped", "cancelled", None):
+            continue
+        job = _job_of(row)
+        outcomes[job] = outcomes.get(job, True) and conclusion == "success"
+    unfinished = {_job_of(row) for row in rows if row.get("conclusion") in ("cancelled", None)}
+    return {job: passed for job, passed in outcomes.items() if not passed or job not in unfinished}
+
+
+def _manual_anchors(gh: GitHub, runs: _PrRuns, wanted: set[str]) -> dict[str, _Anchor]:
+    """Return the run each job last ended in, for the jobs that passed there against this base."""
+    listing = gh.get(
+        f"repos/{runs.repo}/actions/workflows/{runs.workflow}/runs"
+        f"?branch={urllib.parse.quote(runs.branch, safe='')}&event=workflow_dispatch"
+        f"&status=completed&per_page={MANUAL_LOOKBACK_RUNS}"
+    )
+    anchors: dict[str, _Anchor] = {}
+    decided: set[str] = set()
+    for run in records(listing, "workflow_runs"):
+        run_id = field_of(run, "id", int)
+        if run_id == runs.run_id or decided == wanted:
+            continue
+        rows = _run_jobs(gh, runs.repo, run_id)
+        outcomes = {job: ok for job, ok in _job_outcomes(rows).items() if job in wanted - decided}
+        if not outcomes:
+            continue
+        # Decided even with no base recorded: an older pass never outranks a newer failure.
+        decided |= set(outcomes)
+        detect = next((row for row in rows if row.get("name") == DETECT_JOB), None)
+        recorded = _recorded_base(gh, detect, _manual_title(runs.base)) if detect else None
+        if recorded:
+            anchor = _Anchor(run_id, field_of(run, "head_sha", str), recorded)
+            anchors |= {job: anchor for job, passed in outcomes.items() if passed}
+    return anchors
+
+
+def _manual_title(base: str) -> str:
+    return f"{VALIDATED_BASE_TITLE} {base}"
+
+
+def cmd_passed_jobs(args: list[str]) -> int:
+    """Name the jobs this branch's earlier manual runs passed and nothing changed since."""
+    parser = argparse.ArgumentParser(prog="verdict.py passed-jobs")
+    parser.add_argument("--repo", required=True)
+    parser.add_argument("--workflow", required=True)
+    parser.add_argument("--branch", required=True)
+    parser.add_argument("--base", required=True, help="the branch this run compares with")
+    parser.add_argument("--run-id", required=True, type=int)
+    parser.add_argument("--run-attempt", type=int, default=1, help="a manual re-run reuses nothing")
+    opts = parser.parse_args(args)
+
+    head = _git_line("rev-parse", "HEAD")
+    base = _git_line("merge-base", "HEAD", f"origin/{opts.base}")
+    print(f"::notice title={_manual_title(opts.base)}::{base}")
+    tasks: dict[str, list[str]] = {}
+    always: set[str] = set()
+    for check in nx_affected.checks().values():
+        tasks.setdefault(check.job, []).append(check.task)
+        if not check.reuse:
+            always.add(check.job)
+    passed: dict[str, _Anchor] = {}
+    if opts.run_attempt == 1:
+        runs = _PrRuns(opts.repo, opts.workflow, opts.branch, opts.base, opts.run_id)
+        try:
+            anchors = _manual_anchors(GitHub.from_env(), runs, set(tasks) - always)
+        except GitHubError as err:
+            # Unreadable means no proof of an earlier pass; running more is the safe side.
+            print(f"::warning::passed-jobs: earlier runs are unreadable ({err}): every job runs")
+            anchors = {}
+        reached = _affected_since(anchors, head, base)
+        for job, anchor in sorted(anchors.items()):
+            changed = reached[(anchor.head_sha, anchor.base_sha)]
+            if changed is not None and not any(task in changed for task in tasks[job]):
+                passed[job] = anchor
+    for job, anchor in passed.items():
+        print(f"  {job}: passed in run {anchor.run_id}, and nothing it reads changed since")
+    outputs = os.environ.get("GITHUB_OUTPUT")
+    if outputs:
+        with Path(outputs).open("a") as handle:
+            handle.write(f"passed_jobs={json.dumps(sorted(passed))}\n")
+    print(f"passed-jobs: {len(passed)} job(s) not started again")
+    return 0
+
+
+def _git_line(*args: str) -> str:
+    out: str = subprocess.run(
+        ["git", *args], capture_output=True, text=True, check=True, cwd=REPO_ROOT
+    ).stdout
+    return out.strip()
+
+
 # ---------------------------------------------------------------------------
 # queue-verified — a master push of a commit the merge queue already passed.
 #
@@ -2447,6 +2556,7 @@ SUBCOMMANDS = {
     "sarif": cmd_sarif,
     "post-statuses": cmd_post_statuses,
     "reuse-plan": cmd_reuse_plan,
+    "passed-jobs": cmd_passed_jobs,
     "queue-verified": cmd_queue_verified,
     "flaky-tests": cmd_flaky_tests,
     "flaky-issues": cmd_flaky_issues,
