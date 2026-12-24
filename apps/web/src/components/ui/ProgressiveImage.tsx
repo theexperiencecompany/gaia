@@ -30,7 +30,7 @@ export default function ProgressiveImage({
   width = 1920,
   height = 1080,
   quality,
-}: ProgressiveImageProps) {
+}: Readonly<ProgressiveImageProps>) {
   const [initialLoaded, setInitialLoaded] = useState(false);
   const [loaded, setLoaded] = useState(false);
 

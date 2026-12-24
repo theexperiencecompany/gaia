@@ -24,7 +24,7 @@ export function AuthorTooltip({
   author,
   avatarSize = "sm",
   avatarClassName = "h-8 w-8 cursor-help border-2 border-zinc-700",
-}: AuthorTooltipProps) {
+}: Readonly<AuthorTooltipProps>) {
   const initials = initialsOf(author.name);
   return (
     <Tooltip>

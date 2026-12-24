@@ -127,7 +127,11 @@ interface ChannelRowProps {
   children?: ReactNode;
 }
 
-function ChannelRow({ channel, description, children }: ChannelRowProps) {
+function ChannelRow({
+  channel,
+  description,
+  children,
+}: Readonly<ChannelRowProps>) {
   const label = NOTIFICATION_CHANNEL_LABELS[channel];
   return (
     <SettingsRow

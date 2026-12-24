@@ -92,6 +92,8 @@ export function useOAuthSuccessToast() {
           "Authentication session expired or invalid. Please try again.",
         user_mismatch:
           "Authentication security error. Please log out and try again.",
+        not_started_here:
+          "This wasn't started from this browser, so nothing was connected. Start again from GAIA here.",
         failed: "Authentication failed. Please try again.",
         account_limit:
           "You've connected the maximum number of accounts for this integration. Disconnect one to add another.",

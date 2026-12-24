@@ -7,7 +7,11 @@ import type {
   CalendarSelectorProps,
 } from "@/types/features/calendarTypes";
 
-function CalendarChip({ calendar, selected, onSelect }: CalendarChipProps) {
+function CalendarChip({
+  calendar,
+  selected,
+  onSelect,
+}: Readonly<CalendarChipProps>) {
   const baseColor = calendar.backgroundColor || "#6366f1";
   const computedColor = isTooDark(baseColor) ? "#ffffff" : baseColor;
   // const contrastingTextColor = getContrastingColor(computedColor);
@@ -48,7 +52,7 @@ export default function CalendarSelector({
   calendars,
   selectedCalendars,
   onCalendarSelect,
-}: CalendarSelectorProps) {
+}: Readonly<CalendarSelectorProps>) {
   const selectedCalendarSet = new Set(selectedCalendars);
 
   return (

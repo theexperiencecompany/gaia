@@ -15,7 +15,7 @@ interface SelectedWorkflowIndicatorProps {
 export default function SelectedWorkflowIndicator({
   workflow,
   onRemove,
-}: SelectedWorkflowIndicatorProps) {
+}: Readonly<SelectedWorkflowIndicatorProps>) {
   const router = useRouter();
 
   // Return null if no workflow is selected

@@ -3,12 +3,13 @@
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { useDeployment } from "@/features/settings/hooks/useSetupStatus";
 
-import type { CheckoutSource, Plan } from "../api/pricingApi";
+import type { Plan } from "../api/pricingApi";
 import { MONTHS_PER_YEAR } from "../constants";
 import {
   useIsSubscriptionStatusUnknown,
   usePricing,
 } from "../hooks/usePricing";
+import type { WebCheckoutSource } from "../types";
 import { getPlanViewerState } from "../types";
 import { isMonthlyTwin } from "../utils/annualSavings";
 import {
@@ -53,7 +54,7 @@ interface PricingCardsProps {
    * competing for the decision. */
   hideEnterprise?: boolean;
   /** Forwarded to every priced card's checkout. */
-  checkoutSource?: CheckoutSource;
+  checkoutSource?: WebCheckoutSource;
   /** Forwarded to every priced card; see PricingCard. */
   hideHeader?: boolean;
 }
@@ -64,7 +65,7 @@ export function PricingCards({
   hideEnterprise = false,
   checkoutSource,
   hideHeader = false,
-}: PricingCardsProps) {
+}: Readonly<PricingCardsProps>) {
   const { plans, isLoading, error, subscriptionStatus } =
     usePricing(initialPlans);
   const user = useCurrentUser();

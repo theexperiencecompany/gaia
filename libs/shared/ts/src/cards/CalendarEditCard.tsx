@@ -20,7 +20,7 @@ interface CalendarEditCardProps {
 
 export function CalendarEditCard({
   calendar_edit_options,
-}: CalendarEditCardProps) {
+}: Readonly<CalendarEditCardProps>) {
   const [eventStatuses, setEventStatuses] = useState<
     Record<string, EventStatus>
   >({});

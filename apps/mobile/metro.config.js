@@ -4,10 +4,15 @@ const path = require("path");
 
 const projectRoot = __dirname;
 const workspaceRoot = path.resolve(projectRoot, "../..");
+// Each dev transform worker retains 300-450 MB after a bundle; Expo starts one per spare core.
+const DEV_SERVER_MAX_WORKERS = 4;
 
 const config = getDefaultConfig(projectRoot);
 
-config.watchFolders = [...(config.watchFolders || []), workspaceRoot];
+// Release bundles (export, export:embed) run as production and keep every core.
+if (process.env.NODE_ENV === "development") {
+  config.maxWorkers = Math.min(config.maxWorkers, DEV_SERVER_MAX_WORKERS);
+}
 config.resolver.nodeModulesPaths = [
   path.resolve(projectRoot, "node_modules"),
   path.resolve(workspaceRoot, "node_modules"),

@@ -43,6 +43,7 @@ from app.constants.providers import (
 )
 from app.db.repositories.local_credentials import local_credentials_repository
 from app.models.user_models import AuthenticatedUser
+from app.schemas.errors import error_responses
 from app.schemas.providers import ProviderCredentialBody
 from app.services.members_service import get_registration_policy
 from app.services.providers.feature_status import (
@@ -365,7 +366,7 @@ async def remove_provider(
     return {"ok": True}
 
 
-@router.post("/providers/{provider}/test")
+@router.post("/providers/{provider}/test", responses=error_responses({422: "Unprocessable Entity"}))
 @limiter.route("5/minute")
 async def test_provider(
     request: Request,  # noqa: ARG001 -- slowapi's limit requires request in the handler signature

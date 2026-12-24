@@ -18,7 +18,9 @@ interface WorkflowExecutionHistoryProps {
   workflowId: string;
 }
 
-function ExecutionItem({ execution }: { execution: WorkflowExecution }) {
+function ExecutionItem({
+  execution,
+}: Readonly<{ execution: WorkflowExecution }>) {
   const router = useRouter();
   const locale = useLocale();
 
@@ -85,7 +87,7 @@ function ExecutionItem({ execution }: { execution: WorkflowExecution }) {
 
 export default function WorkflowExecutionHistory({
   workflowId,
-}: WorkflowExecutionHistoryProps) {
+}: Readonly<WorkflowExecutionHistoryProps>) {
   const { executions, isLoading, total, hasMore, loadMore } =
     useWorkflowExecutions(workflowId);
 

@@ -19,7 +19,7 @@ interface CalendarDeleteCardProps {
 
 export function CalendarDeleteCard({
   calendar_delete_options,
-}: CalendarDeleteCardProps) {
+}: Readonly<CalendarDeleteCardProps>) {
   const [eventStatuses, setEventStatuses] = useState<
     Record<string, EventStatus>
   >({});

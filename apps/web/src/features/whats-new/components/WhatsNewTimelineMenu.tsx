@@ -13,7 +13,9 @@ interface WhatsNewTimelineMenuProps {
   onClose?: () => void;
 }
 
-export function WhatsNewTimelineMenu({ onClose }: WhatsNewTimelineMenuProps) {
+export function WhatsNewTimelineMenu({
+  onClose,
+}: Readonly<WhatsNewTimelineMenuProps>) {
   const { releases, unseen, isLoading } = useReleases();
   const openModal = useWhatsNewStore((s) => s.openModal);
 

@@ -182,9 +182,9 @@ export function useWorkflowCardActions({
 
     // Default card click behavior
     if (variant === "suggestion") {
-      handleCreateWorkflow();
+      void handleCreateWorkflow();
     } else if (variant === "user" && workflow) {
-      handleRunWorkflow();
+      void handleRunWorkflow();
     } else {
       handleNavigate();
     }

@@ -190,7 +190,9 @@ function displayFromResolved(
   };
 }
 
-export default async function UseCaseDetailPage({ params }: PageProps) {
+export default async function UseCaseDetailPage({
+  params,
+}: Readonly<PageProps>) {
   const { slug } = await params;
 
   const { useCase, communityWorkflow, redirectTo, missing } =

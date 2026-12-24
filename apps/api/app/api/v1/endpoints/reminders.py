@@ -8,8 +8,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status as http_sta
 
 from app.api.v1.dependencies.oauth_dependencies import (
     get_current_user,
+    get_user_id,
     get_user_timezone_from_preferences,
 )
+from app.constants.error_codes import REMINDER_NOT_FIRED
 from app.constants.log_tags import LogTag
 from app.constants.scheduling import SCHEDULE_REJECTION_MESSAGES
 from app.decorators import tiered_rate_limit
@@ -20,11 +22,13 @@ from app.models.reminder_models import (
     ReminderResponse,
     ReminderStatus,
     ReminderUpdate,
+    SnoozeReminderRequest,
     UpdateReminderRequest,
 )
 from app.models.user_models import AuthenticatedUser
 from app.services.reminder_service import reminder_scheduler
 from app.utils.cron_utils import calculate_next_occurrences
+from app.utils.errors import AppError
 from app.utils.schedule import InvalidScheduleError, schedule_rejection
 from shared.py.wide_events import ReminderContext, log
 
@@ -50,12 +54,12 @@ def _reminder_context(operation: str, reminder: ReminderModel) -> ReminderContex
     return context
 
 
-@router.post("", response_model=ReminderResponse, status_code=http_status.HTTP_201_CREATED)
+@router.post("", status_code=http_status.HTTP_201_CREATED)
 @tiered_rate_limit("reminder_operations")
 async def create_reminder_endpoint(
     reminder_data: CreateReminderRequest,
     user_timezone: Annotated[str, Depends(get_user_timezone_from_preferences)],
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> ReminderResponse:
     """
     Create a new reminder.
@@ -119,9 +123,9 @@ async def create_reminder_endpoint(
         ) from e
 
 
-@router.get("/{reminder_id}", response_model=ReminderResponse)
+@router.get("/{reminder_id}")
 async def get_reminder_endpoint(
-    reminder_id: str, user: AuthenticatedUser = Depends(get_current_user)
+    reminder_id: str, user: Annotated[AuthenticatedUser, Depends(get_current_user)]
 ) -> ReminderResponse:
     """
     Get a reminder by ID.
@@ -177,11 +181,11 @@ async def get_reminder_endpoint(
         ) from e
 
 
-@router.put("/{reminder_id}", response_model=ReminderResponse)
+@router.put("/{reminder_id}")
 async def update_reminder_endpoint(
     reminder_id: str,
     request: UpdateReminderRequest,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> ReminderResponse:
     """
     Update an existing reminder.
@@ -253,7 +257,7 @@ async def update_reminder_endpoint(
 
 @router.delete("/{reminder_id}", status_code=http_status.HTTP_204_NO_CONTENT)
 async def cancel_reminder_endpoint(
-    reminder_id: str, user: AuthenticatedUser = Depends(get_current_user)
+    reminder_id: str, user: Annotated[AuthenticatedUser, Depends(get_current_user)]
 ) -> None:
     """
     Cancel a reminder.
@@ -303,12 +307,12 @@ async def cancel_reminder_endpoint(
         ) from e
 
 
-@router.get("", response_model=list[ReminderResponse])
+@router.get("")
 async def list_reminders_endpoint(
-    user: AuthenticatedUser = Depends(get_current_user),
-    status: ReminderStatus | None = Query(None, description="Filter by status"),
-    limit: int = Query(100, ge=1, le=1000, description="Maximum number of results"),
-    skip: int = Query(0, ge=0, description="Number of results to skip"),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    status: Annotated[ReminderStatus | None, Query(description="Filter by status")] = None,
+    limit: Annotated[int, Query(ge=1, le=1000, description="Maximum number of results")] = 100,
+    skip: Annotated[int, Query(ge=0, description="Number of results to skip")] = 0,
 ) -> list[ReminderResponse]:
     """
     List reminders for a user.
@@ -367,9 +371,27 @@ async def list_reminders_endpoint(
         ) from e
 
 
-@router.post("/{reminder_id}/pause", response_model=ReminderResponse)
+@router.post("/{reminder_id}/snooze")
+async def snooze_reminder_endpoint(
+    reminder_id: str,
+    firing: SnoozeReminderRequest,
+    user_id: Annotated[str, Depends(get_user_id)],
+) -> ReminderResponse:
+    """Send a reminder that just fired again an hour later; asking twice about one firing sends it once."""
+    log.set(user={"id": user_id}, reminder=ReminderContext(operation="snooze", id=reminder_id))
+    again = await reminder_scheduler.snooze(reminder_id, firing.notification_id, user_id)
+    if again is None:
+        raise AppError(
+            message="That reminder can't be snoozed any more.",
+            status_code=http_status.HTTP_404_NOT_FOUND,
+            code=REMINDER_NOT_FIRED,
+        )
+    return ReminderResponse.model_validate(again)
+
+
+@router.post("/{reminder_id}/pause")
 async def pause_reminder_endpoint(
-    reminder_id: str, user: AuthenticatedUser = Depends(get_current_user)
+    reminder_id: str, user: Annotated[AuthenticatedUser, Depends(get_current_user)]
 ) -> ReminderResponse:
     """
     Pause a reminder.
@@ -426,9 +448,9 @@ async def pause_reminder_endpoint(
         ) from e
 
 
-@router.post("/{reminder_id}/resume", response_model=ReminderResponse)
+@router.post("/{reminder_id}/resume")
 async def resume_reminder_endpoint(
-    reminder_id: str, user: AuthenticatedUser = Depends(get_current_user)
+    reminder_id: str, user: Annotated[AuthenticatedUser, Depends(get_current_user)]
 ) -> ReminderResponse:
     """
     Resume a paused reminder.
@@ -504,7 +526,7 @@ async def resume_reminder_endpoint(
 
 @router.get("/cron/validate")
 async def validate_cron_endpoint(
-    expression: str = Query(..., description="Cron expression to validate"),
+    expression: Annotated[str, Query(description="Cron expression to validate")],
 ) -> CronValidationResponse:
     """Check a cron expression against the recurring-schedule rule and preview its next runs."""
     log.set(reminder=ReminderContext(operation="validate_cron"))
