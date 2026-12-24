@@ -5,6 +5,7 @@ runs. Each tool with a gate-computed argument (constants/hil.py, GATE_COMPUTED_A
 registers the stamp that reads them; whatever the model wrote there is replaced.
 """
 
+import asyncio
 from collections.abc import Awaitable, Callable, Mapping
 
 from langchain.agents.middleware.types import ToolCallRequest
@@ -13,6 +14,7 @@ from langchain_core.messages import ToolCall
 from app.agents.tools.execute.resolver import resolve_tool
 from app.constants.browser import BrowserTool
 from app.constants.execute import EXECUTE_TOOL_NAME
+from app.constants.llm import TOOL_EXECUTION_TIMEOUT_SECONDS
 from app.models.agent_models import AgentConfigurable
 from app.services.browser.stopped import submit_stamps
 from app.services.hil.utils import configurable_of, is_proxied, raw_tool_call, unpack_tool_call
@@ -37,13 +39,15 @@ async def stamped(
 async def _named_as_it_runs(request: ToolCallRequest) -> ToolCallRequest:
     """Return an execute call under the name its tool runs by: the resolver runs other spellings of it too.
 
-    A name nothing resolves stays: dispatch refuses it. A lookup that fails raises, so the tool never runs.
+    A name nothing resolves stays: dispatch refuses it. A lookup that fails or hangs raises, so the tool never runs.
     """
     if not is_proxied(request):
         return request
     name = unpack_tool_call(request).name
     configurable: AgentConfigurable = configurable_of(request)
-    resolved = await resolve_tool(configurable.get("user_id"), name)
+    # A lookup may connect the user's server, and the tool node's own deadline starts after the gate.
+    async with asyncio.timeout(TOOL_EXECUTION_TIMEOUT_SECONDS):
+        resolved = await resolve_tool(configurable.get("user_id"), name)
     if resolved is None or resolved.name == name:
         return request
     args = {**raw_tool_call(request).args, "tool_name": resolved.name}
