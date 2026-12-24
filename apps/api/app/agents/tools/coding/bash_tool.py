@@ -346,7 +346,7 @@ async def _run_sandbox_command(
         raise
 
 
-async def _prepare_invocation(
+def _prepare_invocation(
     *, config: RunnableConfig, request: _BashRequest, scoped_tools: Mapping[str, BaseTool] | None
 ) -> _BashInvocation | str:
     """Validate the request and resolve identity; or the plain error string for the tool."""
@@ -447,7 +447,7 @@ async def _run_bash(
     """Run one bash tool call: validate, resolve identity, execute in the sandbox."""
     log.set(tool={"name": "bash", "action": "execute"})
 
-    run = await _prepare_invocation(config=config, request=request, scoped_tools=scoped_tools)
+    run = _prepare_invocation(config=config, request=request, scoped_tools=scoped_tools)
     if isinstance(run, str):
         return _BashResult(run, failed=True)
 

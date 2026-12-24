@@ -19,7 +19,7 @@ export function Section({
   children: ReactNode;
 }) {
   return (
-    <div className="-mx-2 rounded-xl transition-colors duration-200 has-data-[expanded=true]:bg-white/[0.04]">
+    <div className="-mx-2 rounded-xl transition-colors duration-200 has-data-[expanded=true]:bg-tint">
       <Disclosure onExpandedChange={(isOpen) => isOpen && onOpen?.()}>
         <Disclosure.Heading>
           <GaiaButton
@@ -28,7 +28,7 @@ export function Section({
             variant="row"
             shape="md"
             tone="muted"
-            hoverTone="bright"
+            hoverTone="ink"
             inset="tight"
             className="h-8 w-full min-w-0 justify-start gap-1 text-[13px] font-medium"
           >

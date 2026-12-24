@@ -1412,7 +1412,7 @@ async def ainvoke_llm(
             # One row per failed CALL, not per attempt. ``except Exception``
             # deliberately excludes ``CancelledError`` — a caller hanging up is
             # not the provider failing.
-            await record_failed_llm_call(
+            record_failed_llm_call(
                 user_id=str(user_id) if user_id else None,
                 model_name=_requested_model(primary),
                 error=call_error,

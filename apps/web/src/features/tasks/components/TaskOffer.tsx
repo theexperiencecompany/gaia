@@ -26,7 +26,7 @@ export function TaskOffer({
           variant="text"
           inset="none"
           tone="faint"
-          hoverTone="bright"
+          hoverTone="ink"
           aria-label="Dismiss suggestion"
           onPress={onDismiss}
           className="ml-auto size-5 min-w-5"
@@ -34,7 +34,7 @@ export function TaskOffer({
           <Cancel01Icon className="size-3.5" />
         </GaiaButton>
       </div>
-      <p className="mt-1.5 text-sm leading-5 text-zinc-200">{offer}</p>
+      <p className="mt-1.5 text-sm leading-5 text-ink">{offer}</p>
       <GaiaButton
         size="sm"
         variant="accent-soft"

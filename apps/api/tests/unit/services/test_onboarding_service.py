@@ -913,6 +913,7 @@ class TestResetOnboarding:
             await reset_onboarding(sample_user_id)
 
         assert exc_info.value.status_code == 404
+        assert exc_info.value.detail == "User not found"
 
 
 @pytest.fixture
@@ -1462,6 +1463,7 @@ class TestUpdateOnboardingPreferences:
                 sample_user_id, OnboardingPreferences(profession="Designer")
             )
         assert exc_info.value.status_code == 404
+        assert exc_info.value.detail == "User not found"
 
     async def test_partial_patch_merges_only_sent_fields(
         self, mock_repo: MagicMock, sample_user_id: str

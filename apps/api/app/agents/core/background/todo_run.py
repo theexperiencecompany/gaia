@@ -49,6 +49,7 @@ from app.constants.cache import (
 )
 from app.constants.log_tags import LogTag
 from app.constants.notifications import ProactiveMessageClass
+from app.core.shutdown_signal import shutdown_requested
 from app.helpers.agent_helpers import (
     AgentIdentity,
     AgentLane,
@@ -268,18 +269,17 @@ async def _wait_for_the_run(
 ) -> RunCut | None:
     """Wait out the run's time slot and return how it was cut short, if it was.
 
-    A run still mid-step when the wait ends is cut there, as paused: its checkpoint holds
-    every step it finished, and the job continuing it resumes from that one.
+    A run still mid-step when the slot ends, or when a deploy stops this process, is cut there,
+    as paused: its checkpoint holds every step it finished, and a fresh job resumes from that one.
     """
     try:
         # Shielded so it is marked paused, or stopped, before it is cancelled.
         return await asyncio.wait_for(asyncio.shield(run_task), BACKGROUND_EXECUTOR_WAIT_TIMEOUT)
-    except asyncio.CancelledError:
-        # The job was cancelled (a worker shutting down): a run left going would hold the
-        # chat past this process, so the job's retry finds it busy.
-        await _stop_with_the_job(conversation_id, stream_id, run_task)
-        raise
-    except TimeoutError:
+    except (TimeoutError, asyncio.CancelledError) as ended:
+        if isinstance(ended, asyncio.CancelledError) and not shutdown_requested().is_set():
+            # Its job is over: a run left going would hold the chat with nobody to report it.
+            await _stop_with_the_job(conversation_id, stream_id, run_task)
+            raise
         mark_executor_paused(stream_id)
         run_task.cancel()
         await asyncio.wait({run_task})

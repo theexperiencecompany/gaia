@@ -1,5 +1,6 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import { BubbleChatIcon, CheckmarkCircle02Icon } from "@icons";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
@@ -35,14 +36,19 @@ export default function TaskAsk({
 
   return (
     <AskShell label={text} Icon={Icon}>
-      <p className="text-sm leading-6 text-zinc-100">{ask.prompt}</p>
+      <p className="text-sm leading-6 text-ink">{ask.prompt}</p>
 
       {ask.kind === "approval" && (
         <>
           {ask.preview && (
             <p
               dir="auto"
-              className="max-h-80 overflow-y-auto whitespace-pre-line rounded-2xl bg-zinc-900 p-3 text-sm leading-6 text-zinc-200"
+              className={surfaceVariants({
+          tone: "inset",
+          size: "sm",
+          className:
+            "max-h-80 overflow-y-auto whitespace-pre-line text-sm leading-6 text-ink",
+        })}
             >
               {ask.preview}
             </p>

@@ -392,19 +392,20 @@ def _error_section(title: str, key: str, errors: list[dict[str, str]]) -> list[s
 
 def write_markdown_report(path: Path, report: VerificationReport) -> None:
     unknown_tools = report.unknown_tools
-    lines: list[str] = []
-    lines.append("# Composio Tool Verification")
-    lines.append("")
-    lines.append(f"Generated: {report.generated_at}")
-    lines.append(f"Toolkits scanned: {', '.join(report.toolkits)}")
-    lines.append(f"Available tools: {report.total_available_tools}")
-    lines.append(f"Skill tool references scanned: {report.total_references}")
-    lines.append(f"Unknown references: {len(unknown_tools)}")
-    lines.append("")
+    lines = [
+        "# Composio Tool Verification",
+        "",
+        f"Generated: {report.generated_at}",
+        f"Toolkits scanned: {', '.join(report.toolkits)}",
+        f"Available tools: {report.total_available_tools}",
+        f"Skill tool references scanned: {report.total_references}",
+        f"Unknown references: {len(unknown_tools)}",
+        "",
+        "## Unknown Tool References",
+        "",
+    ]
 
     if unknown_tools:
-        lines.append("## Unknown Tool References")
-        lines.append("")
         for item in unknown_tools:
             lines.append(f"### {item['tool']}")
             if item["suggestions"]:
@@ -414,10 +415,7 @@ def write_markdown_report(path: Path, report: VerificationReport) -> None:
                 lines.append(f"- {location} ({ref['skill']})")
             lines.append("")
     else:
-        lines.append("## Unknown Tool References")
-        lines.append("")
-        lines.append("No unknown references detected.")
-        lines.append("")
+        lines += ["No unknown references detected.", ""]
 
     lines += _error_section("Toolkit Fetch Errors", "toolkit", report.fetch_errors)
     lines += _error_section("Skill Parse Errors", "file", report.skill_parse_errors)

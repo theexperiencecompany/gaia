@@ -61,6 +61,9 @@ from app.db.tables.columns import (
     vector,
 )
 
+UUID_DEFAULT = "uuidv7()"
+
+
 # Weighted FTS document: content carries weight A, the category folder path
 # weight B (slashes become spaces so each folder segment is a lexeme).
 _MEMORY_SEARCH_TSV = (
@@ -86,7 +89,7 @@ class MemoryRecord(Base):
     __tablename__ = "memories"
 
     id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=text("uuidv7()")
+        UUID(as_uuid=True), primary_key=True, server_default=text(UUID_DEFAULT)
     )
     # No single-column index: ix_memories_user_latest/_category/_created all lead with user_id.
     user_id: Mapped[str] = mapped_column(
@@ -215,7 +218,7 @@ class MemoryEntity(Base):
     __tablename__ = "memory_entities"
 
     id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=text("uuidv7()")
+        UUID(as_uuid=True), primary_key=True, server_default=text(UUID_DEFAULT)
     )
     user_id: Mapped[str] = mapped_column(
         Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
@@ -276,7 +279,7 @@ class MemoryGraphEdge(Base):
     __tablename__ = "memory_graph_edges"
 
     id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=text("uuidv7()")
+        UUID(as_uuid=True), primary_key=True, server_default=text(UUID_DEFAULT)
     )
     user_id: Mapped[str] = mapped_column(
         Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
@@ -310,7 +313,7 @@ class MemoryEpisode(Base):
     __tablename__ = "memory_episodes"
 
     id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=text("uuidv7()")
+        UUID(as_uuid=True), primary_key=True, server_default=text(UUID_DEFAULT)
     )
     user_id: Mapped[str] = mapped_column(
         Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
@@ -453,7 +456,7 @@ class MemoryDocument(Base):
     __tablename__ = "memory_documents"
 
     id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=text("uuidv7()")
+        UUID(as_uuid=True), primary_key=True, server_default=text(UUID_DEFAULT)
     )
     user_id: Mapped[str] = mapped_column(
         Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False

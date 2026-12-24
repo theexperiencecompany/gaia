@@ -8,17 +8,12 @@ export function parseEmail(from: string | undefined): {
       email: "",
     };
 
-  const match = /^(.*?)\s*<(.+?)>$/.exec(from) || /(.+)/.exec(from);
-
-  if (match) {
-    return {
-      name: match[1] ? match[1].trim().replace(/^"|"$/g, "") : "",
-      email: match[2] || "",
-    };
-  }
-
+  const open = from.indexOf("<");
+  const hasAddress =
+    open !== -1 && from.endsWith(">") && open < from.length - 2;
+  const name = hasAddress ? from.slice(0, open) : from;
   return {
-    name: "",
-    email: from,
+    name: name.trim().replace(/^"|"$/g, ""),
+    email: hasAddress ? from.slice(open + 1, -1) : "",
   };
 }

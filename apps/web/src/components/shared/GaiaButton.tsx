@@ -25,6 +25,7 @@ type GaiaButtonProps = Omit<ButtonProps, "variant" | "className"> & {
   hoverTone?: ButtonHoverTone;
   inset?: ButtonInset;
   elevation?: ButtonElevation;
+  isSelected?: boolean;
   className?: string;
 };
 
@@ -36,6 +37,7 @@ export function GaiaButton({
   hoverTone = "none",
   inset = "default",
   elevation = "none",
+  isSelected = false,
   size,
   isIconOnly,
   fullWidth,
@@ -55,6 +57,7 @@ export function GaiaButton({
           hoverTone,
           inset,
           elevation,
+          isSelected,
           className,
         })}
         {...props}
@@ -74,6 +77,7 @@ export function GaiaButton({
         hoverTone,
         inset,
         elevation,
+        isSelected,
         size,
         isIconOnly,
         fullWidth,

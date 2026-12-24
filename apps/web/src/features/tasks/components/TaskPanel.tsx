@@ -208,12 +208,12 @@ export default function TaskPanel({
         <TaskHead task={task} update={update} />
 
         {isSwitchedOff && (
-          <div className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.05] py-1.5 pr-1.5 pl-3">
-            <p className="text-sm text-zinc-300">{offLabel(task)}</p>
+          <div className="flex items-center justify-between gap-3 rounded-xl bg-tint py-1.5 pr-1.5 pl-3">
+            <p className="text-sm text-ink-body">{offLabel(task)}</p>
             <GaiaButton
               size="sm"
               variant="default-solid"
-              tone="strong"
+              tone="ink"
               onPress={resume}
             >
               {repeats ? "Enable" : "Resume"}
@@ -256,7 +256,7 @@ export default function TaskPanel({
           <TaskMore task={task} update={update} onOpen={onOpen} />
         </div>
 
-        <div className="space-y-3 border-t border-white/[0.06] pt-3 empty:hidden">
+        <div className="space-y-3 border-t border-line pt-3 empty:hidden">
           {!task.isReminder && (
             <TaskSubtasks
               task={task}
@@ -271,13 +271,13 @@ export default function TaskPanel({
 
         {task.isByGaia && (
           <div className="flex items-center justify-between gap-3">
-            <p className="text-[13px] text-zinc-500">Set up by GAIA</p>
+            <p className="text-[13px] text-ink-faint">Set up by GAIA</p>
             <GaiaButton
               size="sm"
               variant="text"
               inset="none"
               tone="faint"
-              hoverTone="bright"
+              hoverTone="ink"
               isDisabled={isBusy}
               onPress={() =>
                 void act(async () => keep(await tasksApi.reset(task.id)))
@@ -318,7 +318,7 @@ export default function TaskPanel({
             size="sm"
             variant="quiet"
             tone="muted"
-            hoverTone="bright"
+            hoverTone="ink"
             onPress={() => ask()}
             className="text-[13px]"
           >

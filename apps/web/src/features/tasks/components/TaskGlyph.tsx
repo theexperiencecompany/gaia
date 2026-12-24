@@ -5,8 +5,8 @@ import { Clock01Icon, HourglassIcon, PauseIcon, SparklesIcon } from "@icons";
 import type { ReactNode } from "react";
 import { TaskIconTile } from "@/features/tasks/components/TaskIconTile";
 import { WHEN_ICONS } from "@/features/tasks/components/taskIcons";
-import { TASK_ICON_BG_ALPHA } from "@/features/tasks/icons/taskIconStyle";
 import type { Task } from "@/features/tasks/model/taskModel.types";
+import { cn } from "@/lib/utils";
 
 const GLYPH = "size-4";
 
@@ -27,8 +27,8 @@ function glyphOf(task: Task): ReactNode {
 export function StateMark({ task }: { task: Task }) {
   return (
     <span
-      className="flex text-zinc-400"
-      style={task.icon && { color: task.icon.color }}
+      className={task.icon ? "flex text-picked" : "flex text-ink-muted"}
+      style={task.icon && { "--picked": task.icon.color }}
     >
       {glyphOf(task)}
     </span>
@@ -40,12 +40,11 @@ export function TaskGlyph({ task }: { task: Task }) {
   if (task.icon?.name) return <TaskIconTile icon={task.icon} size={28} />;
   return (
     <span
-      className="flex size-7 shrink-0 translate-y-0.5 items-center justify-center rounded-lg bg-white/[0.05]"
-      style={
-        task.icon && {
-          backgroundColor: `${task.icon.color}${TASK_ICON_BG_ALPHA}`,
-        }
-      }
+      className={cn(
+        "flex size-7 shrink-0 translate-y-0.5 items-center justify-center rounded-lg",
+        task.icon ? "bg-picked-soft" : "bg-tint",
+      )}
+      style={task.icon && { "--picked": task.icon.color }}
     >
       <StateMark task={task} />
     </span>

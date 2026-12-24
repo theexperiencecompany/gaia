@@ -509,7 +509,7 @@ async def test_a_failed_call_books_no_money_and_no_tokens() -> None:
         patch("app.services.llm_metering.record_model_call_usage", new_callable=AsyncMock) as paid,
         patch.object(llm_calls_repository, "create", new_callable=AsyncMock) as create,
     ):
-        await llm_metering.record_failed_llm_call(
+        llm_metering.record_failed_llm_call(
             user_id="u1",
             model_name="deepseek/deepseek-v4-flash",
             error=TimeoutError("no answer"),
@@ -593,7 +593,7 @@ async def test_the_error_row_carries_the_calls_identity_like_any_other() -> None
         patch("app.services.llm_metering.record_model_call_usage", new_callable=AsyncMock),
         patch.object(llm_calls_repository, "create", new_callable=AsyncMock) as create,
     ):
-        await llm_metering.record_failed_llm_call(
+        llm_metering.record_failed_llm_call(
             user_id="u1",
             model_name="deepseek/deepseek-v4-flash",
             error=_RATE_LIMITED,
@@ -617,7 +617,7 @@ async def test_a_failed_call_is_never_charged_to_the_user() -> None:
         patch("app.services.llm_metering.record_model_call_usage", new_callable=AsyncMock),
         patch.object(llm_calls_repository, "create", new_callable=AsyncMock) as create,
     ):
-        await llm_metering.record_failed_llm_call(
+        llm_metering.record_failed_llm_call(
             user_id="u1",
             model_name="m",
             error=TimeoutError("x"),
@@ -639,7 +639,7 @@ async def test_a_ledger_failure_on_an_error_row_still_does_not_raise() -> None:
         ),
         patch.object(log, "warning") as warned,
     ):
-        await llm_metering.record_failed_llm_call(
+        llm_metering.record_failed_llm_call(
             user_id="u1", model_name="m", error=TimeoutError("x"), context=CONTEXT
         )
         await _drain()
@@ -650,7 +650,7 @@ async def test_a_ledger_failure_on_an_error_row_still_does_not_raise() -> None:
 async def test_the_error_rows_insert_is_named_for_what_it_is() -> None:
     """Named distinctly from the success insert so a stuck or failing error-row task is identifiable in a task dump rather than anonymous."""
     with patch("app.services.llm_metering.spawn_background_task") as spawn:
-        await llm_metering.record_failed_llm_call(
+        llm_metering.record_failed_llm_call(
             user_id="u1", model_name="m", error=TimeoutError("x"), context=CONTEXT
         )
         spawn.call_args.args[0].close()
@@ -663,7 +663,7 @@ async def test_the_error_row_is_booked_against_the_user_whose_call_failed() -> N
     with (
         patch.object(llm_calls_repository, "create", new_callable=AsyncMock) as create,
     ):
-        await llm_metering.record_failed_llm_call(
+        llm_metering.record_failed_llm_call(
             user_id="u-42", model_name="m", error=TimeoutError("x"), context=CONTEXT
         )
         await _drain()
@@ -681,7 +681,7 @@ async def test_a_failed_call_emits_a_wide_event_like_any_other_call() -> None:
         patch.object(llm_calls_repository, "create", new_callable=AsyncMock),
         patch.object(log, "info") as emitted,
     ):
-        await llm_metering.record_failed_llm_call(
+        llm_metering.record_failed_llm_call(
             user_id="u1",
             model_name="deepseek/deepseek-v4-flash",
             error=TimeoutError("no answer"),
@@ -707,7 +707,7 @@ async def test_the_failure_event_books_no_spend() -> None:
         patch.object(llm_calls_repository, "create", new_callable=AsyncMock),
         patch.object(log, "info") as emitted,
     ):
-        await llm_metering.record_failed_llm_call(
+        llm_metering.record_failed_llm_call(
             user_id="u1", model_name="m", error=TimeoutError("x"), context=CONTEXT
         )
         await _drain()

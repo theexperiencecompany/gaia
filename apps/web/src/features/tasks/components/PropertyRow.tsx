@@ -17,7 +17,7 @@ export function PropertyRow({
 }) {
   return (
     <div className="grid min-h-9 grid-cols-[6.5rem_1fr] items-center">
-      <span className="flex items-center gap-1 text-[13px] text-zinc-500">
+      <span className="flex items-center gap-1 text-[13px] text-ink-faint">
         {label}
         {hint && (
           <Tooltip delay={200}>
@@ -25,7 +25,7 @@ export function PropertyRow({
               aria-label={hint}
               render={(props) => <span {...props} className="flex" />}
             >
-              <InformationCircleIcon className="size-3.5 text-zinc-600" />
+              <InformationCircleIcon className="size-3.5 text-ink-ghost" />
             </Tooltip.Trigger>
             <Tooltip.Content placement="top" className="max-w-56">
               {hint}

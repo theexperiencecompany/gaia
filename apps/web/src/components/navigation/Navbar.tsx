@@ -31,14 +31,15 @@ export default function Navbar() {
   } = useNavbar();
 
   return (
-    <div className="fixed top-0 left-0 z-50 w-full px-4 pt-4">
+    <div className="fixed top-0 left-0 z-nav w-full px-4 pt-4">
       <div
         ref={wrapperRef}
         className="relative mx-auto w-full max-w-7xl"
         onMouseLeave={handleNavbarMouseLeave}
       >
         <div
-          className={`navbar_content flex h-14 w-full items-center justify-between rounded-2xl px-3 transition-all duration-300 ${isScrolled || activeDropdown ? "bg-zinc-900/30 backdrop-blur-md" : "bg-transparent"}`}
+          data-nav-clear={isScrolled || activeDropdown ? undefined : ""}
+          className={`navbar_content flex h-14 w-full items-center justify-between rounded-2xl px-3 transition-all duration-300 ${isScrolled || activeDropdown ? "bg-glass backdrop-blur-md" : "bg-transparent"}`}
         >
           <LogoWithContextMenu className="px-2" />
 

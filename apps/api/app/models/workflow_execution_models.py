@@ -265,7 +265,7 @@ def largest_list_len(value: object) -> int | None:
     best: int | None = None
     if is_json_array(value):
         best = len(value)
-        children: list[object] = value
+        children = list(value)
     elif is_json_object(value):
         children = list(value.values())
     else:

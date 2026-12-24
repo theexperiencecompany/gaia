@@ -72,7 +72,7 @@ export function NotConnectedActions({
   if (!connect.showRetry || !remove) {
     return (
       <RaisedButton
-        color={connect.showRetry ? "#f5a524" : "#00bbff"}
+        tone={connect.showRetry ? "warning" : "accent"}
         className="font-medium"
         onClick={connect.onConnect}
         disabled={connect.isPending}

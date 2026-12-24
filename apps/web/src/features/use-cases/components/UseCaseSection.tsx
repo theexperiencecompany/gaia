@@ -5,6 +5,7 @@ import { toneVariants } from "@shared/cards/tone";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import { useState } from "react";
+import { fillVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ChevronUp } from "@/components/shared/icons";
 import TemplateCard from "@/features/use-cases/components/TemplateCard";
@@ -12,15 +13,8 @@ import { useScrollContainer } from "../hooks/useScrollContainer";
 import { useUseCaseCategories } from "../hooks/useUseCaseCategories";
 
 // Smoothly scroll the given scroll region (or window) back to the top.
-function scrollToTop(
-  scrollContainer: HTMLElement | null,
-  useWindowScroll: boolean,
-): void {
-  if (useWindowScroll) {
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  } else if (scrollContainer) {
-    scrollContainer.scrollTo({ top: 0, behavior: "smooth" });
-  }
+function scrollToTop(scrollContainer: HTMLElement | null): void {
+  (scrollContainer ?? window).scrollTo({ top: 0, behavior: "smooth" });
 }
 
 // Scroll just enough to bring `section` fully into view within its scroll
@@ -28,17 +22,13 @@ function scrollToTop(
 function scrollSectionIntoView(
   section: HTMLElement,
   scrollContainer: HTMLElement | null,
-  useWindowScroll: boolean,
 ): void {
   const sectionRect = section.getBoundingClientRect();
-  const containerRect = useWindowScroll
-    ? { top: 0, bottom: window.innerHeight }
-    : scrollContainer?.getBoundingClientRect();
-  if (!containerRect) return;
-
-  const currentScrollTop = useWindowScroll
-    ? window.scrollY
-    : (scrollContainer?.scrollTop ?? 0);
+  const containerRect = scrollContainer?.getBoundingClientRect() ?? {
+    top: 0,
+    bottom: window.innerHeight,
+  };
+  const currentScrollTop = scrollContainer?.scrollTop ?? window.scrollY;
 
   const isSectionFullyVisible =
     sectionRect.top >= containerRect.top &&
@@ -51,11 +41,7 @@ function scrollSectionIntoView(
     currentScrollTop + (sectionRect.bottom - containerRect.bottom) + 100,
   );
 
-  if (useWindowScroll) {
-    window.scrollTo({ top, behavior: "smooth" });
-  } else if (scrollContainer) {
-    scrollContainer.scrollTo({ top, behavior: "smooth" });
-  }
+  (scrollContainer ?? window).scrollTo({ top, behavior: "smooth" });
 }
 
 // Filter the templates down to the selected category (null = featured fallback,
@@ -119,7 +105,14 @@ function CategoryChip({
       <Chip
         variant={isSelected ? "primary" : "soft"}
         color={isSelected ? "accent" : "default"}
-        className={`${toneVariants({ tone: isSelected ? "default" : "muted" })} cursor-pointer capitalize ${isSelected ? "" : "bg-white/5!"} font-light! backdrop-blur-2xl!`}
+        className={fillVariants({
+          fill: isSelected ? undefined : "tint",
+          className: toneVariants({
+            tone: isSelected ? "default" : "muted",
+            className:
+              "cursor-pointer capitalize font-light! backdrop-blur-2xl!",
+          }),
+        })}
         size="lg"
         onClick={onClick}
       >
@@ -189,7 +182,6 @@ export default function UseCaseSection({
 
   const handleCategoryClick = (category: string) => {
     const scrollContainer = getScrollContainer();
-    const useWindowScroll = scrollContainer === null;
 
     if (selectedCategory !== category) {
       setSelectedCategory(category);
@@ -199,7 +191,6 @@ export default function UseCaseSection({
         scrollSectionIntoView(
           dummySectionRef.current,
           scrollContainer,
-          useWindowScroll,
         );
       }, 50);
       return;
@@ -212,7 +203,7 @@ export default function UseCaseSection({
     }
     // Any other category unselects back to featured, at the top
     setSelectedCategory("featured");
-    scrollToTop(scrollContainer, useWindowScroll);
+    scrollToTop(scrollContainer);
   };
 
   return (
@@ -248,7 +239,7 @@ export default function UseCaseSection({
               size="sm"
               variant="default-soft"
               onPress={() => setShowUseCases(false)}
-              tone="dim"
+              tone="body"
             >
               <ChevronUp />
             </GaiaButton>

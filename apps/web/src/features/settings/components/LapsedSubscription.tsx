@@ -1,6 +1,7 @@
 "use client";
 
 import { Chip } from "@heroui/react";
+import { surfaceVariants } from "@shared/cards/surface";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import type { Subscription } from "@/features/pricing/api/pricingApi";
 import { ManageBillingButton } from "@/features/settings/components/ManageBillingButton";
@@ -45,11 +46,19 @@ export function LapsedSubscription({
   const needsRecovery = latest.status === "on_hold";
   return (
     <SettingsPage>
-      <div className="rounded-2xl bg-zinc-900/60 px-5 py-4">
+      <div
+        className={surfaceVariants({
+          tone: "panel",
+          pad: "none",
+          className: "px-5 py-4",
+        })}
+      >
         <div className="flex items-start justify-between">
           <div>
-            <p className="text-xs font-medium text-zinc-500">Current Plan</p>
-            <p className="mt-1 text-2xl font-semibold text-white">GAIA Pro</p>
+            <p className="text-xs font-medium text-ink-faint">Current Plan</p>
+            <p className="mt-1 text-2xl font-semibold text-ink-strong">
+              GAIA Pro
+            </p>
           </div>
           <Chip
             color={getStatusColor(latest.status ?? "unknown")}
@@ -60,7 +69,7 @@ export function LapsedSubscription({
             {getStatusText(latest.status ?? "unknown")}
           </Chip>
         </div>
-        <p className="mt-3 text-sm text-zinc-400">
+        <p className="mt-3 text-sm text-ink-muted">
           {lapsedMessage(latest.status)}
         </p>
         {needsRecovery && (

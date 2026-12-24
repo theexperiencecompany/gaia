@@ -73,7 +73,7 @@ describe("DesktopLoginClient", () => {
       <DesktopLoginClient isSelfHosted={false} serverFormReason={null} />,
     );
 
-    expect(container.firstElementChild?.className).toContain("bg-black");
+    expect(container.firstElementChild?.className).toContain("bg-void");
     const heading = getByRole("heading", { name: "Welcome to GAIA Desktop" });
     expect(heading.closest(".rounded-4xl")).not.toBeNull();
   });

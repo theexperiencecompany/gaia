@@ -26,6 +26,8 @@ from scripts.evals.core.scorers import (
 )
 from scripts.evals.core.types import Case, CaseRun, ProviderError
 
+SAMPLE_TASK = "Buy milk"
+
 
 class SmokeTransport:
     def __init__(self) -> None:
@@ -55,10 +57,10 @@ class SmokeTransport:
         return CaseRun(
             case_id=case.id,
             messages=messages,
-            tool_calls=[{"name": "create_task", "args": {"title": "Buy milk"}}]
+            tool_calls=[{"name": "create_task", "args": {"title": SAMPLE_TASK}}]
             if case.id == "smoke-2"
             else [],
-            end_state={"todos": [{"title": "Buy milk"}]} if case.id == "smoke-2" else None,
+            end_state={"todos": [{"title": SAMPLE_TASK}]} if case.id == "smoke-2" else None,
             text=text,
             tokens_in=120,
             tokens_out=40,
@@ -103,7 +105,7 @@ class SmokeSuite(Suite):
                 expected={
                     "category": "TOOL_USE",
                     "tool_calls": [{"tool": "create_task"}],
-                    "end_state": {"todos": [{"title": "Buy milk"}]},
+                    "end_state": {"todos": [{"title": SAMPLE_TASK}]},
                     "communicate": ["milk"],
                     # tool_call_correctness was computed but not gated, so a run
                     # that produced the todo by some other route scored green on

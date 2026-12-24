@@ -76,13 +76,13 @@ function WhenMark({ when }: { when: TaskWhen }) {
 
 /** When a task is due or runs, on one line. The detail is one click away. */
 function WhenValue({ when }: { when: TaskWhen }) {
-  if (!when.label) return <span className="text-zinc-500">No date</span>;
+  if (!when.label) return <span className="text-ink-faint">No date</span>;
   return (
     <span
       className={cn(
-        "flex min-w-0 items-center gap-1.5 text-zinc-200",
-        when.isToday && "text-emerald-400",
-        when.overdue && "text-red-400",
+        "flex min-w-0 items-center gap-1.5 text-ink",
+        when.isToday && "text-success",
+        when.overdue && "text-danger",
       )}
     >
       <WhenMark when={when} />
@@ -92,7 +92,7 @@ function WhenValue({ when }: { when: TaskWhen }) {
       {when.condition && (
         <FilterHorizontalIcon
           aria-label="Filtered"
-          className="size-3.5 shrink-0 text-zinc-500"
+          className="size-3.5 shrink-0 text-ink-faint"
         />
       )}
     </span>
@@ -183,7 +183,7 @@ function DatePane({ when, onChange }: { when: TaskWhen; onChange: Change }) {
             size="sm"
             variant="sunken"
             shape="md"
-            tone="dim"
+            tone="body"
             inset="none"
             onPress={() => onChange(inDays(quick.days, time))}
             className="h-9 min-w-0 text-[13px]"
@@ -367,12 +367,12 @@ function RepeatPane({
           className={inputVariants({
             variant: "sunken",
             className: toneVariants({
-              tone: "white",
+              tone: "strong",
               className: "w-full font-mono text-sm",
             }),
           })}
         />
-        <p className="px-0.5 pt-1 text-xs text-zinc-500">
+        <p className="px-0.5 pt-1 text-xs text-ink-faint">
           {describeCron(cron) ?? "minute, hour, day, month, weekday"}
         </p>
         {zone}
@@ -437,7 +437,7 @@ function RepeatPane({
             ))}
           </div>
           {repeat.dayOfMonth > LAST_COMMON_DAY && (
-            <p className="px-0.5 pt-2 text-xs text-zinc-500">
+            <p className="px-0.5 pt-2 text-xs text-ink-faint">
               Months without a day {repeat.dayOfMonth} are skipped.
             </p>
           )}
@@ -579,14 +579,14 @@ export function WhenPopover({
           surface: "raised",
           className: shapeVariants({
             shape: "xl",
-            className: "w-[21rem] overflow-y-auto shadow-xl outline-none",
+            className: "w-[21rem] overflow-y-auto outline-none",
           }),
         })}
       >
         <I18nProvider locale={locale}>
           <div className="p-3 leading-5">
             {heading && (
-              <p className="px-1 pb-2 text-[13px] font-medium text-zinc-400">
+              <p className="px-1 pb-2 text-[13px] font-medium text-ink-muted">
                 {heading}
               </p>
             )}
@@ -648,7 +648,7 @@ export default function WhenField({
           <GaiaButton
             size="sm"
             variant="property"
-            tone="bright"
+            tone="ink"
             inset="tight"
             aria-label="Ends"
             onPress={() => setIsOpen(true)}

@@ -149,7 +149,7 @@ export function GoogleSheetsSettings({
     nextSpreadsheetIds: string[],
     nextSheetKeys: string[],
   ) => {
-    const currentTriggerData = triggerData || {
+    const currentTriggerData = triggerData ?? {
       trigger_name: config.trigger_name || "",
     };
     onConfigChange({
@@ -177,10 +177,7 @@ export function GoogleSheetsSettings({
       );
     } else {
       // Store the composite keys directly
-      updateSelections(
-        spreadsheetIds,
-        Array.from(keys).map((key) => String(key)),
-      );
+      updateSelections(spreadsheetIds, Array.from(keys, String));
     }
   };
 
@@ -201,7 +198,7 @@ export function GoogleSheetsSettings({
             placeholder: "Select spreadsheet(s)",
             renderValue: renderSpreadsheetValue,
             description: (
-              <span className="text-xs text-zinc-500">
+              <span className="text-xs text-ink-faint">
                 Select spreadsheets to monitor
               </span>
             ),

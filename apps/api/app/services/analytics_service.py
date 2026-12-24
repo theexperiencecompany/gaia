@@ -285,7 +285,8 @@ def agent_run_lifecycle(
         outcome.failure_reason = type(exc).__name__
         _capture_run_terminal(distinct_id, run, outcome, dedupe)
         raise
-    _capture_run_terminal(distinct_id, run, outcome, dedupe)
+    else:
+        _capture_run_terminal(distinct_id, run, outcome, dedupe)
 
 
 def _capture_run_terminal(

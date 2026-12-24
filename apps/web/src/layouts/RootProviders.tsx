@@ -10,6 +10,7 @@ import type { ReactNode } from "react";
 import { gaiaOpenUITheme } from "@/config/openui/theme";
 import { HeroUIProvider } from "@/layouts/HeroUIProvider";
 import QueryProvider from "@/layouts/QueryProvider";
+import { useThemeSync } from "@/lib/theme/theme";
 
 const LoginModal = dynamic(
   () => import("@/features/auth/components/LoginModal"),
@@ -27,6 +28,8 @@ const LoginModal = dynamic(
 export default function RootProviders({
   children,
 }: Readonly<{ children: ReactNode }>) {
+  useThemeSync();
+
   return (
     <HeroUIProvider>
       <QueryProvider>

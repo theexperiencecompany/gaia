@@ -1,6 +1,7 @@
 "use client";
 
 import { ChatBotIcon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 import ChatDemo from "../../demo/founders-demo/ChatDemo";
 import type { ChatMessage } from "../../demo/founders-demo/types";
@@ -34,22 +35,20 @@ const REVIEWED_PRS = [
 
 function GitHubAgentCard() {
   return (
-    <div className="rounded-2xl bg-zinc-800 p-4">
+    <div className={surfaceVariants()}>
       <div className="mb-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <div className="flex h-7 w-7 items-center justify-center rounded-xl bg-blue-400/10">
-            <ChatBotIcon width={15} height={15} className="text-blue-400" />
+          <div className="flex h-7 w-7 items-center justify-center rounded-xl bg-tag-blue-soft">
+            <ChatBotIcon width={15} height={15} className="text-tag-blue" />
           </div>
-          <span className="text-sm font-semibold text-zinc-100">
-            GitHub Agent
-          </span>
+          <span className="text-sm font-semibold text-ink">GitHub Agent</span>
         </div>
         <div className="flex items-center gap-1.5">
           <span className="relative flex h-2 w-2">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-blue-400 opacity-75" />
-            <span className="relative inline-flex h-2 w-2 rounded-full bg-blue-400" />
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-tag-blue opacity-75" />
+            <span className="relative inline-flex h-2 w-2 rounded-full bg-tag-blue" />
           </span>
-          <span className="text-xs font-medium text-blue-400">Active</span>
+          <span className="text-xs font-medium text-tag-blue">Active</span>
         </div>
       </div>
       <div className="mb-2.5 flex items-center gap-1.5">
@@ -60,18 +59,21 @@ function GitHubAgentCard() {
             showBackground: false,
           })}
         </div>
-        <span className="text-[11px] font-medium text-zinc-400">
+        <span className="text-2xs font-medium text-ink-muted">
           Reviewing 3 open pull requests
         </span>
       </div>
       <div className="space-y-2">
         {REVIEWED_PRS.map((pr) => (
-          <div key={pr.id} className="rounded-2xl bg-zinc-900 p-3">
+          <div
+            key={pr.id}
+            className={surfaceVariants({ tone: "inset", size: "sm" })}
+          >
             <div className="flex items-center justify-between gap-2">
-              <p className="truncate text-sm font-medium text-zinc-200">
+              <p className="truncate text-sm font-medium text-ink">
                 {pr.title}
               </p>
-              <span className="shrink-0 rounded-full bg-blue-400/10 px-2 py-0.5 text-[10px] font-medium text-blue-400">
+              <span className="shrink-0 rounded-full bg-tag-blue-soft px-2 py-0.5 text-3xs font-medium text-tag-blue">
                 PR #{pr.number}
               </span>
             </div>

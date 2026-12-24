@@ -28,7 +28,7 @@ const NEXT_DIR = path.join(ROOT, ".next");
  * here is expected to have no Tailwind selector; they are matched by the
  * `definedCustomClasses` pass below instead.
  */
-const CUSTOM_PREFIX_HINTS = [
+const CUSTOM_PREFIX_HINTS = new Set([
   "privacy-policy", "bot-actions", "group-topbtns", "markdown-table",
   "slash-command-dropdown", "tool-icon-btn", "chat-demo-input",
   "landing_img_container", "whats-new-content", "cv-auto", "cv-chat-message",
@@ -43,7 +43,7 @@ const CUSTOM_PREFIX_HINTS = [
   "ph-no-capture", "pdf_container", "searchbar_container", "hero-split-word",
   "hero-fade-in", "sbi-anim", "chat-bubble-pop", "chat-demo-tap",
   "openui-root", "whats-new-content", "cv-chat-message",
-];
+]);
 
 /** Dev-only routes are excluded from production and never ship. */
 const IGNORED_PATH = /(?:[\\/]dev[\\/])|(?:\.dev\.tsx?$)/;
@@ -125,9 +125,9 @@ function bareClass(cls) {
 }
 
 function looksLikeUtility(cls) {
-  if (CUSTOM_PREFIX_HINTS.includes(cls)) return false;
+  if (CUSTOM_PREFIX_HINTS.has(cls)) return false;
   const base = bareClass(cls);
-  if (!base || CUSTOM_PREFIX_HINTS.includes(base)) return false;
+  if (!base || CUSTOM_PREFIX_HINTS.has(base)) return false;
   // `gap-${size}` survives interpolation stripping as `gap-`; a dangling
   // separator is never a class name.
   if (/[-/]$/.test(base) || /^[-/]/.test(base)) return false;
