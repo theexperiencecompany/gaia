@@ -356,10 +356,11 @@ def _render_time_slot(slot: TimeSlot, now: datetime) -> str:
     match = PLACEHOLDER_TOKEN.fullmatch(slot.placeholder)
     if match is None:
         raise _not_a_time(slot.placeholder)
-    moment = _resolve_moment(match, now)
-    if renders_in_utc(slot.format):
-        moment = moment.astimezone(UTC)
-    return moment.strftime(slot.format)
+    return _in_layout(_resolve_moment(match, now), slot.format)
+
+
+def _in_layout(moment: datetime, layout: str) -> str:
+    return (moment.astimezone(UTC) if renders_in_utc(layout) else moment).strftime(layout)
 
 
 def _resolve_token(match: re.Match[str], context: RunContext) -> object:
@@ -415,6 +416,8 @@ def _resolve_time(match: re.Match[str], now: datetime) -> str:
     # Seconds, not microseconds: some APIs reject the longer form as not RFC 3339.
     # A clock makes a date a datetime: "tomorrow at nine" is an instant.
     moment = _resolve_moment(match, now)
+    if (layout := match.group("layout")) is not None:
+        return _in_layout(moment, layout)
     date_only = match.group("root") == "today" and match.group("clock") is None
     return render_iso(moment, date_only=date_only)
 

@@ -479,13 +479,16 @@ def test_a_marked_value_with_no_placeholder_is_refused() -> None:
     ]
 
 
-def test_a_time_inside_other_text_is_refused_with_the_slot_to_write() -> None:
+def test_a_time_among_words_the_run_did_not_send_is_refused() -> None:
     calls = [_call("tool_a", {"first": "Plan for November 20, 2026"}, LISTING)]
 
-    assert _problems(calls, [{"call": "tool_a#1", "vary": {"first": "Plan for $today"}}]) == [
-        "steps[0].vary.first: 'first' was 'Plan for November 20, 2026'; a time inside other "
-        'text renders as ISO 8601, not that layout. Write the whole value as {"$time": "$today"}'
+    assert _problems(calls, [{"call": "tool_a#1", "vary": {"first": "The plan of $today"}}]) == [
+        "steps[0].vary.first: 'first' was 'Plan for November 20, 2026'; keep its words, with "
+        "$today where its date stands"
     ]
+    built = _build(calls, [{"call": "tool_a#1", "vary": {"first": "Plan for $today"}}])
+    assert built.body is not None
+    assert built.body.steps[0].to_document()["args"] == {"first": "Plan for $today{%B %d, %Y}"}
 
 
 def test_an_iso_date_inside_text_can_vary_beside_other_values() -> None:

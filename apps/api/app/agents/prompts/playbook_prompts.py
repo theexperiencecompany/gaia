@@ -28,8 +28,8 @@ A choice of the model's between things that ran or are written here, which later
 - id, pick (the question it answers) and options (the choices, or one placeholder naming a list; null when anything may be named).
 
 A value that changes is one of:
-- text with placeholders in it: $now, $today, $today + 1d 09:00; $user.email, $user.name, $user.timezone; $steps.<id>.<path> for what an earlier step returned, $steps.<id>.file for a result saved to a file; $item or $item.<path> inside for_each; $last_run.<TOOL_NAME>.<path> for what that call returned the last time, like where a list was read up to; $trigger.<path> only as listed under THE EVENT.
-- {{{{"time": "$today + 1d 09:00", "format": null}}}} for a time in the tool's own layout, with format (strftime) when the layout cannot be read off the recorded value.
+- text with placeholders in it: $now, $today, $today - 1d, $today + 1d 09:00, $today 23:59:59 for the end of today, each written the way the recorded value writes its time; $user.email, $user.name, $user.timezone; $steps.<id>.<path> for what an earlier step returned, $steps.<id>.file for a result saved to a file; $item or $item.<path> inside for_each; $last_run.<TOOL_NAME>.<path> for what that call returned the last time, like where a list was read up to; $trigger.<path> only as listed under THE EVENT.
+- {{{{"time": "$today + 1d 09:00", "format": null}}}} for a value that is a time and nothing else, with format (strftime) only when its layout cannot be read off the recorded value.
 - {{{{"ask": "what to write"}}}} for words a model writes then, from what already ran: a reply, a summary, which items to act on.
 for_each and when are a whole placeholder or a whole {{{{"ask": ...}}}}, never a sentence with a placeholder in it.
 

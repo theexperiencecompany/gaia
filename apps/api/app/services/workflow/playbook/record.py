@@ -41,6 +41,7 @@ from app.services.workflow.playbook.time_layouts import (
     renders_inside,
     slot_layout,
     time_slot_layout,
+    with_layouts,
 )
 from app.utils.narrowing import is_json_array, is_json_object, is_str_mapping
 
@@ -437,7 +438,7 @@ def _stored_value(
     tokens = list(placeholder_tokens(value))
     if not tokens:
         return _constant(value, example, path, issues, where)
-    times = [token for token in tokens if token.group("root") in _TIME_ROOTS]
+    times = _times_in(value)
     if not times:
         return value
     whole = PLACEHOLDER_TOKEN.fullmatch(value)
@@ -446,17 +447,22 @@ def _stored_value(
         if layout is None:
             return value
         return _time_slot_value(whole.group(0), layout)
-    if all(renders_inside(token, example) for token in times):
-        return value
+    told = with_layouts(value, example)
+    if all(renders_inside(token, example) for token in _times_in(told)):
+        return told
     issues.append(
         PlaybookIssue(
             kind=PlaybookRefusal.TIME_LAYOUT,
             where=where,
-            problem=f"{path!r} was {example!r}; a time inside other text renders as ISO 8601, "
-            f'not that layout. Write the whole value as {{"$time": "{times[0].group(0)}"}}',
+            problem=f"{path!r} was {example!r}; keep its words, with {times[0].group(0)} where "
+            "its date stands",
         )
     )
     return None
+
+
+def _times_in(text: str) -> list[re.Match[str]]:
+    return [token for token in placeholder_tokens(text) if token.group("root") in _TIME_ROOTS]
 
 
 def _constant(

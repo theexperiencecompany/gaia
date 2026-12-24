@@ -45,6 +45,8 @@ PLACEHOLDER_TOKEN = re.compile(
     r"(?P<path>(?:\.[A-Za-z0-9_-]+)*)"
     rf"(?:\s*(?P<sign>[+-])\s*(?P<amount>\d+)\s*(?P<unit>{_UNIT_ALTERNATION})\b)?"
     r"(?:\s+(?P<clock>(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?)\b)?"
+    # How a time inside other text is written, which code reads off the recorded call.
+    r"(?:\{(?P<layout>[^{}]*%[^{}]*)\})?"
 )
 
 

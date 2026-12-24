@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import pytest
 
+from app.services.workflow.playbook.evaluator import PlaybookUser, RunContext, resolve_value
 from app.services.workflow.playbook.placeholders import PLACEHOLDER_TOKEN
 from app.services.workflow.playbook.time_layouts import (
     ISO_DATE_LAYOUT,
@@ -16,6 +18,7 @@ from app.services.workflow.playbook.time_layouts import (
     renders_inside,
     slot_layout,
     time_slot_layout,
+    with_layouts,
 )
 
 
@@ -166,3 +169,37 @@ def test_a_slot_renders_in_the_named_layout_only_when_it_writes_the_value_back(
     value: str, named: str | None, layout: str | None
 ) -> None:
     assert slot_layout(value, named) == layout
+
+
+@pytest.mark.parametrize(
+    ("text", "example", "told"),
+    [
+        ("after:$today - 1d", "after:2026/12/21", "after:$today - 1d{%Y/%m/%d}"),
+        (
+            "from:a after:$today - 7d before:$today",
+            "from:a after:2026/12/14 before:2026/12/21",
+            "from:a after:$today - 7d{%Y/%m/%d} before:$today{%Y/%m/%d}",
+        ),
+        ("Report for $today", "Report for December 21, 2026", "Report for $today{%B %d, %Y}"),
+        # ISO is how a time is written anyway, and these words are not the call's.
+        ("Run at $today", "Run at 2026-12-21", "Run at $today"),
+        ("since:$today", "after:2026/12/21", "since:$today"),
+        ("$item.name on $today", "Dana on 21/12/2026", "$item.name on $today{%d/%m/%Y}"),
+        ("after:$today{%d.%m.%Y}", "after:2026/12/21", "after:$today{%d.%m.%Y}"),
+        ("after:$today", None, "after:$today"),
+    ],
+)
+def test_a_time_inside_text_is_written_as_the_recorded_call_wrote_it(
+    text: str, example: str | None, told: str
+) -> None:
+    assert with_layouts(text, example) == told
+
+
+def test_a_layout_beside_a_placeholder_is_what_the_replay_writes() -> None:
+    """Regression: Gmail was sent after:2026-12-21 where the runs had sent after:2026/12/21."""
+    now = datetime(2026, 12, 22, 9, 0, tzinfo=ZoneInfo("Asia/Kolkata"))
+    context = RunContext(user=PlaybookUser("", "", "Asia/Kolkata"), now=now, trigger={})
+    assert resolve_value("after:$today - 1d{%Y/%m/%d} is:unread", context) == (
+        "after:2026/12/21 is:unread"
+    )
+    assert resolve_value("$today 09:00{%H:%M:%SZ} sharp", context) == "03:30:00Z sharp"

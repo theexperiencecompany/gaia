@@ -239,6 +239,7 @@ class _Walk:
                 would.message
                 if isinstance(would, PlaceholderError)
                 else f"{path} would be {would!r}, but the run sent {sent!r}"
+                + (". Ask for the part that belongs there" if _says(sent) in _says(would) else "")
             )
         return told
 

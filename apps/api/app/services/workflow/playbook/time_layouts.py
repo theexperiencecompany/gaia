@@ -10,7 +10,10 @@ it renders in the same layout at replay (TimeSlot.format).
 from __future__ import annotations
 
 from datetime import datetime
+from itertools import pairwise
 import re
+
+from app.services.workflow.playbook.placeholders import PLACEHOLDER_TOKEN
 
 #: Layouts recognised in a recorded argument, most specific first. A value is
 #: matched against these with ``strptime``; the first that parses is its layout.
@@ -24,7 +27,9 @@ KNOWN_TIME_LAYOUTS: tuple[str, ...] = (
     "%Y-%m-%d %H:%M:%S%z",
     "%Y-%m-%d %H:%M:%S",
     "%Y-%m-%d %H:%M",
+    "%Y-%m-%dT%H:%M",
     "%Y-%m-%d",
+    "%Y/%m/%d",
     "%d/%m/%Y",
     "%m/%d/%Y",
     "%B %d, %Y",
@@ -90,11 +95,38 @@ def _is_iso_layout(layout: str, placeholder: re.Match[str]) -> bool:
 def renders_inside(placeholder: re.Match[str], example: object) -> bool:
     """Whether a time placeholder written inside text renders like the date that text held.
 
-    It renders as ISO 8601 there, so "Run at $today" holds for "Run at 2026-01-01";
-    text with no date at all has no layout to break.
+    It renders as ISO 8601 there unless it names a layout, so "Run at $today" holds for
+    "Run at 2026-01-01"; text with no date at all has no layout to break.
     """
+    if placeholder.group("layout") is not None:
+        return True
     found = _dated(example)
     return found is None or _is_iso_layout(found[1], placeholder)
+
+
+def with_layouts(text: str, example: object) -> str:
+    """Return text with each time in it told to be written the way the recorded example wrote it.
+
+    "after:$today" over "after:2026/12/21" becomes "after:$today{%Y/%m/%d}". Text whose words are
+    not the example's is returned as it is.
+    """
+    tokens = list(PLACEHOLDER_TOKEN.finditer(text))
+    between = [
+        text[a:b] for a, b in pairwise([0, *(at for t in tokens for at in t.span()), len(text)])
+    ]
+    words = between[::2]
+    aligned = re.fullmatch("(.+?)".join(map(re.escape, words)), str(example), re.DOTALL)
+    if aligned is None:
+        return text
+    told = [words[0]]
+    for token, written, after in zip(tokens, aligned.groups(), words[1:], strict=True):
+        layout = _layout_of(written) if token.group("root") in ("now", "today") else None
+        is_told = layout is not None and token.group("layout") is None
+        told.append(token.group(0))
+        if is_told and layout != _iso_layout(token):
+            told.append(f"{{{layout}}}")
+        told.append(after)
+    return "".join(told)
 
 
 def renders_whole(placeholder: re.Match[str], example: object) -> bool:
