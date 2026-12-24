@@ -162,6 +162,18 @@ class CloudinaryBlobStore:
         return len(assets)
 
 
+class _S3ListedObject(BaseModel):
+    """One stored object, as S3 lists it."""
+
+    Key: str
+
+
+class _S3Listing(BaseModel):
+    """The page of objects S3 answers list_objects_v2 with; no Contents when nothing is left."""
+
+    Contents: list[_S3ListedObject] = Field(default_factory=list)
+
+
 @dataclass(frozen=True, slots=True)
 class _CloudinaryAsset:
     resource_type: str
@@ -176,10 +188,10 @@ def _cloudinary_asset(url: str) -> _CloudinaryAsset | None:
     if (
         parts.hostname != CLOUDINARY_DELIVERY_HOST
         or match is None
-        or match["cloud"] != cloudinary.config().cloud_name
+        or match.group("cloud") != cloudinary.config().cloud_name
     ):
         return None
-    public_id, resource_type = match["public_id"], match["resource_type"]
+    public_id, resource_type = match.group("public_id", "resource_type")
     if resource_type != CLOUDINARY_RAW:
         public_id = public_id.rpartition(".")[0] or public_id
     return _CloudinaryAsset(resource_type, public_id)
@@ -536,11 +548,11 @@ class S3BlobStore:
         prefix = self._object_key(owner_id, "")
 
         def _delete_all() -> None:
-            while listed := self.client.list_objects_v2(Bucket=self.bucket, Prefix=prefix).get(
-                "Contents"
-            ):
+            while listed := _S3Listing.model_validate(
+                self.client.list_objects_v2(Bucket=self.bucket, Prefix=prefix)
+            ).Contents:
                 for stored in listed:
-                    self.client.delete_object(Bucket=self.bucket, Key=stored["Key"])
+                    self.client.delete_object(Bucket=self.bucket, Key=stored.Key)
 
         await asyncio.to_thread(_delete_all)
 

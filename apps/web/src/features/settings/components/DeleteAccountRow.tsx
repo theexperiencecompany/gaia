@@ -45,9 +45,11 @@ export function DeleteAccountRow() {
                   {ACCOUNT_DELETION_COPY.confirmTitle}
                 </Modal.Heading>
               </Modal.Header>
-              <Modal.Body className="flex flex-col gap-3 text-sm text-pretty text-zinc-300">
+              <Modal.Body className="flex flex-col gap-3">
                 {deletionFacts(status).map((fact) => (
-                  <p key={fact}>{fact}</p>
+                  <p key={fact} className="text-sm text-pretty text-zinc-300">
+                    {fact}
+                  </p>
                 ))}
                 {error && <FormError>{error}</FormError>}
               </Modal.Body>

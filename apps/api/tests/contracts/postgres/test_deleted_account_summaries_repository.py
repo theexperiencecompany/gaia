@@ -18,7 +18,7 @@ from app.db.repositories.deleted_account_summaries import (
 )
 from app.db.repositories.users import user_repository
 from app.db.unit_of_work import unit_of_work
-from app.models.account_deletion_models import FeatureUse, SharedAnswers
+from app.models.deleted_account_models import FeatureUse, SharedAnswers
 from app.models.user_models import BioStatus, OnboardingPhase, OnboardingPreferences, UserDocument
 from shared.py.analytics.catalog.onboarding import HeardFrom
 from shared.py.ids import new_object_id
