@@ -25,11 +25,10 @@ interface WorkflowsDemoBaseProps {
 }
 
 function defaultFallbackIcon(isDone: boolean, isRunning: boolean) {
-  return (
-    <div
-      className={`h-2 w-2 rounded-full ${isDone ? "bg-success" : isRunning ? "animate-pulse bg-accent" : "bg-ink-ghost"}`}
-    />
-  );
+  let dotClass = "bg-ink-ghost";
+  if (isDone) dotClass = "bg-success";
+  else if (isRunning) dotClass = "animate-pulse bg-accent";
+  return <div className={`h-2 w-2 rounded-full ${dotClass}`} />;
 }
 
 export function WorkflowsDemoBase({

@@ -2,7 +2,7 @@ import { Avatar, AvatarGroup } from "@heroui/react";
 import { surfaceVariants } from "@shared/cards/surface";
 import Image from "next/image";
 import Link from "next/link";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useState } from "react";
 import { avatarVariants } from "@/components/shared/controlVariants";
 import { ChevronRight, StarFilledIcon } from "@/components/shared/icons";
 import { RaisedButton } from "@/components/ui/raised-button";
@@ -98,6 +98,43 @@ export default function OpenSource() {
 
     return () => observer.disconnect();
   }, []);
+  let contributorsBody: ReactNode;
+  if (isLoading) {
+    contributorsBody = (
+      <div className="flex items-center gap-2">
+        <div className="h-6 w-6 animate-spin rounded-full border-2 border-line-strong border-t-ink-strong sm:h-8 sm:w-8"></div>
+        <span className="text-sm text-ink-muted sm:text-base">
+          Loading contributors...
+        </span>
+      </div>
+    );
+  } else if (isError) {
+    contributorsBody = (
+      <div className="flex items-center gap-2">
+        <span className="text-sm text-ink-muted sm:text-base">
+          Failed to load contributors
+        </span>
+      </div>
+    );
+  } else if (isVisible) {
+    contributorsBody = (
+      <Suspense
+        fallback={
+          <div className="flex items-center gap-2">
+            <Spinner />
+            <span className="text-sm text-ink-muted sm:text-base">
+              Loading contributors...
+            </span>
+          </div>
+        }
+      >
+        <LazyContributors contributors={contributors} totalCount={totalCount} />
+      </Suspense>
+    );
+  } else {
+    contributorsBody = <div className="h-8 w-full sm:h-12" />;
+  }
+
   return (
     <div
       id="opensource-section"
@@ -140,38 +177,7 @@ export default function OpenSource() {
           <h3 className="w-full text-center text-base font-medium text-ink-body sm:text-lg">
             Built by engineers who use it every day
           </h3>
-          {isLoading ? (
-            <div className="flex items-center gap-2">
-              <div className="h-6 w-6 animate-spin rounded-full border-2 border-line-strong border-t-ink-strong sm:h-8 sm:w-8"></div>
-              <span className="text-sm text-ink-muted sm:text-base">
-                Loading contributors...
-              </span>
-            </div>
-          ) : isError ? (
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-ink-muted sm:text-base">
-                Failed to load contributors
-              </span>
-            </div>
-          ) : isVisible ? (
-            <Suspense
-              fallback={
-                <div className="flex items-center gap-2">
-                  <Spinner />
-                  <span className="text-sm text-ink-muted sm:text-base">
-                    Loading contributors...
-                  </span>
-                </div>
-              }
-            >
-              <LazyContributors
-                contributors={contributors}
-                totalCount={totalCount}
-              />
-            </Suspense>
-          ) : (
-            <div className="h-8 w-full sm:h-12" />
-          )}
+          {contributorsBody}
         </div>
         <div className="flex w-full flex-col gap-3 pt-6 sm:w-auto sm:flex-row sm:pt-8 lg:pt-10">
           <Link href={"https://docs.heygaia.io"} className="w-full sm:w-auto">

@@ -1,18 +1,14 @@
 import { type RefObject, useState } from "react";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, type TextInput, View } from "react-native";
 import { toast } from "sonner-native";
-import {
-  ArrowUp02Icon,
-  PlusSignIcon,
-  StopIcon,
-  ToolsIcon,
-} from "@/components/icons";
+import { PlusSignIcon, StopIcon, ToolsIcon } from "@/components/icons";
 import { pickFiles, pickPhotos, takePhoto } from "@/features/chat/attachments";
 import { useDraftStore } from "@/features/chat/draft-store";
-import { GlassSurface } from "@/ui/glass";
 import { haptics } from "@/ui/haptics";
+import { MessageBox, SendButton } from "@/ui/MessageBox";
+import { messageBoxButton } from "@/ui/message-box-button";
 import { SystemMenu } from "@/ui/SystemMenu";
-import { colors, fonts } from "@/ui/theme";
+import { colors } from "@/ui/theme";
 import { AttachmentStrip } from "./AttachmentStrip";
 import { ReplyStrip } from "./ReplyStrip";
 import { ToolChip } from "./ToolChip";
@@ -26,10 +22,6 @@ export interface ComposerProps {
   busy: boolean;
   inputRef?: RefObject<TextInput | null>;
 }
-
-const MIN_INPUT = 44;
-const MAX_INPUT = 160;
-const BUTTON = 36;
 
 const orSay = (pick: () => Promise<void>) => () =>
   void pick().catch(() => toast.error("Couldn't open that"));
@@ -58,7 +50,6 @@ export function Composer({
   busy,
   inputRef,
 }: ComposerProps) {
-  const [inputHeight, setInputHeight] = useState(MIN_INPUT);
   const replyTo = useDraftStore((state) => state.replyTo);
   const setReplyTo = useDraftStore((state) => state.setReplyTo);
   const attachments = useDraftStore((state) => state.attachments);
@@ -73,96 +64,83 @@ export function Composer({
 
   return (
     <>
-      <GlassSurface style={styles.glass} fallbackColor="rgba(39,39,42,0.9)">
-        {replyTo && (
-          <ReplyStrip replyTo={replyTo} onClear={() => setReplyTo(null)} />
-        )}
-        <AttachmentStrip />
-        {tool && (
-          <View style={styles.tool}>
-            <ToolChip
-              name={tool.name}
-              category={tool.category}
-              onRemove={() => setTool(null)}
-            />
-          </View>
-        )}
-        <TextInput
-          ref={inputRef}
-          testID="composer-input"
-          accessibilityLabel="Message GAIA"
-          value={value}
-          onChangeText={onChangeText}
-          placeholder="What can I do for you today?"
-          placeholderTextColor={colors.textMuted}
-          multiline
-          selectionColor={colors.accent}
-          cursorColor={colors.accent}
-          onContentSizeChange={({ nativeEvent }) =>
-            setInputHeight(
-              Math.min(
-                MAX_INPUT,
-                Math.max(MIN_INPUT, nativeEvent.contentSize.height + 4),
-              ),
-            )
-          }
-          style={[styles.input, { height: inputHeight }]}
-        />
-        <View style={styles.controls}>
-          <SystemMenu
-            accessibilityLabel="Attach"
-            trigger={
-              <View style={styles.button}>
-                <PlusSignIcon size={20} color={colors.textSecondary} />
+      <MessageBox
+        inputRef={inputRef}
+        testID="composer-input"
+        accessibilityLabel="Message GAIA"
+        value={value}
+        onChangeText={onChangeText}
+        placeholder="What can I do for you today?"
+        above={
+          <>
+            {replyTo && (
+              <ReplyStrip replyTo={replyTo} onClear={() => setReplyTo(null)} />
+            )}
+            <AttachmentStrip />
+            {tool && (
+              <View style={styles.tool}>
+                <ToolChip
+                  name={tool.name}
+                  category={tool.category}
+                  onRemove={() => setTool(null)}
+                />
               </View>
-            }
-            sections={ATTACH}
-          />
-          <Pressable
-            testID="composer-tools-button"
-            accessibilityRole="button"
-            accessibilityLabel="Choose a tool"
-            onPress={() => {
-              haptics.tap();
-              setIsPickingTool(true);
-            }}
-            style={({ pressed }) => [styles.button, pressed && styles.pressed]}
-          >
-            <ToolsIcon size={20} color={colors.textSecondary} />
-          </Pressable>
-          <View style={styles.spacer} />
-          <Pressable
-            testID={showStop ? "composer-stop-button" : "composer-send-button"}
-            accessibilityRole="button"
-            accessibilityLabel={showStop ? "Stop generating" : "Send message"}
-            accessibilityState={{ disabled: !showStop && !canSend }}
-            disabled={!showStop && !canSend}
-            onPress={() => {
-              if (showStop) {
-                haptics.medium();
-                onStop();
-                return;
+            )}
+          </>
+        }
+        controls={
+          <>
+            <SystemMenu
+              accessibilityLabel="Attach"
+              trigger={
+                <View style={messageBoxButton.round}>
+                  <PlusSignIcon size={20} color={colors.textSecondary} />
+                </View>
               }
-              haptics.tap();
-              onSend();
-            }}
-            style={({ pressed }) => [
-              styles.button,
-              !showStop && canSend && styles.ready,
-              pressed && styles.pressed,
-            ]}
-          >
+              sections={ATTACH}
+            />
+            <Pressable
+              testID="composer-tools-button"
+              accessibilityRole="button"
+              accessibilityLabel="Choose a tool"
+              onPress={() => {
+                haptics.tap();
+                setIsPickingTool(true);
+              }}
+              style={({ pressed }) => [
+                messageBoxButton.round,
+                pressed && messageBoxButton.pressed,
+              ]}
+            >
+              <ToolsIcon size={20} color={colors.textSecondary} />
+            </Pressable>
+            <View style={styles.spacer} />
             {showStop ? (
-              <StopIcon size={16} color={colors.text} />
+              <Pressable
+                testID="composer-stop-button"
+                accessibilityRole="button"
+                accessibilityLabel="Stop generating"
+                onPress={() => {
+                  haptics.medium();
+                  onStop();
+                }}
+                style={({ pressed }) => [
+                  messageBoxButton.round,
+                  pressed && messageBoxButton.pressed,
+                ]}
+              >
+                <StopIcon size={16} color={colors.text} />
+              </Pressable>
             ) : (
-              <ArrowUp02Icon
-                size={20}
-                color={canSend ? "#000000" : colors.textMuted}
+              <SendButton
+                testID="composer-send-button"
+                isReady={canSend}
+                onPress={onSend}
               />
             )}
-          </Pressable>
-        </View>
-      </GlassSurface>
+          </>
+        }
+      />
       <ToolPicker
         isOpen={isPickingTool}
         onClose={() => setIsPickingTool(false)}
@@ -173,35 +151,6 @@ export function Composer({
 }
 
 const styles = StyleSheet.create({
-  glass: { borderRadius: 28, borderCurve: "continuous", overflow: "hidden" },
-  input: {
-    color: colors.text,
-    fontFamily: fonts.regular,
-    fontSize: 17,
-    lineHeight: 23,
-    paddingHorizontal: 18,
-    paddingTop: 14,
-    paddingBottom: 4,
-    margin: 0,
-  },
   tool: { paddingHorizontal: 14, paddingTop: 14 },
   spacer: { flex: 1 },
-  controls: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 10,
-    paddingTop: 4,
-    paddingBottom: 10,
-  },
-  button: {
-    width: BUTTON,
-    height: BUTTON,
-    borderRadius: BUTTON / 2,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.surfaceStrong,
-  },
-  ready: { backgroundColor: colors.accent },
-  pressed: { opacity: 0.8, transform: [{ scale: 0.95 }] },
 });

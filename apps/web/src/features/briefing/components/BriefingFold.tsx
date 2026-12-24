@@ -39,6 +39,35 @@ export function BriefingFold({
   const fullBrief =
     opened && opened.kind !== "missing" ? briefPath(briefingId) : null;
 
+  let letterBody: ReactNode;
+  if (opened?.kind === "text") {
+    letterBody = (
+      <BriefingEdition
+        payload={opened.briefing.payload}
+        leftOut={opened.briefing.left_out}
+      />
+    );
+  } else if (opened?.kind === "failed") {
+    letterBody = (
+      <LoadError
+        className="bg-card"
+        title="Couldn't load this brief"
+        description="It's still in your briefings. This letter just couldn't reach it."
+        onRetry={retry}
+      />
+    );
+  } else {
+    letterBody = (
+      <p
+        className={surfaceVariants({
+          className: "text-sm text-ink-muted",
+        })}
+      >
+        This brief isn&apos;t available anymore.
+      </p>
+    );
+  }
+
   return (
     <>
       {children(trigger)}
@@ -80,27 +109,7 @@ export function BriefingFold({
           </>
         ) : (
           <LetterSheet style={{ width: BRIEF_LETTER_WIDTH }} isLifted>
-            {opened?.kind === "text" ? (
-              <BriefingEdition
-                payload={opened.briefing.payload}
-                leftOut={opened.briefing.left_out}
-              />
-            ) : opened?.kind === "failed" ? (
-              <LoadError
-                className="bg-card"
-                title="Couldn't load this brief"
-                description="It's still in your briefings. This letter just couldn't reach it."
-                onRetry={retry}
-              />
-            ) : (
-              <p
-                className={surfaceVariants({
-                  className: "text-sm text-ink-muted",
-                })}
-              >
-                This brief isn&apos;t available anymore.
-              </p>
-            )}
+            {letterBody}
           </LetterSheet>
         )}
       </LetterModal>

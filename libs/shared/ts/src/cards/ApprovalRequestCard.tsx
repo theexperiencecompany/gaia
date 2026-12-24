@@ -246,7 +246,7 @@ export function ApprovalRequestCard({
           size="sm"
           variant="ghost"
           inset="none"
-          tone="faint"
+          tone="muted"
           onPress={() => setShowAllArgs(true)}
         >
           {APPROVAL_COPY.showAllDetails}

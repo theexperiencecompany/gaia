@@ -14,6 +14,7 @@ export async function readStoredSession(): Promise<Session | null> {
       origin: parsed.origin,
       token: parsed.token,
       user: parsed.user,
+      onboarded: parsed.onboarded,
     };
   } catch {
     return null;

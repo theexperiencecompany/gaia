@@ -502,12 +502,11 @@ function TrendTooltip({
   );
   // The last actual point carries a duplicate `projected` value purely to keep
   // the dashed line visually continuous — never show both for one day.
+  const point = actual ?? projected;
+  if (!point) return null;
   const row = actual
-    ? { name: "Sent", color: HEALTHY, value: actual.value }
-    : projected
-      ? { name: "Projected", color: NEAR, value: projected.value }
-      : null;
-  if (!row) return null;
+    ? { name: "Sent", color: HEALTHY, value: point.value }
+    : { name: "Projected", color: NEAR, value: point.value };
   const formatted = Number(row.value).toLocaleString();
   return (
     <div className="rounded-lg bg-card px-2.5 py-1.5 text-xs">

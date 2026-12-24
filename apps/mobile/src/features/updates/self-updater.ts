@@ -7,7 +7,7 @@ import {
   useConversationListStore,
   useLiveConversationStore,
 } from "@/features/chat/chat-stores";
-import { useDraftStore } from "@/features/chat/draft-store";
+import { hasUnsavedDraft } from "@/features/chat/draft-store";
 import { isHeld } from "@/lib/holds";
 import { keepChatOpen, lastReload } from "@/lib/kept-over-reload";
 import { useSessionStore } from "@/lib/session";
@@ -46,11 +46,6 @@ function isReplying(): boolean {
   return visible && status !== DISPLAY_STATE.AWAITING_APPROVAL;
 }
 
-function hasDraft(): boolean {
-  const { draft, attachments, tool, replyTo } = useDraftStore.getState();
-  return Boolean(draft.trim() || attachments.length > 0 || tool || replyTo);
-}
-
 export const updater = createSelfUpdater({
   // expo-updates answers no for a version that crashed on this phone before.
   check: async () => {
@@ -76,7 +71,7 @@ export const updater = createSelfUpdater({
       hasOpenChat: openChat() !== null,
       isRestoring: useSessionStore.getState().status === "loading",
       isSigningIn: providerSignInUnderWay() !== null,
-      hasDraft: hasDraft(),
+      hasUnsavedDraft: hasUnsavedDraft(),
       isReplying: isReplying(),
       isHeld: isHeld(),
     }),

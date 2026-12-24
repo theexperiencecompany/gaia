@@ -2,7 +2,7 @@
 /**
  * Holds every rendered screen to rules.mjs, light and dark, in one pass.
  *
- *   node screens.mjs [--base URL] [--out DIR] [--only keys] [--workers N]
+ *   node screens.mjs [--base URL] [--out DIR] [--only keys] [--sizes desktop,phone] [--workers N]
  *
  * One load per page, in several processes, since reading a tall picture keeps a core busy: the window grows to the page's height so one picture holds all of it, the theme
  * flips in place, hover is forced on everything at once, and each distinct menu or pop-up opens once
@@ -28,6 +28,7 @@ const arg = (n, d) => (argv.includes(`--${n}`) ? argv[argv.indexOf(`--${n}`) + 1
 const BASE = arg("base", WEB_BASE.here);
 const OUT = resolve(arg("out", DEFAULT_OUT));
 const ONLY = arg("only")?.split(",");
+const SEEN_AS = arg("sizes", "desktop,phone").split(",");
 const WORKERS = Number(arg("workers", Math.min(8, availableParallelism())));
 const DIR = join(OUT, "screens");
 const THEMES = ["light", "dark"];
@@ -328,7 +329,7 @@ if (IS_WORKER) {
 
 const plants = PLANTED.flatMap((bug, index) => (bug.themes ?? THEMES).map((theme) => ({ index, theme, page: bug.page })));
 const half = Math.ceil(plants.length / 2);
-const jobs = [...[plants.slice(0, half), plants.slice(half)].map((bugs) => ({ key: "planted bugs", size: "desktop", url: bugs[0].page, user: "review", bugs })), ...targets.toSorted((a, b) => Number(b.user === "review") - Number(a.user === "review")).flatMap((t) => Object.keys(SIZES).map((size) => ({ ...t, size })))];
+const jobs = [...[plants.slice(0, half), plants.slice(half)].map((bugs) => ({ key: "planted bugs", size: "desktop", url: bugs[0].page, user: "review", bugs })), ...targets.toSorted((a, b) => Number(b.user === "review") - Number(a.user === "review")).flatMap((t) => SEEN_AS.map((size) => ({ ...t, size })))];
 const opened = new Set();
 await Promise.all(Array.from({ length: Math.min(WORKERS, jobs.length) }, () => new Promise((done) => {
   const child = fork(fileURLToPath(import.meta.url), argv);

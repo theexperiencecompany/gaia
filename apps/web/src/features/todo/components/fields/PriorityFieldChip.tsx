@@ -19,10 +19,30 @@ interface PriorityFieldChipProps {
 }
 
 const priorityOptions = [
-  { value: Priority.NONE, label: "None", color: "default" as const },
-  { value: Priority.LOW, label: "Low", color: "primary" as const },
-  { value: Priority.MEDIUM, label: "Medium", color: "warning" as const },
-  { value: Priority.HIGH, label: "High", color: "danger" as const },
+  {
+    value: Priority.NONE,
+    label: "None",
+    color: "default" as const,
+    shortcut: null,
+  },
+  {
+    value: Priority.LOW,
+    label: "Low",
+    color: "primary" as const,
+    shortcut: "P3",
+  },
+  {
+    value: Priority.MEDIUM,
+    label: "Medium",
+    color: "warning" as const,
+    shortcut: "P2",
+  },
+  {
+    value: Priority.HIGH,
+    label: "High",
+    color: "danger" as const,
+    shortcut: "P1",
+  },
 ];
 
 export default function PriorityFieldChip({
@@ -47,15 +67,6 @@ export default function PriorityFieldChip({
       {({ onClose }) => (
         <div className="p-1">
           {priorityOptions.map((option) => {
-            const shortcut =
-              option.value === Priority.HIGH
-                ? "P1"
-                : option.value === Priority.MEDIUM
-                  ? "P2"
-                  : option.value === Priority.LOW
-                    ? "P3"
-                    : null;
-
             return (
               <FieldChipOption
                 key={option.value}
@@ -73,9 +84,9 @@ export default function PriorityFieldChip({
                   />
                   <span>{option.label}</span>
                 </div>
-                {shortcut && (
+                {option.shortcut && (
                   <span className="font-mono text-xs text-ink-faint">
-                    {shortcut}
+                    {option.shortcut}
                   </span>
                 )}
               </FieldChipOption>

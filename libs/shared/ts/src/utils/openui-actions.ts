@@ -25,11 +25,7 @@ export async function dispatchOpenUIAction(
 ): Promise<void> {
   const raw = event.type;
 
-  const type = raw.startsWith("action:")
-    ? raw.slice("action:".length)
-    : raw.startsWith("submit:")
-      ? raw.slice("submit:".length)
-      : raw;
+  const type = raw.replace(/^(?:action|submit):/, "");
 
   if (type === "continue_conversation") {
     handlers.appendToInput(event.humanFriendlyMessage);

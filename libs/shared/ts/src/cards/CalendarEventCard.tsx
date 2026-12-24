@@ -67,15 +67,13 @@ export const EventCard = ({
           isPending={status === "loading"}
           onPress={onAction}
         >
-          {status === "loading" ? (
-            "Confirm"
-          ) : status === "completed" ? (
+          {status === "completed" ? (
             <>
               {Icon && <Tick02Icon width={18} />}
               {completedLabel}
             </>
           ) : (
-            <>Confirm</>
+            "Confirm"
           )}
         </Button>
       )}

@@ -5,6 +5,7 @@ import { Download01Icon, File01Icon, LinkSquare02Icon } from "@icons";
 import { surfaceVariants } from "@shared/cards/surface";
 import { formatFileSize } from "@shared/utils";
 import Image from "next/image";
+import type { ReactNode } from "react";
 
 import { AgentHtmlFrame } from "@/components/shared/AgentHtmlFrame";
 import { LinkButton } from "@/components/shared/LinkButton";
@@ -177,6 +178,19 @@ export function PublicWorkspaceFileView({
   downloadable,
   reportAction,
 }: Readonly<LinkViewProps<"workspace_file">>) {
+  let filePreview: ReactNode;
+  if (content) {
+    filePreview = (
+      <FramedContent slug={slug} filename={view.filename} content={content} />
+    );
+  } else if (view.text !== null) {
+    filePreview = <TextContent view={view} text={view.text} />;
+  } else {
+    filePreview = (
+      <MetadataCard message={downloadable ? CANNOT_PREVIEW : CANNOT_OPEN} />
+    );
+  }
+
   return (
     <article className="flex flex-col gap-3">
       <header
@@ -211,17 +225,7 @@ export function PublicWorkspaceFileView({
         </div>
       </header>
       <div className="overflow-hidden rounded-2xl bg-card">
-        {content ? (
-          <FramedContent
-            slug={slug}
-            filename={view.filename}
-            content={content}
-          />
-        ) : view.text !== null ? (
-          <TextContent view={view} text={view.text} />
-        ) : (
-          <MetadataCard message={downloadable ? CANNOT_PREVIEW : CANNOT_OPEN} />
-        )}
+        {filePreview}
       </div>
     </article>
   );

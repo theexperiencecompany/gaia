@@ -1,6 +1,7 @@
 "use client";
 
-import { Priority } from "@shared/types";
+import type { Priority } from "@shared/types";
+import { applyPriority } from "@shared/utils";
 import { addDays } from "date-fns";
 import { useMemo } from "react";
 
@@ -67,40 +68,6 @@ function extractLabels(
     result = result.replace(match, " ");
   });
   return result;
-}
-
-// Priority patterns: p1/p2/p3, high/medium/low, urgent/important
-function extractPriority(
-  cleanText: string,
-  commands: TextProcessorCommands,
-): string {
-  const numericMatch = /\bp([123])\b/i.exec(cleanText);
-  if (numericMatch) {
-    const priorityNum = numericMatch[1];
-    commands.priority =
-      priorityNum === "1"
-        ? Priority.HIGH
-        : priorityNum === "2"
-          ? Priority.MEDIUM
-          : Priority.LOW;
-    return cleanText.replace(numericMatch[0], " ");
-  }
-
-  // Check for word-based priorities
-  const wordMatch = /\b(high|urgent|important|medium|normal|low)\b/i.exec(
-    cleanText,
-  );
-  if (wordMatch) {
-    const priority = wordMatch[1].toLowerCase();
-    commands.priority = ["high", "urgent", "important"].includes(priority)
-      ? Priority.HIGH
-      : ["medium", "normal"].includes(priority)
-        ? Priority.MEDIUM
-        : Priority.LOW;
-    return cleanText.replace(wordMatch[0], " ");
-  }
-
-  return cleanText;
 }
 
 // Natural-language date patterns; last match wins for commands.dueDate.
@@ -184,7 +151,7 @@ export function useTextProcessor({
 
       let cleanText = extractProject(text, projects, commands);
       cleanText = extractLabels(cleanText, commands);
-      cleanText = extractPriority(cleanText, commands);
+      cleanText = applyPriority(cleanText, commands);
       cleanText = extractDueDate(cleanText, timezone, commands);
 
       // Clean up extra whitespace

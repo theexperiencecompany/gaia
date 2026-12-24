@@ -22,6 +22,7 @@ import * as m from "motion/react-m";
 import { useRef } from "react";
 import { shapeVariants } from "@/components/shared/shape";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
+import { iconTilt } from "@/utils/iconTilt";
 import {
   DUMMY_CALENDARS,
   DUMMY_CONVERSATIONS,
@@ -31,6 +32,13 @@ import {
   DUMMY_TODOS,
   DUMMY_WORKFLOWS,
 } from "./dashboardDemoConstants";
+
+function goalStatus(progress: number) {
+  if (progress === 100)
+    return { color: "success", label: "Completed" } as const;
+  if (progress > 0) return { color: "accent", label: "In Progress" } as const;
+  return { color: "warning", label: "Not Started" } as const;
+}
 
 function DemoBaseCard({
   title,
@@ -257,12 +265,7 @@ function DemoWorkflowsCard() {
                       key={category}
                       className="relative flex min-w-8 items-center justify-center"
                       style={{
-                        rotate:
-                          categories.length > 1
-                            ? index % 2 === 0
-                              ? "8deg"
-                              : "-8deg"
-                            : "0deg",
+                        rotate: iconTilt(index, categories.length),
                         zIndex: index,
                       }}
                     >
@@ -302,6 +305,7 @@ function DemoGoalsCard() {
           const completedSteps =
             goal.roadmap?.nodes?.filter((n) => n.data?.isComplete).length || 0;
           const hasSteps = totalSteps > 0;
+          const status = goalStatus(goal.progress);
 
           return (
             <div
@@ -332,22 +336,8 @@ function DemoGoalsCard() {
                   </div>
                 )}
                 <div className="mt-2 flex flex-wrap items-center gap-1">
-                  <Chip
-                    color={
-                      goal.progress === 100
-                        ? "success"
-                        : goal.progress > 0
-                          ? "accent"
-                          : "warning"
-                    }
-                    size="sm"
-                    variant="soft"
-                  >
-                    {goal.progress === 100
-                      ? "Completed"
-                      : goal.progress > 0
-                        ? "In Progress"
-                        : "Not Started"}
+                  <Chip color={status.color} size="sm" variant="soft">
+                    {status.label}
                   </Chip>
                   {hasSteps && (
                     <Chip

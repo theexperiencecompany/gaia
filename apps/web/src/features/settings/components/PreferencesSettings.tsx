@@ -330,6 +330,14 @@ export default function PreferencesSettings({
     lastSavedPreferences.current = newPreferences;
   }, [user?.onboarding?.preferences, user?.timezone]);
 
+  let responseStyleKey: string | null = null;
+  if (preferences.response_style) {
+    const isListed = responseStyleOptions.some(
+      (option) => option.value === preferences.response_style,
+    );
+    responseStyleKey = isListed ? preferences.response_style : "other";
+  }
+
   return (
     <SettingsPage>
       <AppearanceSettings />
@@ -344,15 +352,7 @@ export default function PreferencesSettings({
         <SettingsRow label="Response Style" stacked>
           <Select
             placeholder="Select response style"
-            selectedKey={
-              preferences.response_style
-                ? responseStyleOptions.some(
-                    (option) => option.value === preferences.response_style,
-                  )
-                  ? preferences.response_style
-                  : "other"
-                : null
-            }
+            selectedKey={responseStyleKey}
             onSelectionChange={handleResponseStyleChange}
             isDisabled={isUpdating}
           >

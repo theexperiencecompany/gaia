@@ -3,6 +3,13 @@ import type React from "react";
 import type { GoogleDocsData } from "../chat";
 import { formatDate } from "../utils/dateUtils";
 
+const ACTION_LABEL: ReadonlyMap<string, string> = new Map([
+  ["create", "Created"],
+  ["update", "Updated"],
+  ["share", "Shared"],
+  ["list", "Listed"],
+]);
+
 interface GoogleDocsCardProps {
   google_docs_data: GoogleDocsData;
 }
@@ -41,15 +48,7 @@ export const GoogleDocsCard: React.FC<GoogleDocsCardProps> = ({
                 </Text>
                 {action && (
                   <Text className="capitalize">
-                    {action === "create"
-                      ? "Created"
-                      : action === "update"
-                        ? "Updated"
-                        : action === "share"
-                          ? "Shared"
-                          : action === "list"
-                            ? "Listed"
-                            : action}
+                    {ACTION_LABEL.get(action) ?? action}
                   </Text>
                 )}
               </Box>

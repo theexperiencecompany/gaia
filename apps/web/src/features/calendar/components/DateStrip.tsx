@@ -64,19 +64,19 @@ export const DateStrip: React.FC<DateStripProps> = ({
             const dayLabel = formatWeekdayShort(date).toUpperCase();
             const dayNumber = date.getDate();
 
+            let dayClass = "bg-page text-ink-muted hover:bg-tint";
+            if (isToday) dayClass = "hover:bg-tint";
+            else if (isSelected)
+              dayClass = "bg-card text-ink-strong hover:bg-tint";
+            else if (isWeekend) dayClass = "bg-panel text-ink-muted";
+
             return (
               <button
                 type="button"
                 key={virtualColumn.key}
                 onClick={() => onDateSelect?.(date)}
                 className={`absolute top-0 left-0 flex min-h-9 flex-shrink-0 cursor-pointer flex-row items-center justify-center gap-1 border-r border-line py-1 font-light transition-all duration-200 ${
-                  isToday
-                    ? "hover:bg-tint"
-                    : isSelected
-                      ? "bg-card text-ink-strong hover:bg-tint"
-                      : isWeekend
-                        ? "bg-panel text-ink-muted"
-                        : "bg-page text-ink-muted hover:bg-tint"
+                  dayClass
                 }`}
                 style={{
                   width: `${virtualColumn.size}px`,

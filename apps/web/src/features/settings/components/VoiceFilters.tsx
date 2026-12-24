@@ -73,18 +73,18 @@ export function VoiceFilters({
     countryFilter === ALL_FILTER
       ? undefined
       : countryOptions.find((c) => c.accent === countryFilter)?.countryCode;
-  const countryStartContent =
-    countryFilter === ALL_FILTER ? null : selectedCountryCode ? (
-      <Avatar className="h-4 w-4 shrink-0">
-        <Avatar.Image
-          src={flagUrl(selectedCountryCode)}
-          alt={`${countryFilter} flag`}
-        />
-        <Avatar.Fallback />
-      </Avatar>
-    ) : (
-      <Globe02Icon className="h-4 w-4 shrink-0 text-ink-faint" />
-    );
+  const countryFlag = selectedCountryCode ? (
+    <Avatar className="h-4 w-4 shrink-0">
+      <Avatar.Image
+        src={flagUrl(selectedCountryCode)}
+        alt={`${countryFilter} flag`}
+      />
+      <Avatar.Fallback />
+    </Avatar>
+  ) : (
+    <Globe02Icon className="h-4 w-4 shrink-0 text-ink-faint" />
+  );
+  const countryStartContent = countryFilter === ALL_FILTER ? null : countryFlag;
 
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center">

@@ -64,11 +64,9 @@ function useBrowserSidePanel({
     openPanel();
   }, [pendingHandoff, isMobile, openPanel]);
 
-  const surface: LiveSurface = inPanel
-    ? { kind: "panel" }
-    : isMobile
-      ? { kind: "mobile" }
-      : { kind: "card", openPanel };
+  let surface: LiveSurface = { kind: "card", openPanel };
+  if (inPanel) surface = { kind: "panel" };
+  else if (isMobile) surface = { kind: "mobile" };
   return { surface, closePanel };
 }
 

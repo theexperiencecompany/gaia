@@ -118,18 +118,16 @@ function deriveCreatorInfo(
     communityWorkflow &&
     "creator" in communityWorkflow &&
     communityWorkflow.creator;
-  const creatorName = hasCreatorObject
-    ? communityWorkflow.creator?.name
-    : communityWorkflow?.created_by
-      ? "Community Member"
-      : communityWorkflow
-        ? "GAIA Team"
-        : undefined;
+  let creatorName: string | undefined;
+  if (hasCreatorObject) creatorName = communityWorkflow.creator?.name;
+  else if (communityWorkflow?.created_by) creatorName = "Community Member";
+  else if (communityWorkflow) creatorName = "GAIA Team";
+  const creatorById = communityWorkflow?.created_by
+    ? { id: communityWorkflow.created_by }
+    : null;
   const creatorRecord = hasCreatorObject
     ? communityWorkflow.creator
-    : communityWorkflow?.created_by
-      ? { id: communityWorkflow.created_by }
-      : null;
+    : creatorById;
 
   return {
     creatorName,

@@ -2,6 +2,7 @@
 
 import { Modal } from "@heroui/react";
 import { Tag01Icon } from "@icons";
+import type { ReactNode } from "react";
 import { toneVariants } from "@shared/cards/tone";
 import {
   fillVariants,
@@ -82,6 +83,38 @@ export function UpgradeModal() {
     />
   );
 
+  let modalBody: ReactNode;
+  if (showsPlans) {
+    modalBody = (
+      <UpgradeModalPlanPicker
+        offerMessage={offerMessage}
+        discountBanner={discountBanner}
+        plans={plans}
+      />
+    );
+  } else if (paymentFailed) {
+    modalBody = (
+      <UpgradeModalPaymentFailed
+        copy={copy}
+        onFix={handleSubscribe}
+        onLogout={logout}
+      />
+    );
+  } else {
+    modalBody = (
+      <UpgradeModalOffer
+        offerMessage={offerMessage}
+        discountBanner={discountBanner}
+        copy={copy}
+        proPlan={proPlan}
+        isConfirming={isConfirming}
+        checkoutPhase={checkoutPhase}
+        onSubscribe={handleSubscribe}
+        onLogout={logout}
+      />
+    );
+  }
+
   return (
     <Modal
       isOpen={open}
@@ -116,30 +149,7 @@ export function UpgradeModal() {
                 })}
               />
             )}
-            {showsPlans ? (
-              <UpgradeModalPlanPicker
-                offerMessage={offerMessage}
-                discountBanner={discountBanner}
-                plans={plans}
-              />
-            ) : paymentFailed ? (
-              <UpgradeModalPaymentFailed
-                copy={copy}
-                onFix={handleSubscribe}
-                onLogout={logout}
-              />
-            ) : (
-              <UpgradeModalOffer
-                offerMessage={offerMessage}
-                discountBanner={discountBanner}
-                copy={copy}
-                proPlan={proPlan}
-                isConfirming={isConfirming}
-                checkoutPhase={checkoutPhase}
-                onSubscribe={handleSubscribe}
-                onLogout={logout}
-              />
-            )}
+            {modalBody}
           </Modal.Dialog>
         </Modal.Container>
       </Modal.Backdrop>

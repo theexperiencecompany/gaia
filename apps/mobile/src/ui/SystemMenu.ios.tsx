@@ -30,7 +30,8 @@ export function SystemMenu({
   sections,
 }: SystemMenuProps) {
   return (
-    <Host matchContents colorScheme="dark">
+    // SwiftUI moves its content out from under the keyboard, and its trigger already moves with its row.
+    <Host matchContents colorScheme="dark" ignoreSafeArea="keyboard">
       <Menu
         // Opening upwards, iOS would otherwise reverse the items.
         modifiers={[menuOrder("fixed"), accessibilityLabel(label)]}

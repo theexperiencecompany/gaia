@@ -134,13 +134,7 @@ export const CalendarGrid: React.FC<MultiDayCalendarGridProps> = ({
               className="flex h-16 items-start justify-end pt-2 pr-3"
             >
               <span className="text-xs text-ink-faint">
-                {hour === 0
-                  ? "12 AM"
-                  : hour === 12
-                    ? "12 PM"
-                    : hour > 12
-                      ? `${hour - 12} PM`
-                      : `${hour} AM`}
+                {`${hour % 12 || 12} ${hour < 12 ? "AM" : "PM"}`}
               </span>
             </div>
           ))}

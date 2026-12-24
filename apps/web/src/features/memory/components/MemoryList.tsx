@@ -4,7 +4,7 @@ import { InputGroup, Skeleton, TextField } from "@heroui/react";
 import { AiBrain01Icon, PlusSignIcon, Search01Icon } from "@icons";
 import { surfaceVariants } from "@shared/cards/surface";
 import { useMemoryList } from "@shared/settings";
-import { useCallback, useState } from "react";
+import { type ReactNode, useCallback, useState } from "react";
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
 import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
@@ -81,6 +81,57 @@ export function MemoryList({ onChanged }: Readonly<MemoryListProps>) {
 
   const { isSearching, memories, totalCount, totalPages, page } = list;
 
+  let rows: ReactNode;
+  if (list.loading) {
+    rows = (
+      <div className="space-y-2">
+        <Skeleton className="h-14 w-full rounded-2xl" />
+        <Skeleton className="h-14 w-full rounded-2xl" />
+        <Skeleton className="h-14 w-full rounded-2xl" />
+      </div>
+    );
+  } else if (memories.length === 0) {
+    rows = (
+      <MemoryEmptyState
+        icon={AiBrain01Icon}
+        title={
+          isSearching ? "No memories match your search" : "No memories yet"
+        }
+        description={
+          isSearching
+            ? undefined
+            : "Start a conversation and GAIA will remember the important details"
+        }
+      />
+    );
+  } else {
+    rows = (
+      <div
+        className={surfaceVariants({
+          pad: "none",
+          className: "overflow-hidden py-1",
+        })}
+      >
+        {memories.map((memory) => (
+          <MemoryRow
+            key={memory.id}
+            memory={memory}
+            showCategory
+            isDeleting={actions.deletingId === memory.id}
+            onEdit={actions.setEditingMemory}
+            onForget={async (target) => {
+              // Pop the row immediately on success; the refetch then settles
+              // counts and pagination.
+              if (await actions.forgetMemory(target)) {
+                list.removeLocally(target.id);
+              }
+            }}
+          />
+        ))}
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-2">
@@ -119,49 +170,7 @@ export function MemoryList({ onChanged }: Readonly<MemoryListProps>) {
         </GaiaButton>
       </div>
 
-      {list.loading ? (
-        <div className="space-y-2">
-          <Skeleton className="h-14 w-full rounded-2xl" />
-          <Skeleton className="h-14 w-full rounded-2xl" />
-          <Skeleton className="h-14 w-full rounded-2xl" />
-        </div>
-      ) : memories.length === 0 ? (
-        <MemoryEmptyState
-          icon={AiBrain01Icon}
-          title={
-            isSearching ? "No memories match your search" : "No memories yet"
-          }
-          description={
-            isSearching
-              ? undefined
-              : "Start a conversation and GAIA will remember the important details"
-          }
-        />
-      ) : (
-        <div
-          className={surfaceVariants({
-            pad: "none",
-            className: "overflow-hidden py-1",
-          })}
-        >
-          {memories.map((memory) => (
-            <MemoryRow
-              key={memory.id}
-              memory={memory}
-              showCategory
-              isDeleting={actions.deletingId === memory.id}
-              onEdit={actions.setEditingMemory}
-              onForget={async (target) => {
-                // Pop the row immediately on success; the refetch then settles
-                // counts and pagination.
-                if (await actions.forgetMemory(target)) {
-                  list.removeLocally(target.id);
-                }
-              }}
-            />
-          ))}
-        </div>
-      )}
+      {rows}
 
       {!isSearching && totalPages > 1 && (
         <div className="flex items-center justify-end gap-2">

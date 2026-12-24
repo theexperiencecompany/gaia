@@ -130,12 +130,10 @@ export function GitHubSettings({
   const repoLabel = (repo: string) =>
     repoOptions.find((option) => option.value === repo)?.label ?? repo;
 
-  const selectValue =
-    currentSelectedKeys.length === 0
-      ? "Select repositories"
-      : currentSelectedKeys.length === 1
-        ? repoLabel(currentSelectedKeys[0] as string) || "1 repository"
-        : `${currentSelectedKeys.length} repositories selected`;
+  let selectValue = `${currentSelectedKeys.length} repositories selected`;
+  if (currentSelectedKeys.length === 0) selectValue = "Select repositories";
+  else if (currentSelectedKeys.length === 1)
+    selectValue = repoLabel(currentSelectedKeys[0] as string) || "1 repository";
 
   return (
     <TriggerSettingsCard>
