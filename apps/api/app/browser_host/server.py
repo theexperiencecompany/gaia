@@ -5,6 +5,7 @@ Endpoints (all internal; the port is never published):
   * DELETE /sessions/{id}                 dispose it, returning its storage_state
   * GET    /sessions/{id}/storage-state   its storage_state now, leaving it open
   * POST   /sessions/{id}/lease           hold it {seconds} from now, its record's lifetime
+  * PUT    /sessions/{id}/cell            agent code runs on it for {seconds}, 0 once it ended
   * GET    /sessions/{id}                 liveness + current page url/title
   * GET    /healthz                       CDP responsiveness (503 when wedged)
   * WS     /cdp/{id}                      the per-session CDP filtering proxy
@@ -44,6 +45,7 @@ from app.browser_host.pumps import is_closed
 from app.browser_host.screencast import run_live_view
 from app.browser_host.typing import FieldNotForSecretError, FieldNotOnSiteError, type_into_focus
 from app.browser_host.wire import (
+    CellRunningRequest,
     ConflictReason,
     CreatedSession,
     CreateSessionRequest,
@@ -275,6 +277,13 @@ async def renew_session_lease(session_id: str, payload: LeaseRequest) -> None:
     _host.renew_lease(session_id, payload.seconds)
 
 
+@router.put("/sessions/{session_id}/cell", status_code=204)
+async def note_cell(session_id: str, payload: CellRunningRequest) -> None:
+    """Keep the session's pages running while the agent's code does; an unused page is put to sleep."""
+    log.set(browser={"session_id": session_id, "operation": "cell"})
+    _host.note_cell(session_id, payload.seconds)
+
+
 @router.get("/sessions/{session_id}")
 async def get_session(request: Request, session_id: str) -> SessionInfo:
     """Fetch live session info; 404 when the session is gone, 503 when its engine does not answer."""
@@ -451,7 +460,8 @@ async def live_endpoint(websocket: WebSocket, session_id: str) -> None:
         if session is None:
             return
         await websocket.accept()
-        await run_live_view(_host, session, websocket)
+        with session.watched():
+            await run_live_view(_host, session, websocket)
         if not is_closed(websocket):
             # Teardown unregisters the session before its page goes: say so, or the viewer redials.
             ended = _host.get(session_id) is not session

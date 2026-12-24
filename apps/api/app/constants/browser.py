@@ -121,6 +121,10 @@ class BrowserLoginSource(StrEnum):
 # context for the record's own lifetime, whichever process writes it. This is the lease a new
 # session starts on, until its record's first write.
 BROWSER_SESSION_LEASE_SECONDS = 90.0
+# How long a session goes unused, with nothing loading, before its page processes are stopped.
+BROWSER_SLEEP_QUIET_SECONDS = 2.0
+# The same with a request still in flight: some pages always hold one open.
+BROWSER_SLEEP_LOADING_SECONDS = 10.0
 # How often the process holding a browser checks its deadline and whether its context lives.
 BROWSER_DEADLINE_CHECK_SECONDS = 30.0
 

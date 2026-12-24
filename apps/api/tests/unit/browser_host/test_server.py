@@ -63,6 +63,7 @@ class _HostStub:
             return_value=HealthResponse(ok=True, sessions=0, engine_up=True, cdp_responsive=True)
         )
         self.renew_lease = MagicMock()
+        self.note_cell = MagicMock()
         self.get = MagicMock(return_value=None)
         self.start = AsyncMock()
         self.stop = AsyncMock()
@@ -197,6 +198,23 @@ def test_a_renewed_lease_is_acknowledged(client: TestClient, host: _HostStub) ->
     assert resp.status_code == 204
     host.renew_lease.assert_called_once_with("abc", 1890.0)
     assert _event(loguru)["browser"] == {"session_id": "abc", "operation": "lease"}
+
+
+@pytest.mark.parametrize("seconds", [135, 0])
+def test_a_running_cell_is_noted_and_its_end_too(
+    client: TestClient, host: _HostStub, seconds: int
+) -> None:
+    with patch("shared.py.wide_events._loguru") as loguru:
+        resp = client.put("/sessions/abc/cell", json={"seconds": seconds})
+
+    assert resp.status_code == 204
+    host.note_cell.assert_called_once_with("abc", float(seconds))
+    assert _event(loguru)["browser"] == {"session_id": "abc", "operation": "cell"}
+
+
+def test_a_cell_cannot_run_for_negative_time(client: TestClient, host: _HostStub) -> None:
+    assert client.put("/sessions/abc/cell", json={"seconds": -1}).status_code == 422
+    host.note_cell.assert_not_called()
 
 
 _NOT_FOUND = (404, "session_not_found", "session not found")
@@ -516,6 +534,25 @@ def test_a_socket_for_a_gone_session_closes_4404(
     assert (event["task"], event["engine"]) == ("browser_host_ws", "chromium")
     assert event["browser"] == {"operation": operation, "session_id": "s1"}
     assert event["reason"] == "session_not_found"
+
+
+def test_the_page_runs_only_while_its_live_view_is_open(
+    client: TestClient, host: _HostStub
+) -> None:
+    held = _live_session(host).watched.return_value
+    held_during_view: list[bool] = []
+
+    async def view(*_: object) -> None:
+        held_during_view.append(held.__enter__.called and not held.__exit__.called)
+
+    with (
+        patch.object(server_mod, "run_live_view", view),
+        client.websocket_connect(f"/live/s1?token={_LIVE_TOKEN}"),
+    ):
+        pass
+
+    assert held_during_view == [True]
+    held.__exit__.assert_called_once()
 
 
 @pytest.mark.parametrize(("session_ended", "code"), [(True, 4404), (False, 1000)])

@@ -30,8 +30,9 @@ from app.constants.browser_sandbox import (
     SANDBOX_BROWSER_RUNNER_DIR,
     SANDBOX_BROWSER_RUNNER_FILES,
 )
-from app.services.browser import sandbox_runner
+from app.services.browser import host_client, sandbox_runner
 from app.services.browser.exceptions import BrowserUnavailableError
+from app.services.browser.host_client import HostAddress
 from app.services.browser.sandbox_runner import (
     RUNNER_SOURCES,
     prepare_sandbox,
@@ -157,6 +158,18 @@ def sandbox(monkeypatch: pytest.MonkeyPatch) -> Callable[..., _Sandbox]:
         return fake
 
     return _install
+
+
+@pytest.fixture(autouse=True)
+def cell_notes(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, float]]:
+    """Record what the browser host is told of running cells: each session and its seconds."""
+    notes: list[tuple[str, float]] = []
+
+    async def _note(host: HostAddress, seconds: float) -> None:
+        notes.append((host.session_id, seconds))
+
+    monkeypatch.setattr(host_client, "note_cell", _note)
+    return notes
 
 
 async def _no_questions(question: Asked) -> Answer:
@@ -452,3 +465,51 @@ async def test_a_cell_that_never_answers_is_ended_at_its_budget(
         await run_cell("u1", "c1", host_session(), "1", _no_questions)
 
     assert fake.handles[0][2].killed
+
+
+_CELL_SECONDS = BROWSER_CELL_TIMEOUT_SECONDS + BROWSER_CELL_COMMAND_MARGIN_SECONDS
+
+
+async def test_the_page_is_kept_awake_for_the_cell_and_let_go_after_it(
+    sandbox: Callable[..., _Sandbox], cell_notes: list[tuple[str, float]]
+) -> None:
+    during: list[tuple[str, float]] = []
+
+    def _answer(handle: _Handle) -> None:
+        during.extend(cell_notes)
+        handle.say(_line(_RESULT))
+
+    sandbox([[_answer]])
+
+    await run_cell("u1", "c1", host_session(), "sleep(5)", _no_questions)
+
+    assert during == [("s1", _CELL_SECONDS)]
+    assert cell_notes == [("s1", _CELL_SECONDS), ("s1", 0)]
+
+
+async def test_a_cell_that_fails_still_lets_the_page_go(
+    sandbox: Callable[..., _Sandbox], cell_notes: list[tuple[str, float]]
+) -> None:
+    sandbox([["EXIT"]])
+
+    with pytest.raises(BrowserUnavailableError):
+        await run_cell("u1", "c1", host_session(), "1", _no_questions)
+
+    assert cell_notes[-1] == ("s1", 0)
+
+
+async def test_a_cells_result_stands_when_the_host_cannot_be_told_it_ended(
+    sandbox: Callable[..., _Sandbox], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def _unreachable_at_the_end(_host: HostAddress, seconds: float) -> None:
+        if seconds == 0:
+            raise BrowserUnavailableError("gone")
+
+    monkeypatch.setattr(host_client, "note_cell", _unreachable_at_the_end)
+    sandbox([[_line(_RESULT)]])
+
+    async with captured_wide_event() as event:
+        result = await run_cell("u1", "c1", host_session(), "1", _no_questions)
+
+    assert result.output == "42"
+    assert event["warnings"][0]["error_type"] == "BrowserUnavailableError"

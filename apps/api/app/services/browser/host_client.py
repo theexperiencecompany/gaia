@@ -19,6 +19,7 @@ import httpx
 from playwright.sync_api import StorageState
 
 from app.browser_host.wire import (
+    CellRunningRequest,
     CreatedSession,
     CreateSessionRequest,
     FieldValue,
@@ -72,6 +73,7 @@ async def _request(
     timeout: float = _DEFAULT_TIMEOUT_SECONDS,
     body: CreateSessionRequest
     | LeaseRequest
+    | CellRunningRequest
     | FieldValues
     | TypeSecretRequest
     | RefusalVerdict
@@ -145,6 +147,16 @@ async def renew_session_lease(host: HostAddress, seconds: float) -> None:
         f"/sessions/{host.session_id}/lease",
         host.host_url,
         body=LeaseRequest(seconds=seconds),
+    )
+
+
+async def note_cell(host: HostAddress, seconds: float) -> None:
+    """Tell the host the agent's code runs for up to seconds from now, 0 once it has ended: its page stays awake meanwhile."""
+    await _request(
+        HTTPMethod.PUT,
+        f"/sessions/{host.session_id}/cell",
+        host.host_url,
+        body=CellRunningRequest(seconds=seconds),
     )
 
 

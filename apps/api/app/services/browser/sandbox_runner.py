@@ -11,7 +11,8 @@ the cell sent once more.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
+from contextlib import asynccontextmanager
 import json
 from pathlib import Path
 import re
@@ -46,7 +47,9 @@ from app.constants.browser_sandbox import (
     SANDBOX_BROWSER_RUNNER_FILES,
     SANDBOX_BROWSER_START_TIMEOUT_SECONDS,
 )
-from app.services.browser.exceptions import BrowserUnavailableError
+from app.constants.log_tags import LogTag
+from app.services.browser import host_client
+from app.services.browser.exceptions import BrowserAutomationError, BrowserUnavailableError
 from app.services.browser.session import BrowserHostSession
 from app.services.sandbox import CodingSandbox, acquire_sandbox
 from app.services.sandbox.local_sandbox import LocalDockerSandbox
@@ -186,8 +189,36 @@ async def _next_line(lines: _Lines, exited: asyncio.Task[str]) -> RunnerOutput:
     )
 
 
-async def _cell(sbx: AsyncSandbox, session_id: str, code: str, answer: Answerer) -> RunnerOutput:
+@asynccontextmanager
+async def _page_awake(host: BrowserHostSession, seconds: float) -> AsyncGenerator[None]:
+    """Keep the session's page awake for one cell, which may wait on it without a word to the host."""
+    await host_client.note_cell(host, seconds)
+    try:
+        yield
+    finally:
+        try:
+            await host_client.note_cell(host, 0)
+        except BrowserAutomationError as exc:
+            # The cell's own outcome stands; the page stays awake until seconds run out.
+            log.warning(
+                f"{LogTag.BROWSER} browser host not told a cell ended",
+                error_type=type(exc).__name__,
+            )
+
+
+async def _cell(
+    sbx: AsyncSandbox, host: BrowserHostSession, code: str, answer: Answerer
+) -> RunnerOutput:
     """Run one cell through the session's runner; return its last line, a result or down."""
+    async with _page_awake(
+        host, BROWSER_CELL_TIMEOUT_SECONDS + BROWSER_CELL_COMMAND_MARGIN_SECONDS
+    ):
+        return await _run_command(sbx, host.session_id, code, answer)
+
+
+async def _run_command(
+    sbx: AsyncSandbox, session_id: str, code: str, answer: Answerer
+) -> RunnerOutput:
     lines = _Lines()
     handle = await sbx.commands.run(
         f"{SANDBOX_BROWSER_PYTHON} {SANDBOX_BROWSER_RUNNER} cell {shlex.quote(session_id)}",
@@ -240,12 +271,12 @@ async def run_cell(
     started = time.monotonic()
     async with acquire_sandbox(user_id) as sbx:
         sandbox = _e2b(sbx)
-        line: RunnerOutput = await _cell(sandbox, host.session_id, code, answer)
+        line: RunnerOutput = await _cell(sandbox, host, code, answer)
         restarted = "down" in line
         if restarted:
             await _install(sandbox)
             await _start_runner(sandbox, conversation_id, host)
-            line = await _cell(sandbox, host.session_id, code, answer)
+            line = await _cell(sandbox, host, code, answer)
         if "result" not in line:
             raise BrowserUnavailableError("The browser runner in the sandbox did not answer.")
         result = CellResult.model_validate(line["result"])

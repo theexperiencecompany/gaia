@@ -124,6 +124,15 @@ async def test_renewing_a_lease_posts_to_the_sessions_lease(host: Any) -> None:
     assert json.loads(fake.requests[0].content) == {"seconds": 1890}
 
 
+async def test_a_running_cell_is_put_on_its_session(host: Any) -> None:
+    fake = host({"PUT /sessions/s1/cell": httpx.Response(204)})
+
+    await host_client.note_cell(_SESSION, 135)
+
+    assert [str(r.url) for r in fake.requests] == [f"{_HOST}/sessions/s1/cell"]
+    assert json.loads(fake.requests[0].content) == {"seconds": 135}
+
+
 async def test_session_info_is_read_inside_the_callers_own_deadline(host: Any) -> None:
     fake = host(
         {

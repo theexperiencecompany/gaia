@@ -160,6 +160,57 @@ class DialogOpeningEvent(CdpModel):
     params: OpenDialog
 
 
+class _Request(CdpModel):
+    request_id: str
+
+
+class RequestEvent(CdpModel):
+    """Any Network event about one request."""
+
+    params: _Request
+
+
+class _NavigatedFrame(CdpModel):
+    loader_id: str
+    #: None for the page itself, set for a frame inside it.
+    parent_id: str | None = None
+
+
+class _Navigated(CdpModel):
+    frame: _NavigatedFrame
+
+
+class FrameNavigatedEvent(CdpModel):
+    params: _Navigated
+
+
+class _TracedFrame(CdpModel):
+    process_id: int
+
+
+class _TraceData(CdpModel):
+    frames: list[_TracedFrame] = Field(default_factory=list)
+
+
+class _TraceArgs(CdpModel):
+    data: _TraceData = Field(default_factory=_TraceData)
+
+
+class _TraceEvent(CdpModel):
+    name: str
+    args: _TraceArgs = Field(default_factory=_TraceArgs)
+
+
+class _TraceEvents(CdpModel):
+    value: list[_TraceEvent]
+
+
+class TraceChunk(CdpModel):
+    """Tracing.dataCollected: trace events, of which only a page's frame list is read."""
+
+    params: _TraceEvents
+
+
 class CommandParams(CdpModel):
     """The params of every command the gate decides on; the ones it does not read are kept to send on."""
 
