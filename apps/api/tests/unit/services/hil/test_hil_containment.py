@@ -69,6 +69,7 @@ def test_a_call_that_reaches_people_or_stays_done_or_that_nobody_reviewed_may_no
         None,
         "[]",
         ["Dentist"],
+        [None],
     ],
 )
 def test_an_event_may_only_when_it_says_nobody_else_sees_it(events: object) -> None:
