@@ -71,7 +71,8 @@ def _require_sold() -> None:
 async def prepare_purchase(user_id: str, billing_cycle: PlanDuration) -> PreparedApplePurchase:
     """Return what the phone needs to open Apple's sheet, unless the user already pays somewhere."""
     _require_sold()
-    if await subscription_repository.get_active_for_user(user_id):
+    active = await subscription_repository.get_active_for_user(user_id)
+    if active and not active.is_test_purchase:
         raise HTTPException(409, "Active subscription exists")
     return PreparedApplePurchase(
         product_id=APPLE_PRODUCT_IDS[billing_cycle], account_token=account_token(user_id)
@@ -93,7 +94,7 @@ def apple_snapshot(
         user_id=user_id,
         payer_email=None,
         customer_id=None,
-        quantity=1,
+        quantity=purchase.quantity,
         currency=purchase.currency,
         recurring_pre_tax_amount=None,
         price_amount=purchase.price_amount,
@@ -171,19 +172,27 @@ async def _apply(
     owner: str,
 ) -> SubscriptionEventResult:
     """Give the reading to the billing writer, first ending what a former owner still has open."""
+    if purchase.quantity > 1:
+        log.error(
+            f"{LogTag.PAYMENT} Apple sold several seats at once; Pro went to one account",
+            subscription_id=purchase.original_transaction_id,
+            quantity=purchase.quantity,
+            user_id=owner,
+        )
+    data = apple_snapshot(purchase, renewal, owner)
     if row is not None and row.user_id != owner and row.status == SubscriptionStatus.ACTIVE:
         await apply_subscription_event(
             SubscriptionEvent(
                 kind=SubscriptionEventKind.EXPIRED,
                 occurred_at=purchase.period_start,
-                data=apple_snapshot(purchase, None, row.user_id),
+                data=data,
             )
         )
     return await apply_subscription_event(
         SubscriptionEvent(
             kind=kind,
             occurred_at=purchase.signed_at,
-            data=apple_snapshot(purchase, renewal, owner),
+            data=data,
         )
     )
 

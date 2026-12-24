@@ -13,7 +13,9 @@ function SignedInHome() {
 
 export default function Index() {
   const status = useSessionStore((state) => state.status);
+  const person = useSessionStore((state) => state.session?.user.id);
   if (status === "loading") return <BootScreen />;
   if (status === "signedOut") return <Redirect href="/login" />;
-  return <SignedInHome />;
+  // A new screen for each person: one left waiting on the last one's request would wait for good.
+  return <SignedInHome key={person} />;
 }

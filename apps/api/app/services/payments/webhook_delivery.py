@@ -128,33 +128,30 @@ async def process_delivery(
 
 def _log_undelivered(result: PaymentDeliveryResult, delivery_id: str) -> None:
     """Record a delivery that did not land at the level that gets it looked at."""
-    match result.status:
-        case WebhookProcessingStatus.FAILED:
-            # Recording the outcome would end the delivery's life (the seller stops resending,
-            # manual redelivery refused as replay) though the state change never landed.
-            log.error(
-                f"{LogTag.PAYMENT} Webhook handler did not complete; nothing kept for the retry",
-                webhook_id=delivery_id,
-                event_type=result.event_type,
-                failure_reason=result.message,
-            )
-        case WebhookProcessingStatus.DEFERRED:
-            log.warning(
-                f"{LogTag.PAYMENT} Webhook arrived before its subscription was activated; nothing kept for the redelivery",
-                webhook_id=delivery_id,
-                event_type=result.event_type,
-            )
-        case WebhookProcessingStatus.ABANDONED:
-            # No retry can land this one: ack so the seller stops redelivering, but keep no
-            # claim, so a human can redeliver by hand once the cause is fixed.
-            log.error(
-                f"{LogTag.PAYMENT} Webhook abandoned; nothing kept for a manual redelivery",
-                webhook_id=delivery_id,
-                event_type=result.event_type,
-                failure_reason=result.message,
-            )
-        case WebhookProcessingStatus.PROCESSED | WebhookProcessingStatus.IGNORED:
-            pass
+    if result.status is WebhookProcessingStatus.FAILED:
+        # Recording the outcome would end the delivery's life (the seller stops resending,
+        # manual redelivery refused as replay) though the state change never landed.
+        log.error(
+            f"{LogTag.PAYMENT} Webhook handler did not complete; nothing kept for the retry",
+            webhook_id=delivery_id,
+            event_type=result.event_type,
+            failure_reason=result.message,
+        )
+    elif result.status is WebhookProcessingStatus.DEFERRED:
+        log.warning(
+            f"{LogTag.PAYMENT} Webhook arrived before its subscription was activated; nothing kept for the redelivery",
+            webhook_id=delivery_id,
+            event_type=result.event_type,
+        )
+    elif result.status is WebhookProcessingStatus.ABANDONED:
+        # No retry can land this one: ack so the seller stops redelivering, but keep no
+        # claim, so a human can redeliver by hand once the cause is fixed.
+        log.error(
+            f"{LogTag.PAYMENT} Webhook abandoned; nothing kept for a manual redelivery",
+            webhook_id=delivery_id,
+            event_type=result.event_type,
+            failure_reason=result.message,
+        )
 
 
 def _sync_account_after_commit(user_id: str) -> None:

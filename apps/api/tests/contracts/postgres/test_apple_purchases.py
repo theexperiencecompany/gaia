@@ -20,7 +20,7 @@ from tests.contracts.postgres.test_payment_webhook_claim import _delivery, _rows
 
 from app.config.deployment import DeploymentKind, baseline_profile
 from app.models.apple_purchase_models import ApplePurchaseOutcome
-from app.models.payment_models import PlanDuration, Seller, SubscriptionPrice
+from app.models.payment_models import PlanDuration, PlanTier, Seller, SubscriptionPrice
 from app.models.webhook_models import WebhookProcessingStatus
 from app.services.payments.apple import products, purchases
 from app.services.payments.apple.account_token import account_token
@@ -45,10 +45,12 @@ def captured() -> Iterator[MagicMock]:
         patch("app.services.payments.webhook_delivery.schedule_account_sync", MagicMock()),
         patch("app.services.payments.subscription_events.track_subscription_event") as track,
         patch("app.services.payments.subscription_events.identify_user"),
-        patch("app.services.payments.subscription_events.invalidate_plan_cache", AsyncMock()),
+        patch(
+            "app.services.payments.subscription_events.invalidate_plan_cache", AsyncMock()
+        ) as written,
         patch.object(purchases, "invalidate_plan_cache", AsyncMock()) as dropped,
     ):
-        capture.tracked, capture.dropped = track, dropped
+        capture.tracked, capture.written, capture.dropped = track, written, dropped
         yield capture
 
 
@@ -237,6 +239,7 @@ async def test_a_sandbox_purchase_unlocks_pro_and_is_no_revenue(
     ]
     captured.assert_not_called()
     captured.tracked.assert_not_called()
+    await _notify(apple, user_id, "REFUND", 2, status=5, environment="Sandbox")
     paid = "SELECT count(*) FROM outbox WHERE effect = 'paid_person_sync'"
     assert await _rows(pg_engine, paid) == [(0,)]
 
@@ -421,6 +424,94 @@ async def test_a_confirmed_purchase_drops_the_plan_the_buyer_was_read_as(
     captured.dropped.assert_awaited_once_with(user_id)
 
 
+async def test_a_yearly_plan_that_starts_at_the_renewal_is_what_the_status_then_says(
+    pg_engine: AsyncEngine, make_user: MakeUser, apple: FakeApple
+) -> None:
+    user_id = await make_user(new_object_id())
+    await _notify(apple, user_id, "SUBSCRIBED", 1)
+    await _notify(
+        apple,
+        user_id,
+        "DID_RENEW",
+        2,
+        productId=YEARLY,
+        price=339_990,
+        purchaseDate=ms(ENDS),
+        expiresDate=ms(ENDS + timedelta(days=365)),
+    )
+
+    catalogue = [
+        MagicMock(plan_type=tier, duration=cycle, dodo_product_id="web")
+        for tier, cycle in (
+            (PlanTier.ENTERPRISE, PlanDuration.YEARLY),
+            (PlanTier.PRO, PlanDuration.MONTHLY),
+            (PlanTier.PRO, PlanDuration.YEARLY),
+        )
+    ]
+    billing = DodoPaymentService()
+    with (
+        patch.object(billing, "get_plans", AsyncMock(return_value=catalogue)),
+        patch("app.services.payments.payment_service.UserSubscriptionStatus") as status,
+    ):
+        await billing.get_user_subscription_status(user_id)
+
+    said = status.call_args.kwargs
+    assert said["current_plan"] is catalogue[2]
+    assert said["price"] == SubscriptionPrice(
+        amount=33_999, currency="USD", billing_cycle=PlanDuration.YEARLY
+    )
+    assert (said["seller"], said["also_paying"]) == (Seller.APPLE, None)
+    period = "SELECT product_id, subscription_period_interval FROM subscriptions"
+    assert await _rows(pg_engine, period) == [(YEARLY, "Year")]
+
+
+async def test_a_change_of_cycle_waiting_for_the_renewal_is_said_before_it_happens(
+    make_user: MakeUser, apple: FakeApple
+) -> None:
+    user_id = await make_user(new_object_id())
+    to_yearly = renewal_info(autoRenewProductId=YEARLY)
+    await _notify(apple, user_id, "SUBSCRIBED", 1, renewal=to_yearly)
+
+    billing = DodoPaymentService()
+    with patch.object(billing, "get_plans", AsyncMock(return_value=[])):
+        status = await billing.get_user_subscription_status(user_id)
+
+    assert status.next_billing_cycle is PlanDuration.YEARLY
+
+
+async def test_one_first_heard_of_after_its_renewal_was_turned_off_is_set_to_end(
+    pg_engine: AsyncEngine, make_user: MakeUser, apple: FakeApple
+) -> None:
+    user_id = await make_user(new_object_id())
+    off = renewal_info(autoRenewStatus=0)
+
+    await _notify(apple, user_id, "SUBSCRIBED", 1, renewal=off)
+
+    assert await _rows(pg_engine, STATE) == [("active", True, False, None)]
+
+
+async def test_the_paid_state_is_owed_for_the_seller_that_charged(
+    pg_engine: AsyncEngine, make_user: MakeUser, apple: FakeApple
+) -> None:
+    user_id = await make_user(new_object_id())
+    await _notify(apple, user_id, "SUBSCRIBED", 1)
+    await _notify(apple, user_id, "REFUND", 2, status=5)
+
+    owed = (
+        "SELECT payload->>'seller', payload->>'subscription_id' FROM outbox"
+        " WHERE effect = 'paid_person_sync'"
+    )
+    assert await _rows(pg_engine, owed) == [("apple", "2000000001")]
+
+
+async def test_a_sandbox_purchase_drops_the_plan_its_buyer_was_read_as(
+    make_user: MakeUser, apple: FakeApple, captured: MagicMock
+) -> None:
+    user_id = await make_user(new_object_id())
+    await _notify(apple, user_id, "SUBSCRIBED", 1, environment="Sandbox")
+    captured.written.assert_awaited_once_with(user_id)
+
+
 NEXT_ENDS = ms(ENDS + timedelta(days=30))
 NEXT = {"purchaseDate": ms(ENDS), "expiresDate": NEXT_ENDS}
 MOVES = "SELECT user_id, payload->>'sync' FROM outbox WHERE payload->>'sync' = 'pause'"
@@ -465,6 +556,8 @@ async def test_a_refund_of_the_first_accounts_purchase_does_not_move_it_back(
     await _notify(apple, first, "REFUND", 5, status=5)
 
     assert await _rows(pg_engine, "SELECT user_id FROM subscriptions") == [(second,)]
+    told = "SELECT user_id FROM processed_webhooks WHERE event_type = 'REFUND'"
+    assert await _rows(pg_engine, told) == [(second,)]
 
 
 async def test_a_renewal_the_phone_reports_first_is_counted_once(
@@ -506,3 +599,150 @@ async def test_only_a_real_subscription_that_ran_out_owes_the_word_that_it_ended
 
     counted = "SELECT count(*) FROM outbox WHERE effect = 'apple_ended_email'"
     assert await _rows(pg_engine, counted) == [(owed,)]
+
+
+async def test_apple_reporting_the_move_first_stops_the_first_accounts_work(
+    pg_engine: AsyncEngine, make_user: MakeUser, apple: FakeApple
+) -> None:
+    first, second = await make_user(new_object_id()), await make_user(new_object_id())
+    await _notify(apple, first, "SUBSCRIBED", 1)
+
+    await _notify(
+        apple, second, "SUBSCRIBED", 60 * 24 * 31, purchaseDate=ms(ENDS), expiresDate=NEXT_ENDS
+    )
+
+    assert await _rows(pg_engine, "SELECT user_id, status FROM subscriptions") == [
+        (second, "active")
+    ]
+    assert await _rows(pg_engine, MOVES) == [(first, "pause")]
+
+
+@pytest.mark.parametrize(
+    ("signed", "status", "message"),
+    [
+        (NOW, WebhookProcessingStatus.DEFERRED, "Subscription not activated yet"),
+        (NOW - timedelta(days=20), WebhookProcessingStatus.ABANDONED, "Subscription not found"),
+    ],
+)
+async def test_an_ending_that_arrives_before_the_purchase_is_asked_for_again_only_while_fresh(
+    make_user: MakeUser,
+    apple: FakeApple,
+    signed: datetime,
+    status: WebhookProcessingStatus,
+    message: str,
+) -> None:
+    user_id = await make_user(new_object_id())
+    ended = _bought(user_id, signedDate=ms(signed))
+
+    answer = await purchases.process_notification(
+        notice(apple, "EXPIRED", 2, signedTransactionInfo=apple.sign(ended))
+    )
+
+    assert (answer.status, answer.message) == (status, message)
+
+
+async def test_a_second_account_named_within_a_paid_period_does_not_take_it(
+    pg_engine: AsyncEngine, make_user: MakeUser, apple: FakeApple
+) -> None:
+    """The first account's month is not over, so the plan stays there until it is."""
+    first, second = await make_user(new_object_id()), await make_user(new_object_id())
+    await _notify(apple, first, "SUBSCRIBED", 1)
+
+    recorded = await purchases.record_purchase(second, apple.sign(_bought(second, 2)))
+
+    assert recorded.outcome is ApplePurchaseOutcome.BELONGS_TO_OTHER_ACCOUNT
+    assert await _rows(pg_engine, "SELECT user_id, status FROM subscriptions") == [
+        (first, "active")
+    ]
+
+
+async def test_a_period_apple_made_longer_is_not_a_renewal(
+    pg_engine: AsyncEngine, make_user: MakeUser, apple: FakeApple, captured: MagicMock
+) -> None:
+    user_id = await make_user(new_object_id())
+    await _notify(apple, user_id, "SUBSCRIBED", 1)
+    captured.tracked.reset_mock()
+
+    await purchases.record_purchase(user_id, apple.sign(_bought(user_id, 2, expiresDate=NEXT_ENDS)))
+
+    until = "SELECT next_billing_date FROM subscriptions"
+    assert await _rows(pg_engine, until) == [(ENDS + timedelta(days=30),)]
+    said = [event.args[1].event for event in captured.tracked.call_args_list]
+    assert "subscription:renewed" not in said
+
+
+async def test_a_test_purchase_owes_nothing_but_the_work_pro_turns_on(
+    pg_engine: AsyncEngine, make_user: MakeUser, apple: FakeApple
+) -> None:
+    user_id = await make_user(new_object_id())
+    for minute, (kind, status) in enumerate((("SUBSCRIBED", 1), ("EXPIRED", 2)), start=1):
+        await _notify(apple, user_id, kind, minute, status=status, environment="Sandbox")
+
+    owed = "SELECT DISTINCT effect FROM outbox ORDER BY effect"
+    assert await _rows(pg_engine, owed) == [
+        ("inbox_desk_provision",),
+        ("subscription_workflow_sync",),
+    ]
+
+
+async def test_a_real_plan_is_shown_managed_and_counted_before_a_newer_test_one(
+    make_user: MakeUser, apple: FakeApple
+) -> None:
+    user_id = await make_user(new_object_id())
+    await payment_webhook_service.process_webhook(_delivery(user_id), "wh_web")
+    await _notify(apple, user_id, "SUBSCRIBED", 1, environment="Sandbox")
+
+    billing = DodoPaymentService()
+    with patch.object(billing, "get_plans", AsyncMock(return_value=[])):
+        status = await billing.get_user_subscription_status(user_id)
+
+    assert (status.seller, status.also_paying) == (Seller.DODO, None)
+
+
+async def test_a_real_payment_that_failed_is_not_hidden_by_a_test_purchase_that_ended(
+    make_user: MakeUser, apple: FakeApple
+) -> None:
+    """The plan page must still say Fix payment, and the portal must still open."""
+    user_id = await make_user(new_object_id())
+    await payment_webhook_service.process_webhook(_delivery(user_id), "wh_web")
+    held = _delivery(user_id, "subscription.on_hold")
+    held["timestamp"] = (datetime.now(UTC) + timedelta(minutes=1)).isoformat()
+    await payment_webhook_service.process_webhook(held, "wh_held")
+    await _notify(apple, user_id, "SUBSCRIBED", 1, environment="Sandbox")
+    await _notify(apple, user_id, "EXPIRED", 2, status=2, environment="Sandbox")
+
+    status = await DodoPaymentService().get_user_subscription_status(user_id)
+
+    assert status.latest_subscription is not None
+    assert (status.latest_subscription.seller, status.latest_subscription.status) == (
+        Seller.DODO,
+        "on_hold",
+    )
+
+
+async def test_someone_with_only_a_test_purchase_can_still_buy_for_real(
+    make_user: MakeUser, apple: FakeApple
+) -> None:
+    user_id = await make_user(new_object_id())
+    await _notify(apple, user_id, "SUBSCRIBED", 1, environment="Sandbox")
+
+    assert (await purchases.prepare_purchase(user_id, PlanDuration.MONTHLY)).product_id
+
+
+async def test_several_seats_bought_at_once_give_one_account_pro_and_are_reported(
+    pg_engine: AsyncEngine, make_user: MakeUser, apple: FakeApple
+) -> None:
+    """Whoever paid is not left without Pro; the seats nobody can use are for a person to sort out."""
+    user_id = await make_user(new_object_id())
+    with patch.object(purchases, "log") as logged:
+        await _notify(apple, user_id, "SUBSCRIBED", 1, quantity=5)
+        await _notify(apple, user_id, "DID_CHANGE_RENEWAL_STATUS", 2)
+
+    seats = "SELECT user_id, status, quantity FROM subscriptions"
+    assert await _rows(pg_engine, seats) == [(user_id, "active", 5)]
+    [reported] = logged.error.call_args_list
+    assert reported.kwargs == {
+        "subscription_id": "2000000001",
+        "quantity": 5,
+        "user_id": user_id,
+    }

@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { AppState } from "react-native";
 import { subscriptionStatusQuery } from "@/features/settings/settings-api";
 import { queryClient } from "@/lib/query-client";
+import { onPersonChange } from "@/lib/session";
 import {
   ConversationEventsRefusedError,
   ConversationNotFoundError,
@@ -74,6 +75,8 @@ const delivery = createConversationDelivery<MobileSend>({
   onSendsChanged: (conversationId) =>
     chatPersistence.persist(conversationId, { immediately: true }),
 });
+
+onPersonChange(delivery.reset);
 
 /** Mint a conversation and show it as the open chat before its first message is accepted. */
 function startConversation() {

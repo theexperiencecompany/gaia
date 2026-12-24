@@ -20,8 +20,13 @@ async def settle_seller_overlap(request: SellerOverlap) -> None:
 
     A held one would charge again once its card works. An active one is the person's own to
     end: GAIA cannot know which they meant to keep. One already set to end needs no word.
+    A test purchase replaces nothing: nobody pays for it.
     """
-    subscriptions = await subscription_repository.list_for_user(request.user_id)
+    subscriptions = [
+        s
+        for s in await subscription_repository.list_for_user(request.user_id)
+        if not s.is_test_purchase
+    ]
     active = {s.seller: s for s in subscriptions if s.status == SubscriptionStatus.ACTIVE}
     if Seller.APPLE not in active:
         return
@@ -44,7 +49,8 @@ async def settle_seller_overlap(request: SellerOverlap) -> None:
 
 async def tell_apple_ended(request: AppleEndedEmail) -> None:
     """Mail the web price to someone whose Pro through Apple ended, unless they have Pro again."""
-    if await subscription_repository.get_active_for_user(request.user_id):
+    current = await subscription_repository.get_active_for_user(request.user_id)
+    if current and not current.is_test_purchase:
         return
     user = await user_repository.get(request.user_id)
     if user is None:

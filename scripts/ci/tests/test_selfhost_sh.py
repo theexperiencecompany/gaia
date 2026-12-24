@@ -348,3 +348,16 @@ def test_no_service_waits_a_whole_interval_for_its_first_check() -> None:
     assert [
         name for name, c in checks.items() if not {"start_interval", "start_period"} <= c.keys()
     ] == []
+
+
+def test_a_source_build_builds_each_image_once() -> None:
+    """Run 51422260201: two services exported one tag at once, and Docker refused the second."""
+    selfhost = Path(__file__).parents[3] / "packages" / "cli" / "selfhost"
+    base, built = (
+        yaml.safe_load((selfhost / f"docker-compose.{name}.yml").read_text())["services"]
+        for name in ("selfhost", "build")
+    )
+
+    tags = [base[name]["image"] for name, service in built.items() if "build" in service]
+
+    assert len(tags) == len(set(tags)) > 0

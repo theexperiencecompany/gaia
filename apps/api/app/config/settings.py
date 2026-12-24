@@ -565,6 +565,9 @@ class Settings(BrowserHostSettings):
     APPLE_IAP_KEY_ID: str | None = None
     APPLE_IAP_ISSUER_ID: str | None = None
     APPLE_IAP_PRIVATE_KEY: str | None = None
+    # The certificate (base64 DER) Xcode's local test store signs with. Development only: set, a
+    # purchase made in that store turns Pro on.
+    APPLE_LOCAL_STORE_CERTIFICATE: str | None = None
 
     # ----------------------------------------------
     # Monitoring & Analytics
@@ -816,6 +819,7 @@ class Settings(BrowserHostSettings):
             "DEV_UNLIMITED_RATE_LIMITS": self.DEV_UNLIMITED_RATE_LIMITS,
             "OPENROUTER_BASE_URL": bool(self.OPENROUTER_BASE_URL),
             "GAIA_SIM_MODE": self.GAIA_SIM_MODE,
+            "APPLE_LOCAL_STORE_CERTIFICATE": bool(self.APPLE_LOCAL_STORE_CERTIFICATE),
         }
 
     model_config = SettingsConfigDict(
