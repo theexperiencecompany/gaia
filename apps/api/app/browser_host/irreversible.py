@@ -74,6 +74,8 @@ SIGN_IN_PREFIX_PHRASES = ("verify",)
 SIGN_IN_AUTOCOMPLETE = frozenset({"one-time-code", "current-password"})
 # Whole-label only: "cancel subscription" and "close account" are not safe.
 SAFE_EXACT_PHRASES = frozenset({"cancel", "close", "ok", "edit"})
+# Whole-label only: the words that name a thing after "new", where the click opens its form.
+NEW_THINGS = ("request", "post", "reply", "booking", "transfer")
 
 # Each kind's words as regex word forms over the normalised label (lower case, single spaces).
 _OWNER = r"(?:(?:my|your|the|this) )?"
@@ -130,6 +132,7 @@ _SAFE_PREFIX = re.compile(r"^(?:" + "|".join(re.escape(p) for p in SAFE_PREFIX_P
 _SIGN_IN_PREFIX = re.compile(
     r"^(?:" + "|".join(re.escape(p) for p in SIGN_IN_PREFIX_PHRASES) + r")\b"
 )
+_NEW_THING = re.compile(r"^new (?:\w+ )?(?:" + "|".join(NEW_THINGS) + r")$")
 
 
 _VOCABULARY = {
@@ -172,6 +175,8 @@ def _is_safe(label: str, form: PageForm | None = None) -> bool:
 def label_kind(label: str, form: PageForm | None = None) -> IrreversibleKind | None:
     """Return the final step a control's (or a page question's) words name, if any."""
     normalised = _normalise(label)
+    if _NEW_THING.match(normalised):
+        return None
     # A consent outranks a safe prefix: "Continue and agree to the terms" accepts them.
     weighed = _is_consent(label) or not _is_safe(label, form)
     kinds = _STRONG + _WEAK if weighed else _STRONG
