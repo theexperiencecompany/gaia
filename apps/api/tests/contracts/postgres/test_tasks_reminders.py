@@ -14,6 +14,7 @@ from tests.contracts.postgres.conftest import MakeUser
 from tests.contracts.postgres.task_world import DAY, HOUR, ME, MINUTE, World
 from tests.helpers import last_await
 
+from app.constants.tasks import REMINDER_FOLLOW_UP_AFTER
 from app.db.repositories.notifications import notification_repository
 from app.models.notification.notification_models import NotificationRecord, NotificationRequest
 from app.models.outbox_models import TaskReminder
@@ -22,6 +23,7 @@ from app.schemas.tasks import ScheduleTriggerInput
 from app.services.notification_service import notification_service
 from app.services.tasks import keeping_up
 from app.services.tasks.engine import telling
+from app.services.tasks.engine.reminding import ring_due
 from app.services.tasks.engine.snoozing import snooze
 from app.services.tasks.engine.telling import IgnoredReminder, remind
 from app.services.tasks.reading import require_task
@@ -80,6 +82,16 @@ async def _rings(world: World) -> list[tuple[datetime, bool]]:
 async def test_a_reminder_rings_at_its_time_and_an_ignored_one_once_more(world: World) -> None:
     await _remind_me(world)
     await _through(world, 5 * DAY, step=30 * MINUTE)
+    assert await _rings(world) == [(NINE, False), (NINE, True)]
+
+
+async def test_a_look_counts_the_reminders_it_rang_and_followed_up(world: World) -> None:
+    await _remind_me(world)
+    assert await ring_due(NINE - MINUTE) == 0
+    assert await ring_due(NINE) == 1
+    assert await ring_due(NINE + REMINDER_FOLLOW_UP_AFTER - MINUTE) == 0
+    assert await ring_due(NINE + REMINDER_FOLLOW_UP_AFTER) == 1
+    assert await ring_due(NINE + 10 * REMINDER_FOLLOW_UP_AFTER) == 0
     assert await _rings(world) == [(NINE, False), (NINE, True)]
 
 

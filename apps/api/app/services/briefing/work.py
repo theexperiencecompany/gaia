@@ -21,9 +21,8 @@ from app.models.external_ref_models import ExternalRef
 from app.models.task_models import LatestRun, TaskAsk, TaskDocument, TaskTriggerDocument
 from app.services.briefing.candidates.subjects import subject_key
 from app.services.briefing.clock import UserClock
-from app.services.tasks.reading import asks_of, start_of
+from app.services.tasks.reading import asks_of
 from app.services.tasks.state import is_repeating
-from app.utils.timezone import Timezone
 
 #: The tasks one brief reads at most, far past what anyone has.
 _DONE_LIMIT = 1000
@@ -263,7 +262,7 @@ class _Facts:
             waiting_on=task.waiting_on,
             pause_reason=task.pause_reason,
             next_at=next_at,
-            due_at=_due(task) or (None if is_gaia else next_at),
+            due_at=task.due_at or (None if is_gaia else next_at),
             completed_at=task.completed_at,
             completed_by=task.completed_by,
             created_at=task.created_at,
@@ -280,13 +279,6 @@ async def _facts_of(user_id: str, tasks: list[TaskDocument]) -> _Facts:
         asks=await asks_of(user_id),
         canvases=await task_repository.notes_of(ids, TaskDocumentKind.CANVAS),
     )
-
-
-def _due(task: TaskDocument) -> datetime | None:
-    """Return when a task is due; a date with no time is due as that day begins."""
-    if task.due_at is not None or task.due_on is None:
-        return task.due_at
-    return start_of(task.due_on, task.due_timezone or Timezone.utc().value)
 
 
 def count_week(
