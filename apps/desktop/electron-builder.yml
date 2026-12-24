@@ -34,7 +34,6 @@ afterSign: scripts/mac-sign.cjs
 
 files:
   - out/**/*
-  - "!out/renderer/**/*"
   - node_modules/**/*
   - "!node_modules/**/{test,tests,__tests__,testing}/**/*"
   - "!node_modules/**/*.{md,map,ts}"

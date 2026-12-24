@@ -1,0 +1,290 @@
+@font-face {
+  font-family: Aeonik;
+  src: url("../../../web/src/app/fonts/aeonik/AeonikExtendedProTRIAL-SemiBold.woff2");
+  font-weight: 600;
+  font-display: block;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  color: #fff;
+  font: 400 15px / 1.5 -apple-system, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  cursor: default;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  outline: 0;
+}
+
+button {
+  background: none;
+  cursor: pointer;
+}
+
+button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+#ink,
+#room,
+#pen {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+#gaia {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  will-change: transform;
+}
+
+#words section {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--top) + 54px);
+  width: 620px;
+  margin-left: -310px;
+  text-align: center;
+}
+
+h1 {
+  font: 600 40px / 1.16 Aeonik, sans-serif;
+  letter-spacing: -0.022em;
+}
+
+p {
+  margin-top: 12px;
+  font-size: 17px;
+  letter-spacing: -0.011em;
+  color: #eaf5ff;
+}
+
+.slot {
+  display: grid;
+  justify-items: center;
+}
+
+.slot > span {
+  grid-area: 1 / 1;
+  white-space: nowrap;
+}
+
+.mark {
+  font-style: normal;
+  display: inline-block;
+  transform: translateY(-0.6em);
+  margin: 0 -0.02em 0 -0.01em;
+}
+
+.door {
+  width: 320px;
+  margin: 26px auto 0;
+  display: grid;
+  gap: 10px;
+}
+
+.main {
+  height: 48px;
+  border-radius: 99px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: #fff;
+  color: #0a1220;
+  font-weight: 550;
+  letter-spacing: -0.01em;
+  transition:
+    background 0.2s,
+    transform 0.2s;
+}
+
+.main:hover {
+  background: #e6eef8;
+}
+
+.main:active {
+  transform: scale(0.98);
+}
+
+form {
+  position: relative;
+}
+
+form input {
+  width: 100%;
+  height: 48px;
+  border-radius: 99px;
+  padding: 0 54px 0 22px;
+  background: #ffffff2e;
+  box-shadow:
+    inset 0 0 0 0.5px #ffffff59,
+    inset 0 1px 0 #ffffff40;
+  user-select: text;
+}
+
+form input::placeholder {
+  color: #fff;
+}
+
+form input:focus {
+  background: #ffffff42;
+  box-shadow: inset 0 0 0 1.5px #fff;
+}
+
+form button {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  transition: 0.25s;
+}
+
+form.ok button {
+  background: #fff;
+  color: #0b5f9f;
+}
+
+form button:disabled {
+  opacity: 0.6;
+}
+
+.terms {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #eaf5ff;
+}
+
+.link {
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.plain {
+  height: 40px;
+  margin-top: 12px;
+  padding: 0 16px;
+  justify-self: center;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* Under the window, whose lower edge is 346px down from the words. */
+.own {
+  position: absolute;
+  top: 358px;
+  left: 0;
+  right: 0;
+  width: fit-content;
+  height: 30px;
+  margin: 0 auto;
+  font-size: 13px;
+  opacity: 0.6;
+}
+
+.own:hover {
+  opacity: 1;
+}
+
+.code {
+  position: relative;
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+
+.code input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  cursor: text;
+}
+
+.code i {
+  width: 46px;
+  height: 56px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  background: #ffffff2e;
+  box-shadow: inset 0 0 0 0.5px #ffffff59;
+  font: 600 23px Aeonik, sans-serif;
+  transition: 0.2s;
+}
+
+.code i:nth-of-type(3) {
+  margin-right: 10px;
+}
+
+.code .now {
+  background: #ffffff42;
+  box-shadow: inset 0 0 0 1.5px #fff;
+}
+
+.code.done i {
+  background: #fff;
+  color: #0b5f9f;
+}
+
+#later,
+#hush {
+  position: fixed;
+  bottom: 9px;
+  height: 30px;
+  opacity: 0.5;
+  transition: opacity 0.4s;
+}
+
+#later {
+  left: 14px;
+  padding: 0 8px;
+  font-size: 13px;
+}
+
+/* As small as it can be and still be hit. */
+#hush {
+  right: 10px;
+  width: 30px;
+  display: grid;
+  place-items: center;
+}
+
+#hush svg {
+  width: 14px;
+  height: 14px;
+}
+
+#later:hover,
+#hush:hover {
+  opacity: 1;
+}
+
+.leaving :is(#later, #hush) {
+  opacity: 0;
+  pointer-events: none;
+}

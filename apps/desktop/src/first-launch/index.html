@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>GAIA</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div id="ink" aria-hidden="true">
+      <canvas id="room"></canvas>
+      <canvas id="pen"></canvas>
+      <canvas id="gaia"></canvas>
+    </div>
+    <main id="words"></main>
+    <button id="later" type="button">Not now</button>
+    <button id="hush" type="button"></button>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

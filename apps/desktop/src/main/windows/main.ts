@@ -35,12 +35,17 @@ const ERR_ABORTED = -3;
  */
 async function initialRoute(): Promise<string> {
   const resumeRoute = takeResumeRoute();
+  if (!(await hasSession())) return "/desktop-login";
+  return resumeRoute ?? "/c";
+}
+
+/** Whether a session cookie for the loaded server is stored. */
+export async function hasSession(): Promise<boolean> {
   const cookies = await session.defaultSession.cookies.get({
     url: getApiOrigin(),
     name: getSessionCookieName(),
   });
-  if (cookies.length === 0) return "/desktop-login";
-  return resumeRoute ?? "/c";
+  return cookies.length > 0;
 }
 
 /** Reference to the current main window (if any). */
@@ -68,6 +73,10 @@ export function getMainWindow(): BrowserWindow | null {
  */
 export function setPendingDeepLink(url: string | null): void {
   pendingDeepLink = url;
+}
+
+export function hasPendingDeepLink(): boolean {
+  return pendingDeepLink !== null;
 }
 
 /**

@@ -38,6 +38,11 @@ function statusLabel(status: BridgeStatus): string {
   return status.running ? `${DEVICE_LABEL}: online` : `${DEVICE_LABEL}: paused`;
 }
 
+/** Where the tray icon is on screen, or null while there is none. */
+export function getTrayBounds(): Electron.Rectangle | null {
+  return tray && !tray.isDestroyed() ? tray.getBounds() : null;
+}
+
 /** Tray actions that need the main window, owned by the app lifecycle. */
 export interface TrayActions {
   /** Show the main window. */

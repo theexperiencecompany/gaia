@@ -100,6 +100,8 @@ export interface DesktopSettings {
   /** Listen for "Hey GAIA" in a hidden window. Off by default: it keeps the
    * microphone open and a renderer (~65 MB) running. */
   wakeWordEnabled: boolean;
+  /** GAIA's opening has played on this machine, or was left; it plays once. */
+  firstLaunchSeen: boolean;
 }
 
 /** Query param on the bundled /desktop-login that opens the self-hosted server

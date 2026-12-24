@@ -8,7 +8,8 @@
  * 2. Acquire single-instance lock
  * 3. On `app.ready`:
  *    a. Register IPC handlers and the updater
- *    b. Show the main window **immediately** and load the web app into it
+ *    b. Show the main window **immediately** and load the web app into it. On a
+ *       Mac's first signed-out launch GAIA's opening plays first
  * 4. When the renderer signals `window-ready`, handle a queued deep link
  * 5. Only then create the hidden background surfaces (assistant popup,
  *    wake-word listener) — two extra renderers competing with the main
@@ -28,6 +29,7 @@ import { applyLaunchAtLogin, launchedHidden } from "./bridge/launch-at-login";
 import { registerBridgeLogoutHook } from "./bridge/logout-hook";
 import { createBridgeTray } from "./bridge/tray";
 import { handleDeepLink } from "./deep-link";
+import { shouldPlayFirstLaunch } from "./first-launch/should-play";
 import { registerIpcHandlers } from "./ipc";
 import { registerPopupShortcut } from "./popup-shortcut";
 import { registerLinuxDevProtocol, registerProtocol } from "./protocol";
@@ -40,8 +42,19 @@ import {
   destroyAssistantPopup,
 } from "./windows/assistant-popup";
 import {
+  endFirstLaunch,
+  type FirstLaunchEnd,
+  handleFirstLaunchLink,
+  isFirstLaunchOpen,
+  playFirstLaunch,
+  registerFirstLaunchScheme,
+  showFirstLaunch,
+} from "./windows/first-launch";
+import {
   createMainWindow,
   getMainWindow,
+  hasPendingDeepLink,
+  hasSession,
   markMainWindowReady,
   setPendingDeepLink,
 } from "./windows/main";
@@ -72,6 +85,7 @@ app.commandLine.appendSwitch("disable-renderer-backgrounding");
 /** Register gaia:// protocol handler. */
 registerProtocol();
 registerLinuxDevProtocol();
+registerFirstLaunchScheme();
 
 // ---------------------------------------------------------------------------
 // Single-instance lock
@@ -172,12 +186,34 @@ function bootMainSurface(): void {
   }, FALLBACK_SHOW_TIMEOUT_MS);
 }
 
+/** The first launch is over: open the app where it left the person. */
+function openAfterFirstLaunch(how: FirstLaunchEnd): void {
+  if (how === "own-server") openServerForm();
+  else bootMainSurface();
+}
+
+/** Open the first thing the person sees: GAIA's opening once, the app from then on. */
+async function openFirstSurface(hasPendingLink: boolean): Promise<void> {
+  const isFirst = await shouldPlayFirstLaunch({
+    platform: process.platform,
+    settings: getDesktopSettings(),
+    hasPendingLink,
+    hasSession,
+  });
+  if (isFirst) playFirstLaunch(openAfterFirstLaunch);
+  else bootMainSurface();
+}
+
 /**
  * Bring the main window to the foreground, booting the visible surfaces first
  * if a `--hidden` launch never created them. Used by the tray's "Open GAIA"
  * and by macOS Dock `activate`.
  */
 function openMainSurface(): void {
+  if (isFirstLaunchOpen()) {
+    showFirstLaunch();
+    return;
+  }
   const win = getMainWindow();
   if (win && !win.isDestroyed()) {
     if (process.platform === "darwin") app.dock?.show();
@@ -192,6 +228,10 @@ function openMainSurface(): void {
 /** Bring up the main window on the server form, from the tray's
  * "Change Server…". */
 function openServerForm(): void {
+  if (isFirstLaunchOpen()) {
+    endFirstLaunch("own-server");
+    return;
+  }
   openMainSurface();
   const win = getMainWindow();
   if (!win || win.isDestroyed()) return;
@@ -235,6 +275,10 @@ if (!gotTheLock) {
   app.on("open-url", (event, url) => {
     event.preventDefault();
     console.log("[Main] open-url event received");
+    if (isFirstLaunchOpen()) {
+      handleFirstLaunchLink(url).catch(console.error);
+      return;
+    }
 
     const win = getMainWindow();
     if (win && !win.isDestroyed()) {
@@ -271,7 +315,7 @@ if (!gotTheLock) {
     if (launchedHidden()) {
       if (process.platform === "darwin") app.dock?.hide();
     } else {
-      bootMainSurface();
+      openFirstSurface(hasPendingDeepLink()).catch(console.error);
     }
 
     // Watch the session cookie so signing out tears down the bridge device (R5),
