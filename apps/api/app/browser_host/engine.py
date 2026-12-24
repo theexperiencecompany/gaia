@@ -41,7 +41,13 @@ from app.constants.browser import (
     BrowserEngine,
     EngineExit,
 )
-from app.constants.chromium_args import CHROMIUM_DEFAULT_ARGS
+from app.constants.chromium_args import CHROMIUM_DEFAULT_ARGS, CHROMIUM_DISABLED_FEATURES
+from app.constants.desktop_chromium import (
+    DESKTOP_ARGS,
+    DESKTOP_DISABLED_FEATURES,
+    DESKTOP_ENV,
+    DESKTOP_UNSUPPRESSED_DEFAULT_ARGS,
+)
 from app.constants.fortress import (
     FORTRESS_IMAGE,
     FORTRESS_IMAGE_BIN,
@@ -101,6 +107,8 @@ class ChromiumBinary:
     path: str
     #: Fortress spoofs in C++ with one pinned persona: GAIA adds no fingerprint of its own.
     fortress: bool
+    #: An unmodified Chromium launched to look like a Linux desktop (constants/desktop_chromium.py).
+    desktop: bool = False
 
 
 def resolve_chromium_binary() -> ChromiumBinary:
@@ -114,7 +122,11 @@ def resolve_chromium_binary() -> ChromiumBinary:
         configured = Path(browser_host_settings.CHROMIUM_BIN)
         if not configured.is_file():
             raise RuntimeError(f"the Chromium binary is not a file: {configured}")
-        return ChromiumBinary(path=str(configured), fortress=fortress)
+        return ChromiumBinary(
+            path=str(configured),
+            fortress=fortress,
+            desktop=browser_host_settings.BROWSER_HOST_DESKTOP,
+        )
     if fortress:
         if not Path(FORTRESS_IMAGE_BIN).is_file():
             raise RuntimeError(
@@ -144,6 +156,7 @@ def chromium_argv(
         a
         for a in CHROMIUM_DEFAULT_ARGS
         if not (chromium.fortress and a in FORTRESS_UNSUPPRESSED_DEFAULT_ARGS)
+        and not (chromium.desktop and a in DESKTOP_UNSUPPRESSED_DEFAULT_ARGS)
     )
     args.extend(_HOST_EXTRA_ARGS)
     # Bounds the JS heap only (DOM, images and raster live outside V8): a ceiling, not a saving.
@@ -161,7 +174,12 @@ def chromium_argv(
         args.append(f"--proxy-server={egress_proxy}")
         args.append(f"--proxy-bypass-list={_PROXY_EVERYTHING}")
         args.append(f"--force-webrtc-ip-handling-policy={_WEBRTC_PROXIED_ONLY}")
-    if not browser_host_settings.BROWSER_HOST_HEADED:
+    if chromium.desktop:
+        # Chromium reads the last of a repeated switch, so these replace the defaults above.
+        features = ",".join((*CHROMIUM_DISABLED_FEATURES, *DESKTOP_DISABLED_FEATURES))
+        languages = ",".join(browser_host_settings.FORTRESS_LANGUAGES)
+        args.extend([*DESKTOP_ARGS, f"--disable-features={features}", f"--accept-lang={languages}"])
+    elif not browser_host_settings.BROWSER_HOST_HEADED:
         # The shell build is headless by construction and only knows the bare flag.
         is_shell = Path(chromium.path).name in _HEADLESS_SHELL_BINARIES
         args.append("--headless" if is_shell else "--headless=new")
@@ -181,7 +199,7 @@ def _fortress_persona_argv() -> list[str]:
     ]
 
 
-def chromium_env() -> dict[str, str]:
+def chromium_env(chromium: ChromiumBinary) -> dict[str, str]:
     """Return the engine's environment: the host's, minus the session bus and proxy URL, plus Fortress's license when set.
 
     Chromium dials that bus on its UI thread at startup, after publishing its
@@ -194,6 +212,8 @@ def chromium_env() -> dict[str, str]:
         env[_FORTRESS_LICENSE_VARIABLE] = (
             browser_host_settings.TILION_LICENSE_KEY.get_secret_value()
         )
+    if chromium.desktop:
+        env.update(DESKTOP_ENV, TZ=browser_host_settings.FORTRESS_TIMEZONE)
     return env
 
 
@@ -254,7 +274,8 @@ class Engine:
                     raise RuntimeError("chromium binary not resolved")
                 profile_dir = tempfile.mkdtemp(prefix="gaia-browser-host-")
                 proc = await spawn_engine(
-                    chromium_argv(chromium, profile_dir, user_agent, egress_proxy), chromium_env()
+                    chromium_argv(chromium, profile_dir, user_agent, egress_proxy),
+                    chromium_env(chromium),
                 )
                 root_ws_url = await until_published(proc, _devtools_file_reader(profile_dir))
             root_mux = CdpMux(root_ws_url)

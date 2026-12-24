@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable, Coroutine
+import os
 import selectors
 import subprocess
 import sys
@@ -308,6 +309,11 @@ async def test_closing_wakes_the_pages_for_good(session: _Session) -> None:
     assert not session.page.stopped
 
 
+def _next_change(pid: int, kind: int) -> int:
+    """Block until the kernel reports a child's next change of state; the loop has nothing else to run."""
+    return os.waitpid(pid, kind)[1]
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX stop and continue signals")
 def test_a_real_process_is_stopped_and_continued() -> None:
     child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
@@ -317,9 +323,10 @@ def test_a_real_process_is_stopped_and_continued() -> None:
     async def scenario(session: _Session) -> None:
         session.found = cast(list[_Process], [process])
         await asyncio.sleep(_QUIET + _TICK)
-        assert process.status() == psutil.STATUS_STOPPED
+        # The kernel reports the change of state itself, however busy the machine is.
+        assert os.WIFSTOPPED(_next_change(child.pid, os.WUNTRACED))
         session.mux.before_write()
-        assert process.status() != psutil.STATUS_STOPPED
+        assert os.WIFCONTINUED(_next_change(child.pid, os.WCONTINUED))
 
     try:
         scenario()

@@ -191,7 +191,7 @@ def test_no_engine_inherits_the_proxy_url_with_its_credential(
 ) -> None:
     monkeypatch.setenv("BROWSER_HOST_EGRESS_PROXY", "http://user:pw@10.0.0.1:3128")
 
-    assert "BROWSER_HOST_EGRESS_PROXY" not in engine_mod.chromium_env()
+    assert "BROWSER_HOST_EGRESS_PROXY" not in engine_mod.chromium_env(_SHELL_BIN)
 
 
 def test_the_full_browser_runs_the_new_headless_mode_and_a_headed_host_none(
@@ -468,7 +468,7 @@ def test_fortress_gets_its_license_only_from_the_hosts_setting(
         SecretStr(configured) if configured is not None else None,
     )
 
-    assert engine_mod.chromium_env().get("TILION_LICENSE_KEY") == passed
+    assert engine_mod.chromium_env(_SHELL_BIN).get("TILION_LICENSE_KEY") == passed
 
 
 class _MuxThatNeverShakesHands:
@@ -692,3 +692,31 @@ async def test_an_engines_memory_is_its_process_trees(monkeypatch: pytest.Monkey
 
     assert await _engine().memory_mb() == 812.5
     read.assert_called_once_with(4242)
+
+
+_DESKTOP_BIN = ChromiumBinary(path="/usr/bin/chromium", fortress=False, desktop=True)
+
+
+def test_a_desktop_chromium_never_names_itself_headless_and_keeps_every_disabled_feature() -> None:
+    args = engine_mod.chromium_argv(_DESKTOP_BIN, "/p", None, None)
+
+    assert not [arg for arg in args if arg.startswith("--headless")]
+    assert "--ozone-platform=headless" in args
+    assert "--disable-speech-api" not in args
+    # Chromium honours only the last --disable-features, so it must hold both lists.
+    last = [arg for arg in args if arg.startswith("--disable-features=")][-1]
+    disabled = set(last.partition("=")[2].split(","))
+    assert disabled >= {"AutomationControlled", "HttpsUpgrades", "WebUIOmniboxPopup"}
+
+
+def test_only_a_desktop_chromium_gets_the_graphics_card_and_the_timezone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("TZ", raising=False)
+    monkeypatch.setattr(browser_host_settings, "FORTRESS_TIMEZONE", "Europe/Berlin")
+
+    desktop, plain = (engine_mod.chromium_env(b) for b in (_DESKTOP_BIN, _SHELL_BIN))
+
+    assert (desktop["force_gl_vendor"], desktop["TZ"]) == ("Intel", "Europe/Berlin")
+    assert "force_gl_vendor" not in plain
+    assert "TZ" not in plain

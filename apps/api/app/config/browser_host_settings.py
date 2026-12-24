@@ -78,6 +78,9 @@ class BrowserHostSettings(BaseSettings):
     # fingerprint in C++) with the one pinned persona of app/constants/fortress.py, every
     # context presenting it. CHROMIUM_BIN then names Fortress's launcher, else the image's.
     BROWSER_HOST_FORTRESS: bool = False
+    # Off by default: launch CHROMIUM_BIN, a full Chromium, as an ordinary Linux desktop
+    # (app/constants/desktop_chromium.py). Uses the timezone and languages below.
+    BROWSER_HOST_DESKTOP: bool = False
     # The persona's timezone and languages. A pinned timezone turns off Fortress's
     # egress-geo matching, so production sets both to its egress country's.
     FORTRESS_TIMEZONE: str = FORTRESS_DEFAULT_TIMEZONE
@@ -152,6 +155,15 @@ class BrowserHostSettings(BaseSettings):
                     f"{origin!r} is not an exact origin; write it as {http_origin(origin)!r}"
                 )
         return frozenset(origins)
+
+    @model_validator(mode="after")
+    def _one_identity(self) -> Self:
+        """Refuse two identities at once, or a desktop with no full Chromium to launch."""
+        if self.BROWSER_HOST_DESKTOP and self.BROWSER_HOST_FORTRESS:
+            raise ValueError("BROWSER_HOST_DESKTOP and BROWSER_HOST_FORTRESS are both set")
+        if self.BROWSER_HOST_DESKTOP and not self.CHROMIUM_BIN:
+            raise ValueError("BROWSER_HOST_DESKTOP needs CHROMIUM_BIN, a full Chromium")
+        return self
 
     @model_validator(mode="after")
     def _no_private_reach_in_production(self) -> Self:
