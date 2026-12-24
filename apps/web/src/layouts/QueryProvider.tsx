@@ -16,12 +16,12 @@ import { createIDBPersister } from "./queryPersister";
  */
 const CURRENT_USER_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
-const PERSISTED_QUERY_KEYS = [
+const PERSISTED_QUERY_KEYS = new Set([
   "url-metadata",
   "tools",
   "unread-emails",
   "upcoming-events",
-];
+]);
 
 export default function QueryProvider({
   children,
@@ -54,7 +54,7 @@ export default function QueryProvider({
               );
             }
 
-            return PERSISTED_QUERY_KEYS.includes(queryKey);
+            return PERSISTED_QUERY_KEYS.has(queryKey);
           },
         },
       }}

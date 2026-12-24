@@ -102,7 +102,7 @@ interface PosthogException {
 export const filterExceptionBeforeSend: BeforeSendFn = (
   result: CaptureResult | null,
 ): CaptureResult | null => {
-  if (!result || result.event !== POSTHOG_EXCEPTION_EVENT) return result;
+  if (result?.event !== POSTHOG_EXCEPTION_EVENT) return result;
 
   const list = result.properties[POSTHOG_EXCEPTION_LIST_PROP] as
     | PosthogException[]
