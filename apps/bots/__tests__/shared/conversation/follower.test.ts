@@ -165,7 +165,10 @@ describe.each([
     );
     await feed(follower, [
       screenFrame([inbound("u1", 1, "11"), inbound("u2", 2, "12")]),
-      ...answer(3, "r1", "About the first one.", "u1"),
+      ...answer(3, "r1", "About the first one.", {
+        id: "u1",
+        platformId: "11",
+      }),
     ]);
 
     expect(sent(calls)[0]).toEqual({

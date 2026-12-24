@@ -1390,7 +1390,7 @@ export interface paths {
          * @description Stream the conversation's screen as SSE: what a client at entry after lacks, then patches and live deltas.
          *
          *     after is the log head of the last item frame the client applied from this stream, 0 when it
-         *     holds nothing. wire names the newest frame shapes the client reads.
+         *     holds nothing.
          */
         get: operations["conversations_conversation_events_endpoint"];
         put?: never;
@@ -9294,19 +9294,14 @@ export interface components {
         CalendarResponse: "own" | "accepted" | "tentative" | "needs_action" | "declined";
         /**
          * CardsDelta
-         * @description The reply's cards as they now stand, as the timeline they fold to; wire 2 sends a TimelineDelta instead.
+         * @description The timeline a step publishes for its reply's cards; a connection is sent what changed, as a TimelineDelta.
          */
         CardsDelta: {
             timeline: components["schemas"]["ToolTimeline"];
             /**
-             * Tool Data
-             * @deprecated
-             * @default []
-             */
-            tool_data?: components["schemas"]["ToolDataEntry"][];
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
+             * Type
+             * @default cards
+             * @constant
              */
             type: "cards";
         };
@@ -11950,12 +11945,6 @@ export interface components {
             /** Success */
             success: boolean;
         };
-        /**
-         * EventsWire
-         * @description How the events stream writes its frames for one connection; a client names the newest it reads.
-         * @enum {integer}
-         */
-        EventsWire: 1 | 2;
         /**
          * EventUpdateRequest
          * @description Request to update one event's fields, identified by id and calendar.
@@ -15266,12 +15255,6 @@ export interface components {
             /** Seq */
             seq: number;
             timeline: components["schemas"]["ToolTimeline"];
-            /**
-             * Tool Data
-             * @deprecated
-             * @default []
-             */
-            tool_data?: components["schemas"]["ToolDataEntry"][];
         };
         /**
          * NoticeLink
@@ -18222,7 +18205,7 @@ export interface components {
              */
             kind: "reply_delta";
             /** Payload */
-            payload: components["schemas"]["BubbleTextDelta"] | components["schemas"]["CardsDelta"] | components["schemas"]["TimelineDelta"] | components["schemas"]["FollowUpsDelta"];
+            payload: components["schemas"]["BubbleTextDelta"] | components["schemas"]["TimelineDelta"] | components["schemas"]["FollowUpsDelta"];
             /** Reply Id */
             reply_id: string | null;
         };
@@ -18280,12 +18263,6 @@ export interface components {
             /** Seq */
             seq: number;
             timeline: components["schemas"]["ToolTimeline"];
-            /**
-             * Tool Data
-             * @deprecated
-             * @default []
-             */
-            tool_data?: components["schemas"]["ToolDataEntry"][];
         };
         /**
          * ReplyOutcome
@@ -23236,12 +23213,6 @@ export interface components {
             /** Task Id */
             task_id: string;
             timeline: components["schemas"]["ToolTimeline"];
-            /**
-             * Tool Data
-             * @deprecated
-             * @default []
-             */
-            tool_data?: components["schemas"]["ToolDataEntry"][];
         };
         /**
          * WorkspaceFileTarget
@@ -23619,7 +23590,6 @@ export type ErrorEnvelope = components['schemas']['ErrorEnvelope'];
 export type EventCreateRequest = components['schemas']['EventCreateRequest'];
 export type EventDeleteRequest = components['schemas']['EventDeleteRequest'];
 export type EventDeleteResponse = components['schemas']['EventDeleteResponse'];
-export type EventsWire = components['schemas']['EventsWire'];
 export type EventUpdateRequest = components['schemas']['EventUpdateRequest'];
 export type FailureReason = components['schemas']['FailureReason'];
 export type FeaturePeriodUsage = components['schemas']['FeaturePeriodUsage'];
@@ -28382,8 +28352,6 @@ export interface operations {
             query?: {
                 /** @description The log head the client's copy of the screen reached */
                 after?: number;
-                /** @description The newest frame shapes the client reads */
-                wire?: components["schemas"]["EventsWire"];
             };
             header?: never;
             path: {

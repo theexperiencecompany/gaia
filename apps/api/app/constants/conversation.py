@@ -1,7 +1,7 @@
 """Conversation runtime constants."""
 
 from datetime import timedelta
-from enum import IntEnum, StrEnum
+from enum import StrEnum
 
 from app.constants.cache import ONE_DAY_TTL
 from shared.py.conversation_wire import FailureReason
@@ -164,15 +164,6 @@ EVENTS_STREAM_START = "0-0"
 EVENTS_RESUME_PAGE = 64
 # Each read further back asks for this many times more of the stream's newest end.
 EVENTS_RESUME_PAGE_GROWTH = 4
-
-
-class EventsWire(IntEnum):
-    """How the events stream writes its frames for one connection; a client names the newest it reads."""
-
-    # Whole items carrying their cards twice, as tool_data and as timeline; what a client built before wire 2 reads.
-    ITEMS = 1
-    # Cards once, as timeline; a change to an item already sent is a screen_patch, a reply's cards a timeline delta.
-    PATCHES = 2
 
 
 #: conv:work_deltas:{conversation_id}:{task_id}, every payload a task's work published; a resumed run appends to it.
