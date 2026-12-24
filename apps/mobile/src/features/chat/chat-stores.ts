@@ -17,7 +17,7 @@ export interface MobileSend {
   failed: boolean;
 }
 
-const reportStorageError = (error: unknown) =>
+export const reportStorageError = (error: unknown) =>
   console.error("[chat] could not save chats on this phone:", error);
 
 /** The chat list, starting from what this phone saved. */

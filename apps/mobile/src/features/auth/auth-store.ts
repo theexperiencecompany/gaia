@@ -1,7 +1,7 @@
 import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
 import { clearChats } from "@/features/chat/chat-stores";
-import { useDraftStore } from "@/features/chat/draft-store";
+import { forgetDrafts } from "@/features/chat/draft-store";
 import { ApiError, apiRequest } from "@/lib/api";
 import { AUTH_REDIRECT_URI, CLOUD_API_ORIGIN } from "@/lib/constants";
 import { getDeviceInfo } from "@/lib/device-info";
@@ -36,7 +36,7 @@ WebBrowser.maybeCompleteAuthSession();
 function forgetPerson(): void {
   queryClient.clear();
   clearChats();
-  useDraftStore.setState(useDraftStore.getInitialState(), true);
+  forgetDrafts();
 }
 
 // In the same tick as the change, so nothing of the last person's is fetched or saved in between.

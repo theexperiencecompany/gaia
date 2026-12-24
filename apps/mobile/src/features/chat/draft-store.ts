@@ -1,5 +1,7 @@
 import type { FileData, ReplyToMessageData } from "@gaia/shared/api/generated";
 import { create } from "zustand";
+import { chatDb } from "./chat-db";
+import { reportStorageError, useConversationListStore } from "./chat-stores";
 
 /** A file on the message being written: uploading, then known by the id the server gave it. */
 export interface Attachment {
@@ -25,7 +27,8 @@ interface DraftState {
   setAttachments: (
     change: (current: readonly Attachment[]) => readonly Attachment[],
   ) => void;
-  draft: string;
+  /** The words being written, by chat; a chat not started yet has its own. */
+  drafts: Readonly<Record<string, string>>;
   /** The message being replied to. */
   replyTo: ReplyToMessageData | null;
   setDraft: (draft: string) => void;
@@ -33,19 +36,58 @@ interface DraftState {
   append: (text: string) => void;
 }
 
-/** The message being written, outside the chat screen so a card can add to it. */
-export const useDraftStore = create<DraftState>((set) => ({
-  draft: "",
+/** The chat not started yet, among the drafts. */
+const NEW_CHAT = "";
+
+const openChat = () =>
+  useConversationListStore.getState().activeConversationId ?? NEW_CHAT;
+
+const NOTHING_WRITTEN = {
+  drafts: {},
   replyTo: null,
   tool: null,
-  setTool: (tool) => set({ tool }),
   attachments: [],
+} satisfies Partial<DraftState>;
+
+/** The message being written, outside the chat screen so a card can add to it. */
+export const useDraftStore = create<DraftState>((set) => ({
+  ...NOTHING_WRITTEN,
+  drafts: chatDb.drafts(),
+  setTool: (tool) => set({ tool }),
   setAttachments: (change) =>
     set(({ attachments }) => ({ attachments: change(attachments) })),
   setReplyTo: (replyTo) => set({ replyTo }),
-  setDraft: (draft) => set({ draft }),
+  setDraft: (draft) =>
+    set(({ drafts }) => ({ drafts: { ...drafts, [openChat()]: draft } })),
   append: (text) =>
-    set(({ draft }) => ({ draft: draft ? `${draft} ${text}` : text })),
+    set(({ drafts }) => {
+      const written = drafts[openChat()];
+      return {
+        drafts: {
+          ...drafts,
+          [openChat()]: written ? `${written} ${text}` : text,
+        },
+      };
+    }),
 }));
+
+// Written with every letter: the app can be closed, or restarted for an update, at any moment.
+useDraftStore.subscribe(({ drafts }, previous) => {
+  if (drafts === previous.drafts) return;
+  for (const [key, text] of Object.entries(drafts))
+    if (text !== previous.drafts[key])
+      chatDb.saveDraft(key, text).catch(reportStorageError);
+});
+
+/** The words being written in the open chat. */
+export function useDraft(): string {
+  const key = useConversationListStore(
+    ({ activeConversationId }) => activeConversationId ?? NEW_CHAT,
+  );
+  return useDraftStore(({ drafts }) => drafts[key] ?? "");
+}
+
+/** Forget everything being written; the phone's copy goes with the chats. */
+export const forgetDrafts = () => useDraftStore.setState(NOTHING_WRITTEN);
 
 export const useAppendToInput = () => useDraftStore((state) => state.append);
