@@ -2,6 +2,7 @@ import type {
   ComposedLook,
   PictureSlot,
 } from "@gaia/shared/mascot/composeLook";
+import { heldLogoPath } from "@gaia/shared/mascot/heldLogos";
 import { type RiveImage, RiveImages } from "@rive-app/react-native";
 import { mascotNative } from "../../../../modules/mascot";
 import { artFile } from "./art";
@@ -64,6 +65,9 @@ export async function pictureFor(
   });
 }
 
-/** A picture for GAIA's hands, from anywhere the phone can read. */
-export const heldPicture = (uri: string): Promise<RiveImage> =>
-  once(`held ${uri}`, () => RiveImages.loadFromURLAsync(uri));
+/** A picture for GAIA's hands: one of our app logos, or anything else the phone can read. */
+export const heldPicture = (src: string): Promise<RiveImage> =>
+  once(`held ${src}`, async () => {
+    const logo = heldLogoPath(src);
+    return RiveImages.loadFromURLAsync(logo ? (await artFile(logo)).uri : src);
+  });
