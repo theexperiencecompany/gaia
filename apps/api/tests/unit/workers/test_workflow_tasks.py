@@ -1140,6 +1140,35 @@ class TestExecuteWorkflowAsChat:
         }
         boundaries["_notify_run_finished"].assert_not_awaited()
 
+    async def test_a_deploy_hands_the_wait_to_the_next_server(self, boundaries) -> None:
+        """Regression: a deploy mid-run closed the fire as failed after a false "30 minutes"."""
+        boundaries["await_outcome"].side_effect = asyncio.CancelledError
+        stopping = asyncio.Event()
+        stopping.set()
+        with (
+            patch("app.workers.tasks.workflow_tasks.shutdown_requested", return_value=stopping),
+            patch("app.workers.tasks.workflow_tasks.FireWait") as wait,
+            patch(
+                "app.workers.tasks.workflow_tasks._hand_fire_wait_to_job", new_callable=AsyncMock
+            ) as handed,
+            pytest.raises(WorkflowRunContinues),
+        ):
+            await self._run()
+
+        handed.assert_awaited_once_with(wait.return_value)
+
+    async def test_a_cancel_that_is_no_deploy_ends_the_wait(self, boundaries) -> None:
+        boundaries["await_outcome"].side_effect = asyncio.CancelledError
+        with (
+            patch(
+                "app.workers.tasks.workflow_tasks._hand_fire_wait_to_job", new_callable=AsyncMock
+            ) as handed,
+            pytest.raises(asyncio.CancelledError),
+        ):
+            await self._run()
+
+        handed.assert_not_awaited()
+
     async def test_the_record_is_seeded_before_the_fire(self, boundaries) -> None:
         order = MagicMock()
         for name in ("seed_run_record", "log_in_workflow_conversation"):
@@ -2494,7 +2523,7 @@ class TestAFireCutOffByTheJobTimeoutIsBookedAgainstTheRightIds:
 
         reason = str(WorkflowFireTimedOut(WORKER_JOB_TIMEOUT_SECONDS))
         seams.log.error.assert_any_call(
-            "[WORKER] Workflow fire cut off by the job timeout",
+            "[WORKER] Workflow fire cut off before it ended",
             workflow_id=workflow.id,
             error=reason,
             error_type="WorkflowFireTimedOut",
@@ -2510,6 +2539,25 @@ class TestAFireCutOffByTheJobTimeoutIsBookedAgainstTheRightIds:
             )
         ]
         seams.scheduler.handle_recurring_task.assert_awaited_once()
+
+    async def test_a_fire_a_deploy_cut_off_says_the_server_restarted(self):
+        workflow = _make_workflow()
+        seams = _FirePatches(workflow)
+        seams.chat.side_effect = asyncio.CancelledError()
+        stopping = asyncio.Event()
+        stopping.set()
+
+        with (
+            ExitStack() as stack,
+            patch("app.workers.tasks.workflow_tasks.shutdown_requested", return_value=stopping),
+        ):
+            seams.enter(stack)
+            with pytest.raises(asyncio.CancelledError):
+                await execute_workflow_by_id({}, workflow.id, SCHEDULED_FIRE)
+
+        closed = last_await(seams.complete_execution).kwargs
+        assert closed["end_reason"] is RunEndReason.INTERRUPTED
+        assert closed["error_message"] == str(WorkflowFireInterrupted())
 
     async def test_the_shortcut_is_marked_failed_for_this_workflow_and_user(self):
         """Whatever the replay was doing may have run its side effects before the cut, so the next fire must heal rather than replay them again."""
@@ -2955,7 +3003,7 @@ async def test_a_fire_whose_run_continues_arms_its_next_occurrence_and_records_n
     ):
         result = await workflow_tasks._run_and_record_success(fire, "schedule", "exec_1")
 
-    assert result == "Workflow wf_morning continues past its time slot"
+    assert result == "Workflow wf_morning continues in a later job"
     rearm.assert_awaited_once_with(scheduler, workflow, "schedule", "wf_morning")
     recorded.assert_not_awaited()
 
