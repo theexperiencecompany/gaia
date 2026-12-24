@@ -4,7 +4,7 @@ Two jobs on one seeded API, one browser setup (`browser.mjs`) and one list of pa
 
 ## Every screen against the design rules
 
-`mise web:screens [--only /c,/todos]`, and `web-screens` in the merge queue. One production build and one load per
+`mise web:screens [--only /c,/tasks]`, and `web-screens` in the merge queue. One production build and one load per
 page: the window grows to the page so one picture holds it, the theme flips in place, everything is hovered at once,
 and each distinct menu or window opens once.
 
@@ -36,7 +36,7 @@ What it does, in order (each step is its own script, runnable alone):
 | Step | Script | |
 |---|---|---|
 | stack | `stack.sh` | worktree per side, local API (dev bypass, sim LLM) on :8100, `next build` with CI's public values, `next start` on :3210 (v2) / :3211 (v3) |
-| seed | `seed.mjs` + `seed_notifications.py` | resets and seeds `review@gaia.local` (Pro, projects, 12 todos, 7 chats holding every chat tool card, 3 workflows, one published as a use case, 4 notifications) and `onboarding@gaia.local` (not onboarded) through the real API |
+| seed | `seed.mjs` + `seed_notifications.py` | resets and seeds `review@gaia.local` (Pro, 14 tasks, one published as a use case, 7 chats holding every chat tool card, 4 notifications) and `onboarding@gaia.local` (not onboarded) through the real API |
 | inventory | `inventory.mjs` | every `page.tsx` under `apps/web/src/app`, dynamic segments bound to the prerender manifest (marketing) or the seed (app); unbindable pages listed as skipped with the reason |
 | states | `discover.mjs` -> `states.json` | every Tab, Dropdown/Select/Popover/Accordion trigger, Modal-opening button and Tooltip, by ARIA role + accessible name, so the same state replays on both builds |
 | capture | `capture.mjs` | 1440x900 and 390x844, fixed clock (seed + 1h), Asia/Kolkata, seeded `Math.random`, CSS motion frozen, writes blocked, third-party bytes replayed from a disk cache |

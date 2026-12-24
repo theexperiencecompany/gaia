@@ -50,10 +50,8 @@ mkdirSync(DIR, { recursive: true });
 /** Buttons that open a window and do not say so, as discover.mjs recorded them. */
 const recorded = Object.entries(JSON.parse(readFileSync(new URL("./states.json", import.meta.url), "utf8")));
 const OPENER = /^(modal|popup:(dialog|menu))$/;
-/** A seeded workflow has a new id on every seed. */
-const sameSeed = (key) => key.replace(/wf_\w+/, "wf");
 const openersOf = (key) => [
-  ...recorded.filter(([k]) => sameSeed(k) === sameSeed(key)).flatMap(([, steps]) => (Array.isArray(steps) ? steps.filter((o) => OPENER.test(o.kind)) : [])),
+  ...recorded.filter(([k]) => k === key).flatMap(([, steps]) => (Array.isArray(steps) ? steps.filter((o) => OPENER.test(o.kind)) : [])),
   ...WINDOWS.filter((w) => w.page.test(key)).map((w) => w.open),
 ];
 const seed = JSON.parse(readFileSync(join(OUT, "seed-state.json"), "utf8"));
