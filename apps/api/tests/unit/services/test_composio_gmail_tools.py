@@ -578,6 +578,26 @@ class TestFetchMessages:
 
         assert result["fetched_count"] == 5
         assert result["truncated"] is True
+        assert "higher max_messages" in result["note"]
+
+    @pytest.mark.regression
+    def test_a_mailbox_that_ends_exactly_at_the_cap_was_read_whole(self, mock_proxy):
+        """Regression: it was reported as cut off, so the agent was sent after mail that is not there."""
+        listed = {"messages": [{"id": "m1"}, {"id": "m2"}]}
+        message = self._make_message_response()
+        mock_proxy.side_effect = lambda request: (
+            listed if request.endpoint.endswith("/users/me/messages") else message
+        )
+
+        result = _register_and_get_tools()["FETCH_MESSAGES"](
+            request=FetchMessagesInput(max_messages=2, body_processing="none"),
+            execute_request=MagicMock(),
+            auth_credentials=AUTH_CREDS,
+        )
+
+        assert result["fetched_count"] == 2
+        assert result["truncated"] is False
+        assert "note" not in result
 
     def test_pagination_loop_stops_on_gmail_error(self, mock_proxy):
         """Mid-loop error → return partial + error, no crash."""

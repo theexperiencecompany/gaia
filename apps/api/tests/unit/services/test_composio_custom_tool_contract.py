@@ -192,15 +192,29 @@ SAYS_IT_ASKS = re.compile(
     r"|_DELETE_(AN?_)?(REPOSITORY|ORGANIZATION|TEAM|SPACE|WORKSPACE|CHANNEL|BOARD|CALENDAR|DRIVE)$"
 )
 SAYS_IT_DOES_NOT = re.compile(
-    r"_(GET|LIST|CHECK|SEARCH|FETCH|STOP|DRAFT|STATUS|SETTINGS|REMOVE|REVOKE)(_|$)"
+    r"_(GET|LIST|CHECK|SEARCH|FETCH|STOP|STATUS|SETTINGS|REMOVE|REVOKE)(_|$)"
 )
-#: Named like one of them, and none: a link only the user gets, and the bytes of their own upload.
-NAMED_LIKE_ONE = {"CALENDLY_CREATE_SHARE", "NOTION_SEND_FILE_UPLOAD"}
+#: Named like one of them, and none: a link only the user gets, their own upload, an unsent draft.
+NAMED_LIKE_ONE = {
+    "CALENDLY_CREATE_SHARE",
+    "NOTION_SEND_FILE_UPLOAD",
+    "OUTLOOK_CREATE_FORWARD_DRAFT",
+    "OUTLOOK_CREATE_ME_FORWARD_DRAFT",
+}
 
 
+#: Apps that opened with tools they had renamed: the check fails for each without the fix.
+OPENED_WITH_OLD_NAMES = {"MICROSOFT_TEAMS", "NOTION", "GOOGLEDOCS", "GOOGLETASKS", "LINEAR"}
 #: Every app whose tools GAIA has some of open from the first step: its config, and their names.
-OPENS_WITH: list[tuple[ComposioConfig, list[str]]] = [
-    (each.composio_config, each.subagent_config.auto_bind_tools)
+OPENS_WITH = [
+    pytest.param(
+        each.composio_config,
+        each.subagent_config.auto_bind_tools,
+        id=each.composio_config.toolkit,
+        marks=[pytest.mark.regression]
+        if each.composio_config.toolkit.upper() in OPENED_WITH_OLD_NAMES
+        else [],
+    )
     for each in OAUTH_INTEGRATIONS
     if each.composio_config is not None
     and each.subagent_config is not None
@@ -278,9 +292,7 @@ class TestNamedToolsExist:
         assert pinned_toolkit(gained, "3", ["B", "C", "D"])["unreviewed"] == ["C", "D"]
         assert pinned_toolkit(None, "1", ["A"])["unreviewed"] == ["A"]
 
-    @pytest.mark.parametrize(
-        ("config", "opens_with"), OPENS_WITH, ids=lambda v: getattr(v, "toolkit", "")
-    )
+    @pytest.mark.parametrize(("config", "opens_with"), OPENS_WITH)
     def test_every_tool_an_app_opens_with_exists_at_the_pinned_version(
         self,
         config: ComposioConfig,
@@ -292,6 +304,7 @@ class TestNamedToolsExist:
         there = {*pinned[config.toolkit.upper()]["tools"], *ours}
         assert [name for name in opens_with if name not in there] == []
 
+    @pytest.mark.regression
     def test_every_tool_a_prompt_or_skill_names_exists_at_the_pinned_version(
         self,
         pinned: dict[str, PinnedToolkit],
