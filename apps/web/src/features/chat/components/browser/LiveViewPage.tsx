@@ -1,8 +1,8 @@
 "use client";
 
 import { HandoffDecision } from "@shared/cards/HandoffPrompt";
-import Image from "next/image";
 import { useState } from "react";
+import { GaiaWordmark } from "@/components/shared/GaiaWordmark";
 import { browserApi, liveSocketUrl } from "@/features/browser/api/browserApi";
 import {
   LiveControl,
@@ -95,9 +95,7 @@ export function LiveViewPage({ code, token }: Readonly<LiveViewPageProps>) {
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-sunken text-ink">
       <header className="flex shrink-0 items-center gap-3 px-4 py-3">
-        <Image
-          src="/brand/gaia_wordmark_white.png"
-          alt="GAIA"
+        <GaiaWordmark
           width={82}
           height={24}
           priority

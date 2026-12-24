@@ -16,12 +16,15 @@ scheduled as tasks, since awaiting a round trip in the mux's read loop deadlocks
 from __future__ import annotations
 
 import asyncio
+import base64
 from collections.abc import Coroutine
 from dataclasses import dataclass, field
+import io
 import json
 import time
 from typing import TYPE_CHECKING, Any
 
+from PIL import Image
 from pydantic import TypeAdapter
 
 from app.browser_host.cdp_mux import (
@@ -64,6 +67,8 @@ _SETTLE_SECONDS = 0.25
 _STILL_QUALITY = 35
 # A page too busy to give a still in this time is shown as it streamed.
 _STILL_TIMEOUT_SECONDS = 0.5
+# How far a still may round from the size asked of it; further, it is of another size.
+_STILL_SLACK_PIXELS = 2
 # How many times longer than its last still took a page must rest before the next: on a busy host
 # frames come slowly too, and stills taken between them would freeze the page they make look at rest.
 _REST_PER_STILL = 5
@@ -474,7 +479,11 @@ async def _send_frames(
         # Read after the wait: the page may have been sized to the phone, or given back, meanwhile.
         finer = _finer_screen(session, stream)
         if finer and not moving:
-            frame = await _still(session.mux, stream, finer) or frame
+            try:
+                frame = await _still(session.mux, stream, finer) or frame
+            except _StillOutOfDate:
+                # Nothing else may ever repaint a page at rest: it is taken again once it has rested as long.
+                moving = True
         if frame is None:
             continue
         viewer.sent += 1
@@ -501,6 +510,10 @@ def _finer_screen(session: HostSession, stream: _Stream) -> Viewport | None:
     return fitted if fitted is not None and fitted.scale > 1 else None
 
 
+class _StillOutOfDate(Exception):
+    """The engine gave a still of the size the page had before its viewer's screen changed."""
+
+
 async def _still(mux: CdpMux, stream: _Stream, fitted: Viewport) -> _Frame | None:
     """Take the page as it is now, at its viewer's own scale; None when it gives none in time."""
     asked_at = time.monotonic()
@@ -521,6 +534,12 @@ async def _still(mux: CdpMux, stream: _Stream, fitted: Viewport) -> _Frame | Non
     finally:
         took = time.monotonic() - asked_at
         stream.rests_after = max(_SETTLE_SECONDS, _REST_PER_STILL * took)
+    # Its header alone says its size.
+    with Image.open(io.BytesIO(base64.b64decode(still["data"]))) as picture:
+        drawn = picture.size
+    asked = (fitted.width * fitted.scale, fitted.height * fitted.scale)
+    if any(abs(got - want) > _STILL_SLACK_PIXELS for got, want in zip(drawn, asked, strict=True)):
+        raise _StillOutOfDate
     return _Frame(still["data"], fitted.width, fitted.height)
 
 

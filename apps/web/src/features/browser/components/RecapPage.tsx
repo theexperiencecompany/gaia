@@ -6,8 +6,8 @@ import { ApiError } from "@shared/api";
 import { RecapSlideshow } from "@shared/cards/RecapSlideshow";
 import { surfaceVariants } from "@shared/cards/surface";
 import { useQuery } from "@tanstack/react-query";
-import Image from "next/image";
 import { type ReactNode, useMemo } from "react";
+import { GaiaWordmark } from "@/components/shared/GaiaWordmark";
 import SearchedImageDialog from "@/features/chat/components/bubbles/bot/SearchedImageDialog";
 import { browserApi } from "../api/browserApi";
 
@@ -69,14 +69,7 @@ export function RecapPage({ code }: Readonly<{ code: string }>) {
   return (
     <div className="flex min-h-dvh flex-col bg-sunken text-ink">
       <header className="flex items-center gap-3 px-4 py-3">
-        <Image
-          src="/brand/gaia_wordmark_white.png"
-          alt="GAIA"
-          width={82}
-          height={24}
-          priority
-          className="h-6 w-auto"
-        />
+        <GaiaWordmark width={82} height={24} priority className="h-6 w-auto" />
         <span className="text-sm text-ink-faint">Browser recap</span>
       </header>
       <main className="flex flex-1 items-start justify-center px-3.5 pb-6">

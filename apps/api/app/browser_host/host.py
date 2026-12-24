@@ -46,6 +46,7 @@ from app.browser_host.storage import dump_storage_state, seed_storage_state
 from app.browser_host.wire import HealthResponse, SessionInfo
 from app.config.browser_host_settings import browser_host_settings
 from app.constants.browser import (
+    BROWSER_BLANK_URL,
     BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS,
     BROWSER_SESSION_LEASE_SECONDS,
     BrowserEngine,
@@ -304,7 +305,9 @@ class BrowserHost:
         )
         target_id = CreatedTarget.model_validate(
             await cdp_call(
-                mux, "Target.createTarget", {"url": "about:blank", "browserContextId": context_id}
+                mux,
+                "Target.createTarget",
+                {"url": BROWSER_BLANK_URL, "browserContextId": context_id},
             )
         ).target_id
         page_session = await cdp_attach(

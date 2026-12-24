@@ -481,6 +481,8 @@ SITE_WAITS_ON_USER = (
 )
 #: What a page that showed the browser's own error page with no code is said to have hit.
 SECURITY_WARNING_UNNAMED = "an untrusted connection"
+#: The inert page a new browser opens on, the one non-web URL the host itself opens.
+BROWSER_BLANK_URL = "about:blank"
 #: The HTTP status from which a page that loaded is the server failing (5xx): not reached.
 SERVER_ERROR_STATUS = 500
 #: What a run answers once the user's own site failed its open and its retry; it ends there.
