@@ -25,6 +25,7 @@ from app.constants.short_links import (
     RESOLVE_MISS_WINDOW_SECONDS,
     TRUSTED_REPORTER_MIN_ACCOUNT_AGE_DAYS,
 )
+from app.models.email_models import EmailMessage
 from app.models.short_link_models import (
     LinkAccess,
     LinkSnapshot,
@@ -37,7 +38,6 @@ from app.models.short_link_models import (
     WorkspaceFileTarget,
 )
 from app.models.user_models import UserDocument
-from app.services.email.models import EmailMessage
 from app.services.links import abuse
 from app.services.support_service import SUPPORT_EMAILS
 from app.utils.errors import AppError
@@ -335,17 +335,18 @@ class TestReport:
             "<p>Restore it with <code>apps/api/scripts/link_takedown.py --slug SLUG --restore</code>, "
             "or take it down with <code>--reason admin</code>.</p>"
         )
-        assert seams.send_email.await_args_list == [
-            call(
-                EmailMessage(
-                    sender=SUPPORT_SENDER,
-                    to=[address],
-                    subject="A shared GAIA link was suspended",
-                    html=html,
-                )
+        sent = [sent_call.args[0] for sent_call in seams.send_email.await_args_list]
+        assert sent == [
+            EmailMessage(
+                sender=SUPPORT_SENDER,
+                to=[address],
+                subject="A shared GAIA link was suspended",
+                html=html,
+                idempotency_key=message.idempotency_key,
             )
-            for address in SUPPORT_EMAILS
+            for address, message in zip(SUPPORT_EMAILS, sent, strict=True)
         ]
+        assert {c.kwargs["user_id"] for c in seams.send_email.await_args_list} == {None}
 
     async def test_a_self_hosted_suspension_emails_no_one(
         self, seams: Seams, monkeypatch: pytest.MonkeyPatch
