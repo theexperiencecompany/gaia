@@ -4,7 +4,7 @@ import "../../../../styles/marketing.css";
 import { Skeleton, Tooltip } from "@heroui/react";
 import { Share08Icon } from "@icons";
 import { useParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { type ReactNode, Suspense, useEffect, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { HoloCard } from "@/components/ui/holo-card/HoloCard";
 import type { HoloCardDisplayData } from "@/components/ui/holo-card/types";
@@ -76,6 +76,28 @@ export default function ProfilePage() {
       }
     : null;
 
+  let profileCard: ReactNode;
+  if (isLoading) {
+    profileCard = <Skeleton className="h-[500px] w-[350px] rounded-2xl" />;
+  } else if (displayData) {
+    profileCard = (
+      <Suspense fallback={<Skeleton className="h-[500px] w-[350px]" />}>
+        <HoloCard
+          data={displayData}
+          height={600}
+          width={400}
+          showSparkles={true}
+        />
+      </Suspense>
+    );
+  } else {
+    profileCard = (
+      <div className="text-center text-zinc-400">
+        <p>Card not found</p>
+      </div>
+    );
+  }
+
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-black">
       <h1 className="sr-only">
@@ -84,22 +106,7 @@ export default function ProfilePage() {
           : "GAIA Profile"}
       </h1>
       <div className="flex flex-col items-center gap-8">
-        {isLoading ? (
-          <Skeleton className="h-[500px] w-[350px] rounded-2xl" />
-        ) : displayData ? (
-          <Suspense fallback={<Skeleton className="h-[500px] w-[350px]" />}>
-            <HoloCard
-              data={displayData}
-              height={600}
-              width={400}
-              showSparkles={true}
-            />
-          </Suspense>
-        ) : (
-          <div className="text-center text-zinc-400">
-            <p>Card not found</p>
-          </div>
-        )}
+        {profileCard}
 
         {holoCardData && (
           <Tooltip>

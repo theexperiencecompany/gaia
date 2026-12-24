@@ -70,6 +70,8 @@ export const ChatTab = memo(function ChatTab({
     return undefined;
   };
 
+  const readTone = isActive ? "dim" : "muted";
+
   return (
     <div
       className="relative z-0 flex"
@@ -83,7 +85,7 @@ export const ChatTab = memo(function ChatTab({
         className={`w-full justify-start font-light text-sm ${isUnread ? "font-normal" : ""}`}
         size="sm"
         inset="tight"
-        tone={isUnread ? "white" : isActive ? "dim" : "muted"}
+        tone={isUnread ? "white" : readTone}
         hoverTone={isUnread || isActive ? "none" : "dim"}
         variant={isActive ? "default-soft" : "ghost"}
         onClick={() => setButtonHovered(false)}

@@ -9,7 +9,7 @@ import {
   Skeleton,
 } from "@heroui/react";
 import { SquareArrowUpRight02Icon } from "@icons";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { inputVariants } from "@/components/shared/controlVariants";
 import { fieldVariants } from "@/components/shared/fieldVariants";
 import { GaiaListBoxItem } from "@/components/shared/GaiaListBoxItem";
@@ -75,6 +75,33 @@ export function FeatureProviderPicker({
 
   if (group.status?.available === false) {
     return <UnavailableNotice group={group} />;
+  }
+
+  let credentials: ReactNode;
+  if (managedAt) {
+    credentials = (
+      <LinkButton
+        href={managedAt.href}
+        variant="secondary"
+        size="sm"
+        className="self-start"
+      >
+        {managedAt.label}
+      </LinkButton>
+    );
+  } else if (configs.isLoading) {
+    credentials = <Skeleton className="h-14 w-full rounded-xl" />;
+  } else {
+    credentials = picked && (
+      <ProviderCredentialForm
+        key={picked.key}
+        row={picked}
+        presets={presets}
+        stored={configs.data?.[picked.key]}
+        isConfigured={isProviderConfigured(status, picked.key)}
+        overridesEnv={savedCredentialOverridesEnv(status, picked.key)}
+      />
+    );
   }
 
   return (
@@ -155,29 +182,7 @@ export function FeatureProviderPicker({
             )
           )}
 
-          {managedAt ? (
-            <LinkButton
-              href={managedAt.href}
-              variant="secondary"
-              size="sm"
-              className="self-start"
-            >
-              {managedAt.label}
-            </LinkButton>
-          ) : configs.isLoading ? (
-            <Skeleton className="h-14 w-full rounded-xl" />
-          ) : (
-            picked && (
-              <ProviderCredentialForm
-                key={picked.key}
-                row={picked}
-                presets={presets}
-                stored={configs.data?.[picked.key]}
-                isConfigured={isProviderConfigured(status, picked.key)}
-                overridesEnv={savedCredentialOverridesEnv(status, picked.key)}
-              />
-            )
-          )}
+          {credentials}
         </>
       )}
     </div>
