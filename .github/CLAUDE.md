@@ -20,7 +20,7 @@ work behind a runner's setup.
   `test-mutation` on the changed modules (a survivor ejects the PR from its batch), the
   integration, bridge and browser slices (the regression-proof of a test that
   needs services rides integration, so it stays queue-only; a test only the
-  service-free slices own is proven by lint-python's `ci:regression-proof` on
+  service-free slices own is proven by verify-contracts' `ci:regression-proof` on
   every push, `pytest.sh regression-proof --services false|true` either way,
   with the same outcomes, including "cannot run on base" for a test tree that
   does not collect there), `web-e2e-screen` and `bot-harness-e2e` (the
@@ -86,6 +86,11 @@ to route through and no runner-kind branch in any lane.
   them. `pending` on a manual run means it is in line. A second one on the same branch (with
   `-f base=master`) skips the modules its earlier manual runs mutated clean, and does not start a
   job that passed there when nothing it reads changed since (`verdict.py passed-jobs`).
+- **A run limited to some checks** (`-f base=master -f only='["test-python (unit-a)"]'`, the names as
+  GitHub shows them) runs what the queue would for those alone, in no line and at full width
+  (`scripts/ci/lib/only_checks.py`). The merge queue starts them when a batch fails, on each PR by
+  itself, to find the one that broke the check. A name no job answers to fails the run: running
+  nothing would read as a pass. A pooled slice brings its whole pool, whose files are packed anew.
 - **What keeps fork code from secrets is GitHub, not routing**: a fork's
   `pull_request` run gets no Actions secrets and a read-only token, and the
   repo's fork-PR approval policy holds every outside collaborator's workflow

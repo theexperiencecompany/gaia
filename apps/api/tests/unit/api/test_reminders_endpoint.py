@@ -12,14 +12,16 @@ from httpx import AsyncClient
 import pytest
 import time_machine
 
+from app.api.v1.endpoints.reminders import snooze_reminder_endpoint
 from app.models.reminder_models import (
     ReminderCreation,
     ReminderDocument,
+    SnoozeReminderRequest,
     StaticReminderPayload,
 )
 from app.models.scheduler_models import ScheduledTaskStatus
 from tests.conftest import FAKE_USER
-from tests.helpers import last_await
+from tests.helpers import captured_wide_event, last_await
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -538,3 +540,45 @@ class TestCronValidate:
     async def test_cron_validate_missing_expression(self, client: AsyncClient) -> None:
         resp = await client.get(f"{API}/cron/validate")
         assert resp.status_code == 422
+
+
+class TestSnoozeReminder:
+    async def test_the_later_reminder_is_returned_and_the_log_names_the_first(
+        self, client: AsyncClient
+    ) -> None:
+        again = _reminder_model("rem_2")
+        with patch(
+            "app.api.v1.endpoints.reminders.reminder_scheduler.snooze",
+            AsyncMock(return_value=again),
+        ) as snooze:
+            response = await client.post(f"{API}/rem_1/snooze", json={"notification_id": "n1"})
+            snooze.assert_awaited_once_with("rem_1", "n1", USER_ID)
+            async with captured_wide_event() as live:
+                await snooze_reminder_endpoint(
+                    "rem_1", SnoozeReminderRequest(notification_id="n1"), USER_ID
+                )
+                event = dict(live)
+
+        assert response.status_code == 200
+        assert response.json()["id"] == "rem_2"
+        assert (event["user"], event["reminder"]) == (
+            {"id": USER_ID},
+            {"operation": "snooze", "id": "rem_1"},
+        )
+
+    async def test_one_that_never_fired_for_them_is_not_found(self, client: AsyncClient) -> None:
+        with patch(
+            "app.api.v1.endpoints.reminders.reminder_scheduler.snooze", AsyncMock(return_value=None)
+        ):
+            response = await client.post(f"{API}/rem_1/snooze", json={"notification_id": "n1"})
+
+        assert response.status_code == 404
+        assert (response.json()["code"], response.json()["message"]) == (
+            "reminder_not_fired",
+            "That reminder can't be snoozed any more.",
+        )
+
+    async def test_it_must_say_which_firing(self, client: AsyncClient) -> None:
+        response = await client.post(f"{API}/rem_1/snooze", json={"notification_id": ""})
+
+        assert response.status_code == 422

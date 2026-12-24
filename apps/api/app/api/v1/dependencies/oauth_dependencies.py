@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import Annotated
 
 from fastapi import Depends, Header, HTTPException, Request, WebSocket, status
 from fastapi.exceptions import WebSocketException
@@ -294,3 +295,18 @@ async def get_user_timezone_from_preferences(
         )
         log.set(timezone_source=TimezoneSource.FALLBACK_UTC.value, user_timezone="UTC")
         return "UTC"
+
+
+@dataclass(frozen=True)
+class ArrivingBrowser:
+    """The browser a provider sent back: who is signed in to GAIA there, and the cookies it carries."""
+
+    user: AuthenticatedUser | None
+    cookies: dict[str, str]
+
+
+def arriving_browser(
+    request: Request, user: Annotated[AuthenticatedUser | None, Depends(get_optional_user)]
+) -> ArrivingBrowser:
+    """Read who and what came back with a provider's callback."""
+    return ArrivingBrowser(user=user, cookies=request.cookies)

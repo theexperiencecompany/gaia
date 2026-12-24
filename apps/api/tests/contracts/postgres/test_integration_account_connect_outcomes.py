@@ -19,7 +19,7 @@ from app.services.integrations.integration_account_lifecycle import (
     AccountConnected,
     record_connected_account,
 )
-from app.services.integrations.integration_accounts import save_accounts
+from app.services.integrations.integration_accounts import save_accounts, set_account_nickname
 from shared.py.analytics.catalog.integrations import IntegrationAccountAdded
 from shared.py.ids import new_object_id
 
@@ -69,8 +69,10 @@ def integration() -> OAuthIntegration:
     return found
 
 
-async def _connect(user_id: str, integration: OAuthIntegration, account: str) -> AccountConnected:
-    outcome = await record_connected_account(user_id, integration, account)
+async def _connect(
+    user_id: str, integration: OAuthIntegration, account: str, replaces: str = ""
+) -> AccountConnected:
+    outcome = await record_connected_account(user_id, integration, account, replaces)
     assert isinstance(outcome, AccountConnected)
     return outcome
 
@@ -230,3 +232,67 @@ async def test_a_reconnect_owes_the_revoke_under_the_user_who_reconnected(
     (owed,) = await outbox_repository.claim_due(10, timedelta(minutes=1))
     assert owed.user_id == user_id
     assert owed.key == "ca_one"
+
+
+async def test_a_reconnect_through_a_new_sign_in_keeps_the_accounts_id_name_and_role(
+    make_user: MakeUser, identities: Identities, integration: OAuthIntegration, capture: MagicMock
+) -> None:
+    user_id = await make_user(new_object_id())
+    first = await _connect(user_id, integration, "ca_nameless")
+    await _connect(user_id, integration, "ca_two")
+    await set_account_nickname(user_id, INTEGRATION_ID, first.account.id, "Work")
+    await _expire(user_id, "ca_nameless")
+
+    # No identity on either side: only the reconnect says which account this is.
+    again = await _connect(user_id, integration, "ca_nameless_again", first.account.id)
+
+    assert (again.outcome, again.primary_restored) == (AccountConnectOutcome.RECONNECTED, True)
+    assert (again.account.id, again.account.nickname) == (first.account.id, "Work")
+    record = await _record(user_id)
+    assert record.primary_account_id == first.account.id
+    assert [a.connected_account_id for a in record.accounts] == ["ca_nameless_again", "ca_two"]
+
+
+async def test_a_reconnect_signed_in_as_someone_else_drops_the_old_name(
+    make_user: MakeUser, identities: Identities, integration: OAuthIntegration, capture: MagicMock
+) -> None:
+    user_id = await make_user(new_object_id())
+    first = await _connect(user_id, integration, "ca_one")
+    await set_account_nickname(user_id, INTEGRATION_ID, first.account.id, "Work")
+    await _expire(user_id, "ca_one")
+
+    again = await _connect(user_id, integration, "ca_two", first.account.id)
+
+    assert (again.account.id, again.account.nickname) == (first.account.id, None)
+    assert again.account.identity == {"email": "two@example.com"}
+
+
+async def test_a_reconnect_signed_in_as_another_connected_account_leaves_just_that_one(
+    make_user: MakeUser, identities: Identities, integration: OAuthIntegration, capture: MagicMock
+) -> None:
+    user_id = await make_user(new_object_id())
+    first = await _connect(user_id, integration, "ca_nameless")
+    twin = await _connect(user_id, integration, "ca_one")
+    await _expire(user_id, "ca_nameless")
+
+    again = await _connect(user_id, integration, "ca_one_again", first.account.id)
+
+    record = await _record(user_id)
+    assert [(a.id, a.connected_account_id) for a in record.accounts] == [
+        (twin.account.id, "ca_one_again")
+    ]
+    assert again.primary_changed is True
+    assert record.primary_account_id == twin.account.id
+
+
+async def test_a_reconnect_that_lands_on_the_primary_leaves_it_primary(
+    make_user: MakeUser, identities: Identities, integration: OAuthIntegration, capture: MagicMock
+) -> None:
+    user_id = await make_user(new_object_id())
+    primary = await _connect(user_id, integration, "ca_one")
+    expired = await _connect(user_id, integration, "ca_nameless")
+    await _expire(user_id, "ca_nameless")
+
+    again = await _connect(user_id, integration, "ca_one_again", expired.account.id)
+
+    assert (again.account.id, again.primary_changed) == (primary.account.id, False)
