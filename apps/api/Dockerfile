@@ -384,6 +384,27 @@ RUN case "${TARGETARCH:-amd64}" in \
 # passed through; the pinned release runs its strongest engine with or without it.
 FROM runtime AS fortress
 COPY --from=fortress-dist /opt/fortress /opt/fortress
+# The unmodified Chromium that replaces Fortress, for BROWSER_HOST_DESKTOP=true with
+# CHROMIUM_BIN=/usr/lib/chromium/chromium (the /usr/bin one is a wrapper that adds flags).
+# Debian's security archive keeps it patched, so it is not pinned. Mesa draws its WebGL,
+# and the fonts are a Linux desktop's: without them a page sees a bare server.
+USER root
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    apt-get update && apt-get install -y --no-install-recommends \
+    chromium \
+    fonts-dejavu-core \
+    fonts-liberation \
+    fonts-noto-color-emoji \
+    fonts-noto-core \
+    libegl-mesa0 \
+    libegl1 \
+    libgl1 \
+    libgl1-mesa-dri \
+    libgles2 \
+    && test -x /usr/lib/chromium/chromium \
+    && test -f /usr/share/glvnd/egl_vendor.d/50_mesa.json
+USER appuser
 
 # ---- The default target: the API image, without Fortress ----
 # Last, so a plain `docker build` (nx docker:build, compose, the self-host build)

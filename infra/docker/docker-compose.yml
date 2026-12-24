@@ -682,6 +682,10 @@ services:
       # BROWSER_HOST_CHROME_IMAGE=gaia-fortress); a deployment sets
       # the timezone and languages to its egress country's (blank: the persona's own).
       BROWSER_HOST_FORTRESS: ${BROWSER_HOST_FORTRESS:-false}
+      # Off by default, and never with Fortress. On, the host runs that same image's unmodified
+      # Chromium as a Linux desktop: set BROWSER_HOST_CHROMIUM_BIN=/usr/lib/chromium/chromium too.
+      BROWSER_HOST_DESKTOP: ${BROWSER_HOST_DESKTOP:-false}
+      CHROMIUM_BIN: ${BROWSER_HOST_CHROMIUM_BIN:-}
       FORTRESS_TIMEZONE: ${FORTRESS_TIMEZONE:-}
       FORTRESS_LANGUAGES: ${FORTRESS_LANGUAGES:-}
       # Fortress's license, passed through; the pinned release runs its strongest engine without it too.
