@@ -10,12 +10,12 @@ guide after them, so every user reads the same copy, and a tool loaded mid-run i
 it was loaded, never in the tools list that opens the request (docs/llm-cache-measurements.md).
 """
 
-from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Mapping, Sequence
 import re
 from typing import Final, Literal, Required, TypedDict, cast, override
 from urllib.parse import urlparse
 
-from langchain_core.callbacks import AsyncCallbackManagerForLLMRun, CallbackManagerForLLMRun
+from langchain_core.callbacks import AsyncCallbackManagerForLLMRun
 from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import AIMessageChunk, BaseMessage, SystemMessage
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
@@ -23,6 +23,7 @@ from langchain_openai import ChatOpenAI
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from app.agents.context.slots import PromptSlot, slot_of
+from app.agents.llm.recorded import RecordedChatModel
 from app.constants.llm import (
     OPENAI_AGENT_MAX_OUTPUT_TOKENS,
     OPENAI_BREAKPOINT_MIN_VERSION,
@@ -263,7 +264,7 @@ def _said(block: object, phase: _Phase) -> bool:
     return text is not None and text.phase == phase and bool(text.text.strip())
 
 
-class ChatOpenAIDirect(ChatOpenAI):
+class _ResponsesOpenAI(ChatOpenAI):
     """OpenAI's Responses API; a lane that sets reasoning gets the agent output cap."""
 
     use_responses_api: bool | None = True
@@ -309,25 +310,6 @@ class ChatOpenAIDirect(ChatOpenAI):
         return payload
 
     @override
-    def _stream(
-        self,
-        messages: list[BaseMessage],
-        stop: list[str] | None = None,
-        run_manager: CallbackManagerForLLMRun | None = None,
-        **kwargs: object,
-    ) -> Iterator[ChatGenerationChunk]:
-        hold = _PreambleHold()
-        # Equivalent under mutation: response.created, the first chunk, always carries the id.
-        response_id: str | None = None  # pragma: no mutate
-        # Equivalent under mutation: langchain-core never passes run_manager here, it fires callbacks.
-        for chunk in super()._stream(  # pragma: no mutate
-            messages, stop=stop, run_manager=run_manager, **kwargs
-        ):
-            response_id = _named(chunk, response_id)
-            yield from hold.take(chunk)
-        yield from hold.release()
-
-    @override
     async def _astream(
         self,
         messages: list[BaseMessage],
@@ -349,20 +331,6 @@ class ChatOpenAIDirect(ChatOpenAI):
             yield ready
 
     @override
-    def _generate(
-        self,
-        messages: list[BaseMessage],
-        stop: list[str] | None = None,
-        run_manager: CallbackManagerForLLMRun | None = None,
-        **kwargs: object,
-    ) -> ChatResult:
-        # Equivalent under mutation: Responses drops stop, and an unstreamed call reads no run_manager.
-        result = super()._generate(  # pragma: no mutate
-            messages, stop=stop, run_manager=run_manager, **kwargs
-        )
-        return _without_replaced_preamble(result)
-
-    @override
     async def _agenerate(
         self,
         messages: list[BaseMessage],
@@ -375,3 +343,7 @@ class ChatOpenAIDirect(ChatOpenAI):
             messages, stop=stop, run_manager=run_manager, **kwargs
         )
         return _without_replaced_preamble(result)
+
+
+class ChatOpenAIDirect(RecordedChatModel, _ResponsesOpenAI):
+    """The Responses client GAIA builds: its answers settled above, then recorded."""

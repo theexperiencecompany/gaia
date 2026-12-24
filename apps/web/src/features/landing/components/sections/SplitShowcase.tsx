@@ -33,7 +33,7 @@ export function SplitShowcase({
     <section className="mx-auto grid w-full max-w-7xl grid-cols-1 items-center gap-12 px-4 py-16 sm:px-6 sm:py-24 lg:grid-cols-2 lg:items-stretch lg:gap-20">
       <div className={reverse ? "lg:order-2" : undefined}>
         <h2 className="font-serif text-4xl font-medium sm:text-5xl">{title}</h2>
-        <p className="mt-4 max-w-md text-base font-light leading-relaxed text-zinc-400 sm:text-lg">
+        <p className="mt-4 max-w-md text-base font-light leading-relaxed text-ink-muted sm:text-lg">
           {subtitle}
         </p>
 
@@ -41,20 +41,16 @@ export function SplitShowcase({
           {rows.map((row) => (
             <div
               key={row.label}
-              className="flex items-center gap-3.5 border-b border-white/10 py-4 text-[15px] text-zinc-300 first:border-t"
+              className="flex items-center gap-3.5 border-b border-line py-4 text-base text-ink-body first:border-t"
             >
-              <span className="text-zinc-500">{row.icon}</span>
+              <span className="text-ink-faint">{row.icon}</span>
               {row.label}
             </div>
           ))}
         </div>
 
         <div className="mt-9 flex justify-start">
-          <GetStartedButton
-            btnColor="#00bbff"
-            classname="px-2 hover:scale-105"
-            text="Get Started"
-          />
+          <GetStartedButton text="Get Started" />
         </div>
       </div>
 
@@ -64,7 +60,7 @@ export function SplitShowcase({
           floats centered as a slightly larger square. The cap keeps every
           split section's tile the SAME size regardless of copy length. */}
       <div className={cn("relative", reverse && "lg:order-1")}>
-        <div className="relative aspect-square w-full overflow-hidden rounded-3xl border border-white/10 lg:absolute lg:top-1/2 lg:left-1/2 lg:h-[calc(100%+5rem)] lg:w-auto lg:max-h-[500px] lg:max-w-[500px] lg:-translate-x-1/2 lg:-translate-y-1/2">
+        <div className="relative aspect-square w-full overflow-hidden rounded-3xl border border-line lg:absolute lg:top-1/2 lg:left-1/2 lg:h-[calc(100%+5rem)] lg:w-auto lg:max-h-125 lg:max-w-125 lg:-translate-x-1/2 lg:-translate-y-1/2">
           {children}
         </div>
       </div>

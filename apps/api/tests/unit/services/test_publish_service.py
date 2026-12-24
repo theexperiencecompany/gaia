@@ -133,7 +133,7 @@ class TestPublishCustomIntegration:
             await publish_custom_integration(INTEGRATION_ID, USER_ID)
 
         assert exc_info.value.status_code == 404
-        assert "not found" in exc_info.value.message
+        assert exc_info.value.message == "Integration not found"
 
     async def test_403_when_not_creator(self, mock_deps):
         mock_deps.repo.get.return_value = _integration(created_by="someone-else")
@@ -199,6 +199,7 @@ class TestPublishCustomIntegration:
             await publish_custom_integration(INTEGRATION_ID, USER_ID)
 
         assert exc_info.value.status_code == 404
+        assert exc_info.value.message == "Integration not found"
 
     async def test_llm_failure_falls_back_to_deterministic_content(
         self, mock_deps: SimpleNamespace
@@ -274,6 +275,7 @@ class TestUnpublishCustomIntegration:
             await unpublish_custom_integration(INTEGRATION_ID, USER_ID)
 
         assert exc_info.value.status_code == 404
+        assert exc_info.value.message == "Integration not found"
 
     async def test_403_when_not_creator(self, mock_deps):
         mock_deps.repo.get.return_value = _integration(created_by="someone-else", is_public=True)

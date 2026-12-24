@@ -60,7 +60,7 @@ export default function PickMenu({
             >
               {option.label}
               {chosen.has(option.id) && (
-                <Tick02Icon className="ml-auto size-4 text-zinc-400" />
+                <Tick02Icon className="ml-auto size-4 text-ink-muted" />
               )}
             </Dropdown.Item>
           ))}

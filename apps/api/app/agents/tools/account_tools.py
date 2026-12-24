@@ -59,6 +59,9 @@ from app.utils.errors import AppError
 from shared.py.analytics.catalog.settings import AccountSettingChanged
 from shared.py.wide_events import log
 
+AUTH_REQUIRED_ERROR = "Error: user authentication required."
+
+
 HIL_CONFIRM_NOTE = (
     "The approval check always asks the user to confirm before this runs. Never ask "
     "them to confirm in prose."
@@ -357,7 +360,7 @@ async def grant_standing_permission(
 ) -> str:
     user_id = user_id_from_config(config)
     if not user_id:
-        return "Error: user authentication required."
+        return AUTH_REQUIRED_ERROR
     # Only the run says which task it is: the model never names one.
     active_task_id = read_agent_configurable(config).active_task_id
     try:
@@ -390,7 +393,7 @@ async def revoke_standing_permission(config: RunnableConfig, permission_id: str,
     del words  # read by the approval gate as the user's consent, never by the revoke
     user_id = user_id_from_config(config)
     if not user_id:
-        return "Error: user authentication required."
+        return AUTH_REQUIRED_ERROR
     try:
         await revoke_permission(user_id, permission_id)
     except AppError as e:
@@ -465,7 +468,7 @@ async def list_brief_rules(config: RunnableConfig) -> str:
     """List the brief rules the user has set, each with its id."""
     user_id = user_id_from_config(config)
     if not user_id:
-        return "Error: user authentication required."
+        return AUTH_REQUIRED_ERROR
     rules = await rules_of(user_id)
     if not rules:
         return "No brief rules set."

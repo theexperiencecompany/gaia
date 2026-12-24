@@ -154,7 +154,10 @@ async def get_briefing(
 @router.get(
     "/editions/{key}/{variant}",
     response_class=Response,
-    responses={200: {"content": {t: {} for t in EDITION_CONTENT_TYPES.values()}}},
+    responses={
+        200: {"content": {t: {} for t in EDITION_CONTENT_TYPES.values()}},
+        **error_responses({404: "Edition not found"}),
+    },
 )
 async def get_edition_image(
     key: str,
@@ -176,7 +179,10 @@ async def get_edition_image(
 @router.get(
     "/stamps/{slug}.webp",
     response_class=FileResponse,
-    responses={200: {"content": {STAMP_ART_CONTENT_TYPE: {}}}},
+    responses={
+        200: {"content": {STAMP_ART_CONTENT_TYPE: {}}},
+        **error_responses({404: "Stamp not found"}),
+    },
 )
 async def get_stamp_art(slug: str) -> FileResponse:
     """Serve a catalogued city's web-sized stamp art, the same file for everyone; any other slug is a 404."""

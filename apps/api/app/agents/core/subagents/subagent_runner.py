@@ -72,6 +72,7 @@ from app.constants.llm import (
     STOP_ANSWER_METADATA_KEY,
 )
 from app.constants.log_tags import LogTag
+from app.core.shutdown_signal import shutdown_requested
 from app.db.redis import redis_cache
 from app.helpers.agent_helpers import AgentIdentity, AgentLane, AgentThread, build_agent_config
 from app.helpers.message_helpers import (
@@ -192,7 +193,8 @@ class SubagentExecutionContext:
     #: The stream of the turn that dispatched a background run onto its own
     #: stream: a Stop on that turn stops the run too.
     parent_stream_id: str | None = None
-    #: time.monotonic() past which the run pauses at its next step, for a fresh job to continue.
+    #: time.monotonic() past which the run pauses at its next step, for a fresh job to continue;
+    #: a stop of this process ends the slot too. None for a run no other job can continue.
     slot_ends_at: float | None = None
 
 
@@ -947,7 +949,9 @@ async def _drive_segment(
 
 
 def _slot_ended(ctx: SubagentExecutionContext) -> bool:
-    return ctx.slot_ends_at is not None and time.monotonic() >= ctx.slot_ends_at
+    if ctx.slot_ends_at is None:
+        return False
+    return shutdown_requested().is_set() or time.monotonic() >= ctx.slot_ends_at
 
 
 async def _stream_cancelled(ctx: SubagentExecutionContext) -> bool:

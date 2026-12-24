@@ -28,6 +28,9 @@ from app.services.triggers.condition_matching import parse_bool
 from app.services.triggers.matchable_fields import get_matchable_trigger
 from app.services.triggers.scope_catalog import scope_fields_for
 
+NUMBER_HAS_NO_SUBSTRING = "a number has no substring to contain"
+
+
 # Below this ratio a "close" name is a different field, and picking it would
 # silently rewrite what the user asked to watch.
 _FUZZY_CUTOFF = 0.8
@@ -49,19 +52,19 @@ _OPERATOR_CORRECTIONS: dict[
     ),
     (MatchableFieldType.INTEGER, ConditionOperator.CONTAINS): (
         ConditionOperator.EQUALS,
-        "a number has no substring to contain",
+        NUMBER_HAS_NO_SUBSTRING,
     ),
     (MatchableFieldType.NUMBER, ConditionOperator.CONTAINS): (
         ConditionOperator.EQUALS,
-        "a number has no substring to contain",
+        NUMBER_HAS_NO_SUBSTRING,
     ),
     (MatchableFieldType.INTEGER, ConditionOperator.NOT_CONTAINS): (
         ConditionOperator.NOT_EQUALS,
-        "a number has no substring to contain",
+        NUMBER_HAS_NO_SUBSTRING,
     ),
     (MatchableFieldType.NUMBER, ConditionOperator.NOT_CONTAINS): (
         ConditionOperator.NOT_EQUALS,
-        "a number has no substring to contain",
+        NUMBER_HAS_NO_SUBSTRING,
     ),
 }
 

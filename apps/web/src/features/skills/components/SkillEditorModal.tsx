@@ -11,6 +11,7 @@ import {
   TextField,
 } from "@heroui/react";
 import { Github01Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useState } from "react";
 import { modalVariants } from "@/components/shared/controlVariants";
 import { fieldVariants } from "@/components/shared/fieldVariants";
@@ -75,7 +76,7 @@ function InstructionsField({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between">
-        <span className="text-sm text-zinc-300">Instructions</span>
+        <span className="text-sm text-ink-body">Instructions</span>
         <Tabs
           className={shapeVariants({ shape: "pill" })}
           selectedKey={tab}
@@ -105,15 +106,13 @@ function InstructionsField({
           className="font-mono text-xs"
         />
       ) : (
-        <div className="min-h-44 rounded-xl bg-zinc-900/60 p-4">
+        <div
+          className={surfaceVariants({ tone: "panel", className: "min-h-44" })}
+        >
           {value.trim() ? (
-            <MarkdownRenderer
-              content={value}
-              hideCodeToolbar
-              className="prose-sm prose-p:text-zinc-300 prose-li:text-zinc-300"
-            />
+            <MarkdownRenderer content={value} hideCodeToolbar />
           ) : (
-            <p className="text-xs text-zinc-500">Nothing to preview yet.</p>
+            <p className="text-xs text-ink-faint">Nothing to preview yet.</p>
           )}
         </div>
       )}
@@ -140,7 +139,7 @@ function SkillEditorHeader({ isEdit }: Readonly<{ isEdit: boolean }>) {
   return (
     <Modal.Header className="flex-col items-start gap-1">
       <Modal.Heading>{isEdit ? "Edit skill" : "New skill"}</Modal.Heading>
-      <span className="text-xs font-normal text-zinc-500">
+      <span className="text-xs font-normal text-ink-faint">
         {isEdit
           ? "Update what this skill does and where it runs."
           : "Teach your assistant a reusable workflow it can follow."}

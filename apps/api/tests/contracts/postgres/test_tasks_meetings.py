@@ -56,7 +56,7 @@ from app.services.tasks.jobs.meetings import prep, reading
 from app.utils.general_utils import clip_text
 
 STARTS = datetime(2027, 1, 7, 10, 0, tzinfo=UTC)
-migration = import_module("app.db.migrations.versions.0040_meeting_jobs")
+migration = import_module("app.db.migrations.versions.0041_meeting_jobs")
 #: The words 137 of 149 live reminders held on 2026-12-23, by their md5.
 SHIPPED_BEFORE = "dca88ca66fd70bf99aab6f5252d4dae7"
 

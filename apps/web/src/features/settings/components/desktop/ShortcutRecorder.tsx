@@ -3,6 +3,7 @@
 import type { KbdKey } from "@heroui/react";
 import { Kbd } from "@heroui/react";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { fillVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 
 interface ShortcutRecorderProps {
@@ -114,7 +115,9 @@ function eventModifiers(event: KeyboardEvent): string[] {
 function ShortcutKbd({ accelerator }: Readonly<{ accelerator: string }>) {
   const { keys, label } = acceleratorToKbd(accelerator);
   return (
-    <Kbd className="bg-zinc-700/80 shadow-none">
+    <Kbd
+      className={fillVariants({ fill: "control", className: "shadow-none" })}
+    >
       {keys.map((keyValue) => (
         <Kbd.Abbr key={keyValue} keyValue={keyValue} />
       ))}
@@ -195,7 +198,8 @@ export function ShortcutRecorder({
       variant="tertiary"
       onPress={() => (recording ? stopRecording() : setRecording(true))}
       onBlur={stopRecording}
-      className="h-9 min-w-36 px-3"
+      inset="snug"
+      className="h-9 min-w-36"
     >
       {content}
     </GaiaButton>

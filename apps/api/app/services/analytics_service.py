@@ -26,12 +26,20 @@ from app.constants.briefing import (
 )
 from app.constants.browser import BROWSER_PAGE_CHECK_LABEL
 from app.constants.llm import AUDIO_TRANSCRIPTION_LABEL, IMAGE_GENERATION_LABEL
+from app.constants.llm_ledger import (
+    DOCUMENT_CHUNK_LABEL,
+    EMAIL_VERDICT_LABEL,
+    EMBEDDING_LABEL,
+    HIL_INTENT_LABEL,
+    PROVIDER_PROBE_LABEL,
+    REACTION_ACK_LABEL,
+    TRIGGER_GATE_LABEL,
+)
 from app.constants.mail_threads import MAIL_THREAD_LABEL
 from app.constants.meetings import MEETING_BRIEF_LABEL
 from app.constants.notifications import TELL_TASK
 from app.constants.platform_links import DAY_ZERO_HELLO_TASK
 from app.constants.scouts import SCOUT_LEARN_LABEL
-from app.constants.summarization import DIGEST_LABEL, FOLD_LABEL
 from app.constants.task_work import DESK_REPORT_LABEL, DESK_SORT_LABEL
 from app.core.lazy_loader import providers
 from app.db.redis import redis_cache
@@ -81,8 +89,8 @@ class AIFeature(StrEnum):
         """Return the feature a one-shot's label belongs to, or UNATTRIBUTED."""
         return _FEATURE_BY_LABEL.get(label, cls.UNATTRIBUTED)
 
-    # Graph-tier spend; attributed from the agent, not from a label.
-    CHAT = "chat"
+    # Graph-tier spend, attributed from the agent; chat also owns the tap-back decision.
+    CHAT = "chat", (REACTION_ACK_LABEL,)
     INTEGRATION = "integration"
 
     TASK = (
@@ -105,8 +113,10 @@ class AIFeature(StrEnum):
     VISION = "vision", ("image_to_text", "tool_media_vision", "vision_fallback")
     HIL = (
         "hil",
-        ("hil_tool_classification", "hil_tool_read_only_classification"),
+        ("hil_tool_classification", "hil_tool_read_only_classification", HIL_INTENT_LABEL),
     )
+    #: Whether an arriving event is worth waking a workflow, a todo or the desk for.
+    EVENT_GATE = "event_gate", (TRIGGER_GATE_LABEL, EMAIL_VERDICT_LABEL)
     ONBOARDING = (
         "onboarding",
         (
@@ -126,7 +136,10 @@ class AIFeature(StrEnum):
             "integration_content",
         ),
     )
-    FILE_EXTRACTION = "file_extraction", ("file_image_summary", "file_text_summary")
+    FILE_EXTRACTION = (
+        "file_extraction",
+        ("file_image_summary", "file_text_summary", DOCUMENT_CHUNK_LABEL),
+    )
     FOLLOW_UPS = "follow_ups", ("follow_up_actions",)
     RESEARCH = "research", ("research_queries",)
     BRIEFING = (
@@ -144,10 +157,11 @@ class AIFeature(StrEnum):
     IMAGE_GENERATION = "image_generation", (IMAGE_GENERATION_LABEL,)
     VOICE_TRANSCRIPTION = "voice_transcription", (AUDIO_TRANSCRIPTION_LABEL,)
     TITLE_GENERATION = "title_generation", ("chatbot",)
-    #: Keeping a run's history in bounds: folding old turns, and digesting large tool results.
-    CONTEXT_UPKEEP = "context_upkeep", (FOLD_LABEL, DIGEST_LABEL)
     #: A message GAIA writes to a user from facts (services/conversation/tell.py).
     TELL = "tell", (TELL_TASK,)
+    EMBEDDING = "embedding", (EMBEDDING_LABEL,)
+    #: The one tiny completion that proves a provider key works.
+    PROVIDER_SETUP = "provider_setup", (PROVIDER_PROBE_LABEL,)
     # A caller whose label no member claims.
     UNATTRIBUTED = "unattributed"
 
@@ -294,7 +308,8 @@ def agent_run_lifecycle(
         outcome.failure_reason = type(exc).__name__
         _capture_run_terminal(distinct_id, run, outcome, dedupe)
         raise
-    _capture_run_terminal(distinct_id, run, outcome, dedupe)
+    else:
+        _capture_run_terminal(distinct_id, run, outcome, dedupe)
 
 
 def _capture_run_terminal(

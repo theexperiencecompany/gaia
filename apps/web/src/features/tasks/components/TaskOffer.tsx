@@ -17,7 +17,7 @@ export function TaskOffer({
       aria-label="GAIA's suggestion"
       className="mx-3 rounded-2xl border border-dashed border-accent/50 p-3"
     >
-      <div className="flex h-5 items-center gap-1.5 text-[13px] text-accent">
+      <div className="flex h-5 items-center gap-1.5 text-sm text-accent">
         <SparklesIcon className="size-3.5" />
         GAIA can help
         <GaiaButton
@@ -26,7 +26,7 @@ export function TaskOffer({
           variant="text"
           inset="none"
           tone="faint"
-          hoverTone="bright"
+          hoverTone="ink"
           aria-label="Dismiss suggestion"
           onPress={onDismiss}
           className="ml-auto size-5 min-w-5"
@@ -34,12 +34,12 @@ export function TaskOffer({
           <Cancel01Icon className="size-3.5" />
         </GaiaButton>
       </div>
-      <p className="mt-1.5 text-sm leading-5 text-zinc-200">{offer}</p>
+      <p className="mt-1.5 text-sm leading-5 text-ink">{offer}</p>
       <GaiaButton
         size="sm"
         variant="accent-soft"
         onPress={onAccept}
-        className="mt-3 text-[13px]"
+        className="mt-3 text-sm"
       >
         Let GAIA do it
       </GaiaButton>

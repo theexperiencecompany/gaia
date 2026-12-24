@@ -28,6 +28,29 @@
         }
       }
     },
+    "design": {
+      "executor": "nx:run-commands",
+      "inputs": [
+        "{workspaceRoot}/.oxlintrc.json",
+        "{workspaceRoot}/apps/web/src/**/*",
+        "{workspaceRoot}/libs/shared/ts/src/**/*",
+        "ciHarness",
+        {
+          "externalDependencies": ["oxlint", "@shadcn/lint"]
+        }
+      ],
+      "options": {
+        "command": "pnpm run quality:design"
+      },
+      "cache": false,
+      "metadata": {
+        "ci": {
+          "job": "lint-node",
+          "check": "design",
+          "area": "node"
+        }
+      }
+    },
     "deps": {
       "executor": "nx:run-commands",
       "inputs": [
@@ -1254,6 +1277,29 @@
           "events": ["merge_group", "push", "workflow_dispatch"],
           "job": "e2e-agentic",
           "local": "mise dev --sim, then mise e2e:agentic"
+        }
+      }
+    },
+    "web-screens": {
+      "executor": "nx:noop",
+      "inputs": [
+        "{workspaceRoot}/apps/web/src/**/*",
+        "{workspaceRoot}/apps/web/package.json",
+        "{workspaceRoot}/apps/web/next.config.*",
+        "{workspaceRoot}/apps/web/public/**/*",
+        "{workspaceRoot}/libs/shared/ts/**/*",
+        "{workspaceRoot}/tools/web-review/**/*",
+        "{workspaceRoot}/scripts/ci/sim-stack.sh",
+        "{workspaceRoot}/pnpm-lock.yaml",
+        {
+          "externalDependencies": []
+        }
+      ],
+      "metadata": {
+        "ci": {
+          "events": ["merge_group", "push", "workflow_dispatch"],
+          "job": "web-screens",
+          "local": "mise web:screens"
         }
       }
     },

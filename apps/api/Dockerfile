@@ -73,8 +73,8 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
-    libpq-dev \
-    curl
+    curl \
+    libpq-dev
 
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
@@ -126,8 +126,8 @@ FROM rust:${RUST_VERSION}-slim-bookworm AS obscura-builder
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     apt-get update && apt-get install -y --no-install-recommends \
-    clang cmake libclang-dev libssl-dev llvm-dev pkg-config \
-    git ca-certificates perl make libunwind-dev build-essential
+    build-essential ca-certificates clang cmake git libclang-dev \
+    libssl-dev libunwind-dev llvm-dev make perl pkg-config
 ARG OBSCURA_COMMIT=8f9c630b17d655920e13907afd8b498bbb9a2291
 # Our fixes ride on the pinned upstream commit as a patch series, so taking an
 # update is a pin bump: git am fails the build loudly when a patch no longer
@@ -136,7 +136,7 @@ COPY apps/api/obscura-patches /obscura-patches
 WORKDIR /obscura
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     git clone https://github.com/h4ckf0r0day/obscura . \
-    && git checkout ${OBSCURA_COMMIT} \
+    && git checkout "${OBSCURA_COMMIT}" \
     && git -c user.name=gaia -c user.email=build@heygaia.io am /obscura-patches/*.patch \
     && cargo build --locked --release -p obscura-cli --bins --features render,stealth
 
@@ -149,11 +149,11 @@ FROM obscura-builder AS obscura-test
 ARG NEXTEST_VERSION=0.9.146
 ARG OBSCURA_TEST_FEATURES=obscura-cli/render,obscura-cli/stealth,obscura/render,obscura/stealth
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    cargo install --locked cargo-nextest --version ${NEXTEST_VERSION} \
+    cargo install --locked cargo-nextest --version "${NEXTEST_VERSION}" \
     && cargo nextest run --locked --release --workspace --no-fail-fast \
-       --features ${OBSCURA_TEST_FEATURES} -E 'not test(stealth_client_decodes_gzip_response)' \
+       --features "${OBSCURA_TEST_FEATURES}" -E 'not test(stealth_client_decodes_gzip_response)' \
     && OBSCURA_ALLOW_PRIVATE_NETWORK=1 cargo nextest run --locked --release --workspace \
-       --features ${OBSCURA_TEST_FEATURES} -E 'test(stealth_client_decodes_gzip_response)'
+       --features "${OBSCURA_TEST_FEATURES}" -E 'test(stealth_client_decodes_gzip_response)'
 
 # Just the two binaries, for `--target obscura-bin --output type=local`: the
 # nightly compat probe (.github/workflows/obscura-compat.yml) runs this exact build.
@@ -186,11 +186,11 @@ WORKDIR /app
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     apt-get update && apt-get install -y --no-install-recommends \
-    libpq5 \
-    tesseract-ocr \
+    curl \
     fuse3 \
+    libpq5 \
     postgresql-client \
-    curl
+    tesseract-ocr
 
 # Early in the stage so code and dependency changes never re-key this ~1.5 GB layer.
 COPY --from=models /opt/models /opt/models
@@ -214,7 +214,11 @@ RUN curl --proto "=https" --tlsv1.2 -fsSL "https://github.com/juicedata/juicefs/
 # with `docker exec`/`docker cp` through the host socket the self-host compose
 # mounts. Docker names arches x86_64/aarch64, not BuildKit's amd64/arm64.
 ARG DOCKER_CLI_VERSION=29.9.0
-RUN case "${TARGETARCH:-amd64}" in amd64) arch=x86_64 ;; arm64) arch=aarch64 ;; *) echo "unsupported arch ${TARGETARCH}" >&2; exit 1 ;; esac \
+RUN case "${TARGETARCH:-amd64}" in \
+      amd64) arch=x86_64 ;; \
+      arm64) arch=aarch64 ;; \
+      *) echo "unsupported arch ${TARGETARCH}" >&2; exit 1 ;; \
+    esac \
     && curl --proto "=https" --tlsv1.2 -fsSL "https://download.docker.com/linux/static/stable/${arch}/docker-${DOCKER_CLI_VERSION}.tgz" \
     | tar -xz -C /tmp docker/docker \
     && install -m 0755 /tmp/docker/docker /usr/local/bin/docker \
@@ -317,7 +321,8 @@ RUN adduser --disabled-password --gecos '' appuser \
 # it to /root/.crawl4ai and then threw the rootfs away, so the running
 # container built it lazily on the first crawl. HOME is set explicitly because
 # crawl4ai resolves the location through Path.home().
-RUN HOME=/home/appuser python -c "from crawl4ai.install import setup_home_directory, run_migration; setup_home_directory(); run_migration()" \
+RUN HOME=/home/appuser python -c "from crawl4ai.install import setup_home_directory, run_migration; \
+      setup_home_directory(); run_migration()" \
     && chown -R appuser:appuser /home/appuser/.crawl4ai /home/appuser/global.yml
 
 # Copy API application code (root-owned, readable by appuser)

@@ -20,6 +20,7 @@ from app.constants.llm import (
     AGENT_RECURSION_LIMIT,
     DevModelOption,
 )
+from app.constants.llm_ledger import LlmJob
 from app.models.agent_config import ConversationLine
 from app.models.agent_models import (
     AgentConfigurable,
@@ -35,6 +36,7 @@ from app.models.message_models import MessageDict
 from app.models.payment_models import PlanType
 from app.models.presence_models import PresenceSnapshot
 from app.services.delivery.presence import read_presence
+from app.services.llm_jobs import job_of_run
 from app.utils.general_utils import clip_text
 
 
@@ -276,6 +278,10 @@ class AgentTurn:
     task_run_id: str | None = None
     """The task run this belongs to, on a top-level run only; child runs inherit it."""
 
+    job: LlmJob | None = None
+    """What the run's model calls are booked as, on a top-level run whose caller knows
+    better than the task it works on; read from that when omitted."""
+
     apps_read_only: bool = False
     """The run may only read from the user's apps; child runs inherit it, and none clears it."""
 
@@ -360,6 +366,15 @@ def _stamp_langfuse(
         metadata["langfuse_trace_id"] = effective_trace_id
     if effective_tags:
         metadata["langfuse_tags"] = effective_tags
+
+
+def _inherit_stamps(configurable: AgentConfigurable, inherited: AgentConfigurableView) -> None:
+    """Copy what a comms turn stamped on its own run after building it, which every run below it carries whole."""
+    if booked := inherited.booked_request_id:
+        configurable["booked_request_id"] = booked
+    # No run a connected app's ask starts may widen its tools.
+    if grant_id := inherited.connected_app_grant_id:
+        configurable["connected_app_grant_id"] = grant_id
 
 
 async def build_agent_config(
@@ -505,6 +520,12 @@ async def build_agent_config(
 
     # root_request_id was resolved above, before the callbacks were built.
 
+    # Named once, at the root. A child whose parent was stored before runs named their job
+    # goes without, and its calls are booked by the task they carry.
+    job = inherited.job or turn.job
+    if job is None and parent is None:
+        job = await job_of_run(acting_user.user_id, task_id=resolved.active_task_id)
+
     configurable: AgentConfigurable = {
         "thread_id": thread_id or conversation_id,
         # The TRUE conversation id (see _inherit_from_parent_configurable), NOT
@@ -529,6 +550,7 @@ async def build_agent_config(
         # ``lane`` is inherited by children; the binding keys are always
         # re-derived from it, so the two can never drift apart.
         "lane": model_lane.to_configurable(),
+        "job": job,
         "selected_tool": resolved.selected_tool,
         "tool_category": resolved.tool_category,
         "subagent_id": resolved.subagent_id,
@@ -561,9 +583,7 @@ async def build_agent_config(
     if task_run_id := turn.task_run_id or inherited.task_run_id:
         configurable["task_run_id"] = task_run_id
 
-    # Inherited the same way: no run a connected app's ask starts may widen its tools.
-    if grant_id := inherited.connected_app_grant_id:
-        configurable["connected_app_grant_id"] = grant_id
+    _inherit_stamps(configurable, inherited)
 
     metadata: dict[str, object] = {
         "user_id": acting_user.user_id,

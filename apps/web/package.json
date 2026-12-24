@@ -22,8 +22,8 @@
     "extract-blog": "node scripts/extract-blog-data.mjs",
     "image-dimensions": "node scripts/generate-image-dimensions.mjs",
     "test": "vitest run",
-    "prebuild": "npm run extract-icons && npm run extract-blog && npm run sync-wake-word-runtime && npm run image-dimensions && npm run area-css -- --check",
-    "predev": "bash ../../scripts/dev/require-worktree-env.sh && npm run sync-wake-word-runtime && npm run area-css && node scripts/clean-corrupt-dev-manifest.mjs",
+    "prebuild": "npm run extract-icons && npm run extract-blog && npm run sync-wake-word-runtime && npm run image-dimensions && npm run area-css -- --check && npm run image-tones -- --check",
+    "predev": "bash ../../scripts/dev/require-worktree-env.sh && npm run sync-wake-word-runtime && npm run area-css && npm run image-tones && node scripts/clean-corrupt-dev-manifest.mjs",
     "dev": "next dev --turbopack --port=${WEB_PORT:-3000}",
     "build": "npm run type-check && next build",
     "build:bundle": "npm run prebuild && next build",
@@ -45,7 +45,8 @@
     "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts",
     "doctor": "npx react-doctor@0.9.12",
     "audit:css": "node scripts/audit-tailwind-classes.mjs",
-    "area-css": "node scripts/generate-area-css.mjs"
+    "area-css": "node scripts/generate-area-css.mjs",
+    "image-tones": "node scripts/generate-image-tones.mjs"
   },
   "dependencies": {
     "@gaia/artifacts": "workspace:*",
@@ -104,7 +105,6 @@
     "@types/lodash": "^4.17.24",
     "@types/mdast": "^4.0.4",
     "@types/react-syntax-highlighter": "^15.5.13",
-    "@types/tinycolor2": "^1.4.6",
     "@use-gesture/react": "^10.3.1",
     "agentation": "^3.0.2",
     "axios": "^1.21.0",
@@ -163,7 +163,6 @@
     "tailwind-variants": "^3.3.1",
     "tailwindcss": "^4.3.3",
     "tailwindcss-animate": "^1.0.7",
-    "tinycolor2": "^1.6.0",
     "torph": "^0.0.9",
     "unified": "^11.0.5",
     "unist-util-visit": "^5.1.0",

@@ -63,7 +63,7 @@ function Chosen({
         size="sm"
         variant="sunken"
         shape="md"
-        tone="strong"
+        tone="ink"
         inset="tight"
         aria-label="Change what starts it"
         onPress={onChange}
@@ -98,7 +98,7 @@ function OnlyIf({ when, onChange }: { when: TaskWhen; onChange: Change }) {
           variant: "sunken",
           placeholder: "faint",
           className: toneVariants({
-            tone: "white",
+            tone: "strong",
             className:
               "field-sizing-content block w-52 resize-none text-sm leading-5",
           }),
@@ -131,7 +131,7 @@ export default function EventPane({
     return (
       <div className="space-y-2">
         <Chosen
-          icon={<ViewIcon className="size-4 shrink-0 text-zinc-400" />}
+          icon={<ViewIcon className="size-4 shrink-0 text-ink-muted" />}
           name="Something changes"
           onChange={relist}
         />
@@ -144,7 +144,7 @@ export default function EventPane({
     return (
       <div className="space-y-2">
         <Chosen
-          icon={<WebhookIcon className="size-4 shrink-0 text-zinc-400" />}
+          icon={<WebhookIcon className="size-4 shrink-0 text-ink-muted" />}
           name="Webhook"
           onChange={relist}
         />
@@ -197,7 +197,7 @@ export default function EventPane({
         className={inputVariants({ variant: "sunken", className: "w-full" })}
       >
         <InputGroup.Prefix>
-          <Search01Icon className="size-4 shrink-0 text-zinc-500" />
+          <Search01Icon className="size-4 shrink-0 text-ink-faint" />
         </InputGroup.Prefix>
         <InputGroup.Input
           autoFocus
@@ -205,7 +205,7 @@ export default function EventPane({
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Search apps and events"
-          className={toneVariants({ tone: "white", className: "text-sm" })}
+          className={toneVariants({ tone: "strong", className: "text-sm" })}
         />
       </InputGroup>
       <div className="-mx-1 max-h-72 overflow-y-auto px-1">
@@ -222,7 +222,7 @@ export default function EventPane({
                   size="sm"
                   variant="raised-ghost"
                   shape="md"
-                  tone="bright"
+                  tone="ink"
                   onPress={() => {
                     setQuery("");
                     if (item.key === "watch") return setChoice("watch");
@@ -231,13 +231,13 @@ export default function EventPane({
                   }}
                   className="h-9 w-full justify-start gap-2 text-sm"
                 >
-                  <item.Icon className="size-4 shrink-0 text-zinc-400" />
+                  <item.Icon className="size-4 shrink-0 text-ink-muted" />
                   {item.name}
-                  <span className="truncate text-[13px] text-zinc-500">
+                  <span className="truncate text-xs text-ink-faint">
                     {item.hint}
                   </span>
                   {isOn && (
-                    <Tick02Icon className="ml-auto size-4 shrink-0 text-zinc-400" />
+                    <Tick02Icon className="ml-auto size-4 shrink-0 text-ink-muted" />
                   )}
                 </GaiaButton>
               );
@@ -246,7 +246,7 @@ export default function EventPane({
         )}
         {[...matchesByApp].map(([app, events]) => (
           <section key={app}>
-            <h4 className="px-3 pt-3 pb-1 text-xs text-zinc-500">
+            <h4 className="px-3 pt-3 pb-1 text-xs text-ink-faint">
               {appName(app)}
             </h4>
             {events.map((item) => (
@@ -255,7 +255,7 @@ export default function EventPane({
                 size="sm"
                 variant="raised-ghost"
                 shape="md"
-                tone="bright"
+                tone="ink"
                 onPress={() => {
                   if (item.slug !== when.trigger)
                     onChange(
@@ -273,14 +273,14 @@ export default function EventPane({
                 <AppIcon id={item.integration_id} size={15} />
                 {item.name}
                 {item.slug === when.trigger && (
-                  <Tick02Icon className="ml-auto size-4 text-zinc-400" />
+                  <Tick02Icon className="ml-auto size-4 text-ink-muted" />
                 )}
               </GaiaButton>
             ))}
           </section>
         ))}
         {matches.length === 0 && anywhere.length === 0 && (
-          <p className="px-2 py-6 text-center text-[13px] text-zinc-500">
+          <p className="px-2 py-6 text-center text-sm text-ink-faint">
             Nothing matches
           </p>
         )}

@@ -45,7 +45,8 @@ def count_memory_job(job: MemoryJob) -> Generator[None]:
     except Exception:
         MEMORY_JOB_TOTAL.labels(job.value, MemoryJobOutcome.FAILED.value).inc()
         raise
-    MEMORY_JOB_TOTAL.labels(job.value, MemoryJobOutcome.OK.value).inc()
+    else:
+        MEMORY_JOB_TOTAL.labels(job.value, MemoryJobOutcome.OK.value).inc()
 
 
 def create_memory_job_series() -> None:

@@ -32,6 +32,7 @@ from app.models.conversation_log_models import (
     WorkFinished,
     WorkOutcome,
     WorkStarted,
+    work_entry_id,
 )
 from app.models.task_record_models import RunRecord
 from app.models.work_cancel_models import WorkCancelled
@@ -67,7 +68,7 @@ async def record_work_started(
     ports = runtime_ports()
     claim = StepClaim(conversation_id=conversation_id, user_id=user_id, epoch=step["epoch"])
     entry = WorkStarted(
-        id=f"work:{task_id}",
+        id=work_entry_id(task_id),
         task_id=task_id,
         cause_through=step["cause_through"],
         cause_from=step["batch_start"],
@@ -365,7 +366,7 @@ async def record_work_carried(
     ports = runtime_ports()
     if isinstance(cause, LoggedEntry):
         entry = WorkStarted(
-            id=f"work:{task_id}",
+            id=work_entry_id(task_id),
             task_id=task_id,
             cause_through=cause.seq,
             cause_from=cause.seq,
@@ -376,7 +377,7 @@ async def record_work_carried(
     else:
         state = await ports.log.state(conversation_id, user_id)
         entry = WorkStarted(
-            id=f"work:{task_id}",
+            id=work_entry_id(task_id),
             task_id=task_id,
             cause_through=state.head,
             cause_from=state.head,

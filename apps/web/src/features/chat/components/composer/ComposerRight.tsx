@@ -133,7 +133,7 @@ export default function RightSide({
             onMouseEnter={onVoiceModeHover}
             onPress={() => setvoiceModeActive()}
           >
-            <AudioWave01Icon className="text-zinc-400" />
+            <AudioWave01Icon className="text-ink-muted" />
           </GaiaButton>
           <Tooltip.Content
             className={overlayVariants({ surface: "accent" })}

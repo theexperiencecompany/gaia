@@ -20,7 +20,8 @@ export default function CatalogTemplateIcons({
       iconElement={
         <def.Icon
           size={categoryProps.iconSize}
-          style={iconColor ? { color: iconColor } : undefined}
+          className={iconColor ? "text-picked" : undefined}
+          style={{ "--picked": iconColor ?? undefined }}
         />
       }
       iconColor={iconColor}

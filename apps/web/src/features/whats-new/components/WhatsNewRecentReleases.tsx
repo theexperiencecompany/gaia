@@ -31,8 +31,8 @@ export function WhatsNewRecentReleases({
   if (recent.length < 2) return null;
 
   return (
-    <div className="mt-6 border-t border-zinc-800 pt-4 pr-2 pb-2">
-      <span className="mb-3 block text-xs font-medium text-zinc-500">
+    <div className="mt-6 border-t border-line pt-4 pr-2 pb-2">
+      <span className="mb-3 block text-xs font-medium text-ink-faint">
         Recent releases
       </span>
       <div className="grid grid-cols-3 gap-1">
@@ -46,11 +46,11 @@ export function WhatsNewRecentReleases({
               aria-label={`View release: ${release.title}`}
               aria-current={isActive ? "true" : undefined}
               className={cn(
-                "group/thumb flex min-w-0 cursor-pointer flex-col gap-2 rounded-xl p-2 text-left transition-colors hover:bg-zinc-800",
-                isActive && "bg-zinc-800/60",
+                "group/thumb flex min-w-0 cursor-pointer flex-col gap-2 rounded-xl p-2 text-left transition-colors hover:bg-tint",
+                isActive && "bg-panel",
               )}
             >
-              <div className="relative aspect-video w-full overflow-hidden rounded-lg bg-zinc-800">
+              <div className="relative aspect-video w-full overflow-hidden rounded-lg bg-tint">
                 <Image
                   src={release.imageUrl ?? FALLBACK_IMAGE}
                   alt={release.title}
@@ -60,10 +60,10 @@ export function WhatsNewRecentReleases({
                 />
               </div>
               <div className="flex min-w-0 flex-col gap-0.5">
-                <span className="block truncate text-xs font-medium text-zinc-300 transition group-hover/thumb:text-white">
+                <span className="block truncate text-xs font-medium text-ink-body transition group-hover/thumb:text-ink-strong">
                   {release.title}
                 </span>
-                <span className="text-[11px] text-zinc-500">
+                <span className="text-2xs text-ink-faint">
                   {formatReleaseDate(release.date)}
                 </span>
               </div>

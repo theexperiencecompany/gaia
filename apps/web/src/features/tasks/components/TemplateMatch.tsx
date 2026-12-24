@@ -17,7 +17,7 @@ export function TemplateMatch({
 }) {
   const { title, summary, slug, icon, icon_color } = template;
   return (
-    <div className="flex items-center gap-3 rounded-xl bg-white/[0.04] p-3">
+    <div className="flex items-center gap-3 rounded-xl bg-tint p-3">
       <TaskIconTile
         icon={
           icon
@@ -27,10 +27,10 @@ export function TemplateMatch({
         size={28}
       />
       <div className="min-w-0 flex-1">
-        <p title={title} className="truncate text-sm text-zinc-100">
+        <p title={title} className="truncate text-sm text-ink">
           {title} already does this
         </p>
-        <p title={summary} className="truncate text-[13px] text-zinc-500">
+        <p title={summary} className="truncate text-xs text-ink-faint">
           {summary}
         </p>
       </div>

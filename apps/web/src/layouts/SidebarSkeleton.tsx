@@ -14,19 +14,19 @@ export function SidebarSkeleton() {
     <Sidebar
       variant="sidebar"
       collapsible="offcanvas"
-      className="sidebar border-none!"
+      className="sidebar"
       aria-hidden="true"
     >
       <SidebarHeader className="pb-0">
-        <Skeleton className="ml-3 h-6 w-24 rounded-lg bg-zinc-800" />
+        <Skeleton className="ml-3 h-6 w-24 rounded-lg" />
       </SidebarHeader>
       <SidebarContent className="flex-1 gap-2 px-3 pt-3">
         {NAV_ROW_KEYS.map((key) => (
-          <Skeleton key={key} className="h-6 w-full rounded-lg bg-zinc-800" />
+          <Skeleton key={key} className="h-6 w-full rounded-lg" />
         ))}
         <div className="h-4" />
         {CHAT_ROW_KEYS.map((key) => (
-          <Skeleton key={key} className="h-5 w-4/5 rounded-lg bg-zinc-800" />
+          <Skeleton key={key} className="h-5 w-4/5 rounded-lg" />
         ))}
       </SidebarContent>
     </Sidebar>

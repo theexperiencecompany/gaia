@@ -118,7 +118,7 @@ class TestUpsertEntities:
         existing = MagicMock()
         existing.scalars.return_value.all.return_value = []
         created = MagicMock()
-        created.all.return_value = [("sam carter", carter_id)]
+        created.tuples.return_value.all.return_value = [("sam carter", carter_id)]
         session = MagicMock()
         session.execute = AsyncMock(side_effect=[existing, MagicMock(), created])
         session.commit = AsyncMock()
