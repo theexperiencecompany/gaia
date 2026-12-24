@@ -24,7 +24,6 @@ const NON_DISMISSABLE_ROUTE_PREFIXES = [
   "/settings",
   "/pins",
   "/redirect",
-  "/calendar",
   "/dashboard",
 ];
 

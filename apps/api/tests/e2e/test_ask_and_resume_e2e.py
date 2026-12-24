@@ -315,6 +315,8 @@ async def test_with_two_open_questions_the_answer_reaches_only_the_task_it_names
     async with open_stack(
         executor=[_ask(), _ask(OTHER_QUESTION), *executor_run(SYNCED)],
         comms=[ASKED_ALOUD, ASKED_ALOUD, _answer_item("the work one"), PASSED_ON, NARRATED],
+        # Seen once: the answered run asked its question again. Started over, a script hides why.
+        replays=False,
     ) as stack:
         with _told_in_telegram():
             await _run(owner, first)

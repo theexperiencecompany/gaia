@@ -34,7 +34,6 @@ const KeyboardShortcutsContext =
 // Route-based create actions config
 const ROUTE_ACTIONS = [
   { prefix: "/tasks", selector: "create-task" },
-  { prefix: "/calendar", navigate: "/calendar?create=true" },
   { prefix: "/integrations", selector: "create-integration" },
 ] as const;
 
@@ -77,8 +76,7 @@ export default function KeyboardShortcutsProvider({
   const triggerCreateAction = useCallback(() => {
     const action = ROUTE_ACTIONS.find((a) => pathname.startsWith(a.prefix));
 
-    if (action && "navigate" in action) router.push(action.navigate);
-    else if (action && "selector" in action) {
+    if (action) {
       const btn = document.querySelector(
         `[data-keyboard-shortcut="${action.selector}"]`,
       ) as HTMLButtonElement;
@@ -98,7 +96,6 @@ export default function KeyboardShortcutsProvider({
   useHotkeys("c", () => createActionRef.current?.(), HOTKEY_OPTIONS);
 
   useHotkeys("g>d", () => routerRef.current.push("/dashboard"), HOTKEY_OPTIONS);
-  useHotkeys("g>c", () => routerRef.current.push("/calendar"), HOTKEY_OPTIONS);
   useHotkeys("g>t", () => routerRef.current.push("/tasks"), HOTKEY_OPTIONS);
   useHotkeys(
     "g>h",

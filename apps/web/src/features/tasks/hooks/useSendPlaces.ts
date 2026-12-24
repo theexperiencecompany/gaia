@@ -1,14 +1,14 @@
 "use client";
 
 import type { NotificationChannel } from "@shared/api/generated";
+import {
+  usableInPriorityOrder,
+  usablePlaces,
+} from "@shared/settings/reachPlaces";
 import { useQuery } from "@tanstack/react-query";
 import { NOTIFICATION_PLATFORMS } from "@/features/notification/constants";
 import { platformLinksQuery } from "@/features/settings/api/platformLinksApi";
 import { chatChannelPriorityQuery } from "@/features/settings/api/preferencesApi";
-import {
-  usableInPriorityOrder,
-  usablePlaces,
-} from "@/features/settings/utils/chatChannelOrder";
 
 /**
  * Where a task's results can be sent, in the user's own order: their linked chat
