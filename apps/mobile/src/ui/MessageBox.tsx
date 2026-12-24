@@ -11,11 +11,8 @@ import Animated, {
   useAnimatedStyle,
 } from "react-native-reanimated";
 import { ArrowUp02Icon } from "@/components/icons";
-import {
-  GlassSurface,
-  type GlassSurfaceProps,
-  liquidGlassAvailable,
-} from "./glass";
+import { GlassSurface, type GlassSurfaceProps } from "./glass";
+import { liquidGlassAvailable } from "./glass-support";
 import { haptics } from "./haptics";
 import { messageBoxButton } from "./message-box-button";
 import { colors, fonts } from "./theme";

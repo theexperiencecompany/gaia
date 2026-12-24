@@ -12,7 +12,7 @@ import {
   usePaceStore,
 } from "@gaia/shared/onboarding/state/paceStore";
 import { reducer } from "@gaia/shared/onboarding/state/reducer";
-import { useEffect, useReducer, useState } from "react";
+import { useEffect, useId, useReducer } from "react";
 import type { OnboardingPorts } from "../onboarding-ports";
 
 export type PhoneStage = "questions" | "payment" | "chat";
@@ -44,17 +44,18 @@ export function useOnboardingFlow(ports: OnboardingPorts) {
 
   // What this phone already said when it was closed is simply there, not typed out again.
   // Settled before anything is drawn: a turn on the screen must not be forgotten under it.
-  const [pacedFor, setPacedFor] = useState<string | null>(null);
+  const screen = useId();
+  const isPaced = usePaceStore(({ preparedFor }) => preparedFor === screen);
+  const prepare = usePaceStore((pace) => pace.prepare);
   useEffect(() => {
-    if (!isLoaded || pacedFor === user.id) return;
-    const { reset, markDone } = usePaceStore.getState();
-    reset();
-    if (state.questionIndex > 0)
-      for (const { id } of questions.slice(0, state.questionIndex + 1))
-        markDone(questionRevealKey(id));
-    setPacedFor(user.id);
-  }, [isLoaded, pacedFor, user.id, state.questionIndex]);
-  const isReady = isLoaded && pacedFor === user.id;
+    if (!isLoaded || isPaced) return;
+    const asked = state.questionIndex > 0 ? state.questionIndex + 1 : 0;
+    prepare(
+      screen,
+      questions.slice(0, asked).map(({ id }) => questionRevealKey(id)),
+    );
+  }, [isLoaded, isPaced, prepare, screen, state.questionIndex]);
+  const isReady = isLoaded && isPaced;
 
   const answersSave = useAnswersSave(state, dispatch, {
     save: ports.save,

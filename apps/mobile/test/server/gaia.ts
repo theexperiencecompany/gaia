@@ -4,7 +4,7 @@ import type {
 } from "@gaia/shared/api/generated";
 
 /** A sim stack (scripts/dev/sim-stack.sh up --no-web). Never a real server: this makes accounts. */
-const { GAIA_API_ORIGIN } = process.env;
+const GAIA_API_ORIGIN = process.env.GAIA_API_ORIGIN;
 if (
   !GAIA_API_ORIGIN ||
   !/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(GAIA_API_ORIGIN)

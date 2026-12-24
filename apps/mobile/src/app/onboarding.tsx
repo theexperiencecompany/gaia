@@ -3,7 +3,6 @@ import { draftFromServerPreferences } from "@gaia/shared/onboarding/state/derive
 import { firstNameOf } from "@gaia/shared/utils/firstName";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Redirect, useRouter } from "expo-router";
-import { useMemo } from "react";
 import { BootScreen } from "@/components/BootScreen";
 import { signOut } from "@/features/auth/auth-store";
 import { conversationActions } from "@/features/chat/conversation-sync";
@@ -39,10 +38,6 @@ function Onboarding({ user, account }: OnboardingProps) {
   const router = useRouter();
   const cache = useQueryClient();
   const plan = usePlan();
-  const serverDraft = useMemo(
-    () => draftFromServerPreferences(account.onboarding ?? undefined),
-    [account.onboarding],
-  );
   const openChat = async () => {
     await markOnboarded();
     router.replace("/");
@@ -52,7 +47,9 @@ function Onboarding({ user, account }: OnboardingProps) {
       ports={{
         user,
         firstName: firstNameOf(account),
-        serverDraft,
+        serverDraft: draftFromServerPreferences(
+          account.onboarding ?? undefined,
+        ),
         progress: onboardingProgress,
         ...onboardingApi,
         complete: async (request) => {
