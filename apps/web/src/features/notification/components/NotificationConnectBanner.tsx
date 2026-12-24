@@ -43,7 +43,7 @@ function platformIconStack(size: number) {
 
 export function NotificationConnectBanner({
   variant = "compact",
-}: NotificationConnectBannerProps) {
+}: Readonly<NotificationConnectBannerProps>) {
   const router = useRouter();
   const isDismissed = useNotificationBannerStore((s) => s.isDismissed);
   const dismiss = useNotificationBannerStore((s) => s.dismiss);

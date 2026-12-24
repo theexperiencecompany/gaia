@@ -426,7 +426,7 @@ function WeatherLocationHeader({
   weatherTheme,
   useFahrenheit,
   onUseFahrenheitChange,
-}: WeatherLocationHeaderProps) {
+}: Readonly<WeatherLocationHeaderProps>) {
   return (
     <Box className="mb-3 flex items-start justify-between gap-4 sm:gap-10">
       <Box className="flex min-w-0 flex-1 items-start">
@@ -480,7 +480,7 @@ function MainWeatherDisplay({
   displayFeelsLike,
   useFahrenheit,
   description,
-}: MainWeatherDisplayProps) {
+}: Readonly<MainWeatherDisplayProps>) {
   return (
     <Box className="mb-2 flex items-center justify-between gap-5">
       <Box className="flex items-center justify-center">
@@ -524,7 +524,7 @@ function WeeklyForecastRow({
   day,
   useFahrenheit,
   weatherTheme,
-}: WeeklyForecastRowProps) {
+}: Readonly<WeeklyForecastRowProps>) {
   const dayTemp = useFahrenheit
     ? Math.round(celsiusToFahrenheit(day.temp_max))
     : Math.round(day.temp_max);
@@ -581,7 +581,7 @@ function WeatherDetailsGrid({
   weatherTheme,
   sunriseTime,
   sunsetTime,
-}: WeatherDetailsGridProps) {
+}: Readonly<WeatherDetailsGridProps>) {
   return (
     <Box className="mt-2 grid grid-cols-3 gap-2">
       {[

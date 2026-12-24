@@ -21,7 +21,7 @@ interface ChartPicturesProps {
   onError: (id: string) => void;
 }
 
-function ChartPictures({ charts, onError }: ChartPicturesProps) {
+function ChartPictures({ charts, onError }: Readonly<ChartPicturesProps>) {
   const openImage = useOpenImage();
   return (
     <Box className="space-y-3">
@@ -57,7 +57,7 @@ function ChartPictures({ charts, onError }: ChartPicturesProps) {
   );
 }
 
-function DrawnCharts({ charts }: { charts: CodeChartData[] }) {
+function DrawnCharts({ charts }: Readonly<{ charts: CodeChartData[] }>) {
   return (
     <Box className="space-y-3">
       {charts.map(
@@ -88,7 +88,7 @@ function DrawnCharts({ charts }: { charts: CodeChartData[] }) {
 }
 
 /** The charts a run drew: its pictures, and the ones it sent the numbers for. */
-export function CodeCharts({ charts }: { charts: CodeChartData[] }) {
+export function CodeCharts({ charts }: Readonly<{ charts: CodeChartData[] }>) {
   const [broken, setBroken] = useState<ReadonlySet<string>>(new Set());
   const pictures = charts.filter(
     ({ id, url }) => url?.trim() && !broken.has(id),

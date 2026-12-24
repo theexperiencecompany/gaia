@@ -95,7 +95,7 @@ export function LetterSheet({
   style,
   isLifted = false,
   children,
-}: LetterSheetProps) {
+}: Readonly<LetterSheetProps>) {
   const motion = useReducedMotion() ? "reduced" : "full";
   return (
     <m.div
@@ -140,7 +140,7 @@ export function LetterModal({
   presentation = "sheet",
   actions,
   children,
-}: LetterModalProps) {
+}: Readonly<LetterModalProps>) {
   const motion = useReducedMotion() ? "reduced" : "full";
   return (
     <AnimatePresence>

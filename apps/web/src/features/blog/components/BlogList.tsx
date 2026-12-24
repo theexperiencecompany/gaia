@@ -15,7 +15,7 @@ interface BlogListProps {
   blogs: BlogPostMeta[];
 }
 
-export function BlogList({ blogs }: BlogListProps) {
+export function BlogList({ blogs }: Readonly<BlogListProps>) {
   const [filteredBlogs, setFilteredBlogs] = useState<BlogPostMeta[] | null>(
     null,
   );

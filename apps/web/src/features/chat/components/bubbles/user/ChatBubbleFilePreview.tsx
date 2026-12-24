@@ -9,7 +9,7 @@ interface ChatBubbleFilePreviewProps {
   files: AttachedFileData[];
 }
 
-function AttachmentCard({ file }: { file: AttachedFileData }) {
+function AttachmentCard({ file }: Readonly<{ file: AttachedFileData }>) {
   const contentType = file.type ?? "";
   const preview = useSidebarPreview(
     <FileViewerPanel

@@ -27,7 +27,7 @@ export function OnboardingPacedBubbles({
   lines,
   revealKey,
   instant = false,
-}: OnboardingPacedBubblesProps) {
+}: Readonly<OnboardingPacedBubblesProps>) {
   const phase = useTypedLines(lines.length, revealKey, instant);
   const showLines = phase !== "typing";
   return (

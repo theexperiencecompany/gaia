@@ -41,7 +41,7 @@ interface NotConnectedActionsProps {
 export function NotConnectedActions({
   connect,
   remove = null,
-}: NotConnectedActionsProps) {
+}: Readonly<NotConnectedActionsProps>) {
   const connectButtonContent = connect.isPending ? (
     <>
       <Spinner size="sm" color="current" />

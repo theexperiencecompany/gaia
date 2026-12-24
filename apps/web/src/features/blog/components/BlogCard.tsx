@@ -24,7 +24,7 @@ export function BlogCard({
   variant = "large",
   titleAs,
   priority = false,
-}: BlogCardProps) {
+}: Readonly<BlogCardProps>) {
   const isLarge = variant === "large";
   const Title = titleAs;
   const image = blog.image ? getImageDimensions(blog.image) : null;
@@ -89,7 +89,7 @@ export function BlogCard({
             <span className="text-xs text-ink-muted group-hover:text-foreground">
               {blog.category}
             </span>
-            <span className="text-xs text-ink-ghost group-hover:text-ink-muted">
+            <span className="text-xs text-ink-faint group-hover:text-ink-muted">
               {formatDate(parseISO(blog.date), "medium", {
                 locale: FIXED_LOCALE,
               })}

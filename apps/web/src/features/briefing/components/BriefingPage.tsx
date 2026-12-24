@@ -14,7 +14,7 @@ import { BRIEF_PAGE_COLUMN_CLASS } from "../letterTokens";
 import { StandaloneBriefing } from "./StandaloneBriefing";
 
 /** The /brief/[id] page: loads the signed-in reader's brief into the standalone shell. */
-export function BriefingPage({ briefingId }: { briefingId: string }) {
+export function BriefingPage({ briefingId }: Readonly<{ briefingId: string }>) {
   const {
     data: briefing,
     isLoading,

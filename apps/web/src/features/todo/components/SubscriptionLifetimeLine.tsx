@@ -14,7 +14,7 @@ interface SubscriptionLifetimeLineProps {
 export function SubscriptionLifetimeLine({
   subscription,
   timeZone,
-}: SubscriptionLifetimeLineProps) {
+}: Readonly<SubscriptionLifetimeLineProps>) {
   const lifetime = describeSubscriptionLifetime(subscription, timeZone);
   if (lifetime === null) return null;
 

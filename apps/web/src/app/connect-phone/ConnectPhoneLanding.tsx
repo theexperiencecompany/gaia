@@ -21,7 +21,7 @@ export function ConnectPhoneLanding({
   code,
   apiOrigin,
   installUrl,
-}: ConnectPhoneLandingProps) {
+}: Readonly<ConnectPhoneLandingProps>) {
   const deepLink = useMemo(
     () =>
       code

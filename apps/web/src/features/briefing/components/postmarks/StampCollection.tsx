@@ -19,7 +19,7 @@ interface StampCollectionProps {
 }
 
 /** One collected stamp: its city on hover, its brief readied as the pointer arrives, unfolding when pressed. */
-function CollectedStamp({ postmark }: { postmark: Postmark }) {
+function CollectedStamp({ postmark }: Readonly<{ postmark: Postmark }>) {
   const place = `${postmark.city}, ${postmark.country}`;
   return (
     <BriefingFold
@@ -64,7 +64,7 @@ function CollectedStamp({ postmark }: { postmark: Postmark }) {
 }
 
 /** A city still to collect, at a collected stamp's size; the last one counts every city the sheet leaves out. */
-function BlankStamp({ counts }: { counts: number | null }) {
+function BlankStamp({ counts }: Readonly<{ counts: number | null }>) {
   return (
     <li aria-hidden className="relative block aspect-[600/850] w-full">
       <StampBlank />
@@ -88,7 +88,10 @@ function BlankStamp({ counts }: { counts: number | null }) {
  * counting the rest. Each stamp is captioned with its city below sm, where
  * there is no hover.
  */
-export function StampCollection({ postmarks, total }: StampCollectionProps) {
+export function StampCollection({
+  postmarks,
+  total,
+}: Readonly<StampCollectionProps>) {
   const [gridRef, columns] = useGridColumnCount<HTMLUListElement>();
   const sheet =
     columns === null ? null : stampSheet(postmarks.length, total, columns);

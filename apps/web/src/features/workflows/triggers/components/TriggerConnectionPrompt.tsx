@@ -25,7 +25,7 @@ const PROMPT_CLASS = surfaceVariants({
 
 export function TriggerConnectionPrompt({
   integrationId,
-}: TriggerConnectionPromptProps) {
+}: Readonly<TriggerConnectionPromptProps>) {
   const { integrations, isLoading, connectIntegration } = useIntegrations();
   const integration = integrations.find((i) => i.id === integrationId);
 

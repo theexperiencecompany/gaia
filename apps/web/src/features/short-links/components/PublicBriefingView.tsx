@@ -8,7 +8,9 @@ import type { LinkViewProps } from "../types";
  * A shared brief's front page: its kicker, date and headline, never its items or edition.
  * Its owner is sent on to the full brief, which only they get a URL for.
  */
-export function PublicBriefingView({ view }: LinkViewProps<"briefing">) {
+export function PublicBriefingView({
+  view,
+}: Readonly<LinkViewProps<"briefing">>) {
   const fullUrl = view.full_url;
 
   useEffect(() => {

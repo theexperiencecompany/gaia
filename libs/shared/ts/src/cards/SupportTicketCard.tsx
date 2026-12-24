@@ -39,7 +39,9 @@ interface SupportTicketCardProps {
   ticketData: SupportTicketDraft;
 }
 
-export function SupportTicketCard({ ticketData }: SupportTicketCardProps) {
+export function SupportTicketCard({
+  ticketData,
+}: Readonly<SupportTicketCardProps>) {
   const [isEditing, setIsEditing] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   // Only the user's edits are stored, so new ticket data never leaves a stale copy on screen.

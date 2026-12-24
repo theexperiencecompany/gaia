@@ -105,7 +105,7 @@ export default function CalendarDemo() {
         {DAYS.map(({ day, date }) => (
           <div key={day} className="text-center">
             <span className="text-xs text-ink-faint font-medium">
-              {day} <span className="text-ink-ghost">{date}</span>
+              {day} <span className="text-ink-faint">{date}</span>
             </span>
           </div>
         ))}
@@ -120,7 +120,7 @@ export default function CalendarDemo() {
           >
             {/* Time label */}
             <div className="py-2 pr-2 text-right">
-              <span className="text-3xs text-ink-ghost leading-none">
+              <span className="text-3xs text-ink-faint leading-none">
                 {label}
               </span>
             </div>

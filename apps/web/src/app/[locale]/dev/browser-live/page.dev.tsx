@@ -14,7 +14,7 @@ const settle = async (): Promise<HandoffDecisionResponse> => ({
 });
 
 /** The streamed frame stand-in: ?frame=<image url> (a real step screenshot), else a blank page. */
-function Frame({ src }: { src: string | null }) {
+function Frame({ src }: Readonly<{ src: string | null }>) {
   if (!src) return <div className="aspect-[8/5] w-full bg-card" />;
   return (
     <Image
@@ -29,7 +29,7 @@ function Frame({ src }: { src: string | null }) {
 }
 
 /** The real live screen, dialled straight at a browser host's live socket. */
-function LiveCursorDemo({ url }: { url: string }) {
+function LiveCursorDemo({ url }: Readonly<{ url: string }>) {
   const live = useLiveBrowser(url, false);
   return (
     <LiveControl

@@ -29,11 +29,11 @@ function DeviceRow({
   device,
   onRevoke,
   isRevoking,
-}: {
+}: Readonly<{
   device: Device;
   onRevoke: (id: string) => void;
   isRevoking: boolean;
-}) {
+}>) {
   return (
     <div className={surfaceVariants()}>
       <div className="flex items-start justify-between gap-3">
@@ -123,10 +123,10 @@ function DeviceRow({
 function PairedDevices({
   showThisMac,
   excludeDeviceId,
-}: {
+}: Readonly<{
   showThisMac: boolean;
   excludeDeviceId: string | null;
-}) {
+}>) {
   const { devices, isLoading, error, refetch, revokeDevice, revokingId } =
     useDevices();
   const otherDevices = devices.filter((d) => d.id !== excludeDeviceId);

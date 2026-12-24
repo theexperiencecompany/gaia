@@ -14,7 +14,7 @@ interface LiveKeyboardProps {
  * text input, so focus goes to an off-screen input whose edits useLiveInput
  * forwards to the page.
  */
-export function LiveKeyboard({ live, className }: LiveKeyboardProps) {
+export function LiveKeyboard({ live, className }: Readonly<LiveKeyboardProps>) {
   return (
     <>
       {/* A raw input on purpose: it is never seen, only focused, and HeroUI's

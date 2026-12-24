@@ -39,7 +39,7 @@ function ListSection({
   count,
   tooltip,
   children,
-}: ListSectionProps) {
+}: Readonly<ListSectionProps>) {
   return (
     <Accordion.Item id={id}>
       <Accordion.Heading>
@@ -97,7 +97,7 @@ interface IntegrationListCardProps {
 
 export function IntegrationListCard({
   suggestedIntegrations = [],
-}: IntegrationListCardProps) {
+}: Readonly<IntegrationListCardProps>) {
   const { integrations, connectIntegration } = useIntegrations();
   const { openMarketplace } = useIntegrationPages();
   // A failed connect has already told the user why.

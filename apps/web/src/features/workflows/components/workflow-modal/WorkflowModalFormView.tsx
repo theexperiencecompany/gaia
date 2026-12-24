@@ -112,7 +112,7 @@ export default function WorkflowModalFormView({
   onRunWorkflow,
   onSubmit,
   onClose,
-}: WorkflowModalFormViewProps) {
+}: Readonly<WorkflowModalFormViewProps>) {
   const isPreview = mode === "preview";
 
   return (
@@ -259,7 +259,7 @@ export default function WorkflowModalFormView({
   );
 }
 
-function PreviewFooter({ onClose }: { onClose: () => void }) {
+function PreviewFooter({ onClose }: Readonly<{ onClose: () => void }>) {
   return (
     <div className="flex items-center justify-between gap-4">
       <div className="flex items-center gap-2 text-xs text-ink-muted">

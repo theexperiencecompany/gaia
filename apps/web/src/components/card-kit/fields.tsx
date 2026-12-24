@@ -23,7 +23,7 @@ export function Field({
   isMultiline = false,
   onSubmit,
   className,
-}: FieldProps) {
+}: Readonly<FieldProps>) {
   return (
     <TextField
       className={fieldVariants({
@@ -72,7 +72,7 @@ export function TextEntry({
   isSecret = false,
   isDisabled,
   className,
-}: TextEntryProps) {
+}: Readonly<TextEntryProps>) {
   return (
     <TextField
       className={inputVariants({ size: "sm", className })}

@@ -24,7 +24,11 @@ interface FeatureStepProps {
   catalog: ProviderCatalog;
 }
 
-export function FeatureStep({ feature, status, catalog }: FeatureStepProps) {
+export function FeatureStep({
+  feature,
+  status,
+  catalog,
+}: Readonly<FeatureStepProps>) {
   return (
     <m.div
       className={surfaceVariants({ tone: "panel", className: "w-full" })}

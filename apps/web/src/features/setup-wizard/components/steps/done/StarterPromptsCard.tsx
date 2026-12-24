@@ -13,7 +13,9 @@ interface StarterPromptsCardProps {
   prompts: StarterPrompt[];
 }
 
-export function StarterPromptsCard({ prompts }: StarterPromptsCardProps) {
+export function StarterPromptsCard({
+  prompts,
+}: Readonly<StarterPromptsCardProps>) {
   const router = useRouter();
   const appendToInput = useAppendToInput();
 

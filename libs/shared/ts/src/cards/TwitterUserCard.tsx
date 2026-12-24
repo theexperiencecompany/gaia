@@ -32,7 +32,7 @@ const formatJoinDate = (dateStr?: string) => {
  * Twitter User Card - Displays a user profile with metrics.
  * Styled to closely match the real Twitter/X profile card.
  */
-function Profile({ user }: { user: TwitterUserData }) {
+function Profile({ user }: Readonly<{ user: TwitterUserData }>) {
   const metrics = user.public_metrics || {};
 
   return (
@@ -133,13 +133,13 @@ export function TwitterUserCard({
   backgroundColor = "bg-card",
   maxHeight = "max-h-[400px]",
   isCollapsible = true,
-}: {
+}: Readonly<{
   twitter_user_data: TwitterUserData[];
   title?: string;
   backgroundColor?: string;
   maxHeight?: string;
   isCollapsible?: boolean;
-}) {
+}>) {
   if (!twitter_user_data || twitter_user_data.length === 0) {
     return (
       <Box className="mt-3 p-4 text-center text-ink-muted">No users found.</Box>

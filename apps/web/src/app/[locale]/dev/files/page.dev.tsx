@@ -125,11 +125,11 @@ function Section({
   title,
   note,
   children,
-}: {
+}: Readonly<{
   title: string;
   note: string;
   children: ReactNode;
-}) {
+}>) {
   return (
     <section className="mb-14">
       <h2 className="text-sm font-semibold text-ink">{title}</h2>

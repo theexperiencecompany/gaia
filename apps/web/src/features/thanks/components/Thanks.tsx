@@ -16,7 +16,7 @@ interface ThanksProps {
   toolsMetadata: Record<string, URLResponse>;
 }
 
-export default function Thanks({ toolsMetadata }: ThanksProps) {
+export default function Thanks({ toolsMetadata }: Readonly<ThanksProps>) {
   useEffect(() => {
     track("thanks:page_viewed", {});
   }, []);
@@ -31,7 +31,7 @@ export default function Thanks({ toolsMetadata }: ThanksProps) {
 
   return (
     <div className="flex min-h-screen w-screen justify-center bg-background px-6 py-28">
-      <div className="fixed top-0 left-0 z-0 flex h-screen w-full items-center justify-center opacity-5">
+      <div className="fixed top-0 left-0 z-0 flex h-screen w-full items-center justify-center opacity-2">
         <Image
           src="/images/logos/logo.webp"
           alt=""

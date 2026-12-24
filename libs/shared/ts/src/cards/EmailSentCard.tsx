@@ -25,7 +25,7 @@ const formatTime = (timestamp: string | null | undefined) => {
     : formatClockOf(timestamp);
 };
 
-export function EmailSentCard({ emailSentData }: EmailSentCardProps) {
+export function EmailSentCard({ emailSentData }: Readonly<EmailSentCardProps>) {
   // Only a sent stored draft carries the send receipt; a sent compose card has just its fields.
   const receipt = "message" in emailSentData ? emailSentData : undefined;
   const recipients = receipt?.recipients;

@@ -25,10 +25,10 @@ function formatTime(time: string | null): string {
 function EmailBodyRenderer({
   body,
   content: messageContent,
-}: {
+}: Readonly<{
   body: string;
   content: EmailThreadItem["content"];
-}) {
+}>) {
   // A plain-string content carries no html/text parts; the body renders instead.
   const content =
     typeof messageContent === "string" ? undefined : messageContent;
@@ -49,9 +49,9 @@ function EmailBodyRenderer({
 
 export function EmailThreadCard({
   emailThreadData,
-}: {
+}: Readonly<{
   emailThreadData: EmailThreadData;
-}) {
+}>) {
   return (
     <Box
       className={surfaceVariants({

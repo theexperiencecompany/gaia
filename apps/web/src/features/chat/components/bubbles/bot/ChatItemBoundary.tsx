@@ -21,7 +21,7 @@ export function ChatItemBoundary({
   item,
   resetKey,
   messageId,
-}: ChatItemBoundaryProps) {
+}: Readonly<ChatItemBoundaryProps>) {
   return (
     <ErrorBoundary
       scope={`chat:${item}`}

@@ -62,7 +62,7 @@ interface SourceCardProps {
   status: SourceStatus;
 }
 
-function StatusLabel({ status }: { status: SourceStatus }) {
+function StatusLabel({ status }: Readonly<{ status: SourceStatus }>) {
   return (
     <AnimatePresence mode="wait">
       {status === "searching" && (
@@ -105,7 +105,7 @@ function StatusLabel({ status }: { status: SourceStatus }) {
   );
 }
 
-function SourceCard({ source, status }: SourceCardProps) {
+function SourceCard({ source, status }: Readonly<SourceCardProps>) {
   return (
     <div className="flex items-center gap-3 rounded-xl bg-control p-3">
       <div

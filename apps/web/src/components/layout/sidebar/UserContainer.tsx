@@ -42,7 +42,7 @@ export default function UserContainer() {
               (isUnknown ? (
                 <Skeleton className="h-2.5 w-12 rounded-full" />
               ) : (
-                <span className="text-2xs text-ink-faint">
+                <span className="text-2xs text-ink-muted">
                   {isPaid
                     ? "GAIA Pro"
                     : paywallCopyFor({ hasEverSubscribed, paymentFailed })

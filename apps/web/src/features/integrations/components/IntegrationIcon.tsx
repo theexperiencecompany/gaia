@@ -27,7 +27,7 @@ export function IntegrationIcon({
   showBackground = false,
   category,
   loading,
-}: IntegrationIconProps) {
+}: Readonly<IntegrationIconProps>) {
   const icon = getToolCategoryIcon(
     integrationId,
     { size, width: size, height: size, showBackground, loading },

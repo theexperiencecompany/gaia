@@ -28,7 +28,7 @@ export function SplitShowcase({
   rows,
   reverse = false,
   children,
-}: SplitShowcaseProps) {
+}: Readonly<SplitShowcaseProps>) {
   return (
     <section className="mx-auto grid w-full max-w-7xl grid-cols-1 items-center gap-12 px-4 py-16 sm:px-6 sm:py-24 lg:grid-cols-2 lg:items-stretch lg:gap-20">
       <div className={reverse ? "lg:order-2" : undefined}>

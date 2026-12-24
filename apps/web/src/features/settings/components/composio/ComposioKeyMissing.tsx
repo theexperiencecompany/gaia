@@ -10,7 +10,9 @@ import {
 } from "@/features/settings/api/composioSetupApi";
 
 /** The catalog's state before this instance has a Composio key: what the key unlocks and where to add it. */
-export function ComposioKeyMissing({ onNavigate }: { onNavigate: () => void }) {
+export function ComposioKeyMissing({
+  onNavigate,
+}: Readonly<{ onNavigate: () => void }>) {
   return (
     <div
       className={surfaceVariants({

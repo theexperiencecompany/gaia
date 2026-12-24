@@ -9,7 +9,7 @@ interface PeopleSearchCardProps {
   people: PeopleSearchData[];
 }
 
-export function PeopleSearchCard({ people }: PeopleSearchCardProps) {
+export function PeopleSearchCard({ people }: Readonly<PeopleSearchCardProps>) {
   return (
     <CollapsibleList
       icon={<Gmail width={20} height={20} />}

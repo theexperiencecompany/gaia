@@ -8,10 +8,10 @@ import { BOT_COMMAND_GROUPS, BOTS_FAQS } from "../pageContent";
 function GuideSection({
   title,
   children,
-}: {
+}: Readonly<{
   title: string;
   children: ReactNode;
-}) {
+}>) {
   return (
     <section
       className={surfaceVariants({

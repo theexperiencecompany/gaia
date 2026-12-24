@@ -47,7 +47,7 @@ function BotCard({
   primaryAction,
   secondaryAction,
   setupCommand,
-}: BotConfig) {
+}: Readonly<BotConfig>) {
   return (
     <div
       className={surfaceVariants({

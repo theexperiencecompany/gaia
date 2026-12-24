@@ -6,10 +6,10 @@ import React from "react";
 export function OpenUIErrorCard({
   code,
   error,
-}: {
+}: Readonly<{
   code: string;
   error?: string;
-}) {
+}>) {
   return (
     <div className={surfaceVariants({ className: "w-full max-w-lg" })}>
       <div className="flex items-center gap-2 mb-2">

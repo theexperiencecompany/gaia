@@ -482,6 +482,20 @@ def test_an_alias_of_an_imported_generated_binding_is_not_a_twin(tmp_path: Path)
     assert process.returncode == 0, process.stdout
 
 
+def test_an_alias_of_a_generated_types_field_is_not_a_twin(tmp_path: Path) -> None:
+    repo = _schema_repo(tmp_path)
+    _add_text(
+        repo,
+        "libs/shared/ts/src/types/todo.ts",
+        'import type { TodoResponse } from "../api/generated";\n'
+        'export type TodoStatus = TodoResponse["status"];\n',
+    )
+
+    process = _run(repo, "api-schema-types")
+
+    assert process.returncode == 0, process.stdout
+
+
 def test_an_alias_of_a_hand_written_type_is_a_twin(tmp_path: Path) -> None:
     repo = _schema_repo(tmp_path)
     _add_text(

@@ -4,6 +4,7 @@
 #   run.sh before <git-ref>   seed the API, build + capture v2 (twice), write review.html
 #   run.sh after  <git-ref>   build + capture v3 (twice), change log, full review.html
 #   run.sh theme            capture the after build in light, fail on anything light makes hard to see
+#   run.sh screens [--only /c,/todos]   this checkout: every screen, both themes, held to rules.mjs
 #   run.sh report             recompare and re-render from existing captures
 #   run.sh publish            serve $REVIEW_OUT on $PUBLISH_ADDR:$PUBLISH_PORT
 #
@@ -57,6 +58,20 @@ publish() {
   echo "serving http://$PUBLISH_ADDR:$PUBLISH_PORT/review.html"
 }
 
+# This checkout against rules.mjs: seed once, build once, serve once, look at every screen in one pass.
+cmd_screens() {
+  ensure_browser
+  export GIT_SOURCE="${GIT_SOURCE:-$(git rev-parse --show-toplevel)}"
+  [ -f "$OUT/seed-state.json" ] || node "$HERE/seed.mjs" --out "$OUT" --api-tree "$GIT_SOURCE"
+  [ "${REUSE_BUILD:-}" = 1 ] || bash "$STACK" build here
+  node "$HERE/inventory.mjs" --tree "$GIT_SOURCE" --out "$OUT"
+  bash "$STACK" stop here; bash "$STACK" serve here
+  local code=0
+  node "$HERE/screens.mjs" --base http://localhost:3212 --out "$OUT" "$@" || code=$?
+  bash "$STACK" stop here
+  return "$code"
+}
+
 cmd_before() {
   local ref="$1"
   ensure_browser
@@ -108,7 +123,8 @@ sub="${1:-}"; shift || true
 case "$sub" in
   before|after) [ $# -eq 1 ] || die "usage: run.sh $sub <git-ref>"; "cmd_$sub" "$1" ;;
   theme) cmd_theme ;;
+  screens) cmd_screens "$@" ;;
   report) report ;;
   publish) publish ;;
-  *) die "usage: run.sh before <ref> | after <ref> | theme | report | publish" ;;
+  *) die "usage: run.sh before <ref> | after <ref> | theme | screens | report | publish" ;;
 esac

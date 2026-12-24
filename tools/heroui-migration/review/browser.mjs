@@ -9,7 +9,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { measureWindow, mergeMeasures } from "./theme.mjs";
-import { API_BASE, CLOCK_OFFSET_MS, LOCALE, ONBOARDING_USER, TIMEZONE } from "./config.mjs";
+import { API_BASE, CLOCK_OFFSET_MS, LOCALE, ONBOARDING_USER, REVIEW_USER, TIMEZONE } from "./config.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const harnessRequire = createRequire(join(HERE, "..", "package.json"));
@@ -90,7 +90,7 @@ export async function newContext(browser, { vp, user, seed, cacheDir, log, theme
   // Each top-level navigation is a new visitor (see visitorAddress).
   ctx.on("page", (p) => p.on("framenavigated", (f) => f === p.mainFrame() && pageAddresses.delete(p)));
   await ctx.addInitScript(initScript, { css: FREEZE_CSS });
-  const devUser = user === "anon" ? ANON_USER : user === "onboarding" ? ONBOARDING_USER : null;
+  const devUser = user === "anon" ? ANON_USER : user === "onboarding" ? ONBOARDING_USER : REVIEW_USER;
   mkdirSync(cacheDir, { recursive: true });
 
   await ctx.route("**/*", async (route) => {
@@ -108,7 +108,7 @@ export async function newContext(browser, { vp, user, seed, cacheDir, log, theme
       }
       if (method === "OPTIONS") return route.continue();
       const headers = { ...req.headers(), "x-forwarded-for": visitorAddress(req) };
-      if (devUser) headers["x-dev-user"] = devUser;
+      headers["x-dev-user"] = devUser;
       return route.continue({ headers });
     }
     if (url.hostname === "localhost" || url.hostname === "127.0.0.1") return route.continue();

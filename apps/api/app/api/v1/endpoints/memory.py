@@ -69,11 +69,11 @@ def _require_user_id(user: AuthenticatedUser) -> str:
 @router.get("")
 async def list_memories(
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
-    page: int = Query(default=1, ge=1, le=MAX_PAGE_NUMBER, description="1-based page number"),
-    page_size: int = Query(default=20, ge=1, le=100, description="Memories per page"),
-    category: str | None = Query(
-        default=None, description="Exact folder to list (e.g. 'work/gaia')"
-    ),
+    page: Annotated[int, Query(ge=1, le=MAX_PAGE_NUMBER, description="1-based page number")] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100, description="Memories per page")] = 20,
+    category: Annotated[
+        str | None, Query(description="Exact folder to list (e.g. 'work/gaia')")
+    ] = None,
 ) -> MemoryListResponse:
     """One page of the user's memories, newest first.
 
@@ -97,8 +97,8 @@ async def list_memories(
 @router.get("/search")
 async def search_memories(
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
-    q: str = Query(min_length=1, max_length=500, description="Search query"),
-    limit: int = Query(default=20, ge=1, le=50, description="Max results"),
+    q: Annotated[str, Query(min_length=1, max_length=500, description="Search query")],
+    limit: Annotated[int, Query(ge=1, le=50, description="Max results")] = 20,
 ) -> MemorySearchResult:
     """Hybrid semantic + keyword search across all of a user's memories.
 
@@ -188,8 +188,8 @@ async def get_memory_graph(
 )
 async def get_memory_episodes(
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
-    start: date | None = Query(default=None, description="Range start (inclusive)"),
-    end: date | None = Query(default=None, description="Range end (inclusive)"),
+    start: Annotated[date | None, Query(description="Range start (inclusive)")] = None,
+    end: Annotated[date | None, Query(description="Range end (inclusive)")] = None,
 ) -> MemoryEpisodesResponse:
     """Journal pages for a date range (defaults to the last 14 days)."""
     user_id = _require_user_id(user)
@@ -310,7 +310,7 @@ async def create_memory(
 @router.get("/{memory_id}/history")
 async def get_memory_history(
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
-    memory_id: str = Path(pattern=UUID_PATH_PATTERN),
+    memory_id: Annotated[str, Path(pattern=UUID_PATH_PATTERN)],
 ) -> MemorySearchResult:
     """The memory's full supersession chain, newest version first.
 
@@ -341,7 +341,7 @@ async def get_memory_history(
 async def update_memory(
     request: UpdateMemoryRequest,
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
-    memory_id: str = Path(pattern=UUID_PATH_PATTERN),
+    memory_id: Annotated[str, Path(pattern=UUID_PATH_PATTERN)],
 ) -> MemoryEntry:
     """Correct a memory: chains a new version, returns the new chain head."""
     user_id = _require_user_id(user)
@@ -366,7 +366,7 @@ async def update_memory(
 @tiered_rate_limit("memory")
 async def delete_memory(
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
-    memory_id: str = Path(pattern=UUID_PATH_PATTERN),
+    memory_id: Annotated[str, Path(pattern=UUID_PATH_PATTERN)],
 ) -> DeleteMemoryResponse:
     """Soft-delete one memory (hidden from recall, kept for lineage history)."""
     user_id = _require_user_id(user)

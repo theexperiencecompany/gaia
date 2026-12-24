@@ -63,10 +63,10 @@ function getProgressColor(
 function TaskRow({
   todo,
   isStreaming,
-}: {
+}: Readonly<{
   todo: TodoProgressItem;
   isStreaming?: boolean;
-}) {
+}>) {
   const StatusIcon = STATUS_ICON_MAP[todo.status];
   // Only spin while the stream is live. Historical messages may carry stale
   // in_progress todos (interrupted runs); spinning those forever lies to the
@@ -89,10 +89,10 @@ function TaskRow({
 function SourceTaskList({
   todos,
   isStreaming,
-}: {
+}: Readonly<{
   todos: TodoProgressItem[];
   isStreaming?: boolean;
-}) {
+}>) {
   return (
     <Box className="space-y-1.5">
       {todos.map((todo) => (
@@ -105,7 +105,7 @@ function SourceTaskList({
 export function TodoProgressCard({
   todo_progress,
   isStreaming,
-}: TodoProgressCardProps) {
+}: Readonly<TodoProgressCardProps>) {
   const { getIntegrationName } = useIntegrationLookup();
   const sources = Object.keys(todo_progress);
 
@@ -152,12 +152,12 @@ function SingleSourceCard({
   todos,
   isStreaming,
   getSourceLabel,
-}: {
+}: Readonly<{
   source: string;
   todos: TodoProgressItem[];
   isStreaming?: boolean;
   getSourceLabel: SourceLabel;
-}) {
+}>) {
   const completedCount = todos.filter((t) => t.status === "completed").length;
   const pct = todos.length > 0 ? (completedCount / todos.length) * 100 : 0;
   const progressColor = getProgressColor(pct);
@@ -192,12 +192,12 @@ function MultiSourceAccordion({
   todo_progress,
   isStreaming,
   getSourceLabel,
-}: {
+}: Readonly<{
   activeSources: string[];
   todo_progress: TodoProgressData;
   isStreaming?: boolean;
   getSourceLabel: SourceLabel;
-}) {
+}>) {
   const prevDataRef = useRef<TodoProgressData>({});
 
   const defaultExpandedKey = useMemo(() => {

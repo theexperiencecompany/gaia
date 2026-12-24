@@ -42,7 +42,7 @@ from app.models.notification.request_models import (
     PaginatedNotificationsResponse,
 )
 from app.models.user_models import AuthenticatedUser
-from app.schemas.errors import NON_JSON_ROUTE_ERROR_RESPONSES
+from app.schemas.errors import NON_JSON_ROUTE_ERROR_RESPONSES, error_responses
 from app.services import device_token_service
 from app.services.account_fs import schedule_account_sync
 from app.services.analytics_service import capture
@@ -125,15 +125,22 @@ async def _disable_email_channel(user_id: str) -> None:
     await user_repository.set_channel_preferences(user_id, {NotificationChannel.EMAIL.value: False})
 
 
-@router.get("/notifications", response_model=PaginatedNotificationsResponse)
-async def get_notifications(
-    status: NotificationStatus | None = Query(None, description="Filter by status"),
-    limit: int = Query(50, ge=1, le=100, description="Number of notifications to return"),
-    offset: int = Query(default=0, ge=0, description="Number of notifications to skip"),
-    channel_type: DeliveryChannelType | None = Query(
-        None, description="Filter by channel type (e.g., email, sms)"
+@router.get(
+    "/notifications",
+    responses=error_responses(
+        {401: "User not authenticated or user_id not found", 500: "Failed to get notifications"}
     ),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+)
+async def get_notifications(
+    current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    status: Annotated[NotificationStatus | None, Query(description="Filter by status")] = None,
+    limit: Annotated[
+        int, Query(ge=1, le=100, description="Number of notifications to return")
+    ] = 50,
+    offset: Annotated[int, Query(ge=0, description="Number of notifications to skip")] = 0,
+    channel_type: Annotated[
+        DeliveryChannelType | None, Query(description="Filter by channel type (e.g., email, sms)")
+    ] = None,
 ) -> PaginatedNotificationsResponse:
     """Get user's notifications with pagination."""
     user_id = current_user.user_id
@@ -177,9 +184,17 @@ async def get_notifications(
         raise HTTPException(status_code=500, detail="Failed to get notifications") from e
 
 
-@router.get("/notifications/preferences/channels", response_model=ChannelPreferences)
+@router.get(
+    "/notifications/preferences/channels",
+    responses=error_responses(
+        {
+            401: "User not authenticated or user_id not found",
+            500: "Failed to get channel preferences",
+        }
+    ),
+)
 async def get_channel_preferences(
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> ChannelPreferences:
     """Get user's notification channel preferences."""
     user_id = current_user.user_id
@@ -202,10 +217,18 @@ async def get_channel_preferences(
         raise HTTPException(status_code=500, detail="Failed to get channel preferences") from e
 
 
-@router.put("/notifications/preferences/channels", response_model=ChannelPreferences)
+@router.put(
+    "/notifications/preferences/channels",
+    responses=error_responses(
+        {
+            401: "User not authenticated or user_id not found",
+            500: "Failed to update channel preferences",
+        }
+    ),
+)
 async def update_channel_preferences(
-    preferences: ChannelPreferencesUpdate = Body(...),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    preferences: Annotated[ChannelPreferencesUpdate, Body()],
+    current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> ChannelPreferences:
     """Update user's notification channel preferences."""
     user_id = current_user.user_id
@@ -245,12 +268,21 @@ async def update_channel_preferences(
         raise HTTPException(status_code=500, detail="Failed to update channel preferences") from e
 
 
-@router.post("/notifications/{notification_id}/actions/{action_id}/execute")
+@router.post(
+    "/notifications/{notification_id}/actions/{action_id}/execute",
+    responses=error_responses(
+        {
+            400: "Bad Request",
+            401: "User not authenticated or user_id not found",
+            500: "Failed to execute action",
+        }
+    ),
+)
 async def execute_action(
     request: Request,
-    notification_id: str = Path(..., description="Notification ID"),
-    action_id: str = Path(..., description="Action ID"),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    notification_id: Annotated[str, Path(description="Notification ID")],
+    action_id: Annotated[str, Path(description="Action ID")],
+    current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> ActionExecutionResponse:
     """Execute a notification action.
 
@@ -297,10 +329,19 @@ async def execute_action(
         raise HTTPException(status_code=500, detail="Failed to execute action") from e
 
 
-@router.post("/notifications/{notification_id}/read")
+@router.post(
+    "/notifications/{notification_id}/read",
+    responses=error_responses(
+        {
+            401: "User not authenticated or user_id not found",
+            404: "Notification not found",
+            500: "Failed to mark notification as read",
+        }
+    ),
+)
 async def mark_as_read(
-    notification_id: str = Path(..., description="Notification ID"),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    notification_id: Annotated[str, Path(description="Notification ID")],
+    current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> NotificationResponse[NotificationRecord]:
     """Mark notification as read.
 
@@ -345,10 +386,19 @@ async def mark_as_read(
         raise HTTPException(status_code=500, detail="Failed to mark notification as read") from e
 
 
-@router.post("/notifications/bulk-actions")
+@router.post(
+    "/notifications/bulk-actions",
+    responses=error_responses(
+        {
+            400: "No notification IDs provided",
+            401: "User not authenticated or user_id not found",
+            500: "Failed to perform bulk actions",
+        }
+    ),
+)
 async def bulk_actions(
-    request: BulkActionRequest = Body(...),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    request: Annotated[BulkActionRequest, Body()],
+    current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> NotificationResponse[BulkActionSummary]:
     """Perform bulk actions on multiple notifications."""
     user_id = current_user.user_id
@@ -399,12 +449,20 @@ async def bulk_actions(
         raise HTTPException(status_code=500, detail="Failed to perform bulk actions") from e
 
 
-@router.post("/notifications/mark-all-read")
-async def mark_all_read(
-    channel_type: DeliveryChannelType | None = Query(
-        None, description="Only mark notifications on this channel"
+@router.post(
+    "/notifications/mark-all-read",
+    responses=error_responses(
+        {
+            401: "User not authenticated or user_id not found",
+            500: "Failed to mark all notifications as read",
+        }
     ),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+)
+async def mark_all_read(
+    current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    channel_type: Annotated[
+        DeliveryChannelType | None, Query(description="Only mark notifications on this channel")
+    ] = None,
 ) -> NotificationResponse[MarkAllReadSummary]:
     """Mark every delivered notification for the user as read, server-side.
 
@@ -447,9 +505,13 @@ async def mark_all_read(
         ) from e
 
 
-@router.post("/notifications/register-device", status_code=204)
+@router.post(
+    "/notifications/register-device",
+    status_code=204,
+    responses=error_responses({409: "Notifications are already on for as many phones as allowed"}),
+)
 async def register_device_token(
-    phone: PushTokenRequest, user_id: str = Depends(get_user_id)
+    phone: PushTokenRequest, user_id: Annotated[str, Depends(get_user_id)]
 ) -> None:
     """Turn notifications on for one phone, or renew them: the app calls this on every open."""
     log.set(
@@ -462,7 +524,7 @@ async def register_device_token(
 
 @router.post("/notifications/unregister-device", status_code=204)
 async def unregister_device_token(
-    phone: PushUnregisterRequest, user_id: str = Depends(get_user_id)
+    phone: PushUnregisterRequest, user_id: Annotated[str, Depends(get_user_id)]
 ) -> None:
     """Turn notifications off for one phone."""
     log.set(
@@ -473,10 +535,19 @@ async def unregister_device_token(
     await device_token_service.turn_off(user_id, phone.device_id)
 
 
-@router.get("/notifications/{notification_id}")
+@router.get(
+    "/notifications/{notification_id}",
+    responses=error_responses(
+        {
+            401: "User not authenticated or user_id not found",
+            404: "Notification not found",
+            500: "Failed to get notification",
+        }
+    ),
+)
 async def get_notification(
-    notification_id: str = Path(..., description="Notification ID"),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    notification_id: Annotated[str, Path(description="Notification ID")],
+    current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> NotificationResponse[NotificationView]:
     """Get a specific notification."""
     user_id = current_user.user_id

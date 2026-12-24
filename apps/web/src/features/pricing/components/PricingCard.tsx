@@ -51,7 +51,7 @@ export function PricingCard({
   planViewerState = "available",
   checkoutSource,
   hideHeader = false,
-}: PricingCardProps) {
+}: Readonly<PricingCardProps>) {
   const { list, offer } = usePricingCardPrice({
     price,
     originalPrice,

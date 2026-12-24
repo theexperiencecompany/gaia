@@ -20,7 +20,7 @@ interface LabelsFieldChipProps {
 export default function LabelsFieldChip({
   value = [],
   onChange,
-}: LabelsFieldChipProps) {
+}: Readonly<LabelsFieldChipProps>) {
   const [newLabel, setNewLabel] = useState("");
 
   const displayValue =

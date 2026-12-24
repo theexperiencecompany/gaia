@@ -735,6 +735,6 @@ export function getToolDisplayName(category: string): string {
 }
 
 export function getCategoryInitial(category: string): string {
-  const name = category.replace(/_/g, " ");
+  const name = category.replaceAll("_", " ");
   return name.charAt(0).toUpperCase();
 }

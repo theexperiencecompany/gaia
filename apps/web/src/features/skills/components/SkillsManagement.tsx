@@ -173,7 +173,7 @@ export default function SkillsManagement() {
         isOpen={editorOpen}
         onClose={() => setEditorOpen(false)}
         onSaved={() => {
-          refetch();
+          void refetch();
           setTab("yours");
         }}
         targets={targets}

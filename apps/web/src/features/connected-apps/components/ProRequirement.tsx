@@ -9,7 +9,9 @@ interface ProRequirementProps {
   requiresUpgrade: boolean;
 }
 
-export function ProRequirement({ requiresUpgrade }: ProRequirementProps) {
+export function ProRequirement({
+  requiresUpgrade,
+}: Readonly<ProRequirementProps>) {
   const openUpgradeModal = useUpgradeModalStore((s) => s.openModal);
   const { bills } = useDeployment();
 

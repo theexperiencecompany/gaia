@@ -44,7 +44,7 @@ export function MemoryTimeline() {
         if (mounted) setLoading(false);
       }
     };
-    fetchEpisodes();
+    void fetchEpisodes();
     return () => {
       mounted = false;
     };

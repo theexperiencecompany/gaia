@@ -268,7 +268,9 @@ const ChatRowItem = memo(function ChatRowItem({
   );
 }, sameRowItem);
 
-export default function ChatRenderer({ compact = false }: ChatRendererProps) {
+export default function ChatRenderer({
+  compact = false,
+}: Readonly<ChatRendererProps>) {
   const rows = useChatRows();
   const activeConversationId = useChatStore(
     (state) => state.activeConversationId,

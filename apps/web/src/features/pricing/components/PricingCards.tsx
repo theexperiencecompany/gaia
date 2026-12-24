@@ -65,7 +65,7 @@ export function PricingCards({
   hideEnterprise = false,
   checkoutSource,
   hideHeader = false,
-}: PricingCardsProps) {
+}: Readonly<PricingCardsProps>) {
   const { plans, isLoading, error, subscriptionStatus } =
     usePricing(initialPlans);
   const user = useCurrentUser();

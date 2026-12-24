@@ -14,7 +14,7 @@ export default function SectionHeader({
   integrations,
   integrationsLoading,
   labelIcon,
-}: {
+}: Readonly<{
   label: string;
   headline: ReactNode;
   description: string;
@@ -22,7 +22,7 @@ export default function SectionHeader({
   /** Eager when the section starts in the first viewport. */
   integrationsLoading?: ImageProps["loading"];
   labelIcon?: ReactNode;
-}) {
+}>) {
   const ref = useRef<HTMLDivElement>(null);
   const inView = useInView(ref, { once: true, amount: 0.15 });
 

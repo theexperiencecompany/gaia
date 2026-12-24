@@ -40,7 +40,7 @@ export default function ProfileCardSettings() {
       }
     };
 
-    fetchData();
+    void fetchData();
   }, []);
 
   const handleCopyLink = async () => {

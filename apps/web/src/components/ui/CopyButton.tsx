@@ -27,7 +27,7 @@ export default function CopyButton({
   copied: externalCopied,
   onCopy,
   onCopied,
-}: CopyButtonProps) {
+}: Readonly<CopyButtonProps>) {
   const [internalCopied, setInternalCopied] = useState(false);
 
   // Use external copied state if provided, otherwise use internal

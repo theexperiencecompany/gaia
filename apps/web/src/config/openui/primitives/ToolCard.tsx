@@ -27,7 +27,7 @@ export function ToolCard({
   footer,
   className,
   children,
-}: ToolCardProps) {
+}: Readonly<ToolCardProps>) {
   const hasHeader = title != null || subtitle != null;
   return (
     <div

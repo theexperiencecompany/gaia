@@ -40,7 +40,7 @@ export function InstanceSetupNotice() {
 }
 
 /** The integration panel's version: why Connect is missing, and the fix, in place of a toast. */
-export function InstanceSetupCallout({ name }: { name: string }) {
+export function InstanceSetupCallout({ name }: Readonly<{ name: string }>) {
   const role = useCurrentUser()?.role;
   return (
     <div className={surfaceVariants({ className: "flex flex-col gap-3" })}>

@@ -28,7 +28,7 @@ export type {
   BatchDecisionOutcome,
 } from "../api/generated";
 
-export type HilMode = "always_allow" | "always_ask" | "auto";
+export type HilMode = HILPreferencesResponse["mode"];
 
 /**
  * Per-user HIL preferences. `tool_overrides` maps a HIL tool key to
@@ -41,8 +41,8 @@ export type HilPreferences = HILPreferencesResponse;
 /** Body of PUT /approvals/preferences; omitted fields are left unchanged. */
 export type HilPreferencesUpdate = UpdateHILPreferencesRequest;
 
-export type ApprovalDecision = "approve" | "deny";
-export type ApprovalScope = "once" | "always_tool";
+export type ApprovalDecision = ApprovalDecisionRequest["decision"];
+export type ApprovalScope = ApprovalDecisionRequest["scope"];
 
 /** Body of POST /approvals/{id}/decision — one shape for every client. */
 export type ApprovalDecisionPayload = ApprovalDecisionRequest;

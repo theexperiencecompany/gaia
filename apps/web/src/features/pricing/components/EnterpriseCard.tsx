@@ -19,7 +19,10 @@ interface EnterpriseCardProps {
  * as `PricingCard`, with a contact CTA where the price and checkout would be:
  * Enterprise is quoted, not sold self-serve.
  */
-export function EnterpriseCard({ plan, ctaHref }: EnterpriseCardProps) {
+export function EnterpriseCard({
+  plan,
+  ctaHref,
+}: Readonly<EnterpriseCardProps>) {
   const router = useRouter();
 
   return (

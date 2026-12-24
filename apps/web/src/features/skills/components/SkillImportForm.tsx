@@ -132,7 +132,7 @@ export function SkillImportForm({
             onChange={(e) => setRepoUrl(e.target.value)}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing) return;
-              if (e.key === "Enter" && repoValid) handleDiscover();
+              if (e.key === "Enter" && repoValid) void handleDiscover();
             }}
           />
           <InputGroup.Suffix>

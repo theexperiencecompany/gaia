@@ -15,7 +15,7 @@ interface RateLimitCardProps {
   data: RateLimitCardData;
 }
 
-export function RateLimitCard({ data }: RateLimitCardProps) {
+export function RateLimitCard({ data }: Readonly<RateLimitCardProps>) {
   const {
     message,
     isUpgradeRequired,

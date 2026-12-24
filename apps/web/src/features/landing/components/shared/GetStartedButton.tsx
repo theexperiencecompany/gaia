@@ -15,13 +15,13 @@ export default function GetStartedButton({
   tone = "accent",
   size = "default",
   href = signupCtaHref(),
-}: {
+}: Readonly<{
   small_text?: boolean;
   text?: ReactNode;
   tone?: RaisedButtonTone;
   size?: "default" | "large";
   href?: string;
-}) {
+}>) {
   return (
     <div className="relative z-2 flex flex-col items-center gap-4 group">
       <SiteLink href={href}>

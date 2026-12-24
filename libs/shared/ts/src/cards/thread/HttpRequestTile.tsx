@@ -16,7 +16,9 @@ const METHOD_COLOR: Record<string, MethodColor> = {
 };
 
 /** The tile of an HTTP request: the target host's favicon, or a globe when the host is unknown. */
-export function HttpRequestTile({ http }: { http: HttpRequestDescription }) {
+export function HttpRequestTile({
+  http,
+}: Readonly<{ http: HttpRequestDescription }>) {
   if (!http.host) {
     return (
       <Box className="rounded-lg bg-control p-1">
@@ -39,7 +41,7 @@ export function HttpRequestTile({ http }: { http: HttpRequestDescription }) {
 }
 
 /** A small badge with the request's method, toned by what the method does. */
-export function HttpMethodChip({ method }: { method: string }) {
+export function HttpMethodChip({ method }: Readonly<{ method: string }>) {
   return (
     <Chip
       size="sm"

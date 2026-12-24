@@ -33,7 +33,7 @@ interface NavbarMenuProps {
   wrapperWidth: number;
 }
 
-function MenuItem({ link }: { link: AppLink }) {
+function MenuItem({ link }: Readonly<{ link: AppLink }>) {
   const content = (
     <>
       {link.icon &&
@@ -94,7 +94,7 @@ export function NavbarMenu({
   activeMenu,
   anchorX,
   wrapperWidth,
-}: NavbarMenuProps) {
+}: Readonly<NavbarMenuProps>) {
   const index = MENU_ORDER.indexOf(activeMenu);
   const prevIndexRef = useRef(index);
   const direction = index >= prevIndexRef.current ? 1 : -1;

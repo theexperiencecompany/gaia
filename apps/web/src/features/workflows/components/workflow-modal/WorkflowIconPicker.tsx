@@ -32,7 +32,7 @@ interface IconGridProps {
   onPick: (def: WorkflowIconDef) => void;
 }
 
-function IconGrid({ icons, selectedName, onPick }: IconGridProps) {
+function IconGrid({ icons, selectedName, onPick }: Readonly<IconGridProps>) {
   return (
     <div className="grid grid-cols-8 gap-1">
       {icons.map((def) => (
@@ -57,7 +57,7 @@ function IconGrid({ icons, selectedName, onPick }: IconGridProps) {
 export default function WorkflowIconPicker({
   control,
   isReadOnly = false,
-}: WorkflowIconPickerProps) {
+}: Readonly<WorkflowIconPickerProps>) {
   const { field: iconField } = useController({ control, name: "icon" });
   const { field: colorField } = useController({ control, name: "icon_color" });
   const [isOpen, setIsOpen] = useState(false);
@@ -131,7 +131,7 @@ export default function WorkflowIconPicker({
       </GaiaButton>
       <Popover.Content
         placement="bottom start"
-        className={overlayVariants({ surface: "raised", className: "w-80" })}
+        className={overlayVariants({ className: "w-80" })}
       >
         <div className="flex w-full flex-col gap-3 p-3">
           <div className="flex items-center gap-2 rounded-lg bg-panel px-2">

@@ -84,7 +84,7 @@ function injectClasses(html: string): string {
   );
 }
 
-export function WhatsNewContent({ html }: WhatsNewContentProps) {
+export function WhatsNewContent({ html }: Readonly<WhatsNewContentProps>) {
   const processed = useMemo(() => {
     const sanitized = DOMPurify.sanitize(html, {
       ADD_TAGS: ["img"],

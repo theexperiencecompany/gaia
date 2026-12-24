@@ -16,7 +16,7 @@ import { surfaceVariants } from "./surface";
 const FAVICON_PX = 64;
 
 /** A site's icon, or a globe when it has none. */
-export function Favicon({ host }: { host: string | undefined }) {
+export function Favicon({ host }: Readonly<{ host: string | undefined }>) {
   const [isMissing, setIsMissing] = useState(false);
   if (!host || isMissing)
     return <InternetIcon width={16} height={16} className="text-ink-faint" />;
@@ -34,7 +34,7 @@ export function Favicon({ host }: { host: string | undefined }) {
 
 type LinkRow = Pick<SearchResultItem, "url" | "title" | "content">;
 
-function Row({ link: { url, title, content } }: { link: LinkRow }) {
+function Row({ link: { url, title, content } }: Readonly<{ link: LinkRow }>) {
   const host = safeUrl(url)?.hostname.replace(/^www\./, "");
   const body = (
     <>
@@ -66,7 +66,7 @@ function Row({ link: { url, title, content } }: { link: LinkRow }) {
 }
 
 /** Web pages in one panel: the site, the title and a line or two of what it says. */
-export function LinkRows({ links }: { links: LinkRow[] }) {
+export function LinkRows({ links }: Readonly<{ links: LinkRow[] }>) {
   return (
     <Box className={surfaceVariants({ size: "sm", className: "w-full" })}>
       {links.map((link) => (

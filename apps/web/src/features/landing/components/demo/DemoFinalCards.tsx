@@ -337,7 +337,7 @@ function MorningBriefingCard() {
 }
 
 // ─── Router ────────────────────────────────────────────────────────────────────
-export function DemoFinalCard({ type }: { type: FinalCardType }) {
+export function DemoFinalCard({ type }: Readonly<{ type: FinalCardType }>) {
   switch (type) {
     case "email":
       return <EmailComposeCard emailData={FOUNDER_EMAIL} />;

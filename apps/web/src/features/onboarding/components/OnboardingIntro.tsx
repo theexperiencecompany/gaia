@@ -51,7 +51,9 @@ interface OnboardingIntroProps {
   onComplete: () => void;
 }
 
-export function OnboardingIntro({ onComplete }: OnboardingIntroProps) {
+export function OnboardingIntro({
+  onComplete,
+}: Readonly<OnboardingIntroProps>) {
   const [scene, setScene] = useState<1 | 2 | 3>(1);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const onCompleteRef = useRef(onComplete);

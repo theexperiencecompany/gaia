@@ -28,10 +28,10 @@ import {
 function ToolCallIcon({
   call,
   display,
-}: {
+}: Readonly<{
   call: ToolCallsDataEntryData;
   display: ToolCallDisplay;
-}) {
+}>) {
   if (display.bash?.http) {
     return <HttpRequestTile http={display.bash.http} />;
   }
@@ -60,7 +60,7 @@ function ToolCallIcon({
   );
 }
 
-function BashFailureLine({ failure }: { failure: BashFailure }) {
+function BashFailureLine({ failure }: Readonly<{ failure: BashFailure }>) {
   return (
     <Box className="flex min-w-0 items-center gap-1.5 text-2xs leading-tight text-danger">
       <Text className="shrink-0 font-medium">Failed</Text>
@@ -78,13 +78,13 @@ function ToolCallHeader({
   onToggle,
   awaitingApproval,
   approvalOutcome,
-}: {
+}: Readonly<{
   display: ToolCallDisplay;
   expanded: boolean;
   onToggle: () => void;
   awaitingApproval: boolean;
   approvalOutcome?: ApprovalReceipt;
-}) {
+}>) {
   const { hasCategoryText, hasDetails, bash } = display;
   const failure = bash?.failure ?? null;
   return (
@@ -129,11 +129,11 @@ function ToolCallDetails({
   call,
   display,
   expanded,
-}: {
+}: Readonly<{
   call: ToolCallsDataEntryData;
   display: ToolCallDisplay;
   expanded: boolean;
-}) {
+}>) {
   return (
     <Collapse isOpen={expanded && display.hasDetails}>
       <Box
@@ -170,12 +170,12 @@ export function ToolCallRow({
   isLast,
   awaitingApproval,
   approvalOutcome,
-}: {
+}: Readonly<{
   call: ToolCallsDataEntryData;
   isLast: boolean;
   awaitingApproval: boolean;
   approvalOutcome?: ApprovalReceipt;
-}) {
+}>) {
   const [expanded, setExpanded] = useState(false);
   const display = deriveToolCallDisplay(call);
 
