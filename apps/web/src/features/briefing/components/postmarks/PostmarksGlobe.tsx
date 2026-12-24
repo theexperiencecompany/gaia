@@ -36,7 +36,7 @@ interface PostmarksGlobeProps {
 }
 
 /** The world at night, lit where the user's Air Mail came from and threaded in arrival order. */
-export function PostmarksGlobe({ postmarks }: PostmarksGlobeProps) {
+export function PostmarksGlobe({ postmarks }: Readonly<PostmarksGlobeProps>) {
   const latest = postmarks.at(-1);
   const route = useMemo<MapArcDatum[]>(
     () =>
@@ -89,7 +89,7 @@ interface CityLightProps {
 }
 
 /** A city's light; pressing it unfolds the brief its stamp came on, as the album's stamps do. */
-function CityLight({ postmark, isLatest }: CityLightProps) {
+function CityLight({ postmark, isLatest }: Readonly<CityLightProps>) {
   return (
     <BriefingFold
       briefingId={postmark.card.briefing_id}
@@ -117,7 +117,7 @@ function CityMarker({
           className="group relative flex size-6 items-center justify-center rounded-full"
         >
           {isLatest && (
-            <span className="absolute size-4 rounded-full bg-accent/40 motion-safe:animate-ping" />
+            <span className="absolute size-4 rounded-full bg-accent-soft motion-safe:animate-ping" />
           )}
           <span className="size-2.5 rounded-full bg-accent shadow-[0_0_10px_3px_rgb(0_187_255/0.55)] transition-transform duration-200 ease-out group-hover:scale-150 group-focus-visible:scale-150" />
         </BriefTrigger>

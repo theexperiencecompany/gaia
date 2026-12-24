@@ -11,7 +11,7 @@
   /* Primed-canvas weave: two fine crossing thread patterns. */
   const WEAVE = "repeating-linear-gradient(0deg, rgba(0,0,0,.035) 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, rgba(255,255,255,.05) 0 1px, transparent 1px 3px)";
   // A skin's hex ink at an alpha: the second series is the same ink thinned, never a new colour.
-  const alpha = (hex, a) => `rgba(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(",")},${a})`;
+  const alpha = (hex, a) => `rgba(${[1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16)).join(",")},${a})`;
   const B = EXPLORER.blocks;
 
   /* ==========================================================================

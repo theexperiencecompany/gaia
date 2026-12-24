@@ -11,7 +11,6 @@ interface TodoListProps {
   selectedTodoId?: string;
   onTodoUpdate: (todoId: string, updates: TodoUpdate) => void;
   onTodoClick?: (todo: Todo) => void;
-  onRefresh?: () => void;
   onPrefetchWorkflow?: (todoId: string) => void;
   /** The element the list scrolls in; null until the parent has mounted it. */
   scrollElement: HTMLDivElement | null;
@@ -27,7 +26,7 @@ export default function TodoList({
   onPrefetchWorkflow,
   scrollElement,
   timezone,
-}: TodoListProps) {
+}: Readonly<TodoListProps>) {
   const sortedTodos = useMemo(() => {
     return [...todos].sort((a, b) => Number(a.completed) - Number(b.completed));
   }, [todos]);
@@ -43,7 +42,7 @@ export default function TodoList({
 
   if (sortedTodos.length === 0) {
     return (
-      <div className="flex h-64 flex-col items-center justify-center text-zinc-400 sm:min-w-5xl">
+      <div className="flex h-64 flex-col items-center justify-center text-ink-muted sm:min-w-5xl">
         <p className="mb-2 text-lg">No tasks found</p>
         <p className="text-sm">Create a new task to get started</p>
       </div>
@@ -53,10 +52,9 @@ export default function TodoList({
   return (
     <div className="flex w-full justify-center">
       <div
+        className="relative w-full"
         style={{
           height: `${virtualizer.getTotalSize()}px`,
-          position: "relative",
-          width: "100%",
         }}
       >
         {virtualizer.getVirtualItems().map((virtualItem) => {
@@ -66,14 +64,10 @@ export default function TodoList({
               key={virtualItem.key}
               data-index={virtualItem.index}
               ref={virtualizer.measureElement}
+              className="absolute top-0 left-0 w-full"
               style={{
-                position: "absolute",
-                top: 0,
-                left: 0,
-                width: "100%",
                 transform: `translateY(${virtualItem.start}px)`,
               }}
-              // className="border-b border-zinc-800"
             >
               <TodoItem
                 todo={todo}

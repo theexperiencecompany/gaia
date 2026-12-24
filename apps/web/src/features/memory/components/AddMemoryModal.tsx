@@ -26,7 +26,7 @@ export function AddMemoryModal({
   isOpen,
   onClose,
   onMemoryAdded,
-}: AddMemoryModalProps) {
+}: Readonly<AddMemoryModalProps>) {
   const [content, setContent] = useState("");
   const [categoryPath, setCategoryPath] = useState("");
   const [isPending, startTransition] = useTransition();
@@ -73,7 +73,7 @@ export function AddMemoryModal({
             <Modal.CloseTrigger aria-label="Close" />
             <Modal.Header className="flex-col gap-1">
               <span>Add memory</span>
-              <span className="text-xs font-normal text-zinc-500">
+              <span className="text-xs font-normal text-ink-faint">
                 Tell GAIA something specific about yourself, your preferences,
                 or details worth remembering
               </span>

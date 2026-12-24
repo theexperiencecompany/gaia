@@ -23,6 +23,8 @@ export interface OnboardingPreview {
   /** Connecting Gmail goes wrong. */
   inboxFails?: boolean;
   plan?: PlanStatus["state"];
+  /** This server sells plans in the app. */
+  sells?: boolean;
   /** What the plan turns out to be when it is checked again. */
   planOnCheck?: PlanStatus["state"];
   /** Plans can be bought, at made-up prices. */
@@ -175,6 +177,14 @@ export const ONBOARDING_PREVIEWS: readonly OnboardingPreview[] = [
     draft: ANSWERED,
     passed: DRESSED,
     saving: "failing",
+  },
+  {
+    id: "plan-sold",
+    title: "Plan step where Pro is sold in the app",
+    draft: SAVED,
+    passed: DRESSED,
+    sells: true,
+    planOnCheck: "none",
   },
   {
     id: "plan-loading",

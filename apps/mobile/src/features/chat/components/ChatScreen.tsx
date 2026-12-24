@@ -9,7 +9,12 @@ import {
   conversationActions,
   useOpenedConversationSync,
 } from "@/features/chat/conversation-sync";
-import { useDraftStore } from "@/features/chat/draft-store";
+import {
+  useAppendToInput,
+  useDraft,
+  useDraftStore,
+  useWritten,
+} from "@/features/chat/draft-store";
 import { waitingAsks } from "@/features/chat/gaia/asks";
 import { tapOnFirstChip } from "@/features/chat/gaia/first-chat";
 import { useChatActivity } from "@/features/chat/gaia/useChatActivity";
@@ -50,8 +55,10 @@ export function ChatScreen() {
     (state) => state.activeConversationId,
   );
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const draft = useDraftStore((state) => state.draft);
+  const draft = useDraft();
+  const { attachments, tool } = useWritten();
   const setDraft = useDraftStore((state) => state.setDraft);
+  const append = useAppendToInput();
   const inputRef = useRef<TextInputRef>(null);
 
   const opened = useOpenedConversationSync(activeId);
@@ -80,16 +87,9 @@ export function ChatScreen() {
   const firstChat = account?.onboarding?.getting_started_conversation_id;
 
   const handleSend = () => {
-    const text = draft.trim();
-    const { replyTo, setReplyTo, attachments, setAttachments, tool, setTool } =
-      useDraftStore.getState();
-    const files = attachments.flatMap(({ uploaded }) => uploaded ?? []);
-    if (!text && files.length === 0 && !tool) return;
-    setDraft("");
-    setReplyTo(null);
-    setAttachments(() => []);
-    setTool(null);
-    sendMessage(activeId, { text, replyTo, files, tool });
+    const hasFile = attachments.some(({ uploaded }) => uploaded !== null);
+    if (!draft.trim() && !hasFile && !tool) return;
+    sendMessage(activeId, useDraftStore.getState().take());
   };
 
   const handleStop = () => {
@@ -115,7 +115,7 @@ export function ChatScreen() {
       sendMessage(activeId, {
         text: action,
         replyTo: null,
-        files: [],
+        attachments: [],
         tool: null,
       });
       return;
@@ -128,12 +128,12 @@ export function ChatScreen() {
     Keyboard.dismiss();
     showConversation(null);
     setDrawerOpen(false);
-    setDraft("");
   };
 
   const handleAskGaia = (question: string) => {
     handleNewChat();
-    setDraft(question);
+    // After anything already being written there, which is theirs.
+    append(question);
     requestAnimationFrame(() => inputRef.current?.focus());
   };
 
@@ -141,7 +141,6 @@ export function ChatScreen() {
     Keyboard.dismiss();
     showConversation(id);
     setDrawerOpen(false);
-    setDraft("");
   };
 
   const newChat = useNewChatContent(
@@ -154,8 +153,7 @@ export function ChatScreen() {
 
   if (!session) return null;
 
-  const isNewChat = activeId === null;
-  const emptyMode = emptyChat(isNewChat, opened);
+  const emptyMode = emptyChat(activeId === null, opened);
 
   return (
     <ChatDrawer
@@ -176,7 +174,8 @@ export function ChatScreen() {
       <ChatStage
         rows={rows}
         emptyMode={emptyMode}
-        failure={{ error: opened.error, onRetry: () => void opened.refetch() }}
+        failure={opened.error}
+        onReload={() => void opened.refetch()}
         draft={draft}
         onChangeDraft={setDraft}
         onSend={handleSend}

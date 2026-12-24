@@ -6,6 +6,8 @@ import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { RaisedButton } from "@/components/card-kit/raised-button";
 import { SidebarLeft01Icon } from "@/components/icons";
+import { PlanNotice } from "@/features/billing/PlanNotice";
+import { usePlan } from "@/features/billing/usePlan";
 import { useConversationListStore } from "@/features/chat/chat-stores";
 import { useConversationListSync } from "@/features/chat/conversation-sync";
 import { useConversationMenu } from "@/features/chat/hooks/useConversationMenu";
@@ -52,6 +54,7 @@ export function ChatSidebar({
   );
   const [query, setQuery] = useState<string | null>(null);
   const sync = useConversationListSync();
+  const plan = usePlan();
   const menu = useConversationMenu();
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
   const rows = sidebarRows(conversations, closed, query ?? "");
@@ -107,13 +110,25 @@ export function ChatSidebar({
           )
         }
         ListEmptyComponent={
-          <ListNote
-            sync={sync}
-            search={query}
-            isAlive={isOpen}
-            onNewChat={onNewChat}
-            onAskGaia={onAskGaia}
-          />
+          // Their plan does not open the chats: not a failure, and trying again changes nothing.
+          sync.isRefused && plan.needsAttention ? (
+            <View style={styles.plan}>
+              <PlanNotice />
+            </View>
+          ) : (
+            <ListNote
+              isLoading={sync.isLoading || (sync.isRefused && plan.isLoading)}
+              error={sync.error}
+              search={query}
+              isAlive={isOpen}
+              onRetry={() => {
+                if (sync.isRefused) void plan.refetch();
+                sync.refresh();
+              }}
+              onNewChat={onNewChat}
+              onAskGaia={onAskGaia}
+            />
+          )
         }
         onRefresh={sync.refresh}
         refreshing={sync.isRefreshing}
@@ -147,18 +162,22 @@ export function ChatSidebar({
 }
 
 interface ListNoteProps {
-  sync: ReturnType<typeof useConversationListSync>;
+  isLoading: boolean;
+  error: unknown;
   search: string | null;
   isAlive: boolean;
+  onRetry: () => void;
   onNewChat: () => void;
   onAskGaia: (question: string) => void;
 }
 
 /** What stands where the chats would be. */
 function ListNote({
-  sync,
+  isLoading,
+  error,
   search,
   isAlive,
+  onRetry,
   onNewChat,
   onAskGaia,
 }: ListNoteProps) {
@@ -174,15 +193,15 @@ function ListNote({
         }}
       />
     );
-  if (sync.isLoading)
+  if (isLoading)
     return <ActivityIndicator style={styles.wait} color={colors.textMuted} />;
-  if (sync.error)
+  if (error)
     return (
       <GaiaNote
         testID="sidebar-failed"
         isAlive={isAlive}
-        {...failureNote(sync.error)}
-        action={{ label: "Try again", onPress: sync.refresh }}
+        {...failureNote(error)}
+        action={{ label: "Try again", onPress: onRetry }}
       />
     );
   return (
@@ -206,6 +225,7 @@ const styles = StyleSheet.create({
   },
   wordmark: { flex: 1, height: 30 },
   wait: { paddingTop: 24 },
+  plan: { paddingHorizontal: 12, paddingTop: 16 },
   bottom: {
     position: "absolute",
     left: 0,

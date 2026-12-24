@@ -56,6 +56,7 @@ from app.workers.tasks import (
     execute_workflow_by_id,
     fill_missing_vectors,
     generate_workflow_steps,
+    learn_memory_patterns,
     process_gmail_emails_to_memory,
     process_onboarding_intelligence_task,
     process_reminder,
@@ -73,6 +74,7 @@ from app.workers.tasks import (
     sweep_undelivered_signup_emails,
 )
 from app.workers.tasks.app_learner_tasks import provision_app_learner_task
+from app.workers.tasks.apple_notification_tasks import replay_missed_apple_notifications
 from app.workers.tasks.ask_batch_tasks import deliver_ask_batch
 from app.workers.tasks.briefing_retention_tasks import sweep_expired_briefings
 from app.workers.tasks.conversation_retention_tasks import drop_expired_tool_outputs
@@ -195,8 +197,10 @@ _run_nurture_sequence_task = arq_task(run_nurture_sequence_task)
 _promote_usage_badges = arq_task(promote_usage_badges)
 _sweep_abandoned_imessage_registrations = arq_task(sweep_abandoned_imessage_registrations)
 _sweep_expired_memories = arq_task(sweep_expired_memories)
+_learn_memory_patterns = arq_task(learn_memory_patterns)
 _fill_missing_vectors = arq_task(fill_missing_vectors)
 _sweep_expired_briefings = arq_task(sweep_expired_briefings)
+_replay_missed_apple_notifications = arq_task(replay_missed_apple_notifications)
 _purge_expired_rows = arq_task(purge_expired_rows)
 _drop_expired_tool_outputs = arq_task(drop_expired_tool_outputs)
 # Named from the constant platform linking enqueues it by, so the two cannot drift.
@@ -295,7 +299,9 @@ TASK_FUNCTIONS: list[WorkerFunction] = [
     _promote_usage_badges,
     _sweep_abandoned_imessage_registrations,
     _sweep_expired_memories,
+    _learn_memory_patterns,
     _fill_missing_vectors,
+    _replay_missed_apple_notifications,
     _sweep_expired_briefings,
     _purge_expired_rows,
     _drop_expired_tool_outputs,
@@ -440,6 +446,14 @@ WorkerSettings.cron_jobs = [
         minute=0,
         second=0,
     ),
+    # What users keep doing, concluded from what they did. After the sweep, so an expired
+    # or duplicate memory is not counted as another time it happened.
+    cron(
+        _learn_memory_patterns,
+        hour=2,
+        minute=20,
+        second=0,
+    ),
     # Vectors the pgvector write path missed (a failed embed, rows the previous release wrote
     # during a deploy). Hourly, off the other sweeps' minutes; idempotent.
     cron(
@@ -453,6 +467,13 @@ WorkerSettings.cron_jobs = [
         _sweep_expired_briefings,
         hour=2,
         minute=45,
+        second=0,
+    ),
+    # Daily, off the other 05:00 job's minute: what Apple could not deliver during an outage.
+    cron(
+        _replay_missed_apple_notifications,
+        hour=5,
+        minute=25,
         second=0,
     ),
     # Rows past their table's retention (app/db/retention.py). Hourly,

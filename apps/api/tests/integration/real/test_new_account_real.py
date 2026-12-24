@@ -29,7 +29,7 @@ from app.services.conversation.log_store import ConversationLogStore
 from app.services.conversation_service import get_conversations
 from app.services.delivery.chat_channel import ChatChannel
 from app.services.oauth.oauth_service import store_user_info
-from app.services.onboarding.onboarding_service import get_user_onboarding_status
+from app.services.onboarding.onboarding_service import get_own_onboarding_status
 from app.services.platform_link_service import PlatformLinkService, open_platform_chat
 from app.worker import TASK_FUNCTIONS
 
@@ -53,7 +53,7 @@ async def _run_queued_jobs(pool: ArqRedis) -> int:
 
 
 async def _has_used_gaia(user_id: str) -> bool:
-    return (await get_user_onboarding_status(user_id)).has_used_gaia
+    return (await get_own_onboarding_status(user_id)).has_used_gaia
 
 
 @pytest.fixture
@@ -80,7 +80,7 @@ async def newcomer(
 
 
 async def test_signing_up_does_not_look_like_having_used_gaia(newcomer: str) -> None:
-    status = await get_user_onboarding_status(newcomer)
+    status = await get_own_onboarding_status(newcomer)
 
     assert (status.completed, status.has_used_gaia) == (False, False)
 

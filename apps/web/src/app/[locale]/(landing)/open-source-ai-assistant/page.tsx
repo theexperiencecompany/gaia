@@ -82,10 +82,10 @@ export default function OpenSourceAIAssistantPage() {
         ]}
       />
       <header className="mx-auto max-w-5xl px-6 pt-36 text-center">
-        <h1 className="mb-4 font-serif text-5xl font-normal text-white md:text-6xl">
+        <h1 className="mb-4 font-serif text-5xl font-normal text-ink-strong md:text-6xl">
           Self-Hosted AI Assistant, Source Code Included
         </h1>
-        <p className="mx-auto max-w-2xl text-xl text-zinc-400">
+        <p className="mx-auto max-w-2xl text-xl text-ink-muted">
           Looking for an open source AI assistant you can run yourself? GAIA's
           full source is public under the PolyForm Noncommercial license, so you
           can self-host it free for personal use. It manages your email,

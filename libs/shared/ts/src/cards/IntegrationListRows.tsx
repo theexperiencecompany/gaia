@@ -27,14 +27,14 @@ interface IntegrationRowProps {
 export function IntegrationRow({
   integration,
   onConnect,
-}: IntegrationRowProps) {
+}: Readonly<IntegrationRowProps>) {
   const { openIntegration } = useIntegrationPages();
   const isConnected = integration.status === "connected";
   // Use backend's 'available' field for platform integrations
   const isAvailable = integration.source === "custom" || integration.available;
 
   return (
-    <Box className="group flex items-start gap-3 p-3 transition-colors hover:bg-zinc-700">
+    <Box className="group flex items-start gap-3 p-3 transition-colors hover:bg-tint">
       <Press
         className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 text-left"
         onPress={() => openIntegration(integration.id)}
@@ -50,7 +50,7 @@ export function IntegrationRow({
 
         <Box className="min-w-0 flex-1">
           <Box className="flex items-center gap-2">
-            <Text className="text-sm font-medium text-white">
+            <Text className="text-sm font-medium text-ink-strong">
               {integration.name}
             </Text>
             {isConnected && (
@@ -59,7 +59,7 @@ export function IntegrationRow({
               </Chip>
             )}
           </Box>
-          <Paragraph className="mt-1 text-xs text-zinc-400">
+          <Paragraph className="mt-1 text-xs text-ink-muted">
             {integration.description}
           </Paragraph>
         </Box>
@@ -90,12 +90,12 @@ interface SuggestedIntegrationRowProps {
 /** A community integration the user can add: opens its marketplace page, with Add. */
 export function SuggestedIntegrationRow({
   suggestion,
-}: SuggestedIntegrationRowProps) {
+}: Readonly<SuggestedIntegrationRowProps>) {
   const { openMarketplace } = useIntegrationPages();
   const { isAdding, add } = useAddCommunityIntegration(suggestion);
 
   return (
-    <Box className="group flex items-start gap-3 p-3 transition-colors hover:bg-zinc-700">
+    <Box className="group flex items-start gap-3 p-3 transition-colors hover:bg-tint">
       <Press
         className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 text-left"
         onPress={() => openMarketplace(suggestion.slug)}
@@ -110,7 +110,7 @@ export function SuggestedIntegrationRow({
 
         <Box className="min-w-0 flex-1">
           <Box className="flex items-center gap-2">
-            <Text className="text-sm font-medium text-white">
+            <Text className="text-sm font-medium text-ink-strong">
               {suggestion.name}
             </Text>
             <Chip
@@ -122,7 +122,7 @@ export function SuggestedIntegrationRow({
               Community
             </Chip>
           </Box>
-          <Paragraph className="mt-1 line-clamp-2 text-xs text-zinc-400">
+          <Paragraph className="mt-1 line-clamp-2 text-xs text-ink-muted">
             {suggestion.description}
           </Paragraph>
         </Box>

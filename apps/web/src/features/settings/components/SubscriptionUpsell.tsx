@@ -1,6 +1,7 @@
 "use client";
 
 import { Chip } from "@heroui/react";
+import { surfaceVariants } from "@shared/cards/surface";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { paywallCopyFor } from "@/features/pricing/constants";
 import { SettingsPage } from "@/features/settings/components/ui/SettingsPage";
@@ -15,18 +16,24 @@ interface SubscriptionUpsellProps {
 /** The settings plan page for someone without an active subscription. */
 export function SubscriptionUpsell({
   hasEverSubscribed,
-}: SubscriptionUpsellProps) {
+}: Readonly<SubscriptionUpsellProps>) {
   const openUpgradeModal = useUpgradeModalStore((s) => s.openModal);
   const copy = paywallCopyFor({ hasEverSubscribed });
 
   return (
     <SettingsPage>
       {/* Plan summary header */}
-      <div className="rounded-2xl bg-zinc-900/60 px-5 py-4">
+      <div
+        className={surfaceVariants({
+          tone: "panel",
+          pad: "none",
+          className: "px-5 py-4",
+        })}
+      >
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-xs font-medium text-zinc-500">Current Plan</p>
-            <p className="mt-1 text-2xl font-semibold text-white">
+            <p className="text-xs font-medium text-ink-faint">Current Plan</p>
+            <p className="mt-1 text-2xl font-semibold text-ink-strong">
               {copy.planLabel}
             </p>
           </div>
@@ -34,12 +41,12 @@ export function SubscriptionUpsell({
             Inactive
           </Chip>
         </div>
-        <p className="mt-1 text-sm text-zinc-500">{copy.body}</p>
+        <p className="mt-1 text-sm text-ink-faint">{copy.body}</p>
       </div>
 
       <SettingsSection title={`${copy.cta} to GAIA Pro`}>
         <div className="px-4 py-4 space-y-3">
-          <p className="text-sm text-zinc-400">
+          <p className="text-sm text-ink-muted">
             Subscribe and you get chat, workflows, priority support and the
             private Discord.
           </p>

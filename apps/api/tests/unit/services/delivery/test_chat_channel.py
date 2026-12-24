@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, patch
 
 from pydantic import ValidationError
 import pytest
+from tests.helpers import last_await
 import time_machine
 
 from app.constants.notifications import (
@@ -15,6 +16,7 @@ from app.constants.notifications import (
 from app.db.repositories.device_tokens import device_token_repository
 from app.db.repositories.users import user_repository
 from app.models.chat_models import ConversationSource
+from app.models.device_token_models import PlatformType
 from app.models.platform_models import PlatformLinkEntry
 from app.models.user_models import UserDocument
 from app.services.delivery import chat_channel
@@ -24,6 +26,7 @@ from app.services.delivery.chat_channel import (
     Phone,
     ProactiveTarget,
     phone_replaces,
+    phones_in_reach,
     pick_place,
     proactive_destination,
     proactive_surface,
@@ -74,7 +77,7 @@ def _two_linked_user() -> UserDocument:
 def phone() -> Iterator[AsyncMock]:
     """No phone of the user's has notifications on, unless a test says so."""
     with patch.object(
-        device_token_repository, "has_active_since", AsyncMock(return_value=False)
+        device_token_repository, "list_active_since", AsyncMock(return_value=[])
     ) as reachable:
         yield reachable
 
@@ -293,6 +296,14 @@ class TestChannelFor:
         assert chat_channel.channel_for(_two_linked_user(), ConversationSource.DISCORD) is None
 
 
+async def test_phones_can_be_asked_for_by_platform(phone: AsyncMock) -> None:
+    phone.return_value = ["ExponentPushToken[a]"]
+
+    assert await phones_in_reach(USER_ID, platform=PlatformType.IOS) == ["ExponentPushToken[a]"]
+
+    assert last_await(phone).kwargs == {"platform": PlatformType.IOS}
+
+
 class TestResolveProactiveTarget:
     async def test_reads_order_links_and_preferences_off_one_document(self) -> None:
         user = UserDocument.model_validate(
@@ -335,14 +346,16 @@ class TestResolveProactiveTarget:
     async def test_a_phone_seen_in_the_last_month_is_where_the_user_is_reached(
         self, phone: AsyncMock
     ) -> None:
-        phone.return_value = True
+        phone.return_value = ["ExponentPushToken[a]"]
         with patch.object(user_repository, "get", AsyncMock(return_value=_two_linked_user())):
             assert await resolve_proactive_target(USER_ID) == Phone()
 
-        phone.assert_awaited_once_with(USER_ID, datetime.now(UTC) - timedelta(days=30))
+        phone.assert_awaited_once_with(
+            USER_ID, datetime.now(UTC) - timedelta(days=30), platform=None
+        )
 
     async def test_passing_over_the_phone_finds_the_first_chat_app(self, phone: AsyncMock) -> None:
-        phone.return_value = True
+        phone.return_value = ["ExponentPushToken[a]"]
         with patch.object(user_repository, "get", AsyncMock(return_value=_two_linked_user())):
             picked = await resolve_proactive_target(USER_ID, skip_phone=True)
 

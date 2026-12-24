@@ -1727,6 +1727,16 @@ class TestTwitterAfterHooks:
         )
 
     @patch("app.services.composio.hooks.twitter_hooks.current_stream_writer")
+    def test_user_lookup_after_hook_nobody_found(self, mock_writer: MagicMock) -> None:
+        writer = _noop_writer()
+        mock_writer.return_value = writer
+        result = twitter_user_lookup_after_hook(
+            "TWITTER_USER_LOOKUP_BY_USERNAME", "TWITTER", _make_response({"data": None})
+        )
+        assert result == {"users": []}
+        writer.assert_not_called()
+
+    @patch("app.services.composio.hooks.twitter_hooks.current_stream_writer")
     def test_user_lookup_after_hook_bare_user_object(self, mock_writer: MagicMock) -> None:
         mock_writer.return_value = _noop_writer()
         response = _make_response({"id": "u9", "username": "bare", "name": "Bare"})

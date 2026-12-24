@@ -7,7 +7,7 @@
 #      filesystem on first boot, mounts it at $JUICEFS_HOST_MOUNT_PATH).
 #      Skipped transparently when R2/JuiceFS env vars are missing — local dev
 #      without R2 still works; the storage helpers no-op when the mount is
-#      absent.
+#      absent. JUICEFS_MOUNT=off skips it for a one-shot job that reads no files.
 #   3. Exec the requested command.
 
 set -e
@@ -48,7 +48,7 @@ for v in $_jfs_required; do
     fi
 done
 
-if [ "$_jfs_missing" = "1" ] && [ -n "${INFISICAL_MACHINE_IDENTITY_CLIENT_ID:-}" ] && [ -n "${INFISICAL_MACHINE_IDENTITY_CLIENT_SECRET:-}" ] && [ -n "${INFISICAL_PROJECT_ID:-}" ]; then
+if [ "${JUICEFS_MOUNT:-on}" != "off" ] && [ "$_jfs_missing" = "1" ] && [ -n "${INFISICAL_MACHINE_IDENTITY_CLIENT_ID:-}" ] && [ -n "${INFISICAL_MACHINE_IDENTITY_CLIENT_SECRET:-}" ] && [ -n "${INFISICAL_PROJECT_ID:-}" ]; then
     _jfs_env_file="$(mktemp)"
     if python - "$_jfs_env_file" <<'PY'
 import os
@@ -102,7 +102,9 @@ for v in $_jfs_required; do
     fi
 done
 
-if [ "$_jfs_can_mount" = "1" ] && command -v juicefs >/dev/null 2>&1; then
+if [ "${JUICEFS_MOUNT:-on}" = "off" ]; then
+    echo "[entrypoint] JuiceFS not mounted (JUICEFS_MOUNT=off)"
+elif [ "$_jfs_can_mount" = "1" ] && command -v juicefs >/dev/null 2>&1; then
     META_URL=$(printf '%s' "$JUICEFS_META_URL_TEMPLATE" | sed 's/{shard}/0/g')
     BUCKET_URL="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com/${R2_BUCKET}"
 

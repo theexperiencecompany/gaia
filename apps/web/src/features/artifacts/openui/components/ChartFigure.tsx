@@ -7,7 +7,7 @@ interface FigureProps {
   children: ReactNode;
 }
 
-export function Figure({ title, subtitle, children }: FigureProps) {
+export function Figure({ title, subtitle, children }: Readonly<FigureProps>) {
   return (
     <figure className="flex min-w-0 flex-col gap-2">
       <figcaption>

@@ -14,7 +14,7 @@ interface LiveScreenProps {
  * the stream is live, what it is waiting on. Every surface (chat card, side
  * panel, the bot user's live page) renders the screen through this.
  */
-export function LiveScreen({ live, interactive }: LiveScreenProps) {
+export function LiveScreen({ live, interactive }: Readonly<LiveScreenProps>) {
   return (
     <>
       {/* h-auto keeps the element at the frame's own aspect ratio (the canvas
@@ -34,7 +34,7 @@ export function LiveScreen({ live, interactive }: LiveScreenProps) {
         )}
       </div>
       {live.status !== "live" && (
-        <div className="flex items-center gap-2 px-3 py-2 text-xs text-zinc-400">
+        <div className="flex items-center gap-2 px-3 py-2 text-xs text-ink-muted">
           {live.status === "connecting" && (
             <Spinner size="sm" color="current" />
           )}

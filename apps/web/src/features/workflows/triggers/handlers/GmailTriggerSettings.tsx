@@ -37,7 +37,7 @@ const GMAIL_INTERVAL_PRESETS = [15, 60, 360, 1440]; // 15m, 1h, 6h, 1d
 function GmailPollSettings({
   triggerConfig,
   onConfigChange,
-}: TriggerSettingsProps) {
+}: Readonly<TriggerSettingsProps>) {
   const config = triggerConfig as GmailPollConfig;
   const currentInterval = config.trigger_data?.interval ?? 15;
 
@@ -67,7 +67,7 @@ function GmailPollSettings({
 }
 
 // Wrapper that only renders settings for poll_inbox — other gmail triggers have none
-export function GmailTriggerSettings(props: TriggerSettingsProps) {
+export function GmailTriggerSettings(props: Readonly<TriggerSettingsProps>) {
   const config = props.triggerConfig as GmailPollConfig;
   if (config.trigger_name !== "gmail_poll_inbox") return null;
   return <GmailPollSettings {...props} />;

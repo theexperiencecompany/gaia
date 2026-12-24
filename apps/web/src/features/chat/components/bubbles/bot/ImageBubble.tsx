@@ -19,14 +19,14 @@ export default function ImageBubble({
   image_data,
   setOpenImage,
   setImageData,
-}: ImageBubbleProps) {
+}: Readonly<ImageBubbleProps>) {
   // Only use image_data for image information
   if (!image_data?.url && !loading) return null;
 
   return (
     <>
       {!loading && image_data?.url ? (
-        <div className="mb-4 aspect-square max-h-[350px] min-h-[350px] max-w-[350px] min-w-[350px] overflow-hidden rounded-3xl">
+        <div className="mb-4 aspect-square max-h-87.5 min-h-87.5 max-w-87.5 min-w-87.5 overflow-hidden rounded-3xl">
           <Image
             alt="Generated Image"
             className="my-2 cursor-pointer! rounded-3xl"
@@ -45,10 +45,10 @@ export default function ImageBubble({
           />
         </div>
       ) : (
-        <Skeleton className="mb-4 aspect-square max-h-[350px] min-h-[350px] max-w-[350px] min-w-[350px] overflow-hidden rounded-3xl" />
+        <Skeleton className="mb-4 aspect-square max-h-87.5 min-h-87.5 max-w-87.5 min-w-87.5 overflow-hidden rounded-3xl" />
       )}
       {text.trim() && (
-        <div className="chat_bubble bg-zinc-800">
+        <div className="chat_bubble bg-card">
           <span>{text}</span>
         </div>
       )}

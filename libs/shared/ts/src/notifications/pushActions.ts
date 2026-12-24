@@ -71,6 +71,8 @@ export interface PushActionPorts {
   ) => Promise<Pick<ReminderResponse, "scheduled_at">>;
   say: (message: string) => void;
   sayFailed: (message: string) => void;
+  /** Log what went wrong; the user is told by sayFailed, or keeps their words. */
+  onError: (what: string, error: unknown) => void;
 }
 
 /** Finish in the open app what the user pressed on a notification, and show how it went. */
@@ -110,7 +112,8 @@ export function createPushActions(ports: PushActionPorts) {
       const isOpen = await ports.open(push);
       if (!isOpen || !approvalId || !conversationId) return;
       await decideFresh(conversationId, approvalId, decision);
-    } catch {
+    } catch (error) {
+      ports.onError("an approval was not decided", error);
       // The card is on screen, still waiting: it is where to try again.
       ports.sayFailed(APPROVAL_COPY.submitFailed);
     } finally {
@@ -119,11 +122,14 @@ export function createPushActions(ports: PushActionPorts) {
   }
 
   async function reply(push: PushData, text: string): Promise<void> {
-    const isOpen = await ports.open(push);
-    if (!text) return;
-    if (isOpen && push.conversation_id)
-      await ports.send(push.conversation_id, text);
-    else ports.keepDraft(text);
+    try {
+      const isOpen = await ports.open(push);
+      if (isOpen && text && push.conversation_id)
+        return await ports.send(push.conversation_id, text);
+    } catch (error) {
+      ports.onError("a reply was not sent", error);
+    }
+    if (text) ports.keepDraft(text);
   }
 
   async function snooze(push: PushData): Promise<void> {
@@ -135,6 +141,7 @@ export function createPushActions(ports: PushActionPorts) {
       );
       ports.say(at ? PUSH_COPY.snoozedUntil(clock(at)) : PUSH_COPY.snoozed);
     } catch (error) {
+      ports.onError("a reminder was not snoozed", error);
       const isGone =
         error instanceof ApiError && error.status === HTTP_NOT_FOUND;
       ports.sayFailed(isGone ? PUSH_COPY.notSnoozable : PUSH_COPY.snoozeFailed);

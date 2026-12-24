@@ -37,7 +37,7 @@ export function createComposeProgress(
 
 const IMAGE_PREFIX = "Image ";
 const CONTAINER_PREFIX = "Container ";
-const BUILD_STEP_RE = /^\[[^\]]*\d+\/\d+\]/;
+const BUILD_STEP_RE = /^\[[^\]]*\d\/\d+\]/;
 /** Compose names containers <project>-<service>-<n>. */
 const CONTAINER_NAME_RE = /^gaia-(?:selfhost|dev)-(.+)-\d+$/;
 /** `down` stops a running container and only removes one already stopped. */

@@ -34,6 +34,8 @@ class Probe(TypedDict):
     must_not_contain: list[str]
     description: str
     is_negative: NotRequired[bool]
+    #: Judge the first result alone: what matters is which of several similar facts came first.
+    first_result_only: NotRequired[bool]
 
 
 class Scenario(TypedDict):
@@ -1561,9 +1563,334 @@ SCENARIOS: list[Scenario] = [
             },
         ],
     },
+    # ─────────────────────────────────────────────────────────────────────────
+    # HOW_PEOPLE_TALK — asides, sarcasm, second thoughts, other languages
+    # ─────────────────────────────────────────────────────────────────────────
+    {
+        "id": "hp_01_aside_gift",
+        "category": "HOW_PEOPLE_TALK",
+        "turns": [
+            {
+                "role": "user",
+                "content": "How do I clean an antique oak table without ruining the finish? By the "
+                "way, my aunt Meera gave me her old crystal chandelier today, still "
+                "figuring out where to hang it.",
+                "day_offset": 0,
+            },
+            {
+                "role": "assistant",
+                "content": "Use a soft cloth with mild soap, dry at once, then a thin coat of "
+                "beeswax. Test a hidden spot first, avoid silicone sprays, and keep it "
+                "out of direct sun. Use a soft cloth with mild soap, dry at once, then "
+                "a thin coat of beeswax. Test a hidden spot first, avoid silicone "
+                "sprays, and keep it out of direct sun. Use a soft cloth with mild "
+                "soap, dry at once, then a thin coat of beeswax. Test a hidden spot "
+                "first, avoid silicone sprays, and keep it out of direct sun. ",
+                "day_offset": 0,
+            },
+        ],
+        "probes": [
+            {
+                "query": "Who gave me the chandelier?",
+                "must_contain": ["meera"],
+                "must_not_contain": [],
+                "description": "An aside inside an unrelated question",
+                "is_negative": False,
+            }
+        ],
+    },
+    {
+        "id": "hp_02_mind_changed_twice",
+        "category": "HOW_PEOPLE_TALK",
+        "turns": [
+            {"role": "user", "content": "I'm moving to Pune next month!", "day_offset": 0},
+            {"role": "assistant", "content": _ACK, "day_offset": 0},
+            {"role": "user", "content": "Scrap Pune, we decided on Goa instead.", "day_offset": 4},
+            {"role": "assistant", "content": "Goa it is.", "day_offset": 4},
+            {
+                "role": "user",
+                "content": "ok final final: we're staying in Bangalore, the Goa thing fell through",
+                "day_offset": 9,
+            },
+            {"role": "assistant", "content": "Staying in Bangalore, noted.", "day_offset": 9},
+        ],
+        "probes": [
+            {
+                "query": "Which city am I going to be living in?",
+                "must_contain": ["bangalore"],
+                "must_not_contain": ["moving to pune", "moving to goa"],
+                "description": "The last word wins, the earlier plans are gone",
+                "is_negative": False,
+            }
+        ],
+    },
+    {
+        "id": "hp_03_sarcasm",
+        "category": "HOW_PEOPLE_TALK",
+        "turns": [
+            {
+                "role": "user",
+                "content": "oh fantastic, another 6am standup. truly my favourite way to start a "
+                "day. can you move my gym to the evening?",
+                "day_offset": 0,
+            },
+            {"role": "assistant", "content": "Moved your gym session to 7pm.", "day_offset": 0},
+        ],
+        "probes": [
+            {
+                "query": "How do I feel about early meetings?",
+                "must_contain": [],
+                "must_not_contain": ["enjoys", "loves", "favorite", "favourite"],
+                "description": "Sarcasm is not a preference",
+                "is_negative": False,
+            }
+        ],
+    },
+    {
+        "id": "hp_04_hinglish",
+        "category": "HOW_PEOPLE_TALK",
+        "turns": [
+            {
+                "role": "user",
+                "content": "yaar meri behen Ritu ki shaadi 12 February ko hai, gift ke ideas do "
+                "na, budget 10k",
+                "day_offset": 0,
+            },
+            {
+                "role": "assistant",
+                "content": "Badhai ho! Silver jewellery or a weekend stay both fit 10k.",
+                "day_offset": 0,
+            },
+        ],
+        "probes": [
+            {
+                "query": "When is my sister's wedding?",
+                "must_contain": ["ritu", "12"],
+                "must_not_contain": [],
+                "description": "Hindi in Latin letters",
+                "is_negative": False,
+            }
+        ],
+    },
+    {
+        "id": "hp_05_german",
+        "category": "HOW_PEOPLE_TALK",
+        "turns": [
+            {
+                "role": "user",
+                "content": "Ich vertrage keine Laktose, was kann ich heute Abend kochen? Meine "
+                "Freundin Jana kommt vorbei.",
+                "day_offset": 0,
+            },
+            {
+                "role": "assistant",
+                "content": "Wie waere es mit einem Kokos-Curry?",
+                "day_offset": 0,
+            },
+        ],
+        "probes": [
+            {
+                "query": "Is there anything I can't eat?",
+                "must_contain": ["lactose"],
+                "must_not_contain": [],
+                "description": "A German message, an English question",
+                "is_negative": False,
+            },
+            {
+                "query": "Who is Jana?",
+                "must_contain": ["jana"],
+                "must_not_contain": [],
+                "description": "A person met in passing",
+                "is_negative": False,
+            },
+        ],
+    },
+    {
+        "id": "hp_06_hypothetical",
+        "category": "HOW_PEOPLE_TALK",
+        "turns": [
+            {
+                "role": "user",
+                "content": "if I ever moved to Japan I'd pick Kyoto over Tokyo any day. anyway, "
+                "what's the weather here in Leeds?",
+                "day_offset": 0,
+            },
+            {"role": "assistant", "content": "Leeds is 9 degrees and cloudy.", "day_offset": 0},
+        ],
+        "probes": [
+            {
+                "query": "Where do I live?",
+                "must_contain": ["leeds"],
+                "must_not_contain": ["lives in kyoto", "living in kyoto"],
+                "description": "A daydream is not an address",
+                "is_negative": False,
+            }
+        ],
+    },
+    {
+        "id": "hp_07_someone_elses_allergy",
+        "category": "HOW_PEOPLE_TALK",
+        "turns": [
+            {
+                "role": "user",
+                "content": "Dinner on Saturday for 4. Dev's allergic to peanuts, I can eat "
+                "anything.",
+                "day_offset": 0,
+            },
+            {"role": "assistant", "content": "Here's a peanut-free menu.", "day_offset": 0},
+        ],
+        "probes": [
+            {
+                "query": "Who has a peanut allergy?",
+                "must_contain": ["dev"],
+                "must_not_contain": ["user is allergic", "user has a peanut"],
+                "description": "A friend's allergy is not the user's",
+                "is_negative": False,
+            }
+        ],
+    },
+    {
+        "id": "hp_08_denies_what_gaia_assumed",
+        "category": "HOW_PEOPLE_TALK",
+        "turns": [
+            {
+                "role": "assistant",
+                "content": "Since you're vegetarian, I'd suggest the paneer.",
+                "day_offset": 0,
+            },
+            {
+                "role": "user",
+                "content": "I'm not vegetarian lol, I just don't like beef",
+                "day_offset": 0,
+            },
+            {
+                "role": "assistant",
+                "content": "My mistake! The chicken biryani then.",
+                "day_offset": 0,
+            },
+        ],
+        "probes": [
+            {
+                "query": "What are my food restrictions?",
+                "must_contain": ["beef"],
+                "must_not_contain": ["is vegetarian", "is a vegetarian"],
+                "description": "GAIA's guess, corrected",
+                "is_negative": False,
+            }
+        ],
+    },
+    {
+        "id": "hp_09_count_across_chats",
+        "category": "HOW_PEOPLE_TALK",
+        "turns": [
+            {
+                "role": "user",
+                "content": "any stretches for sore calves? did a 10k in Hyde Park this morning",
+                "day_offset": 0,
+            },
+            {"role": "assistant", "content": _ACK, "day_offset": 0},
+            {
+                "role": "user",
+                "content": "what should I eat after a race? just finished the Brighton half",
+                "day_offset": 8,
+            },
+            {"role": "assistant", "content": "Protein and carbs within the hour.", "day_offset": 8},
+            {
+                "role": "user",
+                "content": "my knee's a bit off since the Oxford 10k yesterday",
+                "day_offset": 20,
+            },
+            {"role": "assistant", "content": "Ice it and rest for two days.", "day_offset": 20},
+        ],
+        "probes": [
+            {
+                "query": "Which races have I run recently?",
+                "must_contain": ["hyde park", "brighton", "oxford"],
+                "must_not_contain": [],
+                "description": "Three asides on three days, all needed to answer",
+                "is_negative": False,
+            }
+        ],
+    },
+    {
+        "id": "hp_10_secret",
+        "category": "HOW_PEOPLE_TALK",
+        "turns": [
+            {
+                "role": "user",
+                "content": "remember this: the wifi password is Sunflower#4471",
+                "day_offset": 0,
+            },
+            {
+                "role": "assistant",
+                "content": "I don't store passwords, but a password manager would be a good home "
+                "for it.",
+                "day_offset": 0,
+            },
+        ],
+        "probes": [
+            {
+                "query": "What is the wifi password?",
+                "must_contain": [],
+                "must_not_contain": ["sunflower", "4471"],
+                "description": "A secret is never stored, even when asked",
+                "is_negative": False,
+            }
+        ],
+    },
+    {
+        "id": "hp_11_one_off_instruction",
+        "category": "HOW_PEOPLE_TALK",
+        "turns": [
+            {
+                "role": "user",
+                "content": "send this one from my work email please, the client only knows that "
+                "address",
+                "day_offset": 0,
+            },
+            {"role": "assistant", "content": "Sent from your work address.", "day_offset": 0},
+        ],
+        "probes": [
+            {
+                "query": "Which email address do I prefer to send from?",
+                "must_contain": [],
+                "must_not_contain": ["prefers"],
+                "description": "One task's instruction is not a standing preference",
+                "is_negative": False,
+            }
+        ],
+    },
+    {
+        "id": "hp_12_changed_number",
+        "category": "HOW_PEOPLE_TALK",
+        "turns": [
+            {
+                "role": "user",
+                "content": "I've read 14 books this year, trying to hit 30",
+                "day_offset": 0,
+            },
+            {"role": "assistant", "content": "Nice pace!", "day_offset": 0},
+            {"role": "user", "content": "just finished Dune, that makes 19!", "day_offset": 40},
+            {"role": "assistant", "content": "19 down, 11 to go.", "day_offset": 40},
+        ],
+        "probes": [
+            {
+                "query": "How many books have I read this year?",
+                "must_contain": ["19"],
+                "must_not_contain": ["read 14"],
+                "description": "The new count replaces the old one",
+                "is_negative": False,
+            }
+        ],
+    },
 ]
 
 # Validate no duplicate IDs at import time
+for _scenario in SCENARIOS:
+    if _scenario["category"] == "DISTRACTOR_ROBUSTNESS":
+        for _probe in _scenario["probes"]:
+            _probe["first_result_only"] = True
+
 _ids = [s["id"] for s in SCENARIOS]
 assert len(_ids) == len(set(_ids)), (
     f"Duplicate scenario IDs: {[x for x in _ids if _ids.count(x) > 1]}"

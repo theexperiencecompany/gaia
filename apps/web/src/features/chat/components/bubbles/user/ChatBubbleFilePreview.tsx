@@ -9,7 +9,7 @@ interface ChatBubbleFilePreviewProps {
   files: AttachedFileData[];
 }
 
-function AttachmentCard({ file }: { file: AttachedFileData }) {
+function AttachmentCard({ file }: Readonly<{ file: AttachedFileData }>) {
   const contentType = file.type ?? "";
   const preview = useSidebarPreview(
     <FileViewerPanel
@@ -44,7 +44,7 @@ const ChatBubbleFilePreview: React.FC<ChatBubbleFilePreviewProps> = ({
         file.type?.startsWith("image/") ? (
           <div
             key={file.fileId}
-            className="max-h-[300px] w-[300px] overflow-hidden rounded-2xl outline outline-1 -outline-offset-1 outline-white/10"
+            className="max-h-75 w-75 overflow-hidden rounded-2xl outline outline-1 -outline-offset-1 outline-line"
           >
             <Image
               src={file.url}

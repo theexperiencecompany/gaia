@@ -1,4 +1,5 @@
 import { getUserTimezone } from "@shared/api/timezone";
+import { trimTrailingSlashes } from "@shared/utils";
 import type { AxiosError, InternalAxiosRequestConfig } from "axios";
 import axios from "axios";
 import { analyticsRequestHeaders } from "@/lib/analytics-headers";
@@ -38,9 +39,8 @@ axios.defaults.timeout =
     : DEFAULT_API_TIMEOUT_MS;
 
 /** The configured base, without a trailing slash: `https://api.…/api/v1`. */
-export const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL.replace(
-  /\/+$/,
-  "",
+export const apiBaseUrl = trimTrailingSlashes(
+  process.env.NEXT_PUBLIC_API_BASE_URL,
 );
 
 /** The server root the generated `paths` hang off (see toApiOrigin). */

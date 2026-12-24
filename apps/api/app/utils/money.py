@@ -1,6 +1,6 @@
 """One reading of a provider amount: minor units plus the currency they are in."""
 
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from app.constants.payments import ISO_4217_DEFAULT_EXPONENT, ISO_4217_EXPONENTS
 
@@ -13,6 +13,15 @@ def currency_exponent(currency: str) -> int:
 def to_major_units(amount_minor: int, currency: str) -> Decimal:
     """Convert a minor-unit amount to the currency's major unit, exactly."""
     return Decimal(amount_minor).scaleb(-currency_exponent(currency))
+
+
+def milliunits_to_minor(milliunits: int, currency: str) -> int:
+    """Convert Apple's thousandths of a major unit to the currency's minor unit, half up."""
+    return int(
+        (Decimal(milliunits).scaleb(currency_exponent(currency) - 3)).to_integral_value(
+            rounding=ROUND_HALF_UP
+        )
+    )
 
 
 def format_money(amount_minor: int, currency: str) -> str:

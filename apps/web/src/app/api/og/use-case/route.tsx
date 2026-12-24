@@ -13,6 +13,7 @@ import {
   getToolIconConfig,
 } from "@/config/toolIconConfig";
 import { internalApiHeaders } from "@/lib/internalApiHeaders";
+import { iconTilt } from "@/utils/iconTilt";
 import {
   colors,
   createErrorResponse,
@@ -84,16 +85,14 @@ function ToolCategoryIcon({
   index,
   total,
   siteBaseUrl,
-}: ToolCategoryIconProps) {
+}: Readonly<ToolCategoryIconProps>) {
   const iconConfig = getToolIconConfig(category.toLowerCase());
   const iconPath = getOgIconPath(category.toLowerCase());
-
-  const rotation = total > 1 ? (index % 2 === 0 ? "8deg" : "-8deg") : "0deg";
 
   const tileStyle = {
     width: 100,
     height: 100,
-    transform: `rotate(${rotation})`,
+    transform: `rotate(${iconTilt(index, total)})`,
     marginLeft: index > 0 ? -6 : 0,
     zIndex: total - index,
   } as const;
@@ -239,13 +238,13 @@ export async function GET(request: NextRequest) {
                     backgroundColor: colors.border,
                   }}
                 >
-                  <span tw="text-2xl font-semibold text-zinc-400">W</span>
+                  <span tw="text-2xl font-semibold text-ink-muted">W</span>
                 </div>
               )}
             </div>
 
             <div
-              tw="text-white mb-3"
+              tw="text-ink-strong mb-3"
               style={{
                 fontSize: 80,
                 fontWeight: 500,

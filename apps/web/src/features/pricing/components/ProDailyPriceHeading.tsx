@@ -1,5 +1,5 @@
+import { formatWholeOrCents } from "@shared/utils/money";
 import { ADVERTISED_PRO_MONTHLY } from "../advertisedPrice";
-import { formatWholeOrCents } from "../utils/money";
 import { getDailyPrice } from "../utils/priceDisplay";
 
 interface ProDailyPriceHeadingProps {

@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends
 
 from app.api.v1.dependencies.oauth_dependencies import get_current_user
 from app.models.user_models import AuthenticatedUser
@@ -39,8 +39,6 @@ async def post_approval_decision(
     An approval already decided commits nothing and says how it ended, so the client shows that instead of the tap.
     """
     user_id = user.user_id
-    if not user_id:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="user_id is required")
     log.set(user={"id": user_id}, hil={"approval_id": approval_id, "decision": payload.decision})
     outcome = await decide_ledger_card(approval_id, user_id=user_id, tap=payload)
     log.set(hil={"resolved": outcome.committed})
@@ -66,8 +64,6 @@ async def post_batch_decision(
     Each item commits exactly once in the log; one already decided or expired never fails the rest.
     """
     user_id = user.user_id
-    if not user_id:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="user_id is required")
     log.set(
         user={"id": user_id},
         hil={"operation": "batch_decision", "count": len(payload.decisions)},

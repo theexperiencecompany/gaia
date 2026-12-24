@@ -18,7 +18,13 @@ from app.workers.queue import enqueue_worker_job
 
 
 async def queue_scout_learn(connection: IntegrationConnection) -> None:
-    """Enqueue a learn so the next brief already scouts a newly connected integration."""
+    """Enqueue a learn so the next brief already scouts a newly connected integration.
+
+    An MCP client opening a server that never went away is no connect: a brief opens one per
+    app, and learning each again took every database connection while the brief was gathered.
+    """
+    if not connection.newly_connected:
+        return
     pool = await RedisPoolManager.get_pool()
     user_id, integration_id = connection.user_id, connection.integration_id
     await enqueue_worker_job(

@@ -4,19 +4,18 @@ import { useRouter } from "next/navigation";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { signupCtaHref } from "@/features/auth/utils/signupCta";
 import { toast } from "@/lib/toast";
-import type { CheckoutSource } from "../api/pricingApi";
 import { writePendingCheckout } from "../lib/pendingCheckout";
 import {
   type CheckoutPhase,
   isCheckoutSettled,
 } from "../stores/checkoutOverlayStore";
-import type { PlanViewerState } from "../types";
+import type { PlanViewerState, WebCheckoutSource } from "../types";
 import { useDodoPayments } from "./useDodoPayments";
 
 interface PricingCardCtaInput {
   /** Where this checkout is started from; rides to the server for funnel
    * attribution and decides where Dodo sends the browser afterwards. */
-  checkoutSource?: CheckoutSource;
+  checkoutSource?: WebCheckoutSource;
   price: number;
   durationIsMonth: boolean;
   planId: string | undefined;

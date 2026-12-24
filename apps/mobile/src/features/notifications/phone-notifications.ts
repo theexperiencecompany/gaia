@@ -49,8 +49,10 @@ async function setRegistered(
 }
 
 async function register(userId: string): Promise<void> {
-  const token = await expoPushToken();
-  const { device_id, platform } = await getDeviceInfo();
+  const [token, { device_id, platform }] = await Promise.all([
+    expoPushToken(),
+    getDeviceInfo(),
+  ]);
   await api.post("/notifications/register-device", {
     token,
     platform,

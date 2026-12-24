@@ -10,6 +10,14 @@ only need the integer.
 # workers) would each apply the same revision; app/db/migrations/env.py takes it.
 SCHEMA_BOOTSTRAP_LOCK_ID = 743_001_993
 
+# Tables langgraph's checkpointer creates and migrates itself.
+LANGGRAPH_TABLES = frozenset(
+    {"checkpoints", "checkpoint_blobs", "checkpoint_writes", "checkpoint_migrations"}
+)
+# Tables no code reads any more, kept until the version that did has stopped serving; the schema
+# gates look past them. The migration that drops one takes it out of here.
+RETIRED_TABLES = frozenset({"memory_conversation_chunks"})
+
 # Same race in langgraph's checkpointer/store setup(): its CREATE TABLE IF NOT EXISTS
 # collides on pg_type ("checkpoint_migrations") when two starters run it at once.
 LANGGRAPH_SETUP_LOCK_ID = 743_001_994
@@ -37,6 +45,10 @@ INTEGRATION_SLUG_LOCK_CLASS = 743_001_997
 # The class half of the (class, hashtext(user_id:integration_id)) transaction lock that serializes
 # changing one user's account list on one integration.
 USER_INTEGRATION_ACCOUNTS_LOCK_CLASS = 743_001_998
+
+# The class half of the (class, hashtext(ordering_key)) transaction lock that makes outbox rows
+# sharing an ordering key commit in the order they were written.
+OUTBOX_ORDERING_LOCK_CLASS = 743_001_999
 
 # Lets one release runner apply the post-deploy steps at a time; held for the whole release.
 RELEASE_STEPS_LOCK_ID = 743_001_996

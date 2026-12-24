@@ -7,9 +7,9 @@ import type { JSX, ReactNode } from "react";
 
 export default function ToolGalleryLayout({
   children,
-}: {
+}: Readonly<{
   children: ReactNode;
-}): JSX.Element {
+}>): JSX.Element {
   const pathname = usePathname();
   const segments = pathname.split("/");
   const activeTool = segments[segments.length - 1];
@@ -17,11 +17,11 @@ export default function ToolGalleryLayout({
     activeTool === toolName || pathname.endsWith(`/${toolName}`);
 
   return (
-    <div className="flex h-full bg-primary-bg">
-      <nav className="w-56 flex-shrink-0 overflow-y-auto border-r border-zinc-800/60 py-4">
+    <div className="flex h-full bg-page">
+      <nav className="w-56 flex-shrink-0 overflow-y-auto border-r border-line py-4">
         <Link
           href="/dev/tool-gallery"
-          className="mb-3 block px-4 text-[10px] font-semibold uppercase tracking-widest text-zinc-500 hover:text-zinc-400"
+          className="mb-3 block px-4 text-3xs font-semibold uppercase tracking-widest text-ink-faint hover:text-ink-muted"
         >
           Tool Gallery
         </Link>
@@ -31,8 +31,8 @@ export default function ToolGalleryLayout({
             href={`/dev/tool-gallery/${fixture.toolName}`}
             className={`block truncate px-4 py-1.5 text-sm transition-colors ${
               isActive(fixture.toolName)
-                ? "bg-zinc-800 font-medium text-zinc-100"
-                : "text-zinc-400 hover:bg-zinc-800/40 hover:text-zinc-200"
+                ? "bg-card font-medium text-ink"
+                : "text-ink-muted hover:bg-tint hover:text-ink"
             }`}
           >
             {fixture.label}

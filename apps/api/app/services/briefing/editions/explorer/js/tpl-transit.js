@@ -315,14 +315,14 @@ ${legend}${conn}
       const W = 444; // the card's measure inside its section padding
       const cal = ed.blocks.find((b) => b.kind === "calendar" && !b.events.some((e) => e.day));
       // Departure and arrival are the day's first and last timed starts, the rows shown or not.
-      const dep = cal && cal.first ? cal.first : ed.time24;
+      const dep = cal?.first ? cal.first : ed.time24;
       const last = cal ? cal.last || "EOD" : "—";
       const arr = last === dep ? "EOD" : last;
       // The pass is never cut: reading blocks ride its body, charts and the goal a flight log card
       // from the same airline lying under it, and a closing group of GAIA's done work the stub.
       const reading = ed.blocks.filter((b) => b.kind !== "chart" && b.kind !== "progress");
       const tail = reading[reading.length - 1];
-      const onStub = tail && tail.kind === "items" && tail.items.every((it) => it.outcome) ? tail : null;
+      const onStub = tail?.kind === "items" && tail.items.every((it) => it.outcome) ? tail : null;
       const ST = { font: face, size: 14, weight: 400, valueWeight: 700, ink, soft: grey };
       const head = (l, r) => `<div class="bph"><span class="lbl">${l}</span><span class="lbl">${r}</span></div>`;
       const key = (c, fills) =>
@@ -352,8 +352,8 @@ ${legend}${conn}
       const figs = [
         s && { v: s.done, l: "done yesterday", sub: s.you && s.gaia ? `you ${s.you} · GAIA ${s.gaia}` : "" },
         ed.awaiting && { v: ed.awaiting, l: "need you", sub: "" },
-        s && s.mail && { v: s.mail, l: "emails handled", sub: "" },
-        s && s.focus && { v: esc(s.focus), l: "focus", sub: "" },
+        s?.mail && { v: s.mail, l: "emails handled", sub: "" },
+        s?.focus && { v: esc(s.focus), l: "focus", sub: "" },
       ].filter(Boolean);
       const fig = (f) => `<div><b>${f.v}</b><span class="lbl">${f.l}</span>${f.sub ? `<span class="lbl sub">${f.sub}</span>` : ""}</div>`;
       const stats = figs.length

@@ -40,8 +40,9 @@ function following(connections: readonly (readonly string[])[]) {
     onReopen: vi.fn(),
     onDrop: vi.fn(),
   };
-  const release = createConversationFollower(ports).open("c1");
-  return { asked, ports, release };
+  const { open, isOpen } = createConversationFollower(ports);
+  const release = open("c1");
+  return { asked, ports, open, isOpen, release };
 }
 
 const settle = async (connections: number) => {
@@ -120,5 +121,18 @@ describe("the head a follow reconnects after", () => {
     release();
 
     expect(asked).toEqual([null, null]);
+  });
+});
+
+describe("whether a conversation is shown", () => {
+  it("is while any view holds it, and not after the last one lets go", () => {
+    const { open, isOpen, release } = following([]);
+    const releaseSecond = open("c1");
+    expect([isOpen("c1"), isOpen("c2")]).toEqual([true, false]);
+
+    release();
+    expect(isOpen("c1")).toBe(true);
+    releaseSecond();
+    expect(isOpen("c1")).toBe(false);
   });
 });

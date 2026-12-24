@@ -319,7 +319,7 @@ export const WeatherCard: React.FC<WeatherCardProps> = ({ weatherData }) => {
 
   return (
     <Box
-      className={`w-full rounded-3xl sm:w-screen sm:max-w-md ${weatherTheme.gradient} relative overflow-hidden p-6 shadow-lg backdrop-blur-xs`}
+      className={`on-media w-full rounded-3xl sm:w-screen sm:max-w-md ${weatherTheme.gradient} relative overflow-hidden p-6 backdrop-blur-xs`}
     >
       <WeatherLocationHeader
         weatherData={weatherData}
@@ -351,13 +351,13 @@ export const WeatherCard: React.FC<WeatherCardProps> = ({ weatherData }) => {
                 })}
               >
                 <Box className="flex items-center">
-                  <Text className="text-sm font-normal text-white">
+                  <Text className="text-sm font-normal text-ink-strong">
                     Weekly Forecast
                   </Text>
                 </Box>
                 <Accordion.Indicator
                   className={accordionStyles.indicator({
-                    className: toneVariants({ tone: "white" }),
+                    className: toneVariants({ tone: "strong" }),
                   })}
                 />
               </Accordion.Trigger>
@@ -387,13 +387,13 @@ export const WeatherCard: React.FC<WeatherCardProps> = ({ weatherData }) => {
               })}
             >
               <Box className="flex items-center">
-                <Text className="text-sm font-normal text-white">
+                <Text className="text-sm font-normal text-ink-strong">
                   Additional Information
                 </Text>
               </Box>
               <Accordion.Indicator
                 className={accordionStyles.indicator({
-                  className: toneVariants({ tone: "white" }),
+                  className: toneVariants({ tone: "strong" }),
                 })}
               />
             </Accordion.Trigger>
@@ -426,7 +426,7 @@ function WeatherLocationHeader({
   weatherTheme,
   useFahrenheit,
   onUseFahrenheitChange,
-}: WeatherLocationHeaderProps) {
+}: Readonly<WeatherLocationHeaderProps>) {
   return (
     <Box className="mb-3 flex items-start justify-between gap-4 sm:gap-10">
       <Box className="flex min-w-0 flex-1 items-start">
@@ -435,7 +435,7 @@ function WeatherLocationHeader({
           color={"white"}
         />
         <Box>
-          <Heading className="flex items-center text-xl font-bold text-white">
+          <Heading className="flex items-center text-xl font-bold text-ink-strong">
             {weatherData.location.city}
             {weatherData.location.region
               ? `, ${weatherData.location.region}`
@@ -457,7 +457,7 @@ function WeatherLocationHeader({
           options={["°F", "°C"]}
           isSelected={useFahrenheit}
           onChange={onUseFahrenheitChange}
-          className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 p-1 text-white hover:bg-white/20"
+          className="flex h-8 w-8 items-center justify-center rounded-full bg-tint p-1 text-ink-strong hover:bg-gleam/20"
         >
           <ThermometerWarmIcon className="h-5 w-5" />
         </OptionToggle>
@@ -480,7 +480,7 @@ function MainWeatherDisplay({
   displayFeelsLike,
   useFahrenheit,
   description,
-}: MainWeatherDisplayProps) {
+}: Readonly<MainWeatherDisplayProps>) {
   return (
     <Box className="mb-2 flex items-center justify-between gap-5">
       <Box className="flex items-center justify-center">
@@ -489,8 +489,10 @@ function MainWeatherDisplay({
 
       <Box>
         <Box className="flex items-baseline">
-          <Text className="text-4xl font-bold text-white">{displayTemp}°</Text>
-          <Text className="ml-1 text-sm font-medium text-white/80">
+          <Text className="text-4xl font-bold text-ink-strong">
+            {displayTemp}°
+          </Text>
+          <Text className="ml-1 text-sm font-medium text-ink-body">
             {useFahrenheit ? "F" : "C"}
           </Text>
         </Box>
@@ -505,7 +507,7 @@ function MainWeatherDisplay({
         </Paragraph>
       </Box>
 
-      <Paragraph className="font-medium text-white capitalize">
+      <Paragraph className="font-medium text-ink-strong capitalize">
         {description}
       </Paragraph>
     </Box>
@@ -522,7 +524,7 @@ function WeeklyForecastRow({
   day,
   useFahrenheit,
   weatherTheme,
-}: WeeklyForecastRowProps) {
+}: Readonly<WeeklyForecastRowProps>) {
   const dayTemp = useFahrenheit
     ? Math.round(celsiusToFahrenheit(day.temp_max))
     : Math.round(day.temp_max);
@@ -531,13 +533,13 @@ function WeeklyForecastRow({
     : Math.round(day.temp_min);
 
   return (
-    <Box className="flex items-center justify-start rounded-xl bg-black/15 px-2 py-1 text-white">
+    <Box className="flex items-center justify-start rounded-xl bg-scrim/15 px-2 py-1 text-on-dark">
       <Box className="flex w-full flex-1 items-center justify-start gap-2">
         <Box className="flex items-center justify-center">
           {getWeatherIcon(day.weather.main, "h-7 w-7", weatherTheme.colorCode)}
         </Box>
         <Box className="w-24">
-          <Text className="font-semibold text-white">
+          <Text className="font-semibold text-ink-strong">
             {getDayOfWeek(day.date)}
           </Text>
         </Box>
@@ -551,7 +553,7 @@ function WeeklyForecastRow({
               color="#FCD34D"
               fill="#FCD34D"
             />
-            <Text className="w-8 font-medium text-white">{dayTemp}°</Text>
+            <Text className="w-8 font-medium text-ink-strong">{dayTemp}°</Text>
           </Box>
           <Box className="mt-1 flex items-center">
             <Moon02Icon
@@ -559,7 +561,7 @@ function WeeklyForecastRow({
               color="#93C5FD"
               fill="#93C5FD"
             />
-            <Text className="w-8 text-white/80">{nightTemp}°</Text>
+            <Text className="w-8 text-ink-body">{nightTemp}°</Text>
           </Box>
         </Box>
       </Box>
@@ -579,7 +581,7 @@ function WeatherDetailsGrid({
   weatherTheme,
   sunriseTime,
   sunsetTime,
-}: WeatherDetailsGridProps) {
+}: Readonly<WeatherDetailsGridProps>) {
   return (
     <Box className="mt-2 grid grid-cols-3 gap-2">
       {[

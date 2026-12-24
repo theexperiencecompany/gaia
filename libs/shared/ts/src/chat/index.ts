@@ -81,7 +81,6 @@ export type {
 } from "./streaming";
 export { TOOL_CALLS_DATA_TOOL_NAME } from "./streaming";
 export type {
-  ApiFileData,
   CalendarDeleteOptions,
   CalendarEditOptions,
   CalendarEventDateTime,
@@ -102,7 +101,6 @@ export type {
   EnhancedWebResult,
   GoogleDocsData,
   GoogleDocsDocument,
-  GroupedConversations,
   ImageResult,
   MCPAppData,
   NewsResult,

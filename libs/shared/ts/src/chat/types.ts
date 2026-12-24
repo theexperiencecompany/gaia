@@ -50,14 +50,6 @@ export type {
 /** A card of any tool name, as apps/mobile builds and reads it; the web reads the generated per-tool ToolDataEntry. */
 export type ToolDataEntry = ToolCardEnvelope;
 
-export interface ApiFileData {
-  fileId: string;
-  fileName?: string;
-  fileSize?: number;
-  contentType?: string;
-  url?: string;
-}
-
 export interface Conversation {
   id: string;
   title: string;
@@ -65,15 +57,6 @@ export interface Conversation {
   updated_at: string;
   is_starred?: boolean;
   is_unread?: boolean;
-}
-
-export interface GroupedConversations {
-  starred: Conversation[];
-  today: Conversation[];
-  yesterday: Conversation[];
-  lastWeek: Conversation[];
-  last30Days: Conversation[];
-  older: Conversation[];
 }
 
 // ---------------------------------------------------------------------------

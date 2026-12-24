@@ -30,7 +30,7 @@ export function ProviderCredentialForm({
   stored,
   isConfigured,
   overridesEnv,
-}: ProviderCredentialFormProps) {
+}: Readonly<ProviderCredentialFormProps>) {
   const form = useConfigureProvider({ row, presets, stored });
 
   const showPresetChips = row.key === "custom";
@@ -110,7 +110,7 @@ export function ProviderCredentialForm({
         </TextField>
       )}
       {overridesEnv && (
-        <p className="text-xs text-zinc-500">
+        <p className="text-xs text-ink-faint">
           Your saved key overrides a different one set in the environment.
         </p>
       )}
@@ -158,7 +158,11 @@ interface PresetChipsProps {
   onSelect: (id: CustomPresetId) => void;
 }
 
-function PresetChips({ presets, selected, onSelect }: PresetChipsProps) {
+function PresetChips({
+  presets,
+  selected,
+  onSelect,
+}: Readonly<PresetChipsProps>) {
   const chips: ReadonlyArray<{ id: CustomPresetId; label: string }> = [
     ...presets.map((p) => ({ id: p.key, label: p.label })),
     { id: "manual", label: "Manual" },
@@ -199,7 +203,7 @@ function ProviderFormActions({
   onRemove,
   onTest,
   onSave,
-}: ProviderFormActionsProps) {
+}: Readonly<ProviderFormActionsProps>) {
   const isBusy = isSaving || isTesting;
   return (
     <div className="flex items-center justify-end gap-2">

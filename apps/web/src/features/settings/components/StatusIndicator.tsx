@@ -8,7 +8,7 @@ export function StatusIndicator({
   isUpdating,
   hasUnsavedChanges,
   className = "",
-}: StatusIndicatorProps) {
+}: Readonly<StatusIndicatorProps>) {
   const getStatusMessage = () => {
     if (isUpdating) return "Saving preferences...";
     if (hasUnsavedChanges && !isUpdating) return "Unsaved changes";
@@ -17,7 +17,7 @@ export function StatusIndicator({
 
   return (
     <div className={`text-center ${className}`}>
-      <p className="text-xs text-zinc-500">{getStatusMessage()}</p>
+      <p className="text-xs text-ink-faint">{getStatusMessage()}</p>
     </div>
   );
 }

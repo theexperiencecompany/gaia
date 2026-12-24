@@ -44,6 +44,7 @@ function setUp(overrides: Partial<PushActionPorts> = {}) {
     snooze: vi.fn(async () => ({ scheduled_at: "2027-01-04T11:00:00Z" })),
     say: vi.fn(),
     sayFailed: vi.fn(),
+    onError: vi.fn(),
     ...overrides,
   };
   const act = createPushActions(ports);
@@ -109,6 +110,10 @@ describe("Approve and Deny", () => {
     const { ports, press } = setUp({ decide });
     await press("approve");
     expect(ports.sayFailed).toHaveBeenCalledWith(APPROVAL_COPY.submitFailed);
+    expect(ports.onError).toHaveBeenCalledExactlyOnceWith(
+      "an approval was not decided",
+      new Error("offline"),
+    );
     await press("approve");
     expect(ports.say).toHaveBeenCalledWith("You approved this");
   });
@@ -181,6 +186,22 @@ describe("Reply", () => {
     expect(ports.keepDraft).toHaveBeenCalledExactlyOnceWith("yes");
   });
 
+  it.each([
+    ["the chat could not be opened", "open"],
+    ["they could not be sent", "send"],
+  ])("keeps the words when %s", async (_why, step) => {
+    const offline = new Error("offline");
+    const { ports, press } = setUp({
+      [step]: () => Promise.reject(offline),
+    });
+    await press("reply", "yes");
+    expect(ports.keepDraft).toHaveBeenCalledExactlyOnceWith("yes");
+    expect(ports.onError).toHaveBeenCalledExactlyOnceWith(
+      "a reply was not sent",
+      offline,
+    );
+  });
+
   it("only opens the chat when nothing was typed", async () => {
     const { ports, press } = setUp();
     await press("reply", "  ");
@@ -213,5 +234,9 @@ describe("Snooze", () => {
     await press("snooze");
     expect(ports.say).not.toHaveBeenCalled();
     expect(ports.sayFailed).toHaveBeenCalledExactlyOnceWith(said);
+    expect(ports.onError).toHaveBeenCalledExactlyOnceWith(
+      "a reminder was not snoozed",
+      error,
+    );
   });
 });

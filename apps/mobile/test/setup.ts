@@ -6,7 +6,12 @@ import { useRoute } from "./router";
 import { keyboard } from "./stubs/keyboard";
 
 const { go } = useRoute.getState();
-const router = { replace: go, push: go, back: () => undefined };
+const router = {
+  replace: go,
+  push: go,
+  dismissTo: go,
+  back: () => undefined,
+};
 
 // React Native measures rows against the thread; here every row is somewhere, 100 tall.
 Object.assign(HTMLElement.prototype, {
@@ -77,11 +82,20 @@ vi.mock("expo-secure-store", () => phoneModules.secureStore);
 vi.mock("expo-sqlite/kv-store", () => phoneModules.keyValueStore);
 vi.mock("expo-sqlite", () => phoneModules.sqlite);
 vi.mock("expo-router", () => ({
+  router,
+  useIsFocused: () => true,
   useRouter: () => router,
   Redirect: ({ href }: { href: string }) => {
     useEffect(() => go(href), [href]);
     return null;
   },
+}));
+// Notifications are on already, so nothing here is asked.
+vi.mock("expo-notifications", () => ({
+  AndroidImportance: {},
+  AndroidNotificationVisibility: {},
+  setNotificationHandler: () => undefined,
+  getPermissionsAsync: async () => ({ granted: true, canAskAgain: false }),
 }));
 vi.mock("expo-file-system", () => ({ File: class {} }));
 vi.mock("expo-linking", () => ({}));
@@ -90,15 +104,8 @@ vi.mock("expo-web-browser", () => ({
 }));
 vi.mock("expo-constants", () => ({ default: { deviceName: "Test phone" } }));
 vi.mock("expo-crypto", () => ({ randomUUID: () => crypto.randomUUID() }));
-// This phone was asked already and said no, so onboarding goes straight to the first chat.
-vi.mock("expo-notifications", () => ({
-  AndroidImportance: {},
-  AndroidNotificationVisibility: {},
-  setNotificationHandler: () => undefined,
-  getPermissionsAsync: async () => ({ granted: false, canAskAgain: false }),
-  unregisterForNotificationsAsync: async () => undefined,
-  dismissAllNotificationsAsync: async () => undefined,
-  setBadgeCountAsync: async () => 0,
+vi.mock("sonner-native", () => ({
+  toast: Object.assign(() => undefined, { error: () => undefined }),
 }));
 // The animation is native; here GAIA is a name, and what it does is tested by its actor.
 vi.mock("@/features/mascot/components/Mascot", () => ({

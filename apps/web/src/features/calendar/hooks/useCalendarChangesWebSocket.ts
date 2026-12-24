@@ -10,9 +10,8 @@ import { calendarKeys } from "../api/queryKeys";
 /** The push the server sends after it changed one of the user's calendar events. */
 export const CALENDAR_CHANGED_EVENT = "calendar.changed";
 
-/** Re-read every cached event range; a socket (re)connect does too, since a push may have been missed. */
-export const invalidateCalendarEvents = (queryClient: QueryClient) => {
-  void queryClient.invalidateQueries({ queryKey: calendarKeys.events });
+/** Re-read the cached upcoming events; a socket (re)connect does too, since a push may have been missed. */
+const invalidateCalendarEvents = (queryClient: QueryClient) => {
   void queryClient.invalidateQueries({ queryKey: calendarKeys.upcoming });
 };
 

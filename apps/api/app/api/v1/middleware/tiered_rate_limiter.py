@@ -266,7 +266,7 @@ class TieredRateLimiter:
             ttl = self._get_ttl(period)
 
             if not self.redis.redis:
-                raise Exception("Redis connection not available")
+                raise RuntimeError("Redis connection not available")
 
             if limit <= 0:
                 await self.redis.redis.incr(redis_key)

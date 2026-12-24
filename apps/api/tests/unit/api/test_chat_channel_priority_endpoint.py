@@ -41,7 +41,7 @@ class TestUpdateChatChannelPriority:
     async def test_persists_and_echoes_the_order(self, client: AsyncClient) -> None:
         with (
             patch(f"{MODULE}.set_chat_channel_priority", new_callable=AsyncMock) as save,
-            patch(READ, AsyncMock(return_value=_order("discord", "telegram"))) as read,
+            patch(READ, AsyncMock(return_value=_order("mobile", "discord"))) as read,
             patch(f"{MODULE}.log") as log,
         ):
             resp = await client.patch(
@@ -49,7 +49,8 @@ class TestUpdateChatChannelPriority:
                 json={"priority": ["discord", "telegram"]},
             )
         assert resp.status_code == 200
-        assert resp.json()["priority"] == ["discord", "telegram"]
+        # As it is stored and used: the phone leads an order that does not place it.
+        assert resp.json()["priority"] == ["mobile", "discord"]
         read.assert_awaited_once_with(USER_ID)
         save.assert_awaited_once_with(USER_ID, ["discord", "telegram"])
         log.set.assert_any_call(user={"id": USER_ID}, operation="update_chat_channel_priority")

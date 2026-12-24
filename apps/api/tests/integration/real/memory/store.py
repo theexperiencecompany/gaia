@@ -274,4 +274,4 @@ async def vector_matches(user_id: str, memory_id: uuid.UUID) -> bool:
     hits = await memory_vectors.nearest_memories(
         user_id, active_model().name, await stored_memory_vector(memory_id), 50
     )
-    return str(memory_id) in [hit_id for hit_id, _ in hits]
+    return memory_id in [record.id for record, _ in hits]
