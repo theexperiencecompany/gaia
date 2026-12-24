@@ -19,6 +19,7 @@ from tests.contracts.postgres.conftest import MakeUser
 from tests.contracts.postgres.task_world import DAY, HARMLESS, ME, World
 from tests.e2e._harness.fake_sandbox import FakeAsyncSandbox
 from tests.helpers import present
+import time_machine
 
 from app.agents.tools.coding.bash_tool import _LabRun, _setup_lab_run
 from app.config.settings import settings
@@ -26,6 +27,7 @@ from app.constants.execute import LAB_EVENT_MAX_RAW_BYTES, SANDBOX_LAB_MAX_RUN_S
 from app.constants.sandbox import SANDBOX_USER_HOME
 from app.constants.tasks import TaskDocumentKind, TriggerSetter
 from app.db.repositories.task_events import task_event_repository
+from app.db.repositories.task_triggers import task_trigger_repository
 from app.db.repositories.tasks import task_repository
 from app.decorators.entitlements import SubscriptionRequiredException
 from app.services.agent_lab import agents_home, lab_runs, sandbox_setup
@@ -251,6 +253,7 @@ async def test_a_run_past_its_longest_stops_counting_and_stops_being_heard(world
     task = await world.make()
     run = await _launch(task)
     [hears] = await lab_runs.run_triggers(ME)
+    assert hears.set_by == "gaia"
     assert hears.expires_at is not None
     assert abs(
         hears.expires_at - datetime.now(UTC) - timedelta(seconds=SANDBOX_LAB_MAX_RUN_SECONDS)
@@ -272,13 +275,21 @@ async def test_a_lost_sandbox_is_noted_everywhere_and_starts_each_task_once(worl
     two_agents, one_agent, unrelated = [await world.make() for _ in range(3)]
     for task in (two_agents, two_agents, one_agent):
         await _launch(task)
-    assert await report_sandbox_event(ME, SandboxEventKind.REPLACED, "it died") == 2
+    lost_at = datetime.now(UTC).replace(microsecond=5)
+    with time_machine.travel(lost_at, tick=False):
+        assert await report_sandbox_event(ME, SandboxEventKind.REPLACED, "it died") == 2
+    [told] = await _heard(world, one_agent)
+    assert told == {"kind": "sandbox_replaced", "event": {"detail": "it died"}}
+    # At once, not after the quiet minute other events wait out.
+    starts = (await task_trigger_repository.for_tasks(ME, [one_agent]))[one_agent]
+    assert [trigger.next_fire_at for trigger in starts] == [lost_at]
     assert [len(await _heard(world, t)) for t in (two_agents, one_agent, unrelated)] == [1, 1, 0]
     notes = await task_repository.notes_of(
         [two_agents, one_agent, unrelated], TaskDocumentKind.ACTIVITY
     )
     assert set(notes) == {two_agents, one_agent}
-    assert "The sandbox: sandbox_replaced. it died" in notes[two_agents]
+    line = f"- {lost_at:%Y-%m-%dT%H:%M:%S+00:00} The sandbox: sandbox_replaced. it died"
+    assert line in notes[two_agents]
 
 
 async def test_a_renewed_sandbox_is_noted_and_starts_nothing(world: World) -> None:

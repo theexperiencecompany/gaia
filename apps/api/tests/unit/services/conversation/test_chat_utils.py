@@ -1,5 +1,6 @@
 """Unit tests for chat_utils description generation and one-shot prompting."""
 
+from collections.abc import Iterator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
@@ -10,9 +11,13 @@ from app.models.message_models import MessageDict
 from app.services.conversation.chat_utils import (
     _generate_description_from_message,
     do_prompt_no_stream,
+    generate_and_update_description,
 )
+from tests.factories import make_authenticated_user
+from tests.helpers import captured_wide_event
 
 USER_ID = "507f1f77bcf86cd799439011"
+_MOD = "app.services.conversation.chat_utils"
 
 
 class TestGenerateDescriptionFromMessage:
@@ -66,6 +71,45 @@ class TestGenerateDescriptionFromMessage:
         )
 
         assert get_user_id(mock_ainvoke.call_args.kwargs["config"]) == USER_ID
+
+
+SAID: MessageDict = {"role": "user", "content": "plan my week"}
+
+
+class TestAConversationsTitle:
+    async def _write(self, said: MessageDict | None, tool: str | None, user_id: str) -> str:
+        assert (said, tool, user_id) == (SAID, "calendar", USER_ID)
+        return "My week"
+
+    @pytest.fixture
+    def titled(self) -> Iterator[AsyncMock]:
+        with (
+            patch(f"{_MOD}._generate_description_from_message", self._write),
+            patch(f"{_MOD}.update_conversation_description", AsyncMock()) as titled,
+        ):
+            yield titled
+
+    async def test_the_conversation_keeps_the_title_written_for_it(self, titled: AsyncMock) -> None:
+        user = make_authenticated_user(user_id=USER_ID)
+
+        title = await generate_and_update_description("conv-1", SAID, user, "calendar")
+
+        assert title == "My week"
+        titled.assert_awaited_once_with("conv-1", "My week", user)
+
+    async def test_a_title_that_could_not_be_kept_is_still_shown_and_said_to_have_failed(
+        self, titled: AsyncMock
+    ) -> None:
+        titled.side_effect = ConnectionError("postgres down")
+
+        async with captured_wide_event() as event:
+            title = await generate_and_update_description(
+                "conv-1", SAID, make_authenticated_user(user_id=USER_ID), "calendar"
+            )
+
+        assert title == "My week"
+        [failure] = event["errors"]
+        assert (failure["conversation_id"], failure["error_type"]) == ("conv-1", "ConnectionError")
 
 
 class TestDoPromptNoStream:

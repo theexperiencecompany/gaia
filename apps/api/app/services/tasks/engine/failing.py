@@ -64,5 +64,4 @@ async def _already_told(task: TaskDocument, tries: int) -> bool:
     """Whether the run before these tries failed too: an hourly task that is broken says so once."""
     recent = await task_run_repository.page(task.user_id, task.id, limit=_LOOK_BACK)
     ran = [past for past in recent if past.status in ("success", "failed")]
-    before = ran[tries : tries + 1]
-    return bool(before) and before[0].status == "failed"
+    return len(ran) > tries and ran[tries].status == "failed"

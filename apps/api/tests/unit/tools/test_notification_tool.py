@@ -492,11 +492,20 @@ class TestSendNotificationChannels:
     @patch(f"{MODULE}.current_stream_writer")
     @patch(f"{MODULE}.notification_service")
     @patch(f"{MODULE}.resolve_proactive_target", new_callable=AsyncMock)
-    async def test_an_interactive_run_bound_to_a_task_is_not_treated_as_delivered(
+    @pytest.mark.parametrize(
+        "run",
+        [
+            {"active_task_id": "task-1", "execution_mode": "interactive"},
+            {"execution_mode": "background"},
+        ],
+        ids=["in a chat about a task", "work a chat left running, no task's own"],
+    )
+    async def test_only_a_run_of_a_task_leaves_telling_to_the_tasks_delivery(
         self,
         mock_resolve: AsyncMock,
         mock_service: MagicMock,
         mock_writer_factory: MagicMock,
+        run: dict[str, str],
     ) -> None:
         mock_writer_factory.return_value = _writer_mock()
         mock_resolve.return_value = InApp()
@@ -504,7 +513,7 @@ class TestSendNotificationChannels:
 
         await tool_coroutine(send_notification, object)(
             tool_call_id="call-1",
-            config=_chat_run_config(None, active_task_id="task-1", execution_mode="interactive"),
+            config=_chat_run_config(None, **run),
             message="Hi",
             title="Hi",
         )

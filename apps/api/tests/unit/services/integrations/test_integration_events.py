@@ -93,6 +93,18 @@ class TestTheEvent:
         assert args[2].user_id == USER_ID
         assert args[2].payload["integration_id"] == "gmail"
 
+    async def test_the_same_account_connecting_again_is_news_again(self) -> None:
+        with (
+            patch(f"{_MOD}.IntegrationResolver.resolve", AsyncMock(return_value=_resolved())),
+            patch(f"{_MOD}.RedisPoolManager.get_pool", AsyncMock()),
+            patch(f"{_MOD}.enqueue_worker_job", AsyncMock()) as enqueue,
+        ):
+            await emit_integration_connected(_connection())
+            await emit_integration_connected(_connection())
+
+        first, second = (call.args[2].key for call in enqueue.await_args_list)
+        assert first and second and first != second
+
     async def test_a_reauth_of_a_live_connection_queues_nothing(self) -> None:
         with patch(f"{_MOD}.enqueue_worker_job", AsyncMock()) as enqueue:
             await emit_integration_connected(_connection(newly_connected=False))

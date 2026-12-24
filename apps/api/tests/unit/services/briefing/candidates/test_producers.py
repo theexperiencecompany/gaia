@@ -1106,7 +1106,11 @@ class TestFailedRuns:
         monkeypatch.setattr(
             task_repository,
             "titles",
-            AsyncMock(side_effect=lambda _user, ids: {i: titles[i] for i in ids if i in titles}),
+            AsyncMock(
+                side_effect=lambda user, ids: {
+                    i: titles[i] for i in ids if user == USER_ID and i in titles
+                }
+            ),
         )
         return read
 
@@ -1156,6 +1160,8 @@ class TestFailedRuns:
             ),
         ]
         assert last_await(runs).args == (USER_ID, since)
+        # A task that fails every minute must not pull a day of runs into one brief.
+        assert last_await(runs).kwargs == {"limit": 200}
 
     async def test_a_task_the_brief_already_says_failed_is_not_said_twice(
         self, runs: AsyncMock

@@ -12,7 +12,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.conftest import FAKE_USER
-from tests.contracts.postgres.conftest import MakeUser
+from tests.contracts.postgres.conftest import MakeIntegration, MakeUser
 
 from app.api.v1.dependencies.oauth_dependencies import get_user_timezone_from_preferences
 from app.api.v1.endpoints import task_templates, tasks
@@ -24,7 +24,8 @@ from app.schemas.tasks import TaskCreateRequest
 from app.services.briefing.schedule import set_briefing_schedule
 from app.services.question_service import ask_question
 from app.services.system_workflows.provisioner import provision_briefing_tasks
-from app.services.tasks import writing
+from app.services.tasks import templates, writing
+from app.utils.errors import AppError
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.tasks import TaskPublished, TaskUnpublished, TemplateCopied
 
@@ -327,6 +328,46 @@ async def test_what_has_nothing_to_copy_is_not_shared(page: Page, task: Json, wh
     made = await page.make(**task)
     refused = await page.ask("PUT", f"/tasks/{made['id']}/template", 422)
     assert why in str(refused)
+
+
+@pytest.mark.usefixtures("counted")
+async def test_a_template_is_its_makers_alone_to_change_or_take_down(page: Page) -> None:
+    template = await _published(page, title="Morning mail")
+
+    for attempt in (
+        templates.publish(OTHER, template["id"]),
+        templates.unpublish(OTHER, template["id"]),
+    ):
+        with pytest.raises(AppError) as refused:
+            await attempt
+        assert refused.value.status_code == 404
+        assert template["id"] in str(refused.value.meta)
+
+    assert await page.ask("GET", f"/task-templates/{template['id']}") == template
+
+
+@pytest.mark.usefixtures("counted")
+async def test_a_copy_names_the_apps_anyone_can_connect_and_those_it_listens_to(
+    page: Page, make_integration: MakeIntegration, pg_engine: AsyncEngine
+) -> None:
+    own_server = "custom_scholar_1"
+    await make_integration(own_server)
+    task = await page.make(
+        assignee="gaia", body="Read it", app_ids=[own_server], triggers=[{"kind": "webhook"}]
+    )
+    async with pg_engine.begin() as connection:
+        await connection.execute(
+            text(
+                "INSERT INTO task_triggers (id, task_id, user_id, kind, set_by, trigger_name,"
+                " integration_id, resolution) VALUES ('heard', :task, :me, 'event', 'user',"
+                " 'gmail_new_message', 'gmail', 'account')"
+            ),
+            {"task": task["id"], "me": ME},
+        )
+
+    shared = await page.ask("PUT", f"/tasks/{task['id']}/template")
+
+    assert shared["apps"] == [{"id": "gmail", "name": "Gmail"}]
 
 
 @pytest.mark.usefixtures("counted")
