@@ -201,3 +201,54 @@ def test_the_committed_mail_is_from_this_week() -> None:
 
     assert timedelta(0) <= datetime.now(UTC) - newest < timedelta(days=1)
     assert not any("{+" in letter.body for letter in fake_gmail.corpus())
+
+
+def test_a_partial_update_leaves_the_rest_of_the_draft_as_it_was() -> None:
+    """Regression: a new body alone emptied the recipients and the subject."""
+    box = Mailbox([])
+    box.drafts.append(Draft("r-1", ["ana@a.example"], "Quote", "old", cc=["bo@b.example"]))
+
+    fake_gmail._update_draft(box, {"draft_id": "r-1", "body": "new", "subject": None, "cc": []})
+
+    draft = box.drafts[0]
+    assert (draft.to, draft.subject, draft.body, draft.cc) == (
+        ["ana@a.example"],
+        "Quote",
+        "new",
+        [],
+    )
+
+
+@pytest.mark.parametrize("kept_in", ["drafts", "sent"])
+def test_a_label_stays_on_a_message_the_user_wrote(kept_in: str) -> None:
+    """Regression: the label went onto a copy, and the next read had none."""
+    box = Mailbox([])
+    getattr(box, kept_in).append(Draft("r-1", ["ana@a.example"]))
+    label = str(fake_gmail._create_label(box, {"label_name": "Quotes"})["id"])
+
+    box.relabel(["m_r-1"], [label], [])
+
+    assert box.labelled() == {"quotes": ["m_r-1"]}
+
+
+def test_a_sent_draft_is_no_longer_a_draft() -> None:
+    box = Mailbox([])
+    box.drafts.append(Draft("r-1", ["ana@a.example"]))
+
+    fake_gmail._send_draft(box, {"draft_id": "r-1"})
+
+    assert box.letter("m_r-1").labels == {"SENT"}
+
+
+def test_a_new_label_never_takes_the_id_of_one_still_there() -> None:
+    """Regression: with A deleted, creating C gave it B's id, and B's mail turned up under C."""
+    box = Mailbox([])
+    first, second = (
+        str(fake_gmail._create_label(box, {"label_name": name})["id"]) for name in ("A", "B")
+    )
+    fake_gmail._delete_label(box, {"label_id": first})
+
+    fake_gmail._create_label(box, {"label_name": "C"})
+
+    assert box.label_names[second] == "B"
+    assert sorted(box.label_names.values()) == ["B", "C"]

@@ -257,7 +257,7 @@ async def _run(api_url: str, scenario: Scenario) -> Row:
     )
     async with httpx.AsyncClient(timeout=60.0) as plain:
         await mint(plain, api_url, email)
-    await grant_pro(email)
+        await grant_pro(plain, api_url, email)
     async with dev_client(email) as client:
         # The wizard's own order: answers first (the prewarm reads them), then completion.
         body = preferences.model_dump(mode="json", exclude_none=True) | {

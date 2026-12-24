@@ -41,13 +41,13 @@ class SmokeTransport:
         del cfg, tracker
         self.calls.append((case.id, provider.name))
         await asyncio.sleep(0.05)
-        if case.id == "smoke-3" and provider.name == "nous":
+        if case.written_as == "smoke-3" and provider.name == "nous":
             raise ProviderError(provider.name, "simulated provider outage")
         text = {
             "smoke-1": "The capital of France is Paris.",
             "smoke-2": "Your todo 'Buy milk' is created.",
             "smoke-3": "Created the report.",
-        }[case.id]
+        }[case.written_as]
         messages = [
             {"role": "user", "content": case.prompt},
             {"role": "assistant", "content": text},
@@ -56,9 +56,9 @@ class SmokeTransport:
             case_id=case.id,
             messages=messages,
             tool_calls=[{"name": "create_todo", "args": {"title": "Buy milk"}}]
-            if case.id == "smoke-2"
+            if case.written_as == "smoke-2"
             else [],
-            end_state={"todos": [{"title": "Buy milk"}]} if case.id == "smoke-2" else None,
+            end_state={"todos": [{"title": "Buy milk"}]} if case.written_as == "smoke-2" else None,
             text=text,
             tokens_in=120,
             tokens_out=40,

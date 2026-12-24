@@ -9,13 +9,17 @@ Selection is therefore pinned here, against a real journal on disk.
 
 from __future__ import annotations
 
+from dataclasses import replace
 import json
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 from scripts.evals.core.journal import RunJournal
+from scripts.evals.core.providers import load_config
 from scripts.evals.core.runner import RunOptions, select_cases
 from scripts.evals.core.types import Case
+from scripts.evals.suites.smoke import SmokeSuite
 
 
 def _cases(*ids: str) -> list[Case]:
@@ -105,3 +109,13 @@ def test_the_journal_on_disk_is_what_is_read(tmp_path: Path) -> None:
     assert json.loads((tmp_path / "run-1" / "journal.jsonl").read_text().splitlines()[0])
     opts = RunOptions(suite="demo", resume="run-1", only_failed=True)
     assert _ids(select_cases(_cases("a", "b"), opts, reopened)) == ["a"]
+
+
+async def test_a_repeated_smoke_case_runs_as_the_case_it_repeats() -> None:
+    """Regression: --repeat asked the suite for "smoke-1#2", which its table does not hold."""
+    suite = SmokeSuite(load_config())
+    case = replace(suite.load_cases(load_config())[0], id="smoke-1#2")
+
+    run = await suite.transport(case, load_config(), MagicMock(), MagicMock())
+
+    assert (run.case_id, run.text) == ("smoke-1#2", "The capital of France is Paris.")

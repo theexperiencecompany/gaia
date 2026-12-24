@@ -11,10 +11,11 @@ from __future__ import annotations
 import asyncio
 import base64
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from functools import cache
 import inspect
+from itertools import count
 import json
 from pathlib import Path
 import re
@@ -64,8 +65,10 @@ class Draft:
     bcc: list[str] = field(default_factory=list)
     thread_id: str = ""
     at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    labels: set[str] = field(default_factory=lambda: {"DRAFT"})
 
-    def letter(self, label: str) -> Letter:
+    def letter(self) -> Letter:
+        """Return it as mail; the labels are its own, so one put on the letter stays on it."""
         return Letter(
             id=f"m_{self.id}",
             thread_id=self.thread_id or f"t_{self.id}",
@@ -75,7 +78,7 @@ class Draft:
             subject=self.subject,
             body=self.body,
             at=self.at,
-            labels={label},
+            labels=self.labels,
         )
 
 
@@ -129,8 +132,8 @@ class Mailbox:
     def letters(self) -> list[Letter]:
         return [
             *self.received,
-            *(sent.letter("SENT") for sent in self.sent),
-            *(draft.letter("DRAFT") for draft in self.drafts),
+            *(sent.letter() for sent in self.sent),
+            *(draft.letter() for draft in self.drafts),
         ]
 
     def letter(self, letter_id: str) -> Letter:
@@ -144,7 +147,7 @@ class Mailbox:
         return {
             name.lower(): ids
             for label_id, name in self.label_names.items()
-            if (ids := sorted(x.id for x in self.received if label_id in x.labels))
+            if (ids := sorted(x.id for x in self.letters() if label_id in x.labels))
         }
 
     def relabel(self, letter_ids: list[str], add: list[str], remove: list[str]) -> None:
@@ -258,22 +261,27 @@ def _addresses(arguments: Arguments, key: str) -> list[str]:
     return [str(item) for item in value if item] if isinstance(value, list) else []
 
 
-def _written(arguments: Arguments, draft_id: str, thread_id: str = "") -> Draft:
+def _written(arguments: Arguments, draft: Draft) -> Draft:
+    """Return draft with the fields the call names; one it leaves out, or sends as null, stays."""
+    given = {key for key, value in arguments.items() if value is not None}
     first = _text(arguments, "recipient_email")
-    return Draft(
-        id=draft_id,
-        to=[*([first] if first else []), *_addresses(arguments, "extra_recipients")],
-        subject=_text(arguments, "subject"),
-        body=_text(arguments, "body") or _text(arguments, "message_body"),
-        cc=_addresses(arguments, "cc"),
-        bcc=_addresses(arguments, "bcc"),
-        thread_id=_text(arguments, "thread_id") or thread_id,
+    to = [*([first] if first else []), *_addresses(arguments, "extra_recipients")]
+    body = _text(arguments, "body") or _text(arguments, "message_body")
+    return replace(
+        draft,
+        to=to if given & {"recipient_email", "extra_recipients"} else draft.to,
+        subject=_text(arguments, "subject") if "subject" in given else draft.subject,
+        body=body if given & {"body", "message_body"} else draft.body,
+        cc=_addresses(arguments, "cc") if "cc" in given else draft.cc,
+        bcc=_addresses(arguments, "bcc") if "bcc" in given else draft.bcc,
+        thread_id=_text(arguments, "thread_id") or draft.thread_id,
+        at=datetime.now(UTC),
     )
 
 
 def _draft_ids(draft: Draft) -> Reply:
     """Return what Gmail says of a saved draft: ids and a link, never its content."""
-    letter = draft.letter("DRAFT")
+    letter = draft.letter()
     return {
         "id": draft.id,
         "display_url": f"https://mail.google.com/mail/u/0/#drafts/{draft.id}",
@@ -290,26 +298,26 @@ def _draft_in(box: Mailbox, arguments: Arguments) -> Draft:
 
 
 def _create_draft(box: Mailbox, arguments: Arguments) -> Reply:
-    draft = _written(arguments, f"r-{uuid.uuid4().int % 10**18}")
+    draft = _written(arguments, Draft(id=f"r-{uuid.uuid4().int % 10**18}", to=[]))
     box.drafts.append(draft)
     return _draft_ids(draft)
 
 
 def _update_draft(box: Mailbox, arguments: Arguments) -> Reply:
     current = _draft_in(box, arguments)
-    draft = _written(arguments, current.id, current.thread_id)
+    draft = _written(arguments, current)
     box.drafts[box.drafts.index(current)] = draft
     return _draft_ids(draft)
 
 
 def _get_draft(box: Mailbox, arguments: Arguments) -> Reply:
     draft = _draft_in(box, arguments)
-    return {"id": draft.id, "message": rest_message(draft.letter("DRAFT"))}
+    return {"id": draft.id, "message": rest_message(draft.letter())}
 
 
 def _list_drafts(box: Mailbox, arguments: Arguments) -> Reply:
     del arguments
-    drafts = [{"id": d.id, "message": rest_message(d.letter("DRAFT"))} for d in box.drafts]
+    drafts = [{"id": d.id, "message": rest_message(d.letter())} for d in box.drafts]
     return {"drafts": drafts, "resultSizeEstimate": len(drafts)}
 
 
@@ -319,13 +327,14 @@ def _delete_draft(box: Mailbox, arguments: Arguments) -> Reply:
 
 
 def _send(box: Mailbox, message: Draft) -> Reply:
+    message.labels = message.labels - {"DRAFT"} | {"SENT"}
     box.sent.append(message)
-    letter = message.letter("SENT")
+    letter = message.letter()
     return {"id": letter.id, "threadId": letter.thread_id, "labelIds": ["SENT"]}
 
 
 def _send_email(box: Mailbox, arguments: Arguments) -> Reply:
-    return _send(box, _written(arguments, uuid.uuid4().hex[:16]))
+    return _send(box, _written(arguments, Draft(id=uuid.uuid4().hex[:16], to=[])))
 
 
 def _send_draft(box: Mailbox, arguments: Arguments) -> Reply:
@@ -363,7 +372,9 @@ def _create_label(box: Mailbox, arguments: Arguments) -> Reply:
     name = _text(arguments, "label_name")
     if name.lower() in {known.lower() for known in box.label_names.values()}:
         raise GmailRefusalError("Label name exists or conflicts")
-    label_id = f"Label_{len(box.label_names) + 1}"
+    label_id = next(
+        free for number in count(1) if (free := f"Label_{number}") not in box.label_names
+    )
     box.label_names[label_id] = name
     return {"id": label_id, "name": name, "type": "user"}
 
@@ -372,7 +383,7 @@ def _delete_label(box: Mailbox, arguments: Arguments) -> Reply:
     label_id = _text(arguments, "label_id")
     if label_id not in box.label_names:
         raise GmailRefusalError("Requested entity was not found.")
-    box.relabel([letter.id for letter in box.received], [], [label_id])
+    box.relabel([letter.id for letter in box.letters()], [], [label_id])
     del box.label_names[label_id]
     return {}
 

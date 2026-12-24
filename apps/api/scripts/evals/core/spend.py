@@ -8,13 +8,16 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from fractions import Fraction
 from pathlib import Path
 from statistics import mean
 from typing import Any
 
 from .journal import RunJournal
+from .types import written_as
+from .wire_meter import UnpricedModelError
 
-#: A case's outcomes on one side, one record per run it appeared in.
+#: A case's outcomes on one side, one record per time it ran, repeats within a run included.
 Side = Mapping[str, list[dict[str, Any]]]
 
 
@@ -29,10 +32,15 @@ def load_side(run_dirs: Sequence[Path]) -> Side:
         if not (run_dir / "journal.jsonl").exists():
             raise FileNotFoundError(f"no eval run at {run_dir}")
         for case_id, record in RunJournal(run_dir.parent, run_dir.name).latest_per_case().items():
-            if record.get("status") in ("passed", "failed") and (record.get("wire") or {}).get(
-                "calls"
-            ):
-                side.setdefault(case_id, []).append(record)
+            wire = record.get("wire")
+            if wire is None or record.get("status") not in ("passed", "failed"):
+                continue
+            if unpriced := wire.get("unpriced"):
+                raise UnpricedModelError(
+                    f"{run_dir.name}: {case_id} called {', '.join(unpriced)}, which has no "
+                    "[wire_prices] entry in config.toml, so its cost is unknown"
+                )
+            side.setdefault(written_as(case_id), []).append(record)
     return side
 
 
@@ -40,7 +48,8 @@ def load_side(run_dirs: Sequence[Path]) -> Side:
 class CaseSpend:
     """One case on one build, averaged over its runs."""
 
-    passed: float
+    #: Exact, so two builds that pass equally often always compare equal.
+    passed: Fraction
     usd: float
     calls: float
     cached: float
@@ -51,7 +60,7 @@ class CaseSpend:
         wires = [r["wire"] for r in records]
         read = sum(w["input"] for w in wires)
         return cls(
-            passed=mean(r["status"] == "passed" for r in records),
+            passed=Fraction(sum(r["status"] == "passed" for r in records), len(records)),
             usd=mean(w["usd"] for w in wires),
             calls=mean(w["calls"] for w in wires),
             cached=sum(w["cached"] for w in wires) / read if read else 0.0,
@@ -69,6 +78,9 @@ class SpendComparison:
     def _total(self, side: int, field: str) -> float:
         return sum(getattr(pair[side], field) for pair in self.cases.values())
 
+    def _passes(self, side: int) -> Fraction:
+        return sum((pair[side].passed for pair in self.cases.values()), Fraction(0))
+
     @property
     def broke(self) -> list[str]:
         """The cases that pass less often than before."""
@@ -77,12 +89,12 @@ class SpendComparison:
     @property
     def ok(self) -> bool:
         """Whether the new build passes at least as often overall."""
-        return self._total(1, "passed") >= self._total(0, "passed")
+        return self._passes(1) >= self._passes(0)
 
     def render(self) -> str:
         rows = [f"{'case':<42}{'pass':>11}{'cost':>21}{'calls':>13}{'cached':>13}{'secs':>11}"]
         rows += [
-            f"{case[:41]:<42}{_pair(old.passed, new.passed, '.0%'):>11}"
+            f"{case[:41]:<42}{_pair(float(old.passed), float(new.passed), '.0%'):>11}"
             f"{_pair(old.usd, new.usd, '.5f'):>21}{_pair(old.calls, new.calls, '.0f'):>13}"
             f"{_pair(old.cached, new.cached, '.0%'):>13}{_pair(old.seconds, new.seconds, '.0f'):>11}"
             for case, (old, new) in sorted(self.cases.items())
@@ -91,7 +103,7 @@ class SpendComparison:
         old_usd, new_usd = self._total(0, "usd"), self._total(1, "usd")
         rows += [
             "",
-            f"passes: {self._total(0, 'passed'):.1f} -> {self._total(1, 'passed'):.1f} of {count}",
+            f"passes: {float(self._passes(0)):.1f} -> {float(self._passes(1)):.1f} of {count}",
             f"cost:   ${old_usd:.4f} -> ${new_usd:.4f} ({_change(old_usd, new_usd)})",
             f"calls:  {self._total(0, 'calls'):.0f} -> {self._total(1, 'calls'):.0f}",
         ]

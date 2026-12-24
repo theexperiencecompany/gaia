@@ -307,7 +307,10 @@ class ChatTransport:
                 f"dev users endpoint failed: HTTP {resp.status_code}: {(resp.text or '')[:200]}",
             )
         # GAIA is paid only: a user on no plan is answered with a 402.
-        await grant_pro(email)
+        try:
+            await grant_pro(client, DEV_API_BASE, email)
+        except httpx.HTTPStatusError as e:
+            raise ProviderError(provider.name, f"dev Pro grant failed: {e}") from e
         return email
 
     async def _stream_turn(

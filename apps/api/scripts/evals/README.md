@@ -40,7 +40,9 @@ uv run --group backend python -m scripts.evals spend --before <run-ids> --after 
 
 `spend` refuses a build that passes less often, whatever it saves. Its cost comes from
 `core/wire_meter.py`, which reads every model request off the network with its cached and
-written tokens, so calls no callback sees (history summaries, embeddings) are counted too.
+written tokens, so calls no callback sees (history summaries, embeddings) are counted too. A call
+that ends after its case has (a chat title, memory) is left out, on both builds alike. A model with
+no `[wire_prices]` entry is journaled as `unpriced`, and `spend` refuses the run.
 `--providers openai` runs production's own agent model, never part of the rotation.
 `--repeat N` runs each case N times (`id`, `id#2`, …): a case that fails now and then on both
 builds is the model's own variation, not a regression. Give each build its own Postgres database

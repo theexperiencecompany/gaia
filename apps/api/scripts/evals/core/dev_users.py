@@ -14,17 +14,9 @@ the grant races the paywall. Getting that wrong shows up as a report full of
 
 from __future__ import annotations
 
-import asyncio
-import subprocess
-import sys
-
 import httpx
 
 from app.models.user_models import OnboardingPreferences
-
-#: Where ``grant_pro_access.py`` lives, relative to ``apps/api`` (the cwd every
-#: eval script is run from).
-GRANT_SCRIPT = "scripts/grant_pro_access.py"
 
 #: The display name a minted dev user gets when a script does not care.
 DEFAULT_NAME = "Alex"
@@ -51,20 +43,14 @@ async def mint(
     await client.post(f"{api_url}/api/v1/dev/users", json={"email": email, "name": name})
 
 
-async def grant_pro(email: str) -> None:
-    """Give the dev user a subscription.
+async def grant_pro(client: httpx.AsyncClient, api_url: str, email: str) -> None:
+    """Give the dev user a subscription, through the API under test's own seed.
 
-    Run through the real script rather than writing a subscription row by hand: the eval
-    is meant to exercise the paid path the product uses, and a hand-written
-    subscription document is exactly the kind of drift that makes a green eval
-    lie about a broken paywall.
+    The grant lands in that API's database, whichever it is, and is the one dev grant
+    there is (dev_service.seed_dev_data), never a subscription row written by hand.
     """
-    await asyncio.to_thread(
-        subprocess.run,
-        [sys.executable, GRANT_SCRIPT, "--email", email],
-        check=True,
-        capture_output=True,
-    )
+    granted = await client.post(f"{api_url}/api/v1/dev/seed", json={"email": email, "pro": True})
+    granted.raise_for_status()
 
 
 async def set_preferences(
@@ -93,6 +79,6 @@ async def provision(
     """
     async with httpx.AsyncClient(timeout=60.0) as client:
         await mint(client, api_url, email, name)
-        await grant_pro(email)
+        await grant_pro(client, api_url, email)
         if preferences is not None:
             await set_preferences(client, api_url, email, preferences)

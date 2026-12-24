@@ -156,8 +156,18 @@ def cost_of(call: WireCall, prices: Mapping[str, WirePrice]) -> float:
 
 
 def summarize(calls: Iterable[WireCall], prices: Mapping[str, WirePrice]) -> dict[str, Any]:
-    """Total one case's calls into the block its journal record carries."""
+    """Total one case's calls into the block its journal record carries.
+
+    A model with no price leaves its cost out and its name in unpriced, which stops a cost
+    comparison (spend.load_side) and not the run that already paid for the answer.
+    """
     kept = list(calls)
+    usd, unpriced = 0.0, set[str]()
+    for call in kept:
+        try:
+            usd += cost_of(call, prices)
+        except UnpricedModelError:
+            unpriced.add(call.model)
     total = {
         "calls": len(kept),
         "failed": sum(c.status >= 400 for c in kept),
@@ -166,7 +176,8 @@ def summarize(calls: Iterable[WireCall], prices: Mapping[str, WirePrice]) -> dic
         "written": sum(c.written for c in kept),
         "output": sum(c.output for c in kept),
         "reasoning": sum(c.reasoning for c in kept),
-        "usd": round(sum(cost_of(c, prices) for c in kept), 6),
+        "usd": round(usd, 6),
+        "unpriced": sorted(unpriced),
     }
     return {**total, "each": [asdict(c) for c in kept]}
 

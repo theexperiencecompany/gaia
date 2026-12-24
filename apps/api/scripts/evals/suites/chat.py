@@ -7,7 +7,6 @@ costs, or whether the answer survives it. Cases and checks are the capability su
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Iterable, Sequence
 from typing import TYPE_CHECKING, override
 import uuid
@@ -22,6 +21,7 @@ from scripts.evals.suites.quality import turns_for
 if TYPE_CHECKING:
     from app.models.conversation_log_models import LoggedEntry
     from app.models.user_models import AuthenticatedUser
+    from app.services.conversation.outcome import EntryOutcome
 
 TURN_TIMEOUT_S = 240
 
@@ -54,7 +54,9 @@ class ChatTransport(capability.CapabilityTransport):
         user = build_user_context(user_doc, auth_provider="workos")
         conversation_id = str(uuid.uuid4())
         turns = turns_for(case)
-        answers = [await self._say(user, conversation_id, turn) for turn in turns]
+        outcomes = [await self._say(user, conversation_id, turn) for turn in turns]
+        answers = [o.text or f"[{o.failure or 'no answer'}]" for o in outcomes]
+        failures = [o.settled.failure for o in outcomes if o.settled and o.settled.failure]
         entries: Sequence[LoggedEntry] = await runtime_ports().log.read_after(
             conversation_id, user.user_id, 0
         )
@@ -64,10 +66,12 @@ class ChatTransport(capability.CapabilityTransport):
             tool_calls=calls_in(entries),
             end_state=await capability._compute_end_state(case, user.user_id, answers[-1]),
             text=answers[-1],
+            # A reply the runtime could not write is an outage, not a wrong answer.
+            error=failures[0].value if failures else None,
         )
 
-    async def _say(self, user: AuthenticatedUser, conversation_id: str, text: str) -> str:
-        """Send one message and return the answer the user is left with."""
+    async def _say(self, user: AuthenticatedUser, conversation_id: str, text: str) -> EntryOutcome:
+        """Send one message and wait for all it started to end."""
         from app.constants.chat import ConversationSource
         from app.models.conversation_send_models import SendMessageRequest
         from app.services.conversation.outcome import await_outcome
@@ -86,10 +90,7 @@ class ChatTransport(capability.CapabilityTransport):
             for entry in await log.read_after(conversation_id, user.user_id, accepted.seq - 1)
             if entry.seq == accepted.seq
         )
-        outcome = await await_outcome(log, conversation_id, user.user_id, sent, TURN_TIMEOUT_S)
-        # Background work a turn leaves (memory, titles) belongs to its case's cost.
-        await asyncio.sleep(0)
-        return outcome.text or f"[{outcome.failure or 'no answer'}]"
+        return await await_outcome(log, conversation_id, user.user_id, sent, TURN_TIMEOUT_S)
 
 
 @register_suite("chat")

@@ -9,6 +9,7 @@ from enum import StrEnum
 from importlib import import_module
 from io import TextIOWrapper
 import os
+from pathlib import Path
 import sys
 from typing import Final
 
@@ -274,7 +275,9 @@ def _compare(cfg: EvalConfig, args: argparse.Namespace) -> int:
 def _spend(cfg: EvalConfig, args: argparse.Namespace) -> int:
     del cfg
     before, after = (
-        spend.load_side([runner.RUNS_DIR / run for run in runs.split(",")])
+        spend.load_side(
+            [Path(run) if Path(run).is_dir() else runner.RUNS_DIR / run for run in runs.split(",")]
+        )
         for runs in (args.before, args.after)
     )
     comparison = spend.compare(before, after)

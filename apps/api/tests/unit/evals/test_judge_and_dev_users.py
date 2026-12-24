@@ -12,12 +12,14 @@ header without the dev_bypass_user cookie authenticates the REST calls and
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
+import httpx
 from pydantic import BaseModel
 import pytest
 from scripts.evals.core import judge as judge_mod
-from scripts.evals.core.dev_users import DEFAULT_NAME, dev_client
+from scripts.evals.core.dev_users import DEFAULT_NAME, dev_client, grant_pro
 from scripts.evals.core.judge import DEFAULT_MAX_ATTEMPTS, criteria_block, judge, simulate
 
 pytestmark = pytest.mark.unit
@@ -96,3 +98,20 @@ class TestDevClient:
     def test_default_display_name_is_a_single_shared_constant(self) -> None:
         """Four copies of _provision each spelled this literal themselves."""
         assert DEFAULT_NAME == "Alex"
+
+
+async def test_a_grant_goes_to_the_api_under_test_and_a_refusal_is_raised() -> None:
+    """Regression: it wrote to the harness's own database, which need not be the API's."""
+    asked: list[httpx.Request] = []
+
+    def seed(request: httpx.Request) -> httpx.Response:
+        asked.append(request)
+        return httpx.Response(404 if len(asked) > 1 else 200)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(seed)) as client:
+        await grant_pro(client, "http://api.test", "a@b.example")
+        with pytest.raises(httpx.HTTPStatusError):
+            await grant_pro(client, "http://api.test", "a@b.example")
+
+    assert str(asked[0].url) == "http://api.test/api/v1/dev/seed"
+    assert json.loads(asked[0].content) == {"email": "a@b.example", "pro": True}

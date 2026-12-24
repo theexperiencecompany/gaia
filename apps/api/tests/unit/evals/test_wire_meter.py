@@ -131,9 +131,14 @@ class TestCost:
         expected = (272_001 * 0.10 * 2 + 100 * 0.50 * 1.5) / 1_000_000
         assert cost_of(call, PRICES) == pytest.approx(expected)
 
-    def test_a_model_without_a_price_stops_the_bench(self) -> None:
-        with pytest.raises(UnpricedModelError, match="gpt-9"):
-            summarize([WireCall(None, "/responses", "gpt-9", 10)], PRICES)
+    def test_a_model_without_a_price_is_named_and_the_rest_still_counted(self) -> None:
+        """Regression: it raised while the case was being journaled, which ended the whole run."""
+        priced = WireCall(None, "/responses", "gpt-6-luna", 1000)
+
+        total = summarize([priced, WireCall(None, "/responses", "gpt-9", 10)], PRICES)
+
+        assert (total["unpriced"], total["calls"]) == (["gpt-9"], 2)
+        assert total["usd"] == round(cost_of(priced, PRICES), 6)
 
 
 def _run(root: Path, name: str, outcomes: dict[str, tuple[str, float]]) -> Path:
@@ -170,6 +175,51 @@ class TestSpend:
 
         assert (old.passed, old.usd, new.usd) == (0.5, pytest.approx(0.03), 0.01)
         assert "(-67%)" in compare(before, after).render()
+
+    def test_repeats_of_a_case_are_trials_of_it(self, tmp_path: Path) -> None:
+        """Regression: x#3 errored on one side, so the other side's x#3 was left out of the verdict."""
+        tries = {"x": ("failed", 0.02), "x#2": ("passed", 0.02), "x#3": ("passed", 0.02)}
+        worse = {"x": ("passed", 0.01), "x#2": ("failed", 0.01), "x#3": ("errored", 0.01)}
+
+        verdict = compare(
+            load_side([_run(tmp_path, "a", tries)]), load_side([_run(tmp_path, "b", worse)])
+        )
+
+        assert (list(verdict.cases), verdict.unshared, verdict.ok) == (["x"], (), False)
+
+    def test_builds_that_pass_equally_often_are_not_refused(self, tmp_path: Path) -> None:
+        """Regression: 1/5 + 2/5 summed as floats is more than 3/5 + 0."""
+
+        def side(name: str, x: int, y: int) -> Path:
+            tries = [("x", n, n < x) for n in range(5)] + [("y", n, n < y) for n in range(5)]
+            return _run(
+                tmp_path,
+                name,
+                {f"{c}#{n}": ("passed" if ok else "failed", 0.01) for c, n, ok in tries},
+            )
+
+        assert compare(load_side([side("a", 1, 2)]), load_side([side("b", 3, 0)])).ok
+
+    def test_a_case_that_needs_no_model_any_more_is_compared_at_no_cost(
+        self, tmp_path: Path
+    ) -> None:
+        journal = RunJournal(tmp_path, "b")
+        free = {"calls": 0, "input": 0, "cached": 0, "usd": 0.0}
+        journal.append({"case_id": "x", "status": "passed", "duration_s": 0.1, "wire": free})
+
+        verdict = compare(
+            load_side([_run(tmp_path, "a", {"x": ("passed", 0.02)})]), load_side([journal.dir])
+        )
+
+        assert verdict.cases["x"][1].usd == 0.0
+
+    def test_a_run_whose_cost_is_not_known_is_not_compared(self, tmp_path: Path) -> None:
+        journal = RunJournal(tmp_path, "a")
+        wire = {"calls": 1, "input": 9, "cached": 0, "usd": 0.0, "unpriced": ["gpt-9"]}
+        journal.append({"case_id": "x", "status": "passed", "duration_s": 1.0, "wire": wire})
+
+        with pytest.raises(UnpricedModelError, match="gpt-9"):
+            load_side([journal.dir])
 
     def test_sides_with_no_case_in_common_are_an_error(self, tmp_path: Path) -> None:
         before = load_side([_run(tmp_path, "a", {"x": ("passed", 0.02)})])

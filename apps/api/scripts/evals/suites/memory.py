@@ -205,7 +205,7 @@ class MemorySuite(Suite):
     ) -> CaseRun:
         del cfg
         await _ensure_ready(tracker)
-        scenario = self._scenario(case.id)
+        scenario = self._scenario(case.written_as)
         from scripts.memory_benchmark.runner import run_scenario
 
         tokens_in_before = tracker.total_input

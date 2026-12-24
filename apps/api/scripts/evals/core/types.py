@@ -21,6 +21,11 @@ def required(value: str | None) -> str:
     return value
 
 
+def written_as(case_id: str) -> str:
+    """Return the id a case was written under; a repeat of it runs as id#2, id#3, …"""
+    return case_id.partition("#")[0]
+
+
 @dataclass
 class Case:
     """One eval scenario: prompt(s), ground truth, and how to run/score it."""
@@ -35,8 +40,8 @@ class Case:
 
     @property
     def written_as(self) -> str:
-        """Return the id the case was written under; a repeat of it runs as id#2, id#3, …"""
-        return self.id.partition("#")[0]
+        """Return the id the case was written under, which its data is keyed by."""
+        return written_as(self.id)
 
     @property
     def gates(self) -> list[str]:
