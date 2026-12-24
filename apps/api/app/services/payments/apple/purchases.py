@@ -62,6 +62,10 @@ _LAPSED_KIND = {
 }
 
 
+#: What a newly paid period starts with: a cancel, grace or change of plan was about the last one.
+_PAID_ANEW = AppleRenewal(will_renew=True, next_product_id=None, grace_until=None)
+
+
 def _require_sold() -> None:
     """Refuse everything Apple where Pro is not sold through it, as if the route did not exist."""
     if not is_sold_through_apple():
@@ -153,11 +157,10 @@ def _starts_afresh(purchase: ApplePurchase, row: SubscriptionDocument) -> bool:
     return row.next_billing_date is not None and row.next_billing_date <= purchase.period_start
 
 
-def _is_renewal(purchase: ApplePurchase, row: SubscriptionDocument | None) -> bool:
-    """Whether purchase is a later period of an active row: a phone may report it before Apple does."""
+def _is_new_period(purchase: ApplePurchase, row: SubscriptionDocument | None) -> bool:
+    """Whether purchase is a later period than the row's: a phone may report it before Apple does."""
     return (
         row is not None
-        and row.status == SubscriptionStatus.ACTIVE
         and row.previous_billing_date is not None
         and row.previous_billing_date < purchase.period_start
     )
@@ -222,12 +225,13 @@ async def record_purchase(user_id: str, signed_transaction: str) -> ApplePurchas
     row = await _row_of(purchase)
     owner = await _owner(purchase, row) or user_id
     if purchase.status is SubscriptionStatus.ACTIVE:
+        is_new_period = _is_new_period(purchase, row)
         kind = (
             SubscriptionEventKind.RENEWED
-            if _is_renewal(purchase, row)
+            if is_new_period and row is not None and row.status == SubscriptionStatus.ACTIVE
             else SubscriptionEventKind.ACTIVATED
         )
-        await _apply(kind, purchase, None, row, owner)
+        await _apply(kind, purchase, _PAID_ANEW if is_new_period else None, row, owner)
     if owner != user_id:
         holder = await user_repository.get(owner)
         return ApplePurchaseResponse(
