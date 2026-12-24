@@ -11,25 +11,31 @@ from crawl4ai import AsyncWebCrawler, BrowserConfig, CrawlerRunConfig, ProxyConf
 from crawl4ai.async_crawler_strategy import AsyncPlaywrightCrawlerStrategy
 from crawl4ai.content_filter_strategy import BM25ContentFilter
 from crawl4ai.markdown_generation_strategy import DefaultMarkdownGenerator
+from playwright.async_api import Error as PlaywrightError
 
 from app.config.settings import settings
 from app.constants.browser import BrowserEngine
 from app.constants.log_tags import LogTag
 from app.constants.search import (
     CRAWL4AI_CLOSE_TIMEOUT_SECONDS,
+    CRAWL4AI_PAGE_TIMEOUT_MS,
     CRAWL4AI_PROCESSING_MARGIN_SECONDS,
+    CRAWL4AI_SINGLE_TOTAL_TIMEOUT_SECONDS,
     CRAWL4AI_WAIT_UNTIL,
 )
 from app.utils.background_tasks import spawn_background_task
 from app.utils.concurrency import loop_bound_semaphore
 from app.utils.crawl_obscura import crawl_obscura
 from app.utils.crawl_proxy import crawl_egress_proxy_url
+from app.utils.exceptions import FetchError
 from app.utils.url_safety import assert_public_http_url, assert_safe_url_shape
 from shared.py.wide_events import log
 
 # Tags that are almost never primary content; dropped before markdown conversion.
 _EXCLUDED_TAGS = ["nav", "header", "footer", "aside", "form", "script", "style", "noscript"]
 _BM25_THRESHOLD = 1.0
+#: How long a page's scripts get to write it once it has loaded.
+_DRAWN_AFTER_SECONDS = 2.0
 
 
 class _PlaywrightRouteRequest(Protocol):
@@ -612,3 +618,34 @@ async def batch_fetch_with_crawl4ai(
         urls, cast("Sequence[object]", results), params=params
     )
     return contents, {**errors, **fetch_errors}
+
+
+async def drawn_markup(url: str) -> tuple[str, str]:
+    """Return a page's markup as a browser draws it, scripts and all, and the address it ended at.
+
+    Raises FetchError when it did not load, or led somewhere that is not public.
+    """
+    assert_safe_url_shape(url)
+    config = CrawlerRunConfig(
+        page_timeout=CRAWL4AI_PAGE_TIMEOUT_MS,
+        wait_until=CRAWL4AI_WAIT_UNTIL,
+        delay_before_return_html=_DRAWN_AFTER_SECONDS,
+        verbose=False,
+    )
+    try:
+        async with get_browser_semaphore(), managed_crawler(context_name="watch") as crawler:
+            result = await asyncio.wait_for(
+                crawler.arun(url=url, config=config), timeout=CRAWL4AI_SINGLE_TOTAL_TIMEOUT_SECONDS
+            )
+    except TimeoutError as late:
+        raise FetchError("the page took too long to draw", url=url) from late
+    except (PlaywrightError, RuntimeError, OSError) as broken:
+        log.warning(f"{LogTag.TOOL} browser could not draw a page", error=str(broken)[:200])
+        raise FetchError("the browser could not draw the page", url=url) from broken
+    markup = getattr(result, "html", None)
+    if not getattr(result, "success", False) or not isinstance(markup, str) or not markup:
+        raise FetchError("the page did not draw", url=url)
+    if not _result_is_public(result):
+        raise FetchError("the page led to a non-public address", url=url)
+    ended_at = getattr(result, "redirected_url", None)
+    return markup, ended_at if isinstance(ended_at, str) and ended_at else url

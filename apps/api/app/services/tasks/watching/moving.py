@@ -1,0 +1,66 @@
+"""Finding a lost thing again, as if it were asked for now; what is found is believed only when it says what was last read."""
+
+from datetime import datetime, timedelta
+from typing import Final
+
+from app.constants.tasks import WatchTemplate
+from app.models.task_models import TaskWatch, WatchSource
+from app.models.watch_models import WatchMemory
+from app.schemas.tasks import WatchReadRequest
+from app.services.tasks.watching.fetching import fetch
+from app.services.tasks.watching.lists import title_key
+from app.services.tasks.watching.looking import Proven, Watched, has_known_entries, look
+from app.services.tasks.watching.numbers import numbers_in
+from app.services.tasks.watching.page import Page
+from app.services.tasks.watching.planning import read_sentence
+
+#: Lost for this long, a thing is looked for; then a day later, and after that less and less often.
+_LOST_FOR: Final = timedelta(hours=1)
+_AGAIN_AFTER: Final = timedelta(days=1)
+#: A price this far from the last one may be another thing's.
+_MOVED_AT_MOST: Final = 0.2
+
+
+def is_time_to_seek(watch: TaskWatch, memory: WatchMemory, now: datetime) -> bool:
+    """Whether a watch that lost its source should look for it elsewhere, which asks the model a few questions."""
+    lost_at, sought_at = watch.blind_since, memory.sought_at
+    if watch.source.url is None or lost_at is None or now - lost_at < _LOST_FOR:
+        return False
+    if sought_at is None or sought_at < lost_at:
+        return True
+    return now - sought_at >= max(_AGAIN_AFTER, sought_at - lost_at)
+
+
+async def found_again(watched: Watched, now: datetime) -> tuple[Proven, WatchSource] | None:
+    """Look for a lost thing from scratch: at the address the user gave, or anywhere when GAIA had found it itself."""
+    watch, old = watched.watch, watched.watch.source
+    asked = WatchReadRequest(sentence=watch.sentence, url=None if old.is_found else old.url)
+    made = (await read_sentence(watched.user_id, asked, "UTC")).watch
+    if made is None or made.template is not watch.template or made.source.pick is None:
+        return None
+    page = await fetch(watched.user_id, made.source)
+    if not isinstance(page, Page):
+        return None
+    is_list = watch.template is WatchTemplate.NEW_ITEMS
+    if is_list and not has_known_entries(watched.seen, page):
+        return None
+    source = made.source.model_copy(update={"label": old.label})
+    there = Watched(
+        watched.user_id,
+        watch.model_copy(update={"source": source}),
+        watched.memory.model_copy(update={"pick": made.source.pick}),
+        watched.seen,
+    )
+    looked = await look(there, page, now)
+    if not isinstance(looked, Proven) or watch.condition.unit not in (None, made.condition.unit):
+        return None
+    return (looked, source) if is_list or _says_as_before(watch, looked) else None
+
+
+def _says_as_before(watch: TaskWatch, looked: Proven) -> bool:
+    """Whether a value is the one last read, or a price near it."""
+    before, now = watch.last_value or "", looked.value or ""
+    if watch.template is not WatchTemplate.THRESHOLD:
+        return title_key(before) == title_key(now)
+    was, reads = numbers_in(before), numbers_in(now)
+    return bool(was) and bool(reads) and abs(reads[0] - was[0]) <= abs(was[0]) * _MOVED_AT_MOST

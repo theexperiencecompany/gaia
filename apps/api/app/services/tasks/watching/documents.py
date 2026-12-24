@@ -24,6 +24,7 @@ _JSON_LINES_MAX: Final = 60_000
 _HEAD_CHARS: Final = 300
 _ENTRIES: Final = frozenset({"item", "entry"})
 _FEED_ROOTS: Final = frozenset({"rss", "feed", "RDF"})
+_LINK, _HREF = "link", "href"
 _SUMMARIES: Final = ("description", "summary", "content")
 _SUMMARY_MAX_CHARS: Final = 700
 _TAGS = re.compile(r"<[^>]+>")
@@ -79,7 +80,8 @@ def _entry(entry: Element) -> Line | None:
     parts: dict[str, Element] = {}
     for part in entry:
         parts.setdefault(_name(part), part)
-    link = parts["link"].get("href") or _words(parts["link"]) if "link" in parts else None
+    leads = parts.get(_LINK)
+    link = None if leads is None else leads.get(_HREF) or _words(leads)
     summary = next((said for name in _SUMMARIES if (said := _said(parts, name))), "")
     summary = tidy(_TAGS.sub(" ", unescape(summary)))[:_SUMMARY_MAX_CHARS]
     title = _said(parts, "title") or summary[:120] or link or ""

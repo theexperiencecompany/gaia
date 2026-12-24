@@ -538,7 +538,6 @@ _TABLES = (
     "task_trigger_holds",
     "task_trigger_skips",
     "task_webhooks",
-    "task_watch_items",
     "task_watches",
     "task_events",
     "task_runs",

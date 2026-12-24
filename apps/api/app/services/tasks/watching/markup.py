@@ -76,6 +76,9 @@ _IN_A_LINE: Final = frozenset(
 _WHOLE_PAGE: Final = frozenset({"html", "head", "body"})
 _HEADINGS: Final = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
 _CROSSED_OUT: Final = frozenset({"s", "del", "strike"})
+#: The attributes read off tags.
+_HREF, _TYPE, _CONTENT, _STYLE, _HIDDEN = "href", "type", "content", "style", "hidden"
+_META_NAMED_BY: Final = ("property", "itemprop", "name")
 _NAMED_IN: Final = ("id", "class", "itemprop", "data-testid", "data-test", "data-qa", "name")
 #: The parts of an address that change from one visit to the next.
 _TRACKING = re.compile(
@@ -142,17 +145,17 @@ def _tracks(name: str) -> bool:
 
 def _feeds(root: HtmlElement, url: str) -> Iterator[str]:
     found = (
-        urljoin(url, link.get("href", ""))
+        urljoin(url, link.get(_HREF, ""))
         for link in root.iter("link")
-        if link.get("type", "").lower() in _FEED_TYPES and link.get("href")
+        if link.get(_TYPE, "").lower() in _FEED_TYPES and link.get(_HREF)
     )
     yield from list(dict.fromkeys(found))[:_FEEDS_MAX]
 
 
 def _meta(root: HtmlElement, title: str) -> Iterator[Line]:
     for tag in root.iter("meta"):
-        named = (tag.get("property") or tag.get("itemprop") or tag.get("name") or "").lower()
-        said = tidy(tag.get("content") or "")
+        named = next((name for each in _META_NAMED_BY if (name := tag.get(each))), "").lower()
+        said = tidy(tag.get(_CONTENT) or "")
         if said and _META.search(named):
             yield Line(
                 said[:LINE_MAX_CHARS],
@@ -165,7 +168,7 @@ def _meta(root: HtmlElement, title: str) -> Iterator[Line]:
 def _described(root: HtmlElement) -> Iterator[Line]:
     """Yield what a page's JSON-LD says about the thing it shows."""
     for script in root.iter("script"):
-        if script.get("type", "").lower() != _LD_TYPE:
+        if script.get(_TYPE, "").lower() != _LD_TYPE:
             continue
         said = script.text or ""
         for written in (said, unescape(said)):
@@ -180,8 +183,8 @@ def _described(root: HtmlElement) -> Iterator[Line]:
 
 
 def _is_hidden(tag: HtmlElement) -> bool:
-    style = tag.get("style", "").replace(" ", "").lower()
-    return tag.get("hidden") is not None or "display:none" in style or "visibility:hidden" in style
+    style = tag.get(_STYLE, "").replace(" ", "").lower()
+    return tag.get(_HIDDEN) is not None or "display:none" in style or "visibility:hidden" in style
 
 
 def _names(tag: HtmlElement) -> frozenset[str]:
@@ -238,7 +241,7 @@ class _Reader:
 
     def _read_children(self, tag: HtmlElement, link: str | None, depth: int) -> None:
         if tag.tag == "a":
-            link = same_address(tag.get("href"), self._url) or link
+            link = same_address(tag.get(_HREF), self._url) or link
         text = _Text(self, tag, link)
         text.say(tag.text)
         are_apart = _are_links_apart(tag)
@@ -272,7 +275,7 @@ class _Reader:
 
     def link_in(self, tag: HtmlElement) -> str | None:
         return next(
-            (to for a in tag.iter("a") if (to := same_address(a.get("href"), self._url))), None
+            (to for a in tag.iter("a") if (to := same_address(a.get(_HREF), self._url))), None
         )
 
     def add(self, said: str, owner: HtmlElement, link: str | None) -> None:

@@ -4,15 +4,13 @@ from collections.abc import Mapping
 from datetime import UTC, date, datetime, time
 from typing import Annotated, Any, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue, model_validator
 
 from app.constants.notifications import NotificationChannel
 from app.constants.task_work import InboxDeskAsk, TaskCompleter, WaitingOn
 from app.constants.tasks import (
     TASK_TITLE_MAX_CHARS,
-    WATCH_WORDS_MAX,
     BlindReason,
-    PickKind,
     Priority,
     RunCause,
     TaskAssignee,
@@ -41,6 +39,7 @@ from app.models.trigger_subscription_models import (
     SubscriptionCondition,
     SubscriptionResolution,
 )
+from app.models.watch_models import WatchMemory, WatchPick
 from app.models.workflow_execution_models import (
     SKIP_END_REASONS,
     RecordedCall,
@@ -237,19 +236,8 @@ class TaskUpdate(BaseModel):
     seen_run_id: str | None = None
 
 
-class WatchPick(BaseModel):
-    """How to find a watched value, or a list of items, in what the source sends."""
-
-    kind: PickKind
-    #: A dotted path ("offers.price", "data.items[0].name") or a CSS selector.
-    at: str
-    #: For a list: the field of each item that names it for good, and the one a person reads.
-    id_key: str | None = None
-    title_key: str | None = None
-
-
 class WatchSource(BaseModel):
-    """Where a watched value is read."""
+    """Where a watched value is read: an address, a search, or a tool of a connected app."""
 
     rung: WatchRung
     #: What it is, as it reads: "Billy bookcase".
@@ -258,40 +246,52 @@ class WatchSource(BaseModel):
     integration_id: str | None = None
     site: str | None = None
     url: str | None = None
+    #: GAIA found this address itself, so it may read another one when this is lost.
+    is_found: bool = False
+    #: What is searched for, when any site might be the first to say it.
+    query: str | None = None
+    #: The app's tool that only reads, and what it is asked.
+    tool: str | None = None
+    arguments: dict[str, JsonValue] = Field(default_factory=dict)
+    #: What to read there, as it stood when the watch was made; afterwards its memory holds it.
     pick: WatchPick | None = None
 
 
 class WatchCondition(BaseModel):
-    """The change asked for; each template reads its own fields, and code compares them."""
+    """The change asked for; each template reads its own fields."""
 
     direction: Literal["below", "above"] | None = None
     value: float | None = None
     unit: str | None = None
+    #: What a status has to be, or mean, to be told; None is every change of it.
     target: str | None = None
     states: list[str] = Field(default_factory=list)
     #: Reaching one of these ends the watch.
     final_states: list[str] = Field(default_factory=list)
-    #: Only entries whose title has one of these words count; empty is every new one.
-    about: list[NonBlankStr] = Field(default_factory=list, max_length=WATCH_WORDS_MAX)
+    #: Which new entries of a list count, in the user's own terms; None is every new one.
+    counts: str | None = None
     reply_from: str | None = None
+    #: When it is what has not happened by then that is told.
     reply_by: AwareDatetime | None = None
 
 
 class TaskWatch(ResponseModel):
-    """What a watch trigger reads and the last thing it saw."""
+    """What a watch trigger reads and the last thing it was sure it saw."""
 
     sentence: str
     template: WatchTemplate
     source: WatchSource
     condition: WatchCondition
     every_minutes: int
-    confirm_twice: bool = False
     last_value: str | None = None
+    #: When it was last proven to be looking at the right thing.
     last_checked_at: datetime | None = None
-    unconfirmed_value: str | None = None
-    unconfirmed_since: datetime | None = None
     blind_reason: BlindReason | None = None
     blind_since: datetime | None = None
+    #: Why, in plain words.
+    blind_why: str | None = None
+    #: When the user was told that GAIA can't see it; None while it can, or before they are.
+    blind_told_at: datetime | None = None
 
 
 class WatchNote(BaseModel):
@@ -299,12 +299,18 @@ class WatchNote(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    source: WatchSource | None = None
+    every_minutes: int | None = None
     last_value: str | None = None
     last_checked_at: AwareDatetime | None = None
-    unconfirmed_value: str | None = None
-    unconfirmed_since: AwareDatetime | None = None
     blind_reason: BlindReason | None = None
     blind_since: AwareDatetime | None = None
+    blind_why: str | None = None
+    blind_told_at: AwareDatetime | None = None
+    #: By when it has to be proven again, or the user hears that GAIA can't see it.
+    prove_by: AwareDatetime | None = None
+    memory: WatchMemory | None = None
+    seen: bytes | None = None
 
 
 class TaskWebhook(ResponseModel):

@@ -4,7 +4,7 @@ from datetime import UTC, datetime, time, timedelta
 import re
 from typing import Annotated, Final
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from app.agents.tools.trigger_fields import render_catalog
 from app.constants.task_work import (
@@ -33,7 +33,7 @@ from app.schemas.tasks import (
 )
 from app.services.tasks.account_refs import watched_account_id
 from app.services.tasks.errors import rule_broken
-from app.services.tasks.watching.planning import read_sentence
+from app.services.tasks.watching.planning import read_app_sentence, read_sentence
 from app.services.triggers.subscription_validation import validate_scope
 from app.utils.schedule import RecurringSchedule
 from app.utils.timezone import Timezone
@@ -63,8 +63,9 @@ class StartInput(BaseModel):
         description="at: once at a time (at). schedule: again and again (cron), for work to do "
         "each time; never to look whether something changed, which is watch. event: something "
         "happens in a connected app (event). watch: something on a public page, "
-        "feed or price changes (watch, url). It is read for you as often as it should be: no app to "
-        "connect, even when that site has one, and no schedule beside it. "
+        "feed or price changes (watch, url), or anywhere on the web (watch alone). It is read for you "
+        "as often as it should be: no app to connect, even when that site has one, and no schedule "
+        "beside it. Inside a connected app, a watch reads one of its tools (watch, tool, arguments). "
         "task: another task finishes (after_task_id). webhook: another service calls the task's "
         "own link, which the result gives you."
     )
@@ -116,6 +117,14 @@ class StartInput(BaseModel):
         "below 40 euros', 'a new flat is listed'",
     )
     url: str | None = Field(default=None, description="The page the watch is about, when known")
+    tool: str | None = Field(
+        default=None,
+        description="For a watch on a connected app with no event for it: the app's tool that only "
+        "reads and whose answer shows it, by its exact name, e.g. a query on a Notion database",
+    )
+    arguments: dict[str, JsonValue] | None = Field(
+        default=None, description="With tool: what to call it with, the same each time"
+    )
     after_task_id: str | None = None
     max_times: int | None = Field(
         default=None, ge=1, description="Stop after starting this many times; 1 for 'the next time'"
@@ -241,7 +250,13 @@ async def _watch(
     user_id: str, said: StartInput, until: datetime | None, timezone: str
 ) -> TriggerInput:
     sentence = _need(said, "watch", said.watch)
-    read = await read_sentence(user_id, WatchReadRequest(sentence=sentence, url=said.url), timezone)
+    if said.tool is not None:
+        read = await read_app_sentence(
+            user_id, sentence, said.tool, dict(said.arguments or {}), timezone
+        )
+    else:
+        asked = WatchReadRequest(sentence=sentence, url=said.url)
+        read = await read_sentence(user_id, asked, timezone)
     if read.question is not None:
         raise rule_broken(f"Ask the user this first, then try again: {read.question}")
     if read.watch is None:

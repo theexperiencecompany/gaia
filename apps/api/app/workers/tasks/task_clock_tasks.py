@@ -16,6 +16,7 @@ from app.services.tasks.engine.pipelines import start_ahead
 from app.services.tasks.engine.reminding import ring_due
 from app.services.tasks.engine.starting import start_due
 from app.services.tasks.watching.checking import check_due
+from app.services.tasks.watching.telling import tell_the_blind
 from app.workers.task_envelope import ArqJobContext, arq_task
 from shared.py.wide_events import log
 
@@ -44,10 +45,21 @@ async def close_what_ended(_ctx: ArqJobContext) -> str:
     return f"lost={lost} ended={ended} ahead={ahead}"
 
 
+async def tell_what_is_unseen(_ctx: ArqJobContext) -> str:
+    """Tell the users of watches that have not been proven to see their source in time.
+
+    Apart from the checks on purpose: it holds them to their deadlines, whatever stopped them.
+    """
+    told = await tell_the_blind(datetime.now(UTC))
+    log.set(watches_blind_told=told)
+    return f"told={told}"
+
+
 def task_clock_crons() -> list[CronJob]:
     """Return the engine's crons: starts every few seconds, the rest once a minute."""
     return [
         cron(arq_task(start_due_tasks), second=set(TASK_START_SECONDS)),
         cron(arq_task(check_watches), second=5),
         cron(arq_task(close_what_ended), second=35),
+        cron(arq_task(tell_what_is_unseen), second=45),
     ]

@@ -193,7 +193,7 @@ class Life:
         url = f"https://shop{len(self.watches)}.example/"
         self.world.web.put(url, "<b>$120</b>")
         self.watches.append(url)
-        source = {"rung": "page", "label": "Desk", "url": url, "pick": {"kind": "css", "at": "b"}}
+        source = {"rung": "page", "label": "Desk", "url": url, "reads": "$120"}
         self.tasks.append(
             await self.world.watch(
                 sentence="tell me when the desk is under $100",

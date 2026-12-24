@@ -27,7 +27,6 @@ from app.db.tables.tasks import (
     TaskRunRow,
     TaskTriggerHoldRow,
     TaskTriggerRow,
-    TaskWatchItemRow,
     TaskWatchRow,
     TaskWebhookRow,
 )
@@ -43,8 +42,20 @@ from app.models.task_models import (
     WebhookLink,
 )
 from app.models.trigger_gate_models import GateSkipRecord
+from app.models.watch_models import WatchKept
 
 _THIS_TRIGGER: ColumnElement[str] = literal_column("task_triggers.id", Text())
+
+
+def _noted(noted: WatchNote) -> dict[str, object]:
+    """Return a note as columns: only what it says, its models as JSON."""
+    said = noted.model_dump(exclude_unset=True, exclude={"source", "memory"})
+    columns: dict[str, object] = {str(name): value for name, value in said.items()}
+    if noted.source is not None:
+        columns["source"] = noted.source.model_dump(mode="json", exclude={"pick"})
+    if noted.memory is not None:
+        columns["memory"] = noted.memory.model_dump(mode="json")
+    return columns
 
 
 def _side_row(
@@ -196,11 +207,14 @@ class TaskTriggerRepository(UserScopedPostgresRepository[TaskTriggerDocument, Ta
             sort=[("task_id", ASCENDING), ("id", ASCENDING)],
         )
 
-    async def add_watch(self, trigger_id: str, watch: TaskWatch) -> None:
-        """Give a watch trigger what it reads and how it decides."""
-        columns = watch.model_dump(exclude={"source", "condition"})
-        columns["source"] = watch.source.model_dump(mode="json")
-        columns["condition"] = watch.condition.model_dump(mode="json")
+    async def add_watch(self, trigger_id: str, watch: TaskWatch, noted: WatchNote) -> None:
+        """Give a watch trigger what it reads, how it decides and what is there now."""
+        columns = {
+            **watch.model_dump(exclude={"source", "condition"}),
+            "source": watch.source.model_dump(mode="json", exclude={"pick"}),
+            "condition": watch.condition.model_dump(mode="json"),
+            **_noted(noted),
+        }
         await self._execute(pg_insert(TaskWatchRow).values(trigger_id=trigger_id, **columns))
 
     async def system_task_due(self, user_id: str, system_key: str) -> datetime | None:
@@ -255,30 +269,33 @@ class TaskTriggerRepository(UserScopedPostgresRepository[TaskTriggerDocument, Ta
     async def note_check(self, trigger_id: str, noted: WatchNote) -> None:
         """Remember what a check saw."""
         await self._rowcount(
-            update(TaskWatchRow)
-            .where(TaskWatchRow.trigger_id == trigger_id)
-            .values(noted.model_dump(exclude_unset=True))
+            update(TaskWatchRow).where(TaskWatchRow.trigger_id == trigger_id).values(_noted(noted))
         )
 
-    async def known_items(self, trigger_id: str) -> set[str]:
-        """Return the keys of what a watch has seen on its list."""
-        found = await self._scalars(
-            select(TaskWatchItemRow.item_key).where(TaskWatchItemRow.trigger_id == trigger_id)
-        )
-        return {str(key) for key in found}
-
-    async def remember_items(self, trigger_id: str, keys: Collection[str]) -> None:
-        """Remember what is on a watch's list now, keeping when each was last there."""
-        if not keys:
-            return
-        seen = pg_insert(TaskWatchItemRow).values(
-            [{"trigger_id": trigger_id, "item_key": key} for key in sorted(keys)]
-        )
-        await self._execute(
-            seen.on_conflict_do_update(
-                index_elements=[TaskWatchItemRow.trigger_id, TaskWatchItemRow.item_key],
-                set_={"seen_at": func.now()},
+    async def kept_of(self, trigger_id: str) -> WatchKept:
+        """Return what a watch keeps of its source: where it reads, and all it has seen there."""
+        [row] = await self._rows(
+            select(TaskWatchRow.memory, TaskWatchRow.seen).where(
+                TaskWatchRow.trigger_id == trigger_id
             )
+        )
+        return WatchKept.model_validate(dict(row))
+
+    async def out_of_sight(self, now: datetime, *, limit: int) -> list[TaskTriggerDocument]:
+        """Return the watches of live tasks past the time they had to be proven by, whose user does not know."""
+        is_live = exists().where(TaskRow.id == TaskTriggerRow.task_id, TaskRow.is_live.is_(True))
+        is_overdue = exists().where(
+            TaskWatchRow.trigger_id == TaskTriggerRow.id,
+            TaskWatchRow.prove_by <= now,
+            TaskWatchRow.blind_told_at.is_(None),
+        )
+        return await self._find(
+            TaskTriggerRow.kind == TriggerKind.WATCH.value,
+            TaskTriggerRow.status == TriggerStatus.ACTIVE.value,
+            is_overdue,
+            is_live,
+            sort=[("next_fire_at", ASCENDING)],
+            limit=limit,
         )
 
     async def add_webhook(

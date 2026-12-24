@@ -11,6 +11,25 @@ from typing import Final
 WATCH_FIRED: Final = "Something “{task}” is watching for just happened."
 WATCH_FIRED_HEADER: Final = "{task}"
 
+# What a watch saw, in the page's own words.
+WATCH_SAYS: Final = "{label}: {says}"
+WATCH_SAYS_NOW: Final = "{label}: {says} (was {before})"
+WATCH_IN_DOUBT: Final = "{told}\n\nCheck it yourself, though: {doubt}."
+WATCH_NEW_ONE: Final = "New on {label}: {title}"
+WATCH_NEW_SEVERAL: Final = "New on {label}:\n{titles}"
+WATCH_NEW_MORE: Final = "- and {count} more"
+WATCH_NEVER: Final = "It's {day}, and this hasn't happened: {sentence}"
+WATCH_HAPPENED_IN_TIME: Final = "It happened in time: {says}"
+# A watch that can't see its source, and one that can again.
+WATCH_BLIND: Final = (
+    "I can't see {label} right now: {why}. I'm still trying and will tell you as soon as I can. "
+    "Until then, don't count on me for this one."
+)
+WATCH_BACK: Final = "I can see {label} again. It says {says}."
+WATCH_MOVED: Final = "{old} doesn't show {label} any more, so I read it at {new} now."
+SITE_DOWN: Final = "{label} is down: {why}."
+SITE_BACK: Final = "{label} is up again."
+
 # GAIA saved memories about the user.
 MEMORIES_ADDED: Final = "I picked up a few new things about you from {source}."
 MEMORIES_AND_HOLO_CARD: Final = (

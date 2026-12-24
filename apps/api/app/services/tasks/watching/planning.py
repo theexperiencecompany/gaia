@@ -1,199 +1,325 @@
-"""Making a watch of a sentence: the model plans it once and finds the value; after that code does the reading."""
+"""Making a watch of a sentence: find where it can be seen, say what to read there, and prove it would have noticed.
 
+The model reads the sentence and points at lines; code does the rest and believes nothing it
+cannot read itself. A watch that would not notice its own event is never offered.
+"""
+
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime
+from typing import Final
 
-from bs4 import BeautifulSoup
 import httpx
-from pydantic import AwareDatetime, BaseModel, Field
+from pydantic import JsonValue
 
-from app.agents.llm.client import StructuredCallOptions, ainvoke_structured, metered_config
-from app.agents.prompts.task_prompts import WATCH_PICK_PROMPT, WATCH_PLAN_PROMPT
+from app.config.oauth_config import get_integration_by_tool_slug
 from app.constants.tasks import (
-    CODE_RUNGS,
     WATCH_FLOOR_MINUTES,
-    WATCH_READ_SECONDS,
-    WATCH_SLOWEST_MINUTES,
-    WATCH_WORDS_MAX,
-    PickKind,
+    WATCH_SEARCH_FLOOR_MINUTES,
+    WATCH_SEARCH_RESULTS,
+    WATCH_UNHURRIED_MINUTES,
     WatchRung,
     WatchTemplate,
 )
-from app.models.task_models import WatchCondition, WatchPick, WatchSource
+from app.models.task_models import WatchCondition, WatchSource
+from app.models.watch_models import WatchPick
 from app.schemas.tasks import WatchReadRequest, WatchReadResponse, WatchTriggerInput
-from app.services.hil.utils import untrusted_fence
-from app.services.tasks.watching.beginning import begin_watching
-from app.utils.errors import AppError
-from app.utils.favicon_utils import BROWSER_UA
+from app.services.tasks.watching import questions
+from app.services.tasks.watching.beginning import first_look, slowest_allowed, watch_of
+from app.services.tasks.watching.documents import FEED_PATH
+from app.services.tasks.watching.fetching import Fetched, Unseen, fetch
+from app.services.tasks.watching.lists import EntryList, lists_on, title_key
+from app.services.tasks.watching.looking import (
+    Unproven,
+    Watched,
+    currency_at,
+    number_at,
+    spots_for,
+)
+from app.services.tasks.watching.numbers import numbers_in
+from app.services.tasks.watching.page import Page
+from app.services.tasks.watching.rehearsing import would_notice
+from app.utils.search import search_for_watch
 from app.utils.timezone import Timezone
-from app.utils.url_safety import open_public_http_url
+from app.utils.url_safety import assert_safe_url_shape
 
-_SAMPLE_MAX_CHARS = 24_000
-_PICK_TRIES = 2
-_HELD = StructuredCallOptions(schema_held=True)
-
-
-class _Plan(BaseModel):
-    template: WatchTemplate
-    label: str
-    rung: WatchRung
-    url: str | None
-    direction: str | None = Field(description='"below" or "above", for a threshold')
-    value: float | None
-    unit: str | None
-    target: str | None
-    states: list[str]
-    final_states: list[str]
-    reply_from: str | None
-    reply_by: AwareDatetime | None
-    every_minutes: int
-    about: list[str]
-    question: str | None
-
-
-class _Found(BaseModel):
-    found: bool
-    kind: PickKind
-    at: str
-    id_key: str | None
-    title_key: str | None
+#: The most places one sentence is looked for in.
+_PLACES_MAX: Final = 4
+#: A feed that has this share of a page's list is the same list, told more simply.
+_SAME_LIST: Final = 0.4
+_SAME_ENTRIES: Final = 3
+_KINDS: Final = {
+    "number": WatchTemplate.THRESHOLD,
+    "state": WatchTemplate.STATE,
+    "list": WatchTemplate.NEW_ITEMS,
+    "uptime": WatchTemplate.UPTIME,
+}
+_HAS_HAPPENED: Final = "reports that it has really happened, not that it may, might or is rumoured"
+_ONLY_THEIRS: Final = (
+    "Only your own account shows that. Ask in chat, where GAIA can use the apps you connected"
+)
+_NOWHERE: Final = "GAIA found no public page that shows it. Give it the address of one"
+_PART_OF_A_LIST: Final = (
+    "That page shows only a part of its list, and not the newest first, so a new entry could be "
+    "missed. Give GAIA the list sorted by newest"
+)
 
 
 async def read_sentence(user_id: str, asked: WatchReadRequest, timezone: str) -> WatchReadResponse:
     """Return the watch a sentence describes with what it reads now, a question, or why it can't be watched."""
     now = datetime.now(Timezone.parse_strict(timezone).tzinfo)
-    plan = await ainvoke_structured(
-        _Plan,
-        WATCH_PLAN_PROMPT.format(
-            now=now.isoformat(timespec="minutes"),
-            sentence=asked.sentence,
-            url=asked.url or "(none)",
-        ),
-        label="task_watch_plan",
-        config=metered_config(user_id),
-        options=_HELD,
-    )
-    if plan.question:
+    if asked.url is not None:
+        return await _at_address(user_id, asked.sentence, asked.url, now)
+    plan = await questions.plan_for(user_id, asked.sentence, now)
+    if plan.question is not None:
         return WatchReadResponse(question=plan.question)
-    answer = await _read_at(user_id, _drafted(asked, plan, plan.rung, plan.url or asked.url))
-    if answer.trouble is None or asked.url is None or plan.url in (None, asked.url):
-        return answer
-    # The address the model named does not work; the page they gave is still there.
-    return await _read_at(user_id, _drafted(asked, plan, WatchRung.PAGE, asked.url))
-
-
-async def _read_at(user_id: str, watch: WatchTriggerInput) -> WatchReadResponse:
-    """Read a drafted watch once, first finding where its value is when its source does not say."""
-    if watch.source.rung not in CODE_RUNGS or watch.source.url is None:
-        return WatchReadResponse(watch=watch)
-    if watch.template is WatchTemplate.UPTIME or watch.source.rung is WatchRung.FEED:
-        return await _tried(watch)
-    return await _with_its_value_found(user_id, watch)
-
-
-async def _with_its_value_found(user_id: str, watch: WatchTriggerInput) -> WatchReadResponse:
-    """Have the model point at the value, and believe it only once code has read it there."""
-    try:
-        sample = await _sample(watch.source.url or "")
-    except (httpx.HTTPError, ValueError):
-        return WatchReadResponse(trouble=f"GAIA couldn't open {watch.source.site or 'that page'}")
-    trouble = ""
-    answer = WatchReadResponse(trouble=f"GAIA couldn't find {watch.source.label} there")
-    for _ in range(_PICK_TRIES):
-        found = await ainvoke_structured(
-            _Found,
-            WATCH_PICK_PROMPT.format(
-                wanted=_wanted(watch),
-                url=watch.source.url,
-                trouble=trouble,
-                fence=untrusted_fence(),
-                sample=sample,
-            ),
-            label="task_watch_pick",
-            config=metered_config(user_id),
-            options=_HELD,
-        )
-        if not found.found:
-            return answer
-        pick = WatchPick(
-            kind=found.kind, at=found.at, id_key=found.id_key, title_key=found.title_key
-        )
-        rung = WatchRung.API if pick.kind is PickKind.JSON else WatchRung.PAGE
-        source = watch.source.model_copy(update={"pick": pick, "rung": rung})
-        answer = await _tried(watch.model_copy(update={"source": source}))
+    if plan.reply_by is not None:
+        return _reply_watch(asked.sentence, plan)
+    if plan.needs_sign_in:
+        return WatchReadResponse(trouble=_ONLY_THEIRS)
+    async for url in _places(plan):
+        answer = await _at_address(user_id, asked.sentence, url, now, is_found=True)
         if answer.trouble is None:
             return answer
-        trouble = f"You last said {found.kind.value} at {found.at!r}, and reading there failed."
-    return answer
+    return await _by_searching(user_id, asked.sentence, plan, now)
 
 
-async def _tried(watch: WatchTriggerInput) -> WatchReadResponse:
-    """Read the watch once, the way every later check will."""
+async def read_app_sentence(
+    user_id: str, sentence: str, tool: str, arguments: dict[str, JsonValue], timezone: str
+) -> WatchReadResponse:
+    """Make the watch on what a connected app's tool answers, read again and again by code."""
+    now = datetime.now(Timezone.parse_strict(timezone).tzinfo)
+    app = get_integration_by_tool_slug(tool)
+    source = WatchSource(
+        rung=WatchRung.CONNECTOR,
+        label=tool,
+        integration_id=app.id if app is not None else None,
+        site=app.name if app is not None else None,
+        tool=tool,
+        arguments=arguments,
+    )
+    answer = await fetch(user_id, source)
+    if isinstance(answer, Unseen):
+        return WatchReadResponse(trouble=f"GAIA can't read that with {tool}: {answer.why}")
+    return await _on_page(user_id, sentence, source, answer, now)
+
+
+async def _places(plan: questions.Plan) -> AsyncIterator[str]:
+    """Yield the addresses worth trying: those the model is sure of, then what a search finds."""
+    given: set[str] = set()
+    for url in plan.urls:
+        if url not in given and _is_public(url):
+            given.add(url)
+            yield url
+    if plan.is_everywhere:
+        return
+    for found in await search_for_watch(plan.search, WATCH_SEARCH_RESULTS):
+        if len(given) >= _PLACES_MAX:
+            return
+        if found.url not in given and _is_public(found.url):
+            given.add(found.url)
+            yield found.url
+
+
+def _is_public(url: str) -> bool:
     try:
-        begun = await begin_watching(watch)
-    except AppError as refused:
-        return WatchReadResponse(trouble=refused.message)
-    reading = begun.watch.last_value or (f"{len(begun.keys)} there now" if begun.keys else None)
-    return WatchReadResponse(watch=watch, reading=reading)
+        assert_safe_url_shape(url)
+    except ValueError:
+        return False
+    return True
 
 
-async def _sample(url: str) -> str:
-    """Return what an address sends, a page cut down to where a value could be."""
-    async with (
-        httpx.AsyncClient(timeout=WATCH_READ_SECONDS, headers={"User-Agent": BROWSER_UA}) as client,
-        open_public_http_url(url, lambda hop: client.stream("GET", hop)) as response,
-    ):
-        response.raise_for_status()
-        await response.aread()
-        text = response.text
-        is_page = "html" in response.headers.get("content-type", "")
-    if not is_page:
-        return text[:_SAMPLE_MAX_CHARS]
-    page = BeautifulSoup(text, "html.parser")
-    described = [
-        str(script) for script in page.find_all("script", attrs={"type": "application/ld+json"})
-    ]
-    for tag in page.find_all(["script", "style", "svg", "noscript", "iframe", "nav", "footer"]):
-        tag.decompose()
-    return ("\n".join(described) + "\n" + str(page.body or page))[:_SAMPLE_MAX_CHARS]
+async def _at_address(
+    user_id: str, sentence: str, url: str, now: datetime, *, is_found: bool = False
+) -> WatchReadResponse:
+    """Make the watch at one address, or say why it can't be made there."""
+    site = _host(url)
+    source = WatchSource(rung=WatchRung.PAGE, label=site, site=site, url=url, is_found=is_found)
+    page = await fetch(user_id, source)
+    if isinstance(page, Unseen):
+        return WatchReadResponse(trouble=f"GAIA couldn't open {site}: {page.why}")
+    answer = await _on_page(user_id, sentence, source, page, now)
+    if answer.trouble is None or page.is_json or page.is_feed:
+        return answer
+    # What a page's own scripts write is only there once a browser has drawn it.
+    source = source.model_copy(update={"rung": WatchRung.BROWSER})
+    drawn = await fetch(user_id, source)
+    if isinstance(drawn, Unseen):
+        return answer
+    return await _on_page(user_id, sentence, source, drawn, now)
 
 
-def _wanted(watch: WatchTriggerInput) -> str:
-    if watch.template is WatchTemplate.THRESHOLD:
-        return f"{watch.source.label}, its number"
-    if watch.template is WatchTemplate.NEW_ITEMS:
-        return f"the whole list {watch.source.label} would show up on, with every entry it has now"
-    return f"{watch.source.label}, its status"
+async def _on_page(
+    user_id: str, sentence: str, source: WatchSource, page: Page, now: datetime
+) -> WatchReadResponse:
+    """Make the watch on a page that was read, and try it out before offering it."""
+    setup = await questions.what_to_watch(user_id, sentence, page, now)
+    if setup.question is not None:
+        return WatchReadResponse(question=setup.question)
+    pick = _pick(setup, page)
+    if setup.kind == "elsewhere" or (pick is None and setup.kind != "uptime"):
+        return WatchReadResponse(trouble=f"GAIA couldn't find it on {source.site or 'that page'}")
+    awaited = _awaited(sentence, setup)
+    if awaited is not None and setup.is_true_now:
+        return _so_already(setup.label, setup.value or awaited)
+    source = source.model_copy(
+        update={"label": setup.label, "pick": pick, "rung": _rung(source, page)}
+    )
+    if setup.kind == "list":
+        source, page = await _simpler_feed(user_id, source, page)
+        if not setup.shows_new and not page.is_feed:
+            return WatchReadResponse(trouble=_PART_OF_A_LIST)
+    return await _tried(user_id, _drafted(sentence, setup, source, page), page, now)
+
+
+async def _tried(
+    user_id: str, asked: WatchTriggerInput, page: Page, now: datetime
+) -> WatchReadResponse:
+    """Read the watch once, the way every later check will, and see that it would notice its event."""
+    watch = watch_of(asked)
+    if watch.template is WatchTemplate.UPTIME:
+        return WatchReadResponse(watch=asked, reading="It answers")
+    looked = await first_look(user_id, watch, page, now)
+    if isinstance(looked, Unproven):
+        why = looked.why or "it isn't there"
+        return WatchReadResponse(trouble=f"GAIA can't read {asked.source.label} there: {why}")
+    tried = Watched(user_id, watch, looked.memory, looked.seen)
+    if not would_notice(tried, page, now):
+        return WatchReadResponse(trouble=f"GAIA can't follow {asked.source.label} there reliably")
+    if looked.finding is not None and asked.condition.reply_by is None:
+        return _so_already(asked.source.label, looked.value or "so")
+    return WatchReadResponse(watch=asked, reading=looked.value)
+
+
+def _so_already(label: str, reads: str) -> WatchReadResponse:
+    """Say at once that it has happened: often the page shows another size or model than was meant."""
+    return WatchReadResponse(
+        question=f"It is so already: {label} says {reads}. Is that the one you meant, or should GAIA "
+        "wait for something else?"
+    )
+
+
+async def _simpler_feed(user_id: str, source: WatchSource, page: Page) -> tuple[WatchSource, Page]:
+    """Watch a page's own feed instead of the page when it has the same list: it keeps its form for years."""
+    pick = source.pick
+    listed = next((x for x in lists_on(page) if pick and x.path == pick.list_path), None)
+    if listed is None or page.is_feed or page.is_json:
+        return source, page
+    for url in page.feeds:
+        feed_source = source.model_copy(update={"url": url, "rung": WatchRung.FEED})
+        feed: Fetched = await fetch(user_id, feed_source)
+        if isinstance(feed, Page) and feed.is_feed and _is_same_list(listed, lists_on(feed)[0]):
+            kept = WatchPick(title=feed.title, list_path=FEED_PATH)
+            return feed_source.model_copy(update={"pick": kept}), feed
+    return source, page
+
+
+def _is_same_list(one: EntryList, other: EntryList) -> bool:
+    titles = {title_key(entry.title) for entry in one.entries}
+    shared = sum(title_key(entry.title) in titles for entry in other.entries)
+    return shared >= max(_SAME_ENTRIES, _SAME_LIST * min(len(titles), len(other.entries)))
+
+
+async def _by_searching(
+    user_id: str, sentence: str, plan: questions.Plan, now: datetime
+) -> WatchReadResponse:
+    """Watch a search for what no one page shows; each new result is asked whether it says so."""
+    source = WatchSource(
+        rung=WatchRung.FEED,
+        label=plan.search,
+        site="the web",
+        query=plan.search,
+        pick=WatchPick(title=plan.search, list_path=FEED_PATH),
+    )
+    page = await fetch(user_id, source)
+    if isinstance(page, Unseen):
+        return WatchReadResponse(trouble=_NOWHERE)
+    asked = WatchTriggerInput(
+        sentence=sentence,
+        template=WatchTemplate.NEW_ITEMS,
+        source=source,
+        condition=WatchCondition(counts=_HAS_HAPPENED),
+        every_minutes=WATCH_SEARCH_FLOOR_MINUTES,
+    )
+    return await _tried(user_id, asked, page, now)
+
+
+def _reply_watch(sentence: str, plan: questions.Plan) -> WatchReadResponse:
+    """Return the watch on a reply nobody may send: GAIA looks for it itself when it is due."""
+    who, by = plan.reply_from or "them", plan.reply_by
+    return WatchReadResponse(
+        watch=WatchTriggerInput(
+            sentence=sentence,
+            template=WatchTemplate.REPLY_BY,
+            source=WatchSource(rung=WatchRung.AGENT, label=f"A reply from {who}"),
+            condition=WatchCondition(
+                reply_from=who, reply_by=by.astimezone(UTC) if by is not None else None
+            ),
+            every_minutes=WATCH_FLOOR_MINUTES[WatchRung.AGENT],
+        )
+    )
+
+
+def _pick(setup: questions.SetUp, page: Page) -> WatchPick | None:
+    """Return what the model pointed at, as the page has it; None when it pointed at nothing there."""
+    if setup.kind == "list":
+        named = questions.list_named(setup.which_list, lists_on(page))
+        if named is not None:
+            return WatchPick(title=page.title, list_path=named.path)
+    lines = [at for at in dict.fromkeys(setup.lines) if 0 <= at < len(page.lines)]
+    if not lines:
+        return None
+    if setup.kind != "number":
+        return WatchPick(title=page.title, spots=spots_for(page, lines, None))
+    first = page.lines[lines[0]].text
+    if not numbers_in(first):
+        return None
+    spots = spots_for(page, lines, number_at(first, setup.value))
+    return WatchPick(title=page.title, spots=spots)
+
+
+def _rung(source: WatchSource, page: Page) -> WatchRung:
+    if source.tool is not None:
+        return WatchRung.CONNECTOR
+    if page.is_json:
+        return WatchRung.API
+    return WatchRung.FEED if page.is_feed else source.rung
 
 
 def _drafted(
-    asked: WatchReadRequest, plan: _Plan, planned: WatchRung, url: str | None
+    sentence: str, setup: questions.SetUp, source: WatchSource, page: Page
 ) -> WatchTriggerInput:
-    rung = planned if url is not None else WatchRung.AGENT
+    """Write the watch down as the user confirms it."""
+    template = _KINDS[setup.kind]
+    lines = [at for at in setup.lines if 0 <= at < len(page.lines)]
+    is_number = template is WatchTemplate.THRESHOLD
+    slowest = slowest_allowed(template, source)
+    # A site is asked as often as it may be: an outage can be over in minutes.
+    is_up = template is WatchTemplate.UPTIME
+    wanted = slowest if is_up else min(setup.every_minutes, WATCH_UNHURRIED_MINUTES)
     return WatchTriggerInput(
-        sentence=asked.sentence,
-        template=plan.template,
-        source=WatchSource(
-            rung=rung,
-            label=plan.label,
-            site=httpx.URL(url).host if url is not None else None,
-            url=url,
-        ),
+        sentence=sentence,
+        template=template,
+        source=source,
         condition=WatchCondition(
-            direction="above"
-            if plan.direction == "above"
-            else "below"
-            if plan.direction == "below"
-            else None,
-            value=plan.value,
-            unit=plan.unit,
-            target=plan.target,
-            states=plan.states,
-            final_states=plan.final_states,
-            about=[word for word in plan.about if word.strip()][:WATCH_WORDS_MAX],
-            reply_from=plan.reply_from,
-            reply_by=plan.reply_by.astimezone(UTC) if plan.reply_by is not None else None,
+            direction=setup.direction if is_number else None,
+            value=setup.limit if is_number else None,
+            unit=currency_at(page, lines[0]) if is_number and lines else None,
+            target=_awaited(sentence, setup),
+            states=setup.states if template is WatchTemplate.STATE else [],
+            final_states=setup.final_states if template is WatchTemplate.STATE else [],
+            counts=setup.counts if template is WatchTemplate.NEW_ITEMS else None,
+            reply_by=setup.by.astimezone(UTC) if setup.by is not None else None,
         ),
-        every_minutes=min(
-            max(plan.every_minutes, WATCH_FLOOR_MINUTES[rung]), WATCH_SLOWEST_MINUTES
-        ),
+        every_minutes=max(wanted, slowest),
     )
+
+
+def _awaited(sentence: str, setup: questions.SetUp) -> str | None:
+    """Return what a state has to become to be told; None when every change is."""
+    if setup.kind != "state" or setup.every_change:
+        return None
+    return setup.counts or sentence
+
+
+def _host(url: str) -> str:
+    return httpx.URL(url).host.removeprefix("www.")

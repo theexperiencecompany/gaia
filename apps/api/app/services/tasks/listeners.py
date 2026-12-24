@@ -6,6 +6,7 @@ then. Letting go is owed through the outbox: it happens even if the app is down 
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 
 from pydantic import ValidationError
 from pydantic_core import ErrorDetails
@@ -59,7 +60,7 @@ async def listen_for(
             if isinstance(trigger, EventTriggerInput):
                 agreed[position] = await _ask(user_id, task_id, trigger)
             elif isinstance(trigger, WatchTriggerInput):
-                agreed[position] = await begin_watching(trigger)
+                agreed[position] = await begin_watching(user_id, trigger, datetime.now(UTC))
     except Exception:
         await forget(user_id, triggers, agreed)
         raise

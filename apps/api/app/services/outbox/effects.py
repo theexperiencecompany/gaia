@@ -28,6 +28,7 @@ from app.models.outbox_models import (
     TaskReminder,
     TaskRunStart,
     TellOwed,
+    WatchNews,
 )
 from app.services.briefing.held import release_held_items
 from app.services.composio.composio_service import get_composio_service
@@ -42,6 +43,7 @@ from app.services.tasks.engine.jobs import enqueue_run
 from app.services.tasks.engine.telling import remind
 from app.services.tasks.listeners import sync_listener
 from app.services.tasks.offering import offer_help
+from app.services.tasks.watching.sending import send_news
 from app.utils.user_display import display_first_name
 
 _P = TypeVar("_P", bound=OutboxPayload)
@@ -119,6 +121,7 @@ EFFECTS: dict[OutboxEffect, RunEffect] = dict(
         _effect(TaskOffer, offer_help),
         _effect(TaskHeldResults, _tell_what_was_held),
         _effect(TaskAsksWithdrawal, withdraw_asks_of_finished_task),
+        _effect(WatchNews, send_news),
     )
 )
 _UNHANDLED = set(OutboxEffect) - EFFECTS.keys()

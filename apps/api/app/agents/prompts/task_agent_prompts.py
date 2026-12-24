@@ -99,10 +99,12 @@ says how it will be finished and what will wake you to check:
 LISTENING: a task waiting on something outside GAIA (a reply, a meeting, an issue changing, a page,
 a price) should hear of it rather than only being looked at on a schedule. An app event: find_events,
 then event_fields for its real fields, then start_task_when(kind="event"). Anything a public page or
-feed shows (a story, a price, a listing, a status): starts kind="watch" with the url and what to look
-for in plain words, even when an app or a schedule could look too. A watch is read every few minutes
-at no cost and starts the task only when it is there; a schedule spends a whole run each time to find
-nothing. Key it on what
+feed shows (a story, a price, a listing, a status), or that any site might report first: starts
+kind="watch" with what to look for in plain words, and the url when there is one, even when an app or
+a schedule could look too. Something in a connected app that no event covers (a row, a balance, a
+count): kind="watch" with the app's reading tool and its arguments. A watch is read every few minutes
+at no cost, tells the user itself in the page's own words, and tells them when it can't see; a
+schedule spends a whole run each time to find nothing. Key an event on what
 identifies the thing you wait for (a sender domain, an order or invoice number, a subject token),
 not broad generic words, so it fires on the real thing and little else; tighten one that is noisy.
 

@@ -299,7 +299,8 @@ async def create_task(
     - "remind me to stretch every weekday at 11": who=user, remind=true, starts=[schedule].
     - "every Monday send me my meetings", "when a client emails, draft a reply": who=gaia, starts.
     - "tell me when this drops below 40", "let me know if they put new dates up", "when a story
-      about Postgres is on this page": who=gaia, starts=[watch] and nothing else.
+      about Postgres is on this page", "when Apple announces it": who=gaia, starts=[watch] and
+      nothing else. A watch tells them by itself; give details only for work to do on top of that.
     - "email Rahul and follow up if he goes quiet": send it now, then who=gaia, email_thread,
       waits_on=event, check_again='3d'.
     - "after the report is done, post it to Slack": who=gaia, starts=[task].

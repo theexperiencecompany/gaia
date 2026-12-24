@@ -86,9 +86,13 @@ class AIFeature(StrEnum):
             "playbook_ask_fill",
             "playbook_narration",
             "task_reminder_follow_up",
-            "task_watch_pick",
             "task_offer",
+            "task_watch_count",
+            "task_watch_list",
+            "task_watch_look",
+            "task_watch_news",
             "task_watch_plan",
+            "task_watch_setup",
         ),
     )
     MEMORY = "memory", ("profile_extraction",)

@@ -471,25 +471,28 @@ def upgrade() -> None:
     sa.Column('source', postgresql.JSONB(astext_type=sa.Text()), nullable=False, comment='Where the value is read: an app, an API, a feed or a page'),
     sa.Column('condition', postgresql.JSONB(astext_type=sa.Text()), nullable=False, comment='The change asked for, shaped by template, compared in code'),
     sa.Column('every_minutes', sa.Integer(), nullable=False),
-    sa.Column('confirm_twice', sa.Boolean(), server_default='false', nullable=False),
     sa.Column('last_value', sa.Text(), nullable=True),
-    sa.Column('last_checked_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('unconfirmed_value', sa.Text(), nullable=True, comment='A change read once, waiting for a second read to agree before anyone is told'),
-    sa.Column('unconfirmed_since', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('last_checked_at', sa.DateTime(timezone=True), nullable=True, comment='When it was last proven to be looking at the right thing'),
+    sa.Column('prove_by', sa.DateTime(timezone=True), nullable=True, comment="By when it has to be proven again, or the user hears that GAIA can't see it"),
     sa.Column('blind_reason', sa.Text(), nullable=True),
     sa.Column('blind_since', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('blind_why', sa.Text(), nullable=True),
+    sa.Column('blind_told_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('memory', postgresql.JSONB(astext_type=sa.Text()), server_default=sa.text("'{}'"), nullable=False, comment='Where on its source it reads, and what it was last asked about'),
+    sa.Column('seen', sa.LargeBinary(), server_default=sa.text("''"), nullable=False, comment='A short mark and a day for everything seen on the source, so nothing old is new'),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("blind_reason IN ('blocked', 'page_changed', 'signed_out', 'unreachable')", name=op.f('task_watches_blind_reason_check')),
     sa.CheckConstraint("kind IN ('watch')", name=op.f('task_watches_kind_check')),
     sa.CheckConstraint("sentence <> ''", name=op.f('task_watches_sentence_nonblank_check')),
     sa.CheckConstraint("template IN ('new_items', 'open', 'reply_by', 'state', 'threshold', 'uptime')", name=op.f('task_watches_template_check')),
     sa.CheckConstraint('(blind_reason IS NULL) = (blind_since IS NULL)', name=op.f('task_watches_blind_reason_has_its_time_check')),
-    sa.CheckConstraint('(unconfirmed_value IS NULL) = (unconfirmed_since IS NULL)', name=op.f('task_watches_unconfirmed_value_has_its_time_check')),
+    sa.CheckConstraint('blind_told_at IS NULL OR blind_reason IS NOT NULL', name=op.f('task_watches_only_the_blind_are_told_check')),
     sa.CheckConstraint('every_minutes > 0', name=op.f('task_watches_every_minutes_positive_check')),
     sa.ForeignKeyConstraint(['trigger_id', 'kind'], ['task_triggers.id', 'task_triggers.kind'], name=op.f('task_watches_trigger_id_kind_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('trigger_id', name=op.f('task_watches_pkey')),
     comment='What a watch trigger reads, how it decides, and the last thing it saw.'
     )
+    op.create_index('ix_task_watches_prove_by', 'task_watches', ['prove_by'], unique=False, postgresql_where=sa.text('blind_told_at IS NULL'))
     op.create_index('ix_task_watches_trigger_id_kind', 'task_watches', ['trigger_id', 'kind'], unique=False)
     op.create_table('task_webhooks',
     sa.Column('trigger_id', sa.Text(), nullable=False),
@@ -542,16 +545,6 @@ def upgrade() -> None:
     op.create_index('ix_task_events_user_id', 'task_events', ['user_id'], unique=False)
     op.create_index('ix_task_events_waiting', 'task_events', ['task_id', 'received_at'], unique=False, postgresql_where=sa.text('handled_at IS NULL'))
     op.create_index('uq_task_events_answer', 'task_events', ['task_id', 'event_key'], unique=True, postgresql_where=sa.text('trigger_id IS NULL'))
-    op.create_table('task_watch_items',
-    sa.Column('trigger_id', sa.Text(), nullable=False),
-    sa.Column('item_key', sa.Text(), nullable=False),
-    sa.Column('seen_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.CheckConstraint("item_key <> ''", name=op.f('task_watch_items_item_key_nonblank_check')),
-    sa.ForeignKeyConstraint(['trigger_id'], ['task_watches.trigger_id'], name=op.f('task_watch_items_trigger_id_fkey'), ondelete='CASCADE'),
-    sa.PrimaryKeyConstraint('trigger_id', 'item_key', name=op.f('task_watch_items_pkey')),
-    comment='Something a watch has already told the user about, so it never tells them twice.'
-    )
-    op.create_index('ix_task_watch_items_seen_at', 'task_watch_items', ['seen_at'], unique=False)
     op.add_column('conversations', sa.Column('task_id', sa.Text(), nullable=True, comment='The task whose runs happen here; a task has one such chat'))
     op.create_index('uq_conversations_task_id', 'conversations', ['task_id', 'user_id'], unique=True, postgresql_where=sa.text('task_id IS NOT NULL'))
     op.create_foreign_key(op.f('conversations_task_id_user_id_fkey'), 'conversations', 'tasks', ['task_id', 'user_id'], ['id', 'user_id'], ondelete='SET NULL (task_id)', use_alter=True)
@@ -574,7 +567,7 @@ def upgrade() -> None:
     )
     for table in _TOUCHED:
         op.execute(touch_trigger(table))
-    _admit("outbox", "effect", (*_EFFECTS, "task_asks", "task_held_results", "task_listener", "task_offer", "task_reminder", "task_run", "tell"))
+    _admit("outbox", "effect", (*_EFFECTS, "task_asks", "task_held_results", "task_listener", "task_offer", "task_reminder", "task_run", "tell", "watch_news"))
     _admit("pending_brief_items", "source", (*_BRIEF_SOURCES, "task"))
     _admit("workflow_executions", "end_reason", (*_END_REASONS, "stopped"))
     _admit("workflow_executions", "playbook_reason", (*_PLAYBOOK_REASONS, "several_events"))
@@ -584,7 +577,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.execute("DELETE FROM outbox WHERE effect IN ('task_asks', 'task_held_results', 'task_listener', 'task_offer', 'task_reminder', 'task_run', 'tell')")
+    op.execute("DELETE FROM outbox WHERE effect IN ('task_asks', 'task_held_results', 'task_listener', 'task_offer', 'task_reminder', 'task_run', 'tell', 'watch_news')")
     op.execute("DELETE FROM pending_brief_items WHERE source = 'task'")
     _admit("outbox", "effect", _EFFECTS)
     _admit("pending_brief_items", "source", _BRIEF_SOURCES)
@@ -608,8 +601,6 @@ def downgrade() -> None:
     op.drop_constraint(op.f('conversations_task_id_user_id_fkey'), 'conversations', type_='foreignkey')
     op.drop_index('uq_conversations_task_id', table_name='conversations', postgresql_where=sa.text('task_id IS NOT NULL'))
     op.drop_column('conversations', 'task_id')
-    op.drop_index('ix_task_watch_items_seen_at', table_name='task_watch_items')
-    op.drop_table('task_watch_items')
     op.drop_index('uq_task_events_answer', table_name='task_events', postgresql_where=sa.text('trigger_id IS NULL'))
     op.drop_index('ix_task_events_waiting', table_name='task_events', postgresql_where=sa.text('handled_at IS NULL'))
     op.drop_index('ix_task_events_user_id', table_name='task_events')
@@ -622,6 +613,7 @@ def downgrade() -> None:
     op.drop_index('ix_task_webhooks_trigger_id_kind', table_name='task_webhooks')
     op.drop_table('task_webhooks')
     op.drop_index('ix_task_watches_trigger_id_kind', table_name='task_watches')
+    op.drop_index('ix_task_watches_prove_by', table_name='task_watches', postgresql_where=sa.text('blind_told_at IS NULL'))
     op.drop_table('task_watches')
     op.drop_index('ix_task_trigger_skips_trigger_id_id', table_name='task_trigger_skips')
     op.drop_table('task_trigger_skips')
