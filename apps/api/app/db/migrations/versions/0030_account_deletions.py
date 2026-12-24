@@ -2,8 +2,8 @@
 
 An account its owner deletes waits there for 14 days, then is erased.
 
-Revision ID: 0026_account_deletions
-Revises: 0025_deleted_account_summaries
+Revision ID: 0030_account_deletions
+Revises: 0029_deleted_account_summaries
 Create Date: 2026-12-24
 """
 
@@ -15,14 +15,15 @@ from sqlalchemy.dialects import postgresql
 
 from app.db.tables.touch import drop_touch_trigger, touch_trigger
 
-revision: str = "0026_account_deletions"
-down_revision: str | Sequence[str] | None = "0025_deleted_account_summaries"
+revision: str = "0030_account_deletions"
+down_revision: str | Sequence[str] | None = "0029_deleted_account_summaries"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 _EFFECTS = (
-    "'inbox_desk_provision', 'paid_person_sync', 'provider_account_revoke',"
-    " 'subscription_welcome_email', 'subscription_workflow_sync', 'support_emails'"
+    "'apple_ended_email', 'inbox_desk_provision', 'paid_person_sync', 'provider_account_revoke',"
+    " 'seller_overlap', 'subscription_welcome_email', 'subscription_workflow_sync',"
+    " 'support_emails'"
 )
 
 

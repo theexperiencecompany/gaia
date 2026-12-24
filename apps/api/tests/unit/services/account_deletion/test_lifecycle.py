@@ -49,7 +49,7 @@ def seams() -> Iterator[SimpleNamespace]:
         patch.object(
             lifecycle.payment_service, "get_user_subscription_status", AsyncMock(return_value=plan)
         ) as status,
-        patch.object(lifecycle, "has_dodo_subscription", AsyncMock(return_value=True)) as billed,
+        patch.object(lifecycle, "dodo_subscriptions", AsyncMock(return_value=["sub"])) as billed,
         patch.object(
             lifecycle,
             "connected_apps",

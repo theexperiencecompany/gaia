@@ -3,6 +3,7 @@
 from datetime import datetime
 
 from app.config.settings import settings
+from app.constants.apple_purchases import APPLE_SUBSCRIPTIONS_URL
 from app.constants.email import (
     CONTACT_EMAIL,
     DISCORD_URL,
@@ -15,6 +16,7 @@ from app.constants.email import (
     WHATSAPP_URL,
 )
 from app.constants.log_tags import LogTag
+from app.constants.notifications import SUBSCRIPTION_SETTINGS_PATH
 from app.models.support_models import SupportEmailNotification, SupportRequestType
 from app.schemas.account_deletion import DeletionEnds
 from app.services.email.models import EmailMessage
@@ -128,6 +130,50 @@ async def send_pro_subscription_email(
             error_type=type(e).__name__,
         )
         raise
+
+
+async def send_apple_ended_email(
+    *, user_name: str | None, user_email: str, price: str, idempotency_key: str
+) -> None:
+    """Tell someone their Pro through Apple ended, and what it costs on the web."""
+    await send_email(
+        EmailMessage(
+            sender=FOUNDER_SENDER,
+            to=[user_email],
+            subject="Your GAIA Pro through Apple has ended",
+            html=render_email_template(
+                "apple_ended.html",
+                user_name=user_name,
+                price=price,
+                pricing_url=f"{settings.FRONTEND_URL}/pricing",
+                contact_email=CONTACT_EMAIL,
+            ),
+            reply_to=CONTACT_EMAIL,
+            idempotency_key=idempotency_key,
+        )
+    )
+
+
+async def send_paying_twice_email(
+    *, user_name: str | None, user_email: str, idempotency_key: str
+) -> None:
+    """Tell someone they pay both Apple and the web for Pro, and how to end either."""
+    await send_email(
+        EmailMessage(
+            sender=FOUNDER_SENDER,
+            to=[user_email],
+            subject="You're paying for GAIA twice",
+            html=render_email_template(
+                "paying_twice.html",
+                user_name=user_name,
+                plan_url=f"{settings.FRONTEND_URL}{SUBSCRIPTION_SETTINGS_PATH}",
+                apple_url=APPLE_SUBSCRIPTIONS_URL,
+                contact_email=CONTACT_EMAIL,
+            ),
+            reply_to=CONTACT_EMAIL,
+            idempotency_key=idempotency_key,
+        )
+    )
 
 
 async def send_welcome_email(

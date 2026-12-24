@@ -272,6 +272,27 @@ def test_only_payments_that_went_through_count() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("is_test", "expected"),
+    [
+        (False, (True, PaidRange.THROUGH_APPLE, MonthsRange.UP_TO_3)),
+        (True, (False, PaidRange.NONE, MonthsRange.NONE)),
+    ],
+)
+def test_someone_who_paid_apple_has_paid_and_a_test_purchase_has_not(
+    is_test: bool, expected: tuple[bool, PaidRange, MonthsRange]
+) -> None:
+    apple = SubscriptionDocument(
+        apple_original_transaction_id="2000000001",
+        user_id="507f1f77bcf86cd799439011",
+        status=SubscriptionStatus.ACTIVE,
+        created_at=LEFT - timedelta(days=70),
+        is_test_purchase=is_test,
+    )
+    summary = _summary(subscriptions=[apple])
+    assert (summary.ever_paid, summary.total_paid_range, summary.months_subscribed) == expected
+
+
 def test_money_in_another_currency_is_not_added_up_as_dollars() -> None:
     assert _summary(payments=[_payment(99900, "INR")]).total_paid_range is PaidRange.OTHER_CURRENCY
 
