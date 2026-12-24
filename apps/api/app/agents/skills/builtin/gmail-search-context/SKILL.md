@@ -50,9 +50,12 @@ GMAIL_FETCH_MESSAGES(
 
 Include `body` in `fields` when you need to triage or read content, not just subjects.
 
-A triage, "what's urgent" or "who do I owe a reply" reads the inbox of the last week
-(`query="in:inbox", timeframe="7d"`), even when the task says "today": an unpaid invoice or
-an unanswered question came days ago. `today` is only for mail that came today.
+Which days to read:
+- **Mail that came in** ("today's emails", "anything new?"): those days only. A job that repeats
+  (every morning) reads what came since its last run, so it never reports or drafts twice.
+- **What needs them** ("what needs my attention today", "who do I owe a reply"): the inbox of the
+  last week (`query="in:inbox", timeframe="7d"`). An unpaid invoice or an unanswered question came
+  days ago.
 
 To reconstruct full conversations, take the `threadId`s from the results and call
 `GMAIL_FETCH_THREAD(thread_ids=[...])`. It returns each thread's messages in order,
