@@ -5,6 +5,7 @@ import { EdgeFade } from "@/ui/EdgeFade";
 import {
   FloatingFooter,
   FooterSpacer,
+  HIDING_FADE,
   useFooterSpace,
 } from "@/ui/FloatingFooter";
 import { GlassIconButton } from "@/ui/GlassIconButton";
@@ -41,6 +42,7 @@ export function OfferSheet({
       >
         {children}
         <FooterSpacer {...space} />
+        {footer && !isCentered ? <View style={styles.clearOfFade} /> : null}
       </ScrollView>
       <EdgeFade edge="top" height={TOP_SPACE} />
       <View style={styles.close}>
@@ -51,7 +53,9 @@ export function OfferSheet({
           testID="plans-close"
         />
       </View>
-      <FloatingFooter space={space}>{footer}</FloatingFooter>
+      <FloatingFooter space={space} hidesUnder>
+        {footer}
+      </FloatingFooter>
     </View>
   );
 }
@@ -59,6 +63,7 @@ export function OfferSheet({
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   content: { flexGrow: 1, paddingTop: TOP_SPACE, paddingHorizontal: GUTTER },
+  clearOfFade: { height: HIDING_FADE },
   centered: { justifyContent: "center" },
   close: { position: "absolute", top: 16, right: 16 },
 });

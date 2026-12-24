@@ -2,18 +2,23 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { ScrollView, View } from "react-native";
-import PlansRoute from "@/app/plans";
 import PlanRoute from "@/app/settings/plan";
 import { SafeAreaView } from "@/components/safe-area-view";
 import { answering } from "@/features/billing/dev/preview-client";
 import { PLAN_STATES, type PlanState } from "@/features/billing/dev/states";
 import { PlanNotice } from "@/features/billing/PlanNotice";
+import { PlanOffer } from "@/features/billing/PlanOffer";
 import { purchaseDesk } from "@/features/billing/purchases";
 import { SettingsGroup } from "@/features/settings/components/SettingsGroup";
 import { SettingsRow } from "@/features/settings/components/SettingsRow";
 
 const STATES: Record<string, PlanState> = PLAN_STATES;
-const SCREENS = { offer: PlansRoute, plan: PlanRoute, notice: PlanNotice };
+function Offer() {
+  const router = useRouter();
+  return <PlanOffer source="mobile_settings" onClose={router.back} />;
+}
+
+const SCREENS = { offer: Offer, plan: PlanRoute, notice: PlanNotice };
 
 function Preview({ state }: { state: PlanState }) {
   const [client] = useState(() => answering(state));

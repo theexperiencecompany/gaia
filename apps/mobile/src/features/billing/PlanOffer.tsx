@@ -188,14 +188,10 @@ const styles = StyleSheet.create({
   footer: { gap: 12 },
   failure: {
     color: colors.danger,
-    backgroundColor: colors.bgElevated,
     fontFamily: fonts.medium,
     fontSize: 15,
     lineHeight: 21,
     textAlign: "center",
-    paddingHorizontal: 20,
-    paddingVertical: 14,
-    borderRadius: 24,
-    overflow: "hidden",
+    paddingHorizontal: 12,
   },
 });
