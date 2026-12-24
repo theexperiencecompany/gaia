@@ -1,11 +1,10 @@
 """The comms fast lane: a turn's memories in one budgeted step in front of the reply.
 
 The query's embedding starts when the request arrives on a hosted model, so it
-runs alongside the rest of the turn's setup. It is matched against the user's
-vectors held in process. Meanwhile one Postgres query reads the memories pinned
-by the background recall of the conversation's previous exchange and any memory
-sharing a word with the message; the semantic hits, read by id once they land,
-rank first. No rerank: it lowered retrieval quality on LongMemEval and cost
+runs alongside the rest of the turn's setup, and is matched against the user's
+vectors in Postgres. Meanwhile one query reads the memories pinned by the
+background recall of the conversation's previous exchange and any memory
+sharing a word with the message; the semantic hits rank first. No rerank: it lowered retrieval quality on LongMemEval and cost
 2.3s p50 in prod.
 """
 
@@ -51,30 +50,27 @@ def fts_tokens(query: str) -> list[str]:
     return list(words)[:FAST_RECALL_MAX_TOKENS]
 
 
-async def _semantic_ids(user_id: str, query: str) -> list[str]:
-    if not hosted.configured() or not await memory_vectors.has_memories(
-        user_id, MEMORY_VECTOR_MODEL
-    ):
+async def _semantic_rows(user_id: str, query: str) -> list[tuple[MemoryRecord, float]]:
+    if not hosted.configured():
         return []
     vector = await embed_query(query, interactive=True)
-    hits = await memory_vectors.nearest_memories(
+    return await memory_vectors.nearest_memories(
         user_id,
         MEMORY_VECTOR_MODEL,
         vector,
         FAST_RECALL_SEMANTIC_K,
         min_similarity=FAST_RECALL_MIN_SIMILARITY,
     )
-    return [memory_id for memory_id, _ in hits]
 
 
-async def _semantic_in_time(user_id: str, query: str) -> list[str]:
+async def _semantic_in_time(user_id: str, query: str) -> list[tuple[MemoryRecord, float]]:
     """Return the semantic hits that land within the lane's semantic budget, else none.
 
     The step is a managed background task, shielded from the wait: a late one
-    keeps running, so the embedding and the user's vector set are ready for the
-    next turn, and a failure is reported whichever way the lane exits.
+    keeps running, so the embedding is ready for the next turn, and a failure is
+    reported whichever way the lane exits.
     """
-    step = spawn_background_task(_semantic_ids(user_id, query), name=SEMANTIC_STEP_TASK)
+    step = spawn_background_task(_semantic_rows(user_id, query), name=SEMANTIC_STEP_TASK)
     try:
         return await asyncio.wait_for(asyncio.shield(step), FAST_RECALL_SEMANTIC_BUDGET_SECONDS)
     except TimeoutError:
@@ -103,13 +99,6 @@ async def _pinned_ids(user_id: str, conversation_id: str | None) -> list[str]:
     return _PINNED_IDS.validate_json(raw) if raw else []
 
 
-async def _semantic_rows(user_id: str, query: str) -> list[tuple[MemoryRecord, float]]:
-    semantic = await _semantic_in_time(user_id, query)
-    if not semantic:
-        return []
-    return await pg_store.fast_candidates(user_id, [], [], len(semantic), semantic_ids=semantic)
-
-
 async def _pinned_and_word_rows(
     user_id: str, query: str, conversation_id: str | None
 ) -> list[tuple[MemoryRecord, float]]:
@@ -117,9 +106,7 @@ async def _pinned_and_word_rows(
     tokens = fts_tokens(query)
     if not (pinned or tokens):
         return []
-    return await pg_store.fast_candidates(
-        user_id, tokens, pinned, MEMORY_RECALL_BLOCK_LIMIT, semantic_ids=[]
-    )
+    return await pg_store.fast_candidates(user_id, tokens, pinned, MEMORY_RECALL_BLOCK_LIMIT)
 
 
 async def fast_recall(
@@ -127,11 +114,10 @@ async def fast_recall(
 ) -> list[MemoryEntry]:
     """Return the turn's memories: semantic matches, then pinned, then any sharing a word.
 
-    The word search (tens of ms on a large memory set) runs during the semantic
-    wait, so only the by-id read of the semantic hits is left after it.
+    The word search (tens of ms on a large memory set) runs during the semantic wait.
     """
     semantic, rest = await asyncio.gather(
-        _semantic_rows(user_id, query), _pinned_and_word_rows(user_id, query, conversation_id)
+        _semantic_in_time(user_id, query), _pinned_and_word_rows(user_id, query, conversation_id)
     )
     seen = {row.id for row, _ in semantic}
     rows = [*semantic, *(hit for hit in rest if hit[0].id not in seen)][:MEMORY_RECALL_BLOCK_LIMIT]
