@@ -452,7 +452,6 @@ jobs:
           filter: blob:none
           persist-credentials: false
       - uses: ./.github/actions/task-files
-      - uses: ./.github/actions/setup-uv
       - uses: ./.github/actions/setup-node-pnpm
         with:
           only-nx: "true"
@@ -542,7 +541,6 @@ jobs:
           filter: blob:none
           persist-credentials: false
       - uses: ./.github/actions/task-files
-      - uses: ./.github/actions/setup-uv
       - uses: ./.github/actions/setup-node-pnpm
         with:
           only-nx: "true"
@@ -632,7 +630,6 @@ jobs:
           filter: blob:none
           persist-credentials: false
       - uses: ./.github/actions/task-files
-      - uses: ./.github/actions/setup-uv
       - uses: ./.github/actions/setup-node-pnpm
         with:
           only-nx: "true"
@@ -1037,7 +1034,6 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
       - uses: ./.github/actions/task-files
-      - uses: ./.github/actions/setup-uv
       # run-job and post-statuses read the job's checks from the nx graph.
       - uses: ./.github/actions/setup-node-pnpm
         with:
@@ -1812,6 +1808,7 @@ jobs:
         with:
           services: "false"
           models: "true"
+          chromium: "true"
 
   # ── Quality gate (the one required check) ────────────────────────────────
   quality-gate:
