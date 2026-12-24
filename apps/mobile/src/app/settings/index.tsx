@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import Constants from "expo-constants";
+import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { View } from "react-native";
 import { Text } from "@/components/card-kit/elements";
@@ -15,6 +16,10 @@ import {
   Notification01Icon,
   Settings01Icon,
 } from "@/components/icons";
+import { useAppIconStore } from "@/features/app-icon/app-icon-store";
+import { APP_ICONS } from "@/features/app-icon/catalog";
+import { MascotStill } from "@/features/mascot/components/MascotStill";
+import { useMyMascot } from "@/features/mascot/hooks/useMyMascot";
 import { SettingsGroup } from "@/features/settings/components/SettingsGroup";
 import { SettingsRow } from "@/features/settings/components/SettingsRow";
 import { SettingsScreen } from "@/features/settings/components/SettingsScreen";
@@ -47,6 +52,46 @@ function PlanRow() {
   );
 }
 
+/** Their own GAIA, and the one on the home screen. */
+function GaiaRows() {
+  const router = useRouter();
+  const mascot = useMyMascot();
+  const canChangeIcon = useAppIconStore(({ changer }) => changer !== null);
+  const icon = useAppIconStore((state) => state.icon);
+  return (
+    <SettingsGroup>
+      <SettingsRow
+        testID="settings-customise-gaia"
+        label="Customise GAIA"
+        detail={mascot.name}
+        icon={
+          <View className="size-12 items-center justify-center">
+            <MascotStill look={mascot} size={36} />
+          </View>
+        }
+        pushes
+        onPress={() => router.push("/wardrobe")}
+      />
+      {canChangeIcon ? (
+        <SettingsRow
+          testID="settings-app-icon"
+          label="App icon"
+          icon={
+            <View className="size-12 items-center justify-center">
+              <Image
+                source={APP_ICONS.find(({ id }) => id === icon)?.picture}
+                style={{ width: 36, height: 36 }}
+              />
+            </View>
+          }
+          pushes
+          onPress={() => router.push("/settings/app-icon")}
+        />
+      ) : null}
+    </SettingsGroup>
+  );
+}
+
 export default function SettingsRoute() {
   const router = useRouter();
   const user = useSessionStore((state) => state.session?.user);
@@ -75,6 +120,8 @@ export default function SettingsRoute() {
           onPress={() => router.push("/settings/profile-card")}
         />
       </SettingsGroup>
+
+      <GaiaRows />
 
       <SettingsGroup>
         <SettingsRow
