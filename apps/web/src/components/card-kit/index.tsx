@@ -44,6 +44,7 @@ export { Collapse, PopIn } from "./motion";
 export { OptionToggle } from "./OptionToggle";
 export { ProgressBar } from "./ProgressBar";
 export { Popup, TabPanels } from "./panels";
+export { pickedInk } from "./pickedInk";
 export { ExternalLink, Press } from "./press";
 export { FormSheet, Sheet } from "./sheets";
 

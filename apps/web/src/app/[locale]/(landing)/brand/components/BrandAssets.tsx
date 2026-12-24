@@ -10,9 +10,7 @@ export function BrandAssets() {
         <section key={group.heading}>
           <div className="mb-8 text-center">
             <h2 className="mb-3 text-3xl font-medium">{group.heading}</h2>
-            <p className="text-zinc-300 dark:text-zinc-500">
-              {group.description}
-            </p>
+            <p className="text-ink-body">{group.description}</p>
           </div>
           {group.assets.length === 1 ? (
             <div className="flex justify-center">

@@ -35,7 +35,7 @@ export default function WorkflowsSidebar() {
     );
   } else if (workflows.length === 0) {
     workflowRows = (
-      <p className="text-xs text-zinc-500 px-2 py-2">No workflows yet</p>
+      <p className="text-xs text-ink-faint px-2 py-2">No workflows yet</p>
     );
   } else {
     workflowRows = workflows.map((workflow) => (
@@ -43,9 +43,9 @@ export default function WorkflowsSidebar() {
         key={workflow.id}
         type="button"
         onClick={() => handleWorkflowClick(workflow)}
-        className="flex items-center justify-between gap-2 rounded-xl px-2 pl-3 py-0.5 text-left transition-colors hover:bg-zinc-800/60 cursor-pointer"
+        className="flex items-center justify-between gap-2 rounded-xl px-2 pl-3 py-0.5 text-left transition-colors hover:bg-tint cursor-pointer"
       >
-        <span className="truncate text-sm text-zinc-300">{workflow.title}</span>
+        <span className="truncate text-sm text-ink-body">{workflow.title}</span>
         <WorkflowIcons
           steps={workflow.steps || []}
           icon={workflow.icon}
@@ -78,7 +78,7 @@ export default function WorkflowsSidebar() {
           <Tooltip.Content placement="right">
             <span className="flex items-center gap-2">
               New Workflow
-              <Kbd className="text-[10px]">C</Kbd>
+              <Kbd className="text-3xs">C</Kbd>
             </span>
           </Tooltip.Content>
         </Tooltip>

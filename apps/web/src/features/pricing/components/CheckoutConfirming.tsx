@@ -1,6 +1,7 @@
 "use client";
 
 import { Spinner } from "@heroui/react";
+import { surfaceVariants } from "@shared/cards/surface";
 
 interface CheckoutConfirmingProps {
   /** Past the visible budget: the webhook is late, so say so rather than
@@ -15,11 +16,16 @@ export function CheckoutConfirming({
   isLate,
 }: Readonly<CheckoutConfirmingProps>) {
   return (
-    <div className="flex flex-col items-center gap-3 rounded-2xl bg-zinc-800/50 p-5 text-center">
+    <div
+      className={surfaceVariants({
+        tone: "panel",
+        className: "flex flex-col items-center gap-3 text-center",
+      })}
+    >
       <Spinner size="sm" />
       <p className="text-sm font-normal">Confirming your payment…</p>
       {isLate && (
-        <p className="text-balance text-xs font-light text-zinc-400">
+        <p className="text-balance text-xs font-light text-ink-muted">
           This is taking longer than expected — your access unlocks the moment
           payment lands.
         </p>

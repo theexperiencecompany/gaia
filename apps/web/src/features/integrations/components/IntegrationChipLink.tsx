@@ -16,7 +16,7 @@ export function IntegrationChipLink({ integration }: IntegrationChipLinkProps) {
       <Chip
         variant="secondary"
         size="md"
-        className={toneVariants({ tone: "dim" })}
+        className={toneVariants({ tone: "body" })}
       >
         {getToolCategoryIcon(
           integration.integrationId,

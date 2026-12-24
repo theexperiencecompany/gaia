@@ -42,7 +42,7 @@ export function ReceiptPrinterStatus({
         <AnimatePresence initial={false} mode="sync">
           <m.div
             animate={{ opacity: 1, transform: "translateY(0px)" }}
-            className="col-start-1 row-start-1 truncate font-medium text-xs leading-none text-zinc-400"
+            className="col-start-1 row-start-1 truncate font-medium text-xs leading-none text-ink-muted"
             exit={{
               opacity: animate ? 0 : 1,
               transform: shouldMove ? "translateY(-4px)" : "translateY(0px)",

@@ -4,7 +4,10 @@ import type { URLResponse } from "@shared/api/generated";
 import { toneVariants } from "@shared/cards/tone";
 import Image from "next/image";
 import { memo, type ReactNode, useEffect, useRef, useState } from "react";
-import { overlayVariants } from "@/components/shared/controlVariants";
+import {
+  hairlineVariants,
+  overlayVariants,
+} from "@/components/shared/controlVariants";
 import {
   usePrefetchUrlMetadata,
   useUrlMetadata,
@@ -13,12 +16,13 @@ import { useWindowOrigin } from "@/hooks/ui/useWindowOrigin";
 import { isAppLink } from "@/lib/url-safety";
 import { cn } from "@/lib/utils";
 
-// Link chip styling: the bot bubble is dark (bg-zinc-800), where brand-blue
+// Link chip styling: the bot bubble is dark, where brand-blue
 // `text-accent` reads fine. The user bubble is `#00bbff` (same as
 // --color-primary), so we switch to a black-text/translucent-black chip there.
 const DARK_BUBBLE_LINK =
-  "bg-accent/20 text-accent hover:text-white hover:underline";
-const LIGHT_BUBBLE_LINK = "bg-black/10 text-black underline hover:bg-black/20";
+  "bg-accent-soft text-accent hover:text-ink-strong hover:underline";
+const LIGHT_BUBBLE_LINK =
+  "bg-scrim/10 text-on-bright underline hover:bg-scrim/20";
 
 // Global set to track failed image URLs across all instances
 const globalFailedUrls = new Set<string>();
@@ -71,16 +75,18 @@ function EmailPreview({
           onError={() => onAvatarError(avatar)}
         />
       ) : (
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-zinc-700 text-lg font-medium text-zinc-300">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-control text-lg font-medium text-ink-body">
           {email[0]?.toUpperCase()}
         </div>
       )}
       <div className="min-w-0">
         {name && (
-          <div className="truncate text-sm font-medium text-white">{name}</div>
+          <div className="truncate text-sm font-medium text-ink-strong">
+            {name}
+          </div>
         )}
         <a
-          className="block truncate text-xs text-zinc-400 hover:underline"
+          className="block truncate text-xs text-ink-muted hover:underline"
           href={`mailto:${email}`}
         >
           {email}
@@ -132,7 +138,7 @@ function WebsiteLoadingSkeleton() {
 
 function WebsiteErrorState() {
   return (
-    <div className="flex items-center gap-2 p-3 text-red-400">
+    <div className="flex items-center gap-2 p-3 text-danger">
       <GlobalIcon className="h-4 w-4" />
       <span className="text-sm">Failed to load preview</span>
     </div>
@@ -142,8 +148,8 @@ function WebsiteErrorState() {
 function WebsiteNoPreview() {
   return (
     <div className="flex items-center gap-2 p-3">
-      <GlobalIcon className="h-4 w-4 text-gray-400" />
-      <span className="text-sm text-gray-400">No preview available</span>
+      <GlobalIcon className="h-4 w-4 text-ink-muted" />
+      <span className="text-sm text-ink-muted">No preview available</span>
     </div>
   );
 }
@@ -211,7 +217,7 @@ function WebsitePreview({
               onError={() => onImageError(metadata.favicon!)}
             />
           ) : (
-            <GlobalIcon className="h-5 w-5 text-gray-400" />
+            <GlobalIcon className="h-5 w-5 text-ink-muted" />
           )}
           {metadata.website_name && (
             <div className="truncate text-sm font-semibold">
@@ -223,14 +229,14 @@ function WebsitePreview({
 
       {/* Title */}
       {metadata.title && (
-        <div className="truncate text-sm font-medium text-white">
+        <div className="truncate text-sm font-medium text-ink-strong">
           {metadata.title}
         </div>
       )}
 
       {/* Description */}
       {metadata.description && (
-        <div className="line-clamp-3 text-xs text-gray-400">
+        <div className="line-clamp-3 text-xs text-ink-muted">
           {metadata.description}
         </div>
       )}
@@ -396,7 +402,7 @@ const CustomAnchor = memo(
               {...props}
               className={cn(
                 props.className,
-                "not-prose max-w-full",
+                "max-w-full",
                 truncatesLabel ? "align-bottom" : "align-baseline",
               )}
             />
@@ -436,11 +442,11 @@ const CustomAnchor = memo(
         <Tooltip.Content
           showArrow
           className={overlayVariants({
-            surface: "secondary",
             className: toneVariants({
-              tone: "white",
-              className:
-                "relative max-w-[280px] min-w-[280px] border-2 border-zinc-800 p-3 shadow-lg",
+              tone: "strong",
+              className: hairlineVariants({
+                className: "relative max-w-[280px] min-w-[280px] border-2 p-3",
+              }),
             }),
           })}
         >

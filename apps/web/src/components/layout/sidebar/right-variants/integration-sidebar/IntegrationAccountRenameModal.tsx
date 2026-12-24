@@ -36,7 +36,7 @@ export function IntegrationAccountRenameModal({
         }}
       >
         <Modal.Container>
-          <Modal.Dialog className="dark">
+          <Modal.Dialog>
             <Modal.CloseTrigger aria-label="Close" />
             <Modal.Header className="pb-0">Rename account</Modal.Header>
             <Modal.Body>

@@ -16,9 +16,12 @@ import { toneVariants } from "@shared/cards/tone";
 import { useEffect, useMemo, useState } from "react";
 import {
   chipVariants,
+  fillVariants,
+  hairlineVariants,
   inputVariants,
 } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { IconTile } from "@/components/shared/IconTile";
 import { shapeVariants } from "@/components/shared/shape";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 import {
@@ -39,7 +42,7 @@ function DemoIntegrationRow({
   const isPublic = integration.isPublic;
 
   return (
-    <div className="flex min-h-16 items-center gap-4 overflow-hidden rounded-2xl bg-zinc-800/0 px-4 py-3 hover:bg-zinc-800 transition-colors duration-200">
+    <div className="flex min-h-16 items-center gap-4 overflow-hidden rounded-2xl bg-transparent px-4 py-3 hover:bg-card-hover transition-colors duration-200">
       <button
         type="button"
         className="flex min-w-0 flex-1 cursor-pointer items-center gap-4 text-left"
@@ -67,7 +70,7 @@ function DemoIntegrationRow({
               </Chip>
             )}
           </div>
-          <div className="truncate text-sm font-light text-zinc-400">
+          <div className="truncate text-sm font-light text-ink-muted">
             {integration.description}
           </div>
         </div>
@@ -113,10 +116,7 @@ function DemoIntegrationSidebar({
   const useIconOnly = buttonCount >= 3;
 
   return (
-    <div
-      className="flex h-full w-[300px] shrink-0 flex-col border-l border-zinc-800"
-      style={{ backgroundColor: "#141414" }}
-    >
+    <div className="flex h-full w-75 shrink-0 flex-col border-l border-line bg-page">
       {/* Close button */}
       <div className="flex w-full items-end justify-end px-6 pt-4 pb-0">
         <GaiaButton
@@ -182,12 +182,12 @@ function DemoIntegrationSidebar({
           </div>
 
           {/* Title */}
-          <h1 className="text-2xl font-semibold text-zinc-100">
+          <h1 className="text-2xl font-semibold text-ink">
             {integration.name}
           </h1>
 
           {/* Description */}
-          <p className="text-sm leading-relaxed font-light text-zinc-400">
+          <p className="text-sm leading-relaxed font-light text-ink-muted">
             {integration.description}
           </p>
 
@@ -250,7 +250,7 @@ function DemoIntegrationSidebar({
           {/* Available Tools */}
           {integration.tools && integration.tools.length > 0 && (
             <div className="mt-2">
-              <h2 className="mb-2 text-xs font-medium text-zinc-400">
+              <h2 className="mb-2 text-xs font-medium text-ink-muted">
                 Available Tools ({integration.tools.length})
               </h2>
               <div className="flex flex-wrap gap-2">
@@ -262,7 +262,7 @@ function DemoIntegrationSidebar({
                     className={shapeVariants({
                       shape: "pill",
                       className: toneVariants({
-                        tone: "dim",
+                        tone: "body",
                         className: "font-light",
                       }),
                     })}
@@ -358,17 +358,17 @@ export default function DemoIntegrationsView({
       <div className="min-w-0 flex-1 overflow-y-auto p-6">
         {/* Community Banner */}
         <div className="mb-6">
-          <div className="relative overflow-hidden rounded-3xl bg-zinc-800/50">
+          <div className="relative overflow-hidden rounded-3xl bg-panel">
             <div className="relative z-10 flex items-center justify-between gap-6 p-4">
               <div className="flex items-center gap-4">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-accent/20">
+                <IconTile tone="accent" size="md">
                   <ConnectIcon className="h-6 w-6 text-accent" />
-                </div>
+                </IconTile>
                 <div>
-                  <h3 className="text-lg font-medium text-white">
+                  <h3 className="text-lg font-medium text-ink-strong">
                     Integration Marketplace
                   </h3>
-                  <p className="text-sm text-zinc-400">
+                  <p className="text-sm text-ink-muted">
                     Discover community integrations or create your own custom
                     tools.
                   </p>
@@ -393,11 +393,14 @@ export default function DemoIntegrationsView({
           <InputGroup
             className={inputVariants({
               size: "sm",
-              className: "bg-zinc-800/50 border-zinc-700",
+              className: hairlineVariants({
+                tone: "strong",
+                className: fillVariants({ fill: "panel" }),
+              }),
             })}
           >
             <InputGroup.Prefix>
-              <Search01Icon className="text-zinc-500" width={18} height={18} />
+              <Search01Icon className="text-ink-faint" width={18} height={18} />
             </InputGroup.Prefix>
             <InputGroup.Input
               placeholder="Search integrations..."
@@ -409,7 +412,7 @@ export default function DemoIntegrationsView({
                 type="button"
                 aria-label="Clear search"
                 onClick={() => setSearchQuery("")}
-                className="cursor-pointer text-zinc-500 hover:text-zinc-300"
+                className="cursor-pointer text-ink-faint hover:text-ink-body"
               >
                 <Cancel01Icon width={18} height={18} />
               </button>

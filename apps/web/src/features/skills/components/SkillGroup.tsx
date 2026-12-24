@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useState } from "react";
+import { IconTile } from "@/components/shared/IconTile";
 import { ChevronRight } from "@/components/shared/icons";
 import { cn } from "@/lib/utils";
 
@@ -36,8 +37,8 @@ export function SkillGroup({
   const toggle = () => setOpen((v) => !v);
 
   return (
-    <div className="overflow-hidden rounded-2xl bg-zinc-900/60">
-      <div className="relative flex items-center gap-2 px-3 py-2.5 transition-colors hover:bg-white/5">
+    <div className="overflow-hidden rounded-2xl bg-panel">
+      <div className="relative flex items-center gap-2 px-3 py-2.5 transition-colors hover:bg-tint">
         {/* Full-row toggle: the whole padded header is the touch target. */}
         <button
           type="button"
@@ -52,26 +53,20 @@ export function SkillGroup({
             deactivated && "opacity-60",
           )}
         >
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-zinc-800">
-            {icon}
-          </div>
-          <span className="truncate text-sm font-medium text-zinc-100">
-            {label}
-          </span>
-          <span className="shrink-0 text-xs text-zinc-500">{count}</span>
+          <IconTile>{icon}</IconTile>
+          <span className="truncate text-sm font-medium text-ink">{label}</span>
+          <span className="shrink-0 text-xs text-ink-faint">{count}</span>
         </div>
         {/* Interactive actions sit above the overlay so they stay clickable. */}
         {trailing && <div className="relative z-10 shrink-0">{trailing}</div>}
         <ChevronRight
           className={cn(
-            "pointer-events-none relative size-4 shrink-0 text-zinc-500 transition-transform",
+            "pointer-events-none relative size-4 shrink-0 text-ink-faint transition-transform",
             open && "rotate-90",
           )}
         />
       </div>
-      {open && (
-        <div className="divide-y divide-zinc-800/60 pb-1">{children}</div>
-      )}
+      {open && <div className="divide-y divide-line pb-1">{children}</div>}
     </div>
   );
 }

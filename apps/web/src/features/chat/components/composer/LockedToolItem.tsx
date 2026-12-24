@@ -27,7 +27,7 @@ export const LockedToolItem: React.FC<LockedToolItemProps> = ({
       <div className="relative rounded-xl border border-transparent p-2">
         <div className="flex items-center gap-2">
           {/* Icon */}
-          <div className="flex-shrink-0 blur-[2px] brightness-50 transition group-hover:blur-[0px] group-hover:brightness-100">
+          <div className="flex-shrink-0 blur-xs brightness-50 transition group-hover:blur-none group-hover:brightness-100">
             <IntegrationIcon
               integrationId={tool.category}
               iconUrl={tool.icon_url}
@@ -39,7 +39,7 @@ export const LockedToolItem: React.FC<LockedToolItemProps> = ({
           {/* Content */}
           <div className="min-w-0 flex-1">
             <div className="flex items-center justify-between gap-2">
-              <span className="truncate text-sm text-zinc-300 blur-[2px] brightness-50 transition group-hover:blur-[0px] group-hover:brightness-100">
+              <span className="truncate text-sm text-ink-body blur-xs brightness-50 transition group-hover:blur-none group-hover:brightness-100">
                 {formatToolName(tool.name)}
               </span>
 
@@ -47,9 +47,9 @@ export const LockedToolItem: React.FC<LockedToolItemProps> = ({
                 <SquareLock01Icon
                   width={15}
                   height={15}
-                  className="text-zinc-500"
+                  className="text-ink-faint"
                 />
-                <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-xs text-zinc-400 outline-1 outline-zinc-700">
+                <span className="rounded-full bg-card px-2 py-0.5 text-xs text-ink-muted outline-1 outline-line-strong">
                   {tool.display_name}
                 </span>
               </div>

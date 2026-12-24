@@ -1,6 +1,7 @@
 "use client";
 
 import { Skeleton } from "@heroui/react";
+import { surfaceVariants } from "@shared/cards/surface";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 
 /** The cards a loading grid stands in for: Pro, then Enterprise beside it. */
@@ -38,8 +39,15 @@ export function PricingCardsFallback({
 
   if (state === "error") {
     return (
-      <div className="mx-auto flex w-full max-w-sm flex-col items-center gap-3 rounded-2xl bg-red-500/10 p-6 text-center">
-        <p className="text-sm text-red-400">
+      <div
+        className={surfaceVariants({
+          tone: "panel",
+          size: "lg",
+          className:
+            "mx-auto flex w-full max-w-sm flex-col items-center gap-3 text-center",
+        })}
+      >
+        <p className="text-sm text-danger">
           Unable to load pricing plans. Please refresh the page or try again
           later.
         </p>
@@ -54,8 +62,13 @@ export function PricingCardsFallback({
   }
 
   return (
-    <div className="mx-auto w-full max-w-sm rounded-2xl bg-zinc-800 p-8 text-center">
-      <p className="text-sm text-zinc-400">
+    <div
+      className={surfaceVariants({
+        size: "lg",
+        className: "mx-auto w-full max-w-sm text-center",
+      })}
+    >
+      <p className="text-sm text-ink-muted">
         No pricing plans available at the moment.
       </p>
     </div>

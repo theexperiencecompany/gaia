@@ -1,5 +1,6 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import ChatDemo from "../../demo/founders-demo/ChatDemo";
 import type { ChatMessage } from "../../demo/founders-demo/types";
 
@@ -7,26 +8,26 @@ import type { ChatMessage } from "../../demo/founders-demo/types";
 
 function TaskCreatedCard() {
   return (
-    <div className="rounded-2xl bg-zinc-800 p-4">
-      <div className="rounded-2xl bg-zinc-900 p-3">
+    <div className={surfaceVariants()}>
+      <div className={surfaceVariants({ tone: "inset", size: "sm" })}>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium text-zinc-200">
+            <p className="text-sm font-medium text-ink">
               Call Alex about Q4 budget review
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
-              <span className="rounded-full bg-cyan-400/10 px-2 py-0.5 text-[10px] font-medium text-cyan-400">
+              <span className="rounded-full bg-tag-cyan-soft px-2 py-0.5 text-3xs font-medium text-tag-cyan">
                 Tomorrow
               </span>
-              <span className="rounded-full bg-red-400/10 px-2 py-0.5 text-[10px] font-medium text-red-400">
+              <span className="rounded-full bg-tag-red-soft px-2 py-0.5 text-3xs font-medium text-tag-red">
                 P1
               </span>
-              <span className="rounded-full bg-purple-400/10 px-2 py-0.5 text-[10px] font-medium text-purple-400">
+              <span className="rounded-full bg-tag-violet-soft px-2 py-0.5 text-3xs font-medium text-tag-violet">
                 @finance
               </span>
             </div>
           </div>
-          <span className="shrink-0 rounded-full bg-emerald-400/10 px-2 py-0.5 text-[10px] font-medium text-emerald-400">
+          <span className="shrink-0 rounded-full bg-tag-green-soft px-2 py-0.5 text-3xs font-medium text-tag-green">
             Task created ✓
           </span>
         </div>
