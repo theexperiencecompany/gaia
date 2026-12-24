@@ -1,3 +1,4 @@
+import type { Priority } from "../api/generated";
 import type {
   QuickAddOptions,
   QuickAddProject,
@@ -59,25 +60,34 @@ function detectTimezone(override: string | undefined): string | undefined {
   }
 }
 
-function applyPriority(cleaned: string, result: QuickAddResult): string {
-  const priorityNumMatch = cleaned.match(/\bp([123])\b/i);
+/** The words and p1-p3 numbers applyPriority's patterns let through. */
+const PRIORITY_BY_WORD: Record<string, Priority> = {
+  "1": "high",
+  high: "high",
+  urgent: "high",
+  important: "high",
+  "2": "medium",
+  medium: "medium",
+  normal: "medium",
+  "3": "low",
+  low: "low",
+};
+
+/** Read the first priority token into result and return the text without it. */
+export function applyPriority(
+  cleaned: string,
+  result: Pick<QuickAddResult, "priority">,
+): string {
+  const priorityNumMatch = /\bp([123])\b/i.exec(cleaned);
   if (priorityNumMatch) {
-    const num = priorityNumMatch[1];
-    result.priority = num === "1" ? "high" : num === "2" ? "medium" : "low";
+    result.priority = PRIORITY_BY_WORD[priorityNumMatch[1]];
     return cleaned.replace(priorityNumMatch[0], " ");
   }
 
-  const priorityWordMatch = cleaned.match(
-    /\b(high|urgent|important|medium|normal|low)\b/i,
-  );
+  const priorityWordMatch =
+    /\b(high|urgent|important|medium|normal|low)\b/i.exec(cleaned);
   if (priorityWordMatch) {
-    const word = priorityWordMatch[1].toLowerCase();
-    result.priority =
-      word === "high" || word === "urgent" || word === "important"
-        ? "high"
-        : word === "medium" || word === "normal"
-          ? "medium"
-          : "low";
+    result.priority = PRIORITY_BY_WORD[priorityWordMatch[1].toLowerCase()];
     return cleaned.replace(priorityWordMatch[0], " ");
   }
 
@@ -91,25 +101,25 @@ function applyDateTokens(
 ): string {
   let text = cleaned;
 
-  const todayMatch = text.match(/\btoday\b/i);
+  const todayMatch = /\btoday\b/i.exec(text);
   if (todayMatch) {
     result.dueDate = new Date(now);
     text = text.replace(todayMatch[0], " ");
   }
 
-  const tomorrowMatch = text.match(/\btomorrow\b/i);
+  const tomorrowMatch = /\btomorrow\b/i.exec(text);
   if (tomorrowMatch) {
     result.dueDate = addDays(now, 1);
     text = text.replace(tomorrowMatch[0], " ");
   }
 
-  const yesterdayMatch = text.match(/\byesterday\b/i);
+  const yesterdayMatch = /\byesterday\b/i.exec(text);
   if (yesterdayMatch) {
     result.dueDate = addDays(now, -1);
     text = text.replace(yesterdayMatch[0], " ");
   }
 
-  const inDaysMatch = text.match(/\bin\s+(\d+)\s+days?\b/i);
+  const inDaysMatch = /\bin\s+(\d+)\s+days?\b/i.exec(text);
   if (inDaysMatch) {
     const days = Number.parseInt(inDaysMatch[1], 10);
     if (!Number.isNaN(days)) {
@@ -118,13 +128,13 @@ function applyDateTokens(
     text = text.replace(inDaysMatch[0], " ");
   }
 
-  const nextWeekMatch = text.match(/\bnext\s+week\b/i);
+  const nextWeekMatch = /\bnext\s+week\b/i.exec(text);
   if (nextWeekMatch) {
     result.dueDate = addDays(now, 7);
     text = text.replace(nextWeekMatch[0], " ");
   }
 
-  const weekendMatch = text.match(/\bthis\s+weekend\b/i);
+  const weekendMatch = /\bthis\s+weekend\b/i.exec(text);
   if (weekendMatch) {
     const dayOfWeek = now.getDay();
     const daysUntilSaturday = (6 - dayOfWeek + 7) % 7;
@@ -132,9 +142,10 @@ function applyDateTokens(
     text = text.replace(weekendMatch[0], " ");
   }
 
-  const nextDayMatch = text.match(
-    /\bnext\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i,
-  );
+  const nextDayMatch =
+    /\bnext\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i.exec(
+      text,
+    );
   if (nextDayMatch) {
     const dayName = nextDayMatch[1].toLowerCase();
     const targetIndex = WEEKDAY_NAMES.indexOf(

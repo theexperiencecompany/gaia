@@ -8,7 +8,9 @@ interface ConnectBrowserBannerProps {
 
 /** One-line entry point to importing more logins, shown above a non-empty
  * saved-sites list. The empty state carries its own CTA instead. */
-export function ConnectBrowserBanner({ onConnect }: ConnectBrowserBannerProps) {
+export function ConnectBrowserBanner({
+  onConnect,
+}: Readonly<ConnectBrowserBannerProps>) {
   return (
     <div className="flex items-center justify-between gap-3 rounded-2xl bg-zinc-800 px-4 py-3">
       <p className="truncate text-sm text-zinc-300">

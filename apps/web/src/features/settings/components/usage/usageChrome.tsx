@@ -10,7 +10,7 @@ export const NEAR = "#fbbf24"; // amber — approaching the limit
 
 export const CARD = "rounded-2xl bg-zinc-900/60";
 
-export function InfoTip({ text }: { text: string }) {
+export function InfoTip({ text }: Readonly<{ text: string }>) {
   return (
     <Tooltip delay={150} closeDelay={0}>
       <Tooltip.Trigger

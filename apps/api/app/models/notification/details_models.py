@@ -13,11 +13,11 @@ from app.models.brief_view_models import BriefEditionNotification, BriefNoteNoti
 
 
 class TaskNotification(BaseModel):
-    """A notification about one task: its run's result, or what it needs."""
+    """A notification about one task: its run's result, what it needs, or that it rang."""
 
     model_config = ConfigDict(extra="forbid")
 
-    kind: Literal[NotificationKind.TASK]
+    kind: Literal[NotificationKind.TASK, NotificationKind.REMINDER]
     task_id: str | None
 
 
@@ -75,6 +75,55 @@ class QuestionNotification(BaseModel):
     conversation_id: str | None
 
 
+class AsksNotification(BaseModel):
+    """Several things GAIA's work waits on the user for, told as one message."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal[NotificationKind.ASKS]
+
+
+class BrowserStepNotification(BaseModel):
+    """A step only the user can take, in the live browser its link opens, asked in the conversation it names."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal[NotificationKind.BROWSER_STEP]
+    conversation_id: str | None
+
+
+class BriefFailedNotification(BaseModel):
+    """A brief that failed every try."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal[NotificationKind.BRIEF_FAILED]
+
+
+class HeldResultsNotification(BaseModel):
+    """Results held for a brief that will not run, sent now."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal[NotificationKind.HELD_RESULTS]
+
+
+class AllowanceNotification(BaseModel):
+    """Where the user stands against the month's allowance."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal[NotificationKind.ALLOWANCE_LOW, NotificationKind.TASKS_PAUSED]
+
+
+class AgentMessageNotification(BaseModel):
+    """What GAIA chose to tell the user, or was asked to."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal[NotificationKind.AGENT_MESSAGE]
+
+
 #: A notification's details, told apart by their kind.
 NotificationDetails = Annotated[
     BriefEditionNotification
@@ -85,6 +134,12 @@ NotificationDetails = Annotated[
     | MemoryReadyNotification
     | GmailPersonalizedNotification
     | ApprovalNotification
-    | QuestionNotification,
+    | QuestionNotification
+    | AsksNotification
+    | BrowserStepNotification
+    | BriefFailedNotification
+    | HeldResultsNotification
+    | AllowanceNotification
+    | AgentMessageNotification,
     Field(discriminator="kind"),
 ]

@@ -33,7 +33,7 @@ const formatEventTime = (
 export default function SelectedCalendarEventIndicator({
   event,
   onRemove,
-}: SelectedCalendarEventIndicatorProps) {
+}: Readonly<SelectedCalendarEventIndicatorProps>) {
   if (!event) {
     return null;
   }

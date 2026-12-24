@@ -35,7 +35,7 @@ function serializeSchema(schema: WithContext<Thing>): string {
  * Renders JSON-LD structured data for SEO
  * Automatically stringifies and safely injects the schema
  */
-export default function JsonLd({ data }: JsonLdProps) {
+export default function JsonLd({ data }: Readonly<JsonLdProps>) {
   const schemaArray = Array.isArray(data) ? data : [data];
 
   return (

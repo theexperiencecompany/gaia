@@ -14,7 +14,7 @@ export function CustomResponseStyleInput({
   value,
   onChange,
   isDisabled,
-}: CustomResponseStyleInputProps) {
+}: Readonly<CustomResponseStyleInputProps>) {
   return (
     <div className="space-y-1">
       <TextField isDisabled={isDisabled}>

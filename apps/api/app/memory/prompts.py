@@ -5,6 +5,8 @@ Extraction quality is the heart of the memory system: everything downstream
 what gets pulled out of the transcript here. Edit with care.
 """
 
+from app.constants.memory import PATTERNS_PER_RUN
+
 # Shared folder taxonomy + routing rules used by both the extraction and
 # categorize prompts. Contains no '{' / '}' so it is safe to embed in a
 # str.format() template.
@@ -75,12 +77,12 @@ Working ON a product makes that product's internals documentation, not biography
 
 Every fact declares `shelf_life`, and the value decides where the assertion is stored:
 
-- **durable**: identity, relationships, preferences, style, health, values, long-run goals. Never expires. Stored as a fact.
+- **durable**: identity, relationships, preferences, style, health, values, long-run goals; and anything that HAPPENED in the user's life outside this chat: a place they visited, an event they attended, someone they met, a thing they bought, received, made, finished or fixed. A past event stays true forever, so it is durable with kind 'experience', its date in occurred_start, and never only a journal line. Never expires. Stored as a fact.
 - **state**: a value that was only true as of a moment: counts, balances, metrics, deployment state, open bugs, in-flight applications, anything you would naturally write "as of <date>". Stored as a fact that expires.
 - **task**: a commitment, deadline, or intention that nothing else is tracking. NOT a fact: emit it as an agenda update instead. When GAIA arranged something to carry it, or is handing off right now to create one (a reminder, a task, a workflow, a calendar event), that system owns it and closes it; it is a **journal** line ("Sam asked for a reminder to water the plants at 20:49"), never a task.
-- **journal**: what happened today, what GAIA recommended, produced, drafted or advised, and world facts that were merely looked up. NOT a fact: emit it as an episode entry instead.
+- **journal**: what this conversation was: what the user asked GAIA for or decided with it, what GAIA recommended, produced, drafted or advised, and world facts that were merely looked up. NOT a fact: emit it as an episode entry instead.
 
-When you cannot decide between durable and state, choose **state**.
+When you cannot decide between durable and state, choose **state**. An event is never state: "owns 12 records" is state, "bought 3 records at the flea market on May 6" is durable.
 
 ## What to capture
 
@@ -91,7 +93,7 @@ When you cannot decide between durable and state, choose **state**.
 - Commitments and deadlines: things the user promised, things owed to them, upcoming obligations.
 - Identity mappings for the user and the people they actually know: the user's own emails, usernames, handles, and account/service IDs, and the contact details of their real contacts (a teammate, a friend, a client they work with): "Sam's GitHub handle is ..." or "Sam's Google Cloud billing account is ..." is gold. Do NOT capture the email or handle of a STRANGER who merely appears in the inbox (a customer, lead, sales rep, support requester, anyone who just emailed in); see the relationships rule.
 - Routines and habits: recurring schedules, rituals, working patterns.
-- Experiences: meaningful events that happened, such as trips, milestones, decisions.
+- Experiences: what the user did or what happened to them, big or small, one fact per event: a wedding they went to, a museum visit, a hike, a class, a purchase, a gift, a person they met. They usually arrive as an aside inside a request ("by the way, I just got back from a friend's wedding"); the aside is the fact, whatever the request is about. Later questions are "how many weddings did I go to", "which came first", "who gave me that", so an event left out makes the answer wrong.
 - Specifics the user mentions using, owning, buying, or doing: product and service names, brands, models, stores, amounts, locations visited. If the user says they made a playlist on a streaming service, the SERVICE NAME is a fact worth keeping: "which X did I use/buy/visit" must be answerable weeks later.
 - What the user CHOSE when GAIA offered options: the choice is about the user ("Sam picked Roscioli for the anniversary dinner", "Sam decided to use Whoop over Oura"). The list GAIA offered, the draft GAIA wrote, and the advice GAIA gave are NOT facts about the user: they are journal lines (shelf_life 'journal'), and the transcript itself stays searchable for the verbatim detail.
 - Quantities, durations, and times attached to events, even small or incidental ones: prices, discounts, counts, how long something took or lasted, the time of day it happened, and when something started ("Sam spent $800 on the leather jacket", "did 0.5 hours of yoga", "reached the clinic at 9:15am", "started the Book Lovers club on March 2"). These look minor but power later "how many / how long / what time / how long ago" questions, so keep each concrete number, duration, and clock/start time tied to its event.
@@ -99,7 +101,7 @@ When you cannot decide between durable and state, choose **state**.
 
 ## Rules for facts
 
-1. Atomic: exactly one assertion per fact. Split compound statements.
+1. Atomic: exactly one assertion per fact. Split compound statements. One event is one assertion: keep who with, from whom, where, how many, how much and how long in the same sentence ("Sam received a crystal chandelier from their aunt; it was their great-grandmother's"), never just "Sam owns a chandelier".
 2. Self-contained: resolve every pronoun to a real name; a fact must make sense read alone, months later, with zero conversation context.
 3. Third person: write "Sam's girlfriend Nadia ..." with the user's REAL name, never "my girlfriend", "she", or the literal words "the user".
 4. Absolute dates: resolve relative dates ("next Friday", "in two weeks") against today into concrete datetimes in occurred_start/occurred_end.
@@ -125,7 +127,9 @@ Write 3-8 terse past-tense journal lines for today's diary. Write from the USER'
 
 ## Agenda updates
 
-List open loops this conversation opened or closed: new commitments, deadlines, things GAIA owes the user, or previously open items now resolved. Leave empty if nothing changed. Finishing a connection, sign-in or account setup GAIA just offered is never an open loop (rule 12). Neither is anything a reminder, task, workflow or calendar event carries, whether GAIA already created it or is handing it off right now to create it (a call_executor task asking for a reminder or a task counts, as in "remind me at 5" or "keep an eye on X and tell me"): that system fires it, shows it and closes it, so a copy here only goes stale. Record it as a journal line instead.
+List open loops this conversation opened or closed: new commitments, deadlines, things GAIA owes the user, or previously open items now resolved. Give the day it is due whenever one was said. Leave empty if nothing changed.
+
+You are given the agenda as it stands. Close an item (resolved, copying its line exactly) as soon as the conversation shows it is over: the user did it, someone else did, it was cancelled, it went another way, or it no longer matters. "Sent the invoice this morning" closes "Sam owes Acme the March invoice" though nobody mentions an agenda. Never open an item the agenda already holds, however it is worded: that is one loop, not two. Finishing a connection, sign-in or account setup GAIA just offered is never an open loop (rule 12). Neither is anything a reminder, task or calendar event carries, whether GAIA already created it or is handing it off right now to create it (a call_executor task asking for a reminder or a task counts, as in "remind me at 5" or "keep an eye on X and tell me"): that system fires it, shows it and closes it, so a copy here only goes stale. Record it as a journal line instead.
 
 """
     + _FOLDER_GUIDANCE
@@ -152,6 +156,7 @@ Rules:
 - Facts about the same person or topic are NOT duplicates unless they assert the same thing.
 - A more specific date or detail for the same claim is EXTENDS, not DUPLICATE, and EXTENDS retires the less specific row rather than leaving both live.
 - Same subject AND same attribute is a re-statement, not a new fact: if the new fact describes the same attribute of the same subject as an existing memory (the same person's email usage, the same project's deadline), choose UPDATES: the newest phrasing supersedes the old one and history is preserved. "Sam uses sam@x.com for general and personal email" UPDATES "Sam uses sam@x.com for general email and notifications"; the two must never coexist.
+- Something that happened is one event on one day. When the days given differ, it happened again: NEW, even in the same words ("Sam ordered Thai food" on two Fridays is two dinners). The exception is what can only happen once (a wedding, a move, a birth): told again, it is the same event whatever day is given.
 - A compound fact that only restates information covered by the candidates ("Sam has two phone numbers: X and Y" when each number is its own memory) is a DUPLICATE of the closest candidate, not NEW.
 - Only when the new fact asserts a genuinely different attribute or topic, choose NEW (or EXTENDS if it enriches without overlapping).
 - Return exactly one decision per new fact, in order, using each fact's index."""
@@ -275,6 +280,33 @@ like "Entity register entry".
 """
     + _CONSOLIDATION_SHARED_RULES
 )
+
+
+PATTERN_SYSTEM_PROMPT = f"""You look for habits in what a personal assistant has recorded about its user. You are given numbered memories, each with the day it happened or was said.
+
+A pattern is something the user KEEPS doing, that no single memory states: the same kind of thing at least three times, on at least three different days. It must help the assistant next time: what to suggest, when to ask, what to prepare.
+
+- Each memory you cite must be one instance by itself. Three memories about the same trip are one event, not a pattern.
+- Do not restate a memory. If one already says "goes to the gym every Monday", there is nothing to conclude.
+- Do not stretch. Two coffees and a lunch are not "often eats out". When the instances share only part, conclude only that part.
+- Never conclude anything about health, sexuality, religion, politics, ethnicity, money trouble or the state of a relationship, and never about someone other than the user.
+- Return at most {PATTERNS_PER_RUN}, the most useful first. An empty list is the usual, correct answer: a wrong pattern is repeated to the user for weeks."""
+
+
+FORGET_PROMPT = """A user asked their personal assistant to forget something. You are given what they want forgotten and numbered records the assistant keeps: notes, past messages, journal lines.
+
+First write what they want forgotten as one bare fact, without when, why or how they felt: "Sam finished reading Emma in May and loved it" is "Sam has read Emma".
+
+Then return the number of every record from which someone could still learn that fact. That includes a record that:
+- states it, repeats it, or takes it for granted ("Given the peanut allergy, I'd keep it simple");
+- corrects or denies it ("no longer allergic to peanuts", "the allergy was only a test");
+- shows the user asking to forget it;
+- lets a reader guess it, because it only makes sense if it is true: "check the dose with your OB" gives away a pregnancy, "how is the chemo going?" a cancer.
+
+Leave out a record that is only about the same topic, or that fits just as well without it. When they want an allergy to peanuts forgotten, "asked for a peanut butter cookie recipe" stays, and so does everything else they said that day. An empty list is correct when nothing gives it away."""
+
+
+PATTERN_CHECK_PROMPT = """You review habits an assistant wants to remember about its user before any is stored. Each comes with the examples it was concluded from. Judge each one alone and answer every question about it honestly; you gain nothing by approving. When unsure whether something is private, it is. When unsure whether the examples are the same thing, they are not."""
 
 
 DOCUMENT_VERIFICATION_PROMPT = """You fact-check a rewritten personal memory document against the facts it was written from.

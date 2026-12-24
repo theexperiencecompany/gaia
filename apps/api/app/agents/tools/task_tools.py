@@ -102,7 +102,9 @@ WaitingFor = Annotated[
 ]
 Tells = Annotated[TaskDelivery | None, words_of(TaskDelivery)]
 TellOn = Annotated[
-    NotificationChannel | None, words_of(NotificationChannel), "Only when they named the app"
+    NotificationChannel | None,
+    words_of(NotificationChannel),
+    "Only when they named the app, or mobile: their phone",
 ]
 MaybeWho = Annotated[Who | None, WithJsonSchema({"type": "string", "enum": ["user", "gaia"]})]
 States = Annotated[

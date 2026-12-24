@@ -110,14 +110,11 @@ function readEnds(
   if (span) {
     const count = SMALL[span[1].toLowerCase()] ?? Number(span[1]);
     const unit = span[2].toLowerCase();
-    const end =
-      unit === "day"
-        ? addDays(now, count)
-        : unit === "week"
-          ? addWeeks(now, count)
-          : addMonths(now, count);
+    let add = addMonths;
+    if (unit === "day") add = addDays;
+    else if (unit === "week") add = addWeeks;
     return {
-      ends: { onDate: format(end, "yyyy-MM-dd") },
+      ends: { onDate: format(add(now, count), "yyyy-MM-dd") },
       mark: spanOf(span, "when") as Mark,
     };
   }
@@ -186,13 +183,13 @@ function readRepeat(text: string): { repeat: Repeat; marks: Mark[] } | null {
     minute = Number(at[3] ?? 0);
   }
   const day = WEEKDAYS.indexOf(unit);
-  const every: Repeat["every"] =
-    unit === "month" || unit === "monthly"
-      ? "month"
-      : day >= 0 || unit === "week" || unit === "weekly" || unit === "weekday"
-        ? "week"
-        : "day";
-  const days = unit === "weekday" ? [1, 2, 3, 4, 5] : day >= 0 ? [day] : [1];
+  let every: Repeat["every"] = "day";
+  if (unit === "month" || unit === "monthly") every = "month";
+  else if (day >= 0 || ["week", "weekly", "weekday"].includes(unit))
+    every = "week";
+  let days = [1];
+  if (unit === "weekday") days = [1, 2, 3, 4, 5];
+  else if (day >= 0) days = [day];
   const marks = [spanOf(phrase, "when"), spanOf(at, "when")].filter(
     (mark): mark is Mark => mark !== null,
   );
@@ -310,13 +307,15 @@ export function readSentence(text: string, now = new Date()): SentenceReading {
       when.kind === "watch" ||
       GAIA_VERBS.test(title));
   const isYours = !handsOver;
+  let delivery: Delivery = inBrief ? "brief" : "now";
+  if (quiet) delivery = "silent";
   return {
     title,
     assignee: isYours ? "you" : "gaia",
     when,
     integrations: isYours ? [] : [...integrations],
     priority: priorityHit?.[1] ?? "none",
-    delivery: quiet ? "silent" : inBrief ? "brief" : "now",
+    delivery,
     // App words only light up when GAIA will use the app.
     marks: [...taken, ...(isYours ? [] : appMarks)],
   };

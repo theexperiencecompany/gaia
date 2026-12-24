@@ -1,4 +1,4 @@
-"""The hourly vector catch-up: it applies both fills and reports what each wrote."""
+"""The hourly vector catch-up: it runs every fill and reports what each wrote."""
 
 from unittest.mock import AsyncMock
 
@@ -10,7 +10,7 @@ from app.workers.tasks import vector_fill_tasks
 from tests.helpers import captured_wide_event
 
 
-async def test_both_fills_are_applied_and_what_each_wrote_is_reported(
+async def test_every_fill_is_applied_and_what_each_wrote_is_reported(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     memories = AsyncMock(return_value={"memories": Tally(written=3), "episodes": Tally(written=1)})
@@ -19,14 +19,21 @@ async def test_both_fills_are_applied_and_what_each_wrote_is_reported(
     )
     monkeypatch.setattr(vector_fill_tasks, "fill_memory_vectors", memories)
     monkeypatch.setattr(vector_fill_tasks, "fill_user_vectors", user_data)
+    monkeypatch.setattr(vector_fill_tasks, "index_missing_chats", AsyncMock(return_value=5))
 
     async with captured_wide_event() as event:
         result = await vector_fill_tasks.fill_missing_vectors({})
 
     memories.assert_awaited_once_with(apply=True, only_missing=True)
     user_data.assert_awaited_once_with(apply=True, only_missing=True)
-    assert result == "memories=3 episodes=1 todos=2 documents=0"
-    assert event["memory_fill"] == {"memories": 3, "episodes": 1, "todos": 2, "documents": 0}
+    assert result == "memories=3 episodes=1 todos=2 documents=0 passages=5"
+    assert event["memory_fill"] == {
+        "memories": 3,
+        "episodes": 1,
+        "todos": 2,
+        "documents": 0,
+        "passages": 5,
+    }
 
 
 async def test_a_failing_fill_propagates_so_the_job_is_retried(

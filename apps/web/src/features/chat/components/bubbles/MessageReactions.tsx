@@ -24,7 +24,9 @@ const PAGE_BG_RING = `0 0 0 ${REACTION_RING_PX}px var(--color-primary-bg)`;
  * left corner with a tail pointing at it. Render inside a `relative` bubble.
  * A replaced reaction swaps its glyph in place; the badge pops in only once.
  */
-export function MessageReactions({ reaction }: MessageReactionsProps) {
+export function MessageReactions({
+  reaction,
+}: Readonly<MessageReactionsProps>) {
   const reduceMotion = useReducedMotion();
 
   return (

@@ -87,7 +87,8 @@ function GaiaRow({
 }) {
   const isDone = child.state === "done";
   const state = stateOf(child);
-  const owner = namesOwner ? (isDone ? "Done by GAIA" : "GAIA") : undefined;
+  const gaia = isDone ? "Done by GAIA" : "GAIA";
+  const owner = namesOwner ? gaia : undefined;
   const hasSecondLine = Boolean(owner || state);
   return (
     <div className={cn(ROW, hasSecondLine && "items-start py-1.5")}>
@@ -218,9 +219,13 @@ type Row =
   | { kind: "own"; item: ChecklistItem; isDone: boolean; needsYou: false }
   | { kind: "gaia"; child: Task; isDone: boolean; needsYou: boolean };
 
+function rank(row: Row): number {
+  if (row.isDone) return 2;
+  return row.needsYou ? 0 : 1;
+}
+
 /** What needs you first, then everything open, then what's done. */
 function ordered(rows: Row[]): Row[] {
-  const rank = (row: Row) => (row.isDone ? 2 : row.needsYou ? 0 : 1);
   return rows
     .map((row, index) => ({ row, index }))
     .sort((a, b) => rank(a.row) - rank(b.row) || a.index - b.index)

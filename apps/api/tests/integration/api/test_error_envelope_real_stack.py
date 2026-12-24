@@ -9,7 +9,7 @@ the wire.
 """
 
 from datetime import UTC, datetime
-from typing import Any
+from typing import Annotated, Any
 from unittest.mock import AsyncMock, patch
 
 import anyio
@@ -78,7 +78,7 @@ def _probe_router() -> APIRouter:
         return payload
 
     @router.post("/form")
-    async def _form(count: int = Form()) -> _Payload:
+    async def _form(count: Annotated[int, Form()]) -> _Payload:
         return _Payload(count=count)
 
     return router

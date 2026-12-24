@@ -4,20 +4,22 @@ from typing import Literal, get_args
 
 from pydantic import BaseModel, Field, field_validator
 
-from app.models.chat_models import BOT_CONVERSATION_SOURCES
+from app.models.chat_models import BOT_CONVERSATION_SOURCES, ConversationSource
 
-#: Bot platforms a priority list may contain — a proactive message is a text,
-#: so the web app isn't included. Spelled out for the OpenAPI schema;
-#: CHAT_CHANNEL_VALUES below pins it to BOT_CONVERSATION_SOURCES.
-ChatChannel = Literal["whatsapp", "telegram", "discord", "slack", "imessage"]
+#: The places a priority list may contain: the bot platforms and the phone. A proactive
+#: message has to reach the user where they are, so the web app isn't included. Spelled
+#: out for the OpenAPI schema; CHAT_CHANNEL_VALUES below pins it to the sources.
+ChatChannel = Literal["mobile", "whatsapp", "telegram", "discord", "slack", "imessage"]
 
-CHAT_CHANNEL_VALUES: frozenset[str] = frozenset(s.value for s in BOT_CONVERSATION_SOURCES)
+CHAT_CHANNEL_VALUES: frozenset[str] = frozenset(
+    s.value for s in (*BOT_CONVERSATION_SOURCES, ConversationSource.MOBILE)
+)
 if set(get_args(ChatChannel)) != CHAT_CHANNEL_VALUES:
-    raise RuntimeError("ChatChannel must list exactly BOT_CONVERSATION_SOURCES")
+    raise RuntimeError("ChatChannel must list exactly the bot platforms and the phone")
 
 
 class ChannelPriorityList(BaseModel):
-    """An ordered list of chat platforms — GAIA texts the first usable one."""
+    """An ordered list of places — GAIA reaches the user on the first usable one."""
 
     priority: list[ChatChannel] = Field(..., min_length=1)
 
@@ -31,3 +33,11 @@ class ChannelPriorityList(BaseModel):
         that was actually stored.
         """
         return list(dict.fromkeys(value))
+
+
+class ChatChannelOrder(ChannelPriorityList):
+    """The order as settings show it, with whether a phone can be reached now."""
+
+    phone_reachable: bool
+    #: The chat app GAIA messages the user on today, when a phone would take its place; None when none would.
+    phone_replaces: ChatChannel | None = None

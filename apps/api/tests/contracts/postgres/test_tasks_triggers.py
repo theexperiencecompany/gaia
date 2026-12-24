@@ -14,7 +14,13 @@ from app.constants.tasks import TriggerSetter, TriggerStatus, WebhookSigning
 from app.db.repositories.task_triggers import task_trigger_repository as triggers
 from app.db.repositories.tasks import task_repository
 from app.models.scheduler_models import DeactivationReason
-from app.models.task_models import TaskDocument, TaskTriggerDocument, TaskWatch, WatchNote
+from app.models.task_models import (
+    TaskDocument,
+    TaskTriggerDocument,
+    TaskTriggerUpdate,
+    TaskWatch,
+    WatchNote,
+)
 from app.services.tasks.clocks import follow_the_user, next_time, restart_clocks, spread_offset
 from app.services.tasks.engine.next_look import gaias_check, look_at
 from shared.py.ids import new_object_id
@@ -349,7 +355,9 @@ async def test_gaia_plans_one_look_at_a_time_beside_what_the_user_set() -> None:
         NOW + DAY,
         NOW + DAY,
     )
-    await triggers.stop_clocks(ME, task.id)
+    # That look has been: the next one takes its place, and is on again.
+    looked = TaskTriggerUpdate(status=TriggerStatus.ENDED, next_fire_at=None)
+    await triggers.update(check.id, user_id=ME, update=looked)
     await look_at(task, NOW + HOUR, list((await _of(task)).values()))
     stored = await _of(task)
     assert len(stored) == 3

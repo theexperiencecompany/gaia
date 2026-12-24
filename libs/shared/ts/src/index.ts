@@ -32,7 +32,6 @@ export {
 // should import via the subpath: `import { allCommands } from "@gaia/shared/bots"`.
 
 export type {
-  ApiFileData,
   ApprovalDecision,
   ApprovalDecisionPayload,
   ApprovalEnd,
@@ -63,7 +62,6 @@ export type {
   EnhancedWebResult,
   GoogleDocsData,
   GoogleDocsDocument,
-  GroupedConversations,
   HilMode,
   HilPreferences,
   ImageResult,
@@ -137,20 +135,6 @@ export {
   DESKTOP_TOOL_NAMES,
   isDesktopToolName,
 } from "./desktop-tools";
-export type {
-  IntegrationStatusDisplay,
-  NotificationFilter,
-} from "./hooks";
-export {
-  categorizeIntegrations,
-  filterIntegrations,
-  filterNotifications,
-  getIntegrationDisplayStatus,
-  getNotificationIcon,
-  groupNotificationsByDate,
-  IntegrationQueryKeys,
-  NotificationQueryKeys,
-} from "./hooks";
 export { describeTodoRunWake } from "./todos";
 export {
   bucketDate,
@@ -171,11 +155,8 @@ export type {
   ChannelPlatform,
   ChannelPreferences,
   CommunityIntegration,
-  CommunityIntegrationsResponse,
-  CommunitySearchParams,
   CreateCustomIntegrationRequest,
   FeatureUsage,
-  InAppNotification,
   InAppNotificationContent,
   Integration,
   IntegrationAuthType,
@@ -188,7 +169,6 @@ export type {
   IntegrationTool,
   IntegrationToolApproval,
   IntegrationToolsResponse,
-  MarketplaceIntegration,
   MyIntegrationItem,
   MyIntegrationsResponse,
   NotificationAction,
@@ -201,7 +181,6 @@ export type {
   UsageBudget,
   UsagePeriod,
   UsageSummary,
-  UserIntegration,
 } from "./types";
 export {
   getSubscriptionRequiredDetail,

@@ -189,7 +189,7 @@ class TestAddCustomServer:
         )
         request = CreateCustomIntegrationRequest(name="Mine", server_url=PUBLIC_HTTP)
         with (
-            patch(f"{_CRUD}._fetch_icon_safely", AsyncMock(return_value=None)),
+            patch(f"{_CRUD}.fetch_favicon_from_url", AsyncMock(return_value=None)),
             patch(f"{_CRUD}.create_custom_integration", AsyncMock(return_value=integration)),
             patch(
                 f"{_CRUD}.build_oauth_auth_url",

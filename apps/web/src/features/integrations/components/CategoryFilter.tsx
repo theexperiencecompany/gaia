@@ -13,7 +13,7 @@ export function CategoryFilter({
   categories,
   selectedCategory,
   onCategoryChange,
-}: CategoryFilterProps) {
+}: Readonly<CategoryFilterProps>) {
   // Add "all" as the first option
   const allCategories = ["all", ...categories];
 

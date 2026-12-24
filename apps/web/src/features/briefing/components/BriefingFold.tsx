@@ -26,7 +26,7 @@ export function BriefingFold({
   briefingId,
   brief,
   children,
-}: BriefingFoldProps) {
+}: Readonly<BriefingFoldProps>) {
   const { trigger, opened, origin, isOpen, close, retry, settle } =
     useOpenBrief(brief, briefingId);
   // The unfolding edition is a picture; a screen reader reads the letter's text, fetched alongside it.
@@ -37,6 +37,31 @@ export function BriefingFold({
   const { headline } = brief;
   const fullBrief =
     opened && opened.kind !== "missing" ? briefPath(briefingId) : null;
+
+  let letterBody: ReactNode;
+  if (opened?.kind === "text") {
+    letterBody = (
+      <BriefingEdition
+        payload={opened.briefing.payload}
+        leftOut={opened.briefing.left_out}
+      />
+    );
+  } else if (opened?.kind === "failed") {
+    letterBody = (
+      <LoadError
+        className="bg-zinc-800"
+        title="Couldn't load this brief"
+        description="It's still in your briefings. This letter just couldn't reach it."
+        onRetry={retry}
+      />
+    );
+  } else {
+    letterBody = (
+      <p className="rounded-2xl bg-zinc-800 p-4 text-sm text-zinc-400">
+        This brief isn&apos;t available anymore.
+      </p>
+    );
+  }
 
   return (
     <>
@@ -82,23 +107,7 @@ export function BriefingFold({
             style={{ width: BRIEF_LETTER_WIDTH }}
             className="rounded-2xl shadow-[0_32px_80px_-24px_rgba(0,0,0,0.75)]"
           >
-            {opened?.kind === "text" ? (
-              <BriefingEdition
-                payload={opened.briefing.payload}
-                leftOut={opened.briefing.left_out}
-              />
-            ) : opened?.kind === "failed" ? (
-              <LoadError
-                className="bg-zinc-800"
-                title="Couldn't load this brief"
-                description="It's still in your briefings. This letter just couldn't reach it."
-                onRetry={retry}
-              />
-            ) : (
-              <p className="rounded-2xl bg-zinc-800 p-4 text-sm text-zinc-400">
-                This brief isn&apos;t available anymore.
-              </p>
-            )}
+            {letterBody}
           </LetterSheet>
         )}
       </LetterModal>

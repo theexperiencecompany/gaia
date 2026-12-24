@@ -115,8 +115,8 @@ export const IntegrationSidebar: React.FC<IntegrationSidebarProps> = ({
           {integration.origin === "instance" && (
             <p className="rounded-2xl bg-zinc-800 p-3 text-xs text-zinc-400">
               Added from the Composio catalog by this instance&apos;s admin.
-              GAIA can use all of its tools, but it has no triggers, so
-              workflows cannot start from its events.
+              GAIA can use all of its tools, but it has no triggers, so tasks
+              cannot start from its events.
             </p>
           )}
         </div>

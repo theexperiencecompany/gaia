@@ -120,6 +120,12 @@ const CheckItem: React.FC<{
   </Box>
 );
 
+const PortMark: React.FC<{ result: PortCheckResult }> = ({ result }) => {
+  if (result.available) return <Text color="green">{MARK.ok} </Text>;
+  if (result.alternative) return <Text color="yellow">{MARK.warn} </Text>;
+  return <Text color="red">{MARK.fail} </Text>;
+};
+
 export const PortConflictStep: React.FC<{
   portResults: PortCheckResult[];
   onAccept: () => void;
@@ -148,17 +154,7 @@ export const PortConflictStep: React.FC<{
 
       {portResults.map((result) => (
         <Box key={result.port}>
-          <Text
-            color={
-              result.available ? "green" : result.alternative ? "yellow" : "red"
-            }
-          >
-            {result.available
-              ? MARK.ok
-              : result.alternative
-                ? MARK.warn
-                : MARK.fail}{" "}
-          </Text>
+          <PortMark result={result} />
           <Text>
             {result.service} (:{result.port})
           </Text>

@@ -7,10 +7,10 @@ import { BOT_COMMAND_GROUPS, BOTS_FAQS } from "../pageContent";
 function GuideSection({
   title,
   children,
-}: {
+}: Readonly<{
   title: string;
   children: ReactNode;
-}) {
+}>) {
   return (
     <section className="rounded-3xl bg-zinc-900/50 p-6 sm:p-8">
       <h2 className="mb-5 font-serif text-3xl font-medium text-white">

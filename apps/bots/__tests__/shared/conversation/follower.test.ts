@@ -935,13 +935,10 @@ describe("a notice and a reply's files", () => {
     ]);
 
     expect(
-      calls.flatMap((call) =>
-        call.op === "send"
-          ? [call.text]
-          : call.op === "file"
-            ? [call.path]
-            : [],
-      ),
+      calls.flatMap((call) => {
+        if (call.op === "send") return [call.text];
+        return call.op === "file" ? [call.path] : [];
+      }),
     ).toEqual(["Here is the report.", "out/report.pdf"]);
   });
 });

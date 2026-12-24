@@ -57,7 +57,9 @@ const SLOT_CLASSNAME = "min-h-0 flex-1 overflow-y-auto overscroll-contain";
  * The single portal target. Exactly one is rendered at a time — inside whichever
  * chrome the current mode uses — so the portalled panel moves with the mode.
  */
-function Slot({ className = SLOT_CLASSNAME }: { className?: string }) {
+function Slot({
+  className = SLOT_CLASSNAME,
+}: Readonly<{ className?: string }>) {
   const setSlot = useContext(SlotSetterContext);
   return (
     <div

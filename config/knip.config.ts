@@ -32,13 +32,6 @@ const config: KnipConfig = {
       "types",
     ],
 
-    // Calendar support modules live outside features/calendar/** (a parked, ignored feature)
-    // but are consumed only by it; suppressed so the parked feature stays intact for
-    // re-enablement. TODO(team): fold in with the calendar decision.
-    "apps/web/src/stores/calendarStore.ts": ["exports", "types"],
-    "apps/web/src/utils/calendar/**": ["exports", "types"],
-    "apps/web/src/types/features/calendarTypes.ts": ["exports", "types"],
-
     // Mirrors the backend ActionStyle contract (apps/api/.../notification_models.py): members
     // like PRIMARY/SECONDARY may be unused in TS today but are valid API-serialized values,
     // so they must stay for correct deserialization.
@@ -126,12 +119,6 @@ const config: KnipConfig = {
     // into every lab sandbox at setup, never imported — so knip reads them as unused files.
     "apps/api/app/services/agent_lab/*.js",
 
-    // Parked: /calendar renders notFound() with its CalendarPage import commented out
-    // (app/[locale]/(main)/calendar/page.tsx). Components stay intact for re-enablement.
-    // TODO(team): re-enable the route or remove the feature.
-    "apps/web/src/features/calendar/**",
-    "apps/web/src/components/layout/sidebar/**/Calendar*.tsx",
-
     // Dev-only galleries/pages: *.dev.tsx are excluded from production builds
     // and exist for local component/tool exploration.
     "apps/web/src/app/**/dev/**",
@@ -163,9 +150,6 @@ const config: KnipConfig = {
     // Wake-word ("Hey GAIA"): recently merged, currently wired only into the
     // dev/wake-word gallery. Work-in-progress, not dead.
     "apps/web/src/features/wake-word/**",
-
-    // Date helpers consumed only by the parked calendar feature (ignored above).
-    "apps/web/src/utils/date/dateTimeLocalUtils.ts",
 
     // One-shot maintenance scripts, not imported by app code.
     "apps/mobile/src/scripts/**",
@@ -362,14 +346,9 @@ const config: KnipConfig = {
         // transitive dep of rehype-katex, knip can't resolve the CSS subpath.
         "katex",
 
-        // Consumed only inside knip-ignored directories (calendar feature,
-        // components/ui, wake-word, web scripts) — real usage knip can't see.
-        "react-day-picker", // calendar + components/ui/calendar.tsx
-        "chrono-node", // calendar natural-language date parsing
-        "little-date", // calendar date formatting
+        // Consumed only inside knip-ignored directories
+        // (components/ui, wake-word, web scripts) — real usage knip can't see.
         "input-otp", // components/ui/input-otp.tsx
-        "react-twemoji", // emoji rendering in ignored UI
-        "@types/react-twemoji", // type stub for react-twemoji
         "@gaia/wake-word", // wake-word feature (ignored, WIP)
         "onnxruntime-web", // wake-word ONNX runtime (dynamic/worklet load)
         "glob", // used in apps/web/scripts/** (ignored)
@@ -417,6 +396,10 @@ const config: KnipConfig = {
       entry: [
         "metro.config.js",
         "vitest.config.ts",
+        // Stand-ins the vitest config names as aliases, never by import.
+        "test/stubs/*.tsx",
+        // `pnpm test:server`: a mode knip does not evaluate.
+        "test/server/*.{ts,tsx}",
         "src/**/*.{ts,tsx}",
         "app/**/*.{ts,tsx}",
       ],
@@ -434,6 +417,8 @@ const config: KnipConfig = {
         // Workspace package + UI deps resolved via pnpm workspace hoisting.
         "@gaia/shared",
         "class-variance-authority",
+        // In the native build ahead of the screens that use it; drop once one imports it.
+        "react-native-keyboard-controller",
         // React Native CLI — invoked as a binary by Expo/RN tooling.
         "@react-native-community/cli",
       ],
