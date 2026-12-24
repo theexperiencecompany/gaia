@@ -2,6 +2,8 @@
 
 import asyncio
 from collections.abc import AsyncGenerator
+import time
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import asyncpg
@@ -35,6 +37,9 @@ async def test_only_a_connection_idle_past_the_limit_is_pinged(
     engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch, idle_limit: float, pings: int
 ) -> None:
     monkeypatch.setattr(postgresql, "PING_AFTER_IDLE_SECONDS", idle_limit)
+    # A stopped clock: a connection idle for exactly the limit is pinged.
+    stopped = SimpleNamespace(monotonic=lambda: 1.0, perf_counter=time.perf_counter)
+    monkeypatch.setattr(postgresql, "time", stopped)
     dialect = engine.sync_engine.dialect
     with patch.object(dialect, "do_ping", wraps=dialect.do_ping) as ping:
         backends = {await _backend(engine) for _ in range(3)}
