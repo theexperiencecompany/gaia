@@ -49,11 +49,12 @@ async def _make(**fields: object) -> TaskDetailResponse:
     return await reading.get_task(ME, task.id)
 
 
-async def _ask(task_id: str) -> None:
+async def _ask(task_id: str, stream_id: str | None = None) -> None:
     asked = await ask_question(
         AgentConfigurableView(
             execution_mode="background",
             task_run_id="run",
+            stream_id=stream_id,
             active_task_id=task_id,
             conversation_id=await talking.open_chat(ME, task_id),
             user_id=ME,
@@ -84,6 +85,24 @@ async def test_an_answer_from_the_panel_closes_the_question_and_starts_the_next_
     assert (await reading.get_task(ME, task.id)).ask is None
     assert await start_due(datetime.now(UTC)) == 1
     assert (await reading.get_task(ME, task.id)).state is TaskState.RUNNING
+
+
+@pytest.mark.parametrize("stream_id", ["stream-1", None], ids=["an agent", "code of ours"])
+async def test_an_answer_goes_on_in_the_thread_of_whoever_asked(
+    db: AsyncEngine, stream_id: str | None
+) -> None:
+    """A question no agent asked has no thread to go on with."""
+    task = await _make()
+    await _ask(task.id, stream_id)
+
+    await talking.answer(ME, task.id, "Aisle")
+
+    chat = await talking.open_chat(ME, task.id)
+    async with db.connect() as connection:
+        kept = await connection.execute(
+            text("SELECT payload ->> 'conversation_id' FROM task_events")
+        )
+        assert kept.scalar_one() == (chat if stream_id is not None else None)
 
 
 async def test_a_second_answer_is_refused_and_starts_nothing(db: AsyncEngine) -> None:
