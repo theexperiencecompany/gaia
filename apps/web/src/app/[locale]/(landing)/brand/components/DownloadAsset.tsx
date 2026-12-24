@@ -27,7 +27,7 @@ function downloadAsset(path: string, format: string) {
   link.download = path.split("/").pop() || `download${format}`;
   document.body.appendChild(link);
   link.click();
-  document.body.removeChild(link);
+  link.remove();
 }
 
 export function DownloadAsset({

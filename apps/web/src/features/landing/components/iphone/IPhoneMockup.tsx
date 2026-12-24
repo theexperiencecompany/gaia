@@ -339,7 +339,7 @@ function isDarkColor(color?: string): boolean {
   if (!color) return false;
   const c = color.trim().toLowerCase();
   if (c === "#000" || c === "#000000" || c === "black") return true;
-  const hex = c.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/);
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/.exec(c);
   if (hex) {
     let h = hex[1];
     if (h.length === 3)
@@ -353,7 +353,7 @@ function isDarkColor(color?: string): boolean {
     const yiq = (r * 299 + g * 587 + b * 114) / 1000;
     return yiq < 128;
   }
-  const rgb = c.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
+  const rgb = /rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/.exec(c);
   if (rgb) {
     const r = Number.parseInt(rgb[1], 10);
     const g = Number.parseInt(rgb[2], 10);
