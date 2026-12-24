@@ -14,6 +14,9 @@ export interface IntegrationCategory {
 /** Category key meaning "no category filter" — the default selection. */
 export const ALL_CATEGORIES = "all";
 
+/** The integrations the user made themselves, offered beside the server's categories. */
+export const CREATED_BY_YOU = "created_by_you";
+
 /**
  * Category the backend stamps on device-hosted MCP server integrations
  * (mirrors DEVICE_CATEGORY in apps/api/app/constants/device_bridge.py). Kept
@@ -63,7 +66,7 @@ export function getUniqueCategories(
  * Preferred display order for categories (those not listed appear at the end)
  */
 const CATEGORY_DISPLAY_PRIORITY: Record<string, number> = {
-  created_by_you: 0,
+  [CREATED_BY_YOU]: 0,
   productivity: 1,
   developer: 2,
   business: 3,

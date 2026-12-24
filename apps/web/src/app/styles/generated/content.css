@@ -166,6 +166,14 @@
 @source "../../../../../../libs/shared/ts/src/icons/integration-logos.ts";
 @source "../../../../../../libs/shared/ts/src/icons/resolve-tool-icon.ts";
 @source "../../../../../../libs/shared/ts/src/icons/tool-icon-config.ts";
+@source "../../../../../../libs/shared/ts/src/integrations/catalog.ts";
+@source "../../../../../../libs/shared/ts/src/integrations/categories.ts";
+@source "../../../../../../libs/shared/ts/src/integrations/index.ts";
+@source "../../../../../../libs/shared/ts/src/integrations/readIssue.ts";
+@source "../../../../../../libs/shared/ts/src/integrations/removalCopy.ts";
+@source "../../../../../../libs/shared/ts/src/integrations/toolEntries.ts";
+@source "../../../../../../libs/shared/ts/src/integrations/useIntegrationCatalog.ts";
+@source "../../../../../../libs/shared/ts/src/integrations/useIntegrationSearch.ts";
 @source "../../../../../../libs/shared/ts/src/settings/queries.ts";
 @source "../../../../../../libs/shared/ts/src/types/subscription.ts";
 @source "../../../../../../libs/shared/ts/src/types/todo.ts";
@@ -218,7 +226,6 @@
 @source "../../../features/guides/data/guidesData.ts";
 @source "../../../features/integrations/api/queryKeys.ts";
 @source "../../../features/integrations/components/IntegrationIcon.tsx";
-@source "../../../features/integrations/constants/categories.ts";
 @source "../../../features/integrations/constants/connect.ts";
 @source "../../../features/integrations/data/combosData.ts";
 @source "../../../features/integrations/data/getTranslatedCombo.ts";

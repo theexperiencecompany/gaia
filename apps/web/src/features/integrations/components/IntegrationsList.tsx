@@ -1,8 +1,8 @@
 import { Skeleton } from "@heroui/react";
+import { getCategoryLabel } from "@shared/integrations";
 import type React from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { useIntegrationModalActions } from "@/stores/uiStore";
-import { getCategoryLabel } from "../constants/categories";
 import { useIntegrationsList } from "../hooks/useIntegrationsList";
 import { CategoryFilter } from "./CategoryFilter";
 import { IntegrationSection } from "./IntegrationSection";
