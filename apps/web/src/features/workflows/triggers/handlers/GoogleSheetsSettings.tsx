@@ -265,7 +265,7 @@ export function GoogleSheetsSettings({
                         )?.label || group.group;
                       return (
                         <ListBox.Section key={group.group} id={group.group}>
-                          <Header className="py-1 font-semibold">
+                          <Header className="font-semibold">
                             {spreadsheetName}
                           </Header>
                           {group.options.map((option) => (

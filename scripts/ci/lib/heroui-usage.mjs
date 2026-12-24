@@ -21,7 +21,6 @@ import { posix } from "node:path";
 import { parse } from "@babel/parser";
 import traverse from "@babel/traverse";
 
-export const HEROUI_STYLE_BASELINE = "heroui-style-overrides.txt";
 
 export const HEROUI_SCANNED_ROOTS = [
   "apps/web/src/",
@@ -361,7 +360,7 @@ export function heroWrappersIn(file, src) {
   return wrappers;
 }
 
-/** Each override as `{ line, entry }`; entry is `<file>:<Component>:<token or style key>`, the baseline's key. */
+/** Each override as `{ line, entry }`; entry is `<file>:<Component>:<token or style key>`. */
 export function heroStyleOverridesIn(file, src, wrappers) {
   const module = Module.load(file, src);
   const found = [];

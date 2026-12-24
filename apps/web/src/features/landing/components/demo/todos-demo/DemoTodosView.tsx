@@ -150,7 +150,7 @@ function DemoTodoItem({
                 variant="soft"
                 className={shapeVariants({
                   shape: "sm",
-                  className: `px-2 ${priorityChipClassNames[todo.priority]}`,
+                  className: priorityChipClassNames[todo.priority],
                 })}
               >
                 <Flag02Icon width={15} height={15} className="mx-1" />

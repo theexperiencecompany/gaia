@@ -445,7 +445,7 @@ const CustomAnchor = memo(
             className: toneVariants({
               tone: "strong",
               className: hairlineVariants({
-                className: "relative max-w-[280px] min-w-[280px] border-2 p-3",
+                className: "relative max-w-[280px] min-w-[280px] border-2",
               }),
             }),
           })}

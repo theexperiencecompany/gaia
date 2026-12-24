@@ -349,7 +349,7 @@ export function UsageHeatmap({
               })}
             >
               <Fire02Icon size={13} />
-              <Chip.Label className="flex items-center gap-1 px-2 text-xs font-medium">
+              <Chip.Label className="flex items-center gap-1 text-xs font-medium">
                 {activity.streak}-day streak
               </Chip.Label>
             </Chip>
