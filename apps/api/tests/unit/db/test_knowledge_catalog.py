@@ -1,17 +1,27 @@
 """Chunking of the GAIA knowledge page into catalog documents."""
 
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
+from langchain_core.embeddings import Embeddings
 from langgraph.store.base import PutOp
+import pytest
 
-from app.constants.catalog import KNOWLEDGE_MIN_SECTION_CHARS, KNOWLEDGE_NAMESPACE
+from app.constants.catalog import (
+    KNOWLEDGE_MIN_SECTION_CHARS,
+    KNOWLEDGE_MIN_SIMILARITY,
+    KNOWLEDGE_NAMESPACE,
+)
+from app.db.vector.catalog_store import CatalogEmbedder
 from app.db.vector.knowledge_catalog import (
     KnowledgeChunk,
     _sections,
     chunk_markdown,
     knowledge_docs,
+    search_knowledge,
 )
 from tests.helpers import REPO_ROOT, present
+
+_MOD = "app.db.vector.knowledge_catalog"
 
 # The mutation lane relocates app/, so the shipped page is read from the repo, not from the constant.
 SHIPPED_PAGE = REPO_ROOT / "docs" / "GAIA.md"
@@ -143,3 +153,25 @@ class TestKnowledgeDocs:
                 index=["content"],
             ),
         ]
+
+
+@pytest.mark.parametrize(("model", "floor"), KNOWLEDGE_MIN_SIMILARITY.items())
+async def test_only_sections_about_the_query_are_returned(model: str, floor: float) -> None:
+    """Regression: the five nearest sections went into every message, whatever it was about."""
+    scores = {"about": floor + 0.1, "just about": floor, "not about": floor - 0.001}
+    store = MagicMock()
+    store.asearch = AsyncMock(
+        return_value=[
+            MagicMock(value={"content": name, "section": name, "level": 1}, score=score)
+            for name, score in scores.items()
+        ]
+    )
+    embedder = CatalogEmbedder(model, MagicMock(spec=Embeddings))
+    with (
+        patch(f"{_MOD}.get_catalog_store", AsyncMock(return_value=store)),
+        patch(f"{_MOD}.catalog_embedder", AsyncMock(return_value=embedder)),
+    ):
+        found = await search_knowledge("who are you?", limit=5)
+
+    assert found == ["about", "just about"]
+    store.asearch.assert_awaited_once_with((KNOWLEDGE_NAMESPACE,), query="who are you?", limit=5)

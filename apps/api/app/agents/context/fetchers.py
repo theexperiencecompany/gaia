@@ -494,10 +494,10 @@ async def build_connected_integrations_manifest(
 
 
 async def _manifest_row(item: ConnectedIntegration, accounts: dict[str, str]) -> str:
-    """One manifest line: the integration, its accounts on record, and its tool summary."""
+    """One manifest line: the integration, its accounts on record, and what it can do."""
     iid, name = item["id"], item["name"]
     row = f"- {name} ({iid})" if name and name != iid else f"- {iid}"
-    return f"{row}{accounts.get(iid, '')}{await _tool_summary(iid)}"
+    return f"{row}{accounts.get(iid, '')}{await _what_it_does(iid)}"
 
 
 async def _account_rows(user_id: str) -> dict[str, str]:
@@ -520,20 +520,22 @@ async def _account_rows(user_id: str) -> dict[str, str]:
     }
 
 
-#: How many tool names a manifest row shows. Enough for the model to see what an
-#: integration is for ("create issue, list pull requests, ..."), few enough that
+#: How many tool names the row of an app GAIA has no description of shows. Enough for the
+#: model to see what it is for ("create issue, list pull requests, ..."), few enough that
 #: ten connected integrations stay a screen, not a catalogue.
 MANIFEST_TOOL_SAMPLE_SIZE = 5
 
 
-async def _tool_summary(integration_id: str) -> str:
-    """Return ": e.g. a, b, c", what a connected integration is for, or "" when it has no tools.
+async def _what_it_does(integration_id: str) -> str:
+    """Return ": " and what a connected integration can do: its written capabilities, else a tool sample.
 
-    Never how many: the registry grows when a run activates the integration, and a changed
-    count here moved every later request of the conversation off its cached prefix.
-    A listing failure keeps the bare row: the connection is real even when its tool list
-    isn't readable right now.
+    Never how many tools: the registry grows when a run activates the integration, and a changed
+    count moved every later request of the conversation off its cached prefix. A listing failure
+    keeps the bare row, since the connection is real.
     """
+    integration = get_integration_by_id(integration_id)
+    if integration is not None and integration.subagent_config is not None:
+        return f": {integration.subagent_config.capabilities}"
     try:
         tools = await get_integration_tool_list(integration_id)
     except Exception as e:
