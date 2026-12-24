@@ -26,7 +26,7 @@ from app.models.playbook_models import PlaybookDocument, PlaybookRunOutcome, Pla
 from app.models.task_models import TaskDocument, TaskRunDocument
 from app.models.workflow_execution_models import RecordedCall, RunEndReason, RunMode
 from app.services import checked_call
-from app.services.workflow.playbook import learner, parser
+from app.services.workflow.playbook import covering, learner, parser
 from app.services.workflow.playbook.answer import LearnedPlaybook
 from app.services.workflow.playbook.learner import learn_from
 from app.services.workflow.playbook.metrics import PlaybookLearning
@@ -69,7 +69,7 @@ def _call(tool: str, args: dict[str, object], result: str) -> RecordedCall:
 def _day(day: int, orders: int) -> list[RecordedCall]:
     """Return one morning's calls: the new orders, a row for each, and a note when there were any."""
     ids = [f"o{day}{n}" for n in range(orders)]
-    found = ", ".join(f'{{"id": "{each}"}}' for each in ids)
+    found = ", ".join(f'{{"id": "{each}", "name": "New order {each}"}}' for each in ids)
     since = f"{MORNING + timedelta(days=day):%Y-%m-%d}"
     return [
         _call("FETCH_ORDERS", {"since": since}, f'{{"found": [{found}], "until": "c{day}"}}'),
@@ -123,8 +123,8 @@ def model() -> Iterator[Model]:
     with (
         patch.object(checked_call, "ainvoke_structured", here.answer),
         patch.object(parser, "get_tool_registry", AsyncMock(return_value=registry)),
-        patch.object(learner, "resolve_tool", _resolve),
-        patch.object(learner, "reads_only", _reads),
+        patch.object(covering, "resolve_tool", _resolve),
+        patch.object(covering, "reads_only", _reads),
     ):
         yield here
 
@@ -267,7 +267,7 @@ async def test_only_good_runs_of_the_agents_for_the_same_words_count(
         ),
         (
             [FETCH, ADD, {**TELL, "when": "$steps.orders.until"}],
-            "run1_SEND_NOTE_1: run3: its when holds, but did not make SEND_NOTE",
+            "run1_SEND_NOTE_1: run3: its when holds, but the run did not make SEND_NOTE",
         ),
         (
             [FETCH, ADD, {**TELL, "vary": [{"arg": "text", "value": "$steps.orders.found.1.id"}]}],
@@ -282,6 +282,35 @@ async def test_only_good_runs_of_the_agents_for_the_same_words_count(
             "$trigger.trigger_data.sender is not a field of what starts this task",
         ),
         ([{**FETCH, "call": "run1.FETCH_ORDERS#9"}], "is not in this run's record"),
+        (
+            [
+                {
+                    **FETCH,
+                    "vary": [{"arg": "since", "value": {"time": "$today - 1d", "format": None}}],
+                },
+                ADD,
+                TELL,
+            ],
+            "orders: run1: since would be '2026-12-03', but the run sent '2026-12-04'",
+        ),
+        (
+            [{**FETCH, "vary": []}, ADD, TELL],
+            "orders: run2: since would always be '2026-12-04', but the run sent '2026-12-03'",
+        ),
+        (
+            [FETCH, {**ADD, "vary": [{"arg": "order", "value": "$item.name"}]}, TELL],
+            "run1_ADD_ROW_1: run1: order would be 'New order o30', but the run sent 'o30'",
+        ),
+        (
+            [
+                FETCH,
+                _step(
+                    "run1.ADD_ROW#1", vary=[{"arg": "order", "value": "$steps.orders.found.0.id"}]
+                ),
+                TELL,
+            ],
+            "run1_ADD_ROW_1: run3: never called ADD_ROW",
+        ),
         ([FETCH, {**ADD, "max_items": 900}], "steps[1]: "),
         (
             [
@@ -300,6 +329,10 @@ async def test_only_good_runs_of_the_agents_for_the_same_words_count(
         "not there one day",
         "no such event",
         "made up",
+        "a day early",
+        "one run's day",
+        "another field",
+        "only the first",
         "too many",
         "a woven list",
     ],

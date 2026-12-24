@@ -12,7 +12,7 @@ from collections.abc import Collection, Mapping, Sequence
 import copy
 from dataclasses import dataclass, field
 import re
-from typing import cast
+from typing import Final, cast
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -436,16 +436,7 @@ def _stored_value(
         return _time_slot(value, example, path, issues, where)
     tokens = list(placeholder_tokens(value))
     if not tokens:
-        issues.append(
-            PlaybookIssue(
-                kind=PlaybookRefusal.NO_PLACEHOLDER,
-                where=where,
-                problem=f"{value!r} holds no placeholder, so it does not change per run; "
-                f"leave {path!r} out to replay the recorded {example!r}, or write one "
-                "($today, $steps.<step_id>.<path>, $item.<path>, ...)",
-            )
-        )
-        return None
+        return _constant(value, example, path, issues, where)
     times = [token for token in tokens if token.group("root") in _TIME_ROOTS]
     if not times:
         return value
@@ -463,6 +454,24 @@ def _stored_value(
             where=where,
             problem=f"{path!r} was {example!r}; a time inside other text renders as ISO 8601, "
             f'not that layout. Write the whole value as {{"$time": "{times[0].group(0)}"}}',
+        )
+    )
+    return None
+
+
+def _constant(
+    value: str, example: object, path: str, issues: list[PlaybookIssue], where: str
+) -> object | None:
+    """Return the recorded value when the author only copied it into vary; refuse any other constant."""
+    if value == str(example):
+        return example
+    issues.append(
+        PlaybookIssue(
+            kind=PlaybookRefusal.NO_PLACEHOLDER,
+            where=where,
+            problem=f"{value!r} holds no placeholder, so it does not change per run; "
+            f"leave {path!r} out to replay the recorded {example!r}, or write one "
+            "($today, $steps.<step_id>.<path>, $item.<path>, ...)",
         )
     )
     return None
@@ -526,6 +535,16 @@ class _ArgSlot:
             self.container[self.key] = value
         else:
             self.container[int(self.key)] = value
+
+
+#: What arg_at returns when a call sent nothing at a path; a call may well send null.
+NOTHING_THERE: Final = object()
+
+
+def arg_at(args: dict[str, object], path: str) -> object:
+    """Return what a call sent at a path, or NOTHING_THERE."""
+    slot = _locate(args, path)
+    return NOTHING_THERE if slot is None else slot.read()
 
 
 def _locate(args: dict[str, object], path: str) -> _ArgSlot | None:
