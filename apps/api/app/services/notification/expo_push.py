@@ -5,7 +5,7 @@ receipt, ready about 15 minutes later, says whether it reached Apple or Google, 
 where an uninstalled app usually shows up.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 import httpx
 
@@ -17,7 +17,9 @@ from app.constants.notifications import (
     EXPO_PUSH_TIMEOUT_SECONDS,
 )
 from app.constants.push_policy import Loudness
+from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.device_tokens import device_token_repository
+from app.models.device_token_models import PlatformType
 from app.models.push_models import (
     ExpoReceipt,
     ExpoReceipts,
@@ -54,7 +56,25 @@ async def send_to_phones(message: PushMessage) -> dict[str, str]:
     tokens = await phones_in_reach(message.data.user_id)
     if not tokens:
         return {}
-    body = _expo_message(message)
+    unread = await conversation_repository.count_unread(message.data.user_id)
+    body = {**_expo_message(message), "badge": unread}
+    return await _send(tokens, body)
+
+
+async def set_badge(user_id: str) -> int:
+    """Set the unread count on the app icon of the user's iPhones, saying nothing; return how many Expo took it for.
+
+    Android has no such count: its icon shows the notifications still in the list.
+    """
+    tokens = await phones_in_reach(user_id, platform=PlatformType.IOS)
+    if not tokens:
+        return 0
+    unread = await conversation_repository.count_unread(user_id)
+    return len(await _send(tokens, {"badge": unread}))
+
+
+async def _send(tokens: list[str], body: Mapping[str, object]) -> dict[str, str]:
+    """Send body to every token; return each accepted ticket's id and its push token."""
     content = await _post(EXPO_PUSH_SEND_URL, [{"to": token, **body} for token in tokens])
     answers = list(zip(tokens, ExpoTickets.model_validate_json(content).data, strict=True))
     await _settle(answers)
@@ -63,7 +83,7 @@ async def send_to_phones(message: PushMessage) -> dict[str, str]:
 
 def _expo_message(message: PushMessage) -> dict[str, object]:
     """Return the message as Expo takes it; one field serves iOS, its neighbour Android."""
-    same = message.data.notification_id
+    same = message.replaces or message.data.notification_id
     return {
         **({"title": message.title} if message.title else {}),
         "body": message.body,

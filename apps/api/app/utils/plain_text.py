@@ -4,6 +4,8 @@ from bs4 import BeautifulSoup
 from markdown_it import MarkdownIt
 from markdown_it.token import Token
 
+from app.utils.message_breaks import split_message_bubbles
+
 _PARSER = MarkdownIt("commonmark")
 _BREAKS = frozenset({"softbreak", "hardbreak"})
 
@@ -12,6 +14,11 @@ def plain_text(markdown: str) -> str:
     """Return the words of markdown, one line per block; a link keeps its label and loses its address."""
     lines = [_block_words(token) for token in _PARSER.parse(markdown) if token.content.strip()]
     return "\n".join(line for line in lines if line)
+
+
+def spoken_text(message: str) -> str:
+    """Return the plain words of a chat message, each of its bubbles on lines of its own."""
+    return plain_text("\n\n".join(split_message_bubbles(message)))
 
 
 def _block_words(block: Token) -> str:

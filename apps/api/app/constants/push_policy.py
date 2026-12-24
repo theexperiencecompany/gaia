@@ -53,6 +53,17 @@ class PushChannel(StrEnum):
     QUIET = "quiet-1"
 
 
+class ChatNews(StrEnum):
+    """News of a chat in GAIA's own apps, which is no notification: the chat itself keeps it."""
+
+    REPLY = "chat_reply"
+    REPLY_FAILED = "chat_reply_failed"
+
+
+#: What a push is about.
+PushKind = NotificationKind | ChatNews
+
+
 @dataclass(frozen=True, slots=True)
 class PushPolicy:
     """One kind's behaviour on a phone."""
@@ -62,13 +73,17 @@ class PushPolicy:
     category: PushCategory = PushCategory.REPLY
     #: The chat list already has a chat that says this, so the phone's standing chat need not.
     in_own_chat: bool = False
+    #: GAIA's work waits on the user's answer.
+    asks: bool = False
 
 
-PUSH_POLICY: Final[Mapping[NotificationKind, PushPolicy]] = {
+PUSH_POLICY: Final[Mapping[PushKind, PushPolicy]] = {
     NotificationKind.REMINDER: PushPolicy(category=PushCategory.REMINDER),
-    NotificationKind.APPROVAL: PushPolicy(category=PushCategory.APPROVAL, in_own_chat=True),
-    NotificationKind.QUESTION: PushPolicy(in_own_chat=True),
-    NotificationKind.ASKS: PushPolicy(),
+    NotificationKind.APPROVAL: PushPolicy(
+        category=PushCategory.APPROVAL, in_own_chat=True, asks=True
+    ),
+    NotificationKind.QUESTION: PushPolicy(in_own_chat=True, asks=True),
+    NotificationKind.ASKS: PushPolicy(asks=True),
     NotificationKind.BROWSER_STEP: PushPolicy(
         opens=PushScreen.BROWSER, category=PushCategory.PLAIN
     ),
@@ -103,4 +118,6 @@ PUSH_POLICY: Final[Mapping[NotificationKind, PushPolicy]] = {
     ),
     NotificationKind.TODOS_PAUSED: PushPolicy(opens=PushScreen.USAGE, category=PushCategory.PLAIN),
     NotificationKind.AGENT_MESSAGE: PushPolicy(),
+    ChatNews.REPLY: PushPolicy(in_own_chat=True),
+    ChatNews.REPLY_FAILED: PushPolicy(category=PushCategory.PLAIN, in_own_chat=True),
 }

@@ -5,6 +5,7 @@ import {
 } from "@gaia/shared/conversation/live";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { AppState } from "react-native";
 import { chatApi } from "./chat-api";
 import { chatDb } from "./chat-db";
 import {
@@ -46,6 +47,7 @@ export const conversationSync = createConversationSync({
   fetchConversations: chatApi.fetchConversations,
   fetchChanged: chatApi.fetchChanged,
   markRead: chatApi.markRead,
+  isVisible: () => AppState.currentState === "active",
   applyPages: chatPersistence.applyPages,
 });
 

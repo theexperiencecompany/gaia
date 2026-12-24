@@ -233,5 +233,10 @@ class TestDeviceTokensRepository:
         assert reached == ([TOKEN] if in_reach else [])
         held = await repo.get(TOKEN, user_id=USER)
         assert held is not None
+        for platform, tokens in ((PlatformType.IOS, reached), (PlatformType.ANDROID, [])):
+            asked = await repo.list_active_since(
+                USER, now - timedelta(minutes=1), platform=platform
+            )
+            assert asked == tokens
         assert await repo.list_active_since(USER, held.updated_at) == []
         assert await repo.list_active_since(OTHER, now - timedelta(minutes=1)) == []
