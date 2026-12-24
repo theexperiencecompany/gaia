@@ -15,6 +15,7 @@ import { haptics } from "@/ui/haptics";
 import { MainButton } from "@/ui/MainButton";
 import type { TextInputRef } from "@/ui/SearchField";
 import { themedStyles } from "@/ui/theme";
+import { examplesFor } from "../example-notifications";
 import { type Layout, layoutOf } from "../gaia-places";
 import { useAsking } from "../hooks/useAsking";
 import { useOnboardingFlow } from "../hooks/useOnboardingFlow";
@@ -210,6 +211,11 @@ function CurrentStep(props: StepProps) {
         <ReachStep
           titleTop={titleTop}
           reach={ports.reach}
+          name={ports.mascot?.name ?? DEFAULT_MASCOT.name}
+          examples={examplesFor(
+            state.selectedNeeds,
+            state.otherNeed.trim() !== "",
+          )}
           onDone={() => flow.pass("reach")}
         />
       );

@@ -93,4 +93,12 @@ export const REACTIONS = {
   writing: { state: "listening", ms: 1200 },
   later: { mood: "wink", ms: 500 },
   kept: { state: "done", ms: 1400 },
-} as const satisfies Record<string, Reaction | ((answer: string) => Reaction)>;
+  /** Rings its bell, and is pleased. */
+  notified: [
+    { state: "reminding", ms: 700 },
+    { mood: "happy", ms: 400 },
+  ],
+} as const satisfies Record<
+  string,
+  Reaction | readonly Reaction[] | ((answer: string) => Reaction)
+>;
