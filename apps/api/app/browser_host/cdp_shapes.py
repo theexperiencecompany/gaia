@@ -19,6 +19,7 @@ class CdpModel(BaseModel):
 
 
 class RemoteObject(CdpModel):
+    subtype: str | None = None
     value: JsonValue = None
     object_id: str | None = None
     description: str | None = None

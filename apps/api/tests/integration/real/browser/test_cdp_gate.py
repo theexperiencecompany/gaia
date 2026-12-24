@@ -310,6 +310,46 @@ async def test_changing_page_javascript_on_a_sign_in_page_waits_for_the_user(
     assert await sandbox.read("document.querySelector('#password').value") == ""
 
 
+@pytest.mark.parametrize(
+    ("read", "answer"),
+    [
+        ("document.readyState", "complete"),
+        ("({fields: [document.forms.length]})", {"fields": [1]}),
+        ("({})", {}),
+        ("undefined", None),
+        ("(async () => document.readyState)()", "complete"),
+    ],
+)
+async def test_a_read_that_waits_for_its_answer_is_no_change_on_a_sign_in_page(
+    gated: _Gated, sandbox: _Sandbox, read: str, answer: object
+) -> None:
+    """Regression: Chrome 159 calls waiting for a value already there a side effect, and sign-ins stopped."""
+    await sandbox.open(gated.site.url("/login"))
+
+    reply = await sandbox.send(
+        "Runtime.evaluate", expression=read, returnByValue=True, awaitPromise=True
+    )
+
+    assert "error" not in reply
+    assert reply["result"]["result"].get("value") == answer
+
+
+async def test_a_change_made_after_waiting_is_still_stopped(
+    gated: _Gated, sandbox: _Sandbox
+) -> None:
+    await sandbox.open(gated.site.url("/login"))
+
+    stopped = await sandbox.send(
+        "Runtime.evaluate",
+        expression="(async () => { await null; document.title = 'changed'; })()",
+        returnByValue=True,
+        awaitPromise=True,
+    )
+
+    assert "error" in stopped
+    assert await sandbox.read("document.title") != "changed"
+
+
 async def test_a_reload_loads_the_pages_address_afresh(gated: _Gated, sandbox: _Sandbox) -> None:
     await sandbox.open(gated.site.url("/form"))
 

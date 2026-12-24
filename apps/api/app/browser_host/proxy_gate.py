@@ -136,6 +136,17 @@ def is_side_effect_reply(reply: CdpFrame) -> bool:
     return description is not None and description.startswith(_SIDE_EFFECT_ERROR)
 
 
+def _may_be_promise(reply: CdpFrame) -> bool:
+    """Whether an evaluation answered with a promise, which reads as an empty object by value."""
+    try:
+        evaluation = EvaluationReply.model_validate(reply).result
+    except ValidationError:
+        return False
+    return evaluation is not None and (
+        evaluation.result.subtype == "promise" or evaluation.result.value == {}
+    )
+
+
 class CdpGate:
     """One client connection's gate: decides its gated commands and remembers its open dialogs."""
 
@@ -240,7 +251,7 @@ class CdpGate:
         if self._record.take(key):
             return await self._send(message)
         params = command.params.model_dump(by_alias=True, exclude_unset=True)
-        reply = await self._send({**message, "params": {**params, "throwOnSideEffect": True}})
+        reply = await self._read_only({**message, "params": params})
         if not is_side_effect_reply(reply):
             return reply
         if await self._inspect.typed_only_field(session) is not None:
@@ -249,6 +260,19 @@ class CdpGate:
                 session, JS_ON_TYPED_ONLY_PAGE, code, key, RefusalKind.NEEDS_APPROVAL
             )
         return await self._hold_code(session, CHANGING_PAGE_JS, code, key)
+
+    async def _read_only(self, message: CdpFrame) -> CdpFrame:
+        """Run page JavaScript that may change nothing, waiting for its answer only when that is a promise.
+
+        Chrome 159 counts waiting for a value that is already there as a side effect.
+        """
+        checked = {**message["params"], "throwOnSideEffect": True}
+        waits = checked.pop("awaitPromise", False)
+        reply = await self._send({**message, "params": checked})
+        if not waits or not _may_be_promise(reply):
+            return reply
+        waited = await self._send({**message, "params": {**checked, "awaitPromise": True}})
+        return reply if is_side_effect_reply(waited) else waited
 
     async def _hold_secret_read(self, session: str, code: str) -> Refusal | None:
         """Hold page JavaScript, reads included, on a document GAIA typed a secret into until GAIA checks it."""
