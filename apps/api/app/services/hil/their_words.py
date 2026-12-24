@@ -20,8 +20,8 @@ _THEY_DO_NOT_WRITE_IN: Final = frozenset(
 )
 
 
-async def words_for_task(task: TaskDocument, answer: str | None = None) -> tuple[str, ...]:
-    """Return the task's title while it is theirs, else what they said before GAIA worded it; then their answer."""
+async def words_for_task(task: TaskDocument, said: tuple[str, ...] = ()) -> tuple[str, ...]:
+    """Return the task's title while it is theirs, else what they said before GAIA worded it; then what they said for this run."""
     asked_for = (
         (f"Task: {task.title.strip()}",)
         if task.worded_through_seq is None
@@ -29,7 +29,8 @@ async def words_for_task(task: TaskDocument, answer: str | None = None) -> tuple
             task.source_conversation_id, task.user_id, through=task.worded_through_seq
         )
     )
-    return asked_for if answer is None else (*asked_for, answer)
+    # What a run was parked with holds what the task was asked with too.
+    return tuple(dict.fromkeys((*asked_for, *said)))
 
 
 async def words_end_at(chat_id: str | None, user_id: str) -> int:

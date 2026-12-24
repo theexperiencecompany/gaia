@@ -125,6 +125,8 @@ class PausedTodoRun(BaseModel):
     paused_stream_id: str
     #: The run's request id: every slot spends one per-request token ceiling.
     root_request_id: str | None
+    #: What the user said for the run, an answer they typed included; a job queued before this was kept has none.
+    their_words: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -223,6 +225,7 @@ async def run_on_executor(request: TodoRunRequest) -> FinishedTodoRun | None:
                     root_request_id=AgentConfigurableView.model_validate(
                         configurable
                     ).root_request_id,
+                    their_words=request.their_words,
                 )
             )
         except Exception as e:

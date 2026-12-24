@@ -164,7 +164,7 @@ async def _answer_task(question: WaitDocument, answer: str, via: ClosedBy) -> bo
             note=question_answered_brief(question.subject_name, answer),
             # A question no agent asked has no thread to go on with.
             conversation_id=question.subject_id if question.stream_id is not None else None,
-            said=answer if via == "reply" else None,
+            their_words=(answer,) if via == "reply" else (),
         ),
         datetime.now(UTC),
     )

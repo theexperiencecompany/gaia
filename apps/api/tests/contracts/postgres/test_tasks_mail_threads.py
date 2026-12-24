@@ -376,7 +376,7 @@ async def test_an_answer_goes_to_the_mail_code_and_is_told_what_came_of_it(
     assert question is not None
 
     assert await resume_with_answer(question, "The second floor", "reply")
-    assert (await _brief_of_the_agent(task)).said == "The second floor"
+    assert (await _brief_of_the_agent(task)).their_words == ("The second floor",)
     gmail.says = [
         decision(draft="write", draft_text="Second floor.", tell_now=True, message="Draft saved.")
     ]
@@ -752,7 +752,7 @@ async def test_what_comes_of_left_over_work_waits_unless_the_user_does(
 ) -> None:
     task = await _follow()
     if answered:
-        yes = TaskAnswer(note="The business one", said="The business one")
+        yes = TaskAnswer(note="The business one", their_words=("The business one",))
         await task_event_repository.answer(ME, task, "question:1", yes, datetime.now(UTC))
         gmail.receive(THREAD, NOW - 3 * DAY)
     else:
@@ -1948,7 +1948,9 @@ async def test_the_agent_starts_on_what_was_left_with_nothing_else_to_do(
     # A stranger's mail named the task, and code wrote both notes: neither is the user's word.
     assert request.their_words == ()
 
-    yes = TaskAnswer(note="The user answered: yes, do", conversation_id="c1", said="yes, do")
+    yes = TaskAnswer(
+        note="The user answered: yes, do", conversation_id="c1", their_words=("yes, do",)
+    )
     payload = {"payload": yes.model_dump(mode="json")}
     await agent.do_with_agent(await _task(task), run, [answered.model_copy(update=payload)])
     assert asked.pop().their_words == ("yes, do",)

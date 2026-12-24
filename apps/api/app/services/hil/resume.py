@@ -37,6 +37,7 @@ async def resume_task_after_approval(
             note=approval_ticket(row, decision),
             conversation_id=row.conversation_id,
             approved=row.summary,
+            their_words=tuple(row.their_words),
         ),
         datetime.now(UTC),
     )
@@ -61,7 +62,9 @@ async def tell_task_no(row: ApprovalLedgerDocument, outcome: ApprovalOutcome) ->
         task_id,
         f"approval:{row.approval_id}",
         TaskAnswer(
-            note=note.format(action=row.summary, said=said), conversation_id=row.conversation_id
+            note=note.format(action=row.summary, said=said),
+            conversation_id=row.conversation_id,
+            their_words=(*row.their_words, *([row.feedback] if row.feedback else [])),
         ),
         datetime.now(UTC),
     )
