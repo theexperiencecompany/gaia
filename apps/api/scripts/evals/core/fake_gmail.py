@@ -28,6 +28,11 @@ from langchain_core.runnables.config import RunnableConfig
 from langchain_core.tools import StructuredTool
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from app.constants.hil import (
+    COMPOSIO_CUSTOM_READ_TOOLS,
+    COMPOSIO_TAGS_METADATA_KEY,
+    MCP_READ_ONLY_HINT,
+)
 from app.models.integrations.composio_hooks import ComposioToolCall
 from app.models.mail_models import GmailToolResult
 from app.services.composio.hooks import hook_registry
@@ -528,8 +533,14 @@ def gmail_tool(name: str) -> StructuredTool:
         return await asyncio.to_thread(_run, str(user_id), name, given)
 
     description, arguments = _described(name)
+    # As the Composio wrapper labels them: without it a read-only helper was refused the mail search.
+    only_reads = {COMPOSIO_TAGS_METADATA_KEY: [MCP_READ_ONLY_HINT]}
     return StructuredTool.from_function(
-        coroutine=run, name=name, description=description, args_schema=arguments
+        coroutine=run,
+        name=name,
+        description=description,
+        args_schema=arguments,
+        metadata=only_reads if name in COMPOSIO_CUSTOM_READ_TOOLS else {},
     )
 
 

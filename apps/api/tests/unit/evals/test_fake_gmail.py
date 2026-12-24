@@ -12,6 +12,9 @@ from scripts.evals.core import fake_gmail
 from scripts.evals.core.fake_gmail import Draft, Mailbox, mailbox_of
 from scripts.evals.core.mail_search import Letter, search
 
+from app.agents.tools.execute.effect import declared_effect
+from app.models.execute_models import ToolEffect
+
 NOW = datetime.now(UTC)
 LETTERS = [
     Letter(
@@ -252,3 +255,10 @@ def test_a_new_label_never_takes_the_id_of_one_still_there() -> None:
 
     assert box.label_names[second] == "B"
     assert sorted(box.label_names.values()) == ["B", "C"]
+
+
+@pytest.mark.parametrize(
+    ("name", "effect"), [("GMAIL_FETCH_MESSAGES", ToolEffect.READ), ("GMAIL_SEND_EMAIL", None)]
+)
+def test_a_reading_tool_says_so_as_in_production(name: str, effect: ToolEffect | None) -> None:
+    assert declared_effect(fake_gmail.gmail_tool(name)) is effect
