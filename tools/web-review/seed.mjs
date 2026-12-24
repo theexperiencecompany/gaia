@@ -109,7 +109,7 @@ const MARKDOWN_REPLY = [
   "console.log(focus.join(\" -> \"));",
   "```",
   "",
-  "Want me to add these as todos? You can also [open your calendar](/calendar).",
+  "Want me to add these as todos? You can also [open your todos](/todos).",
 ].join("\n");
 
 function chatMessages(group, base) {

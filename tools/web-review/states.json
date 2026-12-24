@@ -931,7 +931,6 @@
       "chrome": "app"
     }
   ],
-  "/calendar": [],
   "/cli": [
     {
       "kind": "tabs",

@@ -34,4 +34,4 @@ export const fileOf = (key, sid) => {
   return sid === "base" ? `${slug}.png` : `${slug}__${createHash("sha1").update(sid).digest("hex").slice(0, 10)}.png`;
 };
 
-export const AREAS = ["marketing", "chat", "todos", "calendar", "workflows", "settings", "onboarding", "desktop popup", "auth", "app"];
+export const AREAS = ["marketing", "chat", "todos", "workflows", "settings", "onboarding", "desktop popup", "auth", "app"];

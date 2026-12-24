@@ -71,7 +71,6 @@ const AREA_RULES = [
   [/^\/c(\/|$)/, "chat"],
   [/^\/pins/, "chat"],
   [/^\/todos/, "todos"],
-  [/^\/calendar/, "calendar"],
   [/^\/workflows/, "workflows"],
   [/^\/settings/, "settings"],
   [/^\/(onboarding|setup)/, "onboarding"],
