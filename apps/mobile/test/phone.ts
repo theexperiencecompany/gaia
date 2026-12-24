@@ -28,6 +28,8 @@ function openDatabase(name: string) {
       first(sql, ...values),
     getAllSync: (sql: string, ...values: SQLInputValue[]) =>
       database.prepare(sql).all(...values),
+    runSync: (sql: string, ...values: SQLInputValue[]) =>
+      database.prepare(sql).run(...values),
     runAsync: async (sql: string, ...values: SQLInputValue[]) =>
       database.prepare(sql).run(...values),
   };

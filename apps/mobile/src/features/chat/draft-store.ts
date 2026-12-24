@@ -71,12 +71,16 @@ export const useDraftStore = create<DraftState>((set) => ({
     }),
 }));
 
-// Written with every letter: the app can be closed, or restarted for an update, at any moment.
+// With every letter: the app can be closed at any moment.
 useDraftStore.subscribe(({ drafts }, previous) => {
   if (drafts === previous.drafts) return;
-  for (const [key, text] of Object.entries(drafts))
-    if (text !== previous.drafts[key])
-      chatDb.saveDraft(key, text).catch(reportStorageError);
+  try {
+    for (const [key, text] of Object.entries(drafts))
+      if (text !== previous.drafts[key]) chatDb.saveDraft(key, text);
+  } catch (error) {
+    // The words are still on the screen; only the copy is missing.
+    reportStorageError(error);
+  }
 });
 
 /** The words being written in the open chat. */

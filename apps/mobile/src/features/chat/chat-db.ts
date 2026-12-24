@@ -113,16 +113,17 @@ export const chatDb = {
         .map(({ conversation_id, text }) => [conversation_id, text]),
     ),
 
+  /** Written before it returns: the app may restart for an update right after the last letter. */
   saveDraft: (key: string, text: string) =>
     text
-      ? db.runAsync(
+      ? db.runSync(
           `INSERT OR REPLACE INTO drafts (conversation_id, text, since)
            SELECT ?, ?, count FROM clears WHERE count = ?`,
           key,
           text,
           clears,
         )
-      : db.runAsync("DELETE FROM drafts WHERE conversation_id = ?", key),
+      : db.runSync("DELETE FROM drafts WHERE conversation_id = ?", key),
 
   clear: () => {
     clears += 1;

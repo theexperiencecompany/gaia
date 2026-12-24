@@ -116,10 +116,9 @@ beforeEach(() => {
 });
 
 describe("a message being written", () => {
-  it("is still there after the app was closed", async () => {
+  it("is still there when the app restarts right after the last letter", async () => {
     await openApp();
     type("Book the dentist");
-    await settle();
     await openApp();
     expect(box().value).toBe("Book the dentist");
   });
