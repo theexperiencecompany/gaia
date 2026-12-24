@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
-from tests.contracts.postgres.conftest import MakeUser
+from tests.contracts.postgres.conftest import MakeIntegration, MakeUser
 from tests.contracts.postgres.mail_world import (
     CREATE,
     DELETE,
@@ -24,7 +24,7 @@ from tests.contracts.postgres.mail_world import (
     decision,
 )
 from tests.contracts.postgres.task_world import ME
-from tests.helpers import ensure_postgres_conversation
+from tests.helpers import connect_postgres_app, ensure_postgres_conversation
 from tests.integration_account_factories import (
     make_integration_account,
     make_integration_record,
@@ -649,8 +649,10 @@ async def test_a_listener_of_the_users_own_hears_what_they_chose_whatever_is_dra
 
 
 async def test_the_thread_of_a_sent_mail_is_followed_as_the_first_one_was(
-    db: AsyncEngine, gmail: Mailbox, sent_on: str
+    db: AsyncEngine, gmail: Mailbox, sent_on: str, make_integration: MakeIntegration
 ) -> None:
+    await make_integration("gmail")
+    await connect_postgres_app(db, ME, "gmail", accounts=["a1"])
     whole = await writing.create_task(ME, REQUEST.model_copy(update={"title": "Move"}), KOLKATA)
     async with db.begin() as connection:
         await connection.execute(
