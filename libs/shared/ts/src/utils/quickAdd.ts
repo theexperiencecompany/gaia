@@ -60,29 +60,30 @@ function detectTimezone(override: string | undefined): string | undefined {
   }
 }
 
+/** The words and p1-p3 numbers applyPriority's patterns let through. */
+const PRIORITY_BY_WORD: Record<string, Priority> = {
+  "1": Priority.HIGH,
+  high: Priority.HIGH,
+  urgent: Priority.HIGH,
+  important: Priority.HIGH,
+  "2": Priority.MEDIUM,
+  medium: Priority.MEDIUM,
+  normal: Priority.MEDIUM,
+  "3": Priority.LOW,
+  low: Priority.LOW,
+};
+
 function applyPriority(cleaned: string, result: QuickAddResult): string {
   const priorityNumMatch = /\bp([123])\b/i.exec(cleaned);
   if (priorityNumMatch) {
-    const num = priorityNumMatch[1];
-    result.priority =
-      num === "1"
-        ? Priority.HIGH
-        : num === "2"
-          ? Priority.MEDIUM
-          : Priority.LOW;
+    result.priority = PRIORITY_BY_WORD[priorityNumMatch[1]];
     return cleaned.replace(priorityNumMatch[0], " ");
   }
 
   const priorityWordMatch =
     /\b(high|urgent|important|medium|normal|low)\b/i.exec(cleaned);
   if (priorityWordMatch) {
-    const word = priorityWordMatch[1].toLowerCase();
-    result.priority =
-      word === "high" || word === "urgent" || word === "important"
-        ? Priority.HIGH
-        : word === "medium" || word === "normal"
-          ? Priority.MEDIUM
-          : Priority.LOW;
+    result.priority = PRIORITY_BY_WORD[priorityWordMatch[1].toLowerCase()];
     return cleaned.replace(priorityWordMatch[0], " ");
   }
 
