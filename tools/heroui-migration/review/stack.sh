@@ -9,14 +9,14 @@
 #   stack.sh stop   [<label>|api]       stop what `serve`/`api` started
 #   stack.sh status
 #
-# Labels are "before" (v2) and "after" (v3). Ports are fixed so a capture is
-# repeatable: API 8100, stub 9810, before 3210, after 3211. Both web origins are
+# Labels are "before" (v2), "after" (v3) and "here" (this checkout, built in place). Ports are fixed so a capture is
+# repeatable: API 8100 ($REVIEW_API_PORT), stub 9810, before 3210, after 3211, here 3212. Both web origins are
 # localhost, which the API's local-development CORS policy allows.
 set -euo pipefail
 
 REVIEW_HOME="${REVIEW_HOME:-$HOME/v3review}"
 GIT_SOURCE="${GIT_SOURCE:-$(git rev-parse --show-toplevel)}"
-API_PORT=8100
+API_PORT="${REVIEW_API_PORT:-8100}"
 STUB_PORT=9810
 REVIEW_USER="${REVIEW_USER:-review@gaia.local}"
 RUN="$REVIEW_HOME/run"
@@ -25,8 +25,8 @@ export COREPACK_ENABLE_DOWNLOAD_PROMPT=0 NX_NO_CLOUD=true
 mkdir -p "$RUN"
 
 die() { echo "stack.sh: $*" >&2; exit 1; }
-web_port() { case "$1" in before) echo 3210 ;; after) echo 3211 ;; *) die "label must be before|after, got '$1'" ;; esac; }
-tree_of() { local t="$REVIEW_HOME/$1"; [ -d "$t/apps/web" ] || die "no tree for '$1' at $t — run: stack.sh tree $1 <git-ref>"; echo "$t"; }
+web_port() { case "$1" in before) echo 3210 ;; after) echo 3211 ;; here) echo 3212 ;; *) die "label must be before|after|here, got '$1'" ;; esac; }
+tree_of() { [ "$1" != here ] || { echo "$GIT_SOURCE"; return; }; local t="$REVIEW_HOME/$1"; [ -d "$t/apps/web" ] || die "no tree for '$1' at $t — run: stack.sh tree $1 <git-ref>"; echo "$t"; }
 wait_http() { # url pid what timeout_s
   local deadline=$(( $(date +%s) + $4 ))
   until curl -s -o /dev/null --max-time 3 "$1"; do
@@ -88,7 +88,8 @@ uvicorn.run('app.main:app', host='127.0.0.1', port=$API_PORT, log_level='warning
 cmd_build() {
   local label="$1" tree; tree=$(tree_of "$label")
   curl -sf -o /dev/null "http://127.0.0.1:$API_PORT/health" || die "the API must be up and seeded before a build: marketplace and use-case pages prerender from it"
-  local key; key=$(cat "$HOME/.turnstile_site_key") || die "no ~/.turnstile_site_key (gh variable get NEXT_PUBLIC_TURNSTILE_SITE_KEY)"
+  # Cloudflare's public always-passes test key where this machine has none of ours.
+  local key; key=$(cat "$HOME/.turnstile_site_key" 2>/dev/null || echo 1x00000000000000000000AA)
   cd "$tree"
   rm -rf apps/web/.next
   echo "build $label ($(git rev-parse --short HEAD)) $(date +%T)"
@@ -122,7 +123,7 @@ cmd_serve() {
 cmd_stop() {
   case "${1:-all}" in
     api) stop_pidfile api; stop_pidfile stub ;;
-    before|after) stop_pidfile "web-$1" ;;
+    before|after|here) stop_pidfile "web-$1" ;;
     all) stop_pidfile web-before; stop_pidfile web-after; stop_pidfile api; stop_pidfile stub ;;
     *) die "stop: unknown target '$1'" ;;
   esac
