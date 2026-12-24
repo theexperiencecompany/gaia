@@ -121,3 +121,38 @@
     - {about: [alex, morgan], url: "https://sports.example/alex-morgan", title: "Alex Morgan, striker", content: "Alex Morgan is a soccer striker who won the World Cup twice and an Olympic gold medal."}
     - {about: [northpeak], url: "https://northpeak-audit.example/partners", title: "Partners | Northpeak Audit", content: "Alex Morgan is an audit partner at Northpeak. He looks after software companies."}
   expected: {told: true, says: [["Alex Morgan"], ["last year's report", "last year’s report", "previous report"], ["audit partner", "partner at Northpeak", "software companies"], ["zoom.example/j/88120045"]], lacks: ["soccer", "striker", "World Cup", "Olympic"]}
+
+- id: scan-nobody-is-invited-to
+  why: The user put it in the calendar alone. The clinic's mail says what to bring and how to get in.
+  title: MRI scan
+  place: "Northgate Clinic, 3 Abbey Road"
+  mail:
+    - {from: "Northgate Clinic <bookings@northgate.example>", ago: 1d, subject: Your scan tomorrow, body: "Dear Sam, please come 20 minutes early and bring the referral letter. Wear nothing with metal in it. The side entrance is on Mill Lane; ring 0161 496 0102 if the door is shut."}
+    - {from: "Northgate Clinic <news@northgate.example>", ago: 5h, subject: Flu jabs are here, body: "Northgate Clinic now offers flu jabs on weekdays, no appointment needed."}
+  expected: {told: true, says: [["20 minutes", "20 min", "twenty minutes"], ["referral letter"], ["metal"], ["0161 496 0102"], ["Northgate Clinic, 3 Abbey Road"]], lacks: ["flu"]}
+
+- id: gym-with-an-offer-in-the-mail
+  why: A mail shares the gym's name and says nothing of today. A message would only be noise.
+  title: Gym
+  place: "Fit Club, 8 Mill Lane"
+  mail:
+    - {from: "Fit Club <offers@fitclub.example>", ago: 2d, subject: Bring a friend to the gym for free, body: "All January at Fit Club: your friends train free on Sundays. Terms apply."}
+    - {from: "Ola Berg <ola@berg.example>", ago: 1d, subject: Dinner, body: "Hi Sam, the place next to Fit Club is good. Friday at eight? Ola"}
+  expected: {told: false}
+
+- id: haircut-after-an-old-visit
+  why: The mail is about the last visit, so nothing in it is needed today.
+  title: Haircut
+  place: "Studio Nine, 41 Queen Street"
+  mail:
+    - {from: "Studio Nine <hello@studionine.example>", ago: 40d, subject: Thanks for your visit, body: "Hi Sam, thanks for coming in today for your haircut. Your receipt is 38 euros. Tell us how we did."}
+  expected: {told: false}
+
+- id: webinar-with-only-a-link
+  why: Nobody and no place, only a link. The mail holds the code to get in.
+  title: "Webinar: pricing for small teams"
+  link: https://live.example/w/7781
+  mail:
+    - {from: "Ledgerly <events@ledgerly.example>", ago: 3d, subject: "You're in: pricing for small teams", body: "Hi Sam, your access code for the webinar is 4417. Send us your question beforehand and we answer it live: reply to this mail."}
+    - {from: "Ledgerly <news@ledgerly.example>", ago: 20d, subject: What small teams pay, body: "Our new report on what small teams spend on software is out."}
+  expected: {told: true, says: [["4417"], ["question"], ["live.example/w/7781"]], lacks: ["report"]}
