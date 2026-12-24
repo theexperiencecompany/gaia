@@ -238,18 +238,20 @@ export function hasUnsavedDraft(): boolean {
 }
 
 /** Forget what was being written in chats that are deleted. */
-export const dropDrafts = (conversationIds: readonly string[]) =>
+export function dropDrafts(conversationIds: readonly string[]): void {
+  const deleted = new Set(conversationIds);
   useDraftStore.setState(({ drafts, extras }) => ({
     extras: Object.fromEntries(
-      Object.entries(extras).filter(([id]) => !conversationIds.includes(id)),
+      Object.entries(extras).filter(([id]) => !deleted.has(id)),
     ),
-    drafts: {
-      ...drafts,
-      ...Object.fromEntries(
-        conversationIds.flatMap((id) => (drafts[id] ? [[id, ""]] : [])),
-      ),
-    },
+    drafts: Object.fromEntries(
+      Object.entries(drafts).map(([id, text]) => [
+        id,
+        deleted.has(id) ? "" : text,
+      ]),
+    ),
   }));
+}
 
 /** Forget everything being written; the phone's copy goes with the chats. */
 export function forgetDrafts(): void {

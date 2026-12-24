@@ -618,6 +618,21 @@ class DodoPaymentService:
             message="Payment completed",
         )
 
+    async def _subscription_in_effect(
+        self, user_id: str
+    ) -> tuple[SubscriptionDocument | None, Seller | None]:
+        """Return the active subscription that goes on, and the other seller when it goes on too."""
+        subscription = await subscription_repository.get_active_for_user(user_id)
+        if subscription is None:
+            return None, None
+        other = Seller.DODO if subscription.seller is Seller.APPLE else Seller.APPLE
+        second = await subscription_repository.get_active_for_user(user_id, seller=other)
+        if second is None or second.is_test_purchase or second.cancel_at_next_billing_date:
+            return subscription, None
+        if subscription.cancel_at_next_billing_date:
+            return second, None
+        return subscription, other
+
     async def get_user_subscription_status(self, user_id: str) -> UserSubscriptionStatus:
         """Return the user's plan and subscription; every user is Pro where plans are not enforced."""
         if not settings.deployment.enforces_plans:
@@ -628,18 +643,9 @@ class DodoPaymentService:
                 has_subscription=False,
                 plan_type=PlanType.PRO,
             )
-        subscription = await subscription_repository.get_active_for_user(user_id)
+        subscription, also_paying = await self._subscription_in_effect(user_id)
 
         if subscription:
-            other = Seller.DODO if subscription.seller is Seller.APPLE else Seller.APPLE
-            second = await subscription_repository.get_active_for_user(user_id, seller=other)
-            also_paying = None
-            if second and not second.is_test_purchase and not second.cancel_at_next_billing_date:
-                if subscription.cancel_at_next_billing_date:
-                    # The one that goes on is their plan; the other only runs out.
-                    subscription = second
-                else:
-                    also_paying = other
             plan = await self._plan_for_subscription(subscription)
 
             return UserSubscriptionStatus(
@@ -904,7 +910,7 @@ class DodoPaymentService:
         """Plan, billing state, and recent charges — the flattened view GAIA reads."""
         if not settings.deployment.enforces_plans:
             return SubscriptionDetails(plan_type=PlanType.PRO, is_subscribed=False)
-        subscription = await subscription_repository.get_active_for_user(user_id)
+        subscription, _ = await self._subscription_in_effect(user_id)
         if not subscription:
             # No ACTIVE row: charges still live in Dodo under the latest
             # subscription id, and its status says lapsed/on-hold, not never-paid.
