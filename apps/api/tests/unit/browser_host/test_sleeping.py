@@ -15,6 +15,7 @@ import psutil
 import pytest
 
 from app.browser_host.cdp_mux import CdpCommandError, CdpConnectionClosed, CdpMux, CDPTimeoutError
+from app.browser_host.page_processes import PageProcessUnknown
 from app.browser_host.sleeping import PageSleeper
 from app.constants.browser import (
     BROWSER_SLEEP_IN_USE_CHECK_SECONDS,
@@ -80,9 +81,8 @@ class _Session:
         self.page = _Process()
         self.found = [self.page]
         self.lookups = 0
-        self.tracing = asyncio.Lock()
         self.on_lookup: Callable[[], Awaitable[None]] | None = None
-        self.sleeper = PageSleeper(cast(CdpMux, self.mux), self._find, self.tracing)
+        self.sleeper = PageSleeper(cast(CdpMux, self.mux), self._find)
         self.sleeper.start()
 
     async def _find(self) -> list[psutil.Process]:
@@ -382,36 +382,14 @@ async def test_known_processes_are_looked_up_again_once_old(session: _Session) -
     assert session.lookups == 2
 
 
-@_simulated
-async def test_a_page_is_never_stopped_while_another_sessions_lookup_runs(
-    session: _Session,
-) -> None:
-    """Regression: a trace waits for every process, so one stopped under it held lookups up for 10 s."""
-    async with session.tracing:
-        await asyncio.sleep(_QUIET + 1)
-        assert session.lookups == 1
-        assert not session.page.stopped
-
-    await asyncio.sleep(_TICK)
-    assert session.page.stopped
-
-
-@_simulated
-async def test_a_command_while_waiting_for_another_lookup_calls_the_sleep_off(
-    session: _Session,
-) -> None:
-    async with session.tracing:
-        await asyncio.sleep(_QUIET + _TICK)
-        session.mux.before_write(_ACTION)
-
-    await asyncio.sleep(_TICK)
-    assert not session.page.stopped
-    await asyncio.sleep(_QUIET + _TICK)
-    assert session.page.stopped
-
-
 @pytest.mark.parametrize(
-    "failure", [CdpCommandError({"message": "x"}), CDPTimeoutError("Tracing.start"), TimeoutError()]
+    "failure",
+    [
+        CdpCommandError({"message": "x"}),
+        CDPTimeoutError("x"),
+        PageProcessUnknown("ctx"),
+        TimeoutError(),
+    ],
 )
 def test_a_failed_lookup_leaves_the_page_awake_says_so_and_is_retried_on_the_next_use(
     failure: Exception,

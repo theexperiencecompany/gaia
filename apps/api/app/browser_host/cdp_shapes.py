@@ -194,31 +194,28 @@ class FrameNavigatedEvent(CdpModel):
     params: _Navigated
 
 
-class _TracedFrame(CdpModel):
-    process_id: int
-
-
-class _TraceData(CdpModel):
-    frames: list[_TracedFrame] = Field(default_factory=list)
-
-
-class _TraceArgs(CdpModel):
-    data: _TraceData = Field(default_factory=_TraceData)
-
-
-class _TraceEvent(CdpModel):
+class _Metric(CdpModel):
     name: str
-    args: _TraceArgs = Field(default_factory=_TraceArgs)
+    value: float
 
 
-class _TraceEvents(CdpModel):
-    value: list[_TraceEvent]
+class PerformanceMetrics(CdpModel):
+    """Performance.getMetrics' reply, of which only the page's CPU clocks are read."""
 
+    metrics: list[_Metric]
 
-class TraceChunk(CdpModel):
-    """Tracing.dataCollected: trace events, of which only a page's frame list is read."""
+    def _seconds(self, name: str) -> float:
+        return {metric.name: metric.value for metric in self.metrics}[name]
 
-    params: _TraceEvents
+    @property
+    def process_seconds(self) -> float:
+        """CPU the page's process has used since it started."""
+        return self._seconds("ProcessTime")
+
+    @property
+    def main_thread_seconds(self) -> float:
+        """CPU the process's main thread has used since Performance was enabled."""
+        return self._seconds("ThreadTime")
 
 
 class CommandParams(CdpModel):

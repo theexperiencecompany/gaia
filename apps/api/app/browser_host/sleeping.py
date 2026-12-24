@@ -28,6 +28,7 @@ from app.browser_host.cdp_shapes import (
     RequestEvent,
     SentCommand,
 )
+from app.browser_host.page_processes import PageProcessUnknown
 from app.constants.browser import (
     BROWSER_SLEEP_IN_USE_CHECK_SECONDS,
     BROWSER_SLEEP_LOADING_SECONDS,
@@ -81,12 +82,9 @@ FindProcesses = Callable[[], Awaitable[list[psutil.Process]]]
 class PageSleeper:
     """Puts one session's pages to sleep once it goes quiet, and wakes them on its next use."""
 
-    def __init__(self, mux: CdpMux, find: FindProcesses, tracing: asyncio.Lock) -> None:
+    def __init__(self, mux: CdpMux, find: FindProcesses) -> None:
         self._mux = mux
         self._find = find
-        # Held by every process lookup on the engine: a trace waits for all of its processes, so
-        # one stopped mid-trace held every lookup up for 10 seconds.
-        self._tracing = tracing
         self._now = asyncio.get_running_loop().time
         self._last_acted = self._last_loaded = self._now()
         # Counts every use, so one during an attempt to sleep calls the attempt off.
@@ -97,8 +95,7 @@ class PageSleeper:
         self._cell_until = 0.0
         self._requests: set[str] = set()
         self._stopped: list[psutil.Process] = []
-        # What the last lookup found, until a frame changes or it grows old: lookups run one at a
-        # time per engine, so at 100 sessions one per step kept every page awake waiting its turn.
+        # What the last lookup found, until a frame changes or it grows old.
         self._known: list[psutil.Process] | None = None
         self._known_until = 0.0
         self._task: asyncio.Task[None] | None = None
@@ -211,7 +208,13 @@ class PageSleeper:
                 processes = await self._processes()
             except CdpConnectionClosed:
                 return
-            except (CdpCommandError, CDPTimeoutError, TimeoutError, psutil.Error) as exc:
+            except (
+                CdpCommandError,
+                CDPTimeoutError,
+                PageProcessUnknown,
+                TimeoutError,
+                psutil.Error,
+            ) as exc:
                 # The pages stay awake, which costs CPU and nothing else; the next use tries again.
                 self._known = None
                 log.warning(
@@ -219,10 +222,9 @@ class PageSleeper:
                     error_type=type(exc).__name__,
                 )
             else:
-                async with self._tracing:
-                    if self._uses != uses or self._in_use():
-                        continue
-                    self._stop(processes)
+                if self._uses != uses or self._in_use():
+                    continue
+                self._stop(processes)
             while self._uses == uses:
                 self._changed.clear()
                 await self._changed.wait()

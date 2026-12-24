@@ -11,7 +11,7 @@ from __future__ import annotations
 import asyncio
 import base64
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 import hashlib
 import os
 from pathlib import Path
@@ -258,8 +258,6 @@ class Engine:
     base_memory_mb: float
     #: Whether the engine is Fortress, which fingerprints itself.
     fortress: bool
-    #: Held for a trace: an engine runs one at a time.
-    tracing: asyncio.Lock = field(default_factory=asyncio.Lock)
 
     @classmethod
     async def launch(
