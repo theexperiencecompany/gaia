@@ -19,6 +19,7 @@ from app.api.v1.endpoints import task_templates, tasks
 from app.config.settings import settings
 from app.constants.public_pages import PublicPageDomain
 from app.db.repositories.briefing_state import briefing_state_repository
+from app.db.repositories.task_templates import task_template_repository
 from app.models.agent_config import AgentConfigurableView
 from app.schemas.tasks import TaskCreateRequest
 from app.services.briefing.schedule import set_briefing_schedule
@@ -270,7 +271,8 @@ async def test_a_task_is_shared_copied_and_taken_back(page: Page, counted: Magic
     assert (template["summary"], template["body"]) == ("Sum up my inbox", "Sum up\n\nmy inbox")
     assert template["trigger"] == {"kind": "schedule", "cron": "0 9 * * *", "trigger_name": None}
     assert [app["id"] for app in template["apps"]] == ["slack", "gmail"]
-    assert template["author"] is not None
+    assert template["author"] == {"name": "", "picture": None}
+    assert template["slug"] == f"morning-mail-{template['id'][-8:]}"
     assert not template["is_featured"]
     for reference in (template["id"], template["slug"]):
         assert await page.ask("GET", f"/task-templates/{reference}") == template
@@ -327,7 +329,43 @@ async def test_sharing_again_brings_the_copy_up_to_date_at_the_same_address(page
 async def test_what_has_nothing_to_copy_is_not_shared(page: Page, task: Json, why: str) -> None:
     made = await page.make(**task)
     refused = await page.ask("PUT", f"/tasks/{made['id']}/template", 422)
-    assert why in str(refused)
+    assert refused["message"] == why
+
+
+@pytest.mark.usefixtures("counted")
+async def test_taking_one_down_leaves_the_others_and_each_keeps_its_own_apps(page: Page) -> None:
+    kept = await _published(page, title="Morning mail", app_ids=["slack", "gmail"])
+    gone = await _published(page, title="Evening mail", app_ids=["gmail", "slack"])
+    named = {each["id"]: [app["id"] for app in each["apps"]] for each in (kept, gone)}
+    assert named == {kept["id"]: ["slack", "gmail"], gone["id"]: ["gmail", "slack"]}
+
+    await page.ask("DELETE", f"/tasks/{gone['id']}/template", 204)
+
+    assert (await page.ask("GET", "/task-templates")) == {"templates": [kept], "total": 1}
+
+
+@pytest.mark.usefixtures("counted")
+async def test_a_template_shows_the_name_and_face_of_who_made_it(
+    page: Page, pg_engine: AsyncEngine
+) -> None:
+    async with pg_engine.begin() as connection:
+        await connection.execute(
+            text("UPDATE users SET name = 'Ana', picture = 'https://pics.test/ana' WHERE id = :me"),
+            {"me": ME},
+        )
+
+    template = await _published(page, title="Morning mail")
+
+    assert template["author"] == {"name": "Ana", "picture": "https://pics.test/ana"}
+
+
+@pytest.mark.usefixtures("counted")
+async def test_a_template_that_uses_no_app_is_copied_too(page: Page) -> None:
+    template = await _published(page, title="Water the plants")
+
+    copy = await page.ask("POST", f"/task-templates/{template['id']}/copy", 201)
+
+    assert (copy["title"], copy["apps"]) == ("Water the plants", [])
 
 
 @pytest.mark.usefixtures("counted")
@@ -342,6 +380,11 @@ async def test_a_template_is_its_makers_alone_to_change_or_take_down(page: Page)
             await attempt
         assert refused.value.status_code == 404
         assert template["id"] in str(refused.value.meta)
+    with pytest.raises(AppError, match="That template doesn't exist") as unknown:
+        await templates.get_template("nowhere")
+    assert unknown.value.meta == {"reference": "nowhere"}
+    # Their own page of that task never says it is published, for it is not theirs.
+    assert await task_template_repository.published_by(OTHER, template["id"]) is None
 
     assert await page.ask("GET", f"/task-templates/{template['id']}") == template
 
