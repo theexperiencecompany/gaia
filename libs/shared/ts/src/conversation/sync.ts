@@ -117,11 +117,12 @@ export function createConversationSync<Origin = undefined>({
   /** Read the conversation on screen once the user looks at the app again: its news may have come while they did not. */
   async function readOnReturn(): Promise<void> {
     const conversationId = list().activeConversationId;
-    const record = conversationId && (await storage.get(conversationId));
-    if (!record?.isUnread || !isVisible(record.id)) return;
+    if (!conversationId || !isVisible(conversationId)) return;
+    const record = await storage.get(conversationId);
+    if (!record?.isUnread) return;
     // Saved only once the server has it: a read that failed is tried again on the next return.
-    await markRead(record.id);
-    await storage.update(record.id, { isUnread: false });
+    await markRead(conversationId);
+    await storage.update(conversationId, { isUnread: false });
   }
 
   /** Store synced rows and fold their newest messages into the live view, one write per store for all of them. */
