@@ -3,6 +3,8 @@ Clean workflow API router for GAIA workflow system.
 Provides CRUD operations, execution, and status endpoints.
 """
 
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
 from app.api.v1.dependencies.oauth_dependencies import (
@@ -77,12 +79,12 @@ from shared.py.wide_events import WorkflowContext, log
 router = APIRouter()
 
 
-@router.post("/workflows", response_model=WorkflowResponse)
+@router.post("/workflows")
 @tiered_rate_limit("workflow_operations")
 async def create_workflow(
     request: CreateWorkflowRequest,
-    user: AuthenticatedUser = Depends(get_current_user),
-    user_timezone: str = Depends(get_user_timezone_from_preferences),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    user_timezone: Annotated[str, Depends(get_user_timezone_from_preferences)],
 ) -> WorkflowResponse:
     """Create a new workflow with automatic timezone detection."""
     log.set(
@@ -164,12 +166,12 @@ async def create_workflow(
         ) from e
 
 
-@router.get("/workflows", response_model=WorkflowListResponse)
+@router.get("/workflows")
 @limiter.route("100/minute")
 @limiter.route("1000/hour")
 async def list_workflows(
     request: Request,  # noqa: ARG001 -- slowapi requires request in the handler signature
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> WorkflowListResponse:
     """List all workflows for the current user."""
     log.set(
@@ -198,12 +200,12 @@ async def list_workflows(
         ) from e
 
 
-@router.post("/workflows/{workflow_id}/execute", response_model=WorkflowExecutionResponse)
+@router.post("/workflows/{workflow_id}/execute")
 @tiered_rate_limit("workflow_operations")
 async def execute_workflow(
     workflow_id: str,
     request: WorkflowExecutionRequest,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> WorkflowExecutionResponse:
     """Execute a workflow (run now)."""
     log.set(
@@ -239,14 +241,14 @@ async def execute_workflow(
         ) from e
 
 
-@router.get("/workflows/{workflow_id}/executions", response_model=WorkflowExecutionsResponse)
+@router.get("/workflows/{workflow_id}/executions")
 @limiter.route("100/minute")
 async def get_workflow_executions(
     request: Request,  # noqa: ARG001 -- framework contract
     workflow_id: str,
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
     limit: int = 10,
     offset: int = 0,
-    user: AuthenticatedUser = Depends(get_current_user),
 ) -> WorkflowExecutionsResponse:
     """Get execution history for a workflow."""
     log.set(
@@ -284,9 +286,9 @@ async def get_workflow_executions(
         ) from e
 
 
-@router.get("/workflows/{workflow_id}/status", response_model=WorkflowStatusResponse)
+@router.get("/workflows/{workflow_id}/status")
 async def get_workflow_status(
-    workflow_id: str, user: AuthenticatedUser = Depends(get_current_user)
+    workflow_id: str, user: Annotated[AuthenticatedUser, Depends(get_current_user)]
 ) -> WorkflowStatusResponse:
     """Get the current status of a workflow (for polling)."""
     log.set(
@@ -322,11 +324,11 @@ async def get_workflow_status(
         ) from e
 
 
-@router.post("/workflows/{workflow_id}/activate", response_model=WorkflowResponse)
+@router.post("/workflows/{workflow_id}/activate")
 async def activate_workflow(
     workflow_id: str,
-    user: AuthenticatedUser = Depends(get_current_user),
-    user_timezone: str = Depends(get_user_timezone_from_preferences),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    user_timezone: Annotated[str, Depends(get_user_timezone_from_preferences)],
 ) -> WorkflowResponse:
     """Activate a workflow (enable its trigger)."""
     log.set(
@@ -378,11 +380,11 @@ async def activate_workflow(
         ) from e
 
 
-@router.post("/workflows/{workflow_id}/deactivate", response_model=WorkflowResponse)
+@router.post("/workflows/{workflow_id}/deactivate")
 async def deactivate_workflow(
     workflow_id: str,
-    user: AuthenticatedUser = Depends(get_current_user),
-    user_timezone: str = Depends(get_user_timezone_from_preferences),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    user_timezone: Annotated[str, Depends(get_user_timezone_from_preferences)],
 ) -> WorkflowResponse:
     """Deactivate a workflow (disable its trigger)."""
     log.set(
@@ -422,11 +424,11 @@ async def deactivate_workflow(
         ) from e
 
 
-@router.post("/workflows/{workflow_id}/regenerate-steps", response_model=WorkflowResponse)
+@router.post("/workflows/{workflow_id}/regenerate-steps")
 async def regenerate_workflow_steps(
     workflow_id: str,
     request: RegenerateStepsRequest,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> WorkflowResponse:
     """Regenerate steps for an existing workflow with optional parameters."""
     log.set(
@@ -495,12 +497,12 @@ async def regenerate_workflow_steps(
         ) from e
 
 
-@router.post("/workflows/from-todo", response_model=WorkflowResponse)
+@router.post("/workflows/from-todo")
 @tiered_rate_limit("workflow_operations")
 async def create_workflow_from_todo(
     request: CreateWorkflowFromTodoRequest,
-    user: AuthenticatedUser = Depends(get_current_user),
-    user_timezone: str = Depends(get_user_timezone_from_preferences),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    user_timezone: Annotated[str, Depends(get_user_timezone_from_preferences)],
 ) -> WorkflowResponse:
     """Create a workflow from a todo item with automatic timezone detection."""
     log.set(
@@ -566,10 +568,10 @@ async def create_workflow_from_todo(
         ) from e
 
 
-@router.post("/workflows/{workflow_id}/publish", response_model=PublishWorkflowResponse)
+@router.post("/workflows/{workflow_id}/publish")
 async def publish_workflow(
     workflow_id: str,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> PublishWorkflowResponse:
     """Publish a workflow to the community marketplace."""
     log.set(
@@ -647,7 +649,7 @@ async def publish_workflow(
 @router.post("/workflows/{workflow_id}/unpublish")
 async def unpublish_workflow(
     workflow_id: str,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> WorkflowMessageResponse:
     """Remove a workflow from the community marketplace."""
     log.set(
@@ -694,7 +696,7 @@ async def unpublish_workflow(
         ) from e
 
 
-@router.get("/workflows/explore", response_model=PublicWorkflowsResponse)
+@router.get("/workflows/explore")
 @limiter.route("500/minute")
 @limiter.route("5000/hour")
 async def get_explore_workflows(
@@ -722,7 +724,7 @@ async def get_explore_workflows(
         ) from e
 
 
-@router.get("/workflows/community", response_model=PublicWorkflowsResponse)
+@router.get("/workflows/community")
 @limiter.route("500/minute")
 @limiter.route("5000/hour")
 async def get_public_workflows(
@@ -752,7 +754,7 @@ async def get_public_workflows(
         ) from e
 
 
-@router.get("/workflows/public/{workflow_ref}", response_model=WorkflowResponse)
+@router.get("/workflows/public/{workflow_ref}")
 @limiter.route("500/minute")
 @limiter.route("5000/hour")
 async def get_public_workflow(request: Request, workflow_ref: str) -> WorkflowResponse:  # noqa: ARG001 -- contract
@@ -810,10 +812,10 @@ async def get_public_workflow(request: Request, workflow_ref: str) -> WorkflowRe
         ) from e
 
 
-@router.post("/workflows/generate-prompt", response_model=GenerateWorkflowPromptResponse)
+@router.post("/workflows/generate-prompt")
 async def generate_workflow_prompt_endpoint(
     request: GenerateWorkflowPromptRequest,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> GenerateWorkflowPromptResponse:
     """Generate or improve workflow instructions using AI."""
     log.set(
@@ -847,13 +849,13 @@ async def generate_workflow_prompt_endpoint(
         ) from e
 
 
-@router.get("/workflows/{workflow_id}", response_model=WorkflowResponse)
+@router.get("/workflows/{workflow_id}")
 @limiter.route("500/minute")
 @limiter.route("5000/hour")
 async def get_workflow(
     request: Request,  # noqa: ARG001 -- slowapi requires request in the handler signature
     workflow_id: str,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> WorkflowResponse:
     """Get a specific workflow by ID."""
     log.set(
@@ -902,8 +904,8 @@ async def get_workflow(
 async def update_workflow(
     workflow_id: str,
     request: UpdateWorkflowRequest,
-    user: AuthenticatedUser = Depends(get_current_user),
-    user_timezone: str = Depends(get_user_timezone_from_preferences),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    user_timezone: Annotated[str, Depends(get_user_timezone_from_preferences)],
 ) -> WorkflowResponse:
     """Update an existing workflow with automatic timezone detection."""
     log.set(
@@ -958,7 +960,7 @@ async def update_workflow(
 
 @router.post("/workflows/{workflow_id}/reset-to-default")
 async def reset_workflow_to_default(
-    workflow_id: str, user_id: str = Depends(get_user_id)
+    workflow_id: str, user_id: Annotated[str, Depends(get_user_id)]
 ) -> ResetWorkflowResponse:
     """Reset a GAIA system workflow to its original definition.
 
@@ -1004,7 +1006,7 @@ async def reset_workflow_to_default(
 
 @router.delete("/workflows/{workflow_id}")
 async def delete_workflow(
-    workflow_id: str, user: AuthenticatedUser = Depends(get_current_user)
+    workflow_id: str, user: Annotated[AuthenticatedUser, Depends(get_current_user)]
 ) -> WorkflowMessageResponse:
     """Delete a workflow."""
     log.set(

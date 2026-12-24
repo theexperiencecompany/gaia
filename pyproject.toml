@@ -294,8 +294,6 @@ ignore = [
   "ERA001",
   # FastAPI Depends() patterns trigger many false positives:
   "B008",    # function call in default args (Depends(), Query(), etc.)
-  "FAST002", # use Annotated for FastAPI deps (codebase is consistent with Depends())
-  "FAST001", # response_model auto-inferred
   "FAST003", # path parameter not in function signature (false-positives on includes)
   # Pydantic API models use camelCase aliases.
   "N815",    # mixed-case variable in class scope
