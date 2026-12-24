@@ -59,7 +59,9 @@ function PaidSessionEffects() {
   return null;
 }
 
-export default function ProvidersLayout({ children }: { children: ReactNode }) {
+export default function ProvidersLayout({
+  children,
+}: Readonly<{ children: ReactNode }>) {
   const appSessionEnabled = useAppSessionEnabled();
 
   // App-shell-only API error handling. Surfaces toasts for 5xx/429/403

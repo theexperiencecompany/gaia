@@ -1,4 +1,4 @@
-"""0025 to 0028 on real Postgres: awkward todos, workflows and reminders, the task each becomes, and the way back."""
+"""0032 to 0035 on real Postgres: awkward todos, workflows and reminders, the task each becomes, and the way back."""
 
 from __future__ import annotations
 
@@ -18,12 +18,14 @@ from tests.helpers import create_test_engine, worker_database_url
 from app.db.schema_migrations import CONNECTION_ATTRIBUTE, alembic_config
 from app.db.tables.rollback_log import LOG_CHANGE, MONGO_DOCUMENT_ID
 
-fill = import_module("app.db.migrations.versions.0026_fill_tasks")
+fill = import_module("app.db.migrations.versions.0033_fill_tasks")
 
-BEFORE = "0024_mobile_devices"
+BEFORE = "0031_phone_is_a_place"
 LA = "6812f0b3c9a14e2b7d5a9b01"
 CALL_1 = "6812f0b3c9a14e2b7d5a9c01"
 CALL_2 = "6812f0b3c9a14e2b7d5a9c02"
+#: A reminder that rang once, as the old tables kept it.
+RANG = f"{99:024x}"
 INDIA = "6812f0b3c9a14e2b7d5a9b02"
 MARS = "6812f0b3c9a14e2b7d5a9b03"
 MADE = datetime(2026, 11, 1, 9, 0, tzinfo=UTC)
@@ -604,7 +606,7 @@ async def test_a_move_that_loses_anything_changes_nothing(db: AsyncEngine) -> No
         todo = await _todo(connection, 1)
         await _workflow(connection, "wf_1")
     without_workflows = tuple(s for s in fill._FILL if s != fill._WORKFLOWS)
-    await _upgrade(db, "0025_tasks")
+    await _upgrade(db, "0032_tasks")
     with pytest.raises(DBAPIError, match="workflows not moved: 1"):
         await _run_each(db, without_workflows)
     assert await _task(db, todo) is None
@@ -680,11 +682,26 @@ async def _everything_that_names_one(connection: AsyncConnection) -> tuple[str, 
                 **names,
             },
         )
+    await _put(
+        connection,
+        "reminders",
+        {
+            "id": RANG,
+            "user_id": LA,
+            "payload": {"title": "Call mum", "body": ""},
+            "scheduled_at": MADE,
+            "status": "completed",
+            "created_at": MADE,
+            "updated_at": MADE,
+        },
+    )
     for number, kind, names in (
         (1, "todo", {"request_todo_id": todo}),
         (2, "workflow_failed", {"request_workflow_id": "wf_1"}),
         (3, "dormant_todos", {}),
         (4, "integration_expired", {}),
+        (5, "reminder", {"request_reminder_id": RANG}),
+        (6, "todos_paused", {}),
     ):
         await _put(
             connection,
@@ -781,6 +798,8 @@ async def test_what_named_a_todo_or_workflow_names_the_task_it_became(db: AsyncE
         ("n-2", workflow, "task"),
         ("n-3", None, None),
         ("n-4", None, "integration_expired"),
+        ("n-5", RANG, "reminder"),
+        ("n-6", None, "tasks_paused"),
     ]
     assert await _rows(db, "SELECT source, task_id FROM pending_brief_items ORDER BY id") == [
         ("task", todo),
@@ -816,13 +835,15 @@ async def test_going_back_names_the_todos_and_workflows_again(db: AsyncEngine) -
     ]
     assert await _rows(
         db,
-        "SELECT notification_id, request_todo_id, request_workflow_id, request_details ->> 'kind'"
-        " FROM notifications ORDER BY 1",
+        "SELECT notification_id, coalesce(request_todo_id, request_workflow_id, request_reminder_id),"
+        " request_details ->> 'kind' FROM notifications ORDER BY 1",
     ) == [
-        ("n-1", todo, None, "todo"),
-        ("n-2", None, workflow, "workflow_completed"),
-        ("n-3", None, None, None),
-        ("n-4", None, None, "integration_expired"),
+        ("n-1", todo, "todo"),
+        ("n-2", workflow, "workflow_completed"),
+        ("n-3", None, None),
+        ("n-4", None, "integration_expired"),
+        ("n-5", RANG, "reminder"),
+        ("n-6", None, "todos_paused"),
     ]
     assert await _rows(db, "SELECT waiter FROM waits ORDER BY id") == [
         ("todo",),

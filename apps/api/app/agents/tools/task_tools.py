@@ -239,7 +239,8 @@ async def create_task(
         "what they said; otherwise leave it out.",
     ] = None,
     tell_on: Annotated[
-        NotificationChannel | None, "Only when they named the app to be told or reminded on"
+        NotificationChannel | None,
+        "Only when they named where to be told or reminded: an app, or mobile for their phone",
     ] = None,
     apps: Annotated[
         list[str] | None,
@@ -464,7 +465,9 @@ async def update_task(
     tells: Annotated[
         TaskDelivery | None, "How the user hears of it: now, brief or silent; only if they ask"
     ] = None,
-    tell_on: Annotated[NotificationChannel | None, "Only when they named the app"] = None,
+    tell_on: Annotated[
+        NotificationChannel | None, "Only when they named the app or their phone (mobile)"
+    ] = None,
     apps: Annotated[list[str] | None, "Replaces the apps it needs"] = None,
     priority: Priority | None = None,
     add_steps: Annotated[list[str] | None, "New checklist lines"] = None,

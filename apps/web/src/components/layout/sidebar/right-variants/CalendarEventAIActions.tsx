@@ -49,7 +49,7 @@ const ACTIONS: Record<ActionKey, Action> = {
 export default function CalendarEventAIActions({
   selectedEvent,
   calendars,
-}: CalendarEventAIActionsProps) {
+}: Readonly<CalendarEventAIActionsProps>) {
   const { selectCalendarEvent } = useCalendarEventSelection();
   const appendToInput = useAppendToInput();
   const router = useRouter();

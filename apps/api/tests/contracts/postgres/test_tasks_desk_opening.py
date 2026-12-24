@@ -150,12 +150,14 @@ async def test_one_that_is_open_is_left_alone_and_one_they_stopped_is_not_revive
     assert after == before
 
 
-async def test_one_that_lost_its_morning_is_given_it_back(world: World) -> None:
+@pytest.mark.parametrize("still_hears", [False, True], ids=["nothing", "something else"])
+async def test_one_that_lost_its_morning_is_given_it_back(world: World, still_hears: bool) -> None:
     await provision_inbox_desk(ME)
     opened = await _desk()
     [morning] = await _times(opened)
     await writing.remove_trigger(ME, opened.id, morning.id)
-    await world.listen(opened.id)
+    if still_hears:
+        await world.listen(opened.id)
 
     await provision_inbox_desk(ME)
 

@@ -25,8 +25,10 @@ from app.models.outbox_models import (
     SubscriptionAutomationSync,
     SubscriptionWelcomeEmail,
 )
-from app.models.payment_models import SubscriptionDocument
+from app.models.payment_models import Seller, SubscriptionDocument
+from app.models.subscription_snapshot import SubscriptionSnapshot
 from app.models.webhook_models import DodoSubscriptionData
+from app.services.payments.dodo_snapshot import dodo_snapshot
 from app.services.payments.payment_service import DodoPaymentService
 from app.services.payments.subscription_events import (
     DESIRED_STATE,
@@ -61,14 +63,14 @@ pytestmark = pytest.mark.usefixtures(
 
 SERVICE_MODULE = "app.services.payments.payment_service"
 
-OWED_WELCOME = SubscriptionWelcomeEmail(user_id=FAKE_USER_ID, dodo_subscription_id="sub_xyz789")
+OWED_WELCOME = SubscriptionWelcomeEmail(user_id=FAKE_USER_ID, subscription_id="sub_xyz789")
 OWED_PAUSE = SubscriptionAutomationSync(user_id=FAKE_USER_ID, sync=SubscriptionTaskSync.PAUSE)
 OWED_RESUME = SubscriptionAutomationSync(user_id=FAKE_USER_ID, sync=SubscriptionTaskSync.RESUME)
 OWED_RESUME_PAUSED = SubscriptionAutomationSync(
     user_id=FAKE_USER_ID, sync=SubscriptionTaskSync.RESUME_PAUSED
 )
 OWED_INBOX_DESK = InboxDeskProvision(user_id=FAKE_USER_ID)
-OWED_PAID_PERSON = PaidPersonSync(user_id=FAKE_USER_ID, dodo_subscription_id="sub_xyz789")
+OWED_PAID_PERSON = PaidPersonSync(user_id=FAKE_USER_ID, subscription_id="sub_xyz789")
 
 RECOVERED_AT = "2025-03-01T00:00:00Z"
 BEFORE_RECOVERY = "2025-02-28T00:00:00Z"
@@ -100,7 +102,7 @@ def _event(event_type: str, timestamp: str, **data_overrides: Any) -> dict[str, 
 
 
 def _written_fields(repo: MagicMock) -> dict[str, Any]:
-    return last_await(repo.apply_update_by_dodo_id).args[1].model_dump(exclude_unset=True)
+    return last_await(repo.apply_update_by_seller_id).args[2].model_dump(exclude_unset=True)
 
 
 @pytest.mark.unit
@@ -109,7 +111,7 @@ class TestOrdering:
         self, webhook_service, mock_webhook_subscription_repository, mock_track_subscription
     ) -> None:
         """A delayed on_hold landing after the active that recovered it must not put a paying user back on hold."""
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(
             return_value=_row(last_event_at=datetime.fromisoformat(RECOVERED_AT))
         )
 
@@ -119,7 +121,7 @@ class TestOrdering:
             )
 
         assert (result.status, result.message) == ("ignored", "Stale event")
-        mock_webhook_subscription_repository.apply_update_by_dodo_id.assert_not_awaited()
+        mock_webhook_subscription_repository.apply_update_by_seller_id.assert_not_awaited()
         mock_track_subscription.assert_not_called()
         assert wide["warnings"] == [
             {
@@ -137,19 +139,19 @@ class TestIdempotency:
     async def test_replaying_the_current_state_moves_only_the_clock_and_fires_no_analytics(
         self, webhook_service, mock_webhook_subscription_repository, mock_track_subscription
     ) -> None:
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(return_value=_row())
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(return_value=_row())
 
         result = await webhook_service.process_webhook(
             _event("subscription.active", "2025-03-02T00:00:00Z"), "wh_active_replay"
         )
 
         assert result.status == "processed"
-        update = mock_webhook_subscription_repository.apply_update_by_dodo_id.await_args
+        update = mock_webhook_subscription_repository.apply_update_by_seller_id.await_args
         replayed_at = datetime(2025, 3, 2, tzinfo=UTC)
         assert _written_fields(mock_webhook_subscription_repository) == {
             "last_event_at": replayed_at
         }
-        assert update.args[0] == SUBSCRIPTION_DATA_PAYLOAD["subscription_id"]
+        assert update.args[:2] == (Seller.DODO, SUBSCRIPTION_DATA_PAYLOAD["subscription_id"])
         assert update.kwargs == {"if_not_newer_than": replayed_at}
         mock_webhook_subscription_repository.create_if_absent.assert_not_awaited()
         mock_track_subscription.assert_not_called()
@@ -158,7 +160,9 @@ class TestIdempotency:
         self, webhook_service, mock_webhook_subscription_repository, mock_track_subscription
     ) -> None:
         """The webhook and the buyer's own confirmation arrive together: the one that loses the insert reads the winner's row."""
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(side_effect=[None, _row()])
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(
+            side_effect=[None, _row()]
+        )
         mock_webhook_subscription_repository.create_if_absent = AsyncMock(return_value=None)
 
         result = await webhook_service.process_webhook(
@@ -169,15 +173,16 @@ class TestIdempotency:
             "processed",
             "Subscription already in this state",
         )
-        reads = mock_webhook_subscription_repository.get_by_dodo_id.await_args_list
-        assert reads == [call(SUBSCRIPTION_DATA_PAYLOAD["subscription_id"], lock=True)] * 2
+        reads = mock_webhook_subscription_repository.get_by_seller_id.await_args_list
+        subscription_id = SUBSCRIPTION_DATA_PAYLOAD["subscription_id"]
+        assert reads == [call(Seller.DODO, subscription_id, lock=True)] * 2
         mock_track_subscription.assert_not_called()
 
     async def test_a_scheduled_cancel_already_recorded_is_not_captured_twice(
         self, webhook_service, mock_webhook_subscription_repository, mock_track_subscription
     ) -> None:
         """The user's own cancel and Dodo's subsequent subscription.cancelled must not double-count as two cancellations."""
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(
             return_value=_row(cancel_at_next_billing_date=True)
         )
 
@@ -205,7 +210,7 @@ class TestRecovery:
         mock_track_subscription,
     ) -> None:
         """Recovery used to restore workflows and drop the cache but never write status back, so get_active_for_user kept reading FREE."""
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(
             return_value=_row(
                 status=lapsed_status,
                 next_billing_date="2025-01-01T00:00:00Z",
@@ -277,7 +282,7 @@ class TestScheduledCancelNeverDowngradesEarly:
         service.client = MagicMock()
         service.client.subscriptions.update.return_value = _dodo_subscription(dodo_status)
         row = _row(last_event_at=None)
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(return_value=row)
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(return_value=row)
 
         with (
             patch(f"{SERVICE_MODULE}.subscription_repository") as service_repo,
@@ -305,8 +310,10 @@ EVENTS_MODULE = "app.services.payments.subscription_events"
 NOW = datetime(2025, 3, 2, tzinfo=UTC)
 
 
-def _sub_data(**overrides: Any) -> DodoSubscriptionData:
-    return DodoSubscriptionData.model_validate({**SUBSCRIPTION_DATA_PAYLOAD, **overrides})
+def _sub_data(**overrides: Any) -> SubscriptionSnapshot:
+    return dodo_snapshot(
+        DodoSubscriptionData.model_validate({**SUBSCRIPTION_DATA_PAYLOAD, **overrides})
+    )
 
 
 def _apply(kind: SubscriptionEventKind, **overrides: Any):
@@ -319,7 +326,7 @@ def _apply(kind: SubscriptionEventKind, **overrides: Any):
 class TestActivationCreatesTheRow:
     @pytest.fixture(autouse=True)
     def _no_row(self, mock_webhook_subscription_repository) -> None:
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(return_value=None)
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(return_value=None)
 
     async def test_writes_every_dodo_field_onto_the_new_row(
         self,
@@ -366,6 +373,7 @@ class TestActivationCreatesTheRow:
         mock_track_subscription.assert_called_once_with(
             UserId(FAKE_USER_ID),
             SubscriptionActivated(
+                seller="dodo",
                 subscription_id="sub_xyz789",
                 plan_name="Pro",
                 product_id="prod_abc123",
@@ -492,7 +500,7 @@ class TestTransitionsDriveTheSideEffects:
         assert owed.payloads.count(OWED_PAUSE) == 1
         assert OWED_RESUME not in owed.payloads
 
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(
             return_value=_row(status="on_hold", last_event_at=None)
         )
         await _apply(SubscriptionEventKind.RENEWED)
@@ -524,7 +532,7 @@ class TestTransitionsDriveTheSideEffects:
         mock_subscription_plan_cache_drop,
         owed,
     ) -> None:
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(
             return_value=_row(status="on_hold", last_event_at=None)
         )
         mock_track_subscription.side_effect = RuntimeError("posthog down")
@@ -546,7 +554,7 @@ class TestTransitionsDriveTheSideEffects:
         await _apply(SubscriptionEventKind.ON_HOLD)
         assert OWED_RESUME_PAUSED not in owed.payloads
 
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(
             return_value=_row(status="on_hold", last_event_at=None)
         )
         await _apply(SubscriptionEventKind.RENEWED)
@@ -559,7 +567,7 @@ class TestTransitionsDriveTheSideEffects:
         mock_subscription_plan_cache_drop,
         owed,
     ) -> None:
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(
             return_value=_row(status="on_hold", last_event_at=None)
         )
 
@@ -574,7 +582,7 @@ class TestTransitionsDriveTheSideEffects:
         mock_track_subscription,
         mock_subscription_plan_cache_drop,
     ) -> None:
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(
             return_value=_row(status="failed", last_event_at=None)
         )
 
@@ -591,7 +599,7 @@ class TestTransitionsDriveTheSideEffects:
         mock_subscription_plan_cache_drop,
         owed,
     ) -> None:
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(
             return_value=_row(last_event_at=None)
         )
 
@@ -608,7 +616,10 @@ class TestTransitionsDriveTheSideEffects:
         mock_track_subscription.assert_called_once_with(
             UserId(FAKE_USER_ID),
             SubscriptionCancelled(
-                subscription_id="sub_xyz789", product_id="prod_abc123", billing_interval="month"
+                seller="dodo",
+                subscription_id="sub_xyz789",
+                product_id="prod_abc123",
+                billing_interval="month",
             ),
         )
 
@@ -619,7 +630,7 @@ class TestTransitionsDriveTheSideEffects:
         mock_subscription_plan_cache_drop,
         owed,
     ) -> None:
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(
             return_value=_row(last_event_at=None)
         )
 
@@ -637,7 +648,7 @@ class TestTransitionsDriveTheSideEffects:
         mock_subscription_plan_cache_drop,
         owed,
     ) -> None:
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(
             return_value=_row(last_event_at=None)
         )
 
@@ -648,7 +659,10 @@ class TestTransitionsDriveTheSideEffects:
         mock_track_subscription.assert_called_once_with(
             UserId(FAKE_USER_ID),
             SubscriptionExpired(
-                subscription_id="sub_xyz789", product_id="prod_abc123", billing_interval="month"
+                seller="dodo",
+                subscription_id="sub_xyz789",
+                product_id="prod_abc123",
+                billing_interval="month",
             ),
         )
 
@@ -665,7 +679,7 @@ class TestTransitionsDriveTheSideEffects:
         kind: SubscriptionEventKind,
         status: Literal["failed", "on_hold"],
     ) -> None:
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(
             return_value=_row(last_event_at=None)
         )
 
@@ -674,6 +688,7 @@ class TestTransitionsDriveTheSideEffects:
         mock_track_subscription.assert_called_once_with(
             UserId(FAKE_USER_ID),
             SubscriptionLapsed(
+                seller="dodo",
                 subscription_id="sub_xyz789",
                 status=status,
                 product_id="prod_abc123",
@@ -688,7 +703,7 @@ class TestTransitionsDriveTheSideEffects:
         mock_subscription_plan_cache_drop,
         owed: OwedEffects,
     ) -> None:
-        mock_webhook_subscription_repository.get_by_dodo_id.return_value = _row(
+        mock_webhook_subscription_repository.get_by_seller_id.return_value = _row(
             cancel_at_next_billing_date=True
         )
 
@@ -705,7 +720,7 @@ class TestTransitionsDriveTheSideEffects:
         mock_subscription_plan_cache_drop,
         owed,
     ) -> None:
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(
             return_value=_row(product_id="prod_old", last_event_at=None)
         )
 
@@ -728,7 +743,7 @@ class TestTransitionsDriveTheSideEffects:
         mock_subscription_plan_cache_drop,
         owed,
     ) -> None:
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(
             return_value=_row(status="on_hold", last_event_at=None)
         )
 
@@ -745,7 +760,7 @@ class TestTransitionsDriveTheSideEffects:
         owed,
     ) -> None:
         """None in the update would be written as null over a good value."""
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(
             return_value=_row(status="on_hold", last_event_at=None)
         )
 
@@ -880,7 +895,7 @@ class TestResultsNameTheOwnerAndTheRow:
         owed,
     ) -> None:
         """Dodo can stamp two events in the same second; only strictly older ones are stale."""
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(
             return_value=_row(status="on_hold", last_event_at=NOW)
         )
 
@@ -888,18 +903,19 @@ class TestResultsNameTheOwnerAndTheRow:
 
         assert result == SubscriptionEventResult(SubscriptionEventOutcome.APPLIED, FAKE_USER_ID)
         assert {
-            c.args for c in mock_webhook_subscription_repository.get_by_dodo_id.await_args_list
-        } == {("sub_xyz789",)}
-        dodo_id, update = last_await(
-            mock_webhook_subscription_repository.apply_update_by_dodo_id
+            c.args for c in mock_webhook_subscription_repository.get_by_seller_id.await_args_list
+        } == {(Seller.DODO, "sub_xyz789")}
+        seller, seller_id, update = last_await(
+            mock_webhook_subscription_repository.apply_update_by_seller_id
         ).args
-        assert dodo_id == "sub_xyz789"
+        assert (seller, seller_id) == (Seller.DODO, "sub_xyz789")
         assert update.last_event_at == NOW
         mock_subscription_plan_cache_drop.assert_awaited_once_with(FAKE_USER_ID)
         assert owed.payloads.count(OWED_RESUME) == 1
         mock_track_subscription.assert_called_once_with(
             UserId(FAKE_USER_ID),
             SubscriptionRenewed(
+                seller="dodo",
                 subscription_id="sub_xyz789",
                 product_id="prod_abc123",
                 billing_interval="month",
@@ -912,7 +928,7 @@ class TestResultsNameTheOwnerAndTheRow:
     async def test_a_stale_event_still_names_the_owner(
         self, mock_webhook_subscription_repository, mock_track_subscription
     ) -> None:
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(
             return_value=_row(last_event_at=NOW + timedelta(seconds=1))
         )
 
@@ -923,7 +939,7 @@ class TestResultsNameTheOwnerAndTheRow:
     async def test_an_unchanged_event_still_names_the_owner(
         self, mock_webhook_subscription_repository, mock_track_subscription
     ) -> None:
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(
             return_value=_row(last_event_at=None)
         )
 
@@ -934,7 +950,7 @@ class TestResultsNameTheOwnerAndTheRow:
     async def test_a_missing_row_is_on_the_record_by_kind_and_id(
         self, mock_webhook_subscription_repository, mock_track_subscription
     ) -> None:
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(return_value=None)
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(return_value=None)
 
         async with captured_wide_event() as wide:
             result = await _apply(SubscriptionEventKind.EXPIRED)
@@ -962,13 +978,13 @@ class TestTheWriteTimeStaleFence:
         mock_track_subscription,
         mock_subscription_plan_cache_drop,
     ) -> None:
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(return_value=_row())
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(return_value=_row())
 
         await _apply(SubscriptionEventKind.ON_HOLD)
 
-        assert last_await(mock_webhook_subscription_repository.apply_update_by_dodo_id).kwargs == {
-            "if_not_newer_than": NOW
-        }
+        assert last_await(
+            mock_webhook_subscription_repository.apply_update_by_seller_id
+        ).kwargs == {"if_not_newer_than": NOW}
 
     async def test_a_refused_write_is_stale_on_the_record_and_fires_nothing(
         self,
@@ -977,10 +993,12 @@ class TestTheWriteTimeStaleFence:
         mock_subscription_plan_cache_drop,
     ) -> None:
         row_owner = "507f1f77bcf86cd799439022"
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(
             return_value=_row(user_id=row_owner)
         )
-        mock_webhook_subscription_repository.apply_update_by_dodo_id = AsyncMock(return_value=False)
+        mock_webhook_subscription_repository.apply_update_by_seller_id = AsyncMock(
+            return_value=False
+        )
 
         async with captured_wide_event() as wide:
             result = await _apply(SubscriptionEventKind.ON_HOLD)
@@ -1024,7 +1042,7 @@ class TestEveryStatusTransitionSetsThePaidPersonProperties:
         posthog_client,
         owed: OwedEffects,
     ) -> None:
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(
             side_effect=[_row(last_event_at=None), _row(status=kind.value, last_event_at=NOW)]
         )
 
@@ -1045,7 +1063,7 @@ class TestEveryStatusTransitionSetsThePaidPersonProperties:
     async def test_a_scheduled_cancel_keeps_the_person_subscribed_until_expiry(
         self, mock_webhook_subscription_repository, posthog_client, owed: OwedEffects
     ) -> None:
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(
             side_effect=[
                 _row(last_event_at=None),
                 _row(cancel_at_next_billing_date=True, last_event_at=NOW),
@@ -1068,7 +1086,7 @@ class TestEveryStatusTransitionSetsThePaidPersonProperties:
         self, mock_webhook_subscription_repository, posthog_client, owed: OwedEffects
     ) -> None:
         """A delivery that resumes after a newer one already wrote must send the row's state now, not its own snapshot."""
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(
             side_effect=[_row(last_event_at=None), _row(status="active", last_event_at=NOW)]
         )
 
@@ -1086,7 +1104,7 @@ class TestEveryStatusTransitionSetsThePaidPersonProperties:
         owed: OwedEffects,
     ) -> None:
         """The person is the user, not the subscription the delivery named."""
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(
             side_effect=[
                 _row(status="on_hold", last_event_at=None),
                 _row(status="failed", last_event_at=NOW),
@@ -1113,7 +1131,7 @@ class TestEveryStatusTransitionSetsThePaidPersonProperties:
     async def test_a_recovery_from_hold_resubscribes_the_person(
         self, mock_webhook_subscription_repository, posthog_client, owed: OwedEffects
     ) -> None:
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(
             side_effect=[_row(status="on_hold", last_event_at=None), _row(last_event_at=NOW)]
         )
 
@@ -1130,7 +1148,7 @@ class TestEveryStatusTransitionSetsThePaidPersonProperties:
         owed,
         posthog_client,
     ) -> None:
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(return_value=None)
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(return_value=None)
 
         await _apply(SubscriptionEventKind.ACTIVATED, recurring_pre_tax_amount=0)
 
@@ -1147,7 +1165,7 @@ class TestEveryStatusTransitionSetsThePaidPersonProperties:
         self, mock_webhook_subscription_repository, posthog_client, owed: OwedEffects
     ) -> None:
         """A redelivery reads the written row as unchanged, so a raise here strands the workflows."""
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(
             side_effect=[_row(last_event_at=None), None]
         )
 
@@ -1170,7 +1188,7 @@ class TestEveryStatusTransitionSetsThePaidPersonProperties:
         posthog_client: MagicMock,
         owed: OwedEffects,
     ) -> None:
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(
             side_effect=[_row(last_event_at=None), RepositoryError("down")]
         )
 
@@ -1185,7 +1203,7 @@ class TestEveryStatusTransitionSetsThePaidPersonProperties:
     async def test_a_plan_change_leaves_the_paid_status_alone(
         self, mock_webhook_subscription_repository, posthog_client, owed: OwedEffects
     ) -> None:
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(
             return_value=_row(product_id="prod_old", last_event_at=None)
         )
 

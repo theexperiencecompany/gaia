@@ -255,8 +255,8 @@ class WebhookProcessingStatus(StrEnum):
     ABANDONED = "abandoned"
 
 
-class DodoWebhookProcessingResult(BaseModel):
-    """Result of webhook processing."""
+class PaymentDeliveryResult(BaseModel):
+    """What GAIA did with one seller's webhook delivery."""
 
     event_type: str
     status: WebhookProcessingStatus
@@ -265,8 +265,8 @@ class DodoWebhookProcessingResult(BaseModel):
     subscription_id: str | None = None
 
 
-class DodoWebhookAckResponse(BaseModel):
-    """Acknowledgement returned to Dodo once a webhook has been accepted."""
+class PaymentWebhookAckResponse(BaseModel):
+    """Acknowledgement returned to a seller once a webhook has been accepted."""
 
     status: Literal["success"] = "success"
     event_type: str

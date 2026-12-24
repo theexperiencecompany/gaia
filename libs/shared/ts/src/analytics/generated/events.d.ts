@@ -1120,7 +1120,7 @@ export interface EventProperties {
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
     "outcome": "sent" | "folded_into_reply";
-    "destination"?: "chat_app" | "in_app";
+    "destination"?: "chat_app" | "phone" | "in_app";
     "destination_basis"?: "priority" | "no_chat_app";
   };
   "notification:bulk_action": {
@@ -1216,7 +1216,7 @@ export interface EventProperties {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
-    "checkout_flow": "redirect" | "overlay";
+    "checkout_flow": "redirect" | "overlay" | "app_store";
     "quantity"?: number;
     "source"?: string;
     "billing_cycle"?: string;
@@ -1226,6 +1226,7 @@ export interface EventProperties {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "seller": "dodo" | "apple";
     "payment_id": string;
     "currency": string;
     "amount"?: number;
@@ -1237,6 +1238,7 @@ export interface EventProperties {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "seller": "dodo" | "apple";
     "payment_id": string;
     "currency": string;
     "amount"?: number;
@@ -1501,6 +1503,7 @@ export interface EventProperties {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "seller": "dodo" | "apple";
     "subscription_id": string;
     "plan_name": "Pro";
     "currency": string;
@@ -1520,6 +1523,7 @@ export interface EventProperties {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "seller": "dodo" | "apple";
     "subscription_id": string;
     "product_id": string;
     "billing_interval": string;
@@ -1528,6 +1532,7 @@ export interface EventProperties {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "seller": "dodo" | "apple";
     "subscription_id": string;
     "product_id": string;
     "billing_interval": string;
@@ -1540,6 +1545,7 @@ export interface EventProperties {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "seller": "dodo" | "apple";
     "subscription_id": string;
     "status": "failed" | "on_hold";
     "product_id": string;
@@ -1558,6 +1564,7 @@ export interface EventProperties {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "seller": "dodo" | "apple";
     "subscription_id": string;
     "product_id": string;
     "billing_interval": string;
@@ -1624,7 +1631,7 @@ export interface EventProperties {
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
     "task_id": string;
-    "destination"?: "chat_app" | "in_app";
+    "destination"?: "chat_app" | "phone" | "in_app";
     "destination_basis"?: "priority" | "no_chat_app";
   };
   "task:reminder_snoozed": {
@@ -1640,7 +1647,7 @@ export interface EventProperties {
     "trigger_type": string;
     "recurring": boolean;
     "platform"?: string;
-    "destination"?: "chat_app" | "in_app";
+    "destination"?: "chat_app" | "phone" | "in_app";
     "destination_basis"?: "priority" | "no_chat_app";
   };
   "task:template_copied": {

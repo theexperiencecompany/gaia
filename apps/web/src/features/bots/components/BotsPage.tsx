@@ -46,7 +46,7 @@ function BotCard({
   primaryAction,
   secondaryAction,
   setupCommand,
-}: BotConfig) {
+}: Readonly<BotConfig>) {
   return (
     <div className="@container flex flex-col items-start gap-5 rounded-3xl bg-zinc-900/50 p-4 text-left group hover:bg-zinc-900 transition">
       <div className="flex w-full items-start gap-2 flex-col">

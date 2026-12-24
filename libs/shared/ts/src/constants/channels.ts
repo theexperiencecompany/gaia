@@ -20,19 +20,21 @@ export const BOT_PLATFORM_ICONS: Record<BotPlatform, string> = {
 };
 
 // Channel-level maps extend the platform maps with the channels that are not bot
-// platforms: the always-available in-app channel (delivered over WebSocket) and
-// email (delivered to the account address).
+// platforms: the always-available in-app channel (delivered over WebSocket),
+// email (delivered to the account address) and the GAIA app on the user's phone.
 export const NOTIFICATION_CHANNEL_LABELS: Record<NotificationChannel, string> =
   {
     ...BOT_PLATFORM_LABELS,
     inapp: "In-app",
     email: "Email",
+    mobile: "Phone",
   };
 
 export const NOTIFICATION_CHANNEL_ICONS: Record<NotificationChannel, string> = {
   ...BOT_PLATFORM_ICONS,
   inapp: "/images/icons/macos/gaia.webp",
   email: "/images/icons/macos/mail.webp",
+  mobile: "/images/icons/macos/gaia.webp",
 };
 
 export function isNotificationChannel(

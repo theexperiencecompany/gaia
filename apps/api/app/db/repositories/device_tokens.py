@@ -5,12 +5,13 @@ registering it again moves it to whoever is signed in there now.
 """
 
 from collections.abc import Sequence
+from datetime import datetime
 
-from sqlalchemy import Boolean, ColumnClause, literal_column, update as sql_update
+from sqlalchemy import Boolean, ColumnClause, exists, literal_column, update as sql_update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.db.repositories.postgres_base import UserScopedPostgresRepository
-from app.db.tables.identity import DeviceTokenRow
+from app.db.tables.identity import DeviceTokenRow, MobileDeviceRow
 from app.models.device_token_models import DeviceTokenDocument, DeviceTokenUpdate, PlatformType
 
 #: True in RETURNING when the upsert inserted the row rather than updating an existing one.
@@ -43,10 +44,25 @@ class DeviceTokensRepository(UserScopedPostgresRepository[DeviceTokenDocument, D
         inserted = await self._scalars(statement)
         return bool(inserted[0])
 
-    async def list_active_tokens(self, user_id: str) -> list[str]:
-        """Every active token this user holds; reads the token column alone, as a push needs nothing else."""
+    async def list_active_since(
+        self, user_id: str, since: datetime, *, platform: PlatformType | None = None
+    ) -> list[str]:
+        """Every active token of a phone linked to the user (on one platform), registered or renewed after since.
+
+        The app before the rebuild registered phones it never linked: those take no news.
+        """
+        linked = exists().where(
+            MobileDeviceRow.user_id == DeviceTokenRow.user_id,
+            MobileDeviceRow.device_id == DeviceTokenRow.device_id,
+        )
+        on_platform = [] if platform is None else [DeviceTokenRow.platform == platform.value]
         return await self._distinct(
-            "token", DeviceTokenRow.user_id == user_id, DeviceTokenRow.is_active.is_(True)
+            "token",
+            linked,
+            DeviceTokenRow.user_id == user_id,
+            DeviceTokenRow.is_active.is_(True),
+            DeviceTokenRow.updated_at > since,
+            *on_platform,
         )
 
     async def delete_for_device(self, user_id: str, device_id: str) -> None:
@@ -56,7 +72,7 @@ class DeviceTokensRepository(UserScopedPostgresRepository[DeviceTokenDocument, D
         )
 
     async def deactivate(self, tokens: Sequence[str]) -> None:
-        """Mark tokens inactive, whoever holds them, so list_active_tokens stops returning them."""
+        """Mark tokens inactive, whoever holds them, so list_active_since stops returning them."""
         await self._rowcount(
             sql_update(DeviceTokenRow)
             .where(DeviceTokenRow.token.in_(list(tokens)))

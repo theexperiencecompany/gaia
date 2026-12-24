@@ -22,6 +22,7 @@ export const NOTIFICATION_PLATFORM_LABELS: Record<
 export const NOTIFICATION_PLATFORM_ICONS: Record<NotificationPlatform, string> =
   BOT_PLATFORM_ICONS;
 
+export type { NotificationChannel } from "@shared/api/generated";
 export {
   NOTIFICATION_CHANNEL_ICONS,
   NOTIFICATION_CHANNEL_LABELS,

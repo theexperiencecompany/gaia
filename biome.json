@@ -88,7 +88,7 @@
         "noUselessTypeConstraint": "error",
         "noUselessLoneBlockStatements": "error",
         "noExcessiveCognitiveComplexity": {
-          "level": "warn",
+          "level": "error",
           "options": {
             "maxAllowedComplexity": 25
           }
@@ -438,6 +438,22 @@
         "rules": {
           "correctness": {
             "noComponentHookFactories": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "apps/web/**",
+        "apps/bots/**",
+        "libs/**",
+        "packages/**",
+        "verification/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noNestedTernary": "error"
           }
         }
       }

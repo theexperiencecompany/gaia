@@ -417,6 +417,10 @@ const config: KnipConfig = {
       entry: [
         "metro.config.js",
         "vitest.config.ts",
+        // Stand-ins the vitest config names as aliases, never by import.
+        "test/stubs/*.tsx",
+        // `pnpm test:server`: a mode knip does not evaluate.
+        "test/server/*.{ts,tsx}",
         "src/**/*.{ts,tsx}",
         "app/**/*.{ts,tsx}",
       ],
@@ -434,6 +438,8 @@ const config: KnipConfig = {
         // Workspace package + UI deps resolved via pnpm workspace hoisting.
         "@gaia/shared",
         "class-variance-authority",
+        // In the native build ahead of the screens that use it; drop once one imports it.
+        "react-native-keyboard-controller",
         // React Native CLI — invoked as a binary by Expo/RN tooling.
         "@react-native-community/cli",
       ],

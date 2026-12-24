@@ -101,7 +101,7 @@ function buildDashboardSections({
   return sections;
 }
 
-function SummaryItem({ icon, count, label }: DashboardSection) {
+function SummaryItem({ icon, count, label }: Readonly<DashboardSection>) {
   return (
     <span className="inline-flex items-center gap-1.5">
       {icon}
@@ -114,10 +114,10 @@ function SummaryItem({ icon, count, label }: DashboardSection) {
 function DashboardSummary({
   sections,
   hasTodayItems,
-}: {
+}: Readonly<{
   sections: DashboardSection[];
   hasTodayItems: boolean;
-}) {
+}>) {
   const firstLineSections = sections.slice(0, 2);
   const secondLineSections = sections.slice(2);
 
@@ -186,6 +186,26 @@ export default function HomePage() {
   // Build sections array for display
   const sections = buildDashboardSections(counts);
 
+  let summary: ReactNode;
+  if (isLoading) {
+    summary = (
+      <div className="space-y-2">
+        <Skeleton className="h-7 w-[30vw] rounded-lg" />
+        <Skeleton className="h-7 w-[50vw] rounded-lg" />
+      </div>
+    );
+  } else if (hasData) {
+    summary = (
+      <DashboardSummary sections={sections} hasTodayItems={hasTodayItems} />
+    );
+  } else {
+    summary = (
+      <p className="text-lg text-zinc-400">
+        Your day is clear. Time to plan ahead!
+      </p>
+    );
+  }
+
   return (
     <div className="flex flex-col p-6 pt-0 min-h-screen h-fit overflow-y-scroll outline-none">
       <div className="flex flex-col p-3 mb-6 space-y-1">
@@ -210,18 +230,7 @@ export default function HomePage() {
           </div>
         </div>
 
-        {isLoading ? (
-          <div className="space-y-2">
-            <Skeleton className="h-7 w-[30vw] rounded-lg" />
-            <Skeleton className="h-7 w-[50vw] rounded-lg" />
-          </div>
-        ) : hasData ? (
-          <DashboardSummary sections={sections} hasTodayItems={hasTodayItems} />
-        ) : (
-          <p className="text-lg text-zinc-400">
-            Your day is clear. Time to plan ahead!
-          </p>
-        )}
+        {summary}
       </div>
 
       <DashboardComposer />

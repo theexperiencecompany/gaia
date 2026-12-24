@@ -8,21 +8,11 @@ from sqlalchemy import Connection, text
 from sqlalchemy.sql.schema import SchemaItem
 
 from app.config.settings import settings
-from app.constants.db import SCHEMA_BOOTSTRAP_LOCK_ID
+from app.constants.db import LANGGRAPH_TABLES, RETIRED_TABLES, SCHEMA_BOOTSTRAP_LOCK_ID
 from app.db.postgresql import create_postgres_engine
 from app.db.schema_migrations import CONNECTION_ATTRIBUTE
 from app.db.tables import metadata
-from app.db.tables.retired import RETIRED_TABLES
 
-#: Tables langgraph's checkpointer creates and migrates itself.
-LANGGRAPH_TABLES = frozenset(
-    {
-        "checkpoints",
-        "checkpoint_blobs",
-        "checkpoint_writes",
-        "checkpoint_migrations",
-    }
-)
 MIGRATION_LOCK_TIMEOUT = "10s"
 MIGRATION_STATEMENT_TIMEOUT = "10min"
 

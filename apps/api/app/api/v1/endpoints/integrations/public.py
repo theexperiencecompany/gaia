@@ -1,6 +1,7 @@
 """Public integration routes (no auth required for SEO/sharing)."""
 
 import contextlib
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 
@@ -16,6 +17,7 @@ from app.helpers.integration_helpers import (
     parse_integration_slug,
 )
 from app.helpers.slug_helpers import generate_integration_slug
+from app.schemas.errors import error_responses
 from app.schemas.integrations.requests import ConnectIntegrationRequest
 from app.schemas.integrations.responses import (
     AddIntegrationResponse,
@@ -37,7 +39,10 @@ from shared.py.wide_events import log
 router = APIRouter()
 
 
-@router.get("/public/{identifier}", response_model=PublicIntegrationDetailResponse)
+@router.get(
+    "/public/{identifier}",
+    responses=error_responses({404: "Integration not found", 500: "Failed to fetch integration"}),
+)
 async def get_public_integration(
     identifier: str,
 ) -> PublicIntegrationDetailResponse:
@@ -107,11 +112,14 @@ async def get_public_integration(
         raise HTTPException(status_code=500, detail="Failed to fetch integration") from e
 
 
-@router.post("/public/{integration_id}/add", response_model=AddIntegrationResponse)
+@router.post(
+    "/public/{integration_id}/add",
+    responses=error_responses({404: "Integration not found", 500: "Failed to add integration"}),
+)
 async def add_public_integration(
     integration_id: str,
     request: ConnectIntegrationRequest,
-    user_id: str = Depends(get_user_id),
+    user_id: Annotated[str, Depends(get_user_id)],
 ) -> AddIntegrationResponse:
     """Add a public integration to user's workspace and trigger connection."""
     try:
@@ -212,7 +220,7 @@ async def add_public_integration(
         raise HTTPException(status_code=500, detail="Failed to add integration") from e
 
 
-@router.get("/search", response_model=SearchIntegrationsResponse)
+@router.get("/search", responses=error_responses({500: "Failed to search integrations"}))
 async def search_integrations(q: str) -> SearchIntegrationsResponse:
     """Search public integrations using semantic search."""
     try:

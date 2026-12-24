@@ -20,10 +20,10 @@ const TemplateIconElementsContext = createContext<TemplateIconElements | null>(
 export function TemplateIconElementsProvider({
   icons,
   children,
-}: {
+}: Readonly<{
   icons: TemplateIconElements;
   children: ReactNode;
-}) {
+}>) {
   return (
     <TemplateIconElementsContext.Provider value={icons}>
       {children}

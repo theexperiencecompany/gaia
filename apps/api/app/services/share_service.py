@@ -146,6 +146,6 @@ async def redeem_share_grant(token: str) -> tuple[bytes, str, str] | None:
         content = await read_user_file_bytes(
             payload.user_id, payload.workspace_rel_path, max_bytes=payload.max_bytes
         )
-    except (FileNotFoundError, ValueError, JuiceFSUnavailable, OSError):
+    except (ValueError, JuiceFSUnavailable, OSError):
         return None
     return content, payload.filename, payload.mimetype

@@ -36,7 +36,7 @@ interface IconGridProps {
   onPick: (def: TaskIconDef) => void;
 }
 
-function IconGrid({ icons, selectedName, onPick }: IconGridProps) {
+function IconGrid({ icons, selectedName, onPick }: Readonly<IconGridProps>) {
   return (
     <div className="grid grid-cols-8 gap-1">
       {icons.map((def) => (
@@ -63,7 +63,7 @@ export default function TaskIconPicker({
   icon,
   onChange,
   emptyIcon,
-}: TaskIconPickerProps) {
+}: Readonly<TaskIconPickerProps>) {
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState("");
 

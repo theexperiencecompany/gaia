@@ -42,7 +42,6 @@ from app.schemas.tasks import ScheduleTriggerInput, TaskCreateRequest
 from app.services.bot_service import BotService
 from app.services.conversation.send import submit_message
 from app.services.delivery.chat_channel import ChatChannel
-from app.services.delivery.unwatched import waiting_channels
 from app.services.tasks.engine import checks
 from app.services.tasks.engine.starting import run_now, start_due
 from app.services.tasks.making import make_task
@@ -144,8 +143,7 @@ def _ask(question: str = QUESTION, **args: Any) -> Any:
 def _told_in_telegram() -> Generator[None]:
     """Make Telegram the user's chat app, so a question is sent there and a reply there answers it."""
     with (
-        patch("app.services.hil.notify.unwatched_chat", AsyncMock(return_value=TELEGRAM_CHAT)),
-        patch("app.services.hil.notify.waiting_channels", lambda _chat: waiting_channels(None)),
+        patch("app.services.hil.notify.unwatched_place", AsyncMock(return_value=TELEGRAM_CHAT)),
         patch(
             "app.workers.tasks.ask_batch_tasks.resolve_proactive_target",
             AsyncMock(return_value=TELEGRAM_CHAT),

@@ -21,7 +21,7 @@ const LANGUAGE_NAMES: Record<string, string> = {
   bash: "Shell",
 };
 
-function RunStatus({ status, output, error }: CodeData) {
+function RunStatus({ status, output, error }: Readonly<CodeData>) {
   if (status === "executing") return <Spinner size="sm" />;
   const hasFailed = status === "error" || !!output?.error || !!error;
   if (!hasFailed && !output) return null;
@@ -33,7 +33,7 @@ function RunStatus({ status, output, error }: CodeData) {
 }
 
 /** What the run printed, in the order a terminal would: output, results, then errors. */
-function Printed({ output, error }: CodeData) {
+function Printed({ output, error }: Readonly<CodeData>) {
   const printed = [output?.stdout, ...(output?.results ?? [])]
     .filter(Boolean)
     .join("\n");
@@ -64,7 +64,9 @@ function Printed({ output, error }: CodeData) {
 }
 
 /** A run of code: how it ended, what it printed and drew, and the code itself one press away. */
-export function CodeExecutionCard({ code_data }: { code_data: CodeData }) {
+export function CodeExecutionCard({
+  code_data,
+}: Readonly<{ code_data: CodeData }>) {
   const { code, language, charts } = code_data;
   return (
     <Box className="w-full max-w-xl space-y-3 rounded-3xl bg-zinc-800 p-4">
