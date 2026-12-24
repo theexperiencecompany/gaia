@@ -9,6 +9,7 @@ import httpx
 import pytest
 import respx
 
+from app.agents.tools.execute.effect_claims import EffectKeyReused, StoredEffect, call_digest
 from app.config.settings import settings
 from app.constants.email import EmailProviderName
 from app.models.email_models import EmailMessage
@@ -75,7 +76,8 @@ async def test_the_email_reaches_cloudflare_in_the_shape_its_api_takes(
         await CloudflareEmailProvider().send(MESSAGE)
 
     request = cloudflare.calls.last.request
-    assert request.headers["Authorization"] == "Bearer cf-token"
+    assert (b"Authorization", b"Bearer cf-token") in request.headers.raw
+    assert set(request.extensions["timeout"].values()) == {30.0}
     assert json.loads(request.content) == {
         "from": {"address": "aryan@heygaia.io", "name": "Aryan from GAIA"},
         "to": ["reader@example.com"],
@@ -104,6 +106,29 @@ async def test_an_email_already_sent_is_not_sent_again(cloudflare: respx.Route) 
     for _ in range(3):
         await CloudflareEmailProvider().send(MESSAGE)
 
+    assert cloudflare.call_count == 1
+
+
+async def test_a_sent_email_is_remembered_with_the_id_cloudflare_gave_it(
+    cloudflare: respx.Route, fake_redis: fakeredis.aioredis.FakeRedis
+) -> None:
+    await CloudflareEmailProvider().send(MESSAGE)
+
+    claim = await fake_redis.get("execute:effect:cloudflare_email:welcome-email:1")
+    remembered = StoredEffect.model_validate_json(claim)
+    assert remembered.output == MESSAGE_ID
+    assert remembered.call_digest == call_digest("cloudflare_email", MESSAGE.model_dump(), None)
+
+
+async def test_a_key_reused_for_another_email_is_refused_and_forgets_nothing(
+    cloudflare: respx.Route,
+) -> None:
+    await CloudflareEmailProvider().send(MESSAGE)
+    for _ in range(2):
+        with pytest.raises(EffectKeyReused):
+            await CloudflareEmailProvider().send(MESSAGE.model_copy(update={"subject": "Other"}))
+
+    await CloudflareEmailProvider().send(MESSAGE)
     assert cloudflare.call_count == 1
 
 
@@ -140,14 +165,15 @@ async def test_an_email_cloudflare_did_not_take_is_sent_on_the_next_try(
     assert cloudflare.call_count == 2
 
 
-async def test_a_refusal_says_what_cloudflare_said(cloudflare: respx.Route) -> None:
-    cloudflare.mock(return_value=THROTTLED)
+async def test_a_refusal_says_all_that_cloudflare_said(cloudflare: respx.Route) -> None:
+    errors = [{"code": 10004, "message": "throttled"}, {"code": 10002, "message": "internal"}]
+    cloudflare.mock(return_value=httpx.Response(429, json={"errors": errors, "result": None}))
 
     with pytest.raises(RuntimeError) as failure:
         await CloudflareEmailProvider().send(MESSAGE)
 
     assert str(failure.value) == (
-        "Cloudflare refused the email (429): 10004 email.sending.error.throttled"
+        "Cloudflare refused the email (429): 10004 throttled, 10002 internal"
     )
 
 
@@ -172,9 +198,13 @@ async def test_an_email_that_may_have_gone_out_is_not_sent_again_by_itself(
 ) -> None:
     cloudflare.side_effect = [lost, _accepted()]
 
-    with pytest.raises(EffectGivenUpError, match="may have gone out"):
+    with pytest.raises(EffectGivenUpError) as given_up:
         await CloudflareEmailProvider().send(MESSAGE)
 
+    assert str(given_up.value) == (
+        "no answer from Cloudflare, so the email may have gone out; "
+        "look for it in the Email Sending activity log before sending it again"
+    )
     assert cloudflare.call_count == 1
 
 
@@ -250,6 +280,8 @@ async def test_it_is_not_ready_without_both_settings(
     assert await CloudflareEmailProvider().is_configured() is True
     monkeypatch.setattr(settings, missing, None)
     assert await CloudflareEmailProvider().is_configured() is False
+    with pytest.raises(RuntimeError, match=f"^{missing} is not set$"):
+        await CloudflareEmailProvider().send(MESSAGE)
 
 
 @pytest.mark.parametrize(

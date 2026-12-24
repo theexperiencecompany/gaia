@@ -234,11 +234,13 @@ class TestSendEmail:
             sender="s", to=["a@example.com"], subject="t", html="h", idempotency_key="k-1"
         )
 
-        await send_email(message, user_id=PRO_USER_ID)
+        async with captured_wide_event() as event:
+            await send_email(message, user_id=PRO_USER_ID)
 
         owed.assert_awaited_once_with(
             [Owed(payload=OutboundEmail(message=message), key="k-1")], user_id=PRO_USER_ID
         )
+        assert "warnings" not in event
 
     async def test_an_email_that_could_not_be_owed_is_the_callers_to_handle(
         self, owed: AsyncMock
@@ -250,7 +252,9 @@ class TestSendEmail:
                 EmailMessage(sender="s", to=["a@example.com"], subject="t", html="h"), user_id=None
             )
 
-    @pytest.mark.parametrize("address", ["user@gaia.local", "a@example.test", "root@localhost"])
+    @pytest.mark.parametrize(
+        "address", ["user@gaia.local", "user@eval.gaia.local", "a@example.test", "root@localhost"]
+    )
     async def test_a_test_address_is_never_mailed(self, owed: AsyncMock, address: str) -> None:
         """Regression: 173 emails to eval users bounced off the production domain in December 2026."""
         await send_email(
@@ -263,10 +267,13 @@ class TestSendEmail:
         self, owed: AsyncMock
     ) -> None:
         to = ["user@gaia.local", "real@local.com"]
-        await send_email(EmailMessage(sender="s", to=to, subject="t", html="h"), user_id=None)
+        async with captured_wide_event() as event:
+            await send_email(EmailMessage(sender="s", to=to, subject="t", html="h"), user_id=None)
 
         [[owed_email]] = last_await(owed).args
         assert owed_email.payload.message.to == ["real@local.com"]
+        [warning] = event["warnings"]
+        assert (warning["msg"], warning["dropped"]) == ("email.unmailable_recipient", 1)
 
 
 class TestServiceDelegation:

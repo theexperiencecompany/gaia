@@ -23,8 +23,14 @@ _TIMEOUT_SECONDS = 30.0
 _EFFECT = "cloudflare_email"
 #: Every recipient bounced or complained before, so Cloudflare will not mail them again.
 _RECIPIENT_SUPPRESSED = 10205
-#: Raised before the request leaves, so Cloudflare never saw the email.
-_NEVER_ASKED = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
+#: The email did not go out: Cloudflare refused it, or the request never left.
+_NOT_SENT = (
+    RuntimeError,
+    EffectGivenUpError,
+    httpx.ConnectError,
+    httpx.ConnectTimeout,
+    httpx.PoolTimeout,
+)
 
 
 class _Refusal(BaseModel):
@@ -87,7 +93,7 @@ class CloudflareEmailProvider:
             if await claim.take() is not None:
                 return
             reply = await self._ask(message)
-        except _NEVER_ASKED:
+        except _NOT_SENT:
             await claim.release()
             raise
         except (EffectInterrupted, httpx.TransportError, ValidationError) as lost:
@@ -97,9 +103,6 @@ class CloudflareEmailProvider:
                 "no answer from Cloudflare, so the email may have gone out; "
                 "look for it in the Email Sending activity log before sending it again"
             ) from lost
-        except Exception:
-            await claim.release()
-            raise
         await claim.keep(StoredEffect.of(_EFFECT, reply, None))
 
     async def _ask(self, message: EmailMessage) -> str | None:
