@@ -57,6 +57,7 @@ DEV_OVERRIDE_VARS = (
     "DEV_UNLIMITED_RATE_LIMITS",
     "OPENROUTER_BASE_URL",
     "GAIA_SIM_MODE",
+    "APPLE_LOCAL_STORE_CERTIFICATE",
     "COMPOSIO_AUTH_CONFIG_OVERRIDES",
     "COMPOSIO_MCP_SERVER_OVERRIDES",
     "BROWSER_HOST_ALLOW_PRIVATE_ORIGINS",
@@ -91,6 +92,7 @@ def _fake_chat_openrouter(captured: dict[str, object]) -> type:
         ("DEV_UNLIMITED_RATE_LIMITS", "1"),
         ("OPENROUTER_BASE_URL", "http://localhost:9797"),
         ("GAIA_SIM_MODE", "1"),
+        ("APPLE_LOCAL_STORE_CERTIFICATE", "MIIB"),
     ],
 )
 def test_dev_overrides_block_production_boot(monkeypatch, env_var, value):
