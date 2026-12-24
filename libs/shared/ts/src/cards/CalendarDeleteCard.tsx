@@ -65,6 +65,10 @@ export function CalendarDeleteCard({
     (event) => eventStatuses[event.event_id] === "completed",
   );
 
+  const confirmAllLabel = hasCompletedEvents
+    ? "Delete Remaining"
+    : "Delete All Events";
+
   return (
     <Box
       className={surfaceVariants({
@@ -125,7 +129,7 @@ export function CalendarDeleteCard({
               All Deleted
             </>
           ) : (
-            `Delete ${hasCompletedEvents ? "Remaining" : "All Events"}`
+            confirmAllLabel
           )}
         </Button>
       )}

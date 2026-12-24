@@ -47,7 +47,7 @@ def seams() -> Iterator[_Seams]:
 class TestAnnounceApproval:
     async def test_the_push_names_this_approval_and_runs_detached(self, seams: _Seams) -> None:
         """Detached, so a push that fails can never hold the gate."""
-        await announce_approval(APPROVAL, background=False)
+        announce_approval(APPROVAL, background=False)
 
         seams.push.assert_called_once_with(APPROVAL)
         seams.spawn.assert_called_once_with(

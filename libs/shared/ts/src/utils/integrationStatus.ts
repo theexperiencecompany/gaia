@@ -1,7 +1,4 @@
-import type {
-  IntegrationConnectionData,
-  IntegrationStatusValue,
-} from "../types";
+import type { IntegrationConnectionData } from "../types";
 
 /**
  * How the integrations UI presents one integration's connection state.
@@ -24,7 +21,7 @@ export type IntegrationConnectionState =
  * `disconnected`, so a new state can never render blank or, worse, as usable.
  */
 export function integrationConnectionState(
-  status: IntegrationStatusValue | string | undefined,
+  status: string | undefined,
 ): IntegrationConnectionState {
   switch (status) {
     case "connected":
@@ -52,7 +49,7 @@ export type ConnectionPromptState = IntegrationConnectionState | "add_account";
  */
 export function connectionPromptState(
   prompt: Partial<Pick<IntegrationConnectionData, "expired" | "add_account">>,
-  status: IntegrationStatusValue | string | undefined,
+  status: string | undefined,
 ): ConnectionPromptState {
   if (prompt.expired) return "expired";
   if (prompt.add_account) return "add_account";

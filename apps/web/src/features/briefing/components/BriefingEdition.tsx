@@ -23,6 +23,8 @@ import {
   EDITION_TYPICAL_HEIGHT_PX,
 } from "../letterTokens";
 
+const NEW_TAB = { target: "_blank", rel: "noopener noreferrer" };
+
 /** An item as this view reads it: its words, its state and where it opens. */
 type EditionItem = Pick<BriefingItem, "text" | "kind"> &
   Partial<Pick<BriefingItem, "todo_id" | "link">>;
@@ -256,9 +258,7 @@ function PoolItemRow({
       {href ? (
         <Link
           href={href}
-          {...(href.startsWith("/")
-            ? {}
-            : { target: "_blank", rel: "noopener noreferrer" })}
+          {...(!href.startsWith("/") && NEW_TAB)}
           className="inline-flex w-fit items-center gap-1 text-sm text-ink hover:text-ink-strong"
         >
           {item.title}

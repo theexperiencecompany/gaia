@@ -26,6 +26,10 @@ from app.models.scheduler_models import (
 from app.utils.schedule import RecurringSchedule
 from app.utils.timezone import Timezone, ValidTimezone
 
+CRON_DESCRIPTION = "Cron expression for recurring tasks"
+MAX_OCCURRENCES_ERROR = "max_occurrences must be greater than 0"
+
+
 #: The (+|-)HH:MM shape an offset field takes; ValidTimezone checks the range.
 _OFFSET_SHAPE = re.compile(r"^[+-]\d{2}:\d{2}$")
 
@@ -61,7 +65,7 @@ class StaticReminderPayload(BaseModel):
 class ReminderModel(BaseScheduledTask):
     """Reminder document model (one-time or recurring)."""
 
-    repeat: str | None = Field(default=None, description="Cron expression for recurring tasks")
+    repeat: str | None = Field(default=None, description=CRON_DESCRIPTION)
     scheduled_at: datetime | None = Field(
         default=None, description="Next scheduled execution time; None never matches the due scan."
     )
@@ -174,7 +178,7 @@ class CreateReminderRequest(BaseModel):
     def check_max_occurrences(cls, v: int | None) -> int | None:
         """Reject a non-positive occurrence cap."""
         if v is not None and v <= 0:
-            raise ValueError("max_occurrences must be greater than 0")
+            raise ValueError(MAX_OCCURRENCES_ERROR)
         return v
 
     @field_validator("stop_after")
@@ -257,7 +261,7 @@ class CreateReminderToolRequest(BaseModel):
     def check_max_occurrences(cls, v: int | None) -> int | None:
         """Reject a non-positive occurrence cap."""
         if v is not None and v <= 0:
-            raise ValueError("max_occurrences must be greater than 0")
+            raise ValueError(MAX_OCCURRENCES_ERROR)
         return v
 
     @field_validator("delay_seconds")
@@ -337,9 +341,7 @@ class CreateReminderToolRequest(BaseModel):
 class UpdateReminderRequest(BaseModel):
     """Request model for updating an existing reminder."""
 
-    repeat: RecurringSchedule | None = Field(
-        None, description="Cron expression for recurring tasks"
-    )
+    repeat: RecurringSchedule | None = Field(None, description=CRON_DESCRIPTION)
     scheduled_at: datetime | None = Field(None, description="Next execution time")
     status: ReminderStatus | None = Field(None, description="Current status")
     max_occurrences: int | None = Field(None, description="Maximum number of executions")
@@ -359,7 +361,7 @@ class UpdateReminderRequest(BaseModel):
     def check_max_occurrences(cls, v: int | None) -> int | None:
         """Reject a non-positive occurrence cap."""
         if v is not None and v <= 0:
-            raise ValueError("max_occurrences must be greater than 0")
+            raise ValueError(MAX_OCCURRENCES_ERROR)
         return v
 
     @field_validator("stop_after")
@@ -397,7 +399,7 @@ class ReminderResponse(BaseModel):
 
     id: str = Field(..., description="Reminder ID")
     user_id: str = Field(..., description="User ID who owns this reminder")
-    repeat: str | None = Field(None, description="Cron expression for recurring tasks")
+    repeat: str | None = Field(None, description=CRON_DESCRIPTION)
     scheduled_at: datetime = Field(..., description="Next scheduled execution time")
     status: ReminderStatus = Field(..., description="Current status")
     occurrence_count: int = Field(

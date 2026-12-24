@@ -598,7 +598,7 @@ def _json_file_sink_factory(log_dir: Path) -> Callable[[Message], None]:
         fh = _handles.get(key)
         if fh is None or fh.closed:
             # Close stale handles from previous days before opening a new one
-            for old_key in list(_handles):
+            for old_key in tuple(_handles):
                 if old_key != key:
                     old_fh = _handles.pop(old_key)
                     try:

@@ -376,13 +376,6 @@ export const ScheduleBuilder = ({
     // Convert to cron expression
     let cronSchedule: CronSchedule;
     switch (newSchedule.interval) {
-      case "day":
-        cronSchedule = {
-          type: "daily",
-          hour: Number.parseInt(newSchedule.hour, 10),
-          minute: Number.parseInt(newSchedule.minute, 10),
-        };
-        break;
       case "week":
         cronSchedule = {
           type: "weekly",

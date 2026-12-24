@@ -66,6 +66,10 @@ export function CalendarEditCard({
     (event) => eventStatuses[event.event_id] === "completed",
   );
 
+  const confirmAllLabel = hasCompletedEvents
+    ? "Update Remaining"
+    : "Update All Events";
+
   return (
     <Box
       className={surfaceVariants({
@@ -142,7 +146,7 @@ export function CalendarEditCard({
               All Updated
             </>
           ) : (
-            `Update ${hasCompletedEvents ? "Remaining" : "All Events"}`
+            confirmAllLabel
           )}
         </Button>
       )}
