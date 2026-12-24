@@ -99,20 +99,27 @@ def _fence(name: str) -> AsyncMock:
 
 
 @contextmanager
+def unhurried_context_sections() -> Generator[None]:
+    """Keep every context section in the prompt however slow the runner is."""
+    sections_for = assemble.sections_for
+
+    def unhurried(tier: AgentTier, slot: PromptSlot) -> list[Section]:
+        return [replace(s, budget_seconds=_UNHURRIED_SECONDS) for s in sections_for(tier, slot)]
+
+    with patch.object(assemble, "sections_for", unhurried):
+        yield
+
+
+@contextmanager
 def fake_context_sources(sources: ContextSources) -> Generator[None]:
     """Pin every context IO edge, and fence the clients beneath them."""
     recalled = MemorySearchResult(
         memories=list(sources.memories), total_count=len(sources.memories)
     )
 
-    sections_for = assemble.sections_for
-
-    def unhurried(tier: AgentTier, slot: PromptSlot) -> list[Section]:
-        return [replace(s, budget_seconds=_UNHURRIED_SECONDS) for s in sections_for(tier, slot)]
-
     with ExitStack() as stack:
         enter = stack.enter_context
-        enter(patch.object(assemble, "sections_for", unhurried))
+        enter(unhurried_context_sections())
         enter(patch("app.memory.engine.memory_engine.recall", AsyncMock(return_value=recalled)))
         enter(
             patch(

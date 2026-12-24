@@ -6,12 +6,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 let isPaid = false;
 let isUnknown = false;
+let paymentFailed = false;
 const { refetch } = vi.hoisted(() => ({
   refetch: vi.fn().mockResolvedValue({ plan_type: "free" }),
 }));
 
 vi.mock("@/features/pricing/hooks/useIsPaid", () => ({
-  useIsPaid: () => ({ isPaid, isUnknown, hasEverSubscribed: false }),
+  useIsPaid: () => ({
+    isPaid,
+    isUnknown,
+    hasEverSubscribed: false,
+    paymentFailed,
+  }),
 }));
 
 vi.mock("@/features/pricing/api/pricingApi", () => ({
@@ -43,6 +49,7 @@ describe("useClearPaywallWhenPaid", () => {
     });
     isPaid = false;
     isUnknown = false;
+    paymentFailed = false;
     refetch.mockClear();
   });
 
@@ -95,6 +102,15 @@ describe("useClearPaywallWhenPaid", () => {
     vi.advanceTimersByTime(60_000);
 
     expect(refetch).not.toHaveBeenCalled();
+  });
+
+  it("keeps asking after a failed payment, which is fixed in another tab", () => {
+    paymentFailed = true;
+    render();
+
+    vi.advanceTimersByTime(60_000);
+
+    expect(refetch).toHaveBeenCalledWith({ background: true });
   });
 
   it("stops asking once the answer is yes", () => {
