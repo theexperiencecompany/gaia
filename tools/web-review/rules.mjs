@@ -49,7 +49,7 @@ export function collect(scopeSelector) {
   /** Keeps dark's colours in light: a photo, a black surface, and a navbar still clear over a photo hero (tokens.css). */
   const MEDIA = ".on-media,.bg-void,:root:has([data-photo-hero]) [data-nav-clear]";
   const IGNORED = "script,style,noscript,nextjs-portal,[data-theme-tweaker],[data-sileo-viewport],[data-replica]";
-  const name = (el) => String(el.className?.baseVal ?? el.className).trim().slice(0, 160) || el.tagName.toLowerCase();
+  const name = (el) => String(el.className?.baseVal ?? el.className).trim() || el.tagName.toLowerCase();
   const label = (el) => (el.getAttribute("aria-label") || el.innerText || el.getAttribute("placeholder") || "").replace(/\s+/g, " ").trim().slice(0, 40);
   const place = ({ left, top, right, bottom }) => ({ left, top, right, bottom });
   const faint = (el) => {

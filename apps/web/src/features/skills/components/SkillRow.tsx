@@ -3,6 +3,7 @@
 import { Chip, Switch } from "@heroui/react";
 import { Delete02Icon, Link04Icon, PencilEdit02Icon } from "@icons";
 import { toneVariants } from "@shared/cards/tone";
+import { Press } from "@/components/card-kit/press";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 import type { Skill, SkillTarget } from "../api/types";
@@ -36,9 +37,8 @@ export function SkillRow({
 
   return (
     <div className="group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-tint">
-      <button
-        type="button"
-        onClick={() => onView(skill)}
+      <Press
+        onPress={() => onView(skill)}
         className="min-w-0 flex-1 cursor-pointer text-left"
       >
         <div className="flex items-center gap-2">
@@ -70,7 +70,7 @@ export function SkillRow({
             {skill.description}
           </p>
         )}
-      </button>
+      </Press>
 
       {skill.source_url &&
         (skill.source === "github" || skill.source === "url") && (
