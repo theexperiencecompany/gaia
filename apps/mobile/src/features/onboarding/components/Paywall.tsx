@@ -18,8 +18,6 @@ import { WORDS } from "../words";
 import { StepFrame } from "./StepFrame";
 
 const { paywall } = WORDS;
-/** Closer on a short phone, where everything still has to be on one screen. */
-const PROOF_BELOW = 26;
 
 interface PlanBoxProps {
   offer: PlanOffer;
@@ -64,26 +62,6 @@ function PlanBox({ offer, isPicked, onPick }: PlanBoxProps) {
         {perMonth ? `${perMonth} ${paywall.aMonth}` : every}
       </Text>
     </Pressable>
-  );
-}
-
-/** What GAIA has done for people so far. */
-function Proof() {
-  const styles = useStyles();
-  return (
-    <View style={styles.proof}>
-      {paywall.proof.map(({ number, what }, nth) => (
-        <View
-          key={what}
-          accessible
-          accessibilityLabel={`${number} ${what}`}
-          style={[styles.fact, nth > 0 && styles.nextFact]}
-        >
-          <Text style={styles.number}>{number}</Text>
-          <Text style={styles.what}>{what}</Text>
-        </View>
-      ))}
-    </View>
   );
 }
 
@@ -201,9 +179,6 @@ export function Paywall({ pitch, titleTop, scale, store }: PaywallProps) {
             />
           ))}
         </View>
-        <View style={{ marginTop: PROOF_BELOW * scale }}>
-          <Proof />
-        </View>
       </StepFrame>
     </>
   );
@@ -211,6 +186,7 @@ export function Paywall({ pitch, titleTop, scale, store }: PaywallProps) {
 
 const useStyles = themedStyles((colors) => ({
   name: {
+    marginTop: 12,
     color: colors.text,
     fontFamily: fonts.medium,
     fontSize: 14,
@@ -227,7 +203,7 @@ const useStyles = themedStyles((colors) => ({
     textAlign: "center",
   },
   // The saving stands out above its box, and must stay clear of the words.
-  plans: { flexDirection: "row", gap: 10, marginTop: 16, marginHorizontal: 4 },
+  plans: { flexDirection: "row", gap: 10, marginTop: 24, marginHorizontal: 4 },
   plan: {
     flex: 1,
     minHeight: 92,
@@ -271,20 +247,6 @@ const useStyles = themedStyles((colors) => ({
     color: colors.textSecondary,
     fontFamily: fonts.regular,
     fontSize: 13,
-  },
-  proof: { flexDirection: "row", justifyContent: "center" },
-  fact: { width: 142, alignItems: "center" },
-  nextFact: { borderLeftWidth: 1, borderLeftColor: colors.hairline },
-  number: {
-    color: colors.text,
-    fontFamily: fonts.title,
-    fontSize: 23,
-    letterSpacing: -0.6,
-  },
-  what: {
-    color: colors.textSecondary,
-    fontFamily: fonts.regular,
-    fontSize: 14,
   },
   problem: {
     marginBottom: 8,

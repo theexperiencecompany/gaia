@@ -95,10 +95,6 @@ export const WORDS = {
     yearly: "Yearly",
     aMonth: "a month",
     aYear: "a year",
-    proof: [
-      { number: "51,000", what: "emails read" },
-      { number: "26,000", what: "jobs done" },
-    ],
     go: "Start",
     promise: "No commitment. Cancel anytime.",
     renews: { monthly: "Renews monthly", yearly: "Renews yearly" },
