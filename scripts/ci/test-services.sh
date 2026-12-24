@@ -640,6 +640,8 @@ cmd_exec() {
     exit 2
   fi
   cmd_up
+  # Free `up`'s lock: this process becomes the command, and no other lane could start until it ends.
+  exec 9>&-
   local lane_lock
   lane_lock="$(lane_lock_for "$RUNNER_INDEX")"
   acquire_lane "$lane_lock"

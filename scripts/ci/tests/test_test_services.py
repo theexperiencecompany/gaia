@@ -330,6 +330,21 @@ def test_exec_runs_the_command_against_this_lanes_services(tmp_path: Path) -> No
     assert "run -d" in docker_log(tmp_path)
 
 
+def test_the_command_does_not_keep_every_other_lane_from_starting(tmp_path: Path) -> None:
+    """A 40-minute browser run held the lock of `up`, and each new lane gave up after 10."""
+    make_env(tmp_path)
+    flock = tmp_path / "bin" / "flock"  # macOS has none, and `up` skips the lock without it
+    flock.write_text("#!/usr/bin/env bash\nexit 0\n")
+    flock.chmod(0o755)
+    holds_it = "if { true >&9; } 2>/dev/null; then echo held; else echo free; fi"
+
+    proc = run(tmp_path, "exec", "--", "bash", "-c", holds_it)
+
+    assert proc.returncode == 0, proc.stderr
+    assert (tmp_path / "gaia-test-services.lock").exists()
+    assert proc.stdout.splitlines()[-1] == "free"
+
+
 def test_exec_passes_the_commands_exit_status_through(tmp_path: Path) -> None:
     assert run(tmp_path, "exec", "--", "bash", "-c", "exit 7").returncode == 7
 
