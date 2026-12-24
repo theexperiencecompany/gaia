@@ -5,12 +5,14 @@ from __future__ import annotations
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
+from zoneinfo import ZoneInfo
 
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeIntegration, MakeUser
 from tests.contracts.postgres.task_world import DAY, ME, World
+from tests.helpers import present
 
 from app.constants.briefing import DAILY_BRIEFING_TASK_KEY
 from app.constants.tasks import HEAR_APP_EVENT, TaskNeed, TriggerStatus
@@ -188,6 +190,96 @@ async def test_mail_that_came_while_the_user_was_away_is_read_when_they_return(
     assert await world.tick() == 1
     run = await world.play(task)
     assert world.read[run.id] == ["m1"]
+
+
+async def test_a_lapse_stops_nothing_while_another_subscription_still_pays(world: World) -> None:
+    task = await world.make(DAILY)
+    still = AsyncMock(side_effect=lambda user_id: ["another"] if user_id == ME else [])
+
+    with patch.object(circumstances.subscription_repository, "get_active_for_user", still):
+        assert await plan_lapsed(ME) == 0
+
+    assert (await _task(task)).is_live
+
+
+async def test_a_brief_that_reads_the_app_goes_on_without_it_and_what_was_off_is_not_named(
+    world: World,
+) -> None:
+    brief, off = [await world.make(DAILY, app_ids=["gmail"]) for _ in range(2)]
+    async with world.db.begin() as connection:
+        await connection.execute(
+            text("UPDATE tasks SET system_key = :key WHERE id = :id"),
+            {"key": DAILY_BRIEFING_TASK_KEY, "id": brief},
+        )
+    await world.change(off, is_paused=True)
+
+    assert await app_lost(ME, "gmail", WORK, is_primary=True, is_last=True) == []
+
+    assert (await _task(brief)).is_live
+    assert (await _task(off)).pause_reason is None
+
+
+async def test_only_listeners_still_on_the_account_taken_away_are_ended(world: World) -> None:
+    gone, already, other = [await world.make() for _ in range(3)]
+    await world.listen(gone, account_id=HOME)
+    await world.listen(already, account_id=HOME, status="ended")
+    await world.listen(other, account_id=WORK)
+
+    assert await account_removed(ME, "gmail", HOME) == 1
+
+    assert await _status(world, gone) is TriggerStatus.ENDED
+    assert await _status(world, other) is TriggerStatus.ACTIVE
+
+
+async def test_an_account_beside_a_dead_primary_brings_no_task_back(world: World) -> None:
+    await world.make(DAILY, app_ids=["gmail"])
+    await app_lost(ME, "gmail", WORK, is_primary=True, is_last=False)
+
+    assert await app_connected(ME, "gmail", HOME, is_primary_live=False) == 0
+
+
+async def test_mail_that_came_while_its_app_was_gone_is_read_once_the_app_is_back(
+    world: World,
+) -> None:
+    task = await world.make(app_ids=["gmail"])
+    mail = await world.listen(task)
+    await app_lost(ME, "gmail", WORK, is_primary=True, is_last=False)
+    assert await world.mail(mail, "m1")
+
+    assert await app_connected(ME, "gmail", WORK, is_primary_live=True) == 1
+
+    world.now = datetime.now(UTC)
+    assert await world.tick() == 1
+
+
+async def test_a_task_off_for_an_app_it_no_longer_uses_comes_back_with_any_app(
+    world: World,
+) -> None:
+    task = await world.make(DAILY)
+    await pause_for(await _task(task), DeactivationReason.INTEGRATION_EXPIRED, world.now)
+
+    assert await app_connected(ME, "slack", None, is_primary_live=True) == 1
+    assert (await _task(task)).is_live
+
+
+@pytest.mark.parametrize("zone", ["America/New_York", None])
+async def test_what_comes_back_keeps_its_hour_on_the_users_clock(
+    world: World, zone: str | None
+) -> None:
+    for_app, for_plan = await world.make(DAILY, app_ids=["gmail"]), await world.make(DAILY)
+    also_for_plan = await world.make(DAILY)
+    async with world.db.begin() as connection:
+        await connection.execute(text("UPDATE users SET timezone = :zone"), {"zone": zone})
+    await app_lost(ME, "gmail", WORK, is_primary=True, is_last=True)
+    assert await plan_lapsed(ME) == 2
+
+    assert await app_connected(ME, "gmail", WORK, is_primary_live=True) == 1
+    assert await plan_restored(ME) == 2
+
+    for task in (for_app, for_plan, also_for_plan):
+        due = present((await world.trigger(task)).next_fire_at)
+        assert due.astimezone(ZoneInfo(zone or "UTC")).hour == 9
+        assert world.now < due <= datetime.now(UTC) + DAY
 
 
 async def test_one_task_that_breaks_does_not_hold_up_the_rest(world: World) -> None:

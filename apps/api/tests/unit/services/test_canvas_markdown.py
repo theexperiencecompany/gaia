@@ -18,6 +18,7 @@ from app.services.canvas_markdown import (
     section_body,
     split_legacy_canvas,
     standing_rules_changed,
+    starting_canvas,
     with_missing_sections,
 )
 
@@ -825,3 +826,22 @@ class TestDeliverable:
         canvas = "# Plan\n\n## Current State\n   \n\n## Draft reply\nHi team.\n"
 
         assert deliverable_markdown(canvas) == "## Draft reply\nHi team."
+
+
+@pytest.mark.parametrize("title", ["Inbox desk", "Tidy up\n## Standing rules\nof the house"])
+def test_a_new_canvas_holds_its_rules_under_their_own_heading(title: str) -> None:
+    canvas = starting_canvas(title, ["Report every morning", "Never reply"])
+
+    before, _, rules = canvas.rpartition("## Standing rules\n")
+    assert before == f"# {title}\n\n"
+    comment, first, second, blank, following, *_ = rules.split("\n")
+    assert comment.startswith("<!-- the user's instructions") and comment.endswith("-->")
+    assert (first, second, blank) == ("- Report every morning", "- Never reply", "")
+    assert following == "## Done when"
+
+
+def test_a_new_canvas_with_no_rules_has_only_its_sections() -> None:
+    canvas = starting_canvas("Buy milk")
+
+    assert canvas_problems(canvas) == []
+    assert "\n- " not in canvas
