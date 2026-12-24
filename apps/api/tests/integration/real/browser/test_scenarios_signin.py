@@ -265,7 +265,6 @@ async def test_a_password_given_in_chat_is_typed_and_never_shown(
     assert LOGIN_PASSWORD not in stack.bot.log()
 
 
-@pytest.mark.regression
 async def test_a_password_typed_again_is_sent_once(play: Play, stack: BrowserStack) -> None:
     """A retried cell typed the password after itself, and the site refused the right password."""
     if not play.driven:
