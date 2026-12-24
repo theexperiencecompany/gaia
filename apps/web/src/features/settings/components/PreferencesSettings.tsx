@@ -133,7 +133,7 @@ function IdentitySettingsSection({
         <div className="flex items-center gap-2">
           <GaiaButton
             size="sm"
-            variant="panel"
+            variant="default-soft"
             tone="body"
             onPress={handleAutoDetectTimezone}
             isDisabled={isUpdating}

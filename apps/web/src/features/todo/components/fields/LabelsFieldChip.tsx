@@ -52,7 +52,7 @@ export default function LabelsFieldChip({
     >
       {({ onClose }) => (
         <div className="p-1">
-          <div className="border-0 bg-panel p-3">
+          <div className="p-3">
             {/* Add new label */}
             <div className="mb-1">
               <div className="flex gap-2">

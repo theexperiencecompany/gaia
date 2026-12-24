@@ -309,6 +309,8 @@ A component names the job a colour does, never a shade. The values are written o
 | `text-ink-ghost` | Disabled and decorative |
 | `border-line`, `border-line-strong` | Dividers, and the outline of a control |
 
+A surface is never the shade of what it sits on. In light, grey sits on white and white sits on grey, however deep the boxes go: `apps/web/src/app/styles/surfaces.css` works it out, so pick the role by its job and never by the shade it should come out as. Do not paint a strip (a footer, a header) with its own parent's role; leave it unfilled.
+
 `white` and `black` always mean white and black: text on a photo, on the accent or on a status fill. An icon on its own square is `IconTile`. If no role fits, add one to `colors.css` and to this table; do not reach for a shade.
 
 ### Status Colors
@@ -902,7 +904,7 @@ const cardVariants = tv({
 
 ## Dark / Light Mode
 
-Every screen works in both themes, and a component never asks which one it is in. Each colour role holds its light and its dark value on one line, `--color-card: light-dark(#f2f0ed, #27272a)`, in `libs/shared/ts/src/styles/colors.css`, for web and mobile alike. A visitor gets the theme their device is set to, on every page; Settings, Preferences overrides it for that device.
+Every screen works in both themes, and a component never asks which one it is in. Each colour role holds its light and its dark value on one line, `--color-card: light-dark(#f7f6f4, #27272a)`, in `libs/shared/ts/src/styles/colors.css`, for web and mobile alike. A visitor gets the theme their device is set to, on every page; Settings, Preferences overrides it for that device.
 
 - **Words and icons**: words read `--text-color-*`, which light darkens; the icon beside them keeps the full colour (`apps/web/src/app/styles/roles.css`).
 - **The same in both themes**: `on-bright` and `on-dark` for words on a fill that never changes, `sheet` for a document or QR code, `paper` for print, `void` for the black behind a photo, `scrim` and `gleam` (faded, `bg-scrim/40`) to darken or light a picture.

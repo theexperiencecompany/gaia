@@ -53,7 +53,7 @@ const IntegrationsBanner: React.FC<IntegrationsBannerProps> = ({
   return (
     // No z-index here — z-auto means DOM order, so indicators rendered after paint on top.
     // pointer-events-none so only the pill itself catches clicks, never the composer below.
-    <div className="pointer-events-none absolute -top-9 flex w-full justify-center">
+    <div className="on-page pointer-events-none absolute -top-9 flex w-full justify-center">
       <div className="group relative w-[90%]">
         {/* The top of an 82px arch, cut off where the composer starts. Visual only:
             clicks belong to the button. */}
