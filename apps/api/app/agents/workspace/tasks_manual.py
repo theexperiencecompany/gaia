@@ -14,8 +14,8 @@ Who does it is the one difference that matters:
 
 - **The user's own** (`who="user"`): a to-do ("buy milk"), or a reminder that rings
   (`remind=true`). GAIA adds, ticks or changes one only when asked, and adds each one asked for as
-  a task of its own, whatever is open already. A note they want kept goes on that same task
-  (`notes`), never on a second one of GAIA's.
+  a task of its own, whatever is open already. A note they want kept goes on that same task,
+  never on a second one of GAIA's: it is the task's `details`, which they see and edit.
 - **GAIA's** (`who="gaia"`): work GAIA does now, later, again and again, or when something
   happens. It keeps notes, runs by itself in the background with all your tools, and tells the
   user what came of it.
@@ -82,7 +82,7 @@ GAIA writes them from what you record: a run of the task in `finish_task`'s reco
 `update_task`'s record, `add_rule` and `drop_rule`. The only thing you edit as a file is a document the
 task is about (a plan, a spec, a list): a section of its own in canvas.md. `read` and `edit` work on it
 even when the folder is not on disk. In `bash` the folder is a read-only copy. The user's own tasks are
-listed there too: as meta.json alone, or with a canvas.md when there is a note to keep on one.
+listed there too, as meta.json alone: the note on one is its `details`.
 
 ## How a run goes, and what the user hears
 

@@ -264,8 +264,6 @@ HEAR_APP_EVENT_RETRY: Final = timedelta(seconds=30)
 #: The largest request a task's own link accepts, and how many a minute.
 WEBHOOK_BODY_MAX_BYTES: Final = 256 * 1024
 WEBHOOK_RATE_LIMIT: Final = "120/minute"
-#: Random bytes in a link's token and in the secret GAIA makes for it.
-WEBHOOK_TOKEN_BYTES: Final = 32
 #: How old a Stripe signature may be before it counts as replayed.
 STRIPE_SIGNATURE_MAX_AGE: Final = timedelta(minutes=5)
 #: The rungs code reads by itself; on the others every check is GAIA looking, once a day at most.

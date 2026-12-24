@@ -303,7 +303,7 @@ def _record_of(
     try:
         record = RunRecord.model_validate(sent)
     except ValidationError as unreadable:
-        errors: list[ErrorDetails] = unreadable.errors(include_url=False, include_input=False)
+        errors: list[ErrorDetails] = unreadable.errors()
         return "the record cannot be read: " + "; ".join(
             f"{'.'.join(map(str, error['loc']))}: {error['msg']}" for error in errors
         )

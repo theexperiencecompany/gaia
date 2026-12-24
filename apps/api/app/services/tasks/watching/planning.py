@@ -1,6 +1,7 @@
 """Making a watch of a sentence: the model plans it once and finds the value; after that code does the reading."""
 
-from datetime import UTC, datetime
+from datetime import datetime
+from typing import Literal
 
 from bs4 import BeautifulSoup
 import httpx
@@ -11,7 +12,6 @@ from app.agents.prompts.task_prompts import WATCH_PICK_PROMPT, WATCH_PLAN_PROMPT
 from app.constants.tasks import (
     CODE_RUNGS,
     WATCH_FLOOR_MINUTES,
-    WATCH_READ_SECONDS,
     WATCH_SLOWEST_MINUTES,
     WATCH_WORDS_MAX,
     PickKind,
@@ -22,12 +22,15 @@ from app.models.task_models import WatchCondition, WatchPick, WatchSource
 from app.schemas.tasks import WatchReadRequest, WatchReadResponse, WatchTriggerInput
 from app.services.hil.utils import untrusted_fence
 from app.services.tasks.watching.beginning import begin_watching
+from app.services.tasks.watching.sources import JSON_LD_SCRIPTS, open_page, text_of
 from app.utils.errors import AppError
-from app.utils.favicon_utils import BROWSER_UA
 from app.utils.timezone import Timezone
-from app.utils.url_safety import open_public_http_url
 
 _SAMPLE_MAX_CHARS = 24_000
+#: The header that says whether an address sends a page.
+_KIND = "content-type"
+#: What a page holds beside its words.
+_NOT_CONTENT = ("script", "style", "svg", "noscript", "iframe", "nav", "footer")
 _PICK_TRIES = 2
 _HELD = StructuredCallOptions(schema_held=True)
 
@@ -37,7 +40,7 @@ class _Plan(BaseModel):
     label: str
     rung: WatchRung
     url: str | None
-    direction: str | None = Field(description='"below" or "above", for a threshold')
+    direction: Literal["below", "above"] | None = Field(description="For a threshold")
     value: float | None
     unit: str | None
     target: str | None
@@ -83,17 +86,20 @@ async def read_sentence(user_id: str, asked: WatchReadRequest, timezone: str) ->
 
 async def _read_at(user_id: str, watch: WatchTriggerInput) -> WatchReadResponse:
     """Read a drafted watch once, first finding where its value is when its source does not say."""
-    if watch.source.rung not in CODE_RUNGS or watch.source.url is None:
+    url = watch.source.url
+    if watch.source.rung not in CODE_RUNGS or url is None:
         return WatchReadResponse(watch=watch)
     if watch.template is WatchTemplate.UPTIME or watch.source.rung is WatchRung.FEED:
         return await _tried(watch)
-    return await _with_its_value_found(user_id, watch)
+    return await _with_its_value_found(user_id, watch, url)
 
 
-async def _with_its_value_found(user_id: str, watch: WatchTriggerInput) -> WatchReadResponse:
+async def _with_its_value_found(
+    user_id: str, watch: WatchTriggerInput, url: str
+) -> WatchReadResponse:
     """Have the model point at the value, and believe it only once code has read it there."""
     try:
-        sample = await _sample(watch.source.url or "")
+        sample = await _sample(url)
     except (httpx.HTTPError, ValueError):
         return WatchReadResponse(trouble=f"GAIA couldn't open {watch.source.site or 'that page'}")
     trouble = ""
@@ -103,7 +109,7 @@ async def _with_its_value_found(user_id: str, watch: WatchTriggerInput) -> Watch
             _Found,
             WATCH_PICK_PROMPT.format(
                 wanted=_wanted(watch),
-                url=watch.source.url,
+                url=url,
                 trouble=trouble,
                 fence=untrusted_fence(),
                 sample=sample,
@@ -132,29 +138,23 @@ async def _tried(watch: WatchTriggerInput) -> WatchReadResponse:
         begun = await begin_watching(watch)
     except AppError as refused:
         return WatchReadResponse(trouble=refused.message)
-    reading = begun.watch.last_value or (f"{len(begun.keys)} there now" if begun.keys else None)
+    reading = begun.says or (f"{len(begun.keys)} there now" if begun.keys else None)
     return WatchReadResponse(watch=watch, reading=reading)
 
 
 async def _sample(url: str) -> str:
     """Return what an address sends, a page cut down to where a value could be."""
-    async with (
-        httpx.AsyncClient(timeout=WATCH_READ_SECONDS, headers={"User-Agent": BROWSER_UA}) as client,
-        open_public_http_url(url, lambda hop: client.stream("GET", hop)) as response,
-    ):
+    async with open_page(url) as response:
         response.raise_for_status()
-        await response.aread()
-        text = response.text
-        is_page = "html" in response.headers.get("content-type", "")
+        text = await text_of(response)
+        is_page = any("html" in kind for kind in response.headers.get_list(_KIND))
     if not is_page:
         return text[:_SAMPLE_MAX_CHARS]
     page = BeautifulSoup(text, "html.parser")
-    described = [
-        str(script) for script in page.find_all("script", attrs={"type": "application/ld+json"})
-    ]
-    for tag in page.find_all(["script", "style", "svg", "noscript", "iframe", "nav", "footer"]):
+    described = [str(script) for script in page.select(JSON_LD_SCRIPTS)]
+    for tag in page.find_all(_NOT_CONTENT):
         tag.decompose()
-    return ("\n".join(described) + "\n" + str(page.body or page))[:_SAMPLE_MAX_CHARS]
+    return "\n".join([*described, str(page.body or page)])[:_SAMPLE_MAX_CHARS]
 
 
 def _wanted(watch: WatchTriggerInput) -> str:
@@ -179,11 +179,7 @@ def _drafted(
             url=url,
         ),
         condition=WatchCondition(
-            direction="above"
-            if plan.direction == "above"
-            else "below"
-            if plan.direction == "below"
-            else None,
+            direction=plan.direction,
             value=plan.value,
             unit=plan.unit,
             target=plan.target,
@@ -191,7 +187,7 @@ def _drafted(
             final_states=plan.final_states,
             about=[word for word in plan.about if word.strip()][:WATCH_WORDS_MAX],
             reply_from=plan.reply_from,
-            reply_by=plan.reply_by.astimezone(UTC) if plan.reply_by is not None else None,
+            reply_by=plan.reply_by,
         ),
         every_minutes=min(
             max(plan.every_minutes, WATCH_FLOOR_MINUTES[rung]), WATCH_SLOWEST_MINUTES

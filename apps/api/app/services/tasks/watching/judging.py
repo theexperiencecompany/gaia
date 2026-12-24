@@ -8,7 +8,12 @@ from app.constants.tasks import WatchTemplate
 from app.models.task_models import TaskWatch, WatchCondition
 from app.services.tasks.watching.sources import Item, Seen
 
-_NUMBER = re.compile(r"[-+−]?(?:\d{1,3}(?:[ '’\u00a0\u202f]\d{3})+(?:[.,]\d+)?|\d[\d.,]*)(?!\d)")
+_NUMBER = re.compile(
+    r"([-+−]?)(\d{1,3}(?:[ '’\u00a0\u202f]\d{3})+(?:[.,]\d+)?|\d(?:[\d.,]*\d)?)(?!\d)"
+)
+_MINUS = frozenset("-−")
+_LAST_MARK = re.compile(r"[.,](?=\d*$)")
+_MARKS = str.maketrans("", "", ".,")
 #: Money written where a point groups thousands: "1.299 €" is not one euro thirty.
 _POINT_GROUPS = re.compile(r"€|R\$|\bkr\b|₺|\bEUR\b|\bBRL\b", re.IGNORECASE)
 _SEPARATORS = str.maketrans("", "", "'’\u00a0\u202f ")
@@ -116,19 +121,22 @@ def number_in(text: str) -> float | None:
     found = _NUMBER.search(text)
     if found is None:
         return None
-    digits = found.group().translate(_SEPARATORS).rstrip(".,").replace("−", "-")
-    last = max(digits.rfind("."), digits.rfind(","))
-    if last == -1:
+    sign, digits = found.groups()
+    size = _size(digits.translate(_SEPARATORS), text)
+    return -size if sign in _MINUS else size
+
+
+def _size(digits: str, text: str) -> float:
+    last = _LAST_MARK.search(digits)
+    if last is None:
         return float(digits)
-    mark, other = digits[last], "," if digits[last] == "." else "."
-    after = len(digits) - last - 1
-    whole = digits[:last].lstrip("+-")
+    mark, whole, after = last.group(), digits[: last.start()], digits[last.end() :]
     groups = digits.count(mark) > 1 or (
-        after == _THOUSANDS
-        and other not in digits
+        len(after) == _THOUSANDS
+        and whole.isdigit()
         and whole != "0"
         and (mark == "," or _POINT_GROUPS.search(text) is not None)
     )
     if groups:
-        return float(digits.replace(mark, "").replace(other, "."))
-    return float(digits.replace(other, "").replace(mark, "."))
+        return float(digits.translate(_MARKS))
+    return float(f"{whole.translate(_MARKS)}.{after}")

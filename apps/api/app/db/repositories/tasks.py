@@ -252,7 +252,9 @@ class TaskRepository(UserScopedPostgresRepository[TaskDocument, TaskUpdate]):
     async def list_children(self, user_id: str, parent_id: str) -> list[TaskDocument]:
         """Return a task's subtasks in the order they were made."""
         return await self._find(
-            TaskRow.user_id == user_id, TaskRow.parent_id == parent_id, sort=[("created_at", 1)]
+            TaskRow.user_id == user_id,
+            TaskRow.parent_id == parent_id,
+            sort=[("created_at", ASCENDING)],
         )
 
     async def titles(self, user_id: str, task_ids: Collection[str]) -> dict[str, str]:
@@ -296,16 +298,16 @@ class TaskRepository(UserScopedPostgresRepository[TaskDocument, TaskUpdate]):
         """Put items at the end. The caller holds the task's lock, so two adds can't take one place."""
         if not items:
             return
-        after = (
-            select(func.coalesce(func.max(TaskChecklistItemRow.position), -1))
+        free = (
+            select(func.coalesce(func.max(TaskChecklistItemRow.position) + 1, 0))
             .where(TaskChecklistItemRow.task_id == task_id)
             .scalar_subquery()
         )
         await self._execute(
             pg_insert(TaskChecklistItemRow).values(
                 [
-                    {"task_id": task_id, "position": after + place, **item.model_dump()}
-                    for place, item in enumerate(items, start=1)
+                    {"task_id": task_id, "position": free + place, **item.model_dump()}
+                    for place, item in enumerate(items)
                 ]
             )
         )
@@ -356,16 +358,14 @@ class TaskRepository(UserScopedPostgresRepository[TaskDocument, TaskUpdate]):
         """Count each task's checklist items and subtasks together, done and in all."""
         ids = sorted(task_ids)
         parts = union_all(
-            select(
-                TaskChecklistItemRow.task_id.label("task_id"),
-                TaskChecklistItemRow.completed.label("done"),
-            ).where(TaskChecklistItemRow.task_id.in_(ids)),
-            select(
-                TaskRow.parent_id.label("task_id"),
-                TaskRow.completed_at.is_not(None).label("done"),
-            ).where(TaskRow.parent_id.in_(ids)),
+            select(TaskChecklistItemRow.task_id, TaskChecklistItemRow.completed).where(
+                TaskChecklistItemRow.task_id.in_(ids)
+            ),
+            select(TaskRow.parent_id, TaskRow.completed_at.is_not(None)).where(
+                TaskRow.parent_id.in_(ids)
+            ),
         ).subquery()
-        total, done = func.count().label("total"), func.count(case((parts.c.done, 1))).label("done")
+        total, done = func.count(), func.count().filter(parts.c.completed)
         rows = await self._rows(select(parts.c.task_id, total, done).group_by(parts.c.task_id))
         return {
             str(row[parts.c.task_id]): TaskProgress(done=row[done], total=row[total])
@@ -385,10 +385,9 @@ class TaskRepository(UserScopedPostgresRepository[TaskDocument, TaskUpdate]):
         listened = select(
             TaskTriggerRow.task_id,
             TaskTriggerRow.integration_id,
-            literal(_AFTER_ITS_OWN).label("position"),
+            literal(_AFTER_ITS_OWN),
         ).where(
             TaskTriggerRow.task_id.in_(ids),
-            TaskTriggerRow.integration_id.is_not(None),
             TaskTriggerRow.status != TriggerStatus.ENDED.value,
             literal(with_heard),
         )
@@ -458,10 +457,10 @@ class TaskRepository(UserScopedPostgresRepository[TaskDocument, TaskUpdate]):
         """Link a task to the ones it builds on, after those it already has."""
         if not related_ids:
             return
-        [free] = await self._scalars(
-            select(func.coalesce(func.max(TaskLinkRow.position) + 1, 0)).where(
-                TaskLinkRow.task_id == task_id
-            )
+        free = (
+            select(func.coalesce(func.max(TaskLinkRow.position) + 1, 0))
+            .where(TaskLinkRow.task_id == task_id)
+            .scalar_subquery()
         )
         await self._execute(
             pg_insert(TaskLinkRow)
@@ -471,11 +470,9 @@ class TaskRepository(UserScopedPostgresRepository[TaskDocument, TaskUpdate]):
                         "task_id": task_id,
                         "related_task_id": related,
                         "user_id": user_id,
-                        "position": position,
+                        "position": free + place,
                     }
-                    for position, related in enumerate(
-                        dict.fromkeys(related_ids), start=int(str(free))
-                    )
+                    for place, related in enumerate(dict.fromkeys(related_ids))
                 ]
             )
             .on_conflict_do_nothing()
@@ -510,13 +507,12 @@ class TaskRepository(UserScopedPostgresRepository[TaskDocument, TaskUpdate]):
     ) -> bool:
         """Replace a file read earlier as note; False when it was written again since."""
         if note is None:
-            made = await self._rows(
+            made = await self._rowcount(
                 pg_insert(TaskDocumentRow)
                 .values(task_id=task_id, kind=kind.value, body=body)
                 .on_conflict_do_nothing()
-                .returning(TaskDocumentRow.task_id)
             )
-            return bool(made)
+            return made > 0
         same = (
             TaskDocumentRow.task_id == task_id,
             TaskDocumentRow.kind == kind.value,
@@ -527,7 +523,7 @@ class TaskRepository(UserScopedPostgresRepository[TaskDocument, TaskUpdate]):
             if body.strip()
             else delete(TaskDocumentRow).where(*same)
         )
-        return bool(await self._rows(change.returning(TaskDocumentRow.task_id)))
+        return await self._rowcount(change) > 0
 
     async def page_lacking_vectors(
         self, after_id: str | None, *, limit: int, user_id: str | None, model: str
@@ -543,7 +539,7 @@ class TaskRepository(UserScopedPostgresRepository[TaskDocument, TaskUpdate]):
 
     async def notes_changed_at(self, task_ids: Collection[str]) -> dict[str, datetime]:
         """Return when GAIA last wrote any file about each task that has one."""
-        newest = func.max(TaskDocumentRow.updated_at).label("newest")
+        newest = func.max(TaskDocumentRow.updated_at)
         rows = await self._rows(
             select(TaskDocumentRow.task_id, newest)
             .where(TaskDocumentRow.task_id.in_(sorted(task_ids)))

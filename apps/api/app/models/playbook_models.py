@@ -466,7 +466,7 @@ def _step_shape(value: object) -> str:
         return "for_each"
     if isinstance(value, PickStep):
         return "pick"
-    if isinstance(value, ToolStep) or not isinstance(value, Mapping):
+    if not isinstance(value, Mapping):
         return "tool"
     shape = _ShapeProbe.model_validate(dict(value))
     if shape.pick is not None:

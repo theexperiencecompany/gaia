@@ -36,19 +36,19 @@ async def check_due(now: datetime) -> int:
 
     async def _one(trigger: TaskTriggerDocument) -> bool:
         async with gate:
-            return await _check(trigger, now)
+            try:
+                return await _check(trigger, now)
+            except Exception as error:
+                # One that breaks is checked again at its next time, without holding up the rest.
+                log.error(
+                    "tasks.watch_check_failed",
+                    trigger_id=trigger.id,
+                    error=str(error),
+                    error_type=type(error).__name__,
+                )
+                return False
 
-    results = await asyncio.gather(*(_one(trigger) for trigger in due), return_exceptions=True)
-    for trigger, result in zip(due, results, strict=True):
-        if isinstance(result, Exception):
-            # One watch that breaks is checked again at its next time, without holding up the rest.
-            log.error(
-                "tasks.watch_check_failed",
-                trigger_id=trigger.id,
-                error=str(result),
-                error_type=type(result).__name__,
-            )
-    return sum(result is True for result in results)
+    return sum(await asyncio.gather(*(_one(trigger) for trigger in due)))
 
 
 async def _check(trigger: TaskTriggerDocument, now: datetime) -> bool:
@@ -76,10 +76,10 @@ _GAIA_LOOKS = frozenset({WatchTemplate.REPLY_BY, WatchTemplate.OPEN})
 @unit_of_work
 async def _have_gaia_look(trigger: TaskTriggerDocument, watch: TaskWatch, now: datetime) -> bool:
     """Start a run that looks for itself; a deadline is looked at once."""
-    if not await _claim(trigger, watch, now):
-        return False
+    # The task before its trigger, as every edit of a task takes them: the other way round, a look
+    # and the user switching the task off would each wait for the other.
     stored = await _lock(trigger)
-    if stored is None:
+    if stored is None or not await _claim(trigger, watch, now):
         return False
     await _tell(stored, {"look_for": watch.sentence}, f"look:{now.isoformat()}", now)
     if watch.template is WatchTemplate.REPLY_BY:
@@ -112,7 +112,9 @@ async def _settle(trigger: TaskTriggerDocument, reading: Reading, now: datetime)
 async def _lock(trigger: TaskTriggerDocument) -> TaskTriggerDocument | None:
     """Return the watch as it stands, its task held; None once it is off, over or gone."""
     task = await task_repository.lock(trigger.task_id, user_id=trigger.user_id)
+    # pragma: no mutate start — the id is this watch's own, so its owner only says so again
     stored = await task_trigger_repository.get(trigger.id, user_id=trigger.user_id)
+    # pragma: no mutate end
     if task is None or not task.is_live or stored is None:
         return None
     return stored if stored.status is TriggerStatus.ACTIVE else None
