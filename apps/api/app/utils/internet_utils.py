@@ -13,6 +13,7 @@ from app.constants.log_tags import LogTag
 from app.db.redis import get_cache, set_cache
 from app.db.repositories.search_urls import search_url_repository
 from app.models.search_models import SearchUrlDocument, URLResponse
+from app.utils.url_safety import checked_transport
 from shared.py.wide_events import log
 
 # Cap scraped HTML to 2 MiB so a single URL cannot exhaust memory
@@ -211,7 +212,9 @@ async def _fetch_following_redirects(
     Returns None once the redirect budget is exhausted.
     """
     current_url = url
-    async with httpx.AsyncClient(timeout=_REQUEST_TIMEOUT, follow_redirects=False) as client:
+    async with httpx.AsyncClient(
+        transport=checked_transport(), timeout=_REQUEST_TIMEOUT, follow_redirects=False
+    ) as client:
         for _ in range(_MAX_REDIRECTS + 1):
             response = await client.get(current_url)  # NOSONAR pythonsecurity:S5144
             if not response.is_redirect:
