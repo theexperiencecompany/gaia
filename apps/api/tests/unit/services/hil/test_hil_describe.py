@@ -181,6 +181,10 @@ class TestDescribeAction:
             ("LINEAR_CREATE_LINEAR_ISSUE", "Linear", "Create linear issue in Linear"),
             ("GOOGLECALENDAR_EVENTS_MOVE", "Google Calendar", "Events move in Google Calendar"),
             ("MICROSOFT_TEAMS_ARCHIVE_TEAM", "Microsoft Teams", "Archive team in Microsoft Teams"),
+            ("GOOGLE_MAPS_GEOCODE", "google_maps", "Geocode in google_maps"),
+            # The app is named once, and only its own name is dropped.
+            ("SLACK_SLACK_SEND", "Slack", "Slack send in Slack"),
+            ("TWITTER_CUSTOM_BATCH_FOLLOW", "X", "Twitter batch follow in X"),
         ],
     )
     def test_an_unmapped_tool_is_named_from_its_slug_and_app(

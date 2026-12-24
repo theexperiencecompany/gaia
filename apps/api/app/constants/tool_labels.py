@@ -14,6 +14,9 @@ secondary category line (the icon already conveys the integration), so curated
 tools render as a single clean line. Grow this map over time.
 """
 
+from itertools import accumulate
+import re
+
 # Curated, action-phrased labels keyed by raw tool slug (toolkit + function).
 TOOL_DISPLAY_NAMES: dict[str, str] = {
     # ── Google Calendar ────────────────────────────────────────────────
@@ -192,13 +195,13 @@ def humanize_tool_name(raw: str, category: str | None = None) -> str:
 def clean_tool_slug(raw: str, category: str | None = None) -> str:
     """Strip a raw slug's toolkit prefix and naming noise into words; callers set the case."""
     tokens = raw.split("_")
-    normalized_category = (category or "").replace("_", "").replace(" ", "").lower()
-
-    # Drop the leading toolkit tokens that spell the category ("MICROSOFT_TEAMS", "Microsoft Teams").
-    for count in range(1, len(tokens)):
-        if "".join(tokens[:count]).lower() == normalized_category:
-            tokens = tokens[count:]
-            break
+    if category is not None:
+        app = re.sub("[ _]", "", category).lower()
+        # Drop the leading tokens that spell the app ("MICROSOFT_TEAMS", "Microsoft Teams").
+        for count, spelled in enumerate(accumulate(tokens[:-1]), start=1):
+            if spelled.lower() == app:
+                tokens = tokens[count:]
+                break
 
     tokens = [t for t in tokens if t.upper() not in _NOISE_TOKENS]
     cleaned = " ".join(tokens) if tokens else raw
