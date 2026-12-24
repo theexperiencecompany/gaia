@@ -20,11 +20,26 @@ interface LapsedSubscriptionProps {
   refetchStatus: () => Promise<unknown>;
 }
 
+function lapsedMessage(
+  status: LapsedSubscriptionProps["latest"]["status"],
+): string {
+  switch (status) {
+    case "on_hold":
+      return "Your last payment didn't go through. Update your payment method, and GAIA picks up right where you left off.";
+    case "pending":
+      return "Your subscription hasn't been activated yet. Complete checkout or manage billing below.";
+    case "failed":
+      return "Your payment didn't go through, so this subscription is over. Subscribe again to get GAIA back.";
+    default:
+      return "Your subscription has ended. Your invoices and history are below.";
+  }
+}
+
 /** The plan page of someone whose subscription is not paying now: on hold and fixable, or over. */
 export function LapsedSubscription({
   latest,
   refetchStatus,
-}: LapsedSubscriptionProps) {
+}: Readonly<LapsedSubscriptionProps>) {
   const openUpgradeModal = useUpgradeModalStore((s) => s.openModal);
   // Only a held subscription comes back when the card is fixed; a failed one is over.
   const needsRecovery = latest.status === "on_hold";
@@ -46,13 +61,7 @@ export function LapsedSubscription({
           </Chip>
         </div>
         <p className="mt-3 text-sm text-zinc-400">
-          {needsRecovery
-            ? "Your last payment didn't go through. Update your payment method, and GAIA picks up right where you left off."
-            : latest.status === "pending"
-              ? "Your subscription hasn't been activated yet. Complete checkout or manage billing below."
-              : latest.status === "failed"
-                ? "Your payment didn't go through, so this subscription is over. Subscribe again to get GAIA back."
-                : "Your subscription has ended. Your invoices and history are below."}
+          {lapsedMessage(latest.status)}
         </p>
         {needsRecovery && (
           <div className="mt-4">

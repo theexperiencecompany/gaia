@@ -26,7 +26,7 @@ export function ShineBorder({
   shineColor = "#000000",
   className,
   style,
-}: ShineBorderProps) {
+}: Readonly<ShineBorderProps>) {
   return (
     <div
       style={

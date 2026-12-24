@@ -128,6 +128,7 @@ function row(fields: CatalogueRow): Plan {
 const ENTERPRISE = row({
   id: "6a158f054e866965fdac9ddd",
   dodo_product_id: "",
+  apple_product_id: null,
   name: "Enterprise",
   description: "For teams ready to roll GAIA out to every employee.",
   amount: 0,
@@ -151,6 +152,7 @@ const ENTERPRISE = row({
 const PRO_MONTHLY = row({
   id: "691d8f37091c87af56990f65",
   dodo_product_id: "pdt_0GMI0BaEpiWey31lpRzxP",
+  apple_product_id: null,
   name: "Pro",
   description: "Everything GAIA does, in one plan.",
   amount: 3000,
@@ -168,6 +170,7 @@ const PRO_YEARLY = row({
   ...PRO_MONTHLY,
   id: "691d8f38091c87af56990f66",
   dodo_product_id: "pdt_CXle39shXSw1YoinLaFZW",
+  apple_product_id: null,
   amount: 30000,
   duration: "yearly",
   plan_type: "pro",
@@ -212,6 +215,10 @@ function subscribed(
     can_upgrade: true,
     can_downgrade: true,
     has_ever_subscribed: true,
+    seller: null,
+    price: null,
+    next_billing_cycle: null,
+    also_paying: null,
     has_subscription: true,
     plan_type: "pro",
     status: "active",
@@ -456,6 +463,10 @@ describe("subscription settings", () => {
       latest_subscription: null,
       is_subscribed: false,
       has_ever_subscribed: false,
+      seller: null,
+      price: null,
+      next_billing_cycle: null,
+      also_paying: null,
       plan_type: "free",
     };
     const { container } = render(<SubscriptionSettings />);

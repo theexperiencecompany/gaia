@@ -138,6 +138,11 @@ function requestButton(wireId: string, label: string, style: string): string {
   return `<button${cls} data-q="${escapeHtmlAttr(wireId)}" onclick="q(this)">${escapeHtml(label)}</button>`;
 }
 
+function buttonClass(style: string | undefined): string {
+  if (style === "primary") return "p";
+  return style === "danger" ? "d" : "";
+}
+
 /** The buttons, which the script hides once the card settles. */
 function actions(card: Card): string {
   const invokeRows = invokeActionRows(card);
@@ -148,11 +153,7 @@ function actions(card: Card): string {
           requestButton(
             encodeCardActionData(action.actionId),
             action.label,
-            action.style === "primary"
-              ? "p"
-              : action.style === "danger"
-                ? "d"
-                : "",
+            buttonClass(action.style),
           ),
         )
         .join("")}</div>`,

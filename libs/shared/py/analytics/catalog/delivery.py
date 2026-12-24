@@ -7,10 +7,10 @@ that place and the rule that chose it, so routing is measurable on each event.
 
 from typing import Literal, TypedDict
 
-#: A chat app (Telegram, WhatsApp, ...) or the GAIA app itself.
-ProactiveDestinationKind = Literal["chat_app", "in_app"]
+#: A chat app (Telegram, WhatsApp, ...), the user's phone by push, or the GAIA app itself.
+ProactiveDestinationKind = Literal["chat_app", "phone", "in_app"]
 
-#: Why: it led the user's chat-app order, or no chat app was usable.
+#: Why: it led the user's order, or no phone or chat app was usable.
 ProactiveDestinationBasis = Literal["priority", "no_chat_app"]
 
 

@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# gh api, as far as CI's scripts use it, against GITHUB_API_URL.
+set -uo pipefail
+[[ "${1:-}" == api ]] || { echo "the stand-in gh has no command: $*" >&2; exit 64; }
+shift
+method="" path="" jq="" silent="" fields=()
+while (( $# )); do
+  case "$1" in
+    -X|--method) method=$2; shift 2 ;;
+    -q|--jq) jq=$2; shift 2 ;;
+    -f|-F|--field|--raw-field) fields+=("$2"); shift 2 ;;
+    -H|--header) shift 2 ;;
+    --paginate) shift ;;
+    --silent) silent=1; shift ;;
+    -*) echo "the stand-in gh has no flag $1" >&2; exit 64 ;;
+    *) path=$1; shift ;;
+  esac
+done
+body=()
+if (( ${#fields[@]} )); then
+  body=(--data "$(printf '%s\n' "${fields[@]}" | jq -Rnc '[inputs | capture("^(?<key>[^=]+)=(?<value>.*)$")] | from_entries')")
+fi
+out=$(curl -sS -g -X "${method:-$( (( ${#fields[@]} )) && echo POST || echo GET)}" ${body[@]+"${body[@]}"} -w '\n%{http_code}' "$GITHUB_API_URL/${path#/}") || exit 1
+code=${out##*$'\n'} out=${out%$'\n'*}
+if (( code >= 300 )); then
+  printf '%s\n' "$out"
+  echo "gh: HTTP $code" >&2
+  exit 1
+fi
+[[ -n $silent ]] && exit 0
+if [[ -n $jq ]]; then jq -r "$jq" <<< "$out"; else printf '%s\n' "$out"; fi

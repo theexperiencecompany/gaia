@@ -14,7 +14,7 @@ name: CI
 #   full — merge_group, a master push with no green queue run, dispatch:
 #          everything above plus the integration/bridge/browser slices
 #          (regression-proof for service-tier tests rides the integration
-#          slice; lint-python proves the unit-tier ones on every push), the dependency
+#          slice; verify-contracts proves the unit-tier ones on every push), the dependency
 #          audit, the scans, the image build, the self-host end to end and
 #          coverage; on master the
 #          deploy phases.
@@ -62,6 +62,14 @@ on:
         description: Check the branch as a merge-queue run against this one would (master), its changed modules' mutation included, before it is queued. Empty runs every check, changed or not
         type: string
         default: ""
+      only:
+        description: 'With base: run only these checks, a JSON list of names as GitHub shows them (["test-python (unit-a)"]). The merge queue uses it to find which PR of a failed batch broke a check'
+        type: string
+        default: ""
+      all:
+        description: Run every check the branch reaches. The merge queue does that for each PR already, so name the checks you need in `only` instead
+        type: boolean
+        default: false
 
 # Per-SHA group, deliberately not per PR. A per-PR group with
 # cancel-in-progress makes the new push WAIT until the old run has finished
@@ -74,11 +82,12 @@ on:
 #
 # A manual run takes one of three lines instead, and waits there for the run before it
 # (`queue: max` keeps every waiting run). Manual runs took 62% of all machine time on
-# 2026-12-23, and merge batches waited minutes behind them. Not on master: that one deploys.
+# 2026-12-23, and merge batches waited minutes behind them. Not on master: that one deploys. Nor
+# the merge queue's own (gitea-mq-alone/): every queued PR waits for its answer.
 concurrency:
-  group: ${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/master' && format('ci-manual-{0}', (endsWith(github.run_number, '0') || endsWith(github.run_number, '1') || endsWith(github.run_number, '2')) && 1 || (endsWith(github.run_number, '3') || endsWith(github.run_number, '4') || endsWith(github.run_number, '5')) && 2 || 3) || format('ci-{0}-{1}', github.head_ref || github.ref, github.sha) }}
-  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/master' }}
-  queue: ${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/master' && 'max' || 'single' }}
+  group: ${{ github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/gitea-mq-alone/') && github.ref != 'refs/heads/master' && format('ci-manual-{0}', (endsWith(github.run_number, '0') || endsWith(github.run_number, '1') || endsWith(github.run_number, '2')) && 1 || (endsWith(github.run_number, '3') || endsWith(github.run_number, '4') || endsWith(github.run_number, '5')) && 2 || 3) || format('ci-{0}-{1}', github.head_ref || github.ref, github.sha) }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/gitea-mq-alone/') || github.ref == 'refs/heads/master' }}
+  queue: ${{ github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/gitea-mq-alone/') && github.ref != 'refs/heads/master' && 'max' || 'single' }}
 
 permissions:
   contents: read
@@ -89,8 +98,9 @@ env:
   # merge branch is a merge-queue run, so it is `merge_group`, exactly like
   # GitHub's own queue. Scripts read CI_EVENT (falling back to
   # GITHUB_EVENT_NAME off this workflow); job-level conditions, which cannot
-  # read env, read detect's ci_event output.
-  CI_EVENT: ${{ startsWith(github.ref, 'refs/heads/gitea-mq/') && 'merge_group' || github.event_name }}
+  # read env, read detect's ci_event output. So is a run limited to some checks: the queue
+  # started it to repeat what failed there.
+  CI_EVENT: ${{ (startsWith(github.ref, 'refs/heads/gitea-mq/') || inputs.only) && 'merge_group' || github.event_name }}
   # The branch a queue run lands on (a gitea-mq branch always targets master), or the one
   # a manual run was told to compare with: without one it has no diff and mutates nothing.
   QUEUE_BASE_REF: ${{ github.event.merge_group.base_ref || (startsWith(github.ref, 'refs/heads/gitea-mq/') && 'refs/heads/master') || inputs.base || '' }}
@@ -153,7 +163,14 @@ jobs:
           filter: blob:none
           persist-credentials: false
 
-      # First, so a superseded run stops before it spends anything: the branch's
+      - name: A manual run names the checks it needs
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/master'
+        env:
+          ONLY_CHECKS: ${{ inputs.only }}
+          ALL_CHECKS: ${{ inputs.all }}
+        run: bash scripts/ci/changes.sh manual-scope
+
+      # Before the rest, so a superseded run stops before it spends anything: the branch's
       # older runs, and the runs of gitea-mq batches that left the queue.
       - name: Cancel superseded runs
         env:
@@ -232,6 +249,7 @@ jobs:
       - name: Read the test-python slice matrices
         id: slices
         env:
+          ONLY_CHECKS: ${{ inputs.only }}
           CI_TIER: ${{ steps.tier.outputs.tier }}
           TEST_TIMINGS_DIR: ${{ runner.temp }}/test-timings
         run: bash scripts/ci/pytest.sh slices >> "$GITHUB_OUTPUT"
@@ -254,7 +272,7 @@ jobs:
       # A second manual run of a branch starts only what failed or what the new commits reach.
       - name: Skip the jobs this branch's earlier manual runs passed
         id: passed-jobs
-        if: github.event_name == 'workflow_dispatch' && inputs.base != ''
+        if: github.event_name == 'workflow_dispatch' && inputs.base != '' && inputs.only == ''
         # Through env, never inline: a branch name is whatever its author typed.
         env:
           GH_TOKEN: ${{ github.token }}
@@ -265,6 +283,7 @@ jobs:
         id: affected
         env:
           PASSED_JOBS: ${{ steps.passed-jobs.outputs.passed_jobs }}
+          ONLY_CHECKS: ${{ inputs.only }}
           GAIA_PR_BASE: ${{ steps.base.outputs.base_ref }}
           # verified keeps only what a deploy ships and what only a master push publishes.
           CI_TIER: ${{ steps.tier.outputs.tier }}
@@ -444,7 +463,6 @@ jobs:
           filter: blob:none
           persist-credentials: false
       - uses: ./.github/actions/task-files
-      - uses: ./.github/actions/setup-uv
       - uses: ./.github/actions/setup-node-pnpm
         with:
           only-nx: "true"
@@ -534,7 +552,6 @@ jobs:
           filter: blob:none
           persist-credentials: false
       - uses: ./.github/actions/task-files
-      - uses: ./.github/actions/setup-uv
       - uses: ./.github/actions/setup-node-pnpm
         with:
           only-nx: "true"
@@ -550,6 +567,13 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+      # The CI pipeline's models are Go programs.
+      - name: Set up Go for the CI pipeline models
+        if: contains(fromJSON(needs.detect.outputs.job_tasks)['verify-python'], 'verification-ci-pipeline:check')
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: verification/ci-pipeline/go.mod
+          cache-dependency-path: verification/ci-pipeline/go.sum
       # Every check detect picked for this job, through nx (tools/ci/project.json and
       # the code projects' targets); a failed check's status is posted as it fails.
       - name: Run this job's checks through nx
@@ -586,8 +610,9 @@ jobs:
           status: ${{ job.status }}
           name: verify-python
 
-  # ── verify-contracts: CrossHair over the pure functions' properties ──────
-  # Beside the protocol models it shared 4 vCPUs with TLC, and each took twice as long.
+  # ── verify-contracts: CrossHair over the pure functions' properties, and the unit-tier
+  # regression-proof. Beside the protocol models, CrossHair shared 4 vCPUs with TLC and each took
+  # twice as long; in lint-python, regression-proof ended the job at 6-7 min, last of the batch.
   verify-contracts:
     name: verify-contracts
     needs: [detect]
@@ -616,7 +641,6 @@ jobs:
           filter: blob:none
           persist-credentials: false
       - uses: ./.github/actions/task-files
-      - uses: ./.github/actions/setup-uv
       - uses: ./.github/actions/setup-node-pnpm
         with:
           only-nx: "true"
@@ -965,6 +989,8 @@ jobs:
     needs: [detect]
     if: ${{ !cancelled() && contains(fromJSON(needs.detect.outputs.jobs), 'web-build') }}
     uses: ./.github/workflows/web-build.yml
+    with:
+      queue_verified: ${{ needs.detect.outputs.tier == 'verified' }}
     permissions:
       contents: read
       deployments: write
@@ -1021,7 +1047,6 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
       - uses: ./.github/actions/task-files
-      - uses: ./.github/actions/setup-uv
       # run-job and post-statuses read the job's checks from the nx graph.
       - uses: ./.github/actions/setup-node-pnpm
         with:
@@ -1139,8 +1164,9 @@ jobs:
       issues: write # `verdict.py flaky-issues` files the flaky tests
     strategy:
       fail-fast: false
-      # All at once, but 4 at a time on a manual run, which leaves machines for the queue.
-      max-parallel: ${{ github.event_name == 'workflow_dispatch' && 4 || 24 }}
+      # 10, not all 13: the short slices start as the first ones end, and coverage still ends before
+      # the longest job (8 ended it 30 s after, run 51524433587). 4 on a manual run.
+      max-parallel: ${{ github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/gitea-mq-alone/') && 4 || 10 }}
       matrix:
         # scripts/ci/lib/test-slices.json, cut to this run's tier by
         # `pytest.sh slices`.
@@ -1259,7 +1285,7 @@ jobs:
       # nothing. Against the change's own base (a merge group's base commit),
       # never master: a stacked change would be charged with every regression
       # test the changes below it added. Here only the tests that need the
-      # services this slice has; lint-python's ci:regression-proof proves the
+      # services this slice has; verify-contracts' ci:regression-proof proves the
       # rest on every push. Its own verdict uploads below.
       - name: Changed regression tests must fail on base
         if: ${{ !cancelled() && env.SLICE_NAME == 'integration' && (github.event_name == 'pull_request' || env.CI_EVENT == 'merge_group') }}
@@ -1354,8 +1380,8 @@ jobs:
   # (`e2e run --tag screen`).
   # Sharded, each shard on its own stack: one job ran the specs and the bot
   # scenarios back to back in ~33 min (12.7 + 12.5 of it the two suites, run
-  # 45053628480), so it alone set every PR's time to green. A shard pays ~3 min
-  # of setup and boot; the bot scenarios take four shards to land near 6 min. A new
+  # 45053628480), so it alone set every PR's time to green. A shard pays ~1 min of setup, so a
+  # suite takes the fewest that end before the longest job: three here, four for the bots. A new
   # shard is one more matrix value and one more `*<count>` in the gate.
   web-e2e-screen:
     name: web-e2e-screen (${{ matrix.shard }}/${{ strategy.job-total }})
@@ -1365,9 +1391,9 @@ jobs:
     timeout-minutes: 18
     strategy:
       fail-fast: false
-      max-parallel: ${{ github.event_name == 'workflow_dispatch' && 2 || 5 }}
+      max-parallel: ${{ github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/gitea-mq-alone/') && 2 || 3 }}
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3]
     env:
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
       SIM_STACK_LOGS: ${{ github.workspace }}/sim-stack
@@ -1458,9 +1484,9 @@ jobs:
     timeout-minutes: 16
     strategy:
       fail-fast: false
-      max-parallel: ${{ github.event_name == 'workflow_dispatch' && 2 || 5 }}
+      max-parallel: ${{ github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/gitea-mq-alone/') && 2 || 4 }}
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3, 4]
     env:
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
       SIM_STACK_LOGS: ${{ github.workspace }}/sim-stack
@@ -1499,8 +1525,9 @@ jobs:
     needs: [detect, test-python]
     # No `!cancelled()`: with a slice red there is no complete data to combine.
     # Not the browser slice: it is advisory and traces nothing (it covered 128
-    # lines no other slice did, 0.1 point of 117,937, batch run 50671348095).
-    if: contains(fromJSON(needs.detect.outputs.tasks), 'api:test') && github.event_name != 'pull_request'
+    # lines no other slice did, 0.1 point of 117,937, batch run 50671348095). Nor on a run
+    # limited to some checks: a few slices never reach the floor.
+    if: contains(fromJSON(needs.detect.outputs.tasks), 'api:test') && github.event_name != 'pull_request' && !inputs.only
     runs-on: ubuntu-24.04
     env:
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
@@ -1628,7 +1655,7 @@ jobs:
       # makes starts at once. 6 was sized for the old 20-job pool, where shards
       # waited a p90 of 19 min for a runner; the Team plan's 60 hold a batch's
       # ~23 other jobs beside the 24 shards a plan can make. A manual run takes 4 at a time.
-      max-parallel: ${{ github.event_name == 'workflow_dispatch' && 4 || 24 }}
+      max-parallel: ${{ github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/gitea-mq-alone/') && 4 || 24 }}
       matrix:
         shard: ${{ fromJSON(needs.detect.outputs.mutation_shards) }}
     steps:
@@ -1795,6 +1822,7 @@ jobs:
         with:
           services: "false"
           models: "true"
+          chromium: "true"
 
   # ── Quality gate (the one required check) ────────────────────────────────
   quality-gate:
@@ -1866,7 +1894,7 @@ jobs:
           # the family the shards report under and how many detect planned, so
           # a shard cancelled before its upload cannot be spoken for by another.
           EXPECT: >-
-            detect=${{ needs.detect.result }},lint-node=${{ needs.lint-node.result }},lint-python=${{ needs.lint-python.result }},verify-python=${{ needs.verify-python.result }},verify-contracts=${{ needs.verify-contracts.result }},lint-mixed=${{ needs.lint-mixed.result }},test-harness=${{ needs.test-harness.result }},ts-build-test=${{ needs.ts-build-test.result }},web-test=${{ needs.web-test.result }},scan=${{ needs.scan.result }},test-python=${{ needs.test-python.result }},coverage=${{ needs.coverage.result }},docker-image=${{ needs.docker-image.result }},test-mutation@mutation*${{ needs.detect.outputs.mutation_count }}=${{ needs.test-mutation.result }},web-build=${{ needs.web-build.result }},desktop-build=${{ needs.desktop-build.result }},selfhost-e2e=${{ needs.selfhost-e2e.result }},web-e2e-screen@web-e2e-screen*5=${{ needs.web-e2e-screen.result }},bot-harness-e2e@bot-harness-e2e*5=${{ needs.bot-harness-e2e.result }},e2e-agentic=${{ needs.e2e-agentic.result }}
+            detect=${{ needs.detect.result }},lint-node=${{ needs.lint-node.result }},lint-python=${{ needs.lint-python.result }},verify-python=${{ needs.verify-python.result }},verify-contracts=${{ needs.verify-contracts.result }},lint-mixed=${{ needs.lint-mixed.result }},test-harness=${{ needs.test-harness.result }},ts-build-test=${{ needs.ts-build-test.result }},web-test=${{ needs.web-test.result }},scan=${{ needs.scan.result }},test-python=${{ needs.test-python.result }},coverage=${{ needs.coverage.result }},docker-image=${{ needs.docker-image.result }},test-mutation@mutation*${{ needs.detect.outputs.mutation_count }}=${{ needs.test-mutation.result }},web-build=${{ needs.web-build.result }},desktop-build=${{ needs.desktop-build.result }},selfhost-e2e=${{ needs.selfhost-e2e.result }},web-e2e-screen@web-e2e-screen*3=${{ needs.web-e2e-screen.result }},bot-harness-e2e@bot-harness-e2e*4=${{ needs.bot-harness-e2e.result }},e2e-agentic=${{ needs.e2e-agentic.result }}
         run: python3 scripts/ci/verdict.py consolidate "$RUNNER_TEMP/verdicts" --expect "$EXPECT" --out "$RUNNER_TEMP/gate-verdict"
       # Its own directory: the one above holds every lane's verdict, which this
       # job does not own.
@@ -1879,43 +1907,6 @@ jobs:
           path: ${{ runner.temp }}/gate-verdict
 
   # ── Master only: the docker build phase beside the checks, deploy after ──
-  # A deploy parked on an environment gate nothing can release holds
-  # build.yml's master concurrency group, and every later push's docker phase
-  # queues behind it. No needs: it must clear the slot before this run's
-  # build-images reaches the same group.
-  deploy-unwedge:
-    if: github.ref == 'refs/heads/master'
-    runs-on: ubuntu-24.04
-    # Above unwedge's 15 min limit: it waits out a gate still inside it.
-    timeout-minutes: 20
-    permissions:
-      actions: write # force-cancel the wedged run
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 1
-          persist-credentials: false
-      - name: Force-cancel runs wedged on a deployment gate
-        id: unwedge
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash scripts/ci/deploy.sh unwedge
-      # !cancelled(): a reap done before a later request failed still alerts.
-      # continue-on-error on the send only, as in build.yml's orphan alert.
-      - name: Notify — wedged deploy cancelled
-        if: ${{ !cancelled() && steps.unwedge.outputs.reaped != '' }}
-        continue-on-error: true
-        env:
-          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
-          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
-          COLOR: "#ffa94d"
-          MESSAGE: |
-            ⚠️ **Wedged Backend Deploy Cancelled**
-            **Run(s):** `${{ steps.unwedge.outputs.reaped }}`
-            Their production deploy sat on an environment gate with no reviewers or wait timer, so nothing could release it, and it was blocking every later deploy. They never reached a runner, so production was not touched.
-            This run (`${{ github.sha }}`) deploys everything they carried. If this keeps happening, raise it with GitHub support.
-        run: bash scripts/ci/deploy.sh notify
-
   # build-images starts right after detect and builds/publishes the docker
   # images while every check runs; trigger-build runs the deploy plan after
   # the gate, fed the build phase's outputs. The deploy decision lives in
@@ -2007,6 +1998,45 @@ jobs:
         run: |
           pnpm --filter ./apps/usercontent-worker exec wrangler deploy --config wrangler.jsonc \
             --tag "${GITHUB_SHA::7}" --message "GitHub Actions: ${GITHUB_ACTOR} run ${GITHUB_RUN_ID}"
+
+  # ── Master only: free a deploy GitHub never lets start ───────────────────
+  # Beside the deploys, so it sees one get stuck whenever that happens: a timer
+  # starts hours late, and a look per merge misses the last merge's own deploy.
+  # Done within a minute when the deploys start as they should.
+  deploy-unwedge:
+    needs: [quality-gate, build-images]
+    if: ${{ always() && github.ref == 'refs/heads/master' && needs.quality-gate.result == 'success' }}
+    runs-on: ubuntu-24.04
+    # Above UNWEDGE_WATCH_SECS (17 min), which ends the watch without a failure.
+    timeout-minutes: 20
+    permissions:
+      actions: write # force-cancel the wedged run
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Watch this run's deploys start, force-cancel a run wedged on its gate
+        id: unwedge
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/deploy.sh unwedge
+      # When it cancels this very run, deploy-stranded.yml sends the message.
+      # continue-on-error on the send only, as in build.yml's orphan alert.
+      - name: Notify - wedged deploy cancelled
+        if: ${{ !cancelled() && steps.unwedge.outputs.reaped != '' }}
+        continue-on-error: true
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+          STATE: deploy_blocked
+          SUBJECT: a production deploy GitHub never started was cancelled
+          IMPACT: unchanged. The deploy never reached a machine, and this newer run ships its changes.
+          CAUSE: GitHub held run ${{ steps.unwedge.outputs.reaped }} on an environment nobody has to approve, and every later deploy waited behind it.
+          ACTION: nothing. If this keeps happening, raise it with GitHub support.
+          CLEARS_WHEN: this run's deploy goes green.
+        run: bash scripts/ci/deploy.sh notify
 
   # ── Master only: record that this commit shipped ──────────────────────────
   # Moves the ci/shipped tag that detect's base never passes (changes.sh

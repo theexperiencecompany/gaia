@@ -37,9 +37,7 @@ function scrollSectionIntoView(
   const sectionRect = section.getBoundingClientRect();
   const containerRect = useWindowScroll
     ? { top: 0, bottom: window.innerHeight }
-    : scrollContainer
-      ? scrollContainer.getBoundingClientRect()
-      : null;
+    : scrollContainer?.getBoundingClientRect();
   if (!containerRect) return;
 
   const currentScrollTop = useWindowScroll
@@ -107,18 +105,24 @@ function sliceUseCases(
   return useCases.slice(0, slicePerTab || (rows ? rows * columns : undefined));
 }
 
+const CATEGORY_LABELS: Partial<Record<string, string>> = {
+  all: "All",
+  featured: "Featured",
+  workflows: "Your Workflows",
+};
+
 // A single animated, selectable category filter chip.
 function CategoryChip({
   category,
   index,
   isSelected,
   onClick,
-}: {
+}: Readonly<{
   category: string;
   index: number;
   isSelected: boolean;
   onClick: () => void;
-}) {
+}>) {
   return (
     <m.div
       className="shrink-0"
@@ -137,20 +141,11 @@ function CategoryChip({
         size="lg"
         onClick={onClick}
       >
-        {category === "featured" ? (
-          <StarAward01Icon width={18} height={18} />
-        ) : category === "workflows" ? (
+        {category === "featured" && <StarAward01Icon width={18} height={18} />}
+        {category === "workflows" && (
           <WorkflowCircle03Icon width={18} height={18} />
-        ) : undefined}
-        <Chip.Label>
-          {category === "all"
-            ? "All"
-            : category === "featured"
-              ? "Featured"
-              : category === "workflows"
-                ? "Your Workflows"
-                : category}
-        </Chip.Label>
+        )}
+        <Chip.Label>{CATEGORY_LABELS[category] ?? category}</Chip.Label>
       </Chip>
     </m.div>
   );
@@ -184,7 +179,7 @@ export default function UseCaseSection({
   columns = 4,
   scroller,
   options = {},
-}: {
+}: Readonly<{
   dummySectionRef: React.RefObject<HTMLDivElement | null>;
   exploreWorkflows?: UseCase[];
   setShowUseCases?: React.Dispatch<React.SetStateAction<boolean>>;
@@ -195,7 +190,7 @@ export default function UseCaseSection({
   scroller?: HTMLElement | null;
   /** Display/layout toggles — all optional; see {@link UseCaseSectionOptions}. */
   options?: UseCaseSectionOptions;
-}) {
+}>) {
   const {
     hideUserWorkflows = false,
     centered = true,
@@ -346,7 +341,8 @@ function gridClassName(opts: {
   noMaxWidth: boolean;
   setShowUseCases?: React.Dispatch<React.SetStateAction<boolean>>;
 }): string {
-  return `${opts.disableCentering ? "" : "mx-auto"} grid ${opts.noMaxWidth ? "" : opts.setShowUseCases ? "max-w-5xl" : "max-w-7xl"} grid-cols-1 gap-6 sm:grid-cols-2`;
+  const maxWidth = opts.setShowUseCases ? "max-w-5xl" : "max-w-7xl";
+  return `${opts.disableCentering ? "" : "mx-auto"} grid ${opts.noMaxWidth ? "" : maxWidth} grid-cols-1 gap-6 sm:grid-cols-2`;
 }
 
 interface UseCasesGridProps {
@@ -373,7 +369,7 @@ function UseCasesGrid({
   showDescriptionAsTooltip,
   useBlurEffect,
   opensInView,
-}: UseCasesGridProps) {
+}: Readonly<UseCasesGridProps>) {
   const sliced = sliceUseCases(useCases, slicePerTab, rows, columns);
   return (
     <m.div
@@ -430,7 +426,7 @@ function UserWorkflowsGrid({
   setShowUseCases,
   showDescriptionAsTooltip,
   useBlurEffect,
-}: UserWorkflowsGridProps) {
+}: Readonly<UserWorkflowsGridProps>) {
   return (
     <m.div
       className={`${gridClassName({ disableCentering, noMaxWidth, setShowUseCases })} ${COLUMN_CLASSES[columns] ?? COLUMN_CLASSES[4]}`}
@@ -468,12 +464,12 @@ function UseCaseEmptyStates({
   selectedCategory,
   isLoadingWorkflows,
   workflowsLength,
-}: {
+}: Readonly<{
   filteredUseCasesLength: number;
   selectedCategory: string | null;
   isLoadingWorkflows: boolean;
   workflowsLength: number;
-}) {
+}>) {
   return (
     <>
       {/* Empty states */}

@@ -27,11 +27,11 @@ export function StatusIndicator({
   animate,
   move,
   stage,
-}: {
+}: Readonly<{
   animate: boolean;
   move: boolean;
   stage: ReceiptPrinterStage;
-}) {
+}>) {
   const motionProps = fadeScaleMotion(animate, move);
 
   return (

@@ -19,7 +19,7 @@ export default function SubtaskManager({
   subtasks,
   onSubtasksChange,
   className,
-}: SubtaskManagerProps) {
+}: Readonly<SubtaskManagerProps>) {
   const [newSubtaskTitle, setNewSubtaskTitle] = useState("");
   const [editingSubtaskId, setEditingSubtaskId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState("");

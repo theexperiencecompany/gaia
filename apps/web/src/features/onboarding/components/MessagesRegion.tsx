@@ -16,7 +16,7 @@ interface MessagesRegionProps {
   state: OnboardingState;
 }
 
-function MessagesRegionImpl({ state }: MessagesRegionProps) {
+function MessagesRegionImpl({ state }: Readonly<MessagesRegionProps>) {
   // Narrowed to exactly the fields the transcript derives from so the memo
   // skips recompute on unrelated updates (e.g. typing a draft).
   const { responses, questionIndex, selectedNeeds, otherNeed } = state;

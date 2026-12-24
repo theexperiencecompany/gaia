@@ -164,6 +164,21 @@ class TestDeduplicateEmails:
         result = _deduplicate_emails(emails)
         assert len(result) == 1
 
+    def test_one_notice_sent_to_two_addresses_counts_once(self) -> None:
+        notice = "Your invoice is ready for"
+        emails = [
+            ProfileEmail(messageText=f"{notice} {'q' * 40}@mail.example.com"),
+            ProfileEmail(messageText=f"{notice} {'z' * 40}@other.example.org"),
+        ]
+        assert _deduplicate_emails(emails) == emails[:1]
+
+    def test_an_email_holding_only_an_address_is_left_out(self) -> None:
+        emails = [
+            ProfileEmail(messageText="ana@mail.example.com"),
+            ProfileEmail(messageText="Valid content here from a platform notification"),
+        ]
+        assert _deduplicate_emails(emails) == emails[1:]
+
     def test_keeps_different_emails(self) -> None:
         emails = [
             ProfileEmail(

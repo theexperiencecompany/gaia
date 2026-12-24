@@ -3,7 +3,7 @@ import { create } from "zustand";
 import { devtools } from "zustand/middleware";
 import { track } from "@/lib/analytics";
 
-import { type CheckoutSource, pricingApi } from "../api/pricingApi";
+import { pricingApi } from "../api/pricingApi";
 import {
   CHECKOUT_CONFIRM_BACKOFF_FACTOR,
   CHECKOUT_CONFIRM_INITIAL_DELAY_MS,
@@ -16,6 +16,7 @@ import {
   CHECKOUT_OVERLAY_LOAD_TIMEOUT_MS,
 } from "../constants";
 import { closeDodoOverlay, openDodoOverlay } from "../lib/dodoOverlay";
+import type { WebCheckoutSource } from "../types";
 
 /**
  * Where an embedded checkout is in its life. Only the server makes a
@@ -66,7 +67,7 @@ const STEP_REACHED_BY: Partial<
 /** What the overlay run in flight is buying, from where, and how far it got. */
 interface OpenCheckout {
   billingCycle: CheckoutBillingCycle;
-  source: CheckoutSource;
+  source: WebCheckoutSource;
   furthestStep: CheckoutStep;
 }
 
@@ -105,7 +106,7 @@ interface CheckoutOverlayStore {
   openCheckout: OpenCheckout | null;
   startCheckout: (
     billingCycle: CheckoutBillingCycle,
-    source: CheckoutSource,
+    source: WebCheckoutSource,
   ) => Promise<void>;
   handleCheckoutEvent: (event: CheckoutEvent) => void;
   /** Dodo sent the browser back with the subscription it created (the

@@ -6,10 +6,10 @@ import { resolveArtifactSrc } from "@/features/chat/api/sessionFilesApi";
 export function GalleryImage({
   img,
   aspectRatio = "3/2",
-}: {
+}: Readonly<{
   img: { src: string; alt?: string; caption?: string };
   aspectRatio?: string;
-}) {
+}>) {
   const params = useParams<{ id?: string }>();
   const src = resolveArtifactSrc(img.src, params?.id) ?? img.src;
   return (

@@ -91,7 +91,7 @@ async def test_each_row_field_write_pushes_once(
     conversation_id = await _conversation(owners, user_id)
 
     await conversation_repository.set_starred(conversation_id, user_id=user_id, starred=True)
-    await conversation_repository.set_unread(conversation_id, user_id=user_id, unread=True)
+    await conversation_repository.mark_unread(conversation_id, user_id=user_id)
     await conversation_repository.set_description(
         conversation_id, user_id=user_id, description="Trip plans"
     )

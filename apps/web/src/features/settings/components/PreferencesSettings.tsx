@@ -49,12 +49,12 @@ function IdentitySettingsSection({
   preferences,
   onUpdate,
   isUpdating,
-}: {
+}: Readonly<{
   preferences: PreferenceValues;
   /** Replaces the whole preference object and schedules the debounced save. */
   onUpdate: (next: PreferenceValues) => void;
   isUpdating: boolean;
-}) {
+}>) {
   const timezoneOptions = getTimezoneList().map((tz) => ({
     value: tz.value,
     label: tz.formattedLabel,
@@ -181,9 +181,9 @@ function IdentitySettingsSection({
 
 export default function PreferencesSettings({
   setModalAction,
-}: {
+}: Readonly<{
   setModalAction: React.Dispatch<React.SetStateAction<ModalAction | null>>;
-}) {
+}>) {
   const user = useCurrentUser();
   const queryClient = useQueryClient();
   const [isUpdating, setIsUpdating] = useState(false);
@@ -333,6 +333,14 @@ export default function PreferencesSettings({
     lastSavedPreferences.current = newPreferences;
   }, [user?.onboarding?.preferences, user?.timezone]);
 
+  let responseStyleKey: string | null = null;
+  if (preferences.response_style) {
+    const isListed = responseStyleOptions.some(
+      (option) => option.value === preferences.response_style,
+    );
+    responseStyleKey = isListed ? preferences.response_style : "other";
+  }
+
   return (
     <SettingsPage>
       <IdentitySettingsSection
@@ -345,15 +353,7 @@ export default function PreferencesSettings({
         <SettingsRow label="Response Style" stacked>
           <Select
             placeholder="Select response style"
-            selectedKey={
-              preferences.response_style
-                ? responseStyleOptions.some(
-                    (option) => option.value === preferences.response_style,
-                  )
-                  ? preferences.response_style
-                  : "other"
-                : null
-            }
+            selectedKey={responseStyleKey}
             onSelectionChange={handleResponseStyleChange}
             isDisabled={isUpdating}
           >

@@ -19,11 +19,6 @@ interface MentionEditorProps {
   toolNames: string[];
   /** Icon for a given mention name (lets each mention show its own icon). */
   renderMentionIcon?: (name: string) => ReactNode;
-  /**
-   * @deprecated The v3 chip is rounded with Tailwind; kept so existing callers
-   * can still pass a radius value.
-   */
-  mentionRadius?: string;
   placeholder?: string;
   maxLength?: number;
   /** Override the wrapper styling (border/background/radius). */
