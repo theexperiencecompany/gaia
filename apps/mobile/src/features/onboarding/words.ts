@@ -101,9 +101,13 @@ export const WORDS = {
     restore: "Restore",
     terms: "Terms",
     privacy: "Privacy",
-    failed: "That didn't go through. You haven't been charged.",
-    restoreFailed: "I couldn't check with the store. Try again?",
-    nothingToRestore: "There's no plan to restore on this store account.",
+    loading: "Loading the plans",
+    unreachable:
+      "We couldn't load the plans. Check your connection and try again.",
+    retry: "Try again",
+    paid: "You're all set",
+    paidLine: "GAIA Pro is on, here and everywhere else you use GAIA.",
+    paidGo: "Continue",
   },
   plan: {
     checking: "One sec",

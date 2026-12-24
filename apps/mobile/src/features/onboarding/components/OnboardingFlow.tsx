@@ -79,14 +79,10 @@ export function OnboardingFlow({
   const { width, height } = useSafeAreaFrame();
   const { top } = useSafeAreaInsets();
   const flow = useOnboardingFlow(ports);
-  const { state, step, dispatch, unpass, answersSave, submission } = flow;
+  const { state, step, isSelling, dispatch, unpass, answersSave, submission } =
+    flow;
   const dressing = useDressing(ports, startsDressing);
   const isDressing = step === "customise" && dressing.draft !== null;
-  const isSelling =
-    step === "plan" &&
-    state.preferencesPersisted &&
-    ports.plan.state === "none" &&
-    ports.planStore !== undefined;
   const scene = isDressing ? "wardrobe" : isSelling ? "paywall" : step;
   const layout = useMemo(
     () => layoutOf(scene, { width, height, insetTop: top }),

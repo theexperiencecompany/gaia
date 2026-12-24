@@ -1,5 +1,7 @@
+import type { PurchasePhase } from "@gaia/shared/billing";
 import { FIELD_NAMES, questions } from "@gaia/shared/onboarding/questions";
 import type { OnboardingState } from "@gaia/shared/onboarding/state/types";
+import type { PlanStore } from "@/features/billing/offers";
 import type { PlanStatus } from "../onboarding-ports";
 import type { CueName } from "../rehearsal";
 import type { PhoneStep } from "../steps";
@@ -27,9 +29,10 @@ export interface OnboardingPreview {
   sells?: boolean;
   /** What the plan turns out to be when it is checked again. */
   planOnCheck?: PlanStatus["state"];
-  /** Plans can be bought, at made-up prices. */
-  hasStore?: boolean;
-  buyingFails?: boolean;
+  /** Plans can be bought, at made-up prices, and how the store answers. */
+  shop?: Exclude<PlanStore["status"], "not-sold">;
+  /** Where buying ends; paid unless it says otherwise. */
+  buying?: PurchasePhase;
   /** The phone may still ask about notifications. */
   canReach?: boolean;
   /** How many times slower than real. The keyboard is the system's and keeps its own pace. */
@@ -79,7 +82,7 @@ export const ONBOARDING_PREVIEWS: readonly OnboardingPreview[] = [
     id: "all",
     title: "The whole way through",
     canReach: true,
-    hasStore: true,
+    shop: "ready",
   },
   { id: "hello", title: "Hello" },
   { id: "job", title: "What do you do?", draft: JOB },
@@ -104,7 +107,7 @@ export const ONBOARDING_PREVIEWS: readonly OnboardingPreview[] = [
     title: "The plans",
     draft: SAVED,
     passed: DRESSED,
-    hasStore: true,
+    shop: "ready",
     canReach: true,
   },
   {
@@ -112,8 +115,30 @@ export const ONBOARDING_PREVIEWS: readonly OnboardingPreview[] = [
     title: "The plans, buying fails",
     draft: SAVED,
     passed: DRESSED,
-    hasStore: true,
-    buyingFails: true,
+    shop: "ready",
+    buying: { name: "failed", reason: "store" },
+  },
+  {
+    id: "plan-waiting",
+    title: "The plans, a parent must approve",
+    draft: SAVED,
+    passed: DRESSED,
+    shop: "ready",
+    buying: { name: "waiting" },
+  },
+  {
+    id: "plan-prices",
+    title: "The plans, prices still loading",
+    draft: SAVED,
+    passed: DRESSED,
+    shop: "loading",
+  },
+  {
+    id: "plan-unreachable",
+    title: "The plans can't be loaded, then Try again works",
+    draft: SAVED,
+    passed: DRESSED,
+    shop: "unreachable",
   },
   {
     id: "plan-elsewhere",
@@ -248,7 +273,7 @@ export const ONBOARDING_PREVIEWS: readonly OnboardingPreview[] = [
     title: "iPhone SE: the plans",
     draft: SAVED,
     passed: DRESSED,
-    hasStore: true,
+    shop: "ready",
     canReach: true,
     height: SE_HEIGHT,
   },

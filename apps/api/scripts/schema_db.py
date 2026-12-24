@@ -77,6 +77,8 @@ NATIVE_TABLES = frozenset(
         "memory_forgotten_exchanges",
         "memory_passages",
         "mobile_devices",
+        # What someone's GAIA wears, added after the move to Postgres.
+        "user_mascots",
         "todo_embeddings",
         "canvas_embeddings",
         "document_embeddings",
