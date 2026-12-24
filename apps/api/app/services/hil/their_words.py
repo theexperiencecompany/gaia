@@ -37,7 +37,7 @@ async def words_for_todo(todo: TodoDocument) -> tuple[str, ...]:
     if todo.external_ref is not None and (name := _NAMED_BY_CODE.get(todo.external_ref.source)):
         return (f"Tracked todo: {name}",)
     return await _said_in(
-        todo.source_conversation_id, todo.user_id, through=todo.worded_through_seq or 0
+        todo.source_conversation_id, todo.user_id, through=todo.worded_through_seq
     )
 
 
@@ -69,9 +69,9 @@ async def words_end_at(chat_id: str | None, user_id: str) -> int:
     )
 
 
-async def _said_in(chat_id: str | None, user_id: str, *, through: int) -> tuple[str, ...]:
+async def _said_in(chat_id: str | None, user_id: str, *, through: int | None) -> tuple[str, ...]:
     """Return the last few messages they sent in a chat up to an entry, whole; none in one they do not write in."""
-    if chat_id is None:
+    if chat_id is None or through is None:
         return ()
     source = await conversation_repository.get_source(chat_id, user_id=user_id)
     if source is None or source in _THEY_DO_NOT_WRITE_IN:

@@ -6,6 +6,7 @@ from bson import ObjectId
 from gaia_db_migration.fidelity import parse
 from gaia_db_migration.mapping import SPECS
 from gaia_db_migration.mapping.automation import (
+    AUTOMATION_SPECS,
     close_dead_run,
     disabled_integration_trigger_stays_off,
     drop_refused_fire,
@@ -23,7 +24,6 @@ from gaia_db_migration.mapping.automation import (
     workflow_schedule_in_trigger,
     workflow_steps_today,
     workflow_trigger_today,
-    workflow_wording,
 )
 from gaia_db_migration.mapping.briefings import (
     refuse_legacy_schedule,
@@ -584,12 +584,38 @@ def test_a_workflows_origin_is_named_where_its_fields_say() -> None:
     assert workflow_origin({"title": "Mine"}) == {"title": "Mine"}
 
 
-def test_only_a_workflow_known_to_be_the_users_or_codes_is_worded_by_them() -> None:
-    theirs = {"created_via": "user_created"}
-    assert workflow_wording(theirs) == {**theirs, "worded_through_seq": None}
-    # Left to the column's default, which trusts nothing.
-    for unknown in ({"title": "Mine"}, {"created_via": "chat_agent"}):
-        assert workflow_wording(unknown) == unknown
+@pytest.mark.parametrize(
+    ("fields", "worded_through"),
+    [
+        ({}, 0),
+        ({"created_via": "chat_agent"}, 0),
+        ({"created_via": "user_created"}, None),
+        ({"source_todo_id": "t1"}, None),
+        ({"created_via": "chat_agent", "system_workflow_key": "gmail:triage"}, None),
+        ({"system_workflow_key": "gmail:triage"}, None),
+        ({"is_explore": True}, None),
+    ],
+)
+def test_the_row_of_a_workflow_says_who_worded_it(
+    fields: dict[str, object], worded_through: int | None
+) -> None:
+    (spec,) = [spec for spec in AUTOMATION_SPECS if spec.name == "workflows"]
+    document: dict[str, object] = {
+        "_id": "wf_1",
+        "user_id": "u1",
+        "title": "Digest",
+        "prompt": "p",
+        "steps": [],
+        "trigger_config": {"type": "manual"},
+        "activated": False,
+        "created_at": STARTED,
+        **fields,
+    }
+    for normaliser in spec.normalisers:
+        document = normaliser(document)
+    # The row itself: a value the document leaves out would be written as NULL, the user's.
+    (row,) = spec.move(document).rows["workflows"]
+    assert row["worded_through_seq"] == worded_through
 
 
 def test_a_completed_todo_without_its_time_takes_its_last_update() -> None:

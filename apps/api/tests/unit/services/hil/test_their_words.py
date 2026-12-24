@@ -33,11 +33,13 @@ class _Chat:
         self._source = source
 
     async def get_source(self, chat_id: str, *, user_id: str) -> ConversationSource | None:
+        assert chat_id is not None
         return self._source if (chat_id, user_id) == (CHAT, ME) else None
 
     async def said_by_user(
         self, user_id: str, chat_id: str, *, through: int, limit: int
     ) -> list[str]:
+        assert through is not None
         assert (user_id, chat_id, limit) == (ME, CHAT, HIL_JUDGE_MAX_USER_TURNS)
         return [f"{TYPED[0]} ", "  ", TYPED[1]] if through == MADE else []
 

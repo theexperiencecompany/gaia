@@ -261,6 +261,12 @@ class WorkflowService:
         missing_integrations = await compute_missing_integrations(
             compute_required_integrations(steps, trigger_config), user_id
         )
+        # Read before any trigger is registered: only the insert below takes those back.
+        worded_through_seq = (
+            await words_end_at(source_conversation_id, user_id)
+            if created_via is WorkflowOrigin.CHAT_AGENT
+            else None
+        )
         activated = not missing_integrations
         trigger_ids: list[str] = []
         if activated:
@@ -295,9 +301,7 @@ class WorkflowService:
             integration_ids=await filter_existing_integration_ids(request.integration_ids),
             created_via=created_via,
             source_conversation_id=source_conversation_id,
-            worded_through_seq=await words_end_at(source_conversation_id, user_id)
-            if created_via is WorkflowOrigin.CHAT_AGENT
-            else None,
+            worded_through_seq=worded_through_seq,
         )
         try:
             created: Workflow = await workflow_repository.create(document)

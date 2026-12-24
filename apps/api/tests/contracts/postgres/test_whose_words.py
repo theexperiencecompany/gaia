@@ -42,7 +42,7 @@ NOW = datetime.now(UTC)
 STEP = WorkflowStep(id="s1", title="step", category="gmail", description="d")
 MANUAL = TriggerConfig(type=TriggerType.MANUAL)
 #: Has the user type something in a chat, and returns the entry's number.
-Say = Callable[[str, str], Awaitable[int]]
+Say = Callable[..., Awaitable[int]]
 
 
 @pytest.fixture
@@ -63,9 +63,8 @@ async def say(pg_engine: AsyncEngine, make_user: MakeUser) -> Say:
             )
         )
 
-    async def _say(chat: str, words: str) -> int:
-        # Every entry has the same time: only the log's own order tells them apart.
-        log = ConversationLogStore(ConversationLogRepository(), lambda: NOW)
+    async def _say(chat: str, words: str, at: datetime = NOW) -> int:
+        log = ConversationLogStore(ConversationLogRepository(), lambda: at)
         said = UserMessage(id=f"u-{words}", text=words, surface=ConversationSource.WEB)
         return (await log.append(chat, ME, said)).logged.seq
 
@@ -73,7 +72,11 @@ async def say(pg_engine: AsyncEngine, make_user: MakeUser) -> Say:
 
 
 async def test_what_they_typed_is_read_up_to_an_entry_the_last_few_oldest_first(say: Say) -> None:
-    placed = {words: await say("chat", words) for words in ("first", "second", "third", "later")}
+    # A clock set back between them changes nothing: the log's own order is what counts.
+    placed = {
+        words: await say("chat", words, NOW - timedelta(hours=hours))
+        for hours, words in enumerate(("first", "second", "third", "later"))
+    }
     await say("elsewhere", "other chat")
     log = ConversationLogStore(ConversationLogRepository(), lambda: NOW)
     await log.append("elsewhere", ME, Notice(id="n1", text="GAIA wrote this", origin="t"))
@@ -82,7 +85,8 @@ async def test_what_they_typed_is_read_up_to_an_entry_the_last_few_oldest_first(
     third = placed["third"]
     assert await said(ME, "chat", through=third, limit=2) == ["second", "third"]
     assert await said(ME, "chat", through=third, limit=9) == ["first", "second", "third"]
-    assert await said(ME, "elsewhere", through=9, limit=9) == ["other chat"]
+    # GAIA's own entries, the newest here, take no place among the few.
+    assert await said(ME, "elsewhere", through=9, limit=1) == ["other chat"]
     assert await said(OTHER, "chat", through=9, limit=9) == []
 
     head = conversation_repository.log_head
