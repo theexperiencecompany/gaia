@@ -13,7 +13,7 @@ import { haptics } from "@/ui/haptics";
 import { colors, fonts } from "@/ui/theme";
 import { OfferSheet, TITLE_GROWTH } from "./OfferSheet";
 import { sayOtherAccount } from "./other-account";
-import { purchaseDesk } from "./purchases";
+import { usePurchaseDesk } from "./purchase-desk";
 import { usePlan } from "./usePlan";
 
 type ShownPhase = Exclude<
@@ -69,6 +69,7 @@ export function PurchaseProgress({ phase, onDone }: PurchaseProgressProps) {
   const router = useRouter();
   const motion = useMotion();
   const { status } = usePlan();
+  const { settleUnfinished } = usePurchaseDesk();
   const words =
     phase.name === "other-account"
       ? {
@@ -92,7 +93,7 @@ export function PurchaseProgress({ phase, onDone }: PurchaseProgressProps) {
     confirming: null,
     unconfirmed: {
       label: "Try again",
-      onPress: () => void purchaseDesk.settleUnfinished(),
+      onPress: () => void settleUnfinished(),
     },
     "other-account": { label: "Sign out", onPress: confirmSignOut },
     waiting: { label: "Done", onPress: onDone },

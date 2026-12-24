@@ -1,21 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { isHeld } from "@/lib/holds";
+import { type Session, useSessionStore } from "@/lib/session";
 
 const store = vi.hoisted(() => ({
   buy: vi.fn(),
   unfinished: vi.fn(),
   owned: vi.fn(async () => []),
-  sync: vi.fn(),
+  sync: vi.fn(async () => true),
   finish: vi.fn(async () => undefined),
 }));
 vi.mock("./store", () => ({ store, listenToStore: () => () => undefined }));
+const record = vi.hoisted(() => vi.fn(async () => ({ outcome: "active" })));
 vi.mock("@/lib/api", () => ({
   ApiError: class extends Error {},
   api: {
     post: async (path: string) =>
       path.endsWith("/prepare")
         ? { product_id: "pro", account_token: "me" }
-        : { outcome: "active" },
+        : record(),
   },
 }));
 vi.mock("@/lib/query-client", () => ({
@@ -39,7 +41,10 @@ function later<T>() {
 
 // A new version may start by itself: never over Apple's sheet or a purchase being confirmed.
 describe("the app stays as it is while a purchase runs", () => {
-  beforeEach(() => purchaseDesk.reset());
+  beforeEach(() => {
+    purchaseDesk.reset();
+    store.finish.mockClear();
+  });
 
   it("from the tap on Subscribe until GAIA has the purchase", async () => {
     const sheet = later<{ sold: (typeof BOUGHT)[] }>();
@@ -54,12 +59,12 @@ describe("the app stays as it is while a purchase runs", () => {
   });
 
   it("while a purchase is restored", async () => {
-    const asked = later<void>();
+    const asked = later<boolean>();
     store.sync.mockReturnValue(asked.promise);
     const restored = purchaseDesk.restore();
     expect(isHeld()).toBe(true);
 
-    asked.answer();
+    asked.answer(true);
     await restored;
     expect(isHeld()).toBe(false);
   });
@@ -75,4 +80,32 @@ describe("the app stays as it is while a purchase runs", () => {
     await taken;
     expect(isHeld()).toBe(false);
   });
+});
+
+// A request answers nobody once someone else is signed in, so its purchase stayed "being checked" for good.
+it("lets go of a purchase when its person signs out, so the next one signed in can try it again", async () => {
+  const person = (id: string): Session => ({
+    origin: "https://api.test",
+    token: `gmd_${id}`,
+    user: { id, email: `${id}@example.test`, name: id },
+  });
+  const { setSession, setSignedOut } = useSessionStore.getState();
+  const log = vi.spyOn(console, "warn").mockReturnValue();
+  setSession(person("ada"));
+  store.buy.mockResolvedValue({ sold: [] });
+  await purchaseDesk.buy("monthly", "mobile_settings");
+  record.mockReturnValueOnce(new Promise(() => undefined));
+  const taken = purchaseDesk.purchased(BOUGHT);
+  expect(isHeld()).toBe(true);
+
+  setSignedOut();
+  await taken;
+  expect(isHeld()).toBe(false);
+  expect(purchaseDesk.usePurchase.getState().phase).toEqual({ name: "idle" });
+  expect(store.finish).not.toHaveBeenCalledWith(BOUGHT);
+
+  setSession(person("ben"));
+  await purchaseDesk.purchased(BOUGHT);
+  expect(store.finish).toHaveBeenCalledWith(BOUGHT);
+  log.mockRestore();
 });

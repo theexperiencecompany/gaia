@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { RaisedButton } from "@/components/card-kit/raised-button";
 import { SidebarLeft01Icon } from "@/components/icons";
 import { PlanNotice } from "@/features/billing/PlanNotice";
+import { usePlan } from "@/features/billing/usePlan";
 import { useConversationListStore } from "@/features/chat/chat-stores";
 import { useConversationListSync } from "@/features/chat/conversation-sync";
 import { useConversationMenu } from "@/features/chat/hooks/useConversationMenu";
@@ -48,6 +49,7 @@ export function ChatSidebar({
   );
   const [query, setQuery] = useState<string | null>(null);
   const sync = useConversationListSync();
+  const plan = usePlan();
   const menu = useConversationMenu();
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
   const rows = sidebarRows(conversations, closed, query ?? "");
@@ -104,16 +106,19 @@ export function ChatSidebar({
         }
         ListEmptyComponent={
           // Their plan does not open the chats: not a failure, and trying again changes nothing.
-          sync.isRefused ? (
+          sync.isRefused && plan.needsAttention ? (
             <View style={styles.plan}>
               <PlanNotice />
             </View>
           ) : (
             <ListNote
-              isLoading={sync.isLoading}
+              isLoading={sync.isLoading || (sync.isRefused && plan.isLoading)}
               hasFailed={sync.hasFailed}
               isSearching={!!query}
-              onRetry={sync.refresh}
+              onRetry={() => {
+                if (sync.isRefused) void plan.refetch();
+                sync.refresh();
+              }}
             />
           )
         }

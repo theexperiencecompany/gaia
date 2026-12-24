@@ -33,8 +33,8 @@ export interface StorePorts {
   unfinished: () => Promise<StorePurchase[]>;
   /** The active purchases of the store account on this phone. */
   owned: () => Promise<StorePurchase[]>;
-  /** Ask the store to look again, which may ask for its password; rejects when that is closed. */
-  sync: () => Promise<void>;
+  /** Ask the store to look again, which may ask for its password; false when that is closed. */
+  sync: () => Promise<boolean>;
   /** Tell the store the app has accepted a purchase, so it stops handing it back. */
   finish: (purchase: StorePurchase) => Promise<void>;
 }
@@ -84,4 +84,5 @@ export type RestoreOutcome =
   | { name: "nothing" }
   | { name: "other-account"; account: string | null }
   | { name: "unreachable" }
+  | { name: "no-store" }
   | { name: "closed" };

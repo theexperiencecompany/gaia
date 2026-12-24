@@ -2,10 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { store } from "./store";
 
 const requestPurchase = vi.hoisted(() => vi.fn());
+const restorePurchases = vi.hoisted(() => vi.fn());
 const initConnection = vi.hoisted(() => vi.fn(async () => true));
 vi.mock("expo-iap", () => ({
   initConnection,
   requestPurchase,
+  restorePurchases,
 }));
 
 const BOUGHT = { id: "7", purchaseToken: "jws", purchaseState: "purchased" };
@@ -64,5 +66,18 @@ describe("what came of opening Apple's sheet", () => {
     const failure = Object.assign(new Error("x"), { code: "network-error" });
     requestPurchase.mockRejectedValue(failure);
     await expect(store.buy("pro", "me")).rejects.toBe(failure);
+  });
+});
+
+describe("asking Apple to look for purchases again", () => {
+  it("tells a closed password box from a store that did not answer", async () => {
+    restorePurchases.mockResolvedValueOnce(undefined);
+    expect(await store.sync()).toBe(true);
+    const closed = Object.assign(new Error("x"), { code: "user-cancelled" });
+    restorePurchases.mockRejectedValueOnce(closed);
+    expect(await store.sync()).toBe(false);
+    const failure = Object.assign(new Error("x"), { code: "service-error" });
+    restorePurchases.mockRejectedValueOnce(failure);
+    await expect(store.sync()).rejects.toBe(failure);
   });
 });

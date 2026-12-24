@@ -63,9 +63,11 @@ const REFUSALS: Partial<Record<`${ErrorCode}`, StoreRefusal>> = {
   "sku-not-found": "failed",
 };
 
+const codeOf = (error: unknown) => (error as Partial<PurchaseError>).code;
+
 /** Read a purchase the store turned down; one that may have been charged is thrown on. */
 function toSale(error: unknown): StoreSale {
-  const code = (error as Partial<PurchaseError>).code;
+  const code = codeOf(error);
   // The first purchase still has the sheet; this is not its failure.
   if (code === "purchase-in-progress") return { sold: [] };
   const refused = code && REFUSALS[code];
@@ -136,7 +138,13 @@ export const store = {
   },
   sync: async () => {
     const { restorePurchases } = await connect();
-    await restorePurchases();
+    try {
+      await restorePurchases();
+      return true;
+    } catch (error) {
+      if (codeOf(error) === "user-cancelled") return false;
+      throw error;
+    }
   },
   finish: async ({ id }: StorePurchase) => {
     const purchase = purchases.get(id);

@@ -10,7 +10,7 @@ import { colors, fonts } from "@/ui/theme";
 import { OfferSheet, TITLE_GROWTH } from "./OfferSheet";
 import { PlanCard, PlanCardPlaceholder } from "./PlanCard";
 import { PurchaseProgress } from "./PurchaseProgress";
-import { purchaseDesk } from "./purchases";
+import { usePurchaseDesk } from "./purchase-desk";
 import { usePlan } from "./usePlan";
 import { CYCLES, type PlanOption, usePlanOptions } from "./usePlanOptions";
 import { useRestore } from "./useRestore";
@@ -37,7 +37,8 @@ interface PlanOfferProps {
 
 /** The two ways to pay for Pro, and everything that follows the tap on Subscribe. */
 export function PlanOffer({ source, onClose }: PlanOfferProps) {
-  const phase = purchaseDesk.usePurchase((state) => state.phase);
+  const { usePurchase, buy } = usePurchaseDesk();
+  const phase = usePurchase((state) => state.phase);
   const { status } = usePlan();
   const { options, features, isError, retry } = usePlanOptions();
   const { restore, isRestoring } = useRestore();
@@ -96,7 +97,7 @@ export function PlanOffer({ source, onClose }: PlanOfferProps) {
             testID="plans-subscribe"
             label={`Subscribe for ${chosen.price} a ${CYCLES[chosen.cycle].period}`}
             isBusy={phase.name === "opening"}
-            onPress={() => void purchaseDesk.buy(chosen.cycle, source)}
+            onPress={() => void buy(chosen.cycle, source)}
           />
         </View>
       );
