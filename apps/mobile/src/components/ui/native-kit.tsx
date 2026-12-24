@@ -21,11 +21,11 @@ const ButtonTextTone = createContext("text-ink");
 
 const BUTTON_BG: Record<ButtonVariant, string> = {
   primary: "bg-accent",
-  secondary: "bg-card",
+  secondary: "bg-input",
   tertiary: "bg-panel",
   danger: "bg-danger-solid",
   ghost: "bg-transparent",
-  "default-soft": "bg-card",
+  "default-soft": "bg-input",
 };
 
 const BUTTON_TEXT: Record<ButtonVariant, string> = {
@@ -108,7 +108,7 @@ type ChipColor =
 const ChipTextTone = createContext("text-ink-body");
 
 const CHIP_BG: Record<ChipColor, string> = {
-  default: "bg-card",
+  default: "bg-input",
   success: "bg-success-soft",
   danger: "bg-danger-soft",
   warning: "bg-warning-soft",

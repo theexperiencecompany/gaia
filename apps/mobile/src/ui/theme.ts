@@ -14,7 +14,9 @@ const ROLES = {
   control: "--color-control",
   /** Inline code in a message. */
   code: "--color-code",
-  bubble: "--color-card",
+  card: "--color-card",
+  /** GAIA's message and the message box, a step darker than a card in light. */
+  bubble: "--color-input",
   surface: "--color-tint",
   surfaceStrong: "--color-tint-strong",
   hairline: "--color-hairline",

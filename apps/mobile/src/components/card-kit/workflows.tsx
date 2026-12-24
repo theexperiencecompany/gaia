@@ -83,7 +83,7 @@ export function DraftEditor({
         <Text className="text-sm text-ink-muted">{draft.description}</Text>
       ) : null}
       <WorkflowTriggerChip trigger={draft.trigger_config} />
-      <Box className="rounded-2xl bg-card p-4">
+      <Box className="rounded-2xl bg-raised p-4">
         <Text className="text-xs text-ink-faint">What GAIA will do</Text>
         <Text className="mt-1 text-sm text-ink-body">{draft.prompt}</Text>
       </Box>

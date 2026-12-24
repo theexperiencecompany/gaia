@@ -78,7 +78,7 @@ export function Composer({
     <>
       <GlassSurface
         style={styles.glass}
-        // Clear glass over a white page is white: light tints it the card grey.
+        // Clear glass over a white page is white: light tints it the message box's grey.
         tintColor={theme === "light" ? colors.bubble : undefined}
         fallbackColor={theme === "light" ? colors.bubble : undefined}
       >

@@ -80,7 +80,7 @@ const useStyles = themedStyles((colors) => ({
     overflow: "hidden",
     borderRadius: 28,
     paddingVertical: 8,
-    backgroundColor: colors.bubble,
+    backgroundColor: colors.card,
   },
   hint: {
     paddingHorizontal: 22,

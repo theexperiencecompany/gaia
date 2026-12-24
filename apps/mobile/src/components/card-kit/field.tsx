@@ -32,7 +32,7 @@ export function Field({
     <View className={cn("gap-1", className)}>
       <View
         className={cn(
-          "rounded-2xl border bg-card px-4 py-2.5",
+          "rounded-2xl border bg-input px-4 py-2.5",
           error
             ? "border-danger"
             : isFocused
