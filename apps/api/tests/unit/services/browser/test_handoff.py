@@ -17,6 +17,7 @@ from app.constants.browser import (
 from app.constants.chat import ConversationSource
 from app.constants.notifications import LinkPurpose
 from app.constants.platform_links import Platform
+from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.browser_tasks import browser_task_repository
 from app.db.repositories.conversations import conversation_repository
@@ -81,6 +82,9 @@ def shown(
     monkeypatch.setattr(live, "_LIVE", {})
     # A bot chat is a DM unless a test makes it a group's.
     _bot_chat(monkeypatch, None)
+    monkeypatch.setattr(
+        approval_ledger_repository, "find_waiting_from_run", AsyncMock(return_value=None)
+    )
 
     async def live_view_link(session_id: str, user_id: str, handoff_id: str) -> str:
         return f"https://live.test/{session_id}/{user_id}/{handoff_id}"
@@ -470,6 +474,24 @@ async def test_a_question_in_a_direct_chat_is_asked_by_the_runs_reply_alone(
     [card] = shown.cards
     assert (card.reason, card.live_view_url) == ("Which size?", None)
     assert present(browser.record.handoff).mode is HandoffMode.REPLY
+
+
+async def test_a_question_beside_the_runs_own_waiting_approval_is_told_on_its_own(
+    shown: _Shown, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ask_user refuses a run whose approval waits, so no reply would ever ask it."""
+    _bot_chat(monkeypatch, None)
+    browser = await _browser(ConversationSource.TELEGRAM)
+    browser.owner = replace(browser.owner, stream_id="run-1")
+    waiting = AsyncMock(return_value=object())
+    monkeypatch.setattr(approval_ledger_repository, "find_waiting_from_run", waiting)
+    await hand_over(browser, "Which size?", HandoffKind.VERIFICATION, HandoffMode.REPLY)
+
+    [told] = shown.told
+    [fact] = told.facts
+    assert isinstance(fact, BrowserAsk)
+    assert (fact.step, fact.answered) == ("Which size?", AskedWhere.REPLY_HERE)
+    waiting.assert_awaited_once_with("c1", "run-1")
 
 
 async def test_a_bot_chat_its_session_follows_is_told_once_in_that_chat_app(

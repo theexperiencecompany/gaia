@@ -165,6 +165,31 @@ async def test_a_click_on_a_label_is_a_click_on_the_box_it_names(
         assert await page.locator("#c").is_checked()
 
 
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    ("words", "fields", "kind"),
+    [
+        ("Place order", "", IrreversibleKind.PAY),
+        ("Delete account", "", IrreversibleKind.DELETE),
+        ("Pay now", "<input type=email>", IrreversibleKind.PAY),
+        ("Ready", "<input type=email>", IrreversibleKind.SUBMIT),
+        ("Next", "<input type=email>", None),
+    ],
+)
+async def test_a_label_drawn_as_a_button_commits_what_its_words_and_its_form_say(
+    page: Page, words: str, fields: str, kind: IrreversibleKind | None
+) -> None:
+    """Its hidden submit button has no words of its own, so judged alone it paid with no approval."""
+    await page.set_content(
+        "<form onsubmit='window.sent = true; return false'>"
+        f"{fields}<label for=go id=l>{words}</label><input type=submit id=go value='' hidden></form>"
+    )
+
+    assert final_kind(await _element(page, "#l"), Gesture.CLICK) is kind
+    await page.locator("#l").click()
+    assert await page.evaluate("window.sent") is True
+
+
 async def test_a_field_is_named_by_its_label_never_by_what_was_typed_in_it(page: Page) -> None:
     await page.set_content("<label>Card holder <input id=f></label>")
     await page.fill("#f", "Ada Lovelace")
