@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Iterator
 from datetime import UTC, datetime
 import json
+from typing import Any
 from unittest.mock import patch
 
 from langchain_core.messages import ToolMessage
@@ -17,7 +19,14 @@ from tests.contracts.postgres.task_world import ME, World
 from tests.helpers import at
 
 from app.agents.tools import task_tools
-from app.agents.tools.task_tools import create_task, get_task, list_tasks, start_task_when
+from app.agents.tools.task_tools import (
+    create_task,
+    get_task,
+    list_tasks,
+    start_task_when,
+    update_task,
+)
+from app.db.repositories.tasks import TaskRepository, task_repository
 
 AS_ME = RunnableConfig(configurable={"user_id": ME})
 
@@ -70,3 +79,22 @@ async def test_a_start_added_to_a_task_is_read_back_with_it(world: World) -> Non
     )
     read = await _says(get_task, task_id=task)
     assert "0 17 * * L5" in json.dumps(read)
+
+
+async def test_lines_added_in_one_step_are_all_kept(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression for #2668: one step made a call for each line, and only the last one was saved."""
+    add = TaskRepository.add_checklist_items
+
+    async def _add_slowly(repository: TaskRepository, *line: Any) -> None:
+        # Its transaction is still open when the next one writes, unless that one has to wait.
+        await add(repository, *line)
+        await asyncio.sleep(0.05)
+
+    monkeypatch.setattr(TaskRepository, "add_checklist_items", _add_slowly)
+    task = await world.make(title="Pack for Lisbon")
+    lines = ["Passport", "Charger", "Sun cream"]
+    await asyncio.gather(*(_says(update_task, task_id=task, add_steps=[line]) for line in lines))
+    kept = await task_repository.checklist(task)
+    assert sorted(line.title for line in kept) == sorted(lines)
