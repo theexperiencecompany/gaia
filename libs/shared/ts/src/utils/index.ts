@@ -86,7 +86,7 @@ export type {
   QuickAddProjectMatch,
   QuickAddResult,
 } from "./quickAdd";
-export { parseQuickAdd } from "./quickAdd";
+export { applyPriority, parseQuickAdd } from "./quickAdd";
 export type { RateLimitResetInfo } from "./rateLimitReset";
 export { rateLimitResetInfo } from "./rateLimitReset";
 export type { ParsedContent } from "./thinkingParser";

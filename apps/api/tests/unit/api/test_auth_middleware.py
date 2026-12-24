@@ -1441,6 +1441,12 @@ class TestWorkOSClientChoice:
 
         assert WorkOSAuthMiddleware(app=MagicMock(), workos_client=injected).workos is injected
 
+    def test_workos_mode_builds_the_shared_client(self) -> None:
+        with patch("app.api.v1.middleware.auth.get_async_workos_client") as build:
+            middleware = WorkOSAuthMiddleware(app=MagicMock())
+
+        assert middleware.workos is build.return_value
+
     def test_local_mode_builds_no_workos_client(self, local_mode: None) -> None:
         with patch("app.api.v1.middleware.auth.get_async_workos_client") as build:
             middleware = WorkOSAuthMiddleware(app=MagicMock())

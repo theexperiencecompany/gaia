@@ -24,38 +24,48 @@ const SETTLE_MS = 120;
 export type TypingPhase = "typing" | "landing" | "done";
 
 export function useTypedLines(
-  lineCount: number,
+  /** Null while GAIA is still working out what to say: the dots stay. */
+  lineCount: number | null,
   revealKey: string,
   /** Pacing is off (reduced motion), or the turn is history: just record it as seen. */
   isInstant: boolean,
+  /** How many times slower than real; for looking at the motion in development. */
+  slowness = 1,
 ): TypingPhase {
   const alreadyDone = usePaceStore(selectPaceDone(revealKey));
   const markDone = usePaceStore((s) => s.markDone);
-  const instant = isInstant || alreadyDone;
+  const isWaiting = lineCount === null;
+  const instant = !isWaiting && (isInstant || alreadyDone);
   const [phase, setPhase] = useState<TypingPhase>(instant ? "done" : "typing");
 
   useEffect(() => {
-    if (instant) {
+    if (lineCount === null) return;
+    // Also when a new run forgot a turn that is still on the screen.
+    if (instant || phase === "done") {
       if (!alreadyDone) markDone(revealKey);
       return;
     }
     if (phase === "typing") {
-      const timer = setTimeout(() => setPhase("landing"), TYPING_LEAD_MS);
+      const timer = setTimeout(
+        () => setPhase("landing"),
+        TYPING_LEAD_MS * slowness,
+      );
       return () => clearTimeout(timer);
     }
-    if (phase === "landing") {
-      const lastLineLandsMs =
-        ((lineCount - 1) * LINE_CHOREOGRAPHY.staggerSeconds +
-          LINE_CHOREOGRAPHY.durationSeconds) *
-        1000;
-      const timer = setTimeout(() => {
+    const lastLineLandsMs =
+      ((lineCount - 1) * LINE_CHOREOGRAPHY.staggerSeconds +
+        LINE_CHOREOGRAPHY.durationSeconds) *
+      1000;
+    const timer = setTimeout(
+      () => {
         setPhase("done");
         markDone(revealKey);
-      }, lastLineLandsMs + SETTLE_MS);
-      return () => clearTimeout(timer);
-    }
-    return undefined;
-  }, [phase, instant, alreadyDone, markDone, revealKey, lineCount]);
+      },
+      (lastLineLandsMs + SETTLE_MS) * slowness,
+    );
+    return () => clearTimeout(timer);
+  }, [phase, instant, alreadyDone, markDone, revealKey, lineCount, slowness]);
 
+  if (isWaiting) return "typing";
   return instant ? "done" : phase;
 }

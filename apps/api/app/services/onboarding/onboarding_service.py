@@ -19,6 +19,7 @@ from app.models.user_models import (
     OnboardingStatusResponse,
     OnboardingSubdocument,
     OnboardingUser,
+    OwnOnboardingStatus,
     UserDocument,
 )
 from app.services.analytics_service import capture, identify_user
@@ -237,6 +238,14 @@ async def get_user_onboarding_status(user_id: str) -> OnboardingStatusResponse:
             exc_info=True,
         )
         raise HTTPException(status_code=500, detail="An internal error occurred") from e
+
+
+async def get_own_onboarding_status(user_id: str) -> OwnOnboardingStatus:
+    """Get the status with whether they ever used GAIA: a query more, so apart from what each page load asks."""
+    status = await get_user_onboarding_status(user_id)
+    return OwnOnboardingStatus(
+        **dict(status), has_used_gaia=await conversation_repository.has_used_gaia(user_id)
+    )
 
 
 async def update_onboarding_preferences(

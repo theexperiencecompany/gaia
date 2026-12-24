@@ -1,13 +1,7 @@
-"use client";
-
 import Image from "next/image";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 
 import HeroImage from "@/features/landing/components/hero/HeroImage";
-import {
-  getTimeOfDay,
-  type TimeOfDay,
-} from "@/features/landing/utils/timeOfDay";
 
 interface AuthShellProps {
   title: string;
@@ -18,7 +12,7 @@ interface AuthShellProps {
 /**
  * Full-screen backdrop + centered glass card shared by the signup page and
  * the local-mode login page. Matches the existing auth surfaces (desktop-login,
- * RedirectLoader): time-of-day wallpaper behind a frosted zinc card with the
+ * RedirectLoader): blue gradient wallpaper behind a frosted zinc card with the
  * GAIA wordmark and an Inter heading.
  */
 export function AuthShell({
@@ -26,12 +20,10 @@ export function AuthShell({
   subtitle,
   children,
 }: Readonly<AuthShellProps>) {
-  const [timeOfDay] = useState<TimeOfDay>(() => getTimeOfDay());
-
   return (
     <div className="relative flex min-h-screen w-full items-center justify-center">
-      <div className="fixed inset-0 z-0 opacity-60">
-        <HeroImage timeOfDay={timeOfDay} />
+      <div className="fixed inset-0 z-0 opacity-40">
+        <HeroImage />
       </div>
 
       <div className="relative z-10 w-full max-w-md px-6">

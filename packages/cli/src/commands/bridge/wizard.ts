@@ -296,14 +296,13 @@ export async function runAdd(opts: AddOptions = {}): Promise<void> {
   }
 }
 
+function serverTarget(server: ServerConfig): string {
+  if (server.type === "url") return server.url;
+  return server.type === "stdio" ? server.command : server.allow.join(", ");
+}
+
 function serverLabel(server: ServerConfig): string {
-  const where =
-    server.type === "url"
-      ? server.url
-      : server.type === "stdio"
-        ? server.command
-        : server.allow.join(", ");
-  return `${server.name} — ${server.type} (${where})`;
+  return `${server.name} — ${server.type} (${serverTarget(server)})`;
 }
 
 // `gaia bridge remove` — pick a configured server to remove. A bare key still
