@@ -46,6 +46,18 @@ def test_only_failed_does_not_silently_select_nothing(tmp_path: Path) -> None:
     assert select_cases(_cases("a", "b"), opts, journal)
 
 
+def test_a_repeated_case_runs_under_its_own_id_each_time(tmp_path: Path) -> None:
+    given = _cases("a", "b")
+
+    chosen = select_cases(
+        given, RunOptions(suite="demo", only=["a"], repeat=3), RunJournal(tmp_path, "r")
+    )
+
+    assert _ids(chosen) == ["a", "a#2", "a#3"]
+    assert {c.written_as for c in chosen} == {"a"}
+    assert _ids(given) == ["a", "b"]
+
+
 def test_only_failed_ignores_errored_cases(tmp_path: Path) -> None:
     """An errored case never produced an answer, so there is no verdict to retry — --resume already picks those up."""
     journal = _journal(tmp_path, {"a": "errored"})

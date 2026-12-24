@@ -34,11 +34,11 @@ async def read_missed_mail(now: datetime) -> int:
         if now.astimezone(zone).hour != MAIL_SWEEP_HOUR:
             continue
         threads = await task_repository.followed_threads(user_id)
-        changed += await one_by_one(threads, partial(_read_one, zone=zone), now)
+        changed += await one_by_one(threads, partial(read_if_new, zone=zone), now)
     return changed
 
 
-async def _read_one(task: TaskDocument, now: datetime, *, zone: tzinfo) -> bool:
+async def read_if_new(task: TaskDocument, now: datetime, *, zone: tzinfo) -> bool:
     """Have a thread with unread mail read; close one that is gone, GAIA's own, or long quiet."""
     head = await read_head(task.user_id, thread_of(task), task.external_ref_account)
     if head is None or head.newest is None or head.is_only_gaias:

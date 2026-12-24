@@ -34,6 +34,11 @@ class Case:
     setup: dict[str, Any] = field(default_factory=dict)
 
     @property
+    def written_as(self) -> str:
+        """Return the id the case was written under; a repeat of it runs as id#2, id#3, …"""
+        return self.id.partition("#")[0]
+
+    @property
     def gates(self) -> list[str]:
         return list(self.expected.get("score", {}).get("gates", []))
 
