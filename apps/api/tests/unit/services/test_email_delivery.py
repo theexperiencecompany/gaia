@@ -253,7 +253,14 @@ class TestSendEmail:
             )
 
     @pytest.mark.parametrize(
-        "address", ["user@gaia.local", "user@eval.gaia.local", "a@example.test", "root@localhost"]
+        "address",
+        [
+            "user@gaia.local",
+            "user@eval.gaia.local",
+            "a@example.test",
+            "root@localhost",
+            '"a@b"@localhost',
+        ],
     )
     async def test_a_test_address_is_never_mailed(self, owed: AsyncMock, address: str) -> None:
         """Regression: 173 emails to eval users bounced off the production domain in December 2026."""
