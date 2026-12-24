@@ -603,7 +603,12 @@ def main() -> int:
     custom_tools_by_toolkit, custom_scan_errors = scan_custom_tools()
 
     selected_set = set(selected_toolkits)
-    if not (args.toolkit or args.integration or fetch_errors):
+    cut_off = [
+        name for name, tools in composio_tools_by_toolkit.items() if len(tools) >= args.limit
+    ]
+    if cut_off:
+        print(f"Pinned catalogue left as it was: --limit {args.limit} cut off {cut_off}")
+    elif not (args.toolkit or args.integration or fetch_errors):
         write_pinned_catalogue(composio_tools_by_toolkit, toolkit_versions)
     if args.toolkit or args.integration:
         custom_tools_by_toolkit = {
