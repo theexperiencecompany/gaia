@@ -563,6 +563,7 @@ class TestGmailFetchThroughTheExecutor:
             return {"tools_to_bind": [], "response": []}
 
         build = "app.agents.core.graph_builder.build_graph"
+        served = AsyncMock(return_value=_composio_tool("GMAIL_FETCH_MESSAGES"))
         with (
             stub_auth(tools["GMAIL_FETCH_MESSAGES"]),
             patch(PROXY_SEAM, return_value=fake_composio(large_inbox_proxy)),
@@ -574,10 +575,8 @@ class TestGmailFetchThroughTheExecutor:
             patch(f"{build}.get_retrieve_tools_function", return_value=no_retrieval),
             patch(f"{build}.get_checkpointer_manager", AsyncMock(return_value=None)),
             # The gate reads the live tool behind the slug, which Composio's catalog would serve.
-            patch(
-                "app.services.hil.policy.resolve_tool",
-                AsyncMock(return_value=_composio_tool("GMAIL_FETCH_MESSAGES")),
-            ),
+            patch("app.services.hil.policy.resolve_tool", served),
+            patch("app.services.hil.stamps.resolve_tool", served),
             # The classifier needs Postgres and an LLM; reading the inbox is not destructive.
             patch("app.services.hil.policy.is_tool_destructive", AsyncMock(return_value=False)),
         ):
