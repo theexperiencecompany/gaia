@@ -18,7 +18,7 @@ interface PricingCardsFallbackProps {
 export function PricingCardsFallback({
   state,
   hideEnterprise,
-}: PricingCardsFallbackProps) {
+}: Readonly<PricingCardsFallbackProps>) {
   if (state === "loading") {
     // One placeholder per card the grid will show, stacked on a phone, so
     // nothing jumps when the plans land.

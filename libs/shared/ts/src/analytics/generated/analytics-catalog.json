@@ -7118,6 +7118,24 @@
       }
     },
     {
+      "event": "reminder:snoozed",
+      "class": "ReminderSnoozed",
+      "owner": "server",
+      "domain": "reminder",
+      "description": "A user asked for a reminder that just fired again an hour later.",
+      "previous_names": [],
+      "budget_per_user_day": 50,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A user asked for a reminder that just fired again an hour later.",
+        "properties": {},
+        "title": "ReminderSnoozed",
+        "type": "object"
+      }
+    },
+    {
       "event": "reminder:updated",
       "class": "ReminderUpdated",
       "owner": "server",

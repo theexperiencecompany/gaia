@@ -9,7 +9,7 @@ import type { PublicOpenUIArtifact } from "@/types/features/shortLinkTypes";
 import { useReaderDateLabel } from "../hooks/useReaderDateLabel";
 
 /** Download the shared artifact as a PDF; sits in the page header. */
-export function ArtifactPdfDownload({ slug }: { slug: string }) {
+export function ArtifactPdfDownload({ slug }: Readonly<{ slug: string }>) {
   return (
     <LinkButton
       href={shortLinkPdfDownloadUrl(slug)}
@@ -25,9 +25,9 @@ export function ArtifactPdfDownload({ slug }: { slug: string }) {
 /** A shared artifact: who shared it and when, then its program rendered by the artifact library. */
 export function PublicOpenUIArtifactView({
   view,
-}: {
+}: Readonly<{
   view: PublicOpenUIArtifact;
-}) {
+}>) {
   const createdLabel = useReaderDateLabel(view.created_at);
   return (
     <div className="space-y-2">

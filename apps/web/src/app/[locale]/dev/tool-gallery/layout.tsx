@@ -7,9 +7,9 @@ import type { JSX, ReactNode } from "react";
 
 export default function ToolGalleryLayout({
   children,
-}: {
+}: Readonly<{
   children: ReactNode;
-}): JSX.Element {
+}>): JSX.Element {
   const pathname = usePathname();
   const segments = pathname.split("/");
   const activeTool = segments[segments.length - 1];

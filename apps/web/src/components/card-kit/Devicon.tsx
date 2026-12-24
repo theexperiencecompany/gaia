@@ -10,7 +10,11 @@ interface DeviconProps {
 }
 
 /** A program's logo from the devicon font. */
-export function Devicon({ icon, isMonochrome = false, label }: DeviconProps) {
+export function Devicon({
+  icon,
+  isMonochrome = false,
+  label,
+}: Readonly<DeviconProps>) {
   useEffect(ensureDeviconStylesheet, []);
   return (
     <i

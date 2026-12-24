@@ -91,7 +91,7 @@ function NoNotifications() {
 export function NotificationListCard({
   notifications,
   title,
-}: NotificationListCardProps) {
+}: Readonly<NotificationListCardProps>) {
   const { list, unread, markRead, markAllRead, isMarkingAll } =
     useReadable(notifications);
 

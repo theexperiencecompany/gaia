@@ -18,7 +18,7 @@ interface DemoNotificationsPopoverProps {
 export default function DemoNotificationsPopover({
   open,
   onClose,
-}: DemoNotificationsPopoverProps) {
+}: Readonly<DemoNotificationsPopoverProps>) {
   const [activeTab, setActiveTab] = useState<"unread" | "all">("unread");
   const unreadNotifications = DUMMY_NOTIFICATIONS.filter((n) => n.unread);
   const shown =

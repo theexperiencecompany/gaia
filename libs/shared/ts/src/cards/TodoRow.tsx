@@ -29,7 +29,9 @@ const MAX_CATEGORY_ICONS = 3;
 const tilt = (index: number) => (index % 2 === 0 ? "8deg" : "-8deg");
 
 /** The apps a todo's workflow uses, fanned out on the row's right edge. */
-function WorkflowCategoryIcons({ categories }: { categories: string[] }) {
+function WorkflowCategoryIcons({
+  categories,
+}: Readonly<{ categories: string[] }>) {
   const { getIntegrationIconUrl } = useIntegrationLookup();
   return (
     <Box className="flex min-h-8 items-center -space-x-1.5 self-center">
@@ -87,7 +89,7 @@ export function TodoRow({
   onClick,
   timezone,
   className = "",
-}: TodoRowProps) {
+}: Readonly<TodoRowProps>) {
   const categories = isTrackedTodo(todo)
     ? []
     : (todo.workflow_categories ?? []);

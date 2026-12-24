@@ -6,7 +6,7 @@ import { Fragment } from "react";
 const URLS = /(https?:\/\/[^\s<>"']+(?<![.,!?;:]))/g;
 
 /** A todo's title, with any address in it shown as the page it leads to. */
-export function TodoTitle({ title }: { title: string }) {
+export function TodoTitle({ title }: Readonly<{ title: string }>) {
   if (!title) return <Text>Untitled</Text>;
   let start = 0;
   return (

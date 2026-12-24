@@ -82,14 +82,18 @@ to route through and no runner-kind branch in any lane.
   push starts at once.
 - **A manual run waits in one of three lines** (`ci-manual-1` to `-3`, `queue: max`, so none is
   dropped) and takes 4 backend slices, 4 mutation shards and 2 shards of each e2e suite at a time.
-  Manual runs took 62% of all machine time on 2026-12-23 and merge batches waited minutes behind
-  them. `pending` on a manual run means it is in line. A second one on the same branch (with
-  `-f base=master`) skips the modules its earlier manual runs mutated clean, and does not start a
-  job that passed there when nothing it reads changed since (`verdict.py passed-jobs`).
-- **A run limited to some checks** (`-f base=master -f only='["test-python (unit-a)"]'`, the names as
-  GitHub shows them) runs what the queue would for those alone, in no line and at full width
-  (`scripts/ci/lib/only_checks.py`). The merge queue starts them when a batch fails, on each PR by
-  itself, to find the one that broke the check. A name no job answers to fails the run: running
+  `pending` means it is in line. **It names the checks it needs**
+  (`-f base=master -f only='["mutation","test-python (unit-a)"]'`, the names as GitHub shows them,
+  `scripts/ci/lib/only_checks.py`): the queue runs everything for every PR, and full runs by hand
+  took 62% of all machine time on 2026-12-23 while merges waited. `-f all=true` is the way to every
+  check, for the rare change to the pipeline itself; a second one on a branch skips what its earlier
+  manual runs proved (`verdict.py passed-jobs`).
+- **A batch spreads over ~38 machines, not 44**: setup is 41% of a batch's machine time, and its
+  end is set by the longest job (selfhost-e2e, 5-6 min). So a matrix takes the fewest machines that
+  still end before that job: 10 for the 13 backend slices (longest first in `test-slices.json`), 3
+  for the web screens, 4 for the bots. Do not add a shard to a lane that is not the last to end.
+- **The merge queue's own limited runs** (branches `gitea-mq-alone/`) skip the lines and the limits:
+  when a batch fails, it repeats the failed checks on each PR by itself to find the one that broke it. A name no job answers to fails the run: running
   nothing would read as a pass. A pooled slice brings its whole pool, whose files are packed anew.
 - **What keeps fork code from secrets is GitHub, not routing**: a fork's
   `pull_request` run gets no Actions secrets and a read-only token, and the

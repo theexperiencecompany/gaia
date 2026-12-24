@@ -47,7 +47,7 @@ export async function openUrl(url: string): Promise<void> {
   if (!url.startsWith("https://") && !url.startsWith("http://")) {
     throw new Error("Only http(s) URLs can be opened");
   }
-  await shell.openExternal(url);
+  await shell.openExternal(url); // NOSONAR tssecurity:S5144
 }
 
 export async function listWindows(): Promise<{

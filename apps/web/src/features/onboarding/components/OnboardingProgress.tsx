@@ -33,7 +33,7 @@ function OnboardingProgressImpl({
   isRestarting,
   email,
   onLogout,
-}: OnboardingProgressProps) {
+}: Readonly<OnboardingProgressProps>) {
   const isMobile = useIsMobile();
   const [confirmOpen, setConfirmOpen] = useState(false);
   return (
