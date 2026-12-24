@@ -38,8 +38,8 @@ async def _people(
         await make_integration(app)
 
 
-async def _task(user_id: str = ME, **fields: object) -> TaskDocument:
-    given = {"id": new_object_id(), "user_id": user_id, "title": "Task", "assignee": "gaia"}
+async def _task(**fields: object) -> TaskDocument:
+    given = {"id": new_object_id(), "user_id": ME, "title": "Task", "assignee": "gaia"}
     return await task_repository.create(TaskDocument.model_validate({**given, **fields}))
 
 
@@ -64,7 +64,7 @@ def _ids(found: list[Any]) -> list[str]:
 
 
 async def test_a_tasks_triggers_come_oldest_first_and_only_to_their_owner() -> None:
-    one, two, theirs = await _task(), await _task(), await _task(OTHER)
+    one, two, theirs = await _task(), await _task(), await _task(user_id=OTHER)
     late = await _on(one, created_at=NOW, **DAILY)
     early = await _on(one, created_at=NOW - DAY, **DAILY)
     of_two = await _on(two, **DAILY)
@@ -84,7 +84,7 @@ async def test_only_repeats_on_the_users_own_clock_follow_them() -> None:
     await _on(task, **DAILY, **due, timezone="America/New_York")
     await _on(task, **DAILY)
     await _on(task, kind="at", run_at=NOW, **due)
-    await _on(await _task(OTHER), **DAILY, **due)
+    await _on(await _task(user_id=OTHER), **DAILY, **due)
     assert _ids(await triggers.on_the_users_clock(ME)) == [theirs]
 
     before = await _of(task)
@@ -100,7 +100,7 @@ async def test_what_listens_to_an_app_is_found_by_the_app() -> None:
     mail = await _on(task, **MAIL)
     await _on(task, **{**MAIL, "trigger_name": "slack_new_message", "integration_id": "slack"})
     await _on(task, **DAILY)
-    await _on(await _task(OTHER), **MAIL)
+    await _on(await _task(user_id=OTHER), **MAIL)
     assert _ids(await triggers.of_app(ME, "gmail")) == [mail]
 
 
@@ -117,7 +117,7 @@ async def test_stopping_a_task_takes_only_its_own_triggers_off_the_clock() -> No
 
 async def test_an_event_reaches_whoever_listens_for_it_and_can_still_start() -> None:
     mine = await _on(await _task(), **MAIL, provider_trigger_ids=["p1"])
-    theirs = await _on(await _task(OTHER), **MAIL, provider_trigger_ids=["p1", "p2"])
+    theirs = await _on(await _task(user_id=OTHER), **MAIL, provider_trigger_ids=["p1", "p2"])
     # A task GAIA switched off, for a lapsed plan, hears still: what came is read when it is back.
     held = {"paused_at": NOW, "pause_reason": DeactivationReason.SUBSCRIPTION_LAPSED}
     waiting = await _on(await _task(**held), **MAIL)
@@ -149,7 +149,9 @@ async def test_when_one_of_gaias_own_tasks_starts() -> None:
         await _on(brief, **DAILY, next_fire_at=at)
     await _on(await _task(system_key="weekly_briefing"), **DAILY, next_fire_at=NOW)
     theirs = await _on(
-        await _task(OTHER, system_key="daily_briefing"), **DAILY, next_fire_at=NOW + 2 * HOUR
+        await _task(user_id=OTHER, system_key="daily_briefing"),
+        **DAILY,
+        next_fire_at=NOW + 2 * HOUR,
     )
     assert await triggers.system_task_due(ME, "daily_briefing") == NOW + HOUR
     assert await triggers.system_task_due(ME, "inbox_desk") is None
@@ -230,7 +232,7 @@ async def test_what_is_past_its_last_day_is_ended_by_the_sweep_only_if_no_clock_
     over = {"expires_at": NOW}
     second = await _on(task, **MAIL, **over)
     first = await _on(task, **WATCH, expires_at=NOW - DAY)
-    third = await _on(await _task(OTHER), kind="webhook", expires_at=NOW)
+    third = await _on(await _task(user_id=OTHER), kind="webhook", expires_at=NOW)
     await _on(task, **DAILY, **over)
     await _on(task, **MAIL, expires_at=NOW + MINUTE)
     await _on(task, **MAIL)

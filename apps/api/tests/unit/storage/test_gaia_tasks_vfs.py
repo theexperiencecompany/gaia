@@ -503,6 +503,15 @@ def test_the_index_says_where_each_task_stands_and_whose_it_is(tmp_path: Path) -
     ]
 
 
+def test_the_index_says_when_a_task_is_due(tmp_path: Path) -> None:
+    due = task(ID_A, "Alpha")
+    due["meta"]["due_on"] = "2026-01-09"
+    materialize_gaia_tasks(tmp_path, [due], GUIDE)
+
+    (item,) = index_items(tmp_path)
+    assert item.endswith("_(gaia's, due 2026-01-09, updated 2026-01-01T00:00:00+00:00)_")
+
+
 def test_a_multi_line_title_cannot_break_the_index_into_extra_rows(tmp_path: Path) -> None:
     # A newline reaching index.md turns one task into two bogus list entries and
     # corrupts the agent's read of everything after it.
