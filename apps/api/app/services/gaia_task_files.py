@@ -187,17 +187,13 @@ def write_refusal(ref: GaiaTaskPath) -> str | None:
 def _content_refusal(ref: TaskFile, content: str) -> str | None:
     """Why this body breaks its file's shape, or None when it may be saved."""
     if ref.filename is GaiaTaskFile.ACTIVITY:
-        current = ref.body.rstrip()
-        appended = content[len(current) :]
-        # Text run onto the last line would change that entry, not add one.
-        extends_last_entry = bool(current and appended.strip()) and not appended.startswith("\n")
-        if not content.startswith(current) or extends_last_entry:
-            return (
-                "Error: activity.md is append-only. Keep every existing entry exactly as it "
-                "is and add yours at the end; read the file again, since entries may have "
-                "been added since you last read it."
-            )
-        return None
+        if _added_lines(ref.body, content) is not None:
+            return None
+        return (
+            "Error: activity.md is append-only. Keep every existing entry exactly as it "
+            "is and add yours at the end; read the file again, since entries may have "
+            "been added since you last read it."
+        )
     if problems := canvas_problems(content):
         return (
             f"Error: canvas.md was not saved: {'; '.join(problems)}. The canvas keeps one "
@@ -207,19 +203,40 @@ def _content_refusal(ref: TaskFile, content: str) -> str | None:
     return None
 
 
-def _unwritten_activity(stored: str, content: str) -> str | None:
-    """Drop appended timestamped entries the log already holds; None when nothing new is left."""
+def _added_lines(stored: str, content: str) -> list[str] | None:
+    """Return the lines content adds to stored, in order; None when it drops or changes one of stored's."""
+    kept = iter(_entries(stored))
+    awaited = next(kept, None)
+    added: list[str] = []
+    for line in content.split("\n"):
+        if line == awaited:
+            awaited = next(kept, None)
+        else:
+            added.append(line)
+    return added if awaited is None else None
+
+
+def _entries(stored: str) -> list[str]:
     current = stored.rstrip()
-    seen = set(current.splitlines())
-    kept: list[str] = []
-    for line in content[len(current) :].split("\n"):
+    return current.split("\n") if current else []
+
+
+def _with_added_entries(stored: str, content: str) -> str | None:
+    """Return stored with the lines content adds at its end; None when it adds nothing new.
+
+    An entry added above the newest ones still goes last: GAIA logs a run's schedule changes
+    while the run writes its own entry, so the last line it read is rarely the last line.
+    """
+    entries = _entries(stored)
+    seen = set(entries)
+    new: list[str] = []
+    for line in _added_lines(stored, content) or []:
         if _TIMESTAMPED_ENTRY.match(line):
             if line in seen:
                 continue
             seen.add(line)
-        kept.append(line)
-    appended = "\n".join(kept)
-    return current + appended if appended.strip() else None
+        new.append(line)
+    return "\n".join([*entries, *new]) if any(line.strip() for line in new) else None
 
 
 async def write_file(ref: GaiaTaskPath, writer: NoteWriter, content: str) -> str | None:
@@ -241,10 +258,10 @@ async def write_file(ref: GaiaTaskPath, writer: NoteWriter, content: str) -> str
     if ref.filename is GaiaTaskFile.CANVAS:
         content = with_missing_sections(content)
     elif ref.filename is GaiaTaskFile.ACTIVITY:
-        unwritten = _unwritten_activity(ref.body, content)
-        if unwritten is None:
+        extended = _with_added_entries(ref.body, content)
+        if extended is None:
             return None
-        content = unwritten
+        content = extended
     kind = _KINDS[ref.filename]
     if await replace_note(writer.user_id, ref.task.id, ref.note, kind, content):
         return None

@@ -61,7 +61,7 @@ from app.override.langgraph_bigtool.agent_config import AgentConfig, ToolRetriev
 from app.override.langgraph_bigtool.create_agent import create_agent
 from app.services.conversation.comms_runner import CommsGraphRunner, CommsTurn
 from app.services.conversation.ports import FoldPlan, Kept
-from tests.helpers import BindableToolsFakeModel
+from tests.helpers import BindableToolsFakeModel, is_fold_ask
 from tests.unit.services.conversation.log_helpers import logged, user
 
 STATIC_PROMPT = "You are GAIA, the user's personal assistant."
@@ -69,23 +69,37 @@ SUMMARY = "NEW SUMMARY"
 
 
 class RecordingModel(BindableToolsFakeModel):
-    """Chat model that records the exact message list production hands it."""
+    """Chat model that records the exact message list production hands it.
+
+    A run folds on its own model, so a fold's ask reaches this one too; it is answered
+    by summarizer and left out of seen.
+    """
 
     seen: list[list[BaseMessage]] = Field(default_factory=list)
+    summarizer: BaseChatModel | None = None
 
     def _generate(self, messages: list[BaseMessage], *args: Any, **kwargs: Any) -> ChatResult:
+        if self.summarizer is not None and is_fold_ask(messages[-1]):
+            return self.summarizer._generate(messages, *args, **kwargs)
         self.seen.append(list(messages))
         return super()._generate(messages, *args, **kwargs)
 
 
 class RecordingSummarizer(GenericFakeChatModel):
-    """Summarizer fake that records the transcript it was asked to condense."""
+    """Summarizer fake that records each thread it was asked to condense, and the ask that ended it."""
 
-    prompts: list[str] = Field(default_factory=list)
+    threads: list[list[BaseMessage]] = Field(default_factory=list)
+    asks: list[str] = Field(default_factory=list)
 
     def _generate(self, messages: list[BaseMessage], *args: Any, **kwargs: Any) -> ChatResult:
-        self.prompts.append(str(messages[-1].content))
+        *thread, ask = messages
+        self.threads.append(thread)
+        self.asks.append(str(ask.content))
         return super()._generate(messages, *args, **kwargs)
+
+
+def _text(messages: list[BaseMessage]) -> str:
+    return "\n".join(str(m.content) for m in messages)
 
 
 class ExplodingSummarizer(GenericFakeChatModel):
@@ -126,6 +140,8 @@ def _compile(
     middleware: WorkspaceArchivingSummarizationMiddleware,
     tool_registry: Mapping[str, BaseTool] | None = None,
 ) -> CompiledStateGraph:
+    if isinstance(model, RecordingModel):
+        model.summarizer = middleware.model
     # An ambient GOOGLE_API_KEY would give create_agent a real fallback model,
     # so nothing below would ever reach the fakes this file asserts on.
     with patch.object(settings, "GOOGLE_API_KEY", None):
@@ -227,9 +243,9 @@ def _running_turn_history() -> list[BaseMessage]:
 @pytest.mark.integration
 @pytest.mark.asyncio
 class TestRunningTurnAndItsToolSteps:
-    """The running turn is in progress: it must reach the model untouched."""
+    """The running turn's request must reach the model untouched; its steps past the kept tail fold."""
 
-    async def test_prompt_slots_running_turn_and_tool_steps_reach_the_model_verbatim(self):
+    async def test_prompt_slots_the_request_and_the_kept_steps_reach_the_model_verbatim(self):
         model = RecordingModel(responses=[AIMessage(content="done")])
         summarizer = RecordingSummarizer(messages=iter([AIMessage(content=SUMMARY)] * 5))
         graph = _build(model, summarizer, trigger=10, keep=2)
@@ -243,24 +259,14 @@ class TestRunningTurnAndItsToolSteps:
         # The summary takes the first folded id, so the slots stay ahead of it and
         # the preserved tail keeps its exact order and tool pairs. The folded turn's
         # clock goes with it; the running turn's own clock stays beside its request.
-        assert _ids(sent) == [
-            "static0",
-            "dyn0",
-            "h0",
-            "hcur",
-            "timecur",
-            "call1",
-            "res1",
-            "call2",
-            "res2",
-        ]
+        assert _ids(sent) == ["static0", "dyn0", "h0", "hcur", "timecur", "call2", "res2"]
         assert sent[0].content == STATIC_PROMPT
         assert sent[1].content == "dynamic context"
         assert sent[4].content == "[Current UTC Time]"
         assert is_conversation_summary(sent[2])
         assert not any(isinstance(m, RemoveMessage) for m in sent)
 
-    async def test_the_summarizer_only_ever_sees_finished_history(self):
+    async def test_the_summarizer_reads_the_thread_up_to_the_last_step_it_folds(self):
         model = RecordingModel(responses=[AIMessage(content="done")])
         summarizer = RecordingSummarizer(messages=iter([AIMessage(content=SUMMARY)] * 5))
         graph = _build(model, summarizer, trigger=10, keep=2)
@@ -270,16 +276,13 @@ class TestRunningTurnAndItsToolSteps:
             config=_config("running-tools-2"),
         )
 
-        prompt = summarizer.prompts[0]
-        assert "user turn 1" in prompt and "assistant turn 1" in prompt
-        # Neither the request in flight nor the work done for it belongs in history.
-        assert "current question" not in prompt
-        assert "result 1" not in prompt
-        assert "result 2" not in prompt
-        # Prompt slots are rebuilt every turn and must survive verbatim instead.
-        assert STATIC_PROMPT not in prompt
-        assert "dynamic context" not in prompt
-        assert "[Current UTC Time]" not in prompt
+        (thread,), (ask,) = summarizer.threads, summarizer.asks
+        # The run's own request, whole, so its cached bytes are what is read again.
+        assert _ids(thread)[:3] == ["static0", "dyn0", "h0"]
+        assert _ids(thread)[-2:] == ["call1", "res1"]
+        # The request stays beside the summary, and the step taken for it is progress on it.
+        assert '- "current question"' in ask
+        assert "Progress on the current request:" in ask
 
     async def test_the_folded_prefix_becomes_one_summary_in_the_checkpoint(self):
         model = RecordingModel(responses=[AIMessage(content="done")])
@@ -326,12 +329,11 @@ class TestExecutorLongRun:
             config=_config("executor-long-run"),
         )
 
-        prompt = summarizer.prompts[0]
         # The old summary is folded into the new one rather than dropped, and only
         # steps that already finished fold -- the task itself stays in context.
-        assert "earlier work" in prompt
-        assert "result 3" in prompt
-        assert "the delegated task" not in prompt
+        assert _ids(summarizer.threads[0])[0] == "summary"
+        assert _ids(summarizer.threads[0])[-1] == "res3"
+        assert '- "the delegated task"' in summarizer.asks[0]
 
         sent = model.seen[0]
         assert _ids(sent) == ["summary", "task", "call4", "res4"]
@@ -377,7 +379,7 @@ class TestSuccessiveTurns:
 
         kept = (await graph.aget_state(config)).values["messages"]
         summaries = _summaries(kept)
-        assert len(summarizer.prompts) >= 2, "the second turn never re-summarized"
+        assert len(summarizer.asks) >= 2, "the second turn never re-summarized"
         assert len(summaries) == 1, "summaries accumulated instead of replacing each other"
         assert summaries[0].id == "h0"
         assert "SUM-1" in str(summaries[0].content), "the newest summary is not the one kept"
@@ -513,13 +515,11 @@ class TestExecutorRunWithIntegrationTools:
 
         # Only the finished page was folded; the page the run is still working
         # on is the reason the second call happened, not history yet.
-        assert len(summarizer.prompts) == 1
-        prompt = summarizer.prompts[0]
-        assert "unpaid invoices" in prompt
-        assert "sent mail" not in prompt
-        assert "find my unpaid invoices" not in prompt
-        # The system prompt is never summarized.
-        assert STATIC_PROMPT not in prompt
+        assert len(summarizer.asks) == 1
+        thread = _text(summarizer.threads[0])
+        assert '"query": "unpaid invoices"' in thread
+        assert "sent mail" not in thread
+        assert '- "find my unpaid invoices"' in summarizer.asks[0]
 
         for seen in model.seen:
             assert seen[0].id == "static0"
@@ -582,11 +582,11 @@ class TestExecutorRunWithIntegrationTools:
             config=_config("executor-integration-batch"),
         )
 
-        assert len(summarizer.prompts) == 1
-        prompt = summarizer.prompts[0]
-        assert all(query in prompt for query in ("inbox", "sent", "drafts"))
-        assert "archive" not in prompt
-        assert "check all my mail folders" not in prompt
+        assert len(summarizer.asks) == 1
+        thread = _text(summarizer.threads[0])
+        assert all(f'"query": "{query}"' in thread for query in ("inbox", "sent", "drafts"))
+        assert "archive" not in thread
+        assert '- "check all my mail folders"' in summarizer.asks[0]
 
         final = model.seen[-1]
         assert len(_summaries(final)) == 1
@@ -618,11 +618,13 @@ class TestExecutorRunWithIntegrationTools:
             config=_config("executor-integration-delegations"),
         )
 
-        prompt = summarizer.prompts[0]
-        assert "the first delegation" in prompt
-        assert "result 1" in prompt and "result 2" in prompt
-        assert "the second delegation" not in prompt
-        assert "result 3" not in prompt
+        thread = _text(summarizer.threads[0])
+        assert "the first delegation" in thread
+        assert "result 1" in thread and "result 2" in thread
+        assert "the second delegation" not in thread
+        assert "result 3" not in thread
+        # The finished delegation is folded with its steps, never named as one that stays.
+        assert "the first delegation" not in summarizer.asks[0]
 
         sent = model.seen[0]
         assert _ids(sent) == ["static0", "summary", "new-task", "call3", "res3"]
@@ -735,7 +737,7 @@ class TestCommsHistoryFoldOffTheReplyPath:
 
         await _comms_turn(graph, history, "comms-hot", [])
 
-        assert inline.prompts == []
+        assert inline.asks == []
         assert _ids(model.seen[0]) == _ids(history)
 
     async def test_the_background_fold_writes_the_summary_and_the_next_turn_reads_it(self):
@@ -752,7 +754,7 @@ class TestCommsHistoryFoldOffTheReplyPath:
         latest = HumanMessage(content="[#1000] next question", id="log:u1000")
         await _comms_turn(graph, [latest], "comms-fold", [])
 
-        assert inline.prompts == []
+        assert inline.asks == []
         sent = model.seen[1]
         assert count_tokens_approximately(sent) <= COMMS_SUMMARIZATION_TRIGGER_TOKENS
         # Cache-friendly prefix: the stable prompt, then the summary, then what stayed.
@@ -767,8 +769,10 @@ class TestCommsHistoryFoldOffTheReplyPath:
             "[#3] question 3",
             "[#20] question 20",
         ]
-        assert "[#3] question 3" not in background.prompts[0]
-        assert "[#4] question 4" in background.prompts[0]
+        kept_words = background.asks[0]
+        assert '- "[#3] question 3"' in kept_words and '- "[#20] question 20"' in kept_words
+        assert "question 4" not in kept_words
+        assert "[#4] question 4" in _text(background.threads[0])
         _assert_no_orphan_tool_results(sent)
 
     async def test_a_turn_between_plan_and_apply_loses_no_message(self):
@@ -813,10 +817,10 @@ class TestCommsHistoryFoldOffTheReplyPath:
         assert by_id["log:u3"] == verbatim["log:u3"]
         assert by_id["ans5"] == verbatim["ans5"]
         assert "ans4" not in by_id
-        prompt = background.prompts[0]
-        assert "[#3] question 3" not in prompt
-        assert "answer 5 a" not in prompt
-        assert "answer 4 a" in prompt
+        kept_words = background.asks[0]
+        assert '- "[#3] question 3"' in kept_words
+        assert '- "answer 5 a' in kept_words
+        assert "answer 4 a" not in kept_words
 
     async def test_the_summary_rolls_forward_from_the_last_one(self):
         model = RecordingModel(responses=[AIMessage(content="done")] * 2)
@@ -837,8 +841,8 @@ class TestCommsHistoryFoldOffTheReplyPath:
             graph, runner, "comms-rolling", await _plan(graph, runner, "comms-rolling", owed)
         )
 
-        assert len(background.prompts) == 2
-        second = background.prompts[1]
+        assert len(background.asks) == 2
+        second = _text(background.threads[1])
         # Only the new overflow is read again, on top of the last summary.
         assert "SUM-0" in second
         assert "[#4] question 4" not in second

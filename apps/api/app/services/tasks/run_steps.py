@@ -26,7 +26,7 @@ _ITS_OWN_BUSINESS = (
             "update_steps",
         }
     )
-    | PLAYBOOK_TOOL_NAMES
+    | frozenset(PLAYBOOK_TOOL_NAMES)
     | (PLAYBOOK_UNPICKABLE_TOOLS - {ACTIVATE_INTEGRATION_TOOL_NAME, "spawn_subagent"})
 )
 _FILE_TOOLS = frozenset({"read", "write", "edit"})

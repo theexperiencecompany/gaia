@@ -35,6 +35,7 @@ from app.constants.llm import (
     COMPLETION_NON_WORK_TOOLS,
     COMPLETION_PROMISE_MARKERS,
     LOOP_GUARD_POINTER_KWARG,
+    OPENING_STEP_METADATA_KEY,
 )
 from app.constants.tasks import TaskAssignee
 from app.override.langgraph_bigtool.utils import State, WorkRecord
@@ -67,7 +68,7 @@ def is_successful_work(message: AnyMessage) -> bool:
 
 
 def _live_work(messages: Sequence[AnyMessage]) -> list[_Work]:
-    """Return the work calls among messages whose results came back without error, in order."""
+    """Return the run's own work calls among messages whose results came back without error, in order."""
     results = {
         m.tool_call_id: (
             extract_text_content(m.content),
@@ -82,7 +83,9 @@ def _live_work(messages: Sequence[AnyMessage]) -> list[_Work]:
     }
     work: list[_Work] = []
     for message in messages:
-        if not isinstance(message, AIMessage):
+        if not isinstance(message, AIMessage) or message.response_metadata.get(
+            OPENING_STEP_METADATA_KEY
+        ):
             continue
         call: ToolCall
         for call in message.tool_calls:

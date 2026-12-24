@@ -1,5 +1,6 @@
-"""Which wire a runnable's client speaks, and the sticky-routing session bound in that wire's own form."""
+"""Which wire a runnable's client speaks, and what a call binds for that wire's prompt cache."""
 
+from collections.abc import Mapping
 import hashlib
 from urllib.parse import urlparse
 
@@ -9,6 +10,7 @@ from langchain_openai import ChatOpenAI
 from langchain_openrouter import ChatOpenRouter
 
 from app.agents.llm.dev_lane import session_headers
+from app.agents.llm.openai_direct import ChatOpenAIDirect, is_openai_host
 from app.constants.llm import OPENAI_PROMPT_CACHE_KEY_MAX_CHARS
 
 #: A model as callers hold it: plain, tool-bound or structured, so only its input is known.
@@ -39,11 +41,6 @@ def wire_client(runnable: ModelRunnable) -> object:
     return None
 
 
-def _is_default_or_host(base: object, host: str) -> bool:
-    """Whether a client's base URL is unset (the SDK default) or points at exactly host."""
-    return base is None or urlparse(str(base)).hostname == host
-
-
 def is_openrouter_wire(runnable: ModelRunnable) -> bool:
     """Whether runnable calls OpenRouter's own service, the only one that understands session_id."""
     client = wire_client(runnable)
@@ -51,16 +48,28 @@ def is_openrouter_wire(runnable: ModelRunnable) -> bool:
         return False
     # A ChatOpenRouter aimed at another OpenAI-compatible endpoint (the sim stub) rejects it.
     base = client.openrouter_api_base
-    return _is_default_or_host(base, "openrouter.ai")
+    return base is None or urlparse(str(base)).hostname == "openrouter.ai"
 
 
 def is_openai_wire(runnable: ModelRunnable) -> bool:
     """Whether runnable calls OpenAI's own API, the only one that understands prompt_cache_key."""
     client = wire_client(runnable)
-    if not isinstance(client, ChatOpenAI):
-        return False
-    base = client.openai_api_base
-    return _is_default_or_host(base, "api.openai.com")
+    return isinstance(client, ChatOpenAI) and is_openai_host(client.openai_api_base)
+
+
+def _marks_shared_prefix(runnable: ModelRunnable) -> bool:
+    client = wire_client(runnable)
+    return isinstance(client, ChatOpenAIDirect) and client.marks_shared_prefix
+
+
+def bind_tool_placements(runnable: ModelRunnable, placements: Mapping[str, str]) -> ModelRunnable:
+    """Bind where each tool loaded mid-run was loaded, on the one client that can send it there.
+
+    Every other endpoint reads such a tool from the tools list, where bind_tools already put it.
+    """
+    if placements and _marks_shared_prefix(runnable):
+        return runnable.bind(tool_placements=dict(placements))
+    return runnable
 
 
 def _fit_openai_cache_key(key: str) -> str:
@@ -76,11 +85,11 @@ def _fit_openai_cache_key(key: str) -> str:
 def bind_sticky_session(runnable: ModelRunnable, key: str | None) -> ModelRunnable:
     """Bind key as the sticky-routing session in the one form runnable's endpoint speaks; unchanged when it speaks none.
 
-    Bound, not passed in config: a config value is dropped before the wire, a bind
-    survives bind_tools. Each form goes only to the client that understands it:
-    any other endpoint rejects the unknown field and fails the call.
+    Bound, not passed in config, which is dropped before the wire; any other endpoint rejects
+    the unknown field. A client that marks its shared prefix takes none: OpenAI keeps a cache
+    per key, so a key per conversation would hide the prefix the others wrote.
     """
-    if not key:
+    if not key or _marks_shared_prefix(runnable):
         return runnable
     if is_openrouter_wire(runnable):
         return runnable.bind(session_id=key)

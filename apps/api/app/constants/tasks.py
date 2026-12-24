@@ -212,6 +212,8 @@ TASK_OPEN_MAX: Final = 2000
 TASK_DONE_PAGE_SIZE: Final = 200
 TASK_RUNS_PAGE_SIZE: Final = 20
 
+#: How long Snooze puts off a reminder that rang.
+REMINDER_SNOOZE: Final = timedelta(hours=1)
 #: How long an ignored reminder waits for its one follow-up.
 REMINDER_FOLLOW_UP_AFTER: Final = timedelta(hours=3)
 #: How much of what the user said since a reminder rang the follow-up reads.

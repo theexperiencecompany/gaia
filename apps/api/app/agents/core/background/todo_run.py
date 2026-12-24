@@ -12,7 +12,7 @@ a run that ran past its time slot: it pauses, and a fresh job resumes its checkp
 """
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, replace
 import time
 from typing import cast
@@ -140,6 +140,8 @@ class TodoRunRequest:
     #: A new run starts from an empty executor thread; an approval resume
     #: continues the thread the parked run left.
     fresh_thread: bool
+    #: What the user typed for this work, oldest first, which may let a call run unasked; empty when they typed nothing.
+    their_words: tuple[str, ...]
     #: The task run the calls are recorded under.
     task_run_id: str
     #: What the user typed for this work, oldest first, which may let a call run unasked; empty when they typed nothing.
@@ -155,6 +157,8 @@ class TodoRunRequest:
     answered: str | None = None
     #: The task only reads from the user's apps, so its whole run tree does.
     apps_read_only: bool = False
+    #: The integrations the run opens holding.
+    integration_ids: Sequence[str] = ()
 
 
 async def run_on_executor(request: TodoRunRequest) -> FinishedTodoRun | None:
@@ -402,4 +406,5 @@ async def _todo_run_configurable(request: TodoRunRequest, stream_id: str) -> Age
     # Indexed, not read via agent_configurable: this bag is written to.
     configurable = cast(AgentConfigurable, config[CONF])
     configurable["stream_id"] = stream_id
+    configurable["integration_ids"] = list(request.integration_ids)
     return configurable

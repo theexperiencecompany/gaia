@@ -237,7 +237,7 @@ backend = [
   "sqlalchemy[asyncio]>=2.0.45",
 ]
 # The TLA+ protocol models under verification/python-protocols: tla-py translates them and runs TLC.
-verification = ["tla-python==0.4.0"]
+verification = ["tla-python==0.6.0"]
 
 # CrossHair proves the properties under verification/python-contracts; exact pin so a re-lock never changes what is proven.
 contracts = ["crosshair-tool==0.0.118"]

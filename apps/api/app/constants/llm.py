@@ -177,6 +177,9 @@ OPENROUTER_BYOK_KEY = "is_byok"
 # The response_metadata flag on a reply code writes in place of a model call (the
 # budget wall, a browser run's stop); the accounting middleware meters nothing for it.
 STOP_ANSWER_METADATA_KEY = "stop_answer"
+# The response_metadata flag on the step a run opens with, which code writes to load what the
+# run was handed: no model call to meter, and no work of the run's own.
+OPENING_STEP_METADATA_KEY = "opening_step"
 # The response_metadata keys marking a reply a fallback provider served, and the
 # model it served: read by the SSE downgrade notice and priced by accounting.
 FELL_BACK_METADATA_KEY = "gaia_fell_back"
@@ -216,6 +219,12 @@ NO_PROGRESS_WRAPUP_NOTICE = (
 # finish_task and ask_user are how a run ends, not work it did: counting them would
 # let a run that only declared itself finished pass for one that did something.
 COMPLETION_NON_WORK_TOOLS = frozenset({"retrieve_tools", *RUN_ENDING_TOOLS})
+# Why a finish_task sharing its step is refused: the other calls run, so its result was
+# written before theirs were known.
+FINISH_BESIDE_OTHER_CALLS = (
+    "finish_task was called beside other calls, so its result cannot rest on theirs. They "
+    "ran: read what they returned, then call finish_task alone"
+)
 # What the executor is told when the finish gate refuses its stop; {problem} names why.
 # Never bounded by a count: a run that keeps trying is stopped by the loop guard's signals.
 FINISH_GATE_REFUSAL = (
@@ -415,6 +424,9 @@ OPENAI_ENCRYPTED_REASONING = "reasoning.encrypted_content"
 # screen in about 2.6 s (prototype bench, .agents/plans/artifacts-openui.md).
 ARTIFACT_MODEL_NAME: Final = "gpt-6-luna"
 ARTIFACT_REASONING_EFFORT: Final = "none"
+# The first GPT version that caches at the breakpoints a request marks; an older one rejects
+# the field with a 400 (gpt-5.5, 5.4, 5.2, 4.1 and 4o, probed live 2026-12-23).
+OPENAI_BREAKPOINT_MIN_VERSION: Final = (5, 6)
 # OpenAI rejects a longer prompt_cache_key with a 400 (string_above_max_length).
 OPENAI_PROMPT_CACHE_KEY_MAX_CHARS = 64
 # OpenCode's gateway 400s (MissingSessionID) a request without this header: it routes by session.

@@ -173,6 +173,36 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
             DetailField("Where", (f"{_EVENTS}location",)),
         ),
     ),
+    "GOOGLECALENDAR_CUSTOM_PATCH_EVENT": ToolDescription(
+        "Change a calendar event",
+        ("change an event in your calendar",),
+        (
+            DetailField("New title", ("summary",)),
+            DetailField("Starts", ("start_datetime",)),
+            DetailField("Ends", ("end_datetime",)),
+            DetailField("Guests", ("attendees",)),
+            DetailField("Where", ("location",)),
+            DetailField("Mail to guests", ("send_updates",)),
+            DetailField("Notes", ("description",), DetailRole.CONTENT),
+        ),
+    ),
+    "GOOGLECALENDAR_CUSTOM_ADD_RECURRENCE": ToolDescription(
+        "Make a calendar event repeat",
+        ("make an event in your calendar repeat",),
+        (
+            DetailField("How often", ("frequency",)),
+            DetailField("Times", ("count",)),
+            DetailField("Until", ("until_date",)),
+        ),
+    ),
+    "GOOGLEDOCS_CUSTOM_DELETE_DOC": ToolDescription(
+        "Permanently delete a Google document", ("permanently delete a Google document",)
+    ),
+    "LINKEDIN_CUSTOM_ADD_COMMENT": ToolDescription(
+        "Comment on a LinkedIn post",
+        ("comment on a LinkedIn post",),
+        (DetailField("Comment", ("comment_text",), DetailRole.CONTENT),),
+    ),
     "GOOGLECALENDAR_DELETE_EVENT": ToolDescription(
         "Delete a calendar event", ("delete an event from your calendar",)
     ),

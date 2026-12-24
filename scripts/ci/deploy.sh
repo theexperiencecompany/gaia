@@ -49,6 +49,8 @@
 #   verify-alert-rules          Fail unless the rules the running Grafana
 #                               has loaded are exactly the uids in the
 #                               repo's alert-rules.yaml.
+#   web-smoke                   `smoke` for the website: its own pages, read past
+#                               every cache, and the scripts they load.
 #   changelog                   Commit subjects PREVIOUS..COMMIT (changes=).
 #   unwedge                     On a master run: watch until its production deploys
 #                               have started, and force-cancel any master run,
@@ -86,6 +88,7 @@
 #           one fails the step); USERNAME.
 #   failing-checks  <sha> [max]  GITHUB_REPOSITORY; GH_TOKEN or GITHUB_TOKEN.
 #   served-commit  PROD_ORIGIN, GITHUB_OUTPUT.
+#   web-smoke  PROD_ORIGIN, PROD_WEB_ORIGIN.
 #   verify-commit  PROD_ORIGIN, GITHUB_OUTPUT; APPS_IMAGE_TAG (empty = latest),
 #           BOTS_IMAGE_TAG, VERIFY_TIMEOUT_SECS, VERIFY_CONSECUTIVE,
 #           VERIFY_POLL_SECS. Needs a GHCR login.
@@ -871,6 +874,17 @@ cmd_keep_web_static() {
   ci_ok "deploy keep-web-static: kept $files files of this build"
 }
 
+cmd_web_smoke() {
+  : "${PROD_ORIGIN:?PROD_ORIGIN is required}"
+  : "${PROD_WEB_ORIGIN:?PROD_WEB_ORIGIN is required}"
+  local lib
+  lib="$(dirname "$0")/lib"
+  python3 -I "$lib/prod_smoke.py" --api "$PROD_ORIGIN" --web "$PROD_WEB_ORIGIN" \
+    --targets "$lib/web-smoke-targets.toml" --fresh "${GITHUB_RUN_ID:-local}-$RANDOM" "$@" \
+    || ci_die "deploy web-smoke: the website fails a visitor, or the smoke could not decide (verdict above)"
+  ci_ok "deploy web-smoke: OK ($PROD_WEB_ORIGIN serves its pages and their scripts)"
+}
+
 cmd_served_commit() {
   : "${PROD_ORIGIN:?PROD_ORIGIN is required}"
   : "${GITHUB_OUTPUT:?GITHUB_OUTPUT is required}"
@@ -1004,6 +1018,7 @@ main() {
     failing-checks) cmd_failing_checks "$@" ;;
     keep-web-static) cmd_keep_web_static "$@" ;;
     served-commit) cmd_served_commit "$@" ;;
+    web-smoke) cmd_web_smoke "$@" ;;
     freshness) cmd_freshness "$@" ;;
     verify-commit) cmd_verify_commit "$@" ;;
     verify-alert-rules) cmd_verify_alert_rules "$@" ;;

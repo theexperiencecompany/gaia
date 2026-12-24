@@ -13,7 +13,7 @@ status writer calls it), the Telegram transport, an ARQ worker process.
 
 from __future__ import annotations
 
-from collections.abc import Generator, Iterator, Sequence
+from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -30,7 +30,6 @@ from app.constants.chat import ConversationSource
 from app.constants.notifications import ProactiveMessageClass
 from app.constants.tasks import TaskAssignee
 from app.constants.waits import WaitCondition, WaiterKind
-from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.task_runs import task_run_repository
 from app.db.repositories.waits import wait_repository
 from app.models.conversation_log_models import Reply, WorkFinished, WorkOutcome
@@ -43,17 +42,15 @@ from app.services.bot_service import BotService
 from app.services.conversation.send import submit_message
 from app.services.delivery.chat_channel import ChatChannel
 from app.services.delivery.unwatched import waiting_channels
-from app.services.tasks.engine import checks
-from app.services.tasks.engine.starting import run_now, start_due
 from app.services.tasks.making import make_task
 from app.services.wait_service import report_wait_met
 from app.workers.tasks.ask_batch_tasks import deliver_ask_batch
-from app.workers.tasks.task_run_tasks import execute_task_run
 from app.workers.tasks.wait_tasks import resume_waiter
 from tests.e2e._harness.background import drain_background_runs
 from tests.e2e._harness.graph_run import ToolCall, call
 from tests.e2e._harness.scripts import executor_run
 from tests.e2e._harness.step_stack import OpenStack, Stack, entries_of, replayed
+from tests.e2e._harness.task_runs import run_task, run_what_is_due
 
 QUESTION = "Share the Hospitality Program Tasks database with GAIA, or tell me which one to use?"
 ANSWER = "Shared it. It is the one called Hospitality Program Tasks."
@@ -63,18 +60,6 @@ OTHER_QUESTION = "Which calendar should the standups go on, work or personal?"
 TELEGRAM_CHAT = ChatChannel(ConversationSource.TELEGRAM, "tg-ask-1")
 PASSED_ON = "Passed that on."
 NARRATED = "Your tasks are synced."
-
-
-@pytest.fixture
-def paying() -> Iterator[None]:
-    """Make the owner someone a run may start for; billing and activity have their own tests."""
-    with (
-        patch.object(checks, "is_paid", AsyncMock(return_value=True)),
-        patch.object(checks, "_is_onboarded", AsyncMock(return_value=True)),
-        patch.object(checks, "enforce_cost_budget", AsyncMock()),
-        patch("app.services.tasks.engine.telling.is_paid", AsyncMock(return_value=True)),
-    ):
-        yield
 
 
 pytestmark = [pytest.mark.e2e, pytest.mark.usefixtures("paying", "pg_engine", "worker_pool")]
@@ -91,27 +76,6 @@ async def _daily_task(owner: AuthenticatedUser) -> str:
         "UTC",
     )
     return task.id
-
-
-async def _run(owner: AuthenticatedUser, task_id: str) -> str:
-    """Press Run now and let a worker carry it out; return the task's chat."""
-    run = await run_now(owner.user_id, task_id, datetime.now(UTC))
-    await execute_task_run({}, run.id)
-    await drain_background_runs()
-    chat = await conversation_repository.find_task_conversation_id(owner.user_id, task_id)
-    assert chat is not None
-    return chat
-
-
-async def _run_what_is_due(task_id: str, now: datetime | None = None) -> str | None:
-    """Run the engine's tick and the job it owes; None when the tick started nothing for the task."""
-    await start_due(now or datetime.now(UTC))
-    run = await task_run_repository.live(task_id)
-    if run is None:
-        return None
-    ended = await execute_task_run({}, run.id)
-    await drain_background_runs()
-    return ended
 
 
 async def _say(owner: AuthenticatedUser, chat: str, text: str, source: ConversationSource) -> None:
@@ -226,7 +190,7 @@ async def test_your_reply_continues_the_run_that_asked_and_it_finishes(
     comms = [ASKED_ALOUD, _answer_item(ANSWER), PASSED_ON, NARRATED]
 
     async with open_stack(executor=[_ask(), *executor_run(SYNCED)], comms=comms) as stack:
-        chat = await _run(owner, task_id)
+        chat = await run_task(owner, task_id)
         told = await _tell_the_asks(owner)
         asked = entries_of(await replayed(chat, owner.user_id), WorkFinished)
         (question,) = await _questions(owner.user_id)
@@ -234,12 +198,12 @@ async def test_your_reply_continues_the_run_that_asked_and_it_finishes(
         calls = len(stack.executor_model.chat_messages_log)
 
         # Its next repeat comes round with the question still open: the model is not called again.
-        await _run_what_is_due(task_id, datetime.now(UTC) + timedelta(days=1))
+        await run_what_is_due(task_id, datetime.now(UTC) + timedelta(days=1))
         calls_while_open = len(stack.executor_model.chat_messages_log)
 
         _aim_answer(stack, 1, question.id)
         await _say(owner, chat, ANSWER, ConversationSource.WEB)
-        ended = await _run_what_is_due(task_id)
+        ended = await run_what_is_due(task_id)
         threads_after = await stack.threads_of(chat)
 
         assert _continued(stack, ANSWER)
@@ -271,7 +235,7 @@ async def test_connecting_the_app_it_named_answers_the_question(
         executor=[_ask(resume_when_connected="notion"), *executor_run(SYNCED)],
         comms=[ASKED_ALOUD, NARRATED],
     ) as stack:
-        chat = await _run(owner, task_id)
+        chat = await run_task(owner, task_id)
         # Connecting Notion reports the wait met, as the integration status writer does.
         await report_wait_met(owner.user_id, WaitCondition.INTEGRATION_CONNECTED, "notion")
         (resume,) = [
@@ -280,7 +244,7 @@ async def test_connecting_the_app_it_named_answers_the_question(
             if job.function == "resume_waiter"
         ]
         resumed = await resume_waiter({"job_id": "job-resume"}, *resume)
-        ended = await _run_what_is_due(task_id)
+        ended = await run_what_is_due(task_id)
         assert _continued(stack, "The user just connected Notion.")
 
     assert (resumed, ended) == (f"resume_waiter task:{task_id}", "success")
@@ -297,12 +261,12 @@ async def test_a_reply_in_telegram_reaches_the_run_that_asked(
         comms=[ASKED_ALOUD, _answer_item(ANSWER), PASSED_ON, NARRATED],
     ) as stack:
         with _told_in_telegram():
-            chat = await _run(owner, task_id)
+            chat = await run_task(owner, task_id)
             await _tell_the_asks(owner)
         (question,) = await _questions(owner.user_id)
         _aim_answer(stack, 1, question.id)
         telegram = await _reply_in_telegram(owner, ANSWER)
-        ended = await _run_what_is_due(task_id)
+        ended = await run_what_is_due(task_id)
         assert _continued(stack, ANSWER)
 
     assert await _bot_says(telegram, owner.user_id) == [PASSED_ON]
@@ -319,13 +283,13 @@ async def test_with_two_open_questions_the_answer_reaches_only_the_task_it_names
         comms=[ASKED_ALOUD, ASKED_ALOUD, _answer_item("the work one"), PASSED_ON, NARRATED],
     ) as stack:
         with _told_in_telegram():
-            await _run(owner, first)
-            await _run(owner, second)
+            await run_task(owner, first)
+            await run_task(owner, second)
             await _tell_the_asks(owner)
         asked = {question.waiter_id: question.id for question in await _questions(owner.user_id)}
         _aim_answer(stack, 2, asked[second])
         await _reply_in_telegram(owner, "the work one")
-        ended = await _run_what_is_due(second)
+        ended = await run_what_is_due(second)
         assert _continued(stack, "the work one")
 
     assert ended == "success"
