@@ -25,7 +25,9 @@ import numpy as np
 from pydantic import BaseModel
 
 from app.agents.llm.client import ainvoke_structured_gemini, one_shot_route
-from app.constants.llm import ModelUse
+from app.agents.llm.dev_lane import custom_lane_forced
+from app.config.settings import settings
+from app.constants.llm import LLMProviderName, ModelUse
 from app.db.vector import memory_vectors
 from app.embeddings import hosted
 from app.memory import (
@@ -71,16 +73,18 @@ async def scored_model() -> str:
     Raises:
         SystemExit: when none is configured, or the app fails over from it (no credit, a dead key).
     """
-    route = one_shot_route(ModelUse.HELPER)
-    if route is None:
+    if custom_lane_forced():
+        provider, model = LLMProviderName.CUSTOM, str(settings.DEV_LLM_MODEL)
+    elif (route := one_shot_route(ModelUse.HELPER)) is not None:
+        provider, model = route
+    else:
         raise SystemExit("No provider can serve a memory model call; configure one first.")
-    provider, model = route
     served = _ServedBy()
     await ainvoke_structured_gemini(
         _Ready,
         [HumanMessage(content="Set ready to true.")],
         label="memory_benchmark_preflight",
-        config={"callbacks": [served]},
+        config={**extraction._silent_config("0" * 24), "callbacks": [served]},
     )
     answered = served.models[-1]
     if not answered.rpartition("/")[2].startswith(model.rpartition("/")[2]):
