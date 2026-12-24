@@ -36,6 +36,7 @@ import tests.offline_env  # noqa: F401 -- must run before any app import
 from app.constants.db import RETIRED_TABLES
 from app.db.role_timeouts import LOGIN_ROLE, RoleSettings, role_timeout_statements, role_timeouts
 from app.db.schema_migrations import validate_constraints
+from app.db.tables.account_deletions import AccountDeletionRow
 from app.db.tables.connected_apps import (
     ConnectedAppClientRow,
     ConnectedAppCredentialRow,
@@ -78,6 +79,7 @@ NATIVE_TABLES = frozenset(
         "memory_forgotten_exchanges",
         "memory_passages",
         "mobile_devices",
+        AccountDeletionRow.__tablename__,
         DeletedAccountSummaryRow.__tablename__,
         "todo_embeddings",
         "canvas_embeddings",

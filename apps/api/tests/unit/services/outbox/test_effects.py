@@ -1,6 +1,7 @@
 """The outbox effects: each runs its stored payload through the real handler."""
 
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -8,7 +9,7 @@ import pytest
 
 from app.constants.outbox import OutboxEffect
 from app.models.email_models import EmailMessage
-from app.models.outbox_models import OutboundEmail, ProviderAccountRevoke
+from app.models.outbox_models import AccountDeletionEmail, OutboundEmail, ProviderAccountRevoke
 from app.services.outbox.effects import EFFECTS, _effect
 from tests.helpers import last_await
 
@@ -122,3 +123,22 @@ async def test_an_owed_email_reaches_the_provider_as_it_was_written() -> None:
         await EFFECTS[OutboxEffect.EMAIL](stored)
 
     provider.return_value.send.assert_awaited_once_with(message)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("stands", "sent"), [(True, 1), (False, 0)])
+async def test_a_restored_account_is_not_told_it_will_be_erased(stands: bool, sent: int) -> None:
+    asked = datetime(2026, 12, 25, 9, tzinfo=UTC)
+    message = EmailMessage(sender="s@heygaia.io", to=["a@example.com"], subject="Bye", html="h")
+    owed = AccountDeletionEmail(user_id=USER_ID, requested_at=asked, message=message)
+
+    with (
+        patch(f"{EFFECTS_MODULE}.get_email_provider") as provider,
+        patch(f"{EFFECTS_MODULE}.account_deletion_repository") as deletions,
+    ):
+        provider.return_value.send = AsyncMock()
+        deletions.is_request = AsyncMock(return_value=stands)
+        await EFFECTS[OutboxEffect.ACCOUNT_DELETION_EMAIL](owed.model_dump(mode="json"))
+
+    deletions.is_request.assert_awaited_once_with(USER_ID, asked)
+    assert [call.args for call in provider.return_value.send.await_args_list] == [(message,)] * sent

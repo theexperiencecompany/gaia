@@ -363,6 +363,7 @@ def _as_a_new_user(values: dict[str, Any]) -> dict[str, Any]:
         "platform_links": None,
         "platform_links_connected_at": None,
         "nurture": None,
+        "deletion": None,
         "hil_preferences": preferences,
     }
 

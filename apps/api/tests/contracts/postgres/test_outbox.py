@@ -543,6 +543,19 @@ async def test_a_settle_from_a_lapsed_attempt_changes_nothing(pg_engine: AsyncEn
     assert await _rows(pg_engine, "SELECT status, last_error FROM outbox") == [("pending", None)]
 
 
+async def test_the_migrated_table_takes_every_effect_the_code_can_owe(
+    pg_engine: AsyncEngine,
+) -> None:
+    """A migration rebuilds the effect check from a list of its own; one left out refuses every such row."""
+    async with pg_engine.begin() as connection:
+        await connection.execute(
+            text("INSERT INTO outbox (id, effect, key, payload) VALUES (:id, :effect, 'k', '{}')"),
+            [{"id": new_object_id(), "effect": effect.value} for effect in OutboxEffect],
+        )
+
+    assert len(await _rows(pg_engine, "SELECT 1 FROM outbox")) == len(OutboxEffect)
+
+
 def test_every_effect_and_outcome_series_exists_at_zero_after_startup() -> None:
     create_outbox_series()
 

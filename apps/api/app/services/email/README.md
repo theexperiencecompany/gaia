@@ -28,6 +28,7 @@ So every email, whichever provider sends it:
 - is sent once per `idempotency_key`, however often it is asked for;
 - commits with the change that caused it, when sent inside a unit of work;
 - is retried from 30 seconds apart, doubling, for about four hours, then dropped: a brief a day late is worse than none;
+- is dropped, not sent, when the account it goes to is waiting to be erased: `drain.py` asks on every attempt, so callers need not. The deletion's own email is an effect of its own (`account_deletion_email`) and goes only while that deletion stands;
 - lands in a `failed` row that raises the "An outbox effect failed for good" alert when it could not be sent.
 
 Sender identities (`FOUNDER_SENDER`, `SUPPORT_SENDER`) and brand URLs live in `app/constants/email.py`.

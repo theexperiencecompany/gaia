@@ -21,6 +21,8 @@ async def deliver_deferred_chat_message(
     if user_doc is None:
         log.warning("deferred chat message dropped: user no longer exists", user_id=message.user_id)
         return "user_missing"
+    if user_doc.deletion is not None:
+        return "account_being_deleted"
     result = await post_to_platform_chat(
         user=build_user_context(user_doc, auth_provider=None),
         channel=message.channel,

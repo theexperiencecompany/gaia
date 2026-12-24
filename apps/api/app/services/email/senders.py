@@ -1,8 +1,11 @@
 """Domain senders for every platform email GAIA delivers."""
 
+from datetime import datetime
+
 from app.config.settings import settings
 from app.constants.apple_purchases import APPLE_SUBSCRIPTIONS_URL
 from app.constants.email import (
+    ACCOUNT_DELETION_EMAIL_IDEMPOTENCY_KEY_TEMPLATE,
     CONTACT_EMAIL,
     DISCORD_URL,
     FOUNDER_MEETING_URL,
@@ -16,7 +19,9 @@ from app.constants.email import (
 from app.constants.log_tags import LogTag
 from app.constants.notifications import SUBSCRIPTION_SETTINGS_PATH
 from app.models.email_models import EmailMessage
+from app.models.outbox_models import AccountDeletionEmail
 from app.models.support_models import SupportEmailNotification, SupportRequestType
+from app.schemas.account_deletion import DeletionEnds
 from app.services.email.providers import get_marketing_contacts
 from app.services.email.service import render_email_template, send_email
 from app.services.notification.unsubscribe import build_unsubscribe_headers, build_unsubscribe_url
@@ -248,6 +253,46 @@ async def remove_marketing_contact(user_email: str) -> None:
     contacts = get_marketing_contacts()
     if contacts is not None:
         await contacts.remove_contact(user_email)
+
+
+def _long_date(moment: datetime) -> str:
+    return f"{moment:%B} {moment.day}, {moment.year}"
+
+
+async def send_account_deletion_email(
+    *,
+    user_name: str | None,
+    user_email: str,
+    user_id: str,
+    requested_at: datetime,
+    erase_after: datetime,
+    ends: DeletionEnds,
+) -> None:
+    """Tell someone, once per request, when the account they deleted is erased and how to get it back until then."""
+    await send_email(
+        EmailMessage(
+            sender=SUPPORT_SENDER,
+            to=[user_email],
+            subject="Your GAIA account will be deleted",
+            html=render_email_template(
+                "account_deletion.html",
+                user_name=user_name,
+                ends=ends,
+                erase_on=_long_date(erase_after),
+                pro_until=_long_date(ends.pro_until) if ends.pro_until else None,
+                cta_url=f"{settings.FRONTEND_URL}/login",
+                cta_label="Sign in to restore it",
+            ),
+            reply_to=CONTACT_EMAIL,
+            idempotency_key=ACCOUNT_DELETION_EMAIL_IDEMPOTENCY_KEY_TEMPLATE.format(
+                user_id=user_id, requested_at=requested_at.isoformat()
+            ),
+        ),
+        user_id=user_id,
+        owed_as=lambda message: AccountDeletionEmail(
+            user_id=user_id, requested_at=requested_at, message=message
+        ),
+    )
 
 
 async def send_inactive_user_email(
