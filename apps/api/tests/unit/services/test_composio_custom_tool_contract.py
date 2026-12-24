@@ -192,10 +192,15 @@ SAYS_IT_ASKS = re.compile(
     r"|_DELETE_(AN?_)?(REPOSITORY|ORGANIZATION|TEAM|SPACE|WORKSPACE|CHANNEL|BOARD|CALENDAR|DRIVE)$"
 )
 SAYS_IT_DOES_NOT = re.compile(
-    r"_(GET|LIST|CHECK|SEARCH|FETCH|STOP|DRAFT|STATUS|SETTINGS|REMOVE|REVOKE)(_|$)"
+    r"_(GET|LIST|CHECK|SEARCH|FETCH|STOP|STATUS|SETTINGS|REMOVE|REVOKE)(_|$)"
 )
-#: Named like one of them, and none: a link only the user gets, and the bytes of their own upload.
-NAMED_LIKE_ONE = {"CALENDLY_CREATE_SHARE", "NOTION_SEND_FILE_UPLOAD"}
+#: Named like one of them, and none: a link only the user gets, their own upload, an unsent draft.
+NAMED_LIKE_ONE = {
+    "CALENDLY_CREATE_SHARE",
+    "NOTION_SEND_FILE_UPLOAD",
+    "OUTLOOK_CREATE_FORWARD_DRAFT",
+    "OUTLOOK_CREATE_ME_FORWARD_DRAFT",
+}
 
 
 #: Every app whose tools GAIA has some of open from the first step: its config, and their names.
