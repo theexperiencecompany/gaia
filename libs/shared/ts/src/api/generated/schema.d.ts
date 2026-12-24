@@ -14892,12 +14892,6 @@ export interface components {
             style_summary: string;
         };
         /**
-         * PickKind
-         * @description How a watched value is picked out of what its source sends.
-         * @enum {string}
-         */
-        PickKind: "json" | "json_ld" | "css";
-        /**
          * PinMessageResponse
          * @description Acknowledgement echoing a message's new pinned state.
          */
@@ -18842,18 +18836,17 @@ export interface components {
         TaskWakeKind: "schedule" | "trigger" | "approval" | "watch_expired";
         /**
          * TaskWatch
-         * @description What a watch trigger reads and the last thing it saw.
+         * @description What a watch trigger reads and the last thing it was sure it saw.
          */
         TaskWatch: {
             blind_reason: components["schemas"]["BlindReason"] | null;
             /** Blind Since */
             blind_since: string | null;
+            /** Blind Told At */
+            blind_told_at: string | null;
+            /** Blind Why */
+            blind_why: string | null;
             condition: components["schemas"]["WatchCondition"];
-            /**
-             * Confirm Twice
-             * @default false
-             */
-            confirm_twice: boolean;
             /** Every Minutes */
             every_minutes: number;
             /** Last Checked At */
@@ -18864,10 +18857,6 @@ export interface components {
             sentence: string;
             source: components["schemas"]["WatchSource"];
             template: components["schemas"]["WatchTemplate"];
-            /** Unconfirmed Since */
-            unconfirmed_since: string | null;
-            /** Unconfirmed Value */
-            unconfirmed_value: string | null;
         };
         /**
          * TaskWebhook
@@ -20681,11 +20670,11 @@ export interface components {
         };
         /**
          * WatchCondition
-         * @description The change asked for; each template reads its own fields, and code compares them.
+         * @description The change asked for; each template reads its own fields.
          */
         WatchCondition: {
-            /** About */
-            about?: string[];
+            /** Counts */
+            counts?: string | null;
             /** Direction */
             direction?: ("below" | "above") | null;
             /** Final States */
@@ -20705,16 +20694,18 @@ export interface components {
         };
         /**
          * WatchPick
-         * @description How to find a watched value, or a list of items, in what the source sends.
+         * @description What a watch reads on its source: lines that say a value, or one of its lists.
          */
         WatchPick: {
-            /** At */
-            at: string;
-            /** Id Key */
-            id_key?: string | null;
-            kind: components["schemas"]["PickKind"];
-            /** Title Key */
-            title_key?: string | null;
+            /** List Path */
+            list_path?: string | null;
+            /** Spots */
+            spots?: components["schemas"]["WatchSpot"][];
+            /**
+             * Title
+             * @default
+             */
+            title?: string;
         };
         /**
          * WatchReadRequest
@@ -20750,19 +20741,65 @@ export interface components {
         WatchRung: "connector" | "api" | "feed" | "page" | "browser" | "agent";
         /**
          * WatchSource
-         * @description Where a watched value is read.
+         * @description Where a watched value is read: an address, a search, or a tool of a connected app.
          */
         WatchSource: {
+            /** Arguments */
+            arguments?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
             /** Integration Id */
             integration_id?: string | null;
+            /**
+             * Is Found
+             * @default false
+             */
+            is_found?: boolean;
             /** Label */
             label: string;
             pick?: components["schemas"]["WatchPick"] | null;
+            /** Query */
+            query?: string | null;
             rung: components["schemas"]["WatchRung"];
             /** Site */
             site?: string | null;
+            /** Tool */
+            tool?: string | null;
             /** Url */
             url?: string | null;
+        };
+        /**
+         * WatchSpot
+         * @description A line a watch reads, as it stood when it was last sure of it.
+         *
+         *     No address into the page is kept: the line is found again as the one most like this, by what
+         *     stands around it, so a new build of the site does not lose it.
+         */
+        WatchSpot: {
+            /** After */
+            after?: string[];
+            /** Alike */
+            alike?: string[];
+            /** Before */
+            before?: string[];
+            /** Beside */
+            beside?: string[];
+            /**
+             * Heading
+             * @default
+             */
+            heading?: string;
+            /** Names */
+            names?: string[];
+            /**
+             * Number
+             * @default 0
+             */
+            number?: number;
+            /** Path */
+            path: string;
+            /** Text */
+            text: string;
         };
         /**
          * WatchTemplate
@@ -21816,7 +21853,6 @@ export type PermissionScope = components['schemas']['PermissionScope'];
 export type PersistedTriageSummary = components['schemas']['PersistedTriageSummary'];
 export type PersonalizationResponse = components['schemas']['PersonalizationResponse'];
 export type PersonalizationWritingStyle = components['schemas']['PersonalizationWritingStyle'];
-export type PickKind = components['schemas']['PickKind'];
 export type PinMessageResponse = components['schemas']['PinMessageResponse'];
 export type PinnedMessagesResponse = components['schemas']['PinnedMessagesResponse'];
 export type PinnedUpdate = components['schemas']['PinnedUpdate'];
@@ -22135,6 +22171,7 @@ export type WatchReadRequest = components['schemas']['WatchReadRequest'];
 export type WatchReadResponse = components['schemas']['WatchReadResponse'];
 export type WatchRung = components['schemas']['WatchRung'];
 export type WatchSource = components['schemas']['WatchSource'];
+export type WatchSpot = components['schemas']['WatchSpot'];
 export type WatchTemplate = components['schemas']['WatchTemplate'];
 export type WatchTriggerInput = components['schemas']['WatchTriggerInput'];
 export type WeatherDataCard = components['schemas']['WeatherDataCard'];
