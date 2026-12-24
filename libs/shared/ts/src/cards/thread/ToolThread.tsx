@@ -131,6 +131,7 @@ export function ToolThread({
     }
     return count;
   }, [steps]);
+  const toolWord = totalToolCount === 1 ? "tool" : "tools";
 
   // Stacked icons — deduplicated by category across all items. Data only; the
   // JSX subtree lives in <StackedIcons>, rendered after the early return.
@@ -183,7 +184,7 @@ export function ToolThread({
                       call), and "Used 0 tools" is a nonsense label for it. */}
                   {totalToolCount === 0
                     ? "Thinking"
-                    : `Used ${totalToolCount} tool${totalToolCount === 1 ? "" : "s"}`}
+                    : `Used ${totalToolCount} ${toolWord}`}
                 </Text>
                 <ChevronDown
                   className={`${isExpanded ? "rotate-180" : ""} ml-2 transition-transform duration-200`}

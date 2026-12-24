@@ -65,6 +65,10 @@ export function CalendarEditCard({
     (event) => eventStatuses[event.event_id] === "completed",
   );
 
+  const confirmAllLabel = hasCompletedEvents
+    ? "Update Remaining"
+    : "Update All Events";
+
   return (
     <Box className="w-full max-w-md rounded-3xl bg-zinc-800 p-4 text-white">
       <ScrollShadow className="mt-2 max-h-[400px] space-y-3">
@@ -138,7 +142,7 @@ export function CalendarEditCard({
               All Updated
             </>
           ) : (
-            `Update ${hasCompletedEvents ? "Remaining" : "All Events"}`
+            confirmAllLabel
           )}
         </Button>
       )}

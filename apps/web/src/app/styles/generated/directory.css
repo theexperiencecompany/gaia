@@ -220,6 +220,7 @@
 @source "../../../../../../libs/shared/ts/src/utils/rateLimitReset.ts";
 @source "../../../../../../libs/shared/ts/src/utils/sessionCookies.ts";
 @source "../../../../../../libs/shared/ts/src/utils/thinkingParser.ts";
+@source "../../../../../../libs/shared/ts/src/utils/trailingSlashes.ts";
 @source "../../../../../../libs/shared/ts/src/workflows/delivery.ts";
 @source "../../../../../../libs/shared/ts/src/workflows/index.ts";
 @source "../../../../../../libs/shared/ts/src/workflows/triggerDisplay.ts";

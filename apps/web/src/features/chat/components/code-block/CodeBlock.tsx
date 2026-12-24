@@ -51,7 +51,7 @@ const CodeBlock: React.FC<CodeBlockProps> = ({
   const activeTab = pickedTab ?? (isLoading ? "code" : "preview");
 
   const match = /language-(\w+)/.exec(className || "");
-  const isMermaid = match && match[1] === "mermaid";
+  const isMermaid = match?.[1] === "mermaid";
 
   const handleCopy = async () => {
     if (!(await copyWithFeedback(String(children).replace(/\n$/, "")))) return;

@@ -33,7 +33,7 @@ const CSS_COLOR_NAMES: Record<string, [number, number, number]> = {
  */
 function hexToRgb(hex: string): { r: number; g: number; b: number } | null {
   // Handle various hex formats
-  const normalizedHex = hex.charAt(0) === "#" ? hex.substring(1) : hex;
+  const normalizedHex = hex.startsWith("#") ? hex.substring(1) : hex;
 
   // Handle shorthand hex (#rgb)
   if (normalizedHex.length === 3) {

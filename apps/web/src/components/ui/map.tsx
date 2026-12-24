@@ -917,7 +917,7 @@ function MapPopup({
   // Sync popup position and options when they change.
   useEffect(() => {
     const current = popup.getLngLat();
-    if (!current || current.lng !== longitude || current.lat !== latitude) {
+    if (current?.lng !== longitude || current.lat !== latitude) {
       popup.setLngLat([longitude, latitude]);
     }
     popup.setOffset(offset ?? 16);
@@ -1231,7 +1231,7 @@ function MapGeoJSON<
   const mergedFillPaint = useMemo(
     () =>
       mergeHoverPaint(
-        { "fill-color": defaults.fill, ...(fillPaint || {}) },
+        { "fill-color": defaults.fill, ...fillPaint },
         fillHoverPaint,
       ),
     [defaults.fill, fillPaint, fillHoverPaint],
@@ -1240,7 +1240,7 @@ function MapGeoJSON<
     () => ({
       "line-color": defaults.line,
       "line-width": 0.5,
-      ...(linePaint || {}),
+      ...linePaint,
     }),
     [defaults.line, linePaint],
   );

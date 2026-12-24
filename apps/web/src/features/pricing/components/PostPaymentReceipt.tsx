@@ -77,7 +77,7 @@ function billingCycleLabel(billingPeriod?: string): string | null {
 function barcodeBars(seed: string): Array<{ width: number; barKey: string }> {
   const chars = seed.replace(/[^a-zA-Z0-9]/g, "") || "GAIA";
   return Array.from(chars, (ch, index) => ({
-    width: ((ch.charCodeAt(0) * 7) % 3) + 1,
+    width: (((ch.codePointAt(0) ?? 0) * 7) % 3) + 1,
     barKey: `${index}-${ch}`,
   }));
 }

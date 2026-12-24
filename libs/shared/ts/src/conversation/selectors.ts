@@ -61,13 +61,10 @@ export function screenRows(view: ConversationView): ScreenRow[] {
 function newestProgress(view: ConversationView): ToolProgress | null {
   const draft = view.drafts.at(-1);
   if (draft) return draft.content.timeline.progress;
-  const work = view.items
-    .filter(
-      (item) =>
-        item.kind === SCREEN_ITEM_KIND.WORK &&
-        LIVE_WORK_STATUS.has(item.status),
-    )
-    .at(-1);
+  const work = view.items.findLast(
+    (item) =>
+      item.kind === SCREEN_ITEM_KIND.WORK && LIVE_WORK_STATUS.has(item.status),
+  );
   return work?.kind === SCREEN_ITEM_KIND.WORK ? work.timeline.progress : null;
 }
 

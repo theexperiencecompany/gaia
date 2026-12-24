@@ -54,7 +54,7 @@ export function SlackSettings({
     );
 
   const updateTriggerData = (updates: Partial<SlackTriggerData>) => {
-    const currentTriggerData = triggerData || {
+    const currentTriggerData = triggerData ?? {
       trigger_name: config.trigger_name || "",
     };
     onConfigChange({

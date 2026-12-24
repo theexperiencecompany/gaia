@@ -284,7 +284,7 @@ export function UsageHeatmap({
     if (days.length < 14) return { columns: [] as Cell[][], max: 1 };
     const byDate = new Map(days.map((d) => [d.date, d]));
     const first = new Date(`${days[0].date}T00:00:00Z`);
-    const last = new Date(`${days[days.length - 1].date}T00:00:00Z`);
+    const last = new Date(`${days.at(-1)?.date}T00:00:00Z`);
     const cursor = new Date(first);
     cursor.setUTCDate(cursor.getUTCDate() - cursor.getUTCDay());
     const columns: Cell[][] = [];

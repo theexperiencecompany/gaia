@@ -78,7 +78,7 @@ const LETTERS: LetterDef[] = [
   },
 ];
 
-const SPACE: "space" = "space";
+const SPACE = "space" as const;
 
 const LETTERS_LAST_NAME: LetterDef[] = [
   // R (uppercase)

@@ -84,9 +84,9 @@ const UpcomingEventsView: React.FC<UpcomingEventsViewProps> = ({
     // Sort events within each day
     const getSortDate = (ev: GoogleCalendarEvent) =>
       new Date(ev.start.dateTime || ev.start.date || "").getTime();
-    Object.values(eventsByDay).forEach((arr) =>
-      arr.sort((a, b) => getSortDate(a) - getSortDate(b)),
-    );
+    for (const dayEvents of Object.values(eventsByDay)) {
+      dayEvents.sort((a, b) => getSortDate(a) - getSortDate(b));
+    }
     return eventsByDay;
   }, [events]);
 
