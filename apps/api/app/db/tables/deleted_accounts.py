@@ -1,4 +1,4 @@
-"""Accounts waiting to be erased, and the anonymous rows that outlive them."""
+"""The anonymous rows that outlive erased accounts."""
 
 import datetime as dt
 
@@ -6,19 +6,13 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     Date,
-    ForeignKey,
-    Index,
-    Integer,
-    PrimaryKeyConstraint,
     Text,
-    func,
 )
 from sqlalchemy.orm import Mapped
 
 from app.constants.account_deletion import (
     AiCostRange,
     CountRange,
-    DeletionSurface,
     MonthsRange,
     PaidRange,
     SummaryFeature,
@@ -30,14 +24,11 @@ from app.constants.chat import ConversationSource
 from app.db.postgresql import Base
 from app.db.tables.column_kinds import Reader, recorded_fact
 from app.db.tables.columns import (
-    USERS_ID,
-    AwareDateTime,
     array_of,
     each_one_of,
     mapped_column,
     members,
     one_of,
-    updated_at_column,
 )
 from app.models.payment_models import PlanType
 from app.models.user_models import OnboardingNeed
@@ -47,52 +38,6 @@ from shared.py.analytics.catalog.onboarding import HeardFrom
 def _month(column: str) -> CheckConstraint:
     """CHECK that a date column holds only the first of a month, so it never gives a day away."""
     return CheckConstraint(f"extract(day FROM {column}) = 1", name=f"{column}_first_day")
-
-
-class AccountDeletionRow(Base):
-    """An account its owner asked to delete: locked now, erased once erase_after passes. Restoring deletes the row."""
-
-    __tablename__ = "account_deletions"
-
-    user_id: Mapped[str] = mapped_column(
-        Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
-    )
-    requested_at: Mapped[dt.datetime] = mapped_column(AwareDateTime(), nullable=False)
-    erase_after: Mapped[dt.datetime] = mapped_column(AwareDateTime(), nullable=False)
-    surface: Mapped[str] = mapped_column(Text, nullable=False)
-    plan: Mapped[str] = mapped_column(
-        Text, nullable=False, comment="The plan when the account asked, which asking then ends"
-    )
-    ended_subscription: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, comment="Whether asking ends a subscription GAIA can cancel"
-    )
-    connected_apps: Mapped[list[str]] = mapped_column(
-        array_of(Text),
-        nullable=False,
-        server_default="{}",
-        comment="The apps connected when the account asked, which asking then disconnects",
-    )
-    attempts: Mapped[int] = mapped_column(
-        Integer,
-        nullable=False,
-        server_default="0",
-        comment="Erase runs started; above 0 the account can no longer be restored",
-    )
-    run_after: Mapped[dt.datetime] = mapped_column(
-        AwareDateTime(),
-        nullable=False,
-        server_default=func.now(),
-        comment="When a run may next claim the account: a claim's lease, or the wait after a failure",
-    )
-    last_error: Mapped[str | None] = mapped_column(Text, **recorded_fact(Reader.OPERATOR_QUERIES))
-    updated_at: Mapped[dt.datetime] = updated_at_column()
-
-    __table_args__ = (
-        PrimaryKeyConstraint("user_id"),
-        one_of("surface", members(DeletionSurface)),
-        one_of("plan", members(PlanType)),
-        Index("ix_account_deletions_erase_after", "erase_after"),
-    )
 
 
 class DeletedAccountSummaryRow(Base):

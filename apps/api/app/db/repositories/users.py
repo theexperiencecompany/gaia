@@ -51,7 +51,6 @@ from app.db.repositories.errors import RepositoryError
 from app.db.repositories.postgres_base import DESCENDING
 from app.db.repositories.postgres_cached_base import CachedPostgresRepository
 from app.db.tables import metadata
-from app.db.tables.account_deletions import AccountDeletionRow
 from app.db.tables.identity import (
     UserHilToolOverrideRow,
     UserNurtureEventRow,
@@ -97,7 +96,6 @@ _PLATFORM_LINKS = "platform_links"
 _HIL_TOOL_OVERRIDES = "hil_tool_overrides"
 _STANDING_PERMISSIONS = "standing_permissions"
 _NURTURE_HISTORY = "nurture_history"
-_DELETION = "deletion"
 _STANDING_PERMISSION_REACH = "user_standing_permissions_reach_key"
 #: Onboarding columns that are not OnboardingSubdocument fields of the same name.
 _ONBOARDING_KEYS_ONLY = ("user_id", "updated_at")
@@ -197,15 +195,6 @@ def _nurture_history_subquery() -> ColumnElement[object]:
         .where(UserNurtureEventRow.user_id == _OUTER_USER_ID)
         .scalar_subquery()
         .label(_NURTURE_HISTORY)
-    )
-
-
-def _deletion_subquery() -> ColumnElement[object]:
-    return typed_sql(
-        select(func.jsonb_build_object("erase_after", AccountDeletionRow.erase_after))
-        .where(AccountDeletionRow.user_id == _OUTER_USER_ID)
-        .scalar_subquery()
-        .label(_DELETION)
     )
 
 
@@ -354,7 +343,6 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
             _ONBOARDING,
             _PLATFORM_LINKS,
             "platform_links_connected_at",
-            _DELETION,
         }
     )
 
@@ -371,7 +359,6 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
             _onboarding_subquery(),
             _steps_subquery(),
             _links_subquery(),
-            _deletion_subquery(),
         ]
 
     @override
@@ -400,7 +387,6 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         links, connected_at = _link_records(row[_PLATFORM_LINKS])
         fields[_PLATFORM_LINKS] = links
         fields["platform_links_connected_at"] = connected_at
-        fields[_DELETION] = row[_DELETION]
         return UserDocument.model_validate(fields)
 
     @override
@@ -409,7 +395,6 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         if (
             doc.onboarding is not None
             or doc.platform_links
-            or doc.deletion is not None
             or doc.nurture is not None
             or (
                 preferences is not None
@@ -417,8 +402,8 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
             )
         ):
             raise ValueError(
-                "a new user's onboarding, platform links, deletion, tool overrides, standing"
-                " permissions and nurture history are written by their own methods"
+                "a new user's onboarding, platform links, tool overrides, standing permissions"
+                " and nurture history are written by their own methods"
             )
         values = super()._row_values(doc)
         values["hil_mode"] = None if preferences is None else preferences.mode
@@ -449,11 +434,6 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         if stored is not None:
             await self._after_write([stored])
         return stored
-
-    @unit_of_work
-    async def refresh(self, user_id: str) -> UserDocument | None:
-        """Refresh the user's cache on commit, after account_deletions changed what it composes."""
-        return await self._refresh(user_id)
 
     async def _refresh(self, user_id: str) -> UserDocument | None:
         """Read the user as this unit left it and refresh its cache on commit: a child write's tail."""

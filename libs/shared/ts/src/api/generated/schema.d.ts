@@ -6641,18 +6641,6 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
-         * AccountDeletionState
-         * @description An account its owner asked to delete: locked, and erased once erase_after passes.
-         */
-        AccountDeletionState: {
-            /**
-             * Erase After
-             * Format: date-time
-             * @description When the account is erased for good
-             */
-            erase_after: string;
-        };
-        /**
          * ActionConfig
          * @description Container holding exactly one of the supported action configurations.
          */
@@ -7359,8 +7347,6 @@ export interface components {
             bot_authenticated?: boolean | null;
             /** Created At */
             created_at?: string | null;
-            /** @description Set while the account waits to be erased; only restore is open */
-            deletion?: components["schemas"]["AccountDeletionState"] | null;
             /** Dev Bypass */
             dev_bypass?: boolean | null;
             /** Email */
@@ -22966,7 +22952,6 @@ export interface components {
     headers: never;
     pathItems: never;
 }
-export type AccountDeletionState = components['schemas']['AccountDeletionState'];
 export type ActionConfig = components['schemas']['ActionConfig'];
 export type ActionExecutionResponse = components['schemas']['ActionExecutionResponse'];
 export type ActionResult = components['schemas']['ActionResult'];

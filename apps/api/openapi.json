@@ -1,22 +1,6 @@
 {
   "components": {
     "schemas": {
-      "AccountDeletionState": {
-        "description": "An account its owner asked to delete: locked, and erased once erase_after passes.",
-        "properties": {
-          "erase_after": {
-            "description": "When the account is erased for good",
-            "format": "date-time",
-            "title": "Erase After",
-            "type": "string"
-          }
-        },
-        "required": [
-          "erase_after"
-        ],
-        "title": "AccountDeletionState",
-        "type": "object"
-      },
       "ActionConfig": {
         "description": "Container holding exactly one of the supported action configurations.",
         "properties": {
@@ -1642,17 +1626,6 @@
               }
             ],
             "title": "Created At"
-          },
-          "deletion": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/AccountDeletionState"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Set while the account waits to be erased; only restore is open"
           },
           "dev_bypass": {
             "anyOf": [

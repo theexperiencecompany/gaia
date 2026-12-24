@@ -4,8 +4,6 @@ Each payload model names its effect, so the row's effect is derived from the pay
 written with and a row can never carry one effect's arguments under another's name.
 """
 
-from datetime import datetime
-from enum import StrEnum
 from typing import ClassVar, override
 
 from pydantic import BaseModel, ConfigDict, JsonValue
@@ -111,23 +109,3 @@ class ProviderAccountRevoke(OutboxPayload):
     effect: ClassVar[OutboxEffect] = OutboxEffect.PROVIDER_ACCOUNT_REVOKE
 
     connected_account_id: str
-
-
-class AccountDeletionTask(StrEnum):
-    """One thing that ends when an account is locked for deletion; each is retried on its own."""
-
-    END_SUBSCRIPTION = "end_subscription"
-    DISCONNECT_APPS = "disconnect_apps"
-    UNLINK_CHATS = "unlink_chats"
-    STOP_WORK = "stop_work"
-    TELL_OWNER = "tell_owner"
-
-
-class AccountDeletionWork(OutboxPayload):
-    """Do one task of the deletion asked for at requested_at; nothing once that request was taken back."""
-
-    effect: ClassVar[OutboxEffect] = OutboxEffect.ACCOUNT_DELETION
-
-    user_id: str
-    requested_at: datetime
-    task: AccountDeletionTask

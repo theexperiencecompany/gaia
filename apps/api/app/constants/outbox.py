@@ -13,7 +13,6 @@ class OutboxEffect(StrEnum):
     PAID_PERSON_SYNC = "paid_person_sync"
     SUPPORT_EMAILS = "support_emails"
     PROVIDER_ACCOUNT_REVOKE = "provider_account_revoke"
-    ACCOUNT_DELETION = "account_deletion"
 
 
 class OutboxStatus(StrEnum):

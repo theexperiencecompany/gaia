@@ -1,13 +1,12 @@
-"""An account waiting to be erased, and the anonymous row that outlives it."""
+"""The anonymous row that outlives an erased account, and what it is written from."""
 
 from datetime import date, datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict
 
 from app.constants.account_deletion import (
     AiCostRange,
     CountRange,
-    DeletionSurface,
     MonthsRange,
     PaidRange,
     SummaryFeature,
@@ -16,33 +15,11 @@ from app.constants.account_deletion import (
     UsageTrend,
 )
 from app.constants.chat import ConversationSource
-from app.models.document_models import Document, OwnedDocument
-from app.models.field_types import Int32, NonBlankStr
+from app.models.document_models import Document
+from app.models.field_types import NonBlankStr
 from app.models.payment_models import PlanType
 from app.models.user_models import OnboardingNeed
 from shared.py.analytics.catalog.onboarding import HeardFrom
-
-
-class AccountDeletionDocument(OwnedDocument):
-    """One account waiting to be erased.
-
-    plan, ended_subscription and connected_apps are what the account had when it asked: asking
-    ends the subscription and disconnects the apps, and both screens and summary come after.
-    """
-
-    requested_at: datetime
-    erase_after: datetime
-    surface: DeletionSurface
-    plan: PlanType
-    ended_subscription: bool
-    connected_apps: list[str] = Field(default_factory=list)
-    attempts: Int32 = 0
-
-
-class AccountDeletionUpdate(BaseModel):
-    """No field is settable by update: a row moves only through the repository's claim and settle writes."""
-
-    model_config = ConfigDict(extra="forbid")
 
 
 class DeletedAccountSummary(Document):
@@ -87,6 +64,16 @@ class FeatureUse(BaseModel):
     feature: SummaryFeature
     count: int
     first_at: datetime | None = None
+
+
+class ChatDays(BaseModel):
+    """The messages an account sent, and the UTC days it sent them on: ever, and in each trend window."""
+
+    sent: int
+    first_at: datetime | None
+    days: int
+    recent_days: int
+    earlier_days: int
 
 
 class AccountUsage(BaseModel):

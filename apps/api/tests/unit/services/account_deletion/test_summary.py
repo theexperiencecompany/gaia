@@ -18,7 +18,7 @@ from app.constants.account_deletion import (
     UsageTrend,
 )
 from app.constants.chat import ConversationSource
-from app.models.account_deletion_models import (
+from app.models.deleted_account_models import (
     AccountUsage,
     DeletedAccountSummary,
     FeatureUse,

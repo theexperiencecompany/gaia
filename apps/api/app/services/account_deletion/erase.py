@@ -3,10 +3,8 @@
 Billing ends first, or nothing is erased. After it, every step is safe to repeat and every step is
 tried even when another failed. The Postgres rows
 go last, in one transaction with the anonymous summary: they hold what a repeat needs (the
-sandbox ids, the file URLs, the record that the account waits), so a step that failed is found
-and done again. The WorkOS login goes just before them. The account is locked while its row
-stands, so signing in again meanwhile opens nothing.
-"""
+sandbox ids, the file URLs), so a step that failed is found
+and done again. The WorkOS login goes just before them."""
 
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
@@ -19,8 +17,9 @@ from workos.exceptions import NotFoundException
 from app.config.settings import settings
 from app.config.workos import get_async_workos_client
 from app.constants.log_tags import LogTag
+from app.constants.platform_links import Platform
+from app.constants.providers import CredentialProviderName
 from app.db.redis import redis_cache
-from app.db.repositories.account_deletions import account_deletion_repository
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.deleted_account_summaries import deleted_account_summary_repository
 from app.db.repositories.e2b_sandboxes import e2b_sandbox_repository
@@ -47,7 +46,9 @@ from app.services.conversation_service import delete_checkpoint_threads
 from app.services.email import remove_marketing_contact
 from app.services.payments.dodo_cancel import cancel_all_for_deletion
 from app.services.payments.payment_service import payment_service
-from app.services.platform_link_service import PlatformLinkService, linked_platforms_of
+from app.services.platform_link_service import PlatformLinkService, linked_platforms_of, stored_link
+from app.services.providers.provider_credentials_service import resolve as resolve_provider
+from app.services.sandbox.local_sandbox import get_local_sandbox
 from app.services.storage import delete_user_workspace
 from app.utils.auth_utils import bot_user_cache_key
 from shared.py.wide_events import log
@@ -81,7 +82,7 @@ class Step:
 
 
 async def _revoke_apps(user: UserDocument) -> None:
-    if settings.COMPOSIO_KEY:
+    if await resolve_provider(CredentialProviderName.COMPOSIO):
         await get_composio_service().delete_every_connected_account(user.id)
 
 
@@ -92,10 +93,13 @@ async def unlink_chat_accounts(user: UserDocument) -> None:
 
 
 async def _kill_sandboxes(user: UserDocument) -> None:
+    e2b = await resolve_provider(CredentialProviderName.E2B)
     for sandbox_id in await e2b_sandbox_repository.sandbox_ids_for_user(user.id):
         await AsyncSandbox.kill(
-            sandbox_id, api_key=settings.E2B_API_KEY, domain=settings.E2B_DOMAIN
+            sandbox_id, api_key=e2b.api_key if e2b else None, domain=settings.E2B_DOMAIN
         )
+    if settings.deployment.local_code_sandbox:
+        await get_local_sandbox(user.id).kill()
 
 
 async def _delete_blobs(user: UserDocument) -> None:
@@ -147,8 +151,9 @@ async def delete_redis_keys(user: UserDocument) -> None:
     client = redis_cache.client
     keys = [key async for key in client.scan_iter(match=f"*{user.id}*", count=REDIS_BATCH)]
     keys += [
-        bot_user_cache_key(platform, link["platformUserId"])
-        for platform, link in linked_platforms_of(user).items()
+        bot_user_cache_key(platform, link.id)
+        for platform in Platform.values()
+        if (link := stored_link(user, platform)) is not None and link.id
     ]
     for start in range(0, len(keys), REDIS_BATCH):
         await client.delete(*keys[start : start + REDIS_BATCH])
@@ -158,7 +163,7 @@ async def delete_redis_keys(user: UserDocument) -> None:
 STEPS: Final = (
     Step("composio", _revoke_apps),
     Step("chat_accounts", unlink_chat_accounts),
-    Step("e2b", _kill_sandboxes),
+    Step("sandbox", _kill_sandboxes),
     Step("files", _delete_blobs),
     Step("checkpoints", _delete_checkpoints),
     Step("juicefs", _delete_workspace),
@@ -227,16 +232,7 @@ async def _replace_with_summary(user: UserDocument, payments: list[PaymentHistor
 
 
 async def _leaving(user: UserDocument, *, contacted_support: bool) -> LeavingAccount:
-    """Read what the account had when it asked to go; one an operator erases never asked, so what it has now."""
-    asked = await account_deletion_repository.get(user.id)
-    if asked is not None:
-        return LeavingAccount(
-            user=user,
-            left_at=asked.requested_at,
-            plan=asked.plan,
-            connected_apps=asked.connected_apps,
-            contacted_support=contacted_support,
-        )
+    """Read what the account has now, before its rows go."""
     subscriptions = await subscription_repository.list_for_user(user.id)
     now = datetime.now(UTC)
     return LeavingAccount(

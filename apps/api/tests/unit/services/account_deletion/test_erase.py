@@ -11,6 +11,7 @@ import pytest
 import time_machine
 from workos.exceptions import NotFoundException
 
+from app.constants.providers import CredentialProviderName
 from app.models.payment_models import PlanType
 from app.models.user_models import (
     OnboardingPreferences,
@@ -32,7 +33,6 @@ from tests.helpers import last_await
 
 UID = "507f1f77bcf86cd799439011"
 NOW = datetime(2026, 12, 24, 9, tzinfo=UTC)
-ASKED = datetime(2026, 12, 10, 9, tzinfo=UTC)
 USER = UserDocument(
     id=UID,
     email="mira@example.com",
@@ -77,7 +77,6 @@ def rows() -> Iterator[SimpleNamespace]:
         subscriptions=SimpleNamespace(list_for_user=AsyncMock(return_value=["sub"])),
         reports=SimpleNamespace(delete_by_reporter=AsyncMock()),
         integrations=SimpleNamespace(delete_private_of=AsyncMock()),
-        deletions=SimpleNamespace(get=AsyncMock(return_value=None)),
         apps=SimpleNamespace(
             list_for_user=AsyncMock(return_value=[SimpleNamespace(integration_id="gmail")])
         ),
@@ -93,7 +92,6 @@ def rows() -> Iterator[SimpleNamespace]:
             subscription_repository=seams.subscriptions,
             link_report_repository=seams.reports,
             integration_repository=seams.integrations,
-            account_deletion_repository=seams.deletions,
             user_integration_repository=seams.apps,
             cancel_all_for_deletion=seams.cancel,
         ),
@@ -122,7 +120,7 @@ async def test_no_step_runs_while_dodo_could_still_charge(rows: SimpleNamespace)
 async def test_a_failed_step_keeps_the_rows_and_the_others_still_run(rows: SimpleNamespace) -> None:
     first, second, third = AsyncMock(), AsyncMock(), AsyncMock()
     first.side_effect, third.side_effect = RuntimeError("away"), ValueError("bad")
-    steps = (Step("files", first), Step("e2b", second), Step("workos", third))
+    steps = (Step("files", first), Step("sandbox", second), Step("workos", third))
     with (
         patch.object(erase, "STEPS", steps),
         patch.object(erase, "log") as log,
@@ -143,14 +141,12 @@ async def test_a_failed_step_keeps_the_rows_and_the_others_still_run(rows: Simpl
 
 
 async def test_the_rows_give_way_to_one_summary(rows: SimpleNamespace, redis: MagicMock) -> None:
-    asked = SimpleNamespace(requested_at=ASKED, plan=PlanType.PRO, connected_apps=["slack"])
-    rows.deletions.get.return_value = asked
     with patch.object(erase, "STEPS", ()):
         await erase_account(USER)
 
     rows.payments.assert_awaited_once_with(UID, limit=erase.PAYMENTS_READ)
     rows.support.delete_for_requester.assert_awaited_once_with(user_id=UID, email=USER.email)
-    rows.summaries.usage_of.assert_awaited_once_with(UID, ASKED)
+    rows.summaries.usage_of.assert_awaited_once_with(UID, NOW)
     rows.summaries.accounts_sharing.assert_awaited_once_with(
         profession="founder",
         region=erase.region_of("Asia/Kolkata").value,
@@ -158,17 +154,15 @@ async def test_the_rows_give_way_to_one_summary(rows: SimpleNamespace, redis: Ma
     )
     leaving = LeavingAccount(
         user=USER,
-        left_at=ASKED,
+        left_at=NOW,
         plan=PlanType.PRO,
-        connected_apps=["slack"],
+        connected_apps=["gmail"],
         contacted_support=True,
     )
     rows.summarise.assert_called_once_with(leaving, "usage", "shared", ["sub"], ["payment"])
     rows.summaries.create.assert_awaited_once_with("summary")
     for emptied in (
         rows.users.lock,
-        rows.deletions.get,
-        rows.subscriptions.list_for_user,
         rows.reports.delete_by_reporter,
         rows.integrations.delete_private_of,
         rows.users.delete,
@@ -288,21 +282,40 @@ async def test_every_chat_account_is_unlinked() -> None:
     unlink.assert_awaited_once_with(UID, "telegram")
 
 
-async def test_every_sandbox_is_killed() -> None:
+def _provider(name: CredentialProviderName, key: str | None) -> AsyncMock:
+    """Stand in for the credential store: the key saved in Settings or the environment, or none."""
+
+    async def resolve(asked: CredentialProviderName) -> SimpleNamespace | None:
+        assert asked is name
+        return None if key is None else SimpleNamespace(api_key=key)
+
+    return AsyncMock(side_effect=resolve)
+
+
+@pytest.mark.parametrize(("key", "local"), [("saved", False), (None, True)])
+async def test_every_sandbox_is_killed_in_e2b_and_on_this_machine(
+    key: str | None, local: bool
+) -> None:
+    mine = SimpleNamespace(kill=AsyncMock())
+    deployment = SimpleNamespace(local_code_sandbox=local)
     with (
         patch.object(
             erase.e2b_sandbox_repository, "sandbox_ids_for_user", AsyncMock(return_value=["a", "b"])
         ) as ids,
         patch.object(erase.AsyncSandbox, "kill", AsyncMock()) as kill,
-        patch.object(erase.settings, "E2B_API_KEY", "key"),
-        patch.object(erase.settings, "E2B_DOMAIN", "e2b.test"),
+        patch.object(erase, "resolve_provider", _provider(CredentialProviderName.E2B, key)),
+        patch.object(erase, "get_local_sandbox", return_value=mine) as found,
+        patch.object(
+            erase, "settings", SimpleNamespace(E2B_DOMAIN="e2b.test", deployment=deployment)
+        ),
     ):
-        await _STEP["e2b"](USER)
+        await _STEP["sandbox"](USER)
     ids.assert_awaited_once_with(UID)
     assert kill.await_args_list == [
-        call("a", api_key="key", domain="e2b.test"),
-        call("b", api_key="key", domain="e2b.test"),
+        call(sandbox, api_key=key, domain="e2b.test") for sandbox in ("a", "b")
     ]
+    assert mine.kill.await_count == int(local)
+    assert found.call_args_list == ([call(UID)] if local else [])
 
 
 @pytest.mark.parametrize("configured", [True, False])
@@ -310,7 +323,7 @@ async def test_composio_and_resend_are_asked_only_where_they_are_set_up(configur
     value = "set" if configured else None
     composio = MagicMock(delete_every_connected_account=AsyncMock())
     with (
-        patch.object(erase.settings, "COMPOSIO_KEY", value),
+        patch.object(erase, "resolve_provider", _provider(CredentialProviderName.COMPOSIO, value)),
         patch.object(erase.settings, "RESEND_AUDIENCE_ID", value),
         patch.object(erase, "get_composio_service", return_value=composio),
         patch.object(erase, "remove_marketing_contact", AsyncMock()) as contact,

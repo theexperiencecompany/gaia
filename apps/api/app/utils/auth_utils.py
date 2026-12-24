@@ -215,7 +215,6 @@ def build_user_context(
         signup_method=user_doc.signup_method,
         last_login_at=user_doc.last_login_at,
         last_login_method=user_doc.last_login_method,
-        deletion=user_doc.deletion,
     )
 
 
@@ -225,13 +224,13 @@ def bot_user_cache_key(platform: str, platform_user_id: str) -> str:
 
 
 async def resolve_bot_user(platform: str, platform_user_id: str) -> AuthenticatedUser | None:
-    """Resolve a bot-platform account to its user context, or None when unlinked or being deleted.
+    """Resolve a bot-platform account to its user context, or None when unlinked.
 
     The one way a bot path (middleware or a /bot/* endpoint) turns a platform
     account into the same AuthenticatedUser every other auth path yields.
     """
     user_doc = await user_repository.get_by_platform_id(platform, platform_user_id)
-    if user_doc is None or user_doc.deletion is not None:
+    if user_doc is None:
         return None
     return build_user_context(user_doc, auth_provider=f"bot:{platform}", bot_authenticated=True)
 
