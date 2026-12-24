@@ -105,7 +105,7 @@ export async function runEnvSetup(
   const envValues = mergeEnvLayers({
     defaults,
     existing: envWriter.parseEnvFileValues(existingEnv),
-    existingMode: await detectSetupMode(repoPath),
+    existingMode: detectSetupMode(repoPath),
     answers,
     setupMode,
   });
@@ -121,14 +121,10 @@ export async function runEnvSetup(
   }
 
   try {
-    await writeAllEnvFiles(
-      store,
-      repoPath,
-      envValues,
-      setupMode,
-      portOverrides,
-      { domain: options?.domain, shareDomains: options?.shareDomains },
-    );
+    writeAllEnvFiles(store, repoPath, envValues, setupMode, portOverrides, {
+      domain: options?.domain,
+      shareDomains: options?.shareDomains,
+    });
   } catch (e) {
     store.setError(e as Error);
     return;
@@ -308,14 +304,14 @@ async function collectManualEnv(
   }
 }
 
-async function writeAllEnvFiles(
+function writeAllEnvFiles(
   store: CLIStore,
   repoPath: string,
   envValues: Record<string, string>,
   setupMode: envParser.SetupMode,
   portOverrides?: Record<number, number>,
   served: Pick<EnvSetupOptions, "domain" | "shareDomains"> = {},
-): Promise<void> {
+): void {
   // Write API .env
   store.setStatus("Saving GAIA's settings…");
   try {

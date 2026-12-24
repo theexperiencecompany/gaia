@@ -38,6 +38,7 @@ from app.models.conversation_models import (
 from app.models.user_models import AuthenticatedUser
 from app.services.analytics_service import capture
 from app.services.conversation.log import Accepted, accept, deliver_appended
+from app.services.conversation.phone_ring import refresh_badge
 from app.services.conversation.ports import Appended, RuntimePorts
 from app.services.conversation.screen_patches import ScreenTracker
 from app.services.conversation.shown_links import shown_items
@@ -54,6 +55,9 @@ from shared.py.analytics.catalog.chat import (
     ChatMessageUnpinned,
 )
 from shared.py.wide_events import log
+
+NOT_AUTHENTICATED = "Not authenticated"
+CONVERSATION_NOT_OWNED = "Conversation not found or does not belong to the user"
 
 
 async def require_owned_conversation(conversation_id: str, user_id: str) -> None:
@@ -119,8 +123,6 @@ async def create_conversation_service(
     connected_app_grant_id: str | None = None,
 ) -> CreateConversationResponse:
     user_id = user.user_id
-    if not user_id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authenticated")
 
     created_at = datetime.now(UTC)
     document = ConversationDocument(
@@ -204,7 +206,7 @@ async def get_conversation(conversation_id: str, user: AuthenticatedUser) -> Loa
     if document is None:
         raise HTTPException(
             status_code=404,
-            detail="Conversation not found or does not belong to the user",
+            detail=CONVERSATION_NOT_OWNED,
         )
     fields = dict(document)
     del fields["entries"]
@@ -222,7 +224,7 @@ async def get_entries_before(
     if page is None:
         raise HTTPException(
             status_code=404,
-            detail="Conversation not found or does not belong to the user",
+            detail=CONVERSATION_NOT_OWNED,
         )
     return await _screen(user.user_id, conversation_id, page)
 
@@ -279,7 +281,7 @@ async def delete_conversation(
     if not deleted:
         raise HTTPException(
             status_code=404,
-            detail="Conversation not found or does not belong to the user",
+            detail=CONVERSATION_NOT_OWNED,
         )
 
     await _cleanup_conversation_storage(user_id, conversation_id)
@@ -465,11 +467,10 @@ async def update_conversation_description(
 async def mark_conversation_as_read(
     conversation_id: str, user: AuthenticatedUser
 ) -> ConversationActionResponse:
-    """Mark a conversation as read (set is_unread to False)."""
+    """Mark a conversation as read, and take it off the count on the user's app icon."""
     user_id = user.user_id
-    if not user_id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authenticated")
-    await conversation_repository.set_unread(conversation_id, user_id=user_id, unread=False)
+    if await conversation_repository.mark_read(conversation_id, user_id=user_id):
+        await refresh_badge(user_id)
     return ConversationActionResponse(
         message="Conversation marked as read",
         conversation_id=conversation_id,
@@ -480,18 +481,14 @@ async def mark_conversation_as_unread(
     conversation_id: str, user: AuthenticatedUser
 ) -> ConversationActionResponse:
     user_id = user.user_id
-    if not user_id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authenticated")
 
-    updated = await conversation_repository.set_unread(
-        conversation_id, user_id=user_id, unread=True
-    )
+    updated = await conversation_repository.mark_unread(conversation_id, user_id=user_id)
     if not updated:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Conversation not found or update failed",
         )
-
+    await refresh_badge(user_id)
     return ConversationActionResponse(
         message="Conversation marked as unread",
         conversation_id=conversation_id,
@@ -503,8 +500,6 @@ async def batch_sync_conversations(
 ) -> BatchSyncResponse:
     """Return only conversations updated since the client's last-seen timestamp."""
     user_id = user.user_id
-    if not user_id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authenticated")
 
     if not request.conversations:
         return BatchSyncResponse()

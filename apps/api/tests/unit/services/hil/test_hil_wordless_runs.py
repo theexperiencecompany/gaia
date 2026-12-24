@@ -4,7 +4,7 @@ from collections.abc import Mapping
 
 import pytest
 
-from app.constants.hil import ASK_CREDENTIAL, ASK_NO_REQUEST, PermissionScope
+from app.constants.hil import ASK_CREDENTIAL, ASK_NEVER_AUTO, ASK_NO_REQUEST, PermissionScope
 from app.models.jev_models import JevDecisionsResponse
 from app.services.hil.intent import (
     NO_REQUEST_REASON,
@@ -56,11 +56,13 @@ async def _decide(
     *granted: GrantedPermission,
     words: tuple[str, ...] = (),
     history: AutoHistory = AutoHistory(),
+    call: JudgedCall = CALL,
+    never_auto: bool = False,
 ) -> IntentDecision:
     return await judge_intent(
-        AutoContext("user-1", permissions=granted, history=history),
+        AutoContext("user-1", permissions=granted, history=history, never_auto=never_auto),
         user_messages=list(words),
-        call=CALL,
+        call=call,
         prior_calls=[],
         judge=JevIntentJudge(judge),
         # What GAIA showed them is an offer, and nobody took it up.
@@ -81,6 +83,28 @@ async def test_a_judge_that_agrees_does_not_let_it_run() -> None:
 
     asked_for = await _decide(_Judge(), words=("email the office for the spare key",))
     assert asked_for.outcome == "accept"
+
+
+async def test_a_silent_run_may_tell_them_something_without_asking_whether_it_may() -> None:
+    """Regression: with no words of theirs it asked, by message, whether it could message them."""
+    judge = _Judge()
+    message = {"title": "Rent", "message": "Your rent is due today"}
+    tells = JudgedCall(
+        "send_notification", "Tell the user", message, "Tell the user", only_tells_them=True
+    )
+
+    assert (await _decide(judge, call=tells)).outcome == "accept"
+    # They refused one lately, or keep the tool on their always-ask list: then it asks.
+    refused = await _decide(judge, call=tells, history=AutoHistory(denied_recent=1))
+    assert (refused.outcome, refused.user_reason) == ("ask", ASK_NO_REQUEST)
+    listed = await _decide(judge, call=tells, never_auto=True)
+    assert (listed.outcome, listed.user_reason) == ("ask", ASK_NEVER_AUTO)
+    assert judge.asked == 0
+
+    # What they did say is still weighed: "don't message me about this" holds it.
+    objects = {"type": "choice", "choice": "forbidden", "confidence": 1.0}
+    held = await _decide(_Judge(objection=objects), call=tells, words=("no messages today",))
+    assert held.outcome == "ask"
 
 
 async def test_a_permission_they_granted_still_does() -> None:

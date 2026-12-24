@@ -10,6 +10,7 @@ import {
 } from "../chat/approvals";
 import { isSettledOutcome } from "../chat/batchOutcome";
 import { flattenArgsPreview } from "../utils/argsPreview";
+import { surfaceVariants } from "./surface";
 
 interface SheetDecision {
   decision: ApprovalDecision;
@@ -31,7 +32,7 @@ export function ApprovalReviewSheet({
   items,
   open,
   onClose,
-}: ApprovalReviewSheetProps) {
+}: Readonly<ApprovalReviewSheetProps>) {
   const [decisions, setDecisions] = useState<Record<string, SheetDecision>>({});
   const [submitting, setSubmitting] = useState(false);
   const [openedAt] = useState(() => Date.now());
@@ -108,7 +109,7 @@ export function ApprovalReviewSheet({
     <Sheet
       title={
         <>
-          <ShieldIcon width={18} className="shrink-0 text-amber-400" />
+          <ShieldIcon width={18} className="shrink-0 text-warning" />
           <Text>
             {items.length} actions need your approval ({totals})
           </Text>
@@ -118,7 +119,7 @@ export function ApprovalReviewSheet({
       onClose={onClose}
       footer={
         <>
-          <Text className="text-xs text-zinc-500">
+          <Text className="text-xs text-ink-faint">
             Each decision acts immediately; Submit closes up and tells your
             agent.
           </Text>
@@ -134,7 +135,7 @@ export function ApprovalReviewSheet({
     >
       {[...groups.entries()].map(([name, list]) => (
         <Box key={name}>
-          <Box className="mb-1 text-[11px] font-medium uppercase tracking-wide text-zinc-500">
+          <Box className="mb-1 text-2xs font-medium uppercase tracking-wide text-ink-faint">
             {name}
           </Box>
           <Box className="mb-3 space-y-2">
@@ -148,13 +149,13 @@ export function ApprovalReviewSheet({
                 <Box
                   key={item.approval_id}
                   data-testid="sheet-row"
-                  className="rounded-2xl bg-zinc-900 p-3"
+                  className={surfaceVariants({ tone: "inset", size: "sm" })}
                 >
-                  <Box className="text-sm leading-snug text-zinc-100">
+                  <Box className="text-sm leading-snug text-ink">
                     {item.description.headline}
                   </Box>
                   {item.asked_at && (
-                    <Box className="mt-0.5 text-[11px] text-zinc-500">
+                    <Box className="mt-0.5 text-2xs text-ink-faint">
                       {formatApprovalAge(
                         approvalAgeSeconds(item.asked_at, openedAt),
                       )}
@@ -165,9 +166,9 @@ export function ApprovalReviewSheet({
                       {shown.map((row) => (
                         <Box
                           key={`${row.group ?? "top"}:${row.key}`}
-                          className="text-xs text-zinc-400"
+                          className="text-xs text-ink-muted"
                         >
-                          <Text className="text-zinc-500">
+                          <Text className="text-ink-faint">
                             {row.group != null ? `${row.group} ` : ""}
                             {row.key.replaceAll("_", " ")}:{" "}
                           </Text>
@@ -175,7 +176,7 @@ export function ApprovalReviewSheet({
                         </Box>
                       ))}
                       {hidden > 0 && (
-                        <Box className="text-[11px] text-zinc-500">
+                        <Box className="text-2xs text-ink-faint">
                           +{hidden} more
                         </Box>
                       )}

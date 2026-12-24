@@ -123,6 +123,7 @@ from app.db.repositories.files import file_repository
 from app.db.repositories.llm_calls import llm_calls_repository
 from app.db.repositories.playbooks import playbook_repository
 from app.db.repositories.waits import wait_repository
+from app.db.repositories.workflows import workflow_repository
 from app.models.agent_config import AgentConfigurable, StepTurnRef, agent_configurable
 from app.models.agent_models import AgentRunnableConfig
 from app.models.chat_models import ReactionBy, SourceCategory
@@ -184,7 +185,13 @@ from app.models.user_models import AuthenticatedUser
 from app.models.wait_models import WaitKey, WaitUpdate
 from app.models.work_cancel_models import WorkCancelled
 from app.models.workflow_execution_models import RecordedCall
-from app.models.workflow_models import TriggerConfig, TriggerType, Workflow, WorkflowStep
+from app.models.workflow_models import (
+    TriggerConfig,
+    TriggerType,
+    Workflow,
+    WorkflowDocument,
+    WorkflowStep,
+)
 from app.services import analytics_service, conversation_service, conversation_stop_service
 from app.services.browser import host_client
 from app.services.browser.handoff_buttons import decide_handoff_by_button
@@ -257,6 +264,7 @@ from app.services.hil.open_items import (
     open_items,
 )
 from app.services.hil.prompts import INSTANT_DENY_FACT
+from app.services.hil.their_words import TheirWords
 from app.services.notification.orchestrator import Notified
 from app.services.notification_service import notification_service
 from app.services.providers.provider_credentials_service import ProviderConfig
@@ -1080,11 +1088,12 @@ class _Turn:
 
 async def _measured_turn(rig: Rig, engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch) -> _Turn:
     """Submit a second message, settle, and count what its turn cost before its first text and in all."""
-    # The memory node's spawned retain and precompute are no turn's own: unawaited, so the first
-    # turn's lands in the second's window, and their cost depends on the process's Postgres and models.
+    # The spawned memory work (retain, precompute, chat index) is no turn's own: unawaited, so the
+    # first turn's lands in the second's window, and it costs what the process's models make it.
     with (
         patch(f"{memory_node.__module__}._store_user_memory_background", new=AsyncMock()),
         patch(f"{memory_node.__module__}._precompute_next_turn_background", new=AsyncMock()),
+        patch("app.services.conversation.composition.index_chat", new=AsyncMock()),
     ):
         await rig.send("m1", "hi")
         await rig.settle()
@@ -2286,7 +2295,7 @@ def _todo_request(rig: Rig, todo: TodoDocument) -> TodoRunRequest:
         task="Check the Acme thread for a reply",
         conversation_id=rig.conversation_id,
         fresh_thread=False,
-        their_words=(f"Tracked todo: {todo.title}",),
+        their_words=TheirWords((f"Tracked todo: {todo.title}",)),
     )
 
 
@@ -2635,8 +2644,8 @@ class _Turns:
         return agent_configurable(self.built[index][2].config)
 
 
-def _workflow(user_id: str) -> Workflow:
-    return Workflow(
+def _workflow(user_id: str) -> WorkflowDocument:
+    return WorkflowDocument(
         id=f"wf_{uuid4().hex[:8]}",
         user_id=user_id,
         title="Morning inbox",
@@ -2691,7 +2700,7 @@ async def test_a_fire_gets_one_reply_in_its_conversation_and_the_job_sees_succes
     model = gated("on it", "Three unread: rent, dentist, flights")
     turns = _Turns()
     async with _fire_rig(rig_for, model, turns) as (rig, notified):
-        workflow = _workflow(rig.user_id)
+        workflow = await workflow_repository.create(_workflow(rig.user_id))
         model._during[0] = _hand_off_work(rig, turns, "exec_a", WorkOutcome.DONE)
         conversation_id, trace = await execute_workflow_as_chat(
             workflow,

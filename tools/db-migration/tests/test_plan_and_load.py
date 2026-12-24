@@ -190,7 +190,7 @@ def test_every_key_from_a_table_the_copy_keeps_into_one_it_moves_is_settled() ->
         ("bridge_device_mcp_servers", "integrations"),
         ("memories", "users"),
         ("memories", "conversations"),
-        ("memory_conversation_chunks", "conversations"),
+        ("memory_passages", "conversations"),
     } <= settled
     assert not {name for name, _ in settled} & (owned | set(DERIVED_TABLES))
 

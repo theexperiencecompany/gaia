@@ -4,7 +4,7 @@ import pytest
 
 from app.config.oauth_config import OAUTH_INTEGRATIONS
 from app.constants.hil_destructive_tools import UNDONE_ALONE
-from app.services.hil.containment import can_be_contained
+from app.services.hil.containment import can_be_contained, only_tells_them
 from app.services.hil.tool_key import MCPToolIdentity
 
 pytestmark = pytest.mark.unit
@@ -80,6 +80,15 @@ def test_a_servers_tool_lends_no_reviewed_name() -> None:
     server = MCPToolIdentity("custom-1", "send_notification")
     assert not can_be_contained("send_notification", {}, server)
     assert not can_be_contained("GMAIL_CREATE_EMAIL_DRAFT", {}, server)
+
+
+def test_only_a_message_to_the_user_themselves_counts_as_telling_them() -> None:
+    assert only_tells_them("send_notification", None)
+    assert not only_tells_them("GMAIL_ARCHIVE_EMAIL", None)
+    assert not only_tells_them("GMAIL_SEND_EMAIL", None)
+    assert not only_tells_them(
+        "send_notification", MCPToolIdentity("custom-1", "send_notification")
+    )
 
 
 @pytest.mark.parametrize("tool", list(UNDONE_ALONE))

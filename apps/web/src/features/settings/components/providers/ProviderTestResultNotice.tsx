@@ -27,23 +27,23 @@ function failureHint(
 export function ProviderTestResultNotice({
   result,
   keyUrl,
-}: ProviderTestResultNoticeProps) {
+}: Readonly<ProviderTestResultNoticeProps>) {
   const hint = failureHint(result.failure, keyUrl);
 
   return (
     <div
       className={`rounded-xl p-3 text-xs ${
         result.ok
-          ? "bg-emerald-400/10 text-emerald-400"
-          : "bg-red-400/10 text-red-400"
+          ? "bg-success-soft text-success"
+          : "bg-danger-soft text-danger"
       }`}
     >
       <p>{result.detail}</p>
       {hint && (
-        <p className="mt-1 text-xs leading-relaxed text-zinc-500">{hint}</p>
+        <p className="mt-1 text-xs leading-relaxed text-ink-faint">{hint}</p>
       )}
       {result.ok && result.models.length > 0 && (
-        <p className="mt-1 text-zinc-400">
+        <p className="mt-1 text-ink-muted">
           {result.models.length} models available
         </p>
       )}

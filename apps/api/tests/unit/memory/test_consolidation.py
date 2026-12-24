@@ -21,6 +21,7 @@ from app.constants.memory import (
     CONSOLIDATION_FACTS_LIMIT,
     CONSOLIDATION_PENDING_KEY,
     CONSOLIDATION_PENDING_TTL,
+    CORE_EXPERIENCE_MIN_IMPORTANCE,
     DOCUMENT_TARGET_MAX_CHARS,
     MemoryDocType,
     MemoryEntityType,
@@ -32,6 +33,7 @@ from app.db.repositories.errors import RepositoryError
 from app.db.tables.memory import MemoryRecord
 from app.memory import consolidation, pg_store
 from app.memory.consolidation import _get_user_name, consolidate, render_agenda_document
+from app.memory.metrics import MEMORY_JOB_TOTAL
 from app.memory.schemas import ExtractedFact, VerifiedDocument
 from tests.helpers import captured_wide_event
 
@@ -759,6 +761,18 @@ class TestInferDocTypes:
             importance=0.5,
         )
 
+    @pytest.mark.parametrize(
+        ("importance", "feeds"),
+        [(CORE_EXPERIENCE_MIN_IMPORTANCE - 0.01, False), (CORE_EXPERIENCE_MIN_IMPORTANCE, True)],
+    )
+    def test_only_a_defining_experience_rewrites_the_notes(
+        self, importance: float, feeds: bool
+    ) -> None:
+        event = self._fact("life").model_copy(
+            update={"kind": MemoryKind.EXPERIENCE, "importance": importance}
+        )
+        assert bool(consolidation.infer_doc_types([event])) is feeds
+
     def test_an_agenda_fact_feeds_no_consolidated_document(self) -> None:
         assert (
             consolidation.infer_doc_types([self._fact(AGENDA_CATEGORY_PATH, MemoryShelfLife.TASK)])
@@ -768,6 +782,15 @@ class TestInferDocTypes:
     def test_a_task_never_reaches_a_document_even_from_a_mapped_folder(self) -> None:
         # A commitment is an agenda row, not a line in an always-injected page.
         assert consolidation.infer_doc_types([self._fact("work", MemoryShelfLife.TASK)]) == set()
+
+    def test_a_fact_that_feeds_nothing_does_not_hide_the_ones_after_it(self) -> None:
+        minor = self._fact("work")
+        minor.kind, minor.importance = MemoryKind.EXPERIENCE, 0.0
+        task = self._fact("work", MemoryShelfLife.TASK)
+
+        found = consolidation.infer_doc_types([task, minor, self._fact("preferences")])
+
+        assert found == {MemoryDocType.MEMORY_MD}
 
     def test_a_durable_fact_feeds_the_documents_its_folder_maps_to(self) -> None:
         assert consolidation.infer_doc_types([self._fact("relationships")]) == {
@@ -848,6 +871,27 @@ class TestDebouncedScheduling:
             await waiter
 
         run.assert_not_awaited()
+
+    async def test_a_pending_set_that_names_no_document_consolidates_nothing(
+        self, fake_redis: FakeRedis
+    ) -> None:
+        await fake_redis.set(PENDING_KEY, json.dumps({"other": 1}))
+        with patch.object(consolidation, "consolidate", AsyncMock(return_value=[])) as run:
+            await consolidation.consolidate_pending(USER)
+
+        run.assert_not_awaited()
+
+    async def test_a_rewrite_that_fails_is_counted_as_one(self, fake_redis: FakeRedis) -> None:
+        failed = MEMORY_JOB_TOTAL.labels("consolidate", "failed")
+        before = failed._value.get()
+        await fake_redis.set(PENDING_KEY, json.dumps({"doc_types": ["user_md"]}))
+        with (
+            patch.object(consolidation, "consolidate", AsyncMock(side_effect=OSError("down"))),
+            pytest.raises(OSError, match="down"),
+        ):
+            await consolidation.consolidate_pending(USER)
+
+        assert failed._value.get() == before + 1
 
 
 @pytest.mark.unit

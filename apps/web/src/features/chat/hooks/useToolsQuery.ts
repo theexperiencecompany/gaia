@@ -27,11 +27,9 @@ export const useToolsQuery = (): UseToolsQueryReturn => {
   return {
     tools: data?.tools || [],
     isLoading,
-    error: error
-      ? error instanceof Error
-        ? error.message
-        : "Failed to load tools"
-      : null,
+    error:
+      error &&
+      (error instanceof Error ? error.message : "Failed to load tools"),
     refetch,
   };
 };

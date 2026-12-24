@@ -60,7 +60,7 @@ export default function WorkflowModalDialog({
   draftApproval,
   predefinedSteps,
   createAndSend = false,
-}: WorkflowModalProps) {
+}: Readonly<WorkflowModalProps>) {
   const hasPredefinedSteps = !!predefinedSteps && predefinedSteps.length > 0;
   // Two-column (form + side panel) for edit/preview and community-step create;
   // plain create is a single comfortable column.
@@ -208,7 +208,6 @@ export default function WorkflowModalDialog({
                 and the Steps panel doesn't clip. */}
             <Modal.Dialog
               className={overlayVariants({
-                surface: "secondary",
                 className: isTwoColumn
                   ? modalVariants({
                       inset: "none",

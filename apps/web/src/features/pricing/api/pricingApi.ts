@@ -12,7 +12,6 @@ import type {
 } from "@shared/api/generated";
 
 export type {
-  CheckoutSource,
   PaymentVerificationResponse,
   UserSubscriptionStatus,
 } from "@shared/api/generated";
@@ -21,10 +20,6 @@ import { api } from "@/lib/api/typed";
 import type { RequestOrigin } from "@/lib/api/typed.types";
 
 export type Plan = PlanResponse;
-
-/** Where in the product a checkout was started. Mirrors `CheckoutSource` in
- *  `app/models/payment_models.py`; the server emits it as a property on
- *  `payment:checkout_started`, so a new surface adds a member on both sides. */
 
 export type Subscription = SubscriptionDocument;
 

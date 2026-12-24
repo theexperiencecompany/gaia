@@ -40,6 +40,7 @@ from app.constants.memory import (
     MemoryRelationType,
     MemoryShelfLife,
     MemorySourceType,
+    PassageKind,
 )
 from app.db.postgresql import Base
 from app.db.tables.column_kinds import Author, free_label
@@ -48,14 +49,20 @@ from app.db.tables.columns import (
     AwareDateTime,
     OnDelete,
     created_at_column,
+    half_vector,
     mapped_column,
     members,
+    not_blank,
     one_of,
     owned_reference,
     owner_key,
     updated_at_column,
+    user_id_column,
     vector,
 )
+
+UUID_DEFAULT = "uuidv7()"
+
 
 # Weighted FTS document: content carries weight A, the category folder path
 # weight B (slashes become spaces so each folder segment is a lexeme).
@@ -63,6 +70,9 @@ _MEMORY_SEARCH_TSV = (
     "setweight(to_tsvector('english', content), 'A') || "
     "setweight(to_tsvector('english', replace(category_path, '/', ' ')), 'B')"
 )
+
+#: Any script, unstemmed: a user writes in whatever language they like.
+_SAID_TSV = "CASE WHEN kind = 'said' THEN to_tsvector('simple', content) END"
 
 _MEMORY_ID_FK = "memories.id"
 
@@ -79,7 +89,7 @@ class MemoryRecord(Base):
     __tablename__ = "memories"
 
     id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=text("uuidv7()")
+        UUID(as_uuid=True), primary_key=True, server_default=text(UUID_DEFAULT)
     )
     # No single-column index: ix_memories_user_latest/_category/_created all lead with user_id.
     user_id: Mapped[str] = mapped_column(
@@ -144,6 +154,12 @@ class MemoryRecord(Base):
             "forget_after",
             postgresql_where=text("is_forgotten IS FALSE AND forget_after IS NOT NULL"),
         ),
+        # The nightly check of learned patterns, a sliver of every user's memories.
+        Index(
+            "ix_memories_live_patterns",
+            "user_id",
+            postgresql_where=text("is_forgotten IS FALSE AND relation_type = 'derives'"),
+        ),
         # A memory is superseded once: a second writer's child would fork its chain.
         Index(
             "uq_memories_parent",
@@ -202,7 +218,7 @@ class MemoryEntity(Base):
     __tablename__ = "memory_entities"
 
     id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=text("uuidv7()")
+        UUID(as_uuid=True), primary_key=True, server_default=text(UUID_DEFAULT)
     )
     user_id: Mapped[str] = mapped_column(
         Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
@@ -239,13 +255,31 @@ class MemoryEntityLink(Base):
     )
 
 
+class MemoryEvidence(Base):
+    """The memories a learned pattern was concluded from."""
+
+    __tablename__ = "memory_evidence"
+
+    pattern_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    source_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    user_id: Mapped[str] = user_id_column()
+
+    __table_args__ = (
+        owned_reference("pattern_id", "memories", OnDelete.CASCADE),
+        owned_reference("source_id", "memories", OnDelete.CASCADE),
+        Index("ix_memory_evidence_pattern_id_user_id", "pattern_id", "user_id"),
+        Index("ix_memory_evidence_source_id_user_id", "source_id", "user_id"),
+        Index("ix_memory_evidence_user_id", "user_id"),
+    )
+
+
 class MemoryGraphEdge(Base):
     """LLM-extracted entity-to-entity relationship with provenance."""
 
     __tablename__ = "memory_graph_edges"
 
     id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=text("uuidv7()")
+        UUID(as_uuid=True), primary_key=True, server_default=text(UUID_DEFAULT)
     )
     user_id: Mapped[str] = mapped_column(
         Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
@@ -279,7 +313,7 @@ class MemoryEpisode(Base):
     __tablename__ = "memory_episodes"
 
     id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=text("uuidv7()")
+        UUID(as_uuid=True), primary_key=True, server_default=text(UUID_DEFAULT)
     )
     user_id: Mapped[str] = mapped_column(
         Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
@@ -339,30 +373,80 @@ class MemoryEpisodeEmbedding(Base):
     )
 
 
-class MemoryConversationChunk(Base):
-    """A verbatim window of a conversation, embedded under one model, quotable by search."""
+class MemoryChat(Base):
+    """How far a conversation's log is indexed for search, and up to where the user had it forgotten."""
 
-    __tablename__ = "memory_conversation_chunks"
+    __tablename__ = "memory_chats"
 
-    #: {user_id}:{conversation_id}:{index}, the id ingestion has always given a chunk.
-    id: Mapped[str] = mapped_column(Text, primary_key=True)
-    model: Mapped[str] = mapped_column(Text, primary_key=True)
+    conversation_id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = mapped_column(
-        Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
+        Text, ForeignKey(USERS_ID, ondelete="CASCADE"), primary_key=True
     )
-    conversation_id: Mapped[str] = mapped_column(Text, nullable=False)
-    #: The user's local date the conversation happened.
-    date: Mapped[date] = mapped_column(Date, nullable=False)
-    content: Mapped[str] = mapped_column(Text, nullable=False)
-    embedding: Mapped[list[float]] = mapped_column(vector(), nullable=False)
-    created_at: Mapped[datetime] = created_at_column()
+    #: The embedding model indexed_through holds for; under any other, nothing is indexed yet.
+    model: Mapped[str | None] = mapped_column(Text)
+    indexed_through: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    #: Entries up to here are never indexed again: the user asked GAIA to forget them.
+    forgotten_through: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
         owned_reference(
             "conversation_id", "conversations", OnDelete.CASCADE, parent_key="conversation_id"
         ),
-        Index("ix_memory_conversation_chunks_user_model", "user_id", "model"),
-        Index("ix_memory_conversation_chunks_user_conversation", "user_id", "conversation_id"),
+        not_blank("model"),
+        Index("ix_memory_chats_user_id", "user_id"),
+    )
+
+
+class MemoryForgottenExchange(Base):
+    """An exchange the user had forgotten, named by the log entry that opens it; never indexed again."""
+
+    __tablename__ = "memory_forgotten_exchanges"
+
+    conversation_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[str] = mapped_column(
+        Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
+    )
+
+    __table_args__ = (
+        owned_reference(
+            "conversation_id", "conversations", OnDelete.CASCADE, parent_key="conversation_id"
+        ),
+        Index("ix_memory_forgotten_exchanges_user", "user_id", "conversation_id"),
+    )
+
+
+class MemoryPassage(Base):
+    """A stretch of a conversation's log, embedded under one model; rebuilt from the log at any time."""
+
+    __tablename__ = "memory_passages"
+
+    conversation_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    #: The log entry that opens the exchange it is cut from.
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[str] = mapped_column(Text, primary_key=True)
+    part: Mapped[int] = mapped_column(Integer, primary_key=True)
+    model: Mapped[str] = mapped_column(Text, primary_key=True)
+    user_id: Mapped[str] = user_id_column()
+    #: The user's local day, and the time on their clock as HH:MM.
+    date: Mapped[date] = mapped_column(Date, nullable=False)
+    time: Mapped[str] = mapped_column(Text, nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    #: The user's own words only: what GAIA said would match every topic it ever explained.
+    said_tsv: Mapped[Any] = mapped_column(
+        TSVECTOR, Computed(_SAID_TSV, persisted=True), nullable=True
+    )
+    embedding: Mapped[list[float]] = mapped_column(half_vector(), nullable=False)
+
+    __table_args__ = (
+        owned_reference(
+            "conversation_id", "conversations", OnDelete.CASCADE, parent_key="conversation_id"
+        ),
+        one_of("kind", members(PassageKind)),
+        Index("ix_memory_passages_user_model", "user_id", "model"),
+        Index("ix_memory_passages_user_conversation", "user_id", "conversation_id"),
+        Index("ix_memory_passages_said_tsv", "said_tsv", postgresql_using="gin"),
     )
 
 
@@ -372,7 +456,7 @@ class MemoryDocument(Base):
     __tablename__ = "memory_documents"
 
     id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=text("uuidv7()")
+        UUID(as_uuid=True), primary_key=True, server_default=text(UUID_DEFAULT)
     )
     user_id: Mapped[str] = mapped_column(
         Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False

@@ -19,10 +19,10 @@ function ProgressView(props: z.infer<typeof progressSchema>) {
       {(props.label || props.showValue) && (
         <div className="flex justify-between items-center mb-1">
           {props.label && (
-            <span className="text-xs text-zinc-400">{props.label}</span>
+            <span className="text-xs text-ink-muted">{props.label}</span>
           )}
           {props.showValue && (
-            <span className="text-xs text-zinc-500">{pct}%</span>
+            <span className="text-xs text-ink-faint">{pct}%</span>
           )}
         </div>
       )}
@@ -66,7 +66,7 @@ function AvatarView(props: z.infer<typeof avatarSchema>) {
         </Avatar.Fallback>
       </Avatar>
       {props.showName && (
-        <span className="text-sm text-zinc-300">{props.name}</span>
+        <span className="text-sm text-ink-body">{props.name}</span>
       )}
     </div>
   );

@@ -8,8 +8,6 @@ interface ShineBorderProps {
   borderWidth?: number;
   /** Duration of one full sweep, in seconds. */
   duration?: number;
-  /** Color(s) of the animated shine. */
-  shineColor?: string | string[];
   className?: string;
   style?: CSSProperties;
 }
@@ -23,23 +21,20 @@ interface ShineBorderProps {
 export function ShineBorder({
   borderWidth = 1,
   duration = 14,
-  shineColor = "#000000",
   className,
   style,
-}: ShineBorderProps) {
+}: Readonly<ShineBorderProps>) {
   return (
     <div
       style={
         {
           "--border-width": `${borderWidth}px`,
           "--duration": `${duration}s`,
-          backgroundImage: `radial-gradient(transparent,transparent, ${
-            Array.isArray(shineColor) ? shineColor.join(",") : shineColor
-          },transparent,transparent)`,
+          backgroundImage: `radial-gradient(transparent, transparent, var(--color-accent), color-mix(in srgb, var(--color-accent) 35%, var(--color-gleam)), transparent, transparent)`,
           backgroundSize: "300% 300%",
-          mask: "linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)",
+          mask: "linear-gradient(currentColor 0 0) content-box, linear-gradient(currentColor 0 0)",
           WebkitMask:
-            "linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)",
+            "linear-gradient(currentColor 0 0) content-box, linear-gradient(currentColor 0 0)",
           WebkitMaskComposite: "xor",
           maskComposite: "exclude",
           padding: "var(--border-width)",

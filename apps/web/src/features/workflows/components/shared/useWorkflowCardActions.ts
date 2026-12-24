@@ -66,7 +66,7 @@ export function useWorkflowCardActions({
   const { createWorkflow } = useWorkflowCreation();
   const appendToInput = useAppendToInput();
 
-  const handleRunWorkflow = async () => {
+  const handleRunWorkflow = () => {
     if (!workflow || isLoading) return;
     setIsLoading(true);
     try {
@@ -158,7 +158,7 @@ export function useWorkflowCardActions({
   const handlePrimaryAction = async () => {
     switch (resolvedAction) {
       case "run":
-        await handleRunWorkflow();
+        handleRunWorkflow();
         break;
       case "create":
         await handleCreateWorkflow();
@@ -182,7 +182,7 @@ export function useWorkflowCardActions({
 
     // Default card click behavior
     if (variant === "suggestion") {
-      handleCreateWorkflow();
+      void handleCreateWorkflow();
     } else if (variant === "user" && workflow) {
       handleRunWorkflow();
     } else {

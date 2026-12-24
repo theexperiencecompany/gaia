@@ -1,0 +1,15 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// Faded text drops below readable on one of the two themes.
+or {
+  JsxString() as $value where { $value <: r"(?:[\s\S]*[^\w-])?text-(?:ink(?:-[a-z]+)?|foreground|muted|accent|success|warning|danger|tag-[a-z]+)/[\s\S]*" },
+  JsStringLiteralExpression() as $value where { $value <: r"(?:[\s\S]*[^\w-])?text-(?:ink(?:-[a-z]+)?|foreground|muted|accent|success|warning|danger|tag-[a-z]+)/[\s\S]*" },
+  JsTemplateChunkElement() as $value where { $value <: r"(?:[\s\S]*[^\w-])?text-(?:ink(?:-[a-z]+)?|foreground|muted|accent|success|warning|danger|tag-[a-z]+)/[\s\S]*" }
+} where {
+  register_diagnostic(
+    span = $value,
+    message = "Pick a quieter ink role instead of fading one: ink-body, ink-muted, ink-faint, ink-ghost.",
+    severity = "error"
+  )
+}

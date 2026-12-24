@@ -21,10 +21,10 @@ interface FilePreviewProps {
 function ComposerFileCard({
   file,
   onRemove,
-}: {
+}: Readonly<{
   file: UploadedFilePreview;
   onRemove: (id: string) => void;
-}) {
+}>) {
   const preview = useSidebarPreview(
     <FileViewerPanel
       source={{ kind: "url", url: file.url }}

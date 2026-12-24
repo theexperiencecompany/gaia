@@ -49,7 +49,6 @@ from app.models.workflow_models import TriggerType
 from app.services.bot_service import BotService
 from app.services.conversation.send import submit_message
 from app.services.delivery.chat_channel import ChatChannel
-from app.services.delivery.unwatched import waiting_channels
 from app.services.wait_service import report_wait_met
 from app.utils.occurrence import occurrence_stamp
 from app.utils.timezone import Timezone
@@ -106,8 +105,7 @@ def _ask(question: str = QUESTION, **args: Any) -> Any:
 def _told_in_telegram() -> Generator[None]:
     """Make Telegram the user's chat app, so a question is sent there and a reply there answers it."""
     with (
-        patch("app.services.hil.notify.unwatched_chat", AsyncMock(return_value=TELEGRAM_CHAT)),
-        patch("app.services.hil.notify.waiting_channels", lambda _chat: waiting_channels(None)),
+        patch("app.services.hil.notify.unwatched_place", AsyncMock(return_value=TELEGRAM_CHAT)),
         patch(
             "app.workers.tasks.ask_batch_tasks.resolve_proactive_target",
             AsyncMock(return_value=TELEGRAM_CHAT),
@@ -376,6 +374,8 @@ class TestAReplyInTheChatAppContinuesTheRun:
         async with open_stack(
             executor=[_ask(), _ask(OTHER_QUESTION), *executor_run(SYNCED)],
             comms=[ASKED_ALOUD, ASKED_ALOUD, _answer_item("the work one"), PASSED_ON, NARRATED],
+            # Seen once: the answered run asked its question again. Started over, a script hides why.
+            replays=False,
         ) as stack:
             with _paid(), _told_in_telegram():
                 for todo_id in (first_id, second_id):

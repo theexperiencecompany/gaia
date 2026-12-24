@@ -1,4 +1,5 @@
 import { SquareLock01Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import type React from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
@@ -7,7 +8,6 @@ import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import type { SlashCommandMatch } from "../../hooks/useSlashCommands";
 
 interface LockedCategorySectionProps {
-  category: string;
   tools: SlashCommandMatch[];
   requiredIntegration: {
     id: string;
@@ -40,16 +40,21 @@ export const LockedCategorySection: React.FC<LockedCategorySectionProps> = ({
 
   return (
     <div className="mx-2 mt-4 mb-2">
-      <div className="flex items-center justify-between rounded-xl bg-zinc-800 p-2">
+      <div
+        className={surfaceVariants({
+          size: "sm",
+          className: "flex items-center justify-between",
+        })}
+      >
         <div className="flex items-center gap-3">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-red-500/20">
-            <SquareLock01Icon className="h-4 w-4 text-red-400" />
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-danger-soft">
+            <SquareLock01Icon className="h-4 w-4 text-danger" />
           </div>
           <div>
-            <div className="text-sm font-medium text-zinc-200">
+            <div className="text-sm font-medium text-ink">
               {tools.length} {requiredIntegration.name} tools locked
             </div>
-            <div className="text-xs text-zinc-500">
+            <div className="text-xs text-ink-faint">
               Requires {requiredIntegration.name} connection
             </div>
           </div>

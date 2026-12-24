@@ -14,7 +14,7 @@ import { BRIEF_PAGE_COLUMN_CLASS } from "../letterTokens";
 import { StandaloneBriefing } from "./StandaloneBriefing";
 
 /** The /brief/[id] page: loads the signed-in reader's brief into the standalone shell. */
-export function BriefingPage({ briefingId }: { briefingId: string }) {
+export function BriefingPage({ briefingId }: Readonly<{ briefingId: string }>) {
   const {
     data: briefing,
     isLoading,
@@ -50,7 +50,7 @@ export function BriefingPage({ briefingId }: { briefingId: string }) {
     return (
       <StandalonePage width="letter" back={BACK_TO_BRIEFINGS}>
         <div className="flex flex-col items-center gap-4 py-24 text-center">
-          <p className="text-sm text-zinc-400">
+          <p className="text-sm text-ink-muted">
             This brief isn&apos;t available anymore.
           </p>
           <LinkButton href="/briefings" variant="default-soft" size="sm">

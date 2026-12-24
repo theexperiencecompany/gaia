@@ -26,34 +26,34 @@ export function PanelRowContent({
   end,
   isMuted = false,
   hasDisclosure = true,
-}: PanelRowContentProps) {
+}: Readonly<PanelRowContentProps>) {
   return (
     <>
-      <Icon className="size-4 shrink-0 text-zinc-400" />
+      <Icon className="size-4 shrink-0 text-ink-muted" />
       <span className="flex min-w-0 flex-1 flex-col">
         <span
           className={cn(
             "text-xs",
             "line-clamp-2 whitespace-normal text-pretty",
-            isMuted ? "text-zinc-500" : "font-medium text-zinc-300",
+            isMuted ? "text-ink-faint" : "font-medium text-ink-body",
           )}
           title={label}
         >
           {label}
         </span>
         {summary && (
-          <span className="truncate text-xs text-zinc-500" title={summary}>
+          <span className="truncate text-xs text-ink-faint" title={summary}>
             {summary}
           </span>
         )}
       </span>
       {end && (
-        <span className="flex shrink-0 items-center text-xs tabular-nums text-zinc-500">
+        <span className="flex shrink-0 items-center text-xs tabular-nums text-ink-faint">
           {end}
         </span>
       )}
       {hasDisclosure && (
-        <ChevronRight className="size-4 shrink-0 text-zinc-500" />
+        <ChevronRight className="size-4 shrink-0 text-ink-faint" />
       )}
     </>
   );

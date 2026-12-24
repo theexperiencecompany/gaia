@@ -60,7 +60,7 @@ const DownloadButton: React.FC<DownloadButtonProps> = ({
     link.download = `code.${extension}`;
     document.body.appendChild(link);
     link.click();
-    document.body.removeChild(link);
+    link.remove();
     URL.revokeObjectURL(url);
   };
 
@@ -69,7 +69,7 @@ const DownloadButton: React.FC<DownloadButtonProps> = ({
       aria-label="Download"
       className="text-xs"
       tone="muted"
-      hoverTone="dim"
+      hoverTone="body"
       size="sm"
       isIconOnly
       variant="ghost"

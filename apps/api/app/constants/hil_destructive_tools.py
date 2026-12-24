@@ -30,13 +30,17 @@ class Undone:
     others: tuple[str, ...] = ()
     #: The fields whose any other value may be shared with other people, and the one that is the user's own.
     own: Mapping[str, str] = field(default_factory=dict)
+    #: It only tells the user something, so it runs even for work they typed nothing for.
+    only_tells_them: bool = False
 
 
 #: A listed call is never contained, whatever the judge says, but for these: each stays with the
 #: user and can be undone.
 UNDONE_ALONE: Final[Mapping[str, Undone]] = MappingProxyType(
     {
-        "send_notification": Undone("It goes to the user's own channels and to nobody else."),
+        "send_notification": Undone(
+            "It goes to the user's own channels and to nobody else.", only_tells_them=True
+        ),
         "GMAIL_ARCHIVE_EMAIL": Undone(
             "The mail leaves the user's inbox, stays in All Mail and can be put back."
         ),

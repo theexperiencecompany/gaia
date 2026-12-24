@@ -196,7 +196,7 @@ async function verifiedCredentials(
 /** The self-host install to change; bots run only alongside its compose stack. */
 async function requireSelfhostInstall(): Promise<string> {
   const repoPath = findInstallRoot();
-  if (!repoPath || (await detectSetupMode(repoPath)) !== "selfhost") {
+  if (!repoPath || detectSetupMode(repoPath) !== "selfhost") {
     throw new Error(
       "No self-host GAIA install found.\nInstall it with 'gaia up' first; chat bots run alongside it.",
     );

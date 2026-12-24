@@ -7,15 +7,18 @@ from pydantic import JsonValue
 from app.constants.chat import ConversationSource, SourceCategory
 from app.constants.log_tags import LogTag
 from app.constants.notifications import (
+    EXTERNAL_NOTIFICATION_CHANNELS,
     NOTIFICATION_CHANNEL_TYPES,
     DeliveryChannelType,
     NotificationChannel,
+    NotificationKind,
 )
 from app.constants.workflows import WORKFLOW_RESULT_ROUTED_BY_DELIVERY, WorkflowDelivery
 from app.db.repositories.todos import todo_repository
 from app.decorators import with_doc, with_rate_limiting
 from app.models.agent_config import AgentConfigurableView, read_agent_configurable
 from app.models.agent_models import current_stream_writer, get_user_id
+from app.models.notification.details_models import AgentMessageNotification
 from app.models.notification.notification_card_models import (
     NotificationListCard,
     SentNotificationCard,
@@ -35,7 +38,6 @@ from app.models.notification.notification_models import (
 from app.models.tool_card_registry import tool_card, tool_card_data
 from app.services.analytics_service import capture
 from app.services.delivery.chat_channel import (
-    InApp,
     ProactiveTarget,
     proactive_destination,
     resolve_proactive_target,
@@ -86,7 +88,6 @@ class MarkReadResult(TypedDict):
 
 
 #: Where a run's own reply lands: a chat app's conversation, or the GAIA app.
-ReplyChannel: TypeAlias = ConversationSource | Literal[NotificationChannel.INAPP]
 
 
 class NotificationFoldedIntoReply(TypedDict):
@@ -94,7 +95,7 @@ class NotificationFoldedIntoReply(TypedDict):
 
     success: Literal[True]
     delivered_channels: list[DeliveryChannelType]
-    delivered_via_conversation: ReplyChannel
+    delivered_via_conversation: NotificationChannel
     note: str
 
 
@@ -271,7 +272,7 @@ async def mark_notifications_read(
         return {"error": str(e), "success": False}
 
 
-def reply_channel_of_run(configurable: AgentConfigurableView) -> ReplyChannel | None:
+def reply_channel_of_run(configurable: AgentConfigurableView) -> NotificationChannel | None:
     """The notification channel this run's own result is delivered into, or None when it reaches no chat."""
     # Workflow and tracked-todo runs carry no conversation_source, so source + conversation suffice.
     source = ConversationSource.coerce(configurable.conversation_source)
@@ -279,9 +280,10 @@ def reply_channel_of_run(configurable: AgentConfigurableView) -> ReplyChannel | 
         return None
     match SourceCategory.from_source(source):
         case SourceCategory.UI:
-            return NotificationChannel.INAPP
+            on_phone = source is ConversationSource.MOBILE
+            return NotificationChannel.MOBILE if on_phone else NotificationChannel.INAPP
         case SourceCategory.BOT:
-            return source
+            return NotificationChannel(source.value)
         case SourceCategory.BG:
             pass
     return None
@@ -313,7 +315,8 @@ async def send_notification(
     ],
     channels: Annotated[
         list[str] | None,
-        "Channel names to target ('whatsapp', 'telegram', 'discord', 'slack', 'inapp'). "
+        "Channel names to target ('mobile' for the user's phone, 'whatsapp', 'telegram', "
+        "'discord', 'slack', 'inapp'). "
         "Pass exactly the channel(s) the user named. Omit it when they named none: the "
         "notification then goes where the user is reachable now. Never ask which channel, "
         "and never broadcast to channels the user did not ask for.",
@@ -351,16 +354,12 @@ async def send_notification(
         target: ProactiveTarget | None = None
         if not channels:
             target = await resolve_proactive_target(user_id)
-            channels = (
-                [NotificationChannel.INAPP] if isinstance(target, InApp) else [target.source.value]
-            )
+            channels = [target.channel]
             # A tracked-todo run's result goes to this same place on its own.
             if reply_channel is None and await result_is_delivered_automatically(
                 configurable, user_id
             ):
-                reply_channel = (
-                    NotificationChannel.INAPP if isinstance(target, InApp) else target.source
-                )
+                reply_channel = target.channel
 
         # Unknown channel names would otherwise be accepted and silently skipped
         # at delivery, so reject them here where the LLM can read the error and
@@ -374,11 +373,15 @@ async def send_notification(
                 ),
                 "success": False,
             }
-        # The run's result already lands in the chat the user is in; a notification
-        # there would be the same update a second time, in notification chrome.
-        # A reply into the web, mobile or desktop app is the in-app copy of the update.
-        if reply_channel is not None and reply_channel in channels:
-            channels = [ch for ch in channels if ch != reply_channel]
+        # The result already lands in the chat the user is in, so a notification there would
+        # say it twice. A reply on the phone is in the app too: it covers both channels.
+        covered = (
+            {NotificationChannel.INAPP, NotificationChannel.MOBILE}
+            if reply_channel is NotificationChannel.MOBILE
+            else {reply_channel}
+        )
+        if reply_channel is not None and covered.intersection(channels):
+            channels = [ch for ch in channels if ch not in covered]
             log.set_ns("tool", folded_into_reply=reply_channel)
             if not channels:
                 capture(
@@ -388,8 +391,8 @@ async def send_notification(
                     ),
                 )
                 place = (
-                    f"on {reply_channel.display_name}"
-                    if isinstance(reply_channel, ConversationSource)
+                    f"on {ConversationSource(reply_channel.value).display_name}"
+                    if reply_channel in EXTERNAL_NOTIFICATION_CHANNELS
                     else "in the GAIA app"
                 )
                 return {
@@ -411,6 +414,7 @@ async def send_notification(
             type=resolved_type,
             channels=channel_configs,
             content=NotificationContent(title=resolved_title, body=resolved_message),
+            details=AgentMessageNotification(kind=NotificationKind.AGENT_MESSAGE),
             # A workflow run the gate let through quiet hours sends its pings now too.
             message_class=configurable.workflow_message_class,
         )

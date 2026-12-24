@@ -216,7 +216,7 @@ async function getPortUser(port: number): Promise<string | undefined> {
                 "CSV",
                 "/NH",
               ]);
-              const name = taskOut.trim().split(",")[0]?.replace(/"/g, "");
+              const name = taskOut.trim().split(",")[0]?.replaceAll('"', "");
               return name || `PID ${pid}`;
             } catch {
               return `PID ${pid}`;

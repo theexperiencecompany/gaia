@@ -29,7 +29,9 @@ const MAX_CATEGORY_ICONS = 3;
 const tilt = (index: number) => (index % 2 === 0 ? "8deg" : "-8deg");
 
 /** The apps a todo's workflow uses, fanned out on the row's right edge. */
-function WorkflowCategoryIcons({ categories }: { categories: string[] }) {
+function WorkflowCategoryIcons({
+  categories,
+}: Readonly<{ categories: string[] }>) {
   const { getIntegrationIconUrl } = useIntegrationLookup();
   return (
     <Box className="flex min-h-8 items-center -space-x-1.5 self-center">
@@ -51,7 +53,7 @@ function WorkflowCategoryIcons({ categories }: { categories: string[] }) {
         </Box>
       ))}
       {categories.length > MAX_CATEGORY_ICONS && (
-        <Box className="z-0 flex size-[28px] min-h-[28px] min-w-[28px] items-center justify-center rounded-lg bg-zinc-700/60 text-xs text-zinc-400">
+        <Box className="z-0 flex size-7 min-h-7 min-w-7 items-center justify-center rounded-lg bg-control text-xs text-ink-muted">
           +{categories.length - MAX_CATEGORY_ICONS}
         </Box>
       )}
@@ -87,11 +89,11 @@ export function TodoRow({
   onClick,
   timezone,
   className = "",
-}: TodoRowProps) {
+}: Readonly<TodoRowProps>) {
   const categories = isTrackedTodo(todo)
     ? []
     : (todo.workflow_categories ?? []);
-  const look = isSelected ? "bg-zinc-800/50" : "hover:bg-zinc-800/50";
+  const look = isSelected ? "bg-panel" : "hover:bg-tint";
 
   return (
     <Box
@@ -119,12 +121,12 @@ export function TodoRow({
 
         <Box className="min-w-0 flex-1">
           <Heading
-            className={`line-clamp-2 text-base font-normal ${todo.completed ? "text-zinc-500 line-through" : ""}`}
+            className={`line-clamp-2 text-base font-normal ${todo.completed ? "text-ink-faint line-through" : ""}`}
           >
             <TodoTitle title={todo.title} />
           </Heading>
           {todo.description && (
-            <Paragraph className="mt-1 line-clamp-1 text-xs text-zinc-500">
+            <Paragraph className="mt-1 line-clamp-1 text-xs text-ink-faint">
               {todo.description}
             </Paragraph>
           )}
@@ -141,7 +143,7 @@ export function TodoRow({
         )}
 
         <Box className="flex items-center justify-center self-center opacity-0 transition group-hover:opacity-100">
-          <ChevronRight width={20} height={20} className="text-zinc-400" />
+          <ChevronRight width={20} height={20} className="text-ink-muted" />
         </Box>
       </Box>
     </Box>

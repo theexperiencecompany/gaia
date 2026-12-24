@@ -7,7 +7,7 @@ import type { ApprovalReceipt } from "./thread.types";
 // Shown in place of the running spinner so the tree explains why a step is stuck on HIL approval.
 export function WaitingForApprovalPill() {
   return (
-    <Box className="flex shrink-0 items-center gap-1 text-[11px] font-medium text-amber-400">
+    <Box className="flex shrink-0 items-center gap-1 text-2xs font-medium text-warning">
       <ShieldAlertIcon width={13} height={13} />
       Waiting for approval
     </Box>
@@ -38,7 +38,9 @@ const APPROVAL_CHIP: ApprovalLabels<ApprovalChip | null> = {
   },
 };
 
-export function ApprovalOutcomeChip({ outcome }: { outcome: ApprovalReceipt }) {
+export function ApprovalOutcomeChip({
+  outcome,
+}: Readonly<{ outcome: ApprovalReceipt }>) {
   const chip = approvalLabel(outcome, APPROVAL_CHIP);
   if (!chip) return null;
   return (
@@ -47,12 +49,12 @@ export function ApprovalOutcomeChip({ outcome }: { outcome: ApprovalReceipt }) {
         size="sm"
         variant="soft"
         color={chip.color}
-        className="h-5 shrink-0 text-[10px]"
+        className="h-5 shrink-0 text-3xs"
       >
         <Chip.Label>{chip.label}</Chip.Label>
       </Chip>
       {outcome.feedback && (
-        <Text className="truncate text-[10px] text-zinc-500">
+        <Text className="truncate text-3xs text-ink-faint">
           {outcome.feedback}
         </Text>
       )}

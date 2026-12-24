@@ -22,7 +22,7 @@ from pydantic import (
 from app.constants.notifications import NotificationChannel
 from app.constants.workflows import WorkflowDelivery
 from app.models.document_models import StoredDocument
-from app.models.field_types import NonBlankStr
+from app.models.field_types import Int32, NonBlankStr
 from app.models.scheduler_models import (
     BaseScheduledTask,
     DeactivationReason,
@@ -36,6 +36,8 @@ from app.utils.errors import OwnerNotFoundError
 from app.utils.schedule import validate_recurring_schedule
 from app.utils.timezone import Timezone, ValidTimezone
 from shared.py.wide_events import log
+
+HEX_COLOR_PATTERN = r"^#[0-9a-fA-F]{6}$"
 
 
 class TriggerType(str, Enum):
@@ -269,7 +271,7 @@ class Workflow(BaseScheduledTask, ResponseModel):
     )
     icon_color: str | None = Field(
         default=None,
-        pattern=r"^#[0-9a-fA-F]{6}$",
+        pattern=HEX_COLOR_PATTERN,
         description="Hex color for the user-chosen icon.",
     )
     steps: list[WorkflowStep] = Field(
@@ -343,7 +345,7 @@ class Workflow(BaseScheduledTask, ResponseModel):
     total_executions: int = Field(default=0, description="Total number of executions")
     successful_executions: int = Field(default=0, description="Number of successful executions")
 
-    # Todo workflow flags (for auto-generated workflows linked to todos)
+    # Set on workflows generated for a todo
     is_todo_workflow: bool = Field(
         default=False,
         description="Whether this workflow was auto-generated for a todo item",
@@ -443,7 +445,7 @@ class DraftedWorkflow(BaseModel):
     )
     icon_color: str | None = Field(
         default=None,
-        pattern=r"^#[0-9a-fA-F]{6}$",
+        pattern=HEX_COLOR_PATTERN,
         description="Hex color for the user-chosen icon",
     )
     trigger_config: NewTriggerConfig = Field(description="Trigger configuration")
@@ -545,7 +547,7 @@ class UpdateWorkflowRequest(BaseModel):
     description: str | None = Field(default=None)
     prompt: str | None = Field(default=None)
     icon: str | None = Field(default=None, max_length=64)
-    icon_color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    icon_color: str | None = Field(default=None, pattern=HEX_COLOR_PATTERN)
     steps: list[WorkflowStep] | None = Field(default=None)
     trigger_config: NewTriggerConfig | None = Field(default=None)
     gate: GateEdit | None = Field(
@@ -880,8 +882,12 @@ class WorkflowDocument(Workflow, StoredDocument):
     deactivated_at: datetime | None = None
     #: None on a workflow created before origins were recorded.
     created_via: WorkflowOrigin | None = None
-    #: The chat the agent created it from.
+    #: The chat GAIA last wrote its title and description in.
     source_conversation_id: str | None = None
+    #: That chat's last log entry then; None while they are as the user or our code wrote them.
+    worded_through_seq: Int32 | None = None
+    #: GAIA has since reworded the title of a description that is the user's.
+    titled_by_gaia: bool = False
     #: When an event last matched its integration trigger, to within the write throttle.
     trigger_last_event_at: datetime | None = None
 
@@ -960,6 +966,9 @@ class WorkflowUpdate(BaseModel):
     created_by: str | None = None
     blocked_on_integrations: list[str] | None = None
     last_playbook_discard: PlaybookDiscard | None = None
+    source_conversation_id: str | None = None
+    worded_through_seq: Int32 | None = None
+    titled_by_gaia: bool | None = None
 
 
 @dataclass(slots=True, frozen=True)

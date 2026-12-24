@@ -2,7 +2,7 @@ import { ArrowUp02Icon } from "@icons";
 import { SlackDemoBase } from "../SlackDemoBase";
 
 const phase1Content = (
-  <p className="text-sm text-zinc-300">
+  <p className="text-sm text-ink-body">
     Good morning. Portfolio health: 4/6 clients on track · ByteScale 3 days
     behind · Momentum scope creep risk · 2 proposals due this week
   </p>
@@ -15,7 +15,7 @@ const phase3Response = (
     <ArrowUp02Icon
       width={12}
       height={12}
-      className="inline-block align-middle text-emerald-400"
+      className="inline-block align-middle text-success"
     />{" "}
     from 19 last month). Organic traffic: +34% MoM. Monthly report is due
     Monday. Want me to draft it from Google Analytics and Sheets data?

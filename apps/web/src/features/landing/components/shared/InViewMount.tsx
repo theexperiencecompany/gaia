@@ -31,7 +31,7 @@ export function InViewMount({
   minHeight = "60vh",
   rootMargin = "0px",
   className,
-}: InViewMountProps) {
+}: Readonly<InViewMountProps>) {
   const ref = useRef<HTMLDivElement>(null);
   const [show, setShow] = useState(false);
 

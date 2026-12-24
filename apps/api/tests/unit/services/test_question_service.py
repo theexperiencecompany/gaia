@@ -11,6 +11,7 @@ import time_machine
 from app.agents.prompts.wait_prompts import question_answered_brief
 from app.constants.todos import EXECUTE_TRACKED_TODO_TASK
 from app.constants.waits import (
+    ANSWERED_CONTEXT_KEY,
     QUESTION_ANSWERED_TRIGGER,
     WAIT_MET_CONTEXT_KEY,
     WaitCondition,
@@ -206,6 +207,20 @@ class TestAnAnswerResumesTheRun:
 
         origin = present(enqueue.await_args).args[3]
         assert QuestionAnsweredPayload.model_validate(origin.payload).in_their_words is False
+
+    async def test_an_answer_they_typed_is_theirs_for_the_workflows_next_run(self) -> None:
+        """Regression: it reached the run as GAIA's note only, so the step it allowed asked again."""
+        asked = _question(waiter=WaiterKind.WORKFLOW, waiter_id="wf-1")
+        with patch(
+            f"{MODULE}.WorkflowQueueService.queue_workflow_execution",
+            AsyncMock(return_value=True),
+        ) as queued:
+            assert await resume_with_answer(asked, "Use Tasks", "reply") is True
+
+        assert present(queued.await_args).kwargs["context"] == {
+            WAIT_MET_CONTEXT_KEY: question_answered_brief("Which database?", "Use Tasks"),
+            ANSWERED_CONTEXT_KEY: "Use Tasks",
+        }
 
     async def test_a_workflow_fires_with_the_answer_in_its_context(self) -> None:
         asked = _question(waiter=WaiterKind.WORKFLOW, waiter_id="wf-1")

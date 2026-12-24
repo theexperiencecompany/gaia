@@ -32,7 +32,7 @@ export function ArtifactRenderer({
   isStreaming = false,
   appearance = "dark",
   density = "page",
-}: ArtifactRendererProps) {
+}: Readonly<ArtifactRendererProps>) {
   const [index, setIndex] = useState<GroundingIndex>(new Map());
   const [parsed, setParsed] = useState(false);
   const onParseResult = useCallback((result: ParseResult | null) => {
@@ -67,7 +67,7 @@ export function ArtifactRenderer({
 
   if (appearance === "dark") return tree;
   return (
-    <div className="light bg-background text-foreground">
+    <div className="light bg-sheet text-foreground">
       <ThemeProvider mode="light" lightTheme={lightTheme}>
         {tree}
       </ThemeProvider>

@@ -14,8 +14,8 @@ const settle = async (): Promise<HandoffDecisionResponse> => ({
 });
 
 /** The streamed frame stand-in: ?frame=<image url> (a real step screenshot), else a blank page. */
-function Frame({ src }: { src: string | null }) {
-  if (!src) return <div className="aspect-[8/5] w-full bg-zinc-200" />;
+function Frame({ src }: Readonly<{ src: string | null }>) {
+  if (!src) return <div className="aspect-[8/5] w-full bg-card" />;
   return (
     <Image
       src={src}
@@ -29,7 +29,7 @@ function Frame({ src }: { src: string | null }) {
 }
 
 /** The real live screen, dialled straight at a browser host's live socket. */
-function LiveCursorDemo({ url }: { url: string }) {
+function LiveCursorDemo({ url }: Readonly<{ url: string }>) {
   const live = useLiveBrowser(url, false);
   return (
     <LiveControl
@@ -50,9 +50,9 @@ export default function BrowserLiveDevPage() {
   const frame = params.get("frame");
   const liveUrl = params.get("live");
   return (
-    <div className="min-h-dvh space-y-8 bg-zinc-950 p-8 text-zinc-200">
+    <div className="min-h-dvh space-y-8 bg-sunken p-8 text-ink">
       <section className="space-y-2">
-        <h2 className="text-sm text-zinc-400">GAIA is driving</h2>
+        <h2 className="text-sm text-ink-muted">GAIA is driving</h2>
         <div className="max-w-5xl overflow-hidden rounded-xl">
           <LiveControl
             control={{
@@ -67,7 +67,7 @@ export default function BrowserLiveDevPage() {
       </section>
       {liveUrl && (
         <section className="space-y-2">
-          <h2 className="text-sm text-zinc-400">
+          <h2 className="text-sm text-ink-muted">
             The cursor on a live browser host (?live=&lt;live_ws url&gt;)
           </h2>
           <div className="max-w-5xl overflow-hidden rounded-xl">
@@ -76,7 +76,7 @@ export default function BrowserLiveDevPage() {
         </section>
       )}
       <section className="space-y-2">
-        <h2 className="text-sm text-zinc-400">Your turn</h2>
+        <h2 className="text-sm text-ink-muted">Your turn</h2>
         <div className="max-w-5xl overflow-hidden rounded-xl">
           <LiveControl
             control={{

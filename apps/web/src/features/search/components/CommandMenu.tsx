@@ -135,11 +135,7 @@ function MenuSectionsList({
           {sectionIndex > 0 && showSeparators && (
             <Command.Separator className={COMMAND_MENU_STYLES.separator} />
           )}
-          <Command.Group
-            heading={section.heading}
-            className="pt-1! pb-3!"
-            style={{ padding: 0 }}
-          >
+          <Command.Group heading={section.heading} className="pt-1! pb-3!">
             {section.items.map((item) => (
               <Command.Item
                 key={item.id}
@@ -165,7 +161,10 @@ function MenuSectionsList({
   );
 }
 
-export default function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
+export default function CommandMenu({
+  open,
+  onOpenChange,
+}: Readonly<CommandMenuProps>) {
   const router = useRouter();
   const { modifierKeyName } = usePlatform();
   const { isPaid, isUnknown } = useIsPaid();

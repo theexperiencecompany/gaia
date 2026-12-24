@@ -83,12 +83,12 @@ export function registerLinuxDevProtocol(): void {
     // Rebuild the MIME cache (what xdg-open reads) — xdg-mime default only writes
     // mimeapps.list. spawnSync uses an explicit args array (no shell) to avoid
     // command injection / PATH-hijacking.
-    spawnSync("update-desktop-database", [appsDir], { shell: false });
+    spawnSync("update-desktop-database", [appsDir], { shell: false }); // NOSONAR typescript:S4036
 
     // Also write the mimeapps.list entry explicitly so it takes precedence
     // over any distro-level handlers.
     spawnSync(
-      "xdg-mime",
+      "xdg-mime", // NOSONAR typescript:S4036
       ["default", "gaia-dev.desktop", "x-scheme-handler/gaia"],
       { shell: false },
     );

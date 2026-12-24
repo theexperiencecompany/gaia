@@ -12,6 +12,7 @@
 import * as fs from "node:fs";
 import * as fsp from "node:fs/promises";
 import * as path from "node:path";
+import { trimTrailingSlashes } from "@gaia/shared/utils/trailingSlashes";
 import { execa } from "execa";
 import { z } from "zod";
 import {
@@ -108,9 +109,9 @@ export function bundleAssetUrls(
 ): { asset: string; bundle: string; checksum: string } {
   const gitTag = releaseGitTag(imageTag);
   const asset = `gaia-selfhost-${imageTag.slice(1)}.tar.gz`;
-  const base = (
-    env[BUNDLE_BASE_URL_ENV] ?? `${RELEASE_BASE}/${gitTag}`
-  ).replace(/\/+$/, "");
+  const base = trimTrailingSlashes(
+    env[BUNDLE_BASE_URL_ENV] ?? `${RELEASE_BASE}/${gitTag}`,
+  );
   const parsed = new URL(base);
   const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(
     parsed.hostname,

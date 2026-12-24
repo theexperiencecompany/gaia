@@ -176,28 +176,24 @@ class BotAuthMiddleware(BaseHTTPMiddleware):
 
     async def _authenticate_jwt(self, token: str) -> AuthenticatedUser | None:
         """Authenticate via JWT session token with caching."""
-        try:
-            claims = verify_bot_session_token(token)
-            user_id = claims.user_id
-            platform = claims.platform
-            platform_user_id = claims.platform_user_id
+        claims = verify_bot_session_token(token)
+        user_id = claims.user_id
+        platform = claims.platform
+        platform_user_id = claims.platform_user_id
 
-            if not user_id or not platform or not platform_user_id:
-                return None
+        if not user_id or not platform or not platform_user_id:
+            return None
 
-            cache_key = bot_user_cache_key(platform, platform_user_id)
-            cached_user_info = await get_cache(cache_key, model=AuthenticatedUser)
+        cache_key = bot_user_cache_key(platform, platform_user_id)
+        cached_user_info = await get_cache(cache_key, model=AuthenticatedUser)
 
-            if cached_user_info is not None and cached_user_info.user_id == user_id:
-                return cached_user_info
+        if cached_user_info is not None and cached_user_info.user_id == user_id:
+            return cached_user_info
 
-            user_info = await resolve_bot_user(platform, platform_user_id)
+        user_info = await resolve_bot_user(platform, platform_user_id)
 
-            if user_info is None or user_info.user_id != user_id:
-                return None
+        if user_info is None or user_info.user_id != user_id:
+            return None
 
-            await set_cache(cache_key, user_info, ttl=TEN_MINUTES_TTL, model=AuthenticatedUser)
-            return user_info
-
-        except PyJWTError:
-            raise
+        await set_cache(cache_key, user_info, ttl=TEN_MINUTES_TTL, model=AuthenticatedUser)
+        return user_info

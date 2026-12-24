@@ -27,7 +27,6 @@ from app.helpers.agent_helpers import (
     AgentIdentity,
     AgentLane,
     AgentTurn,
-    background_authorization,
     build_agent_config,
     recent_conversation,
     recent_user_messages,
@@ -53,6 +52,7 @@ from app.services.conversation.turns_before import turns_before
 from app.services.conversation.workspace import schedule_last_active_touch
 from app.services.delivery.chat_channel import proactive_surface, resolve_proactive_target
 from app.services.delivery.presence import presence_before
+from app.services.hil.their_words import TheirWords, words_for_workflow
 from app.services.quiet_hours import message_class
 from app.utils.auth_utils import require_owner
 from app.utils.user_preferences_utils import onboarding_preferences
@@ -77,14 +77,15 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
         mode: Literal["interactive", "background"] = "interactive"
         if fired is not None:
             user, mode = user.with_timezone(fired.timezone), "background"
+        answered = fired.trigger.answered if fired else None
+        their_words = (
+            await words_for_workflow(fired.workflow.id, claim.user_id) if fired else TheirWords()
+        )
         source = await _reply_surface(claim, said)
         pinned = next((message for message in reversed(said) if message.selected_tool), None)
         # Work that finished with no one asking switched no surface, so it gets no presence note.
-        presence = (
-            await presence_before(claim.user_id, said[-1] if said else None)
-            if said or fired
-            else None
-        )
+        last_said = said[-1] if said else None
+        presence = await presence_before(claim.user_id, last_said) if said or fired else None
         if said:
             schedule_last_active_touch(claim.user_id, claim.conversation_id)
         todo_id = await conversation_repository.get_todo_id(
@@ -106,8 +107,8 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
         )
         user_preferences, writing_style = onboarding_preferences(user.onboarding)
         # What the HIL judge reads the batch in: the user's earlier turns ("draft it" before
-        # "send it") and the replies they were shown. A workflow fire is authorized by its
-        # own title and description instead.
+        # "send it") and the replies they were shown. A workflow fire is authorized by what
+        # they wrote or said for it instead, never by the chat its runs report in.
         before = (
             []
             if fired
@@ -129,10 +130,14 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
                 execution_mode=mode,
                 source=source.value,
                 user_messages=(
-                    _workflow_authorization(fired) if fired else recent_user_messages(before, texts)
+                    [*their_words.typed, *([answered] if answered else [])]
+                    if fired
+                    else recent_user_messages(before, texts)
                 ),
-                # A workflow fire is authorized by its own words alone, never the chat's.
-                recent_conversation=[] if fired else recent_conversation(before, texts),
+                recent_conversation=(
+                    list(their_words.chat) if fired else recent_conversation(before, texts)
+                ),
+                answered=answered,
                 user_request=query,
                 user_preferences=user_preferences,
                 writing_style=writing_style,
@@ -236,16 +241,6 @@ def _workflow_run(batch: Batch) -> WorkflowRun | None:
     """Return the workflow run a batch answers; a fire is always batched alone."""
     first = batch.waking[0].entry
     return first.run if isinstance(first, WorkflowFired) else None
-
-
-def _workflow_authorization(run: WorkflowRun) -> list[str]:
-    """Return what authorizes the run's gated calls: its workflow's own title and description."""
-    return background_authorization(
-        [],
-        execution_mode="background",
-        workflow_title=run.workflow.title,
-        workflow_description=run.workflow.description,
-    )
 
 
 def _stamp_workflow_run(configurable: AgentConfigurable, run: WorkflowRun) -> None:

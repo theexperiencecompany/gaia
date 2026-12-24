@@ -616,7 +616,11 @@ def _serve(pages: dict[str, httpx.Response], requested: list[str]) -> MagicMock:
         requested.append(str(request.url))
         return pages[str(request.url)]
 
-    def client(*, timeout: httpx.Timeout, follow_redirects: bool) -> httpx.AsyncClient:
+    def client(
+        *, transport: httpx.AsyncHTTPTransport, timeout: httpx.Timeout, follow_redirects: bool
+    ) -> httpx.AsyncClient:
+        del transport  # the network is what these pages stand in for
+        assert (timeout, follow_redirects) == (httpx.Timeout(10.0, connect=5.0), False)
         return _REAL_ASYNC_CLIENT(
             transport=httpx.MockTransport(answer),
             timeout=timeout,
