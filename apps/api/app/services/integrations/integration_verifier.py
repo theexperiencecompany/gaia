@@ -44,19 +44,14 @@ STALE_AFTER = timedelta(hours=12)
 _SWEEP_MAX_PAGES = 10
 
 
-async def _composio_connected(user_id: str, providers: list[str]) -> dict[str, bool]:
-    """Return provider liveness for Composio toolkits; an error reads every one as False."""
-    if not providers:
-        return {}
-    return await get_composio_service().check_connection_status(providers, user_id)
-
-
 async def _composio_status(
     doc: UserIntegrationDocument, integration: OAuthIntegration, user_id: str
 ) -> IntegrationStatus | None:
     """Return provider liveness for one Composio toolkit; None when unverifiable right now."""
     try:
-        live = await _composio_connected(user_id, [integration.provider])
+        active = await get_composio_service().list_active_account_ids(
+            [integration.provider], user_id
+        )
     except Exception as e:
         # Provider unregistered or unreachable: no stamp may claim verification.
         log.warning(
@@ -67,17 +62,11 @@ async def _composio_status(
             error=str(e),
         )
         return None
-    if live.get(integration.provider, False):
-        # A live grant GAIA has no resolvable primary account for (lost OAuth
-        # callback, or the primary was removed) must not promote: CONNECTED
-        # with nothing to act as breaks every pinned-account tool.
-        primary = next(
-            (a for a in doc.accounts if a.id == doc.primary_account_id),
-            None,
-        )
-        if primary is not None:
-            return IntegrationStatus.CONNECTED
-        return doc.status
+    # Only the primary's own grant promotes: another live one may be a sign-in nobody
+    # finished, and CONNECTED with nothing to act as breaks every pinned-account tool.
+    primary = next((a for a in doc.accounts if a.id == doc.primary_account_id), None)
+    if primary is not None and primary.connected_account_id in active[integration.provider]:
+        return IntegrationStatus.CONNECTED
     if doc.status == IntegrationStatus.CONNECTED:
         # A negative read cannot tell a dead grant from an outage;
         # confirm-and-stamp, never demote on it.

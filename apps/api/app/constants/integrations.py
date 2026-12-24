@@ -88,6 +88,20 @@ MAX_ACCOUNT_NICKNAME_LENGTH: Final = 60
 ACCOUNT_OUTCOME_PARAM: Final = "account_outcome"
 
 
+class ConnectEntry(StrEnum):
+    """The way in a connection was started from."""
+
+    WEB = "web"
+    DESKTOP = "desktop"
+    PHONE = "phone"
+    # GAIA's own connect link, sent into a chat app or opened from the desktop app.
+    LINK = "link"
+
+
+# Where Composio sends the browser when a sign-in ends; the connect link's cookie is scoped to it.
+COMPOSIO_CALLBACK_PATH: Final = "/api/v1/oauth/composio/callback"
+
+
 class ToolsSetup(StrEnum):
     """Where an MCP's post-connect tool discovery stands, so the UI knows when to stop waiting."""
 
