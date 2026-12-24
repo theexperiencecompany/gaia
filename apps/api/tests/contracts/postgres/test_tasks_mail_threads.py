@@ -7,7 +7,7 @@ from collections.abc import AsyncIterator, Iterable
 from datetime import UTC, date, datetime, time, timedelta
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock, Mock, call
+from unittest.mock import AsyncMock, MagicMock, Mock, call, patch
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -24,6 +24,7 @@ from tests.contracts.postgres.mail_world import (
     decision,
 )
 from tests.contracts.postgres.task_world import ME
+from tests.helpers import ensure_postgres_conversation
 from tests.integration_account_factories import (
     make_integration_account,
     make_integration_record,
@@ -100,7 +101,7 @@ from app.services.briefing.clock import UserClock
 from app.services.briefing.fact_pool.must_show import must_show_reason
 from app.services.briefing.held import HeldSource
 from app.services.briefing.work import read_work
-from app.services.canvas_markdown import CANVAS_TEMPLATE, section_body
+from app.services.canvas_markdown import CANVAS_TEMPLATE, section_body, starting_canvas
 from app.services.conversation.log_store import ConversationLogStore
 from app.services.conversation_service import get_or_create_task_conversation
 from app.services.delivery.chat_channel import ChatChannel
@@ -625,6 +626,57 @@ async def test_a_mail_that_sends_the_user_on_gets_a_new_mail_drafted_to_whom_it_
     assert await _heard_on(sent_on) == [[THREAD, opened]] * 2
 
 
+async def test_a_listener_of_the_users_own_hears_what_they_chose_whatever_is_drafted(
+    db: AsyncEngine, gmail: Mailbox, sent_on: str
+) -> None:
+    """Only the listeners on the thread move with the draft; one for all their mail stays that."""
+    await task_trigger_repository.create(
+        TaskTriggerDocument(
+            id=new_object_id(),
+            user_id=ME,
+            task_id=sent_on,
+            kind=TriggerKind.EVENT,
+            set_by=TriggerSetter.USER,
+            trigger_name=GMAIL_NEW_MESSAGE_TRIGGER_NAME,
+            integration_id=GMAIL_INTEGRATION_ID,
+        )
+    )
+    gmail.receive(THREAD, datetime.now(UTC), body="Found it after all. Is A4 all right?")
+    gmail.says = [decision(draft_text="A4 is fine.")]
+    await _run_by_hand(sent_on)
+
+    assert sorted(await _heard_on(sent_on)) == [[], [THREAD], [THREAD]]
+
+
+async def test_the_thread_of_a_sent_mail_is_followed_as_the_first_one_was(
+    db: AsyncEngine, gmail: Mailbox, sent_on: str
+) -> None:
+    whole = await writing.create_task(ME, REQUEST.model_copy(update={"title": "Move"}), KOLKATA)
+    async with db.begin() as connection:
+        await connection.execute(
+            text(
+                "UPDATE tasks SET external_ref_account = 'a1', parent_id = :whole,"
+                " reads_only_from_apps = true WHERE id = :id"
+            ),
+            {"whole": whole.id, "id": sent_on},
+        )
+    opened, sent_at = await _new_mails_thread(sent_on), datetime.now(UTC)
+    gmail.send_draft(opened, sent_at)
+    gmail.says = [decision(state="done", draft="keep")]
+    await _run_by_hand(sent_on)
+
+    ref = ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id=opened)
+    onward = await task_repository.latest_about(ME, ref)
+    assert onward is not None
+    assert (onward.external_ref_account, onward.parent_id) == ("a1", whole.id)
+    assert (onward.delivery, onward.reads_only_from_apps) == (TaskDelivery.BRIEF, True)
+    assert onward.origin is TaskOrigin.SYSTEM
+    (canvas,) = await task_repository.notes(onward.id)
+    assert canvas.body == starting_canvas("Priya · floor plan")
+    # It is let go a week after the nudge, which comes by day on the user's own clock.
+    assert onward.expires_at == nudge_at(sent_at, sent_at, ZONE) + THREAD_QUIET
+
+
 async def test_once_the_new_mail_is_sent_its_own_thread_is_followed_and_the_old_one_let_go(
     db: AsyncEngine, gmail: Mailbox, sent_on: str
 ) -> None:
@@ -661,7 +713,9 @@ async def test_a_new_mail_whose_sending_no_event_told_of_is_found_at_dawn(
     db: AsyncEngine, gmail: Mailbox, sent_on: str
 ) -> None:
     dawn = _dawn() + DAY
-    assert await sweep.read_missed_mail(dawn) == 0
+    with patch("app.services.tasks.engine.one_by_one.log.error") as broke:
+        assert await sweep.read_missed_mail(dawn) == 0
+    broke.assert_not_called()
     gmail.send_draft(await _new_mails_thread(sent_on), datetime.now(UTC))
     assert await sweep.read_missed_mail(dawn) == 1
     gmail.says = [decision(state="waiting_for_reply", draft="keep")]
@@ -1573,6 +1627,40 @@ async def test_a_thread_that_comes_back_keeps_its_task_and_its_draft(
     assert opened.task.flags == []
 
 
+@pytest.mark.parametrize("body", ["He wants a call first", None], ids=["new words", "no words"])
+async def test_a_thread_that_is_back_says_what_gaia_now_says_of_it_and_keeps_the_rest(
+    db: AsyncEngine, gmail: Mailbox, monkeypatch: pytest.MonkeyPatch, body: str | None
+) -> None:
+    monkeypatch.setattr(threads, "_messages_in", lambda _ref: [])
+    gmail.receive(THREAD, NOW)
+    begun = REQUEST.model_copy(update={"body": "Get his price"})
+    first = (await threads.open_thread(ME, REF, begun, KOLKATA, Opening(TaskExtras()))).task
+    trip = await writing.create_task(ME, REQUEST.model_copy(update={"title": "Trip"}), KOLKATA)
+    await writing.update_task(ME, first.id, TaskUpdateRequest(is_done=True), KOLKATA)
+    await ensure_postgres_conversation(db, "chat-b", ME)
+    asked = {
+        "title": "Rahul, call",
+        "body": body,
+        "priority": "high",
+        "delivery": "silent",
+        "reads_only_from_apps": True,
+        "parent_id": trip.id,
+    }
+    request = TaskCreateRequest.model_validate({"assignee": "gaia", **asked})
+    extras = TaskExtras(source_conversation_id="chat-b", flags=[TaskFlag.NEEDS_REPLY])
+
+    back = (await threads.open_thread(ME, REF, request, KOLKATA, Opening(extras))).task
+
+    assert (back.id, back.completed_at) == (first.id, None)
+    assert back.model_dump(mode="json", include=set(asked)) == {
+        **asked,
+        "body": body or "Get his price",
+    }
+    assert back.flags == [TaskFlag.NEEDS_REPLY]
+    # GAIA wrote its title in that chat, so only what they typed there counts as asked for.
+    assert (back.source_conversation_id, back.worded_through_seq) == ("chat-b", 0)
+
+
 async def test_a_look_the_user_asked_for_tells_them_with_no_news(
     db: AsyncEngine, gmail: Mailbox
 ) -> None:
@@ -2169,10 +2257,12 @@ async def test_a_run_leaves_its_record_without_touching_the_rest_of_the_notes(
 
     mine = canvas.replace("## Learnings", "## Learnings\n- she likes PDFs")
     await task_repository.write_note(task.id, TaskDocumentKind.CANVAS, mine)
-    await keep_record(task, TaskRecord(now_true="Sent.", log="Sent"), NOW)
+    facts = {"Draft id": "r-1", "Her phone": "555"}
+    said = TaskRecord(now_true="Sent.", log="Sent", details=facts, learned="She rings back")
+    await keep_record(task, said, NOW)
     (kept,) = [
         n.body for n in await task_repository.notes(task.id) if n.kind is TaskDocumentKind.CANVAS
     ]
     assert section_body(kept, "Current State") == "Sent."
-    assert section_body(kept, "Learnings") is not None
-    assert "she likes PDFs" in kept
+    assert section_body(kept, "Key Details") == "- Draft id: r-1\n- Her phone: 555"
+    assert section_body(kept, "Learnings") == "- she likes PDFs\n- She rings back"

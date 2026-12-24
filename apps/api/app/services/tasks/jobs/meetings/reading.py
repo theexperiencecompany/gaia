@@ -101,7 +101,6 @@ def _from_what_was_told(
 ) -> GoogleCalendarEventResource:
     return GoogleCalendarEventResource.model_validate(
         {
-            "summary": told.summary,
             "description": told.description,
             "location": told.location,
             "attendees": told.attendees,

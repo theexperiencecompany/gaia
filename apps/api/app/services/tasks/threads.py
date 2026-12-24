@@ -189,7 +189,9 @@ async def _open_again(
         update=TaskUpdate(waiting_on=WaitingOn.EVENT, waiting_for=start.extras.waiting_for),
     )
     if opened is None:
+        # pragma: no mutate start — unreachable: this transaction holds the row it just wrote
         raise LookupError(f"task {task.id} vanished while it was opened again")
+        # pragma: no mutate end
     if start.look_at is not None:
         triggers = await task_trigger_repository.for_tasks(task.user_id, [task.id])
         await look_at(opened, start.look_at, triggers.get(task.id, []))

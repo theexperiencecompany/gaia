@@ -1,6 +1,6 @@
 """Reaching a user about something waiting in a conversation no client or bot follows.
 
-GAIA's own work (a task's run, a task) runs in a background conversation nobody
+GAIA's own work (a run in its task's chat) is a background conversation nobody
 watches, and a bot chat no session follows any more (a /new, a merged DM, an unlink)
 is watched by nobody either. What it needs from the user (an approval, a step in the
 browser) goes to the one place its results go to: the phone or a chat app.

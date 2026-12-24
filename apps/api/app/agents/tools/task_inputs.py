@@ -143,8 +143,11 @@ def read_check(value: str, timezone: str) -> datetime:
 def read_due(value: str, timezone: str) -> DueInput:
     """Read a due day, with its time when it has one, or how long from now; a past one is overdue, not wrong."""
     said = value.strip()
+    # pragma: no mutate start — astimezone below reads a naive local now as the same moment
+    now = datetime.now(UTC)
+    # pragma: no mutate end
     try:
-        if until := from_now(said, datetime.now(UTC)):
+        if until := from_now(said, now):
             # A due time is a whole minute: rounded up, so it is never sooner than they asked.
             until += timedelta(seconds=59)
             moment = until.astimezone(Timezone.parse_strict(timezone).tzinfo)
