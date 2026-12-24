@@ -7,10 +7,11 @@ just to document the code. The public API contract lives in
 app.models.memory_models.
 """
 
-from datetime import datetime
-from typing import cast
+from datetime import UTC, datetime
+from typing import Annotated, cast
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     Field,
     ValidationError,
@@ -27,6 +28,18 @@ from app.constants.memory import (
     ReconcileOutcome,
 )
 from shared.py.wide_events import log
+
+
+def _as_stated(value: datetime) -> datetime:
+    """Keep the clock reading the model wrote, as UTC, so a stored date reads back as the same day.
+
+    The model writes dates with no zone or a guessed one; converting a guess moves midnight a day.
+    """
+    return value.replace(tzinfo=UTC)
+
+
+#: When something happened, as the model stated it.
+StatedDatetime = Annotated[datetime, AfterValidator(_as_stated)]
 
 
 class ExtractedEntity(BaseModel):
@@ -119,14 +132,14 @@ class ExtractedFact(BaseModel):
             "'entities'. Empty if the fact asserts no relationship."
         ),
     )
-    occurred_start: datetime | None = Field(
+    occurred_start: StatedDatetime | None = Field(
         default=None,
         description=(
             "When the described event starts/started, as an absolute datetime "
             "resolved against today's date. Null for timeless facts like preferences."
         ),
     )
-    occurred_end: datetime | None = Field(
+    occurred_end: StatedDatetime | None = Field(
         default=None,
         description="When the described event ends/ended, if it spans time. Usually null.",
     )

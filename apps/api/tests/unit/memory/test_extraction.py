@@ -95,6 +95,25 @@ async def test_a_rejected_fact_is_counted_on_the_wide_event_with_its_reason() ->
     assert warning["reasons"] == ["facts.0.kind: Input should be 'fact' or 'experience'"]
 
 
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    "stated", ["2027-03-12", "2027-03-12T00:00:00", "2027-03-12T00:00:00+05:30"]
+)
+async def test_a_dated_fact_is_storable_and_keeps_the_day_the_model_stated(stated: str) -> None:
+    """A date with no zone was refused by the database, which lost the whole batch."""
+    batch = await _extract_from_reply(
+        {
+            "facts": [
+                _fact("Nadia's birthday is March 12.", kind="fact", shelf_life="durable")
+                | {"occurred_start": stated, "occurred_end": stated}
+            ]
+        }
+    )
+
+    midnight = datetime(2027, 3, 12, tzinfo=UTC)
+    assert (batch.facts[0].occurred_start, batch.facts[0].occurred_end) == (midnight, midnight)
+
+
 async def test_a_batch_with_only_valid_facts_rejects_nothing() -> None:
     async with captured_wide_event() as event:
         batch = await _extract_from_reply(
