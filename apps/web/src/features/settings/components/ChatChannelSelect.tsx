@@ -4,25 +4,22 @@ import { ListBox, Select } from "@heroui/react";
 import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaListBoxItem } from "@/components/shared/GaiaListBoxItem";
 import { GaiaSelectValue } from "@/components/shared/GaiaSelectValue";
-import { isBotPlatform } from "@/config/botPlatforms";
-import {
-  NOTIFICATION_CHANNEL_LABELS,
-  type NotificationPlatform,
-} from "@/features/notification/constants";
+import { NOTIFICATION_CHANNEL_LABELS } from "@/features/notification/constants";
+import type { ReachPlace } from "@/features/settings/utils/chatChannelOrder";
 
 /** The setting's name, said by its row and to a screen reader. */
-export const CHAT_CHANNEL_SELECT_LABEL = "Text me first on";
+export const CHAT_CHANNEL_SELECT_LABEL = "Message me on";
 
 interface ChatChannelSelectProps {
-  /** The linked chat apps, the one GAIA texts first leading. */
-  linkedOrder: NotificationPlatform[];
+  /** The places the user can be reached on, the one GAIA uses leading. */
+  placeOrder: ReachPlace[];
   saving: boolean;
-  putFirst: (platform: NotificationPlatform) => void;
+  putFirst: (place: ReachPlace) => void;
 }
 
-/** Picks the one chat app GAIA texts when the user has not chatted anywhere lately. */
+/** Picks the one place GAIA messages the user on its own. */
 export function ChatChannelSelect({
-  linkedOrder,
+  placeOrder,
   saving,
   putFirst,
 }: Readonly<ChatChannelSelectProps>) {
@@ -30,11 +27,11 @@ export function ChatChannelSelect({
     <Select
       className={inputVariants({ size: "sm", className: "w-36" })}
       aria-label={CHAT_CHANNEL_SELECT_LABEL}
-      value={linkedOrder[0]}
+      value={placeOrder[0]}
       isDisabled={saving}
       onChange={(key) => {
-        const next = key == null ? null : String(key);
-        if (next && isBotPlatform(next)) putFirst(next);
+        const next = placeOrder.find((place) => place === key);
+        if (next) putFirst(next);
       }}
     >
       <Select.Trigger>
@@ -43,11 +40,11 @@ export function ChatChannelSelect({
       </Select.Trigger>
       <Select.Popover>
         <ListBox>
-          {linkedOrder.map((platform) => (
+          {placeOrder.map((place) => (
             <GaiaListBoxItem
-              key={platform}
-              id={platform}
-              textValue={NOTIFICATION_CHANNEL_LABELS[platform]}
+              key={place}
+              id={place}
+              textValue={NOTIFICATION_CHANNEL_LABELS[place]}
             />
           ))}
         </ListBox>

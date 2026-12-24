@@ -38,6 +38,7 @@ from app.models.conversation_models import (
 from app.models.user_models import AuthenticatedUser
 from app.services.analytics_service import capture
 from app.services.conversation.log import Accepted, accept, deliver_appended
+from app.services.conversation.phone_ring import refresh_badge
 from app.services.conversation.ports import Appended, RuntimePorts
 from app.services.conversation.screen_patches import ScreenTracker
 from app.services.conversation.shown_links import shown_items
@@ -465,11 +466,12 @@ async def update_conversation_description(
 async def mark_conversation_as_read(
     conversation_id: str, user: AuthenticatedUser
 ) -> ConversationActionResponse:
-    """Mark a conversation as read (set is_unread to False)."""
+    """Mark a conversation as read, and take it off the count on the user's app icon."""
     user_id = user.user_id
     if not user_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authenticated")
-    await conversation_repository.set_unread(conversation_id, user_id=user_id, unread=False)
+    if await conversation_repository.mark_read(conversation_id, user_id=user_id):
+        await refresh_badge(user_id)
     return ConversationActionResponse(
         message="Conversation marked as read",
         conversation_id=conversation_id,
@@ -483,15 +485,13 @@ async def mark_conversation_as_unread(
     if not user_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authenticated")
 
-    updated = await conversation_repository.set_unread(
-        conversation_id, user_id=user_id, unread=True
-    )
+    updated = await conversation_repository.mark_unread(conversation_id, user_id=user_id)
     if not updated:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Conversation not found or update failed",
         )
-
+    await refresh_badge(user_id)
     return ConversationActionResponse(
         message="Conversation marked as unread",
         conversation_id=conversation_id,

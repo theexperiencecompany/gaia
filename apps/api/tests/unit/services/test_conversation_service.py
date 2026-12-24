@@ -18,6 +18,7 @@ from uuid import UUID
 
 from fastapi import HTTPException
 import pytest
+from redis.exceptions import ConnectionError as RedisConnectionError
 
 from app.config.settings import settings
 from app.db.repositories.short_links import short_link_repository
@@ -39,6 +40,7 @@ from app.models.conversation_models import (
 from app.models.short_link_models import RecordTarget, ShortLink, ShortLinkTargetType
 from app.models.user_models import AuthenticatedUser
 from app.services import conversation_service
+from app.services.conversation import phone_ring
 from app.services.conversation.screen_patches import ScreenTracker
 from app.services.conversation_service import (
     batch_sync_conversations,
@@ -61,6 +63,7 @@ from app.services.conversation_service import (
 from app.services.links.placeholders import link_placeholder
 from app.services.links.urls import build_url
 from app.utils.errors import AppError, ConversationIdTakenError, ConversationStoreError
+from app.utils.redis_utils import RedisPoolManager
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.chat import (
     ChatConversationCreated,
@@ -471,10 +474,40 @@ class TestUpdateDescription:
 
 class TestMarkAsReadUnread:
     async def test_mark_as_read(self, mock_repo, test_user):
-        mock_repo.set_unread.return_value = True
-        result = await mark_conversation_as_read("conv_abc", test_user)
+        mock_repo.mark_read.return_value = True
+        enqueue = AsyncMock()
+        with (
+            patch.object(phone_ring, "enqueue_worker_job", enqueue),
+            patch.object(phone_ring.RedisPoolManager, "get_pool", AsyncMock(return_value="pool")),
+        ):
+            result = await mark_conversation_as_read("conv_abc", test_user)
         assert result.conversation_id == "conv_abc"
-        assert mock_repo.set_unread.call_args.kwargs["unread"] is False
+        mock_repo.mark_read.assert_awaited_once_with("conv_abc", user_id=USER_ID)
+        # The app icon's count on the user's phones goes down with it.
+        enqueue.assert_awaited_once_with("pool", "send_badge", USER_ID)
+
+    async def test_reading_a_read_conversation_leaves_the_count_alone(self, mock_repo, test_user):
+        mock_repo.mark_read.return_value = False
+        with patch.object(phone_ring, "enqueue_worker_job", AsyncMock()) as enqueue:
+            await mark_conversation_as_read("conv_abc", test_user)
+        enqueue.assert_not_awaited()
+
+    @pytest.mark.parametrize("error", [RedisConnectionError("away"), TimeoutError("away")])
+    async def test_a_queue_that_is_away_costs_the_count_and_never_the_read(
+        self, mock_repo, test_user, error: Exception
+    ):
+        """The read is saved by then: an error here would make the app show the chat unread again."""
+        mock_repo.mark_read.return_value = True
+        with (
+            patch.object(RedisPoolManager, "get_pool", AsyncMock(side_effect=error)),
+            patch("app.services.conversation.phone_ring.log.error") as logged,
+        ):
+            result = await mark_conversation_as_read("conv_abc", test_user)
+
+        assert result.conversation_id == "conv_abc"
+        logged.assert_called_once_with(
+            "[NOTIFICATION] the app icon keeps an old count", user_id=USER_ID, error="away"
+        )
 
     async def test_mark_as_read_rejects_unauthenticated(self, mock_repo):
         with pytest.raises(HTTPException) as exc_info:
@@ -482,10 +515,13 @@ class TestMarkAsReadUnread:
         assert exc_info.value.status_code == 403
 
     async def test_mark_as_unread(self, mock_repo, test_user):
-        mock_repo.set_unread.return_value = True
-        result = await mark_conversation_as_unread("conv_abc", test_user)
+        """The app icon counts unread chats, so it is told of this one too."""
+        mock_repo.mark_unread.return_value = True
+        with patch("app.services.conversation_service.refresh_badge", AsyncMock()) as refresh_badge:
+            result = await mark_conversation_as_unread("conv_abc", test_user)
+        refresh_badge.assert_awaited_once_with(USER_ID)
         assert result.conversation_id == "conv_abc"
-        assert mock_repo.set_unread.call_args.kwargs["unread"] is True
+        mock_repo.mark_unread.assert_awaited_once_with("conv_abc", user_id=USER_ID)
 
     async def test_mark_as_unread_rejects_unauthenticated(self, mock_repo):
         with pytest.raises(HTTPException) as exc_info:
@@ -493,7 +529,7 @@ class TestMarkAsReadUnread:
         assert exc_info.value.status_code == 403
 
     async def test_mark_as_unread_raises_404(self, mock_repo, test_user):
-        mock_repo.set_unread.return_value = False
+        mock_repo.mark_unread.return_value = False
         with pytest.raises(HTTPException) as exc_info:
             await mark_conversation_as_unread("conv_abc", test_user)
         assert exc_info.value.status_code == 404

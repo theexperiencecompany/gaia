@@ -16,8 +16,8 @@ import { useWorkflowAutoSend } from "@/features/chat/components/interface/hooks/
 import { useComposerStore } from "@/stores/composerStore";
 import { useUpgradeModalStore } from "@/stores/upgradeModalStore";
 
-/** Picks a workflow and waits for the hook to take it: it clears the selection as it acts. */
-async function pick(id: string): Promise<void> {
+/** Pick a workflow and wait until the hook has taken it, however slow the machine is. */
+const pick = async (id: string) => {
   act(() =>
     useComposerStore.setState({
       selectedWorkflow: { id, title: id } as never,
@@ -27,7 +27,7 @@ async function pick(id: string): Promise<void> {
   await waitFor(() =>
     expect(useComposerStore.getState().selectedWorkflow).toBeNull(),
   );
-}
+};
 
 const sent = () =>
   sendMessage.mock.calls.map(
