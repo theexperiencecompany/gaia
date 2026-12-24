@@ -224,3 +224,18 @@ async def test_a_change_the_page_had_due_while_it_slept_is_there_on_the_next_rea
     await asyncio.sleep(1.5)
 
     assert await _read(session, "document.querySelector('p').textContent") == "3 results"
+
+
+async def test_checking_on_a_sleeping_session_names_its_page_without_waking_it(
+    host: BrowserHost, site: str
+) -> None:
+    session = await _open(host, site)
+    await _until_asleep(session)
+    assert session.sleeper is not None
+    uses = session.sleeper._uses
+
+    info = await host.session_info(session.session_id)
+
+    assert (info.live, info.url, info.title) == (True, site, "ticking")
+    assert session.sleeper.asleep
+    assert session.sleeper._uses == uses

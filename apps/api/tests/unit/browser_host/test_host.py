@@ -1418,3 +1418,22 @@ async def test_a_crash_that_is_not_a_sessions_page_opens_nothing(
 
     assert "Page.navigate" not in engine.methods
     await host.stop()
+
+
+@pytest.mark.unit
+async def test_checking_on_a_chromium_session_asks_nothing_of_its_own_pages(
+    engine: FakeEngine,
+) -> None:
+    stub = StubEngine(kind=BrowserEngine.CHROMIUM)
+    host = make_host(stub, mux=engine)
+    session = await host.create_context(None)
+    stub.root_mux.responses["Target.getTargetInfo"] = {
+        "targetInfo": {"targetId": session.target_id, "url": "https://a.example/", "title": "A"}
+    }
+    asked = len(engine.calls)
+
+    info = await host.session_info(session.session_id)
+
+    assert (info.live, info.url, info.title) == (True, "https://a.example/", "A")
+    assert len(engine.calls) == asked
+    await host.stop()

@@ -469,7 +469,8 @@ class BrowserHost:
         """Build the GET /sessions/{id} view: liveness and the page url/title.
 
         Liveness is read on the engine's root connection, which no page's work can
-        hold up; the page on the session's own, which a heavy page holds for seconds.
+        hold up, and so is a Chromium page, which sleeps on. Obscura's page is read on the
+        session's own, which a heavy page holds for seconds.
         """
         session = self.session(session_id)
         responsive, (url, title) = await asyncio.gather(
@@ -756,9 +757,12 @@ class BrowserHost:
 
     async def _focused_page_meta(self, session: HostSession) -> tuple[str | None, str | None]:
         """Read the session's page url and title; none while a heavy page holds its connection."""
+        # A command on the session's own connection wakes its pages, and every open browser is
+        # checked twice a minute. Obscura's root connection does not see a session's pages.
+        chromium = session.engine.kind is BrowserEngine.CHROMIUM
         try:
             info = await cdp_call(
-                session.mux,
+                session.engine.root_mux if chromium else session.mux,
                 "Target.getTargetInfo",
                 {"targetId": session.focused_target_id},
                 timeout=BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS,
