@@ -40,8 +40,6 @@ class ToolContract(BaseModel):
     input_schema: WireJsonObject
     provider_output_schema: WireJsonObject | None = None
     observed_output_schema: WireJsonObject | None = None
-    # Confidence signal: how many real responses the observed schema merges.
-    observed_call_count: int = 0
     # The effective return shape (provider, else observed) as terse type
     # notation — the form every context-bound surface renders.
     compact_output_type: str | None = None
@@ -73,7 +71,6 @@ def contract_from(resolved: ResolvedTool, observed: ToolOutputShapeDocument | No
         input_schema=args_schema_of(resolved.tool),
         provider_output_schema=_response_schema_of(resolved.tool),
         observed_output_schema=observed.output_schema if observed is not None else None,
-        observed_call_count=observed.call_count if observed is not None else 0,
     )
     effective = contract.effective_output_schema
     contract.compact_output_type = render_compact_type(effective) if effective else None
