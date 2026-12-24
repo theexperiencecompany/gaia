@@ -21,9 +21,11 @@ CONFIGURABLE_CHANNEL_VALUES = {channel.value for channel in USER_CONFIGURABLE_CH
 
 
 class TestChannelSetIsSingleSourced:
-    def test_configurable_channels_are_every_channel_but_inapp(self):
+    def test_configurable_channels_are_every_channel_but_the_apps_own(self):
+        """The inbox is always on, and each phone holds its own switch."""
         assert {channel.value for channel in NotificationChannel} - {
-            NotificationChannel.INAPP.value
+            NotificationChannel.INAPP.value,
+            NotificationChannel.MOBILE.value,
         } == CONFIGURABLE_CHANNEL_VALUES
 
     def test_defaults_cover_every_configurable_channel(self):
@@ -39,8 +41,9 @@ class TestChannelSetIsSingleSourced:
         update = ChannelPreferencesUpdate(imessage=False)
         assert update.model_dump(exclude_none=True) == {"imessage": False}
 
-    def test_default_chat_priority_covers_every_chat_platform(self):
+    def test_default_chat_priority_covers_the_phone_and_every_chat_platform(self):
         """A platform missing from the default order is skipped: iMessage-only users got nothing."""
         assert set(DEFAULT_CHAT_CHANNEL_PRIORITY) == {
-            channel.value for channel in EXTERNAL_NOTIFICATION_CHANNELS
+            NotificationChannel.MOBILE.value,
+            *(channel.value for channel in EXTERNAL_NOTIFICATION_CHANNELS),
         }

@@ -1,7 +1,7 @@
 """Everything GAIA tells a user on its own goes through one retry-safe pipeline, against real Postgres and Redis.
 
-The seams are the transports: the RabbitMQ publisher, Expo's HTTP endpoint, the
-device-token store and the websocket. Routing, the notification record, the
+The seams are the transports: the RabbitMQ publisher, Expo's HTTP endpoint and the
+websocket. Routing, the notification record, the
 per-channel claims, the bot DM session and its conversation log are real.
 """
 
@@ -26,15 +26,19 @@ from app.db.repositories.approval_ledger import approval_ledger_repository, new_
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.conversations import conversation_repository
+from app.db.repositories.device_tokens import device_token_repository
+from app.db.repositories.mobile_devices import mobile_devices_repository
 from app.db.repositories.notifications import notification_repository
 from app.db.repositories.reminders import reminder_repository
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.users import user_repository
 from app.db.repositories.waits import wait_repository
 from app.db.repositories.workflows import workflow_repository
-from app.models.chat_models import ConversationSource
+from app.models.chat_models import ConversationSource, SystemPurpose
 from app.models.conversation_models import ConversationDocument
+from app.models.device_token_models import PlatformType
 from app.models.hil_models import ApprovalDescription, ApprovalProposal
+from app.models.mobile_device_models import MobileDeviceLink
 from app.models.notification.notification_models import (
     NotificationRecord,
     NotificationSourceEnum,
@@ -55,12 +59,12 @@ from app.services.conversation.log_store import ConversationLogStore
 from app.services.conversation.ports import RuntimePorts
 from app.services.conversation.runtime import install_runtime_ports
 from app.services.conversation_service import get_or_create_todo_conversation
+from app.services.delivery.chat_channel import phones_in_reach
 from app.services.hil import notify
 from app.services.hil.notify import notify_approval_pending, notify_question_pending
 from app.services.hil.utils import GatedApproval, GatedCall
 from app.services.integrations import integration_expiry
 from app.services.integrations.integration_expiry import AccountExpired, announce_account_expiry
-from app.services.notification.expo_push import send_to_phones
 from app.services.platform_link_service import PlatformLinkService
 from app.services.question_service import questions_sent_to
 from app.services.workflow.notifications import WorkflowRunResult, notify_workflow_result
@@ -68,6 +72,7 @@ from app.tasks.reminder_tasks import _deliver_reminder
 from app.utils.artifact_utils import FILE_LINKS
 from app.workers.tasks import ask_batch_tasks
 from app.workers.tasks.ask_batch_tasks import deliver_ask_batch
+from app.workers.tasks.push_tasks import send_push
 from shared.py.conversation_wire import ReplyOutcome
 from shared.py.ids import new_object_id
 from tests.helpers import at, delete_bot_sessions, quiet_hours_excluding_now
@@ -95,6 +100,10 @@ class Delivered:
 
     bot_messages: list[dict[str, object]] = field(default_factory=list)
     pushes: list[list[dict[str, object]]] = field(default_factory=list)
+    #: What Expo says of each push.
+    expo_answer: dict[str, object] = field(
+        default_factory=lambda: {"status": "ok", "id": "ticket-1"}
+    )
     socket_events: list[dict[str, object]] = field(default_factory=list)
     # Conversation-list pushes ride the same socket but belong to the log, not the notification.
     list_pushes: list[dict[str, object]] = field(default_factory=list)
@@ -125,14 +134,12 @@ def delivered() -> Iterator[Delivered]:
 
     def expo(request: httpx.Request) -> httpx.Response:
         seen.pushes.append(json.loads(request.content))
-        return httpx.Response(200, json={"data": [{"status": "ok"}]})
+        return httpx.Response(200, json={"data": [seen.expo_answer]})
 
     async def send_now(_pool: object, _task: str, message: PushMessage, **_options: object) -> None:
-        await send_to_phones(message)
+        await send_push({"job_try": 1}, message)
 
     real_client = httpx.AsyncClient
-    tokens = MagicMock()
-    tokens.list_active_tokens = AsyncMock(return_value=[DEVICE_TOKEN])
 
     async def broadcast(user_id: str, message: dict[str, object]) -> None:
         if message["type"] == CONVERSATION_LIST_CHANGED_EVENT:
@@ -150,8 +157,6 @@ def delivered() -> Iterator[Delivered]:
             lambda **kw: real_client(transport=httpx.MockTransport(expo), **kw),
         ),
         patch("app.services.notification.channels.push.enqueue_worker_job", send_now),
-        patch("app.services.notification.channels.push.device_token_repository", tokens),
-        patch("app.services.notification.expo_push.device_token_repository", tokens),
         patch(
             "app.services.notification.orchestrator.websocket_manager.broadcast_to_user",
             broadcast,
@@ -268,9 +273,96 @@ async def test_a_retried_reminder_sends_one_notification_one_bot_notice_and_no_p
     notice_seq = notice["seq"]
     assert isinstance(notice_seq, int)
     assert envelope.follow.after_seq == notice_seq - 1
-    # Only an approval wakes the phone (f399ea57e2).
+    # No phone of theirs has notifications on.
     assert delivered.pushes == []
     assert delivered.socket_event_types() == ["notification.delivered"]
+
+
+async def _turn_on_phone(user_id: str) -> None:
+    """Link a phone and register it for pushes, as the app does on sign-in and once its user allows notifications."""
+    await mobile_devices_repository.record_link(
+        MobileDeviceLink(
+            user_id=user_id, device_id="install-1", name="Test iPhone", token_hash=f"hash-{user_id}"
+        )
+    )
+    await device_token_repository.register(
+        user_id=user_id, token=DEVICE_TOKEN, platform=PlatformType.IOS, device_id="install-1"
+    )
+
+
+async def test_a_retried_reminder_reaches_the_phone_once_and_no_chat_app(
+    pg_engine: AsyncEngine, delivered: Delivered
+) -> None:
+    """Telegram is linked too: the same news never arrives in both."""
+    await _turn_on_phone(LINKED_OID)
+    reminder = await _stored_reminder(LINKED_OID)
+
+    await _deliver_reminder(reminder)
+    await _deliver_reminder(reminder)
+
+    ((message,),) = delivered.pushes
+    assert (message["to"], message["title"], message["body"]) == (
+        DEVICE_TOKEN,
+        "Stretch",
+        "Stand up for a minute",
+    )
+    assert message["interruptionLevel"] == "time-sensitive"
+    assert delivered.bot_messages == []
+    # Kept in full in the phone's own chat, which a tap opens.
+    (notice,) = await _notices(pg_engine)
+    assert notice["text"] == "Stretch\nStand up for a minute"
+    chat = await conversation_repository.find_system_conversation(
+        LINKED_OID, SystemPurpose.FROM_GAIA
+    )
+    assert chat is not None
+    assert (chat.conversation_id, chat.is_unread) == (notice["conversation_id"], True)
+    data = message["data"]
+    assert isinstance(data, dict)
+    assert at(data, "conversation_id") == chat.conversation_id
+
+
+async def test_a_phone_that_only_the_old_app_registered_leaves_the_news_in_the_chat_app(
+    pg_engine: AsyncEngine, delivered: Delivered
+) -> None:
+    """The app before the rebuild registered for approvals alone, and under the phone's name."""
+    await device_token_repository.register(
+        user_id=LINKED_OID, token=DEVICE_TOKEN, platform=PlatformType.IOS, device_id="My iPhone"
+    )
+
+    await _deliver_reminder(await _stored_reminder(LINKED_OID))
+
+    assert [sent["destination_id"] for sent in delivered.bot_messages] == [TELEGRAM_USER_ID]
+    assert delivered.pushes == []
+
+
+async def test_a_second_reminder_joins_the_phones_chat_instead_of_opening_another(
+    pg_engine: AsyncEngine, delivered: Delivered
+) -> None:
+    await _turn_on_phone(LINKED_OID)
+
+    await _deliver_reminder(await _stored_reminder(LINKED_OID))
+    await _deliver_reminder(await _stored_reminder(LINKED_OID))
+
+    first, second = await _notices(pg_engine)
+    assert first["conversation_id"] == second["conversation_id"]
+
+
+async def test_a_reminder_for_a_phone_that_uninstalled_the_app_goes_to_the_chat_app(
+    pg_engine: AsyncEngine, delivered: Delivered
+) -> None:
+    await _turn_on_phone(LINKED_OID)
+    delivered.expo_answer = {
+        "status": "error",
+        "message": "gone",
+        "details": {"error": "DeviceNotRegistered"},
+    }
+
+    await _deliver_reminder(await _stored_reminder(LINKED_OID))
+
+    (wake,) = delivered.bot_messages
+    assert OutboundMessageEnvelope.model_validate(wake).destination_id == TELEGRAM_USER_ID
+    assert await phones_in_reach(LINKED_OID) == []
+    assert len(await _notifications(LINKED_OID)) == 1
 
 
 async def test_a_reminder_set_in_telegram_reaches_the_users_first_chat_app_only(
@@ -431,25 +523,44 @@ async def _approval(user_id: str, conversation_id: str) -> GatedApproval:
 
 
 @pytest.mark.usefixtures("told_now")
-async def test_an_approval_in_a_chat_app_conversation_pushes_once_and_leaves_the_prompt_to_its_bot(
+async def test_an_approval_a_bot_already_asks_in_its_chat_wakes_no_phone(
     pg_engine: AsyncEngine, delivered: Delivered
 ) -> None:
+    await _turn_on_phone(LINKED_OID)
     conversation_id = f"conv-{new_object_id()}"
     await _telegram_chat_its_bot_follows(conversation_id)
     approval = await _approval(str(LINKED_OID), conversation_id)
     for _ in range(2):
         await notify_approval_pending(approval)
 
-    (push,) = delivered.pushes
-    (message,) = push
-    assert message["categoryId"] == "hil_approval"
-    data = message["data"]
-    assert isinstance(data, dict)
-    assert at(data, "approval_id") == approval.approval_id
+    assert delivered.pushes == []
     assert delivered.bot_messages == []
     assert await _notices(pg_engine) == []
-    assert delivered.socket_events == []
-    assert len(await _notifications(str(LINKED_OID))) == 1
+    assert await _notifications(str(LINKED_OID)) == []
+
+
+@pytest.mark.usefixtures("told_now")
+async def test_an_approval_of_background_work_reaches_the_phone_alone_and_opens_the_chat_that_asks(
+    pg_engine: AsyncEngine, delivered: Delivered
+) -> None:
+    await _turn_on_phone(LINKED_OID)
+    todo = await todo_repository.create(TodoDocument(user_id=LINKED_OID, title="Renew passport"))
+    todo_chat = await get_or_create_todo_conversation(LINKED_OID, todo.id or "", "Renew passport")
+    approval = await _approval(LINKED_OID, todo_chat)
+
+    for _ in range(2):
+        await notify_approval_pending(approval)
+
+    ((message,),) = delivered.pushes
+    assert message["categoryId"] == "approval"
+    data = message["data"]
+    assert isinstance(data, dict)
+    assert (at(data, "approval_id"), at(data, "conversation_id")) == (
+        approval.approval_id,
+        todo_chat,
+    )
+    assert delivered.bot_messages == []
+    assert await _notices(pg_engine) == []
 
 
 @pytest.mark.parametrize(
@@ -475,7 +586,7 @@ async def test_an_approval_asked_in_a_todos_chat_reaches_the_chat_app_once_with_
     assert [w["destination_id"] for w in delivered.bot_messages] == [
         TELEGRAM_USER_ID
     ] * bot_messages
-    assert len(delivered.pushes) == 1
+    assert delivered.pushes == []
     assert len(await _notifications(str(oid))) == 1
 
 
