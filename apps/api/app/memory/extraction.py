@@ -28,6 +28,7 @@ from app.memory.prompts import (
     EPISODE_SUMMARY_SYSTEM_PROMPT,
     EXTRACTION_FOLDER_TREE_BLOCK,
     EXTRACTION_SYSTEM_PROMPT,
+    FORGET_PROMPT,
     PATTERN_CHECK_PROMPT,
     PATTERN_SYSTEM_PROMPT,
     RECONCILE_SYSTEM_PROMPT,
@@ -43,6 +44,7 @@ from app.memory.schemas import (
     PatternChecks,
     ReconcileBatchResult,
     ReconcileDecision,
+    RevealingRecords,
     VerifiedDocument,
 )
 from app.models.message_models import CHAT_TURNS
@@ -298,6 +300,21 @@ async def verify_core_document(
         operation="verify_document",
         user_id=user_id,
     )
+
+
+async def pick_revealing(subject: str, records: list[str], *, user_id: str) -> list[int] | None:
+    """Return the numbers, from 1, of the records that give the subject away; None when the model failed."""
+    numbered = "\n".join(f"{number}. {record}" for number, record in enumerate(records, 1))
+    result = await _invoke_structured(
+        RevealingRecords,
+        [
+            SystemMessage(content=FORGET_PROMPT),
+            HumanMessage(content=f"## To forget\n{subject}\n\n## Records\n{numbered}"),
+        ],
+        operation="forget",
+        user_id=user_id,
+    )
+    return result.numbers if result else None
 
 
 async def propose_patterns(

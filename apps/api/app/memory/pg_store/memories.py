@@ -11,7 +11,7 @@ from datetime import UTC, datetime, timedelta
 from typing import cast as typing_cast
 import uuid
 
-from sqlalchemy import ColumnElement, Interval, Select, func, literal, or_, select, update
+from sqlalchemy import ColumnElement, Select, func, literal, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.constants.memory import (
@@ -477,7 +477,7 @@ async def expire_overdue_agenda() -> int:
     Items stored before an item kept its date were given a flat 90 days whatever they were due.
     """
     due = func.coalesce(MemoryRecord.occurred_end, MemoryRecord.occurred_start) + literal(
-        timedelta(days=AGENDA_OVERDUE_GRACE_DAYS), Interval()
+        timedelta(days=AGENDA_OVERDUE_GRACE_DAYS)
     )
     async with memory_session() as session:
         result = await session.execute(
@@ -485,7 +485,7 @@ async def expire_overdue_agenda() -> int:
             .where(
                 MemoryRecord.is_forgotten.is_(False),
                 MemoryRecord.category_path == AGENDA_CATEGORY_PATH,
-                MemoryRecord.occurred_start.is_not(None),
+                # An item with no day has no due date, and nothing is later than that.
                 MemoryRecord.forget_after > due,
             )
             .values(forget_after=due)
@@ -500,7 +500,8 @@ async def merge_identical_memories() -> list[SweptMemory]:
     The same words about another day are another event, and stay. The one that lives longest
     is kept, the oldest of those that tie. The rest are only marked, with reason "duplicate", so nothing is lost if that was wrong.
     """
-    text_key = func.lower(func.btrim(MemoryRecord.content, " .!?"))
+    words = func.btrim(MemoryRecord.content, " .!?")
+    text_key = func.lower(words)  # pragma: no mutate — either case makes the same groups
     ranked = (
         select(
             MemoryRecord.id,

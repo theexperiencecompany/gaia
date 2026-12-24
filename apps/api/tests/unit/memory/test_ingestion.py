@@ -8,6 +8,7 @@ insert_memories is faked to populate record.id the way a real flush
 does, because the pgvector vector ids are derived from it after the insert.
 """
 
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import UTC, date as date_type, datetime, timedelta
 from difflib import SequenceMatcher
@@ -32,13 +33,9 @@ from app.constants.memory import (
     FREE_MEMORY_CAP_COUNT_SAFETY_MARGIN,
     FREE_MEMORY_FACT_LIMIT,
     HOSTED_EMBEDDING_MODEL,
+    MEMORY_WRITE_LOCK_KEY,
     RECENT_FACTS_LIMIT,
     STATE_FACT_TTL_DAYS,
-    TRANSCRIPT_CHUNK_MAX_CHARS,
-    TRANSCRIPT_CHUNK_OVERLAP_CHARS,
-    TRANSCRIPT_CHUNK_QUESTION_CHARS,
-    TRANSCRIPT_CHUNKS_PER_INGEST_CAP,
-    TRANSCRIPT_USER_CHUNK_MIN_CHARS,
     MemoryDocType,
     MemoryEntityType,
     MemoryKind,
@@ -49,14 +46,13 @@ from app.constants.memory import (
 )
 from app.db.repositories.users import user_repository
 from app.db.tables.memory import MemoryEpisode, MemoryEpisodeEntry, MemoryRecord
-from app.db.vector import memory_vectors
+from app.db.vector import memory_chats, memory_vectors
 from app.embeddings.engine import active_model
 from app.memory import cap_counter, ingestion, pg_store, vector_index
 from app.memory.categories import clamp_category_path
-from app.memory.extraction import MemoryExtractionError
 from app.memory.ingestion import (
+    RetainOptions,
     RetainResult,
-    TranscriptTurn,
     retain,
     retain_single,
     summarize_episode,
@@ -73,6 +69,8 @@ from app.memory.schemas import (
 from app.models.payment_models import PlanType
 from app.services.payments.payment_service import payment_service
 from tests.helpers import captured_wide_event, last_await
+
+pytestmark = pytest.mark.usefixtures("unlocked")
 
 USER = "user-1"
 NOW = datetime(2026, 8, 24, tzinfo=UTC)
@@ -169,7 +167,6 @@ class Boundaries:
     get_unsummarized_episode_dates: AsyncMock
     set_episode_summary: AsyncMock
     upsert_memories: AsyncMock
-    upsert_conversation_chunks: AsyncMock
     upsert_episode: AsyncMock
     embed_batch: AsyncMock
     embed_query: AsyncMock
@@ -182,20 +179,10 @@ class Boundaries:
     schedule_consolidation: AsyncMock
     render_agenda_document: AsyncMock
     nearest_memories: AsyncMock
-    forget_memory: AsyncMock
+    retire_memory: AsyncMock
     get_user: AsyncMock
     index_memories: AsyncMock
     inserted_records: list[MemoryRecord] = field(default_factory=list)
-
-    @property
-    def chunk_documents(self) -> list[str]:
-        if not self.upsert_conversation_chunks.await_args_list:
-            return []
-        return [
-            chunk.content
-            for call in self.upsert_conversation_chunks.await_args_list
-            for chunk in call.args[2]
-        ]
 
     @property
     def vector_items(self) -> list[tuple[uuid.UUID, list[float]]]:
@@ -238,7 +225,6 @@ def boundaries() -> Any:
     }
     vector_patches = {
         "upsert_memories": AsyncMock(return_value=None),
-        "upsert_conversation_chunks": AsyncMock(return_value=None),
         "upsert_episode": AsyncMock(return_value=None),
         "nearest_memories": AsyncMock(return_value=[]),
     }
@@ -254,7 +240,7 @@ def boundaries() -> Any:
         "invalidate_user_memory_caches": AsyncMock(return_value=None),
         "schedule_consolidation": AsyncMock(return_value=None),
         "render_agenda_document": AsyncMock(return_value=None),
-        "forget_memory": AsyncMock(return_value=True),
+        "retire_memory": AsyncMock(return_value=True),
     }
     vfs_mock = MagicMock(return_value=None)
     # No user document by default -> journal days bucket in UTC.
@@ -266,6 +252,7 @@ def boundaries() -> Any:
         patch.object(vector_index, "index_memories", index_memories_mock),
         patch.multiple(pg_store, insert_memories=insert_mock, **patches),
         patch.multiple(memory_vectors, **vector_patches),
+        patch.object(memory_chats, "forgotten_exchanges", AsyncMock(return_value=set())),
         patch.multiple(ingestion, schedule_memory_vfs_sync=vfs_mock, **module_patches),
         # Paid plan -> the free memory cap never applies, so these tests exercise
         # ingestion itself without the cap's plan/count lookups reaching real infra.
@@ -293,7 +280,6 @@ def boundaries() -> Any:
             get_unsummarized_episode_dates=patches["get_unsummarized_episode_dates"],
             set_episode_summary=patches["set_episode_summary"],
             upsert_memories=vector_patches["upsert_memories"],
-            upsert_conversation_chunks=vector_patches["upsert_conversation_chunks"],
             upsert_episode=vector_patches["upsert_episode"],
             embed_batch=embed_batch_mock,
             embed_query=module_patches["embed_query"],
@@ -306,7 +292,7 @@ def boundaries() -> Any:
             schedule_consolidation=module_patches["schedule_consolidation"],
             render_agenda_document=module_patches["render_agenda_document"],
             nearest_memories=vector_patches["nearest_memories"],
-            forget_memory=module_patches["forget_memory"],
+            retire_memory=module_patches["retire_memory"],
             get_user=get_user_mock,
             index_memories=index_memories_mock,
             inserted_records=inserted,
@@ -471,246 +457,6 @@ class TestBuildRecord:
         )
         assert record.parent_id is None
         assert record.relation_type is None
-
-
-class TestStoreConversationChunks:
-    async def test_turns_are_grouped_and_prefixed_with_their_role(
-        self, boundaries: Boundaries
-    ) -> None:
-        await ingestion._store_conversation_chunks(
-            USER,
-            [
-                {"role": "user", "content": "what is the plan"},
-                {"role": "assistant", "content": "ship the memory pipeline"},
-            ],
-            conversation_id="conv-1",
-            local_now=datetime(2026, 1, 1, tzinfo=UTC),
-        )
-        assert boundaries.chunk_documents == [
-            "user: what is the plan\nassistant: ship the memory pipeline"
-        ]
-
-    async def test_each_exchange_is_its_own_chunk(self, boundaries: Boundaries) -> None:
-        await ingestion._store_conversation_chunks(
-            USER,
-            [
-                {"role": "gaia", "content": "good morning"},
-                {"role": "user", "content": "plan my day"},
-                {"role": "tool", "content": "3 events"},
-                {"role": "gaia", "content": "done"},
-                {"role": "user", "content": "thanks"},
-            ],
-            conversation_id="c",
-            local_now=datetime(2026, 1, 1, tzinfo=UTC),
-        )
-        assert boundaries.chunk_documents == [
-            "gaia: good morning",
-            "user: plan my day\ntool: 3 events\ngaia: done",
-            "user: thanks",
-        ]
-
-    async def test_message_without_a_role_defaults_to_user(self, boundaries: Boundaries) -> None:
-        # retain() takes loose dicts and casts them to TranscriptTurn, so a
-        # role-less turn reaches the chunker exactly this way.
-        await ingestion._store_conversation_chunks(
-            USER,
-            cast(list[TranscriptTurn], [{"content": "no role"}]),
-            conversation_id="c",
-            local_now=datetime(2026, 1, 1, tzinfo=UTC),
-        )
-        assert boundaries.chunk_documents == ["user: no role"]
-
-    async def test_empty_content_is_skipped(self, boundaries: Boundaries) -> None:
-        await ingestion._store_conversation_chunks(
-            USER,
-            [{"role": "user", "content": ""}, {"role": "user", "content": "real"}],
-            conversation_id="c",
-            local_now=datetime(2026, 1, 1, tzinfo=UTC),
-        )
-        assert boundaries.chunk_documents == ["user: real"]
-
-    async def test_whitespace_only_content_is_skipped(self, boundaries: Boundaries) -> None:
-        # A blank turn would otherwise cost an embedding and land in the
-        # transcript store as a contentless "user:   " chunk.
-        await ingestion._store_conversation_chunks(
-            USER,
-            [{"role": "user", "content": "   \n\t "}],
-            conversation_id="c",
-            local_now=datetime(2026, 1, 1, tzinfo=UTC),
-        )
-        assert boundaries.chunk_documents == []
-        boundaries.upsert_conversation_chunks.assert_not_awaited()
-        boundaries.embed_batch.assert_not_awaited()
-
-    async def test_no_messages_stores_nothing(self, boundaries: Boundaries) -> None:
-        await ingestion._store_conversation_chunks(
-            USER, [], conversation_id="c", local_now=datetime(2026, 1, 1, tzinfo=UTC)
-        )
-        boundaries.upsert_conversation_chunks.assert_not_awaited()
-
-    @pytest.mark.regression
-    async def test_the_users_own_words_are_also_stored_apart_from_the_reply(
-        self, boundaries: Boundaries
-    ) -> None:
-        """A long reply drowned the aside it answered, so searching for the aside found nothing."""
-        said = "How do I clean oak? By the way, my aunt Meera gave me her chandelier."
-        await ingestion._store_conversation_chunks(
-            USER,
-            [{"role": "user", "content": said}, {"role": "gaia", "content": "Use beeswax."}],
-            conversation_id="c",
-            local_now=datetime(2026, 1, 1, tzinfo=UTC),
-        )
-        assert boundaries.chunk_documents == [
-            f"user: {said}",
-            f"user: {said}\ngaia: Use beeswax.",
-        ]
-
-    @pytest.mark.parametrize(
-        ("turns", "chunks"),
-        [
-            ([("user", "x" * (TRANSCRIPT_USER_CHUNK_MIN_CHARS - 7)), ("gaia", "ok")], 1),
-            ([("user", "x" * (TRANSCRIPT_USER_CHUNK_MIN_CHARS - 6)), ("gaia", "ok")], 2),
-            ([("user", "x" * 200)], 1),
-            ([("gaia", "x" * 200), ("tool", "ok")], 1),
-        ],
-        ids=["too short to mean anything", "just long enough", "no reply", "no user"],
-    )
-    async def test_the_users_words_are_stored_apart_only_when_that_adds_something(
-        self, boundaries: Boundaries, turns: list[tuple[str, str]], chunks: int
-    ) -> None:
-        await ingestion._store_conversation_chunks(
-            USER,
-            [{"role": role, "content": content} for role, content in turns],
-            conversation_id="c",
-            local_now=datetime(2026, 1, 1, tzinfo=UTC),
-        )
-        assert len(boundaries.chunk_documents) == chunks
-
-    async def test_a_long_exchange_is_split_into_overlapping_windows_that_open_with_the_question(
-        self, boundaries: Boundaries
-    ) -> None:
-        body = "".join(f"item{index:04d} " for index in range(400))
-        await ingestion._store_conversation_chunks(
-            USER,
-            [{"role": "user", "content": "list them"}, {"role": "gaia", "content": body}],
-            conversation_id="c",
-            local_now=datetime(2026, 1, 1, tzinfo=UTC),
-        )
-        documents = boundaries.chunk_documents
-        step = TRANSCRIPT_CHUNK_MAX_CHARS - TRANSCRIPT_CHUNK_OVERLAP_CHARS
-        text = f"user: list them\ngaia: {body}"
-        assert documents == [
-            text[:TRANSCRIPT_CHUNK_MAX_CHARS],
-            f"user: list them\n...\n{text[step : step + TRANSCRIPT_CHUNK_MAX_CHARS]}",
-            f"user: list them\n...\n{text[2 * step : 2 * step + TRANSCRIPT_CHUNK_MAX_CHARS]}",
-        ]
-        assert documents[-1].endswith(body[-20:])
-
-    @pytest.mark.parametrize(
-        ("length", "windows"),
-        [(TRANSCRIPT_CHUNK_MAX_CHARS, 1), (TRANSCRIPT_CHUNK_MAX_CHARS + 1, 2)],
-    )
-    async def test_only_an_exchange_over_the_limit_is_split(
-        self, boundaries: Boundaries, length: int, windows: int
-    ) -> None:
-        await ingestion._store_conversation_chunks(
-            USER,
-            [{"role": "user", "content": "x" * (length - len("user: "))}],
-            conversation_id="c",
-            local_now=datetime(2026, 1, 1, tzinfo=UTC),
-        )
-        assert len(boundaries.chunk_documents) == windows
-
-    async def test_a_long_question_is_repeated_only_up_to_its_limit(
-        self, boundaries: Boundaries
-    ) -> None:
-        await ingestion._store_conversation_chunks(
-            USER,
-            [{"role": "user", "content": "q" * 3000}],
-            conversation_id="c",
-            local_now=datetime(2026, 1, 1, tzinfo=UTC),
-        )
-        opening = boundaries.chunk_documents[1].split("\n...\n")[0]
-        assert len(opening) == TRANSCRIPT_CHUNK_QUESTION_CHARS
-
-    async def test_an_embedder_returning_a_wrong_number_of_vectors_stores_nothing(
-        self, boundaries: Boundaries
-    ) -> None:
-        boundaries.embed_batch.side_effect = None
-        boundaries.embed_batch.return_value = []
-
-        with pytest.raises(ValueError, match="zip"):
-            await ingestion._store_conversation_chunks(
-                USER,
-                [{"role": "user", "content": "one turn"}],
-                conversation_id="c",
-                local_now=datetime(2026, 1, 1, tzinfo=UTC),
-            )
-
-        boundaries.upsert_conversation_chunks.assert_not_awaited()
-
-    async def test_an_oversized_ingestion_keeps_the_newest_chunks_and_says_what_it_dropped(
-        self, boundaries: Boundaries
-    ) -> None:
-        extra = 3
-        messages: list[TranscriptTurn] = [
-            {"role": "user", "content": f"turn {index}"}
-            for index in range(TRANSCRIPT_CHUNKS_PER_INGEST_CAP + extra)
-        ]
-        async with captured_wide_event() as event:
-            await ingestion._store_conversation_chunks(
-                USER, messages, conversation_id="c", local_now=datetime(2026, 1, 1, tzinfo=UTC)
-            )
-        assert len(boundaries.chunk_documents) == TRANSCRIPT_CHUNKS_PER_INGEST_CAP
-        assert boundaries.chunk_documents[0] == f"user: turn {extra}"
-        (warning,) = event["warnings"]
-        assert (warning["msg"], warning["dropped"]) == ("memory_transcript_chunks_capped", extra)
-
-    async def test_a_chunk_is_keyed_by_its_own_text_and_filed_under_the_day(
-        self, boundaries: Boundaries
-    ) -> None:
-        when = datetime(2026, 3, 5, 12, 0, tzinfo=UTC)
-        first: list[TranscriptTurn] = [{"role": "user", "content": "a"}]
-        second: list[TranscriptTurn] = [{"role": "user", "content": "b"}]
-        for turns in (first, second, [*first, *second]):
-            await ingestion._store_conversation_chunks(
-                USER, turns, conversation_id="conv-7", local_now=when
-            )
-        calls = boundaries.upsert_conversation_chunks.await_args_list
-        one, two, both = ([chunk.id for chunk in call.args[2]] for call in calls)
-        assert one != two
-        assert both == [*one, *two]
-        assert calls[0].args[:2] == (USER, active_model().name)
-        assert one[0].startswith(f"{USER}:conv-7:")
-        assert calls[0].args[2][0].conversation_id == "conv-7"
-        assert calls[0].args[2][0].date == date_type(2026, 3, 5)
-
-    async def test_an_exchange_repeated_word_for_word_is_stored_once(
-        self, boundaries: Boundaries
-    ) -> None:
-        # Two rows with one key in a single upsert is an error in Postgres.
-        await ingestion._store_conversation_chunks(
-            USER,
-            [{"role": "user", "content": "same"}, {"role": "user", "content": "same"}],
-            conversation_id="c",
-            local_now=datetime(2026, 1, 1, tzinfo=UTC),
-        )
-        assert boundaries.chunk_documents == ["user: same"]
-
-    async def test_each_chunk_is_paired_with_its_own_embedding(
-        self, boundaries: Boundaries
-    ) -> None:
-        messages: list[TranscriptTurn] = [
-            {"role": "user", "content": f"turn {index}"} for index in range(9)
-        ]
-        await ingestion._store_conversation_chunks(
-            USER, messages, conversation_id="c", local_now=datetime(2026, 1, 1, tzinfo=UTC)
-        )
-        chunks = last_await(boundaries.upsert_conversation_chunks).args[2]
-        # The stub embedder returns [index, 0.5] per input, in order.
-        assert [list(chunk.embedding) for chunk in chunks] == [
-            [float(index), 0.5] for index in range(len(chunks))
-        ]
 
 
 class TestAppendEpisodeEntries:
@@ -918,6 +664,32 @@ class TestApplyReconciled:
             shelf_life=MemoryShelfLife.STATE,
             forget_after=said + timedelta(days=STATE_FACT_TTL_DAYS),
         )
+
+    async def test_a_repeated_agenda_item_lasts_until_after_its_own_day(
+        self, boundaries: Boundaries
+    ) -> None:
+        said, due = datetime(2026, 8, 1, tzinfo=UTC), datetime(2026, 11, 1, tzinfo=UTC)
+        fact = make_fact("dentist", shelf_life=MemoryShelfLife.TASK, occurred_start=due)
+        await ingestion._apply_reconciled(
+            USER,
+            [make_reconciled(fact, ReconcileOutcome.DUPLICATE, target_memory_id="t1")],
+            source_type=MemorySourceType.CONVERSATION,
+            conversation_id=None,
+            mentioned_at=said,
+        )
+
+        assert last_await(boundaries.reaffirm_memory).kwargs["forget_after"] > due
+
+    async def test_a_fact_repeated_by_hand_was_mentioned_now(self, boundaries: Boundaries) -> None:
+        await ingestion._apply_reconciled(
+            USER,
+            [make_reconciled(make_fact(), ReconcileOutcome.DUPLICATE, target_memory_id="t1")],
+            source_type=MemorySourceType.MANUAL,
+            conversation_id=None,
+        )
+
+        mentioned = last_await(boundaries.reaffirm_memory).kwargs["mentioned_at"]
+        assert mentioned.utcoffset() == timedelta(0)
 
     async def test_a_duplicate_with_no_target_reaffirms_nothing(
         self, boundaries: Boundaries
@@ -1349,6 +1121,41 @@ class TestRetainSingle:
         assert boundaries.inserted_records[0].user_id == USER
         assert row_to_entry.call_args.args[0] is boundaries.inserted_records[0]
 
+    async def test_the_fact_is_weighed_against_this_users_memories_under_their_lock(
+        self, boundaries: Boundaries, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        lock = MagicMock(wraps=ingestion.memory_lock)
+        monkeypatch.setattr(ingestion, "memory_lock", lock)
+        boundaries.reconcile.return_value = [make_reconciled(make_fact("x"))]
+        with patch.object(ingestion, "row_to_entry", return_value=MagicMock()):
+            await retain_single(
+                USER, "x", category_path="general", source_type=MemorySourceType.TOOL
+            )
+
+        lock.assert_called_once_with(MEMORY_WRITE_LOCK_KEY.format(user_id=USER))
+        user, facts, embeddings = last_await(boundaries.reconcile).args
+        assert (user, [fact.content for fact in facts], embeddings) == (USER, ["x"], [[0.0, 0.5]])
+        stated_at = last_await(boundaries.reconcile).kwargs["stated_at"]
+        assert stated_at.utcoffset() == timedelta(0)
+
+    @pytest.mark.parametrize("left", [0, 1])
+    async def test_the_last_free_place_can_be_filled(
+        self, boundaries: Boundaries, left: int
+    ) -> None:
+        boundaries.reconcile.return_value = [make_reconciled(make_fact("x"))]
+        remaining = AsyncMock(return_value=left)
+        refused = pytest.raises(ingestion.MemoryLimitReachedError)
+        with (
+            patch.object(ingestion, "_free_cap_remaining", remaining),
+            patch.object(ingestion, "row_to_entry", return_value=MagicMock()),
+            nullcontext() if left else refused,
+        ):
+            await retain_single(
+                USER, "x", category_path="general", source_type=MemorySourceType.TOOL
+            )
+
+        remaining.assert_awaited_once_with(USER, growth=1)
+
     async def test_extraction_is_skipped_entirely(self, boundaries: Boundaries) -> None:
         fact = make_fact("x")
         boundaries.reconcile.return_value = [make_reconciled(fact)]
@@ -1399,7 +1206,9 @@ class TestRetainSingle:
         # the fact entirely. The user-facing add-memory path must not surface
         # that as a bare IndexError.
         boundaries.reconcile.return_value = []
-        with pytest.raises(ValueError, match="reconcil"):
+        with pytest.raises(
+            ValueError, match="^Memory could not be reconciled against existing memories$"
+        ):
             await retain_single(USER, "x", source_type=MemorySourceType.MANUAL)
 
     async def test_follow_ups_are_scheduled_for_the_stored_fact(
@@ -1433,6 +1242,55 @@ class TestRetainSingle:
         assert row_to_entry.call_args.args[1] == entities
 
 
+class TestForgottenMeanwhile:
+    """What the user had forgotten while it was being learned is never stored."""
+
+    @staticmethod
+    async def _retain(
+        boundaries: Boundaries, marks: list[set[int]], *known: set[int]
+    ) -> tuple[RetainResult, AsyncMock, MagicMock]:
+        boundaries.extract_memories.return_value = ExtractedMemoryBatch(facts=[make_fact("a")])
+        boundaries.reconcile.return_value = [make_reconciled(make_fact("a"))]
+        read, lock = AsyncMock(side_effect=marks), MagicMock(wraps=ingestion.memory_lock)
+        options: RetainOptions = {"conversation_id": "c-1"}
+        if known:
+            options["forgotten"] = known[0]
+        with (
+            patch.object(memory_chats, "forgotten_exchanges", read),
+            patch.object(ingestion, "memory_lock", lock),
+        ):
+            result = await retain(
+                USER,
+                [{"role": "user", "content": "hi"}],
+                source_type=MemorySourceType.CONVERSATION,
+                **options,
+            )
+        return result, read, lock
+
+    async def test_a_mark_made_during_extraction_stops_the_store(
+        self, boundaries: Boundaries
+    ) -> None:
+        result, read, lock = await self._retain(boundaries, [set(), {4}])
+
+        assert (result.facts_extracted, boundaries.inserted_records) == (0, [])
+        assert [call.args for call in read.await_args_list] == [("c-1", USER)] * 2
+        lock.assert_called_once_with(MEMORY_WRITE_LOCK_KEY.format(user_id=USER))
+
+    async def test_marks_the_caller_had_read_are_not_news(self, boundaries: Boundaries) -> None:
+        result, read, _ = await self._retain(boundaries, [{4}], {4})
+
+        assert result.facts_extracted == 1
+        assert [record.user_id for record in boundaries.inserted_records] == [USER]
+        assert read.await_count == 1
+
+    async def test_a_mark_newer_than_the_callers_stops_the_store(
+        self, boundaries: Boundaries
+    ) -> None:
+        await self._retain(boundaries, [{4}], set())
+
+        assert boundaries.inserted_records == []
+
+
 class TestRetain:
     async def test_nothing_extracted_returns_an_empty_result_without_writing(
         self, boundaries: Boundaries
@@ -1445,48 +1303,6 @@ class TestRetain:
         boundaries.embed_batch.assert_not_awaited()
         boundaries.reconcile.assert_not_awaited()
         assert boundaries.inserted_records == []
-
-    @pytest.mark.regression
-    async def test_a_turn_with_nothing_to_extract_still_keeps_its_transcript(
-        self, boundaries: Boundaries
-    ) -> None:
-        """Only turns that yielded a fact were stored, so most of a chat could never be quoted back."""
-        boundaries.extract_memories.return_value = ExtractedMemoryBatch()
-        await retain(
-            USER,
-            [{"role": "user", "content": "compare the two"}, {"role": "gaia", "content": "pick B"}],
-            source_type=MemorySourceType.CONVERSATION,
-            conversation_id="conv-1",
-        )
-        assert boundaries.chunk_documents == ["user: compare the two\ngaia: pick B"]
-
-    @pytest.mark.regression
-    async def test_the_transcript_is_kept_when_extraction_fails(
-        self, boundaries: Boundaries
-    ) -> None:
-        boundaries.extract_memories.side_effect = MemoryExtractionError("down")
-        with pytest.raises(MemoryExtractionError):
-            await retain(
-                USER,
-                [{"role": "user", "content": "I moved to Goa"}],
-                source_type=MemorySourceType.CONVERSATION,
-                conversation_id="conv-1",
-            )
-        assert boundaries.chunk_documents == ["user: I moved to Goa"]
-
-    async def test_context_from_earlier_turns_is_extracted_from_but_not_stored_again(
-        self, boundaries: Boundaries
-    ) -> None:
-        turns = [{"role": "user", "content": "old"}, {"role": "user", "content": "new"}]
-        await retain(
-            USER,
-            turns,
-            source_type=MemorySourceType.CONVERSATION,
-            conversation_id="conv-1",
-            new_from=1,
-        )
-        assert boundaries.chunk_documents == ["user: new"]
-        assert last_await(boundaries.extract_memories).args[0] == turns
 
     @pytest.mark.regression
     async def test_the_extractor_is_shown_the_open_agenda_it_is_asked_to_close(
@@ -1636,13 +1452,12 @@ class TestRetain:
             now=replay,
         )
         assert last_await(boundaries.extract_memories).kwargs["context"].current_date == replay
+        assert last_await(boundaries.reconcile).kwargs["stated_at"] == replay
         assert last_await(boundaries.get_episode).args[1] == replay.date()
         assert boundaries.inserted_records[0].mentioned_at == replay
         _, day, entries = last_await(boundaries.append_episode_entries).args
         assert day == date_type(2019, 7, 4)
         assert entries[0]["time"] == "08:15"
-        chunk = last_await(boundaries.upsert_conversation_chunks).args[2][0]
-        assert chunk.date == date_type(2019, 7, 4)
 
     async def test_email_ingestion_drops_journal_lines_and_agenda_updates(
         self, boundaries: Boundaries
@@ -1664,17 +1479,6 @@ class TestRetain:
             "the user runs a startup"
         ]
         boundaries.render_agenda_document.assert_not_awaited()
-
-    async def test_a_transcript_from_no_conversation_keeps_no_verbatim_chunks(
-        self, boundaries: Boundaries
-    ) -> None:
-        """An email's body was stored under a random key: quotable by search, deletable by nothing."""
-        fact = make_fact("the user runs a startup")
-        boundaries.extract_memories.return_value = ExtractedMemoryBatch(facts=[fact])
-        boundaries.reconcile.return_value = [make_reconciled(fact, embedding=[1.0])]
-        await retain(USER, [{"role": "user", "content": "hi"}], source_type=MemorySourceType.EMAIL)
-        boundaries.upsert_conversation_chunks.assert_not_awaited()
-        assert boundaries.inserted_records[0].source_conversation_id is None
 
     async def test_email_with_no_facts_writes_nothing(self, boundaries: Boundaries) -> None:
         boundaries.extract_memories.return_value = ExtractedMemoryBatch(
@@ -1710,18 +1514,6 @@ class TestRetain:
             USER, date_type(2026, 3, 5)
         )
         assert last_await(boundaries.set_episode_summary).args[1] == date_type(2026, 3, 4)
-
-    async def test_transcript_is_chunked_under_the_session_id(self, boundaries: Boundaries) -> None:
-        boundaries.extract_memories.return_value = ExtractedMemoryBatch(episode_entries=["a line"])
-        await retain(
-            USER,
-            [{"role": "user", "content": "the transcript body"}],
-            source_type=MemorySourceType.CONVERSATION,
-            conversation_id="conv-42",
-        )
-        chunk = last_await(boundaries.upsert_conversation_chunks).args[2][0]
-        assert chunk.id.startswith(f"{USER}:conv-42:")
-        assert chunk.content == "user: the transcript body"
 
     async def test_caches_are_invalidated_after_a_write(self, boundaries: Boundaries) -> None:
         fact = make_fact("a")
@@ -1795,7 +1587,7 @@ class TestJournalDaysFollowTheUsersTimezone:
         assert day == date_type(2026, 8, 27)
         assert entries[0]["time"] == "03:00"
 
-    async def test_todays_snapshot_rollover_and_chunks_use_the_local_day(
+    async def test_todays_snapshot_and_rollover_use_the_local_day(
         self, boundaries: Boundaries
     ) -> None:
         boundaries.get_user.return_value = SimpleNamespace(timezone="Asia/Kolkata")
@@ -1811,8 +1603,6 @@ class TestJournalDaysFollowTheUsersTimezone:
         boundaries.get_unsummarized_episode_dates.assert_awaited_once_with(
             USER, date_type(2026, 8, 27)
         )
-        chunk = last_await(boundaries.upsert_conversation_chunks).args[2][0]
-        assert chunk.date == date_type(2026, 8, 27)
 
     async def test_extraction_sees_the_local_current_date(self, boundaries: Boundaries) -> None:
         boundaries.get_user.return_value = SimpleNamespace(timezone="Asia/Kolkata")
@@ -1966,7 +1756,7 @@ class TestShelfLifeRouting:
                 "nearest_memories",
                 AsyncMock(return_value=[(open_row, 0.99)]),
             ),
-            patch.object(ingestion, "forget_memory", AsyncMock(return_value=True)) as forget,
+            patch.object(ingestion, "retire_memory", AsyncMock(return_value=True)) as forget,
         ):
             await retain(
                 USER,
@@ -2132,7 +1922,7 @@ class TestCloseResolvedAgendaItems:
         boundaries.nearest_memories.return_value = []
 
         assert await ingestion._close_resolved_agenda_items(USER, ["shipped it"]) == 0
-        boundaries.forget_memory.assert_not_awaited()
+        boundaries.retire_memory.assert_not_awaited()
 
     async def test_the_search_asks_for_the_single_best_live_match_of_this_user(
         self, boundaries: Boundaries
@@ -2150,7 +1940,7 @@ class TestCloseResolvedAgendaItems:
         ]
 
         assert await ingestion._close_resolved_agenda_items(USER, ["shipped it"]) == 0
-        boundaries.forget_memory.assert_not_awaited()
+        boundaries.retire_memory.assert_not_awaited()
 
     async def test_a_match_exactly_at_the_threshold_is_closed(self, boundaries: Boundaries) -> None:
         row = self._agenda_row()
@@ -2186,7 +1976,7 @@ class TestCloseResolvedAgendaItems:
         closed = await ingestion._close_resolved_agenda_items(USER, ["tea", "shipped it"])
 
         assert closed == 1
-        assert [call.args[1] for call in boundaries.forget_memory.await_args_list] == [
+        assert [call.args[1] for call in boundaries.retire_memory.await_args_list] == [
             str(agenda.id)
         ]
 
@@ -2198,7 +1988,7 @@ class TestCloseResolvedAgendaItems:
 
         await ingestion._close_resolved_agenda_items(USER, ["shipped the billing migration"])
 
-        assert last_await(boundaries.forget_memory).args == (
+        assert last_await(boundaries.retire_memory).args == (
             USER,
             str(row.id),
             "agenda item resolved: shipped the billing migration",
@@ -2219,7 +2009,7 @@ class TestCloseResolvedAgendaItems:
     ) -> None:
         row = self._agenda_row()
         boundaries.nearest_memories.return_value = [(row, 0.95)]
-        boundaries.forget_memory.return_value = False
+        boundaries.retire_memory.return_value = False
 
         assert await ingestion._close_resolved_agenda_items(USER, ["shipped it"]) == 0
 
@@ -2315,7 +2105,7 @@ class TestRetainAgendaSideEffects:
             "reconcile_ms",
             "apply_ms",
             "episodes_ms",
-            "chunks_ms",
+            "rollover_ms",
             "agenda_ms",
             "total_ms",
         }

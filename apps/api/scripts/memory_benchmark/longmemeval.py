@@ -32,8 +32,10 @@ from langchain_core.outputs import LLMResult
 from pydantic import BaseModel, Field
 
 from app.agents.llm.client import register_llm_providers
+from app.agents.tools.memory_tools import chat_note
 from app.constants.memory import MemorySourceType
 from app.db.postgresql import init_postgresql_engine
+from app.memory.chat_index import index_chat
 from app.memory.engine import memory_engine
 from app.memory.extraction import _invoke_structured
 from app.memory.mappers import entry_to_note
@@ -47,7 +49,7 @@ from .replay import (
     scored_model,
     set_benchmark_now,
 )
-from .users import benchmark_user_id, create_user, delete_user
+from .users import benchmark_user_id, create_chat, create_user, delete_user
 
 _DATE_FORMAT = "%Y/%m/%d %H:%M"
 
@@ -141,23 +143,27 @@ async def _ingest(user_id: str, item: LmeItem) -> None:
         zip(item["haystack_dates"], item["haystack_sessions"], strict=True),
         key=lambda pair: _parse_date(pair[0]),
     )
-    conversation_ids = [f"{user_id}-{index}" for index in range(len(sessions))]
-    await create_user(user_id, conversation_ids)
-    for conversation_id, (date_raw, session) in zip(conversation_ids, sessions, strict=True):
+    await create_user(user_id)
+    for index, (date_raw, session) in enumerate(sessions):
+        at = _parse_date(date_raw)
         messages = [
             {"role": turn["role"], "content": turn["content"]}
             for turn in session
             if turn.get("content")
         ]
-        if messages:
-            set_benchmark_now(_parse_date(date_raw))
-            await memory_engine.retain(
-                user_id,
-                messages,
-                source_type=MemorySourceType.CONVERSATION,
-                conversation_id=conversation_id,
-                now=_parse_date(date_raw),
-            )
+        if not messages:
+            continue
+        conversation_id = f"{user_id}-{index}"
+        await create_chat(user_id, conversation_id, messages, at)
+        set_benchmark_now(at)
+        await index_chat(conversation_id, user_id)
+        await memory_engine.retain(
+            user_id,
+            messages,
+            source_type=MemorySourceType.CONVERSATION,
+            conversation_id=conversation_id,
+            now=at,
+        )
 
 
 def _whole_haystack(item: LmeItem) -> list[str]:
@@ -176,11 +182,11 @@ async def _remembered(user_id: str, item: LmeItem) -> list[str]:
     # instance retrieved, not just the top few.
     recall = await memory_engine.recall(user_id, item["question"], limit=20)
     episode_hits = await memory_engine.recall_episodes(user_id, item["question"], limit=12)
-    transcript_hits = await memory_engine.recall_transcripts(user_id, item["question"])
+    chats = await memory_engine.recall_chats(user_id, item["question"])
     return (
         [entry_to_note(m) for m in recall.memories]
         + [f"(journal {hit.date.isoformat()}) {hit.text}" for hit in episode_hits[:12]]
-        + [f"(conversation on {date})\n{passage}" for date, passage, _ in transcript_hits]
+        + [chat_note(chat) for chat in chats]
     )
 
 

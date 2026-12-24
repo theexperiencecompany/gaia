@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncGenerator, Callable
+import re
 from urllib.parse import urlsplit, urlunsplit
 
 from alembic import command
@@ -105,5 +106,13 @@ async def test_a_release_refuses_a_database_that_requires_a_column_the_code_neve
         _sql("ALTER TABLE memory_documents ADD COLUMN leftover text NOT NULL"),
     )
 
-    with pytest.raises(UnknownRequiredColumnError, match="memory_documents.leftover"):
+    with pytest.raises(
+        UnknownRequiredColumnError,
+        match=re.escape(
+            "The database requires ['memory_documents.leftover'], which this code never writes, so "
+            "every insert into those tables would fail. Add a migration that drops each column or "
+            "its NOT NULL."
+        )
+        + "$",
+    ):
         await migrate_schema(release_database)

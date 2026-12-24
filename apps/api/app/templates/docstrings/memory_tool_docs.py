@@ -43,7 +43,7 @@ Args:
 
 Returns:
     Matching memories with their IDs, folders, dates, and relevance scores.
-    Use the IDs with update_memory / forget_memory.
+    Use the IDs with update_memory.
 """
 
 UPDATE_MEMORY = """
@@ -63,19 +63,20 @@ Returns:
 """
 
 FORGET_MEMORY = """
-Forget a memory by ID (soft delete).
+Forget something the user no longer wants you to know, everywhere you keep it:
+your notes, what was said in past chats, and the journal.
 
-The memory is hidden from all recall but kept internally for history. Use when
-the user asks you to forget something or a fact is confirmed wrong with no
-replacement. Get the ID from search_memory results.
+Use it every time the user asks you to forget something, also when they said it
+moments ago or search_memory finds no note: a past chat still quotes it. Never
+tell them it is gone, or was never kept, without calling this. The rest of what
+they said is not touched. To correct a fact that changed, use update_memory.
 
 Args:
-    memory_id: ID of the memory to forget
-    reason: Short reason why it is being forgotten
+    about: What to forget, as one specific fact
     config: Runtime configuration containing user context
 
 Returns:
-    Confirmation that the memory was forgotten
+    How much gave it away and is gone, or that nothing did
 """
 
 SEARCH_JOURNAL = """

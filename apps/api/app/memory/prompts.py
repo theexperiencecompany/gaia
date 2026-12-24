@@ -293,6 +293,19 @@ A pattern is something the user KEEPS doing, that no single memory states: the s
 - Return at most {PATTERNS_PER_RUN}, the most useful first. An empty list is the usual, correct answer: a wrong pattern is repeated to the user for weeks."""
 
 
+FORGET_PROMPT = """A user asked their personal assistant to forget something. You are given what they want forgotten and numbered records the assistant keeps: notes, past messages, journal lines.
+
+First write what they want forgotten as one bare fact, without when, why or how they felt: "Sam finished reading Emma in May and loved it" is "Sam has read Emma".
+
+Then return the number of every record from which someone could still learn that fact. That includes a record that:
+- states it, repeats it, or takes it for granted ("Given the peanut allergy, I'd keep it simple");
+- corrects or denies it ("no longer allergic to peanuts", "the allergy was only a test");
+- shows the user asking to forget it;
+- lets a reader guess it, because it only makes sense if it is true: "check the dose with your OB" gives away a pregnancy, "how is the chemo going?" a cancer.
+
+Leave out a record that is only about the same topic, or that fits just as well without it. When they want an allergy to peanuts forgotten, "asked for a peanut butter cookie recipe" stays, and so does everything else they said that day. An empty list is correct when nothing gives it away."""
+
+
 PATTERN_CHECK_PROMPT = """You review habits an assistant wants to remember about its user before any is stored. Each comes with the examples it was concluded from. Judge each one alone and answer every question about it honestly; you gain nothing by approving. When unsure whether something is private, it is. When unsure whether the examples are the same thing, they are not."""
 
 

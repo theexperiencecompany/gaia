@@ -5,8 +5,6 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from redis.asyncio import Redis
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.constants.memory import (
     STATE_FACT_TTL_DAYS,
@@ -14,12 +12,10 @@ from app.constants.memory import (
     MemorySourceType,
     ReconcileOutcome,
 )
-from app.db.tables.memory import MemoryConversationChunk, MemoryRecord
+from app.db.tables.memory import MemoryRecord
 from app.memory.engine import memory_engine
 from app.memory.extraction import MemoryExtractionError
-from app.memory.pg_store._session import memory_session
 from app.memory.schemas import ExtractedFact, ExtractedMemoryBatch, ReconcileBatchResult
-from tests.helpers import ensure_postgres_conversation
 from tests.integration.real.memory.llm import (
     FakeMemoryLLM,
     make_batch,
@@ -33,53 +29,18 @@ pytestmark = pytest.mark.memory
 CHAT = "conv-write-path"
 
 
-async def _say(
-    user_id: str, *turns: tuple[str, str], new_from: int = 0, now: datetime | None = None
-) -> None:
+async def _say(user_id: str, *turns: tuple[str, str], now: datetime | None = None) -> None:
     await memory_engine.retain(
         user_id,
         [{"role": role, "content": content} for role, content in turns],
         source_type=MemorySourceType.CONVERSATION,
         conversation_id=CHAT,
-        new_from=new_from,
         now=now,
     )
 
 
-async def _transcript(user_id: str) -> set[str]:
-    async with memory_session() as session:
-        rows = await session.scalars(
-            select(MemoryConversationChunk.content).where(
-                MemoryConversationChunk.user_id == user_id
-            )
-        )
-        return set(rows)
-
-
 async def _live(user_id: str) -> list[MemoryRecord]:
     return [row for row in await fetch_memory_rows(user_id) if row.is_latest]
-
-
-@pytest.mark.regression
-async def test_every_turn_of_a_chat_stays_quotable_after_the_later_ones(
-    memory_user: str, pg_engine: AsyncEngine, fake_llm: FakeMemoryLLM
-) -> None:
-    """Chunks were numbered from 0 on every turn, so each turn overwrote the one before."""
-    await ensure_postgres_conversation(pg_engine, CHAT, memory_user)
-    fake_llm.respond(ExtractedMemoryBatch, make_batch())
-    first = [("user", "Which Lisbon hotel?"), ("gaia", "Casa Balthazar, by the castle.")]
-    second = [("user", "And for dinner?"), ("gaia", "Book Prado for eight.")]
-
-    await _say(memory_user, *first)
-    await _say(memory_user, *first, *second, new_from=len(first))
-    await _say(memory_user, *first, *second)
-
-    assert await _transcript(memory_user) == {
-        "user: Which Lisbon hotel?\ngaia: Casa Balthazar, by the castle.",
-        "user: And for dinner?\ngaia: Book Prado for eight.",
-    }
-    hits = await memory_engine.recall_transcripts(memory_user, "what hotel did you suggest", 1)
-    assert "Casa Balthazar" in hits[0][1]
 
 
 @pytest.mark.regression

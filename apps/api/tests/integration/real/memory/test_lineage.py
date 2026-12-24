@@ -90,7 +90,7 @@ async def test_forgetting_chain_head_hides_the_whole_chain(memory_user: str) -> 
     )
     assert entry is not None
 
-    forgotten = await memory_engine.forget_memory(memory_user, present(entry.id), "user request")
+    forgotten = await memory_engine.forget_memory(memory_user, present(entry.id))
     assert forgotten is True
 
     result = await memory_engine.recall(memory_user, "when does Arjun play badminton")

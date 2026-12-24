@@ -5,10 +5,11 @@ is mocked; the fusion, filtering, scoring and assembly logic under test is real.
 """
 
 import asyncio
-from contextlib import ExitStack
-from datetime import UTC, date as date_type, datetime, timedelta
+from collections.abc import Generator
+from contextlib import ExitStack, contextmanager
+from dataclasses import replace
+from datetime import UTC, date as date_type, datetime, time, timedelta
 from fnmatch import fnmatch
-import inspect
 import json
 import math
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -20,10 +21,15 @@ import pytest
 
 from app.constants.memory import (
     ANN_CANDIDATES,
+    CHAT_EXCHANGES,
+    CHAT_MESSAGES,
+    CHAT_SAID_MAX_CHARS,
+    CHATS_READ_WHOLE,
     CONFIDENT_RERANK_LOGIT,
     DEFAULT_RECALL_LIMIT,
     EPISODE_SEARCH_DAYS,
     EPISODE_SEARCH_MIN_TOKEN_LENGTH,
+    FTS_CANDIDATES,
     GRAPH_EXPANSION_MAX_SIBLINGS,
     GRAPH_EXPANSION_SOURCE_RESULTS,
     HOSTED_EMBEDDING_MODEL,
@@ -35,17 +41,21 @@ from app.constants.memory import (
     RECENCY_BOOST_WEIGHT,
     RELEVANCE_DROPOFF_RATIO,
     RERANK_CANDIDATES,
-    RRF_K,
+    SAID_BEFORE,
+    SAID_BEFORE_MIN_SIMILARITY,
+    SAID_MAX_CHARS,
     MemoryKind,
     MemoryRelationType,
 )
 from app.db.memory_scope import EVERYTHING, RecallScope, TimeWindow
 from app.db.tables.memory import MemoryRecord
-from app.db.vector import memory_vectors
+from app.db.vector import memory_chats, memory_vectors
+from app.db.vector.memory_chats import ChatDay, ChatPassage, PassageSearch
 from app.embeddings.engine import active_model
 from app.memory import pg_store, retrieval
 from app.memory.retrieval import (
     EpisodeHit,
+    RecalledChat,
     _cap_weak_results,
     _drop_below_relevance,
     _elapsed_ms,
@@ -54,17 +64,20 @@ from app.memory.retrieval import (
     _recall_cache_key,
     _recency_boost,
     _rerank_and_boost,
-    _rrf_fuse,
     build_entries,
     invalidate_recall_cache,
     recall,
+    recall_chats,
     recall_episodes,
-    recall_transcripts,
+    said_before,
     tokenize,
 )
 from app.utils.log_identifiers import user_text_shape
 from shared.py.wide_events import wide_task
 from tests.helpers import WideEventRecorder, captured_wide_event, last_await, unchecked
+
+#: recall is cached: each test starts with nothing in it.
+pytestmark = pytest.mark.usefixtures("fake_redis")
 
 USER = "507f1f77bcf86cd799439011"
 MARCH = TimeWindow(date_type(2026, 3, 1), date_type(2026, 3, 31))
@@ -98,33 +111,6 @@ def make_row(content: str = "a fact", **overrides: object) -> MemoryRecord:
         "source_type": "conversation",
     }
     return MemoryRecord(**{**fields, **overrides})
-
-
-# ---------------------------------------------------------------------------
-# _rrf_fuse
-# ---------------------------------------------------------------------------
-
-
-class TestRrfFuse:
-    def test_agreement_across_lists_beats_a_single_top_rank(self) -> None:
-        # "b" is 2nd in both lists; "a" is 1st in one and absent from the other.
-        # RRF: b = 2/(K+2) > a = 1/(K+1) for K=60, so agreement must win.
-        fused = _rrf_fuse(["a", "b"], ["c", "b"])
-        assert fused[0] == "b"
-
-    def test_score_is_reciprocal_rank_sum(self) -> None:
-        fused = _rrf_fuse(["x", "y"])
-        # A single list preserves its own order (1/(K+1) > 1/(K+2)).
-        assert fused == ["x", "y"]
-        assert 1.0 / (RRF_K + 1) > 1.0 / (RRF_K + 2)
-
-    def test_empty_lists_produce_no_ids(self) -> None:
-        assert _rrf_fuse([], []) == []
-
-    def test_deduplicates_across_lists(self) -> None:
-        fused = _rrf_fuse(["a", "b"], ["b", "a"])
-        assert sorted(fused) == ["a", "b"]
-        assert len(fused) == 2
 
 
 # ---------------------------------------------------------------------------
@@ -235,6 +221,10 @@ class TestImportanceBoost:
 
 
 class TestTokenize:
+    def test_a_symbol_is_not_part_of_a_word(self) -> None:
+        # The currency sign and the emoji are in no letter, mark or number category.
+        assert tokenize("cost€sixty🙂today") == ["cost", "sixty", "today"]
+
     def test_drops_tokens_below_the_minimum_length(self) -> None:
         assert EPISODE_SEARCH_MIN_TOKEN_LENGTH == 3
         assert tokenize("I am at the gym") == ["the", "gym"]
@@ -868,7 +858,7 @@ async def _run_recall(harness: _RecallHarness, patches, *, query: str = "the que
     with ExitStack() as stack:
         for patcher in patches:
             stack.enter_context(patcher)
-        return await inspect.unwrap(recall)(USER, query, **kwargs)
+        return await recall(USER, query, **kwargs)
 
 
 class TestRecallCaching:
@@ -1096,7 +1086,7 @@ class TestRecall:
         patches = harness.patches(ann=[(str(row.id), 0.9)], fts=[], rows=[row])
         with ExitStack() as stack:
             _, nearest, fts, _, _, siblings, _ = [stack.enter_context(p) for p in patches]
-            await inspect.unwrap(recall)(USER, "the query", scope=scope)
+            await recall(USER, "the query", scope=scope)
 
         assert nearest.await_args.kwargs["scope"] == scope
         assert fts.await_args.kwargs["scope"] == scope
@@ -1112,7 +1102,7 @@ class TestRecall:
         )
         with ExitStack() as stack:
             siblings = [stack.enter_context(p) for p in patches][5]
-            await inspect.unwrap(recall)(USER, "the query")
+            await recall(USER, "the query")
 
         ids = [row.id for row in base]
         siblings.assert_awaited_once_with(
@@ -1150,6 +1140,90 @@ class TestRecall:
         )
         result = await _run_recall(harness, patches, include_graph_expansion=False)
         assert [memory.content for memory in result.memories] == [row.content]
+
+
+class TestRecallAsksEachStoreForThisUser:
+    async def test_each_step_gets_the_user_the_query_and_the_scope(self) -> None:
+        found, sibling = make_row("found"), make_row("sibling")
+        embed = AsyncMock(return_value=[0.1])
+        scope = RecallScope(folder="work")
+        nearest = AsyncMock(return_value=[(found, 0.9)])
+        words = AsyncMock(return_value=[(found, 1.0)])
+        siblings = AsyncMock(return_value=[sibling])
+        entities = AsyncMock(return_value={})
+        scored = AsyncMock(return_value=[])
+        with (
+            patch.object(retrieval, "embed_query", embed),
+            patch.object(memory_vectors, "nearest_memories", nearest),
+            patch.multiple(
+                pg_store,
+                fts_search=words,
+                get_sibling_memories=siblings,
+                get_entities_for_memories=entities,
+                get_memories_by_ids=AsyncMock(return_value=[]),
+            ),
+            patch.object(retrieval, "_rerank_and_boost", scored),
+        ):
+            await recall(USER, "the query", scope=scope)
+
+        assert last_await(embed).args[0] == "the query"
+        nearest.assert_awaited_once_with(
+            USER, active_model().name, [0.1], ANN_CANDIDATES, scope=scope
+        )
+        words.assert_awaited_once_with(USER, "the query", FTS_CANDIDATES, scope=scope)
+        siblings.assert_awaited_once_with(
+            USER,
+            [found.id],
+            exclude_ids=[found.id],
+            limit=GRAPH_EXPANSION_MAX_SIBLINGS,
+            scope=scope.across_folders(),
+        )
+        scored.assert_awaited_once_with(
+            "the query",
+            [found, sibling],
+            ann_similarity={str(found.id): 0.9},
+            fts_ids={str(found.id)},
+        )
+        entities.assert_awaited_once_with([found.id, sibling.id])
+
+    @pytest.mark.parametrize(
+        ("meant", "typed", "ranked"),
+        [("ab", "b", "ba"), ("ab", "c", "acb")],
+        ids=["found by both comes first", "the two searches count alike"],
+    )
+    async def test_the_two_searches_are_ranked_together(
+        self, meant: str, typed: str, ranked: str
+    ) -> None:
+        rows = {name: make_row(name) for name in "abc"}
+        scored = AsyncMock(return_value=[])
+        with (
+            patch.object(retrieval, "embed_query", AsyncMock(return_value=[0.1])),
+            patch.object(
+                memory_vectors,
+                "nearest_memories",
+                AsyncMock(return_value=[(rows[name], 0.9) for name in meant]),
+            ),
+            patch.multiple(
+                pg_store,
+                fts_search=AsyncMock(return_value=[(rows[name], 1.0) for name in typed]),
+                get_entities_for_memories=AsyncMock(return_value={}),
+            ),
+            patch.object(retrieval, "_rerank_and_boost", scored),
+        ):
+            await recall(USER, "q", include_graph_expansion=False)
+
+        assert [row.content for row in last_await(scored).args[1]] == list(ranked)
+
+    async def test_a_recall_that_finds_nothing_is_empty_not_an_error(self) -> None:
+        with (
+            patch.object(retrieval, "embed_query", AsyncMock(return_value=[0.1])),
+            patch.object(memory_vectors, "nearest_memories", AsyncMock(return_value=[])),
+            patch.object(pg_store, "fts_search", AsyncMock(return_value=[])),
+        ):
+            details = await retrieval._entry_details([])
+            result = await recall(USER, "q")
+
+        assert (details.entities, details.replaced, result.memories) == ({}, {}, [])
 
 
 class TestRecallLogsNoUserText:
@@ -1281,7 +1355,7 @@ class TestRecallQualityRegressions:
 
 
 # ---------------------------------------------------------------------------
-# recall_episodes / _episode_summary_search / recall_transcripts
+# recall_episodes / _episode_summary_search / recall_chats
 # ---------------------------------------------------------------------------
 
 
@@ -1294,6 +1368,16 @@ class TestRecallEpisodes:
             "app.memory.retrieval.local_today", AsyncMock(return_value=date_type(2026, 3, 15))
         ):
             yield
+
+    async def test_the_day_summaries_are_searched_for_this_user(self) -> None:
+        summaries = AsyncMock(return_value=[])
+        with (
+            patch.object(pg_store, "search_episode_entries", AsyncMock(return_value=[])),
+            patch.object(retrieval, "_episode_summary_search", summaries),
+        ):
+            await recall_episodes(USER, "the trip", limit=3, window=MARCH)
+
+        summaries.assert_awaited_once_with(USER, "the trip", 3, MARCH)
 
     async def test_entry_hits_outrank_summary_hits(self) -> None:
         entry_day, summary_day = date_type(2026, 3, 12), date_type(2025, 1, 1)
@@ -1428,38 +1512,154 @@ class TestEpisodeSummarySearch:
             assert await _episode_summary_search(USER, "q", 5, MARCH) == []
 
 
-class TestRecallTranscripts:
-    async def test_embeds_the_query_and_returns_chunk_tuples(self) -> None:
-        from app.constants.memory import TRANSCRIPT_RECALL_LIMIT
+OLD, NEW = ("c-old", date_type(2026, 3, 2)), ("c-new", date_type(2026, 3, 12))
 
-        query_chunks = AsyncMock(
-            return_value=[
-                memory_vectors.ChunkHit(
-                    date=date_type(2026, 3, 12), content="the exact passage", similarity=0.91
-                )
-            ]
-        )
-        with (
-            patch.object(retrieval, "embed_query", new=AsyncMock(return_value=[0.5, 0.5])),
-            patch.object(memory_vectors, "nearest_conversation_chunks", new=query_chunks),
+
+def _passage(chat: ChatDay, seq: int, content: str) -> ChatPassage:
+    """Build a passage said seq minutes past nine."""
+    return ChatPassage(chat, time(9, seq), seq, content)
+
+
+@contextmanager
+def _chat_store(
+    *,
+    best: dict[ChatDay, list[ChatPassage]] | None = None,
+    messages: list[ChatPassage] | None = None,
+    exchanges: list[ChatPassage] | None = None,
+    embed: AsyncMock | None = None,
+) -> Generator[MagicMock]:
+    """Fake the chat index: best are the chats read back whole, with all the user said in each."""
+    store = MagicMock()
+    store.nearest_chats = AsyncMock(return_value=list(best or {}))
+    store.said_in = AsyncMock(return_value=best or {})
+    store.nearest_said = AsyncMock(return_value=messages or [])
+    store.nearest_exchanges = AsyncMock(return_value=exchanges or [])
+    with (
+        patch.object(retrieval, "embed_query", new=embed or AsyncMock(return_value=[0.5])),
+        patch.object(retrieval, "memory_chats", store),
+    ):
+        yield store
+
+
+class TestRecallChats:
+    async def test_the_closest_chats_come_whole_and_others_by_what_comes_close(self) -> None:
+        with _chat_store(
+            best={NEW: [_passage(NEW, 1, "which hotel?"), _passage(NEW, 3, "thanks")]},
+            messages=[
+                _passage(OLD, 9, "ran my second 10k"),
+                _passage(NEW, 1, "which hotel?"),
+                _passage(OLD, 2, "ran my first 10k"),
+            ],
+            exchanges=[_passage(NEW, 1, "user: which hotel?\ngaia: Casa Balthazar")],
         ):
-            got = await recall_transcripts(USER, "that list you gave me", window=MARCH)
-        assert got == [("2026-03-12", "the exact passage", 0.91)]
-        query_chunks.assert_awaited_once_with(
-            USER, active_model().name, [0.5, 0.5], TRANSCRIPT_RECALL_LIMIT, window=MARCH
+            got = await recall_chats(USER, "hotel")
+
+        assert got == [
+            RecalledChat(
+                began=datetime.combine(OLD[1], time(9, 2)),
+                said=["ran my first 10k", "ran my second 10k"],
+                whole=False,
+                exchanges=[],
+            ),
+            RecalledChat(
+                began=datetime.combine(NEW[1], time(9, 1)),
+                said=["which hotel?", "thanks"],
+                whole=True,
+                exchanges=["user: which hotel?\ngaia: Casa Balthazar"],
+            ),
+        ]
+
+    async def test_what_gaia_said_is_found_in_a_chat_the_user_said_nothing_close_in(self) -> None:
+        with _chat_store(exchanges=[_passage(OLD, 1, "gaia: see you")]):
+            [chat] = await recall_chats(USER, "q")
+
+        assert (chat.said, chat.whole, chat.exchanges) == ([], False, ["gaia: see you"])
+
+    async def test_the_search_covers_the_queries_words_and_the_asked_window(self) -> None:
+        with _chat_store(best={OLD: [_passage(OLD, 1, "roses")]}) as store:
+            await recall_chats(USER, "Rose rose garden", window=MARCH)
+
+        model = active_model().name
+        store.nearest_chats.assert_awaited_once_with(
+            USER, model, [0.5], ["garden", "rose"], CHATS_READ_WHOLE, window=MARCH
+        )
+        store.nearest_said.assert_awaited_once_with(
+            USER, model, [0.5], PassageSearch(CHAT_MESSAGES, MARCH)
+        )
+        store.said_in.assert_awaited_once_with(USER, [OLD])
+        store.nearest_exchanges.assert_awaited_once_with(
+            USER, model, [0.5], PassageSearch(CHAT_EXCHANGES, MARCH)
         )
 
-    async def test_custom_limit_is_forwarded(self) -> None:
-        query_chunks = AsyncMock(return_value=[])
-        with (
-            patch.object(retrieval, "embed_query", new=AsyncMock(return_value=[0.5])),
-            patch.object(memory_vectors, "nearest_conversation_chunks", new=query_chunks),
+    async def test_a_day_of_heavy_messaging_is_cut_where_it_stops_fitting(self) -> None:
+        line = "x" * SAID_MAX_CHARS
+        fits = CHAT_SAID_MAX_CHARS // SAID_MAX_CHARS
+        with _chat_store(best={OLD: [_passage(OLD, n, line) for n in range(fits + 1)]}):
+            [chat] = await recall_chats(USER, "q")
+
+        assert chat.said == [line] * fits
+
+    @pytest.mark.regression
+    async def test_two_chats_of_one_day_come_in_the_order_they_were_had(self) -> None:
+        """A count given at 05:26 and a newer one at 09:28 came back in no order."""
+        morning, evening = ("z", OLD[1]), ("a", OLD[1])
+        with _chat_store(
+            messages=[_passage(evening, 20, "close to 1300"), _passage(morning, 5, "I have 1250")]
         ):
-            await recall_transcripts(USER, "q", limit=11)
-        assert last_await(query_chunks).args[3] == 11
+            chats = await recall_chats(USER, "followers")
+
+        assert [chat.said for chat in chats] == [["I have 1250"], ["close to 1300"]]
+
+    async def test_a_chat_read_whole_still_shows_the_sentence_a_long_message_was_found_by(
+        self,
+    ) -> None:
+        long = "a" * SAID_MAX_CHARS
+        with _chat_store(
+            best={OLD: [_passage(OLD, 1, long)]},
+            messages=[replace(_passage(OLD, 1, long), closest="By the way, I moved.")],
+        ):
+            [chat] = await recall_chats(USER, "where do I live")
+
+        assert chat.said == [f"{long} ... By the way, I moved."]
+
+    async def test_a_long_message_is_cut(self) -> None:
+        with _chat_store(messages=[_passage(OLD, 1, "a" * (SAID_MAX_CHARS + 1))]):
+            [chat] = await recall_chats(USER, "q")
+
+        assert chat.said == ["a" * SAID_MAX_CHARS]
 
 
 @pytest.mark.unit
+class TestSaidBefore:
+    async def test_the_closest_of_the_users_words_outside_this_chat_are_returned(self) -> None:
+        near = [_passage(OLD, 0, "I moved to Berlin")]
+        lookup = AsyncMock(return_value=near)
+        embed = AsyncMock(return_value=[0.7])
+        with (
+            patch.object(retrieval, "embed_query", new=embed),
+            patch.object(memory_chats, "nearest_said", new=lookup),
+        ):
+            assert await said_before(USER, "find me a flat", conversation_id="c-now") == near
+
+        embed.assert_awaited_once_with("find me a flat", interactive=True)
+        lookup.assert_awaited_once_with(
+            USER,
+            active_model().name,
+            [0.7],
+            PassageSearch(SAID_BEFORE, min_similarity=SAID_BEFORE_MIN_SIMILARITY, in_view="c-now"),
+        )
+
+    async def test_a_failing_embedder_costs_the_words_and_not_the_turn(self) -> None:
+        lookup = AsyncMock()
+        with (
+            patch.object(retrieval, "embed_query", new=AsyncMock(side_effect=TimeoutError)),
+            patch.object(memory_chats, "nearest_said", new=lookup),
+        ):
+            assert await said_before(USER, "find me a flat", conversation_id=None) == []
+
+        lookup.assert_not_awaited()
+
+
 class TestEpisodeSearchWindowFollowsTheUsersTimezone:
     async def test_the_lookback_window_starts_from_the_users_local_today(self) -> None:
         """Journal days are keyed by the user's LOCAL date; a UTC-based lookback would exclude the newest local day for a UTC+ user."""
@@ -1505,27 +1705,12 @@ class TestInteractiveRecallEmbeds:
         assert seen["args"] == (USER, active_model().name, (ANN_CANDIDATES,))
         assert hits == [("m1", 0.9)]
 
-    async def test_recall_transcripts_embeds_interactively_with_the_query_vector(self) -> None:
-        seen: dict[str, object] = {}
+    async def test_recall_chats_embeds_interactively(self) -> None:
+        embed = AsyncMock(return_value=[0.7])
+        with _chat_store(embed=embed):
+            await recall_chats(USER, "the query")
 
-        async def fake_embed(query: str, *, interactive: bool = False) -> list[float]:
-            seen["embed"] = (query, interactive)
-            return [0.7]
-
-        async def fake_chunks(
-            user_id: str, model: str, embedding: list[float], limit: int, **_: object
-        ):
-            seen["vector"] = embedding
-            return []
-
-        with (
-            patch.object(retrieval, "embed_query", new=fake_embed),
-            patch.object(memory_vectors, "nearest_conversation_chunks", new=fake_chunks),
-        ):
-            await retrieval.recall_transcripts(USER, "the query", 5)
-
-        assert seen["embed"] == ("the query", True)
-        assert seen["vector"] == [0.7]
+        embed.assert_awaited_once_with("the query", interactive=True)
 
     async def test_episode_summary_search_embeds_interactively_with_the_query_vector(self) -> None:
         seen: dict[str, object] = {}
@@ -1582,16 +1767,11 @@ class TestInteractiveRecallEmbeds:
         assert hits is None
         query_similar.assert_not_awaited()
 
-    async def test_recall_transcripts_returns_empty_when_the_embed_sidecar_fails(self) -> None:
-        query_chunks = AsyncMock()
-        with (
-            patch.object(
-                retrieval, "embed_query", new=AsyncMock(side_effect=httpx.ReadTimeout("slow"))
-            ),
-            patch.object(memory_vectors, "nearest_conversation_chunks", new=query_chunks),
-        ):
-            assert await retrieval.recall_transcripts(USER, "q", 5) == []
-        query_chunks.assert_not_awaited()
+    async def test_recall_chats_returns_empty_when_the_embedder_fails(self) -> None:
+        embed = AsyncMock(side_effect=httpx.ReadTimeout("slow"))
+        with _chat_store(best={OLD: [_passage(OLD, 1, "x")]}, embed=embed) as store:
+            assert await recall_chats(USER, "q") == []
+        store.nearest_chats.assert_not_awaited()
 
     async def test_episode_summary_search_returns_empty_when_the_embed_sidecar_fails(self) -> None:
         query_episodes = AsyncMock()

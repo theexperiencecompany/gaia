@@ -12,10 +12,10 @@ from app.constants.memory import (
     HNSW_ITERATIVE_SCAN,
     HOSTED_EMBEDDING_MODEL,
 )
-from app.db.memory_scope import RecallScope
+from app.db.memory_scope import RecallScope, TimeWindow
 from app.db.tables.memory import MemoryRecord
 from app.db.vector import memory_vectors
-from app.db.vector.memory_vectors import ChunkHit, EpisodeHit
+from app.db.vector.memory_vectors import EpisodeHit
 from tests._harness.pg_session import compiled, executed, new_session, patched_session, rows, scalar
 
 _SESSION = "app.db.vector.memory_vectors.memory_session"
@@ -26,7 +26,6 @@ QUERY = [0.25] * DIMS
 TOKENS = {
     "<vec>": "CAST(memory_embeddings.embedding AS VECTOR(" + str(DIMS) + "))",
     "<episode-vec>": "CAST(memory_episode_embeddings.embedding AS VECTOR(" + str(DIMS) + "))",
-    "<chunk-vec>": "CAST(memory_conversation_chunks.embedding AS VECTOR(" + str(DIMS) + "))",
     "<live>": (
         "memories.is_latest IS true AND memories.is_forgotten IS false "
         "AND (memories.forget_after IS NULL OR memories.forget_after > %(forget_after_1)s)"
@@ -232,6 +231,16 @@ class TestNearestEpisodes:
             "param_3": 4,
         }
 
+    async def test_only_days_in_the_window_are_searched(self) -> None:
+        session = new_session(rows())
+        window = TimeWindow(date(2026, 12, 1), date(2026, 12, 2))
+        with patched_session(_SESSION, session):
+            await memory_vectors.nearest_episodes(USER, MODEL, QUERY, 4, window=window)
+
+        sql, params = _sql(executed(session)[0])
+        assert "memory_episodes.date >= %(date_1)s AND memory_episodes.date <= %(date_2)s" in sql
+        assert (params["date_1"], params["date_2"]) == (window.since, window.until)
+
     async def test_rows_become_hits_and_a_missing_summary_reads_empty(self) -> None:
         day = date(2026, 12, 1)
         session = new_session(rows((day, "ran a 10k", 0.8), (day, None, 0.1)))
@@ -241,63 +250,9 @@ class TestNearestEpisodes:
         assert hits == [EpisodeHit(day, "ran a 10k", 0.8), EpisodeHit(day, "", 0.1)]
 
 
-class TestUpsertConversationChunks:
-    async def test_nothing_to_store_opens_no_session(self) -> None:
-        session = new_session()
-        with patched_session(_SESSION, session) as factory:
-            await memory_vectors.upsert_conversation_chunks(USER, MODEL, [])
-
-        factory.assert_not_called()
-
-
-class TestNearestConversationChunks:
-    async def test_searches_the_users_chunks_under_the_model(self) -> None:
-        session = new_session(rows())
-        with patched_session(_SESSION, session):
-            await memory_vectors.nearest_conversation_chunks(USER, MODEL, QUERY, 5)
-
-        sql, params = _sql(executed(session)[0])
-        assert sql == _expanded(
-            "SELECT memory_conversation_chunks.date, memory_conversation_chunks.content, "
-            "%(param_1)s - (<chunk-vec> <=> %(param_2)s) AS similarity FROM memory_conversation_chunks "
-            "WHERE memory_conversation_chunks.user_id = %(user_id_1)s "
-            "AND memory_conversation_chunks.model = %(model_1)s "
-            "ORDER BY similarity DESC LIMIT %(param_3)s"
-        )
-        assert params == {
-            "param_1": 1,
-            "param_2": QUERY,
-            "user_id_1": USER,
-            "model_1": MODEL,
-            "param_3": 5,
-        }
-
-    async def test_rows_become_hits(self) -> None:
-        day = date(2026, 12, 1)
-        session = new_session(rows((day, "user: hi", 0.7)))
-        with patched_session(_SESSION, session):
-            hits = await memory_vectors.nearest_conversation_chunks(USER, MODEL, QUERY, 1)
-
-        assert hits == [ChunkHit(day, "user: hi", 0.7)]
-
-
 class TestDeletes:
-    async def test_one_conversations_chunks_go_under_every_model(self) -> None:
-        session = new_session(MagicMock())
-        with patched_session(_SESSION, session):
-            await memory_vectors.delete_conversation_chunks(USER, "conv-1")
-
-        sql, params = _sql(executed(session)[0])
-        assert sql == (
-            "DELETE FROM memory_conversation_chunks "
-            "WHERE memory_conversation_chunks.user_id = %(user_id_1)s "
-            "AND memory_conversation_chunks.conversation_id = %(conversation_id_1)s"
-        )
-        assert params == {"user_id_1": USER, "conversation_id_1": "conv-1"}
-        session.commit.assert_awaited_once()
-
     async def test_a_user_loses_every_kind_of_vector_in_one_commit(self) -> None:
-        session = new_session(MagicMock(), MagicMock(), MagicMock())
+        session = new_session(MagicMock(), MagicMock())
         with patched_session(_SESSION, session):
             await memory_vectors.delete_user(USER)
 
@@ -305,8 +260,6 @@ class TestDeletes:
             "DELETE FROM memory_embeddings WHERE memory_embeddings.user_id = %(user_id_1)s",
             "DELETE FROM memory_episode_embeddings "
             "WHERE memory_episode_embeddings.user_id = %(user_id_1)s",
-            "DELETE FROM memory_conversation_chunks "
-            "WHERE memory_conversation_chunks.user_id = %(user_id_1)s",
         ]
         assert {_sql(statement)[1]["user_id_1"] for statement in executed(session)} == {USER}
         session.commit.assert_awaited_once()

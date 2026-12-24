@@ -111,10 +111,10 @@ async def _keep(user_id: str, verdict: ReconciledFact, source_ids: list[uuid.UUI
     target = await pg_store.get_memory(target_id, user_id) if target_id else None
     known = target is not None and target.relation_type == MemoryRelationType.DERIVES.value
     if verdict.outcome is ReconcileOutcome.DUPLICATE:
-        if target_id is None or target is None or not known:
+        if target is None or not known:
             return False
         await pg_store.reaffirm_memory(
-            target_id,
+            str(target.id),
             user_id,
             mentioned_at=now,
             shelf_life=MemoryShelfLife.STATE,

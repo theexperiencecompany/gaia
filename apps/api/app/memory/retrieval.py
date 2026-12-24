@@ -13,6 +13,7 @@ over day summaries.
 """
 
 import asyncio
+from collections import defaultdict
 from dataclasses import dataclass, replace
 from datetime import UTC, date as date_type, datetime, timedelta
 import hashlib
@@ -23,6 +24,10 @@ import uuid
 
 from app.constants.memory import (
     ANN_CANDIDATES,
+    CHAT_EXCHANGES,
+    CHAT_MESSAGES,
+    CHAT_SAID_MAX_CHARS,
+    CHATS_READ_WHOLE,
     CONFIDENT_RERANK_LOGIT,
     DEFAULT_EPISODE_RECALL_LIMIT,
     DEFAULT_RECALL_LIMIT,
@@ -42,17 +47,20 @@ from app.constants.memory import (
     RELEVANCE_DROPOFF_RATIO,
     RERANK_BLEND_WEIGHT,
     RERANK_CANDIDATES,
-    RRF_K,
-    TRANSCRIPT_RECALL_LIMIT,
+    SAID_BEFORE,
+    SAID_BEFORE_MIN_SIMILARITY,
+    SAID_MAX_CHARS,
     MemoryRelationType,
 )
 from app.db.memory_scope import EVERYTHING, RecallScope, TimeWindow
 from app.db.redis import delete_cache
 from app.db.tables.memory import MemoryEntity, MemoryRecord
-from app.db.vector import memory_vectors
+from app.db.vector import memory_chats, memory_vectors
+from app.db.vector.memory_chats import ChatPassage, PassageSearch
 from app.decorators.caching import Cacheable
 from app.embeddings.engine import FAIL_FAST_ERRORS, active_model, embed_query, rerank
 from app.memory import pg_store
+from app.memory.fusion import fuse
 from app.memory.mappers import row_to_entry
 from app.memory.pg_store.episodes import entry_text
 from app.memory.user_time import local_today
@@ -124,8 +132,8 @@ async def recall(
     rows = {str(row.id): row for row, _ in [*ann_hits, *fts_hits]}
     candidates = [
         rows[memory_id]
-        for memory_id in _rrf_fuse(
-            [str(row.id) for row, _ in ann_hits], [str(row.id) for row, _ in fts_hits]
+        for memory_id in fuse(
+            (1.0, [str(row.id) for row, _ in ann_hits]), (1.0, [str(row.id) for row, _ in fts_hits])
         )
     ]
 
@@ -279,15 +287,6 @@ async def _fts_search(
     hits = await pg_store.fts_search(user_id, query, FTS_CANDIDATES, scope=scope)
     timings["fts_ms"] = _elapsed_ms(stage)
     return hits
-
-
-def _rrf_fuse(*ranked_lists: list[str]) -> list[str]:
-    """Reciprocal-rank fusion across ranked id lists, best fused score first."""
-    scores: dict[str, float] = {}
-    for ranked in ranked_lists:
-        for rank, item_id in enumerate(ranked):
-            scores[item_id] = scores.get(item_id, 0.0) + 1.0 / (RRF_K + rank + 1)
-    return sorted(scores, key=lambda item_id: scores[item_id], reverse=True)
 
 
 @dataclass
@@ -482,27 +481,99 @@ async def build_entries(scored: list[tuple[MemoryRecord, float]]) -> list[Memory
     return [details.entry(row, score) for row, score in scored]
 
 
-async def recall_transcripts(
-    user_id: str,
-    query: str,
-    limit: int = TRANSCRIPT_RECALL_LIMIT,
-    *,
-    window: TimeWindow = TimeWindow(),
-) -> list[tuple[str, str, float]]:
-    """Search raw conversation chunks: (date, chunk_text, similarity), best first.
+@dataclass(frozen=True)
+class RecalledChat:
+    """A past chat on one day, in the words that were used."""
 
-    The verbatim tier behind recall: when the user references an exact
-    detail from a past conversation ("that list you gave me", "the move you
-    suggested"), the compressed fact store may not hold it but the transcript
-    chunk does.
+    #: When its first words shown were said, on the user's clock.
+    began: datetime
+    #: What the user said: all of it when whole, else only what comes close to the query.
+    said: list[str]
+    whole: bool
+    #: The exchanges that come close to the query.
+    exchanges: list[str]
+
+
+async def said_before(
+    user_id: str, request: str, *, conversation_id: str | None
+) -> list[ChatPassage]:
+    """Return what the user said in past chats that bears on a request, closest first."""
+    embedding = await _embed_query_interactive(request)
+    if embedding is None:
+        return []
+    return await memory_chats.nearest_said(
+        user_id,
+        active_model().name,
+        embedding,
+        PassageSearch(
+            SAID_BEFORE, min_similarity=SAID_BEFORE_MIN_SIMILARITY, in_view=conversation_id
+        ),
+    )
+
+
+async def recall_chats(
+    user_id: str, query: str, *, window: TimeWindow = TimeWindow()
+) -> list[RecalledChat]:
+    """Return the past chats a query is about, oldest first.
+
+    What the user said is short and holds most answers, so the closest chats are read back with
+    all of it, and any other chat with the messages that come close. The replies are long and
+    mostly beside the point: only the closest are shown.
     """
     embedding = await _embed_query_interactive(query)
     if embedding is None:
         return []
-    hits = await memory_vectors.nearest_conversation_chunks(
-        user_id, active_model().name, embedding, limit, window=window
+    model, words = active_model().name, sorted(set(tokenize(query)))
+    best, messages, exchanges = await asyncio.gather(
+        memory_chats.nearest_chats(
+            user_id, model, embedding, words, CHATS_READ_WHOLE, window=window
+        ),
+        memory_chats.nearest_said(user_id, model, embedding, PassageSearch(CHAT_MESSAGES, window)),
+        memory_chats.nearest_exchanges(
+            user_id, model, embedding, PassageSearch(CHAT_EXCHANGES, window)
+        ),
     )
-    return [(hit.date.isoformat(), hit.content, hit.similarity) for hit in hits]
+    whole = await memory_chats.said_in(user_id, best)
+    close, replies = _by_chat(messages), _by_chat(exchanges)
+    recalled = [
+        _recalled(whole.get(chat, []), close[chat], replies[chat])
+        for chat in whole.keys() | close.keys() | replies.keys()
+    ]
+    return sorted(recalled, key=lambda chat: chat.began)
+
+
+def _recalled(
+    whole: list[ChatPassage], close: list[ChatPassage], replies: list[ChatPassage]
+) -> RecalledChat:
+    """Put a chat together: all the user said when it is read whole, else what came close."""
+    # A message found by one of its sentences knows which; the same message read whole does not.
+    said = sorted({p.seq: p for p in [*whole, *close]}.values(), key=lambda p: p.seq)
+    excerpts = [passage.excerpt(SAID_MAX_CHARS) for passage in said]
+    return RecalledChat(
+        began=min(datetime.combine(p.chat[1], p.time) for p in [*said, *replies]),
+        said=_within(excerpts, CHAT_SAID_MAX_CHARS) if whole else excerpts,
+        whole=bool(whole),
+        exchanges=[passage.content for passage in replies],
+    )
+
+
+def _by_chat(passages: list[ChatPassage]) -> defaultdict[memory_chats.ChatDay, list[ChatPassage]]:
+    """Return the passages of each chat, in the order they were said."""
+    found: defaultdict[memory_chats.ChatDay, list[ChatPassage]] = defaultdict(list)
+    for passage in sorted(passages, key=lambda passage: passage.seq):
+        found[passage.chat].append(passage)
+    return found
+
+
+def _within(lines: list[str], max_chars: int) -> list[str]:
+    """Return the lines that fit, in order."""
+    kept: list[str] = []
+    for line in lines:
+        max_chars -= len(line)
+        if max_chars < 0:
+            break
+        kept.append(line)
+    return kept
 
 
 async def _episode_summary_search(
@@ -534,7 +605,7 @@ def _is_word_char(char: str) -> bool:
     Hindi and other Indic vowels are combining marks, which \\w leaves out.
     """
     category = unicodedata.category(char)
-    return char == "'" or category[0] in "LM" or category == "Nd"
+    return char == "'" or category[0] in ("L", "M") or category == "Nd"
 
 
 def _drop_below_relevance(scored: list[_ScoredCandidate]) -> list[_ScoredCandidate]:
