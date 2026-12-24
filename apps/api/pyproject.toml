@@ -11,7 +11,7 @@ dependencies = [
   "pydantic>=2.12.3",
   "stackprinter>=0.2.12",
   "beartype>=0.21.0",
-  "orjson>=3.11.6",
+  "meteorjson[orjson]>=3.13.0",
   "httpx==0.28.1",
   "slowapi>=0.1.9",
   "fastapi-cache2[redis]>=0.1.8",
