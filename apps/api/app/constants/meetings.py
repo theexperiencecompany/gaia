@@ -29,6 +29,10 @@ MEETING_PAGES_EACH: Final[int] = 3
 MEETING_MAIL_BACK: Final[timedelta] = timedelta(days=90)
 MEETING_MAIL_READ: Final[int] = 6
 MEETING_MAIL_MAX_CHARS: Final[int] = 700
+#: Mail for an event with nobody on the invite, by its place and title: how much each search brings,
+#: and how many of the title's longest words, which say the most, are searched for on their own.
+MEETING_EVENT_MAIL_EACH: Final[int] = 4
+MEETING_TITLE_WORDS: Final[int] = 3
 MEETING_MEMORIES: Final[int] = 8
 MEETING_TASKS_READ: Final[int] = 200
 MEETING_DESCRIPTION_MAX_CHARS: Final[int] = 1_500
