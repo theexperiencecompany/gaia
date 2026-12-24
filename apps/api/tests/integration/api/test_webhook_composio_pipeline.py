@@ -184,6 +184,12 @@ class TestTriggerDeliveryToQueuedExecution:
             yield
 
     @pytest.fixture(autouse=True)
+    def _staying_owner(self) -> Iterator[None]:
+        """Nobody here is deleting their account; a locked owner's workflows are skipped."""
+        with patch("app.services.triggers.base.is_being_deleted", AsyncMock(return_value=False)):
+            yield
+
+    @pytest.fixture(autouse=True)
     def _noted_events(self) -> Iterator[AsyncMock]:
         """Record the per-workflow trigger count the handler stamps on every matched workflow."""
         noted = AsyncMock()

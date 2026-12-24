@@ -182,6 +182,7 @@
 @source "../../../../../../libs/shared/ts/src/icons/integration-logos.ts";
 @source "../../../../../../libs/shared/ts/src/icons/resolve-tool-icon.ts";
 @source "../../../../../../libs/shared/ts/src/icons/tool-icon-config.ts";
+@source "../../../../../../libs/shared/ts/src/settings/accountDeletion.ts";
 @source "../../../../../../libs/shared/ts/src/settings/queries.ts";
 @source "../../../../../../libs/shared/ts/src/todos/createTodoApi.ts";
 @source "../../../../../../libs/shared/ts/src/todos/index.ts";

@@ -422,11 +422,19 @@ class OnboardingSubdocument(BaseModel):
     overlay_opacity: int = 40
 
 
+class AccountDeletionState(BaseModel):
+    """An account its owner asked to delete: locked, and erased once erase_after passes."""
+
+    model_config = ConfigDict(frozen=True)
+
+    erase_after: datetime = Field(..., description="When the account is erased for good")
+
+
 class UserDocument(StoredDocument, HoldsQuietHours):
     """A user: the users row with its onboarding and platform links (their own tables) composed in.
 
-    quiet_hours and first_steps are composed from users columns; onboarding, platform_links and
-    platform_links_connected_at from child tables (see repositories/users.py).
+    quiet_hours and first_steps are composed from users columns; onboarding, platform_links,
+    platform_links_connected_at and deletion from child tables (see repositories/users.py).
     """
 
     email: StoredEmail
@@ -481,6 +489,8 @@ class UserDocument(StoredDocument, HoldsQuietHours):
     feature_flags: FeatureFlagChoices | None = None
     # Self-host (local auth) accounts only; hosted users never carry a role.
     role: InstanceRole | None = None
+    #: Set while the account waits to be erased; every surface but restore and sign out is locked.
+    deletion: AccountDeletionState | None = None
 
 
 class UserHours(HoldsQuietHours):
@@ -574,6 +584,7 @@ class AuthenticatedUser(BaseModel):
     signup_method: AuthenticationMethod | None = None
     last_login_at: datetime | None = None
     last_login_method: AuthenticationMethod | None = None
+    deletion: AccountDeletionState | None = None
 
     def with_timezone(self, timezone: str) -> "AuthenticatedUser":
         """A copy carrying the resolved home timezone (the model is frozen)."""
@@ -677,6 +688,9 @@ class AuthenticatedUserResponse(BaseModel):
     inactive_email_count: int | None = None
     first_steps: FirstStepsState | None = None
     role: InstanceRole | None = None
+    deletion: AccountDeletionState | None = Field(
+        default=None, description="Set while the account waits to be erased; only restore is open"
+    )
 
 
 class PersonalizationBundle(BaseModel):

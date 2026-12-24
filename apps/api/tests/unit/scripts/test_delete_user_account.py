@@ -1,1139 +1,205 @@
-"""Inventory helpers for the operational account-deletion script.
-
-The script is the GDPR/erasure path, so its inventory is what tells an operator
-whether anything of the user's survived. A collection silently skipped here reads
-as "nothing left to delete" — the one failure this file exists to catch.
-"""
+"""The operator's erasure script: who it may touch, and what it reports. The erasing is erase_account's."""
 
 from __future__ import annotations
 
 import argparse
-from contextlib import ExitStack
-from types import SimpleNamespace
-from typing import Any
-from unittest.mock import AsyncMock, MagicMock, Mock, call, patch
+from collections.abc import Iterator
+from datetime import UTC, datetime
+from unittest.mock import AsyncMock, patch
 
-import fakeredis
 import pytest
+from sqlalchemy.engine import make_url
 
 from app.config.settings import settings
 from app.models.payment_models import SubscriptionDocument
-from app.models.platform_models import PlatformLinkEntry
-from app.models.short_link_models import LinkSnapshot, RenderMode
 from app.models.user_models import UserDocument
-from app.scripts.delete_user_account import (
-    JFS_USERS_ROOT,
-    _build_footprint,
-    _delete_link_content,
-    _delete_local_stores,
-    _delete_postgres_data,
-    _delete_workos_identity,
-    _failures,
-    _Footprint,
-    _redis_user_keys,
-    _remove_resend_contact,
-    _revoke_external_access,
-    _run,
-    _stop_billing,
-    _verify_removal,
-)
+from app.scripts import delete_user_account as script
+from app.services.account_deletion.erase import ErasureIncompleteError
 
 UID = "67689b80006f6eec3f6f6df8"
-# Deliberately unnormalized: the footprint must lowercase and strip it.
-RAW_EMAIL = "User@Example.COM "
-PINNED = LinkSnapshot(
-    filename="a.pdf", mime="application/pdf", size_bytes=3, render=RenderMode.PDF, content_id="c-1"
-)
+AT = datetime(2026, 6, 1, tzinfo=UTC)
+
+pytestmark = pytest.mark.unit
 
 
-def _user_doc(uid: str = UID, email: str = "user@example.com", **fields: Any) -> UserDocument:
-    return UserDocument.model_validate({"id": uid, "email": email, "name": "U", **fields})
-
-
-def _link(platform: str, platform_user_id: str) -> PlatformLinkEntry:
-    return {
-        "platform": platform,
-        "platformUserId": platform_user_id,
-        "username": None,
-        "displayName": None,
-        "connectedAt": None,
+def _args(**overrides: object) -> argparse.Namespace:
+    given: dict[str, object] = {
+        "email": "User@Example.COM ",
+        "execute": True,
+        "uid": UID,
+        "confirm_email": " user@example.com",
     }
+    return argparse.Namespace(**{**given, **overrides})
 
 
 @pytest.fixture
-def resolved_users():
-    """Patch the email lookup to resolve to one user; tests override return_value."""
-    with patch(
-        "app.scripts.delete_user_account.user_repository.get_by_email",
-        new_callable=AsyncMock,
-        return_value=_user_doc(),
-    ) as finder:
-        yield finder
-
-
-@pytest.fixture(autouse=True)
-def stop_billing():
-    """Stand in for ending the user's Dodo subscriptions, which a run does first."""
-    with patch(
-        "app.scripts.delete_user_account.cancel_all_for_deletion",
-        new_callable=AsyncMock,
-        return_value=1,
-    ) as cancel:
-        yield cancel
-
-
-@pytest.fixture(autouse=True)
-def subscriptions():
-    with patch(
-        "app.scripts.delete_user_account.subscription_repository.list_for_user",
-        new_callable=AsyncMock,
-        return_value=[],
-    ) as listed:
-        yield listed
-
-
-# ---------------------------------------------------------------------------
-# Teardown helpers (the execute-mode phases)
-# ---------------------------------------------------------------------------
-
-
-_TELEGRAM_LINK = {
-    "telegram": PlatformLinkEntry(
-        platform="telegram",
-        platformUserId="tg-1",
-        username=None,
-        displayName=None,
-        connectedAt=None,
-    )
-}
-
-
-def _footprint(**overrides: Any) -> Any:
-    """Build a _Footprint with MagicMock clients; override any field by name."""
-
-    workos = MagicMock()
-    workos.user_management.delete_user = AsyncMock()
-    list_users_result = MagicMock()
-    list_users_result.data = []
-    workos.user_management.list_users = AsyncMock(return_value=list_users_result)
-
-    defaults: dict[str, Any] = {
-        "pg": MagicMock(),
-        "redis_client": MagicMock(),
-        "composio": MagicMock(),
-        "workos": workos,
-        "uid": UID,
-        "email": "user@example.com",
-        "platform_links": {},
-        "conversation_ids": [],
-        "composio_accounts": [],
-        "sandbox_ids": [],
-        "workos_users": [],
-        "redis_keys": [],
-        "jfs_path": JFS_USERS_ROOT / UID,
-        "link_snapshots": [],
-        "edition_keys": [],
-    }
-    defaults.update(overrides)
-    return _Footprint(**defaults)
-
-
-@pytest.fixture(autouse=True)
-def _clean_failures():
-    _failures.clear()
-    yield
-    _failures.clear()
-
-
-@pytest.mark.unit
-class TestRevokeExternalAccess:
-    async def test_deletes_every_composio_account_then_kills_sandboxes(self) -> None:
-        account = MagicMock()
-        account.id = "acc-1"
-        account.toolkit.slug = "gmail"
-        d = _footprint(composio_accounts=[account], sandbox_ids=["sbx-1"])
-
-        with patch("app.scripts.delete_user_account.AsyncSandbox") as sandbox:
-            sandbox.kill = AsyncMock()
-            await _revoke_external_access(d)
-
-        d.composio.connected_accounts.delete.assert_called_once_with(nanoid="acc-1")
-        sandbox.kill.assert_awaited_once_with(
-            "sbx-1", api_key=settings.E2B_API_KEY, domain=settings.E2B_DOMAIN
-        )
-
-    async def test_a_composio_failure_is_recorded_not_raised(self) -> None:
-        account = MagicMock()
-        account.id = "acc-boom"
-        account.toolkit.slug = "gmail"
-        d = _footprint(composio_accounts=[account])
-        d.composio.connected_accounts.delete.side_effect = RuntimeError("api down")
-
-        with patch("app.scripts.delete_user_account.AsyncSandbox") as sandbox:
-            sandbox.kill = AsyncMock()
-            await _revoke_external_access(d)
-
-        assert len(_failures) == 1
-        assert "composio:acc-boom" in _failures[0]
-
-    async def test_a_sandbox_kill_failure_is_recorded_not_raised(self) -> None:
-        d = _footprint(sandbox_ids=["sbx-boom"])
-        with patch("app.scripts.delete_user_account.AsyncSandbox") as sandbox:
-            sandbox.kill = AsyncMock(side_effect=RuntimeError("kill failed"))
-            await _revoke_external_access(d)
-
-        assert len(_failures) == 1
-        assert "e2b:sbx-boom" in _failures[0]
-
-
-class TestDeleteNewStores:
-    """The stores the briefing and links work added, which a user_id sweep alone misses."""
-
-    async def test_every_pinned_snapshots_bytes_are_deleted(self, capsys: Any) -> None:
-        snapshots = [
-            LinkSnapshot.model_construct(content_id="c-1"),
-            LinkSnapshot.model_construct(content_id="c-2"),
-        ]
-        d = _footprint(link_snapshots=snapshots)
-
-        with patch(
-            "app.scripts.delete_user_account.delete_snapshot", new_callable=AsyncMock
-        ) as delete:
-            await _delete_link_content(d)
-
-        assert delete.await_args_list == [call(UID, snapshots[0]), call(UID, snapshots[1])]
-        assert capsys.readouterr().out.splitlines() == [
-            "[link_content] deleted c-1",
-            "[link_content] deleted c-2",
-        ]
-
-    async def test_every_brief_edition_image_is_deleted(self, capsys: Any) -> None:
-        d = _footprint(edition_keys=["k-1", "k-2"])
-
-        with patch(
-            "app.scripts.delete_user_account.delete_edition", new_callable=AsyncMock
-        ) as delete:
-            await _delete_link_content(d)
-
-        assert delete.await_args_list == [call(UID, "k-1"), call(UID, "k-2")]
-        out = capsys.readouterr().out
-        assert "[link_content] deleted brief edition k-1" in out.splitlines()
-
-    async def test_an_edition_that_will_not_delete_is_a_failed_step(self) -> None:
-        d = _footprint(edition_keys=["k-1"])
-
-        with patch(
-            "app.scripts.delete_user_account.delete_edition",
-            new_callable=AsyncMock,
-            side_effect=RuntimeError("bucket down"),
-        ):
-            await _delete_link_content(d)
-
-        assert _failures == ["link_content:edition:k-1: RuntimeError: bucket down"]
-
-    async def test_a_snapshot_that_will_not_delete_is_a_failed_step(self) -> None:
-        snapshot = LinkSnapshot.model_construct(content_id="c-1")
-        d = _footprint(link_snapshots=[snapshot])
-
-        with patch(
-            "app.scripts.delete_user_account.delete_snapshot",
-            new_callable=AsyncMock,
-            side_effect=RuntimeError("bucket down"),
-        ):
-            await _delete_link_content(d)
-
-        assert _failures == ["link_content:c-1: RuntimeError: bucket down"]
-
-
-class TestDeletePostgresData:
-    """The checkpoint sweep; the cascade itself is proved on real Postgres (test_account_erasure)."""
-
-    @pytest.fixture(autouse=True)
-    def _repositories(self) -> Any:
-        with (
-            patch("app.scripts.delete_user_account.user_repository") as users,
-            patch("app.scripts.delete_user_account.bot_session_repository") as sessions,
-            patch("app.scripts.delete_user_account.link_report_repository") as reports,
-            patch("app.scripts.delete_user_account.support_request_repository") as requests,
-        ):
-            reports.delete_by_reporter = AsyncMock(return_value=0)
-            requests.delete_for_requester = AsyncMock(return_value=0)
-            users.delete = AsyncMock(return_value=True)
-            users.count_rows_deleted_with = AsyncMock(return_value={"users": 1})
-            sessions.delete_for_platform_user = AsyncMock(return_value=0)
-            yield SimpleNamespace(
-                users=users, sessions=sessions, reports=reports, requests=requests
-            )
-
-    async def test_checkpoint_threads_are_swept_then_the_user_is_deleted(
-        self, _repositories: Any
-    ) -> None:
-        d = _footprint(conversation_ids=["conv-1"])
-        cur = MagicMock()
-        cur.rowcount = 0
-        d.pg.cursor.return_value.__enter__.return_value = cur
-
-        await _delete_postgres_data(d)
-
-        calls = cur.execute.call_args_list
-        assert [c.args[0].split("FROM ")[1].split(" ")[0] for c in calls] == [
-            "checkpoint_writes",
-            "checkpoint_blobs",
-            "checkpoints",
-        ]
-        assert {c.args[1] for c in calls} == {("%conv-1%",)}
-        d.pg.commit.assert_called_once()
-        _repositories.users.delete.assert_awaited_once_with(UID)
-
-    async def test_the_like_pattern_escapes_wildcards_in_conversation_ids(self) -> None:
-        d = _footprint(conversation_ids=["a%b_c\\d"])
-        cur = MagicMock()
-        cur.rowcount = 0
-        d.pg.cursor.return_value.__enter__.return_value = cur
-
-        await _delete_postgres_data(d)
-
-        patterns = {c.args[1][0] for c in cur.execute.call_args_list}
-        # % _ and \\ are backslash-escaped so the id only ever matches itself.
-        assert patterns == {"%a\\%b\\_c\\\\d%"}
-
-    async def test_an_exception_rolls_back_keeps_the_user_and_is_recorded(
-        self, _repositories: Any
-    ) -> None:
-        d = _footprint()
-        d.pg.cursor.side_effect = RuntimeError("pg down")
-
-        await _delete_postgres_data(d)
-
-        d.pg.rollback.assert_called_once()
-        d.pg.commit.assert_not_called()
-        _repositories.users.delete.assert_not_awaited()
-        assert len(_failures) == 1
-        assert _failures[0].startswith("postgres:")
-
-    async def test_each_linked_bot_session_the_requests_and_the_reports_are_erased_by_owner(
-        self, _repositories: Any
-    ) -> None:
-        links = {"telegram": _link("telegram", "tg-1"), "discord": _link("discord", "dc-9")}
-        d = _footprint(platform_links=links)
-
-        await _delete_postgres_data(d)
-
-        erased = _repositories.sessions.delete_for_platform_user.await_args_list
-        assert [(c.kwargs["platform"], c.kwargs["platform_user_id"]) for c in erased] == [
-            ("telegram", "tg-1"),
-            ("discord", "dc-9"),
-        ]
-        _repositories.requests.delete_for_requester.assert_awaited_once_with(
-            user_id=UID, email="user@example.com"
-        )
-        _repositories.reports.delete_by_reporter.assert_awaited_once_with(UID)
-        _repositories.users.count_rows_deleted_with.assert_awaited_once_with(UID)
-
-    async def test_what_was_erased_is_reported_per_store_and_zero_counts_stay_quiet(
-        self, _repositories: Any, capsys: Any
-    ) -> None:
-        d = _footprint(platform_links={"telegram": _link("telegram", "tg-1")})
-        _repositories.sessions.delete_for_platform_user.return_value = 2
-        _repositories.requests.delete_for_requester.return_value = 3
-        _repositories.reports.delete_by_reporter.return_value = 4
-
-        await _delete_postgres_data(d)
-
-        assert capsys.readouterr().out.splitlines() == [
-            "[postgres] bot_sessions[telegram]: deleted 2",
-            "[postgres] support_requests[user or email]: deleted 3",
-            "[postgres] link_reports[reporter]: deleted 4",
-            "[postgres] users: deleted 1, cascading to {'users': 1}",
-        ]
-
-    async def test_nothing_to_erase_reports_only_the_user_row(
-        self, _repositories: Any, capsys: Any
-    ) -> None:
-        d = _footprint(platform_links={"telegram": _link("telegram", "tg-1")})
-
-        await _delete_postgres_data(d)
-
-        assert capsys.readouterr().out.splitlines() == [
-            "[postgres] users: deleted 1, cascading to {'users': 1}"
-        ]
-
-
-@pytest.mark.unit
-class TestDeleteLocalStores:
-    def test_juicefs_and_redis_are_cleared(self, tmp_path: Any, capsys: Any) -> None:
-        ws = tmp_path / "ws"
-        ws.mkdir()
-        d = _footprint(redis_keys=["k1", "k2"], jfs_path=ws)
-
-        with patch("app.scripts.delete_user_account.shutil.rmtree") as rmtree:
-            _delete_local_stores(d)
-
-        out = capsys.readouterr().out
-        assert f"[juicefs] removed {ws}" in out
-        assert "[redis] unlinked 2 keys" in out
-        rmtree.assert_called_once_with(ws)
-        d.redis_client.unlink.assert_called_once_with("k1", "k2")
-
-    @pytest.mark.regression
-    def test_a_linked_chat_accounts_cached_sign_in_goes_too(self) -> None:
-        """Its key holds the platform's id, not the uid, so the sweep by uid never saw it."""
-        jfs = MagicMock()
-        jfs.exists.return_value = False
-        redis = fakeredis.FakeRedis()
-        for key in ("bot_user:telegram:tg-1", "bot_user:telegram:tg-2", f"plan:{UID}"):
-            redis.set(key, "x")
-        d = _footprint(
-            jfs_path=jfs,
-            redis_client=redis,
-            redis_keys=[f"plan:{UID}"],
-            platform_links=_TELEGRAM_LINK,
-        )
-
-        _delete_local_stores(d)
-
-        assert redis.keys("*") == [b"bot_user:telegram:tg-2"]
-
-    def test_the_inventory_names_a_cached_sign_in_only_while_it_exists(self) -> None:
-        redis = fakeredis.FakeRedis()
-        redis.set(f"plan:{UID}", "x")
-        redis.set("plan:someone-else", "x")
-        assert _redis_user_keys(redis, UID, _TELEGRAM_LINK) == [f"plan:{UID}"]
-
-        redis.set("bot_user:telegram:tg-1", "x")
-        assert _redis_user_keys(redis, UID, _TELEGRAM_LINK) == [
-            "bot_user:telegram:tg-1",
-            f"plan:{UID}",
-        ]
-
-    def test_a_missing_juicefs_path_is_not_rmtree_d(self) -> None:
-        jfs = MagicMock()
-        jfs.exists.return_value = False
-        d = _footprint(jfs_path=jfs)
-
-        with patch("app.scripts.delete_user_account.shutil.rmtree") as rmtree:
-            _delete_local_stores(d)
-
-        rmtree.assert_not_called()
-
-        assert not _failures
-
-    def test_redis_unlink_is_skipped_without_keys_but_still_reported(self, capsys: Any) -> None:
-        d = _footprint(redis_keys=[])
-
-        _delete_local_stores(d)
-
-        d.redis_client.unlink.assert_not_called()
-        assert "[redis] unlinked 0 keys" in capsys.readouterr().out
-
-
-@pytest.mark.unit
-class TestRemoveResendContact:
-    def test_removes_the_contact_when_an_audience_is_configured(self, capsys: Any) -> None:
-        with (
-            patch("app.scripts.delete_user_account.resend") as resend,
-            patch("app.scripts.delete_user_account.settings") as settings,
-        ):
-            settings.RESEND_API_KEY = "rk"
-            settings.RESEND_AUDIENCE_ID = "aud-1"
-            _remove_resend_contact(_footprint())
-
-        assert resend.api_key == "rk"
-        resend.Contacts.remove.assert_called_once_with(
-            audience_id="aud-1", email="user@example.com"
-        )
-        assert "[resend] removed contact user@example.com" in capsys.readouterr().out
-
-    def test_skips_without_an_audience_id(self) -> None:
-        with (
-            patch("app.scripts.delete_user_account.resend") as resend,
-            patch("app.scripts.delete_user_account.settings") as settings,
-        ):
-            settings.RESEND_API_KEY = "rk"
-            settings.RESEND_AUDIENCE_ID = None
-            _remove_resend_contact(_footprint())
-
-        resend.Contacts.remove.assert_not_called()
-
-
-@pytest.mark.unit
-class TestDeleteWorkosIdentity:
-    async def test_deletes_every_workos_user(self) -> None:
-        user = MagicMock()
-        user.id = "wus-1"
-        d = _footprint(workos_users=[user])
-
-        await _delete_workos_identity(d)
-
-        d.workos.user_management.delete_user.assert_awaited_once_with("wus-1")
-
-    async def test_a_delete_failure_is_recorded_not_raised(self) -> None:
-        user = MagicMock()
-        user.id = "wus-boom"
-        d = _footprint(workos_users=[user])
-        d.workos.user_management.delete_user = AsyncMock(side_effect=RuntimeError("down"))
-
-        await _delete_workos_identity(d)
-
-        assert any("workos:wus-boom" in f for f in _failures)
-
-
-@pytest.mark.unit
-class TestRunGuards:
-    async def test_execute_mode_aborts_when_uid_does_not_match(
-        self, resolved_users: AsyncMock, monkeypatch: Any
-    ) -> None:
-        args = argparse.Namespace(
-            email="User@Example.com ", execute=True, uid="0" * 24, confirm_email="user@example.com"
-        )
-        with (
-            patch("app.scripts.delete_user_account._build_footprint", new_callable=AsyncMock),
-        ):
-            with pytest.raises(SystemExit, match="does not match resolved uid"):
-                await _run(args)
-
-    async def test_dry_run_reports_without_deleting(
-        self, resolved_users: AsyncMock, monkeypatch: Any, capsys: Any
-    ) -> None:
-        args = argparse.Namespace(
-            email="user@example.com", execute=False, uid=None, confirm_email=None
-        )
-        footprint = _footprint()
-        phase_names = [
-            "_revoke_external_access",
-            "_delete_postgres_data",
-            "_delete_local_stores",
-            "_remove_resend_contact",
-            "_delete_workos_identity",
-            "_verify_removal",
-        ]
-        phase_mocks = {name: MagicMock() for name in phase_names}
-        phase_patches = [
-            patch(f"app.scripts.delete_user_account.{name}", new=phase_mocks[name])
-            for name in phase_names
-        ]
-        with ExitStack() as stack:
-            stack.enter_context(
-                patch(
-                    "app.scripts.delete_user_account._build_footprint",
-                    new_callable=AsyncMock,
-                    return_value=footprint,
-                )
-            )
-            for ph in phase_patches:
-                stack.enter_context(ph)
-            rc = await _run(args)
-
-        # The resolve step sees the normalized email.
-        resolved_users.assert_awaited_once_with("user@example.com")
-        for mock in phase_mocks.values():
-            mock.assert_not_called()
-        assert rc == 0
-        out = capsys.readouterr().out
-        assert f"user: user@example.com  uid={UID}  name=U" in out
-        assert "mode: DRY-RUN" in out
-        assert "DRY-RUN complete" in out
-
-
-# ---------------------------------------------------------------------------
-# Failure branches of the delete phases + verification + execute-mode run
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.unit
-class TestDeleteLocalStoresFailures:
-    def test_a_juicefs_rmtree_failure_is_recorded_not_raised(self, tmp_path: Any) -> None:
-        ws = tmp_path / "ws"
-        ws.mkdir()
-        d = _footprint(jfs_path=ws)
-
-        with patch(
-            "app.scripts.delete_user_account.shutil.rmtree", side_effect=RuntimeError("busy")
-        ):
-            _delete_local_stores(d)
-
-        assert any(f.startswith("juicefs:") for f in _failures)
-
-    def test_a_redis_unlink_failure_is_recorded_not_raised(self) -> None:
-        d = _footprint(redis_keys=["k1"])
-        d.redis_client.unlink.side_effect = RuntimeError("redis down")
-
-        _delete_local_stores(d)
-
-        assert any(f.startswith("redis:") for f in _failures)
-
-
-@pytest.mark.unit
-class TestRemoveResendContactFailure:
-    def test_a_resend_failure_is_recorded_not_raised(self) -> None:
-        with (
-            patch("app.scripts.delete_user_account.resend") as resend,
-            patch("app.scripts.delete_user_account.settings") as settings,
-        ):
-            settings.RESEND_API_KEY = "rk"
-            settings.RESEND_AUDIENCE_ID = "aud-1"
-            resend.Contacts.remove.side_effect = RuntimeError("resend down")
-            _remove_resend_contact(_footprint())
-
-        assert any(f.startswith("resend:") for f in _failures)
-
-
-@pytest.mark.unit
-class TestVerifyRemoval:
-    async def _verify(
-        self,
-        d: Any,
-        *,
-        pg: dict[str, int] | None = None,
-        redis_keys: list[str] | None = None,
-        jfs_exists: bool = False,
-    ) -> int:
-        jfs = MagicMock()
-        jfs.exists.return_value = jfs_exists
-        d.jfs_path = jfs
-        with (
-            patch(
-                "app.scripts.delete_user_account._pg_inventory",
-                new_callable=AsyncMock,
-                return_value=pg or {},
-            ) as pg_inv,
-            patch(
-                "app.scripts.delete_user_account._redis_user_keys",
-                return_value=redis_keys or [],
-            ) as redis_inv,
-        ):
-            rc = await _verify_removal(d)
-
-        # The sweep re-inventories the SAME stores the footprint opened, scoped
-        # to this user — a drifted argument would verify someone else.
-        pg_inv.assert_awaited_once_with(d.uid)
-        redis_inv.assert_called_once_with(d.redis_client, d.uid, d.platform_links)
-        return rc
-
-    async def test_every_store_clean_with_no_failures_returns_zero(self, capsys: Any) -> None:
-        d = _footprint()
-
-        rc = await self._verify(d)
-
-        assert rc == 0
-        out = capsys.readouterr().out
-        assert "postgres: CLEAN" in out
-        assert "redis: CLEAN" in out
-        assert "juicefs: CLEAN" in out
-        assert "composio: CLEAN" in out
-        assert "workos: CLEAN" in out
-        # The operator is told, with the uid, what the server cannot delete.
-        assert f"MANUAL FOLLOW-UP: delete the PostHog person for distinct_id {UID}" in out
-        assert f"MANUAL FOLLOW-UP: delete Langfuse traces for user_id {UID}" in out
-
-    async def test_a_surviving_remnant_returns_one(self, capsys: Any) -> None:
-        d = _footprint()
-
-        rc = await self._verify(d, pg={"todos": 2})
-
-        assert rc == 1
-        out = capsys.readouterr().out
-        assert "postgres: REMNANT {'todos': 2}" in out
-
-    async def test_each_store_remnant_is_reported_verbatim(self, capsys: Any) -> None:
-        d = _footprint()
-
-        rc = await self._verify(
-            d,
-            pg={"memories": 1},
-            redis_keys=["rkey"],
-            jfs_exists=True,
-        )
-
-        assert rc == 1
-        out = capsys.readouterr().out
-        assert "postgres: REMNANT {'memories': 1}" in out
-        assert "redis: REMNANT ['rkey']" in out
-        assert "juicefs: REMNANT True" in out
-
-    async def test_composio_remnant_counts_only_active_accounts(self, capsys: Any) -> None:
-        active = MagicMock()
-        active.id = "acc-active"
-        active.status = "ACTIVE"
-        inactive = MagicMock()
-        inactive.id = "acc-revoked"
-        inactive.status = "REVOKED"
-        d = _footprint()
-        listing = MagicMock()
-        listing.items = [active, inactive]
-        d.composio.connected_accounts.list.return_value = listing
-
-        rc = await self._verify(d)
-
-        d.composio.connected_accounts.list.assert_called_once_with(user_ids=[UID])
-        assert rc == 1
-        out = capsys.readouterr().out
-        assert "composio: REMNANT ['acc-active']" in out
-        assert "acc-revoked" not in out
-
-    async def test_a_composio_listing_without_items_reads_as_clean(self, capsys: Any) -> None:
-        d = _footprint()
-        # Some backends omit `items` entirely; the sweep must treat that as
-        # "no accounts left", not crash the verification pass.
-        d.composio.connected_accounts.list = Mock(return_value=object())
-
-        rc = await self._verify(d)
-
-        assert rc == 0
-        assert "composio: CLEAN" in capsys.readouterr().out
-
-    async def test_workos_remnant_lists_by_email_and_reports_ids(self, capsys: Any) -> None:
-        survivor = MagicMock()
-        survivor.id = "wus-1"
-        d = _footprint()
-        d.workos.user_management.list_users = AsyncMock(return_value=MagicMock(data=[survivor]))
-
-        rc = await self._verify(d)
-
-        d.workos.user_management.list_users.assert_awaited_once_with(email=d.email)
-        assert rc == 1
-        assert "workos: REMNANT ['wus-1']" in capsys.readouterr().out
-
-    async def test_failed_steps_return_one_even_when_every_store_is_clean(
-        self, capsys: Any
-    ) -> None:
-        _failures.append("composio:acc-1: RuntimeError: api down")
-        try:
-            rc = await self._verify(_footprint())
-        finally:
-            _failures.clear()
-
-        assert rc == 1
-        out = capsys.readouterr().out
-        assert "FAILED STEPS:" in out
-        assert "composio:acc-1" in out
-
-
-async def _run_build_footprint(
-    user: UserDocument,
-    *,
-    uid: str = UID,
-    composio_items: list[Any] | None = None,
-    workos_users: list[Any] | None = None,
-    pg_counts: dict[str, int] | None = None,
-    subscriptions: list[SubscriptionDocument] | None = None,
-) -> tuple[Any, dict[str, Any]]:
-    """Call _build_footprint under the standard client patches.
-
-    Returns the footprint plus every mock the tests need to inspect.
-    """
-
-    args = argparse.Namespace(email=RAW_EMAIL)
-    conn = MagicMock()
-    cur = MagicMock()
-    conn.cursor.return_value.__enter__.return_value = cur
-
-    composio = MagicMock()
-    listing = MagicMock()
-    listing.items = composio_items or []
-    composio.connected_accounts.list.return_value = listing
-
-    workos = MagicMock()
-    workos_result = MagicMock()
-    workos_result.data = workos_users or []
-    workos.user_management.list_users = AsyncMock(return_value=workos_result)
-
-    redis_client = MagicMock()
-
+def found() -> Iterator[AsyncMock]:
     with (
-        patch(
-            "app.scripts.delete_user_account.psycopg.connect", return_value=conn
-        ) as mock_pg_connect,
-        patch(
-            "app.scripts.delete_user_account.redislib.Redis.from_url",
-            return_value=redis_client,
-        ) as mock_redis_from_url,
-        patch("app.scripts.delete_user_account.Composio", return_value=composio) as mock_composio,
-        patch(
-            "app.scripts.delete_user_account.AsyncWorkOSClient", return_value=workos
-        ) as mock_workos_cls,
-        patch(
-            "app.scripts.delete_user_account._pg_inventory",
-            new_callable=AsyncMock,
-            return_value={"memories": 1} if pg_counts is None else pg_counts,
-        ) as mock_pg_inv,
-        patch(
-            "app.scripts.delete_user_account._redis_user_keys",
-            return_value=["cache:k1"],
-        ) as mock_redis_inv,
-        patch(
-            "app.scripts.delete_user_account.e2b_sandbox_repository.sandbox_ids_for_user",
-            new_callable=AsyncMock,
-            return_value=["sbx-1"],
-        ) as mock_sandbox_ids,
-        patch(
-            "app.scripts.delete_user_account.short_link_repository.pinned_snapshots",
-            new_callable=AsyncMock,
-            return_value=[PINNED],
-        ) as mock_pinned_snapshots,
-        patch(
-            "app.scripts.delete_user_account.conversation_repository.ids_for_user",
-            new_callable=AsyncMock,
-            return_value=["conv-1"],
-        ) as mock_conversation_ids,
-        patch(
-            "app.scripts.delete_user_account.briefing_repository.edition_keys_of",
-            new_callable=AsyncMock,
-            return_value=["k-1"],
-        ) as mock_edition_keys,
-        patch(
-            "app.scripts.delete_user_account.subscription_repository.list_for_user",
-            new_callable=AsyncMock,
-            return_value=subscriptions or [],
-        ) as mock_subscriptions,
+        patch.object(
+            script.user_repository,
+            "get_by_email",
+            AsyncMock(
+                return_value=UserDocument(
+                    id=UID,
+                    email="user@example.com",
+                    name="U",
+                    platform_links={"telegram": {"id": "tg-1"}},
+                )
+            ),
+        ) as get_by_email,
+        patch.object(
+            script.user_repository,
+            "count_rows_deleted_with",
+            AsyncMock(return_value={"users": 1, "notes": 0}),
+        ),
+        patch.object(script.conversation_repository, "ids_for_user", AsyncMock(return_value=["c"])),
+        patch.object(
+            script.e2b_sandbox_repository, "sandbox_ids_for_user", AsyncMock(return_value=["sbx"])
+        ),
+        patch.object(
+            script.subscription_repository,
+            "list_for_user",
+            AsyncMock(
+                return_value=[
+                    SubscriptionDocument(
+                        dodo_subscription_id=name, user_id=UID, status=status, created_at=AT
+                    )
+                    for name, status in (("sub_1", "on_hold"), ("sub_0", "expired"))
+                ]
+            ),
+        ),
+        patch.object(script, "boot_process"),
     ):
-        d = await _build_footprint(args, user, uid)
-
-    mocks: dict[str, Any] = {
-        "pg_connect": mock_pg_connect,
-        "redis_from_url": mock_redis_from_url,
-        "composio_cls": mock_composio,
-        "workos_cls": mock_workos_cls,
-        "composio": composio,
-        "workos": workos,
-        "conn": conn,
-        "redis_client": redis_client,
-        "pg_inv": mock_pg_inv,
-        "redis_inv": mock_redis_inv,
-        "sandbox_ids": mock_sandbox_ids,
-        "pinned_snapshots": mock_pinned_snapshots,
-        "conversation_ids": mock_conversation_ids,
-        "edition_keys": mock_edition_keys,
-        "subscriptions": mock_subscriptions,
-    }
-    return d, mocks
+        yield get_by_email
 
 
-@pytest.mark.unit
-class TestBuildFootprint:
-    async def test_opens_every_client_with_the_configured_settings(self) -> None:
-        d, mocks = await _run_build_footprint(_user_doc())
-
-        mocks["pg_connect"].assert_called_once_with(settings.POSTGRES_URL)
-        mocks["redis_from_url"].assert_called_once_with(settings.REDIS_URL)
-        mocks["composio_cls"].assert_called_once_with(api_key=settings.COMPOSIO_KEY)
-        mocks["workos_cls"].assert_called_once_with(
-            api_key=settings.WORKOS_API_KEY, client_id=settings.WORKOS_CLIENT_ID
-        )
-
-    async def test_collects_the_full_inventory_into_the_footprint(self, capsys: Any) -> None:
-        account = MagicMock()
-        account.id = "acc-1"
-        workos_user = MagicMock()
-        workos_user.id = "wus-1"
-
-        user = _user_doc(platform_links={"telegram": {"id": "tg-1"}})
-
-        d, mocks = await _run_build_footprint(
-            user, composio_items=[account], workos_users=[workos_user]
-        )
-
-        # The footprint carries the exact client objects that were opened...
-        assert d.pg is mocks["conn"]
-        assert d.redis_client is mocks["redis_client"]
-        assert d.composio is mocks["composio"]
-        assert d.workos is mocks["workos"]
-        assert d.uid == UID
-        # ...the inventory, scoped to this user and the normalized email...
-        mocks["pg_inv"].assert_awaited_once_with(UID)
-        mocks["redis_inv"].assert_called_once_with(mocks["redis_client"], UID, d.platform_links)
-        assert d.redis_keys == ["cache:k1"]
-        # ...and every field the teardown and verification phases need.
-        # The email is normalized exactly like the resolve step normalizes it.
-        assert d.email == "user@example.com"
-        assert d.platform_links == {"telegram": _link("telegram", "tg-1")}
-        assert d.sandbox_ids == ["sbx-1"]
-        assert d.conversation_ids == ["conv-1"]
-        assert d.composio_accounts == [account]
-        assert d.workos_users == [workos_user]
-        assert d.jfs_path == JFS_USERS_ROOT / UID
-        assert d.edition_keys == ["k-1"]
-        assert [(p.filename, p.content_id) for p in d.link_snapshots] == [("a.pdf", "c-1")]
-        mocks["pinned_snapshots"].assert_awaited_once_with(UID)
-        mocks["edition_keys"].assert_awaited_once_with(UID)
-        mocks["sandbox_ids"].assert_awaited_once_with(UID)
-        mocks["conversation_ids"].assert_awaited_once_with(UID)
-        mocks["composio"].connected_accounts.list.assert_called_once_with(user_ids=[UID])
-        mocks["workos"].user_management.list_users.assert_awaited_once_with(email=RAW_EMAIL)
-        out = capsys.readouterr().out
-        assert "postgres: {'memories': 1}" in out
-        assert "redis: 1 keys" in out
-        assert "e2b sandboxes: ['sbx-1']" in out
-        assert "conversations (checkpoint threads to sweep): 1" in out
-        assert "platform_links: ['telegram']" in out
-        assert "brief edition images: 1" in out.splitlines()
-        assert "shared-link snapshots: 1" in out.splitlines()
-
-    async def test_an_empty_postgres_inventory_prints_none_not_an_empty_dict(
-        self, capsys: Any
-    ) -> None:
-        """An empty postgres inventory must print "postgres: none", not "postgres: {}"."""
-        await _run_build_footprint(_user_doc(), pg_counts={})
-
-        assert "postgres: none" in capsys.readouterr().out.splitlines()
-
-    @pytest.mark.parametrize("links", [None, {}])
-    async def test_a_user_with_no_links_has_no_bot_sessions_to_erase(self, links: Any) -> None:
-        d, _ = await _run_build_footprint(_user_doc(platform_links=links))
-
-        assert d.platform_links == {}
-
-    async def test_aborts_when_the_jfs_path_escapes_the_users_root(self) -> None:
-        with pytest.raises(SystemExit, match="refusing to touch"):
-            await _run_build_footprint(_user_doc(), uid="../escape")
+@pytest.fixture
+def erased() -> Iterator[AsyncMock]:
+    with patch.object(script, "erase_account", AsyncMock()) as erase:
+        yield erase
 
 
-@pytest.mark.unit
-class TestRunExecuteMode:
-    async def test_aborts_when_resolved_uid_is_not_24_hex(self, resolved_users: AsyncMock) -> None:
-        args = argparse.Namespace(
-            email="user@example.com", execute=True, uid=UID, confirm_email="user@example.com"
-        )
-        resolved_users.return_value = _user_doc(uid="")
+async def test_a_dry_run_shows_what_would_go_and_erases_nothing(
+    found: AsyncMock, erased: AsyncMock, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert await script._run(_args(execute=False, uid=None, confirm_email=None)) == 0
 
-        with (
-            pytest.raises(SystemExit, match="not a 24-hex ObjectId"),
-        ):
-            await _run(args)
+    for read in (
+        script.user_repository.count_rows_deleted_with,
+        script.conversation_repository.ids_for_user,
+        script.e2b_sandbox_repository.sandbox_ids_for_user,
+        script.subscription_repository.list_for_user,
+    ):
+        assert isinstance(read, AsyncMock)
+        assert {asked.args for asked in read.await_args_list} == {(UID,)}
 
-    async def test_an_unknown_email_aborts_before_anything_runs(
-        self, resolved_users: AsyncMock
-    ) -> None:
-        args = argparse.Namespace(
-            email="nobody@example.com", execute=True, uid=UID, confirm_email="nobody@example.com"
-        )
-        resolved_users.return_value = None
-
-        with pytest.raises(SystemExit, match=r"^ABORT: no user has this email$"):
-            await _run(args)
-
-    async def test_execute_mode_aborts_when_confirm_email_does_not_match(
-        self, resolved_users: AsyncMock
-    ) -> None:
-        args = argparse.Namespace(
-            email="user@example.com", execute=True, uid=UID, confirm_email="other@example.com"
-        )
-
-        with (
-            pytest.raises(SystemExit, match=r"^ABORT: --confirm-email does not match email$"),
-        ):
-            await _run(args)
-
-    async def test_execute_mode_aborts_when_confirm_email_is_missing(
-        self, resolved_users: AsyncMock
-    ) -> None:
-        """Must abort even when the fallback string would coincidentally compare equal to the email."""
-        args = argparse.Namespace(email="x@x.co", execute=True, uid=UID, confirm_email=None)
-        resolved_users.return_value = _user_doc(email="x@x.co")
-
-        with (
-            pytest.raises(SystemExit, match=r"^ABORT: --confirm-email does not match email$"),
-        ):
-            await _run(args)
-
-    async def test_nothing_is_deleted_while_dodo_could_still_charge(
-        self, resolved_users: AsyncMock, stop_billing: AsyncMock
-    ) -> None:
-        args = argparse.Namespace(
-            email="user@example.com", execute=True, uid=UID, confirm_email="user@example.com"
-        )
-        stop_billing.side_effect = RuntimeError("Dodo down")
-
-        with (
-            patch(
-                "app.scripts.delete_user_account._build_footprint",
-                new_callable=AsyncMock,
-                return_value=_footprint(),
-            ),
-            patch("app.scripts.delete_user_account._revoke_external_access") as revoke,
-            pytest.raises(SystemExit, match=r"^ABORT: nothing deleted.*Dodo down"),
-        ):
-            await _run(args)
-
-        stop_billing.assert_awaited_once_with(UID)
-        revoke.assert_not_called()
-
-    async def test_execute_mode_runs_every_phase_then_verifies(
-        self, resolved_users: AsyncMock, capsys: Any
-    ) -> None:
-        args = argparse.Namespace(
-            email="user@example.com", execute=True, uid=UID, confirm_email="user@example.com"
-        )
-        jfs = MagicMock()
-        jfs.exists.return_value = False
-        footprint = _footprint(jfs_path=jfs)
-
-        with (
-            patch(
-                "app.scripts.delete_user_account._build_footprint",
-                new_callable=AsyncMock,
-                return_value=footprint,
-            ),
-            patch("app.scripts.delete_user_account.resend"),
-            patch(
-                "app.scripts.delete_user_account.user_repository.delete",
-                new_callable=AsyncMock,
-                return_value=True,
-            ),
-            patch(
-                "app.scripts.delete_user_account.link_report_repository.delete_by_reporter",
-                new_callable=AsyncMock,
-                return_value=0,
-            ),
-            patch(
-                "app.scripts.delete_user_account.support_request_repository.delete_for_requester",
-                new_callable=AsyncMock,
-                return_value=0,
-            ),
-            patch("app.scripts.delete_user_account.settings.RESEND_AUDIENCE_ID", None),
-            patch(
-                "app.scripts.delete_user_account._pg_inventory",
-                new_callable=AsyncMock,
-                return_value={},
-            ),
-            patch("app.scripts.delete_user_account._redis_user_keys", return_value=[]),
-        ):
-            rc = await _run(args)
-
-        assert rc == 0
-        out = capsys.readouterr().out
-        assert "mode: EXECUTE" in out
-        assert "=== verification ===" in out
-        # Identity deletion is the last phase — the WorkOS user list was empty,
-        # so nothing to assert on the client beyond it not raising.
-        assert footprint.pg.commit.called
-
-    async def test_execute_mode_runs_phases_in_order_and_returns_the_verdict(
-        self, resolved_users: AsyncMock, capsys: Any
-    ) -> None:
-        args = argparse.Namespace(
-            email="user@example.com",
-            execute=True,
-            uid=UID,
-            confirm_email="  USER@Example.COM ",
-        )
-        jfs = MagicMock()
-        jfs.exists.return_value = False
-        footprint = _footprint(jfs_path=jfs)
-
-        order: list[tuple[str, Any]] = []
-
-        async def revoke(d: Any) -> None:
-            order.append(("revoke", d))
-
-        async def postgres_phase(d: Any) -> None:
-            order.append(("postgres", d))
-
-        def local_phase(d: Any) -> None:
-            order.append(("local", d))
-
-        def resend_phase(d: Any) -> None:
-            order.append(("resend", d))
-
-        async def workos_phase(d: Any) -> None:
-            order.append(("workos", d))
-
-        async def verify(d: Any) -> int:
-            order.append(("verify", d))
-            return 7
-
-        with (
-            patch(
-                "app.scripts.delete_user_account._build_footprint",
-                new_callable=AsyncMock,
-                return_value=footprint,
-            ) as build_footprint,
-            patch("app.scripts.delete_user_account._revoke_external_access", revoke),
-            patch("app.scripts.delete_user_account._delete_postgres_data", postgres_phase),
-            patch("app.scripts.delete_user_account._delete_local_stores", local_phase),
-            patch("app.scripts.delete_user_account._remove_resend_contact", resend_phase),
-            patch("app.scripts.delete_user_account._delete_workos_identity", workos_phase),
-            patch("app.scripts.delete_user_account._verify_removal", verify),
-        ):
-            rc = await _run(args)
-
-        assert rc == 7
-        # Every phase operates on the SAME footprint, built from this run's
-        # args, resolved user and uid.
-        build_footprint.assert_awaited_once_with(args, resolved_users.return_value, UID)
-        assert [name for name, _ in order] == [
-            "revoke",
-            "postgres",
-            "local",
-            "resend",
-            "workos",
-            "verify",
-        ]
-        assert all(d is footprint for _, d in order)
-        out = capsys.readouterr().out
-        # The exact line, not a substring: the banner is what tells the operator
-        # the destructive phase has begun, so its text is the assertion.
-        assert "=== deleting ===" in out.splitlines()
-        assert "mode: EXECUTE" in out
-        assert f"user: user@example.com  uid={UID}  name=U" in out
+    found.assert_awaited_once_with("user@example.com")
+    erased.assert_not_awaited()
+    target = make_url(settings.POSTGRES_URL)
+    assert capsys.readouterr().out.splitlines() == [
+        f"database: {target.host}/{target.database}",
+        f"user: user@example.com  uid={UID}  name=U",
+        "",
+        "=== mode: DRY-RUN ===",
+        "",
+        "billing: [('dodo', 'sub_1', 'on_hold')]",
+        "postgres: {'users': 1}",
+        "conversations: 1",
+        "e2b sandboxes: ['sbx']",
+        "chat accounts: ['telegram']",
+        "steps: subscription, composio, chat_accounts, sandbox, files, checkpoints, juicefs, resend,"
+        " posthog, langfuse, redis, workos, postgres",
+        "",
+        "DRY-RUN complete. To delete, rerun with:",
+        f"  --execute --uid {UID} --confirm-email user@example.com",
+    ]
 
 
-def _subscription(status: str, **seller_id: str) -> SubscriptionDocument:
-    return SubscriptionDocument.model_validate({"user_id": UID, "status": status, **seller_id})
+@pytest.mark.usefixtures("found")
+async def test_the_operator_is_warned_that_apple_keeps_charging(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    apple = SubscriptionDocument.model_validate(
+        {"apple_original_transaction_id": "2000000001", "user_id": UID, "status": "active"}
+    )
+    user = UserDocument(id=UID, email="user@example.com", name="U")
+    with patch.object(
+        script.subscription_repository, "list_for_user", AsyncMock(return_value=[apple])
+    ):
+        await script._print_inventory(user)
+    assert capsys.readouterr().out.splitlines()[:2] == [
+        "billing: [('apple', '2000000001', 'active')]",
+        "  WARNING: Apple keeps charging until the buyer cancels with Apple; tell them first",
+    ]
 
 
-_APPLE_WARNING = (
-    "  WARNING: Apple keeps charging until the buyer cancels with Apple; tell them first"
+@pytest.mark.usefixtures("found")
+async def test_what_a_person_does_not_have_reads_none(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    bare = UserDocument(id=UID, email="user@example.com", name="U")
+    with (
+        patch.object(script.user_repository, "count_rows_deleted_with", AsyncMock(return_value={})),
+        patch.object(script.subscription_repository, "list_for_user", AsyncMock(return_value=[])),
+    ):
+        await script._print_inventory(bare)
+    lines = capsys.readouterr().out.splitlines()
+    assert {"billing: none", "postgres: none", "chat accounts: none"} <= set(lines)
+
+
+@pytest.mark.parametrize(
+    ("overrides", "refusal"),
+    [
+        ({"uid": "0" * 24}, "does not match resolved uid"),
+        ({"uid": None}, "does not match resolved uid"),
+        ({"confirm_email": "other@example.com"}, "--confirm-email does not match"),
+        ({"confirm_email": None}, "--confirm-email does not match"),
+    ],
 )
+@pytest.mark.usefixtures("found")
+async def test_execute_refuses_anyone_but_the_person_named_twice(
+    overrides: dict[str, object], refusal: str, erased: AsyncMock
+) -> None:
+    with pytest.raises(SystemExit, match=refusal):
+        await script._run(_args(**overrides))
+
+    erased.assert_not_awaited()
 
 
-@pytest.mark.unit
-class TestBillingBeforeDeletion:
-    """Whoever deletes an account sees what it still pays, and Dodo stops charging first."""
+async def test_an_unknown_email_aborts(found: AsyncMock, erased: AsyncMock) -> None:
+    found.return_value = None
 
-    async def test_what_a_seller_can_still_charge_is_listed_with_apples_warning(
-        self, capsys: Any
-    ) -> None:
-        _, mocks = await _run_build_footprint(
-            _user_doc(),
-            subscriptions=[
-                _subscription("on_hold", dodo_subscription_id="sub_1"),
-                _subscription("expired", dodo_subscription_id="sub_0"),
-                _subscription("active", apple_original_transaction_id="2000000001"),
-            ],
-        )
+    with pytest.raises(SystemExit, match="no user has this email"):
+        await script._run(_args())
 
-        mocks["subscriptions"].assert_awaited_once_with(UID)
-        out = capsys.readouterr().out.splitlines()
-        assert "billing: [('dodo', 'sub_1', 'on_hold'), ('apple', '2000000001', 'active')]" in out
-        assert _APPLE_WARNING in out
+    erased.assert_not_awaited()
 
-    async def test_a_web_buyer_brings_no_apple_warning_and_someone_unpaid_prints_none(
-        self, capsys: Any
-    ) -> None:
-        await _run_build_footprint(
-            _user_doc(), subscriptions=[_subscription("active", dodo_subscription_id="sub_1")]
-        )
-        assert _APPLE_WARNING not in capsys.readouterr().out
 
-        await _run_build_footprint(_user_doc())
-        assert "billing: none" in capsys.readouterr().out.splitlines()
+async def test_a_failed_step_is_named_and_fails_the_run(
+    found: AsyncMock, erased: AsyncMock, capsys: pytest.CaptureFixture[str]
+) -> None:
+    erased.side_effect = ErasureIncompleteError({"posthog": RuntimeError("no key")})
 
-    async def test_dodo_is_ended_for_this_user_and_reported(self, capsys: Any) -> None:
-        with patch(
-            "app.scripts.delete_user_account.cancel_all_for_deletion", AsyncMock(return_value=2)
-        ) as cancel:
-            await _stop_billing(UID)
+    assert await script._run(_args()) == 1
 
-        cancel.assert_awaited_once_with(UID)
-        assert "[dodo] ended 2 subscription(s)" in capsys.readouterr().out.splitlines()
+    erased.assert_awaited_once_with(found.return_value)
+    assert capsys.readouterr().out.splitlines()[-3:] == [
+        "",
+        "FAILED STEPS (the account is still there; run this again):",
+        "  - posthog: RuntimeError: no key",
+    ]
 
-    async def test_nothing_is_deleted_while_dodo_could_still_charge(self) -> None:
-        with (
-            patch(
-                "app.scripts.delete_user_account.cancel_all_for_deletion",
-                AsyncMock(side_effect=RuntimeError("refused")),
-            ),
-            pytest.raises(SystemExit, match="nothing deleted, Dodo could still charge this user"),
-        ):
-            await _stop_billing(UID)
+
+@pytest.mark.usefixtures("found", "erased")
+@pytest.mark.parametrize(
+    ("left", "code", "said"), [({"users": 1}, 1, "{'users': 1}"), ({}, 0, "none")]
+)
+async def test_rows_that_survive_fail_the_run(
+    left: dict[str, int], code: int, said: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    counted = AsyncMock(return_value=left)
+    with patch.object(script.user_repository, "count_rows_deleted_with", counted):
+        assert await script._run(_args()) == code
+
+    assert {call.args for call in counted.await_args_list} == {(UID,)}
+    assert capsys.readouterr().out.splitlines()[-2:] == ["", f"erased; postgres rows left: {said}"]

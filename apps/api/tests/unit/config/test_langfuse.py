@@ -35,7 +35,7 @@ def test_the_batch_size_is_set_through_the_variable_the_sdk_reads(monkeypatch) -
 def test_the_client_is_initialized_before_a_handler_is_built(monkeypatch) -> None:
     """The handler resolves the singleton by key; building one first would take SDK defaults."""
     calls: list[str] = []
-    monkeypatch.setattr(langfuse_config, "_langfuse_configured", lambda: True)
+    monkeypatch.setattr(langfuse_config, "langfuse_configured", lambda: True)
     monkeypatch.setattr(
         langfuse_config, "providers", SimpleNamespace(get=lambda name: calls.append(name))
     )
@@ -49,7 +49,7 @@ def test_the_client_is_initialized_before_a_handler_is_built(monkeypatch) -> Non
 def test_a_seeded_callback_pins_the_trace(monkeypatch) -> None:
     """The seed becomes the trace context: the only pin langfuse 4.6.1 honors."""
     seen: dict[str, object] = {}
-    monkeypatch.setattr(langfuse_config, "_langfuse_configured", lambda: True)
+    monkeypatch.setattr(langfuse_config, "langfuse_configured", lambda: True)
     monkeypatch.setattr(langfuse_config, "providers", SimpleNamespace(get=lambda name: None))
 
     class _Handler:
@@ -67,7 +67,7 @@ def test_a_seeded_callback_pins_the_trace(monkeypatch) -> None:
 def test_a_seeded_callback_reuses_one_handler_per_trace(monkeypatch) -> None:
     """Nested graphs inherit the parent callback and pass their own; one shared instance dedupes both."""
     built: list[dict[str, object] | None] = []
-    monkeypatch.setattr(langfuse_config, "_langfuse_configured", lambda: True)
+    monkeypatch.setattr(langfuse_config, "langfuse_configured", lambda: True)
     monkeypatch.setattr(langfuse_config, "providers", SimpleNamespace(get=lambda name: None))
 
     class _Handler:
@@ -92,7 +92,7 @@ def test_a_finish_is_recorded_only_when_there_is_a_client(
     client = MagicMock()
     get = MagicMock(return_value=client if has_client else None)
     log = MagicMock()
-    monkeypatch.setattr(langfuse_config, "_langfuse_configured", lambda: True)
+    monkeypatch.setattr(langfuse_config, "langfuse_configured", lambda: True)
     monkeypatch.setattr(langfuse_config, "providers", SimpleNamespace(get=get))
     monkeypatch.setattr(langfuse_config, "log", log)
 

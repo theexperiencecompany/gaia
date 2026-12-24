@@ -200,6 +200,8 @@ SUPPORT_USER_EMAIL_JOB_ID_TEMPLATE = "supportmail:{ticket_id}:user"
 # Resend drops a repeat send under this key for 24h, so a job that sent but died before
 # finishing does not mail the same person twice when ARQ runs it again.
 SUPPORT_EMAIL_IDEMPOTENCY_KEY_TEMPLATE = "support-email:{ticket_id}:{recipient}"
+# One email per request: deleting again after a restore is a new date, so a new email.
+ACCOUNT_DELETION_EMAIL_IDEMPOTENCY_KEY_TEMPLATE = "account-deletion:{user_id}:{requested_at}"
 SUPPORT_EMAIL_RETRY_DELAY = timedelta(seconds=30)
 # Delays double from the first (30s, 1m, 2m, 4m, 8m): about 15 minutes of provider outage is covered.
 SUPPORT_EMAIL_MAX_TRIES = 6

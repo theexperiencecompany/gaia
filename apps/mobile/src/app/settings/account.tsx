@@ -10,6 +10,7 @@ import { Avatar } from "@/components/card-kit/media";
 import { FormSheet } from "@/components/card-kit/sheet";
 import { Logout02Icon } from "@/components/icons";
 import { confirmSignOut } from "@/features/auth/confirm-sign-out";
+import { DeleteAccountGroup } from "@/features/settings/components/DeleteAccountGroup";
 import { SettingsGroup } from "@/features/settings/components/SettingsGroup";
 import { SettingsRow } from "@/features/settings/components/SettingsRow";
 import { SettingsScreen } from "@/features/settings/components/SettingsScreen";
@@ -146,6 +147,7 @@ export default function AccountRoute() {
           }
         />
       </SettingsGroup>
+      <DeleteAccountGroup />
       <FormSheet
         title="Name"
         saveLabel="Save"

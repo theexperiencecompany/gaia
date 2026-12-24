@@ -1,5 +1,7 @@
 """Domain senders for every platform email GAIA delivers."""
 
+from datetime import datetime
+
 from app.config.settings import settings
 from app.constants.apple_purchases import APPLE_SUBSCRIPTIONS_URL
 from app.constants.email import (
@@ -16,6 +18,7 @@ from app.constants.email import (
 from app.constants.log_tags import LogTag
 from app.constants.notifications import SUBSCRIPTION_SETTINGS_PATH
 from app.models.support_models import SupportEmailNotification, SupportRequestType
+from app.schemas.account_deletion import DeletionEnds
 from app.services.email.models import EmailMessage
 from app.services.email.providers import get_email_provider
 from app.services.email.providers.base import MarketingContactsProvider
@@ -239,6 +242,46 @@ async def add_marketing_contact(
             error_type=type(e).__name__,
         )
         raise
+
+
+async def remove_marketing_contact(user_email: str) -> None:
+    """Remove an erased user from the marketing audience, if the provider has one; raises when it stays."""
+    provider = get_email_provider()
+    if isinstance(provider, MarketingContactsProvider):
+        await provider.remove_contact(user_email)
+
+
+def _long_date(moment: datetime) -> str:
+    return f"{moment:%B} {moment.day}, {moment.year}"
+
+
+async def send_account_deletion_email(
+    *,
+    user_name: str | None,
+    user_email: str,
+    erase_after: datetime,
+    ends: DeletionEnds,
+    idempotency_key: str,
+) -> None:
+    """Tell someone when the account they deleted is erased, and how to get it back until then."""
+    await send_email(
+        EmailMessage(
+            sender=SUPPORT_SENDER,
+            to=[user_email],
+            subject="Your GAIA account will be deleted",
+            html=render_email_template(
+                "account_deletion.html",
+                user_name=user_name,
+                ends=ends,
+                erase_on=_long_date(erase_after),
+                pro_until=_long_date(ends.pro_until) if ends.pro_until else None,
+                cta_url=f"{settings.FRONTEND_URL}/login",
+                cta_label="Sign in to restore it",
+            ),
+            reply_to=CONTACT_EMAIL,
+            idempotency_key=idempotency_key,
+        )
+    )
 
 
 async def send_inactive_user_email(

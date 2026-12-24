@@ -18,6 +18,7 @@ import {
   patchCurrentUser,
   useCurrentUser,
 } from "@/features/auth/hooks/useCurrentUser";
+import { DeleteAccountRow } from "@/features/settings/components/DeleteAccountRow";
 import { PasswordChangeSection } from "@/features/settings/components/PasswordChangeSection";
 import { SettingsPage } from "@/features/settings/components/ui/SettingsPage";
 import { SettingsRow } from "@/features/settings/components/ui/SettingsRow";
@@ -194,6 +195,7 @@ export default function AccountSection({
             Sign out
           </GaiaButton>
         </SettingsRow>
+        <DeleteAccountRow />
       </SettingsSection>
     </SettingsPage>
   );
