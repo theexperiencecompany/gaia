@@ -74,6 +74,7 @@ describe("WorkflowChannelField", () => {
     getLinks.mockResolvedValue(platformLinks("telegram", "whatsapp"));
     getPriority.mockResolvedValue({
       priority: ["whatsapp", "telegram", "slack", "discord", "imessage"],
+      phone_reachable: false,
     });
   });
 
@@ -81,7 +82,7 @@ describe("WorkflowChannelField", () => {
     const { onValid } = renderForm();
 
     const trigger = await findPicker();
-    expect(trigger.textContent).toContain("My default chat app");
+    expect(trigger.textContent).toContain("My default");
     expect(trigger.textContent).not.toContain("WhatsApp");
     expect(trigger.querySelector("[data-placeholder]")).not.toBeNull();
 
@@ -130,9 +131,7 @@ describe("WorkflowChannelField", () => {
     expect(trigger.textContent).toContain("Telegram");
     fireEvent.click(trigger);
     fireEvent.click(
-      within(await screen.findByRole("listbox")).getByText(
-        "My default chat app",
-      ),
+      within(await screen.findByRole("listbox")).getByText("My default"),
     );
     fireEvent.click(screen.getByRole("button", { name: "Create Workflow" }));
 

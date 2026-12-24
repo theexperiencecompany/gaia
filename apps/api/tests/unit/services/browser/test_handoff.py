@@ -31,7 +31,7 @@ from app.services.browser.live import LiveBrowser, settle_handoff
 from app.services.browser.registry import get_handoff_entry
 from app.services.browser.store import load_record, save_record
 from app.services.delivery import unwatched
-from app.services.delivery.chat_channel import ChatChannel
+from app.services.delivery.chat_channel import ChatChannel, Phone
 from app.services.hil.notify import take_handoff_asks
 from app.utils.artifact_utils import FILE_LINKS
 from shared.py.analytics import UserId
@@ -397,17 +397,21 @@ async def test_a_handoff_asks_whether_its_own_conversation_is_one_nobody_follows
     shown: _Shown, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     asked = AsyncMock(return_value=None)
-    monkeypatch.setattr(handoff, "unwatched_chat", asked)
+    monkeypatch.setattr(handoff, "unwatched_place", asked)
     browser = await _browser()
     await hand_over(browser, "Sign in", HandoffKind.SIGN_IN, HandoffMode.TAKE_OVER)
     asked.assert_awaited_once_with(_USER, "c1")
 
 
+@pytest.mark.parametrize(
+    "reach",
+    [ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg-1"), Phone()],
+    ids=["chat-app", "phone"],
+)
 async def test_a_background_runs_step_is_queued_for_the_ask_batch_not_told_on_its_own(
-    shown: _Shown, monkeypatch: pytest.MonkeyPatch
+    shown: _Shown, monkeypatch: pytest.MonkeyPatch, reach: ChatChannel | Phone
 ) -> None:
-    reach = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg-1")
-    monkeypatch.setattr(handoff, "unwatched_chat", AsyncMock(return_value=reach))
+    monkeypatch.setattr(handoff, "unwatched_place", AsyncMock(return_value=reach))
     browser = await _browser()
     await hand_over(browser, "Which size?", HandoffKind.VERIFICATION, HandoffMode.REPLY)
 

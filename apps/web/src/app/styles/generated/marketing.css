@@ -107,6 +107,7 @@
 @source "../../../stores/upgradeModalStore.ts";
 @source "../../../utils/colorUtils.ts";
 @source "../../../utils/formatters.ts";
+@source "../../../utils/iconTilt.ts";
 @source "../../../utils/playfulThinking.ts";
 @source "../../../utils/seoUtils.ts";
 @source "../../../utils/timezoneUtils.ts";
@@ -333,10 +334,6 @@
 @source "../../../../../../libs/shared/ts/src/conversation/view.ts";
 @source "../../../../../../libs/shared/ts/src/desktop-tools/index.ts";
 @source "../../../../../../libs/shared/ts/src/desktop-tools/types.ts";
-@source "../../../../../../libs/shared/ts/src/hooks/index.ts";
-@source "../../../../../../libs/shared/ts/src/hooks/useIntegrationsBase.ts";
-@source "../../../../../../libs/shared/ts/src/hooks/useNotificationsBase.ts";
-@source "../../../../../../libs/shared/ts/src/hooks/useWorkflowsBase.ts";
 @source "../../../../../../libs/shared/ts/src/icons/index.ts";
 @source "../../../../../../libs/shared/ts/src/icons/integration-logos.ts";
 @source "../../../../../../libs/shared/ts/src/icons/resolve-tool-icon.ts";
@@ -351,6 +348,7 @@
 @source "../../../../../../libs/shared/ts/src/settings/index.ts";
 @source "../../../../../../libs/shared/ts/src/settings/instructions.ts";
 @source "../../../../../../libs/shared/ts/src/settings/memories.ts";
+@source "../../../../../../libs/shared/ts/src/settings/planScreen.ts";
 @source "../../../../../../libs/shared/ts/src/settings/platformLinks.ts";
 @source "../../../../../../libs/shared/ts/src/settings/queries.ts";
 @source "../../../../../../libs/shared/ts/src/settings/quietHours.ts";
@@ -389,6 +387,7 @@
 @source "../../../../../../libs/shared/ts/src/utils/instructionsDraft.ts";
 @source "../../../../../../libs/shared/ts/src/utils/integrationStatus.ts";
 @source "../../../../../../libs/shared/ts/src/utils/jsonFormatters.ts";
+@source "../../../../../../libs/shared/ts/src/utils/money.ts";
 @source "../../../../../../libs/shared/ts/src/utils/openui-actions.ts";
 @source "../../../../../../libs/shared/ts/src/utils/openui-parser.ts";
 @source "../../../../../../libs/shared/ts/src/utils/openui-samples.ts";
@@ -540,7 +539,6 @@
 @source "../../../features/landing/data/featuresData.ts";
 @source "../../../features/landing/data/personaFaqs.ts";
 @source "../../../features/landing/utils/getLatestRelease.ts";
-@source "../../../features/landing/utils/timeOfDay.ts";
 @source "../../../features/mail/api/mailApi.ts";
 @source "../../../features/mail/utils/sanitizeEmailHtml.ts";
 @source "../../../features/onboarding/api/holoCardApi.ts";
@@ -582,7 +580,6 @@
 @source "../../../features/pricing/lib/serverPricingApi.ts";
 @source "../../../features/pricing/stores/checkoutOverlayStore.ts";
 @source "../../../features/pricing/utils/annualSavings.ts";
-@source "../../../features/pricing/utils/money.ts";
 @source "../../../features/pricing/utils/planPredicates.ts";
 @source "../../../features/pricing/utils/priceDisplay.ts";
 @source "../../../features/pricing/utils/receiptDetails.ts";

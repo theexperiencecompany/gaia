@@ -23,7 +23,7 @@ import {
 import { copyText } from "@/lib/clipboard";
 import { siteConfig } from "@/lib/seo";
 
-function CodeBlock({ code }: { code: string }) {
+function CodeBlock({ code }: Readonly<{ code: string }>) {
   const [copied, setCopied] = useState(false);
 
   const handleCopy = async () => {
@@ -57,7 +57,10 @@ function CodeBlock({ code }: { code: string }) {
   );
 }
 
-function InstallTab({ code, hint }: { code: string; hint: ReactNode }) {
+function InstallTab({
+  code,
+  hint,
+}: Readonly<{ code: string; hint: ReactNode }>) {
   return (
     <div className="flex flex-col space-y-3 py-1">
       <CodeBlock code={code} />

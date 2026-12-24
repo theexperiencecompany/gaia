@@ -11,11 +11,11 @@ export function BuiltInWorking({
   group,
   isOpen,
   onToggle,
-}: {
+}: Readonly<{
   group: FeatureGroup;
   isOpen: boolean;
   onToggle: () => void;
-}) {
+}>) {
   const builtIn = group.spec.built_in;
   if (!builtIn) return null;
   return (
@@ -55,10 +55,10 @@ export function BuiltInWorking({
 export function EngineLine({
   group,
   catalog,
-}: {
+}: Readonly<{
   group: FeatureGroup;
   catalog: ProviderCatalog;
-}) {
+}>) {
   const { spec } = group;
   const [primary, ...backups] = (group.status?.in_use ?? []).map((engine) =>
     featureEngineLabel(engine, spec, catalog),

@@ -20,7 +20,12 @@ interface GateRowProps extends GateRuleProps {
 }
 
 /** A job's rule as one quiet row; what it skipped, its switch and its edit open in a popover. */
-export function GateRow({ saved, watchesMail, source, ...rule }: GateRowProps) {
+export function GateRow({
+  saved,
+  watchesMail,
+  source,
+  ...rule
+}: Readonly<GateRowProps>) {
   if (!rule.condition.trim()) return null;
 
   const shown = saved?.display_condition === rule.condition ? saved : null;

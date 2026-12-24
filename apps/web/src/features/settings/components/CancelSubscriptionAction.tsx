@@ -15,7 +15,7 @@ interface CancelSubscriptionActionProps {
 export function CancelSubscriptionAction({
   subscription,
   refetchStatus,
-}: CancelSubscriptionActionProps) {
+}: Readonly<CancelSubscriptionActionProps>) {
   const { confirm, confirmationProps } = useConfirmation();
   const [isCancelling, setIsCancelling] = useState(false);
 

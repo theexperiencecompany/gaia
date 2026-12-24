@@ -176,26 +176,18 @@ def validate_https_url(url: str, allow_localhost: bool = True) -> None:
 def is_localhost_url(url: str) -> bool:
     """Return True if the URL points to localhost or a loopback/unspecified address."""
     try:
-        parsed = urlparse(url)
-        hostname = parsed.hostname
-
-        if not hostname:
-            return False
-
-        # Check hostname string (case-insensitive)
-        hostname_lower = hostname.lower()
-        if hostname_lower in ("localhost", ""):
-            return True
-
-        # Check if it's a loopback IP address
-        try:
-            ip = ipaddress.ip_address(hostname)
-            return ip.is_loopback or ip.is_unspecified
-        except ValueError:
-            return False
-
-    except Exception:
+        hostname = urlparse(url).hostname
+    except ValueError:  # an unclosed IPv6 bracket
         return False
+    if not hostname:
+        return False
+    if hostname == "localhost":
+        return True
+    try:
+        ip = ipaddress.ip_address(hostname)
+    except ValueError:
+        return False
+    return ip.is_loopback or ip.is_unspecified
 
 
 def validate_oauth_endpoints(as_metadata: OAuthMetadata, allow_localhost: bool = True) -> None:

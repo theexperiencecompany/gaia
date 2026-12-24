@@ -356,12 +356,9 @@ class SettingsValidator:
                 if not hasattr(settings_obj, key) or getattr(settings_obj, key) is None:
                     missing_keys.append(key)
 
-            # Determine if the group is considered missing based on all_required flag
-            if group.all_required and missing_keys:
-                # If all keys are required, any missing key means the group is missing
-                self.missing_groups.append((group, missing_keys))
-            elif not group.all_required and len(missing_keys) == len(group.keys):
-                # If not all keys are required, all keys must be missing for the group to be missing
+            # Any missing key fails an all-required group; the others fail only with every key missing.
+            tolerated = 0 if group.all_required else len(group.keys) - 1
+            if len(missing_keys) > tolerated:
                 self.missing_groups.append((group, missing_keys))
 
         return self.missing_groups
@@ -378,16 +375,6 @@ class SettingsValidator:
             if hosted and not required:
                 continue
             prefix = "CRITICAL" if hosted and required else "WARNING"
-
-            # Create the warning message
-            warning_msg = (
-                f"{prefix}: Missing configuration for {group.name} - "
-                f"Missing keys: {', '.join(missing_keys)}"
-            )
-
-            # Add information about affected features
-            if group.affected_features:
-                warning_msg += f"\n  → Affected: {group.affected_features}"
 
             log.warning(
                 f"{LogTag.STARTUP} Missing configuration for feature group",

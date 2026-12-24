@@ -38,11 +38,11 @@ function StatusChip({
   isConnected,
   failed,
   state,
-}: {
+}: Readonly<{
   isConnected: boolean;
   failed: boolean;
   state: ConnectionPromptState;
-}) {
+}>) {
   // Adding an account leaves the integration connected while the card asks for more.
   if (isConnected || (state === "add_account" && !failed)) {
     return (
@@ -51,14 +51,16 @@ function StatusChip({
       </Chip>
     );
   }
-  const isDanger = failed || state === "expired";
+  if (failed || state === "expired") {
+    return (
+      <Chip size="sm" variant="soft" color="danger">
+        {failed ? "Failed" : "Disconnected"}
+      </Chip>
+    );
+  }
   return (
-    <Chip size="sm" variant="soft" color={isDanger ? "danger" : "warning"}>
-      {failed
-        ? "Failed"
-        : state === "expired"
-          ? "Disconnected"
-          : "Not Connected"}
+    <Chip size="sm" variant="soft" color="warning">
+      Not Connected
     </Chip>
   );
 }
@@ -83,7 +85,7 @@ function InlineConnectAction({
   setToken,
   connecting,
   connect,
-}: InlineConnectActionProps) {
+}: Readonly<InlineConnectActionProps>) {
   const isDanger = failed || state === "expired";
   return (
     <Box className="flex w-full flex-col gap-2">
@@ -132,7 +134,7 @@ function ConnectPanel({
   addAccount,
   connectedAccounts,
   reconnectAccountId,
-}: ConnectPanelProps) {
+}: Readonly<ConnectPanelProps>) {
   const { phase, token, setToken, toolsCount, error, connect } =
     useInlineConnect(integration.id, reconnectAccountId);
 
@@ -211,7 +213,7 @@ function ConnectPanel({
 
 export function IntegrationConnectCard({
   integration_connection_required,
-}: IntegrationConnectCardProps) {
+}: Readonly<IntegrationConnectCardProps>) {
   const {
     integration_id,
     expired,
@@ -222,6 +224,7 @@ export function IntegrationConnectCard({
   } = integration_connection_required;
   const { integrations } = useIntegrations();
   const integration = integrations.find((i) => i.id === integration_id);
+  const connectLabel = add_account ? "Add Account" : "Integration Required";
 
   return (
     <CollapsibleList
@@ -234,13 +237,7 @@ export function IntegrationConnectCard({
         />
       }
       count={1}
-      label={
-        expired
-          ? "Reconnect Required"
-          : add_account
-            ? "Add Account"
-            : "Integration Required"
-      }
+      label={expired ? "Reconnect Required" : connectLabel}
       isCollapsible={true}
     >
       {integration ? (

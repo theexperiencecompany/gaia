@@ -8,7 +8,7 @@ interface LivePageProps {
 export default async function LivePage({
   params,
   searchParams,
-}: LivePageProps) {
+}: Readonly<LivePageProps>) {
   const { code } = await params;
   const { t } = await searchParams;
   return <LiveViewPage code={code} token={typeof t === "string" ? t : null} />;

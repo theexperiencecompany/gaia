@@ -55,7 +55,10 @@ interface AddServerModalProps {
   isBusy: boolean;
 }
 
-export function AddServerModal({ onAdd, isBusy }: AddServerModalProps) {
+export function AddServerModal({
+  onAdd,
+  isBusy,
+}: Readonly<AddServerModalProps>) {
   const { isOpen, open, close, setOpen } = useOverlayState();
   const [type, setType] = useState<ServerType>("stdio");
   const [name, setName] = useState("");

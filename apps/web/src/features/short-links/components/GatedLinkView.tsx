@@ -29,7 +29,7 @@ async function resolveGated(slug: string): Promise<LinkResolution> {
  * so an owner-only link, or one its owner turned off, answered the
  * server as it answers a stranger.
  */
-export function GatedLinkView({ slug }: { slug: string }) {
+export function GatedLinkView({ slug }: Readonly<{ slug: string }>) {
   const [outcome, setOutcome] = useState<GatedOutcome | null>(null);
 
   useEffect(() => {

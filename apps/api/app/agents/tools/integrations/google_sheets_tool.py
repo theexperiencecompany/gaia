@@ -443,19 +443,16 @@ def _rule_format(request: ConditionalFormatInput) -> GoogleSheetsCellFormat:
     wants_text_format = (
         bool(request.text_color) or request.bold is not None or request.italic is not None
     )
+    text_format = GoogleSheetsTextFormat(
+        foregroundColor=(hex_to_rgb(request.text_color) if request.text_color else None),
+        bold=request.bold,
+        italic=request.italic,
+    )
     format_spec = GoogleSheetsCellFormat(
         backgroundColor=(
             hex_to_rgb(request.background_color) if request.background_color else None
         ),
-        textFormat=(
-            GoogleSheetsTextFormat(
-                foregroundColor=(hex_to_rgb(request.text_color) if request.text_color else None),
-                bold=request.bold,
-                italic=request.italic,
-            )
-            if wants_text_format
-            else None
-        ),
+        textFormat=text_format if wants_text_format else None,
     )
 
     # A rule with no format is a no-op Google accepts silently, so the

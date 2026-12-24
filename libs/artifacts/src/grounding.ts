@@ -301,7 +301,8 @@ export function resolveText(
 const NUMBER = /\d[\d,]*(?:\.\d+)?/g;
 const RANGE = /\b(\d{1,3})\s*(?:\.\.|-|–|to)\s*(\d{1,3})\b/g;
 const MAX_RANGE_SPAN = 60;
-const norm = (token: string): string => String(Number(token.replace(/,/g, "")));
+const norm = (token: string): string =>
+  String(Number(token.replaceAll(",", "")));
 
 /** A run of digits and commas counts as written ("1,840") and as a list ("190,160,70"). */
 function readings(token: string): string[] {

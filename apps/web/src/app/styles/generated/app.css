@@ -116,6 +116,7 @@
 @source "../../../stores/whatsNewStore.ts";
 @source "../../../utils/colorUtils.ts";
 @source "../../../utils/formatters.ts";
+@source "../../../utils/iconTilt.ts";
 @source "../../../utils/interceptorUtils.ts";
 @source "../../../utils/playfulThinking.ts";
 @source "../../../utils/timezoneUtils.ts";
@@ -367,6 +368,7 @@
 @source "../../../../../../libs/shared/ts/src/cards/MemoryCard.tsx";
 @source "../../../../../../libs/shared/ts/src/cards/NotificationCard.tsx";
 @source "../../../../../../libs/shared/ts/src/cards/NotificationListCard.tsx";
+@source "../../../../../../libs/shared/ts/src/cards/option-style.ts";
 @source "../../../../../../libs/shared/ts/src/cards/pairing-code.ts";
 @source "../../../../../../libs/shared/ts/src/cards/parseEmail.ts";
 @source "../../../../../../libs/shared/ts/src/cards/PeopleSearchCard.tsx";
@@ -416,6 +418,7 @@
 @source "../../../../../../libs/shared/ts/src/cli/command-manifest.ts";
 @source "../../../../../../libs/shared/ts/src/cli/index.ts";
 @source "../../../../../../libs/shared/ts/src/constants/attachments.ts";
+@source "../../../../../../libs/shared/ts/src/constants/billing.ts";
 @source "../../../../../../libs/shared/ts/src/constants/bots.ts";
 @source "../../../../../../libs/shared/ts/src/constants/channels.ts";
 @source "../../../../../../libs/shared/ts/src/constants/instructions.ts";
@@ -452,10 +455,6 @@
 @source "../../../../../../libs/shared/ts/src/desktop-tools/index.ts";
 @source "../../../../../../libs/shared/ts/src/desktop-tools/types.ts";
 @source "../../../../../../libs/shared/ts/src/embed/protocol.ts";
-@source "../../../../../../libs/shared/ts/src/hooks/index.ts";
-@source "../../../../../../libs/shared/ts/src/hooks/useIntegrationsBase.ts";
-@source "../../../../../../libs/shared/ts/src/hooks/useNotificationsBase.ts";
-@source "../../../../../../libs/shared/ts/src/hooks/useWorkflowsBase.ts";
 @source "../../../../../../libs/shared/ts/src/icons/index.ts";
 @source "../../../../../../libs/shared/ts/src/icons/integration-logos.ts";
 @source "../../../../../../libs/shared/ts/src/icons/resolve-tool-icon.ts";
@@ -473,6 +472,7 @@
 @source "../../../../../../libs/shared/ts/src/settings/index.ts";
 @source "../../../../../../libs/shared/ts/src/settings/instructions.ts";
 @source "../../../../../../libs/shared/ts/src/settings/memories.ts";
+@source "../../../../../../libs/shared/ts/src/settings/planScreen.ts";
 @source "../../../../../../libs/shared/ts/src/settings/platformLinks.ts";
 @source "../../../../../../libs/shared/ts/src/settings/queries.ts";
 @source "../../../../../../libs/shared/ts/src/settings/quietHours.ts";
@@ -512,6 +512,7 @@
 @source "../../../../../../libs/shared/ts/src/utils/instructionsDraft.ts";
 @source "../../../../../../libs/shared/ts/src/utils/integrationStatus.ts";
 @source "../../../../../../libs/shared/ts/src/utils/jsonFormatters.ts";
+@source "../../../../../../libs/shared/ts/src/utils/money.ts";
 @source "../../../../../../libs/shared/ts/src/utils/openui-actions.ts";
 @source "../../../../../../libs/shared/ts/src/utils/openui-parser.ts";
 @source "../../../../../../libs/shared/ts/src/utils/openui-samples.ts";
@@ -858,7 +859,6 @@
 @source "../../../features/onboarding/constants/index.ts";
 @source "../../../features/onboarding/constants/motion.ts";
 @source "../../../features/onboarding/constants/noop.ts";
-@source "../../../features/onboarding/constants/optionStyle.ts";
 @source "../../../features/onboarding/constants/platformPreviewMessages.ts";
 @source "../../../features/onboarding/effects/useOnboardingPersistence.ts";
 @source "../../../features/onboarding/effects/useOnboardingPreferences.ts";
@@ -916,7 +916,6 @@
 @source "../../../features/pricing/lib/pendingCheckout.ts";
 @source "../../../features/pricing/stores/checkoutOverlayStore.ts";
 @source "../../../features/pricing/utils/annualSavings.ts";
-@source "../../../features/pricing/utils/money.ts";
 @source "../../../features/pricing/utils/planPredicates.ts";
 @source "../../../features/pricing/utils/priceDisplay.ts";
 @source "../../../features/pricing/utils/receiptDetails.ts";
@@ -934,6 +933,7 @@
 @source "../../../features/settings/api/usageApi.ts";
 @source "../../../features/settings/api/voiceApi.ts";
 @source "../../../features/settings/components/AccountSettings.tsx";
+@source "../../../features/settings/components/AppleSubscription.tsx";
 @source "../../../features/settings/components/BriefChannelChips.tsx";
 @source "../../../features/settings/components/BriefingEditionsSettings.tsx";
 @source "../../../features/settings/components/BriefingScheduleSettings.tsx";
@@ -962,6 +962,7 @@
 @source "../../../features/settings/components/MobileSettings.tsx";
 @source "../../../features/settings/components/NestedMenuTooltip.tsx";
 @source "../../../features/settings/components/NotificationSettings.tsx";
+@source "../../../features/settings/components/OpenAppleSubscriptions.tsx";
 @source "../../../features/settings/components/OpenPlatformChatButton.tsx";
 @source "../../../features/settings/components/PasswordChangeSection.tsx";
 @source "../../../features/settings/components/PostmarksSettings.tsx";
@@ -1007,6 +1008,7 @@
 @source "../../../features/settings/hooks/useUsage.ts";
 @source "../../../features/settings/hooks/useVoicePreview.ts";
 @source "../../../features/settings/hooks/useVoiceSettings.ts";
+@source "../../../features/settings/utils/appleSubscription.ts";
 @source "../../../features/settings/utils/chatChannelOrder.ts";
 @source "../../../features/settings/utils/customPresets.ts";
 @source "../../../features/settings/utils/onboardingPreferences.ts";

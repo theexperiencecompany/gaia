@@ -15,7 +15,7 @@ import { useSharedCalendar } from "@/features/calendar/hooks/useSharedCalendar";
 import { useWeeklyCalendarScroll } from "@/features/calendar/hooks/useWeeklyCalendarScroll";
 import { getEventColor } from "@/features/calendar/utils/eventColors";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
-import { useCalendarSelectedDate, useDaysToShow } from "@/stores/calendarStore";
+import { useCalendarSelectedDate } from "@/stores/calendarStore";
 import type { GoogleCalendarEvent } from "@/types/features/calendarTypes";
 
 interface WeeklyCalendarViewProps {
@@ -41,7 +41,6 @@ const WeeklyCalendarView: React.FC<WeeklyCalendarViewProps> = ({
   // Store selectors (render-only; scroll state lives in
   // useWeeklyCalendarScroll)
   const selectedDate = useCalendarSelectedDate();
-  const daysToShow = useDaysToShow();
 
   // Memoized values
   const hours = useMemo(() => Array.from({ length: 24 }, (_, i) => i), []);
@@ -102,10 +101,7 @@ const WeeklyCalendarView: React.FC<WeeklyCalendarViewProps> = ({
               dates={extendedDates}
               selectedDate={selectedDate}
               onDateSelect={onDateClick}
-              daysToShow={daysToShow}
               columnVirtualizer={columnVirtualizer}
-              isLoadingPast={isLoadingPast}
-              isLoadingFuture={isLoadingFuture}
             />
 
             <CalendarGrid
