@@ -1,4 +1,4 @@
-"""0025 to 0036 on real Postgres: awkward todos, workflows and reminders, the task each becomes, and the way back."""
+"""The move to tasks on real Postgres: awkward todos, workflows and reminders, the task each becomes, and the way back."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from app.db.tables.rollback_log import LOG_CHANGE, MONGO_DOCUMENT_ID
 
 fill = import_module("app.db.migrations.versions.0036_fill_tasks")
 
-BEFORE = "0033_whose_words"
+BEFORE = "0034_llm_call_profile"
 LA = "6812f0b3c9a14e2b7d5a9b01"
 CALL_1 = "6812f0b3c9a14e2b7d5a9c01"
 CALL_2 = "6812f0b3c9a14e2b7d5a9c02"
@@ -693,8 +693,8 @@ async def _everything_that_names_one(connection: AsyncConnection) -> tuple[str, 
     await _chat(connection, "chat-todo", todo_id=todo)
     await _chat(connection, "chat-wf", workflow_id="wf_1", system_purpose="workflow_execution")
     for call, names in (
-        (CALL_1, {"workflow_id": "wf_1", "workflow_execution_id": "run-1"}),
-        (CALL_2, {"workflow_id": "wf_copy"}),
+        (CALL_1, {"workflow_id": "wf_1", "workflow_execution_id": "run-1", "job": "workflow"}),
+        (CALL_2, {"workflow_id": "wf_copy", "job": "chat"}),
     ):
         await _put(
             connection,
@@ -814,9 +814,9 @@ async def test_what_named_a_todo_or_workflow_names_the_task_it_became(db: AsyncE
     async with db.begin() as connection:
         todo, workflow = await _everything_that_names_one(connection)
     await _upgrade(db)
-    assert await _rows(db, "SELECT id, task_id, task_run_id FROM llm_calls ORDER BY id") == [
-        (CALL_1, workflow, "run-1"),
-        (CALL_2, None, None),
+    assert await _rows(db, "SELECT id, task_id, task_run_id, job FROM llm_calls ORDER BY id") == [
+        (CALL_1, workflow, "run-1", "task"),
+        (CALL_2, None, None, "chat"),
     ]
     assert await _rows(
         db,
@@ -857,10 +857,10 @@ async def test_going_back_names_the_todos_and_workflows_again(db: AsyncEngine) -
         db, "SELECT conversation_id, todo_id, workflow_id FROM conversations ORDER BY 1"
     ) == [("chat-todo", todo, None), ("chat-wf", None, workflow)]
     assert await _rows(
-        db, "SELECT id, workflow_id, workflow_execution_id FROM llm_calls ORDER BY 1"
+        db, "SELECT id, workflow_id, workflow_execution_id, job FROM llm_calls ORDER BY 1"
     ) == [
-        (CALL_1, workflow, "run-1"),
-        (CALL_2, None, None),
+        (CALL_1, workflow, "run-1", "todo"),
+        (CALL_2, None, None, "chat"),
     ]
     assert await _rows(
         db,
