@@ -514,3 +514,16 @@ class TestMarker:
         no_code = _waiting().model_copy(update={"needs_code": False})
         await chat_connect._tell_state(USER_ID, CONVERSATION_ID, no_code, _SEED)
         assert await pending_login(CONVERSATION_ID) is None
+
+
+async def test_each_refused_code_is_told_by_its_own_attempt(log: _Log) -> None:
+    refused = _waiting(code_error="expired")
+    for attempts in (1, 2):
+        held = _SEED.model_copy(update={"attempts": attempts})
+        await hold_pending(CONVERSATION_ID, held, refused)
+        await chat_connect._tell_state(USER_ID, CONVERSATION_ID, refused, _SEED)
+
+    assert list(log.notices) == [
+        f"connector-login:{SESSION_ID}:wrong:1",
+        f"connector-login:{SESSION_ID}:wrong:2",
+    ]

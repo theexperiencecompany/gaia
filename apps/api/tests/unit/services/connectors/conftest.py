@@ -24,6 +24,41 @@ class Spawned:
     stdin: bytes | None
 
 
+class _Stdin:
+    """An answered command's stdin: it reads nothing."""
+
+    def write(self, data: bytes) -> None:
+        del data
+
+    async def drain(self) -> None:
+        return None
+
+    def close(self) -> None:
+        return None
+
+
+class _Answered:
+    """A docker command that already ended with a canned answer, with no process behind it."""
+
+    def __init__(self, returncode: int, stdout: bytes, stderr: bytes) -> None:
+        self.returncode = returncode
+        self.stdin = _Stdin()
+        self.stdout, self.stderr = asyncio.StreamReader(), asyncio.StreamReader()
+        for stream, data in ((self.stdout, stdout), (self.stderr, stderr)):
+            stream.feed_data(data)
+            stream.feed_eof()
+
+    async def communicate(self, stdin: bytes | None = None) -> tuple[bytes, bytes]:
+        del stdin
+        return await self.stdout.read(), await self.stderr.read()
+
+    async def wait(self) -> int:
+        return self.returncode
+
+    def kill(self) -> None:
+        return None
+
+
 @dataclass
 class FakeDocker:
     """Answer docker commands by args prefix; run a container's body as a real python process.
@@ -62,17 +97,14 @@ class FakeDocker:
         matches = [p for p in self._answers if tuple(args[: len(p)]) == p]
         return self._answers[max(matches, key=len)] if matches else (0, "", "")
 
-    def _reply(self, args: list[str]) -> str:
+    def _reply(self, args: list[str]) -> "_Answered":
         rc, stdout, stderr = self._answer_for(args)
         out, err = (s.encode() if isinstance(s, str) else s for s in (stdout, stderr))
-        return (
-            f"import sys; sys.stdout.buffer.write({out!r}); sys.stderr.buffer.write({err!r}); "
-            f"sys.exit({rc})"
-        )
+        return _Answered(rc, out, err)
 
     async def spawn(
         self, argv: list[str], *, stdin: bytes | None = None
-    ) -> asyncio.subprocess.Process:
+    ) -> "asyncio.subprocess.Process | _Answered":
         assert argv[0] == "docker"
         args = argv[1:]
         spawned = Spawned(args, stdin)
@@ -91,7 +123,7 @@ class FakeDocker:
         elif args[:2] == ["exec", "--interactive"] and self.login_body and not payload_write:
             body = self.login_body
         else:
-            body = self._reply(args)
+            return self._reply(args)
         proc = await asyncio.create_subprocess_exec(
             sys.executable,
             "-c",

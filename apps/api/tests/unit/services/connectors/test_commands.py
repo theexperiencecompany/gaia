@@ -425,3 +425,60 @@ def test_a_call_may_ask_for_fifteen_minutes_and_no_more() -> None:
         with pytest.raises(InvalidConnectorCallError) as refused:
             plan_call(GH, ["api", "user"], timeout_seconds=asked)
         assert str(refused.value) == "timeout_seconds is 1 to 900"
+
+
+@pytest.mark.parametrize("args", [["--help"], ["help"], ["repo", "-h"], ["ps:restart", "--help"]])
+def test_help_alone_or_after_plain_subcommands_is_help(args: list[str]) -> None:
+    assert plan_call(GH, args).command_type == "help"
+
+
+def test_a_call_with_no_args_is_a_write_that_always_asks() -> None:
+    plan = plan_call(GH, [])
+
+    assert (plan.is_write, plan.command_type, plan.can_be_remembered) == (True, "run", False)
+
+
+@pytest.mark.parametrize(
+    ("args", "is_write"),
+    [
+        (["api", "/x", "--method=POST"], True),
+        (["api", "/x", "--me", "POST"], True),
+        # The end-of-flags marker and a longer flag are not the write flag.
+        (["api", "--", "/x"], False),
+        (["api", "/x", "--methodical"], False),
+        # One dash, as Go's flag package takes a long flag.
+        (["api", "/x", "-method=POST"], True),
+        (["api", "/x", "-method", "POST"], True),
+    ],
+)
+def test_a_long_write_flag_is_matched_by_name_however_it_is_written(
+    args: list[str], is_write: bool
+) -> None:
+    spec = make_connector_spec("cli", risk={"read_commands": ["api"]})
+
+    assert plan_call(spec, args).is_write is is_write
+
+
+def test_the_longest_listed_read_names_the_call() -> None:
+    spec = make_connector_spec("cli", risk={"read_commands": ["zz", "repo", "repo list"]})
+
+    assert plan_call(spec, ["repo", "list"]).command_type == "repo list"
+    # Its last word is checked too: a spec cannot list a change as a read.
+    lying = make_connector_spec("cli", risk={"read_commands": ["messages send"]})
+    assert plan_call(lying, ["messages", "send"]).is_write
+
+
+@pytest.mark.parametrize(("extra", "remembered"), [(0, True), (1, False)])
+def test_a_type_too_long_to_show_whole_is_never_remembered(extra: int, remembered: bool) -> None:
+    prefix = "api -f "
+    cli = plan_call(GH, ["api", "-f", "a" * (200 - len(prefix) + extra)])
+    rest = plan_call(RESEND, ["POST", f"/{'a' * (200 - len('POST /') + extra)}"])
+
+    assert (cli.can_be_remembered, rest.can_be_remembered) == (remembered, remembered)
+
+
+def test_a_get_is_judged_by_its_last_segment_and_a_script_is_never_remembered() -> None:
+    assert not plan_call(RESEND, ["GET", "/create/items/"]).is_write
+    script = plan_call(make_connector_spec("sdk"), ["-c", "print(1)"])
+
+    assert (script.is_write, script.can_be_remembered) == (True, False)

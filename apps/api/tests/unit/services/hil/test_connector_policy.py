@@ -1,6 +1,7 @@
 """Connector calls: a connect is the card, reads never ask, each write command type asks until always-allowed."""
 
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
+from contextlib import contextmanager
 from unittest.mock import AsyncMock, patch
 
 from pydantic import BaseModel
@@ -8,6 +9,7 @@ import pytest
 
 from app.agents.tools.connector_tools import run_connector
 from app.agents.tools.core.registry import CategoryRisk, ToolRegistry
+from app.agents.tools.execute.resolver import resolve_tool
 from app.constants.connectors import DEFINE_CONNECTOR_TOOL, RUN_CONNECTOR_TOOL
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.integrations import CONNECT_INTEGRATION_TOOL
@@ -26,6 +28,7 @@ from app.services.hil.gate import decide_tool_call
 from app.services.hil.policy import (
     GatingPolicy,
     asks_every_time,
+    gated_tool_object,
     resolve_policy,
 )
 from app.services.hil.utils import unpack_tool_call
@@ -141,7 +144,7 @@ async def test_the_remembered_key_names_the_connector_and_command_type() -> None
 async def test_a_call_whose_arguments_are_not_the_tools_shape_is_refused_never_let_through(
     args: dict[str, object] | None,
 ) -> None:
-    with pytest.raises(UnreadableConnectorCallError):
+    with pytest.raises(UnreadableConnectorCallError, match="unreadable run_connector arguments: "):
         await read_connector_call(USER_ID, RUN_CONNECTOR_TOOL, args)
 
 
@@ -173,17 +176,9 @@ async def test_a_loosely_typed_write_is_read_as_dispatch_would_run_it_and_asks(
         assert await _policy(request) == "ask"
 
 
-@pytest.mark.parametrize(
-    ("name", "data"),
-    [
-        # Dispatch resolves the dashed alias to the same tool, so the gate must too.
-        ("run-connector", {"connector_id": CONNECTOR_ID, "argv": ["repo", "delete", "o/r"]}),
-        (RUN_CONNECTOR_TOOL, {"connector_id": CONNECTOR_ID, "argv": "repo delete o/r"}),
-    ],
-)
-async def test_the_gate_never_clears_an_alias_or_an_unreadable_connector_write(
-    real_gate_policy: GateSeams, name: str, data: dict[str, object]
-) -> None:
+@contextmanager
+def _connector_tool_registered() -> Generator[None]:
+    """Resolve tools for real, over a registry holding run_connector alone."""
     registry = ToolRegistry()
     registry._add_category(
         "connectors",
@@ -193,13 +188,52 @@ async def test_the_gate_never_clears_an_alias_or_an_unreadable_connector_write(
     with (
         patch(f"{RESOLVER_MODULE}.get_tool_registry", AsyncMock(return_value=registry)),
         patch(f"{RESOLVER_MODULE}._resolve_mcp_tool", AsyncMock(return_value=None)),
+        patch(f"{GATE_MODULE}.resolve_tool", resolve_tool),
+        patch(f"{GATE_MODULE}.gated_tool_object", gated_tool_object),
+        patch(f"{POLICY_MODULE}.resolve_tool", resolve_tool),
         patch(f"{POLICY_MODULE}.get_hil_preferences", _prefs("auto")),
     ):
+        yield
+
+
+async def test_a_dashed_alias_of_a_connector_write_asks_under_the_tools_own_name(
+    real_gate_policy: GateSeams,
+) -> None:
+    # Dispatch runs run-connector as run_connector, so the gate must read it as that too.
+    data = {"connector_id": CONNECTOR_ID, "argv": ["repo", "delete", "o/r"]}
+    with _connector_tool_registered(), stored_connectors(_gh_doc()):
         verdict = await decide_tool_call(
-            make_request(name=EXECUTE_TOOL_NAME, args={"tool_name": name, "data": data})
+            make_request(name=EXECUTE_TOOL_NAME, args={"tool_name": "run-connector", "data": data})
+        )
+
+    assert verdict is not None and str(verdict.content).startswith("PENDING")
+    _, proposal = _asked(real_gate_policy)
+    assert (proposal.tool_name, proposal.args) == (RUN_CONNECTOR_TOOL, data)
+
+
+async def test_an_unreadable_connector_call_gets_the_schemas_correction_and_no_card(
+    real_gate_policy: GateSeams,
+) -> None:
+    data = {"connector_id": CONNECTOR_ID, "argv": "repo delete o/r"}
+    with _connector_tool_registered():
+        verdict = await decide_tool_call(
+            make_request(
+                name=EXECUTE_TOOL_NAME, args={"tool_name": RUN_CONNECTOR_TOOL, "data": data}
+            )
         )
 
     assert verdict is not None
+    assert str(verdict.content).startswith("Invalid arguments for run_connector: ")
+    real_gate_policy.ledger.register.assert_not_awaited()
+
+
+async def test_a_name_that_cannot_be_resolved_is_refused_by_name() -> None:
+    canonical = AsyncMock(side_effect=RuntimeError("registry down"))
+    with patch(f"{GATE_MODULE}.canonical_tool_name", canonical):
+        verdict = await decide_tool_call(_call(["repo", "list"]))
+
+    canonical.assert_awaited_once_with(USER_ID, RUN_CONNECTOR_TOOL)
+    assert verdict is not None and "`run_connector`" in str(verdict.content)
 
 
 async def test_a_call_to_another_tool_is_not_read_even_with_a_connector_shape() -> None:

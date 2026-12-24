@@ -1,5 +1,6 @@
 """The self-host runner against a stand-in docker CLI: what docker is told to run, and what comes back."""
 
+import asyncio
 import base64
 import dataclasses
 import io
@@ -708,7 +709,8 @@ async def test_a_login_command_still_running_when_the_login_ends_is_killed(
     async with DockerConnectorRunner().login(_LOGIN_REQUEST) as session:
         assert await session.read(0.05) == ""
 
-    assert session.exit_code is not None
+    # Killed, not left running: the process is reaped a moment after the login ends.
+    assert await asyncio.wait_for(session._current.proc.wait(), 5) != 0
 
 
 async def test_a_login_whose_container_never_started_is_not_ready_and_says_why(

@@ -197,20 +197,20 @@ def _is_help(args: list[str]) -> bool:
     if not args:
         return False
     *command, last = args
-    if args[0] != _HELP_SUBCOMMAND and last not in _HELP_FLAGS:
-        return False
-    plain = args if args[0] == _HELP_SUBCOMMAND else command
-    return all(_SUBCOMMAND_RE.fullmatch(arg) for arg in plain)
+    if args[0] == _HELP_SUBCOMMAND:
+        return all(_SUBCOMMAND_RE.fullmatch(arg) for arg in args)
+    return last in _HELP_FLAGS and all(_SUBCOMMAND_RE.fullmatch(arg) for arg in command)
 
 
 def _is_write_flag(arg: str, flag: str) -> bool:
     """Match a long flag as --flag, --flag=v or a prefix of it, and a short one anywhere in a cluster (-iXPOST)."""
-    if arg.startswith("--"):
-        name = arg.partition("=")[0]
-        return len(name) > len("--") and flag.startswith(name)
+    # Only [0], the flag before its "=", is ever read.
+    name = arg.partition("=")[0]
+    if name.startswith("--"):
+        return name != _END_OF_FLAGS and flag.startswith(name)
     if flag.startswith("--"):
         # Go's flag package takes a long flag with one dash.
-        return arg.partition("=")[0] == flag[1:]
+        return name == flag[1:]
     return flag[1:] in arg[1:]
 
 
@@ -300,7 +300,7 @@ def _plan_rest(args: list[str]) -> CallPlan:
     if method in _READ_METHODS and not names_a_change(path.rstrip("/").rpartition("/")[2]):
         return CallPlan(ConnectorKind.REST, tuple(args), argv, writes=False, command_type=method)
     segments = [
-        _RECORD_ID if _RECORD_ID_RE.fullmatch(s) else s for s in path.lstrip("/").split("/")
+        _RECORD_ID if _RECORD_ID_RE.fullmatch(s) else s for s in path.removeprefix("/").split("/")
     ]
     command_type = f"{method} /{'/'.join(segments)}"
     return CallPlan(

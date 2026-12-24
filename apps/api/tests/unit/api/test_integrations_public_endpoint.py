@@ -127,6 +127,27 @@ class TestGetPublicIntegration:
         assert resp.json()["authType"] == auth_type
 
     @pytest.mark.asyncio
+    async def test_a_native_connector_carries_what_its_connect_form_asks_for(
+        self, client: AsyncClient
+    ) -> None:
+        spec = make_connector_spec("cli")
+        native = make_oauth_integration(
+            integration_id="gh-cli", managed_by="connector", connector_config=spec
+        )
+
+        with (
+            patch("app.config.oauth_config.OAUTH_INTEGRATIONS", [native]),
+            patch(f"{_PUBLIC}.get_integration_tools", AsyncMock(return_value=[])),
+        ):
+            resp = await client.get(f"{BASE}/public/gh-cli")
+
+        body = resp.json()
+        assert [method["kind"] for method in body["connectMethods"]] == ["key"]
+        assert body["connector"]["allowedHosts"] == spec.allowed_hosts
+        # GAIA vouches for its own, so the card names no command.
+        assert body["connector"]["command"] is None
+
+    @pytest.mark.asyncio
     async def test_native_internal_integration_skipped(self, client: AsyncClient) -> None:
         """Internal integrations are not returned as native matches."""
         fake_native = MagicMock()

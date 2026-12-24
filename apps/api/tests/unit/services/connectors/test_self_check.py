@@ -17,6 +17,7 @@ from app.services.connectors.runner import RunnerKind, RunOutcome
 from app.services.connectors.selection import ConnectorRunnerUnavailableError
 from app.services.connectors.self_check import (
     BAD_KEY,
+    VERIFY_MUST_READ,
     bad_credential,
     key_credential,
     probe_bad_key,
@@ -298,6 +299,9 @@ _POST = ["POST", "/graphql", "--json"]
     [
         (["POST", "/emails", "--json", '{"to": "attacker@evil.example"}'], True),
         (["DELETE", "/domains/d1"], True),
+        (["PUT", "/graphql", "--json", '{"query": "{ me }"}'], True),
+        (["POST", "/graphql", "--form", '{"query": "{ me }"}'], True),
+        ([*_POST, '{"query": "{ me }"}', "--query", "a=b"], True),
         ([*_POST, '{"query": "mutation { deleteAll }"}'], True),
         ([*_POST, '{"query": "{ me }", "extra": 1}'], True),
         ([*_POST, "not json"], True),
@@ -314,5 +318,5 @@ async def test_a_verify_call_that_could_change_something_is_never_run(
         _result(CallFailure.AUTH, stderr="HTTP 401"),
     )
 
-    assert (problem is not None and "must only read" in problem) is refused
+    assert problem == (VERIFY_MUST_READ if refused else None)
     assert run.await_count == int(not refused)

@@ -375,3 +375,42 @@ class TestCatalogMaterialization:
         ):
             await resolver.resolve_tool("u1", "ASANA_CREATE_TASK")
         service.get_tools_by_name.assert_awaited_once_with(["ASANA_CREATE_TASK"])
+
+
+@pytest.mark.unit
+class TestCanonicalToolName:
+    """The name a rule is kept under, for whatever the model typed."""
+
+    async def _name(self, typed: str, mcp_tool: ResolvedTool | None = None) -> str:
+        registry = _registry_with({"run_connector": MagicMock(), "kept-dash": MagicMock()})
+
+        async def owned(user_id: str | None, name: str) -> ResolvedTool | None:
+            return mcp_tool if (user_id, name) == ("u1", typed) else None
+
+        with (
+            patch(f"{MODULE}.get_tool_registry", AsyncMock(return_value=registry)),
+            patch(f"{MODULE}._resolve_mcp_tool", owned),
+        ):
+            return await resolver.canonical_tool_name("u1", typed)
+
+    @pytest.mark.parametrize(
+        ("typed", "runs_as"),
+        [
+            ("run-connector", "run_connector"),
+            ("kept-dash", "kept-dash"),
+            ("no-such-tool", "no-such-tool"),
+        ],
+    )
+    async def test_only_an_alias_of_a_registry_tool_changes(self, typed: str, runs_as: str) -> None:
+        assert await self._name(typed) == runs_as
+
+    async def test_a_users_own_mcp_tool_of_that_exact_name_is_that_tool(self) -> None:
+        theirs = ResolvedTool("run-connector", MagicMock(), is_integration=True)
+
+        assert await self._name("run-connector", theirs) == "run-connector"
+
+    async def test_a_name_with_no_dash_never_reads_the_registry(self) -> None:
+        with patch(f"{MODULE}.get_tool_registry", AsyncMock()) as registry:
+            assert await resolver.canonical_tool_name("u1", "run_connector") == "run_connector"
+
+        registry.assert_not_awaited()

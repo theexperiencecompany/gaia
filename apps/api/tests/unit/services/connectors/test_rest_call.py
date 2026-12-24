@@ -800,22 +800,27 @@ def test_the_connection_goes_to_the_resolved_address_under_the_hosts_name(
 
 
 @pytest.mark.parametrize(
-    "options",
+    ("options", "why"),
     [
-        ["--query", "_method=DELETE"],
-        ["--header", "X-HTTP-Method-Override: DELETE"],
-        ["--header", "x-method-override: DELETE"],
-        ["--form", "_method=DELETE"],
-        ["--json", '{"_method": "DELETE"}'],
+        (["--query", "_method=DELETE"], "--query may not set _method: use the method itself"),
+        (["--form", "_METHOD=DELETE"], "--form may not set _method: use the method itself"),
+        (["--json", '{"_method": "DELETE"}'], "--json may not set _method: use the method itself"),
+        (
+            ["--header", "X-HTTP-Method-Override: DELETE"],
+            "--header may not set X-HTTP-Method-Override",
+        ),
+        (["--header", "x-method-override: DELETE"], "--header may not set x-method-override"),
         # Abbreviated, a body would go out that the approval card never showed.
-        ["--jso", "{}"],
+        (["--jso", "{}"], "unrecognized arguments: --jso {}"),
     ],
 )
 def test_a_call_cannot_ask_the_server_for_a_method_the_user_was_not_shown(
-    options: list[str],
+    options: list[str], why: str
 ) -> None:
     auth = bind(_RESEND, KeyCredential(values={"api_key": _SECRET})).rest
     assert auth is not None
 
-    with pytest.raises(RestUsageError):
+    with pytest.raises(RestUsageError) as refused:
         build_request(["GET", "/posts/1", *options], auth)
+
+    assert str(refused.value) == why

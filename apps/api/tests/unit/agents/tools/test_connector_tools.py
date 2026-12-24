@@ -116,6 +116,7 @@ class _Called:
     stored: AsyncMock
     capture: MagicMock
     expire: AsyncMock
+    forget: AsyncMock
     # Whose store each write went to, as the real store is opened per user.
     stored_for: list[str] = field(default_factory=list)
 
@@ -158,6 +159,7 @@ async def _call(
         stored=AsyncMock(),
         capture=MagicMock(),
         expire=AsyncMock(),
+        forget=AsyncMock(),
     )
 
     async def held_for(
@@ -186,7 +188,7 @@ async def _call(
         patch(f"{MODULE}.run_with_credential", called.run),
         patch(f"{CREDENTIALS}.request_integration_connection", called.card),
         patch(f"{MODULE}.update_user_integration_status", called.expire),
-        patch(f"{MODULE}.forget_login", AsyncMock()),
+        patch(f"{MODULE}.forget_login", called.forget),
         patch(f"{MODULE}.capture", called.capture),
         patch(f"{MODULE}.log"),
         patch(f"{CREDENTIALS}.log"),
@@ -412,6 +414,7 @@ async def test_a_key_refused_again_by_the_verify_call_expires_and_asks_to_reconn
         IntegrationStatus.EXPIRED,
         expired_reason="The provider refused the stored key",
     )
+    called.forget.assert_awaited_once_with(USER_ID, CONNECTOR_ID)
     called.card.assert_awaited_once_with(
         CONNECTOR_ID, "Resend", USER_ID, mode=ConnectMode.RECONNECT
     )
@@ -609,12 +612,14 @@ async def test_a_call_refused_for_spent_runner_time_streams_the_plan_limit_card(
             AsyncMock(return_value=PlanType.FREE),
         ),
         patch("app.decorators.rate_limiting.current_stream_writer", return_value=writer),
+        patch("app.decorators.rate_limiting.log") as limit_log,
         pytest.raises(LangChainRateLimitError) as refused,
     ):
         await _call(RESEND, RESEND_KEY, ConnectorRuntimeSpentError(hit, PlanType.FREE))
 
     # The limiter counted the hit when it refused; asking it again would count it twice.
     assert [call.kwargs["feature_key"] for call in checked.await_args_list] == ["connector_calls"]
+    assert limit_log.warning.call_args.kwargs["user_id"] == USER_ID
     assert refused.value.feature == "connector_runner_seconds"
     [(chunk,)] = [call.args for call in writer.call_args_list]
     card = chunk["tool_data"]

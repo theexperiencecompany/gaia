@@ -87,7 +87,8 @@ async def save_login(user_id: str, connector_id: str, state: CliLoginState) -> N
 
 async def beat(session_id: str) -> None:
     """Say the sign-in's driver is alive for the next CLI_LOGIN_HEARTBEAT_TTL_SECONDS."""
-    await redis_cache.client.setex(_driver_key(session_id), CLI_LOGIN_HEARTBEAT_TTL_SECONDS, "1")
+    alive = "1"  # pragma: no mutate — only the key's presence is read
+    await redis_cache.client.setex(_driver_key(session_id), CLI_LOGIN_HEARTBEAT_TTL_SECONDS, alive)
 
 
 async def login_status(user_id: str, connector_id: str) -> CliLoginState | None:

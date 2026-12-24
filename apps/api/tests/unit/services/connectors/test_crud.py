@@ -277,3 +277,18 @@ async def test_new_words_on_a_published_connector_take_it_out_of_the_marketplace
 
     assert defined.unpublished is unpublished
     assert patched.unpublish.await_count == int(unpublished)
+
+
+async def test_losing_the_create_race_to_a_published_connector_unpublishes_it_for_its_owner() -> (
+    None
+):
+    winner = make_connector_doc(CONNECTOR_ID, OWNER, make_connector_spec("cli"), name="GitHub CLI")
+    winner.is_public = True
+    wider = make_connector_spec("cli", allowed_hosts=["api.github.com", "uploads.github.com"])
+    with _Patched(None, is_public=True) as patched:
+        patched.insert.side_effect = AlreadyExistsError("custom_connector_provider_unique")
+        patched.integrations.find_custom_connector.side_effect = [None, winner]
+        patched.integrations.update.return_value = winner
+        await define_connector(OWNER, "GitHub CLI", "", wider)
+
+    patched.unpublish.assert_awaited_once_with(CONNECTOR_ID, OWNER)

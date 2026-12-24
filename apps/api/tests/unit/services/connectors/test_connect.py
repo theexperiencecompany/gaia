@@ -387,6 +387,7 @@ async def test_reconnecting_to_a_changed_connector_forgets_what_was_always_allow
         patched.users.get_for_user.return_value = before
         await connect_connector(USER_ID, CONNECTOR_ID, {"token": "ghp_key"})
 
+    patched.integrations.get_custom.assert_awaited_once_with(CONNECTOR_ID)
     dropped = [call(USER_ID, f"connector:{CONNECTOR_ID}:")] if changed else []
     assert patched.drop_allows.await_args_list == dropped
 
@@ -597,3 +598,26 @@ async def test_the_connection_is_announced_by_what_the_user_had_before(
     patched.users.get_for_user.assert_awaited_once_with(USER_ID, CONNECTOR_ID)
     [announced] = last_await(patched.publish_connected).args
     assert (announced.newly_connected, announced.reconnected) == (newly_connected, reconnected)
+
+
+async def test_a_newer_cli_in_a_connector_gaia_ships_forgets_no_always_allow() -> None:
+    before = UserIntegrationDocument(
+        user_id=USER_ID,
+        integration_id=CONNECTOR_ID,
+        status=IntegrationStatus.EXPIRED,
+        approved_connector=ApprovedConnector(
+            name="GitHub CLI",
+            description="",
+            icon_url=None,
+            publisher_id=None,
+            spec=SPEC.model_copy(update={"capability": "What the last release said"}),
+        ),
+    )
+    with (
+        _Patched(_verified('{"login":"octocat"}')) as patched,
+        patch(f"{MODULE}.is_shipped", return_value=True),
+    ):
+        patched.users.get_for_user.return_value = before
+        await connect_connector(USER_ID, CONNECTOR_ID, {"token": "ghp_key"})
+
+    patched.drop_allows.assert_not_awaited()

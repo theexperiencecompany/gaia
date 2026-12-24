@@ -271,8 +271,10 @@ def _log_result(
                 provider=spec.provider_domain,
                 error=stderr[-_LOGGED_ERROR_CHARS:],
             )
+        # pragma: no mutate start — listed so a new member fails the type check; falling through does the same
         case CallFailure.AUTH | CallFailure.TIMEOUT | CallFailure.EXIT | None:
             pass
+        # pragma: no mutate end
 
 
 async def run_with_credential(

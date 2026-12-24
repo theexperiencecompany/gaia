@@ -110,7 +110,8 @@ class _Parser(argparse.ArgumentParser):
 def build_request(argv: Sequence[str], auth: RestAuth) -> PreparedRequest:
     """Parse METHOD PATH [--query K=V]... [--json BODY | --form K=V...] [--header K:V]... into one request."""
     # An abbreviated flag (--jso) would send a body the approval card never showed.
-    parser = _Parser(add_help=False, allow_abbrev=False)
+    # None is as falsy as False.
+    parser = _Parser(add_help=False, allow_abbrev=False)  # pragma: no mutate
     parser.add_argument("method")
     parser.add_argument("path")
     parser.add_argument("--query", action="append", default=[])

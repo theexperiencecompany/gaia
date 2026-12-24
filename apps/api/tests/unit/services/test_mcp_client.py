@@ -2513,6 +2513,20 @@ class TestMCPTokenStoreAgainstItsOwnRow:
         assert len(db.rows) == 2
         assert (mine.status, mine.error_message) == (MCPCredentialStatus.CONNECTED, None)
 
+    async def test_each_stored_token_is_sealed_to_its_own_integration(
+        self, next_release: None
+    ) -> None:
+        store = MCPTokenStore(user_id=USER_ID)
+        async with CredentialRows().serving():
+            await store.store_bearer_token(INTEGRATION_ID, "bearer-tok")
+            bearer = await store.get_bearer_token(INTEGRATION_ID, CredentialPurpose.RUN)
+        async with CredentialRows(_row()).serving():
+            await store.store_oauth_tokens(INTEGRATION_ID, "at", "rt")
+            access = await store.get_oauth_token(INTEGRATION_ID, CredentialPurpose.RUN)
+            refresh = await store.get_refresh_token(INTEGRATION_ID, CredentialPurpose.REFRESH)
+
+        assert (bearer, access, refresh) == ("bearer-tok", "at", "rt")
+
     async def test_registration_and_an_unauthenticated_mark_land_on_the_existing_row(
         self,
     ) -> None:

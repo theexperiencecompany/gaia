@@ -1452,3 +1452,62 @@ async def test_only_an_ended_sign_in_is_forgotten(
     await cli_login_state.save_login(USER_ID, CONNECTOR_ID, ended)
     await cli_login_state.forget_login(USER_ID, CONNECTOR_ID)
     assert await cli_login_state.load_login(USER_ID, CONNECTOR_ID) is None
+
+
+async def test_a_driver_keeps_saying_it_is_alive_through_a_redis_blip(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    beats: list[str] = []
+
+    async def beat(session_id: str) -> None:
+        beats.append(session_id)
+        if len(beats) == 2:
+            raise RedisError("blip")
+
+    session = _Session([_Command([_GH_OUTPUT], waits=True)])
+    async with _harness(_gh(), _Runner(session)) as h:
+        with (
+            patch(f"{MODULE}.beat", beat),
+            patch(f"{MODULE}.CLI_LOGIN_HEARTBEAT_SECONDS", 0.01),
+            patch(f"{MODULE}.login_status", AsyncMock(return_value=None)),
+        ):
+            started = await start_login(USER_ID, CONNECTOR_ID)
+            for _ in range(200):
+                if len(beats) >= 4:
+                    break
+                await asyncio.sleep(0.01)
+            session.approved.set()
+            await h.finished()
+
+    assert len(beats) >= 4
+    assert set(beats) == {started.session_id}
+
+
+async def test_a_shutdown_after_a_cancel_leaves_the_cancel_standing(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    session = _Session([_Command([_GH_OUTPUT], waits=True)])
+    async with _harness(_gh(), _Runner(session)) as h:
+        with patch(f"{MODULE}._POLL_SECONDS", 30):
+            await start_login(USER_ID, CONNECTOR_ID)
+            await _until(_waiting)
+            await cancel_login(USER_ID, CONNECTOR_ID)
+            h.tasks[0].cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await h.tasks[0]
+
+    assert isinstance(await login_status(USER_ID, CONNECTOR_ID), CliLoginCancelled)
+
+
+async def test_a_killed_sign_in_still_shows_what_its_cli_had_printed(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    printed = ConnectorTerminal(command="gh auth login", stdout="hello", stderr="", exit_code=None)
+    dead = CliLoginStarting(
+        session_id="dead", expires_at=datetime.now(UTC) + timedelta(minutes=9), terminal=printed
+    )
+    await cli_login_state.save_login(USER_ID, CONNECTOR_ID, dead)
+
+    ended = await login_status(USER_ID, CONNECTOR_ID)
+
+    assert ended is not None and ended.terminal == printed

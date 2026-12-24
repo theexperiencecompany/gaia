@@ -116,7 +116,9 @@ class AsyncRedisCommands(Protocol):
         """RENAME — atomically move a key; raises ResponseError if src is absent."""
         ...
 
+    # pragma: no mutate start — a Protocol stub: only the real client's defaults ever apply
     async def expire(self, name: str, time: int, *, nx: bool = False, gt: bool = False) -> bool:
+        # pragma: no mutate end
         """Set a TTL in seconds on an existing key: with nx only where it has none, with gt only a later one."""
         ...
 

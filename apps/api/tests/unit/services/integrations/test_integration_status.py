@@ -560,3 +560,4 @@ async def test_a_connector_whose_spec_changed_since_it_was_connected_is_not_conn
         status = await get_all_integrations_status("user123")
 
     assert (status["same"], status["changed"]) == (True, False)
+    listing.list_for_user_newest_first.assert_awaited_once_with("user123")

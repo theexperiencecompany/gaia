@@ -125,17 +125,20 @@ class TestStandingPermissions:
         self,
     ) -> None:
         user, other = await _user(), await _user()
-        kept = {"connector:c1:pr merge": True, "connector:c_1:pr create": False, "tool": False}
-        for key, ask in {**kept, "connector:c1:pr create": False}.items():
+        # "_" in an id is a character, not a wildcard that reaches connector:cX1.
+        kept = {"connector:c_1:pr merge": True, "connector:cX1:pr create": False, "tool": False}
+        for key, ask in {**kept, "connector:c_1:pr create": False}.items():
             await repo.set_hil_tool_override(user.id, key, ask)
-        await repo.set_hil_tool_override(other.id, "connector:c1:pr create", False)
+        await repo.set_hil_tool_override(other.id, "connector:c_1:pr create", False)
+        # Read first, so a stale cached copy would show.
+        await repo.get(user.id)
 
-        await repo.drop_hil_allows(user.id, "connector:c1:")
+        await repo.drop_hil_allows(user.id, "connector:c_1:")
 
         mine = present((present(await repo.get(user.id))).hil_preferences)
         theirs = present((present(await repo.get(other.id))).hil_preferences)
         assert mine.tool_overrides == kept
-        assert theirs.tool_overrides == {"connector:c1:pr create": False}
+        assert theirs.tool_overrides == {"connector:c_1:pr create": False}
 
     async def test_removal_returns_the_permission_once(self) -> None:
         user = await _user()

@@ -63,7 +63,9 @@ async def read_connector_call(
     try:
         call = _RunConnectorArgs.model_validate(args)
     except ValidationError as error:
-        raise UnreadableConnectorCallError(str(error)) from error
+        raise UnreadableConnectorCallError(
+            f"unreadable {RUN_CONNECTOR_TOOL} arguments: {error}"
+        ) from error
     connector_id = call.connector_id
     try:
         connector, spec = await load_connector(user_id, connector_id)

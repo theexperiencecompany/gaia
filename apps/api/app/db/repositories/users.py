@@ -996,7 +996,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
     @unit_of_work
     async def drop_hil_allows(self, user_id: str, key_prefix: str) -> None:
         """Drop every "always allow" kept under a key starting with key_prefix; an "always ask" stays."""
-        await self._lock_user(user_id)
+        await self._lock_user(user_id)  # pragma: no mutate — it only orders racing writes
         await self._rowcount(
             delete(UserHilToolOverrideRow).where(
                 UserHilToolOverrideRow.user_id == user_id,

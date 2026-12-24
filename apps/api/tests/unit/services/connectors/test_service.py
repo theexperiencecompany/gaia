@@ -806,3 +806,19 @@ async def test_a_users_run_is_metered_and_a_run_with_no_user_is_not() -> None:
     assert request.argv == ("gh", "api", "user")
     assert metered.await_count == 1 and len(runner.requests) == 1
     assert mine.runner is RunnerKind.E2B
+
+
+@pytest.mark.parametrize(
+    ("stderr", "failure"),
+    [
+        (f"Bad credentials{'.' * 50_000}", CallFailure.AUTH),
+        (f"{'.' * 50_000}Bad credentials", CallFailure.AUTH),
+        # Deep inside a long log, the words are the program's data, not its answer.
+        (f"{'.' * 50_000}Bad credentials{'.' * 50_000}", CallFailure.EXIT),
+    ],
+    ids=["first words", "last words", "buried"],
+)
+def test_a_refusal_is_read_from_how_a_long_output_starts_or_ends(
+    stderr: str, failure: CallFailure
+) -> None:
+    assert classify_failure(RunResult(RunOutcome.EXIT_NONZERO, 1, "", stderr)) is failure

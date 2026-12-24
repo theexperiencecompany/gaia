@@ -3,6 +3,7 @@
 import pytest
 
 from app.constants.sandbox import SANDBOX_USER_HOME
+from app.services.connectors import runner
 from app.services.connectors.runner import (
     CappedOutput,
     LoginOutput,
@@ -98,3 +99,29 @@ async def test_a_login_that_exited_with_nothing_more_to_say_reads_none() -> None
 
 async def test_a_quiet_live_login_reads_as_empty_after_the_timeout() -> None:
     assert await LoginOutput().read(timeout=0.01) == ""
+
+
+async def test_a_flood_the_driver_has_not_read_is_dropped_and_reading_makes_room(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(runner, "LOGIN_UNREAD_MAX_CHARS", 4)
+    output = LoginOutput()
+    for piece in ("ab", "", "cd", "ef"):
+        output.add(piece)
+
+    assert await output.read(timeout=0.01) == "abcd"
+    output.add("gh")
+    output.add("ij")
+    output.add("kl")
+    assert await output.read(timeout=0.01) == "ghij"
+
+
+async def test_output_one_char_under_the_limit_still_takes_the_next_piece(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(runner, "LOGIN_UNREAD_MAX_CHARS", 3)
+    output = LoginOutput()
+    for piece in ("ab", "cd", "ef"):
+        output.add(piece)
+
+    assert await output.read(timeout=0.01) == "abcd"

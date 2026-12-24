@@ -73,8 +73,10 @@ def install_hosts(packages: Sequence[InstallPackage]) -> tuple[str, ...]:
             case PackageManager.BINARY:
                 host = _binary_url_host(package)
                 hosts.update((host, *BINARY_REDIRECT_HOSTS.get(host, ())))
+            # pragma: no mutate start — listed so a new member fails the type check; falling through does the same
             case PackageManager.SCRIPT:
                 pass
+            # pragma: no mutate end
     return tuple(sorted(hosts))
 
 

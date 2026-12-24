@@ -447,3 +447,21 @@ async def test_a_spent_runner_time_window_refuses_both_calls_and_logins_before_a
     assert runner.started is False and runner.held_during_run is None
     assert await _held() == {}
     record.assert_not_awaited()
+
+
+async def test_a_short_run_never_shortens_a_long_ones_hold_and_a_longer_one_extends_it() -> None:
+    async with runner_slot(USER_ID, PlanType.PRO, 1200):
+        async with runner_slot(USER_ID, PlanType.PRO, 60):
+            kept = await redis_cache.client.ttl(_KEY)
+        async with runner_slot(USER_ID, PlanType.PRO, 3000):
+            extended = await redis_cache.client.ttl(_KEY)
+
+    assert 1190 <= kept <= 1200
+    assert 2990 <= extended <= 3000
+
+
+async def test_a_run_past_its_lifetime_never_frees_the_slot_another_run_took() -> None:
+    async with runner_slot(USER_ID, PlanType.FREE, 390):
+        await redis_cache.client.hset(_KEY, mapping={"0": "9999999999.0"})
+
+    assert await _held() == {"0": "9999999999.0"}

@@ -29,6 +29,10 @@ BAD_KEY = "gaia_conformance_bad_key_0123456789abcdef"
 _DETAIL_CHARS = 300
 _MADE_UP_KEY = "a made-up key"
 _NO_SIGN_IN = "no sign-in"
+VERIFY_MUST_READ = (
+    "verify.args must only read, since it runs without asking: use a call that reads the "
+    "user's own account (a GET, or a command in risk.read_commands)."
+)
 _GRAPHQL_CHANGE_RE = re.compile(r"\b(mutation|subscription)\b", re.IGNORECASE)
 
 
@@ -115,8 +119,10 @@ def _verdict(result: ConnectorCallResult, tried: str) -> str | None:
                 "Fix the verify args or the key bindings so a wrong key is refused as 401/403 "
                 "(a malformed config, a missing body or a bad path fail first, and so would a real key)."
             )
+        # pragma: no mutate start — listed so a new member fails the type check; falling through does the same
         case CallFailure.AUTH:
             pass
+        # pragma: no mutate end
     return None
 
 
@@ -153,10 +159,7 @@ async def verify_problem(spec: ConnectorSpec, user_id: str | None = None) -> str
         return f"verify.args is not a valid call: {error}."
     # It runs with the real key as the user connects, before anything asks them.
     if plan.writes and spec.kind is not ConnectorKind.SDK and not _queries_graphql(plan.args):
-        return (
-            "verify.args must only read, since it runs without asking: use a call that reads the "
-            "user's own account (a GET, or a command in risk.read_commands)."
-        )
+        return VERIFY_MUST_READ
     credential: ConnectorCredential
     if spec.key is not None:
         credential, tried = bad_credential(spec, BAD_KEY), _MADE_UP_KEY

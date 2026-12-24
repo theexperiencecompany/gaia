@@ -143,7 +143,12 @@ def format_public_integration_response(
     connector = None
     if integration.connector_config:
         auth_type = "bearer"
-        connector = ConnectorCardInfo.from_spec(integration.connector_config, from_catalog=False)
+        connector = (
+            ConnectorCardInfo.from_spec(  # pragma: no mutate — from_catalog=None is as falsy
+                integration.connector_config,
+                from_catalog=False,
+            )
+        )
     if integration.mcp_config:
         auth_type = integration.mcp_config.auth_type
         mcp_config = MCPConfigDetail(
