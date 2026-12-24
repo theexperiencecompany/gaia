@@ -64,7 +64,7 @@ const PNG = (n: number) => `png-bytes-of-step-${n}`;
 function field(body: string, name: string): string | undefined {
   if (body.startsWith("{")) {
     const value: unknown = JSON.parse(body)[name];
-    return typeof value === "string" ? value : value && JSON.stringify(value);
+    return typeof value === "string" ? value : JSON.stringify(value);
   }
   const part = body.match(
     new RegExp(

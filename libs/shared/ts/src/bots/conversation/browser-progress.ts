@@ -87,6 +87,10 @@ export class BrowserProgress {
   /** The newest step not on the platform yet. */
   private pending: PhotoFrame | null = null;
   private nextEditAt = 0;
+  /** Until then the platform refuses every edit: a rate limit it named. */
+  private refusedUntil = 0;
+  /** The browser the run last opened, by its session id. */
+  private session: string | null = null;
   private editTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
@@ -120,6 +124,7 @@ export class BrowserProgress {
   private async renderCard(card: BrowserTaskSnapshot): Promise<void> {
     switch (card.kind) {
       case "session":
+        if (card.session_id) this.opened(card.session_id);
         if (card.detail) await this.options.notify([card.detail]);
         return;
       case "step":
@@ -138,6 +143,15 @@ export class BrowserProgress {
         return unhandled;
       }
     }
+  }
+
+  /** Forget the page of a browser the run closed for a new one; the same one says again when it waits. */
+  private opened(session: string): void {
+    if (this.session !== null && this.session !== session) {
+      this.screenshot = null;
+      this.lastFrame = null;
+    }
+    this.session = session;
   }
 
   private step(step: BrowserStepSnapshot): void {
@@ -161,6 +175,10 @@ export class BrowserProgress {
     const { pending } = this;
     const post = this.requester.postLivePhoto;
     if (!pending || !post) return;
+    if (Date.now() < this.refusedUntil) {
+      this.scheduleEdit();
+      return;
+    }
     this.pending = null;
     let wait = this.options.editIntervalMs;
     try {
@@ -169,7 +187,9 @@ export class BrowserProgress {
     } catch (error) {
       if (isChatGone(error)) throw error;
       logger.warn("browser_step_photo_failed", sanitizeErrorForLog(error));
-      wait = Math.max(wait, retryAfterMs(error) ?? 0);
+      const refused = retryAfterMs(error) ?? 0;
+      wait = Math.max(wait, refused);
+      this.refusedUntil = Date.now() + refused;
       if (isTransientBotFailure(classifyBotFailure(error)))
         this.pending = pending;
       else this.lastFrame = null;

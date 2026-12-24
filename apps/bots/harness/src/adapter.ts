@@ -172,6 +172,7 @@ export class HarnessAdapter extends BaseBotAdapter {
   private recordedPhotos(): LivePhotos {
     return {
       post: async (destinationId, first) => {
+        this.refuseDuringOutage("send");
         const { data, mime, filename } = await first.download();
         const messageId = this.transcript.newMessageId("p");
         this.transcript.record({
@@ -185,6 +186,7 @@ export class HarnessAdapter extends BaseBotAdapter {
         });
         return {
           replace: async (next) => {
+            this.refuseDuringOutage("edit");
             const file = await next.download();
             this.transcript.record({
               type: "photo-edit",

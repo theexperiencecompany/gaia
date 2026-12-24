@@ -440,6 +440,35 @@ describe("HarnessAdapter — live photo", () => {
   });
 });
 
+describe("HarnessAdapter — live photo during an outage", () => {
+  it("refuses the photo and its edits as it refuses a message", async () => {
+    const recorder = new TranscriptRecorder("telegram");
+    const adapter = new HarnessAdapter(resolveEmulation("telegram"), recorder);
+    const { livePhotos } = adapter as unknown as { livePhotos: LivePhotos };
+    const frame = {
+      url: "https://cdn.gaia.test/1.jpg",
+      caption: "Step 1",
+      download: async () => ({
+        data: Buffer.alloc(1),
+        mime: "image/jpeg",
+        filename: "1.jpg",
+        caption: "Step 1",
+      }),
+    };
+    adapter.startOutage({ status: 502, failures: 1 });
+    await expect(livePhotos.post("dev-telegram-42", frame)).rejects.toThrow();
+    const photo = await livePhotos.post("dev-telegram-42", frame);
+    adapter.startOutage({ status: 502, failures: 1 });
+    await expect(photo.replace(frame)).rejects.toThrow();
+
+    expect(recorder.getEvents().map((event) => event.type)).toEqual([
+      "platform-failure",
+      "outbound-attachment",
+      "platform-failure",
+    ]);
+  });
+});
+
 describe("HarnessAdapter — command path", () => {
   let recorder: TranscriptRecorder;
   let adapter: HarnessAdapter;

@@ -51,6 +51,8 @@ const handoff = (status: "pending" | "completed") =>
     status,
     mode: "take_over",
   });
+const session = (id: string) =>
+  card({ kind: "session", session_id: id, status: "running", task: "Look" });
 const result = card({
   kind: "result",
   status: "completed",
@@ -172,6 +174,27 @@ describe("a browser run's live photo", () => {
       edit("p1", 1, "Step 2"),
       edit("p1", 1, "Step 3"),
     ]);
+  });
+
+  it("never shows a closed browser's page under a new browser's step", async () => {
+    const run = await followRun();
+    const second = [session("s2"), step(2, { screenshot: null })];
+
+    await run.show([session("s1"), step(1)]);
+    await run.show([session("s1"), step(1), ...second]);
+    await run.show([session("s1"), step(1), ...second, step(3)]);
+
+    expect(run.chat()).toEqual([photo("p1", 1), edit("p1", 3)]);
+  });
+
+  it("keeps the page when the same browser says it waits on the user", async () => {
+    const run = await followRun();
+    const waits = [session("s1"), step(1), session("s1")];
+
+    await run.show(waits);
+    await run.show([...waits, step(2, { screenshot: null })]);
+
+    expect(run.chat()).toEqual([photo("p1", 1), edit("p1", 1, "Step 2")]);
   });
 
   it("sends nothing for steps that come before the first screenshot", async () => {
@@ -450,6 +473,23 @@ describe("a live photo's edit rate", () => {
     await vi.advanceTimersByTimeAsync(1);
 
     expect(run.chat()).toEqual([photo("p1", 1), edit("p1", 3)]);
+  });
+
+  it("keeps to a rate limit when the run ends before it is over", async () => {
+    const refusals = [telegramError(429, "Too Many Requests", 7)];
+    const refused = vi.fn(() => refusals.shift() ?? null);
+    const run = await followRun({ refusePhotoEdit: refused }, PACED);
+
+    await run.show([step(1)]);
+    await vi.advanceTimersByTimeAsync(1000);
+    await run.show(steps(1, 2));
+    await run.show([...steps(1, 2), result]);
+
+    // Asking again sooner makes the platform refuse for longer; the recap does not wait for it.
+    expect(refused).toHaveBeenCalledTimes(1);
+    expect(run.chat()).toEqual([photo("p1", 1), recap]);
+    await vi.advanceTimersByTimeAsync(7000);
+    expect(run.chat()).toEqual([photo("p1", 1), recap, edit("p1", 2)]);
   });
 
   it("does not hold the conversation while an edit waits its turn", async () => {
