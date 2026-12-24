@@ -226,7 +226,7 @@ EXECUTOR_CONTINUE_BACKOFF: tuple[timedelta, ...] = (
 TODO_RUN_STOP_REQUEST_SECONDS = 2
 TODO_RUN_STOP_FINALIZE_SECONDS = 5
 # ElevenLabs voice lists (account + shared library) cached for the voice picker.
-ELEVENLABS_VOICES_CACHE_KEY = "voice:elevenlabs_voices"
+ELEVENLABS_VOICES_CACHE_KEY = "voice:elevenlabs_voices:v2"
 ELEVENLABS_SHARED_VOICES_CACHE_KEY = "voice:elevenlabs_shared_voices"
 
 # One-shot gate (SET NX) for the heads-up at PRO_MONTHLY_BUDGET_HEADS_UP_FRACTION of
