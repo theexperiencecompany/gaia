@@ -24,7 +24,8 @@ from app.models.account_deletion_models import AccountDeletionDocument
 from app.models.outbox_models import AccountDeletionTask, AccountDeletionWork, Owed
 from app.models.payment_models import PlanType
 from app.models.user_models import AuthenticatedUser
-from app.services.account_deletion.ends import connected_apps, has_dodo_subscription
+from app.services.account_deletion.billing import dodo_subscriptions
+from app.services.account_deletion.ends import connected_apps
 from app.services.analytics_service import capture
 from app.services.feature_flags import is_enabled
 from app.services.payments.payment_service import payment_service
@@ -70,7 +71,7 @@ async def _open_deletion(user_id: str, surface: DeletionSurface, plan: PlanType)
         erase_after=now + timedelta(days=ACCOUNT_DELETION_GRACE_DAYS),
         surface=surface,
         plan=plan,
-        had_subscription=await has_dodo_subscription(user_id),
+        had_subscription=bool(await dodo_subscriptions(user_id)),
         connected_apps=[app.integration_id for app in await connected_apps(user_id)],
     )
     if not await account_deletion_repository.open(deletion):

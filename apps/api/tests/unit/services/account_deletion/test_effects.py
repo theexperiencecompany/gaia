@@ -75,9 +75,7 @@ def seams() -> Iterator[SimpleNamespace]:
             AsyncMock(return_value=["c1", "c2"]),
         ) as working,
         patch.object(ends_module.user_integration_repository, "list_for_user", AsyncMock()) as apps,
-        patch.object(
-            effects.subscription_repository, "list_for_user", AsyncMock(return_value=[])
-        ) as subscriptions,
+        patch.object(effects, "dodo_subscriptions", AsyncMock(return_value=[])) as subscriptions,
         patch.object(effects.payment_service, "stop_renewal", AsyncMock()) as stop_renewal,
         patch.object(effects, "deletion_ends", AsyncMock(return_value=ENDS)) as lost,
         patch.object(effects, "get_mcp_client", AsyncMock(return_value=mcp)) as client,
@@ -140,16 +138,15 @@ async def test_every_read_is_about_the_person_leaving(seams: SimpleNamespace) ->
 
 
 async def test_a_paid_period_runs_out_and_one_on_hold_ends_now(seams: SimpleNamespace) -> None:
-    active, second, held, over = (
+    active, second, held = (
         _subscription(status)
         for status in (
             SubscriptionStatus.ACTIVE,
             SubscriptionStatus.ACTIVE,
             SubscriptionStatus.ON_HOLD,
-            SubscriptionStatus.EXPIRED,
         )
     )
-    seams.subscriptions.return_value = [active, second, held, over]
+    seams.subscriptions.return_value = [active, second, held]
     seams.stop_renewal.side_effect = [RuntimeError("dodo is down"), None]
 
     with pytest.raises(ExceptionGroup, match=r"^Dodo could still charge for a subscription"):

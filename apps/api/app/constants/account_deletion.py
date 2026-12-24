@@ -97,6 +97,8 @@ class PaidRange(StrEnum):
     UP_TO_300 = "101-300"
     OVER_300 = "300+"
     OTHER_CURRENCY = "other_currency"
+    #: Apple bills its own buyers: GAIA never sees what each period came to in dollars.
+    THROUGH_APPLE = "through_apple"
 
 
 class AiCostRange(StrEnum):

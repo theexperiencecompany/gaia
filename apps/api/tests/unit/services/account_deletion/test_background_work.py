@@ -85,6 +85,7 @@ WITHOUT_A_USER_ID = {
     "prune_checkpoint_versions": CLEANS,
     "sweep_idle_sandboxes": CLEANS,
     "refresh_lab_sandboxes": "keeps a live run's sandbox; the deletion stopped every run",
+    "replay_missed_apple_notifications": "records what Apple already said about a purchase",
     "reconcile_integrations": "reads whether each app is still connected; writes only that",
     "send_support_team_email": OPS,
     "send_support_user_email": "confirms a request the person wrote to support",

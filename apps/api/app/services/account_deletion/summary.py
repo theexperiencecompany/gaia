@@ -30,7 +30,7 @@ from app.models.deleted_account_models import (
     DeletedAccountSummary,
     SharedAnswers,
 )
-from app.models.payment_models import PaymentHistoryEntry, PlanType, SubscriptionDocument
+from app.models.payment_models import PaymentHistoryEntry, PlanType, Seller, SubscriptionDocument
 from app.models.user_models import OnboardingPreferences, UserDocument
 from shared.py.analytics.catalog.onboarding import HeardFrom
 
@@ -166,6 +166,10 @@ def summarise(
     answered = None if onboarding is None else onboarding.preferences
     preferences = answered or OnboardingPreferences()
     paid = [payment for payment in payments if payment.status == _PAID]
+    # A test purchase cost nobody anything.
+    real = [subscription for subscription in subscriptions if not subscription.is_test_purchase]
+    through_apple = any(subscription.seller is Seller.APPLE for subscription in real)
+    ever_paid = bool(paid) or through_apple
     profession = profession_of(preferences.profession)
     if profession is not SummaryProfession.UNANSWERED:
         profession = _shared(profession, shared.profession, SummaryProfession.OTHER)
@@ -177,13 +181,13 @@ def summarise(
         joined_month=_month(leaving.user.created_at),
         left_month=_month(leaving.left_at),
         plan=leaving.plan,
-        ever_paid=bool(paid),
+        ever_paid=ever_paid,
         months_subscribed=_range(
-            _months_subscribed(subscriptions, leaving.left_at) if paid else 0,
+            _months_subscribed(real, leaving.left_at) if ever_paid else 0,
             _MONTHS,
             MonthsRange.OVER_12,
         ),
-        total_paid_range=_paid_range(paid),
+        total_paid_range=PaidRange.THROUGH_APPLE if through_apple else _paid_range(paid),
         region=_shared(region_of(leaving.user.timezone), shared.region, SummaryRegion.OTHER),
         profession=profession,
         heard_from=heard_from,

@@ -32,6 +32,7 @@ from app.db.repositories.e2b_sandboxes import e2b_sandbox_repository
 from app.db.repositories.subscriptions import subscription_repository
 from app.db.repositories.users import user_repository
 from app.models.user_models import UserDocument
+from app.services.account_deletion.billing import apple_still_charges
 from app.services.account_deletion.erase import (
     BILLING_STEP,
     STEPS,
@@ -58,11 +59,13 @@ async def rows_to_delete(user_id: str) -> dict[str, int]:
 
 async def _print_inventory(user: UserDocument) -> None:
     billed = [
-        (subscription.dodo_subscription_id, subscription.status.value)
+        subscription
         for subscription in await subscription_repository.list_for_user(user.id)
         if subscription.status in CHARGEABLE_STATUSES
     ]
-    print(f"billing: {billed or 'none'}")
+    print(f"billing: {[(s.seller.value, s.seller_id, s.status.value) for s in billed] or 'none'}")
+    if await apple_still_charges(user.id):
+        print("  WARNING: Apple keeps charging until the buyer cancels with Apple; tell them first")
     print("postgres:", await rows_to_delete(user.id) or "none")
     print(f"conversations: {len(await conversation_repository.ids_for_user(user.id))}")
     print(f"e2b sandboxes: {await e2b_sandbox_repository.sandbox_ids_for_user(user.id)}")
