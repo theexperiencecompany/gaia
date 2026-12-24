@@ -353,7 +353,9 @@ async def test_no_chat_is_opened_without_its_lock(world: World) -> None:
     """Two first messages at once would open two; a push that fails here goes to the user's next place."""
     with (
         patch.object(push.DistributedLock, "hold", lambda _: contextlib.nullcontext(False)),
-        pytest.raises(RuntimeError, match="lock"),
+        pytest.raises(
+            RuntimeError, match=r"^the lock on the user's From GAIA chat could not be taken$"
+        ),
     ):
         await _deliver(_request(TODO))
 
