@@ -47,7 +47,7 @@ async def get_available_tools(user_id: str | None = None) -> ToolsListResponse:
     return catalog
 
 
-@Cacheable(key_pattern="tools:user:{user_id}:catalog", ttl=ONE_DAY_TTL, model=ToolsListResponse)
+@Cacheable(key_pattern="tools:user:{user_id}:catalog", ttl=ONE_DAY_TTL)
 async def _get_user_tools_catalog(user_id: str) -> ToolsListResponse:
     return await _build_tools_response(user_id)
 
