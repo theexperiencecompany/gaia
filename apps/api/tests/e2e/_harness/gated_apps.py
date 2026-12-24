@@ -136,7 +136,8 @@ async def run_calling(
     does = call(
         "execute",
         {"task_description": "do it", "tool_name": tool, "data": dict(data)},
-        call_id="tc_do",
+        # A model never reuses an id: in one chat, a repeated call is answered with what it returned before.
+        call_id=f"tc_{uuid4()}",
     )
     async with open_stack(executor=[does, "Done."], comms=["Done."] * 2):
         await run_task(owner, task_id)
