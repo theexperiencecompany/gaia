@@ -50,12 +50,13 @@
 #                               has loaded are exactly the uids in the
 #                               repo's alert-rules.yaml.
 #   changelog                   Commit subjects PREVIOUS..COMMIT (changes=).
-#   unwedge                     Force-cancel master runs parked on a deployment
-#                               gate nobody can release (no reviewers, no wait
-#                               timer) past STUCK_LIMIT_SECS. deploy-unwedge.yml
-#                               runs it on a timer. Such a run holds
-#                               build.yml's master concurrency group, so every
-#                               later push's deploy queues behind it forever.
+#   unwedge                     On a master run: watch until its production deploys
+#                               have started, and force-cancel any master run,
+#                               this one included, parked past STUCK_LIMIT_SECS on
+#                               a deployment gate nobody can release (no reviewers,
+#                               no wait timer). Such a run holds build.yml's
+#                               concurrency group, so every later deploy queues
+#                               behind it forever.
 #
 # Env contract:
 #   plan    REF, EVENT_NAME, DOCKER_RELEASE_RESULT (required); API_AFFECTED,
@@ -914,49 +915,71 @@ cmd_changelog() {
 # request fails the step.
 UNWEDGE_REAPED=""
 
+# Force-cancel run $1 if its deployment gate is one nothing can release. A run that
+# is writing production in another job is left until that ends.
+_unwedge_run() {
+  local run_id="$1" releasable state age writing
+  # Empty means no deployment gate at all; "true" means a human or a timer
+  # can still release it.
+  releasable="$(gh api "${api}/${run_id}/pending_deployments" \
+    --jq 'if length == 0 then "" else (map(.wait_timer > 0 or (.reviewers | length) > 0) | any) end')"
+  if [[ "$releasable" != "false" ]]; then
+    echo "unwedge: run ${run_id} is waiting on a gate that can be released (${releasable:-no deployment gate}) — leaving it"
+    return 0
+  fi
+  state="$(gh api "${api}/${run_id}/jobs?filter=latest&per_page=100" --jq "
+    ([.jobs[] | select(.status == \"waiting\") | now - (.started_at | fromdateiso8601)] | max // 0 | floor | tostring) + \" \"
+    + ([.jobs[] | select(.status == \"in_progress\" and (.name | test(\"${backend}|${web}|${links}\")))] | length | tostring)")"
+  read -r age writing <<< "$state"
+  if ((age <= limit || writing > 0)); then
+    echo "unwedge: run ${run_id} gate waiting ${age}s (limit ${limit}s), ${writing} deploy(s) writing — leaving it for now"
+    return 0
+  fi
+  if ! gh api -X POST "${api}/${run_id}/force-cancel" > /dev/null; then
+    [[ "$(gh api "${api}/${run_id}" --jq .status)" == completed ]] ||
+      ci_die "unwedge: could not force-cancel run ${run_id}"
+    echo "unwedge: run ${run_id} ended before its cancel; a newer push cancels it too"
+    return 0
+  fi
+  ci_warn "unwedge: force-cancelled run ${run_id} — its deployment gate had no reviewers or timer and sat waiting ${age}s"
+  UNWEDGE_REAPED="${UNWEDGE_REAPED:+$UNWEDGE_REAPED }${run_id}"
+}
+
 cmd_unwedge() {
   : "${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is required}"
   : "${GITHUB_RUN_ID:?GITHUB_RUN_ID is required}"
   : "${GITHUB_OUTPUT:?GITHUB_OUTPUT is required}"
-  # A releasable gate clears in seconds (waiting -> queued within ~1 s on every
-  # healthy deploy), so 15 min is far past anything legitimate. A younger one is
-  # left for the next check: deploy-unwedge.yml runs on a timer.
-  local limit="${STUCK_LIMIT_SECS:-900}"
+  # A releasable gate clears in ~1 s on every healthy deploy; waiting for a
+  # machine or for an older deploy is "queued" or "pending", never "waiting".
+  local limit="${STUCK_LIMIT_SECS:-300}" poll="${UNWEDGE_POLL_SECS:-20}"
+  local deadline=$((SECONDS + ${UNWEDGE_WATCH_SECS:-1020}))
   local api="repos/${GITHUB_REPOSITORY}/actions/runs"
-  local run_ids run_id releasable age
+  # The jobs that write production, by the names the jobs API gives them; a deploy
+  # that is not needed is listed as skipped under its caller's name.
+  local backend='^trigger-build / trigger-deploy( / deploy)?$' web='^deploy-web( / deploy-production)?$'
+  local links='^deploy-usercontent-worker$' run_ids run_id started
 
   trap 'echo "reaped=${UNWEDGE_REAPED}" >> "$GITHUB_OUTPUT"' EXIT
 
-  run_ids="$(gh api "${api}?branch=master&status=waiting&per_page=100" \
-    --jq '.workflow_runs[] | select(.id != (env.GITHUB_RUN_ID | tonumber)) | .id')"
-
-  for run_id in $run_ids; do
-    # Empty means no deployment gate at all; "true" means a human or a timer
-    # can still release it. Only a gate nothing can release is a wedge.
-    releasable="$(gh api "${api}/${run_id}/pending_deployments" \
-      --jq 'if length == 0 then "" else (map(.wait_timer > 0 or (.reviewers | length) > 0) | any) end')"
-    if [[ "$releasable" != "false" ]]; then
-      echo "unwedge: run ${run_id} is waiting on a gate that can be released (${releasable:-no deployment gate}) — leaving it"
-      continue
+  while :; do
+    run_ids="$(gh api "${api}?branch=master&status=waiting&per_page=100" --jq '.workflow_runs[].id')"
+    for run_id in $run_ids; do
+      # Not `|| _unwedge_run`: that would switch errexit off inside it.
+      [[ " ${UNWEDGE_REAPED} " == *" ${run_id} "* ]] && continue
+      _unwedge_run "$run_id"
+    done
+    # This run's own deploys can still get stuck until each has started, was
+    # skipped, or can no longer start (mark-shipped is listed after all of them).
+    started="$(gh api "${api}/${GITHUB_RUN_ID}/jobs?filter=latest&per_page=100" --jq "
+      [.jobs[] | select(.status == \"in_progress\" or .status == \"completed\") | .name] as \$begun
+      | any(\$begun[]; . == \"mark-shipped\")
+        or all((\"${backend}\", \"${web}\", \"${links}\"); . as \$job | any(\$begun[]; test(\$job)))")"
+    [[ "$started" == true ]] && break
+    if ((SECONDS >= deadline)); then
+      ci_warn "unwedge: this run's deploys had not all started after ${UNWEDGE_WATCH_SECS:-1020}s; the next merge looks again"
+      break
     fi
-
-    age="$(gh api "${api}/${run_id}/jobs?filter=latest&per_page=100" \
-      --jq '[.jobs[] | select(.status == "waiting") | now - (.started_at | fromdateiso8601)] | max // 0 | floor')"
-    if (( age <= limit )); then
-      echo "unwedge: run ${run_id} gate waiting ${age}s (limit ${limit}s) — the next check looks again"
-      continue
-    fi
-
-    # Safe to force: a job parked on its environment gate never reached a
-    # runner, so nothing has touched production.
-    if ! gh api -X POST "${api}/${run_id}/force-cancel" > /dev/null; then
-      [[ "$(gh api "${api}/${run_id}" --jq .status)" == completed ]] ||
-        ci_die "unwedge: could not force-cancel run ${run_id}"
-      echo "unwedge: run ${run_id} ended before its cancel; a newer push cancels it too"
-      continue
-    fi
-    ci_warn "unwedge: force-cancelled run ${run_id} — its deployment gate had no reviewers or timer and sat waiting ${age}s"
-    UNWEDGE_REAPED="${UNWEDGE_REAPED:+$UNWEDGE_REAPED }${run_id}"
+    sleep "$poll"
   done
 
   ci_ok "deploy unwedge: OK (reaped: ${UNWEDGE_REAPED:-none})"

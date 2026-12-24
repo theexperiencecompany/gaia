@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+import shutil
 from urllib.parse import urlsplit, urlunsplit
 from uuid import uuid4
 
+from alembic.script import ScriptDirectory
 import psycopg
 import psycopg.errors
 import pytest
@@ -14,9 +17,11 @@ from sqlalchemy.pool import NullPool
 
 from app.config.deployment import DeploymentKind, DeploymentProfile, baseline_profile
 from app.config.settings import Settings, settings
+from app.db import schema_migrations
 from app.db.postgresql import bootstrap_schema, create_postgres_engine
 from app.db.schema_migrations import SchemaBehindError
 from app.db.schema_release import migrate_schema
+from tests.helpers import captured_wide_event, present
 
 pytestmark = [pytest.mark.service]
 
@@ -86,6 +91,54 @@ async def test_the_release_step_migrates_both_schemas_then_a_deployment_boots(
     assert {"alembic_version", "users"} <= tables
     assert tables >= LANGGRAPH_TABLES
     assert not tables & UNUSED_LANGGRAPH_STORE
+
+
+@pytest.fixture
+def previous_release_migrations(tmp_path: Path) -> Path:
+    """Copy the migrations as the release before this one shipped them: all but the newest."""
+    head = ScriptDirectory.from_config(schema_migrations.alembic_config()).get_revision("head")
+    previous = tmp_path / "migrations"
+    shutil.copytree(
+        schema_migrations.MIGRATIONS_DIR,
+        previous,
+        ignore=shutil.ignore_patterns("__pycache__", Path(present(head).path).name),
+    )
+    return previous
+
+
+@pytest.mark.regression
+@pytest.mark.parametrize("kind", [DeploymentKind.PRODUCTION, DeploymentKind.SELFHOST])
+async def test_the_previous_release_still_boots_once_this_one_migrated(
+    fresh_database: str,
+    monkeypatch: pytest.MonkeyPatch,
+    previous_release_migrations: Path,
+    kind: DeploymentKind,
+) -> None:
+    """A rollback starts it on the newer schema; it refused to boot, so the rollback failed too."""
+    monkeypatch.setattr(settings, "POSTGRES_URL", fresh_database)
+    _run_as(monkeypatch, kind)
+    await migrate_schema()
+    monkeypatch.setattr(schema_migrations, "MIGRATIONS_DIR", previous_release_migrations)
+
+    async with captured_wide_event() as event:
+        await _boot(fresh_database)
+
+    [warning] = event["warnings"]
+    assert warning["msg"].endswith("a newer release migrated it")
+    assert warning["database_revisions"] > warning["code_revisions"]
+
+
+async def test_this_release_refuses_a_database_only_the_previous_one_migrated(
+    fresh_database: str, monkeypatch: pytest.MonkeyPatch, previous_release_migrations: Path
+) -> None:
+    monkeypatch.setattr(settings, "POSTGRES_URL", fresh_database)
+    _run_as(monkeypatch, DeploymentKind.PRODUCTION)
+    with monkeypatch.context() as previous_release:
+        previous_release.setattr(schema_migrations, "MIGRATIONS_DIR", previous_release_migrations)
+        await migrate_schema()
+
+    with pytest.raises(SchemaBehindError, match="post_deploy"):
+        await _boot(fresh_database)
 
 
 async def test_the_release_step_is_safe_to_run_again(

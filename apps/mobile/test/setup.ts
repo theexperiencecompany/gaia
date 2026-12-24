@@ -44,9 +44,11 @@ vi.mock("uniwind", () => ({
   useResolveClassNames: () => ({ color: "#fff", width: 16, height: 16 }),
   withUniwind: <T>(component: T) => component,
 }));
-vi.mock("@/ui/glass", () => ({
+vi.mock("@/ui/glass-support", () => ({
   liquidGlassAvailable: true,
   withGlass: (isShown: boolean) => (isShown ? 1 : 0),
+}));
+vi.mock("@/ui/glass", () => ({
   GlassSurface: ({ children }: { children: unknown }) => children,
 }));
 vi.mock("@/ui/SystemMenu", () => ({ SystemMenu: () => null }));

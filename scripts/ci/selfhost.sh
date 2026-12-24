@@ -88,8 +88,12 @@ cmd_prepare() {
 cmd_prebuild() {
 
   mkdir -p "$GAIA_CONFIG_DIR/logs"
-  nohup docker compose -p gaia-prebuild -f "$REPO_ROOT/packages/cli/selfhost/docker-compose.build.yml" \
-    --progress plain build > "$GAIA_CONFIG_DIR/logs/prebuild.log" 2>&1 &
+  # bake, because compose has no output option: the images never leave this machine, and
+  # compressing then unpacking the backend's took 67 s. `gaia up` reuses the layers as they are.
+  cd "$REPO_ROOT/packages/cli/selfhost" # bake reads the file's paths from the working directory
+  nohup docker buildx bake -f docker-compose.build.yml --allow "fs.read=$REPO_ROOT" \
+    --set '*.output=type=docker,compression=uncompressed' --progress plain \
+    > "$GAIA_CONFIG_DIR/logs/prebuild.log" 2>&1 &
   ci_ok "selfhost prebuild: building the images in the background"
 }
 
