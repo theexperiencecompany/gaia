@@ -178,7 +178,7 @@ export function Paywall({ pitch, titleTop, scale, store }: PaywallProps) {
       >
         <Text style={styles.name}>{paywall.name}</Text>
         <Text testID="plan-includes" style={styles.includes}>
-          {pitch.includes}
+          {paywall.includes}
         </Text>
         <View
           accessibilityRole="radiogroup"

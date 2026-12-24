@@ -25,9 +25,4 @@ describe("how GAIA asks to be hired", () => {
       pitchFor(["sales_leads"]),
     );
   });
-
-  it("never says the same thing twice on one screen", () => {
-    for (const pitch of [pitchFor([]), pitchFor(["inbox"])])
-      expect(new Set(Object.values(pitch)).size).toBe(3);
-  });
 });

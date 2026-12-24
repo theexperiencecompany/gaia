@@ -186,7 +186,7 @@ describe("the plans", () => {
     // The first of what this person picked.
     expect(screen.getByText("Your inbox, handled")).toBeTruthy();
     expect(screen.getByTestId("plan-includes").textContent).toBe(
-      "Hand me anything. I'll get it done.",
+      "Research, bookings, spreadsheets, emails, that job you hate every week.",
     );
     await tap("plan-monthly");
     expect(screen.getByText("Renews monthly")).toBeTruthy();

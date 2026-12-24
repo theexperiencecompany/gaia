@@ -64,12 +64,12 @@ export const WORDS = {
       grunt_work: "Grunt work, off your plate",
       tools: "All your tools, one assistant",
       founder_team_updates: "No more chasing updates",
-      founder_competitors: "Your competitors, always watched",
+      founder_competitors: "Every competitor, watched",
       executive_reports: "Every report, already read",
       executive_decisions: "Decisions, ready to make",
       sales_leads: "No lead goes cold",
       sales_call_research: "Every call, already researched",
-      product_feedback: "All your feedback, one place",
+      product_feedback: "All their feedback, one place",
       product_specs: "First drafts, already written",
       marketing_content: "Your content, ahead for once",
       marketing_reports: "Reports, already done",
@@ -86,7 +86,8 @@ export const WORDS = {
     anyHeadline: "The work you hate, done",
     andMore: "And anything else you hand me.",
     anything: "Hand me anything. I'll get it done.",
-    examples:
+    /** What GAIA Pro is, said under its name. */
+    includes:
       "Research, bookings, spreadsheets, emails, that job you hate every week.",
     /** What the two lengths are of. */
     name: "GAIA Pro",
