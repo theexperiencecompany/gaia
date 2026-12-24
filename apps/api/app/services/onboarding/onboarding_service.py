@@ -59,6 +59,7 @@ def _onboarding_status(user: UserDocument) -> OnboardingStatusResponse:
         preferences=onboarding_data.preferences or OnboardingPreferences.model_validate({}),
         first_message_conversation_id=onboarding_data.first_message_conversation_id,
         getting_started_conversation_id=onboarding_data.getting_started_conversation_id,
+        steps_reached=[step for step in OnboardingStep if step in onboarding_data.steps_reached],
     )
 
 

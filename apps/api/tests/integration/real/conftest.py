@@ -199,24 +199,24 @@ async def conversation_owners(pg_engine: AsyncEngine) -> AsyncIterator[Conversat
 async def _device_bridge_lifespan(app: FastAPI) -> AsyncGenerator[None]:
     """Run only the device-bridge listener startup, skipping the rest of unified_startup.
 
-    Needs start_up_listener/start_revoke_listener for real (cross-pod Redis routing) without the eager stack (LLM providers, pgvector, RabbitMQ, reminders) unified_startup also brings up. Shutdown disposes and resets only postgresql_engine — a full unified_shutdown would tear down the process-wide scheduler/consumer singletons shared with unrelated tests, and dispose alone would leave the next test's aget() a closed engine bound to this test's dead event loop.
+    Needs device_up_listener/device_revoke_listener for real (cross-pod Redis routing) without the eager stack (LLM providers, pgvector, RabbitMQ, reminders) unified_startup also brings up. Shutdown disposes and resets only postgresql_engine — a full unified_shutdown would tear down the process-wide scheduler/consumer singletons shared with unrelated tests, and dispose alone would leave the next test's aget() a closed engine bound to this test's dead event loop.
     """
     # Function-local so importing this conftest never drags the app's device-bridge
     # stack into every service test run — only the tests that build the live app.
     from app.core.lazy_loader import providers
     from app.core.provider_registration import register_lazy_providers
     from app.db.postgresql import close_postgresql_db
-    from app.services.device.revoke_listener import start_revoke_listener, stop_revoke_listener
-    from app.services.device.up_listener import start_up_listener, stop_up_listener
+    from app.services.device.revoke_listener import device_revoke_listener
+    from app.services.device.up_listener import device_up_listener
 
     register_lazy_providers()
-    start_revoke_listener()
-    start_up_listener()
+    device_revoke_listener.start()
+    device_up_listener.start()
     try:
         yield
     finally:
-        await stop_up_listener()
-        await stop_revoke_listener()
+        await device_up_listener.stop()
+        await device_revoke_listener.stop()
         await close_postgresql_db()
         # This teardown runs inside the app's own loop, where the sync reset()
         # refuses to run — it cannot take the async lock and could be undone by

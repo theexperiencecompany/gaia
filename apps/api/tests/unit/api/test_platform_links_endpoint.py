@@ -11,8 +11,14 @@ from app.api.v1.endpoints.platform_links import mint_link_code
 from app.api.v1.middleware.tiered_rate_limiter import RateLimitExceededException
 from app.config.settings import settings
 from app.constants.cache import PLATFORM_LINK_TOKEN_PREFIX
+from app.constants.integrations import ConnectEntry
+from app.models.oauth_models import ConnectStart
 from app.models.payment_models import PlanType
-from app.models.platform_models import DisconnectPlatformResponse, PlatformLinkResult
+from app.models.platform_models import (
+    DisconnectPlatformResponse,
+    InitiatePlatformConnectResponse,
+    PlatformLinkResult,
+)
 from app.models.user_models import (
     AuthenticatedUser,
     OnboardingNeed,
@@ -702,6 +708,29 @@ class TestDisconnectPlatform:
 
 class TestInitiatePlatformConnect:
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("client_type", "start"),
+        [
+            ("web", ConnectStart(entry=ConnectEntry.WEB)),
+            ("desktop", ConnectStart(entry=ConnectEntry.DESKTOP, through_link=True)),
+            ("mobile", ConnectStart(entry=ConnectEntry.PHONE, through_link=True)),
+        ],
+    )
+    async def test_the_apps_link_through_gaias_page_and_a_browser_tab_directly(
+        self, client: AsyncClient, client_type: str, start: ConnectStart
+    ) -> None:
+        answer = InitiatePlatformConnectResponse(auth_type="oauth", auth_url="https://x.example")
+        with patch(
+            "app.api.v1.endpoints.platform_links.start_platform_connect",
+            AsyncMock(return_value=answer),
+        ) as connect:
+            await client.post(
+                f"{BASE}/slack/connect", json={}, headers={"X-Client-Type": client_type}
+            )
+
+        assert connect.await_args is not None
+        assert connect.await_args.kwargs["start"] == start
+
     async def test_invalid_platform(self, client: AsyncClient) -> None:
         resp = await client.post(f"{BASE}/badplatform/connect", json={})
         assert resp.status_code == 400

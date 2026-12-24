@@ -64,7 +64,7 @@
   kind: sequence/concurrency
   tool: tla-py model
   harm: 'high - an older on_hold landing last shows a paying user the paywall and pauses their automation'
-  status: 'known-broken:1'
+  status: 'covered-by:verification/python-protocols/payments_subscription_order'
 
 - id: 'payments.unchanged_event_advances_clock'
   rule: 'An event that changes no field still advances the row''s last_event_at, so an older event delivered afterwards is recognised as stale.'
@@ -72,8 +72,8 @@
   code: 'apps/api/app/services/payments/subscription_events.py:493'
   kind: sequence/concurrency
   tool: tla-py real-code
-  harm: 'high - root cause of ledger 1: the UNCHANGED branch returns without touching last_event_at'
-  status: 'known-broken:1'
+  harm: 'high - an older on_hold after an unchanged renewal would show a paying user the paywall'
+  status: 'covered-by:verification/python-protocols/payments_subscription_order'
 
 - id: 'payments.write_fenced_on_event_clock'
   rule: 'A subscription update is written only if no newer event was applied between the reducer''s read and its write.'
@@ -181,7 +181,7 @@
   kind: sequence/concurrency
   tool: tla-py real-code
   harm: 'high - the paying user sees an error on the page that should confirm their payment'
-  status: 'known-broken:27'
+  status: 'covered-by:verification/python-protocols/payments_subscription_order'
 
 - id: 'payments.verify_completed_means_unlocked'
   rule: 'When verify-payment answers payment_completed=true, the user''s next gated request is not refused for being on the free plan.'

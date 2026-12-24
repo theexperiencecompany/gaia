@@ -14,7 +14,9 @@ from unittest.mock import AsyncMock, call, patch
 import pytest
 from redis.exceptions import ConnectionError as RedisConnectionError
 
+from app.config.settings import settings
 from app.constants.platform_links import IMESSAGE_PENDING_REGISTRATION_TTL, Platform
+from app.models.oauth_models import ConnectStart
 from app.models.payment_models import PlanType
 from app.models.platform_models import (
     DisconnectPlatformResponse,
@@ -1007,6 +1009,7 @@ class TestStartPlatformConnect:
             user_id="user-1",
             redirect_path="/settings?section=linked-accounts",
             integration_id="discord",
+            start=None,
         )
         assert result == InitiatePlatformConnectResponse(
             auth_url=(
@@ -1020,6 +1023,45 @@ class TestStartPlatformConnect:
         # OAuth responses explicitly carry no instructions and no action link —
         # the manual-flow fields must be present-and-None, never defaulted away.
         assert result.model_fields_set == {"auth_url", "auth_type", "instructions", "action_link"}
+
+    @pytest.mark.parametrize("platform", ["discord", "slack"])
+    async def test_through_a_link_answers_with_gaias_page_and_starts_nothing_yet(self, platform):
+        link = "https://heygaia.io/connect/abc"
+        module = "app.services.platform_link_service"
+        with (
+            patch.object(settings, "DISCORD_OAUTH_CLIENT_ID", "d"),
+            patch.object(settings, "SLACK_OAUTH_CLIENT_ID", "s"),
+            patch(f"{module}.create_oauth_state", new_callable=AsyncMock) as state,
+            patch(f"{module}.build_connect_link_url", AsyncMock(return_value=link)) as build,
+        ):
+            result = await start_platform_connect(
+                "user-1", platform, start=ConnectStart(through_link=True)
+            )
+
+        assert result == InitiatePlatformConnectResponse(auth_url=link, auth_type="oauth")
+        build.assert_awaited_once_with("user-1", platform, chat_app=True)
+        state.assert_not_awaited()
+
+    async def test_a_link_that_cannot_be_stored_is_an_error_not_a_dead_link(self):
+        module = "app.services.platform_link_service"
+        with (
+            patch.object(settings, "SLACK_OAUTH_CLIENT_ID", "s"),
+            patch(f"{module}.build_connect_link_url", AsyncMock(return_value=None)),
+            pytest.raises(AppError) as exc_info,
+        ):
+            await start_platform_connect("user-1", "slack", start=ConnectStart(through_link=True))
+
+        assert exc_info.value.status_code == 503
+        assert exc_info.value.message == "Couldn't start linking Slack. Please try again."
+
+    async def test_telegram_has_no_sign_in_to_put_behind_a_link(self):
+        with patch("app.services.platform_link_service.settings") as mock_settings:
+            mock_settings.telegram_bot_username = "gaia_bot"
+            result = await start_platform_connect(
+                "user-1", "telegram", start=ConnectStart(through_link=True)
+            )
+
+        assert result.action_link == "https://t.me/gaia_bot"
 
     async def test_slack_oauth_builds_state_and_url(self):
         with (
@@ -1040,6 +1082,7 @@ class TestStartPlatformConnect:
             user_id="user-1",
             redirect_path="/settings?section=linked-accounts",
             integration_id="slack",
+            start=None,
         )
         assert result == InitiatePlatformConnectResponse(
             auth_url=(

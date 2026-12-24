@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { completeQrLogin } from "@/features/auth/auth-store";
-import { parseQrPayload } from "@/features/auth/qr-payload";
+import { otherServerOf, parseQrPayload } from "@/features/auth/qr-payload";
 import { ApiError } from "@/lib/api";
 import { CLOUD_API_ORIGIN } from "@/lib/constants";
 import { BackButton } from "@/ui/BackButton";
@@ -36,6 +36,11 @@ export default function ScanQrScreen() {
     const payload = parseQrPayload(data);
     if (!payload) return;
     busyRef.current = true;
+    if (payload.api && otherServerOf(payload.api)) {
+      haptics.medium();
+      router.replace({ pathname: "/auth/qr", params: { ...payload } });
+      return;
+    }
     setPhase("working");
     setMessage(null);
     setNotice(null);

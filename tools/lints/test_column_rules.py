@@ -152,6 +152,17 @@ def test_a_generated_column_needs_a_reader_unless_its_tables_foreign_key_holds_i
     ]
 
 
+def test_a_column_the_next_release_drops_is_clean_only_once_nothing_uses_it(tmp_path: Path) -> None:
+    leaving = "    pinned: Mapped[bool] = mapped_column(Text, **leaving())\n"
+    unused, used = tmp_path / "unused", tmp_path / "used"
+    _write(unused, "api/app/services/notes.py", _USES_TITLE)
+    _write(used, "api/app/services/notes.py", _USES_TITLE + "def g(row):\n    return row.pinned\n")
+    assert dead_columns.check([_table(unused, leaving)]) == []
+    assert _details(dead_columns.check([_table(used, leaving)])) == [
+        "NoteRow.pinned is leaving() but app/ still uses it"
+    ]
+
+
 def test_a_column_a_response_schema_carries_is_read_by_the_client(tmp_path: Path) -> None:
     table = _table(tmp_path, "    pinned: Mapped[bool] = mapped_column(Text)\n")
     _write(
@@ -234,6 +245,13 @@ def test_a_column_with_no_field_is_flagged(tmp_path: Path) -> None:
     assert _details(repository_mapping.check([table])) == [
         "NoteRow.color has no field on NoteDocument"
     ]
+
+
+def test_a_column_the_next_release_drops_needs_no_field(tmp_path: Path) -> None:
+    table, _ = _mapped_tree(
+        tmp_path, columns="    color: Mapped[str] = mapped_column(Text, **leaving())\n"
+    )
+    assert repository_mapping.check([table]) == []
 
 
 def test_matching_fields_and_columns_are_clean(tmp_path: Path) -> None:

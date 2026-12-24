@@ -15,6 +15,7 @@ from pathlib import Path
 from _column_usage import Usage
 from _common import Violation
 from _schema_index import Column, SchemaIndex, app_root_of, load, table_columns
+from dead_columns import is_leaving
 
 RULE = "repository-mapping"
 WHY = (
@@ -169,7 +170,7 @@ def _violations_of(
             fix="add the field to the document, or delete the column",
         )
         for c in own_columns
-        if not _database_owned(c)
+        if not (_database_owned(c) or is_leaving(c))
         and c.path.resolve() in scanned
         and not (c.name in field_names | mapping.composed or c.name in owned or usage.in_family(c))
     ]

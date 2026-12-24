@@ -277,6 +277,30 @@ class TestStartupResync:
         resync.assert_not_called()
 
 
+class TestLocalSandboxImage:
+    async def test_a_self_host_with_local_code_builds_the_image_at_boot(
+        self, auto_init_spy: AsyncMock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(settings, "BACKGROUND_WORK", False)
+        monkeypatch.setattr(settings, "ENV", "selfhost")
+        monkeypatch.setattr(settings, "LOCAL_CODE_SANDBOX", True)
+        monkeypatch.setattr(provider_registration, "ensure_blob_store_ready", AsyncMock())
+        built = asyncio.Event()
+
+        async def build() -> None:
+            built.set()
+
+        monkeypatch.setattr(provider_registration, "warm_local_sandbox_image", build)
+        spawn = MagicMock(side_effect=provider_registration.spawn_logged_task)
+        monkeypatch.setattr(provider_registration, "spawn_logged_task", spawn)
+
+        await unified_startup()
+
+        await asyncio.wait_for(built.wait(), timeout=5)
+        # A failed build is logged under its task's name.
+        assert "local_sandbox_image" in [call.args[0] for call in spawn.call_args_list]
+
+
 class TestServicesReady:
     """Background jobs wait on this event, so it is set only once the required services are up."""
 

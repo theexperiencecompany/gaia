@@ -27,6 +27,7 @@ jobs:
         # mac is out while GitHub's hosted macOS arm64 pool cannot acquire runners (2026-11-04); desktop-release.yml still packages mac
         target: ${{ fromJSON(github.event_name == 'pull_request' && '["linux"]' || '["win", "linux"]') }}
     runs-on: ${{ matrix.target == 'mac' && 'macos-26' || matrix.target == 'win' && 'windows-2025-vs2026' || 'ubuntu-24.04' }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -57,7 +58,8 @@ jobs:
       - name: Build Linux installers (electron-builder --linux)
         if: matrix.target == 'linux'
         working-directory: apps/desktop
-        run: pnpm exec electron-builder --linux --publish never
+        # Nobody downloads these: xz took 3-5 min of the job. desktop-release.yml keeps xz.
+        run: pnpm exec electron-builder --linux --publish never -c.deb.compression=gz -c.rpm.compression=gzip
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
 

@@ -524,16 +524,6 @@ class UserIntegrationsListResponse(BaseModel):
     total: int = 0
 
 
-class ConnectIntegrationRequest(BaseModel):
-    """Request to connect an integration."""
-
-    redirect_path: str = Field(
-        default="/integrations",
-        description="Frontend path to redirect after OAuth completes",
-    )
-    bearer_token: str | None = Field(None)
-
-
 class ConnectIntegrationResponse(BaseModel):
     """
     Unified response for integration connection.

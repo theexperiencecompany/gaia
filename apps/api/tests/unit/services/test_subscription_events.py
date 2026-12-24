@@ -10,7 +10,7 @@ must never downgrade early.
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 from dodopayments.types import Subscription
 import pytest
@@ -134,7 +134,7 @@ class TestOrdering:
 
 @pytest.mark.unit
 class TestIdempotency:
-    async def test_replaying_the_current_state_writes_nothing_and_fires_no_analytics(
+    async def test_replaying_the_current_state_moves_only_the_clock_and_fires_no_analytics(
         self, webhook_service, mock_webhook_subscription_repository, mock_track_subscription
     ) -> None:
         mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(return_value=_row())
@@ -144,8 +144,33 @@ class TestIdempotency:
         )
 
         assert result.status == "processed"
-        mock_webhook_subscription_repository.apply_update_by_dodo_id.assert_not_awaited()
-        mock_webhook_subscription_repository.create.assert_not_awaited()
+        update = mock_webhook_subscription_repository.apply_update_by_dodo_id.await_args
+        replayed_at = datetime(2025, 3, 2, tzinfo=UTC)
+        assert _written_fields(mock_webhook_subscription_repository) == {
+            "last_event_at": replayed_at
+        }
+        assert update.args[0] == SUBSCRIPTION_DATA_PAYLOAD["subscription_id"]
+        assert update.kwargs == {"if_not_newer_than": replayed_at}
+        mock_webhook_subscription_repository.create_if_absent.assert_not_awaited()
+        mock_track_subscription.assert_not_called()
+
+    async def test_an_activation_another_report_just_wrote_is_read_again_and_accepted(
+        self, webhook_service, mock_webhook_subscription_repository, mock_track_subscription
+    ) -> None:
+        """The webhook and the buyer's own confirmation arrive together: the one that loses the insert reads the winner's row."""
+        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(side_effect=[None, _row()])
+        mock_webhook_subscription_repository.create_if_absent = AsyncMock(return_value=None)
+
+        result = await webhook_service.process_webhook(
+            _event("subscription.active", "2025-03-02T00:00:00Z"), "wh_active_second"
+        )
+
+        assert (result.status, result.message) == (
+            "processed",
+            "Subscription already in this state",
+        )
+        reads = mock_webhook_subscription_repository.get_by_dodo_id.await_args_list
+        assert reads == [call(SUBSCRIPTION_DATA_PAYLOAD["subscription_id"], lock=True)] * 2
         mock_track_subscription.assert_not_called()
 
     async def test_a_scheduled_cancel_already_recorded_is_not_captured_twice(
@@ -163,7 +188,9 @@ class TestIdempotency:
             "wh_cancel_replay",
         )
 
-        mock_webhook_subscription_repository.apply_update_by_dodo_id.assert_not_awaited()
+        assert _written_fields(mock_webhook_subscription_repository) == {
+            "last_event_at": datetime(2025, 3, 2, tzinfo=UTC)
+        }
         mock_track_subscription.assert_not_called()
 
 
@@ -304,7 +331,7 @@ class TestActivationCreatesTheRow:
     ) -> None:
         result = await _apply(SubscriptionEventKind.ACTIVATED)
 
-        created = last_await(mock_webhook_subscription_repository.create).args[0]
+        created = last_await(mock_webhook_subscription_repository.create_if_absent).args[0]
         assert created.dodo_subscription_id == "sub_xyz789"
         assert created.user_id == FAKE_USER_ID
         assert created.customer_id == "cust_001"
@@ -431,7 +458,7 @@ class TestActivationCreatesTheRow:
         async with captured_wide_event() as wide:
             result = await _apply(SubscriptionEventKind.ACTIVATED, metadata={})
 
-        mock_webhook_subscription_repository.create.assert_not_awaited()
+        mock_webhook_subscription_repository.create_if_absent.assert_not_awaited()
         mock_track_subscription.assert_not_called()
         assert result == SubscriptionEventResult(SubscriptionEventOutcome.NO_OWNER, None)
         assert wide["errors"] == [
@@ -446,7 +473,7 @@ class TestActivationCreatesTheRow:
     ) -> None:
         result = await _apply(SubscriptionEventKind.RENEWED)
 
-        mock_webhook_subscription_repository.create.assert_not_awaited()
+        mock_webhook_subscription_repository.create_if_absent.assert_not_awaited()
         assert result == SubscriptionEventResult(SubscriptionEventOutcome.NO_ROW, None)
 
 

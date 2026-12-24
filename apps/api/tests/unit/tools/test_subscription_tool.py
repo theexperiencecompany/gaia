@@ -9,6 +9,7 @@ the tool's contract with the model, and the mutation gate treats every
 surviving string mutant as a fact the suite never checked.
 """
 
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
 
@@ -16,6 +17,7 @@ from langchain_core.tools import StructuredTool
 import pytest
 
 from app.agents.tools.subscription_tool import create_upgrade_link, get_subscription_details
+from app.config.settings import settings
 
 assert (
     isinstance(get_subscription_details, StructuredTool)
@@ -83,8 +85,25 @@ def _pro_checkout(duration: PlanDuration = PlanDuration.MONTHLY, amount: int = 3
     )
 
 
+class TestOnASelfHostedServer:
+    """Regression: it answered "Plan: Pro" and "free tier" in one breath, and could offer a checkout."""
+
+    @pytest.mark.parametrize("tool", [_get_subscription_details, _create_upgrade_link])
+    async def test_everything_is_included_and_nothing_is_sold(
+        self, tool: Callable[..., Awaitable[str]], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(settings, "ENV", "selfhost")
+        with patch(f"{MODULE}.payment_service") as payments:
+            result = await tool(config=_cfg())
+
+        assert result == (
+            "Everything is included on this server: there is no plan to buy and nothing to pay for."
+        )
+        assert payments.mock_calls == []
+
+
 class TestGetSubscriptionDetails:
-    async def test_free_user_is_reported_as_unsubscribed(self) -> None:
+    async def test_someone_without_pro_hears_there_is_no_free_plan(self) -> None:
         details = SubscriptionDetails(plan_type=PlanType.FREE, is_subscribed=False)
 
         with patch(
@@ -92,7 +111,9 @@ class TestGetSubscriptionDetails:
         ):
             result = await _get_subscription_details(config=_cfg())
 
-        assert result == "Plan: Free\nSubscribed: no, this user is on the free tier."
+        assert result == (
+            "Plan: none\nSubscribed: no. There is no free plan: GAIA needs Pro to chat or start new work."
+        )
 
     async def test_a_charge_reads_in_its_own_currencys_minor_unit(self) -> None:
         """Regression: every amount was divided by 100, so 1000 JPY read as 10.00 JPY."""
@@ -116,6 +137,8 @@ class TestGetSubscriptionDetails:
         ):
             result = await _get_subscription_details(config=_cfg())
 
+        # No catalogue row names this plan, so its type does.
+        assert result.startswith("Plan: Pro\n")
         assert result.endswith("  - 2026-03-14 1000 JPY (succeeded)")
 
     async def test_pro_user_gets_price_renewal_and_charges(self) -> None:
@@ -262,7 +285,7 @@ class TestGetSubscriptionDetails:
             "Price: 30.00 USD per month\n"
             "Cancels on: 2026-04-14\n"
             "Cancellation is scheduled: Pro access continues until the date above, "
-            "then the account returns to Free.\n"
+            "then GAIA stops until they subscribe again.\n"
             "Recent charges: none recorded yet."
         )
 
