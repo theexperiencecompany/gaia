@@ -118,6 +118,8 @@ class PlaybookRefusal(str, Enum):
     #: A rewrite leaves out an action the stored playbook takes for the user.
     DROPS_ACTION = "drops_action"
     FAILED_CALL = "failed_call"
+    #: The record hides one of the call's arguments, so a replay has nothing to send there.
+    HIDDEN_ARG = "hidden_arg"
     #: The picked call returned nothing: a quiet day, which declines no_work_today.
     EMPTY_RESULT = "empty_result"
     NO_SUCH_ARG = "no_such_arg"

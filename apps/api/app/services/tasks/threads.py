@@ -30,6 +30,7 @@ from app.schemas.tasks import (
     TaskUpdateRequest,
     TriggerInput,
 )
+from app.services.hil.their_words import ByGaia
 from app.services.mail.thread_reader import HeadMessage, read_head
 from app.services.tasks import writing
 from app.services.tasks.engine.next_look import look_at
@@ -171,7 +172,7 @@ async def _open_again(
         task.id,
         TaskUpdateRequest(is_done=False, **{name: getattr(request, name) for name in said}),
         timezone,
-        is_worded_by_gaia=True,
+        by_gaia=ByGaia(start.extras.source_conversation_id),
     )
     await writing.update_extras(
         task.user_id,

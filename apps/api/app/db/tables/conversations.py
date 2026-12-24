@@ -320,8 +320,8 @@ class ApprovalLedgerRow(Base):
     owner_id: Mapped[str | None] = mapped_column(Text, **process_id(Process.AGENT_RUN))
     answered: Mapped[str | None] = mapped_column(
         Text,
-        comment="What the user had typed to answer the task run that asked; the run it resumes "
-        "goes on with it, and it is cleared once handed on",
+        comment="What the user had typed to answer the todo run that asked; the run it resumes goes"
+        " on with it",
     )
     proposing_run_id: Mapped[str | None] = mapped_column(Text, **process_id(Process.AGENT_RUN))
     approved_draft_digest: Mapped[str | None] = mapped_column(Text)

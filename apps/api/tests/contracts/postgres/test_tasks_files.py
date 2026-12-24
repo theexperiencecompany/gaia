@@ -198,6 +198,17 @@ async def test_an_entry_copied_back_into_the_log_is_not_added_again(task: TaskDo
     assert await _says(task, "activity.md") == undated
 
 
+async def test_an_entry_added_above_one_logged_meanwhile_goes_last(task: TaskDocument) -> None:
+    """Regression: GAIA logged a line beside the edit, so 95% of email runs had their entry refused."""
+    for entry in (STARTED, FINISHED):
+        await add_to_activity(ME, task.id, entry)
+    above = f"{STARTED}\n{MINE}\n  for the signed quote\n{FINISHED}"
+    assert await write_file(await _open(task, "activity.md"), RUN, above) is None
+    assert await _says(task, "activity.md") == (
+        f"{STARTED}\n{FINISHED}\n{MINE}\n  for the signed quote"
+    )
+
+
 @pytest.mark.parametrize("name", ["log.md", "meta.json"])
 async def test_what_gaia_writes_itself_cannot_be_edited(task: TaskDocument, name: str) -> None:
     refused = await write_file(await _open(task, name), CHAT, "x")

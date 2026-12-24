@@ -15,6 +15,7 @@ __all__ = [
     "TaskPublished",
     "TaskRan",
     "TaskReminderRang",
+    "TaskReminderSnoozed",
     "TaskResultDelivered",
     "TaskTriggerFired",
     "TaskUnpublished",
@@ -139,6 +140,14 @@ class TaskReminderRang(ServerEvent):
     task_id: ObjectIdStr
     destination: ProactiveDestinationKind | None = None
     destination_basis: ProactiveDestinationBasis | None = None
+
+
+class TaskReminderSnoozed(ServerEvent):
+    """A user asked for a reminder that just rang again an hour later."""
+
+    event: ClassVar[str] = "task:reminder_snoozed"
+    previous_names: ClassVar[tuple[str, ...]] = ("reminder:snoozed",)
+    budget_per_user_day: ClassVar[int] = 50
 
 
 class TaskInboxDeskProvisioned(ServerEvent):

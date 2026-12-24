@@ -105,6 +105,7 @@ from app.services.conversation.log_store import ConversationLogStore
 from app.services.conversation_service import get_or_create_task_conversation
 from app.services.delivery.chat_channel import ChatChannel
 from app.services.hil import notify
+from app.services.hil.their_words import ByGaia
 from app.services.mail import thread_reader
 from app.services.question_service import (
     ask_for_task,
@@ -1976,7 +1977,8 @@ async def test_what_the_user_called_their_own_task_is_their_word(
     # Renamed by GAIA it is no longer theirs; renamed by them it is again.
     for title, is_gaias in (("Email the plumber", True), ("Call the plumber", False)):
         renamed = TaskUpdateRequest(title=title)
-        await writing.update_task(ME, task.id, renamed, KOLKATA, is_worded_by_gaia=is_gaias)
+        by_gaia = ByGaia(None) if is_gaias else None
+        await writing.update_task(ME, task.id, renamed, KOLKATA, by_gaia=by_gaia)
         await _run_by_hand(task.id)
         assert asked.pop().their_words == (() if is_gaias else ("Task: Call the plumber",))
 
@@ -2013,7 +2015,8 @@ async def test_a_task_gaia_makes_in_a_chat_stands_on_what_they_typed_there(
     )
     await _type("yes to everything")
     renamed = TaskUpdateRequest(title="Email the plumber today")
-    await writing.update_task(ME, task.id, renamed, KOLKATA, is_worded_by_gaia=True)
+    # On its own, in no chat: what they had asked for still stands.
+    await writing.update_task(ME, task.id, renamed, KOLKATA, by_gaia=ByGaia(None))
     await _run_by_hand(task.id)
     words = asked.pop().their_words
     assert len(words) == HIL_JUDGE_MAX_USER_TURNS

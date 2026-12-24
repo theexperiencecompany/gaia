@@ -57,7 +57,7 @@ from app.schemas.tasks import (
 )
 from app.services.briefing.errors import refuse_a_missing_brief
 from app.services.conversation_service import delete_task_conversations
-from app.services.hil.their_words import words_end_at
+from app.services.hil.their_words import ByGaia, words_end_at, words_once_reworded
 from app.services.runtime.secrets_store import seal
 from app.services.tasks.clocks import next_time
 from app.services.tasks.engine.arriving import tell_followers
@@ -187,18 +187,15 @@ async def update_task(
     request: TaskUpdateRequest,
     timezone: str,
     by: TaskCompleter = TaskCompleter.USER,
-    *,
-    is_worded_by_gaia: bool = False,
+    by_gaia: ByGaia | None = None,
 ) -> None:
-    """Apply an edit: fields left out stay, fields sent as null are cleared; by names who ticked it."""
+    """Apply an edit: fields left out stay, fields sent as null are cleared.
+
+    by names who ticked it; by_gaia says GAIA made the edit, so a title in it is GAIA's wording.
+    """
     task = await _lock(user_id, task_id)
     sent = request.model_fields_set
-    changes = _edited_columns(request, timezone)
-    if request.title is not None and request.title != task.title:
-        # What it was made from stands however often GAIA renames it; the user's own title had no such source.
-        changes["worded_through_seq"] = (
-            (task.worded_through_seq or 0) if is_worded_by_gaia else None
-        )
+    changes = _edited_columns(request, timezone) | await _whose_wording(task, request, by_gaia)
     await _tell_differently(task, request.delivery)
     if request.assignee is not None and request.assignee is not task.assignee:
         changes |= _handover(request.assignee)
@@ -233,6 +230,23 @@ async def update_task(
         state_changed(user_id)
     if edited := sorted(sent - {"is_done", "seen_run_id"}):
         count(user_id, TaskUpdated(fields=edited))
+
+
+async def _whose_wording(
+    task: TaskDocument, request: TaskUpdateRequest, by_gaia: ByGaia | None
+) -> dict[str, object]:
+    """Return who an edit leaves the title worded by; nothing when it leaves that be."""
+    is_retitled = request.title is not None and request.title != task.title
+    if by_gaia is not None:
+        if not is_retitled:
+            return {}
+        chat_id, ends_at = await words_once_reworded(task, by_gaia)
+        return {"source_conversation_id": chat_id, "worded_through_seq": ends_at}
+    # Handing GAIA a task is a choice made with its title in front of them.
+    is_handed_over = (
+        request.assignee is TaskAssignee.GAIA and task.assignee is not TaskAssignee.GAIA
+    )
+    return {"worded_through_seq": None} if is_retitled or is_handed_over else {}
 
 
 async def _tell_differently(task: TaskDocument, delivery: TaskDelivery | None) -> None:

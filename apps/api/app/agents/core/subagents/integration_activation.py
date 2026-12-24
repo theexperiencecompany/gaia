@@ -1,15 +1,14 @@
 """Integration activation — pull an integration into the caller's own context.
 
-activate_integration(integration_id) gives the caller everything the
-integration's own subagent used to get at startup, without a second graph: its
-tools registered (or, for a per-user MCP server, connected in the user's MCP
-client) with the most-used ones preloaded or bound in this same turn, its
-operating prompt, the active account, standing instructions, and its skills.
-Execution stays with the caller; spawn_subagent inherits it when work needs
-isolating.
+activate_integration(integration_id) registers the integration's tools (or connects a
+per-user MCP server in the user's MCP client), preloads or binds the most-used ones in
+this same turn, and gives the caller its notes, the active account, standing instructions
+and skills. Execution stays with the caller; spawn_subagent inherits it when work needs
+isolating. Preloading in-turn saves a retrieve_tools round trip for tools the config names.
 
-Preloading in-turn is the point. Returning only prose would leave the caller to
-spend a whole retrieve_tools round trip rediscovering tools the config names.
+What every user gets alike (the notes, GAIA's skills, the tool schemas) is the
+integration's guide. Activated before a thread's first model call, it goes with
+the shared opening of the request, so it is billed once and read by every run.
 """
 
 import asyncio
@@ -18,7 +17,7 @@ from dataclasses import dataclass, field
 from typing import Annotated
 
 import httpx
-from langchain_core.messages import AIMessage, AnyMessage, ToolMessage
+from langchain_core.messages import AIMessage, AnyMessage, SystemMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool, InjectedToolCallId, tool
 from langgraph.prebuilt import InjectedState
@@ -28,6 +27,7 @@ from mcp_use.client.exceptions import MCPError as McpUseError
 from pydantic import BaseModel, ConfigDict
 
 from app.agents.context.fetchers import build_provider_metadata_block
+from app.agents.context.slots import APP_GUIDE_MARKER
 from app.agents.context.text import ACTIVATION_MULTI_ACCOUNT_POINTER
 from app.agents.core.subagents.active_integrations import mark_active
 from app.agents.core.subagents.integration_resolution import (
@@ -48,6 +48,7 @@ from app.agents.workspace.system_docs import integration_skills_block
 from app.config.oauth_config import get_integration_by_id
 from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
 from app.constants.integrations import ConnectMode
+from app.constants.llm import OPENING_STEP_METADATA_KEY
 from app.constants.log_tags import LogTag
 from app.constants.mcp import (
     ACTIVATION_TOOL_INDEX_MAX,
@@ -70,10 +71,13 @@ PRELOAD_CALL_ID_PREFIX = "call_preload_"
 #: The reply to activating an integration whose activation is still in this run's history.
 ALREADY_ACTIVE_REPLY = (
     "'{integration_id}' is already active in this conversation. Its tool schemas, notes "
-    "and accounts are in the earlier activate_integration result, its helpers are still "
-    "bound, and retrieve_tools still searches it: use those. Activating it again loads "
+    "and accounts are in its app guide or the earlier activate_integration result, its helpers "
+    "are still bound, and retrieve_tools still searches it: use those. Activating it again loads "
     "nothing new, so it will not fix a failing tool call or connect another account."
 )
+#: Where the activation reply says an integration's preloaded tool schemas are.
+_GUIDE_SCHEMAS = "its app guide, near the top of this conversation"
+_REPLY_SCHEMAS = "the schemas section at the end of this message"
 
 
 class ActivationRecord(BaseModel):
@@ -267,10 +271,18 @@ def _agent_name(target: Subagent | CustomMcpSubagent) -> str:
 
 
 async def _context_sections(
-    target: Subagent | CustomMcpSubagent, user_id: str | None, several_accounts: bool
+    target: Subagent | CustomMcpSubagent,
+    user_id: str | None,
+    several_accounts: bool,
+    *,
+    guided: bool,
 ) -> AsyncIterator[str]:
-    """Yield each enrichment section in reply order; an empty string means the section has nothing."""
-    yield await _overview_section(target)
+    """Yield each enrichment section in reply order; an empty string means the section has nothing.
+
+    guided leaves out what the integration's guide holds.
+    """
+    if not guided:
+        yield await _overview_section(target)
     if user_id:
         instructions = await get_instructions(user_id, target.id)
         if instructions:
@@ -284,11 +296,16 @@ async def _context_sections(
         skills = await get_available_skills_text(user_id, _agent_name(target))
         if skills:
             yield f"## {target.id} skills available to read on demand\n{skills}"
-    yield integration_skills_block(target.id)
+    if not guided:
+        yield integration_skills_block(target.id)
 
 
 async def _activation_context(
-    target: Subagent | CustomMcpSubagent, user_id: str | None, several_accounts: bool
+    target: Subagent | CustomMcpSubagent,
+    user_id: str | None,
+    several_accounts: bool,
+    *,
+    guided: bool,
 ) -> str:
     """Best-effort enrichment prose; a store failure keeps the sections gathered so far.
 
@@ -297,7 +314,7 @@ async def _activation_context(
     """
     sections: list[str] = []
     try:
-        async for section in _context_sections(target, user_id, several_accounts):
+        async for section in _context_sections(target, user_id, several_accounts, guided=guided):
             if section:
                 sections.append(section)
     except Exception as e:
@@ -330,11 +347,20 @@ async def _stamp_activation(
     return True
 
 
-def _activation_header(integration_id: str, activated: ActivatedTools, stamped: bool) -> str:
-    """Build the activation reply's leading section; tool schemas stay last, never interleaved."""
+def _activation_header(
+    integration_id: str, activated: ActivatedTools, stamped: bool, *, guided: bool
+) -> str:
+    """Build the activation reply's leading section; the schemas are in the guide, or last in the reply."""
     tool_count, bind, preloaded = activated.total, activated.bind, activated.preload
-    header_parts = [f"Integration '{integration_id}' is now active with {tool_count} tools."]
-    if bind:
+    if bind and not tool_count:
+        # One of GAIA's own areas (todos, reminders): the tools it binds are all it brings.
+        header_parts = [
+            f"Integration '{integration_id}' is now active. Its {len(bind)} tools are ALREADY "
+            f"BOUND: {', '.join(bind)}. Call each directly by its own name, never through execute."
+        ]
+    else:
+        header_parts = [f"Integration '{integration_id}' is now active with {tool_count} tools."]
+    if bind and tool_count:
         header_parts.append(
             f"{len(bind)} helper tool(s) are ALREADY BOUND and callable right now: "
             f"{', '.join(bind)}. Call those directly."
@@ -352,8 +378,9 @@ def _activation_header(integration_id: str, activated: ActivatedTools, stamped: 
             "searching for them."
         )
         header_parts.append(
-            f"{len(preloaded)} integration tool(s) are preloaded in the schemas section "
-            "at the end of this message — NOT bound, do NOT call them by name. Run them "
+            f"{len(preloaded)} integration tool(s) are preloaded in "
+            f"{_GUIDE_SCHEMAS if guided else _REPLY_SCHEMAS}: "
+            "NOT bound, do NOT call them by name. Run them "
             'with execute(task_description="...", tool_name="<NAME>", data={...}) '
             f"built from those schemas. {search_guidance}"
         )
@@ -443,7 +470,7 @@ async def _connect_and_activate(
     return await _activate_tools(registry_target, user_id)
 
 
-def _still_active(messages: Sequence[AnyMessage], integration_id: str) -> bool:
+def still_active(messages: Sequence[AnyMessage], integration_id: str) -> bool:
     """Whether a reply that loaded integration_id is still in the run's history.
 
     The executor's thread outlives a turn, so a follow-up request still sees the
@@ -460,6 +487,33 @@ def _still_active(messages: Sequence[AnyMessage], integration_id: str) -> bool:
     )
 
 
+def _guide_in(history: Sequence[AnyMessage], integration_id: str) -> bool:
+    return any(m.additional_kwargs.get(APP_GUIDE_MARKER) == integration_id for m in history)
+
+
+def _opens_the_thread(history: Sequence[AnyMessage]) -> bool:
+    """Whether no model has answered on this thread, so its opening can still change for free."""
+    return not any(
+        isinstance(message, AIMessage)
+        and not message.response_metadata.get(OPENING_STEP_METADATA_KEY)
+        for message in history
+    )
+
+
+async def _app_guide(target: Subagent, activated: ActivatedTools) -> SystemMessage:
+    """Build the integration's guide: what activating it tells every user alike."""
+    sections = [
+        f"# App guide: {target.id}\nIt applies once activate_integration says {target.id} is active.",
+        await _overview_section(target),
+        integration_skills_block(target.id),
+        activated.docs,
+    ]
+    return SystemMessage(
+        content="\n\n".join(section for section in sections if section),
+        additional_kwargs={APP_GUIDE_MARKER: target.id},
+    )
+
+
 @dataclass(frozen=True)
 class IntegrationLoad:
     """What activating one integration produced: the reply text, the tools it binds, its marker."""
@@ -468,15 +522,18 @@ class IntegrationLoad:
     bind: list[str] = field(default_factory=list)
     #: Set only when the integration loaded, so a later call can tell it is still active.
     record: ActivationRecord | None = None
+    #: Set when this load opens the thread; the guide is then not repeated in text.
+    guide: SystemMessage | None = None
 
-    def reply(self, tool_call_id: str) -> ToolMessage:
-        """Build the activate_integration reply carrying this load, marked when it loaded."""
-        return ToolMessage(
+    def messages(self, tool_call_id: str) -> list[AnyMessage]:
+        """Build the guide, when there is one, and the activate_integration reply, marked when it loaded."""
+        reply = ToolMessage(
             content=self.text,
             tool_call_id=tool_call_id,
             name=ACTIVATE_INTEGRATION_TOOL_NAME,
             artifact=self.record.model_dump() if self.record else None,
         )
+        return [reply] if self.guide is None else [self.guide, reply]
 
 
 def _reply(tool_call_id: str, loaded: IntegrationLoad) -> Command[str]:
@@ -485,7 +542,7 @@ def _reply(tool_call_id: str, loaded: IntegrationLoad) -> Command[str]:
     selected_tool_ids has an append reducer, so listing names here adds them to
     what the model can call on its very next step — no discovery round trip.
     """
-    update: dict[str, object] = {"messages": [loaded.reply(tool_call_id)]}
+    update: dict[str, object] = {"messages": loaded.messages(tool_call_id)}
     if loaded.bind:
         update["selected_tool_ids"] = loaded.bind
     return Command[str](update=update)
@@ -505,7 +562,7 @@ async def load_integration(
         log.warning(f"{LogTag.AGENT} Activation requested for unknown integration")
         return IntegrationLoad(text=f"Unknown integration '{integration_id}'.")
 
-    if _still_active(history, target.id):
+    if still_active(history, target.id):
         log.set(activation={"integration": target.id, "already_active": True})
         # The reply is in the thread, but this process may not hold the tools (a
         # restart, another replica); registering is a no-op when it already does.
@@ -518,8 +575,16 @@ async def load_integration(
         log.set(activation={"integration": target.id, "connected": False})
         return IntegrationLoad(text=activated)
 
+    # The guide of an MCP server the user connected holds that user's tools, so it stays in the reply.
+    shared_target = _registry_backed(target)
+    guided = _guide_in(history, target.id)
+    guide = None
+    if shared_target is not None and not guided and _opens_the_thread(history):
+        guide = await _app_guide(shared_target, activated)
+        guided = True
+
     several_accounts = await _has_several_accounts(target.id, user_id)
-    context = await _activation_context(target, user_id, several_accounts)
+    context = await _activation_context(target, user_id, several_accounts, guided=guided)
     log.set(
         activation={
             "integration": target.id,
@@ -527,20 +592,22 @@ async def load_integration(
             "bound_now": len(activated.bind),
             "preloaded": len(activated.preload),
             "context_length": len(context),
+            "guided": guided,
         }
     )
 
     stamped = await _stamp_activation(configurable, target.id, activated)
 
-    body = _activation_header(target.id, activated, stamped) + (
+    body = _activation_header(target.id, activated, stamped, guided=guided) + (
         context or "(no additional context available)"
     )
-    if activated.docs:
+    if activated.docs and not guided:
         body += "\n\n" + activated.docs
     return IntegrationLoad(
         text=body,
         bind=activated.bind,
         record=ActivationRecord(activated_integration=target.id),
+        guide=guide,
     )
 
 
@@ -599,7 +666,7 @@ async def preload_integrations(
                 ],
             )
         )
-        messages.append(loaded.reply(call_id))
+        messages.extend(loaded.messages(call_id))
         bind.extend(name for name in loaded.bind if name not in bind)
     return PreloadedIntegrations(messages=messages, bind=bind)
 

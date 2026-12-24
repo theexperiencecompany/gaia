@@ -19,6 +19,7 @@ from app.schemas.tasks import (
     TaskDetailResponse,
     TaskListResponse,
     TaskRunListResponse,
+    TaskSnoozeRequest,
     TaskUpdateRequest,
     TriggerInput,
     WatchReadRequest,
@@ -28,6 +29,7 @@ from app.services.briefing.errors import refuse_a_missing_brief
 from app.services.system_workflows.provisioner import reset_to_default
 from app.services.tasks import making, reading, talking, writing
 from app.services.tasks.engine.jobs import enqueue_run
+from app.services.tasks.engine.snoozing import snooze
 from app.services.tasks.engine.starting import run_now
 from app.services.tasks.watching.planning import read_sentence
 from shared.py.wide_events import log
@@ -129,6 +131,17 @@ async def delete_task(task_id: str, user_id: UserId) -> None:
     """Delete a task and its subtasks."""
     log.set(user={"id": user_id}, user_task={"operation": "delete", "id": task_id})
     await writing.delete_task(user_id, task_id)
+
+
+@router.post("/{task_id}/snooze")
+@tiered_rate_limit(_WRITES)
+async def snooze_reminder(
+    task_id: str, rang: TaskSnoozeRequest, user_id: UserId, timezone: UserTimezone
+) -> TaskDetailResponse:
+    """Have a reminder that just rang ring again in an hour; asking twice about one ring does it once."""
+    log.set(user={"id": user_id}, user_task={"operation": "snooze", "id": task_id})
+    again_id = await snooze(user_id, task_id, rang.notification_id, timezone)
+    return await reading.get_task(user_id, again_id)
 
 
 @router.post("/{task_id}/runs", status_code=status.HTTP_201_CREATED)

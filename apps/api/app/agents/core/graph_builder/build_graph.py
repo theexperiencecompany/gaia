@@ -65,8 +65,9 @@ from app.override.langgraph_bigtool.agent_config import (
 from app.override.langgraph_bigtool.create_agent import create_agent
 from shared.py.wide_events import log
 
-#: Tools the executor binds before its first turn, ahead of any retrieve_tools call.
-#: "activate_integration" is always bound on top of these — see build_executor_graph.
+#: Tools the executor binds before its first turn: the ones at least 3% of its runs call, the
+#: ones that track work, and the ones it reached less often once it had to load them. The rest
+#: load by name (TOOLS_LOADED_BY_NAME).
 EXECUTOR_INITIAL_TOOL_IDS = [
     "execute",
     "get_tool_schema",
@@ -78,16 +79,7 @@ EXECUTOR_INITIAL_TOOL_IDS = [
     "bash",
     "query_json",
     "grep",
-    "deep_research",
-    "list_running_subagents",
-    "message_subagent",
-    "cancel_subagent",
     "read_manual",
-    # Bound, not retrieved: the integrations playbook names these three directly, so a
-    # run whose semantic retrieval misses them would read the instruction and never act.
-    "find_integrations",
-    "connect_integration",
-    "disconnect_integration",
     "create_task",
     "update_task",
     "start_task_when",
@@ -98,35 +90,13 @@ EXECUTOR_INITIAL_TOOL_IDS = [
     "list_tasks",
     "get_task",
     "search_tasks",
-    "find_events",
-    "event_fields",
-    "save_learned_skill",
-    "update_skill",
-    "get_user_instructions",
-    "update_user_instructions",
-    # Bound, not retrieved: fetching it cost two retrieve_tools rounds and two model
-    # calls (about 8s) before the browser even started. The tools that drive an open
-    # browser are bound by its first page (BrowserSessionToolsMiddleware), not before.
-    BrowserTool.OPEN,
     # Bound, not retrieved: the browser tools tell the executor to look the user's details up
     # before guessing a field, and retrieving it first cost two retrieve_tools rounds a form.
     "search_memory",
-    # Bound, not retrieved: a report or dashboard request must reach create_artifact,
-    # never fall back to writing HTML through write.
+    # Bound, not loaded by name: asked for a page, a site or the user's own computer, the
+    # executor began with the right tool in 6 of 6 runs when bound and 1 to 3 of 6 when not.
     "create_artifact",
-    # Bound statically, not left to retrieve_tools: prompts name these
-    # directly, so a run whose semantic retrieval misses them could read
-    # the instruction and silently never act on it.
-    "read_run_record",
-    "write_playbook",
-    "decline_playbook",
-    "read_playbook",
-    "disable_playbook",
-    # Same rule as playbook tools: not in the retrieval index, so
-    # retrieve_tools once improvised a nonexistent `gaia bridge approve`.
-    # approve_device_pairing stays gated regardless of binding.
-    "add_device",
-    "approve_device_pairing",
+    BrowserTool.OPEN,
     "list_devices",
     "run_on_device",
 ]
@@ -208,7 +178,10 @@ async def build_executor_graph(
         chat_llm,
         tool_dict,
         tools_config=ToolRetrievalConfig(
-            retrieve_tools_coroutine=get_retrieve_tools_function(),
+            # Its own tools load by name too, which the shared registry does not know.
+            retrieve_tools_coroutine=get_retrieve_tools_function(
+                bindable_tool_names=tool_dict.keys()
+            ),
             initial_tool_ids=EXECUTOR_BOUND_TOOL_IDS,
         ),
         hooks_config=HookConfig(

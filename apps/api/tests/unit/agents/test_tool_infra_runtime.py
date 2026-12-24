@@ -295,6 +295,28 @@ async def test_spawn_graph_scopes_the_registry_to_what_the_parent_allows():
 
 
 @pytest.mark.asyncio
+async def test_a_tool_registered_after_the_spawn_graph_was_built_can_still_be_called():
+    """An integration activated later registers its tools; the next spawn inherits them on the same graph."""
+    registry: dict[str, BaseTool] = {"vfs_read": vfs_read}
+    captured = await _spawn_graph_agent_kwargs(
+        registry=registry,
+        excluded={"spawn_subagent"},
+        runtime=ToolRuntimeConfig(initial_tool_names=["vfs_read"], enable_retrieve_tools=True),
+    )
+
+    registry["normal_tool"] = normal_tool
+    registry["spawn_subagent"] = spawn_subagent
+
+    tools = captured["tool_registry"]
+    assert tools["normal_tool"] is normal_tool
+    assert set(tools) == {"vfs_read", "normal_tool", FINISH_TASK_NAME}
+    assert len(tools) == 3
+    assert "spawn_subagent" not in tools
+    with pytest.raises(KeyError, match="spawn_subagent"):
+        tools["spawn_subagent"]
+
+
+@pytest.mark.asyncio
 async def test_spawn_graph_disables_retrieve_when_the_parent_did():
     captured = await _spawn_graph_agent_kwargs(
         registry={"vfs_read": vfs_read},
