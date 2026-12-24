@@ -27,6 +27,7 @@ from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.device_tokens import device_token_repository
+from app.db.repositories.mobile_devices import mobile_devices_repository
 from app.db.repositories.notifications import notification_repository
 from app.db.repositories.reminders import reminder_repository
 from app.db.repositories.todos import todo_repository
@@ -37,6 +38,7 @@ from app.models.chat_models import ConversationSource, SystemPurpose
 from app.models.conversation_models import ConversationDocument
 from app.models.device_token_models import PlatformType
 from app.models.hil_models import ApprovalDescription, ApprovalProposal
+from app.models.mobile_device_models import MobileDeviceLink
 from app.models.notification.notification_models import (
     NotificationRecord,
     NotificationSourceEnum,
@@ -278,7 +280,12 @@ async def test_a_retried_reminder_sends_one_notification_one_bot_notice_and_no_p
 
 
 async def _turn_on_phone(user_id: str) -> None:
-    """Register a phone for pushes, as the app does once its user allows notifications."""
+    """Link a phone and register it for pushes, as the app does on sign-in and once its user allows notifications."""
+    await mobile_devices_repository.record_link(
+        MobileDeviceLink(
+            user_id=user_id, device_id="install-1", name="Test iPhone", token_hash=f"hash-{user_id}"
+        )
+    )
     await device_token_repository.register(
         user_id=user_id, token=DEVICE_TOKEN, platform=PlatformType.IOS, device_id="install-1"
     )
@@ -313,6 +320,20 @@ async def test_a_retried_reminder_reaches_the_phone_once_and_no_chat_app(
     data = message["data"]
     assert isinstance(data, dict)
     assert at(data, "conversation_id") == chat.conversation_id
+
+
+async def test_a_phone_that_only_the_old_app_registered_leaves_the_news_in_the_chat_app(
+    pg_engine: AsyncEngine, delivered: Delivered
+) -> None:
+    """The app before the rebuild registered for approvals alone, and under the phone's name."""
+    await device_token_repository.register(
+        user_id=LINKED_OID, token=DEVICE_TOKEN, platform=PlatformType.IOS, device_id="My iPhone"
+    )
+
+    await _deliver_reminder(await _stored_reminder(LINKED_OID))
+
+    assert [sent["destination_id"] for sent in delivered.bot_messages] == [TELEGRAM_USER_ID]
+    assert delivered.pushes == []
 
 
 async def test_a_second_reminder_joins_the_phones_chat_instead_of_opening_another(

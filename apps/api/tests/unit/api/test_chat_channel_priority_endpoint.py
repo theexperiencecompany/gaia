@@ -5,31 +5,34 @@ from unittest.mock import AsyncMock, patch
 from httpx import AsyncClient
 import pytest
 
+from app.models.chat_channel_models import ChatChannel, ChatChannelOrder
 from tests.helpers import last_await
 
 API = "/api/v1"
 USER_ID = "507f1f77bcf86cd799439011"
 MODULE = "app.api.v1.endpoints.user"
-PHONE_REACHABLE = f"{MODULE}.is_phone_reachable"
+READ = f"{MODULE}.read_channel_order"
+
+
+def _order(first: ChatChannel, second: ChatChannel) -> ChatChannelOrder:
+    return ChatChannelOrder(priority=[first, second], phone_reachable=False, phone_replaces=first)
 
 
 @pytest.mark.unit
 class TestGetChatChannelPriority:
     async def test_returns_the_resolved_order(self, client: AsyncClient) -> None:
         with (
-            patch(
-                f"{MODULE}.get_chat_channel_priority",
-                new_callable=AsyncMock,
-                return_value=["slack", "telegram"],
-            ) as read,
-            patch(PHONE_REACHABLE, AsyncMock(return_value=True)) as phone,
+            patch(READ, AsyncMock(return_value=_order("slack", "telegram"))) as read,
             patch(f"{MODULE}.log") as log,
         ):
             resp = await client.get(f"{API}/user/chat-channel-priority")
         assert resp.status_code == 200
-        assert resp.json() == {"priority": ["slack", "telegram"], "phone_reachable": True}
+        assert resp.json() == {
+            "priority": ["slack", "telegram"],
+            "phone_reachable": False,
+            "phone_replaces": "slack",
+        }
         read.assert_awaited_once_with(USER_ID)
-        phone.assert_awaited_once_with(USER_ID)
         log.set.assert_any_call(user={"id": USER_ID}, operation="read_chat_channel_priority")
 
 
@@ -38,7 +41,7 @@ class TestUpdateChatChannelPriority:
     async def test_persists_and_echoes_the_order(self, client: AsyncClient) -> None:
         with (
             patch(f"{MODULE}.set_chat_channel_priority", new_callable=AsyncMock) as save,
-            patch(PHONE_REACHABLE, AsyncMock(return_value=True)) as phone,
+            patch(READ, AsyncMock(return_value=_order("discord", "telegram"))) as read,
             patch(f"{MODULE}.log") as log,
         ):
             resp = await client.patch(
@@ -46,8 +49,8 @@ class TestUpdateChatChannelPriority:
                 json={"priority": ["discord", "telegram"]},
             )
         assert resp.status_code == 200
-        assert resp.json() == {"priority": ["discord", "telegram"], "phone_reachable": True}
-        phone.assert_awaited_once_with(USER_ID)
+        assert resp.json()["priority"] == ["discord", "telegram"]
+        read.assert_awaited_once_with(USER_ID)
         save.assert_awaited_once_with(USER_ID, ["discord", "telegram"])
         log.set.assert_any_call(user={"id": USER_ID}, operation="update_chat_channel_priority")
         log.audit.assert_called_once_with(
@@ -81,12 +84,11 @@ class TestUpdateChatChannelPriority:
     async def test_collapses_duplicates(self, client: AsyncClient) -> None:
         with (
             patch(f"{MODULE}.set_chat_channel_priority", new_callable=AsyncMock) as save,
-            patch(PHONE_REACHABLE, AsyncMock(return_value=False)),
+            patch(READ, AsyncMock(return_value=_order("telegram", "slack"))),
         ):
             resp = await client.patch(
                 f"{API}/user/chat-channel-priority",
                 json={"priority": ["telegram", "slack", "telegram"]},
             )
         assert resp.status_code == 200
-        assert resp.json() == {"priority": ["telegram", "slack"], "phone_reachable": False}
         assert last_await(save).args[1] == ["telegram", "slack"]

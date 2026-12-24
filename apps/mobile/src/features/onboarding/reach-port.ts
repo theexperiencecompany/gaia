@@ -1,8 +1,4 @@
-import {
-  acceptNotifications,
-  canOfferNotifications,
-  declineNotifications,
-} from "@/features/notifications/offer";
+import { notificationOffer } from "@/features/notifications/offer";
 import { usePhoneNotificationsStore } from "@/features/notifications/phone-notifications";
 import type { ReachPort } from "./onboarding-ports";
 
@@ -17,13 +13,14 @@ const accept = () =>
       stop();
       resolve();
     });
-    acceptNotifications()
+    notificationOffer
+      .accept()
       .then(() => resolve(), reject)
       .finally(stop);
   });
 
 export const reachPort: ReachPort = {
-  canAsk: canOfferNotifications,
+  canAsk: notificationOffer.canOffer,
   accept,
-  decline: declineNotifications,
+  decline: notificationOffer.decline,
 };

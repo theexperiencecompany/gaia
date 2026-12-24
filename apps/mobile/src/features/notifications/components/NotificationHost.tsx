@@ -3,11 +3,11 @@ import { useEffect } from "react";
 import { AppState, Platform } from "react-native";
 import { useConversationListStore } from "@/features/chat/chat-stores";
 import { useSessionStore } from "@/lib/session";
-import { openPush } from "../open-push";
 import {
   syncPhoneNotifications,
   usePhoneNotificationsStore,
 } from "../phone-notifications";
+import { actOnPush } from "../push-actions";
 import { pushDataOf } from "../system";
 import { OfferSheet } from "./OfferSheet";
 
@@ -40,7 +40,7 @@ async function dismissRead(): Promise<void> {
   );
 }
 
-/** Keeps this phone's notifications in step with the account while the app is open, and opens the one tapped. */
+/** Keeps this phone's notifications in step with the account while the app is open, and does what was pressed on one. */
 export function NotificationHost() {
   const userId = useSessionStore((state) => state.session?.user.id);
   const isAllowed = usePhoneNotificationsStore(
@@ -73,9 +73,13 @@ export function NotificationHost() {
   // Tapped while signed out, it waits here until someone signs in.
   useEffect(() => {
     const push = response ? pushDataOf(response.notification) : null;
-    if (!push || !userId) return;
+    if (!response || !push || !userId) return;
+    // Cleared first, so a reload never does it twice.
     Notifications.clearLastNotificationResponse();
-    openPush(push, userId).catch(report("could not be opened"));
+    const { actionIdentifier: action, userText: text } = response;
+    actOnPush(push, { action, text }, userId).catch(
+      report("could not be finished"),
+    );
   }, [response, userId]);
 
   return userId ? <OfferSheet /> : null;

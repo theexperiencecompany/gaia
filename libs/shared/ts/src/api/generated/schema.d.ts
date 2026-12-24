@@ -6053,7 +6053,7 @@ export interface paths {
          * Update Chat Channel Priority
          * @description Reorder where GAIA reaches the user first.
          *
-         *     The stored list is the validated one (duplicates collapsed), and it is echoed
+         *     The stored list is the validated one (duplicates collapsed), and it is read
          *     back so the UI shows what was saved rather than what was sent.
          */
         patch: operations["user_update_chat_channel_priority"];
@@ -9446,6 +9446,8 @@ export interface components {
         ChatChannelOrder: {
             /** Phone Reachable */
             phone_reachable: boolean;
+            /** Phone Replaces */
+            phone_replaces?: ("mobile" | "whatsapp" | "telegram" | "discord" | "slack" | "imessage") | null;
             /** Priority */
             priority: ("mobile" | "whatsapp" | "telegram" | "discord" | "slack" | "imessage")[];
         };
@@ -35048,17 +35050,8 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description User not authenticated or user_id not found */
-            401: {
+            /** @description Notifications are already on for as many phones as allowed */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -35068,15 +35061,6 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Failed to register device token */
-            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -35124,26 +35108,8 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description User not authenticated or user_id not found */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
             /** @description Unprocessable Entity */
             422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Failed to unregister device token */
-            500: {
                 headers: {
                     [name: string]: unknown;
                 };

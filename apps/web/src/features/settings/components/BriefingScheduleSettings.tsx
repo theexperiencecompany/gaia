@@ -291,7 +291,7 @@ export function BriefingScheduleSettings() {
       {chat.target === "several" && chat.placeOrder && (
         <SettingsRow
           label="Message briefs to"
-          description="Your phone or one chat app, the same place GAIA messages you on its own."
+          description="The same place GAIA messages you on its own."
         >
           <ChatChannelSelect
             placeOrder={chat.placeOrder}

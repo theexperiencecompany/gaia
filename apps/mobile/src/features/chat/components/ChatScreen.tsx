@@ -19,7 +19,7 @@ import {
   useLiveConversation,
   useOpenConversation,
 } from "@/features/chat/live-store";
-import { offerWhileWorking } from "@/features/notifications/offer";
+import { useOfferOnOpen } from "@/features/notifications/useOfferOnOpen";
 import { useFollowTimezone } from "@/features/settings/hooks/useFollowTimezone";
 import { useSessionStore } from "@/lib/session";
 import type { TextInputRef } from "@/ui/SearchField";
@@ -53,6 +53,7 @@ export function ChatScreen() {
 
   useOpenConversation(activeId);
   const { view, sends } = useLiveConversation(activeId);
+  useOfferOnOpen(session !== null && !drawerOpen && !opened.isLoading);
 
   const loading = sendingLoadingRow(view, sends);
   // One playful line per thinking phase, not a new one per frame.
@@ -69,15 +70,6 @@ export function ChatScreen() {
         ? thinkingLine
         : DISPLAY_STATUS_TEXT[loading.status]))
     : null;
-
-  // Work goes on in the background now: the moment being told when it is done is worth something.
-  const isWorking = view.display === DISPLAY_STATE.WORKING;
-  useEffect(() => {
-    if (!isWorking) return;
-    offerWhileWorking().catch((error: unknown) =>
-      console.warn("[notifications] could not be offered:", error),
-    );
-  }, [isWorking]);
 
   const rows = withLoadingStatus(
     composeChatRows(view, sends, new Date()),

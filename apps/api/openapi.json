@@ -6370,6 +6370,25 @@
             "title": "Phone Reachable",
             "type": "boolean"
           },
+          "phone_replaces": {
+            "anyOf": [
+              {
+                "enum": [
+                  "mobile",
+                  "whatsapp",
+                  "telegram",
+                  "discord",
+                  "slack",
+                  "imessage"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone Replaces"
+          },
           "priority": {
             "items": {
               "enum": [
@@ -50834,7 +50853,7 @@
           "204": {
             "description": "Successful Response"
           },
-          "400": {
+          "409": {
             "content": {
               "application/json": {
                 "schema": {
@@ -50842,17 +50861,7 @@
                 }
               }
             },
-            "description": "Bad Request"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "User not authenticated or user_id not found"
+            "description": "Notifications are already on for as many phones as allowed"
           },
           "422": {
             "content": {
@@ -50873,16 +50882,6 @@
               }
             },
             "description": "Client Error"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Failed to register device token"
           },
           "5XX": {
             "content": {
@@ -50919,16 +50918,6 @@
           "204": {
             "description": "Successful Response"
           },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "User not authenticated or user_id not found"
-          },
           "422": {
             "content": {
               "application/json": {
@@ -50948,16 +50937,6 @@
               }
             },
             "description": "Client Error"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Failed to unregister device token"
           },
           "5XX": {
             "content": {
@@ -60566,7 +60545,7 @@
         ]
       },
       "patch": {
-        "description": "Reorder where GAIA reaches the user first.\n\nThe stored list is the validated one (duplicates collapsed), and it is echoed\nback so the UI shows what was saved rather than what was sent.",
+        "description": "Reorder where GAIA reaches the user first.\n\nThe stored list is the validated one (duplicates collapsed), and it is read\nback so the UI shows what was saved rather than what was sent.",
         "operationId": "user_update_chat_channel_priority",
         "requestBody": {
           "content": {
