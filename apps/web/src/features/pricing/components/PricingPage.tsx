@@ -25,7 +25,7 @@ interface PricingPageProps {
 
 export default function PricingPage({
   initialPlans = EMPTY_PLANS,
-}: PricingPageProps) {
+}: Readonly<PricingPageProps>) {
   const [isYearly, setIsYearly] = useState(false);
 
   useEffect(() => {

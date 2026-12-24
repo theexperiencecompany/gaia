@@ -36,7 +36,7 @@ interface DesktopLoginClientProps {
 export function DesktopLoginClient({
   isSelfHosted,
   serverFormReason,
-}: DesktopLoginClientProps) {
+}: Readonly<DesktopLoginClientProps>) {
   const { isElectron, openExternal, signalReady } = useElectron();
   const router = useRouter();
   const [status, setStatus] = useState<

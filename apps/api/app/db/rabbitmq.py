@@ -63,15 +63,12 @@ class RabbitMQPublisher:
 
     async def is_connected(self) -> bool:
         """Check if the RabbitMQ connection is still active."""
-        try:
-            return (
-                self.connection is not None
-                and not self.connection.is_closed
-                and self.channel is not None
-                and not self.channel.is_closed
-            )
-        except Exception:
-            return False
+        return (
+            self.connection is not None
+            and not self.connection.is_closed
+            and self.channel is not None
+            and not self.channel.is_closed
+        )
 
     async def ensure_connected(self) -> None:
         """Ensure connection is active, reconnect if necessary.

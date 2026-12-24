@@ -37,7 +37,7 @@ export function ActionMenu({
   isDisabled,
   isPending,
   onOpenChange,
-}: ActionMenuProps) {
+}: Readonly<ActionMenuProps>) {
   return (
     <Dropdown onOpenChange={onOpenChange}>
       <GaiaButton

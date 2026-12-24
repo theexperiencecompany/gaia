@@ -155,7 +155,7 @@ function splitTopLevelArgs(s: string): string[] {
 
 function parseNamedArg(arg: string): { name: string; value: string } | null {
   const trimmed = arg.trim();
-  const m = trimmed.match(/^([a-z_][a-zA-Z0-9_]*)\s*=\s*([\s\S]*)$/);
+  const m = /^([a-z_][a-zA-Z0-9_]*)\s*=\s*([\s\S]*)$/.exec(trimmed);
   if (!m) return null;
   return { name: m[1], value: m[2].trim() };
 }
@@ -172,7 +172,7 @@ export function normalizeOpenUICode(
 
   return lines
     .map((line) => {
-      const m = line.match(/^(\s*\w+\s*=\s*)([A-Z]\w*)\(([\s\S]*)\)(\s*)$/);
+      const m = /^(\s*\w+\s*=\s*)([A-Z]\w*)\(([\s\S]*)\)(\s*)$/.exec(line);
       if (!m) return line;
 
       const [, prefix, compName, argsStr, suffix] = m;
@@ -197,10 +197,7 @@ export function normalizeOpenUICode(
       );
       const positionalArgs = fieldNames.map((f) => namedMap[f] ?? "null");
 
-      while (
-        positionalArgs.length > 0 &&
-        positionalArgs[positionalArgs.length - 1] === "null"
-      ) {
+      while (positionalArgs.length > 0 && positionalArgs.at(-1) === "null") {
         positionalArgs.pop();
       }
 

@@ -8,6 +8,11 @@ name: Web build
 
 on:
   workflow_call:
+    inputs:
+      queue_verified:
+        description: The merge queue booted and checked this exact tree minutes ago (a verified master push), so only build it
+        type: boolean
+        default: false
 
 jobs:
   cf-build:
@@ -120,10 +125,14 @@ jobs:
       # every dynamic route 500s with a green build (2026-10-23). Here, not in
       # deploy-prod, so a PR and the merge queue fail on it before it lands.
       # The browser half runs e2e's pinned Chromium, so it downloads that build.
+      # Not again on the push that ships it (85 s): the queue ran this on the same tree, and
+      # deploy-web.yml reads the live site once it is out.
       - name: Install the e2e browser
+        if: ${{ !inputs.queue_verified }}
         run: pnpm exec e2e-web install chromium
 
       - name: Smoke the built worker (real routes must render and hydrate)
+        if: ${{ !inputs.queue_verified }}
         run: bash scripts/ci/smoke-worker.sh
 
       - name: Upload bundle artifact

@@ -480,10 +480,10 @@ def test_regression_proof_on_the_pr_tier_proves_a_unit_test_under_its_own_lane(
         "--services",
         "false",
         "--lane",
-        "lint-python/regression-proof",
+        "verify-contracts/regression-proof",
     )
     # The fixture has no API venv, so the run stops after the scope; what matters is that it got there.
-    assert lanes == {"lint-python/regression-proof": "error"}, lanes
+    assert lanes == {"verify-contracts/regression-proof": "error"}, lanes
 
 
 def test_regression_proof_on_the_pr_tier_leaves_a_service_tier_test_to_the_queue(

@@ -23,7 +23,7 @@ export function WizardStepContent({
   status,
   catalog,
   onNext,
-}: WizardStepContentProps) {
+}: Readonly<WizardStepContentProps>) {
   switch (stepId) {
     case "account":
       return <AccountStep onCreated={onNext} />;

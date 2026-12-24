@@ -26,7 +26,7 @@ export function BriefingFold({
   briefingId,
   brief,
   children,
-}: BriefingFoldProps) {
+}: Readonly<BriefingFoldProps>) {
   const { trigger, opened, origin, isOpen, close, retry, settle } =
     useOpenBrief(brief, briefingId);
   // The unfolding edition is a picture; a screen reader reads the letter's text, fetched alongside it.

@@ -74,7 +74,7 @@ function DownloadSectionLayout({
   imageWidth = 1920,
   imageHeight = 1080,
   imageSizes = "(max-width: 768px) 100vw, 512px",
-}: DownloadSectionLayoutProps) {
+}: Readonly<DownloadSectionLayoutProps>) {
   return (
     <section className="relative z-10 w-full max-w-5xl px-4 sm:px-6 py-16">
       <div className="grid grid-cols-1 items-center gap-8 md:grid-cols-2">
@@ -121,10 +121,10 @@ function DownloadSectionLayout({
 function DesktopDownloadButton({
   os,
   isPrimary = false,
-}: {
+}: Readonly<{
   os: DesktopOS;
   isPrimary?: boolean;
-}) {
+}>) {
   const { desktopDownloads, detectedDesktop, isDesktopReleaseLoading } =
     usePlatformDetection();
   const [overrideArch, setOverrideArch] = useState<DesktopArch | null>(null);

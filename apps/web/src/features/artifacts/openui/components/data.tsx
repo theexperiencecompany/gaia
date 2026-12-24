@@ -15,7 +15,7 @@ const SENTIMENT_TEXT: Record<string, string> = {
   bad: "text-danger",
 };
 
-function Trend({ trend }: { trend: string | null | undefined }) {
+function Trend({ trend }: Readonly<{ trend: string | null | undefined }>) {
   if (trend === "up")
     return <ChevronUp className="size-4 shrink-0" aria-label="up" />;
   if (trend === "down")

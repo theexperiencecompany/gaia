@@ -25,7 +25,7 @@ export function BriefsOffBlockedModal({
   saving,
   onTurnOff,
   onCancel,
-}: BriefsOffBlockedModalProps) {
+}: Readonly<BriefsOffBlockedModalProps>) {
   return (
     <Modal
       isOpen={block !== null}

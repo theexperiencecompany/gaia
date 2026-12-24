@@ -13,7 +13,10 @@ interface PanelHeaderProps {
  * Shared header component for workflow modal panels (Steps, History, etc.)
  * Uses smaller, slightly darker, non-bold styling for consistency.
  */
-export default function PanelHeader({ badge, actions }: PanelHeaderProps) {
+export default function PanelHeader({
+  badge,
+  actions,
+}: Readonly<PanelHeaderProps>) {
   return (
     <div className="flex items-center justify-between pb-1">
       <div className="flex items-center gap-2">

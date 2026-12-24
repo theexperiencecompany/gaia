@@ -16,7 +16,11 @@ export interface ToolInsetProps {
  *
  * Hard rule: never bg-zinc-900. The white/4 overlay is the only inner tone.
  */
-export function ToolInset({ className, flush, children }: ToolInsetProps) {
+export function ToolInset({
+  className,
+  flush,
+  children,
+}: Readonly<ToolInsetProps>) {
   return (
     <div
       className={cn(

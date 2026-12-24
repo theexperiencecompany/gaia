@@ -19,7 +19,7 @@ export function PricingCardCta({
   planId,
   planViewerState,
   checkoutSource,
-}: PricingCardCtaProps) {
+}: Readonly<PricingCardCtaProps>) {
   const {
     buttonText,
     isCtaDisabled,
@@ -67,7 +67,7 @@ function PaidPlanCta({
   isCheckoutLate,
   isConfirmingPayment,
   onGetStarted,
-}: PaidPlanCtaProps) {
+}: Readonly<PaidPlanCtaProps>) {
   if (isConfirmingPayment)
     return <CheckoutConfirming isLate={isCheckoutLate} />;
   return (

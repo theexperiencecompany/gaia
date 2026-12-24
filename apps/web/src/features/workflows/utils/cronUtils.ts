@@ -56,8 +56,8 @@ export const parseCronExpression = (cron: string): CronSchedule => {
   ) {
     return {
       type: "daily",
-      minute: parseInt(minute, 10),
-      hour: parseInt(hour, 10),
+      minute: Number.parseInt(minute, 10),
+      hour: Number.parseInt(hour, 10),
     };
   }
 
@@ -71,9 +71,9 @@ export const parseCronExpression = (cron: string): CronSchedule => {
   ) {
     return {
       type: "weekly",
-      minute: parseInt(minute, 10),
-      hour: parseInt(hour, 10),
-      dayOfWeek: parseInt(dayOfWeek, 10),
+      minute: Number.parseInt(minute, 10),
+      hour: Number.parseInt(hour, 10),
+      dayOfWeek: Number.parseInt(dayOfWeek, 10),
     };
   }
 
@@ -87,9 +87,9 @@ export const parseCronExpression = (cron: string): CronSchedule => {
   ) {
     return {
       type: "monthly",
-      minute: parseInt(minute, 10),
-      hour: parseInt(hour, 10),
-      dayOfMonth: parseInt(dayOfMonth, 10),
+      minute: Number.parseInt(minute, 10),
+      hour: Number.parseInt(hour, 10),
+      dayOfMonth: Number.parseInt(dayOfMonth, 10),
     };
   }
 
@@ -103,10 +103,10 @@ export const parseCronExpression = (cron: string): CronSchedule => {
   ) {
     return {
       type: "yearly",
-      minute: parseInt(minute, 10),
-      hour: parseInt(hour, 10),
-      dayOfMonth: parseInt(dayOfMonth, 10),
-      month: parseInt(month, 10),
+      minute: Number.parseInt(minute, 10),
+      hour: Number.parseInt(hour, 10),
+      dayOfMonth: Number.parseInt(dayOfMonth, 10),
+      month: Number.parseInt(month, 10),
     };
   }
 

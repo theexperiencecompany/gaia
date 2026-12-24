@@ -221,7 +221,14 @@ apps/api/.grimp_cache/
 # ── Expo's build servers only: what the phone app never reads ──
 /apps/api/
 /apps/voice-agent/
-/apps/web/public/
+# no slash at the end of a "!" folder: eas-cli asks about folders without one
+/apps/web/public/*
+!/apps/web/public/images
+/apps/web/public/images/*
+!/apps/web/public/images/icons
+/apps/web/public/images/icons/*
+# the chat app icons, built into the phone app
+!/apps/web/public/images/icons/macos
 /apps/web/src/
 /apps/desktop/resources/
 /docs/

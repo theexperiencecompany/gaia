@@ -37,7 +37,7 @@ export function SubscriptionBillingSection({
   subscription,
   billingCycle,
   nextBillingLabel,
-}: SubscriptionBillingSectionProps) {
+}: Readonly<SubscriptionBillingSectionProps>) {
   const { data: history } = usePaymentHistory(!!subscription);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
 

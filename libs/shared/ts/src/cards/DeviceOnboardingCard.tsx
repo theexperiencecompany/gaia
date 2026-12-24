@@ -34,11 +34,11 @@ function StepCard({
   index,
   title,
   children,
-}: {
+}: Readonly<{
   index: number;
   title: string;
   children: ReactNode;
-}) {
+}>) {
   return (
     <Box className="rounded-2xl bg-zinc-900 p-3">
       <Box className="flex items-center gap-2">
@@ -54,7 +54,7 @@ function StepCard({
   );
 }
 
-function CommandSnippet({ command }: { command: string }) {
+function CommandSnippet({ command }: Readonly<{ command: string }>) {
   return (
     <Box className="flex w-full items-center justify-between gap-2 rounded-md bg-zinc-800 px-3 py-1.5 text-zinc-200">
       <Text className="truncate font-mono text-xs">{command}</Text>
@@ -64,7 +64,7 @@ function CommandSnippet({ command }: { command: string }) {
 }
 
 /** The install → pair → approve flow for connecting any other machine via CLI. */
-function CliOnboardingSteps({ data }: { data: DeviceOnboarding }) {
+function CliOnboardingSteps({ data }: Readonly<{ data: DeviceOnboarding }>) {
   const { install_commands, docs_url, pair_command, up_command } = data;
   const [packageManager, setPackageManager] = useState<PackageManager>("npm");
   const [code, setCode] = useState("");
@@ -166,7 +166,7 @@ function CliOnboardingSteps({ data }: { data: DeviceOnboarding }) {
 
 export function DeviceOnboardingCard({
   device_onboarding_required,
-}: DeviceOnboardingCardProps) {
+}: Readonly<DeviceOnboardingCardProps>) {
   const thisComputer = useThisComputerSetup();
 
   return (

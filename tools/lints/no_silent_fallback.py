@@ -118,68 +118,19 @@ def _empty_substitute(handler: ast.ExceptHandler) -> str | None:
     return None
 
 
-#: Handlers that predate this rule, as ``<path>::<enclosing function>``. Keyed by
-#: function rather than line number so an unrelated edit above the handler does
-#: not invalidate the entry and fire a false alarm. Each is a
-#: probe or parse whose falsy result is arguably the honest answer for *some*
-#: failures, but which currently swallows every failure to say it. This is a
-#: ratchet like the one in ``no_service_classes``: remove an entry when the site
-#: is fixed (log the cause, or catch the specific exception that means "no"),
-#: never add one. The four with user-visible consequences — Dodo payment and
-#: subscription payloads, the context-usage estimate that gates compaction, and
-#: the workflow-generating flag — were fixed rather than listed here.
-ALLOWLIST: frozenset[str] = frozenset(
-    {
-        # Connectivity/health probes: False genuinely means "not usable", but an
-        # auth or permission error is currently indistinguishable from "down".
-        "app/db/rabbitmq.py::is_connected",
-        "app/services/sandbox/lifecycle.py::_health_probe",
-        "app/services/storage/juicefs.py::_check",
-        "app/services/storage/system_workspace.py::system_subtree_available",
-        # Parse/lookup helpers where the falsy result means "not valid / not
-        # found", but the except is broader than the failure it describes.
-        "app/utils/timezone.py::try_parse",
-        "app/utils/mcp_oauth_utils.py::is_localhost_url",
-        "app/services/sandbox/lifecycle.py::_read_canary",
-        "app/services/integrations/custom_crud.py::_fetch_icon_safely",
-        # Best-effort side paths (stream writer outside a stream, sandbox artifact
-        # enumeration) that bail without recording why.
-        "app/agents/tools/coding/_context.py::safe_emit",
-        "app/agents/tools/coding/bash_tool.py::_publish_artifacts",
-    }
-)
-
-
-def _handlers_by_function(tree: ast.AST) -> list[tuple[ast.ExceptHandler, str]]:
-    """Every except handler paired with the name of the function containing it."""
-    found: list[tuple[ast.ExceptHandler, str]] = []
-
-    def walk(node: ast.AST, enclosing: str) -> None:
-        for child in ast.iter_child_nodes(node):
-            if isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef):
-                walk(child, child.name)
-            else:
-                if isinstance(child, ast.ExceptHandler):
-                    found.append((child, enclosing))
-                walk(child, enclosing)
-
-    walk(tree, "<module>")
-    return found
-
-
 def check(files: list[Path]) -> list[Violation]:
     violations: list[Violation] = []
     for path in files:
         tree = parse_module(path)
-        posix = path.as_posix()
-        rel = posix[posix.index("app/") :] if "app/" in posix else posix
-        for node, enclosing in _handlers_by_function(tree):
-            if not _is_broad(node) or _reports_or_reraises(node):
+        for node in ast.walk(tree):
+            if (
+                not isinstance(node, ast.ExceptHandler)
+                or not _is_broad(node)
+                or _reports_or_reraises(node)
+            ):
                 continue
             substitute = _empty_substitute(node)
             if substitute is None:
-                continue
-            if f"{rel}::{enclosing}" in ALLOWLIST:
                 continue
             violations.append(
                 Violation(

@@ -12,7 +12,10 @@ interface CheckoutFailedProps {
 
 /** What replaces the confirming spinner when a checkout ends without a
  *  subscription: the card was declined, or nothing landed inside the budget. */
-export function CheckoutFailed({ declined, onRetry }: CheckoutFailedProps) {
+export function CheckoutFailed({
+  declined,
+  onRetry,
+}: Readonly<CheckoutFailedProps>) {
   return (
     <div className="flex flex-col items-center gap-3 rounded-2xl bg-zinc-800/50 p-5 text-center">
       <p className="text-sm font-normal">

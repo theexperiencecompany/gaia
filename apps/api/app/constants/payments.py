@@ -40,7 +40,6 @@ class SubscriptionWorkflowSync(StrEnum):
     RESUME_PAUSED = "resume_paused"
 
 
-#: Why GAIA cannot cancel or bill a subscription Apple sold.
 # What GAIA may say in the phone app about paying for Pro. Apple forbids pointing at any other way
 # to buy, and saying there is none would be untrue.
 PHONE_PURCHASE_RULE = (
@@ -49,6 +48,7 @@ PHONE_PURCHASE_RULE = (
     "to buy from inside the app. Never say there is no other way."
 )
 
+#: Why GAIA cannot cancel or bill a subscription Apple sold.
 SOLD_BY_APPLE_MESSAGE = "Apple manages this subscription. Change or cancel it with Apple."
 
 NO_USER_MESSAGE = "Could not identify the user, so their billing state is unavailable."

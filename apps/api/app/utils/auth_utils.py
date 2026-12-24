@@ -66,7 +66,7 @@ def set_session_hint_cookie(
     response: Response, connection: HTTPConnection, *, max_age: int
 ) -> None:
     """Tell the web app a session exists, so a signed-out visitor is never sent to /user/me."""
-    response.set_cookie(
+    response.set_cookie(  # NOSONAR python:S3330 the web app reads it; it holds no credential
         key=SESSION_HINT_COOKIE,
         value=_SESSION_HINT_VALUE,
         max_age=max_age,

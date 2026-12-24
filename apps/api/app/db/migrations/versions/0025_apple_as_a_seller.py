@@ -1,6 +1,6 @@
 """Let a subscription be sold by Apple as well as Dodo.
 
-Revision ID: dfd3254192b4
+Revision ID: 0025_apple_as_a_seller
 Revises: 0024_mobile_devices
 Create Date: 2026-12-23
 """
@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from alembic import op
 import sqlalchemy as sa
 
-revision: str = "dfd3254192b4"
+revision: str = "0025_apple_as_a_seller"
 down_revision: str | Sequence[str] | None = "0024_mobile_devices"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None

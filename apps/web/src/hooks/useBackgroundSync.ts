@@ -95,7 +95,7 @@ export const useBackgroundSync = (enabled: boolean) => {
     };
 
     // Initial sync on mount
-    runSync();
+    void runSync();
 
     // A push is never throttled: it names the row that changed now, so only that
     // row is synced. Pushes that land while a sync runs coalesce into one more sync after it.
@@ -121,12 +121,12 @@ export const useBackgroundSync = (enabled: boolean) => {
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === "visible") {
-        runSync();
+        void runSync();
       }
     };
 
     const handleOnline = () => {
-      runSync();
+      void runSync();
     };
 
     document.addEventListener("visibilitychange", handleVisibilityChange);

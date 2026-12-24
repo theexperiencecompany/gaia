@@ -37,7 +37,7 @@ export default function AddProjectModal({
   open,
   onOpenChange,
   onSuccess,
-}: AddProjectModalProps) {
+}: Readonly<AddProjectModalProps>) {
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState<ProjectCreate>({
     name: "",

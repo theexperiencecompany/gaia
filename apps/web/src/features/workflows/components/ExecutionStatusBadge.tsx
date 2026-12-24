@@ -6,9 +6,9 @@ import type { WorkflowExecution } from "../types/workflowExecutionTypes";
 
 export function ExecutionStatusBadge({
   status,
-}: {
+}: Readonly<{
   status: WorkflowExecution["status"];
-}) {
+}>) {
   switch (status) {
     case "success":
       return (

@@ -21,7 +21,7 @@ const ALLOWED_ELEMENTS = [
   "h6",
 ];
 
-function SubheadingParagraph({ children }: { children?: ReactNode }) {
+function SubheadingParagraph({ children }: Readonly<{ children?: ReactNode }>) {
   return <p className="mb-2 font-medium text-zinc-300 last:mb-0">{children}</p>;
 }
 

@@ -21,7 +21,7 @@ const PROMPT_CLASS =
 
 export function TriggerConnectionPrompt({
   integrationId,
-}: TriggerConnectionPromptProps) {
+}: Readonly<TriggerConnectionPromptProps>) {
   const { integrations, isLoading, connectIntegration } = useIntegrations();
   const integration = integrations.find((i) => i.id === integrationId);
 
