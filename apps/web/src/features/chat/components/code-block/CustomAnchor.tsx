@@ -442,7 +442,6 @@ const CustomAnchor = memo(
         <Tooltip.Content
           showArrow
           className={overlayVariants({
-            surface: "secondary",
             className: toneVariants({
               tone: "strong",
               className: hairlineVariants({

@@ -17,7 +17,7 @@ export function MemoryEmptyState({
 }: MemoryEmptyStateProps) {
   return (
     <div className="flex h-48 flex-col items-center justify-center gap-1 text-ink-faint">
-      <Icon className="mb-2 size-8 opacity-40" />
+      <Icon className="mb-2 size-8" />
       <p className="text-sm">{title}</p>
       {description && <p className="text-xs text-ink-ghost">{description}</p>}
     </div>

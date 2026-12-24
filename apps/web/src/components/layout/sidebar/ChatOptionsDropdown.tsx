@@ -119,7 +119,7 @@ export default function ChatOptionsDropdown({
                 "transition-all " +
                 (buttonHovered
                   ? "opacity-100"
-                  : "w-[20px] min-w-[20px] opacity-0")
+                  : "w-[20px] min-w-[20px] opacity-0 in-aria-expanded:opacity-100")
               }
               width={20}
             />

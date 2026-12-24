@@ -95,9 +95,7 @@ export default function DemoSettingsDropdown({
         <Dropdown.Popover
           placement="right bottom"
           offset={21}
-          className={overlayVariants({
-            surface: "secondary",
-          })}
+          className={overlayVariants()}
         >
           <Dropdown.Menu aria-label="Settings">
             <Dropdown.Section>

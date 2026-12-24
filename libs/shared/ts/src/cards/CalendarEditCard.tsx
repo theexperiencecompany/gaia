@@ -99,7 +99,6 @@ export function CalendarEditCard({
                         eventColor={eventColor}
                         label="Current Event"
                         variant="display"
-                        opacity={0.6}
                       >
                         <EventContent event={event} showOriginal />
                       </EventCard>

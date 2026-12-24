@@ -158,7 +158,7 @@ html {
   --gaia-list-gap: 0.125rem;
   --gaia-list-inset: 0.5rem;
   --gaia-list-max-height: 16.5rem;
-  --gaia-field-active: var(--color-control);
+  --gaia-field-active: var(--color-tint);
   --gaia-combo-clear-end: 2.25rem;
   --gaia-combo-input-clear-end: 4.25rem;
   --gaia-combo-trigger-end: 0.75rem;
@@ -174,8 +174,6 @@ html {
   --gaia-field-translucent-hover: var(--color-card-hover);
   --gaia-field-subtle: var(--color-tint);
   --gaia-field-subtle-hover: var(--color-input);
-  --gaia-overlay-raised: var(--color-card);
-  --gaia-overlay-secondary: var(--color-panel);
   /* v2 backdrop="opaque": bg-overlay/50 */
   --gaia-overlay-scrim: light-dark(rgb(50 48 44 / 0.3), rgb(0 0 0 / 0.5));
   --gaia-separator-raised: var(--color-line-strong);

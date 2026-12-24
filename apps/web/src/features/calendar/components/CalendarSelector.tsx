@@ -7,7 +7,11 @@ import type {
   CalendarSelectorProps,
 } from "@/types/features/calendarTypes";
 
-function CalendarChip({ calendar, selected, onSelect }: Readonly<CalendarChipProps>) {
+function CalendarChip({
+  calendar,
+  selected,
+  onSelect,
+}: Readonly<CalendarChipProps>) {
   const baseColor = calendar.backgroundColor || "var(--color-accent)";
   const computedColor = isTooDark(baseColor)
     ? "var(--color-ink-strong)"

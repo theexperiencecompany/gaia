@@ -2,6 +2,7 @@ import dynamic from "next/dynamic";
 import type { CSSProperties } from "react";
 import React from "react";
 import { type Theme, useTheme } from "@/lib/theme/theme";
+import { forLightCode } from "./lightCodeTheme";
 
 // Dynamic import for syntax highlighter - only load specific language
 const PrismAsyncLight = dynamic(
@@ -23,7 +24,7 @@ const loadCodeTheme = async (theme: Theme) => {
   const mod = await (theme === "light"
     ? import("react-syntax-highlighter/dist/esm/styles/prism/vs")
     : import("react-syntax-highlighter/dist/esm/styles/prism/vsc-dark-plus"));
-  return mod.default;
+  return theme === "light" ? forLightCode(mod.default) : mod.default;
 };
 
 interface SyntaxHighlighterProps {

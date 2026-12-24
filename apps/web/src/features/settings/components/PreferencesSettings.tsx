@@ -104,7 +104,6 @@ function IdentitySettingsSection({
           </Select.Trigger>
           <Select.Popover
             className={overlayVariants({
-              surface: "raised",
               className: "z-menu",
             })}
           >
@@ -157,7 +156,6 @@ function IdentitySettingsSection({
             </Select.Trigger>
             <Select.Popover
               className={overlayVariants({
-                surface: "raised",
                 className: "z-menu",
               })}
             >
@@ -369,7 +367,6 @@ export default function PreferencesSettings({
             </Select.Trigger>
             <Select.Popover
               className={overlayVariants({
-                surface: "raised",
                 className: "z-menu",
               })}
             >

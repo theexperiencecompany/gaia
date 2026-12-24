@@ -274,7 +274,7 @@ export default function ComparisonGrid() {
                 <tr
                   key={row.feature}
                   className={`border-t border-line ${
-                    i % 2 === 0 ? "bg-transparent" : "bg-panel"
+                    i % 2 === 0 ? "bg-transparent" : "bg-tint"
                   }`}
                 >
                   <td className="p-5 text-xs font-medium text-ink-body">

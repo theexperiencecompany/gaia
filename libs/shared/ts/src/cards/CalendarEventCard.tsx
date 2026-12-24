@@ -16,7 +16,6 @@ interface EventCardProps {
   icon?: React.ComponentType<{ width?: number; color?: string }>;
   onAction?: () => void;
   isDotted?: boolean;
-  opacity?: number;
 }
 
 export const EventCard = ({
@@ -30,10 +29,8 @@ export const EventCard = ({
   icon: Icon,
   onAction,
   isDotted = false,
-  opacity = 1,
 }: EventCardProps) => {
   const hasAction = variant === "action" && onAction;
-  const finalOpacity = status === "completed" ? 0.5 : opacity;
 
   return (
     <Box
@@ -41,7 +38,7 @@ export const EventCard = ({
       style={{
         borderColor: isDotted ? `${eventColor}80` : undefined,
         backgroundColor: `${eventColor}${isDotted ? "10" : "20"}`,
-        opacity: finalOpacity,
+        opacity: status === "completed" ? 0.5 : undefined,
       }}
     >
       <Box
@@ -54,7 +51,7 @@ export const EventCard = ({
       <Box className="min-w-0 flex-1">
         {label && (
           <Box
-            className={`mb-1 text-xs font-medium ${isDotted ? "text-accent" : "text-ink-faint"}`}
+            className={`mb-1 text-xs font-medium ${isDotted ? "text-accent" : "text-ink-muted"}`}
           >
             {label}
           </Box>

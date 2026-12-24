@@ -41,6 +41,12 @@
     color: var(--icon);
   }
 }
+@utility text-discord {
+  --icon: var(--color-discord);
+  &:is(svg) {
+    color: var(--icon);
+  }
+}
 @utility text-whatsapp {
   --icon: var(--color-whatsapp);
   &:is(svg) {

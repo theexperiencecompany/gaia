@@ -131,7 +131,7 @@ export default function WorkflowIconPicker({
       </GaiaButton>
       <Popover.Content
         placement="bottom start"
-        className={overlayVariants({ surface: "raised", className: "w-80" })}
+        className={overlayVariants({ className: "w-80" })}
       >
         <div className="flex w-full flex-col gap-3 p-3">
           <div className="flex items-center gap-2 rounded-lg bg-panel px-2">

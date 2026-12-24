@@ -167,7 +167,6 @@ export function SystemWorkflowChip({
       <Tooltip.Content
         placement="top"
         className={overlayVariants({
-          surface: "raised",
           className: "text-xs max-w-48 text-center",
         })}
       >
@@ -294,7 +293,6 @@ export function MissingIntegrationsWarning({
       <Tooltip.Content
         placement="top"
         className={overlayVariants({
-          surface: "raised",
           className: "text-xs max-w-56 text-center",
         })}
       >

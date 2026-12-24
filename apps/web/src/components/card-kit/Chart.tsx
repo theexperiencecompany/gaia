@@ -16,7 +16,7 @@ import {
 const createChartConfig = (yLabel: string): ChartConfig => ({
   value: {
     label: yLabel || "Value",
-    color: "hsl(var(--chart-1))",
+    color: "var(--color-accent)",
   },
 });
 

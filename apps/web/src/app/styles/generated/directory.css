@@ -317,6 +317,7 @@
 @source "../../../features/chat/components/code-block/DownloadButton.tsx";
 @source "../../../features/chat/components/code-block/FlowchartPreview.tsx";
 @source "../../../features/chat/components/code-block/languageIcons.ts";
+@source "../../../features/chat/components/code-block/lightCodeTheme.ts";
 @source "../../../features/chat/components/code-block/MermaidCode.tsx";
 @source "../../../features/chat/components/code-block/MermaidTabs.tsx";
 @source "../../../features/chat/components/code-block/StandardCodeBlock.tsx";

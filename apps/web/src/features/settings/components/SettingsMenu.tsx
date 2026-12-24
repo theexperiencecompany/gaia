@@ -287,9 +287,7 @@ export default function SettingsMenu({
         <Dropdown.Popover
           placement="right"
           offset={21}
-          className={overlayVariants({
-            surface: "secondary",
-          })}
+          className={overlayVariants()}
         >
           <Dropdown.Menu aria-label="Settings Menu">
             {menuSections.map((section) => (

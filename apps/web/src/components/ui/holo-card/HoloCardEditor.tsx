@@ -35,6 +35,7 @@ import {
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { Dices } from "@/components/shared/icons";
 import { holoCardApi } from "@/features/onboarding/api/holoCardApi";
+import { useTheme } from "@/lib/theme/theme";
 import { toast } from "@/lib/toast";
 import { HoloCard } from "./HoloCard";
 import type { HoloCardDisplayData } from "./types";
@@ -209,151 +210,156 @@ const EditorToolbar = ({
   onResetColor,
   onRandomize,
   onDownload,
-}: EditorToolbarProps) => (
-  <ButtonGroup className="mt-2">
-    <Tooltip>
-      <Tooltip.Trigger>
-        <Dropdown>
-          <GaiaButton isIconOnly variant="default-soft" aria-label="Share">
-            <Share08Icon size={20} />
-          </GaiaButton>
-          <Dropdown.Popover placement="top">
-            <Dropdown.Menu aria-label="Share options">
-              <Dropdown.Item id="twitter" textValue="Twitter">
-                <TwitterIcon width={16} height={16} />
-                <TwitterShareButton url={shareUrl} title={shareTitle}>
-                  Twitter
-                </TwitterShareButton>
-              </Dropdown.Item>
-              <Dropdown.Item
-                id="copy"
-                textValue="Copy Link"
-                onAction={() => onShare("copy")}
-              >
-                <Copy01Icon size={16} />
-                Copy Link
-              </Dropdown.Item>
-              {showViewProfile && holoCardId ? (
-                <Dropdown.Item
-                  id="view"
-                  textValue="View Profile"
-                  onAction={() =>
-                    window.open(`/profile/${holoCardId}`, "_blank")
-                  }
-                >
-                  <LinkSquare02Icon size={16} />
-                  View Profile
+}: EditorToolbarProps) => {
+  const theme = useTheme();
+  return (
+    <ButtonGroup className="mt-2">
+      <Tooltip>
+        <Tooltip.Trigger>
+          <Dropdown>
+            <GaiaButton isIconOnly variant="default-soft" aria-label="Share">
+              <Share08Icon size={20} />
+            </GaiaButton>
+            <Dropdown.Popover placement="top">
+              <Dropdown.Menu aria-label="Share options">
+                <Dropdown.Item id="twitter" textValue="Twitter">
+                  <TwitterIcon width={16} height={16} />
+                  <TwitterShareButton url={shareUrl} title={shareTitle}>
+                    Twitter
+                  </TwitterShareButton>
                 </Dropdown.Item>
-              ) : null}
-            </Dropdown.Menu>
-          </Dropdown.Popover>
-        </Dropdown>
-      </Tooltip.Trigger>
-      <Tooltip.Content placement="top">Share your card</Tooltip.Content>
-    </Tooltip>
-
-    <Tooltip>
-      <Tooltip.Trigger>
-        <Popover
-          isOpen={isColorPickerOpen}
-          onOpenChange={onColorPickerOpenChange}
-        >
-          <GaiaButton
-            isIconOnly
-            variant="default-soft"
-            aria-label="Color Picker"
-          >
-            <ColorSwatch color={color} />
-          </GaiaButton>
-          <Popover.Content
-            placement="top"
-            className={overlayVariants({
-              surface: "raised",
-              className: "w-auto",
-            })}
-          >
-            <div className="flex flex-col gap-3 p-4">
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-ink-muted">Color Picker</span>
-                <GaiaButton
-                  size="sm"
-                  variant="ghost"
-                  isIconOnly
-                  onPress={onResetColor}
-                  aria-label="Reset Color"
+                <Dropdown.Item
+                  id="copy"
+                  textValue="Copy Link"
+                  onAction={() => onShare("copy")}
                 >
-                  <ReloadIcon size={16} />
-                </GaiaButton>
-              </div>
-              <ColorPicker
-                value={color}
-                onChange={onColorChange}
-                hidePresets={true}
-                hideOpacity={true}
-                hideEyeDrop={true}
-                hideAdvancedSliders={true}
-                hideColorGuide={true}
-                hideInputType={true}
-                width={300}
-                height={100}
-                hideGradientStop={true}
-                className={"bg-transparent!"}
-              />
-              <div className="flex flex-col gap-2">
+                  <Copy01Icon size={16} />
+                  Copy Link
+                </Dropdown.Item>
+                {showViewProfile && holoCardId ? (
+                  <Dropdown.Item
+                    id="view"
+                    textValue="View Profile"
+                    onAction={() =>
+                      window.open(`/profile/${holoCardId}`, "_blank")
+                    }
+                  >
+                    <LinkSquare02Icon size={16} />
+                    View Profile
+                  </Dropdown.Item>
+                ) : null}
+              </Dropdown.Menu>
+            </Dropdown.Popover>
+          </Dropdown>
+        </Tooltip.Trigger>
+        <Tooltip.Content placement="top">Share your card</Tooltip.Content>
+      </Tooltip>
+
+      <Tooltip>
+        <Tooltip.Trigger>
+          <Popover
+            isOpen={isColorPickerOpen}
+            onOpenChange={onColorPickerOpenChange}
+          >
+            <GaiaButton
+              isIconOnly
+              variant="default-soft"
+              aria-label="Color Picker"
+            >
+              <ColorSwatch color={color} />
+            </GaiaButton>
+            <Popover.Content
+              placement="top"
+              className={overlayVariants({
+                className: "w-auto",
+              })}
+            >
+              <div className="flex flex-col gap-3 p-4">
                 <div className="flex items-center justify-between">
-                  <span className="text-sm text-ink-muted">Opacity</span>
-                  <span className="text-xs text-ink-faint">{opacity}%</span>
+                  <span className="text-sm text-ink-muted">Color Picker</span>
+                  <GaiaButton
+                    size="sm"
+                    variant="ghost"
+                    isIconOnly
+                    onPress={onResetColor}
+                    aria-label="Reset Color"
+                  >
+                    <ReloadIcon size={16} />
+                  </GaiaButton>
                 </div>
-                <Slider
-                  aria-label="Value"
-                  step={1}
-                  minValue={0}
-                  maxValue={100}
-                  value={opacity}
-                  onChange={(value) => onOpacityChange(value as number)}
-                  className={sliderVariants({
-                    size: "sm",
-                    className: "max-w-md",
-                  })}
-                >
-                  <Slider.Track>
-                    <Slider.Fill />
-                    <Slider.Thumb />
-                  </Slider.Track>
-                </Slider>
+                <ColorPicker
+                  key={theme}
+                  disableDarkMode={theme === "light"}
+                  disableLightMode={theme === "dark"}
+                  value={color}
+                  onChange={onColorChange}
+                  hidePresets={true}
+                  hideOpacity={true}
+                  hideEyeDrop={true}
+                  hideAdvancedSliders={true}
+                  hideColorGuide={true}
+                  hideInputType={true}
+                  width={300}
+                  height={100}
+                  hideGradientStop={true}
+                  className={"bg-transparent!"}
+                />
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-ink-muted">Opacity</span>
+                    <span className="text-xs text-ink-faint">{opacity}%</span>
+                  </div>
+                  <Slider
+                    aria-label="Value"
+                    step={1}
+                    minValue={0}
+                    maxValue={100}
+                    value={opacity}
+                    onChange={(value) => onOpacityChange(value as number)}
+                    className={sliderVariants({
+                      size: "sm",
+                      className: "max-w-md",
+                    })}
+                  >
+                    <Slider.Track>
+                      <Slider.Fill />
+                      <Slider.Thumb />
+                    </Slider.Track>
+                  </Slider>
+                </div>
               </div>
-            </div>
-          </Popover.Content>
-        </Popover>
-      </Tooltip.Trigger>
-      <Tooltip.Content placement="top">Customize colors</Tooltip.Content>
-    </Tooltip>
+            </Popover.Content>
+          </Popover>
+        </Tooltip.Trigger>
+        <Tooltip.Content placement="top">Customize colors</Tooltip.Content>
+      </Tooltip>
 
-    <Tooltip>
-      <GaiaButton
-        isIconOnly
-        variant="default-soft"
-        onPress={onRandomize}
-        aria-label="Randomize"
-      >
-        <Dices size={20} />
-      </GaiaButton>
-      <Tooltip.Content placement="top">Randomize colors</Tooltip.Content>
-    </Tooltip>
+      <Tooltip>
+        <GaiaButton
+          isIconOnly
+          variant="default-soft"
+          onPress={onRandomize}
+          aria-label="Randomize"
+        >
+          <Dices size={20} />
+        </GaiaButton>
+        <Tooltip.Content placement="top">Randomize colors</Tooltip.Content>
+      </Tooltip>
 
-    <Tooltip>
-      <GaiaButton
-        isIconOnly
-        variant="default-soft"
-        onPress={onDownload}
-        aria-label="Download"
-      >
-        <Download01Icon size={20} />
-      </GaiaButton>
-      <Tooltip.Content placement="top">Download your card</Tooltip.Content>
-    </Tooltip>
-  </ButtonGroup>
-);
+      <Tooltip>
+        <GaiaButton
+          isIconOnly
+          variant="default-soft"
+          onPress={onDownload}
+          aria-label="Download"
+        >
+          <Download01Icon size={20} />
+        </GaiaButton>
+        <Tooltip.Content placement="top">Download your card</Tooltip.Content>
+      </Tooltip>
+    </ButtonGroup>
+  );
+};
 
 interface HiddenDownloadCardsProps {
   cardRef: RefObject<HTMLDivElement | null>;

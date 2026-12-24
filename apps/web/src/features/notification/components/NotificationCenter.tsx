@@ -139,7 +139,6 @@ export function NotificationCenter({
 
         <Popover.Content
           className={overlayVariants({
-            surface: "raised",
             className: "mr-4 w-96",
           })}
         >
