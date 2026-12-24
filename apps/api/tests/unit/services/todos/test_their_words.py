@@ -21,13 +21,14 @@ async def _words(
     about: ExternalRefSource | None = None,
     answered: QuestionAnsweredPayload | None = None,
     chat: str | None = "chat-1",
+    title: str = " Email the office for the key ",
 ) -> tuple[str, ...]:
     async def _source(conversation_id: str, *, user_id: str) -> ConversationSource | None:
         return made_in if (conversation_id, user_id) == ("chat-1", "user-1") else None
 
     todo = TodoDocument(
         user_id="user-1",
-        title=" Email the office for the key ",
+        title=title,
         source_conversation_id=chat,
         external_ref=ExternalRef(source=about, id="ref-1") if about is not None else None,
     )
@@ -50,6 +51,10 @@ async def test_a_title_counts_when_the_user_writes_in_the_chat_it_was_made_in(
 @pytest.mark.parametrize("chat", [None, "chat-gone"])
 async def test_a_title_nobody_can_place_does_not_count(chat: str | None) -> None:
     assert await _words(made_in=ConversationSource.WEB, chat=chat) == ()
+
+
+async def test_a_blank_title_says_nothing() -> None:
+    assert await _words(made_in=ConversationSource.WEB, title="  ") == ()
 
 
 async def test_a_mail_names_its_todo_wherever_that_was_made() -> None:
