@@ -2,7 +2,7 @@ import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
 import { clearChats } from "@/features/chat/chat-stores";
 import { useDraftStore } from "@/features/chat/draft-store";
-import { ApiError, apiRequest } from "@/lib/api";
+import { ApiError } from "@/lib/api";
 import { AUTH_REDIRECT_URI, CLOUD_API_ORIGIN } from "@/lib/constants";
 import { getDeviceInfo } from "@/lib/device-info";
 import { queryClient } from "@/lib/query-client";
@@ -29,6 +29,8 @@ import {
 } from "./auth-api";
 import { oweSignOut, settleSignOuts } from "./owed-sign-outs";
 import { parseOrigins } from "./qr-payload";
+
+const VERIFY_TIMEOUT_MS = 8000;
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -148,22 +150,31 @@ async function claimQrLogin(origins: string[], code: string): Promise<Session> {
   });
 }
 
-/** Re-check the stored session; a revoked/expired device token signs the phone out. */
+/** Re-check the stored session: a revoked token signs the phone out, a deleted account locks it. */
 export async function verifySession(): Promise<void> {
   const session = useSessionStore.getState().session;
   if (!session) return;
   try {
-    await apiRequest("/user/me", {
-      origin: session.origin,
-      credentials: { token: session.token },
-      skipAuthFailure: true,
-      timeoutMs: 8000,
-    });
+    const { eraseAfter } = await fetchMe(
+      session.origin,
+      { token: session.token },
+      VERIFY_TIMEOUT_MS,
+    );
+    if (eraseAfter !== (session.user.eraseAfter ?? null))
+      await markDeletion(eraseAfter ?? null);
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
       await endRefusedSession(session.token);
     }
   }
+}
+
+/** Lock this phone into the restore screen, or open it again; nothing read before a lock is kept. */
+export async function markDeletion(eraseAfter: string | null): Promise<void> {
+  const session = useSessionStore.getState().session;
+  if (!session) return;
+  queryClient.clear();
+  await persist({ ...session, user: { ...session.user, eraseAfter } });
 }
 
 const PROVIDER_NAMES: Record<LoginProvider, string> = {
