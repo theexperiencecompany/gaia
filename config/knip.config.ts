@@ -419,6 +419,10 @@ const config: KnipConfig = {
       entry: [
         "metro.config.js",
         "vitest.config.ts",
+        // Stand-ins the vitest config names as aliases, never by import.
+        "test/stubs/*.tsx",
+        // `pnpm test:server`: a mode knip does not evaluate.
+        "test/server/*.{ts,tsx}",
         "src/**/*.{ts,tsx}",
         "app/**/*.{ts,tsx}",
       ],

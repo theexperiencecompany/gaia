@@ -13,7 +13,7 @@ import {
   useFonts,
 } from "@expo-google-fonts/inter";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { Stack } from "expo-router";
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
@@ -37,7 +37,9 @@ SplashScreen.preventAutoHideAsync().catch(() => undefined);
 const HEROUI = { devInfo: { stylingPrinciples: false } };
 
 export default function RootLayout() {
+  const theme = useThemeName();
   const colors = useColors();
+  const navigatorTheme = theme === "light" ? DefaultTheme : DarkTheme;
   const [fontsLoaded] = useFonts({
     Inter_400Regular,
     Inter_500Medium,
@@ -64,7 +66,6 @@ export default function RootLayout() {
     return () => subscription.remove();
   }, []);
 
-  const theme = useThemeName();
   // The window behind the app, seen while a screen slides or the keyboard moves.
   useEffect(() => {
     SystemUI.setBackgroundColorAsync(colors.bg).catch(() => undefined);
@@ -98,33 +99,45 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <QueryClientProvider client={queryClient}>
           <HeroUINativeProviderRaw config={HEROUI}>
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                contentStyle: { backgroundColor: colors.bg },
-                animation: "fade",
-                animationDuration: 220,
+            {/* Without a background, the navigator shows its own behind screens that fade. */}
+            <ThemeProvider
+              value={{
+                ...navigatorTheme,
+                colors: { ...navigatorTheme.colors, background: colors.bg },
               }}
             >
-              <Stack.Screen name="index" />
-              <Stack.Screen name="login" />
-              <Stack.Screen name="auth/qr" />
-              <Stack.Screen name="auth/scan" />
-              <Stack.Screen name="auth/callback" />
-              <Stack.Screen
-                name="settings"
-                options={{ animation: "default" }}
-              />
-              <Stack.Screen
-                name="image"
-                options={{ presentation: "fullScreenModal" }}
-              />
-              <Stack.Screen
-                name="artifact"
-                options={{ presentation: "modal" }}
-              />
-              <Stack.Screen name="file" options={{ presentation: "modal" }} />
-            </Stack>
+              <Stack
+                screenOptions={{
+                  headerShown: false,
+                  contentStyle: { backgroundColor: colors.bg },
+                  animation: "fade",
+                  animationDuration: 220,
+                }}
+              >
+                <Stack.Screen name="index" />
+                <Stack.Screen name="login" />
+                <Stack.Screen
+                  name="onboarding"
+                  options={{ gestureEnabled: false }}
+                />
+                <Stack.Screen name="auth/qr" />
+                <Stack.Screen name="auth/scan" />
+                <Stack.Screen name="auth/callback" />
+                <Stack.Screen
+                  name="settings"
+                  options={{ animation: "default" }}
+                />
+                <Stack.Screen
+                  name="image"
+                  options={{ presentation: "fullScreenModal" }}
+                />
+                <Stack.Screen
+                  name="artifact"
+                  options={{ presentation: "modal" }}
+                />
+                <Stack.Screen name="file" options={{ presentation: "modal" }} />
+              </Stack>
+            </ThemeProvider>
             <StatusBar style={theme === "light" ? "dark" : "light"} />
             <ActionSheetHost />
             <Toaster theme={theme} position="top-center" />

@@ -28,6 +28,11 @@ const ROLES = {
   accentText: "--text-color-accent",
   onAccent: "--color-accent-foreground",
   accentBorder: "--color-accent-line",
+  /** The accent at rest: a step still being answered. */
+  accentTrack: "--color-accent-track",
+  /** The main button: black on a light page, white on a dark one. */
+  contrast: "--color-contrast",
+  onContrast: "--color-on-contrast",
   danger: "--color-danger",
   dangerText: "--text-color-danger",
   warning: "--color-warning",

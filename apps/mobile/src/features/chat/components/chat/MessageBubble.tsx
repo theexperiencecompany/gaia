@@ -1,5 +1,6 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { Pressable, StyleSheet, type ViewStyle } from "react-native";
+import Animated from "react-native-reanimated";
 import Svg, { Path } from "react-native-svg";
 import { useColors } from "@/ui/theme";
 
@@ -10,6 +11,8 @@ const TAIL = {
   mine: "M 0 0 L 0 2 A 16 16 0 0 0 16 18 L 20 18 L 20 17.54 A 10 10 0 0 1 13 8 L 13 0 Z",
 };
 
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
 interface MessageBubbleProps {
   isMine?: boolean;
   /** Only the last bubble of a run points at who said it. */
@@ -17,6 +20,8 @@ interface MessageBubbleProps {
   /** Lists, tables and code have no width of their own, so their bubble takes all there is. */
   isWide?: boolean;
   onHold?: () => void;
+  /** How it grows around new contents, as dots become words. */
+  layout?: ComponentProps<typeof Animated.View>["layout"];
   children: ReactNode;
 }
 
@@ -25,13 +30,15 @@ export function MessageBubble({
   hasTail,
   isWide = false,
   onHold,
+  layout,
   children,
 }: MessageBubbleProps) {
   const colors = useColors();
   const fill = isMine ? colors.accent : colors.bubble;
   const side: ViewStyle = isMine ? { right: -7 } : { left: -7 };
   return (
-    <Pressable
+    <AnimatedPressable
+      layout={layout}
       onLongPress={onHold}
       accessibilityHint={onHold ? "Hold for actions" : undefined}
       style={[
@@ -46,7 +53,7 @@ export function MessageBubble({
         </Svg>
       )}
       {children}
-    </Pressable>
+    </AnimatedPressable>
   );
 }
 

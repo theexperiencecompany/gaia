@@ -9,6 +9,8 @@
   --color-surface: light-dark(#ffffff, #18181b);
   --color-muted: light-dark(#66625b, #a1a1aa);
   --color-border: light-dark(#e6e3de, hsl(216 34% 17%));
+  --color-contrast: light-dark(#32302c, #ffffff);
+  --color-on-contrast: light-dark(#ffffff, #000000);
   --color-primary: #00bbff;
   --color-primary-foreground: #000000;
   /* The purple of web's gaia-hue-secondary chips. */
@@ -25,6 +27,7 @@
   --color-tint-strong: light-dark(rgb(130 110 78 / 0.16), rgb(255 255 255 / 0.1));
   --color-hairline: light-dark(#e6e3de, rgb(255 255 255 / 0.1));
   --color-accent-line: rgb(0 187 255 / 0.35);
+  --color-accent-track: rgb(0 187 255 / 0.42);
   --color-code: light-dark(#1d4ed8, #dbe7ff);
   --color-glass-fallback: light-dark(rgb(255 255 255 / 0.85), rgb(39 39 42 / 0.82));
   --color-dim: light-dark(rgb(50 48 44 / 0.35), rgb(0 0 0 / 0.55));

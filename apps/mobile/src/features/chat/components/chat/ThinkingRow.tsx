@@ -35,6 +35,17 @@ function Dot({ delay }: { delay: number }) {
   return <Animated.View style={[styles.dot, style]} />;
 }
 
+/** Three pulsing dots: GAIA is on it. */
+export function ThinkingDots() {
+  return (
+    <View style={styles.dots}>
+      <Dot delay={0} />
+      <Dot delay={150} />
+      <Dot delay={300} />
+    </View>
+  );
+}
+
 /** Pulsing three-dot indicator with the server's live status line. */
 export function ThinkingRow({
   text,
@@ -46,11 +57,7 @@ export function ThinkingRow({
   const styles = useStyles();
   return (
     <View style={styles.row} testID={testID}>
-      <View style={styles.dots}>
-        <Dot delay={0} />
-        <Dot delay={150} />
-        <Dot delay={300} />
-      </View>
+      <ThinkingDots />
       <Text style={styles.text} numberOfLines={2}>
         {text}
       </Text>
