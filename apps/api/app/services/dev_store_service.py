@@ -6,8 +6,8 @@ override: settings refuse to load with it anywhere else.
 """
 
 from base64 import b64decode
-from datetime import UTC, datetime, timedelta
-import secrets
+from datetime import datetime
+import time
 from typing import Final
 from uuid import UUID, uuid4
 
@@ -39,12 +39,16 @@ STORE_PRODUCTS: Final[dict[PlanDuration, PretendProduct]] = {
         currency="USD",
     ),
 }
-_PERIOD: Final = {
-    PlanDuration.MONTHLY: timedelta(days=30),
-    PlanDuration.YEARLY: timedelta(days=365),
-}
+_DAY_MS: Final = 24 * 60 * 60 * 1000
+_PERIOD_MS: Final = {PlanDuration.MONTHLY: 30 * _DAY_MS, PlanDuration.YEARLY: 365 * _DAY_MS}
 #: Apple's number for a subscription that ran out.
 _EXPIRED: Final = 2
+#: Apple's own ids are numbers of about this length.
+_ID_DIGITS: Final = 15
+
+
+def _now_ms() -> int:
+    return int(time.time() * 1000)
 
 
 def _ms(at: datetime) -> int:
@@ -52,16 +56,14 @@ def _ms(at: datetime) -> int:
 
 
 def _new_id() -> str:
-    """Return an id shaped like Apple's: digits only."""
-    return str(secrets.randbelow(9 * 10**14) + 10**14)
+    return str(uuid4().int)[:_ID_DIGITS]
 
 
 def _sign(payload: dict[str, object]) -> str:
     if settings.APPLE_LOCAL_STORE_KEY is None:
         raise create_error(
             message="This server has no pretend App Store",
-            fix="Set APPLE_LOCAL_STORE_KEY and APPLE_LOCAL_STORE_CERTIFICATE; "
-            "scripts/dev/phone-test-server.sh makes both",
+            fix="Run scripts/dev/phone-test-server.sh, which makes APPLE_LOCAL_STORE_KEY",
             status_code=503,
             code="pretend_store_not_set_up",
         )
@@ -72,7 +74,7 @@ def _sign(payload: dict[str, object]) -> str:
 
 
 def _signed_transaction(
-    original_id: str, product_id: str, token: UUID, starts: datetime, ends: datetime
+    original_id: str, product_id: str, token: UUID, *, starts: int, ends: int
 ) -> PretendPurchase:
     transaction_id = _new_id()
     product = STORE_PRODUCTS[APPLE_PLAN_OF_PRODUCT[product_id]]
@@ -84,29 +86,24 @@ def _signed_transaction(
                 "transactionId": transaction_id,
                 "bundleId": APPLE_DEV_BUNDLE_ID,
                 "productId": product_id,
-                "purchaseDate": _ms(starts),
-                "expiresDate": _ms(ends),
-                "inAppOwnershipType": "PURCHASED",
+                "purchaseDate": starts,
+                "expiresDate": ends,
                 "appAccountToken": str(token),
                 "environment": Environment.XCODE.value,
                 "price": round(product.price * 1000),
                 "currency": product.currency,
-                "signedDate": _ms(datetime.now(UTC)),
+                "signedDate": _now_ms(),
             }
         ),
     )
 
 
 async def _bought_by(user_id: str) -> SubscriptionDocument | None:
-    """Return what this person's store account bought last; Apple keeps one subscription for each."""
-    return next(
-        (
-            s
-            for s in await subscription_repository.list_for_user(user_id)
-            if s.seller is Seller.APPLE
-        ),
-        None,
-    )
+    """Return what this person's store account bought; Apple keeps one subscription for each."""
+    for subscription in await subscription_repository.list_for_user(user_id):
+        if subscription.seller is Seller.APPLE:
+            return subscription
+    return None
 
 
 async def sell(product_id: str, token: UUID) -> PretendPurchase:
@@ -114,77 +111,59 @@ async def sell(product_id: str, token: UUID) -> PretendPurchase:
     if product_id not in APPLE_PLAN_OF_PRODUCT:
         raise create_error(
             message=f"The store does not sell {product_id!r}",
-            fix=f"use one of: {', '.join(APPLE_PRODUCT_IDS.values())}",
+            fix="Buy a product GET /dev/store/products lists",
             status_code=400,
             code="unknown_product",
         )
     buyer = user_id_of(token)
     before = await _bought_by(buyer) if buyer else None
-    now = datetime.now(UTC)
+    now = _now_ms()
     return _signed_transaction(
         before.seller_id if before else _new_id(),
         product_id,
         token,
-        now,
-        now + _PERIOD[APPLE_PLAN_OF_PRODUCT[product_id]],
+        starts=now,
+        ends=now + _PERIOD_MS[APPLE_PLAN_OF_PRODUCT[product_id]],
     )
 
 
 async def owned_purchases(user_id: str) -> list[PretendPurchase]:
     """Sign again the active purchase of the store account that belongs to user_id, if any."""
     bought = await _bought_by(user_id)
-    if (
-        bought is None
-        or bought.status != SubscriptionStatus.ACTIVE
-        or bought.product_id is None
-        or bought.previous_billing_date is None
-        or bought.next_billing_date is None
-    ):
+    if bought is None or bought.status != SubscriptionStatus.ACTIVE:
         return []
+    starts, ends = bought.previous_billing_date, bought.next_billing_date
+    if bought.product_id is None or starts is None or ends is None:
+        raise ValueError("an Apple subscription was recorded without its product or period")
     return [
         _signed_transaction(
             bought.seller_id,
             bought.product_id,
             account_token(user_id),
-            bought.previous_billing_date,
-            bought.next_billing_date,
+            starts=_ms(starts),
+            ends=_ms(ends),
         )
     ]
 
 
 def ended_notice(original_id: str, user_id: str) -> str:
-    """Sign the store's word that a monthly subscription ran out a moment ago."""
-    now = datetime.now(UTC)
-    product_id = APPLE_PRODUCT_IDS[PlanDuration.MONTHLY]
-    xcode = Environment.XCODE.value
+    """Sign the store's word that a monthly subscription has just run out."""
+    now = _now_ms()
     return _sign(
         {
             "notificationType": "EXPIRED",
-            "subtype": "VOLUNTARY",
             "notificationUUID": str(uuid4()),
-            "version": "2.0",
-            "signedDate": _ms(now),
             "data": {
-                "environment": xcode,
+                "environment": Environment.XCODE.value,
                 "bundleId": APPLE_DEV_BUNDLE_ID,
                 "status": _EXPIRED,
                 "signedTransactionInfo": _signed_transaction(
                     original_id,
-                    product_id,
+                    APPLE_PRODUCT_IDS[PlanDuration.MONTHLY],
                     account_token(user_id),
-                    now - _PERIOD[PlanDuration.MONTHLY],
-                    now - timedelta(minutes=1),
+                    starts=now - _PERIOD_MS[PlanDuration.MONTHLY],
+                    ends=now,
                 ).signed,
-                "signedRenewalInfo": _sign(
-                    {
-                        "originalTransactionId": original_id,
-                        "autoRenewProductId": product_id,
-                        "productId": product_id,
-                        "autoRenewStatus": 0,
-                        "environment": xcode,
-                        "signedDate": _ms(now),
-                    }
-                ),
             },
         }
     )

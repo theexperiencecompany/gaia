@@ -14,16 +14,24 @@ from arq.connections import RedisSettings
 from arq.worker import Worker
 import pytest
 
+from app.config.settings import settings
 from app.constants.brief_slots import (
     BRIEF_QUEUE,
     BRIEF_QUEUE_MAX_JOBS,
     SCOUT_QUEUE,
     SCOUT_QUEUE_MAX_JOBS,
 )
+from app.constants.composio_webhooks import (
+    COMPOSIO_WEBHOOK_QUEUE,
+    COMPOSIO_WEBHOOK_QUEUE_MAX_JOBS,
+    DISPATCH_TRIGGER_EVENT_TASK,
+    EXPIRE_CONNECTION_TASK,
+)
 from app.constants.scouts import REFRESH_SCOUTS_TASK
 from app.constants.workflows import EXECUTE_WORKFLOW_TASK
 from app.workers import queue_workers
 from app.workers.brief_workers import build_brief_worker, build_scout_worker
+from app.workers.composio_webhook_worker import build_composio_webhook_worker
 from app.workers.config.worker_settings import (
     ARQ_BACKSTOP_GRACE_SECONDS,
     WORKER_JOB_TIMEOUT_SECONDS,
@@ -56,6 +64,19 @@ async def test_each_brief_queue_is_served_by_its_own_worker_at_its_own_concurren
     assert worker.health_check_key == queue_workers.queue_worker_health_key(queue)
     assert worker.keep_result_s == 0
     assert worker.allow_abort_jobs is True
+
+
+async def test_webhook_deliveries_run_on_their_own_queue_below_the_database_pool() -> None:
+    """Regression: one mailbox's burst ran 1,600 deliveries at once and took every connection."""
+    worker = build_composio_webhook_worker()
+
+    assert worker.queue_name == COMPOSIO_WEBHOOK_QUEUE
+    assert list(worker.functions) == [DISPATCH_TRIGGER_EVENT_TASK, EXPIRE_CONNECTION_TASK]
+    assert worker.max_jobs == COMPOSIO_WEBHOOK_QUEUE_MAX_JOBS
+    assert worker.max_jobs < type(settings).model_fields["POSTGRES_POOL_SIZE"].default
+    assert {task.timeout_s for task in worker.functions.values()} == {
+        WORKER_JOB_TIMEOUT_SECONDS + ARQ_BACKSTOP_GRACE_SECONDS
+    }
 
 
 async def test_a_queue_worker_shares_the_main_workers_redis_and_health_cadence(
