@@ -173,10 +173,6 @@
 @source "../../../../../../libs/shared/ts/src/constants/usage.ts";
 @source "../../../../../../libs/shared/ts/src/desktop-tools/index.ts";
 @source "../../../../../../libs/shared/ts/src/desktop-tools/types.ts";
-@source "../../../../../../libs/shared/ts/src/hooks/index.ts";
-@source "../../../../../../libs/shared/ts/src/hooks/useIntegrationsBase.ts";
-@source "../../../../../../libs/shared/ts/src/hooks/useNotificationsBase.ts";
-@source "../../../../../../libs/shared/ts/src/hooks/useWorkflowsBase.ts";
 @source "../../../../../../libs/shared/ts/src/icons/index.ts";
 @source "../../../../../../libs/shared/ts/src/icons/integration-logos.ts";
 @source "../../../../../../libs/shared/ts/src/icons/resolve-tool-icon.ts";

@@ -32,7 +32,7 @@ async def _create(
         name="Mine", server_url="https://mcp.example.com", bearer_token=bearer_token
     )
     with (
-        patch(f"{MODULE}._fetch_icon_safely", AsyncMock(return_value=None)),
+        patch(f"{MODULE}.fetch_favicon_from_url", AsyncMock(return_value=None)),
         patch(f"{MODULE}.create_custom_integration", AsyncMock(return_value=_integration())),
         patch(f"{MODULE}._reread", AsyncMock(return_value=_integration())),
         patch(f"{MODULE}.assert_may_carry_credentials", AsyncMock()),
