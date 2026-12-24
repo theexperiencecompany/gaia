@@ -30,9 +30,7 @@ MOMO = Mascot(
 
 
 def _stored(**changed: object) -> MascotDocument:
-    return MascotDocument.model_validate(
-        {"user_id": FAKE_USER_ID, **MOMO.model_dump(), **changed}
-    )
+    return MascotDocument.model_validate({"user_id": FAKE_USER_ID, **MOMO.model_dump(), **changed})
 
 
 async def _put(client: AsyncClient, body: dict[str, object], before: MascotDocument | None):
