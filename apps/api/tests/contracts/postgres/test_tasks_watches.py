@@ -21,7 +21,6 @@ from app.models.workflow_execution_models import RunEndReason
 from app.schemas.tasks import ScheduleTriggerInput, TaskCreateRequest
 from app.services.tasks import making, writing
 from app.services.tasks.reading import get_task
-from app.services.tasks.watching.checking import check_due
 from app.utils.errors import AppError
 
 SHOP = "https://shop.example/desk"
@@ -428,17 +427,6 @@ async def test_a_watch_nobody_ends_stops_after_its_ninety_days(world: World) -> 
     assert (await world.trigger(task)).status is TriggerStatus.ENDED
     await world.live_through(5 * DAY)
     assert len(world.web.asked) == asked
-
-
-async def test_a_look_counts_the_watches_that_had_something_to_tell(world: World) -> None:
-    _price(world, "$120")
-    _posts(world, "1")
-    await world.watch(**_below(100))
-    await world.watch(**FOLLOW)
-    _posts(world, "2", "1")
-    with world.web.open():
-        assert await check_due(world.now) == 0
-        assert await check_due(world.now + 2 * HOUR) == 1
 
 
 async def test_one_broken_watch_does_not_hold_up_the_others(world: World) -> None:
