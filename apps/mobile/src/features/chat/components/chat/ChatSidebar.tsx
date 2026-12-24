@@ -25,6 +25,7 @@ import { ConversationSearch } from "./ConversationSearch";
 import { sidebarRows } from "./conversation-groups";
 import { ProfileMenu } from "./ProfileMenu";
 import { SectionRow } from "./SectionRow";
+import { SidebarLinks } from "./SidebarLinks";
 
 interface ChatSidebarProps {
   user: UserProfile;
@@ -87,6 +88,7 @@ export function ChatSidebar({
           />
         )}
       </View>
+      {query === null && <SidebarLinks />}
       <FlashList
         data={rows}
         extraData={activeId}

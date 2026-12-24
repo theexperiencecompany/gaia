@@ -1,0 +1,129 @@
+import {
+  ALL_CATEGORIES,
+  getCategoryLabel,
+  useIntegrationCatalog,
+} from "@gaia/shared/integrations";
+import { integrationConnectionState } from "@gaia/shared/utils";
+import { Redirect } from "expo-router";
+import { useState } from "react";
+import { View } from "react-native";
+import { Text } from "@/components/card-kit/elements";
+import { CategoryPicker } from "@/features/integrations/components/CategoryPicker";
+import { IntegrationRow } from "@/features/integrations/components/IntegrationRow";
+import { useConnectApp } from "@/features/integrations/hooks/useConnectApp";
+import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
+import { integrationSections } from "@/features/integrations/integration-sections";
+import { GaiaNote } from "@/features/mascot/notes/GaiaNote";
+import { NOTES, nothingCalled } from "@/features/mascot/notes/notes";
+import { SettingsGroup } from "@/features/settings/components/SettingsGroup";
+import { SettingsScreen } from "@/features/settings/components/SettingsScreen";
+import {
+  SettingsError,
+  SettingsSkeleton,
+} from "@/features/settings/components/SettingsStates";
+import { useSessionStore } from "@/lib/session";
+import { SearchField } from "@/ui/SearchField";
+
+function Integrations({ userId }: { userId: string }) {
+  const { integrations, isPending, isError, error, refetch } =
+    useIntegrations();
+  const connectApp = useConnectApp();
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState(ALL_CATEGORIES);
+  const catalog = useIntegrationCatalog({
+    integrations,
+    isPending,
+    userId,
+    searchQuery: search,
+    selectedCategory: category,
+  });
+  const isSearching = search.trim() !== "";
+  const showAll = () => {
+    setSearch("");
+    setCategory(ALL_CATEGORIES);
+  };
+
+  if (isPending) return <SettingsSkeleton rows={8} />;
+  // Offline, the list this phone already has still shows.
+  if (isError && integrations.length === 0)
+    return <SettingsError error={error} onRetry={() => void refetch()} />;
+
+  const sections = integrationSections(catalog, isSearching);
+  const hasRows = sections.some((section) => section.integrations.length > 0);
+  const hasNoneConnected = integrations.every(
+    ({ status }) => integrationConnectionState(status) === "disconnected",
+  );
+  const canOfferGmail = integrations.some(
+    ({ id, available }) => id === "gmail" && available,
+  );
+
+  return (
+    <>
+      {hasNoneConnected &&
+      canOfferGmail &&
+      !isSearching &&
+      catalog.isAllCategories ? (
+        <GaiaNote
+          testID="integrations-none"
+          {...NOTES.noApps}
+          action={{
+            label: "Connect Gmail",
+            onPress: () => void connectApp({ id: "gmail" }),
+          }}
+        />
+      ) : null}
+      <SearchField
+        testID="integrations-search"
+        label="Search integrations"
+        value={search}
+        onChange={setSearch}
+      />
+      <CategoryPicker
+        categories={catalog.availableCategories}
+        selected={category}
+        onSelect={setCategory}
+      />
+      {hasRows ? (
+        sections.map((section) => (
+          <View key={section.id} testID={`section-${section.id}`}>
+            {section.title ? (
+              <View accessible accessibilityRole="header" className="px-4 pb-2">
+                <Text className="text-sm font-medium text-ink-muted">
+                  {section.title}
+                </Text>
+              </View>
+            ) : null}
+            <SettingsGroup>
+              {section.integrations.map((integration) => (
+                <IntegrationRow
+                  key={integration.id}
+                  integration={integration}
+                />
+              ))}
+            </SettingsGroup>
+          </View>
+        ))
+      ) : (
+        <GaiaNote
+          testID="integrations-nothing-found"
+          {...nothingCalled(
+            isSearching ? search : getCategoryLabel(category),
+            isSearching ? "Try fewer letters." : "Try another category.",
+          )}
+          action={{ label: "Show all integrations", onPress: showAll }}
+        />
+      )}
+    </>
+  );
+}
+
+/** The apps GAIA works in: what is connected, and everything else that can be. */
+export default function IntegrationsRoute() {
+  const user = useSessionStore(({ session }) => session?.user);
+  if (!user) return <Redirect href="/login" />;
+  return (
+    <SettingsScreen title="Integrations">
+      <Integrations key={user.id} userId={user.id} />
+    </SettingsScreen>
+  );
+}

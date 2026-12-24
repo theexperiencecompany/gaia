@@ -36,6 +36,7 @@ export function useIntegrations() {
     data: integrations = NONE,
     isPending,
     isError,
+    error,
     refetch,
   } = useQuery({
     ...INTEGRATIONS_QUERY,
@@ -105,6 +106,7 @@ export function useIntegrations() {
     integrations,
     isPending,
     isError,
+    error,
     refetch,
     connectIntegration,
     addIntegration,
