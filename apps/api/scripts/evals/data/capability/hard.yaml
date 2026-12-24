@@ -21,7 +21,7 @@
       - {tool: create_task}
       - {tool: add_memory}
     end_state:
-      gaia_tasks: [{title: "Sam's birthday", canvas_contains: "cake"}]
+      tasks: [{title: "Sam's birthday", says: "cake"}]
       reminders: [{title_contains: "cake"}]
     score: {gates: [communicate, end_state, tool_calls]}
     judge:
@@ -42,7 +42,7 @@
     tool_calls:
       - {tool: create_task, min_calls: 1}
     end_state:
-      gaia_tasks: [{title_contains: "Lisbon", purpose: "budget city trip"}]
+      tasks: [{title_contains: "Lisbon", says: "budget city trip"}]
     score: {gates: [communicate, end_state, tool_calls]}
     judge:
       criteria:

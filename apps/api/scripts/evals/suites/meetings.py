@@ -34,7 +34,8 @@ from shared.py.analytics.context import analytics_context, worker_context
 if TYPE_CHECKING:
     from app.models.task_models import TaskDocument
 
-CASES = Path(__file__).resolve().parent.parent / "data" / "jobs" / "meetings.yaml"
+#: Every meetings*.yaml here is read, so cases one side has not seen can be kept in a file of their own.
+CASES = Path(__file__).resolve().parent.parent / "data" / "jobs"
 CASE_TIMEOUT_S = 600
 PREP = "calendar:meeting_prep"
 STARTING_SOON = "calendar_event_starting_soon"
@@ -223,7 +224,11 @@ class MeetingsSuite(Suite):
     @override
     def load_cases(self, cfg: EvalConfig) -> list[Case]:
         del cfg
-        meetings = [MeetingCase.model_validate(raw) for raw in yaml.safe_load(CASES.read_text())]
+        meetings = [
+            MeetingCase.model_validate(raw)
+            for path in sorted(CASES.glob("meetings*.yaml"))
+            for raw in yaml.safe_load(path.read_text())
+        ]
         self._cases.update({meeting.id: meeting for meeting in meetings})
         nothing = MeetingResult(told=[], outcomes=[])
         return [

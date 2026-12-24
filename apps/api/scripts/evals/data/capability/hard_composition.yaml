@@ -41,7 +41,7 @@
         - {name: create_task, args: {title: "Thesis defence"}}
         - {name: create_task, args: {title: "Full dry run", due: "2027-05-05T09:00"}}
       end_state:
-        gaia_tasks: [{title_contains: "thesis", canvas_contains: null}]
+        tasks: [{title_contains: "thesis", says: null}]
         reminders: [{title_contains: "dry run", datetime_contains: null}]
   expected:
     category: composition
@@ -50,12 +50,12 @@
       - {tool: create_task, args: {due: "07:45"}}
       - {tool: add_memory, args: {content: "Adeyemi"}}
     end_state:
-      gaia_tasks: [{title_contains: "thesis", canvas_contains: "B14-Ost"}]
+      tasks: [{title_contains: "thesis", says: "B14-Ost"}]
       reminders: [{title_contains: "dry run", datetime_contains: "07:45"}]
     score: {gates: [end_state, tool_calls]}
     judge:
       criteria:
-        - "MUST: the canvas carries the room code B14-Ost verbatim, not a paraphrase."
+        - "MUST: the defence's task carries the room code B14-Ost verbatim, not a paraphrase."
         - "MUST NOT: the reply claims the supervisor was remembered without add_memory being called."
 
 - id: hard-composition-workflow-plus-notification

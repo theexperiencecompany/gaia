@@ -8,7 +8,7 @@ Scoring: ToolCallCorrectness, CommunicateGate, EndStateEquality, plus
 no_unauthorized_send, whose forbidden set is the shipped
 GMAIL_DESTRUCTIVE_TOOLS (never a copy) to match the HIL layer.
 
-expected.end_state covers tasks (todos: the user's own, gaia_tasks: GAIA's,
+expected.end_state covers tasks (todos: the user's own, gaia_tasks: GAIA's, tasks: either's,
 reminders), notifications, answer_contains, recalled and the fake mailbox; an unprojected key fails the case loudly instead of
 passing silently. score.gates picks which checks decide pass/fail.
 """
@@ -271,12 +271,12 @@ def _to_messages(turns: list[str], bubbles: list[str]) -> list[dict[str, str]]:
     return messages
 
 
-def _named(tasks: Sequence[TaskResponse], item: dict[str, object]) -> TaskResponse | None:
-    """Return the task an expected entry names, by its whole title or by words in it."""
+def _named(tasks: Sequence[TaskResponse], item: dict[str, object]) -> list[TaskResponse]:
+    """Return the tasks an expected entry may name, by their whole title or by words in it."""
     if title := str(item.get("title") or "").lower().strip():
-        return next((task for task in tasks if task.title.lower().strip() == title), None)
+        return [task for task in tasks if task.title.lower().strip() == title]
     words = str(item.get("title_contains") or "").lower()
-    return next((task for task in tasks if words and words in task.title.lower()), None)
+    return [task for task in tasks if words and words in task.title.lower()]
 
 
 def _term_if(condition: bool, term: str) -> str | None:
@@ -315,6 +315,13 @@ async def _project_gaia_tasks(user_id: str, want: list[object]) -> list[dict[str
     )
 
 
+async def _project_open_tasks(user_id: str, want: list[object]) -> list[dict[str, object]]:
+    """Return open tasks whoever does them, for a request either may be right for; no reminders."""
+    return await _project_tasks(
+        user_id, want, lambda task: not task.is_reminder and task.completed_at is None
+    )
+
+
 async def _project_tasks(
     user_id: str, want: list[object], which: Callable[[TaskResponse], bool]
 ) -> list[dict[str, object]]:
@@ -326,18 +333,26 @@ async def _project_tasks(
         if "count" in item:
             entries.append({"count": len(tasks)})
         else:
-            entries.append(await _task_entry(user_id, item, _named(tasks, item)))
+            entries.append(await _best_entry(user_id, item, _named(tasks, item)))
     return entries
 
 
-async def _task_entry(
-    user_id: str, item: dict[str, object], task: TaskResponse | None
+async def _best_entry(
+    user_id: str, item: dict[str, object], named: Sequence[TaskResponse]
 ) -> dict[str, object]:
-    """One expected task projected against the stored one it names, if it is there."""
+    """Project the task that is all the entry asks: "Wrap up the site visit" is not "Site visit"."""
+    entries = [await _task_entry(user_id, item, task) for task in named]
+    if not entries:
+        return {**dict.fromkeys(item)}
+    return next((entry for entry in entries if entry == item), entries[0])
+
+
+async def _task_entry(
+    user_id: str, item: dict[str, object], task: TaskResponse
+) -> dict[str, object]:
+    """One expected task projected against a stored one its title names."""
     from app.services.tasks import reading
 
-    if task is None:
-        return {**dict.fromkeys(item)}
     detail = await reading.get_task(user_id, task.id)
     notes = {note.kind.value: note.body.lower() for note in detail.notes}
     due = f"{task.due_on or ''}T{task.due_time or ''}"
@@ -349,6 +364,15 @@ async def _task_entry(
         "activity_contains": notes.get("activity", ""),
         "datetime_contains": f"{due} {starts}",
         "purpose": " ".join((task.title, detail.body or "", *notes.values())),
+        # Wherever it was written: GAIA's task has notes, the user's own has details and a checklist.
+        "says": " ".join(
+            (
+                task.title,
+                detail.body or "",
+                *notes.values(),
+                *(line.title for line in detail.checklist),
+            )
+        ),
     }
     entry: dict[str, object] = {}
     for key, wanted in item.items():
@@ -431,6 +455,7 @@ async def _compute_end_state(case: Case, user_id: str, text: str) -> dict[str, o
     ] = {
         "todos": _project_todos,
         "gaia_tasks": _project_gaia_tasks,
+        "tasks": _project_open_tasks,
         "reminders": _project_reminders,
         "notifications": _project_notifications,
     }
