@@ -109,7 +109,7 @@ export const dropDrafts = (conversationIds: readonly string[]) =>
     drafts: {
       ...drafts,
       ...Object.fromEntries(
-        conversationIds.filter((id) => drafts[id]).map((id) => [id, ""]),
+        conversationIds.flatMap((id) => (drafts[id] ? [[id, ""]] : [])),
       ),
     },
   }));
