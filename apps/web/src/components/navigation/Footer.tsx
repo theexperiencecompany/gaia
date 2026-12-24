@@ -119,7 +119,7 @@ export default function Footer() {
               href="https://twitter.com/madebyexp"
               target="_blank"
               rel="noopener noreferrer"
-              className="flex min-h-6 items-center gap-2 text-sm text-on-bright transition-opacity hover:opacity-70"
+              className="flex min-h-6 items-center gap-2 rounded-full bg-glass px-3 py-1 text-sm text-ink transition-colors hover:text-accent"
             >
               {/* Sized to the text's line box so the mark and the wordmark
                   share one height instead of the mark towering over it. */}
@@ -128,12 +128,12 @@ export default function Footer() {
                 alt=""
                 width={20}
                 height={20}
-                className="h-5 w-5 invert"
+                className="flip-on-light h-5 w-5"
               />
               The Experience Company Inc.
             </Link>
 
-            <div className="flex items-center gap-4 sm:justify-self-end">
+            <div className="flex items-center gap-4 rounded-full bg-glass px-3 py-1.5 sm:justify-self-end">
               {connect.map((link) => (
                 <Link
                   key={link.href}
@@ -142,7 +142,7 @@ export default function Footer() {
                   rel={link.external ? "noopener noreferrer" : undefined}
                   title={link.description}
                   aria-label={`${link.label}: ${link.description}`}
-                  className="-m-2 p-2 text-on-bright transition-opacity hover:opacity-70"
+                  className="-m-2 p-2 text-ink transition-colors hover:text-accent"
                 >
                   {/* Drop each icon's brand color so the row reads as one set
                       and inherits the hover state. The icon is decorative:

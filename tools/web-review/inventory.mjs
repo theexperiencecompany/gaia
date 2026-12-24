@@ -5,7 +5,7 @@
  * the file tree, marketing dynamic segments from the build's prerender manifest
  * (so they name real content), and app dynamic segments from the seed.
  *
- *   node review/inventory.mjs --tree ~/v3review/before --out ~/v3review/out
+ *   node inventory.mjs --tree ~/v3review/before --out ~/v3review/out
  *
  * Writes <out>/inventory.json: { targets: [...], skipped: [...] }. A page that
  * cannot be bound is listed in `skipped` with the reason; the run fails if any

@@ -580,6 +580,7 @@ function IMessageDemo({
   const scrollRef = useAutoScroll(messages);
   return (
     <div
+      data-replica
       className={cn("flex h-full flex-col", className)}
       style={{ background: "#ffffff", fontFamily: SF_STACK, color: "#000" }}
     >
@@ -820,6 +821,7 @@ function WhatsAppDemo({
 
   return (
     <div
+      data-replica
       className={cn("flex h-full flex-col", className)}
       style={{ background: bg, fontFamily: SF_STACK, color: textColor }}
     >
@@ -1189,6 +1191,7 @@ function TelegramDemo({
 
   return (
     <div
+      data-replica
       className={cn("flex h-full flex-col", className)}
       style={{ fontFamily: SF_STACK, color: textColor, background: chromeBg }}
     >
@@ -1482,6 +1485,7 @@ function SlackDemo({
 
   return (
     <div
+      data-replica
       className={cn("flex h-full flex-col", className)}
       style={{
         background: colors.bg,
@@ -2054,6 +2058,7 @@ function DiscordDemo({
 
   return (
     <div
+      data-replica
       className={cn("flex h-full flex-col", className)}
       style={{ background: bg, color: fg, fontFamily: DISCORD_STACK }}
     >

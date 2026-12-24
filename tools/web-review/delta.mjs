@@ -2,7 +2,7 @@
 /**
  * Which shots got worse between two v3 builds, each already diffed against the same v2 reference.
  *
- *   node review/delta.mjs <older.json> <newer.json> [--min 0.5]
+ *   node delta.mjs <older.json> <newer.json> [--min 0.5]
  *
  * Inputs are report/data.json or report/areas/<name>.json files. A shot is worse when its changed share
  * of pixels rose by more than --min percentage points, or when it renders/triggers on the older build

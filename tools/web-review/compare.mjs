@@ -2,7 +2,7 @@
 /**
  * Diffs the two builds, after masking what is noise.
  *
- *   node review/compare.mjs [--out DIR] [--threshold 0.1]
+ *   node compare.mjs [--out DIR] [--threshold 0.1]
  *
  * Noise: any pixel that differs between run1 and run2 of the SAME build. Those
  * pixels (dilated by NOISE_PAD) are masked out of the before/after diff, so a
@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import { DEFAULT_OUT } from "./config.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const req = createRequire(join(HERE, "..", "package.json"));
+const req = createRequire(import.meta.url);
 const { PNG } = req("pngjs");
 const pixelmatch = (await import(req.resolve("pixelmatch"))).default;
 
@@ -50,7 +50,7 @@ if (!runs.before[0]) throw new Error("no before run1 manifest: capture.mjs --lab
 const idx = { before: runs.before.map(index), after: runs.after.map(index) };
 const inventory = JSON.parse(readFileSync(join(OUT, "inventory.json"), "utf8"));
 const targetByKey = new Map(inventory.targets.map((t) => [t.key, t]));
-/** Routes the v3 PR deletes on purpose, with who approved it (review/approved-removals.json). */
+/** Routes the v3 PR deletes on purpose, with who approved it (approved-removals.json). */
 const APPROVED_REMOVALS = JSON.parse(readFileSync(join(HERE, "approved-removals.json"), "utf8"));
 
 const read = (label, run, rel) => PNG.sync.read(readFileSync(join(shotsDir(label, run), rel)));

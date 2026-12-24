@@ -3,7 +3,7 @@
  * Renders <out>/review.html from report/data.json (+ report/changelog.json when
  * present). Self-contained page; images load lazily from shots/ and report/diff/.
  *
- *   node review/html.mjs [--out DIR]
+ *   node html.mjs [--out DIR]
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";

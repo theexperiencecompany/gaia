@@ -9,8 +9,8 @@ export const TIMEZONE = "Asia/Kolkata";
 export const LOCALE = "en-US";
 
 export const API_BASE = `http://localhost:${process.env.REVIEW_API_PORT ?? 8100}/api/v1`;
-/** "light" is the after build with the light theme on, "here" this checkout; the other two are dark, the default. */
-export const WEB_BASE = { before: "http://localhost:3210", after: "http://localhost:3211", light: "http://localhost:3211", here: "http://localhost:3212" };
+/** "here" is this checkout. */
+export const WEB_BASE = { before: "http://localhost:3210", after: "http://localhost:3211", here: "http://localhost:3212" };
 
 /** Captures are pinned to one hour after the seed, so relative times read the same on every run. */
 export const CLOCK_OFFSET_MS = 60 * 60 * 1000;

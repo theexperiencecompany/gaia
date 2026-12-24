@@ -1504,7 +1504,7 @@ jobs:
   # ── web-screens: every rendered screen, light and dark, held to the design rules ─
   # The linters read code; what a colour looks like depends on what is behind it. One
   # production build, one seeded account, every page, menu, fold and hover in one pass
-  # (tools/heroui-migration/review/screens.mjs). It first plants every look that once
+  # (tools/web-review/screens.mjs). It first plants every look that once
   # shipped wrong and fails if a rule misses one.
   web-screens:
     needs: [detect]
@@ -1527,7 +1527,7 @@ jobs:
           - name: Install the web app and the check
             uses: ./.github/actions/setup-node-pnpm
             with:
-              filter: '{./apps/web}... {./tools/heroui-migration}'
+              filter: '{./apps/web}... {./tools/web-review}'
           - name: Install Python and start the services
             uses: ./.github/actions/setup-python-test-env
       - uses: ./.github/actions/restore-nextjs-cache
@@ -1535,8 +1535,13 @@ jobs:
         env:
           OUT_DIR: ${{ env.SIM_STACK_LOGS }}
         run: bash scripts/ci/sim-stack.sh up
+      # The build's own API reads carry no user: they answer as the bypass user, who does not exist yet.
+      - name: Mint the dev user
+        run: >-
+          curl -fsS -X POST "$GAIA_API_URL/api/v1/dev/users" -H 'content-type: application/json'
+          -d "{\"email\":\"$DEV_USER\"}" -o /dev/null
       - name: Build once and look at every screen
-        run: python3 scripts/ci/verdict.py check --lane web-screens -- bash tools/heroui-migration/review/run.sh screens
+        run: python3 scripts/ci/verdict.py check --lane web-screens -- bash tools/web-review/run.sh screens
       - name: Upload every screen and the stack's logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

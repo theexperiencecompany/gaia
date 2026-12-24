@@ -4,7 +4,7 @@
  * components became which v3 compound parts, and which props and variants were
  * remapped, with the decisions.json rule that explains each remap.
  *
- *   node review/changelog.mjs --repo <git dir> --before <sha> --after <sha> [--out DIR]
+ *   node changelog.mjs --repo <git dir> --before <sha> --after <sha> [--out DIR]
  *
  * Output: <out>/report/changelog.json
  */
@@ -35,7 +35,7 @@ const show = (ref, file) => {
   }
 };
 
-const { decisions, drop } = JSON.parse(readFileSync(join(HERE, "..", "decisions.json"), "utf8"));
+const { decisions, drop } = JSON.parse(readFileSync(join(HERE, "..", "heroui-migration", "decisions.json"), "utf8"));
 /** The codemod's joint Button table (codemods/v3-props.cjs): colour folds into variant. */
 const BUTTON_PAIRS = {
   "default|solid": "primary", "primary|solid": "primary", "secondary|solid": "secondary",

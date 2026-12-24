@@ -1404,6 +1404,12 @@ importers:
         version: 0.25.12
 
   tools/heroui-migration:
+    devDependencies:
+      jscodeshift:
+        specifier: ^0.15.2
+        version: 0.15.2(@babel/preset-env@7.29.7(@babel/core@7.29.7))
+
+  tools/web-review:
     dependencies:
       pixelmatch:
         specifier: ^8.0.0
@@ -1414,10 +1420,6 @@ importers:
       pngjs:
         specifier: ^7.0.0
         version: 7.0.0
-    devDependencies:
-      jscodeshift:
-        specifier: ^0.15.2
-        version: 0.15.2(@babel/preset-env@7.29.7(@babel/core@7.29.7))
 
   verification/typescript:
     devDependencies:

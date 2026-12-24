@@ -2,7 +2,7 @@
 /**
  * Holds every rendered screen to rules.mjs, light and dark, in one pass.
  *
- *   node review/screens.mjs [--base URL] [--out DIR] [--only keys] [--workers N]
+ *   node screens.mjs [--base URL] [--out DIR] [--only keys] [--workers N]
  *
  * One load per page, in several processes, since reading a tall picture keeps a core busy: the window grows to the page's height so one picture holds all of it, the theme
  * flips in place, hover is forced on everything at once, and each distinct menu or pop-up opens once
@@ -25,7 +25,7 @@ import { READY, WINDOWS } from "./windows.mjs";
 const { PNG } = createRequire(import.meta.url)("pngjs");
 const argv = process.argv.slice(2);
 const arg = (n, d) => (argv.includes(`--${n}`) ? argv[argv.indexOf(`--${n}`) + 1] : d);
-const BASE = arg("base", WEB_BASE.light);
+const BASE = arg("base", WEB_BASE.here);
 const OUT = resolve(arg("out", DEFAULT_OUT));
 const ONLY = arg("only")?.split(",");
 const WORKERS = Number(arg("workers", Math.min(8, availableParallelism())));
@@ -34,7 +34,7 @@ const THEMES = ["light", "dark"];
 /** Each page is looked at as a window on a computer and as a phone's browser. */
 const SIZES = { desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } };
 /** A page that hangs is one page not seen, never a run that does not end. */
-const PAGE_MS = 150_000;
+const PAGE_MS = 240_000;
 /** Past this a page is its footer again, and Chromium tiles the picture. */
 const MAX_HEIGHT = 9000;
 const POPUPS = '[aria-haspopup]:not([aria-haspopup="false"]),[data-slot="select-trigger"]';
@@ -102,16 +102,17 @@ const setTheme = async (page, theme) => {
 async function look(page, theme, scope, how) {
   // What was read and what was pictured must be one moment: a late image or reply that moved the page starts it over.
   let found = await page.evaluate(collect, scope);
+  let before = found;
   let file;
   for (let i = 0; ; i += 1) {
     file = await page.screenshot({ animations: "disabled", caret: "hide", scale: "css" });
     const after = await page.evaluate(collect, scope);
     const still = JSON.stringify(found) === JSON.stringify(after);
+    before = found;
     found = after;
     if (still) break;
     // A demo that never stops: what stayed the same from one read to the next is judged, the moving part is not.
-    if (i === 5) {
-      const before = await page.evaluate(collect, scope);
+    if (i === 3) {
       for (const [part, items] of Object.entries(found)) {
         if (!["boxes", "texts", "icons", "marks"].includes(part)) continue;
         const same = new Set(before[part].map((x) => JSON.stringify(x)));
@@ -119,7 +120,7 @@ async function look(page, theme, scope, how) {
       }
       break;
     }
-    await settle(page, 4000);
+    await settle(page, 1500);
     await finish(page);
     found = await page.evaluate(collect, scope);
   }

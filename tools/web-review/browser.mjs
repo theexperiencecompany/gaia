@@ -8,11 +8,10 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { measureWindow, mergeMeasures } from "./theme.mjs";
 import { API_BASE, CLOCK_OFFSET_MS, LOCALE, ONBOARDING_USER, REVIEW_USER, TIMEZONE } from "./config.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const harnessRequire = createRequire(join(HERE, "..", "package.json"));
+const harnessRequire = createRequire(import.meta.url);
 const { chromium } = harnessRequire("playwright");
 const { PNG } = harnessRequire("pngjs");
 export { chromium };
@@ -25,7 +24,7 @@ const ANON_USER = "anonymous@review.invalid";
 const THIRD_PARTY_KEEP = new Set(["image", "font", "stylesheet", "script"]);
 /**
  * API reads the local API answers from a live third party (GitHub releases), so the answer would depend on
- * the network at capture time. Both builds get the same recorded payload (review/fixtures/, from prod).
+ * the network at capture time. Both builds get the same recorded payload (fixtures/, from prod).
  */
 const API_FIXTURES = {
   "/api/v1/desktop/releases/latest": readFileSync(join(HERE, "fixtures", "desktop-releases-latest.json"), "utf8"),
@@ -238,14 +237,12 @@ async function domSettled(page, quietMs = 300, capMs = 3000) {
 /**
  * The full page as a user scrolls through it: one viewport per slice, each section in view while it
  * is shot (so in-view mounts and reveals are captured, not blank), stitched top to bottom. Fixed and
- * sticky chrome appears once, in the first slice. Returns the page height, whether it was cut, and
- * what theme.mjs measured in each window when `measure` is on.
+ * sticky chrome appears once, in the first slice. Returns the page height and whether it was cut.
  */
-export async function shootFullPage(page, vp, file, maxHeight, { measure = false } = {}) {
+export async function shootFullPage(page, vp, file, maxHeight) {
   const total = await page.evaluate(() => document.documentElement.scrollHeight);
   const height = Math.min(total, maxHeight);
   const slices = [];
-  const measures = [];
   for (let y = 0; y < height; y += vp.height) {
     const top = Math.min(y, Math.max(0, total - vp.height));
     await page.evaluate((t) => window.scrollTo(0, t), top);
@@ -262,7 +259,6 @@ export async function shootFullPage(page, vp, file, maxHeight, { measure = false
     }
     const shot = PNG.sync.read(await page.screenshot({ animations: "disabled", caret: "hide" }));
     slices.push({ shot, offset: y - top, y, h: Math.min(vp.height, height - y) });
-    if (measure) measures.push(await measureWindow(page));
   }
   const scale = slices[0].shot.width / vp.width;
   const out = new PNG({ width: slices[0].shot.width, height: Math.round(height * scale) });
@@ -271,36 +267,7 @@ export async function shootFullPage(page, vp, file, maxHeight, { measure = false
   }
   writeFileSync(file, PNG.sync.write(out));
   await page.evaluate(() => window.scrollTo(0, 0));
-  if (measure) measures.push(...(await measureInnerScroll(page)));
-  return { height: total, truncated: total > maxHeight, measured: measure ? mergeMeasures(measures) : undefined };
-}
-
-/** Enough to reach the end of every settings page and the seeded chat. */
-const MAX_INNER_WINDOWS = 12;
-
-/** App screens scroll inside a panel, so everything below its first window is measured window by window. */
-async function measureInnerScroll(page) {
-  const windows = await page.evaluate(() => {
-    let best = null;
-    for (const el of document.querySelectorAll("body *")) {
-      if (!/(auto|scroll)/.test(getComputedStyle(el).overflowY) || el.scrollHeight - el.clientHeight < 80) continue;
-      if (!best || el.clientHeight * el.clientWidth > best.clientHeight * best.clientWidth) best = el;
-    }
-    best?.setAttribute("data-review-scroller", "");
-    return best ? Math.ceil(best.scrollHeight / best.clientHeight) - 1 : 0;
-  });
-  const measures = [];
-  for (let i = 1; i <= Math.min(windows, MAX_INNER_WINDOWS); i += 1) {
-    await page.evaluate((n) => {
-      const el = document.querySelector("[data-review-scroller]");
-      if (el) el.scrollTop = n * el.clientHeight;
-    }, i);
-    await domSettled(page);
-    await imagesAndFonts(page);
-    await finishAnimations(page);
-    measures.push(await measureWindow(page));
-  }
-  return measures;
+  return { height: total, truncated: total > maxHeight };
 }
 
 async function imagesAndFonts(page) {

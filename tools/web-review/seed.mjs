@@ -2,7 +2,7 @@
 /**
  * The one deterministic dataset both builds are reviewed against.
  *
- *   node review/seed.mjs --api http://localhost:8100/api/v1 --out ~/v3review/out --api-tree ~/v3review/before
+ *   node seed.mjs --api http://localhost:8100/api/v1 --out ~/v3review/out --api-tree ~/v3review/before
  *
  * Resets and re-creates two users through the real API (dev router + the same
  * endpoints the web app calls): review@gaia.local, fully onboarded with Pro and
@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 import { API_BASE, DEFAULT_OUT, ONBOARDING_USER, REVIEW_USER, TIMEZONE } from "./config.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const REPO = resolve(HERE, "..", "..", "..");
+const REPO = resolve(HERE, "..", "..");
 const argv = process.argv.slice(2);
 const arg = (n, d) => {
   const i = argv.indexOf(`--${n}`);

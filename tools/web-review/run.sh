@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# One command per side of the HeroUI review. Run from a GAIA checkout.
+# Every screen of the web app: held to the design rules (screens), or one version against another (before, after). Run from a GAIA checkout.
 #
 #   run.sh before <git-ref>   seed the API, build + capture v2 (twice), write review.html
 #   run.sh after  <git-ref>   build + capture v3 (twice), change log, full review.html
-#   run.sh theme            capture the after build in light, fail on anything light makes hard to see
-#   run.sh screens [--only /c,/todos]   this checkout: every screen, both themes, held to rules.mjs
+#   run.sh screens [--only /c,/todos]   this checkout: every screen, light and dark, held to rules.mjs
 #   run.sh report             recompare and re-render from existing captures
 #   run.sh publish            serve $REVIEW_OUT on $PUBLISH_ADDR:$PUBLISH_PORT
 #
@@ -29,18 +28,16 @@ api_up() { curl -sf -o /dev/null --max-time 3 http://127.0.0.1:8100/health; }
 
 # The harness's own deps come from this checkout's workspace install; its chromium is fetched on first use.
 ensure_browser() {
-  [ -d "$HERE/../node_modules/playwright" ] || die "harness deps missing: run pnpm install in the repo root"
+  [ -d "$HERE/node_modules/playwright" ] || die "harness deps missing: run pnpm install in the repo root"
   local chromium
-  chromium=$(cd "$HERE/.." && node -e 'process.stdout.write(require("playwright").chromium.executablePath())')
-  [ -x "$chromium" ] || (cd "$HERE/.." && pnpm exec playwright install chromium)
+  chromium=$(cd "$HERE" && node -e 'process.stdout.write(require("playwright").chromium.executablePath())')
+  [ -x "$chromium" ] || (cd "$HERE" && pnpm exec playwright install chromium)
   [ -x "$chromium" ] || die "playwright chromium is still missing at $chromium after install"
 }
 
 capture_twice() {
   local label="$1"
-  local measure=()
-  [ "$label" = after ] && measure=(--measure)
-  for run in 1 2; do node "$HERE/capture.mjs" --label "$label" --run "$run" --out "$OUT" --workers "$WORKERS" ${measure[@]+"${measure[@]}"}; done
+  for run in 1 2; do node "$HERE/capture.mjs" --label "$label" --run "$run" --out "$OUT" --workers "$WORKERS"; done
 }
 
 report() {
@@ -110,21 +107,11 @@ cmd_after() {
   publish
 }
 
-cmd_theme() {
-  [ -d "$OUT/shots/after/run1" ] || die "capture the after side first: run.sh after <ref>"
-  ensure_browser
-  bash "$STACK" stop after; bash "$STACK" serve after
-  rm -rf "$OUT/shots/light"
-  node "$HERE/capture.mjs" --label light --run 1 --out "$OUT" --workers "$WORKERS" --measure
-  node "$HERE/theme-report.mjs" --out "$OUT"
-}
-
 sub="${1:-}"; shift || true
 case "$sub" in
   before|after) [ $# -eq 1 ] || die "usage: run.sh $sub <git-ref>"; "cmd_$sub" "$1" ;;
-  theme) cmd_theme ;;
   screens) cmd_screens "$@" ;;
   report) report ;;
   publish) publish ;;
-  *) die "usage: run.sh before <ref> | after <ref> | theme | screens | report | publish" ;;
+  *) die "usage: run.sh before <ref> | after <ref> | screens | report | publish" ;;
 esac

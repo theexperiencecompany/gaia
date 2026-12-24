@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { judge } from "../review/rules.mjs";
+import { judge } from "../rules.mjs";
 
 const WHITE = [255, 255, 255];
 const SHEET = [247, 246, 244];

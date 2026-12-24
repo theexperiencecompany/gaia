@@ -1,14 +1,12 @@
 #!/usr/bin/env node
 /**
  * Captures one build: every inventory target at both viewports, the full page
- * plus every state in review/states.json.
+ * plus every state in states.json.
  *
- *   node review/capture.mjs --label before --run 1 [--base URL] [--out DIR] [--only keys] [--workers 4]
+ *   node capture.mjs --label before --run 1 [--base URL] [--out DIR] [--only keys] [--workers 4]
  *
  * Output: <out>/shots/<label>/run<N>/<viewport>/<file>.png and
  *         <out>/shots/<label>/run<N>/manifest.json
- * --measure also writes <file>.json beside each shot: the contrast of its text and pictures
- * (theme.mjs), which theme-report.mjs compares between "after" and "light".
  * Run it twice per build: compare.mjs treats pixels that differ between two runs
  * of the same build as noise and masks them before diffing the builds.
  */
@@ -16,7 +14,6 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, closeContext, within, finishAnimations, load, networkQuiet, newContext, resolveStep, shootFullPage } from "./browser.mjs";
-import { measureWindow } from "./theme.mjs";
 import { DEFAULT_OUT, fileOf, MAX_PAGE_HEIGHT, stateId, VIEWPORTS, WEB_BASE } from "./config.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -26,9 +23,7 @@ const arg = (n, d) => {
   return i === -1 ? d : argv[i + 1];
 };
 const LABEL = arg("label");
-if (!(LABEL in WEB_BASE)) throw new Error("--label before|after|light is required");
-const THEME = LABEL === "light" ? "light" : "dark";
-const MEASURE = argv.includes("--measure");
+if (!(LABEL in WEB_BASE)) throw new Error("--label before|after is required");
 const RUN = Number(arg("run", 1));
 const BASE = arg("base", WEB_BASE[LABEL]);
 const OUT = resolve(arg("out", DEFAULT_OUT));
@@ -49,19 +44,11 @@ for (const target of inventory.targets.filter((t) => (!ONLY || ONLY.includes(t.k
   for (const vp of VIEWPORTS) jobs.push({ target, vp, steps: list ?? [] });
 }
 
-/** A light capture that silently rendered dark would pass every check. A page outside the app layout (404) has no theme. */
-async function assertTheme(page) {
-  const shown = await page.evaluate(() => document.documentElement.className.match(/\b(dark|light)\b/)?.[1] ?? null);
-  if (shown && shown !== THEME) throw new Error(`rendered in ${shown}, not ${THEME}`);
-}
-
 async function shootBase(page, job, entry) {
   const facts = await load(page, BASE, job.target);
   Object.assign(entry, facts);
   const file = join(DIR, job.vp.name, fileOf(job.target.key, "base"));
-  await assertTheme(page);
-  const { truncated, measured } = await shootFullPage(page, job.vp, file, MAX_PAGE_HEIGHT, { measure: MEASURE });
-  if (measured) writeFileSync(`${file}.json`, JSON.stringify(measured));
+  const { truncated } = await shootFullPage(page, job.vp, file, MAX_PAGE_HEIGHT);
   entry.file = `${job.vp.name}/${fileOf(job.target.key, "base")}`;
   entry.truncated = truncated;
 }
@@ -85,7 +72,6 @@ async function shootState(page, job, step, entry) {
   await finishAnimations(page);
   const file = join(DIR, job.vp.name, fileOf(job.target.key, stateId(step)));
   await page.screenshot({ path: file, animations: "disabled", caret: "hide" });
-  if (MEASURE) writeFileSync(`${file}.json`, JSON.stringify(await measureWindow(page)));
   entry.file = `${job.vp.name}/${fileOf(job.target.key, stateId(step))}`;
 }
 
@@ -101,7 +87,7 @@ async function worker() {
   while (jobs.length) {
     const job = jobs.shift();
     const ctxKey = `${job.vp.name}|${job.target.user}`;
-    contexts[ctxKey] ??= await newContext(browser, { vp: job.vp, user: job.target.user, seed, cacheDir: join(OUT, "netcache"), log, theme: THEME });
+    contexts[ctxKey] ??= await newContext(browser, { vp: job.vp, user: job.target.user, seed, cacheDir: join(OUT, "netcache"), log });
     const page = await contexts[ctxKey].newPage();
     for (const step of [null, ...job.steps]) {
       const entry = { key: job.target.key, vp: job.vp.name, state: stateId(step), kind: step?.kind ?? "page", stateLabel: step ? `${step.action} ${step.role} "${step.name}"${step.nth ? ` #${step.nth + 1}` : ""}` : "full page" };

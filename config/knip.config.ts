@@ -183,6 +183,7 @@ const config: KnipConfig = {
 
     // Hand-run migration and review scripts, not imported by app code.
     "tools/heroui-migration/**",
+    "tools/web-review/**",
   ],
 
   // Binaries provided by monorepo root, mise, Nx, or pnpm scripts (not in each
