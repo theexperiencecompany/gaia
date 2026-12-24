@@ -351,7 +351,7 @@ def cmd_rescope(args: list[str]) -> int:
 
 GIB_KB = 1024 * 1024
 PER_WORKER_GB_DEFAULT = "1.5"  # measured peak 1.04-1.05 GB/worker
-CHECK_GB_DEFAULT = "2"  # measured peaks: ty 1.5, biome 1.6, jscpd 1.4, tsrs 1.1
+CHECK_GB_DEFAULT = "2"  # measured peaks: ty 1.5, biome 1.6, jscpd 1.4, tsrs 0.8
 HEADROOM_GB = 4  # OS, docker, the runner agent, the coordinating pytest process
 MIN_CPU_WORKERS = 4
 BIG_HOST_THREADS = 14

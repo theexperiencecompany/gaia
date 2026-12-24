@@ -54,7 +54,7 @@ const tsrs = process.env.GAIA_TS_CHECKER === "tsc" ? null : resolveTsrs();
 const useTsrs = tsrs !== null && tsrsSupportsThisPlatform(tsrs.manifest);
 const compiler = useTsrs ? tsrs : compilerEntry(process.cwd(), "typescript", "tsc");
 
-// apps/web on 2 checkers: 1.1 GB and 8 s, where tsrs's own 4 take 2.3 GB and 12 s.
+// Each checker holds its own types: apps/web takes 0.7 GB on 2, and 0.86 GB on tsrs's own 4 to save 1 s.
 const DEFAULT_CHECKERS = "2";
 
 const args = process.argv.slice(2);

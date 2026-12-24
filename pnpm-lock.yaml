@@ -954,6 +954,9 @@ importers:
       openapi-fetch:
         specifier: ^0.17.0
         version: 0.17.0
+      openapi-typescript-helpers:
+        specifier: ^0.1.0
+        version: 0.1.0
       p-retry:
         specifier: ^8.0.1
         version: 8.0.1
