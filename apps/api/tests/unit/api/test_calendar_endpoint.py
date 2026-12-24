@@ -143,6 +143,10 @@ class TestQueryEvents:
         assert resp.status_code == 200
         data = resp.json()
         assert len(data["events"]) == 1
+        # The last day is included whole: the range runs to the start of the day after it.
+        asked = last_await(mock_svc.get_calendar_events).kwargs
+        assert asked["time_min"] == "2026-03-01T00:00:00+00:00"
+        assert asked["time_max"] == "2026-04-01T00:00:00+00:00"
 
     async def test_query_events_without_dates(self, client: AsyncClient) -> None:
         with (

@@ -60,9 +60,10 @@ class TestGetPlatformLinks:
             "app.api.v1.endpoints.platform_links.PlatformLinkService.get_linked_platforms",
             new_callable=AsyncMock,
             return_value=links,
-        ):
+        ) as linked:
             resp = await client.get(BASE)
 
+        linked.assert_awaited_once_with(FAKE_USER_ID)
         assert resp.status_code == 200
         assert "discord" in resp.json()["platform_links"]
 
@@ -710,11 +711,13 @@ class TestInitiatePlatformConnect:
             )
 
         assert connect.await_args is not None
+        assert connect.await_args.args == (FAKE_USER_ID, "slack")
         assert connect.await_args.kwargs["start"] == start
 
     async def test_invalid_platform(self, client: AsyncClient) -> None:
         resp = await client.post(f"{BASE}/badplatform/connect", json={})
         assert resp.status_code == 400
+        assert "Invalid platform" in resp.json()["message"]
 
     @pytest.mark.asyncio
     async def test_discord_oauth(self, client: AsyncClient) -> None:

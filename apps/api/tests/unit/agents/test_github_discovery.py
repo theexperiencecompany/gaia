@@ -456,6 +456,8 @@ class TestGetSkillFromRepo:
             result = await get_skill_from_repo("o/r", "target-skill")
         assert result is not None
         assert result.name == "target-skill"
+        assert result.path == "skills/target"
+        assert result.repo_url == "https://github.com/o/r"
 
     async def test_returns_none_when_skill_not_found(self):
         metadata = SimpleNamespace(name="other-skill", description="d", target="executor")
