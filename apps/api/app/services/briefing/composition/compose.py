@@ -83,13 +83,12 @@ def pool_values(pool: FactPool) -> SlotValues:
 
 
 def _filled_item(item: ComposedItem, values: SlotValues) -> ComposedItem:
-    return item.model_copy(
-        update={
-            name: render_slots(text, values, {})
-            for name in ("title", "detail")
-            if (text := getattr(item, name))
-        }
-    )
+    filled = {
+        name: render_slots(text, values, {})
+        for name in ("title", "detail")
+        if (text := getattr(item, name))
+    }
+    return item.model_copy(update=filled)
 
 
 def _filled(block: ComposedBlock, values: SlotValues) -> ComposedBlock:

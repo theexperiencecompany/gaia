@@ -2567,6 +2567,33 @@ class TestGetSubscriptionDetails:
         assert list_call.kwargs["subscription_id"] == "sub_old"
         assert list_call.kwargs["page_size"] == 4
 
+    async def test_an_apple_subscriber_sees_the_price_and_cycle_apple_charged(
+        self,
+        payment_service,
+        mock_subscription_repository,
+        mock_plan_repository,
+        mock_redis_cache,
+        mock_dodo_client,
+    ):
+        subscription = SubscriptionDocument(
+            id="e8bc163c82eee18733288c7d",
+            apple_original_transaction_id="apple_1",
+            user_id=FAKE_USER_ID,
+            product_id="prod_m",
+            status="active",
+            price_amount=24999,
+            currency="INR",
+            payment_frequency_interval="Year",
+        )
+        mock_subscription_repository.get_active_for_user = AsyncMock(return_value=subscription)
+        mock_subscription_repository.list_for_user = AsyncMock(return_value=[subscription])
+        mock_plan_repository.list_plans = AsyncMock(return_value=CATALOGUE)
+
+        details = await payment_service.get_subscription_details(FAKE_USER_ID)
+
+        assert (details.amount, details.currency) == (24999, "INR")
+        assert details.billing_cycle == PlanDuration.YEARLY
+
     async def test_pro_user_carries_plan_price_renewal_and_charges(
         self,
         payment_service,

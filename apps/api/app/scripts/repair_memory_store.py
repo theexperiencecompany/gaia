@@ -224,7 +224,7 @@ def state_rows_to_forget(
     return stale
 
 
-async def _repair_user(user_id: str, args: argparse.Namespace) -> int:
+async def _repair_user(user_id: str, args: argparse.Namespace) -> None:
     """Print (and optionally apply) the repair plan for one user."""
     now = datetime.now(UTC)
     rows = await pg_store.get_all_live_memories(user_id)
@@ -254,7 +254,7 @@ async def _repair_user(user_id: str, args: argparse.Namespace) -> int:
 
     if not args.apply:
         print("\nDry run only. Re-run with --apply to commit.")
-        return 0
+        return
 
     for parent, _child in extends_pairs:
         await retire_memory(user_id, str(parent.id), _EXTENDS_RETIRE_REASON)
@@ -268,7 +268,6 @@ async def _repair_user(user_id: str, args: argparse.Namespace) -> int:
     await render_agenda_document(user_id)
     rewritten = await consolidate(user_id)
     print(f"\nApplied. Rewrote: {', '.join(doc.value for doc in rewritten) or '(nothing)'}")
-    return 0
 
 
 async def _run(args: argparse.Namespace) -> int:
