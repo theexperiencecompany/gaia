@@ -22,7 +22,7 @@ const phoneLanguage = () => Intl.DateTimeFormat().resolvedOptions().locale;
 
 /** Where someone is in onboarding, what they answered, and every way on from there. */
 export function useOnboardingFlow(ports: OnboardingPorts) {
-  const { user, serverDraft, progress, passedSteps, plan } = ports;
+  const { user, serverDraft, progress, passedSteps, plan, planStore } = ports;
   const [state, dispatch] = useReducer(reducer, initialState);
   const [passed, setPassed] = useState(() => passedSteps.load(user.id));
   const isReady = useOnboardingPersistence(
@@ -57,12 +57,16 @@ export function useOnboardingFlow(ports: OnboardingPorts) {
       ports.onFinished();
     },
   });
-  // Plans cannot be bought here yet, so nobody has reached a paywall.
-  const hasReachedPaywall = false;
+  const isSelling =
+    step === "plan" &&
+    state.preferencesPersisted &&
+    plan.state === "none" &&
+    planStore !== undefined &&
+    planStore.status !== "not-sold";
   useStepReports(
     getStage(state, isPaid),
     isReady,
-    hasReachedPaywall,
+    isSelling && planStore.status === "ready",
     false,
     ports.report,
   );
@@ -76,6 +80,8 @@ export function useOnboardingFlow(ports: OnboardingPorts) {
     dispatch,
     step,
     isReady,
+    /** The plans are what they see now. */
+    isSelling,
     meet: () => {
       progress.saveIntroSeen(user.id);
       dispatch({ type: "introSeen" });

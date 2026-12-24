@@ -202,6 +202,51 @@ describe("the plans", () => {
     expect(isThere("onboarding-buy")).toBe(true);
   });
 
+  it("celebrates only once GAIA says it is paid", async () => {
+    await open("plan");
+    await tap("onboarding-buy", 1_000);
+    expect(isThere("purchase-confirming")).toBe(true);
+    expect(isThere("onboarding-paid")).toBe(false);
+    await pass(600);
+    expect(isThere("onboarding-paid")).toBe(true);
+  });
+
+  it("lets them leave a purchase that waits for approval, back to the plans", async () => {
+    await open("plan-waiting");
+    await tap("onboarding-buy", 1_000);
+    expect(screen.getByText("Waiting for approval")).toBeTruthy();
+    expect(isThere("onboarding-paid")).toBe(false);
+    await tap("purchase-action");
+    expect(isThere("purchase-waiting")).toBe(false);
+    expect(isThere("onboarding-buy")).toBe(true);
+  });
+
+  it("has no buy button until the prices are there", async () => {
+    await open("plan-prices");
+    expect(isThere("plans-loading")).toBe(true);
+    expect(isThere("onboarding-buy")).toBe(false);
+  });
+
+  it("says when the plans can't be loaded, and loads them on another try", async () => {
+    await open("plan-unreachable");
+    expect(screen.getByText(/couldn't load the plans/)).toBeTruthy();
+    expect(isThere("onboarding-buy")).toBe(false);
+    await tap("onboarding-plans-retry");
+    expect(isThere("onboarding-buy")).toBe(true);
+    expect(isThere("onboarding-plans-retry")).toBe(false);
+  });
+
+  it.each([
+    ["plan", true],
+    ["plan-prices", false],
+    ["plan-elsewhere", false],
+  ])("counts %s as reaching the paywall: %s", async (id, isReached) => {
+    const report = vi.fn(async () => undefined);
+    await open(id, { report });
+    const steps = report.mock.calls.flat();
+    expect(steps.includes("paywall_reached" as never)).toBe(isReached);
+  });
+
   it("sells nothing where there is nothing to buy", async () => {
     await open("plan-elsewhere");
     expect(isThere("onboarding-buy")).toBe(false);

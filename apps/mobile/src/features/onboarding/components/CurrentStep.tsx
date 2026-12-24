@@ -29,7 +29,7 @@ interface StepProps {
 
 /** Saving the answers and knowing the plan, both behind them on a normal connection. */
 function PlanStep({
-  flow: { state, answersSave },
+  flow: { state, answersSave, isSelling },
   ports,
   layout: { titleTop, scale },
 }: StepProps) {
@@ -53,13 +53,14 @@ function PlanStep({
       />
     );
   }
-  if (ports.plan.state === "none" && ports.planStore)
+  if (isSelling && ports.planStore)
     return (
       <Paywall
         pitch={pitchFor(state.selectedNeeds)}
         titleTop={titleTop}
         scale={scale}
         store={ports.planStore}
+        planCheck={planCheck}
       />
     );
   if (ports.plan.state === "none")

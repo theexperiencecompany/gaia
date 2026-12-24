@@ -9,6 +9,7 @@ import { Alert } from "react-native";
 import type { OnboardingPorts, PlanStatus } from "../onboarding-ports";
 import { createPassedSteps } from "../steps";
 import type { Answering, OnboardingPreview } from "./onboarding-previews";
+import { useFakeStore } from "./useFakeStore";
 
 const QUICK_MS = 700;
 /** GAIA celebrates before the next step comes. */
@@ -87,6 +88,9 @@ export function useFakePorts(
     preview.plan ?? "none",
   );
   const [hasInbox, setHasInbox] = useState(preview.hasInbox ?? false);
+  const planStore = useFakeStore(preview, () =>
+    setTimeout(() => setPlanState("active"), PAID_MS),
+  );
   const check = async () => {
     await wait(QUICK_MS * 2);
     if (preview.planOnCheck) setPlanState(preview.planOnCheck);
@@ -117,29 +121,7 @@ export function useFakePorts(
       },
     },
     plan: { state: planState, check },
-    planStore: preview.hasStore
-      ? {
-          offers: [
-            { length: "monthly", price: "$33.99" },
-            {
-              length: "yearly",
-              price: "$339.99",
-              perMonth: "$28.33",
-              saving: "2 months free",
-            },
-          ],
-          buy: async () => {
-            await wait(QUICK_MS);
-            if (preview.buyingFails) return "failed";
-            setTimeout(() => setPlanState("active"), PAID_MS);
-            return "bought";
-          },
-          restore: async () => {
-            await wait(QUICK_MS);
-            return "nothing";
-          },
-        }
-      : undefined,
+    planStore,
     reach: {
       canAsk: async () => preview.canReach ?? false,
       accept: () => wait(QUICK_MS),
