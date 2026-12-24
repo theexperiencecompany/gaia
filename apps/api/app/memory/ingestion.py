@@ -8,13 +8,11 @@ core-document consolidation for the docs its changes touch.
 """
 
 import asyncio
-from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, date as date_type, datetime, timedelta
 from difflib import SequenceMatcher
-import hashlib
 import time
-from typing import TypedDict, Unpack, cast
+from typing import TypedDict, Unpack
 
 from app.constants.memory import (
     AGENDA_CATEGORY_PATH,
@@ -29,11 +27,6 @@ from app.constants.memory import (
     MEMORY_WRITE_LOCK_KEY,
     RECENT_FACTS_LIMIT,
     STATE_FACT_TTL_DAYS,
-    TRANSCRIPT_CHUNK_MAX_CHARS,
-    TRANSCRIPT_CHUNK_OVERLAP_CHARS,
-    TRANSCRIPT_CHUNK_QUESTION_CHARS,
-    TRANSCRIPT_CHUNKS_PER_INGEST_CAP,
-    TRANSCRIPT_USER_CHUNK_MIN_CHARS,
     MemoryKind,
     MemoryRelationType,
     MemoryShelfLife,
@@ -41,8 +34,7 @@ from app.constants.memory import (
     ReconcileOutcome,
 )
 from app.db.tables.memory import MemoryRecord
-from app.db.vector import memory_vectors
-from app.db.vector.memory_vectors import ConversationChunk
+from app.db.vector import memory_chats, memory_vectors
 from app.embeddings.engine import active_model, embed_batch, embed_query
 from app.memory import cap_counter, pg_store, vector_index
 from app.memory.categories import FALLBACK_CATEGORY_PATH, clamp_category_path
@@ -55,7 +47,7 @@ from app.memory.extraction import (
     summarize_episode_entries,
 )
 from app.memory.locks import memory_lock
-from app.memory.management import forget_memory
+from app.memory.management import retire_memory
 from app.memory.mappers import row_to_entry
 from app.memory.pg_store import EpisodeEntry
 from app.memory.pg_store.episodes import entry_text, journal_entries
@@ -69,21 +61,6 @@ from app.services.payments.payment_service import payment_service
 from shared.py.wide_events import MemoryContext, UserContext, log
 
 _DEFAULT_USER_NAME = "the user"
-#: The transcript role that opens an exchange.
-USER_ROLE = "user"
-
-
-class TranscriptTurn(TypedDict):
-    """One conversation turn as retain receives it: a speaker and a body.
-
-    The shape every producer of messages builds and the one the extractor
-    renders. Named here because retain keeps the looser list-of-dicts
-    signature, so the indexer states the concrete shape where it reads it
-    instead of guessing at keys.
-    """
-
-    role: str
-    content: str
 
 
 class MemoryLimitReachedError(Exception):
@@ -263,6 +240,12 @@ def _route_by_shelf_life(batch: ExtractedMemoryBatch) -> tuple[ExtractedMemoryBa
     return ExtractedMemoryBatch(facts=facts, episode_entries=episode_entries), resolved
 
 
+async def _forgotten_in(user_id: str, conversation_id: str | None) -> set[int]:
+    if conversation_id is None:
+        return set()
+    return await memory_chats.forgotten_exchanges(conversation_id, user_id)
+
+
 async def _close_resolved_agenda_items(user_id: str, items: list[str]) -> int:
     """Retire the live agenda rows this conversation closed; returns how many.
 
@@ -281,7 +264,7 @@ async def _close_resolved_agenda_items(user_id: str, items: list[str]) -> int:
         row = similar[0][0]
         if row.category_path != AGENDA_CATEGORY_PATH:
             continue
-        if await forget_memory(user_id, str(row.id), f"agenda item resolved: {item}"):
+        if await retire_memory(user_id, str(row.id), f"agenda item resolved: {item}"):
             closed += 1
     return closed
 
@@ -289,14 +272,12 @@ async def _close_resolved_agenda_items(user_id: str, items: list[str]) -> int:
 class RetainOptions(TypedDict, total=False):
     """Optional retain() inputs; now defaults to the current UTC time.
 
-    conversation_id names the conversation the transcript is from: its facts point at it, and
-    its verbatim chunks are stored under it. A transcript from no conversation (an email) keeps
-    no verbatim chunks. new_from is the index of the first message no earlier call stored; those
-    before it are only context for the extractor.
+    conversation_id names the conversation the transcript is from: its facts point at it.
+    forgotten names its exchanges already left out of the transcript.
     """
 
     conversation_id: str | None
-    new_from: int
+    forgotten: set[int]
     extraction_hints: str | None
     user_name: str | None
     now: datetime | None
@@ -389,20 +370,10 @@ async def retain(
     local_now = context.local_now
     timings["context_ms"] = _elapsed_ms(started)
 
-    if conversation_id is not None:
-        # Before extraction, and whatever it finds: a turn that yields no fact is exactly the
-        # one only the transcript can answer for.
-        stage = time.perf_counter()
-        await _store_conversation_chunks(
-            user_id,
-            # ``retain``'s signature stays ``list[dict[str, str]]`` because the same
-            # list goes to the extractor; the turns are exactly ``TranscriptTurn``.
-            cast(list[TranscriptTurn], messages[options.get("new_from", 0) :]),  # ty: ignore[disjoint-cast]  # each turn is a plain dict with exactly these keys
-            conversation_id=conversation_id,
-            local_now=local_now,
-        )
-        timings["chunks_ms"] = _elapsed_ms(stage)
-
+    # Checked again before storing what the slow extraction found.
+    forgotten = options.get("forgotten")
+    if forgotten is None:
+        forgotten = await _forgotten_in(user_id, conversation_id)
     stage = time.perf_counter()
     batch = await extract_memories(
         messages,
@@ -452,6 +423,10 @@ async def retain(
         # Free-plan cap: a batch that crosses the cap lands exactly at it, not over.
         reconciled = await _admit_under_free_cap(user_id, reconciled)
 
+        # After the last slow step. Forgetting marks its exchanges, then waits for this lock.
+        if await _forgotten_in(user_id, conversation_id) != forgotten:
+            log.set(memory_ingest={"skipped": "forgotten_meanwhile"})
+            return RetainResult(facts_extracted=0)
         stage = time.perf_counter()
         applied = await _apply_reconciled(
             user_id,
@@ -460,6 +435,11 @@ async def retain(
             conversation_id=conversation_id,
             mentioned_at=now,
         )
+        episodes_started = time.perf_counter()
+        appended, entries_deduped = await _append_episode_entries(
+            user_id, batch.episode_entries, source_type=source_type, local_now=local_now
+        )
+        timings["episodes_ms"] = _elapsed_ms(episodes_started)
     result = RetainResult(
         facts_extracted=result.facts_extracted,
         new=applied.new,
@@ -468,15 +448,13 @@ async def retain(
         duplicates=applied.duplicates,
         entities_linked=applied.entities_linked,
         edges_added=applied.edges_added,
+        episode_entries=appended,
     )
     timings["apply_ms"] = _elapsed_ms(stage)
 
     stage = time.perf_counter()
-    result.episode_entries, entries_deduped = await _append_episode_entries(
-        user_id, batch.episode_entries, source_type=source_type, local_now=local_now
-    )
     await _summarize_rolled_over_days(user_id, today=local_now.date())
-    timings["episodes_ms"] = _elapsed_ms(stage)
+    timings["rollover_ms"] = _elapsed_ms(stage)
 
     stage = time.perf_counter()
     await _refresh_agenda(user_id, resolved_agenda, applied)
@@ -748,85 +726,6 @@ async def _apply_graph(
         ]
         edges_added += await pg_store.insert_edges(user_id, edges, record.id)
     return entities_linked, edges_added
-
-
-def _transcript_chunks(messages: list[TranscriptTurn]) -> Iterator[str]:
-    """Yield each exchange (a user turn and what answered it), and the user's own words apart.
-
-    A long reply drowns an aside in the message it answers ("by the way, I moved to Goa"),
-    so the exchange alone is not found by it.
-    """
-    exchange: list[str] = []
-    for message in messages:
-        content = message.get("content", "")
-        if not content.strip():
-            continue
-        role = message.get("role", USER_ROLE)
-        if role == USER_ROLE and exchange:
-            yield from _exchange_windows(exchange)
-            exchange = []
-        exchange.append(f"{role}: {content}")
-    if exchange:
-        yield from _exchange_windows(exchange)
-
-
-def _exchange_windows(lines: list[str]) -> Iterator[str]:
-    """Yield an exchange whole, or as overlapping windows that each open with its first line."""
-    text = "\n".join(lines)
-    said = lines[0]
-    if (
-        len(lines) > 1
-        and said.startswith(f"{USER_ROLE}: ")
-        and TRANSCRIPT_USER_CHUNK_MIN_CHARS <= len(said) <= TRANSCRIPT_CHUNK_MAX_CHARS
-    ):
-        yield said
-    yield text[:TRANSCRIPT_CHUNK_MAX_CHARS]
-    opening = lines[0][:TRANSCRIPT_CHUNK_QUESTION_CHARS]
-    step = TRANSCRIPT_CHUNK_MAX_CHARS - TRANSCRIPT_CHUNK_OVERLAP_CHARS
-    for start in range(step, len(text) - TRANSCRIPT_CHUNK_OVERLAP_CHARS, step):
-        yield f"{opening}\n...\n{text[start : start + TRANSCRIPT_CHUNK_MAX_CHARS]}"
-
-
-async def _store_conversation_chunks(
-    user_id: str,
-    messages: list[TranscriptTurn],
-    *,
-    conversation_id: str,
-    local_now: datetime,
-) -> None:
-    """Embed the raw transcript, one chunk per exchange (verbatim retention tier).
-
-    Extracted facts compress a conversation, which loses verbatim
-    micro-details ("the exact move GAIA suggested", "the 27th item in that
-    list"). A chunk is keyed by its own text, so storing the same exchange
-    again rewrites it and a later exchange never replaces an earlier one.
-    """
-    chunks = list(dict.fromkeys(_transcript_chunks(messages)))
-    if len(chunks) > TRANSCRIPT_CHUNKS_PER_INGEST_CAP:
-        log.warning(
-            "memory_transcript_chunks_capped",
-            conversation_id=conversation_id,
-            dropped=len(chunks) - TRANSCRIPT_CHUNKS_PER_INGEST_CAP,
-        )
-        chunks = chunks[-TRANSCRIPT_CHUNKS_PER_INGEST_CAP:]
-    if not chunks:
-        return
-
-    embeddings = await embed_batch(chunks)
-    await memory_vectors.upsert_conversation_chunks(
-        user_id,
-        active_model().name,
-        [
-            ConversationChunk(
-                id=f"{user_id}:{conversation_id}:{hashlib.sha256(chunk.encode()).hexdigest()[:16]}",
-                conversation_id=conversation_id,
-                date=local_now.date(),
-                content=chunk,
-                embedding=embedding,
-            )
-            for chunk, embedding in zip(chunks, embeddings, strict=True)
-        ],
-    )
 
 
 def _normalize_entry(text: str) -> str:

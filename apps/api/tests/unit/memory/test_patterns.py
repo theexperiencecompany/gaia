@@ -7,23 +7,31 @@ import uuid
 import pytest
 
 from app.constants.memory import (
+    DEFAULT_MEMORY_IMPORTANCE,
+    MEMORY_WRITE_LOCK_KEY,
     PATTERN_MIN_EVIDENCE,
     PATTERN_MIN_MEMORIES,
     PATTERNS_PER_RUN,
+    STATE_FACT_TTL_DAYS,
+    MemoryKind,
     MemoryRelationType,
     MemoryShelfLife,
+    MemorySourceType,
     ReconcileOutcome,
 )
 from app.db.tables.memory import MemoryRecord
+from app.embeddings.engine import active_model
 from app.memory import extraction, patterns
+from app.memory.prompts import PATTERN_CHECK_PROMPT
 from app.memory.reconciliation import ReconciledFact
 from app.memory.schemas import ExtractedFact, LearnedPattern, PatternCheck, PatternChecks
-from tests.helpers import last_await
+from tests.helpers import clock_at, last_await
 
 pytestmark = pytest.mark.unit
 
 USER = "507f1f77bcf86cd799439011"
 FRIDAY = datetime(2026, 10, 2, tzinfo=UTC)
+TONIGHT = datetime(2026, 12, 1, 2, 20, tzinfo=UTC)
 
 
 def _source(day: int, content: str = "Sam ordered Thai") -> MemoryRecord:
@@ -61,8 +69,9 @@ class _Run:
         self.check = AsyncMock(side_effect=lambda shown, **_: [True for _ in shown])
 
         async def reconcile(
-            _user: str, facts: list[ExtractedFact], embeddings: list[list[float]]
+            user_id: str, facts: list[ExtractedFact], embeddings: list[list[float]]
         ) -> list[ReconciledFact]:
+            assert user_id == USER
             target_id = str(target.id) if target else None
             return [
                 ReconciledFact(
@@ -72,9 +81,14 @@ class _Run:
             ]
 
         self.reconcile = reconcile
+        self.memory_lock = MagicMock()
+        self.vectors = AsyncMock()
+        self.index = AsyncMock()
+        self.invalidate = AsyncMock()
+        self.sync = MagicMock()
 
     async def __call__(self) -> int:
-        lock = MagicMock()
+        lock = self.memory_lock.return_value
         lock.hold.return_value.__aenter__ = AsyncMock(return_value=True)
         lock.hold.return_value.__aexit__ = AsyncMock(return_value=False)
         with patch.multiple(
@@ -85,11 +99,12 @@ class _Run:
             reconcile=self.reconcile,
             check_patterns=self.check,
             embed_batch=AsyncMock(side_effect=lambda texts: [[0.1] for _ in texts]),
-            memory_lock=MagicMock(return_value=lock),
-            memory_vectors=MagicMock(upsert_memories=AsyncMock()),
-            vector_index=MagicMock(index_memories=AsyncMock()),
-            invalidate_user_memory_caches=AsyncMock(),
-            schedule_memory_vfs_sync=MagicMock(),
+            memory_lock=self.memory_lock,
+            memory_vectors=MagicMock(upsert_memories=self.vectors),
+            vector_index=MagicMock(index_memories=self.index),
+            invalidate_user_memory_caches=self.invalidate,
+            schedule_memory_vfs_sync=self.sync,
+            datetime=clock_at(TONIGHT),
         ):
             return await patterns.learn_patterns(USER, "Sam")
 
@@ -110,10 +125,58 @@ async def test_a_pattern_is_stored_as_a_conclusion_that_fades_with_its_evidence(
     assert row.content == "Sam usually orders Thai."
     assert row.relation_type == MemoryRelationType.DERIVES.value
     assert row.shelf_life == MemoryShelfLife.STATE.value
-    assert row.forget_after is not None
+    assert row.forget_after == TONIGHT + timedelta(days=STATE_FACT_TTL_DAYS)
+    assert (row.user_id, row.kind, row.category_path) == (USER, MemoryKind.FACT.value, "food")
+    assert (row.importance, row.source_type) == (
+        DEFAULT_MEMORY_IMPORTANCE,
+        MemorySourceType.CONVERSATION.value,
+    )
     run.store.add_evidence.assert_awaited_once_with(
         USER, row.id, [source.id for source in WEEKLY[:3]]
     )
+
+
+async def test_a_stored_pattern_is_searchable_and_shows_everywhere_at_once() -> None:
+    run = _Run(WEEKLY, [_pattern([1, 2, 3])])
+    await run()
+
+    (row,) = run.stored
+    run.vectors.assert_awaited_once_with(USER, active_model().name, [(row.id, [0.1])])
+    run.index.assert_awaited_once_with(USER, [(row.id, row.content)])
+    run.invalidate.assert_awaited_once_with(USER)
+    run.sync.assert_called_once_with(USER)
+    run.memory_lock.assert_called_once_with(MEMORY_WRITE_LOCK_KEY.format(user_id=USER))
+    run.store.get_pattern_sources.assert_awaited_once_with(USER)
+    assert last_await(run.check).kwargs == {"user_id": USER}
+
+
+async def test_a_night_whose_every_pattern_is_rejected_writes_nothing() -> None:
+    run = _Run(WEEKLY, [_pattern([1, 2, 3])])
+    run.check = AsyncMock(return_value=[False])
+
+    assert await run() == 0
+    run.memory_lock.assert_not_called()
+
+
+async def test_an_answer_for_too_few_patterns_is_an_error_not_a_guess() -> None:
+    run = _Run(WEEKLY, [_pattern([1, 2, 3]), _pattern([4, 5, 6])])
+    run.check = AsyncMock(return_value=[True])
+
+    with pytest.raises(ValueError, match="zip"):
+        await run()
+
+
+async def test_a_verdict_missing_for_a_pattern_is_an_error_not_a_guess() -> None:
+    run = _Run(WEEKLY, [_pattern([1, 2, 3])])
+    run.reconcile = AsyncMock(return_value=[])
+
+    with pytest.raises(ValueError, match="zip"):
+        await run()
+
+
+async def test_the_last_memory_shown_can_be_cited() -> None:
+    last = len(WEEKLY)
+    assert await _Run(WEEKLY, [_pattern([last - 2, last - 1, last])])() == 1
 
 
 async def test_the_model_is_shown_the_weekday_of_each_memory() -> None:
@@ -167,7 +230,14 @@ async def test_a_pattern_seen_again_is_reaffirmed_with_its_new_evidence() -> Non
     assert await run() == 1
 
     assert run.stored == []
-    assert run.store.reaffirm_memory.await_args.args == (str(known.id), USER)
+    run.store.get_memory.assert_awaited_once_with(str(known.id), USER)
+    run.store.reaffirm_memory.assert_awaited_once_with(
+        str(known.id),
+        USER,
+        mentioned_at=TONIGHT,
+        shelf_life=MemoryShelfLife.STATE,
+        forget_after=TONIGHT + timedelta(days=STATE_FACT_TTL_DAYS),
+    )
     run.store.add_evidence.assert_awaited_once_with(
         USER, known.id, [source.id for source in WEEKLY[1:4]]
     )
@@ -179,7 +249,9 @@ async def test_a_changed_pattern_replaces_the_old_one() -> None:
 
     assert await run() == 1
 
-    assert run.store.mark_forgotten.await_args.args[:2] == (str(known.id), USER)
+    run.store.mark_forgotten.assert_awaited_once_with(
+        str(known.id), USER, "a newer pattern replaced it"
+    )
     assert len(run.stored) == 1
 
 
@@ -236,6 +308,17 @@ async def test_only_a_clean_reading_passes(
     )
     with patch.object(extraction, "_invoke_structured", AsyncMock(return_value=checks)):
         assert await extraction.check_patterns([("a", ["x"]), ("b", ["y"])], user_id=USER) == passed
+
+
+async def test_the_second_reading_sees_each_pattern_numbered_with_its_examples() -> None:
+    ask = AsyncMock(return_value=None)
+    with patch.object(extraction, "_invoke_structured", ask):
+        await extraction.check_patterns([("a", ["x", "y"]), ("b", ["z"])], user_id=USER)
+
+    model, (rules, shown) = last_await(ask).args
+    assert (model, rules.content) == (PatternChecks, PATTERN_CHECK_PROMPT)
+    assert shown.content == "PATTERN 1: a\n- x\n- y\n\nPATTERN 2: b\n- z"
+    assert last_await(ask).kwargs == {"operation": "pattern_check", "user_id": USER}
 
 
 def test_the_evidence_bar_is_three() -> None:

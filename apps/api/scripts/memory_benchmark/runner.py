@@ -72,11 +72,10 @@ def _score_probe(recalled_text: str, probe: Probe) -> tuple[bool, list[str], lis
 async def run_scenario(scenario: Scenario) -> list[ProbeResult]:
     """Run one scenario end-to-end with an isolated user_id."""
     user_id = benchmark_user_id(str(scenario["id"]))
-    offsets = sorted({turn.get("day_offset", 0) for turn in scenario["turns"]})
     results: list[ProbeResult] = []
 
     try:
-        await create_user(user_id, [f"{user_id}-{offset}" for offset in offsets])
+        await create_user(user_id)
         # ── Ingestion phase ──────────────────────────────────────────────
         # Group consecutive turns that share the same day_offset into one
         # retain() call (realistic: a whole conversation in one session).

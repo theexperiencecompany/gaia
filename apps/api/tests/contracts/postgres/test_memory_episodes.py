@@ -10,13 +10,18 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 
+from app.constants.memory import HOSTED_EMBEDDING_MODEL
 from app.db.memory_scope import TimeWindow
-from app.memory.pg_store import (
+from app.db.vector import memory_vectors
+from app.memory.pg_store.episodes import (
     EpisodeEntry,
     append_episode_entries,
+    delete_journal_lines,
     get_episode,
+    get_journal_lines,
     journal_entries,
     search_episode_entries,
+    set_episode_summary,
 )
 
 OWNER = "6812f0b3c9a14e2b7d5a9b01"
@@ -83,3 +88,58 @@ async def test_deleting_the_user_deletes_their_journal(
         await connection.execute(text("DELETE FROM users WHERE id = :id"), {"id": OWNER})
         rows = await connection.scalar(text("SELECT count(*) FROM memory_episode_entries"))
     assert rows == 0
+
+
+async def test_the_lines_of_the_asked_days_and_user_are_read_and_dropped(
+    make_user: MakeUser,
+) -> None:
+    other, next_day = await make_user("6812f0b3c9a14e2b7d5a9b02"), date(2026, 12, 9)
+    await append_episode_entries(OWNER, DAY, [_line("mine")])
+    await append_episode_entries(OWNER, next_day, [_line("mine too")])
+    await append_episode_entries(other, DAY, [_line("theirs")])
+
+    [(mine, words)] = await get_journal_lines(OWNER, {DAY})
+    [(theirs, _)] = await get_journal_lines(other, {DAY})
+    assert words == "mine"
+    await delete_journal_lines(OWNER, [mine, theirs])
+
+    assert await get_journal_lines(OWNER, {DAY, next_day}) != []
+    assert await get_episode(OWNER, DAY) is None
+    assert [line for _, line in await get_journal_lines(other, {DAY})] == ["theirs"]
+
+
+async def test_dropping_a_line_leaves_a_day_that_never_had_one(pg_engine: AsyncEngine) -> None:
+    await append_episode_entries(OWNER, DAY, [_line("mine")])
+    async with pg_engine.begin() as connection:
+        await connection.execute(
+            text("INSERT INTO memory_episodes (user_id, date) VALUES (:user, '2026-12-01')"),
+            {"user": OWNER},
+        )
+    [(mine, _)] = await get_journal_lines(OWNER, {DAY})
+
+    await delete_journal_lines(OWNER, [mine])
+
+    assert await get_episode(OWNER, date(2026, 12, 1)) is not None
+
+
+async def test_dropping_a_line_drops_what_was_written_from_it_and_no_other_day(
+    pg_engine: AsyncEngine,
+) -> None:
+    next_day = date(2026, 12, 9)
+    for day in (DAY, next_day):
+        await append_episode_entries(OWNER, day, [_line("gone"), _line("kept")])
+        await set_episode_summary(OWNER, day, "both")
+        await memory_vectors.upsert_episode(OWNER, day, HOSTED_EMBEDDING_MODEL.name, [0.5] * 1536)
+    [(gone, _), _] = sorted(await get_journal_lines(OWNER, {DAY}))
+
+    await delete_journal_lines(OWNER, [gone])
+
+    today, tomorrow = await get_episode(OWNER, DAY), await get_episode(OWNER, next_day)
+    assert today is not None and tomorrow is not None
+    assert [entry["text"] for entry in journal_entries(today)] == ["kept"]
+    assert (today.summary, tomorrow.summary) == (None, "both")
+    async with pg_engine.connect() as connection:
+        embedded = await connection.scalars(
+            text("SELECT episode_id FROM memory_episode_embeddings")
+        )
+    assert list(embedded) == [tomorrow.id]

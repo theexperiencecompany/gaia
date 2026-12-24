@@ -5,7 +5,7 @@ from datetime import datetime
 from enum import Enum, StrEnum
 from typing import Literal, TypeVar, cast
 
-from pgvector.sqlalchemy import Vector
+from pgvector.sqlalchemy import HALFVEC, Vector
 from pydantic import BaseModel
 import pytest
 from sqlalchemy import CheckConstraint, Column, DateTime, DefaultClause, MetaData, Table, Text
@@ -24,6 +24,7 @@ from app.db.tables.columns import (
     closed_sets,
     created_at_column,
     each_one_of,
+    half_vector,
     iso_currency,
     jsonb,
     literal_members,
@@ -217,3 +218,4 @@ def test_the_column_type_factories_build_their_postgres_types() -> None:
     assert isinstance(jsonb(), postgresql.JSONB)
     assert isinstance(array, postgresql.ARRAY) and isinstance(array.item_type, Text)
     assert isinstance(vector(), Vector)
+    assert isinstance(half_vector(), HALFVEC)

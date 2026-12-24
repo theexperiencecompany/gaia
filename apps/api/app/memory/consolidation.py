@@ -174,18 +174,23 @@ async def _debounce_waiter(user_id: str) -> None:
         with contextlib.suppress(Exception):
             async with wide_task("memory_consolidation", user=UserContext(id=user_id)):
                 await _debounce_wait()
-                pending = cast(
-                    "_PendingRecord | None",
-                    await get_and_delete_cache(CONSOLIDATION_PENDING_KEY.format(user_id=user_id)),
-                )
-                if not pending:
-                    return
-                doc_types = [MemoryDocType(value) for value in pending.get(_PENDING_DOC_TYPES, [])]
-                if doc_types:
-                    with count_memory_job(MemoryJob.CONSOLIDATE):
-                        await consolidate(user_id, doc_types)
+                await consolidate_pending(user_id)
     finally:
         _waiters.pop(user_id, None)
+
+
+async def consolidate_pending(user_id: str) -> None:
+    """Rewrite now the documents waiting for it; whoever claims the pending set first does the work."""
+    pending = cast(
+        "_PendingRecord | None",
+        await get_and_delete_cache(CONSOLIDATION_PENDING_KEY.format(user_id=user_id)),
+    )
+    if not pending:
+        return
+    doc_types = [MemoryDocType(value) for value in pending.get(_PENDING_DOC_TYPES, [])]
+    if doc_types:
+        with count_memory_job(MemoryJob.CONSOLIDATE):
+            await consolidate(user_id, doc_types)
 
 
 async def consolidate(

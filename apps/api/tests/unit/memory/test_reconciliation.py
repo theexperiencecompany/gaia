@@ -24,7 +24,7 @@ from app.embeddings.engine import active_model
 from app.memory import reconciliation
 from app.memory.extraction import SimilarMemory
 from app.memory.schemas import ExtractedFact, ReconcileBatchResult, ReconcileDecision
-from tests.helpers import last_await
+from tests.helpers import clock_at, last_await
 
 USER = "user-1"
 EMBEDDING = [0.1, 0.2]
@@ -267,15 +267,21 @@ class TestWhatTheStoreCannotShow:
     @pytest.mark.regression
     async def test_the_same_fact_twice_in_one_batch_is_kept_once(self) -> None:
         """Neither copy is in the store yet, so both came back NEW and both were stored."""
-        facts = [make_fact("Sam lives in Goa."), make_fact("sam lives in goa")]
+        facts = [
+            make_fact("Sam lives in Goa."),
+            make_fact("sam lives in goa"),
+            make_fact("Sam has a dog."),
+        ]
         with patch.object(memory_vectors, "nearest_memories", AsyncMock(return_value=[])):
-            results = await reconciliation.reconcile(USER, facts, [EMBEDDING, EMBEDDING])
+            results = await reconciliation.reconcile(USER, facts, [EMBEDDING, [0.2], EMBEDDING])
 
         assert [result.outcome for result in results] == [
             ReconcileOutcome.NEW,
             ReconcileOutcome.DUPLICATE,
+            ReconcileOutcome.NEW,
         ]
         assert results[1].target_memory_id is None
+        assert (results[1].fact, results[1].embedding) == (facts[1], [0.2])
 
     @pytest.mark.regression
     @pytest.mark.parametrize(
@@ -310,3 +316,26 @@ class TestWhatTheStoreCannotShow:
         assert result.target_memory_id == (
             None if expected is ReconcileOutcome.DUPLICATE else str(row.id)
         )
+
+    async def test_said_now_unless_told_otherwise_and_judged_for_this_user(self) -> None:
+        row = make_row("Sam lives in Goa.")
+        verdict = ReconcileDecision(
+            new_fact_index=0,
+            decision=ReconcileOutcome.UPDATES,
+            target_memory_id=str(row.id),
+        )
+        judge = AsyncMock(return_value=ReconcileBatchResult(decisions=[verdict]))
+        with (
+            patch.object(memory_vectors, "nearest_memories", AsyncMock(return_value=[(row, 0.9)])),
+            patch.object(reconciliation, "reconcile_facts", judge),
+            patch.object(reconciliation, "datetime", clock_at(NOW)),
+        ):
+            (result,) = await reconciliation.reconcile(USER, [make_fact("In Pune.")], [EMBEDDING])
+
+        assert result.outcome is ReconcileOutcome.UPDATES
+        assert last_await(judge).kwargs == {"user_id": USER}
+
+    async def test_a_missing_verdict_is_an_error_not_a_guess(self) -> None:
+        row = make_row("Sam lives in Goa.")
+        with pytest.raises(ValueError, match="zip"):
+            await _reconcile_one(make_fact("Sam lives in Pune."), row, similarity=0.9)

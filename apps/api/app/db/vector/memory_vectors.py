@@ -21,38 +21,15 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.constants.memory import HNSW_EF_SEARCH, HNSW_ITERATIVE_SCAN
-from app.db.live_parents import live_parents
 from app.db.memory_scope import EVERYTHING, RecallScope, TimeWindow
 from app.db.pgvector import cosine_distance, cosine_similarity, model_vector
-from app.db.tables.conversations import ConversationRow
 from app.db.tables.memory import (
-    MemoryConversationChunk,
     MemoryEmbedding,
     MemoryEpisode,
     MemoryEpisodeEmbedding,
     MemoryRecord,
 )
 from app.memory.pg_store._session import memory_session
-
-
-@dataclass(frozen=True)
-class ConversationChunk:
-    """A verbatim window of one conversation, ready to store."""
-
-    id: str
-    conversation_id: str
-    date: date
-    content: str
-    embedding: Sequence[float]
-
-
-@dataclass(frozen=True)
-class ChunkHit:
-    """A stored conversation chunk and its similarity to the query."""
-
-    date: date
-    content: str
-    similarity: float
 
 
 @dataclass(frozen=True)
@@ -190,96 +167,9 @@ async def nearest_episodes(
     ]
 
 
-async def upsert_conversation_chunks(
-    user_id: str, model: str, chunks: Sequence[ConversationChunk]
-) -> None:
-    """Store conversation chunks under model, replacing any earlier copy of the same chunk.
-
-    A chunk of a conversation the user deleted while it was being embedded is not stored.
-    """
-    if not chunks:
-        return
-    async with memory_session() as session:
-        live = set(
-            await session.scalars(
-                live_parents(
-                    ConversationRow.conversation_id,
-                    ConversationRow.user_id,
-                    user_id,
-                    {chunk.conversation_id for chunk in chunks},
-                )
-            )
-        )
-        kept = [chunk for chunk in chunks if chunk.conversation_id in live]
-        if kept:
-            statement = pg_insert(MemoryConversationChunk).values(
-                [
-                    {
-                        "id": chunk.id,
-                        "model": model,
-                        "user_id": user_id,
-                        "conversation_id": chunk.conversation_id,
-                        "date": chunk.date,
-                        "content": chunk.content,
-                        "embedding": list(chunk.embedding),
-                    }
-                    for chunk in kept
-                ]
-            )
-            await session.execute(
-                statement.on_conflict_do_update(
-                    index_elements=[MemoryConversationChunk.id, MemoryConversationChunk.model],
-                    set_={
-                        "content": statement.excluded.content,
-                        "embedding": statement.excluded.embedding,
-                    },
-                )
-            )
-        await session.commit()
-
-
-async def nearest_conversation_chunks(
-    user_id: str,
-    model: str,
-    query: Sequence[float],
-    n: int,
-    *,
-    window: TimeWindow = TimeWindow(),
-) -> list[ChunkHit]:
-    """Return up to n of the user's conversation chunks most similar to the query, best first."""
-    similarity = cosine_similarity(model_vector(MemoryConversationChunk.embedding, model), query)
-    statement = (
-        select(MemoryConversationChunk.date, MemoryConversationChunk.content, similarity)
-        .where(
-            MemoryConversationChunk.user_id == user_id,
-            MemoryConversationChunk.model == model,
-            *window.covers_day(MemoryConversationChunk.date),
-        )
-        .order_by(similarity.desc())
-        .limit(n)
-    )
-    async with memory_session() as session:
-        rows = (await session.execute(statement)).all()
-    return [
-        ChunkHit(date=day, content=content, similarity=float(score)) for day, content, score in rows
-    ]
-
-
-async def delete_conversation_chunks(user_id: str, conversation_id: str) -> None:
-    """Hard-delete the verbatim chunks of one conversation under every model."""
-    async with memory_session() as session:
-        await session.execute(
-            delete(MemoryConversationChunk).where(
-                MemoryConversationChunk.user_id == user_id,
-                MemoryConversationChunk.conversation_id == conversation_id,
-            )
-        )
-        await session.commit()
-
-
 async def delete_user(user_id: str) -> None:
-    """Hard-delete every vector the user has, under every model."""
+    """Hard-delete the vector of every memory and day the user has, under every model."""
     async with memory_session() as session:
-        for table in (MemoryEmbedding, MemoryEpisodeEmbedding, MemoryConversationChunk):
+        for table in (MemoryEmbedding, MemoryEpisodeEmbedding):
             await session.execute(delete(table).where(table.user_id == user_id))
         await session.commit()

@@ -1,13 +1,14 @@
 """CRUD for the episodic journal: one row per (user, local date)."""
 
+from collections.abc import Collection
 from datetime import date as date_type
 from typing import TypedDict
 
-from sqlalchemy import insert, or_, select
+from sqlalchemy import delete, exists, insert, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.db.memory_scope import TimeWindow
-from app.db.tables.memory import MemoryEpisode, MemoryEpisodeEntry
+from app.db.tables.memory import MemoryEpisode, MemoryEpisodeEmbedding, MemoryEpisodeEntry
 from app.memory.pg_store._session import LIKE_ESCAPE_CHAR, escape_like, memory_session
 
 
@@ -106,6 +107,44 @@ async def get_episodes_range(user_id: str, start: date_type, end: date_type) -> 
             .order_by(MemoryEpisode.date)
         )
         return list(result.scalars().all())
+
+
+async def get_journal_lines(user_id: str, days: Collection[date_type]) -> list[tuple[int, str]]:
+    """Return the id and text of every journal line written on the given days."""
+    async with memory_session() as session:
+        found = await session.execute(
+            select(MemoryEpisodeEntry.id, MemoryEpisodeEntry.text)
+            .join(MemoryEpisode)
+            .where(MemoryEpisode.user_id == user_id, MemoryEpisode.date.in_(sorted(days)))
+        )
+        return [(line, text) for line, text in found.all()]
+
+
+async def delete_journal_lines(user_id: str, lines: Collection[int]) -> None:
+    """Drop journal lines, and the summary of each day they were on: it drew on them.
+
+    The summary is written again from the lines left; a day with none left goes too.
+    """
+    async with memory_session() as session:
+        touched = await session.scalars(
+            delete(MemoryEpisodeEntry)
+            .where(MemoryEpisodeEntry.user_id == user_id, MemoryEpisodeEntry.id.in_(sorted(lines)))
+            .returning(MemoryEpisodeEntry.episode_id)
+        )
+        days = sorted(set(touched))
+        await session.execute(
+            delete(MemoryEpisode).where(
+                MemoryEpisode.id.in_(days),
+                ~exists().where(MemoryEpisodeEntry.episode_id == MemoryEpisode.id),
+            )
+        )
+        await session.execute(
+            update(MemoryEpisode).where(MemoryEpisode.id.in_(days)).values(summary=None)
+        )
+        await session.execute(
+            delete(MemoryEpisodeEmbedding).where(MemoryEpisodeEmbedding.episode_id.in_(days))
+        )
+        await session.commit()
 
 
 async def set_episode_summary(user_id: str, date: date_type, summary: str) -> None:

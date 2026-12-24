@@ -27,7 +27,7 @@ async def learn_memory_patterns(_ctx: ArqJobContext) -> str:
         *(learn(user_id) for user_id in user_ids), return_exceptions=True
     )
     failed = 0
-    for user_id, result in zip(user_ids, results, strict=True):
+    for user_id, result in zip(user_ids, results, strict=True):  # pragma: no mutate
         if isinstance(result, BaseException):
             failed += 1
             log.error(

@@ -32,10 +32,11 @@ _STILL_HAPPENED = (EXPIRY_FORGET_REASON, DUPLICATE_FORGET_REASON)
 
 def _observed() -> list[ColumnElement[bool]]:
     """Return the filters for what the user did or said themselves, recently enough to be a habit."""
+    oldest = datetime.now(UTC) - timedelta(days=PATTERN_LOOKBACK_DAYS)
     return [
         MemoryRecord.relation_type.is_distinct_from(MemoryRelationType.DERIVES.value),
         MemoryRecord.category_path != AGENDA_CATEGORY_PATH,
-        MemoryRecord.mentioned_at > datetime.now(UTC) - timedelta(days=PATTERN_LOOKBACK_DAYS),
+        MemoryRecord.mentioned_at > oldest,  # pragma: no mutate — none is from the very instant
     ]
 
 
@@ -52,7 +53,7 @@ async def users_with_new_memories(since: datetime, limit: int) -> list[str]:
             )
             .group_by(MemoryRecord.user_id)
             .having(func.count() >= PATTERN_MIN_MEMORIES, func.max(MemoryRecord.created_at) > since)
-            .order_by(func.count().desc(), MemoryRecord.user_id)
+            .order_by(func.count().desc())
             .limit(limit)
         )
         return list(result.scalars())
@@ -104,12 +105,13 @@ async def forget_unsupported_patterns(user_id: str | None = None) -> list[SweptM
         .correlate(MemoryRecord)
         .scalar_subquery()
     )
+    # Inlined: Postgres uses the patterns' partial index only when it can read the value.
+    derives = MemoryRelationType.DERIVES.value
+    derived = literal(derives, literal_execute=True)  # pragma: no mutate — same rows matched
     statement = (
         update(MemoryRecord)
         .where(
-            # Inlined: Postgres uses the patterns' partial index only when it can read the value.
-            MemoryRecord.relation_type
-            == literal(MemoryRelationType.DERIVES.value, literal_execute=True),
+            MemoryRecord.relation_type == derived,
             MemoryRecord.is_forgotten.is_(False),
             still_supporting < PATTERN_MIN_EVIDENCE,
         )

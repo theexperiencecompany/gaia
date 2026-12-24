@@ -18,7 +18,7 @@ from app.constants.memory import (
 )
 from app.db import memory_patterns
 from app.db.tables.memory import MemoryRecord
-from app.db.vector import memory_vectors
+from app.db.vector import memory_chats, memory_vectors
 from app.embeddings.engine import active_model, embed_batch
 from app.memory import cap_counter, pg_store, vector_index
 from app.memory.context import invalidate_core_context, invalidate_user_memory_caches
@@ -267,8 +267,8 @@ async def _reconsolidate_documents(user_id: str, row: MemoryRecord) -> None:
         await schedule_consolidation(user_id, doc_types)
 
 
-async def forget_memory(user_id: str, memory_id: str, reason: str) -> bool:
-    """Soft-delete a memory: hidden from recall, kept for lineage history."""
+async def retire_memory(user_id: str, memory_id: str, reason: str) -> bool:
+    """Take a memory out of recall, kept for lineage history: it is over, or was never right."""
     # Snapshot liveness before forgetting so the free-cap counter only
     # decrements when a fact that actually counted toward the live set is removed.
     before = await pg_store.get_memory(memory_id, user_id)
@@ -285,11 +285,6 @@ async def forget_memory(user_id: str, memory_id: str, reason: str) -> bool:
     if was_live:
         await cap_counter.adjust_live_count(user_id, -1)
     if before is not None:
-        if before.source_conversation_id:
-            # Forgetting a fact forfeits verbatim recall of the conversation
-            # that produced it: leaving the raw chunks searchable would keep
-            # the forgotten sentence quotable via search_conversations forever.
-            await memory_vectors.delete_conversation_chunks(user_id, before.source_conversation_id)
         await _reconsolidate_documents(user_id, before)
     unsupported = await memory_patterns.forget_unsupported_patterns(user_id)
     await cap_counter.adjust_live_count(user_id, -len(unsupported))
@@ -307,6 +302,7 @@ async def delete_all(user_id: str) -> int:
     await cancel_consolidation(user_id)
     deleted = await pg_store.delete_all_memories(user_id)
     await memory_vectors.delete_user(user_id)
+    await memory_chats.forget_chats(user_id)
     await cap_counter.set_cached_live_count(user_id, 0)
     await invalidate_user_memory_caches(user_id)
     schedule_memory_vfs_sync(user_id)

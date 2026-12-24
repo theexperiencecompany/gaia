@@ -7,7 +7,7 @@ id-resolution and lineage logic under test is real.
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 import uuid
 
 import pytest
@@ -18,7 +18,8 @@ from app.db.tables.memory import MemoryRecord
 from app.db.vector import memory_vectors
 from app.embeddings.engine import active_model
 from app.memory import cap_counter, consolidation, management, pg_store, vector_index
-from app.memory.management import MemoryNotFoundError, forget_memory, update_memory
+from app.memory.management import MemoryNotFoundError, retire_memory, update_memory
+from app.memory.pg_store.memories import SweptMemory
 from tests.helpers import last_await
 
 USER = "user-1"
@@ -65,7 +66,7 @@ def make_row(
 
 @dataclass(frozen=True)
 class Boundaries:
-    """Every mocked I/O edge of update_memory / forget_memory, for assertion."""
+    """Every mocked I/O edge of update_memory / retire_memory, for assertion."""
 
     get_memory: AsyncMock
     get_chain: AsyncMock
@@ -73,7 +74,6 @@ class Boundaries:
     mark_forgotten: AsyncMock
     forget_unsupported: AsyncMock
     upsert_memories: AsyncMock
-    delete_conversation_chunks: AsyncMock
     embed_batch: AsyncMock
     schedule_consolidation: AsyncMock
     index_memories: AsyncMock
@@ -81,7 +81,7 @@ class Boundaries:
 
 @pytest.fixture
 def boundaries() -> Iterator[Boundaries]:
-    """Patch every I/O edge of management.update_memory / forget_memory."""
+    """Patch every I/O edge of management.update_memory / retire_memory."""
     edges = Boundaries(
         get_memory=AsyncMock(return_value=None),
         get_chain=AsyncMock(return_value=[]),
@@ -89,7 +89,6 @@ def boundaries() -> Iterator[Boundaries]:
         mark_forgotten=AsyncMock(return_value=True),
         forget_unsupported=AsyncMock(return_value=[]),
         upsert_memories=AsyncMock(return_value=None),
-        delete_conversation_chunks=AsyncMock(return_value=None),
         embed_batch=AsyncMock(return_value=[[0.1, 0.2]]),
         schedule_consolidation=AsyncMock(return_value=None),
         index_memories=AsyncMock(return_value=None),
@@ -108,7 +107,6 @@ def boundaries() -> Iterator[Boundaries]:
         patch.multiple(
             memory_vectors,
             upsert_memories=edges.upsert_memories,
-            delete_conversation_chunks=edges.delete_conversation_chunks,
         ),
         patch.object(cap_counter, "adjust_live_count", AsyncMock(return_value=None)),
         patch.multiple(
@@ -315,7 +313,7 @@ class TestForgetAndUpdateReconsolidateCoreDocuments:
         row = make_row(category_path="relationships/sam")
         boundaries.get_memory.return_value = row
 
-        assert await forget_memory(USER, str(row.id), "user asked") is True
+        assert await retire_memory(USER, str(row.id), "user asked") is True
 
         boundaries.schedule_consolidation.assert_awaited_once_with(
             USER, {MemoryDocType.PEOPLE_MD, MemoryDocType.USER_MD}
@@ -326,8 +324,16 @@ class TestForgetAndUpdateReconsolidateCoreDocuments:
     ) -> None:
         row = make_row()
         boundaries.get_memory.return_value = row
-        await forget_memory(USER, str(row.id), "user asked")
+        boundaries.forget_unsupported.return_value = [
+            SweptMemory(user_id=USER, memory_id=name) for name in ("p1", "p2")
+        ]
+        counted = AsyncMock()
+
+        with patch.object(cap_counter, "adjust_live_count", counted):
+            await retire_memory(USER, str(row.id), "user asked")
+
         boundaries.forget_unsupported.assert_awaited_once_with(USER)
+        assert counted.await_args_list == [call(USER, -1), call(USER, -2)]
 
     async def test_a_non_durable_fact_schedules_no_reconsolidation(
         self, boundaries: Boundaries
@@ -338,7 +344,7 @@ class TestForgetAndUpdateReconsolidateCoreDocuments:
         row.shelf_life = MemoryShelfLife.STATE.value
         boundaries.get_memory.return_value = row
 
-        assert await forget_memory(USER, str(row.id), "stale") is True
+        assert await retire_memory(USER, str(row.id), "stale") is True
 
         boundaries.schedule_consolidation.assert_not_awaited()
 
@@ -348,43 +354,9 @@ class TestForgetAndUpdateReconsolidateCoreDocuments:
         boundaries.get_memory.return_value = make_row(category_path="relationships/sam")
         boundaries.mark_forgotten.return_value = False
 
-        assert await forget_memory(USER, str(uuid.uuid4()), "user asked") is False
+        assert await retire_memory(USER, str(uuid.uuid4()), "user asked") is False
 
         boundaries.schedule_consolidation.assert_not_awaited()
-
-
-@pytest.mark.unit
-class TestForgetMemoryDeletesConversationChunks:
-    async def test_forgetting_a_sourced_fact_deletes_that_conversations_chunks(
-        self, boundaries: Boundaries
-    ) -> None:
-        row = make_row()
-        row.source_conversation_id = "conv-42"
-        boundaries.get_memory.return_value = row
-
-        assert await forget_memory(USER, str(row.id), "user asked") is True
-
-        boundaries.delete_conversation_chunks.assert_awaited_once_with(USER, "conv-42")
-
-    async def test_forgetting_an_unsourced_fact_touches_no_chunks(
-        self, boundaries: Boundaries
-    ) -> None:
-        row = make_row()
-        boundaries.get_memory.return_value = row
-
-        assert await forget_memory(USER, str(row.id), "user asked") is True
-
-        boundaries.delete_conversation_chunks.assert_not_awaited()
-
-    async def test_a_failed_forget_deletes_no_chunks(self, boundaries: Boundaries) -> None:
-        sourced = make_row()
-        sourced.source_conversation_id = "conv-42"
-        boundaries.get_memory.return_value = sourced
-        boundaries.mark_forgotten.return_value = False
-
-        assert await forget_memory(USER, str(uuid.uuid4()), "user asked") is False
-
-        boundaries.delete_conversation_chunks.assert_not_awaited()
 
 
 @pytest.mark.unit

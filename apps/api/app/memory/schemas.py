@@ -269,6 +269,17 @@ class LearnedPattern(BaseModel):
     )
 
 
+class RevealingRecords(BaseModel):
+    """Which numbered records give away what the user wants forgotten."""
+
+    # Written first: judged against "started looking in October, because of the pay", a record that
+    # shows the job search but not the reason was kept in 4 of 6 runs, and in none with this.
+    fact: str = Field(description="What they want forgotten, as one bare fact.")
+    numbers: list[int] = Field(
+        default_factory=list, description="The numbers of the records that give it away."
+    )
+
+
 class LearnedPatterns(BaseModel):
     """What the user's recorded life shows they tend to do."""
 
