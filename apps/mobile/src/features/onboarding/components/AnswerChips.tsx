@@ -16,7 +16,8 @@ import { SparklesIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { haptics } from "@/ui/haptics";
 import { fonts } from "@/ui/theme";
-import { appears, fadesOut, reshapes, useCue, useMotion } from "../motion";
+import { appears, fadesOut, reshapes, useMotion } from "../motion";
+import { useCue } from "../rehearsal";
 import type { Takeoff } from "./AnswerBubble";
 import { ThreadRow } from "./ThreadRow";
 
@@ -36,6 +37,8 @@ interface ChipProps {
   role: "radio" | "checkbox";
   isPicked: boolean;
   blockedReason?: string;
+  /** Goes without fading: the answers come back as one, over where it was. */
+  goesAtOnce: boolean;
   onFrame: (frame: LayoutRectangle) => void;
   onPress: () => void;
 }
@@ -45,6 +48,7 @@ function Chip({
   role,
   isPicked,
   blockedReason,
+  goesAtOnce,
   onFrame,
   onPress,
 }: ChipProps) {
@@ -57,7 +61,7 @@ function Chip({
       onLayout={({ nativeEvent }) => onFrame(nativeEvent.layout)}
       style={styles.cell}
       entering={appears(motion)}
-      exiting={fadesOut(motion)}
+      exiting={goesAtOnce ? undefined : fadesOut(motion)}
       layout={reshapes(motion)}
     >
       <InheritedTextStyle.Provider value={text}>
@@ -95,6 +99,8 @@ interface AnswerChipsProps {
   picked: ReadonlySet<string>;
   /** Why no more can be picked; the rest are dimmed. */
   blockedReason?: string;
+  /** Only what is picked is here, beside the message box. */
+  isAside?: boolean;
   /** `from` is how far the answer was from the place its message takes. */
   onPick: (value: string, from?: Takeoff) => void;
 }
@@ -106,6 +112,7 @@ export function AnswerChips({
   isMultiple = false,
   picked,
   blockedReason,
+  isAside = false,
   onPick,
 }: AnswerChipsProps) {
   const motion = useMotion();
@@ -145,6 +152,7 @@ export function AnswerChips({
                 blockedReason={
                   picked.has(option.value) ? undefined : blockedReason
                 }
+                goesAtOnce={isAside}
                 onFrame={(frame) => frames.current.set(option.value, frame)}
                 onPress={() => {
                   haptics.selection();

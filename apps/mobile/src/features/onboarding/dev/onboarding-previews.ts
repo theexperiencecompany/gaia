@@ -1,7 +1,7 @@
 import { FIELD_NAMES, questions } from "@gaia/shared/onboarding/questions";
 import type { OnboardingState } from "@gaia/shared/onboarding/state/types";
-import type { CueName } from "../motion";
 import type { PlanStatus } from "../onboarding-ports";
+import type { CueName } from "../rehearsal";
 
 /** How the made-up server behaves. */
 export type Answering = "quickly" | "never" | "failing" | "offline";

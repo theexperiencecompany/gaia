@@ -66,6 +66,8 @@ interface FloatingFooterProps {
   space: FooterSpace;
   /** Told when what floats grows or shrinks. */
   onResize?: (height: number) => void;
+  /** How visible its fade is, for a footer that stays mounted while it is away. */
+  shown?: SharedValue<number>;
   children: ReactNode;
 }
 
@@ -73,11 +75,13 @@ interface FloatingFooterProps {
 export function FloatingFooter({
   space: { height, lift, rest },
   onResize,
+  shown,
   children,
 }: FloatingFooterProps) {
   const style = useAnimatedStyle(() => ({
     transform: [{ translateY: -lift.get() }],
   }));
+  const fadeStyle = useAnimatedStyle(() => ({ opacity: shown?.get() ?? 1 }));
   const isEmpty = Children.toArray(children).length === 0;
   return (
     <Animated.View
@@ -85,12 +89,16 @@ export function FloatingFooter({
       style={[styles.root, { paddingBottom: rest }, style]}
     >
       {/* With nothing floating it stays below the last line at rest, and never dims it. */}
-      <View
+      <Animated.View
         pointerEvents="none"
-        style={[styles.fade, isEmpty && { top: "auto", height: rest }]}
+        style={[
+          styles.fade,
+          isEmpty && { top: "auto", height: rest },
+          fadeStyle,
+        ]}
       >
         <EdgeFade edge="bottom" />
-      </View>
+      </Animated.View>
       <View
         pointerEvents="box-none"
         onLayout={({ nativeEvent }) => {

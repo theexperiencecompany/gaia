@@ -26,8 +26,9 @@ import { PaymentStep } from "@/features/billing/PaymentStep";
 import { haptics } from "@/ui/haptics";
 import { colors } from "@/ui/theme";
 import { useOnboardingFlow } from "../hooks/useOnboardingFlow";
-import { useCue } from "../motion";
 import type { OnboardingPorts } from "../onboarding-ports";
+import { ownWordsPromptAt } from "../own-words-prompt";
+import { useCue } from "../rehearsal";
 import { AnswerBubble, type Takeoff } from "./AnswerBubble";
 import { type Asking, ClosingTurn, useAsking } from "./ClosingTurn";
 import { Conversation } from "./Conversation";
@@ -256,6 +257,7 @@ export function OnboardingFlow({ ports }: { ports: OnboardingPorts }) {
           <View style={styles.column}>
             <Conversation
               stepKey={stepKey}
+              prompt={ownWordsPromptAt(state.questionIndex)}
               reservedFooter={
                 isAsking && state.questionIndex === 1 ? CONTINUE_HEIGHT : 0
               }

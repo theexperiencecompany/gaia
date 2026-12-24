@@ -45,12 +45,15 @@ export class RestingThread {
   private content: View | null = null;
   private viewport = 0;
   private lift = 0;
+  /** The box is always there, so its height is known before it opens. */
+  private boxHeight = 0;
   private footerHeight = 0;
   private floating: string | null = null;
   private stepKey: string | null = null;
   private hasRested = false;
   private isReading = false;
   private isCheckDue = false;
+  private isPutAway = false;
 
   surroundWith = (around: Surroundings) => {
     this.around = around;
@@ -95,15 +98,27 @@ export class RestingThread {
     this.viewport = height;
     this.settle(true);
   };
+  onBox = (height: number) => {
+    this.boxHeight = height;
+    this.settle();
+  };
   onFooter = (height: number) => {
     this.footerHeight = height;
     this.settle();
   };
   onKeyboard = (height: number) => {
+    if (height > 0) this.isPutAway = false;
     const rest = this.around?.footerRest ?? 0;
     this.lift = height > 0 ? Math.max(0, height + FOOTER_GAP_BELOW - rest) : 0;
     this.settle();
   };
+
+  putKeyboardAway = () => {
+    this.isPutAway = true;
+    Keyboard.dismiss();
+  };
+  /** Whether a finger sent the keyboard away: a tap on the thread, or a drag. iOS may too, unasked. */
+  wasKeyboardPutAway = () => this.isPutAway;
 
   /** A new step always takes the view, and starts without a keyboard. */
   takeStep = (stepKey: string) => {
@@ -116,6 +131,7 @@ export class RestingThread {
   };
 
   onDragStart = () => {
+    this.isPutAway = true;
     this.isReading = true;
     this.around?.mover.stop();
     this.around?.mover.setReveal(true, this.around.motion);
@@ -161,10 +177,12 @@ export class RestingThread {
     const rows = this.measure();
     if (rows.length === 0) return;
     const { lift, isReading } = this;
+    const isWriting = this.floating === OWN_WORDS_FOOTER;
+    const buttonHeight = this.floating === null ? 0 : this.footerHeight;
     const footer =
       Math.max(
         lift > 0 ? 0 : reservedFooter,
-        this.floating === null ? 0 : this.footerHeight,
+        isWriting ? this.boxHeight : buttonHeight,
       ) +
       footerRest +
       lift +
@@ -178,7 +196,7 @@ export class RestingThread {
       return;
     }
     // Writing with the keyboard away: the thread is where it was before they began.
-    const isAside = this.floating === OWN_WORDS_FOOTER && lift === 0;
+    const isAside = isWriting && lift === 0;
     const isFirst = !this.hasRested;
     this.hasRested = true;
     mover.go(

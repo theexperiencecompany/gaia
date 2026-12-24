@@ -8,10 +8,8 @@ import {
   needOptionsFor,
   needsHint,
   OTHER_NEED,
-  OTHER_NEED_MAX_LENGTH,
   OTHER_NEED_OPTION,
   OTHER_PROFESSION,
-  PROFESSION_MAX_LENGTH,
   professionOptions,
   questions,
   ROLE_PHRASES,
@@ -25,24 +23,14 @@ import type {
   Action,
   OnboardingState,
 } from "@gaia/shared/onboarding/state/types";
-import {
-  type Dispatch,
-  useEffect,
-  useEffectEvent,
-  useRef,
-  useState,
-} from "react";
-import { Keyboard, Pressable, StyleSheet, Text, View } from "react-native";
+import { type Dispatch, useLayoutEffect, useState } from "react";
+import { StyleSheet, Text, View } from "react-native";
 import { RaisedButton } from "@/components/card-kit/raised-button";
-import { Cancel01Icon } from "@/components/icons";
-import { haptics } from "@/ui/haptics";
-import { MessageBox, SendButton } from "@/ui/MessageBox";
-import { messageBoxButton } from "@/ui/message-box-button";
-import type { TextInputRef } from "@/ui/SearchField";
 import { colors, fonts } from "@/ui/theme";
+import { useFooterPlace } from "../hooks/useFooterPlace";
 import { usePaceDone } from "../hooks/usePaceDone";
-import { useCue } from "../motion";
-import { OWN_WORDS_FOOTER } from "../resting-thread";
+import { useCue } from "../rehearsal";
+import type { Writing } from "../thread-context";
 import type { Takeoff } from "./AnswerBubble";
 import { AnswerChips, type AnswerOption } from "./AnswerChips";
 import { ConversationFooter } from "./ConversationFooter";
@@ -54,119 +42,16 @@ interface AnswersProps {
   onTakeoff: (from?: Takeoff) => void;
 }
 
-interface OwnWordsProps {
-  label: string;
-  placeholder: string;
-  maxLength: number;
-  initial?: string;
-  onSend: (words: string) => void;
-  /** Closed without sending. */
-  onLeave: () => void;
-}
-
-const COUNTER_WINDOW = 10;
-
-/** Holds what is being written, so a keystroke redraws only the box. */
-function OwnWordsBox({
-  label,
-  placeholder,
-  maxLength,
-  initial = "",
-  onSend,
-  onLeave,
-}: OwnWordsProps) {
-  const [words, setWords] = useState(initial);
-  const input = useRef<TextInputRef>(null);
-  const isEmpty = !words.trim();
-  const left = maxLength - words.length;
-  const send = () => {
-    if (!isEmpty) onSend(words.trim());
-  };
-  const close = () => {
-    Keyboard.dismiss();
-    onLeave();
-  };
-
-  // Losing focus says nothing about what they want. A keyboard put away with nothing written does.
-  const whenPutAway = useEffectEvent(() => {
-    if (isEmpty) onLeave();
-  });
-  useEffect(() => {
-    let wasUp = false;
-    const shown = Keyboard.addListener("keyboardDidShow", () => {
-      wasUp = true;
-    });
-    // With the keyboard, not after it; Android only says when it has gone.
-    const hidden = (["keyboardWillHide", "keyboardDidHide"] as const).map(
-      (event) =>
-        Keyboard.addListener(event, () => {
-          if (wasUp) whenPutAway();
-          wasUp = false;
-        }),
-    );
-    return () => {
-      shown.remove();
-      for (const listener of hidden) listener.remove();
-    };
-  }, []);
-
-  useCue("type", setWords);
-  useCue("send", send);
-  useCue("hideKeyboard", () => Keyboard.dismiss());
-  useCue("showKeyboard", () => input.current?.focus());
-
-  return (
-    <MessageBox
-      inputRef={input}
-      testID="onboarding-own-words"
-      accessibilityLabel={label}
-      value={words}
-      onChangeText={setWords}
-      placeholder={placeholder}
-      maxLength={maxLength}
-      returnKeyType="send"
-      submitBehavior="submit"
-      onSubmitEditing={send}
-      autoFocus
-      controls={
-        <>
-          <Pressable
-            testID="onboarding-own-words-close"
-            accessibilityRole="button"
-            accessibilityLabel="Back to the answers"
-            hitSlop={6}
-            onPress={() => {
-              haptics.tap();
-              close();
-            }}
-            style={({ pressed }) => [
-              messageBoxButton.round,
-              pressed && messageBoxButton.pressed,
-            ]}
-          >
-            <Cancel01Icon size={18} color={colors.textSecondary} />
-          </Pressable>
-          <Text style={styles.count}>
-            {left <= COUNTER_WINDOW ? `${words.length}/${maxLength}` : ""}
-          </Text>
-          <SendButton
-            testID="onboarding-own-words-send"
-            isReady={!isEmpty}
-            onPress={send}
-          />
-        </>
-      }
-    />
+/** Opens the message box while this is here. Its words go to `onSend`. */
+function OwnWords(writing: Writing) {
+  const { write, stopWriting } = useFooterPlace();
+  const { initial, onSend, onLeave } = writing;
+  useLayoutEffect(
+    () => write({ initial, onSend, onLeave }),
+    [write, initial, onSend, onLeave],
   );
-}
-
-/** An answer the list does not have, written where messages to GAIA are written. */
-function OwnWords(props: OwnWordsProps) {
-  return (
-    <ConversationFooter id={OWN_WORDS_FOOTER}>
-      <OwnWordsBox {...props} />
-    </ConversationFooter>
-  );
+  useLayoutEffect(() => stopWriting, [stopWriting]);
+  return null;
 }
 
 /** Q1: one tap, or "Other" in their words. */
@@ -182,13 +67,15 @@ function JobAnswers({
   const [isWriting, setIsWriting] = useState(draftChoice === OTHER_PROFESSION);
   const send = (value: string) =>
     dispatch({ type: "answer", field: FIELD_NAMES.PROFESSION, value });
-  useCue("write", () => setIsWriting(true));
+  const { bringKeyboard } = useFooterPlace();
+  const startWriting = () => {
+    bringKeyboard();
+    setIsWriting(true);
+  };
+  useCue("write", startWriting);
   if (isWriting)
     return (
       <OwnWords
-        label="Your job, in your words"
-        placeholder="What do you do?"
-        maxLength={PROFESSION_MAX_LENGTH}
         initial={isTyped ? draftChoice : ""}
         onSend={(words) => {
           onTakeoff();
@@ -211,7 +98,7 @@ function JobAnswers({
       picked={new Set(picked ? [picked] : [])}
       onPick={(value, from) => {
         if (value === OTHER_PROFESSION) {
-          setIsWriting(true);
+          startWriting();
           return;
         }
         onTakeoff(from);
@@ -226,6 +113,12 @@ function NeedsAnswers({ state, dispatch, onTakeoff }: AnswersProps) {
   const { selectedNeeds, otherNeed, otherNeedOpen } = state;
   const theirs = otherNeed.trim();
   const [isWriting, setIsWriting] = useState(otherNeedOpen && !theirs);
+  /** Coming back from the box, the answers arrive again, all together. */
+  const [arrivals, setArrivals] = useState(0);
+  const stopWriting = () => {
+    setIsWriting(false);
+    setArrivals(arrivals + 1);
+  };
   const profession = state.responses[FIELD_NAMES.PROFESSION] ?? null;
   const rolePhrase = profession ? ROLE_PHRASES[profession] : undefined;
   const hasTheirs = theirs !== "";
@@ -256,13 +149,20 @@ function NeedsAnswers({ state, dispatch, onTakeoff }: AnswersProps) {
   const pick = (value: string) => {
     if (isKnownNeed(value)) dispatch({ type: "toggleNeed", value });
     else if (hasTheirs) dropTheirs();
-    else setIsWriting(true);
+    else startWriting();
   };
-  useCue("write", () => setIsWriting(true));
+  const { bringKeyboard } = useFooterPlace();
+  const startWriting = () => {
+    bringKeyboard();
+    setIsWriting(true);
+  };
+  useCue("write", startWriting);
   useCue("continue", submit);
   return (
     <>
       <AnswerChips
+        key={arrivals}
+        isAside={isWriting}
         label="What do you want off your plate first?"
         isMultiple
         options={
@@ -275,18 +175,14 @@ function NeedsAnswers({ state, dispatch, onTakeoff }: AnswersProps) {
       />
       {isWriting ? (
         <OwnWords
-          label="Something else, in your words"
-          placeholder="What else should I take over?"
-          maxLength={OTHER_NEED_MAX_LENGTH}
           onSend={(words) => {
             if (!otherNeedOpen) dispatch({ type: "toggleOtherNeed" });
             dispatch({ type: "setOtherNeed", value: words });
-            setIsWriting(false);
-            Keyboard.dismiss();
+            stopWriting();
           }}
           onLeave={() => {
             dropTheirs();
-            setIsWriting(false);
+            stopWriting();
           }}
         />
       ) : null}
@@ -342,14 +238,6 @@ export function QuestionAnswers(props: AnswersProps) {
 }
 
 const styles = StyleSheet.create({
-  count: {
-    flex: 1,
-    textAlign: "right",
-    color: colors.textSecondary,
-    fontFamily: fonts.regular,
-    fontSize: 13,
-    fontVariant: ["tabular-nums"],
-  },
   continue: { gap: 10 },
   hint: {
     color: colors.textSecondary,
