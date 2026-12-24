@@ -552,6 +552,7 @@ class TestSnoozeReminder:
             AsyncMock(return_value=again),
         ) as snooze:
             response = await client.post(f"{API}/rem_1/snooze", json={"notification_id": "n1"})
+            snooze.assert_awaited_once_with("rem_1", "n1", USER_ID)
             async with captured_wide_event() as live:
                 await snooze_reminder_endpoint(
                     "rem_1", SnoozeReminderRequest(notification_id="n1"), USER_ID
@@ -560,7 +561,6 @@ class TestSnoozeReminder:
 
         assert response.status_code == 200
         assert response.json()["id"] == "rem_2"
-        snooze.assert_awaited_with("rem_1", "n1", USER_ID)
         assert (event["user"], event["reminder"]) == (
             {"id": USER_ID},
             {"operation": "snooze", "id": "rem_1"},
