@@ -7,6 +7,7 @@ import { RaisedButton } from "@/components/ui/raised-button";
 import { useConnectLinkPreview } from "../hooks/useConnectLinkPreview";
 import { ConnectLinkExpired } from "./ConnectLinkExpired";
 import { ConnectLinkLogos } from "./ConnectLinkLogos";
+import { ConnectLinkOtherAccount } from "./ConnectLinkOtherAccount";
 
 interface ConnectLinkCardProps {
   code: string;
@@ -25,6 +26,14 @@ export function ConnectLinkCard({ code, action }: ConnectLinkCardProps) {
   }
 
   const preview = state.kind === "ready" ? state.preview : null;
+  if (preview?.signed_in_as) {
+    return (
+      <ConnectLinkOtherAccount
+        preview={preview}
+        signedInAs={preview.signed_in_as}
+      />
+    );
+  }
   return (
     <form method="post" action={action}>
       <input type="hidden" name="code" value={code} />

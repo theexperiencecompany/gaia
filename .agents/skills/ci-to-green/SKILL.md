@@ -90,7 +90,7 @@ mapped tests and a ready replay selector. Fix in this order:
 
 It runs the PR's **newly marked** `@pytest.mark.regression` tests against the base app
 and needs each one to FAIL there. An ERROR (import) or SKIP proves nothing. A test only
-the unit slices own is proven on every push (lint-python's `regression-proof` check); one
+the unit slices own is proven on every push (verify-contracts' `regression-proof` check); one
 that needs services, in the integration slice in the merge queue.
 
 "cannot run on base — <file>: <error>" means the PR's test tree does not even collect

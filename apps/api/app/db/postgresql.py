@@ -22,7 +22,7 @@ from app.config.settings import settings
 from app.constants.log_tags import LogTag
 from app.core.lazy_loader import MissingKeyStrategy, lazy_provider, providers
 from app.db.metrics import POOL_WAIT_SECONDS
-from app.db.schema_migrations import require_schema_at_head, upgrade_to_head
+from app.db.schema_migrations import require_schema_not_behind, upgrade_to_head
 from app.db.store_timing import instrument_postgres
 from shared.py.wide_events import log
 
@@ -93,7 +93,7 @@ def _adapt_url_for_asyncpg(postgres_url: str) -> tuple[str, dict[str, AsyncpgSsl
 async def bootstrap_schema(conn: AsyncConnection) -> None:
     """Before the engine serves a query: migrate to head in development, elsewhere refuse a schema behind it."""
     await conn.run_sync(
-        upgrade_to_head if settings.deployment.migrates_on_boot else require_schema_at_head
+        upgrade_to_head if settings.deployment.migrates_on_boot else require_schema_not_behind
     )
 
 
