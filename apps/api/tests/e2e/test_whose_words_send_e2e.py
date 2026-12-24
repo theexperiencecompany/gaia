@@ -44,7 +44,7 @@ from tests.e2e._harness.gated_apps import (
     offered,
     run_calling,
 )
-from tests.e2e._harness.graph_run import call
+from tests.e2e._harness.graph_run import ToolCall, call
 from tests.e2e._harness.scripts import FLOWCHART, WAITING, prompt_reading, redeem
 from tests.e2e._harness.step_stack import OpenStack
 from tests.e2e._harness.task_runs import run_task, run_what_is_due
@@ -156,6 +156,16 @@ async def test_a_task_gaia_made_sends_once_the_user_rewords_it_themselves(
     assert await sends(task_id)
 
 
+def _ended(report: str) -> ToolCall:
+    """End a run the way a task's run does: with the record its notes are kept from."""
+    record = {"log": report, "now_true": report}
+    return call(
+        "finish_task",
+        {"result": report, "outcome": "schedule", "record": record},
+        call_id="tc_end",
+    )
+
+
 async def test_an_answer_they_type_lasts_through_an_approval_and_ends_with_its_run(
     open_stack: OpenStack, owner: AuthenticatedUser, sent: Calls
 ) -> None:
@@ -180,15 +190,14 @@ async def test_an_answer_they_type_lasts_through_an_approval_and_ends_with_its_r
             # Told the answer, it first draws, which asks.
             call("retrieve_tools", {"exact_tool_names": ["create_flowchart"]}, call_id="tc_find"),
             call("create_flowchart", FLOWCHART, call_id="tc_flow"),
-            WAITING,
+            _ended(WAITING),
             # Told yes, it draws, and then writes to whom they named.
             redeem(),
             writes,
-            "Wrote to the office.",
+            _ended("Wrote to the office."),
             # The next day's run, which nobody answered anything.
             writes,
-            # Asked for more, a run that repeats says the same.
-            *["It waits for a yes."] * 3,
+            _ended("It waits for a yes."),
         ]
     )
     async with open_stack(executor=executor, comms=["Done."] * 6):
