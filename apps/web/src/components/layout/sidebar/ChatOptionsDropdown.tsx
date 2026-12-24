@@ -201,7 +201,7 @@ export default function ChatOptionsDropdown({
                     variant="secondary"
                     onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
                       if (e.nativeEvent.isComposing) return;
-                      if (e.key === "Enter") handleEdit();
+                      if (e.key === "Enter") void handleEdit();
                     }}
                   />
                 </TextField>

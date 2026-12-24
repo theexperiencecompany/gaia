@@ -153,7 +153,7 @@ export function DesktopPermissions() {
                   shape="md"
                   variant="default-soft"
                   onPress={() => {
-                    handleRequest(row);
+                    void handleRequest(row);
                   }}
                 >
                   {row.promptable ? "Allow" : "Open Settings"}

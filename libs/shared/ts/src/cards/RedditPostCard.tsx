@@ -93,11 +93,11 @@ export function RedditPostCard({ post }: RedditPostCardProps) {
             <Text className="font-medium text-[#FF4500]">
               {formatCompactNumber(post.score)}
             </Text>
-            {post.upvote_ratio && (
+            {post.upvote_ratio ? (
               <Text className="text-xs text-gray-500">
                 ({Math.round(post.upvote_ratio * 100)}%)
               </Text>
-            )}
+            ) : null}
           </Box>
 
           {/* Comments */}

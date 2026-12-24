@@ -153,7 +153,7 @@ export default function WorkflowSection({
         console.error("Failed to fetch workflow:", err);
       }
     };
-    fetchWorkflow();
+    void fetchWorkflow();
 
     return () => {
       mounted = false;
