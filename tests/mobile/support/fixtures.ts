@@ -1,10 +1,10 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { test as base } from "@e2e-dev/mobile";
-import type { APIRequest } from "e2e";
+import { test as base, type MobileFixtures } from "@e2e-dev/mobile";
+import { type APIRequest, expect, type Screen } from "e2e";
 
 /** Origin of the local GAIA sim stack the suite runs against (ports from .env.worktree). */
-const API_ORIGIN = (
+export const API_ORIGIN = (
   process.env.GAIA_API_ORIGIN ??
   `http://localhost:${process.env.API_PORT ?? "8120"}`
 ).replace(/\/+$/, "");
@@ -19,7 +19,7 @@ export interface MobileAccount {
 }
 
 /** Mint a fresh dev user with onboarding complete and (by default) one seeded conversation. */
-async function createAccount(
+export async function createAccount(
   request: APIRequest,
   { conversations = 1 }: { conversations?: number } = {},
 ): Promise<MobileAccount> {
@@ -45,7 +45,7 @@ async function createAccount(
   return { email, userId: id, headers: { "X-Dev-User": email } };
 }
 
-async function removeAccount(
+export async function removeAccount(
   request: APIRequest,
   account: MobileAccount,
 ): Promise<void> {
@@ -72,6 +72,56 @@ export async function createQrCode(
 /** The deep link the connect-phone landing page opens for a scanned code. */
 export function qrDeepLink(code: string, origin: string = API_ORIGIN): string {
   return `gaiamobile://auth/qr?code=${encodeURIComponent(code)}&api=${encodeURIComponent(origin)}`;
+}
+
+/** Scan the code the web shows, through origin when the test stands between phone and API. */
+export async function signIn(
+  device: MobileFixtures["device"],
+  screen: Screen,
+  code: string,
+  origin?: string,
+): Promise<void> {
+  await device.openLink(qrDeepLink(code, origin));
+  // iOS may ask "Open in “Gaia”?" when a custom scheme opens from outside the app.
+  await screen
+    .getByRole("button", "Open")
+    .tap({ timeout: 10_000 })
+    .catch(() => undefined);
+  await screen.getByTestId("qr-login-screen-confirm").tap();
+  await expect(screen.getByTestId("chat-screen")).toBeVisible();
+}
+
+interface LinkedPhone {
+  id: string;
+}
+
+/** The phones the web's settings list as signed in to the account. */
+export async function linkedPhones(
+  request: APIRequest,
+  account: MobileAccount,
+): Promise<LinkedPhone[]> {
+  const response = await request.get(`${API}/mobile-auth/devices`, {
+    headers: account.headers,
+  });
+  if (response.status !== 200)
+    throw new Error(`list phones: ${response.status} ${await response.text()}`);
+  return (await response.json<{ devices: LinkedPhone[] }>()).devices;
+}
+
+/** Unlink every phone of the account, as its owner does on the web. */
+export async function unlinkPhones(
+  request: APIRequest,
+  account: MobileAccount,
+): Promise<void> {
+  for (const { id } of await linkedPhones(request, account)) {
+    const response = await request.delete(`${API}/mobile-auth/devices/${id}`, {
+      headers: account.headers,
+    });
+    if (response.status !== 200)
+      throw new Error(
+        `unlink phone: ${response.status} ${await response.text()}`,
+      );
+  }
 }
 
 interface WorkerFixtures {
@@ -119,4 +169,4 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
 });
 
 export { describe } from "@e2e-dev/mobile";
-export { expect } from "e2e";
+export { expect };

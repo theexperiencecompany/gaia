@@ -25,7 +25,7 @@ class DeviceTokensRepository(UserScopedPostgresRepository[DeviceTokenDocument, D
     identity_field = "token"
 
     async def register(
-        self, *, user_id: str, token: str, platform: PlatformType, device_id: str | None
+        self, *, user_id: str, token: str, platform: PlatformType, device_id: str
     ) -> bool:
         """Put an active token on this user, taking it from any previous holder; True when it is new."""
         claim = {
@@ -47,6 +47,12 @@ class DeviceTokensRepository(UserScopedPostgresRepository[DeviceTokenDocument, D
         """Every active token this user holds; reads the token column alone, as a push needs nothing else."""
         return await self._distinct(
             "token", DeviceTokenRow.user_id == user_id, DeviceTokenRow.is_active.is_(True)
+        )
+
+    async def delete_for_device(self, user_id: str, device_id: str) -> None:
+        """Delete the tokens this user holds on one phone, so it gets nothing more for them."""
+        await self._delete_where(
+            DeviceTokenRow.user_id == user_id, DeviceTokenRow.device_id == device_id
         )
 
     async def deactivate(self, tokens: Sequence[str]) -> None:

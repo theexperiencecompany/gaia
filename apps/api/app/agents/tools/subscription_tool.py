@@ -2,7 +2,7 @@
 
 Both tools read the live billing system rather than the agent's context, because
 plan and price are the two facts GAIA must never guess about: telling a paying
-customer they are on Free, or quoting a price that moved, is the kind of wrong
+customer they have no plan, or quoting a price that moved, is the kind of wrong
 answer people screenshot.
 """
 
@@ -11,10 +11,11 @@ from typing import Annotated
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 
+from app.config.settings import settings
 from app.constants.apple_purchases import APPLE_SUBSCRIPTIONS_URL
 from app.constants.chat import ConversationSource
 from app.constants.log_tags import LogTag
-from app.constants.payments import NO_USER_MESSAGE, PHONE_PURCHASE_RULE
+from app.constants.payments import NO_PLANS_HERE_MESSAGE, NO_USER_MESSAGE, PHONE_PURCHASE_RULE
 from app.decorators import with_doc
 from app.models.agent_models import AgentConfigurable, agent_configurable
 from app.models.payment_models import PlanDuration, Seller, SubscriptionDetails
@@ -34,15 +35,13 @@ def _in_phone_app(configurable: AgentConfigurable) -> bool:
 
 
 def _format_details(details: SubscriptionDetails, *, in_phone_app: bool) -> str:
-    lines = [f"Plan: {details.plan_name or details.plan_type.value.capitalize()}"]
-
     if not details.is_subscribed:
-        lines.append("Subscribed: no, this user is on the free tier.")
-        return "\n".join(lines)
+        return "Plan: none\nSubscribed: no. There is no free plan: GAIA needs Pro to chat or start new work."
 
-    lines.append(
-        f"Subscribed: yes (status: {details.status.value if details.status else 'unknown'})"
-    )
+    lines = [
+        f"Plan: {details.plan_name or details.plan_type.value.capitalize()}",
+        f"Subscribed: yes (status: {details.status.value if details.status else 'unknown'})",
+    ]
     if details.seller is Seller.APPLE:
         lines.append(
             "Sold by: Apple. Only Apple can change, cancel or refund it, or show its invoices: "
@@ -64,7 +63,7 @@ def _format_details(details: SubscriptionDetails, *, in_phone_app: bool) -> str:
     if details.cancel_at_next_billing_date:
         lines.append(
             "Cancellation is scheduled: Pro access continues until the date above, "
-            "then the account returns to Free."
+            "then GAIA stops until they subscribe again."
         )
 
     if not shows_money:
@@ -90,6 +89,8 @@ async def get_subscription_details(config: RunnableConfig) -> str:
     user_id = configurable.get("user_id")
     if not user_id:
         return NO_USER_MESSAGE
+    if not settings.deployment.enforces_plans:
+        return NO_PLANS_HERE_MESSAGE
 
     details = await payment_service.get_subscription_details(user_id)
     log.set(
@@ -115,6 +116,8 @@ async def create_upgrade_link(
     user_id = configurable.get("user_id")
     if not user_id:
         return NO_USER_MESSAGE
+    if not settings.deployment.enforces_plans:
+        return NO_PLANS_HERE_MESSAGE
 
     log.set(tool={"name": "create_upgrade_link"})
 

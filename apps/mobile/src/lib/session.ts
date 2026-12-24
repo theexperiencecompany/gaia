@@ -17,6 +17,16 @@ export interface Session {
   user: UserProfile;
 }
 
+/** Whether two sessions are the same person on the same server; a renewed token changes nothing. */
+export const isSamePerson = (a: Session | null, b: Session | null): boolean =>
+  a?.origin === b?.origin && a?.user.id === b?.user.id;
+
+/** Call back in the same tick another person, or no one, takes the session's place; returns the stop. */
+export const onPersonChange = (changed: () => void): (() => void) =>
+  useSessionStore.subscribe(({ session }, previous) => {
+    if (!isSamePerson(session, previous.session)) changed();
+  });
+
 export type SessionStatus = "loading" | "signedOut" | "signedIn";
 
 interface SessionState {

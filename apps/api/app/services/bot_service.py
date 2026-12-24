@@ -14,7 +14,7 @@ from app.models.chat_models import ConversationModel, ConversationSource
 from app.models.user_models import AuthenticatedUser
 from app.services.bot_session_merge import apply_merge, plan_merge
 from app.services.conversation_service import create_conversation_service
-from app.services.limit_upsell import capture_limit_hit
+from app.services.limit_hits import capture_limit_hit
 from app.utils.errors import ConversationIdTakenError
 from app.utils.log_identifiers import hash_platform_user_id
 from shared.py.analytics import PlatformIdentity

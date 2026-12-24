@@ -6,6 +6,9 @@ let isPaid = false;
 let isUnknown = false;
 let hasEverSubscribed: boolean | undefined = false;
 
+vi.mock("@/i18n/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+}));
 vi.mock("@/features/pricing/hooks/useIsPaid", () => ({
   useIsPaid: () => ({ isPaid, isUnknown, hasEverSubscribed }),
 }));

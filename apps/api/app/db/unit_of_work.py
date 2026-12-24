@@ -6,13 +6,13 @@ threading a session through its call chain, and a repository call made outside a
 a transaction of its own. A unit_of_work function called inside an open unit joins it. When
 Postgres aborts the transaction as the loser of a deadlock or serialization conflict, the
 outermost function is re-run whole in a fresh unit, so it must be safe to run again: it writes
-through the unit and registers its effects on it (current_unit()), never elsewhere. Work that
-must not happen unless the writes land and is safe to lose (analytics, a cache refresh, a live
-hint) is registered with after_commit and runs once the committing attempt commits; an attempt
-that raises or is discarded rolls back and drops it. An effect the commit owes (a job, an email,
-billing) is an outbox row instead (app/services/outbox/), which survives a crash and is retried.
-The connection is taken on the first statement, so a unit that reads nothing costs no round
-trip. See app/db/repositories/CLAUDE.md.
+through the unit and registers its effects on it (current_unit()), never elsewhere. A unit whose
+statement failed raises even when the failure was caught, since Postgres saves none of it. Work
+that must not happen unless the writes land and is safe to lose (analytics, a cache refresh) is
+registered with after_commit, which runs once the committing attempt commits. An effect the commit
+owes (a job, an email, billing) is an outbox row instead (app/services/outbox/), which survives a
+crash and is retried. A unit that runs no statement takes no connection.
+See app/db/repositories/CLAUDE.md.
 """
 
 import asyncio
@@ -22,6 +22,7 @@ from contextvars import ContextVar
 import functools
 from types import CoroutineType
 from typing import Any, ParamSpec, TypeVar, cast
+from weakref import WeakSet
 
 from sqlalchemy import Executable, Result
 from sqlalchemy.ext.asyncio import AsyncTransaction
@@ -55,6 +56,10 @@ class AfterCommitError(ExceptionGroup[Exception]):
     """Side effects that failed after their unit committed; the writes stand, every effect ran."""
 
 
+class UnitFailedError(Exception):
+    """The unit cannot save: one of its statements failed, or it had already ended."""
+
+
 class UnitOfWork:
     """One open transaction: the statements repositories run in it and the effects awaiting its commit.
 
@@ -68,6 +73,9 @@ class UnitOfWork:
         self._effects: list[AfterCommit] = []
         self._discarded = False  # pragma: no mutate — read only as a truth test
         self._written: set[str] = set()
+        self._statement_failure: BaseException | None = None
+        self._steps: WeakSet[asyncio.Task[object]] = WeakSet()
+        self._rolled_back = False  # pragma: no mutate — read only as a truth test
         self.closed = False  # pragma: no mutate — read only as a truth test
 
     def after_commit(self, effect: AfterCommit) -> None:
@@ -85,17 +93,59 @@ class UnitOfWork:
     async def execute(self, statement: Executable) -> Result[tuple[object, ...]]:
         """Run statement inside this unit's transaction, opening it on first use."""
         async with self._lock:
+            if self.closed:
+                raise UnitFailedError("a statement reached a unit of work that had already ended")
             if self._transaction is None:
                 engine = await postgresql.get_postgresql_engine()
                 self._transaction = await (await engine.connect()).begin()
-            return cast(
-                "Result[tuple[object, ...]]",
-                await self._transaction.connection.execute(statement),
-            )
+            if (step := asyncio.current_task()) is not None:
+                self._steps.add(step)
+            try:
+                result = await self._transaction.connection.execute(statement)
+            except BaseException as error:
+                self._statement_failure = self._statement_failure or error
+                raise
+            return cast("Result[tuple[object, ...]]", result)
 
-    async def _finish(self, end: Callable[[AsyncTransaction], Awaitable[None]]) -> None:
-        """Close the unit, ending its transaction with end (commit or rollback) if it opened one."""
+    def refuse_step_after_rollback(self) -> None:
+        """Raise when the running task was a step of this unit and the unit rolled back.
+
+        A gather leaves its other steps running when one fails; on their own they would save
+        their half of what was undone.
+        """
+        if self._rolled_back and asyncio.current_task() in self._steps:
+            raise UnitFailedError("the unit of work this step belongs to was rolled back")
+
+    async def _commit(self) -> None:
+        """Save the unit's writes, or raise when a statement failed: Postgres would only roll back.
+
+        It answers COMMIT without an error then, so a caught failure would read as success.
+        """
         self.closed = True
+        async with self._lock:
+            # Read under the lock: the statement in flight can still fail.
+            failure = self._statement_failure
+            if failure is None:
+                await self._end(AsyncTransaction.commit)
+                return
+            self._rolled_back = True
+            await self._end(AsyncTransaction.rollback)
+        raise UnitFailedError(
+            "a statement in this unit of work failed, so nothing it wrote was saved"
+        ) from failure
+
+    async def _roll_back(self) -> None:
+        self.closed = True
+        self._rolled_back = True
+        async with self._lock:
+            await self._end(AsyncTransaction.rollback)
+
+    async def _end(self, end: Callable[[AsyncTransaction], Awaitable[None]]) -> None:
+        """End the transaction with end if a statement opened one, and give its connection back.
+
+        The caller holds the lock, so a step still opening the transaction or running its
+        statement has finished with it.
+        """
         if self._transaction is None:
             return
         try:
@@ -133,14 +183,14 @@ async def _open_unit() -> AsyncGenerator[UnitOfWork]:
     try:
         yield uow
     except BaseException:
-        await uow._finish(AsyncTransaction.rollback)
+        await uow._roll_back()
         raise
     finally:
         _current.reset(token)
     if uow._discarded:
-        await uow._finish(AsyncTransaction.rollback)
+        await uow._roll_back()
         return
-    await uow._finish(AsyncTransaction.commit)
+    await uow._commit()
     await uow._run_effects()
 
 
@@ -192,14 +242,16 @@ def unit_of_work(
     Only the attempt that commits runs its after-commit effects. Called inside an open unit, it
     joins that unit and is not retried: only the outermost unit can restart the transaction. A
     unit that already closed does not count as open: a task spawned inside one that outlives it
-    starts its own.
+    starts its own, unless it was a step of a unit that rolled back, which may save nothing more.
     """
 
     @functools.wraps(function)
     async def transaction(*args: _P.args, **kwargs: _P.kwargs) -> _T:
         outer = _current.get()
-        if outer is not None and not outer.closed:
-            return await function(*args, **kwargs)
+        if outer is not None:
+            if not outer.closed:
+                return await function(*args, **kwargs)
+            outer.refuse_step_after_rollback()
 
         async def attempt() -> _T:
             async with _open_unit():

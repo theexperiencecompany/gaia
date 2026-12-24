@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from app.models.user_models import AuthenticatedUser, UserDocument
-from app.services.limit_upsell import LimitHitOrigin, current_limit_origin
+from app.services.limit_hits import LimitHitOrigin, current_limit_origin
 from app.workers.tasks.workflow_tasks import _in_run_timezone, execute_workflow_by_id
 
 MODULE = "app.workers.tasks.workflow_tasks"

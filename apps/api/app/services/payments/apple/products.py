@@ -10,7 +10,7 @@ APPLE_PRODUCT_IDS: Final[dict[PlanDuration, str]] = {
     PlanDuration.MONTHLY: "io.heygaia.gaiamobile.pro.monthly",
     PlanDuration.YEARLY: "io.heygaia.gaiamobile.pro.yearly",
 }
-APPLE_PLAN_OF_PRODUCT: Final[dict[str, PlanDuration]] = {
+APPLE_PLAN_OF_PRODUCT: Final[dict[str | None, PlanDuration]] = {
     product: cycle for cycle, product in APPLE_PRODUCT_IDS.items()
 }
 

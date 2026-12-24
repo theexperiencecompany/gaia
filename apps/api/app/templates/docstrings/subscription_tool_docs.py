@@ -3,7 +3,7 @@
 GET_SUBSCRIPTION_DETAILS = """
 Read the user's real subscription state from the billing system.
 
-Returns their plan (Free or Pro), whether the subscription is active, what they
+Returns their plan (Pro, or none), whether the subscription is active, what they
 pay and to whom, the billing cycle, when it renews, whether it is set to cancel at
 the end of the period, and their recent charges.
 
@@ -14,10 +14,10 @@ USE THIS WHEN THE USER ASKS:
 • Anything where you would otherwise guess at their plan or price
 
 NEVER state a plan, price, renewal date, or charge you did not read from this
-tool. Guessing about someone's money is how you tell a paying customer they are
-on the free plan.
+tool. Guessing about someone's money is how you tell a paying customer they have
+no plan.
 
-A free user has no billing history: that is a normal result, not an error.
+Someone who never paid has no billing history: that is a normal result, not an error.
 
 Returns:
     A readable summary of the plan, billing state, and recent charges

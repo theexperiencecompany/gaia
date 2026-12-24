@@ -28,6 +28,7 @@ from tests.apple_signing import (
     GRACE_ENDS,
     USER_ID,
     FakeApple,
+    local_store,
     ms,
     notice,
     renewal_info,
@@ -54,6 +55,7 @@ class TestAPurchaseFromAPhone:
             "account_token": account_token(USER_ID),
             "price_amount": 3399,
             "currency": "USD",
+            "quantity": 1,
             "period_start": BOUGHT,
             "period_end": ENDS,
             "is_family_shared": False,
@@ -112,6 +114,11 @@ class TestAPurchaseFromAPhone:
         with pytest.raises(ValueError, match=f"no {field}$"):
             read_purchase(signed, DURING)
 
+    def test_a_refunded_one_still_has_to_say_when_it_ran_until(self, apple: FakeApple) -> None:
+        signed = apple.sign({**transaction(revocationDate=ms(BOUGHT)), "expiresDate": None})
+        with pytest.raises(ValueError, match="no expiresDate$"):
+            read_purchase(signed, DURING)
+
 
 class TestNothingElseIsBelieved:
     def test_a_payload_signed_by_someone_else_is_refused(self, apple: FakeApple) -> None:
@@ -149,18 +156,6 @@ class TestNothingElseIsBelieved:
         ):
             read_purchase(apple.sign(transaction(**claims)), DURING)
 
-    def test_an_unsigned_xcode_purchase_counts_only_where_dev_tools_are_on(self) -> None:
-        unsigned = jwt.encode(
-            transaction(environment="Xcode", bundleId="io.heygaia.gaiamobile.dev"),
-            "nobody's key, long enough to sign",
-        )
-        profile = baseline_profile(DeploymentKind.DEVELOPMENT)
-        with (
-            trusted_apple(),
-            patch.object(type(signed_data.settings), "deployment", profile),
-        ):
-            assert read_purchase(unsigned, DURING).is_test
-
     def test_a_deployment_with_no_app_id_accepts_nothing(self, apple: FakeApple) -> None:
         with (
             patch.object(signed_data.settings, "APPLE_APP_ID", None),
@@ -197,6 +192,79 @@ class TestNothingElseIsBelieved:
             read_purchase(apple.sign(transaction()), DURING)
         with pytest.raises(AppleVerificationUnavailable):
             read_notification(notice(apple, "DID_RENEW"))
+
+
+class TestApplesLocalTestStore:
+    """Xcode's store signs with a certificate of its own; only a developer who names it is told yes."""
+
+    @pytest.mark.parametrize("bundle", ["io.heygaia.gaiamobile", "io.heygaia.gaiamobile.dev"])
+    def test_a_purchase_it_signed_counts_as_a_test_where_its_certificate_is_named(
+        self, bundle: str
+    ) -> None:
+        with local_store() as store:
+            bought = store.sign(transaction(environment="Xcode", bundleId=bundle))
+            purchase = read_purchase(bought, DURING)
+        assert (purchase.is_test, purchase.price_amount) == (True, 3399)
+
+    def test_a_notification_carrying_its_purchase_is_read(self) -> None:
+        with local_store() as store:
+            bought = store.sign(transaction(environment="Xcode"))
+            told = notice(
+                store,
+                "DID_RENEW",
+                renewal=renewal_info(environment="Xcode"),
+                environment="Xcode",
+                signedTransactionInfo=bought,
+            )
+            read = read_notification(told)
+        assert read.purchase is not None and read.purchase.is_test
+
+    @pytest.mark.parametrize("kind", list(DeploymentKind))
+    def test_it_is_refused_wherever_no_certificate_is_named(self, kind: DeploymentKind) -> None:
+        with (
+            trusted_apple(),
+            local_store(kind, named=False) as store,
+            pytest.raises(AppleSignatureError),
+        ):
+            read_purchase(store.sign(transaction(environment="Xcode")), DURING)
+
+    @pytest.mark.parametrize("kind", [DeploymentKind.PRODUCTION, DeploymentKind.SELFHOST])
+    def test_it_is_refused_outside_development_even_when_its_certificate_is_named(
+        self, kind: DeploymentKind
+    ) -> None:
+        with (
+            trusted_apple(),
+            local_store(kind) as store,
+            pytest.raises(AppleSignatureError),
+        ):
+            read_purchase(store.sign(transaction(environment="Xcode")), DURING)
+
+    def test_someone_elses_local_store_is_refused(self) -> None:
+        with (
+            trusted_apple(),
+            local_store(),
+            pytest.raises(AppleSignatureError, match="^verification failed: VERIFICATION_FAILURE$"),
+        ):
+            read_purchase(FakeApple().sign(transaction(environment="Xcode")), DURING)
+
+    def test_a_purchase_someone_else_put_inside_its_notification_is_refused(self) -> None:
+        with trusted_apple(), local_store() as store, pytest.raises(AppleSignatureError):
+            read_notification(
+                notice(
+                    store,
+                    "DID_RENEW",
+                    environment="Xcode",
+                    signedTransactionInfo=FakeApple().sign(transaction(environment="Xcode")),
+                )
+            )
+
+    def test_it_cannot_pass_for_apples_production(self) -> None:
+        with trusted_apple(), local_store() as store, pytest.raises(AppleSignatureError):
+            read_purchase(store.sign(transaction()), DURING)
+
+    def test_apples_own_purchases_still_verify_beside_it(self) -> None:
+        with trusted_apple() as apple, local_store():
+            assert not read_purchase(apple.sign(transaction()), DURING).is_test
 
 
 class TestANotification:
@@ -303,7 +371,7 @@ class TestTheAccountToken:
         assert user_id_of(UUID("7e3fb20b-4cdb-47cc-936d-99d65f608138")) is None
 
     def test_something_that_is_no_user_id_gets_no_token(self) -> None:
-        with pytest.raises(ValueError, match="GAIA user id"):
+        with pytest.raises(ValueError, match="^an Apple account token needs a GAIA user id$"):
             account_token("someone@example.com")
 
 

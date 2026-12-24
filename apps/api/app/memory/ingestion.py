@@ -79,7 +79,7 @@ class TranscriptTurn(TypedDict):
 
 
 class MemoryLimitReachedError(Exception):
-    """An explicit memory add was blocked by the free plan's live-fact cap.
+    """An explicit memory add was blocked by the live-fact cap for people without Pro.
 
     Raised only by retain_single (add_memory tool / POST endpoint) so the
     caller can surface an upgrade prompt. Passive ingestion never raises — it
@@ -89,7 +89,7 @@ class MemoryLimitReachedError(Exception):
     def __init__(self, limit: int) -> None:
         self.limit = limit
         super().__init__(
-            f"Free plan memory limit reached ({limit} saved memories). "
+            f"Memory limit without Pro reached ({limit} saved memories). "
             "Upgrade to Pro for unlimited memories."
         )
 
