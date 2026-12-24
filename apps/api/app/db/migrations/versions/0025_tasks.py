@@ -128,7 +128,7 @@ def upgrade() -> None:
     sa.UniqueConstraint('slug', name=op.f('task_templates_slug_key')),
     comment="A task people can copy from Explore: GAIA's own when it has no author."
     )
-    op.create_index('ix_task_templates_published_at', 'task_templates', [sa.literal_column('published_at DESC')], unique=False)
+    op.create_index('ix_task_templates_is_featured_published_at', 'task_templates', [sa.literal_column('is_featured DESC'), sa.literal_column('published_at DESC'), 'id'], unique=False)
     op.create_index('ix_task_templates_user_id', 'task_templates', ['user_id'], unique=False)
     op.create_table('task_template_apps',
     sa.Column('template_id', sa.Text(), nullable=False),
@@ -677,5 +677,5 @@ def downgrade() -> None:
     op.drop_index('ix_task_template_apps_integration_id', table_name='task_template_apps')
     op.drop_table('task_template_apps')
     op.drop_index('ix_task_templates_user_id', table_name='task_templates')
-    op.drop_index('ix_task_templates_published_at', table_name='task_templates')
+    op.drop_index('ix_task_templates_is_featured_published_at', table_name='task_templates')
     op.drop_table('task_templates')
