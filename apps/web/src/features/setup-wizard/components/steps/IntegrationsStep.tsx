@@ -14,7 +14,7 @@ import {
   integrationConnectionState,
 } from "@shared/utils";
 import * as m from "motion/react-m";
-import { useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
@@ -68,6 +68,70 @@ export function IntegrationsStep({
     };
   }, [integrations]);
 
+  let suggestions: ReactNode;
+  if (isLoading) {
+    suggestions = (
+      <div className="space-y-2">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <Skeleton
+            key={`integration-skeleton-${String(i)}`}
+            className="h-12 w-full rounded-2xl bg-zinc-900"
+          />
+        ))}
+      </div>
+    );
+  } else if (suggested.length === 0) {
+    suggestions = (
+      <p className="text-xs text-zinc-500">
+        No integrations available right now — you can add them anytime from
+        Settings.
+      </p>
+    );
+  } else {
+    suggestions = (
+      <div className="space-y-2">
+        {suggested.map((integration) => {
+          const state = integrationConnectionState(integration.status);
+          return (
+            <div
+              key={integration.id}
+              className="flex min-h-12 items-center gap-3 rounded-2xl bg-zinc-900 p-3"
+            >
+              <span className="shrink-0">
+                <IntegrationIcon
+                  integrationId={integration.id}
+                  iconUrl={integration.iconUrl}
+                  category={integration.category}
+                  size={22}
+                />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium text-zinc-200">
+                  {integration.name}
+                </p>
+                <p className="truncate text-xs text-zinc-500">
+                  {integration.description}
+                </p>
+              </div>
+              <GaiaButton
+                size="sm"
+                variant={state === "expired" ? "tertiary" : "secondary"}
+                className={
+                  state === "expired" ? "bg-warning/15 text-warning" : undefined
+                }
+                onPress={() => {
+                  void connectIntegration(integration.id);
+                }}
+              >
+                {CONNECT_ACTION_LABEL[state]}
+              </GaiaButton>
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
   return (
     <m.div className="flex w-full flex-col gap-3" {...MOTION_FADE_UP}>
       <div className="w-full rounded-2xl bg-zinc-800 p-4">
@@ -102,64 +166,7 @@ export function IntegrationsStep({
           </div>
         )}
 
-        {isLoading ? (
-          <div className="space-y-2">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <Skeleton
-                key={`integration-skeleton-${String(i)}`}
-                className="h-12 w-full rounded-2xl bg-zinc-900"
-              />
-            ))}
-          </div>
-        ) : suggested.length === 0 ? (
-          <p className="text-xs text-zinc-500">
-            No integrations available right now — you can add them anytime from
-            Settings.
-          </p>
-        ) : (
-          <div className="space-y-2">
-            {suggested.map((integration) => {
-              const state = integrationConnectionState(integration.status);
-              return (
-                <div
-                  key={integration.id}
-                  className="flex min-h-12 items-center gap-3 rounded-2xl bg-zinc-900 p-3"
-                >
-                  <span className="shrink-0">
-                    <IntegrationIcon
-                      integrationId={integration.id}
-                      iconUrl={integration.iconUrl}
-                      category={integration.category}
-                      size={22}
-                    />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-zinc-200">
-                      {integration.name}
-                    </p>
-                    <p className="truncate text-xs text-zinc-500">
-                      {integration.description}
-                    </p>
-                  </div>
-                  <GaiaButton
-                    size="sm"
-                    variant={state === "expired" ? "tertiary" : "secondary"}
-                    className={
-                      state === "expired"
-                        ? "bg-warning/15 text-warning"
-                        : undefined
-                    }
-                    onPress={() => {
-                      void connectIntegration(integration.id);
-                    }}
-                  >
-                    {CONNECT_ACTION_LABEL[state]}
-                  </GaiaButton>
-                </div>
-              );
-            })}
-          </div>
-        )}
+        {suggestions}
       </div>
 
       <div className="w-full rounded-2xl bg-zinc-800 p-4">

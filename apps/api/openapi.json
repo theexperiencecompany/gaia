@@ -20563,6 +20563,84 @@
         "title": "OpenWeatherWind",
         "type": "object"
       },
+      "OwnOnboardingStatus": {
+        "description": "GET /onboarding/status: the same, and whether the user has ever used GAIA.",
+        "properties": {
+          "completed": {
+            "title": "Completed",
+            "type": "boolean"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "first_message_conversation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Message Conversation Id"
+          },
+          "getting_started_conversation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Getting Started Conversation Id"
+          },
+          "has_used_gaia": {
+            "title": "Has Used Gaia",
+            "type": "boolean"
+          },
+          "phase": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phase"
+          },
+          "preferences": {
+            "$ref": "#/components/schemas/OnboardingPreferences"
+          },
+          "steps_reached": {
+            "items": {
+              "$ref": "#/components/schemas/OnboardingStep"
+            },
+            "title": "Steps Reached",
+            "type": "array"
+          }
+        },
+        "required": [
+          "completed",
+          "completed_at",
+          "phase",
+          "preferences",
+          "first_message_conversation_id",
+          "has_used_gaia"
+        ],
+        "title": "OwnOnboardingStatus",
+        "type": "object"
+      },
       "PaginatedNotificationsResponse": {
         "description": "Response model for paginated notifications",
         "properties": {
@@ -52204,7 +52282,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/OnboardingStatusResponse"
+                  "$ref": "#/components/schemas/OwnOnboardingStatus"
                 }
               }
             },

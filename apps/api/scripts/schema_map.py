@@ -179,9 +179,10 @@ def render(dsn: str) -> str:
         ]
         for column in columns.get(oid, []):
             flags = " NN" if column.not_null else ""
-            flags += (
-                " GEN" if column.generated else (f" ={column.default}" if column.default else "")
-            )
+            if column.generated:
+                flags += " GEN"
+            elif column.default:
+                flags += f" ={column.default}"
             flags += f" FK>{column.references}" if column.references else ""
             tags = _tags(column, stats.get((name, column.name)), rows, table_checks)
             lines.append(f"{column.name} {column.type}{flags}{tags}")

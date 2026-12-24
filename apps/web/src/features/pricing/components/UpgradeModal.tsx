@@ -2,6 +2,7 @@
 
 import { Modal } from "@heroui/react";
 import { Tag01Icon } from "@icons";
+import type { ReactNode } from "react";
 import { modalVariants } from "@/components/shared/controlVariants";
 import { useUpgradeModal } from "../hooks/useUpgradeModal";
 import { UpgradeModalOffer, UpgradeModalPlanPicker } from "./UpgradeModalModes";
@@ -78,6 +79,38 @@ export function UpgradeModal() {
     />
   );
 
+  let modalBody: ReactNode;
+  if (showsPlans) {
+    modalBody = (
+      <UpgradeModalPlanPicker
+        offerMessage={offerMessage}
+        discountBanner={discountBanner}
+        plans={plans}
+      />
+    );
+  } else if (paymentFailed) {
+    modalBody = (
+      <UpgradeModalPaymentFailed
+        copy={copy}
+        onFix={handleSubscribe}
+        onLogout={logout}
+      />
+    );
+  } else {
+    modalBody = (
+      <UpgradeModalOffer
+        offerMessage={offerMessage}
+        discountBanner={discountBanner}
+        copy={copy}
+        proPlan={proPlan}
+        isConfirming={isConfirming}
+        checkoutPhase={checkoutPhase}
+        onSubscribe={handleSubscribe}
+        onLogout={logout}
+      />
+    );
+  }
+
   return (
     <Modal
       isOpen={open}
@@ -106,30 +139,7 @@ export function UpgradeModal() {
                 className="top-3 right-3 hover:bg-zinc-800 hover:text-white"
               />
             )}
-            {showsPlans ? (
-              <UpgradeModalPlanPicker
-                offerMessage={offerMessage}
-                discountBanner={discountBanner}
-                plans={plans}
-              />
-            ) : paymentFailed ? (
-              <UpgradeModalPaymentFailed
-                copy={copy}
-                onFix={handleSubscribe}
-                onLogout={logout}
-              />
-            ) : (
-              <UpgradeModalOffer
-                offerMessage={offerMessage}
-                discountBanner={discountBanner}
-                copy={copy}
-                proPlan={proPlan}
-                isConfirming={isConfirming}
-                checkoutPhase={checkoutPhase}
-                onSubscribe={handleSubscribe}
-                onLogout={logout}
-              />
-            )}
+            {modalBody}
           </Modal.Dialog>
         </Modal.Container>
       </Modal.Backdrop>

@@ -26,13 +26,8 @@ export interface TranscriptInputs {
   firstName?: string;
 }
 
-const NEEDS_QUESTION_INDEX = questions.findIndex(
-  (q) => q.fieldName === FIELD_NAMES.NEEDS,
-);
-
 function answerFor(fieldName: string, state: TranscriptInputs): string | null {
   if (fieldName === FIELD_NAMES.NEEDS) {
-    if (state.questionIndex <= NEEDS_QUESTION_INDEX) return null;
     const labels = state.selectedNeeds
       .map((need) => needLabel(need))
       .filter((label): label is string => !!label);
@@ -61,7 +56,9 @@ export function getMessages(state: TranscriptInputs): Message[] {
       lines: q.lines(state.responses, { firstName: state.firstName }),
     });
 
-    const answer = answerFor(q.fieldName, state);
+    // Going back keeps the old answer for the reply, not as a bubble already sent.
+    const answer =
+      i < state.questionIndex ? answerFor(q.fieldName, state) : null;
     if (answer != null) {
       messages.push({
         id: `user-${q.id}`,

@@ -31,12 +31,11 @@ const IntegrationRow: React.FC<{
     state === "expired" && integration.expiredAt
       ? formatRelativeTime(integration.expiredAt)
       : null;
-  const statusChip =
-    state === "expired"
-      ? SIGNED_OUT_CHIP
-      : isConnected && integration.readIssue
-        ? READ_ISSUE_CHIPS[integration.readIssue]
-        : null;
+  const readIssueChip =
+    isConnected && integration.readIssue
+      ? READ_ISSUE_CHIPS[integration.readIssue]
+      : null;
+  const statusChip = state === "expired" ? SIGNED_OUT_CHIP : readIssueChip;
 
   const handleClick = () => {
     onClick(integration.id);

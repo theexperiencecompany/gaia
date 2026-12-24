@@ -279,6 +279,63 @@ async def test_exists_only_for_the_owner_of_an_existing_conversation(
     assert await repo.exists(_cid(), user_id=owner) is False
 
 
+@pytest.mark.parametrize(
+    "kind",
+    [
+        {"source": ConversationSource.WEB},
+        {"source": ConversationSource.WEB, "starred": True},
+        {"source": ConversationSource.BACKGROUND},
+    ],
+)
+async def test_a_chat_the_user_started_means_they_have_used_gaia(
+    repo: ConversationRepository, owner: str, other: str, kind: dict[str, object]
+) -> None:
+    assert await repo.has_used_gaia(owner) is False
+    await repo.create(_doc(owner, **kind))
+    assert await repo.has_used_gaia(owner) is True
+    assert await repo.has_used_gaia(other) is False
+
+
+@pytest.mark.parametrize("purpose", list(SystemPurpose))
+async def test_a_thread_gaia_opened_itself_does_not_mean_they_have_used_it(
+    repo: ConversationRepository, owner: str, purpose: SystemPurpose
+) -> None:
+    """Counting one would skip onboarding for every new account it is ever written to."""
+    doc = _doc(owner, system_purpose=purpose, source=ConversationSource.WORKFLOW_SYSTEM)
+    await repo.create(doc)
+    await _say(doc, _asked("run this workflow"))
+    assert await repo.has_used_gaia(owner) is False
+
+
+async def test_a_linked_chat_app_counts_once_they_write_there_themselves(
+    repo: ConversationRepository, owner: str
+) -> None:
+    doc = _doc(owner, source=ConversationSource.TELEGRAM)
+    await repo.create(doc)
+    await _say(
+        doc,
+        UserMessage(
+            id="opener", text="Hi GAIA", surface=ConversationSource.TELEGRAM, first_contact=True
+        ),
+        Notice(id="greeting", text="Hey, it's GAIA.", origin="first_contact"),
+    )
+    assert await repo.has_used_gaia(owner) is False
+    await _say(doc, UserMessage(id="u1", text="book it", surface=ConversationSource.TELEGRAM))
+    assert await repo.has_used_gaia(owner) is True
+
+
+async def test_words_in_a_thread_gaia_opened_do_not_count_for_a_linked_chat_app(
+    repo: ConversationRepository, owner: str
+) -> None:
+    await repo.create(_doc(owner, source=ConversationSource.TELEGRAM))
+    thread = _doc(
+        owner, system_purpose=next(iter(SystemPurpose)), source=ConversationSource.WORKFLOW_SYSTEM
+    )
+    await repo.create(thread)
+    await _say(thread, _asked("run this workflow"))
+    assert await repo.has_used_gaia(owner) is False
+
+
 async def test_owner_ids_names_the_one_holder_of_an_id(
     repo: ConversationRepository, owner: str
 ) -> None:

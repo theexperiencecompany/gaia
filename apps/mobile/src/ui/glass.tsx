@@ -1,29 +1,14 @@
 import { BlurView } from "expo-blur";
-import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
+import { type GlassEffectStyleConfig, GlassView } from "expo-glass-effect";
 import type { ReactNode } from "react";
-import {
-  Platform,
-  type StyleProp,
-  type ViewProps,
-  type ViewStyle,
-} from "react-native";
-
-function detectLiquidGlass(): boolean {
-  if (Platform.OS !== "ios") return false;
-  try {
-    return isLiquidGlassAvailable();
-  } catch {
-    return false;
-  }
-}
-
-/** True on iOS 26+ where the native Liquid Glass effect is available. */
-const liquidGlassAvailable = detectLiquidGlass();
+import type { StyleProp, ViewProps, ViewStyle } from "react-native";
+import { liquidGlassAvailable } from "./glass-support";
 
 export interface GlassSurfaceProps extends ViewProps {
   children?: ReactNode;
   style?: StyleProp<ViewStyle>;
-  glassStyle?: "regular" | "clear" | "none";
+  /** Glass comes and goes by its style: under a low opacity iOS never draws it. */
+  glassStyle?: "regular" | "clear" | "none" | GlassEffectStyleConfig;
   tintColor?: string;
   interactive?: boolean;
   /** Blur fallback tint used before iOS 26. */

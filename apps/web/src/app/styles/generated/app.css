@@ -116,6 +116,7 @@
 @source "../../../stores/whatsNewStore.ts";
 @source "../../../utils/colorUtils.ts";
 @source "../../../utils/formatters.ts";
+@source "../../../utils/iconTilt.ts";
 @source "../../../utils/interceptorUtils.ts";
 @source "../../../utils/playfulThinking.ts";
 @source "../../../utils/timezoneUtils.ts";
@@ -367,6 +368,7 @@
 @source "../../../../../../libs/shared/ts/src/cards/MemoryCard.tsx";
 @source "../../../../../../libs/shared/ts/src/cards/NotificationCard.tsx";
 @source "../../../../../../libs/shared/ts/src/cards/NotificationListCard.tsx";
+@source "../../../../../../libs/shared/ts/src/cards/option-style.ts";
 @source "../../../../../../libs/shared/ts/src/cards/pairing-code.ts";
 @source "../../../../../../libs/shared/ts/src/cards/parseEmail.ts";
 @source "../../../../../../libs/shared/ts/src/cards/PeopleSearchCard.tsx";
@@ -857,7 +859,6 @@
 @source "../../../features/onboarding/constants/index.ts";
 @source "../../../features/onboarding/constants/motion.ts";
 @source "../../../features/onboarding/constants/noop.ts";
-@source "../../../features/onboarding/constants/optionStyle.ts";
 @source "../../../features/onboarding/constants/platformPreviewMessages.ts";
 @source "../../../features/onboarding/effects/useOnboardingPersistence.ts";
 @source "../../../features/onboarding/effects/useOnboardingPreferences.ts";
