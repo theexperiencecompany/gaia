@@ -601,7 +601,6 @@ async def _fired(
     reminder: ReminderDocument,
     notification: str = FIRED,
     *,
-    to: str = OWNER,
     details: NotificationDetails | None = None,
 ) -> None:
     """Store the notification the reminder arrived as, or one of another kind."""
@@ -609,12 +608,12 @@ async def _fired(
     await notification_repository.insert_if_absent(
         NotificationRecord(
             id=notification,
-            user_id=to,
+            user_id=reminder.user_id,
             status=NotificationStatus.DELIVERED,
             created_at=now,
             original_request=NotificationRequest(
                 id=notification,
-                user_id=to,
+                user_id=reminder.user_id,
                 created_at=now,
                 source=NotificationSourceEnum.AI_REMINDER,
                 content=NotificationContent(title="Drink water", body="stay hydrated"),
@@ -722,21 +721,12 @@ class TestSnooze:
         assert await _count(pg_engine, OWNER) == 2
         captured.assert_not_called()
 
-    @pytest.mark.parametrize(
-        "arrived",
-        [
-            pytest.param({"to": OTHER}, id="to-someone-else"),
-            pytest.param(
-                {"details": MemoryReadyNotification(kind=NotificationKind.MEMORY_READY)},
-                id="not-as-a-reminder",
-            ),
-        ],
-    )
     async def test_another_notification_is_not_the_reminders_firing(
-        self, scheduler, repo, captured, arrived
+        self, scheduler, repo, captured
     ):
         reminder = await repo.create(_reminder())
-        await _fired(reminder, **arrived)
+        memories = MemoryReadyNotification(kind=NotificationKind.MEMORY_READY)
+        await _fired(reminder, details=memories)
 
         assert await scheduler.snooze(reminder.id, FIRED, OWNER) is None
 

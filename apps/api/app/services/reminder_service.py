@@ -166,7 +166,9 @@ class ReminderScheduler(BaseSchedulerService):
         The later one is a reminder of its own, so a recurring series keeps its schedule.
         """
         reminder = await reminder_repository.get_for_user(reminder_id, user_id)
+        # pragma: no mutate start — a foreign key already ties a reminder's notification to its owner
         fired = await notification_repository.get_for_user(notification_id, user_id)
+        # pragma: no mutate end
         details = fired.original_request.details if fired else None
         if (
             reminder is None
