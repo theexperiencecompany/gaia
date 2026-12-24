@@ -5,6 +5,7 @@ import type { MyIntegrationItem } from "@shared/api/generated";
 import { CONNECT_ACTION_LABEL } from "@shared/utils";
 import type React from "react";
 import type { ReactNode } from "react";
+import { Press } from "@/components/card-kit/press";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { TruncatedText } from "@/components/shared/TruncatedText";
 import { InstanceSetupNotice } from "@/features/integrations/components/InstanceSetupNotice";
@@ -91,10 +92,9 @@ const IntegrationItem: React.FC<{
     <div
       className={`flex min-h-12 items-center overflow-hidden ${ITEM_SIZE_CLASSES[size]} bg-panel transition hover:bg-tint`}
     >
-      <button
-        type="button"
+      <Press
         className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left"
-        onClick={handleClick}
+        onPress={handleClick}
       >
         <div className="shrink-0">
           <IntegrationIcon
@@ -123,7 +123,7 @@ const IntegrationItem: React.FC<{
             {integration.name}
           </TruncatedText>
         )}
-      </button>
+      </Press>
 
       {/* Inline status: a colored dot when connected, otherwise the action
           button (pending reads as Retry, expired as Reconnect, never Connect). */}

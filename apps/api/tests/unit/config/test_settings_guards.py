@@ -60,6 +60,7 @@ DEV_OVERRIDE_VARS = (
     "CONNECTOR_SIM_CA_PATH",
     "CONNECTOR_SIM_ADDRESS",
     "APPLE_LOCAL_STORE_CERTIFICATE",
+    "APPLE_LOCAL_STORE_KEY",
     "COMPOSIO_AUTH_CONFIG_OVERRIDES",
     "COMPOSIO_MCP_SERVER_OVERRIDES",
     "BROWSER_HOST_ALLOW_PRIVATE_ORIGINS",
@@ -97,6 +98,7 @@ def _fake_chat_openrouter(captured: dict[str, object]) -> type:
         ("CONNECTOR_SIM_CA_PATH", "/tmp/provider-sim/ca.pem"),
         ("CONNECTOR_SIM_ADDRESS", "127.0.0.1:4443"),
         ("APPLE_LOCAL_STORE_CERTIFICATE", "MIIB"),
+        ("APPLE_LOCAL_STORE_KEY", "MIGH"),
     ],
 )
 def test_dev_overrides_block_production_boot(monkeypatch, env_var, value):

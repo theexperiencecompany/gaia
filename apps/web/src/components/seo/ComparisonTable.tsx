@@ -25,15 +25,7 @@ interface Props {
 
 export default function ComparisonTable({ columns, rows, ariaLabel }: Props) {
   return (
-    <Table
-      className={tableVariants({
-        surface: "plain",
-        className: fillVariants({
-          fill: "card",
-          className: "overflow-hidden rounded-3xl",
-        }),
-      })}
-    >
+    <Table className={tableVariants({ surface: "flush" })}>
       <Table.Content
         aria-label={ariaLabel ?? "Feature comparison"}
         className="min-w-full border-collapse"
@@ -78,10 +70,7 @@ export default function ComparisonTable({ columns, rows, ariaLabel }: Props) {
                 })}
               >
                 {columns.map((col) => (
-                  <Table.Cell
-                    key={col.key}
-                    className={`px-4 py-4 text-sm ${col.cellClassName ?? ""}`}
-                  >
+                  <Table.Cell key={col.key} className={col.cellClassName}>
                     {row[col.key] ?? ""}
                   </Table.Cell>
                 ))}

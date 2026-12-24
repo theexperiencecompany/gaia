@@ -30,6 +30,7 @@ import { settleSignOuts } from "@/features/auth/owed-sign-outs";
 import { usePurchaseUpdates } from "@/features/billing/purchases";
 import { useSellsPro } from "@/features/billing/usePlanOptions";
 import { NotificationHost } from "@/features/notifications/components/NotificationHost";
+import { ServerMark } from "@/features/test-people/ServerMark";
 import { SelfUpdate } from "@/features/updates/SelfUpdate";
 import { noteTouch } from "@/features/updates/self-updater";
 import { queryClient } from "@/lib/query-client";
@@ -154,6 +155,7 @@ export default function RootLayout() {
                 </Stack>
               </ThemeProvider>
               <PurchaseUpdates />
+              <ServerMark />
               <StatusBar style="light" />
               <NotificationHost />
               <ActionSheetHost />

@@ -62838,7 +62838,7 @@
     },
     "/api/v1/webhook/composio": {
       "post": {
-        "description": "Handle incoming Composio webhooks \u2014 trigger messages and connection lifecycle.\n\nRoutes events to the appropriate handler based on event type.\nReturns 200 immediately; workflow matching and queueing, and the connection\nexpiry transition, happen in a fire-and-forget background task.",
+        "description": "Handle incoming Composio webhooks \u2014 trigger messages and connection lifecycle.\n\nRoutes events to the appropriate handler based on event type.\nReturns 200 once the work is queued; workflow matching and queueing, and the\nconnection expiry transition, happen in the queue's own worker.",
         "operationId": "composio_webhook_webhook_composio",
         "responses": {
           "200": {

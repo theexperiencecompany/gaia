@@ -579,6 +579,9 @@ class Settings(BrowserHostSettings):
     # The certificate (base64 DER) Xcode's local test store signs with. Development only: set, a
     # purchase made in that store turns Pro on.
     APPLE_LOCAL_STORE_CERTIFICATE: str | None = None
+    # The key (base64 PKCS#8 DER) of that certificate, for a server that plays the store itself, so
+    # a phone can try buying with nobody paying (/dev/store). Development only.
+    APPLE_LOCAL_STORE_KEY: str | None = None
 
     # ----------------------------------------------
     # Monitoring & Analytics
@@ -839,6 +842,7 @@ class Settings(BrowserHostSettings):
             "CONNECTOR_SIM_CA_PATH": bool(self.CONNECTOR_SIM_CA_PATH),
             "CONNECTOR_SIM_ADDRESS": bool(self.CONNECTOR_SIM_ADDRESS),
             "APPLE_LOCAL_STORE_CERTIFICATE": bool(self.APPLE_LOCAL_STORE_CERTIFICATE),
+            "APPLE_LOCAL_STORE_KEY": bool(self.APPLE_LOCAL_STORE_KEY),
         }
 
     model_config = SettingsConfigDict(

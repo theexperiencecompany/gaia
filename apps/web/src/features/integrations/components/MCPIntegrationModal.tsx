@@ -162,7 +162,7 @@ export const MCPIntegrationModal: React.FC<MCPIntegrationModalProps> = ({
     >
       <Modal.Backdrop variant="blur" isDismissable={!loading}>
         <Modal.Container placement="center" size="lg">
-          <Modal.Dialog className="shadow-none rounded-2xl">
+          <Modal.Dialog>
             <Modal.CloseTrigger aria-label="Close" />
             <Modal.Header className="flex flex-col gap-1">
               <Modal.Heading className="text-xl font-semibold">

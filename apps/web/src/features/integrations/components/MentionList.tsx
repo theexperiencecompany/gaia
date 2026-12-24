@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Press } from "@/components/card-kit/press";
 import { TruncatedText } from "@/components/shared/TruncatedText";
 
 export interface MentionListHandle {
@@ -82,9 +83,8 @@ export const MentionList = forwardRef<MentionListHandle, MentionListProps>(
       >
         {items.map((name, idx) => (
           <li key={name}>
-            <button
+            <Press
               ref={idx === selected ? activeRef : undefined}
-              type="button"
               onMouseDown={(e) => {
                 e.preventDefault();
                 command(name);
@@ -100,7 +100,7 @@ export const MentionList = forwardRef<MentionListHandle, MentionListProps>(
                 </span>
               ) : null}
               <TruncatedText>{name}</TruncatedText>
-            </button>
+            </Press>
           </li>
         ))}
       </ul>
