@@ -77,8 +77,9 @@ def _effect(
     return model.effect, validated
 
 
-EFFECTS: dict[OutboxEffect, RunEffect] = dict(
-    (
+EFFECTS: dict[OutboxEffect, RunEffect] = {
+    effect: run
+    for effect, run in (
         _effect(SubscriptionWelcomeEmail, _send_welcome_email),
         _effect(SubscriptionAutomationSync, _sync_workflows),
         _effect(InboxDeskProvision, _queue_inbox_desk),
@@ -88,7 +89,7 @@ EFFECTS: dict[OutboxEffect, RunEffect] = dict(
         _effect(SupportEmails, enqueue_support_emails),
         _effect(ProviderAccountRevoke, _revoke_provider_account),
     )
-)
+}
 _UNHANDLED = set(OutboxEffect) - EFFECTS.keys()
 if _UNHANDLED:
     raise RuntimeError(f"outbox effects with no handler: {sorted(_UNHANDLED)}")

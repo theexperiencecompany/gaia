@@ -430,7 +430,7 @@ def flush_held_payloads(state: GraphStreamState) -> list[StreamPayload]:
     # A run that ends without its closing node update still owes the user what it streamed.
     owed: list[StreamPayload] = [
         ResponseEvent(response=visible)
-        for message_id in list(state.held.texts)
+        for message_id in tuple(state.held.texts)
         if (visible := _finish_visible_text(state, message_id))
     ]
     state.complete_message = state.held.flush(state.complete_message)

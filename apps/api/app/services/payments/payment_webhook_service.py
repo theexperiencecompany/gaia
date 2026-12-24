@@ -34,6 +34,9 @@ from app.services.payments.subscription_events import (
 from app.services.payments.webhook_delivery import HandledDelivery, process_delivery, reply_for
 from shared.py.wide_events import log
 
+INVALID_PAYMENT_DATA = "Invalid payment data"
+
+
 WebhookHandler = Callable[[DodoWebhookEvent], Awaitable[PaymentDeliveryResult]]
 
 # The subscription events GAIA acts on, and what each one reports.
@@ -221,7 +224,7 @@ class PaymentWebhookService:
         """Handle successful payment - just log, subscription activation handles the rest."""
         payment_data = event.get_payment_data()
         if not payment_data:
-            raise ValueError("Invalid payment data")
+            raise ValueError(INVALID_PAYMENT_DATA)
 
         log.info(f"{LogTag.PAYMENT} Payment succeeded", payment_id=payment_data.payment_id)
 
@@ -239,7 +242,7 @@ class PaymentWebhookService:
     async def _handle_payment_failed(self, event: DodoWebhookEvent) -> PaymentDeliveryResult:
         payment_data = event.get_payment_data()
         if not payment_data:
-            raise ValueError("Invalid payment data")
+            raise ValueError(INVALID_PAYMENT_DATA)
 
         log.warning(f"{LogTag.PAYMENT} Payment failed", payment_id=payment_data.payment_id)
 
@@ -257,7 +260,7 @@ class PaymentWebhookService:
         """Handle payment processing status."""
         payment_data = event.get_payment_data()
         if not payment_data:
-            raise ValueError("Invalid payment data")
+            raise ValueError(INVALID_PAYMENT_DATA)
 
         return PaymentDeliveryResult(
             event_type=event.type,
@@ -270,7 +273,7 @@ class PaymentWebhookService:
     async def _handle_payment_cancelled(self, event: DodoWebhookEvent) -> PaymentDeliveryResult:
         payment_data = event.get_payment_data()
         if not payment_data:
-            raise ValueError("Invalid payment data")
+            raise ValueError(INVALID_PAYMENT_DATA)
 
         return PaymentDeliveryResult(
             event_type=event.type,

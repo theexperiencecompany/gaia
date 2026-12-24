@@ -45,6 +45,11 @@ from shared.py.analytics.catalog.calendars import (
 )
 from shared.py.wide_events import log
 
+INVALID_START_DATE = "Invalid start_date format. Use YYYY-MM-DD"
+INVALID_END_DATE = "Invalid end_date format. Use YYYY-MM-DD"
+BATCH_ITEM_FAILED = "calendar batch item failed"
+
+
 router = APIRouter()
 
 
@@ -94,9 +99,7 @@ async def query_events(
                 start_dt = datetime.strptime(request.start_date, "%Y-%m-%d").replace(tzinfo=UTC)
                 time_min = start_dt.isoformat()
             except ValueError as e:
-                raise HTTPException(
-                    status_code=400, detail="Invalid start_date format. Use YYYY-MM-DD"
-                ) from e
+                raise HTTPException(status_code=400, detail=INVALID_START_DATE) from e
 
         if request.end_date:
             try:
@@ -104,9 +107,7 @@ async def query_events(
                 end_dt = end_dt + timedelta(days=1)
                 time_max = end_dt.isoformat()
             except ValueError as e:
-                raise HTTPException(
-                    status_code=400, detail="Invalid end_date format. Use YYYY-MM-DD"
-                ) from e
+                raise HTTPException(status_code=400, detail=INVALID_END_DATE) from e
 
         time_range_days = None
         if time_min and time_max:
@@ -168,9 +169,7 @@ async def get_events(
                 start_dt = datetime.strptime(start_date, "%Y-%m-%d").replace(tzinfo=UTC)
                 time_min = start_dt.isoformat()
             except ValueError as e:
-                raise HTTPException(
-                    status_code=400, detail="Invalid start_date format. Use YYYY-MM-DD"
-                ) from e
+                raise HTTPException(status_code=400, detail=INVALID_START_DATE) from e
 
         if end_date:
             try:
@@ -178,9 +177,7 @@ async def get_events(
                 end_dt = end_dt + timedelta(days=1)
                 time_max = end_dt.isoformat()
             except ValueError as e:
-                raise HTTPException(
-                    status_code=400, detail="Invalid end_date format. Use YYYY-MM-DD"
-                ) from e
+                raise HTTPException(status_code=400, detail=INVALID_END_DATE) from e
 
         time_range_days = None
         if time_min and time_max:
@@ -241,9 +238,7 @@ async def get_events_by_calendar(
                 start_dt = datetime.strptime(start_date, "%Y-%m-%d").replace(tzinfo=UTC)
                 time_min = start_dt.isoformat()
             except ValueError as e:
-                raise HTTPException(
-                    status_code=400, detail="Invalid start_date format. Use YYYY-MM-DD"
-                ) from e
+                raise HTTPException(status_code=400, detail=INVALID_START_DATE) from e
 
         if end_date:
             try:
@@ -251,9 +246,7 @@ async def get_events_by_calendar(
                 end_dt = end_dt + timedelta(days=1)
                 time_max = end_dt.isoformat()
             except ValueError as e:
-                raise HTTPException(
-                    status_code=400, detail="Invalid end_date format. Use YYYY-MM-DD"
-                ) from e
+                raise HTTPException(status_code=400, detail=INVALID_END_DATE) from e
 
         time_range_days = None
         if time_min and time_max:
@@ -438,7 +431,7 @@ async def create_events_batch(
                 created_event = await calendar_service.create_calendar_event(event, user_id)
             except Exception as e:
                 log.warning(
-                    "calendar batch item failed",
+                    BATCH_ITEM_FAILED,
                     operation="batch_create",
                     error_type=type(e).__name__,
                 )
@@ -483,7 +476,7 @@ async def update_events_batch(
                 updated_event = await update_calendar_event(event, user_id)
             except Exception as e:
                 log.warning(
-                    "calendar batch item failed",
+                    BATCH_ITEM_FAILED,
                     operation="batch_update",
                     event_id=event.event_id,
                     error_type=type(e).__name__,
@@ -532,7 +525,7 @@ async def delete_events_batch(
                 )
             except Exception as e:
                 log.warning(
-                    "calendar batch item failed",
+                    BATCH_ITEM_FAILED,
                     operation="batch_delete",
                     event_id=event.event_id,
                     error_type=type(e).__name__,

@@ -158,8 +158,7 @@ def chromium_argv(
     if user_agent is not None:
         args.append(f"--user-agent={user_agent}")
     if egress_proxy is not None:
-        args.append(f"--proxy-server={egress_proxy}")
-        args.append(f"--proxy-bypass-list={_PROXY_EVERYTHING}")
+        args.extend((f"--proxy-server={egress_proxy}", f"--proxy-bypass-list={_PROXY_EVERYTHING}"))
         args.append(f"--force-webrtc-ip-handling-policy={_WEBRTC_PROXIED_ONLY}")
     if not browser_host_settings.BROWSER_HOST_HEADED:
         # The shell build is headless by construction and only knows the bare flag.

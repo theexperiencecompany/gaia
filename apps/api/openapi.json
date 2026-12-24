@@ -37648,6 +37648,16 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid email or password"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -39268,6 +39278,16 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Edition not found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -39504,6 +39524,16 @@
               "image/webp": {}
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Stamp not found"
           },
           "422": {
             "content": {
@@ -48582,6 +48612,16 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "User ID not found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -48680,6 +48720,16 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "User ID not found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -48740,6 +48790,16 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "User ID not found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -48791,6 +48851,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "User ID not found"
           },
           "422": {
             "content": {
@@ -48863,6 +48933,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "User ID not found"
           },
           "422": {
             "content": {
@@ -49018,6 +49098,16 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "User ID not found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -49069,6 +49159,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "User ID not found"
           },
           "422": {
             "content": {
@@ -49151,6 +49251,16 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "User ID not found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -49202,6 +49312,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "User ID not found"
           },
           "422": {
             "content": {
@@ -49266,6 +49386,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "User ID not found"
           },
           "404": {
             "content": {
@@ -49349,6 +49479,16 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "User ID not found"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -49422,6 +49562,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "User ID not found"
           },
           "422": {
             "content": {
@@ -51353,7 +51503,7 @@
     },
     "/api/v1/oauth/composio/callback": {
       "get": {
-        "description": "Handle Composio OAuth callback after successful/failed connection.\n\nArgs:\n    status: Connection status from Composio ('success' or 'failed')\n    state: Secure state token for CSRF protection and redirect path\n    background_tasks: FastAPI background tasks for async operations\n    browser: The browser the provider sent back\n    connectedAccountId: Unique identifier for the connected account (optional for failures)\n    error: Error code from OAuth provider (optional)\n\nReturns:\n    RedirectResponse: Redirects user to frontend with appropriate status",
+        "description": "Handle Composio OAuth callback after successful/failed connection.\n\nArgs:\n    status: Connection status from Composio ('success' or 'failed')\n    state: Secure state token for CSRF protection and redirect path\n    background_tasks: FastAPI background tasks for async operations\n    browser: The browser the provider sent back\n    connected_account_id: Unique identifier for the connected account (optional for failures)\n    error: Error code from OAuth provider (optional)\n\nReturns:\n    RedirectResponse: Redirects user to frontend with appropriate status",
         "operationId": "oauth_composio_callback",
         "parameters": [
           {
@@ -51632,6 +51782,16 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid redirect_uri"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -51709,6 +51869,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid redirect_uri"
           },
           "422": {
             "content": {

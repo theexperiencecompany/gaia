@@ -40,7 +40,7 @@ _WORD = re.compile(r"[A-Za-z0-9]{3,}")
 _NO_PLACEHOLDER = "\x00"
 #: $account.<key> and the scout's moments are anyone's: code fills them per user, per brief.
 _SCOUT_PLACEHOLDER = re.compile(
-    r"\$(?:account\.[A-Za-z0-9_]+|each\.[A-Za-z0-9_.-]+|since|now|in_7_days)(?:_(?:date|unix|ms))?"
+    r"\$(?:account\.\w+|each\.[\w.-]+|since|now|in_7_days)(?:_(?:date|unix|ms))?", re.ASCII
 )
 
 

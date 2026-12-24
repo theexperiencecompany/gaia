@@ -50,6 +50,11 @@ from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import IntegrationConnectInitiated
 from shared.py.wide_events import log
 
+NOT_AUTHENTICATED = "Not authenticated"
+INVALID_PLATFORM = "Invalid platform"
+LINK_REJECTED = "platform account link rejected"
+
+
 router = APIRouter()
 
 
@@ -65,13 +70,13 @@ def _require_user_id(current_user: AuthenticatedUser) -> str:
     return user_id
 
 
-@router.get("", responses=error_responses({401: "Not authenticated"}))
+@router.get("", responses=error_responses({401: NOT_AUTHENTICATED}))
 async def get_platform_links(
     current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> GetPlatformLinksResponse:
     """Get user's connected platform accounts."""
     if not current_user:
-        raise HTTPException(status_code=401, detail="Not authenticated")
+        raise HTTPException(status_code=401, detail=NOT_AUTHENTICATED)
 
     user_id = _require_user_id(current_user)
     log.set(user={"id": user_id}, operation="get_platform_links")
@@ -85,7 +90,7 @@ async def get_platform_links(
 
 # Declared before /{platform}: FastAPI matches in definition order, so the
 # parameterized route would otherwise swallow this literal path.
-@router.post("/code", responses=error_responses({401: "Not authenticated"}))
+@router.post("/code", responses=error_responses({401: NOT_AUTHENTICATED}))
 async def mint_link_code(
     current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> MintPlatformLinkCodeResponse:
@@ -96,7 +101,7 @@ async def mint_link_code(
     to type /auth.
     """
     if not current_user:
-        raise HTTPException(status_code=401, detail="Not authenticated")
+        raise HTTPException(status_code=401, detail=NOT_AUTHENTICATED)
 
     user_id = _require_user_id(current_user)
     log.set(user={"id": user_id}, operation="mint_platform_link_code")
@@ -121,9 +126,7 @@ async def mint_link_code(
     )
 
 
-@router.post(
-    "/{platform}", responses=error_responses({400: "Bad Request", 401: "Not authenticated"})
-)
+@router.post("/{platform}", responses=error_responses({400: "Bad Request", 401: NOT_AUTHENTICATED}))
 async def link_platform(
     platform: str,
     body: LinkPlatformRequest,
@@ -135,10 +138,10 @@ async def link_platform(
     The token is single-use and expires after 10 minutes.
     """
     if not current_user:
-        raise HTTPException(status_code=401, detail="Not authenticated")
+        raise HTTPException(status_code=401, detail=NOT_AUTHENTICATED)
 
     if not Platform.is_valid(platform):
-        raise HTTPException(status_code=400, detail="Invalid platform")
+        raise HTTPException(status_code=400, detail=INVALID_PLATFORM)
 
     # Resolved before the token is redeemed so a rejected redemption — the event
     # worth seeing — still names the session that presented it.
@@ -156,7 +159,7 @@ async def link_platform(
         # Never log body.token — it is the credential. The actor, platform and
         # outcome are what make a replayed or brute-forced link attempt findable.
         log.audit(
-            "platform account link rejected",
+            LINK_REJECTED,
             actor=user_id,
             provider=platform,
             reason="unknown_or_expired_token",
@@ -172,7 +175,7 @@ async def link_platform(
 
     if not platform_user_id:
         log.audit(
-            "platform account link rejected",
+            LINK_REJECTED,
             actor=user_id,
             provider=platform,
             reason="malformed_token_data",
@@ -182,7 +185,7 @@ async def link_platform(
     # Verify the platform in URL matches the platform in the token
     if token_platform != platform:
         log.audit(
-            "platform account link rejected",
+            LINK_REJECTED,
             actor=user_id,
             resource=hash_platform_user_id(platform_user_id),
             provider=platform,
@@ -224,7 +227,7 @@ async def link_platform(
 # (shared with the agent tool path) so every entry point writes one audit trail.
 # evlog-map-disable-next-line audit -- audited in disconnect_platform_account
 @router.delete(
-    "/{platform}", responses=error_responses({400: "Invalid platform", 401: "Not authenticated"})
+    "/{platform}", responses=error_responses({400: INVALID_PLATFORM, 401: NOT_AUTHENTICATED})
 )
 async def disconnect_platform(
     platform: str,
@@ -232,10 +235,10 @@ async def disconnect_platform(
 ) -> DisconnectPlatformResponse:
     """Disconnect a platform from user account."""
     if not current_user:
-        raise HTTPException(status_code=401, detail="Not authenticated")
+        raise HTTPException(status_code=401, detail=NOT_AUTHENTICATED)
 
     if not Platform.is_valid(platform):
-        raise HTTPException(status_code=400, detail="Invalid platform")
+        raise HTTPException(status_code=400, detail=INVALID_PLATFORM)
 
     user_id = _require_user_id(current_user)
     log.set(user={"id": user_id}, operation="disconnect_platform", platform=platform)
@@ -284,10 +287,10 @@ async def initiate_platform_connect(
         - Manual instructions if OAuth not configured
     """
     if not current_user:
-        raise HTTPException(status_code=401, detail="Not authenticated")
+        raise HTTPException(status_code=401, detail=NOT_AUTHENTICATED)
 
     if not Platform.is_valid(platform):
-        raise HTTPException(status_code=400, detail="Invalid platform")
+        raise HTTPException(status_code=400, detail=INVALID_PLATFORM)
 
     user_id = _require_user_id(current_user)
     log.set(user={"id": user_id}, operation="initiate_platform_connect", platform=platform)

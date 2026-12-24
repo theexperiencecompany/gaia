@@ -53,7 +53,7 @@ from shared.py.analytics.catalog.memory import (
 )
 from shared.py.wide_events import MemoryContext, UserContext, log
 
-router = APIRouter()
+router = APIRouter(responses=error_responses({400: "User ID not found"}))
 
 
 def _require_user_id(user: AuthenticatedUser) -> str:

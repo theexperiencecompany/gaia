@@ -19,7 +19,7 @@ from app.constants.log_tags import LogTag
 from app.schemas.errors import ErrorEnvelope, error_response
 from shared.py.wide_events import log
 
-TIMEOUT_EXCLUDED_PATHS = re.compile(r"/api/v1/(ws/|sse/|(?:conversations/[^/]+/events$))")
+TIMEOUT_EXCLUDED_PATHS = re.compile(r"/api/v1/(ws/|sse/|conversations/[^/]+/events$)")
 
 DEFAULT_TIMEOUT_SECONDS: float = 300.0  # 5 minutes — enough for long agent runs
 

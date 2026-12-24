@@ -65,11 +65,11 @@ class Comparison:
     def render(self) -> str:
         lines = ["", "=" * 74]
         if self.baseline_accuracy is None:
-            lines.append(
-                f"BASELINE  {self.suite}: none recorded — run with --rebaseline to set one"
-            )
-            lines.append("=" * 74)
-            lines.append(f"  this run: {self.accuracy:.1%} over {self.graded} graded")
+            lines += [
+                f"BASELINE  {self.suite}: none recorded — run with --rebaseline to set one",
+                "=" * 74,
+                f"  this run: {self.accuracy:.1%} over {self.graded} graded",
+            ]
             return "\n".join(lines + [""])
         arrow = "▲" if (self.delta or 0) >= 0 else "▼"
         if self.provisional:

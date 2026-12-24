@@ -264,7 +264,7 @@ class TestParseSkillFromContent:
             "app.agents.skills.github_discovery.parse_skill_md",
             return_value=(metadata, "body"),
         ):
-            skill = await _parse_skill_from_content(
+            skill = _parse_skill_from_content(
                 "content", "skills/my-skill", "https://github.com/o/r"
             )
         assert skill is not None
@@ -276,7 +276,7 @@ class TestParseSkillFromContent:
             "app.agents.skills.github_discovery.parse_skill_md",
             side_effect=ValueError("bad"),
         ):
-            skill = await _parse_skill_from_content("bad content", "path", "https://github.com/o/r")
+            skill = _parse_skill_from_content("bad content", "path", "https://github.com/o/r")
         assert skill is None
 
 

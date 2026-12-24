@@ -149,9 +149,11 @@ def report(runs_dir: Path) -> str:
     by_suite: dict[str, int] = defaultdict(int)
     for entry in flaky:
         by_suite[entry.suite] += 1
-    lines.append("  by suite: " + " · ".join(f"{s} {n}" for s, n in sorted(by_suite.items())))
-    lines.append("")
-    lines.append(f"  {'suite':<12} {'case':<46} {'pass rate':>10}  observations")
+    lines += [
+        "  by suite: " + " · ".join(f"{s} {n}" for s, n in sorted(by_suite.items())),
+        "",
+        f"  {'suite':<12} {'case':<46} {'pass rate':>10}  observations",
+    ]
     for entry in flaky[:40]:
         lines.append(
             f"  {entry.suite:<12} {entry.case_id:<46} "

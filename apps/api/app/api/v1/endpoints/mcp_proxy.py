@@ -37,6 +37,9 @@ from shared.py.analytics import UserId
 from shared.py.analytics.catalog.agents import ToolUsed
 from shared.py.wide_events import McpContext, log
 
+USER_ID_NOT_FOUND = "User ID not found"
+
+
 router = APIRouter()
 
 
@@ -47,9 +50,8 @@ router = APIRouter()
 
 @router.post(
     "/proxy/tool-call",
-    response_model=MCPProxyToolCallResponse,
     summary="Proxy a tool call from an MCP App iframe to the MCP server",
-    responses=error_responses({400: "User ID not found", 500: "Internal Server Error"}),
+    responses=error_responses({400: USER_ID_NOT_FOUND, 500: "Internal Server Error"}),
 )
 async def proxy_mcp_tool_call(
     request: MCPProxyToolCallRequest,
@@ -58,7 +60,7 @@ async def proxy_mcp_tool_call(
     """Proxy a tools/call request from an MCP App iframe to the MCP server."""
     user_id = user.user_id
     if not user_id:
-        raise HTTPException(status_code=400, detail="User ID not found")
+        raise HTTPException(status_code=400, detail=USER_ID_NOT_FOUND)
     log.set(
         user={"id": user_id},
         operation="mcp_proxy_tool_call",
@@ -103,9 +105,8 @@ async def proxy_mcp_tool_call(
 
 @router.post(
     "/proxy/resources/list",
-    response_model=MCPProxyResourcesListResponse,
     summary="Proxy a resources/list request from an MCP App iframe",
-    responses=error_responses({400: "User ID not found", 500: "Internal Server Error"}),
+    responses=error_responses({400: USER_ID_NOT_FOUND, 500: "Internal Server Error"}),
 )
 async def proxy_mcp_resources_list(
     request: MCPProxyResourcesListRequest,
@@ -114,7 +115,7 @@ async def proxy_mcp_resources_list(
     """Proxy a resources/list request from an MCP App iframe to the MCP server."""
     user_id = user.user_id
     if not user_id:
-        raise HTTPException(status_code=400, detail="User ID not found")
+        raise HTTPException(status_code=400, detail=USER_ID_NOT_FOUND)
     log.set(user={"id": user_id}, operation="mcp_proxy_resources_list")
 
     try:
@@ -152,9 +153,8 @@ async def proxy_mcp_resources_list(
 
 @router.post(
     "/proxy/resources/templates/list",
-    response_model=MCPProxyResourceTemplatesListResponse,
     summary="Proxy a resources/templates/list request from an MCP App iframe",
-    responses=error_responses({400: "User ID not found", 500: "Internal Server Error"}),
+    responses=error_responses({400: USER_ID_NOT_FOUND, 500: "Internal Server Error"}),
 )
 async def proxy_mcp_resource_templates_list(
     request: MCPProxyResourceTemplatesListRequest,
@@ -163,7 +163,7 @@ async def proxy_mcp_resource_templates_list(
     """Proxy a resources/templates/list request from an MCP App iframe."""
     user_id = user.user_id
     if not user_id:
-        raise HTTPException(status_code=400, detail="User ID not found")
+        raise HTTPException(status_code=400, detail=USER_ID_NOT_FOUND)
     log.set(user={"id": user_id}, operation="mcp_proxy_resource_templates_list")
 
     try:
@@ -203,9 +203,8 @@ async def proxy_mcp_resource_templates_list(
 
 @router.post(
     "/proxy/resources/read",
-    response_model=MCPProxyResourceReadResponse,
     summary="Proxy a resources/read request from an MCP App iframe",
-    responses=error_responses({400: "User ID not found", 500: "Internal Server Error"}),
+    responses=error_responses({400: USER_ID_NOT_FOUND, 500: "Internal Server Error"}),
 )
 async def proxy_mcp_resource_read(
     request: MCPProxyResourceReadRequest,
@@ -214,7 +213,7 @@ async def proxy_mcp_resource_read(
     """Proxy a resources/read request from an MCP App iframe to the MCP server."""
     user_id = user.user_id
     if not user_id:
-        raise HTTPException(status_code=400, detail="User ID not found")
+        raise HTTPException(status_code=400, detail=USER_ID_NOT_FOUND)
     log.set(
         user={"id": user_id},
         operation="mcp_proxy_resource_read",
@@ -256,9 +255,8 @@ async def proxy_mcp_resource_read(
 
 @router.post(
     "/proxy/prompts/list",
-    response_model=MCPProxyPromptsListResponse,
     summary="Proxy a prompts/list request from an MCP App iframe",
-    responses=error_responses({400: "User ID not found", 500: "Internal Server Error"}),
+    responses=error_responses({400: USER_ID_NOT_FOUND, 500: "Internal Server Error"}),
 )
 async def proxy_mcp_prompts_list(
     request: MCPProxyPromptsListRequest,
@@ -267,7 +265,7 @@ async def proxy_mcp_prompts_list(
     """Proxy a prompts/list request from an MCP App iframe to the MCP server."""
     user_id = user.user_id
     if not user_id:
-        raise HTTPException(status_code=400, detail="User ID not found")
+        raise HTTPException(status_code=400, detail=USER_ID_NOT_FOUND)
     log.set(user={"id": user_id}, operation="mcp_proxy_prompts_list")
 
     try:

@@ -29,7 +29,7 @@ class TestGenerateDescriptionFromMessage:
         last_message: MessageDict = {"role": "user", "content": "plan my week"}
 
         description = await _generate_description_from_message(
-            last_message, selectedTool=None, selectedWorkflow=None, user_id=USER_ID
+            last_message, selected_tool=None, selected_workflow=None, user_id=USER_ID
         )
 
         assert description == "New Chat"
@@ -44,7 +44,7 @@ class TestGenerateDescriptionFromMessage:
         last_message: MessageDict = {"role": "user", "content": "plan my week"}
 
         description = await _generate_description_from_message(
-            last_message, selectedTool=None, selectedWorkflow=None, user_id=USER_ID
+            last_message, selected_tool=None, selected_workflow=None, user_id=USER_ID
         )
 
         assert description == "Weekly planning"
@@ -61,8 +61,8 @@ class TestGenerateDescriptionFromMessage:
 
         await _generate_description_from_message(
             {"role": "user", "content": "plan my week"},
-            selectedTool=None,
-            selectedWorkflow=None,
+            selected_tool=None,
+            selected_workflow=None,
             user_id=USER_ID,
         )
 
