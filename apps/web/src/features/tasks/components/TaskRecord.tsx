@@ -9,6 +9,7 @@ import MarkdownRenderer from "@/features/chat/components/interface/MarkdownRende
 import { AppIcon } from "@/features/tasks/components/AppIcon";
 import { Section } from "@/features/tasks/components/Section";
 import { useTaskRuns } from "@/features/tasks/hooks/useTasks";
+import { filledSections } from "@/features/tasks/model/filledSections";
 import { plainText } from "@/features/tasks/model/plainText";
 import type { Task, TaskRun } from "@/features/tasks/model/taskModel.types";
 import { cn } from "@/lib/utils";
@@ -51,7 +52,10 @@ const NOTE_TITLES: Partial<Record<TaskNote["kind"], string>> = {
 };
 
 const readableNotes = (task: Task) =>
-  task.notes.filter((note) => NOTE_TITLES[note.kind] && note.body.trim());
+  task.notes
+    .filter((note) => NOTE_TITLES[note.kind])
+    .map((note) => ({ ...note, body: filledSections(note.body) }))
+    .filter((note) => note.body);
 
 function Notes({ notes }: { notes: TaskNote[] }) {
   return (

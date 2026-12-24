@@ -14,7 +14,8 @@ Who does it is the one difference that matters:
 
 - **The user's own** (`who="user"`): a to-do ("buy milk"), or a reminder that rings
   (`remind=true`). GAIA adds, ticks or changes one only when asked, and adds each one asked for as
-  a task of its own, whatever is open already.
+  a task of its own, whatever is open already. A note they want kept goes on that same task
+  (`notes`), never on a second one of GAIA's.
 - **GAIA's** (`who="gaia"`): work GAIA does now, later, again and again, or when something
   happens. It keeps notes, runs by itself in the background with all your tools, and tells the
   user what came of it.
@@ -79,7 +80,8 @@ Its notes are files under `/workspace/gaia-tasks/<slug>-<shortid>/`:
     log.md, meta.json, ../index.md   written by GAIA, read-only
 
 `read`, `edit` and `write` work on the first three even when the folder is not on disk. In `bash` the
-folder is a read-only copy. The user's own tasks are listed there too, as meta.json alone.
+folder is a read-only copy. The user's own tasks are listed there too: as meta.json alone, or with a
+canvas.md when they asked to keep a note on one (`notes`, or `edit` it later).
 
 ## How a run goes, and what the user hears
 
