@@ -279,11 +279,9 @@ class ToolCategory:
         """
         for tool in tools:
             destructive = None if destructive_tools is None else (tool.name in destructive_tools)
-            effect = (
-                None
-                if read_tools is None
-                else (ToolEffect.READ if tool.name in read_tools else ToolEffect.WRITE)
-            )
+            effect = None
+            if read_tools is not None:
+                effect = ToolEffect.READ if tool.name in read_tools else ToolEffect.WRITE
             self.add_tool(tool, is_core=is_core, destructive=destructive, effect=effect)
 
     def get_tool_objects(self) -> list[BaseTool]:

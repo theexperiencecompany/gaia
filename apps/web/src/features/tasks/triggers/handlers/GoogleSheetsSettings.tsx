@@ -82,7 +82,7 @@ function renderSpreadsheetValue(
 export function GoogleSheetsSettings({
   triggerConfig,
   onConfigChange,
-}: TriggerSettingsProps) {
+}: Readonly<TriggerSettingsProps>) {
   const { integrations } = useIntegrations();
   const config = triggerConfig as GoogleSheetsConfig;
   const triggerData = config.trigger_data;

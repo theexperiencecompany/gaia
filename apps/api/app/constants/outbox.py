@@ -13,6 +13,8 @@ class OutboxEffect(StrEnum):
     PAID_PERSON_SYNC = "paid_person_sync"
     SUPPORT_EMAILS = "support_emails"
     PROVIDER_ACCOUNT_REVOKE = "provider_account_revoke"
+    SELLER_OVERLAP = "seller_overlap"
+    APPLE_ENDED_EMAIL = "apple_ended_email"
     TASK_RUN = "task_run"
     TASK_REMINDER = "task_reminder"
     TELL = "tell"

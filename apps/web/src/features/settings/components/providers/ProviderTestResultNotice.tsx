@@ -27,7 +27,7 @@ function failureHint(
 export function ProviderTestResultNotice({
   result,
   keyUrl,
-}: ProviderTestResultNoticeProps) {
+}: Readonly<ProviderTestResultNoticeProps>) {
   const hint = failureHint(result.failure, keyUrl);
 
   return (

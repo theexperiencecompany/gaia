@@ -54,6 +54,11 @@ export function needOptionsFor(
   return role ? [...role, ...needOptions] : needOptions;
 }
 
+/** Whether the Q2 grid for a Q1 answer offers this need. */
+export function isNeedFor(profession: string, need: string): boolean {
+  return needOptionsFor(profession).some((option) => option.value === need);
+}
+
 export function isRoleNeed(value: string): boolean {
   return (
     !needOptions.some((option) => option.value === value) && isKnownNeed(value)

@@ -15,7 +15,9 @@ export function generateStaticParams() {
   return VALID_SECTIONS.map((section) => ({ section }));
 }
 
-export default async function SettingsSectionPage({ params }: PageProps) {
+export default async function SettingsSectionPage({
+  params,
+}: Readonly<PageProps>) {
   const { section } = await params;
 
   if (!isValidSection(section)) {

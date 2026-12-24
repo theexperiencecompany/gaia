@@ -1,7 +1,7 @@
 """Print PostHog next to its ground truth for every signal the dashboards report, and fail on drift.
 
 Ground truth is Postgres: users, conversations and their entries, processed_webhooks
-(Dodo's own deliveries, kept 30 days), subscriptions, support_requests and the
+(the sellers' own deliveries, kept 30 days), subscriptions, support_requests and the
 llm_calls ledger. PostHog is read unfiltered, so both sides include test accounts.
 """
 
@@ -15,7 +15,7 @@ from datetime import UTC, datetime, timedelta
 from app.constants.chat import ConversationSource
 from app.constants.payments import SUBSCRIPTION_UNCHANGED_MESSAGE
 from app.db.repositories.analytics_ground_truth import analytics_ground_truth
-from app.db.repositories.subscriptions import subscription_repository
+from app.models.apple_purchase_models import AppleNoticeKind
 from app.models.webhook_models import DodoWebhookEventType
 from shared.py.analytics.catalog.agents import AiLlmCallCompleted
 from shared.py.analytics.catalog.auth import UserSignedUp
@@ -51,6 +51,12 @@ WEBHOOK_EVENTS: dict[str, DodoWebhookEventType] = {
     SubscriptionActivated.event: DodoWebhookEventType.SUBSCRIPTION_ACTIVE,
     SubscriptionRenewed.event: DodoWebhookEventType.SUBSCRIPTION_RENEWED,
     SubscriptionCancelled.event: DodoWebhookEventType.SUBSCRIPTION_CANCELLED,
+}
+# Apple's notifications that cause each event; a first purchase and a renewal are also a payment.
+APPLE_EVENTS: dict[str, tuple[AppleNoticeKind, ...]] = {
+    PaymentSucceeded.event: (AppleNoticeKind.SUBSCRIBED, AppleNoticeKind.RENEWED),
+    SubscriptionActivated.event: (AppleNoticeKind.SUBSCRIBED,),
+    SubscriptionRenewed.event: (AppleNoticeKind.RENEWED,),
 }
 # The ledger field naming the one thing each delivery type changes: deliveries
 # sharing it are one state change, which is what the PostHog event counts.
@@ -195,11 +201,16 @@ async def truth_signals(window: Window) -> Signals:
         change_columns=STATE_CHANGE_KEYS,
         unchanged=UNCHANGED_RENEWAL,
     )
+    apple = await truth.apple_notifications_between(window.start, window.end)
     return Signals(
         signups=await truth.signups_between(window.start, window.end),
         support_requests=await truth.support_requests_from_users_between(window.start, window.end),
         subscriptions_started=await truth.subscriptions_started_between(window.start, window.end),
-        billing={event: webhooks.get(kind.value, 0) for event, kind in WEBHOOK_EVENTS.items()}
+        billing={
+            event: webhooks.get(kind.value, 0)
+            + sum(apple.get(name.value, 0) for name in APPLE_EVENTS.get(event, ()))
+            for event, kind in WEBHOOK_EVENTS.items()
+        }
         | {
             SubscriptionCancelled.event: await truth.subscriptions_cancelled_between(
                 window.start, window.end
@@ -207,7 +218,7 @@ async def truth_signals(window: Window) -> Signals:
         },
         messages_by_source=await human_messages_by_source(window),
         llm_cost_usd=await truth.llm_cost_between(window.start, window.end),
-        subscribers_now=len(await subscription_repository.active_user_ids()),
+        subscribers_now=await truth.paying_users_now(),
     )
 
 
@@ -234,6 +245,7 @@ def compare(posthog: Signals, truth: Signals) -> list[Row]:
             posthog.billing[event],
             truth.billing[event],
             f"processed_webhooks {WEBHOOK_EVENTS[event].value} by {STATE_CHANGE_KEYS[WEBHOOK_EVENTS[event]]}"
+            + (" + Apple's notifications" if event in APPLE_EVENTS else "")
             + (f" + {IN_APP_CANCELS_SOURCE}" if event == SubscriptionCancelled.event else ""),
         )
         for event in WEBHOOK_EVENTS

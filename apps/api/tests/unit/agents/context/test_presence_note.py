@@ -23,7 +23,7 @@ from app.agents.core import messages as messages_module
 from app.models.agent_models import AgentConfigurable
 from app.models.chat_models import ConversationSource
 from app.models.presence_models import PresenceSnapshot
-from app.services.delivery.chat_channel import ChatChannel, InApp
+from app.services.delivery.chat_channel import ChatChannel, InApp, Phone
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.context import AnalyticsContext
 
@@ -115,11 +115,20 @@ class TestTheNote:
         assert switch is not None
         assert switch.endswith(
             "Messages you send on your own (reminders, task results) "
-            "only show in the GAIA app (no chat app linked).]"
+            "only show in the GAIA app (no phone or chat app reaches them).]"
         )
         assert background is not None
         assert background.endswith(
-            "If this run messages the user, it only shows in the GAIA app (no chat app linked).]"
+            "If this run messages the user, it only shows in the GAIA app (no phone or chat app reaches them).]"
+        )
+
+    def test_a_phone_is_named_as_where_messages_land(self) -> None:
+        switch = presence_note(CAME_FROM_WEB, "telegram", "interactive", Phone())
+        background = presence_note(STAYED_ON_TELEGRAM, None, "background", Phone())
+
+        assert switch.endswith("go to the GAIA app on their phone, first in their chat order.]")
+        assert background.endswith(
+            "it goes to the GAIA app on their phone, first in their chat order.]"
         )
 
     def test_the_note_never_carries_an_em_or_en_dash(self) -> None:
@@ -326,7 +335,7 @@ class TestTheTargetLookup:
         assert text_of(message) == (
             f"{BACKGROUND_OPENING} Last seen: Web at 2026-10-24 17:20 UTC, Telegram at "
             "2026-10-24 17:02 UTC. If this run messages the user, it only shows in the GAIA app "
-            "(no chat app linked).]"
+            "(no phone or chat app reaches them).]"
         )
         read.assert_awaited_once_with("user-1")
         lookup.assert_awaited_once_with("user-1")

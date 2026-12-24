@@ -12,7 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeIntegration, MakeUser
 from tests.contracts.postgres.task_world import DAY, ME, World
-from tests.helpers import present
+from tests.helpers import connect_postgres_app, present
 
 from app.api.v1.middleware.tiered_rate_limiter import CostBudgetExceededException
 from app.constants.briefing import DAILY_BRIEFING_TASK_KEY
@@ -219,16 +219,9 @@ async def test_an_app_it_needs_that_is_gone_switches_it_off_and_is_named(
     world: World, gmail: str | None, why: DeactivationReason
 ) -> None:
     task = await _task(world, app_ids=["gmail", "slack", "notion"])
-    async with world.db.begin() as connection:
-        for app, status in (("gmail", gmail), ("slack", "connected")):
-            if status is not None:
-                await connection.execute(
-                    text(
-                        "INSERT INTO user_integrations (user_id, integration_id, status)"
-                        " VALUES (:me, :app, :status)"
-                    ),
-                    {"me": ME, "app": app, "status": status},
-                )
+    await connect_postgres_app(world.db, ME, "slack")
+    if gmail is not None:
+        await connect_postgres_app(world.db, ME, "gmail", gmail)
 
     assert await refusal(task, _run(task), NOW) == _skipped(
         RunEndReason.NOT_CONNECTED, "Skipped: gmail, notion is not connected"

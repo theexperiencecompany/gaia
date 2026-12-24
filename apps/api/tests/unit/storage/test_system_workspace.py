@@ -16,8 +16,10 @@ juicefs._mount_root and system_subtree_available() must be patched.
 from __future__ import annotations
 
 import asyncio
+import errno
 import os
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
@@ -345,6 +347,18 @@ def test_the_subtree_is_available_once_it_exists_as_a_directory(mount: Path) -> 
 
 def test_a_missing_subtree_is_not_available(mount: Path) -> None:
     assert system_subtree_available() is False
+
+
+def test_a_dead_mount_is_not_available_and_says_why(
+    mount: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def disconnected(_self: Path) -> bool:
+        raise OSError(errno.ENOTCONN, "Transport endpoint is not connected")
+
+    monkeypatch.setattr(Path, "is_dir", disconnected)
+    with patch.object(sw, "log") as log:
+        assert system_subtree_available() is False
+    assert "not connected" in log.warning.call_args.kwargs["error"]
 
 
 def test_a_regular_file_named_system_is_not_a_usable_subtree(mount: Path) -> None:

@@ -5,7 +5,9 @@ from datetime import datetime
 from app.constants.cache import COST_BUDGET_NEAR_NOTIFIED_KEY
 from app.constants.llm import MONTHLY_BUDGET_TTL_SECONDS
 from app.constants.log_tags import LogTag
+from app.constants.notifications import NotificationKind
 from app.db.redis import redis_cache
+from app.models.notification.details_models import AllowanceNotification
 from app.models.notification.notification_models import NotificationSourceEnum, notification_id
 from app.models.tell_models import AllowanceNotice, AllowanceState, Tell
 from app.services.conversation.tell_queue import tell_user
@@ -31,6 +33,7 @@ async def notify_monthly_heads_up_once(user_id: str) -> None:
                 user_id=user_id,
                 facts=(AllowanceNotice(state=AllowanceState.NEARLY_USED, resets_on=reset),),
                 source=NotificationSourceEnum.USAGE_LIMIT,
+                details=AllowanceNotification(kind=NotificationKind.ALLOWANCE_LOW),
             )
         )
     except Exception as e:
@@ -54,4 +57,5 @@ def tasks_paused_notice(user_id: str, reset_at: datetime, user_tz: Timezone) -> 
             ),
         ),
         source=NotificationSourceEnum.USAGE_LIMIT,
+        details=AllowanceNotification(kind=NotificationKind.TASKS_PAUSED),
     )

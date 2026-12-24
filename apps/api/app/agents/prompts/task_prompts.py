@@ -1,4 +1,15 @@
-"""Prompts of the small model calls made about a task outside its runs."""
+"""What GAIA is told of the task it works on, and the small model calls made about one outside its runs."""
+
+BOUND_TASK_BANNER = """THE TASK THIS IS ABOUT
+   id: {id}
+   title: {title}
+   files: {files}
+
+   - canvas.md holds what is true now, activity.md what happened. A run's brief carries both already; in a chat, read canvas.md before you act.
+   - Its Standing rules are the user's instructions for this task: obey every one over your own defaults.
+   - GAIA writes both files from what you record: a run of this task ends with finish_task's record; a chat uses update_task's record, add_rule and drop_rule.
+   - Use `add_memory(...)` ONLY for durable facts that have nothing to do with this task (rare).
+   - To work on another task, name it by its id."""
 
 IGNORED_REMINDER_PROMPT = """You are GAIA, the user's assistant. A reminder they set rang and they have not ticked it off.
 Decide what their messages since then say about it.

@@ -96,7 +96,7 @@ async def _starts_at(
         return now
     first = await task_event_repository.first_waiting(task_id) or now
     settled = min(now + EVENT_QUIET, first + EVENT_QUIET_CAP)
-    return max(settled, now, not_before or now)
+    return max(settled, not_before or now)
 
 
 async def tell_followers(user_id: str, task_id: str, finish_key: str, now: datetime) -> None:

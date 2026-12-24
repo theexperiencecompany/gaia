@@ -8,7 +8,7 @@ interface ContactListCardProps {
   contacts: ContactData[];
 }
 
-export function ContactListCard({ contacts }: ContactListCardProps) {
+export function ContactListCard({ contacts }: Readonly<ContactListCardProps>) {
   return (
     <CollapsibleList
       icon={<Gmail width={20} height={20} />}

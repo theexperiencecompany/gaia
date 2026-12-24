@@ -66,12 +66,12 @@ function ComposeHeader({
   hasThread,
   isCollapsed,
   onToggle,
-}: {
+}: Readonly<{
   isDraft: boolean;
   hasThread: boolean;
   isCollapsed: boolean;
   onToggle: () => void;
-}) {
+}>) {
   return (
     <Button
       fullWidth
@@ -104,11 +104,11 @@ function EmailBodyPreview({
   html,
   isLocked,
   onEdit,
-}: {
+}: Readonly<{
   html: string;
   isLocked: boolean;
   onEdit: () => void;
-}) {
+}>) {
   return (
     <ScrollShadow
       className={toneVariants({
@@ -140,7 +140,9 @@ function EmailBodyPreview({
 /**
  * Read-only chips listing the email's attachments (filename + type icon).
  */
-function AttachmentsRow({ attachments }: { attachments: AttachmentDisplay[] }) {
+function AttachmentsRow({
+  attachments,
+}: Readonly<{ attachments: AttachmentDisplay[] }>) {
   return (
     <Box className="flex flex-wrap gap-2 pt-1">
       {attachments.map((attachment) => (
@@ -172,7 +174,7 @@ function ComposeFields({
   attachments,
   isLocked,
   onEdit,
-}: {
+}: Readonly<{
   recipients: RecipientMap;
   onEditField: (field: RecipientField) => void;
   subject: string | null;
@@ -180,7 +182,7 @@ function ComposeFields({
   attachments?: AttachmentDisplay[];
   isLocked: boolean;
   onEdit: () => void;
-}) {
+}>) {
   return (
     <Box className="flex flex-col gap-1 px-6">
       {RECIPIENT_FIELDS.map(({ field, label, addLabel }) => (
@@ -230,13 +232,13 @@ function RecipientRow({
   emails,
   isLocked,
   onEdit,
-}: {
+}: Readonly<{
   label: string;
   addLabel: string;
   emails: string[];
   isLocked: boolean;
   onEdit: () => void;
-}) {
+}>) {
   return (
     <Box className="flex items-center gap-2 text-sm text-zinc-400">
       <Text>{label}:</Text>
@@ -276,7 +278,7 @@ function EditEmailSheet({
   onSave,
   initialData,
   errors,
-}: EditEmailSheetProps) {
+}: Readonly<EditEmailSheetProps>) {
   const [draft, setDraft] = useState({
     subject: initialData.subject ?? "",
     body: initialData.body ?? "",
@@ -311,9 +313,9 @@ function EditEmailSheet({
 
 function RecipientSheet({
   selection,
-}: {
+}: Readonly<{
   selection: ReturnType<typeof useRecipientSelection>;
-}) {
+}>) {
   const { activeFieldConfig, activeSuggestions, draftEmails } = selection;
 
   const toggle = (email: string) =>
@@ -377,11 +379,14 @@ function RecipientSheet({
   );
 }
 
-export function EmailComposeCard({ emailData }: EmailComposeCardProps) {
+export function EmailComposeCard({
+  emailData,
+}: Readonly<EmailComposeCardProps>) {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   // Card starts expanded; users can collapse it to a compact header.
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isSending, setIsSending] = useState(false);
+  const sendLabel = emailData.draft_id ? "Send Draft" : "Send";
   const [errors, setErrors] = useState<Record<string, string>>({});
   // Bumped every time the edit modal opens so it remounts with a fresh draft.
   const [editSession, setEditSession] = useState(0);
@@ -513,11 +518,7 @@ export function EmailComposeCard({ emailData }: EmailComposeCardProps) {
               className="font-medium"
               variant="primary"
             >
-              {isSending
-                ? "Sending..."
-                : emailData.draft_id
-                  ? "Send Draft"
-                  : "Send"}
+              {isSending ? "Sending..." : sendLabel}
             </Button>
           </Box>
         </Collapse>

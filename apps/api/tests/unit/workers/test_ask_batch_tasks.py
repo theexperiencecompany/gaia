@@ -20,10 +20,16 @@ from app.constants.notifications import (
     ASK_BATCH_RETRY_DELAY,
     LinkPurpose,
     NotificationChannel,
+    NotificationKind,
     ProactiveMessageClass,
 )
 from app.constants.tasks import TaskDelivery
 from app.constants.waits import AskAnnouncement, WaitCondition, WaiterKind
+from app.models.notification.details_models import (
+    AsksNotification,
+    BrowserStepNotification,
+    QuestionNotification,
+)
 from app.models.notification.notification_models import notification_id
 from app.models.tell_models import (
     AccountSignedOut,
@@ -34,7 +40,7 @@ from app.models.tell_models import (
     TellLink,
 )
 from app.models.wait_models import WaitDocument
-from app.services.delivery.chat_channel import ChatChannel, InApp
+from app.services.delivery.chat_channel import ChatChannel, InApp, Phone, ProactiveTarget
 from app.services.hil.notify import PendingHandoffAsk, clear_ask_batch_mark, schedule_ask_batch
 from app.utils.artifact_utils import FILE_LINKS
 from app.workers.task_envelope import ArqJobContext
@@ -48,6 +54,7 @@ CTX: ArqJobContext = {"job_id": "batch-1"}
 LAST_TRY: ArqJobContext = {"job_id": "batch-1", "job_try": ASK_BATCH_MAX_TRIES}
 CHAT = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg-1")
 BROWSER_LINK = TellLink(purpose=LinkPurpose.LIVE_BROWSER, url="https://live.test/u")
+CHAT_LINK = TellLink(purpose=LinkPurpose.OPEN_CHAT, url="https://gaia.test/c/chat-1")
 
 
 def wid(n: int) -> str:
@@ -116,7 +123,7 @@ class World:
     marks_cleared: int = 0
     expired: set[str] = field(default_factory=lambda: {"posthog", "notion"})
     address: AsyncMock = field(default_factory=AsyncMock)
-    target: ChatChannel | InApp = CHAT
+    target: ProactiveTarget = CHAT
     carries: AsyncMock = field(default_factory=lambda: AsyncMock(return_value=True))
 
 
@@ -192,7 +199,7 @@ def world(fake_redis: FakeRedis) -> Iterator[World]:
         state.handoffs.update(state.taken_handoffs)
         state.taken_handoffs = {}
 
-    async def reaches(user_id: str) -> ChatChannel | InApp:
+    async def reaches(user_id: str) -> ProactiveTarget:
         assert user_id == USER
         return state.target
 
@@ -298,6 +305,37 @@ async def test_with_no_chat_app_the_questions_are_answered_in_gaia_and_nothing_i
     )
     assert [c.channel_type for c in tell.channels] == [NotificationChannel.INAPP]
     world.address.assert_not_awaited()
+
+
+async def test_a_question_told_on_the_phone_opens_the_chat_that_asked_and_is_answered_there(
+    world: World,
+) -> None:
+    world.asks = [_ask(1)]
+    world.delivery = {"task-1": TaskDelivery.NOW}
+    world.target = Phone()
+
+    await deliver_ask_batch(CTX, USER)
+
+    tell = _tell(world)
+    assert [c.channel_type for c in tell.channels] == [
+        NotificationChannel.INAPP,
+        NotificationChannel.MOBILE,
+    ]
+    assert tell.facts == (QuestionAsk(question="Question 1?", answered=AskedWhere.IN_GAIA),)
+    assert tell.details == QuestionNotification(
+        kind=NotificationKind.QUESTION, conversation_id=world.asks[0].subject_id
+    )
+    # Only a chat app's reply is matched to a question by address.
+    world.address.assert_not_awaited()
+
+
+async def test_several_questions_are_told_as_asks_not_as_one_question(world: World) -> None:
+    world.asks = [_ask(1), _ask(2)]
+    world.delivery = {"task-1": TaskDelivery.NOW, "task-2": TaskDelivery.NOW}
+
+    await deliver_ask_batch(CTX, USER)
+
+    assert _tell(world).details == AsksNotification(kind=NotificationKind.ASKS)
 
 
 async def test_an_ask_of_a_brief_delivery_task_is_held_for_the_brief_and_tells_nothing(
@@ -409,8 +447,37 @@ async def test_a_sign_in_and_the_question_about_it_are_one_item(world: World) ->
 
     tell = _tell(world)
     assert [f.kind for f in tell.facts] == ["browser"]
+    assert tell.details == BrowserStepNotification(
+        kind=NotificationKind.BROWSER_STEP, conversation_id="chat-1"
+    )
     assert world.announced == [wid(1)]
     assert world.handoffs == {}
+
+
+async def test_a_browser_step_answered_in_words_opens_its_chat(world: World) -> None:
+    """It has no live browser, so a tap must not open one on the chat's own page."""
+    world.handoffs = {"h1": _step(conversation="chat-1").model_copy(update={"link": CHAT_LINK})}
+
+    await deliver_ask_batch(CTX, USER)
+
+    tell = _tell(world)
+    assert tell.details == QuestionNotification(
+        kind=NotificationKind.QUESTION, conversation_id="chat-1"
+    )
+    assert tell.message_class is ProactiveMessageClass.EXPIRING
+
+
+async def test_a_live_browser_is_the_first_link_whatever_was_asked_first(world: World) -> None:
+    world.handoffs = {
+        "h1": _step(conversation="chat-1").model_copy(update={"link": CHAT_LINK}),
+        "h2": _step(conversation="chat-2"),
+    }
+
+    await deliver_ask_batch(CTX, USER)
+
+    tell = _tell(world)
+    assert tell.links == (BROWSER_LINK, CHAT_LINK)
+    assert isinstance(tell.details, BrowserStepNotification)
 
 
 async def test_a_browser_step_with_no_question_is_still_told(world: World) -> None:

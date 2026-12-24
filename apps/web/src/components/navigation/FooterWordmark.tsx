@@ -251,7 +251,9 @@ function buildDots(
       // blue maps to a distinct dot size (navy tiny, mid blue medium, cyan/white full).
       const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
       const stretched = Math.min(1, Math.max(0, (lum - 0.1) / 0.55));
-      const toneMul = stretched < 0.38 ? 0.28 : stretched < 0.72 ? 0.62 : 1.0;
+      let toneMul = 1;
+      if (stretched < 0.38) toneMul = 0.28;
+      else if (stretched < 0.72) toneMul = 0.62;
       const base =
         maxR *
         Math.sqrt(coverage) *
@@ -526,12 +528,17 @@ export function FooterWordmark() {
       );
     };
 
-    build();
+    const rebuild = () => {
+      build().catch((error: unknown) => {
+        console.error("Failed to draw the footer wordmark:", error);
+      });
+    };
+    rebuild();
 
     let timer: ReturnType<typeof setTimeout>;
     const onResize = () => {
       clearTimeout(timer);
-      timer = setTimeout(build, 180);
+      timer = setTimeout(rebuild, 180);
     };
     window.addEventListener("resize", onResize);
     return () => {

@@ -8,6 +8,7 @@ and they hold across every tier.
 
 from contextlib import AbstractContextManager
 from dataclasses import replace
+from datetime import date, time
 from itertools import takewhile
 from unittest.mock import AsyncMock, patch
 
@@ -31,13 +32,9 @@ from tests._harness.context_sources import (
 )
 from tests.helpers import captured_wide_event
 
-from app.agents.context.assemble import (
-    VOLATILE_BLOCK_HEAD_CHARS,
-    VOLATILE_BLOCK_MAX_CHARS,
-    VOLATILE_BLOCK_TAIL_CHARS,
-    assemble_context,
-)
+from app.agents.context.assemble import assemble_context
 from app.agents.context.section_context import SectionContext
+from app.agents.context.sections import SECTIONS, SectionId
 from app.agents.context.slots import (
     DYNAMIC_CONTEXT_MARKER,
     LEADING_SLOTS,
@@ -47,14 +44,16 @@ from app.agents.context.slots import (
     is_gaia_authored_note,
     slot_of,
 )
-from app.agents.context.text import VOLATILE_BLOCK_TRUNC_MARKER
+from app.agents.context.text import SECTION_CLIPPED_MARKER
 from app.agents.context.tiers import AgentTier
 from app.constants.llm import LLMProviderName
 from app.constants.log_tags import LogTag
+from app.db.vector.memory_chats import ChatPassage
 
 RICH_SOURCES = ContextSources(
     core_memory="- Prefers short answers.",
     memories=[memory("Ships on Fridays", mentioned="2026-02-01")],
+    said=[ChatPassage(("old", date(2026, 3, 4)), time(9), 0, "I ship from Lisbon")],
     gaia_knowledge=[knowledge("GAIA can run scheduled workflows.")],
     open_tasks="Tracked: ship the context refactor",
     skills="## Available skills\n- inbox-triage",
@@ -275,6 +274,7 @@ FALLIBLE_SOURCES = [
     ("app.memory.engine.memory_engine.get_core_context", "Prefers short answers"),
     # Comms reads its memories from the fast lane, not the deep recall.
     ("app.memory.fast_recall.fast_recall", "Ships on Fridays"),
+    ("app.memory.retrieval.said_before", "I ship from Lisbon"),
     (
         "app.agents.context.fetchers.search_knowledge",
         "GAIA can run scheduled workflows",
@@ -441,48 +441,47 @@ class TestTheGatherSlotsEachSectionWhereItDeclared:
 
         assert text_of(assembled.stable) == "User Name: Ada\nUser Timezone: Asia/Kolkata"
 
+    @pytest.mark.regression
+    @pytest.mark.parametrize("tier", [AgentTier.COMMS, AgentTier.EXECUTOR])
+    async def test_what_was_recalled_survives_a_well_known_users_long_memory(
+        self, tier: AgentTier
+    ) -> None:
+        """One cut through the joined block dropped its middle, the recalled memories, in 861 of 866 prod runs."""
+        long_known = (
+            f"## About the user\n{'u' * 4_000}\n\n## Assistant conventions\n{'c' * 4_000}\n\n"
+            f"## Current agenda\n{'a' * 3_000}\n\n## Recent activity\n{'r' * 700}"
+        )
+        sources = replace(
+            RICH_SOURCES,
+            core_memory=long_known,
+            open_tasks="- ship the refactor\n" * 200,
+            gaia_knowledge=["k" * 350] * 5,
+        )
+        with fake_context_sources(sources):
+            assembled = await assemble_context(replace(COMMS_CONTEXT, tier=tier))
+
+        volatile = text_of(assembled.volatile)
+        assert "Ships on Fridays" in volatile
+        assert "I ship from Lisbon" in volatile
+        for whole in ("u" * 4_000, "c" * 4_000, "a" * 3_000, "r" * 700):
+            assert whole in volatile
+
     @staticmethod
-    async def _volatile_driven_by_todos(text: str) -> str:
-        """Drive the volatile block through the tracked-todo summary, one of the sections the cap below exists for (skills used to play this role and no longer can)."""
-        with fake_context_sources(ContextSources(open_tasks=text)):
-            assembled = await assemble_context(replace(COMMS_CONTEXT, tier=AgentTier.EXECUTOR))
-        return text_of(assembled.volatile)
+    async def _tasks_section(text: str) -> tuple[str, list[str]]:
+        """Return the volatile block and the sections it names as cut, for a list of open tasks."""
+        async with captured_wide_event() as event:
+            with fake_context_sources(ContextSources(open_tasks=text)):
+                assembled = await assemble_context(COMMS_CONTEXT)
+        return text_of(assembled.volatile), event["dynamic_context"]["clipped_sections"]
 
-    async def _section_wrapper_len(self) -> int:
-        """How many characters the section adds around its own text.
+    async def test_a_section_past_its_length_is_cut_at_its_end_and_named(self) -> None:
+        limit = next(s for s in SECTIONS if s.id is SectionId.OPEN_TASKS).max_chars
 
-        Measured rather than hardcoded, so a reworded heading changes the
-        fixture sizes with it instead of silently making the boundary tests
-        test the wrong boundary.
-        """
-        return len(await self._volatile_driven_by_todos("x")) - 1
-
-    async def test_the_volatile_block_is_bounded_however_big_its_sections_get(self) -> None:
-        """Sections are emitted whole; this is the backstop on their SUM."""
-        volatile = await self._volatile_driven_by_todos("- ship the refactor\n" * 2000)
-
-        assert len(volatile) <= VOLATILE_BLOCK_MAX_CHARS + len(VOLATILE_BLOCK_TRUNC_MARKER)
-        assert VOLATILE_BLOCK_TRUNC_MARKER in volatile
-
-    async def test_a_volatile_block_exactly_at_the_cap_is_left_whole(self) -> None:
-        """The ceiling truncates what exceeds it, not what exactly fills it."""
-        filler = "S" * (VOLATILE_BLOCK_MAX_CHARS - await self._section_wrapper_len())
-
-        volatile = await self._volatile_driven_by_todos(filler)
-
-        assert len(volatile) == VOLATILE_BLOCK_MAX_CHARS
-        assert VOLATILE_BLOCK_TRUNC_MARKER not in volatile
-
-    async def test_an_oversized_volatile_block_keeps_head_and_tail_verbatim(self) -> None:
-        """The marker's own bytes are asserted whole — a substring check would miss a marker that grew extra characters."""
-        head_filler = "H" * (VOLATILE_BLOCK_HEAD_CHARS - await self._section_wrapper_len())
-        tail = "T" * VOLATILE_BLOCK_TAIL_CHARS
-        expected_head = await self._volatile_driven_by_todos(head_filler)
-
-        volatile = await self._volatile_driven_by_todos(f"{head_filler}{'M' * 1_000}{tail}")
-
-        assert len(expected_head) == VOLATILE_BLOCK_HEAD_CHARS
-        assert volatile == f"{expected_head}{VOLATILE_BLOCK_TRUNC_MARKER}{tail}"
+        assert await self._tasks_section("T" * limit) == ("T" * limit, [])
+        assert await self._tasks_section("T" * limit + "X") == (
+            "T" * limit + SECTION_CLIPPED_MARKER,
+            ["open_tasks"],
+        )
 
     async def test_nothing_per_turn_to_say_means_no_volatile_message_at_all(self) -> None:
         """An empty volatile block would still occupy its slot and cost bytes."""
@@ -516,6 +515,7 @@ class TestTheAssemblyIsRecordedOnTheWideEvent:
             "stable_chars": len(text_of(assembled.stable)),
             "memory_recall_chars": len(text_of(assembled.volatile)),
             "has_memory_recall": True,
+            "clipped_sections": [],
         }
 
     async def test_an_empty_assembly_is_recorded_as_empty(self) -> None:

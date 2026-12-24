@@ -32,7 +32,7 @@ export function ArtifactRenderer({
   isStreaming = false,
   appearance = "dark",
   density = "page",
-}: ArtifactRendererProps) {
+}: Readonly<ArtifactRendererProps>) {
   const [index, setIndex] = useState<GroundingIndex>(new Map());
   const [parsed, setParsed] = useState(false);
   const onParseResult = useCallback((result: ParseResult | null) => {

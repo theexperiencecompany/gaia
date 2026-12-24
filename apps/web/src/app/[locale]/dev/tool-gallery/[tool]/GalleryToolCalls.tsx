@@ -8,9 +8,9 @@ const NO_OUTCOMES = new Map();
 /** A tool_calls_data fixture as the chat shows it: one row per call, open for inspection. */
 export function GalleryToolCalls({
   calls,
-}: {
+}: Readonly<{
   calls: readonly ToolCallEntry[];
-}): JSX.Element {
+}>): JSX.Element {
   return (
     <div className="max-w-xl">
       {calls.map((call, index) => (

@@ -3,8 +3,10 @@
 from app.services.email.models import EmailMessage
 from app.services.email.senders import (
     add_marketing_contact,
+    send_apple_ended_email,
     send_badge_earned_email,
     send_inactive_user_email,
+    send_paying_twice_email,
     send_pro_subscription_email,
     send_support_team_notification,
     send_support_to_user_email,
@@ -19,6 +21,8 @@ __all__ = [
     "send_badge_earned_email",
     "send_email",
     "send_inactive_user_email",
+    "send_apple_ended_email",
+    "send_paying_twice_email",
     "send_pro_subscription_email",
     "send_support_team_notification",
     "send_support_to_user_email",

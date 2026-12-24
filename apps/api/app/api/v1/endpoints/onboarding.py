@@ -31,8 +31,8 @@ from app.models.user_models import (
     OnboardingPreferences,
     OnboardingRequest,
     OnboardingResponse,
-    OnboardingStatusResponse,
     OnboardingSubdocument,
+    OwnOnboardingStatus,
 )
 from app.schemas.errors import error_responses
 from app.services.account_fs import schedule_account_sync
@@ -40,7 +40,7 @@ from app.services.analytics_service import capture
 from app.services.composio.composio_service import get_composio_service
 from app.services.onboarding.onboarding_service import (
     complete_onboarding,
-    get_user_onboarding_status,
+    get_own_onboarding_status,
     record_onboarding_step,
     reset_onboarding,
     save_onboarding_answers,
@@ -101,7 +101,7 @@ def _normalize_example_blocks(
     return None
 
 
-@router.post("", response_model=OnboardingResponse)
+@router.post("", responses=error_responses({500: "Failed to complete onboarding"}))
 async def complete_user_onboarding(
     onboarding_data: OnboardingRequest,
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
@@ -163,10 +163,10 @@ async def reset_user_onboarding(
         raise HTTPException(status_code=500, detail="Failed to reset onboarding") from e
 
 
-@router.get("/status")
+@router.get("/status", responses=error_responses({500: "Failed to get onboarding status"}))
 async def get_onboarding_status(
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
-) -> OnboardingStatusResponse:
+) -> OwnOnboardingStatus:
     """
     Get the current user's onboarding status and preferences.
     """
@@ -175,7 +175,7 @@ async def get_onboarding_status(
         onboarding={"operation": "get_status"},
     )
     try:
-        status = await get_user_onboarding_status(user.user_id)
+        status = await get_own_onboarding_status(user.user_id)
         log.set(onboarding={"operation": "get_status", "is_complete": status.completed})
         return status
     except Exception as e:
@@ -215,7 +215,7 @@ async def save_answers(
     return OnboardingResponse(success=True, message="Answers saved", user=updated_user)
 
 
-@router.patch("/preferences")
+@router.patch("/preferences", responses=error_responses({500: "Failed to update preferences"}))
 async def update_user_preferences(
     preferences: OnboardingPreferences,
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
@@ -292,7 +292,12 @@ def _build_writing_style(
     )
 
 
-@router.get("/personalization")
+@router.get(
+    "/personalization",
+    responses=error_responses(
+        {400: "Invalid user_id", 404: "User not found", 500: "Failed to fetch personalization data"}
+    ),
+)
 async def get_onboarding_personalization(
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> PersonalizationResponse:

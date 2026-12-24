@@ -2,7 +2,7 @@ import asyncio
 from collections.abc import Sequence
 import re
 import time
-from typing import Annotated, Union, cast
+from typing import Annotated, cast
 
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
@@ -34,7 +34,7 @@ async def fetch_webpages(
     config: RunnableConfig,  # noqa: ARG001 -- framework contract
     urls: Annotated[list[str], "List of URLs to fetch content from"],
     # state: Annotated[dict, InjectedState],
-) -> dict[str, Union[str, Sequence[str]]]:
+) -> dict[str, str | Sequence[str]]:
     try:
         log.set(tool={"name": "fetch_webpages", "action": "fetch"})
         if not urls:

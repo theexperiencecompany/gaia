@@ -2,13 +2,14 @@
 
 from datetime import UTC, datetime
 
+from app.constants.notifications import NotificationKind
 from app.constants.tasks import REMINDER_SNOOZE, TaskAssignee
 from app.db.repositories.notifications import notification_repository
 from app.db.repositories.task_triggers import task_trigger_repository
 from app.db.repositories.tasks import task_repository
 from app.db.unit_of_work import unit_of_work
 from app.models.notification.details_models import TaskNotification
-from app.models.notification.notification_models import NotificationRecord, NotificationSourceEnum
+from app.models.notification.notification_models import NotificationRecord
 from app.models.task_models import TaskDocument
 from app.services.tasks.engine.telling import move, reminder_notice_id
 from app.services.tasks.errors import reminder_not_rung
@@ -54,11 +55,11 @@ async def snooze(user_id: str, task_id: str, notification_id: str, timezone: str
 
 
 def _is_ring_of(rang: NotificationRecord, task: TaskDocument) -> bool:
-    request = rang.original_request
+    about = rang.original_request.details
     return (
-        request.source is NotificationSourceEnum.AI_REMINDER
-        and isinstance(request.details, TaskNotification)
-        and request.details.task_id == task.id
+        isinstance(about, TaskNotification)
+        and about.kind is NotificationKind.REMINDER
+        and about.task_id == task.id
     )
 
 

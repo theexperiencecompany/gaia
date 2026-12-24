@@ -22,7 +22,7 @@ export function SidebarPromo({
   isPriceLoading,
   copy,
   onUpgrade,
-}: SidebarPromoProps) {
+}: Readonly<SidebarPromoProps>) {
   const [isCollapsed, setIsCollapsed] = useState(false);
 
   useEffect(() => {

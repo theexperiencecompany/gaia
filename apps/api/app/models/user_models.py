@@ -595,6 +595,13 @@ class OnboardingStatusResponse(BaseModel):
     steps_reached: list[OnboardingStep] = Field(default_factory=list)
 
 
+class OwnOnboardingStatus(OnboardingStatusResponse):
+    """GET /onboarding/status: the same, and whether the user has ever used GAIA."""
+
+    # Someone who has, but never finished onboarding, is not asked the new-person questions.
+    has_used_gaia: bool
+
+
 class OnboardingUser(BaseModel):
     """The user an onboarding write updated: its id and the onboarding state it left."""
 
