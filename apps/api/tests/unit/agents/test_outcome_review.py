@@ -248,6 +248,34 @@ class TestReviewOutcome:
 
         assert review_outcome([_task(), *opening, *_finish("done")]).verified
 
+    @pytest.mark.parametrize("first", ["unanswered", "handed"])
+    def test_a_call_that_is_no_work_does_not_hide_the_one_beside_it(self, first: str) -> None:
+        handed, connected = _call("activate_integration", {"integration_id": "gmail"}, "c1")
+        asked, prompt = _call("activate_integration", {"integration_id": "notion"}, "c2")
+        assert isinstance(handed, AIMessage)
+        assert isinstance(asked, AIMessage)
+        step = handed.model_copy(
+            update={
+                "tool_calls": [*handed.tool_calls, *asked.tool_calls],
+                "response_metadata": {OPENING_STEP_METADATA_KEY: True},
+            }
+        )
+        activated = connected.model_copy(update={"artifact": {"activated_integration": "gmail"}})
+        results = [prompt] if first == "unanswered" else [activated, prompt]
+
+        assert review_outcome([_task(), step, *results, *_finish("done")]).verified
+
+    def test_a_finish_called_beside_other_work_declares_nothing(self) -> None:
+        """It was refused unread; a run cut short right after it must not be reported as done."""
+        [step, read] = _call("read", {"path": "canvas.md"}, "c1")
+        assert isinstance(step, AIMessage)
+        finish = {"name": FINISH_TASK_NAME, "args": {"outcome": "done"}, "id": "f1"}
+        beside = step.model_copy(update={"tool_calls": [*step.tool_calls, finish]})
+        refused = ToolMessage(content="no", tool_call_id="f1", name="finish_task", status="error")
+
+        for before in ([], _finish("done")):
+            assert review_outcome([_task(), *before, beside, read, refused]).declared is None
+
     def test_subscribe_needs_a_trigger_watch(self) -> None:
         unbacked = review_outcome(
             [_task(), *_call("create_tracked_todo", {}, "c1"), *_finish("subscribe")]
