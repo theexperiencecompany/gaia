@@ -23,7 +23,7 @@
   --color-input: light-dark(#ece9e5, #27272a);
   --color-control: light-dark(#dbd7d0, #3f3f46);
   --color-control-hover: light-dark(#cdc8c0, #52525c);
-  --color-tint: light-dark(rgb(50 48 44 / 0.06), rgb(255 255 255 / 0.07));
+  --color-tint: light-dark(rgb(130 110 78 / 0.1), rgb(255 255 255 / 0.07));
   /* Behind onboarding's bubbles: in light, blue enough for white to stand off it. */
   --color-sky: light-dark(#e3eefb, #111111);
   /* Over a blur, and under everything. */
