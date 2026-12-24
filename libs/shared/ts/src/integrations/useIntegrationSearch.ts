@@ -1,10 +1,7 @@
-"use client";
-
-import type { MyIntegrationItem } from "@shared/api/generated";
 import Fuse from "fuse.js";
 import { useMemo } from "react";
-
-import { ALL_CATEGORIES } from "../constants/categories";
+import type { MyIntegrationItem } from "../api/generated";
+import { ALL_CATEGORIES, CREATED_BY_YOU } from "./categories";
 
 export function useIntegrationSearch(
   integrations: MyIntegrationItem[],
@@ -32,7 +29,7 @@ export function useIntegrationSearch(
     let results = integrations;
 
     if (selectedCategory !== ALL_CATEGORIES) {
-      if (selectedCategory === "created_by_you") {
+      if (selectedCategory === CREATED_BY_YOU) {
         results = results.filter((i) => i.createdBy);
       } else {
         results = results.filter((i) => i.category === selectedCategory);

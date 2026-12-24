@@ -149,6 +149,10 @@ export default function RootLayout() {
                     options={{ animation: "default" }}
                   />
                   <Stack.Screen
+                    name="integrations/index"
+                    options={{ animation: "default" }}
+                  />
+                  <Stack.Screen
                     name="wardrobe"
                     options={{ presentation: "fullScreenModal" }}
                   />
