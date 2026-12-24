@@ -368,9 +368,8 @@ class RecordedCall(BaseModel):
     result_digest: str = Field(
         default="", max_length=RESULT_DIGEST_MAX_CHARS, description="Bounded result summary"
     )
-    #: True when a playbook replay made the call. The replay's empty-vs-previous
-    #: check compares only against replayed calls: an agent run probes the same
-    #: tool broadly, and its full result is not what the frozen call returned.
+    #: True when a playbook replay made the call, not the agent: an empty answer the agent
+    #: got itself is believed, a replay's only once a later run found something.
     replayed: bool = False
     #: True when the tool raised instead of returning; result_digest holds the error.
     failed: bool = False

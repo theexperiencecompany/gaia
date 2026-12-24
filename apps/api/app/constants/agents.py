@@ -146,9 +146,9 @@ TOOL_RESULT_NOTE_SEPARATOR = "\n\n"
 #: not, so it is bookkeeping like the envelope's successful flag, never data.
 TOOL_RESULT_FETCHED_AT_KEY = "fetched_at"
 
-#: How many recent runs a replay searches for the last replay of a tool that
-#: returned data, when judging an empty result.
-PLAYBOOK_SUSPECT_BASELINE_WINDOW = 6
+#: How many of a task's recent runs an empty result is judged against: enough to
+#: still hold last weekend's quiet days on a task that runs daily.
+PLAYBOOK_SUSPECT_BASELINE_WINDOW = 7
 
 #: Closes every executor brief's definition of done. A memory of the same task
 #: once stood in for the run: "log me in" came back "already done" with no browser.

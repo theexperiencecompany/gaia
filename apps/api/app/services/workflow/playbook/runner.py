@@ -173,7 +173,7 @@ class PlaybookRunResult(BaseModel):
     #: counted.
     llm_calls: int = 0
     #: Why a run that completed (``ok=True``) is not trusted: a step came back
-    #: empty where the previous run had items, or the narration judged the
+    #: empty where the task's runs always had items, or the narration judged the
     #: results wrong. Never set on a stopped run, which reports through ``failure``.
     suspect: str | None = None
     #: Why the end-of-run call did not write the result, on a run where every
@@ -941,48 +941,47 @@ def _envelope_failure(value: object) -> str | None:
 def _empty_where_previous_had_items(
     tool_name: str, value: object, recent: Sequence[TaskRunDocument]
 ) -> str | None:
-    """Return why an empty result is suspect: replays of this tool found items and no quiet day is known.
+    """Return why an empty result is suspect: the task's runs found items here and never nothing.
 
-    A filter that silently stopped working looks like a quiet day. The agent finding nothing itself
-    is a known one, and so is an empty replay that a later replay with items followed; that later
-    one stays in recent longer, so a call that broke for good is doubted once the quiet day is gone.
+    A filter that silently stopped working looks like a quiet day. An empty replay is only known to
+    be one when a later replay found something, which stays in recent longer than it does: a call
+    that broke for good is doubted again once the last real quiet day is gone.
     """
     if not carries_no_data(value):
         return None
     newest_found: int | None = None
+    is_proven = False
     for run in recent:
-        if _was_quiet(run, tool_name, is_proven=newest_found is not None):
+        answers = _believed_answers(run, tool_name, is_proven=is_proven)
+        if any(carries_no_data(answer) and envelope_failure(answer) is None for answer in answers):
             return None
-        newest_found = newest_found or _replay_found(run, tool_name)
+        found = _items_found(run, tool_name)
+        newest_found = newest_found or found
+        is_proven = is_proven or (found is not None and run.run_mode is RunMode.REPLAY)
     if newest_found is None:
         return None
-    return (
-        f"{tool_name} returned no items where the last replay with results returned {newest_found}"
-    )
+    return f"{tool_name} returned no items where the last run with results had {newest_found}"
 
 
-def _was_quiet(run: TaskRunDocument, tool_name: str, *, is_proven: bool) -> bool:
-    """Whether this run's calls of the tool found nothing, by the agent's own or a proven replay's."""
-    if run.status != "success":
-        return False
-    answers = [
-        parse_result(call.result_digest)
-        for call in run.trace
-        if call.tool_name == tool_name
-        and (not call.replayed or (is_proven and run.run_mode is RunMode.REPLAY))
-    ]
-    return bool(answers) and all(
-        carries_no_data(answer) and envelope_failure(answer) is None for answer in answers
-    )
+def _believed_answers(run: TaskRunDocument, tool_name: str, *, is_proven: bool) -> list[object]:
+    """Return what the tool answered in this run, as far as an empty answer among it can be believed.
+
+    The agent that took over from a doubted replay was sent to look again: what it found itself
+    counts, and when it did not look, it let the replay's answer stand.
+    """
+    if run.status != "success" or (run.run_mode is RunMode.REPLAY and not is_proven):
+        return []
+    calls = [call for call in run.trace if call.tool_name == tool_name]
+    own = [call for call in calls if not call.replayed]
+    return [parse_result(call.result_digest) for call in own or calls]
 
 
-def _replay_found(run: TaskRunDocument, tool_name: str) -> int | None:
-    """Return how many items the run's last replayed call of the tool with any came back with."""
+def _items_found(run: TaskRunDocument, tool_name: str) -> int | None:
+    """Return how many items the run's last call of the tool with any came back with."""
     for call in reversed(run.trace):
-        if call.tool_name == tool_name and call.replayed:
-            found = largest_list_len(parse_result(call.result_digest))
-            if found:
-                return found
+        found = largest_list_len(parse_result(call.result_digest))
+        if call.tool_name == tool_name and found:
+            return found
     return None
 
 

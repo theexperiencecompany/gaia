@@ -1997,8 +1997,7 @@ class TestSuspectVerdict:
 
         assert result.ok is True, result.failure
         assert (
-            result.suspect
-            == "list_events returned no items where the last replay with results returned 3"
+            result.suspect == "list_events returned no items where the last run with results had 3"
         )
         assert [name for name, _ in recorder.calls] == ["list_events"]
         assert result.text == ""
@@ -2062,8 +2061,10 @@ class TestSuspectVerdict:
 
         assert result.suspect == "the narration judged the results suspect"
 
-    async def test_a_previous_agent_runs_call_is_not_what_the_replay_is_compared_with(self) -> None:
-        """An authoring or heal run's full probe result says nothing about what the frozen replayed call should return."""
+    async def test_items_the_agent_found_are_what_a_first_empty_replay_is_judged_against(
+        self,
+    ) -> None:
+        """A playbook only makes the calls the agent's runs made, so their results are its baseline."""
         recorder = _Recorder()
         registry = _FakeRegistry(_tools(recorder, events_result='{"items": []}'))
         previous = _previous_run(
@@ -2075,8 +2076,10 @@ class TestSuspectVerdict:
             _playbook(AGENDA_STEPS), registry, seams=_Seams(find_previous=previous)
         )
 
-        assert result.suspect is None
-        assert [name for name, _ in recorder.calls] == ["list_events", "send_email"]
+        assert (
+            result.suspect == "list_events returned no items where the last run with results had 3"
+        )
+        assert [name for name, _ in recorder.calls] == ["list_events"]
 
     async def test_an_empty_list_inside_a_result_envelope_counts_as_empty(self) -> None:
         """GAIA tool envelopes nest the list at data.messages, not the top: {"data": {"fetched_count": 0, "messages": []}}."""
@@ -2098,8 +2101,7 @@ class TestSuspectVerdict:
 
         assert result.ok is True, result.failure
         assert (
-            result.suspect
-            == "list_events returned no items where the last replay with results returned 2"
+            result.suspect == "list_events returned no items where the last run with results had 2"
         )
 
     @pytest.mark.parametrize(("agent_found", "is_doubted"), [("[]", False), ("[7]", True)])
@@ -2168,8 +2170,7 @@ class TestSuspectVerdict:
         )
 
         assert (
-            result.suspect
-            == "list_events returned no items where the last replay with results returned 3"
+            result.suspect == "list_events returned no items where the last run with results had 3"
         )
 
     async def test_the_previous_runs_last_call_of_the_tool_is_the_one_compared(self) -> None:
@@ -2186,8 +2187,7 @@ class TestSuspectVerdict:
         )
 
         assert (
-            result.suspect
-            == "list_events returned no items where the last replay with results returned 3"
+            result.suspect == "list_events returned no items where the last run with results had 3"
         )
 
     async def test_the_narrations_verdict_becomes_the_reason(self) -> None:
@@ -2231,8 +2231,7 @@ class TestSuspectVerdict:
         )
 
         assert (
-            result.suspect
-            == "list_events returned no items where the last replay with results returned 3"
+            result.suspect == "list_events returned no items where the last run with results had 3"
         )
 
     async def test_a_record_verdict_names_the_record_as_its_source(self) -> None:
@@ -2307,7 +2306,8 @@ class TestSuspectVerdict:
         _, llm = await _run(_playbook(AGENDA_STEPS), registry)
 
         prompt = _result_prompt(llm)
-        assert "Answer suspect when a result is empty where the task expects items" in prompt
+        # Code judges an empty result against the task's runs; a model asked too calls a quiet day wrong.
+        assert "An empty result is not suspect either" in prompt
         # Seen live: the verdict ran mid-run and judged a step that had not
         # happened yet as "not done". The end call must be told to judge only
         # what is listed, and that the list is the whole run.
@@ -2845,7 +2845,7 @@ class TestGuardsOnStatesTheModelsRuleOut:
 
     def test_what_the_record_says_stands_over_a_happy_write_up(self) -> None:
         run = _bare_run()
-        run.suspect = "list_events returned no items where the last replay with results returned 3"
+        run.suspect = "list_events returned no items where the last run with results had 3"
 
         assert _suspect_verdict(run, _narration()) == run.suspect
 
@@ -3299,45 +3299,6 @@ async def test_an_ask_fill_that_answers_without_the_schema_stops_at_that_step() 
     assert "playbook_ask_fill" in result.failure
 
 
-# --- the baseline for an empty result reaches past heal runs ------------------
-
-
-async def test_an_empty_replay_is_measured_against_the_last_replay_with_results_not_the_last_fire() -> (
-    None
-):
-    """Bug fixed: comparing against the immediately prior heal fire instead of the last replay with data let an empty result always pass as clean."""
-    recorder = _Recorder()
-    registry = _FakeRegistry(_tools(recorder, events_result='{"items": []}'))
-    agents_run = _past_run(
-        RecordedCall(tool_name="list_events", result_digest='{"items": [{"id": 9}]}'),
-        mode=RunMode.AGENT,
-    )
-    suspect_replay = _past_run(
-        RecordedCall(replayed=True, tool_name="list_events", result_digest='{"items": []}'),
-        mode=RunMode.REPLAY_FALLBACK,
-    )
-    full_replay = _past_run(
-        RecordedCall(
-            replayed=True,
-            tool_name="list_events",
-            result_digest='{"items": [{"id": 1}, {"id": 2}, {"id": 3}]}',
-        )
-    )
-
-    result, _ = await _run(
-        _playbook(AGENDA_STEPS),
-        registry,
-        seams=_Seams(
-            find_previous=AsyncMock(return_value=[agents_run, suspect_replay, full_replay])
-        ),
-    )
-
-    assert (
-        result.suspect
-        == "list_events returned no items where the last replay with results returned 3"
-    )
-
-
 async def test_the_baseline_lookup_asks_for_the_whole_window() -> None:
     recorder = _Recorder()
     registry = _FakeRegistry(_tools(recorder))
@@ -3580,7 +3541,7 @@ AGENT_FOUND_ONE = RecordedCall(tool_name="list_events", result_digest='{"items":
 REPLAY_FOUND_NONE = RecordedCall(
     replayed=True, tool_name="list_events", result_digest='{"items": []}'
 )
-SUSPECT = "list_events returned no items where the last replay with results returned 1"
+SUSPECT = "list_events returned no items where the last run with results had 1"
 
 
 class TestEmptyWherePreviousHadItems:
@@ -3610,24 +3571,29 @@ class TestEmptyWherePreviousHadItems:
         [
             pytest.param(_past_run(AGENT_FOUND_NONE, mode=RunMode.AGENT), None, id="agent"),
             pytest.param(
+                _past_run(AGENT_FOUND_ONE, AGENT_FOUND_NONE, mode=RunMode.AGENT),
+                None,
+                id="one of the agent's calls",
+            ),
+            pytest.param(
                 _past_run(REPLAY_FOUND_NONE, AGENT_FOUND_NONE, mode=RunMode.REPLAY_FALLBACK),
                 None,
-                id="the agent looked again after a doubted replay",
+                id="the agent looked again",
             ),
             pytest.param(
                 _past_run(REPLAY_FOUND_NONE, mode=RunMode.REPLAY_FALLBACK),
+                None,
+                id="the agent let the doubted answer stand",
+            ),
+            pytest.param(
+                _past_run(REPLAY_FOUND_NONE, AGENT_FOUND_ONE, mode=RunMode.REPLAY_FALLBACK),
                 SUSPECT,
-                id="only a doubted replay",
+                id="the agent found what the replay had not",
             ),
             pytest.param(
                 _past_run(AGENT_FOUND_NONE, mode=RunMode.AGENT, status="failed"),
                 SUSPECT,
                 id="a run that failed",
-            ),
-            pytest.param(
-                _past_run(AGENT_FOUND_NONE, AGENT_FOUND_ONE, mode=RunMode.AGENT),
-                SUSPECT,
-                id="one look of several",
             ),
             pytest.param(
                 _past_run(
@@ -3647,21 +3613,22 @@ class TestEmptyWherePreviousHadItems:
             ),
         ],
     )
-    @pytest.mark.parametrize("newest_first", [True, False])
-    def test_a_quiet_day_a_believed_run_had_too_is_no_reason_for_doubt(
-        self, quiet: TaskRunDocument, says: str | None, newest_first: bool
+    @pytest.mark.parametrize("is_newest", [True, False])
+    def test_an_empty_answer_the_task_is_known_to_get_is_not_doubted(
+        self, quiet: TaskRunDocument, says: str | None, is_newest: bool
     ) -> None:
         recent = [quiet, _past_run(self.HAD_ONE)]
 
         assert (
             _empty_where_previous_had_items(
-                "list_events", {"items": []}, recent if newest_first else recent[::-1]
+                "list_events", {"items": []}, recent if is_newest else recent[::-1]
             )
             == says
         )
 
     def test_a_quiet_replay_counts_once_a_later_replay_found_something(self) -> None:
         quiet, busy = _past_run(REPLAY_FOUND_NONE), _past_run(self.HAD_ONE)
+        agents = _past_run(AGENT_FOUND_ONE, mode=RunMode.AGENT)
 
         def judged(*recent: TaskRunDocument) -> str | None:
             return _empty_where_previous_had_items("list_events", {"items": []}, recent)
@@ -3669,7 +3636,56 @@ class TestEmptyWherePreviousHadItems:
         assert judged(busy, quiet) is None
         assert judged(quiet, busy, quiet) is None
         assert judged(quiet, busy) == SUSPECT
+        assert judged(agents, quiet) == SUSPECT
         assert judged(quiet, quiet) is None
+
+    def test_a_daily_task_that_rests_every_weekend_is_doubted_on_the_first_one_only(self) -> None:
+        runs: list[TaskRunDocument] = []
+        doubted: list[int] = []
+        for day in range(28):
+            is_weekend = day % 7 >= 5
+            recent = runs[::-1][:PLAYBOOK_SUSPECT_BASELINE_WINDOW]
+            if not is_weekend:
+                runs.append(_past_run(self.HAD_ONE))
+            elif _empty_where_previous_had_items("list_events", {"items": []}, recent) is None:
+                runs.append(_past_run(REPLAY_FOUND_NONE))
+            else:
+                doubted.append(day)
+                runs.append(_past_run(REPLAY_FOUND_NONE, mode=RunMode.REPLAY_FALLBACK))
+
+        assert doubted == [5]
+
+    def test_a_call_that_broke_for_good_is_doubted_within_a_week(self) -> None:
+        """The broken call answers nothing from the day after a real quiet weekend and one busy day."""
+        runs = [
+            *[_past_run(self.HAD_ONE)] * 5,
+            _past_run(AGENT_FOUND_NONE, mode=RunMode.AGENT),
+            _past_run(REPLAY_FOUND_NONE),
+        ]
+        runs.append(_past_run(self.HAD_ONE))
+        for day in range(1, 15):
+            recent = runs[::-1][:PLAYBOOK_SUSPECT_BASELINE_WINDOW]
+            if _empty_where_previous_had_items("list_events", {"items": []}, recent) is not None:
+                break
+            runs.append(_past_run(REPLAY_FOUND_NONE))
+
+        assert day == 7
+
+    def test_the_newest_run_with_items_is_the_one_named(self) -> None:
+        had_two = RecordedCall(tool_name="list_events", result_digest='{"items": [1, 2]}')
+
+        assert (
+            _empty_where_previous_had_items(
+                "list_events",
+                {"items": []},
+                [
+                    _past_run(self.ANOTHER_TOOL),
+                    _past_run(had_two, mode=RunMode.AGENT),
+                    _past_run(self.HAD_ONE),
+                ],
+            )
+            == "list_events returned no items where the last run with results had 2"
+        )
 
 
 class TestItemOutsideForEach:
