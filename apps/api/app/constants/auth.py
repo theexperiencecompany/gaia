@@ -72,6 +72,26 @@ CONNECT_HANDBACK_TTL_SECONDS = 600
 DESKTOP_NONCE_MAX_LENGTH = 64
 
 
+# Email-code sign-in in the desktop app. WorkOS mails the code and expires it.
+EMAIL_CODE_PATTERN = r"^\d{6}$"
+EMAIL_CODE_TTL_SECONDS = 600
+# Wrong guesses one address gets before its codes stop working: at a million codes, 5 are nothing.
+EMAIL_CODE_MAX_ATTEMPTS = 5
+# Codes one address is mailed per window, so nobody can fill a stranger's inbox.
+EMAIL_CODE_MAX_SENDS = 5
+EMAIL_CODE_SEND_WINDOW_SECONDS = 3600
+# Per viewer address, on top of the per-email counts above.
+EMAIL_CODE_SEND_RATE_LIMIT = "10/hour"
+EMAIL_CODE_VERIFY_RATE_LIMIT = "20/hour"
+
+
+class DesktopLoginProvider(StrEnum):
+    """Where the desktop app's browser sign-in lands: the full login page, or Google's own."""
+
+    AUTHKIT = "authkit"
+    GOOGLE = "google"
+
+
 class MobileLoginProvider(StrEnum):
     """The sign-in buttons on the phone's login screen."""
 

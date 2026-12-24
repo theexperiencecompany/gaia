@@ -9,6 +9,12 @@ INTEGRATION_NOT_CONNECTED = "INTEGRATION_NOT_CONNECTED"
 # 401 — local login presented a wrong email/password.
 INVALID_CREDENTIALS = "invalid_credentials"
 
+# 400 — the emailed sign-in code is wrong, expired, used, or out of tries.
+EMAIL_CODE_INVALID = "email_code_invalid"
+
+# 429 — this address was mailed too many sign-in codes; the desktop app offers Google.
+EMAIL_CODE_LIMIT = "email_code_limit"
+
 # 403 — self-host signup is invite-only and no invite was presented.
 REGISTRATION_CLOSED = "registration_closed"
 

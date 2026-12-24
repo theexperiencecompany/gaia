@@ -21,6 +21,7 @@ from app.constants.auth import (
     OAUTH_FLOW_WEB,
     WOS_SESSION_COOKIE,
     WOS_SESSION_MAX_AGE_SECONDS,
+    DesktopLoginProvider,
     MobileLoginProvider,
 )
 from app.constants.cache import LOGIN_STATE_TTL, MOBILE_REDIRECT_TTL
@@ -64,6 +65,11 @@ _LOGIN_STATE_PREFIX = "oauth_login_state"
 _WORKOS_MOBILE_PROVIDERS: dict[MobileLoginProvider, UserManagementProviderType] = {
     MobileLoginProvider.APPLE: "AppleOAuth",
     MobileLoginProvider.GOOGLE: "GoogleOAuth",
+}
+
+_WORKOS_DESKTOP_PROVIDERS: dict[DesktopLoginProvider, UserManagementProviderType] = {
+    DesktopLoginProvider.AUTHKIT: "authkit",
+    DesktopLoginProvider.GOOGLE: "GoogleOAuth",
 }
 
 
@@ -350,6 +356,7 @@ async def workos_mobile_callback(
 async def login_workos_desktop(
     # FastAPI reads the default from the route's own signature and always passes nonce.
     nonce: Annotated[str, Query(max_length=DESKTOP_NONCE_MAX_LENGTH)] = "",  # pragma: no mutate
+    provider: DesktopLoginProvider = DesktopLoginProvider.AUTHKIT,
 ) -> RedirectResponse:
     """
     Start the WorkOS SSO authentication flow for desktop app.
@@ -357,18 +364,20 @@ async def login_workos_desktop(
 
     Args:
         nonce: Handed back beside the token, so the app takes only a sign-in it started
+        provider: Go straight to Google's own page, or show the full login page
 
     Returns:
         RedirectResponse: Redirects the user to the WorkOS SSO authorization URL
     """
+    workos_provider = _WORKOS_DESKTOP_PROVIDERS[provider]
     log.set(
         oauth_flow_type=OAUTH_FLOW_DESKTOP,
-        oauth=OAuthContext(operation="authorize", provider="authkit"),
+        oauth=OAuthContext(operation="authorize", provider=workos_provider),
     )
     state = secrets.token_urlsafe(32)
     await _store_login_state(OAUTH_FLOW_DESKTOP, state, nonce)
     authorization_url = get_workos_client().user_management.get_authorization_url(
-        provider="authkit",
+        provider=workos_provider,
         redirect_uri=settings.WORKOS_DESKTOP_REDIRECT_URI,
         state=state,
     )
