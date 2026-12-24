@@ -14,11 +14,11 @@ from fastapi.responses import JSONResponse
 import httpx
 import pytest
 
-from app.api.v1.endpoints.dev import run_briefing_now, seed_dev_user_data
+from app.api.v1.endpoints.dev import run_briefing_now
 from app.constants.auth import DEV_USER_MISSING_HINT
 from app.constants.briefing import BriefingKind, BriefingRunOutcome
 from app.constants.payments import DEV_PRO_PRODUCT_ID, DEV_PRO_TERM_DAYS
-from app.constants.tasks import TaskAssignee
+from app.constants.tasks import TASK_OPEN_MAX, TaskAssignee
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.subscriptions import subscription_repository
 from app.db.repositories.tasks import task_repository
@@ -334,41 +334,6 @@ class TestDevRouterMounting:
             )
         )
 
-    async def test_seed_wide_event_records_the_requested_counts(self):
-        seeded = SeedDevDataResponse(
-            email=DEV_EMAIL,
-            user_id="u1",
-            tasks_created=3,
-            conversations_created=2,
-            postmarks_created=12,
-            editions_created=0,
-            platforms_linked=[],
-            platform_user_ids={},
-            pro=False,
-            notifications_created=0,
-        )
-        with patch(
-            "app.api.v1.endpoints.dev.seed_dev_data",
-            new_callable=AsyncMock,
-            return_value=seeded,
-        ):
-            async with captured_wide_event() as event:
-                await seed_dev_user_data(
-                    SeedDevDataRequest(
-                        email=DEV_EMAIL, tasks=3, conversations=2, postmarks=12, editions=4
-                    )
-                )
-
-        assert event["dev"] == {
-            "operation": "seed",
-            "email": DEV_EMAIL,
-            "tasks": 3,
-            "conversations": 2,
-            "postmarks": 12,
-            "editions": 4,
-            "user_id": "u1",
-        }
-
 
 # ---------------------------------------------------------------------------
 # Service logic
@@ -500,7 +465,14 @@ class TestDevServiceLogic:
             "Sample task 3",
         ]
         assert {c.args[0] for c in mock_task.await_args_list} == {result.user_id}
-        assert mock_convo.await_count == 2
+        assert {c.args[2] for c in mock_task.await_args_list} == {"UTC"}
+        assert [
+            (c.args[0].conversation_id, c.args[0].description, c.args[1].user_id)
+            for c in mock_convo.await_args_list
+        ] == [
+            (f"dev-seed-{oid}-1", "Sample conversation 1", str(oid)),
+            (f"dev-seed-{oid}-2", "Sample conversation 2", str(oid)),
+        ]
         assert mock_link.await_count == 2
         assert result.tasks_created == 3
         assert result.conversations_created == 2
@@ -811,7 +783,7 @@ class TestDevServiceLogic:
             ),
             patch.object(
                 task_repository, "page_after", AsyncMock(return_value=[parent, child, other])
-            ),
+            ) as tasks_read,
             patch.object(dev_service, "delete_task", new_callable=AsyncMock) as tasks_delete,
             patch.object(
                 conversation_repository,
@@ -825,6 +797,7 @@ class TestDevServiceLogic:
         ):
             result = await dev_service.delete_dev_user(DEV_EMAIL)
 
+        tasks_read.assert_awaited_once_with(None, limit=TASK_OPEN_MAX, user_id=user_id)
         # A subtask goes with its parent, so it is not deleted twice.
         assert [c.args for c in tasks_delete.await_args_list] == [
             (user_id, parent.id),

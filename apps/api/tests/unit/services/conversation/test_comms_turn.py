@@ -102,6 +102,7 @@ class Seams:
     agent_config: AsyncMock
     reported: AsyncMock
     write_up: AsyncMock
+    tasks: AsyncMock
     context: TurnContext
     log: MagicMock
     owner: AsyncMock
@@ -134,7 +135,7 @@ def seams() -> Iterator[Seams]:
         patch(f"{MODULE}.build_turn_context", AsyncMock(return_value=context)) as turn_context,
         patch(f"{MODULE}.build_agent_config", AsyncMock()) as agent_config,
         patch(f"{MODULE}.todo_runs_reported", AsyncMock(return_value=[])) as reported,
-        patch(f"{MODULE}.task_repository", MagicMock(get=AsyncMock(return_value=TASK))),
+        patch(f"{MODULE}.task_repository", MagicMock(get=AsyncMock(return_value=TASK))) as tasks,
         patch(f"{MODULE}.write_up_note", AsyncMock(return_value="write it up")) as write_up,
         patch(f"{MODULE}.runtime_ports", return_value=SimpleNamespace(log=log)),
         patch(
@@ -155,6 +156,7 @@ def seams() -> Iterator[Seams]:
             agent_config,
             reported,
             write_up,
+            tasks.get,
             context,
             log,
             owner,
@@ -414,8 +416,19 @@ async def test_a_tasks_finished_run_is_written_up_by_its_note(seams: Seams) -> N
 
     turn = await build_comms_turn(CLAIM, _batch(6, [work]))
 
+    seams.tasks.assert_awaited_once_with(run.todo_id, user_id=USER)
     seams.write_up.assert_awaited_once_with(run, TASK)
     assert turn.closing == [HumanMessage(content="write it up"), seams.context.clock]
+
+
+async def test_the_report_of_a_task_deleted_meanwhile_fails_naming_it(seams: Seams) -> None:
+    work = finished("w6", "t1")
+    run = todo_run()
+    seams.reported.return_value = [(work, run)]
+    seams.tasks.return_value = None
+
+    with pytest.raises(LookupError, match=f"task {run.todo_id} was deleted"):
+        await build_comms_turn(CLAIM, _batch(6, [work]))
 
 
 async def test_finished_work_in_a_conversation_with_no_head_is_refused_not_answered_on_a_default_surface(

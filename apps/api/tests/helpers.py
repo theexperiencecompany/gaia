@@ -263,6 +263,16 @@ def load_llm_stub_module(name: str) -> ModuleType:
     return module
 
 
+def built_again(name: str) -> ModuleType:
+    """Run a module's body again beside the imported one, so what it builds at import is built now."""
+    spec = importlib.util.find_spec(name)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"{name} is missing")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 class LedgerFacts(TypedDict):
     """A ledger row's outcome and action, as ledger_facts sets them."""
 

@@ -1272,6 +1272,13 @@ class TestCalendarTriggerHandler:
         }
         assert handler.event_types == expected
 
+    def test_only_a_meeting_about_to_start_waits_for_nothing(self):
+        handler = CalendarTriggerHandler()
+        assert {event: handler.is_timed(event) for event in handler.event_types} == {
+            "GOOGLECALENDAR_GOOGLE_CALENDAR_EVENT_CREATED_TRIGGER": False,
+            "GOOGLECALENDAR_EVENT_STARTING_SOON_TRIGGER": True,
+        }
+
     @patch("app.services.triggers.base.get_composio_service")
     async def test_register_event_created_success(self, mock_get_composio):
         mock_result = MagicMock()

@@ -51,5 +51,6 @@ def steps_of(trace: Sequence[RecordedCall]) -> list[TaskRunCall]:
 
 def _is_its_own_business(call: RecordedCall) -> bool:
     if call.tool_name in _FILE_TOOLS:
-        return str(call.args.get(_PATH, "")).startswith(_NOTES_FOLDER)
+        path = call.args.get(_PATH)
+        return isinstance(path, str) and path.startswith(_NOTES_FOLDER)
     return call.tool_name in _ITS_OWN_BUSINESS

@@ -66,7 +66,7 @@ async def fetch_active_projections(user_id: str) -> list[GaiaTaskProjection]:
         ),
     ]
     metas = await task_metas(user_id, tasks)
-    return [{"id": task.id, "meta": metas[task.id], "files": None} for task in tasks]
+    return [{"id": task.id, "meta": metas[task.id]} for task in tasks]
 
 
 async def task_metas(user_id: str, tasks: Sequence[TaskDocument]) -> dict[str, GaiaTaskMeta]:
@@ -96,7 +96,7 @@ async def task_metas(user_id: str, tasks: Sequence[TaskDocument]) -> dict[str, G
             waiting_for=row.waiting_for,
             flags=[flag.value for flag in row.flags],
             delivery=row.delivery.value if row.delivery is not None else None,
-            checklist=[item.model_dump(mode="json") for item in checklists.get(row.id, [])],
+            checklist=[item.model_dump() for item in checklists.get(row.id, [])],
             created_at=row.created_at.isoformat(),
             updated_at=changed.isoformat(),
             completed_at=row.completed_at.isoformat() if row.completed_at is not None else None,
@@ -107,10 +107,10 @@ async def task_metas(user_id: str, tasks: Sequence[TaskDocument]) -> dict[str, G
 async def _with_files_of_stale(
     user_id: str, docs: list[GaiaTaskProjection]
 ) -> list[GaiaTaskProjection]:
-    """Read GAIA's files of the tasks whose folders are stale; the rest stay without."""
+    """Return the tasks whose folders are stale with GAIA's files of them, the rest without."""
     stale = await asyncio.to_thread(stale_task_ids, user_workspace_path(user_id), docs)
     files = {task_id: _files(await task_repository.notes(task_id)) for task_id in stale}
-    return [{**doc, "files": files.get(doc["id"])} for doc in docs]
+    return [{**doc, "files": files[doc["id"]]} if doc["id"] in files else doc for doc in docs]
 
 
 def _files(notes: Sequence[TaskNote]) -> dict[str, str]:

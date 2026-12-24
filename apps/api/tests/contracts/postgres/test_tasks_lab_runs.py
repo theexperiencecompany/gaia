@@ -251,6 +251,7 @@ async def test_a_run_past_its_longest_stops_counting_and_stops_being_heard(world
     task = await world.make()
     run = await _launch(task)
     [hears] = await lab_runs.run_triggers(ME)
+    assert hears.set_by == "gaia"
     assert hears.expires_at is not None
     assert abs(
         hears.expires_at - datetime.now(UTC) - timedelta(seconds=SANDBOX_LAB_MAX_RUN_SECONDS)
