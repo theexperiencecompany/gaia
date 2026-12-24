@@ -132,7 +132,7 @@ async def test_a_new_start_past_the_old_end_is_refused_as_google_refuses_it(user
 
 
 async def test_a_repeating_event_without_a_zone_is_refused(user_id: str) -> None:
-    edges = {
+    edges: dict[str, object] = {
         "start": {"dateTime": _at(3, "08:00"), "timeZone": None},
         "end": {"dateTime": _at(3, "08:15"), "timeZone": None},
     }
