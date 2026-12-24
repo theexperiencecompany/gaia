@@ -266,6 +266,7 @@ class TestConnectIntegration:
             server_url="https://mcp.example.com",
             is_platform=True,
             bearer_token=None,
+            through_link=False,
         )
         mock_capture.assert_called_once_with(
             UserId(_VALID_UID),
@@ -314,6 +315,7 @@ class TestConnectIntegration:
             server_url="https://mcp.example.com",
             is_platform=False,
             bearer_token="tok-1",
+            through_link=False,
         )
         mock_capture.assert_called_once_with(
             UserId(_VALID_UID),
@@ -328,6 +330,31 @@ class TestConnectIntegration:
                 "provider": "my-mcp",
             },
         )
+
+    async def test_the_desktop_app_is_sent_through_a_connect_link(
+        self, client: AsyncClient
+    ) -> None:
+        resolved = _resolved("github", managed_by="composio", name="GitHub", provider="GITHUB")
+        with (
+            patch(f"{_MODULE}.IntegrationResolver.resolve", AsyncMock(return_value=resolved)),
+            patch(
+                f"{_SERVICE}.connect_composio_integration",
+                AsyncMock(return_value=_redirect("github", "GitHub")),
+            ) as connect,
+            patch(f"{_MODULE}.capture") as capture,
+        ):
+            await client.post(
+                f"{API}/connect/github",
+                json={"return_to": "desktop"},
+                headers={"X-Client-Type": "desktop"},
+            )
+
+        assert connect.await_args is not None
+        assert connect.await_args.kwargs["start"] == ConnectStart(
+            entry=ConnectEntry.DESKTOP, through_link=True
+        )
+        # Opening the link is what starts the sign-in, and it counts it then.
+        capture.assert_not_called()
 
     async def test_a_browser_tab_is_the_web_and_names_no_account(self, client: AsyncClient) -> None:
         resolved = _resolved("github", managed_by="composio", name="GitHub", provider="GITHUB")

@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from tests.helpers import captured_wide_event, last_await
 
+from app.models.oauth_models import ConnectStart
 from app.schemas.integrations.responses import ConnectIntegrationResponse
 from app.services.integrations import integration_connection_service as service
 from app.services.integrations.integration_resolver import ResolvedIntegration
@@ -200,3 +201,25 @@ async def test_an_unsafe_redirect_path_falls_back_to_integrations() -> None:
         )
 
     assert last_await(connect).kwargs["redirect_path"] == "/integrations"
+
+
+@pytest.mark.parametrize("through_link", [True, False])
+async def test_an_mcp_sign_in_goes_through_gaias_link_when_asked(through_link: bool) -> None:
+    resolved = MagicMock(source="platform", managed_by="mcp", requires_auth=True)
+    resolved.name = "Linear"
+    resolved.integration_id = "linear"
+    resolved.mcp_config.server_url = "https://mcp.linear.app/mcp"
+    link = AsyncMock(return_value="https://heygaia.io/connect/abc")
+    provider = AsyncMock(return_value="https://linear.app/authorize")
+    with (
+        patch.object(service, "get_mcp_client", AsyncMock()),
+        patch.object(service, "assert_may_carry_credentials", AsyncMock()),
+        patch.object(service, "build_connect_link_url", link),
+        patch.object(service, "build_oauth_auth_url", provider),
+    ):
+        result = await service.initiate_integration_connection(
+            "u1", resolved, start=ConnectStart(through_link=through_link)
+        )
+
+    assert result.redirect_url == (link if through_link else provider).return_value
+    assert (link.await_count, provider.await_count) == ((1, 0) if through_link else (0, 1))

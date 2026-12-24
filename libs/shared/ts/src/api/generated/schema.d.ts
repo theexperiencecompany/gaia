@@ -9704,11 +9704,11 @@ export interface components {
             redirect_path?: string;
             /**
              * Return To
-             * @description Where the sign-in ends: the web page at redirect_path, or back in the phone app
+             * @description What the sign-in opens in: this browser, ending at redirect_path; the phone app's sheet, ending back in the app; or, for the desktop app, the system browser, through GAIA's own connect link
              * @default web
              * @enum {string}
              */
-            return_to?: "web" | "phone";
+            return_to?: "web" | "phone" | "desktop";
         };
         /**
          * ConnectIntegrationResponse

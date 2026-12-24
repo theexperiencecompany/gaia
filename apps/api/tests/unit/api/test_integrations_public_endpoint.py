@@ -374,6 +374,7 @@ class TestAddPublicIntegration:
             server_url="https://mcp.example.com",
             is_platform=False,
             bearer_token="tok-1",
+            through_link=False,
         )
         mock_capture.assert_called_once_with(
             UserId(FAKE_USER.user_id),
