@@ -135,23 +135,42 @@ async def test_a_light_sign_up_s_terms_box_waits_for_its_submit_which_accepts_th
 @pytest.mark.parametrize(
     ("html", "kind"),
     [
-        (
+        pytest.param(
             "<form><label for=c id=l>I agree to the Terms of Service</label>"
             "<input type=checkbox id=c><button>Sign up</button></form>",
             None,
+            id="terms-in-a-form",
+            marks=pytest.mark.regression,
         ),
-        (
+        pytest.param(
             "<form><label id=l><input type=checkbox id=c> Send me offers</label>"
             "<button>Save</button></form>",
             None,
+            id="offers-in-a-form",
+            marks=pytest.mark.regression,
         ),
-        (
+        pytest.param(
             "<label id=l><input type=checkbox id=c> I agree to the Terms of Service</label>",
             IrreversibleKind.AGREE,
+            id="terms-alone",
         ),
-        ("<label id=l onclick='window.__hit = true'>Send it now</label>", IrreversibleKind.SEND),
+        pytest.param(
+            "<form><label id=l><input type=checkbox id=c> Place order</label></form>",
+            IrreversibleKind.PAY,
+            id="a-box-drawn-as-a-payment",
+        ),
+        pytest.param(
+            "<form><label id=l onclick='window.sent = true'><input type=checkbox id=c> Send it now"
+            "</label></form>",
+            IrreversibleKind.SEND,
+            id="a-label-that-acts-itself",
+        ),
+        pytest.param(
+            "<label id=l onclick='window.sent = true'>Send it now</label>",
+            IrreversibleKind.SEND,
+            id="names-no-control",
+        ),
     ],
-    ids=["terms-in-a-form", "offers-in-a-form", "terms-alone", "names-no-control"],
 )
 async def test_a_click_on_a_label_is_a_click_on_the_box_it_names(
     page: Page, html: str, kind: IrreversibleKind | None
