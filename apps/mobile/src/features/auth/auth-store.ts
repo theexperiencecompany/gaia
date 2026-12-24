@@ -160,8 +160,10 @@ export async function verifySession(): Promise<void> {
       { token: session.token },
       VERIFY_TIMEOUT_MS,
     );
-    if (eraseAfter !== (session.user.eraseAfter ?? null))
+    if (eraseAfter !== (session.user.eraseAfter ?? null)) {
+      queryClient.removeQueries();
       await markDeletion(eraseAfter ?? null);
+    }
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
       await endRefusedSession(session.token);
@@ -169,11 +171,10 @@ export async function verifySession(): Promise<void> {
   }
 }
 
-/** Lock this phone into the restore screen, or open it again; nothing read before a lock is kept. */
+/** Lock this phone into the restore screen, or open it again; the caller drops what was read before. */
 export async function markDeletion(eraseAfter: string | null): Promise<void> {
   const session = useSessionStore.getState().session;
   if (!session) return;
-  queryClient.clear();
   await persist({ ...session, user: { ...session.user, eraseAfter } });
 }
 

@@ -4,7 +4,7 @@ import {
   lockedAccountMessage,
   restoreFacts,
 } from "@gaia/shared/settings";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -23,6 +23,7 @@ interface AccountLockedScreenProps {
 /** All a person sees of GAIA while their account waits to be erased: when, and the way back. */
 export function AccountLockedScreen({ eraseAfter }: AccountLockedScreenProps) {
   const insets = useSafeAreaInsets();
+  const queryClient = useQueryClient();
   const { data: status } = useQuery(accountDeletionOptions(accountDeletionApi));
   const {
     mutate: restore,
@@ -31,6 +32,7 @@ export function AccountLockedScreen({ eraseAfter }: AccountLockedScreenProps) {
   } = useMutation({
     mutationFn: accountDeletionApi.restore,
     onSuccess: async () => {
+      queryClient.removeQueries();
       await markDeletion(null);
       toast.success(ACCOUNT_DELETION_COPY.restored);
     },

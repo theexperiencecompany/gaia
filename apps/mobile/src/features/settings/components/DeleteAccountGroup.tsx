@@ -3,7 +3,7 @@ import {
   accountDeletionOptions,
   deletionFacts,
 } from "@gaia/shared/settings";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { View } from "react-native";
 import { Button } from "@/components/card-kit/button";
@@ -18,10 +18,14 @@ import { SettingsRow } from "./SettingsRow";
 /** Deletes the signed-in account, after saying what that ends. Renders nothing where it is switched off. */
 export function DeleteAccountGroup() {
   const [isOpen, setIsOpen] = useState(false);
+  const queryClient = useQueryClient();
   const { data: status } = useQuery(accountDeletionOptions(accountDeletionApi));
   const { mutate, reset, isPending, error } = useMutation({
     mutationFn: accountDeletionApi.request,
-    onSuccess: ({ erase_after }) => markDeletion(erase_after),
+    onSuccess: ({ erase_after }) => {
+      queryClient.removeQueries();
+      return markDeletion(erase_after);
+    },
   });
   if (!status?.available) return null;
 
