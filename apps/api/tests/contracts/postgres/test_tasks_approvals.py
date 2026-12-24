@@ -15,7 +15,6 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 from tests.contracts.postgres.task_world import DAY, HOUR, ME, MINUTE, World
-from tests.helpers import present
 
 from app.constants.tasks import RunCause
 from app.db.repositories.approval_ledger import approval_ledger_repository, new_approval_id
@@ -24,7 +23,7 @@ from app.models.agent_models import AgentConfigurableView
 from app.models.conversation_log_models import ApprovalDecided
 from app.models.hil_models import ApprovalLedgerDocument, ApprovalProposal
 from app.models.outbox_models import TaskAsksWithdrawal
-from app.models.task_models import RunResult
+from app.models.task_models import RunResult, TaskAnswer
 from app.services.conversation.work_log import DecisionTaken
 from app.services.conversation_service import get_or_create_task_conversation
 from app.services.hil import ledger_decide
@@ -87,16 +86,18 @@ def decided() -> Iterator[dict[str, ApprovalDecided]]:
         yield taken
 
 
-async def _asks(world: World, task: str, summary: str = "Send Sam the quote") -> str:
+async def _asks(
+    world: World, task: str, summary: str = "Send Sam the quote", answered: str | None = None
+) -> str:
     """Start the task and have its run stop to ask before it acts."""
     if task not in await world.running():
         await world.tick()
-    approval = await _card(task, summary)
+    approval = await _card(task, summary, answered)
     await world.play(task, WAITING)
     return approval
 
 
-async def _card(task: str, summary: str = "Send Sam the quote") -> str:
+async def _card(task: str, summary: str = "Send Sam the quote", answered: str | None = None) -> str:
     chat = await get_or_create_task_conversation(ME, task, "Task")
     return await approval_ledger_repository.register(
         ApprovalProposal(
@@ -108,6 +109,7 @@ async def _card(task: str, summary: str = "Send Sam the quote") -> str:
             summary=summary,
             owner_run_type="task",
             owner_id=task,
+            answered=answered,
         ),
         new_approval_id(),
     )
@@ -137,12 +139,16 @@ async def _carry_out_what_is_owed(world: World) -> None:
 
 
 async def _note_of_next_run(world: World, task: str) -> str:
+    return (await _handed_to_next_run(world, task)).note
+
+
+async def _handed_to_next_run(world: World, task: str) -> TaskAnswer:
     world.now = max(world.now, datetime.now(UTC)) + MINUTE
     await world.tick()
     run = await world.live(task)
     assert run.cause is RunCause.RESUME
     [event] = await task_event_repository.of_run(run.id)
-    return str(present(event.payload)["note"])
+    return TaskAnswer.model_validate(event.payload)
 
 
 async def _one_off(world: World) -> str:
@@ -157,6 +163,26 @@ async def test_a_yes_goes_on_with_exactly_what_was_approved(world: World) -> Non
     assert await _answer(approval, ApprovalOutcome.APPROVED)
     note = await _note_of_next_run(world, task)
     assert f"APPROVAL_READY {approval}: the user approved Send Sam the quote" in note
+
+
+@pytest.mark.parametrize(
+    ("outcome", "feedback", "goes_on_with"),
+    [
+        (ApprovalOutcome.APPROVED, None, "The one on Hill Road"),
+        (ApprovalOutcome.DENIED, "Use the other address", "Use the other address"),
+        (ApprovalOutcome.DENIED, None, None),
+        (ApprovalOutcome.EXPIRED, None, None),
+    ],
+)
+async def test_what_they_typed_goes_on_with_the_run_a_yes_resumes_and_is_kept_nowhere_else(
+    world: World, outcome: ApprovalOutcome, feedback: str | None, goes_on_with: str | None
+) -> None:
+    task = await _one_off(world)
+    approval = await _asks(world, task, answered="The one on Hill Road")
+    assert (await _row(approval)).answered == "The one on Hill Road"
+    await _answer(approval, outcome, feedback)
+    assert (await _handed_to_next_run(world, task)).answered == goes_on_with
+    assert (await _row(approval)).answered is None
 
 
 async def test_two_taps_on_approve_start_one_run(world: World) -> None:

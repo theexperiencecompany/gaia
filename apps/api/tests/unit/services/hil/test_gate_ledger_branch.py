@@ -231,7 +231,9 @@ class TestLedgerBranch:
     async def test_a_tasks_run_tags_the_ledger_owner(self) -> None:
         """The resume driver needs to know what parked: a task's run stamps its owner on the row; nothing else does."""
         ledger = _ledger()
-        request = _gated_request(execution_mode="background", active_task_id="task-9")
+        request = _gated_request(
+            execution_mode="background", active_task_id="task-9", answered="The one on Hill Road"
+        )
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
@@ -242,11 +244,13 @@ class TestLedgerBranch:
 
         assert last_await(ledger.register).args[0].owner_run_type == "task"
         assert last_await(ledger.register).args[0].owner_id == "task-9"
+        # The run its approval resumes goes on with what the user had answered this one.
+        assert last_await(ledger.register).args[0].answered == "The one on Hill Road"
 
     async def test_live_run_with_ids_tags_no_owner(self) -> None:
         """Owner tagging is resume-scoped: a live run resumes through the executor inbox and must never re-enqueue, even carrying the keys."""
         ledger = _ledger()
-        request = _gated_request(task_run_id="wf-1", active_task_id="task-9")
+        request = _gated_request(task_run_id="wf-1", active_task_id="task-9", answered="Yes")
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
@@ -257,6 +261,7 @@ class TestLedgerBranch:
 
         assert last_await(ledger.register).args[0].owner_run_type is None
         assert last_await(ledger.register).args[0].owner_id is None
+        assert last_await(ledger.register).args[0].answered is None
 
     async def test_live_duplicate_returns_existing_id_without_register(self) -> None:
         live = MagicMock(approval_id="ap_live", summary="Send it")

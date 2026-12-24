@@ -140,7 +140,7 @@ async def _go_on_with_answer(
             or await get_or_create_task_conversation(task.user_id, task.id, task.title),
             is_repeating=is_repeating(triggers),
             goes_on=chat_id is not None,
-            said=answer.their_words,
+            answered=answer.answered,
         ),
     )
 
@@ -161,7 +161,7 @@ async def go_on_with_agent(
             chat_id=paused.conversation_id,
             is_repeating=is_repeating(await _triggers(task)),
             paused=paused,
-            said=paused.their_words,
+            answered=paused.answered,
         ),
     )
 
@@ -178,8 +178,8 @@ class _Brief:
     paused: PausedTodoRun | None = None
     #: Keep what the chat's last run had in mind.
     goes_on: bool = False
-    #: What the user said for this run alone.
-    said: tuple[str, ...] = ()
+    #: What the user typed to this run.
+    answered: str | None = None
 
 
 async def _run(
@@ -206,7 +206,8 @@ async def _run(
                 continues=brief.paused,
                 apps_read_only=task.reads_only_from_apps,
                 task_run_id=run.id,
-                their_words=await words_for_task(task, brief.said),
+                their_words=await words_for_task(task),
+                answered=brief.answered,
                 on_paused=_hand_on,
             )
         )
