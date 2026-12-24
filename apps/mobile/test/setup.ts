@@ -6,10 +6,17 @@ import { useParams, useRoute } from "./router";
 import { keyboard } from "./stubs/keyboard";
 
 const { go } = useRoute.getState();
+type Href = string | { pathname: string; params: Record<string, string> };
+const open = (href: Href) =>
+  go(
+    typeof href === "string"
+      ? href
+      : `${href.pathname}?${new URLSearchParams(href.params)}`,
+  );
 const router = {
-  replace: go,
-  push: go,
-  dismissTo: go,
+  replace: open,
+  push: open,
+  dismissTo: open,
   setParams: (params: Record<string, string | undefined>) =>
     useParams.setState(params),
   back: () => undefined,

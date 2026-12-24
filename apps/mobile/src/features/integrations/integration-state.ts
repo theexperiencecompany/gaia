@@ -28,3 +28,14 @@ export function canConnect({
     (source === "custom" || !!available || state !== "disconnected")
   );
 }
+
+/** Whether the user already has an integration, connected or not. */
+export const isAdded = (
+  integrations: readonly MyIntegrationItem[],
+  integrationId: string,
+): boolean =>
+  integrations.some(
+    ({ id, status }) =>
+      id === integrationId &&
+      integrationConnectionState(status) !== "disconnected",
+  );

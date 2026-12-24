@@ -143,7 +143,7 @@ it("shows each integration once, the ones in use first and the broken one on top
   );
 });
 
-it("finds an integration by name, and gets back from a search that finds nothing", async () => {
+it("finds an integration by name, and takes a search that finds nothing to the community", async () => {
   openPage();
   const search = await screen.findByTestId("integrations-search");
   fireEvent.change(search, { target: { value: "slak" } });
@@ -151,7 +151,9 @@ it("finds an integration by name, and gets back from a search that finds nothing
   fireEvent.change(search, { target: { value: "qqqqqqqq" } });
   expect(screen.queryAllByTestId(/^integration-/)).toHaveLength(0);
   fireEvent.click(screen.getByTestId("note-action"));
-  expect(shownIds()).toHaveLength(4);
+  expect(useRoute.getState().path).toBe(
+    "/integrations/community?search=qqqqqqqq",
+  );
 });
 
 it("narrows to a category", async () => {
