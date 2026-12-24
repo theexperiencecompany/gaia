@@ -8,8 +8,10 @@ kept raises, and the decision's hand-off is retried by the sweeper.
 
 from datetime import UTC, datetime
 
+from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.task_events import task_event_repository
 from app.db.repositories.task_triggers import task_trigger_repository
+from app.db.unit_of_work import unit_of_work
 from app.models.conversation_log_models import ApprovalDecided
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.task_models import TaskAnswer
@@ -29,19 +31,27 @@ async def resume_task_after_approval(
     """Keep the ticket for the run that goes on where the parked one stopped."""
     if row.owner_run_type != "task" or not row.owner_id:
         raise UnknownResumeOwnerError(row.approval_id, row.owner_run_type)
-    kept = await task_event_repository.answer(
+    if await _hand_on(row, row.owner_id, decision):
+        capture(UserId(row.user_id), HilResumed(approval_id=row.approval_id, owner_run_type="task"))
+
+
+@unit_of_work
+async def _hand_on(row: ApprovalLedgerDocument, task_id: str, decision: ApprovalDecided) -> bool:
+    """Move the ticket and what the user had typed to the task, both or neither; False when it has them."""
+    is_new = await task_event_repository.answer(
         row.user_id,
-        row.owner_id,
+        task_id,
         f"approval:{row.approval_id}",
         TaskAnswer(
             note=approval_ticket(row, decision),
             conversation_id=row.conversation_id,
             approved=row.summary,
+            answered=row.answered,
         ),
         datetime.now(UTC),
     )
-    if kept:
-        capture(UserId(row.user_id), HilResumed(approval_id=row.approval_id, owner_run_type="task"))
+    await approval_ledger_repository.forget_answer(row.approval_id)
+    return is_new
 
 
 async def tell_task_no(row: ApprovalLedgerDocument, outcome: ApprovalOutcome) -> None:
@@ -61,7 +71,9 @@ async def tell_task_no(row: ApprovalLedgerDocument, outcome: ApprovalOutcome) ->
         task_id,
         f"approval:{row.approval_id}",
         TaskAnswer(
-            note=note.format(action=row.summary, said=said), conversation_id=row.conversation_id
+            note=note.format(action=row.summary, said=said),
+            conversation_id=row.conversation_id,
+            answered=row.feedback,
         ),
         datetime.now(UTC),
     )

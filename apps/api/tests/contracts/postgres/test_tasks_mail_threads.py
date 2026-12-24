@@ -376,7 +376,7 @@ async def test_an_answer_goes_to_the_mail_code_and_is_told_what_came_of_it(
     assert question is not None
 
     assert await resume_with_answer(question, "The second floor", "reply")
-    assert (await _brief_of_the_agent(task)).said == "The second floor"
+    assert (await _brief_of_the_agent(task)).answered == "The second floor"
     gmail.says = [
         decision(draft="write", draft_text="Second floor.", tell_now=True, message="Draft saved.")
     ]
@@ -752,14 +752,17 @@ async def test_what_comes_of_left_over_work_waits_unless_the_user_does(
 ) -> None:
     task = await _follow()
     if answered:
-        yes = TaskAnswer(note="The business one", said="The business one")
+        yes = TaskAnswer(note="The user answered: Business", answered="The business one")
         await task_event_repository.answer(ME, task, "question:1", yes, datetime.now(UTC))
         gmail.receive(THREAD, NOW - 3 * DAY)
     else:
         await _hear(db, task, gmail.receive(THREAD, NOW))
     gmail.says = [decision(work="Make a payment link", **said)]
     await _run(task)
-    assert (await _brief_of_the_agent(task)).can_wait is can_wait
+    brief = await _brief_of_the_agent(task)
+    assert brief.can_wait is can_wait
+    # Their yes to the thread's question is their word for the work it leads to.
+    assert brief.answered == ("The business one" if answered else None)
 
 
 @pytest.mark.parametrize(
@@ -1935,7 +1938,7 @@ async def test_the_agent_starts_on_what_was_left_with_nothing_else_to_do(
     request = asked.pop()
     assert request.task.startswith("Make a payment link\n\n")
     assert "Execute this task" not in request.task
-    assert request.their_words == ()
+    assert (request.their_words, request.answered) == ((), None)
 
     # News nobody waited for comes on top of the task, not in its place.
     (answered,) = await task_event_repository.of_run(run.id)
@@ -1946,12 +1949,13 @@ async def test_the_agent_starts_on_what_was_left_with_nothing_else_to_do(
     request = asked.pop()
     assert request.task.startswith("They connected Notion\n\nExecute this task: ")
     # A stranger's mail named the task, and code wrote both notes: neither is the user's word.
-    assert request.their_words == ()
+    assert (request.their_words, request.answered) == ((), None)
 
-    yes = TaskAnswer(note="The user answered: yes, do", conversation_id="c1", said="yes, do")
+    yes = TaskAnswer(note="The user answered: yes, do", conversation_id="c1", answered="yes, do")
     payload = {"payload": yes.model_dump(mode="json")}
     await agent.do_with_agent(await _task(task), run, [answered.model_copy(update=payload)])
-    assert asked.pop().their_words == ("yes, do",)
+    request = asked.pop()
+    assert (request.their_words, request.answered) == ((), "yes, do")
 
 
 async def test_what_the_user_called_their_own_task_is_their_word(

@@ -157,10 +157,17 @@ class ApprovalLedgerRepository(PostgresRepository[ApprovalLedgerDocument, Approv
             values["decided_by"] = decided_by
         if feedback is not None:
             values["feedback"] = feedback
+        if outcome is not ApprovalOutcome.APPROVED:
+            # What they typed before a no does not speak for the run that hears it.
+            values["answered"] = None
         if decided_by is not None or feedback is not None:
             values["decided_at"] = datetime.now(UTC)  # pragma: no mutate — naive reads as local
         settled = await self._transition(approval_id, values, ApprovalLedgerRow.outcome.is_(None))
         return settled is not None
+
+    async def forget_answer(self, approval_id: str) -> None:
+        """Drop what the user had typed to the run that asked, once the run it resumes has it."""
+        await self._transition(approval_id, {"answered": None})
 
     async def finish_action(self, approval_id: str, result: ActionResult) -> bool:
         """Record what an executing action came to, exactly once."""

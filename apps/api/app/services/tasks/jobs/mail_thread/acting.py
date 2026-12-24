@@ -141,7 +141,11 @@ async def _leave_to_agent(task: TaskDocument, wake: JobRun, look: _Look) -> None
     """Start a run of GAIA's agent on what is left, once for each message or answer that asks for it."""
     fence = untrusted_fence()
     thread = clip_text(written_out(look.facts.messages), _THREAD_LEFT_OVER_MAX_CHARS)
-    asks_for_it = wake.events[0].id if look.facts.answers else look.facts.newest.id
+    [asks_for_it, answered] = (
+        (wake.events[0].id, TaskAnswer.model_validate(wake.events[0].payload).answered)
+        if look.facts.answers
+        else (look.facts.newest.id, None)
+    )
     await task_event_repository.answer(
         task.user_id,
         task.id,
@@ -151,6 +155,7 @@ async def _leave_to_agent(task: TaskDocument, wake: JobRun, look: _Look) -> None
                 work=look.work,
                 facts=f"{look.decision.now_true.strip()}\n{fence}\n{thread}\n{fence}",
             ),
+            answered=answered,
             is_left_over=True,
             can_wait=not (look.is_told_now or look.is_waited_for),
         ),

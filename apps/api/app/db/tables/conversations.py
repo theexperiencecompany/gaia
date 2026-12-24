@@ -318,6 +318,11 @@ class ApprovalLedgerRow(Base):
     owner_agent: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
     owner_run_type: Mapped[str | None] = mapped_column(Text)
     owner_id: Mapped[str | None] = mapped_column(Text, **process_id(Process.AGENT_RUN))
+    answered: Mapped[str | None] = mapped_column(
+        Text,
+        comment="What the user had typed to answer the task run that asked; the run it resumes "
+        "goes on with it, and it is cleared once handed on",
+    )
     proposing_run_id: Mapped[str | None] = mapped_column(Text, **process_id(Process.AGENT_RUN))
     approved_draft_digest: Mapped[str | None] = mapped_column(Text)
     task_id: Mapped[str | None] = mapped_column(Text, **process_id(Process.WORK_ITEM))

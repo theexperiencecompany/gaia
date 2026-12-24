@@ -20,16 +20,13 @@ _THEY_DO_NOT_WRITE_IN: Final = frozenset(
 )
 
 
-async def words_for_task(task: TaskDocument, answer: str | None = None) -> tuple[str, ...]:
-    """Return the task's title while it is theirs, else what they said before GAIA worded it; then their answer."""
-    asked_for = (
-        (f"Task: {task.title.strip()}",)
-        if task.worded_through_seq is None
-        else await _said_in(
-            task.source_conversation_id, task.user_id, through=task.worded_through_seq
-        )
+async def words_for_task(task: TaskDocument) -> tuple[str, ...]:
+    """Return the task's title while it is theirs, else what they typed before GAIA worded it."""
+    if task.worded_through_seq is None:
+        return (f"Task: {task.title.strip()}",) if task.title.strip() else ()
+    return await _said_in(
+        task.source_conversation_id, task.user_id, through=task.worded_through_seq
     )
-    return asked_for if answer is None else (*asked_for, answer)
 
 
 async def words_end_at(chat_id: str | None, user_id: str) -> int:
