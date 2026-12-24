@@ -27,7 +27,7 @@ export function DesktopLoginCard({
         priority
         className="relative z-10 -mb-5"
       />
-      <main className="desktop-login-card flex min-h-100 w-full max-w-160 flex-col items-center rounded-4xl px-8 pt-13 pb-8 text-center">
+      <div className="desktop-login-card flex min-h-100 w-full max-w-160 flex-col items-center rounded-4xl px-8 pt-13 pb-8 text-center">
         <h1 className="font-serif text-4xl font-semibold text-on-dark">
           {title}
         </h1>
@@ -35,7 +35,7 @@ export function DesktopLoginCard({
         <div className="mt-6 flex w-full max-w-80 flex-col items-center gap-2.5">
           {children}
         </div>
-      </main>
+      </div>
       <div className="flex h-14 items-center">{footer}</div>
     </div>
   );
