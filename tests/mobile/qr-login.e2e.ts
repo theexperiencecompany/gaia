@@ -28,6 +28,9 @@ describe("QR login from web chat", () => {
       .tap({ timeout: 2_000 })
       .catch(() => undefined);
 
+    // Any page or message can open this link, so the phone asks before it signs in.
+    await expect(screen.getByTestId("chat-screen")).not.toBeVisible();
+    await screen.getByTestId("qr-login-screen-confirm").tap();
     await expect(screen.getByTestId("chat-screen")).toBeVisible();
     await expect(screen.getByTestId("new-chat-hero")).toBeVisible();
 
@@ -42,6 +45,57 @@ describe("QR login from web chat", () => {
     await expect(screen.getByTestId("chat-title")).toContainText(
       "Sample conversation 1",
     );
+  });
+
+  test("a link to someone else's server names it", async ({
+    app,
+    device,
+    screen,
+  }) => {
+    await device.setAppearance("dark");
+    await device.clearKeychain();
+    await app.clearState();
+    await app.open();
+    await expect(screen.getByTestId("login-wordmark")).toBeVisible();
+
+    await device.openLink(qrDeepLink("any-code", "https://gaia.example.com"));
+    await screen
+      .getByRole("button", "Open")
+      .tap({ timeout: 2_000 })
+      .catch(() => undefined);
+    await expect(screen.getByTestId("qr-login-screen-message")).toContainText(
+      "https://gaia.example.com",
+    );
+  });
+
+  test("saying no leaves the phone signed out and the code unused", async ({
+    account,
+    app,
+    device,
+    request,
+    screen,
+  }) => {
+    await device.setAppearance("dark");
+    await device.clearKeychain();
+    await app.clearState();
+    await app.open();
+    await expect(screen.getByTestId("login-wordmark")).toBeVisible();
+
+    const link = qrDeepLink(await createQrCode(request, account));
+    const openLink = async () => {
+      await device.openLink(link);
+      await screen
+        .getByRole("button", "Open")
+        .tap({ timeout: 2_000 })
+        .catch(() => undefined);
+    };
+    await openLink();
+    await screen.getByTestId("qr-login-screen-back").tap();
+    await expect(screen.getByTestId("login-wordmark")).toBeVisible();
+
+    await openLink();
+    await screen.getByTestId("qr-login-screen-confirm").tap();
+    await expect(screen.getByTestId("chat-screen")).toBeVisible();
   });
 
   test("a used or unknown QR code explains the failure and returns to login", async ({
@@ -60,7 +114,7 @@ describe("QR login from web chat", () => {
       .getByRole("button", "Open")
       .tap({ timeout: 2_000 })
       .catch(() => undefined);
-    await expect(screen.getByTestId("qr-login-screen")).toBeVisible();
+    await screen.getByTestId("qr-login-screen-confirm").tap();
     await expect(screen.getByTestId("qr-login-screen-message")).toContainText(
       "expired or was already used",
     );

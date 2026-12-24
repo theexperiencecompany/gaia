@@ -47,8 +47,8 @@ vi.mock("@/features/onboarding/hooks/useConnectPlatform", () => ({
   }),
 }));
 
+import { initialState } from "@shared/onboarding/state/initial";
 import { Platforms } from "@/features/onboarding/components/stages/Platforms";
-import { initialState } from "@/features/onboarding/state/initial";
 
 const NO_BOTS: InstanceBots = {
   telegram_username: null,

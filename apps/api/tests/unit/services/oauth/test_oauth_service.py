@@ -626,9 +626,10 @@ class TestHandleOAuthConnection:
                 integration_config=config,
                 background_tasks=MagicMock(),
                 connected_account_id="ca_new",
+                replaces_account_id="acct_1",
             )
 
-        mock_record_account.assert_awaited_once_with("user123", config, "ca_new")
+        mock_record_account.assert_awaited_once_with("user123", config, "ca_new", "acct_1")
         publish.assert_awaited_once_with(
             IntegrationConnection(
                 user_id="user123",

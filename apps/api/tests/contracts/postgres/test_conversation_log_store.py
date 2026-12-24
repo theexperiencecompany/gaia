@@ -14,6 +14,7 @@ import pytest
 from redis.asyncio import Redis
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
+from tests.contracts.postgres.conftest import await_lock_wait
 from tests.helpers import ensure_postgres_conversation, shown_items
 from tests.hypothesis_profiles import property_examples
 from tests.unit.services.conversation.log_helpers import (
@@ -117,20 +118,6 @@ async def _scalar(engine: AsyncEngine, sql: str, **params: object) -> object:
         return (await connection.execute(text(sql), params)).scalar()
 
 
-async def _await_lock_wait(engine: AsyncEngine) -> None:
-    """Return once some other session of this database is blocked on a row lock."""
-    for _ in range(200):
-        waiting = await _scalar(
-            engine,
-            "SELECT count(*) FROM pg_stat_activity"
-            " WHERE datname = current_database() AND wait_event_type = 'Lock'",
-        )
-        if waiting:
-            return
-        await asyncio.sleep(0.01)
-    raise AssertionError("no session ever waited on a lock")
-
-
 # ---- the concurrency the head's row lock serializes ----
 
 
@@ -150,7 +137,7 @@ async def test_two_appends_racing_on_one_head_serialize_without_losing_or_duplic
     await committed.wait()
     second = asyncio.create_task(log.append(conversation, UID, user("u2")))
     # u2 read the head at seq 0 and its guarded UPDATE now waits on u1's open transaction.
-    await _await_lock_wait(pg_engine)
+    await await_lock_wait(pg_engine)
     release.set()
     await holder
     appended = await second
@@ -212,7 +199,7 @@ async def test_two_runners_taking_one_step_at_once_leave_exactly_one_holder(
     holder = asyncio.create_task(first())
     await holding.wait()
     second = asyncio.create_task(repository.take_runner(conversation, user_id=UID, runner_epoch=0))
-    await _await_lock_wait(pg_engine)
+    await await_lock_wait(pg_engine)
     release.set()
     await holder
     taken.append(await second)
@@ -266,7 +253,7 @@ async def test_a_takeover_waits_for_the_fenced_amend_in_flight_and_a_late_one_is
         claim = fresh.claim(conversation, UID)
         takeover.append(asyncio.create_task(claim, context=contextvars.Context()))
         # The new claimer's head lock waits for the amend holding the head FOR SHARE.
-        await _await_lock_wait(pg_engine)
+        await await_lock_wait(pg_engine)
 
     pausing.pause = take_over_while_amending
     landed = await stale.amend(old, reply.model_copy(update={"text": "shown"}))

@@ -27,6 +27,9 @@ vi.mock("@/lib/api/client", async (importOriginal) => ({
 vi.mock("@/lib/toast", () => ({
   toast: { error: (...args: unknown[]) => toastError(...args) },
 }));
+vi.mock("@/i18n/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+}));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 
 import { BriefingScheduleSettings } from "@/features/settings/components/BriefingScheduleSettings";

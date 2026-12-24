@@ -2306,7 +2306,14 @@ class TestRetainSingleFreePlanCap:
         boundaries.reconcile.return_value = [make_reconciled(make_fact("sam likes green tea"))]
 
         plan, cached, seed, adjust, count = self._at_the_cap()
-        with plan, cached, seed, adjust, count, pytest.raises(ingestion.MemoryLimitReachedError):
+        with (
+            plan,
+            cached,
+            seed,
+            adjust,
+            count,
+            pytest.raises(ingestion.MemoryLimitReachedError) as refused,
+        ):
             await retain_single(
                 USER,
                 "sam likes green tea",
@@ -2314,6 +2321,11 @@ class TestRetainSingleFreePlanCap:
                 source_type=MemorySourceType.MANUAL,
             )
 
+        # The memory page shows these words as they are.
+        assert str(refused.value) == (
+            f"Memory limit without Pro reached ({FREE_MEMORY_FACT_LIMIT} saved memories). "
+            "Upgrade to Pro for unlimited memories."
+        )
         assert boundaries.inserted_records == []
 
     async def test_a_duplicate_at_the_cap_is_still_allowed(self, boundaries: Boundaries) -> None:

@@ -64,6 +64,7 @@ from app.services.sandbox.local_sandbox import (
     CodingSandbox,
     EphemeralDockerSandbox,
     LocalDockerSandbox,
+    ensure_local_sandbox_image,
     get_local_sandbox,
     pop_local_sandbox,
 )
@@ -118,6 +119,12 @@ async def use_local_sandbox() -> bool:
     if not settings.deployment.local_code_sandbox:
         raise CodeExecutionDisabledError
     return True
+
+
+async def warm_local_sandbox_image() -> None:
+    """Build the local sandbox's image ahead of its first use, where local sandboxes run."""
+    if settings.deployment.local_code_sandbox and await use_local_sandbox():
+        await ensure_local_sandbox_image()
 
 
 @contextlib.asynccontextmanager

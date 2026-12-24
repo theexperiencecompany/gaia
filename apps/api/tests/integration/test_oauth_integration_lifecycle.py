@@ -40,7 +40,7 @@ from app.db.repositories.signal_memory import signal_memory_repository
 from app.db.repositories.user_integrations import ConnectTransition, user_integration_repository
 from app.models.integration_models import Integration, IntegrationAccount, UserIntegrationDocument
 from app.models.mcp_config import MCPConfig
-from app.models.oauth_models import OAuthIntegration
+from app.models.oauth_models import ConnectStart, OAuthIntegration
 from app.services.integrations.integration_account_lifecycle import (
     AccountConnected,
     AccountLimitReached,
@@ -476,6 +476,7 @@ class TestComposioIntegrationConnection:
                 user_id=USER_ID,
                 redirect_path="/c",
                 integration_id="slack",
+                start=ConnectStart(),
             )
 
     async def test_connect_composio_sets_status_to_created(self) -> None:

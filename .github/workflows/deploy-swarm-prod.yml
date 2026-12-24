@@ -85,6 +85,7 @@ on:
 concurrency:
   group: swarm-prod-${{ github.ref }}
   cancel-in-progress: false
+  queue: max
 
 env:
   # Public origin whose /health (and /bots/<name>/health) the deploy checks.

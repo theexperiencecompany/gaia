@@ -54,6 +54,7 @@ from app.services.device.device_service import (
     get_active_device,
     reconcile_device_servers,
 )
+from app.services.device.revoke_listener import close_revoked
 from shared.py.wide_events import log
 
 router = APIRouter(prefix="/ws", tags=["Device Bridge"])
@@ -123,32 +124,33 @@ async def device_ws(websocket: WebSocket) -> None:
     await websocket.accept(subprotocol="Bearer" if uses_subprotocol else None)
 
     device_connection_manager.add(device_id, websocket)
-    # last_seen_at was just written by the token exchange (rotate_refresh_token)
-    # that immediately precedes every dial; presence lives in Redis, so no
-    # second Postgres write here.
-    await mark_online(device_id)
-
-    # The down relay must hold its subscription before any worker publishes:
-    # Redis drops pub/sub frames with no subscriber, surfacing as a warmup
-    # open-timeout that leaves tools undiscoverable until reconnect (bounded above).
-    subscribed = asyncio.Event()
     state: SocketLiveness = {"last_recv": time.monotonic()}
     sessions: OpenSessions = {}
-    tasks = [
-        asyncio.create_task(_down_relay(websocket, device_id, sessions, subscribed)),
-        asyncio.create_task(_heartbeat(websocket, device_id, state)),
-    ]
+    tasks: list[asyncio.Task[None]] = []
     try:
-        async with asyncio.timeout(DEVICE_RELAY_READY_TIMEOUT_SECONDS):
-            await subscribed.wait()
-    except TimeoutError:
-        log.warning(
-            f"{LogTag.API} Down relay not subscribed before warmup",
-            device_id=device_id,
-        )
-    await _enqueue_warmup(device_id)
+        # A revoke since the check above found no socket here to close.
+        if await close_revoked([device_id]):
+            log.set(disconnect_reason="device_revoked")
+            return
+        # last_seen_at was just written by the token exchange (rotate_refresh_token)
+        # that immediately precedes every dial; presence lives in Redis, so no
+        # second Postgres write here.
+        await mark_online(device_id)
 
-    try:
+        # The down relay must hold its subscription before any worker publishes:
+        # Redis drops pub/sub frames with no subscriber, surfacing as a warmup
+        # open-timeout that leaves tools undiscoverable until reconnect (bounded above).
+        subscribed = asyncio.Event()
+        workers = [
+            asyncio.create_task(_down_relay(websocket, device_id, sessions, subscribed)),
+            asyncio.create_task(_heartbeat(websocket, device_id, state)),
+        ]
+        tasks = [
+            *workers,
+            asyncio.create_task(_close_when_one_ends(websocket, device_id, workers)),
+        ]
+        await _wait_for_relay(subscribed, device_id)
+        await _enqueue_warmup(device_id)
         await _receive_loop(websocket, device_id, user_id, state, sessions)
     # evlog-map-disable-next-line error-handling -- normal websocket disconnect; info-level is correct
     except WebSocketDisconnect:
@@ -176,6 +178,18 @@ async def device_ws(websocket: WebSocket) -> None:
         await _fail_open_sessions(sessions)
         with contextlib.suppress(Exception):
             await websocket.close()
+
+
+async def _wait_for_relay(subscribed: asyncio.Event, device_id: str) -> None:
+    """Wait, for a bounded time, until the down relay holds its subscription."""
+    try:
+        async with asyncio.timeout(DEVICE_RELAY_READY_TIMEOUT_SECONDS):
+            await subscribed.wait()
+    except TimeoutError:
+        log.warning(
+            f"{LogTag.API} Down relay not subscribed before warmup",
+            device_id=device_id,
+        )
 
 
 async def _enqueue_warmup(device_id: str) -> None:
@@ -312,6 +326,26 @@ async def _down_relay(
         with contextlib.suppress(Exception):
             await pubsub.unsubscribe(down_channel(device_id))
             await pubsub.aclose()
+
+
+async def _close_when_one_ends(
+    websocket: WebSocket, device_id: str, workers: list[asyncio.Task[None]]
+) -> None:
+    """Close the socket once its relay or heartbeat is over, so the device dials again.
+
+    Left open, it would keep the device shown as online while no frame can reach it.
+    """
+    ended, _ = await asyncio.wait(workers, return_when=asyncio.FIRST_COMPLETED)
+    for worker in ended:
+        error = worker.exception()
+        if error is not None:
+            log.warning(
+                f"{LogTag.API} Device socket lost its relay or heartbeat, closing it",
+                device_id=device_id,
+                error=str(error),
+                error_type=type(error).__name__,
+            )
+    await websocket.close(code=status.WS_1001_GOING_AWAY)
 
 
 async def _heartbeat(websocket: WebSocket, device_id: str, state: SocketLiveness) -> None:

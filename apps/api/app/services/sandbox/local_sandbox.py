@@ -244,6 +244,27 @@ async def _spawn_process(
     )
 
 
+async def _run_docker(*args: str, stdin: bytes | None = None) -> tuple[int, bytes, str]:
+    """Run docker with the given args on the host and return exit code and output."""
+    proc = await _spawn_process(["docker", *args], stdin=stdin)
+    stdout, stderr = await proc.communicate(stdin)
+    return proc.returncode or 0, stdout, stderr.decode(errors="replace")
+
+
+async def ensure_local_sandbox_image() -> None:
+    """Build the sandbox image on the host daemon unless it is already there."""
+    rc, _, _ = await _run_docker("image", "inspect", "--format", "{{.Id}}", LOCAL_SANDBOX_IMAGE)
+    if rc == 0:
+        return
+    build_args = [arg for value in _IMAGE_BUILD_ARGS for arg in ("--build-arg", value)]
+    rc, _, stderr = await _run_docker(
+        "build", "--tag", LOCAL_SANDBOX_IMAGE, *build_args, "-", stdin=_DOCKERFILE
+    )
+    if rc != 0:
+        raise LocalSandboxError(f"docker build failed for {LOCAL_SANDBOX_IMAGE}: {stderr.strip()}")
+    log.info(f"{LogTag.SANDBOX} built the local sandbox image", image=LOCAL_SANDBOX_IMAGE)
+
+
 class CommandOptions(TypedDict, total=False):
     """The keywords of E2B's commands.run, which the local sandbox mirrors."""
 
@@ -280,7 +301,6 @@ class LocalDockerSandbox:
         if not user_id:
             raise ValueError("user_id is required")
         self.user_id = user_id
-        self.image = LOCAL_SANDBOX_IMAGE
         # Guards ensure_started() against concurrent first acquires racing two
         # `docker run`s into a name clash.
         self._start_lock = asyncio.Lock()
@@ -300,12 +320,6 @@ class LocalDockerSandbox:
         return f"<LocalDockerSandbox {self.container_name}>"
 
     # ── low-level docker plumbing ────────────────────────────────────────
-
-    async def _run_docker(self, *args: str, stdin: bytes | None = None) -> tuple[int, bytes, str]:
-        """Run docker with the given args on the host and return exit code and output."""
-        proc = await _spawn_process(["docker", *args], stdin=stdin)
-        stdout, stderr = await proc.communicate(stdin)
-        return proc.returncode or 0, stdout, stderr.decode(errors="replace")
 
     async def _exec_argv(
         self,
@@ -327,12 +341,12 @@ class LocalDockerSandbox:
 
     async def _exec_capture(self, cmd_args: list[str]) -> tuple[int, bytes, str]:
         """Run a command inside the container, capturing (exit_code, stdout, stderr)."""
-        return await self._run_docker(*await self._exec_argv(cmd_args))
+        return await _run_docker(*await self._exec_argv(cmd_args))
 
     # ── container lifecycle ──────────────────────────────────────────────
 
     async def _container_state(self) -> _ContainerState:
-        rc, stdout, stderr = await self._run_docker(
+        rc, stdout, stderr = await _run_docker(
             "container",
             "inspect",
             "-f",
@@ -362,7 +376,7 @@ class LocalDockerSandbox:
 
     async def _ensure_network(self) -> None:
         """Create the isolated sandbox bridge network unless an earlier start did."""
-        rc, _, stderr = await self._run_docker(
+        rc, _, stderr = await _run_docker(
             "network",
             "create",
             "--driver",
@@ -375,19 +389,6 @@ class LocalDockerSandbox:
             raise LocalSandboxError(
                 f"docker network create failed for {LOCAL_SANDBOX_NETWORK}: {stderr.strip()}"
             )
-
-    async def _ensure_image(self) -> None:
-        """Build the sandbox image on the host daemon unless an earlier create did."""
-        rc, _, _ = await self._run_docker("image", "inspect", "--format", "{{.Id}}", self.image)
-        if rc == 0:
-            return
-        build_args = [arg for value in _IMAGE_BUILD_ARGS for arg in ("--build-arg", value)]
-        rc, _, stderr = await self._run_docker(
-            "build", "--tag", self.image, *build_args, "-", stdin=_DOCKERFILE
-        )
-        if rc != 0:
-            raise LocalSandboxError(f"docker build failed for {self.image}: {stderr.strip()}")
-        log.info(f"{LogTag.SANDBOX} built the local sandbox image", image=self.image)
 
     async def _residence_args(self) -> list[str]:
         """Prepare the user's workspace subpaths; return the args that mount them and keep the container."""
@@ -404,10 +405,10 @@ class LocalDockerSandbox:
         return "infinity"
 
     async def _create_container(self) -> tuple[int, str]:
-        await self._ensure_image()
+        await ensure_local_sandbox_image()
         residence_args = await self._residence_args()
         await self._ensure_network()
-        rc, _, stderr = await self._run_docker(
+        rc, _, stderr = await _run_docker(
             "run",
             "-d",
             "--name",
@@ -440,7 +441,7 @@ class LocalDockerSandbox:
             f"HOME={SANDBOX_USER_HOME}",
             # PID 1 is sleep, which reaps nothing: tini reaps the agents' orphaned children.
             "--init",
-            self.image,
+            LOCAL_SANDBOX_IMAGE,
             "sleep",
             self._sleep_for(),
         )
@@ -466,7 +467,7 @@ class LocalDockerSandbox:
                 state = _MISSING_CONTAINER
             if not state.running:
                 if state.exists:
-                    rc, _, stderr = await self._run_docker("start", self.container_name)
+                    rc, _, stderr = await _run_docker("start", self.container_name)
                     action = "start"
                 else:
                     rc, stderr = await self._create_container()
@@ -516,7 +517,7 @@ class LocalDockerSandbox:
 
     async def pause(self) -> None:
         """Stop the container (its files survive on the workspace volume)."""
-        rc, _, stderr = await self._run_docker("stop", self.container_name)
+        rc, _, stderr = await _run_docker("stop", self.container_name)
         if rc != 0:
             raise LocalSandboxError(
                 f"docker stop failed for {self.container_name}: {stderr.strip()}"
@@ -524,7 +525,7 @@ class LocalDockerSandbox:
 
     async def kill(self) -> bool:
         """Force-remove the container. False (never raises) if already gone."""
-        rc, stdout, stderr = await self._run_docker("rm", "-f", self.container_name)
+        rc, stdout, stderr = await _run_docker("rm", "-f", self.container_name)
         if rc == 0:
             # Docker 29 exits 0 for a forced remove of a missing container, silently or
             # with "No such container"; only an actual removal echoes the name.
@@ -681,7 +682,7 @@ class LocalDockerSandbox:
                 _raise_filetool_error("files.write(mkdir)", parent, exit_code, stderr)
             # docker cp is a host-side command (not an exec): stream the tar in
             # on stdin and unpack it straight into the parent directory.
-            exit_code, _, stderr = await sbx._run_docker(
+            exit_code, _, stderr = await _run_docker(
                 "cp",
                 "--archive",
                 "-",

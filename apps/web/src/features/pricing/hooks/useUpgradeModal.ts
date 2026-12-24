@@ -2,11 +2,11 @@
 
 import { useEffect } from "react";
 import { useLogout } from "@/features/auth/hooks/useLogout";
-import { usePathname } from "@/i18n/navigation";
+import { usePathname, useRouter } from "@/i18n/navigation";
 import { track } from "@/lib/analytics";
 import { useUpgradeModalStore } from "@/stores/upgradeModalStore";
 
-import { paywallCopyFor } from "../constants";
+import { PLAN_PAGE_PATH, paywallCopyFor } from "../constants";
 import { isProPlan } from "../utils/planPredicates";
 import { useClearPaywallWhenPaid } from "./useClearPaywallWhenPaid";
 import { useDodoPayments } from "./useDodoPayments";
@@ -19,21 +19,25 @@ export function useUpgradeModal() {
   const { plans } = usePricing();
   const { logout } = useLogout();
   const { openCheckoutOverlay, checkoutPhase } = useDodoPayments();
-  const { hasEverSubscribed } = useIsPaid();
-  const copy = paywallCopyFor(hasEverSubscribed);
+  const router = useRouter();
+  const { hasEverSubscribed, paymentFailed } = useIsPaid();
+  const copy = paywallCopyFor({ hasEverSubscribed, paymentFailed });
   const isConfirming =
     checkoutPhase === "confirming" || checkoutPhase === "timeout";
   // The wizard owns payment on its own stage; a 402 from a background request
   // there must not stack this modal on top of it.
   const isOnboardingRoute = pathname === "/onboarding";
+  // The one page where a failed payment is fixed must not be covered by the wall about it.
+  const isHidden =
+    isOnboardingRoute || (paymentFailed && pathname === PLAN_PAGE_PATH);
 
   useClearPaywallWhenPaid();
 
   // The impression: one per wall that actually reached the screen — whether it
-  // rendered is the one thing only the browser knows. Must not fire for the
-  // onboarding route (renders nothing) or re-fire on another 402 while a wall is open.
+  // rendered is the one thing only the browser knows. Must not fire where the
+  // wall is hidden or re-fire on another 402 while a wall is open.
   useEffect(() => {
-    if (!open || isOnboardingRoute) return;
+    if (!open || isHidden) return;
     const {
       dismissible: shownAsDismissible,
       offer: shownOffer,
@@ -44,7 +48,7 @@ export function useUpgradeModal() {
       has_discount_code: Boolean(shownOffer?.discountCode),
       source: source ?? undefined,
     });
-  }, [open, isOnboardingRoute]);
+  }, [open, isHidden]);
 
   // Monthly Pro is the default enforcement offer — same tier PricingCards
   // leads with, just without the billing-period tabs (that mode has one job).
@@ -53,6 +57,12 @@ export function useUpgradeModal() {
   );
 
   const handleSubscribe = () => {
+    if (paymentFailed) {
+      // The wall itself refuses this, and is back on every other page.
+      closeModal();
+      router.push(PLAN_PAGE_PATH);
+      return;
+    }
     void openCheckoutOverlay("monthly", { source: "paywall_modal" });
   };
 
@@ -70,6 +80,7 @@ export function useUpgradeModal() {
     checkoutPhase,
     handleSubscribe,
     logout,
-    isOnboardingRoute,
+    paymentFailed,
+    isHidden,
   };
 }

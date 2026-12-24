@@ -179,6 +179,24 @@ def test_without_the_exclusions_the_same_change_selects_the_other_slices_tests(
     assert total == 10
 
 
+def test_a_planned_slice_still_always_runs_its_contract_files(tmp_path: Path) -> None:
+    # A planned slice lists files, so no listed path is the always-on directory itself.
+    mine, theirs = "tests/contracts/test_a.py", "tests/contracts/test_b.py"
+    for rel in (mine, theirs):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text("")
+
+    ids, _, _, _ = ti.select_tests(
+        ["docs/x.md"],
+        {"app/a.py": [f"{mine}::test_a"]},
+        {mine: [f"{mine}::test_a"]},
+        repo_root=tmp_path,
+        scope=ti.SliceScope.of(paths=[mine], always=["tests/contracts"]),
+    )
+
+    assert ids == [mine]
+
+
 @pytest.mark.parametrize(
     ("slice_ignore", "expected"),
     [
@@ -357,9 +375,30 @@ def test_fetch_walks_trusted_runs_until_a_map_lands(
 
     monkeypatch.setattr(ti, "_download_map", fake_download)
 
-    assert _fetch(monkeypatch, tmp_path, "unit-b") == 0
+    assert _fetch(monkeypatch, tmp_path, "integration") == 0
     assert tried == [newest, older]
     assert f"map from run {older}" in capsys.readouterr().out
+
+
+def test_a_pooled_slice_takes_every_map_of_its_pool_from_one_run(
+    api: FakeGitHub, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Tests move between pool slices, so one slice's own map misses the ones that moved in."""
+    _with_runs(api, [_run(id=9, created_at="2026-09-16T00:00:00Z"), _run(id=8)])
+
+    def fake_download(_repo: str, artifact: str, run_id: int, map_dir: Path) -> bool:
+        # Run 9 lost one of the three: its other two must not be mixed with run 8's.
+        if run_id == 9 and artifact.endswith("contracts-c"):
+            return False
+        (map_dir / f"{artifact}.json").write_text(str(run_id))
+        return True
+
+    monkeypatch.setattr(ti, "_download_map", fake_download)
+
+    assert _fetch(monkeypatch, tmp_path, "contracts-a") == 0
+    assert {p.name: p.read_text() for p in (tmp_path / "maps").iterdir()} == {
+        f"test-impact-map-contracts-{letter}.json": "8" for letter in "abc"
+    }
 
 
 def test_fetch_warns_only_when_every_trusted_run_lacks_a_map(
@@ -378,16 +417,16 @@ def test_fetch_warns_only_when_every_trusted_run_lacks_a_map(
     )
     monkeypatch.setattr(ti, "_download_map", lambda *_args: False)
 
-    assert _fetch(monkeypatch, tmp_path, "unit-a") == 0
+    assert _fetch(monkeypatch, tmp_path, "integration") == 0
     out = capsys.readouterr().out
     assert (
-        f"no test-impact-map-unit-a in any of the 2 newest trusted master runs (newest {newest})"
+        f"no test-impact-map-integration in any of the 2 newest trusted master runs (newest {newest})"
         in out
     )
     assert "running the whole slice" in out
     # The failed attempts must not leave a half-downloaded map behind: `select`
     # keys off the file's presence and a stale/empty blob would be trusted.
-    assert not (tmp_path / "maps" / "test-impact-map-unit-a.json").exists()
+    assert not (tmp_path / "maps" / "test-impact-map-integration.json").exists()
 
 
 def test_a_head_repository_of_null_is_rejected(api: FakeGitHub) -> None:

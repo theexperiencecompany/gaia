@@ -204,7 +204,6 @@ def build_user_context(
         memory_backfilled=user_doc.memory_backfilled,
         last_inactive_email_sent=user_doc.last_inactive_email_sent,
         inactive_email_count=user_doc.inactive_email_count,
-        last_limit_email_sent=user_doc.last_limit_email_sent,
         highest_activity_tier=user_doc.highest_activity_tier,
         highest_activity_tier_at=user_doc.highest_activity_tier_at,
         nurture=user_doc.nurture,

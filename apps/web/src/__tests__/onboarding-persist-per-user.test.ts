@@ -6,18 +6,19 @@
  * account's answers and land on the payment stage (D16, found on the live
  * click-through).
  */
+
+import { questions } from "@shared/onboarding/questions";
+import { initialState } from "@shared/onboarding/state/initial";
+import { reducer } from "@shared/onboarding/state/reducer";
 import { renderHook } from "@testing-library/react";
 import { useReducer } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
-import { questions } from "@/features/onboarding/constants";
 import { useOnboardingPersistence } from "@/features/onboarding/effects/useOnboardingPersistence";
-import { initialState } from "@/features/onboarding/state/initial";
 import {
   clearPersisted,
   loadPersisted,
   savePersisted,
 } from "@/features/onboarding/state/persist";
-import { reducer } from "@/features/onboarding/state/reducer";
 
 const ALICE = "user_alice";
 const BOB = "user_bob";
