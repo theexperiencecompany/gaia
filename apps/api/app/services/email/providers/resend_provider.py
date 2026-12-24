@@ -6,7 +6,7 @@ import resend
 
 from app.config.settings import settings
 from app.constants.providers import CredentialProviderName
-from app.services.email.models import EmailMessage
+from app.models.email_models import EmailMessage
 from app.services.providers.provider_credentials_service import (
     ProviderConfig,
     resolve as resolve_resend_config,

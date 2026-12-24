@@ -6,7 +6,9 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from app.config.settings import settings
 from app.constants.email import UNMAILABLE_TLDS
-from app.services.email.models import EmailMessage
+from app.db.repositories.outbox import outbox_repository
+from app.models.email_models import EmailMessage
+from app.models.outbox_models import OutboundEmail, Owed
 from app.services.email.providers import get_email_provider
 from shared.py.wide_events import log
 
@@ -32,10 +34,17 @@ def _is_mailable(address: str) -> bool:
     return domain.rpartition(".")[2].lower() not in UNMAILABLE_TLDS
 
 
-async def send_email(message: EmailMessage) -> None:
-    """Send through the configured provider, to the recipients that can exist. Raises on failure."""
+async def send_email(message: EmailMessage, *, user_id: str | None) -> None:
+    """Owe the email to the outbox, which sends it within seconds and retries for about four hours.
+
+    A repeat of its idempotency key owes nothing new. Inside a unit of work the email commits
+    with the change. user_id is the account it goes to, and its unsent email is deleted with it.
+    """
     mailable = [address for address in message.to if _is_mailable(address)]
     if len(mailable) < len(message.to):
         log.warning("email.unmailable_recipient", dropped=len(message.to) - len(mailable))
     if mailable:
-        await get_email_provider().send(message.model_copy(update={"to": mailable}))
+        payload = OutboundEmail(message=message.model_copy(update={"to": mailable}))
+        await outbox_repository.add(
+            [Owed(payload=payload, key=message.idempotency_key)], user_id=user_id
+        )

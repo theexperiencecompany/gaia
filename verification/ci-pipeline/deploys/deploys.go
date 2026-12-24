@@ -100,7 +100,7 @@ func slow(r *gha.Run, job string) bool {
 	return w.Actions.Has(r, job, cancels) || limit.Stuck > 0 && w.Actions.Has(r, job, unwedges) || slices.Contains([]string{
 		"detect", "quality-gate", "web-build/cf-build", "build-images/docker-apps",
 		// The plan is quick, but its call holds the group deploys share meanwhile.
-		"trigger-build/deployment-plan", "trigger-build/trigger-deploy/deploy", "deploy-web/deploy-production", "deploy-workers", "mark-shipped",
+		"trigger-build/deployment-plan", "trigger-build/trigger-deploy/deploy", "deploy-web/deploy-production", "deploy-usercontent-worker", "mark-shipped",
 	}, job) || computes(job)
 }
 
@@ -175,7 +175,7 @@ func writes(path string) Part {
 		return API
 	case "deploy-web/deploy-production":
 		return Web
-	case "deploy-workers":
+	case "deploy-usercontent-worker":
 		return LinkPages
 	}
 	return ""

@@ -472,10 +472,9 @@ class Settings(BrowserHostSettings):
     # Email & Communication
     RESEND_API_KEY: str | None = None
     RESEND_AUDIENCE_ID: str | None = None
-    # The email Worker (apps/email-worker) that EMAIL_PROVIDER=cloudflare sends through; it
-    # reports what it will not send back here with the same token.
-    EMAIL_WORKER_URL: str | None = None
-    EMAIL_WORKER_TOKEN: str | None = None
+    # Cloudflare Email Sending, used when EMAIL_PROVIDER=cloudflare.
+    CLOUDFLARE_EMAIL_ACCOUNT_ID: str | None = None
+    CLOUDFLARE_EMAIL_API_TOKEN: str | None = None
     EMAIL_UNSUBSCRIBE_SECRET: str | None = None
     # Signs single-purpose file-share grants (fetched by Composio during tool
     # execution). Dedicated secret so share tokens are domain-separated from
@@ -696,10 +695,11 @@ class Settings(BrowserHostSettings):
     def _chosen_email_provider_is_reachable(self) -> Self:
         """Refuse to boot on a provider that could send nothing: email would stop without a word."""
         if self.EMAIL_PROVIDER is EmailProviderName.CLOUDFLARE and not (
-            self.EMAIL_WORKER_URL and self.EMAIL_WORKER_TOKEN
+            self.CLOUDFLARE_EMAIL_ACCOUNT_ID and self.CLOUDFLARE_EMAIL_API_TOKEN
         ):
             raise ValueError(
-                "EMAIL_PROVIDER=cloudflare needs EMAIL_WORKER_URL and EMAIL_WORKER_TOKEN"
+                "EMAIL_PROVIDER=cloudflare needs CLOUDFLARE_EMAIL_ACCOUNT_ID and "
+                "CLOUDFLARE_EMAIL_API_TOKEN"
             )
         return self
 

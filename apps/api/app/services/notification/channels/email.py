@@ -20,11 +20,11 @@ from app.config.settings import settings
 from app.constants.log_tags import LogTag
 from app.constants.notifications import DeliveryChannelType, NotificationChannel, NotificationKind
 from app.db.repositories.users import user_repository
+from app.models.email_models import EmailMessage
 from app.models.notification.notification_models import (
     ChannelDeliveryStatus,
     NotificationRequest,
 )
-from app.services.email.models import EmailMessage
 from app.services.email.service import can_email_users, send_email
 from app.services.notification.channels.base import ChannelAdapter
 from app.services.notification.email_templates import render_plain_notification_email
@@ -111,6 +111,7 @@ class EmailChannelAdapter(ChannelAdapter[RenderableEmail]):
                 subject=subject,
                 html=html,
                 headers=build_unsubscribe_headers(user_id),
-            )
+            ),
+            user_id=user_id,
         )
         return self._success()

@@ -24,8 +24,6 @@ class RetryPolicy(NamedTuple):
     max_s: float
 
 
-#: GAIA's own API or Worker.
-OWN_API = RetryPolicy(retries=5, min_s=0.5, max_s=10.0)
 #: Reopening a live event stream.
 STREAM_RECONNECT = RetryPolicy(retries=8, min_s=0.5, max_s=10.0)
 

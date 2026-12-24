@@ -2,7 +2,7 @@
 
 from typing import Protocol
 
-from app.services.email.models import EmailMessage
+from app.models.email_models import EmailMessage
 
 
 class EmailProvider(Protocol):
@@ -13,7 +13,8 @@ class EmailProvider(Protocol):
     async def send(self, message: EmailMessage) -> None:
         """Hand over one message; a repeat of its idempotency key within 24 hours sends nothing.
 
-        Raises on failure: whether to retry or give up belongs to callers.
+        Raises on failure, for the outbox to retry; EffectGivenUpError when asking again
+        cannot help or could mail someone twice.
         """
         ...
 

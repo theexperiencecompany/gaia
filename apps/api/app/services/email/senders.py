@@ -7,7 +7,6 @@ from app.constants.email import (
     DISCORD_URL,
     FOUNDER_MEETING_URL,
     FOUNDER_SENDER,
-    INACTIVE_EMAIL_IDEMPOTENCY_KEY_TEMPLATE,
     SUPPORT_EMAIL_IDEMPOTENCY_KEY_TEMPLATE,
     SUPPORT_SENDER,
     TWITTER_URL,
@@ -16,8 +15,8 @@ from app.constants.email import (
 )
 from app.constants.log_tags import LogTag
 from app.constants.notifications import SUBSCRIPTION_SETTINGS_PATH
+from app.models.email_models import EmailMessage
 from app.models.support_models import SupportEmailNotification, SupportRequestType
-from app.services.email.models import EmailMessage
 from app.services.email.providers import get_marketing_contacts
 from app.services.email.service import render_email_template, send_email
 from app.services.notification.unsubscribe import build_unsubscribe_headers, build_unsubscribe_url
@@ -59,15 +58,16 @@ async def send_support_team_notification(
             idempotency_key=SUPPORT_EMAIL_IDEMPOTENCY_KEY_TEMPLATE.format(
                 ticket_id=notification_data.ticket_id, recipient=support_email
             ),
-        )
+        ),
+        user_id=None,
     )
     log.info(f"{LogTag.MAIL} Support notification sent to", support_email=support_email)
 
 
 async def send_support_to_user_email(
-    notification_data: SupportEmailNotification,
+    notification_data: SupportEmailNotification, *, user_id: str | None
 ) -> None:
-    """Email the user confirming their support request was received."""
+    """Confirm to the requester that their request arrived; user_id is None for a visitor."""
     subject = f"[{notification_data.ticket_id}] Your {notification_data.type.value} request has been received"
     html_content = render_email_template(
         "support_to_user.html",
@@ -87,7 +87,8 @@ async def send_support_to_user_email(
             idempotency_key=SUPPORT_EMAIL_IDEMPOTENCY_KEY_TEMPLATE.format(
                 ticket_id=notification_data.ticket_id, recipient="user"
             ),
-        )
+        ),
+        user_id=user_id,
     )
     log.info(
         f"{LogTag.MAIL} Confirmation email sent to user",
@@ -116,7 +117,8 @@ async def send_pro_subscription_email(
                 html=html_content,
                 reply_to=CONTACT_EMAIL,
                 idempotency_key=idempotency_key,
-            )
+            ),
+            user_id=user_id,
         )
         log.info(f"{LogTag.MAIL} Pro subscription welcome email sent to", user={"id": user_id})
     except Exception as e:
@@ -130,7 +132,7 @@ async def send_pro_subscription_email(
 
 
 async def send_apple_ended_email(
-    *, user_name: str | None, user_email: str, price: str, idempotency_key: str
+    *, user_name: str | None, user_email: str, user_id: str, price: str, idempotency_key: str
 ) -> None:
     """Tell someone their Pro through Apple ended, and what it costs on the web."""
     await send_email(
@@ -147,12 +149,13 @@ async def send_apple_ended_email(
             ),
             reply_to=CONTACT_EMAIL,
             idempotency_key=idempotency_key,
-        )
+        ),
+        user_id=user_id,
     )
 
 
 async def send_paying_twice_email(
-    *, user_name: str | None, user_email: str, idempotency_key: str
+    *, user_name: str | None, user_email: str, user_id: str, idempotency_key: str
 ) -> None:
     """Tell someone they pay both Apple and the web for Pro, and how to end either."""
     await send_email(
@@ -169,7 +172,8 @@ async def send_paying_twice_email(
             ),
             reply_to=CONTACT_EMAIL,
             idempotency_key=idempotency_key,
-        )
+        ),
+        user_id=user_id,
     )
 
 
@@ -198,7 +202,8 @@ async def send_welcome_email(
                 html=html_content,
                 reply_to=CONTACT_EMAIL,
                 idempotency_key=WELCOME_EMAIL_IDEMPOTENCY_KEY_TEMPLATE.format(user_id=user_id),
-            )
+            ),
+            user_id=user_id,
         )
         log.info(f"{LogTag.MAIL} Welcome email sent to", user={"id": user_id})
     except Exception as e:
@@ -239,9 +244,9 @@ async def add_marketing_contact(
 
 
 async def send_inactive_user_email(
-    user_email: str, user_id: str, user_name: str | None = None, *, nth: int
+    user_email: str, user_id: str, user_name: str | None = None
 ) -> None:
-    """Send the nth re-engagement email of a user's idle spell.
+    """Send the re-engagement email to an inactive user.
 
     Send/skip throttling is the caller's policy (see workers/tasks/user_tasks.py).
     """
@@ -263,10 +268,8 @@ async def send_inactive_user_email(
                 html=html_content,
                 reply_to=CONTACT_EMAIL,
                 headers=build_unsubscribe_headers(user_id),
-                idempotency_key=INACTIVE_EMAIL_IDEMPOTENCY_KEY_TEMPLATE.format(
-                    user_id=user_id, nth=nth
-                ),
-            )
+            ),
+            user_id=user_id,
         )
         log.info(f"{LogTag.MAIL} Inactive user email sent to", user={"id": user_id})
     except Exception as e:
@@ -282,6 +285,7 @@ async def send_inactive_user_email(
 async def send_badge_earned_email(
     user_email: str,
     user_name: str | None,
+    user_id: str,
     tier: str,
     top_label: str,
 ) -> None:
@@ -306,6 +310,7 @@ async def send_badge_earned_email(
             subject=f"You're in the top {top_label} of GAIA users",
             html=html_content,
             reply_to=CONTACT_EMAIL,
-        )
+        ),
+        user_id=user_id,
     )
     log.info(f"{LogTag.MAIL} Badge earned email sent", tier=tier)

@@ -58,7 +58,7 @@ UNSCOPED = {
     "e2e-agentic",
     "deploy-web",
     # Deploys the Worker whole on master once detect's nx answer named its build.
-    "deploy-workers",
+    "deploy-usercontent-worker",
     # Moves the ci/shipped tag on master; it reads master's tip, never a diff.
     "mark-shipped",
 }

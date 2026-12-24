@@ -1,110 +1,249 @@
-"""The Cloudflare email adapter, up to the HTTP request the email Worker receives."""
+"""The Cloudflare email adapter, against the answers Cloudflare's API really gave (recorded 2026-12-25)."""
 
+import asyncio
 from collections.abc import Iterator
 import json
-from pathlib import Path
 
+import fakeredis.aioredis
 import httpx
 import pytest
 import respx
 
 from app.config.settings import settings
 from app.constants.email import EmailProviderName
-from app.services.email.models import EmailMessage
+from app.models.email_models import EmailMessage
 from app.services.email.providers import get_email_provider, get_marketing_contacts
 from app.services.email.providers.base import EmailProvider
 from app.services.email.providers.cloudflare_provider import CloudflareEmailProvider
 from app.services.email.providers.resend_provider import ResendEmailProvider
-from shared.py import retry
+from app.services.outbox.errors import EffectGivenUpError
 from tests.helpers import captured_wide_event
 
-WORKER_URL = "https://email-worker.test"
-# The Worker's own tests post this same file, so a field renamed on one side fails on the other.
-WORKER_REQUEST = (
-    Path(__file__).resolve().parents[5] / "apps/email-worker/test/gaia-request.json"
-).read_text()
-MESSAGE = EmailMessage.model_validate_json(WORKER_REQUEST)
-ACCEPTED = httpx.Response(202, json={"id": "delivery-1"})
+SEND_URL = "https://api.cloudflare.com/client/v4/accounts/account-1/email/sending/send"
+MESSAGE_ID = "<OysnoAbm8exuag7l9N55facdiwzsgXa4doFI@heygaia.io>"
+MESSAGE = EmailMessage(
+    sender="Aryan from GAIA <aryan@heygaia.io>",
+    to=["reader@example.com"],
+    subject="Hello",
+    html="<p>hi</p>",
+    reply_to="support@heygaia.io",
+    headers={"List-Unsubscribe": "<https://api.heygaia.io/u>"},
+    idempotency_key="welcome-email:1",
+)
+
+pytestmark = pytest.mark.usefixtures("fake_redis", "configured_account")
 
 
-@pytest.fixture(autouse=True)
-def worker_configured(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(settings, "EMAIL_WORKER_URL", WORKER_URL)
-    monkeypatch.setattr(settings, "EMAIL_WORKER_TOKEN", "shared-token")
-    monkeypatch.setattr(retry, "wait_random_exponential", lambda **_: lambda _state: 0)
+def _accepted(**fields: list[str]) -> httpx.Response:
+    result = {
+        "message_id": MESSAGE_ID,
+        "delivered": [],
+        "queued": MESSAGE.to,
+        "permanent_bounces": [],
+        "suppressed_recipients": [],
+    }
+    body = {"success": True, "errors": [], "messages": [], "result": result | fields}
+    return httpx.Response(200, json=body)
+
+
+def _refused(status: int, code: int, reason: str) -> httpx.Response:
+    errors = [{"code": code, "message": reason}]
+    return httpx.Response(
+        status, json={"success": False, "errors": errors, "messages": [], "result": None}
+    )
+
+
+THROTTLED = _refused(429, 10004, "email.sending.error.throttled")
 
 
 @pytest.fixture
-def worker() -> Iterator[respx.Route]:
+def configured_account(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "CLOUDFLARE_EMAIL_ACCOUNT_ID", "account-1")
+    monkeypatch.setattr(settings, "CLOUDFLARE_EMAIL_API_TOKEN", "cf-token")
+
+
+@pytest.fixture
+def cloudflare() -> Iterator[respx.Route]:
     with respx.mock:
-        yield respx.post(f"{WORKER_URL}/emails").mock(return_value=ACCEPTED)
+        yield respx.post(SEND_URL).mock(return_value=_accepted())
 
 
-def _keys(worker: respx.Route) -> list[str]:
-    return [call.request.headers["Idempotency-Key"] for call in worker.calls]
+async def test_the_email_reaches_cloudflare_in_the_shape_its_api_takes(
+    cloudflare: respx.Route,
+) -> None:
+    async with captured_wide_event() as event:
+        await CloudflareEmailProvider().send(MESSAGE)
+
+    request = cloudflare.calls.last.request
+    assert request.headers["Authorization"] == "Bearer cf-token"
+    assert json.loads(request.content) == {
+        "from": {"address": "aryan@heygaia.io", "name": "Aryan from GAIA"},
+        "to": ["reader@example.com"],
+        "subject": "Hello",
+        "html": "<p>hi</p>",
+        "reply_to": "support@heygaia.io",
+        "headers": {"List-Unsubscribe": "<https://api.heygaia.io/u>"},
+    }
+    assert event["cloudflare_message_id"] == MESSAGE_ID
 
 
-def test_the_shared_request_holds_every_field_an_email_can_have() -> None:
-    """The Worker refuses a field it does not know, so a new one must reach its tests through this file."""
-    assert json.loads(WORKER_REQUEST).keys() == EmailMessage.model_fields.keys() - {
-        "idempotency_key"
+async def test_a_plain_email_carries_no_empty_fields(cloudflare: respx.Route) -> None:
+    plain = EmailMessage(sender="brief@heygaia.io", to=["a@example.com"], subject="s", html="h")
+
+    await CloudflareEmailProvider().send(plain)
+
+    assert json.loads(cloudflare.calls.last.request.content) == {
+        "from": "brief@heygaia.io",
+        "to": ["a@example.com"],
+        "subject": "s",
+        "html": "h",
     }
 
 
-async def test_the_worker_receives_the_message_its_own_tests_expect(worker: respx.Route) -> None:
-    async with captured_wide_event() as event:
-        await CloudflareEmailProvider().send(MESSAGE.model_copy(update={"idempotency_key": "k:1"}))
+async def test_an_email_already_sent_is_not_sent_again(cloudflare: respx.Route) -> None:
+    for _ in range(3):
+        await CloudflareEmailProvider().send(MESSAGE)
 
-    request = worker.calls.last.request
-    assert json.loads(request.content) == json.loads(WORKER_REQUEST)
-    assert request.headers["Authorization"] == "Bearer shared-token"
-    assert request.headers["Idempotency-Key"] == "k:1"
-    assert event["email_delivery_id"] == "delivery-1"
+    assert cloudflare.call_count == 1
+
+
+async def test_another_email_is_not_mistaken_for_it(cloudflare: respx.Route) -> None:
+    await CloudflareEmailProvider().send(MESSAGE)
+    await CloudflareEmailProvider().send(MESSAGE.model_copy(update={"idempotency_key": "other"}))
+
+    assert cloudflare.call_count == 2
 
 
 @pytest.mark.parametrize(
     "first",
-    [httpx.ConnectError("refused"), httpx.ReadTimeout("no answer"), httpx.Response(503)],
-    ids=["unreachable", "answer lost", "worker down"],
+    [
+        THROTTLED,
+        _refused(401, 10000, "Authentication error"),
+        _refused(403, 10207, "email.sending.error.email.account_suspended"),
+        _refused(409, 10206, "email.sending.error.email.sending_not_ready"),
+        _refused(500, 10002, "email.sending.error.internal_server"),
+        httpx.ConnectError("no route"),
+        httpx.ConnectTimeout("slow"),
+    ],
+    ids=["limit", "token", "suspended", "setup", "internal", "unreachable", "connect timeout"],
 )
-async def test_an_email_without_a_key_is_asked_for_again_under_one_key(
-    worker: respx.Route, first: httpx.Response | httpx.TransportError
+async def test_an_email_cloudflare_did_not_take_is_sent_on_the_next_try(
+    cloudflare: respx.Route, first: httpx.Response | httpx.TransportError
 ) -> None:
-    worker.side_effect = [first, first, ACCEPTED]
+    cloudflare.side_effect = [first, _accepted()]
+
+    with pytest.raises(Exception) as failure:
+        await CloudflareEmailProvider().send(MESSAGE)
+    assert not isinstance(failure.value, EffectGivenUpError)
 
     await CloudflareEmailProvider().send(MESSAGE)
-
-    assert len(_keys(worker)) == 3
-    assert len(set(_keys(worker))) == 1
+    assert cloudflare.call_count == 2
 
 
-async def test_two_emails_that_read_the_same_are_two_emails(worker: respx.Route) -> None:
-    for _ in range(2):
-        await CloudflareEmailProvider().send(EmailMessage.model_validate_json(WORKER_REQUEST))
+async def test_a_refusal_says_what_cloudflare_said(cloudflare: respx.Route) -> None:
+    cloudflare.mock(return_value=THROTTLED)
 
-    assert len(set(_keys(worker))) == 2
-
-
-@pytest.mark.parametrize("status", [400, 401, 422])
-async def test_a_refused_request_raises_at_once(worker: respx.Route, status: int) -> None:
-    worker.mock(return_value=httpx.Response(status))
-
-    with pytest.raises(httpx.HTTPStatusError):
+    with pytest.raises(RuntimeError) as failure:
         await CloudflareEmailProvider().send(MESSAGE)
 
-    assert worker.call_count == 1
+    assert str(failure.value) == (
+        "Cloudflare refused the email (429): 10004 email.sending.error.throttled"
+    )
 
 
-async def test_a_worker_that_stays_down_is_the_callers_to_handle(worker: respx.Route) -> None:
-    worker.mock(return_value=httpx.Response(500))
+async def test_an_email_that_is_itself_wrong_is_given_up_on(cloudflare: respx.Route) -> None:
+    cloudflare.mock(return_value=_refused(400, 10202, "email.sending.error.email.invalid"))
 
-    with pytest.raises(httpx.HTTPStatusError):
+    with pytest.raises(EffectGivenUpError, match="10202 email.sending.error.email.invalid"):
         await CloudflareEmailProvider().send(MESSAGE)
 
-    assert worker.call_count == retry.OWN_API.retries + 1
+
+@pytest.mark.parametrize(
+    "lost",
+    [
+        httpx.ReadTimeout("no answer"),
+        httpx.RemoteProtocolError("closed"),
+        httpx.Response(502, text="<html>Bad gateway</html>"),
+    ],
+    ids=["no answer", "cut off", "not cloudflare's answer"],
+)
+async def test_an_email_that_may_have_gone_out_is_not_sent_again_by_itself(
+    cloudflare: respx.Route, lost: httpx.Response | httpx.TransportError
+) -> None:
+    cloudflare.side_effect = [lost, _accepted()]
+
+    with pytest.raises(EffectGivenUpError, match="may have gone out"):
+        await CloudflareEmailProvider().send(MESSAGE)
+
+    assert cloudflare.call_count == 1
 
 
-@pytest.mark.parametrize("missing", ["EMAIL_WORKER_URL", "EMAIL_WORKER_TOKEN"])
+async def test_a_worker_killed_mid_send_leaves_an_email_nobody_resends(
+    cloudflare: respx.Route,
+) -> None:
+    """The claim outlives the process: a cancellation skips the same cleanup a kill does."""
+
+    def killed(_request: httpx.Request) -> httpx.Response:
+        raise asyncio.CancelledError
+
+    cloudflare.side_effect = killed
+    with pytest.raises(asyncio.CancelledError):
+        await CloudflareEmailProvider().send(MESSAGE)
+    cloudflare.side_effect = None
+
+    # respx counts only requests that were answered, so the killed one is not among these.
+    with pytest.raises(EffectGivenUpError, match="may have gone out"):
+        await CloudflareEmailProvider().send(MESSAGE)
+    assert cloudflare.call_count == 0
+
+    # Given up on once, so a person who has checked can run it again.
+    await CloudflareEmailProvider().send(MESSAGE)
+    assert cloudflare.call_count == 1
+
+
+async def test_a_suppressed_recipient_is_left_alone_without_an_error(
+    cloudflare: respx.Route,
+) -> None:
+    suppressed = "email.sending.error.email.recipient_suppressed"
+    cloudflare.mock(return_value=_refused(400, 10205, suppressed))
+
+    async with captured_wide_event() as event:
+        await CloudflareEmailProvider().send(MESSAGE)
+        await CloudflareEmailProvider().send(MESSAGE)
+
+    assert cloudflare.call_count == 1
+    assert [warning["msg"] for warning in event["warnings"]] == ["email.recipient_suppressed"]
+
+
+@pytest.mark.parametrize("field", ["permanent_bounces", "suppressed_recipients"])
+async def test_a_recipient_that_bounced_at_once_is_logged(
+    cloudflare: respx.Route, field: str
+) -> None:
+    cloudflare.mock(return_value=_accepted(**{field: MESSAGE.to}))
+
+    async with captured_wide_event() as event:
+        await CloudflareEmailProvider().send(MESSAGE)
+
+    assert [warning["msg"] for warning in event["warnings"]] == ["email.recipient_unreachable"]
+
+
+async def test_nothing_is_sent_while_the_claim_cannot_be_kept(
+    cloudflare: respx.Route,
+    fake_redis: fakeredis.aioredis.FakeRedis,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def down(*_args: object, **_kwargs: object) -> None:
+        raise ConnectionError("redis is down")
+
+    monkeypatch.setattr(fake_redis, "set", down)
+
+    with pytest.raises(ConnectionError):
+        await CloudflareEmailProvider().send(MESSAGE)
+
+    assert cloudflare.call_count == 0
+
+
+@pytest.mark.parametrize("missing", ["CLOUDFLARE_EMAIL_ACCOUNT_ID", "CLOUDFLARE_EMAIL_API_TOKEN"])
 async def test_it_is_not_ready_without_both_settings(
     missing: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:

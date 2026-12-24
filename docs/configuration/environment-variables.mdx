@@ -210,10 +210,10 @@ OpenAI-compatible gateways (OpenCode, Nous Research, or any custom endpoint) are
 | `LOCAL_SANDBOX_LAB_EVENTS_CALLBACK_URL` | Self-host only: where coding-agent runs in a local sandbox report back (the proxy on the host gateway). Set by the same `docker-compose.sandbox.yml` override |
 | `RESEND_API_KEY`          | Resend email API key             |
 | `RESEND_AUDIENCE_ID`      | Resend audience ID               |
-| `EMAIL_PROVIDER`          | Who sends email. Leave it at `resend`; `cloudflare` is for GAIA Cloud, whose Worker (`apps/email-worker`) is tied to its domain |
-| `EMAIL_WORKER_URL`        | GAIA Cloud only: where that Worker runs |
-| `EMAIL_WORKER_TOKEN`      | GAIA Cloud only: the secret the API and that Worker share |
-| `EMAIL_FROM`              | Sender of notification and brief email, on a domain your Resend account verifies. Defaults to `brief@` your `FRONTEND_URL` host on a self-host |
+| `EMAIL_PROVIDER`          | Who sends email: `resend` (default) or `cloudflare` |
+| `CLOUDFLARE_EMAIL_ACCOUNT_ID` | With `EMAIL_PROVIDER=cloudflare`: the account your sending domain is on |
+| `CLOUDFLARE_EMAIL_API_TOKEN` | With `EMAIL_PROVIDER=cloudflare`: an API token that may send email. Mailing anyone but your own verified addresses needs Cloudflare's Workers Paid plan |
+| `EMAIL_FROM`              | Sender of notification and brief email, on a domain your email provider verifies. Defaults to `brief@` your `FRONTEND_URL` host on a self-host |
 
 ---
 

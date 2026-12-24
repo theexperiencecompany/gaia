@@ -66,7 +66,7 @@ FREE_PATH_PREFIXES: tuple[str, ...] = (
     #                 turns gate themselves per turn against the *linked* user.
     #                 WorkOSAuthMiddleware excludes this prefix too, so
     #                 request.state.user is never populated here.
-    "/api/v1/webhook",  # Composio (signed) and the email Worker (its token)
+    "/api/v1/webhook",  # Composio provider webhook, signature-authenticated
     "/api/v1/platform-auth",  # Discord/Slack OAuth callbacks, no session
     "/api/v1/notifications/unsubscribe",  # HMAC-signed one-click unsubscribe
     "/api/v1/notifications/unregister-device",  # logout must always drop the push

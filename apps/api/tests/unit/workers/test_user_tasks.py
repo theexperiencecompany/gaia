@@ -191,7 +191,7 @@ class TestCheckInactiveUsers:
             await check_inactive_users(ctx)
 
         mock_email.assert_awaited_once_with(
-            "carol@example.com", "a11d5f594df957cf3ad3a131", "Carol", nth=1
+            "carol@example.com", "a11d5f594df957cf3ad3a131", "Carol"
         )
 
     async def test_sent_email_records_tracking(self, ctx):
@@ -212,7 +212,7 @@ class TestCheckInactiveUsers:
             _make_db_user("fail@example.com", "Fail User", "6b188d8dd0a9adcc6f00000f"),
         ]
 
-        async def selective_send(user_email, user_id, user_name=None, *, nth):
+        async def selective_send(user_email, user_id, user_name=None):
             if user_email != "ok@example.com":
                 raise RuntimeError("SMTP error")
 

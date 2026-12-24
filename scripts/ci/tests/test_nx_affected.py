@@ -36,7 +36,6 @@ JS = {
     "bots-e2e",
     "cli",
     "desktop",
-    "email-worker",
     "mobile",
     "shared-typescript",
     "tests",
@@ -314,7 +313,9 @@ def _production_deploy_gates() -> dict[str, list[str]]:
 def test_a_verified_push_keeps_every_task_a_production_deploy_waits_on() -> None:
     """Regression: a verified push dropped usercontent-worker:build, so the Worker never deployed."""
     gates = _production_deploy_gates()
-    assert gates.get("deploy-workers"), "the Worker deploy no longer gates on detect's tasks"
+    assert gates.get("deploy-usercontent-worker"), (
+        "the Worker deploy no longer gates on detect's tasks"
+    )
     for job, tasks in gates.items():
         for task in tasks:
             selection = nx_affected.Selection(tasks={task: []})

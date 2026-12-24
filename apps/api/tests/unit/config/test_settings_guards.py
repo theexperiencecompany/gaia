@@ -367,15 +367,15 @@ def test_selfhost_sends_brief_email_from_the_instances_own_domain(monkeypatch) -
     assert settings_obj.EMAIL_FROM == "GAIA <brief@gaia.example.org>"
 
 
-@pytest.mark.parametrize("missing", ["EMAIL_WORKER_URL", "EMAIL_WORKER_TOKEN"])
-def test_cloudflare_email_without_its_worker_refuses_to_boot(missing: str) -> None:
-    worker = {"EMAIL_WORKER_URL": "https://worker.example.org", "EMAIL_WORKER_TOKEN": "t"}
+@pytest.mark.parametrize("missing", ["CLOUDFLARE_EMAIL_ACCOUNT_ID", "CLOUDFLARE_EMAIL_API_TOKEN"])
+def test_cloudflare_email_without_its_account_refuses_to_boot(missing: str) -> None:
+    account = {"CLOUDFLARE_EMAIL_ACCOUNT_ID": "a", "CLOUDFLARE_EMAIL_API_TOKEN": "t"}
 
-    assert _prod_settings(EMAIL_PROVIDER="cloudflare", **worker)
+    assert _prod_settings(EMAIL_PROVIDER="cloudflare", **account)
     with pytest.raises(ValidationError) as refused:
-        _prod_settings(EMAIL_PROVIDER="cloudflare", **(worker | {missing: ""}))
+        _prod_settings(EMAIL_PROVIDER="cloudflare", **(account | {missing: ""}))
 
-    assert "needs EMAIL_WORKER_URL and EMAIL_WORKER_TOKEN" in str(refused.value)
+    assert "needs CLOUDFLARE_EMAIL_ACCOUNT_ID and CLOUDFLARE_EMAIL_API_TOKEN" in str(refused.value)
 
 
 def test_a_selfhost_frontend_url_with_no_host_refuses_to_boot(monkeypatch) -> None:

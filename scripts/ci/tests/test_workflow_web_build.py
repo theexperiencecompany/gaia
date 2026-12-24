@@ -12,11 +12,6 @@ ROOT = Path(__file__).resolve().parents[3]
 WEB_BUILD = ROOT / ".github" / "workflows" / "web-build.yml"
 NEXT_CONFIG = ROOT / "apps" / "web" / "next.config.mjs"
 WORKFLOWS = ROOT / ".github" / "workflows"
-# The Workers ci.yml deploys itself, and the variable that turns each deploy on.
-WORKERS = {
-    "usercontent-worker": "USERCONTENT_WORKER_DEPLOY",
-    "email-worker": "EMAIL_WORKER_DEPLOY",
-}
 
 
 def _steps() -> list[dict[str, object]]:
@@ -92,7 +87,7 @@ def test_an_older_deploy_never_takes_the_newest_ones_place_in_the_queue() -> Non
         "build.yml": lambda w: w["concurrency"],
         "deploy-swarm-prod.yml": lambda w: w["concurrency"],
         "deploy-web.yml": lambda w: w["jobs"]["deploy-production"]["concurrency"],
-        "ci.yml": lambda w: w["jobs"]["deploy-workers"]["concurrency"],
+        "ci.yml": lambda w: w["jobs"]["deploy-usercontent-worker"]["concurrency"],
     }
     queues = {
         name: group(yaml.safe_load((WORKFLOWS / name).read_text())).get("queue")
@@ -101,18 +96,11 @@ def test_an_older_deploy_never_takes_the_newest_ones_place_in_the_queue() -> Non
     assert queues == dict.fromkeys(groups, "max")
 
 
-def test_the_workers_deploy_only_masters_tip() -> None:
+def test_the_link_pages_worker_deploys_only_masters_tip() -> None:
     """A re-run of an old master run (release.sh rerun_cancelled_gate) rolled it back."""
     ci = yaml.safe_load((WORKFLOWS / "ci.yml").read_text())
-    steps = ci["jobs"]["deploy-workers"]["steps"]
+    steps = ci["jobs"]["deploy-usercontent-worker"]["steps"]
     check = next(i for i, s in enumerate(steps) if "deploy.sh freshness" in s.get("run", ""))
-    deploys = [i for i, s in enumerate(steps) if "wrangler deploy" in s.get("run", "")]
-    assert len(deploys) == len(WORKERS)
-    for deploy, (app, switch) in zip(deploys, WORKERS.items(), strict=True):
-        assert check < deploy
-        assert f"./apps/{app} " in steps[deploy]["run"]
-        assert steps[deploy]["if"].split(" && ") == [
-            f"steps.{steps[check]['id']}.outputs.stale != 'true'",
-            f"vars.{switch} == 'true'",
-            f"contains(fromJSON(needs.detect.outputs.tasks), '{app}:build')",
-        ]
+    deploy = next(i for i, s in enumerate(steps) if "wrangler deploy" in s.get("run", ""))
+    assert check < deploy
+    assert steps[deploy]["if"] == f"steps.{steps[check]['id']}.outputs.stale != 'true'"

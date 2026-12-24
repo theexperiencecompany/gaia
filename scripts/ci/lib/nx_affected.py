@@ -57,9 +57,9 @@ VERIFIED_TIER = "verified"
 RELEASE_TIER = "release"
 DEPLOY_BRANCH = "master"
 # ci.yml's web-build job builds the bundle deploy-web ships; web:build is what opens it,
-# and either Worker's build opens deploy-workers.
+# and usercontent-worker:build opens deploy-usercontent-worker.
 SHIPPING_JOBS = frozenset({"web-build"})
-SHIPPED_TASKS = frozenset({"web:build", "usercontent-worker:build", "email-worker:build"})
+SHIPPED_TASKS = frozenset({"web:build", "usercontent-worker:build"})
 # pnpm records a finished install here; the workspace's nx and its plugins are in it.
 PNPM_INSTALL_MARKER = REPO_ROOT / "node_modules" / ".modules.yaml"
 

@@ -25,6 +25,7 @@ from app.db.repositories.briefings import briefing_repository
 from app.db.repositories.users import user_repository
 from app.models.brief_document_models import BriefingModel, EditionRender
 from app.models.brief_payload_models import BriefingPayload
+from app.models.email_models import EmailMessage
 from app.models.notification.notification_models import (
     ChannelConfig,
     NotificationContent,
@@ -36,7 +37,6 @@ from app.models.notification.notification_models import (
 from app.models.user_models import UserDocument
 from app.services.briefing import edition_email, edition_image, notification_email
 from app.services.briefing.notification_email import EditionEmail, edition_email as edition_email_of
-from app.services.email.models import EmailMessage
 from app.services.notification import email_templates
 from app.services.notification.channels import email as email_module
 from app.services.notification.channels.email import EmailChannelAdapter, PlainEmail
