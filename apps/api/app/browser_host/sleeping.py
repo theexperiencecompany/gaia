@@ -22,13 +22,19 @@ from app.browser_host.cdp_mux import (
     CDPTimeoutError,
 )
 from app.browser_host.cdp_shapes import EventHead, FrameNavigatedEvent, RequestEvent
-from app.constants.browser import BROWSER_SLEEP_LOADING_SECONDS, BROWSER_SLEEP_QUIET_SECONDS
+from app.constants.browser import (
+    BROWSER_SLEEP_LOADING_SECONDS,
+    BROWSER_SLEEP_PROCESSES_SECONDS,
+    BROWSER_SLEEP_QUIET_SECONDS,
+)
 from app.constants.log_tags import LogTag
 from shared.py.wide_events import log
 
 _REQUEST_SENT = "Network.requestWillBeSent"
 _REQUEST_ENDED = frozenset({"Network.loadingFinished", "Network.loadingFailed"})
 _FRAME_NAVIGATED = "Page.frameNavigated"
+#: Every way a page gains or loses a process.
+_FRAME_CHANGES = frozenset({_FRAME_NAVIGATED, "Page.frameAttached", "Page.frameDetached"})
 
 #: Finds the processes running the session's pages now.
 FindProcesses = Callable[[], Awaitable[list[psutil.Process]]]
@@ -53,6 +59,10 @@ class PageSleeper:
         self._cell_until = 0.0
         self._requests: set[str] = set()
         self._stopped: list[psutil.Process] = []
+        # What the last lookup found, until a frame changes or it grows old: lookups run one at a
+        # time per engine, so at 100 sessions one per step kept every page awake waiting its turn.
+        self._known: list[psutil.Process] | None = None
+        self._known_until = 0.0
         self._task: asyncio.Task[None] | None = None
         mux.before_write = self.note_use
 
@@ -100,6 +110,8 @@ class PageSleeper:
     def note_page_event(self, frame: CdpFrame) -> None:
         """Track the page's requests in flight, from the host's own page session."""
         method = EventHead.model_validate(frame).method
+        if method in _FRAME_CHANGES:
+            self._known = None
         if method == _REQUEST_SENT:
             self._requests.add(RequestEvent.model_validate(frame).params.request_id)
         elif method in _REQUEST_ENDED:
@@ -131,16 +143,28 @@ class PageSleeper:
             with suppress(TimeoutError):
                 await asyncio.wait_for(self._changed.wait(), left)
 
+    async def _processes(self) -> list[psutil.Process]:
+        if self._known is None or self._now() >= self._known_until:
+            self._known = []
+            found = await self._find()
+            # A frame that changed during the lookup reset this to None: ask again next time.
+            if self._known is None:
+                return found
+            self._known = found
+            self._known_until = self._now() + BROWSER_SLEEP_PROCESSES_SECONDS
+        return self._known
+
     async def _run(self) -> None:
         while True:
             await self._until_quiet()
             uses = self._uses
             try:
-                processes = await self._find()
+                processes = await self._processes()
             except CdpConnectionClosed:
                 return
             except (CdpCommandError, CDPTimeoutError, TimeoutError, psutil.Error) as exc:
                 # The pages stay awake, which costs CPU and nothing else; the next use tries again.
+                self._known = None
                 log.warning(
                     f"{LogTag.BROWSER} browser session could not be put to sleep",
                     error_type=type(exc).__name__,

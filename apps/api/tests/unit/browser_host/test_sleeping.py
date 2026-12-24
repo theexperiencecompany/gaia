@@ -16,7 +16,11 @@ import pytest
 
 from app.browser_host.cdp_mux import CdpCommandError, CdpConnectionClosed, CdpMux, CDPTimeoutError
 from app.browser_host.sleeping import PageSleeper
-from app.constants.browser import BROWSER_SLEEP_LOADING_SECONDS, BROWSER_SLEEP_QUIET_SECONDS
+from app.constants.browser import (
+    BROWSER_SLEEP_LOADING_SECONDS,
+    BROWSER_SLEEP_PROCESSES_SECONDS,
+    BROWSER_SLEEP_QUIET_SECONDS,
+)
 from tests.unit.browser_host.conftest import FakeMux
 
 pytestmark = pytest.mark.unit
@@ -242,6 +246,56 @@ async def test_a_command_during_the_lookup_calls_the_sleep_off(session: _Session
 
     await asyncio.sleep(_QUIET)
     assert session.page.stopped
+
+
+async def _sleep_again(session: _Session) -> None:
+    session.mux.before_write()
+    await asyncio.sleep(_QUIET + _TICK)
+    assert session.page.stopped
+
+
+@_simulated
+async def test_a_page_whose_frames_have_not_changed_is_not_looked_up_again(
+    session: _Session,
+) -> None:
+    for _ in range(3):
+        await _sleep_again(session)
+    assert session.lookups == 1
+
+
+@pytest.mark.parametrize("change", ["frameAttached", "frameDetached", "frameNavigated"])
+def test_a_page_whose_frames_changed_is_looked_up_again(change: str) -> None:
+    @_simulated
+    async def scenario(session: _Session) -> None:
+        await _sleep_again(session)
+        session.event(f"Page.{change}", frame={"loaderId": "ad", "parentId": "main"})
+        added = _Process()
+        session.found = [session.page, added]
+        await _sleep_again(session)
+        assert session.lookups == 2
+        assert added.stopped
+
+    scenario()
+
+
+@_simulated
+async def test_a_frame_that_changes_during_the_lookup_is_not_missed(session: _Session) -> None:
+    async def change() -> None:
+        session.on_lookup = None
+        session.event("Page.frameAttached")
+
+    session.on_lookup = change
+    await _sleep_again(session)
+    await _sleep_again(session)
+    assert session.lookups == 2
+
+
+@_simulated
+async def test_known_processes_are_looked_up_again_once_old(session: _Session) -> None:
+    await _sleep_again(session)
+    await asyncio.sleep(BROWSER_SLEEP_PROCESSES_SECONDS)
+    await _sleep_again(session)
+    assert session.lookups == 2
 
 
 @_simulated

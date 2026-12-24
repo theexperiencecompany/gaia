@@ -125,6 +125,9 @@ BROWSER_SESSION_LEASE_SECONDS = 90.0
 BROWSER_SLEEP_QUIET_SECONDS = 2.0
 # The same with a request still in flight: some pages always hold one open.
 BROWSER_SLEEP_LOADING_SECONDS = 10.0
+# How long a session's known page processes are trusted when no frame is seen changing: a frame
+# nested inside another site's frame changes unseen, and only stays awake until the next lookup.
+BROWSER_SLEEP_PROCESSES_SECONDS = 60.0
 # How often the process holding a browser checks its deadline and whether its context lives.
 BROWSER_DEADLINE_CHECK_SECONDS = 30.0
 
