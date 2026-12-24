@@ -203,3 +203,24 @@ def test_a_layout_beside_a_placeholder_is_what_the_replay_writes() -> None:
         "after:2026/12/21 is:unread"
     )
     assert resolve_value("$today 09:00{%H:%M:%SZ} sharp", context) == "03:30:00Z sharp"
+
+
+@pytest.mark.parametrize(
+    ("placeholder", "written"),
+    [
+        ("$today", "2026-12-22T00:00:00+05:30"),
+        ("$today + 1d", "2026-12-23T00:00:00+05:30"),
+        ("$today + 2h", "2026-12-22T02:00:00+05:30"),
+        ("$today 23:59:59", "2026-12-22T23:59:59+05:30"),
+        ("$now", "2026-12-22T09:14:00+05:30"),
+        ("$now - 1d", "2026-12-21T09:14:00+05:30"),
+    ],
+)
+def test_today_is_the_start_of_the_day_and_now_is_the_moment(
+    placeholder: str, written: str
+) -> None:
+    """Regression: a day's window written from $today began at the minute the run did."""
+    now = datetime(2026, 12, 22, 9, 14, tzinfo=ZoneInfo("Asia/Kolkata"))
+    context = RunContext(user=PlaybookUser("", "", "Asia/Kolkata"), now=now, trigger={})
+    slot = {"$time": placeholder, "format": ISO_DATETIME_LAYOUT}
+    assert resolve_value(slot, context) == written

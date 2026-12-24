@@ -397,7 +397,12 @@ def _resolve_token(match: re.Match[str], context: RunContext) -> object:
 
 
 def _resolve_moment(match: re.Match[str], now: datetime) -> datetime:
-    """Return the instant a time token names: the root, moved by its offset, at its clock."""
+    """Return the instant a time token names: the root, moved by its offset, at its clock.
+
+    $today is the start of the user's day, so a time written from it says midnight.
+    """
+    if match.group("root") == "today":
+        now = now.replace(hour=0, minute=0, second=0, microsecond=0)
     moment = now
     unit, amount = match.group("unit"), match.group("amount")
     if unit is not None and amount is not None:

@@ -69,7 +69,7 @@ class LearnedCall(_Held):
             vary={each.arg: each.varied() for each in self.vary},
             when=_filled(self.when),
             for_each=_filled(self.for_each),
-            max_items=self.max_items if self.for_each is not None else None,
+            max_items=self.max_items if self.for_each else None,
         )
 
 
