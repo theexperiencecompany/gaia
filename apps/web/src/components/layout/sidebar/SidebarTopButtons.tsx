@@ -17,13 +17,13 @@ import { ShortcutKeysDisplay } from "@/config/keyboardShortcuts";
 import { getNavigationShortcut } from "@/config/keyboardShortcutsData";
 import { paywallCopyFor } from "@/features/pricing/constants";
 import { useIsPaid } from "@/features/pricing/hooks/useIsPaid";
+import { usePaywallAction } from "@/features/pricing/hooks/usePaywallAction";
 import { useProMonthlyPlan } from "@/features/pricing/hooks/useProMonthlyPlan";
 import { toMajorUnits } from "@/features/pricing/utils/money";
 import { useDeployment } from "@/features/settings/hooks/useSetupStatus";
 import { useStoredFlag } from "@/hooks/ui/useStoredFlag";
 import { usePathname } from "@/i18n/navigation";
 import { track } from "@/lib/analytics";
-import { useUpgradeModalStore } from "@/stores/upgradeModalStore";
 import { SidebarPromo } from "./SidebarPromo";
 
 type SidebarNavigation = EventProperties["navigation:sidebar_clicked"];
@@ -70,9 +70,9 @@ const buttonData: SidebarButton[] = [
 
 export default function SidebarTopButtons() {
   const pathname = usePathname();
-  const { isPaid, isUnknown, hasEverSubscribed } = useIsPaid();
+  const { isPaid, isUnknown, hasEverSubscribed, paymentFailed } = useIsPaid();
   const { plan: monthlyPlan, isLoading: isPriceLoading } = useProMonthlyPlan();
-  const openUpgradeModal = useUpgradeModalStore((s) => s.openModal);
+  const act = usePaywallAction();
   // Self-host instances have no billing — the promo makes no sense there.
   const billingHidden = !useDeployment().bills;
   const [hasOpenedTasks, markTasksOpened] = useStoredFlag(TASKS_OPENED_KEY);
@@ -119,13 +119,8 @@ export default function SidebarTopButtons() {
         <SidebarPromo
           price={price}
           isPriceLoading={isPriceLoading}
-          copy={paywallCopyFor(hasEverSubscribed)}
-          onUpgrade={() =>
-            openUpgradeModal(undefined, {
-              dismissible: true,
-              source: "sidebar",
-            })
-          }
+          copy={paywallCopyFor({ hasEverSubscribed, paymentFailed })}
+          onUpgrade={() => act({ dismissible: true, source: "sidebar" })}
         />
       )}
 

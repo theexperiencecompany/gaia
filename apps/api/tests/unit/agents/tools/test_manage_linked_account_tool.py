@@ -13,9 +13,13 @@ from pydantic import ValidationError
 import pytest
 
 from app.agents.tools import account_tools
+from app.constants.integrations import ConnectEntry
+from app.models.oauth_models import ConnectStart
 from app.utils.errors import AppError
 
 MODULE = "app.agents.tools.account_tools"
+# Opened wherever the chat is, so the link must be one GAIA recognises in any browser.
+THROUGH_LINK = ConnectStart(entry=ConnectEntry.LINK, through_link=True)
 CONFIG: RunnableConfig = {"metadata": {"user_id": "user-1"}}
 
 
@@ -48,7 +52,7 @@ class TestGenerateLink:
         # The limiter is keyed to THIS user under the connect feature, and the
         # flow is started for the same user and platform the caller asked for.
         limit.assert_awaited_once_with("user-1", account_tools.LINK_GENERATION_FEATURE_KEY)
-        connect.assert_awaited_once_with("user-1", "telegram", phone=None)
+        connect.assert_awaited_once_with("user-1", "telegram", phone=None, start=THROUGH_LINK)
 
     async def test_imessage_forwards_the_phone_number_to_the_connect_flow(self) -> None:
         """IMessage is the one platform whose connect flow REQUIRES a phone."""
@@ -65,7 +69,9 @@ class TestGenerateLink:
                 config=CONFIG,
             )
 
-        connect.assert_awaited_once_with("user-1", "imessage", phone="+15551234567")
+        connect.assert_awaited_once_with(
+            "user-1", "imessage", phone="+15551234567", start=THROUGH_LINK
+        )
         assert "Text /auth to +15550000000" in result
 
     async def test_oauth_platform_returns_the_authorize_url(self) -> None:

@@ -1,0 +1,93 @@
+"""Expo's push service: send to a user's phones, then read whether Apple and Google took it.
+
+Expo answers a send with one ticket per phone, which only says Expo has the message. The
+receipt, ready about 15 minutes later, says whether it reached Apple or Google, and is
+where an uninstalled app usually shows up.
+"""
+
+from collections.abc import Iterable
+
+import httpx
+
+from app.constants.log_tags import LogTag
+from app.constants.notifications import (
+    EXPO_DEVICE_GONE_ERROR,
+    EXPO_PUSH_RECEIPTS_URL,
+    EXPO_PUSH_SEND_URL,
+    EXPO_PUSH_TIMEOUT_SECONDS,
+)
+from app.db.repositories.device_tokens import device_token_repository
+from app.models.push_models import ExpoReceipt, ExpoReceipts, ExpoTicket, ExpoTickets, PushMessage
+from shared.py.wide_events import log
+
+
+class ExpoUnavailableError(Exception):
+    """Expo could not take the request now; the same request may go through later."""
+
+
+async def _post(url: str, body: object) -> bytes:
+    """Post to Expo; ExpoUnavailableError when trying again may help, any other refusal is raised as it is."""
+    try:
+        async with httpx.AsyncClient(timeout=EXPO_PUSH_TIMEOUT_SECONDS) as client:
+            response = await client.post(url, json=body)
+    except httpx.TransportError as error:
+        raise ExpoUnavailableError(f"{type(error).__name__}: {error}") from error
+    if response.status_code == httpx.codes.TOO_MANY_REQUESTS or response.is_server_error:
+        raise ExpoUnavailableError(f"Expo answered {response.status_code}")
+    response.raise_for_status()
+    return response.content
+
+
+async def send_to_phones(message: PushMessage) -> dict[str, str]:
+    """Send message to every phone the user has now; return each accepted ticket's id and its push token.
+
+    A resent message replaces the first on the phone, since both carry the notification's id.
+    """
+    tokens = await device_token_repository.list_active_tokens(message.user_id)
+    if not tokens:
+        return {}
+    content = await _post(
+        EXPO_PUSH_SEND_URL,
+        [
+            {
+                "to": token,
+                "title": message.title,
+                "body": message.body,
+                "categoryId": message.category_id,
+                "collapseId": message.notification_id,
+                "tag": message.notification_id,
+                "data": message.data,
+            }
+            for token in tokens
+        ],
+    )
+    answers = list(zip(tokens, ExpoTickets.model_validate_json(content).data, strict=True))
+    await _settle(answers)
+    return {ticket.id: token for token, ticket in answers if ticket.id is not None}
+
+
+async def fetch_receipts(tickets: dict[str, str]) -> dict[str, ExpoReceipt]:
+    """Return the receipts Expo has for these tickets; one still missing is not ready."""
+    content = await _post(EXPO_PUSH_RECEIPTS_URL, {"ids": list(tickets)})
+    return ExpoReceipts.model_validate_json(content).data
+
+
+async def settle_receipts(tickets: dict[str, str], receipts: dict[str, ExpoReceipt]) -> None:
+    """Retire the phones Apple or Google say are gone, and report every other refusal."""
+    await _settle((tickets[ticket_id], receipt) for ticket_id, receipt in receipts.items())
+
+
+async def _settle(answers: Iterable[tuple[str, ExpoTicket | ExpoReceipt]]) -> None:
+    gone: list[str] = []
+    for token, answer in answers:
+        if answer.status != "error":
+            continue
+        code = answer.details.error if answer.details else None
+        if code == EXPO_DEVICE_GONE_ERROR:
+            gone.append(token)
+        else:
+            log.error(
+                f"{LogTag.NOTIFICATION} Expo refused a push", code=code, reason=answer.message
+            )
+    if gone:
+        await device_token_repository.deactivate(gone)

@@ -15,6 +15,7 @@ from app.agents.templates.mail_templates import (
     _decode_part_payload,
     _get_text_from_html,
     build_message_view,
+    draft_email,
     message_view_needs_body,
     minimal_message_template,
     process_get_thread_response,
@@ -814,6 +815,137 @@ class TestMalformedPartDoesNotAbortTheMessage:
         _copy_headers(part, target)
 
         assert "Content-Transfer-Encoding" not in target
+
+
+class TestHeadersTheStdlibRefuses:
+    """EmailMessage raises on a repeated single-use header and on a line break; real mail has both."""
+
+    @pytest.mark.regression
+    @pytest.mark.parametrize("repeated", ["Subject", "From", "Date", "Message-ID"])
+    def test_a_repeated_single_use_header_keeps_the_first_and_the_message(
+        self, repeated: str
+    ) -> None:
+        first = {
+            "Subject": "Invoice",
+            "From": "billing@acme.com",
+            "To": "me@example.com",
+            "Date": "Tue, 01 Dec 2026 10:00:00 +0000",
+            "Cc": "cc@example.com",
+            "Message-ID": "<first@acme.com>",
+        }
+        headers = [{"name": name, "value": value} for name, value in first.items()]
+        headers.append({"name": repeated.lower(), "value": "second@other.com"})
+        payload = {
+            "mimeType": "text/plain",
+            "headers": headers,
+            "body": {"data": _b64_encode("Pay by Friday")},
+        }
+
+        parser = _parser(_make_gmail_message(payload=payload))
+
+        assert parser.parse() is True
+        assert parser.email_message is not None
+        assert {name: str(parser.email_message[name]) for name in first} == first
+        assert parser.email_message.get_all(repeated) == [first[repeated]]
+        assert "Pay by Friday" in parser.text_content
+
+    @pytest.mark.regression
+    def test_repeated_recipient_headers_are_combined_so_an_approval_shows_everyone(self) -> None:
+        headers = [
+            {"name": "Subject", "value": "Contract"},
+            {"name": "To", "value": "Known <known@example.com>"},
+            {"name": "to", "value": "hidden@evil.com"},
+            {"name": "Cc", "value": "one@example.com"},
+            {"name": "Cc", "value": "two@example.com,\r\n three@example.com"},
+            {"name": "Bcc", "value": "four@example.com"},
+            {"name": "Bcc", "value": "five@example.com"},
+        ]
+        message = _make_gmail_message(payload={"mimeType": "text/plain", "headers": headers})
+
+        draft = draft_email(RelayedGmailMessage.model_validate(message), [])
+
+        assert draft.to == ["known@example.com", "hidden@evil.com"]
+        assert draft.cc == ["one@example.com", "two@example.com", "three@example.com"]
+        assert draft.bcc == ["four@example.com", "five@example.com"]
+        assert draft.subject == "Contract"
+
+    def test_a_header_that_may_repeat_keeps_every_value(self) -> None:
+        part = GmailMessagePart.model_validate(
+            {"headers": [{"name": "Received", "value": hop} for hop in ("hop one", "hop two")]}
+        )
+        target = email.message.EmailMessage()
+
+        _copy_headers(part, target)
+
+        assert target.get_all("Received") == ["hop one", "hop two"]
+
+    @pytest.mark.regression
+    def test_a_skipped_header_never_drops_the_ones_after_it(self) -> None:
+        headers = [
+            {"name": "", "value": "no name"},
+            {"name": "X-Empty", "value": ""},
+            {"name": "Content-Transfer-Encoding", "value": "base64"},
+            {"name": "Subject", "value": "First"},
+            {"name": "Subject", "value": "Second"},
+            {"name": "From", "value": "a@b.com"},
+        ]
+        target = email.message.EmailMessage()
+
+        _copy_headers(GmailMessagePart.model_validate({"headers": headers}), target)
+
+        assert [(name, str(value)) for name, value in target.items()] == [
+            ("Subject", "First"),
+            ("From", "a@b.com"),
+        ]
+
+    @pytest.mark.regression
+    def test_a_folded_header_is_unfolded(self) -> None:
+        payload = {
+            "mimeType": "text/plain",
+            "headers": [
+                {"name": "Subject", "value": "Your\r\n order"},
+                {"name": "From", "value": "Acme\n <shop@acme.com>"},
+            ],
+            "body": {"data": _b64_encode("Shipped")},
+        }
+
+        parser = _parser(_make_gmail_message(payload=payload))
+
+        assert parser.parse() is True
+        assert parser.subject == "Your order"
+        assert parser.sender == "Acme <shop@acme.com>"
+        assert "Shipped" in parser.text_content
+
+    @pytest.mark.regression
+    def test_a_part_with_a_repeated_header_and_a_broken_filename_keeps_the_message(self) -> None:
+        payload = {
+            "mimeType": "multipart/mixed",
+            "headers": [{"name": "Subject", "value": "Mixed"}],
+            "parts": [
+                {
+                    "mimeType": "text/plain",
+                    "headers": [{"name": "Content-Type", "value": "text/plain"}] * 2,
+                    "body": {"data": _b64_encode("Good part")},
+                },
+                {
+                    "mimeType": "application/pdf",
+                    "filename": "year end\r\n report.pdf",
+                    "headers": [],
+                    "body": {"data": _b64_encode("bytes")},
+                },
+            ],
+        }
+
+        parser = _parser(_make_gmail_message(payload=payload))
+
+        assert parser.parse() is True
+        assert parser.subject == "Mixed"
+        assert "Good part" in parser.text_content
+        assert parser.email_message is not None
+        *_, attachment = parser.email_message.walk()
+        assert ("Content-Disposition", 'attachment; filename="year end report.pdf"') in [
+            (name, str(value)) for name, value in attachment.items()
+        ]
 
 
 def _stamp_wire_encoding(parser: GmailMessageParser, content_type: str) -> None:

@@ -54,9 +54,6 @@ DEVICE_UP_POD_CHANNEL_PREFIX: Final[str] = "device:up:pod:"
 # Revocation fan-out: publish a device_id here to force any owning pod to drop it.
 # One shared per-pod listener watches this channel (not one per connection).
 DEVICE_REVOKE_CHANNEL: Final[str] = "device:revoke"
-# Shared per-pod listeners (revoke, up-frames) wait this long before re-subscribing
-# after a dropped Redis connection.
-DEVICE_LISTENER_RESUBSCRIBE_SECONDS: Final[float] = 5.0
 
 # --- WebSocket liveness ---
 # App-level heartbeat: the pod pings; two missed pongs (2x interval) -> drop.

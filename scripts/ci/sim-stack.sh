@@ -36,10 +36,10 @@ _start() {
 # Waits until a URL answers 200 while its process lives.
 _await() {
   local name="$1" pid="$2" url="$3" deadline=$((SECONDS + ${BOOT_TIMEOUT_SECONDS:-600}))
-  until curl -fsS -o /dev/null "$url"; do
+  until curl -fs -o /dev/null "$url"; do
     kill -0 "$pid" 2> /dev/null || ci_die "$name exited while starting (see $name.log)"
     ((SECONDS < deadline)) || ci_die "$name did not answer $url within ${BOOT_TIMEOUT_SECONDS:-600}s (see $name.log)"
-    sleep 2
+    sleep 0.5
   done
   ci_ok "$name: answering on $url after ${SECONDS}s"
 }
@@ -68,7 +68,7 @@ while not client.exists(WorkerSettings.health_check_key):
         sys.exit("the API exited before its ARQ queue worker started (see api.log)")
     if time.monotonic() > deadline:
         sys.exit(f"the API's ARQ queue worker did not poll its queue within {os.environ['BOOT_SECONDS']}s (see api.log)")
-    time.sleep(2)
+    time.sleep(0.5)
 PY
   ) || ci_die "the API's ARQ queue worker never served its queue"
   ci_ok "queue worker: polling its queue after ${SECONDS}s"
@@ -98,15 +98,22 @@ cmd_up() {
   # shellcheck source=scripts/ci/lib/fixture-env.sh
   source "$REPO_ROOT/scripts/ci/lib/fixture-env.sh"
 
-  local stub api web
+  local stub api web="" web_ready=""
   stub=$(_start llm-stub "$REPO_ROOT" uv run tools/llm-stub/server.py)
   _await llm-stub "$stub" "http://localhost:$LLM_STUB_PORT/health"
   api=$(_start api "$REPO_ROOT/apps/api" uv run --frozen --no-sync \
     uvicorn app.main:app --host 127.0.0.1 --port "$API_PORT" --log-level info --no-access-log)
-  web=$(_start web "$REPO_ROOT/apps/web" pnpm run dev)
+  if [[ "${SIM_STACK_WEB:-true}" == "true" ]]; then
+    web=$(_start web "$REPO_ROOT/apps/web" pnpm run dev)
+    # Asked while the API boots: Next compiles the page on its first request.
+    _await web "$web" "http://localhost:$WEB_PORT/" &
+    web_ready=$!
+    # It holds this script's output open, so a failure below must not leave it polling.
+    trap "kill $web_ready 2> /dev/null || true" EXIT
+  fi
   _await api "$api" "http://localhost:$API_PORT/health"
   _await_queue_worker "$api"
-  _await web "$web" "http://localhost:$WEB_PORT/"
+  if [[ -n "$web_ready" ]]; then wait "$web_ready"; fi
 
   {
     echo "API_PORT=$API_PORT"

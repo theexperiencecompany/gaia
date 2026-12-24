@@ -27,7 +27,7 @@ def keep_proving(
     # Always set: a function called on the loop runs inside a task.
     holder = cast("asyncio.Task[object]", asyncio.current_task())
     beating = spawn_background_task(
-        _beat(prove, every, give_up_after, holder, what, context), name=name
+        _beat(prove, every, give_up_after, holder, what, context), name=name, endless=True
     )
     holder.add_done_callback(lambda _: beating.cancel())
     return beating

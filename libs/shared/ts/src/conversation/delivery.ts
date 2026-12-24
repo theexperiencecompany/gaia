@@ -169,5 +169,11 @@ export function createConversationDelivery<Send extends QueuedSend>({
     await Promise.all(owed.map(({ id }) => deliver(conversationId, id)));
   }
 
-  return { send, retry, resendOutstanding };
+  /** Stop waiting on every message under way: someone else is signed in, and theirs are never answered. */
+  function reset(): void {
+    deliveries.clear();
+    delivering.clear();
+  }
+
+  return { send, retry, resendOutstanding, reset };
 }
