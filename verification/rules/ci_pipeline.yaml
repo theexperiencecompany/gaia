@@ -1,0 +1,55 @@
+# GAIA correctness rules: the CI and deploy pipeline. Field reference: analytics.yaml.
+
+- id: 'ci_pipeline.newest_merge_ships'
+  rule: 'Once every run has ended, production runs the newest merged change to the backend, the web app and the link pages, unless the newest run itself is red or was never let in.'
+  source: '.agents/skills/formal-verification/SKILL.md'
+  code: '.github/workflows/build.yml:113'
+  kind: sequence/concurrency
+  tool: tla-go
+  harm: 'high - a merge silently never goes live (24 November, #1917)'
+  status: 'covered-by:verification/ci-pipeline/check.py'
+
+- id: 'ci_pipeline.production_never_goes_back'
+  rule: 'A deploy never replaces what production runs with an older commit, a re-run of an old run included.'
+  source: '.agents/skills/formal-verification/SKILL.md'
+  code: 'scripts/ci/deploy.sh:825'
+  kind: sequence/concurrency
+  tool: tla-go
+  harm: 'high - a shipped fix disappears'
+  status: 'covered-by:verification/ci-pipeline/check.py'
+
+- id: 'ci_pipeline.deploy_needs_a_green_gate'
+  rule: 'Production is written only by a run whose quality gate passed, and that write is never cut off by a cancel.'
+  source: '.agents/skills/formal-verification/SKILL.md'
+  code: 'scripts/ci/runner.py:145'
+  kind: sequence/concurrency
+  tool: tla-go
+  harm: 'high - untested or half-written production'
+  status: 'covered-by:verification/ci-pipeline/check.py'
+
+- id: 'ci_pipeline.no_deploy_of_a_left_commit'
+  rule: 'A deploy starts only for master''s newest commit.'
+  source: '.agents/skills/formal-verification/SKILL.md'
+  code: 'scripts/ci/deploy.sh:10'
+  kind: sequence/concurrency
+  tool: tla-go
+  harm: 'low - minutes of deploy time per merge'
+  status: 'covered-by:verification/ci-pipeline/check.py'
+
+- id: 'ci_pipeline.every_head_gets_a_verdict'
+  rule: 'A pull request''s newest commit and every batch the merge queue holds get a quality gate for the base they will land on.'
+  source: '.agents/skills/formal-verification/SKILL.md'
+  code: 'scripts/ci/runner.py:271'
+  kind: sequence/concurrency
+  tool: tla-go
+  harm: 'high - the queue waits for a check that never comes (#2218)'
+  status: 'covered-by:verification/ci-pipeline/check.py'
+
+- id: 'ci_pipeline.no_red_without_a_failure'
+  rule: 'A run in which every check passed does not end red, and CI''s own scripts do not crash on GitHub answering that a run just ended.'
+  source: '.agents/skills/formal-verification/SKILL.md'
+  code: 'scripts/ci/runner.py:134'
+  kind: failure-path
+  tool: tla-go
+  harm: 'medium - a required check blocks a good change'
+  status: 'covered-by:verification/ci-pipeline/check.py'

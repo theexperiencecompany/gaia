@@ -199,6 +199,7 @@ def test_allowlist_snapshot(gated_app: FastAPI) -> None:
         "/api/v1/l/unshare",
         "/api/v1/link-preview",
         "/api/v1/mcp/oauth/callback",
+        "/api/v1/mobile-auth/link",
         "/api/v1/notifications/unregister-device",
         "/api/v1/notifications/unsubscribe",
         "/api/v1/oauth/client-metadata.json",
