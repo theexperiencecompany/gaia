@@ -10,6 +10,7 @@ from fastapi import BackgroundTasks
 import pytest
 from tests.factories import make_integration_config
 
+from app.config.settings import settings
 from app.constants.integrations import AccountConnectOutcome
 from app.constants.log_tags import LogTag
 from app.models.integration_models import IntegrationAccount
@@ -210,7 +211,10 @@ class TestCompleteComposioConnectionSuccess:
         mock_config.return_value = integration
 
         outcome = await complete_composio_connection(
-            "acc1", expected_user_id=USER_ID, background_tasks=background_tasks
+            "acc1",
+            expected_user_id=USER_ID,
+            background_tasks=background_tasks,
+            replaces_account_id="acct_1",
         )
 
         assert outcome == ConnectionCompleted(
@@ -226,6 +230,7 @@ class TestCompleteComposioConnectionSuccess:
             integration_config=integration,
             background_tasks=background_tasks,
             connected_account_id="acc1",
+            replaces_account_id="acct_1",
         )
         mock_capture.assert_called_once_with(
             UserId(USER_ID),
@@ -274,3 +279,71 @@ class TestCompleteComposioConnectionSuccess:
                 integration_id="gmail", provider="google", is_reconnect=is_reconnect
             ),
         )
+
+
+class TestAnAccountStillBeingAuthorized:
+    @pytest.fixture
+    def pause(self):
+        with patch(f"{MODULE}.asyncio.sleep", new_callable=AsyncMock) as sleep:
+            yield sleep
+
+    @pytest.fixture(autouse=True)
+    def configured(self, mock_config, mock_handle, mock_capture, monkeypatch) -> None:
+        mock_config.return_value = _integration()
+        monkeypatch.setattr(settings, "CONNECT_STARTER_CHECK", True)
+
+    @staticmethod
+    def _in(status: str) -> MagicMock:
+        account = _account()
+        account.status = status
+        return account
+
+    async def test_is_recorded_once_composio_marks_it_authorized(
+        self, mock_composio, mock_handle, background_tasks, pause
+    ):
+        mock_composio.get_connected_account_by_id.side_effect = [
+            self._in("INITIATED"),
+            self._in("INITIATED"),
+            self._in("ACTIVE"),
+        ]
+
+        outcome = await complete_composio_connection(
+            "acc1", expected_user_id=USER_ID, background_tasks=background_tasks
+        )
+
+        assert isinstance(outcome, ConnectionCompleted)
+        assert [c.args for c in pause.await_args_list] == [(1.0,), (1.0,)]
+        mock_handle.assert_awaited_once()
+
+    async def test_is_refused_after_three_more_looks(
+        self, mock_composio, mock_handle, mock_log, background_tasks, pause
+    ):
+        mock_composio.get_connected_account_by_id.return_value = self._in("INITIATED")
+
+        outcome = await complete_composio_connection(
+            "acc1", expected_user_id=USER_ID, background_tasks=background_tasks
+        )
+
+        assert outcome == ConnectionRejected(reason="not_authorized")
+        assert [c.args for c in mock_composio.get_connected_account_by_id.call_args_list] == [
+            ("acc1",)
+        ] * 4
+        mock_handle.assert_not_awaited()
+        mock_log.warning.assert_called_once_with(
+            f"{LogTag.OAUTH} Callback arrived before its account was authorized",
+            connected_account_id="acc1",
+            status="INITIATED",
+        )
+
+    async def test_with_the_check_off_it_is_recorded_as_it_is(
+        self, mock_composio, mock_handle, background_tasks, pause, monkeypatch
+    ):
+        monkeypatch.setattr(settings, "CONNECT_STARTER_CHECK", False)
+        mock_composio.get_connected_account_by_id.return_value = self._in("INITIATED")
+
+        outcome = await complete_composio_connection(
+            "acc1", expected_user_id=USER_ID, background_tasks=background_tasks
+        )
+
+        assert isinstance(outcome, ConnectionCompleted)
+        pause.assert_not_awaited()
