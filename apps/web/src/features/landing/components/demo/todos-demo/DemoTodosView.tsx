@@ -19,6 +19,7 @@ import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ChevronDown } from "@/components/shared/icons";
 import { shapeVariants } from "@/components/shared/shape";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
+import { iconTilt } from "@/utils/iconTilt";
 import {
   DEMO_PROJECTS,
   DEMO_TODOS,
@@ -61,6 +62,25 @@ function isOverdue(dateString: string): boolean {
   date.setHours(0, 0, 0, 0);
   return date < today;
 }
+
+type DueState = "today" | "overdue" | "upcoming";
+
+function dueState(dateString: string): DueState {
+  if (isDueToday(dateString)) return "today";
+  return isOverdue(dateString) ? "overdue" : "upcoming";
+}
+
+const DUE_CHIP_COLOR = {
+  today: "success",
+  overdue: "danger",
+  upcoming: "default",
+} as const;
+
+const DUE_FIELD_COLOR: Record<DueState, string | undefined> = {
+  today: "#22c55e",
+  overdue: "#ef4444",
+  upcoming: undefined,
+};
 
 function DemoTodoItem({
   todo,
@@ -112,13 +132,7 @@ function DemoTodoItem({
                   }),
                 })}
                 size="sm"
-                color={
-                  isDueToday(todo.due_date)
-                    ? "success"
-                    : isOverdue(todo.due_date)
-                      ? "danger"
-                      : "default"
-                }
+                color={DUE_CHIP_COLOR[dueState(todo.due_date)]}
                 variant="soft"
               >
                 <CalendarCheckOut01Icon
@@ -215,12 +229,7 @@ function DemoTodoItem({
                   key={category}
                   className="relative flex min-w-7 items-center justify-center"
                   style={{
-                    rotate:
-                      todo.workflow_categories!.length > 1
-                        ? index % 2 === 0
-                          ? "8deg"
-                          : "-8deg"
-                        : "0deg",
+                    rotate: iconTilt(index, todo.workflow_categories!.length),
                     zIndex: index,
                   }}
                 >
@@ -347,13 +356,7 @@ function DemoTodoFieldChips({ todo }: Readonly<{ todo: DemoTodo }>) {
         icon={<CalendarCheckOut01Icon width={16} height={16} />}
         label={todo.due_date ? formatDueDate(todo.due_date) : undefined}
         color={
-          todo.due_date
-            ? isDueToday(todo.due_date)
-              ? "#22c55e"
-              : isOverdue(todo.due_date)
-                ? "#ef4444"
-                : undefined
-            : undefined
+          todo.due_date ? DUE_FIELD_COLOR[dueState(todo.due_date)] : undefined
         }
       />
       <DemoFieldChip

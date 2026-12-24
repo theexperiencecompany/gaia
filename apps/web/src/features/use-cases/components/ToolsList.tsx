@@ -5,6 +5,7 @@ import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import { useState } from "react";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
+import { iconTilt } from "@/utils/iconTilt";
 
 interface Tool {
   name: string;
@@ -55,12 +56,7 @@ export default function ToolsList({ tools }: Readonly<ToolsListProps>) {
                     key={t.name}
                     className="relative flex min-w-8 items-center justify-center"
                     style={{
-                      rotate:
-                        displayIcons.length > 1
-                          ? i % 2 === 0
-                            ? "8deg"
-                            : "-8deg"
-                          : "0deg",
+                      rotate: iconTilt(i, displayIcons.length),
                       zIndex: i,
                     }}
                   >

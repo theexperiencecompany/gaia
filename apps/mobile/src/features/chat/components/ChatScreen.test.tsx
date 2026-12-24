@@ -1,3 +1,4 @@
+import { SUBSCRIPTION_REQUIRED_CODE } from "@gaia/shared/types/subscription";
 import { QueryClientProvider } from "@tanstack/react-query";
 import {
   act,
@@ -275,6 +276,88 @@ describe("a message being written", () => {
     const later = await openApp();
     await later.open(LISBON);
     expect(box().value).toBe("On my way");
+  });
+});
+
+describe("a message GAIA refused because its sender has no Pro", () => {
+  /** Every message is refused once the returned call is made; nothing else is answered. */
+  function refuseLater() {
+    let refuse: () => void = () => undefined;
+    const asked = new Promise<void>((resolve) => {
+      refuse = resolve;
+    });
+    answer.mockImplementation(async (_url, request) => {
+      if (request?.method !== "POST") throw new TypeError("offline");
+      await asked;
+      return Response.json(
+        { message: "GAIA Pro is needed", code: SUBSCRIPTION_REQUIRED_CODE },
+        { status: 402 },
+      );
+    });
+    return async () => {
+      refuse();
+      await settle();
+    };
+  }
+
+  it("is back in its box, and still there after a restart", async () => {
+    const refuse = refuseLater();
+    const app = await openApp();
+    await app.open(LISBON);
+    type("On my way");
+    press("Send");
+    expect(box().value).toBe("");
+    await refuse();
+    expect(box().value).toBe("On my way");
+
+    const later = await openApp();
+    await later.open(LISBON);
+    expect(box().value).toBe("On my way");
+  });
+
+  it("goes back to the chat it was sent in when another one is open", async () => {
+    const refuse = refuseLater();
+    const app = await openApp();
+    await app.open(LISBON);
+    type("On my way");
+    press("Send");
+    await app.open(DENTIST);
+    type("Is Thursday free?");
+    await refuse();
+    expect(box().value).toBe("Is Thursday free?");
+    await app.open(LISBON);
+    expect(box().value).toBe("On my way");
+  });
+
+  it("goes back to a new chat when it was the first, before what was typed since", async () => {
+    const refuse = refuseLater();
+    await openApp();
+    type("Plan my week");
+    press("Send");
+    await settle();
+    type("Start with Monday");
+    await refuse();
+    // The box here holds one line, so read what the phone kept.
+    expect(await savedDrafts()).toEqual([
+      { text: "Plan my week\nStart with Monday" },
+    ]);
+  });
+
+  it.each([
+    ["comes back answering the same message", LISBON, "m1"],
+    ["does not answer it in another chat", DENTIST, undefined],
+  ])("%s", async (_, openNow, answered) => {
+    const refuse = refuseLater();
+    const app = await openApp();
+    await app.open(LISBON);
+    const { useDraftStore } = await import("../draft-store");
+    const quoted = { id: "m1", content: "When?", role: "assistant" as const };
+    act(() => useDraftStore.getState().setReplyTo(quoted));
+    type("At noon");
+    press("Send");
+    await app.open(openNow);
+    await refuse();
+    expect(useDraftStore.getState().replyTo?.id).toBe(answered);
   });
 });
 

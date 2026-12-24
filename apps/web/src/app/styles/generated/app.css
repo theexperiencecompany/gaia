@@ -116,6 +116,7 @@
 @source "../../../stores/whatsNewStore.ts";
 @source "../../../utils/colorUtils.ts";
 @source "../../../utils/formatters.ts";
+@source "../../../utils/iconTilt.ts";
 @source "../../../utils/interceptorUtils.ts";
 @source "../../../utils/playfulThinking.ts";
 @source "../../../utils/timezoneUtils.ts";
