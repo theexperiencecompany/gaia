@@ -7,6 +7,7 @@ import { useEffect } from "react";
 import { AppState } from "react-native";
 import { subscriptionStatusQuery } from "@/features/settings/settings-api";
 import { ApiError, api } from "@/lib/api";
+import { holdWhile } from "@/lib/holds";
 import { queryClient } from "@/lib/query-client";
 import { listenToStore, store } from "./store";
 
@@ -15,8 +16,7 @@ const HTTP_CONFLICT = 409;
 const report = (what: string, error: unknown) =>
   console.warn(`[billing] ${what}:`, error);
 
-/** The one place this phone buys Pro. */
-export const purchaseDesk = createPurchaseDesk({
+const desk = createPurchaseDesk({
   store,
   server: {
     prepare: (billing_cycle, source) =>
@@ -40,6 +40,15 @@ export const purchaseDesk = createPurchaseDesk({
   },
   onError: report,
 });
+
+/** The one place this phone buys Pro. The app never restarts on a new version while it is at work. */
+export const purchaseDesk: typeof desk = {
+  ...desk,
+  buy: (...order) => holdWhile(desk.buy(...order)),
+  purchased: (purchase) => holdWhile(desk.purchased(purchase)),
+  settleUnfinished: () => holdWhile(desk.settleUnfinished()),
+  restore: () => holdWhile(desk.restore()),
+};
 
 const settle = () =>
   void purchaseDesk
