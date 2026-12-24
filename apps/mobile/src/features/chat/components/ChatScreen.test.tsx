@@ -123,6 +123,23 @@ describe("a message being written", () => {
     expect(box().value).toBe("Book the dentist");
   });
 
+  it("is there in the chat an update reopens, so only what is not saved holds the update back", async () => {
+    const app = await openApp();
+    await app.open(LISBON);
+    type("On my way");
+    const { hasUnsavedDraft, useDraftStore } = await import("../draft-store");
+    expect(hasUnsavedDraft()).toBe(false);
+    act(() =>
+      useDraftStore.getState().setTool({ name: "web_search", category: "web" }),
+    );
+    expect(hasUnsavedDraft()).toBe(true);
+
+    const { keepChatOpen } = await import("@/lib/kept-over-reload");
+    keepChatOpen(LISBON);
+    await openApp();
+    expect(box().value).toBe("On my way");
+  });
+
   it("belongs to its chat, and a new chat has its own", async () => {
     const app = await openApp();
     type("Something new");

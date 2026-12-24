@@ -91,6 +91,12 @@ export function useDraft(): string {
   return useDraftStore(({ drafts }) => drafts[key] ?? "");
 }
 
+/** Whether a restart would lose part of the message being written: its words are saved, the rest is not. */
+export function hasUnsavedDraft(): boolean {
+  const { attachments, tool, replyTo } = useDraftStore.getState();
+  return Boolean(attachments.length > 0 || tool || replyTo);
+}
+
 /** Forget everything being written; the phone's copy goes with the chats. */
 export const forgetDrafts = () => useDraftStore.setState(NOTHING_WRITTEN);
 
