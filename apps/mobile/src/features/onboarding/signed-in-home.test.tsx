@@ -121,6 +121,20 @@ describe("where the app opens after an update", () => {
     expect(isInChat()).toBe(true);
   });
 
+  // They were sent to a chat they could not use: their chats need a plan, and they were asked for.
+  it("asks the questions of someone new without a plan, whom the server refuses everything paid", async () => {
+    await open(async (url) =>
+      url.includes("/onboarding/status")
+        ? answer({ completed: false, has_used_gaia: false })
+        : answer(
+            { message: "GAIA is paid only.", code: "subscription_required" },
+            402,
+          ),
+    );
+    await pass(100);
+    expect(useRoute.getState().path).toBe("/onboarding");
+  });
+
   it("asks the questions of someone new", async () => {
     await open(async () => answer({ completed: false, has_used_gaia: false }));
     await pass(100);
