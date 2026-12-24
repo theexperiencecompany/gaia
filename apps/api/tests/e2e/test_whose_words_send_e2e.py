@@ -113,11 +113,15 @@ async def test_a_title_the_user_wrote_goes_on_sending_when_gaia_renames_it_and_e
     assert await sends(task_id)
 
     gaias = ByGaia(await a_chat(owner, None, ConversationSource.BACKGROUND))
-    for edit in ({"title": TITLE}, {"is_done": True}, {"is_done": False}):
-        assert await sends(task_id)
-        await writing.update_task(
-            owner.user_id, task_id, TaskUpdateRequest.model_validate(edit), "UTC", by_gaia=gaias
-        )
+
+    async def _gaia_sets(**changed: object) -> None:
+        edit = TaskUpdateRequest.model_validate(changed)
+        await writing.update_task(owner.user_id, task_id, edit, "UTC", by_gaia=gaias)
+
+    await _gaia_sets(title=TITLE)
+    assert await sends(task_id)
+    await _gaia_sets(is_done=True)
+    await _gaia_sets(is_done=False)
     assert not await sends(task_id)
 
 
