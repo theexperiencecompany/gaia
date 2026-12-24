@@ -12,7 +12,6 @@ from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.workflows import workflow_repository
 from app.models.chat_models import ConversationSource
 from app.models.todo_models import ExternalRefSource, TodoDocument
-from app.models.wait_models import QuestionAnsweredPayload
 from app.models.workflow_models import WorkflowDocument
 from app.utils.general_utils import clip_text
 
@@ -33,17 +32,13 @@ _NAMED_BY_CODE: Final = MappingProxyType(
 )
 
 
-async def words_for_todo(
-    todo: TodoDocument, answered: QuestionAnsweredPayload | None = None
-) -> tuple[str, ...]:
-    """Return what they said before the to-do was made, then what they answered; empty when they said neither."""
-    answers = (answered.answer,) if answered is not None and answered.in_their_words else ()
+async def words_for_todo(todo: TodoDocument) -> tuple[str, ...]:
+    """Return what they typed before the to-do was made; read each time, so a chat they delete says nothing."""
     if todo.external_ref is not None and (name := _NAMED_BY_CODE.get(todo.external_ref.source)):
-        return (f"Tracked todo: {name}", *answers)
-    typed = await _said_in(
+        return (f"Tracked todo: {name}",)
+    return await _said_in(
         todo.source_conversation_id, todo.user_id, through=todo.worded_through_seq or 0
     )
-    return (*typed, *answers)
 
 
 async def words_for_workflow(workflow_id: str, user_id: str) -> tuple[str, ...]:

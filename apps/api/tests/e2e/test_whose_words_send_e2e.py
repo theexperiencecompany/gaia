@@ -262,6 +262,9 @@ class TestAnAnswerTheUserTyped:
             await resume_tracked_todo({}, todo.id, chat, asked.approval_id, asked.summary)
             await drain_background_runs()
             assert sent == [OFFICE]
+            assert asked.answered == f"Email {OFFICE}"
+            settled = await approval_ledger_repository.get_by_approval_id(asked.approval_id)
+            assert settled is not None and settled.answered is None
 
             await _execute_on_executor(todo, user_tz=Timezone.utc(), user_data=owner)
             await drain_background_runs()

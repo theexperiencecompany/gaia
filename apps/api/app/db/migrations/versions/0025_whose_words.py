@@ -25,6 +25,14 @@ NOT_WORDED_BY_GAIA = """
 UPDATE workflows SET worded_through_seq = NULL
 WHERE created_via <> 'chat_agent' OR system_workflow_key IS NOT NULL OR is_explore
 """
+#: Only what they typed is read from there, so it is safe whoever reworded the workflow since.
+WORKFLOWS_MADE_BEFORE = """
+UPDATE workflows w SET worded_through_seq = coalesce((
+    SELECT max(e.seq) FROM conversation_entries e
+    WHERE e.conversation_id = w.source_conversation_id AND e.at <= w.created_at
+), 0)
+WHERE w.worded_through_seq IS NOT NULL AND w.source_conversation_id IS NOT NULL
+"""
 #: The clock is read this once: what is older than this column kept no place in the log.
 TODOS_MADE_BEFORE = """
 UPDATE todos t SET worded_through_seq = (
@@ -59,21 +67,22 @@ def upgrade() -> None:
     op.add_column(
         "approval_ledger",
         sa.Column(
-            "their_words",
-            sa.ARRAY(sa.Text()),
-            server_default="{}",
-            nullable=False,
-            comment="What the user had said for the todo run that asked; the run it resumes goes on with it",
+            "answered",
+            sa.Text(),
+            nullable=True,
+            comment="What the user had typed to answer the todo run that asked; the run it resumes"
+            " goes on with it",
         ),
     )
     # Nobody edited these rows, so updated_at, which orders the user's lists, stays.
     op.execute(f"SET LOCAL {SUSPEND_ROW_TRIGGERS} = 'on'")
     op.execute(NOT_WORDED_BY_GAIA)
+    op.execute(WORKFLOWS_MADE_BEFORE)
     op.execute(TODOS_MADE_BEFORE)
     op.execute(f"SET LOCAL {SUSPEND_ROW_TRIGGERS} = 'off'")
 
 
 def downgrade() -> None:
-    op.drop_column("approval_ledger", "their_words")
+    op.drop_column("approval_ledger", "answered")
     op.drop_column("todos", "worded_through_seq")
     op.drop_column("workflows", "worded_through_seq")

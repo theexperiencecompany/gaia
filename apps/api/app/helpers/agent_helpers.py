@@ -280,6 +280,9 @@ class AgentTurn:
     apps_read_only: bool = False
     """The run may only read from the user's apps; child runs inherit it, and none clears it."""
 
+    answered: str | None = None
+    """What the user typed to answer this run's question; child runs inherit it."""
+
     user_messages: list[str] | None = None
     """The user's own recent turns, verbatim, oldest first (see
     :func:`recent_user_messages`). Set once by comms and inherited (parent-overrides)
@@ -553,6 +556,8 @@ async def build_agent_config(
 
     if turn.apps_read_only or inherited.apps_read_only:
         configurable["apps_read_only"] = True
+    if answered := turn.answered or inherited.answered:
+        configurable["answered"] = answered
 
     # A workflow fire stamps its workflow on the comms configurable; the executor
     # and its spawned subagents inherit it whole, the way root_request_id is.

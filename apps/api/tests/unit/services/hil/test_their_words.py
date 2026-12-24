@@ -8,7 +8,6 @@ from app.constants.hil import HIL_JUDGE_MAX_TURN_CHARS, HIL_JUDGE_MAX_USER_TURNS
 from app.constants.workflows import WorkflowDelivery
 from app.models.chat_models import ConversationSource
 from app.models.todo_models import ExternalRef, ExternalRefSource, TodoDocument
-from app.models.wait_models import QuestionAnsweredPayload
 from app.models.workflow_models import TriggerConfig, TriggerType, WorkflowDocument
 from app.services.hil import their_words as module
 from app.services.hil.their_words import words_end_at, words_for_todo, words_for_workflow
@@ -59,12 +58,10 @@ def _todo(
 
 
 async def _for_todo(
-    todo: TodoDocument,
-    source: ConversationSource | None = ConversationSource.WEB,
-    answered: QuestionAnsweredPayload | None = None,
+    todo: TodoDocument, source: ConversationSource | None = ConversationSource.WEB
 ) -> tuple[str, ...]:
     with patch.object(module, "conversation_repository", _Chat(source)):
-        return await words_for_todo(todo, answered)
+        return await words_for_todo(todo)
 
 
 @pytest.mark.parametrize("about", [None, ExternalRefSource.GMAIL_THREAD])
@@ -101,19 +98,6 @@ async def test_a_todo_code_keeps_goes_by_the_name_code_gave_it(
     about: ExternalRefSource, name: str
 ) -> None:
     assert await _for_todo(_todo(about, chat=None)) == (f"Tracked todo: {name}",)
-
-
-async def test_an_answer_counts_only_in_their_own_words() -> None:
-    def _said(in_their_words: bool) -> QuestionAnsweredPayload:
-        return QuestionAnsweredPayload(
-            conversation_id="c", question="Send it?", answer="Yes", in_their_words=in_their_words
-        )
-
-    nowhere, desk = _todo(chat=None), _todo(ExternalRefSource.INBOX_DESK)
-    assert await _for_todo(nowhere, answered=_said(True)) == ("Yes",)
-    assert await _for_todo(nowhere, answered=_said(False)) == ()
-    assert await _for_todo(_todo(), answered=_said(True)) == (*TYPED, "Yes")
-    assert await _for_todo(desk, answered=_said(True)) == ("Tracked todo: Inbox desk", "Yes")
 
 
 async def _for_workflow(

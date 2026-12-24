@@ -110,6 +110,12 @@ async def test_a_todo_keeps_where_the_chat_stood_when_gaia_made_it(say: Say) -> 
     assert todo is not None
     assert await words_for_todo(todo) == ("chase the plumber",)
 
+    # They delete the chat: what they typed there is gone, for this too.
+    assert await conversation_repository.delete("chat", user_id=ME)
+    left = await todo_repository.get(made.todo.id, user_id=ME)
+    assert left is not None
+    assert await words_for_todo(left) == ()
+
 
 @pytest.fixture
 def _no_brief_to_miss(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -212,11 +218,13 @@ async def test_what_was_there_before_is_placed_once_migrated(
     pg_engine: AsyncEngine, say: Say
 ) -> None:
     ids: dict[str, str] = {}
-    for name, created_via, key in (
-        ("unknown", None, None),
-        ("from a chat", WorkflowOrigin.CHAT_AGENT, None),
-        ("the user's", WorkflowOrigin.USER_CREATED, None),
-        ("code's", None, "gmail:digest"),
+    typed = await say("chat", "chase the plumber")
+    for name, created_via, key, chat in (
+        ("unknown", None, None, None),
+        ("from a chat", WorkflowOrigin.CHAT_AGENT, None, "chat"),
+        ("from no known chat", WorkflowOrigin.CHAT_AGENT, None, None),
+        ("the user's", WorkflowOrigin.USER_CREATED, None, None),
+        ("code's", None, "gmail:digest", None),
     ):
         made = await workflow_repository.create(
             WorkflowDocument(
@@ -228,10 +236,11 @@ async def test_what_was_there_before_is_placed_once_migrated(
                 delivery=WorkflowDelivery.NOW,
                 created_via=created_via,
                 system_workflow_key=key,
+                source_conversation_id=chat,
+                created_at=NOW,
             )
         )
         ids[made.id] = name
-    typed = await say("chat", "chase the plumber")
     todo = await todo_repository.create(
         TodoDocument(user_id=ME, title="Email", source_conversation_id="chat", created_at=NOW)
     )
@@ -248,10 +257,15 @@ async def test_what_was_there_before_is_placed_once_migrated(
         # As the new columns find them.
         await connection.execute(text("UPDATE workflows SET worded_through_seq = DEFAULT"))
         await connection.execute(text(migration.NOT_WORDED_BY_GAIA))
+        await connection.execute(text(migration.WORKFLOWS_MADE_BEFORE))
         await connection.execute(text(migration.TODOS_MADE_BEFORE))
-        found = await connection.execute(
-            text("SELECT id FROM workflows WHERE worded_through_seq = 0")
-        )
-        assert {ids[row.id] for row in found} == {"unknown", "from a chat"}
+        found = await connection.execute(text("SELECT id, worded_through_seq FROM workflows"))
+        assert {ids[row.id]: row.worded_through_seq for row in found} == {
+            "unknown": 0,
+            "from a chat": typed,
+            "from no known chat": 0,
+            "the user's": None,
+            "code's": None,
+        }
     placed = {each: (await todo_repository.get(each, user_id=ME)) for each in (todo.id, earlier.id)}
     assert [each.worded_through_seq for each in placed.values() if each] == [typed, None]
