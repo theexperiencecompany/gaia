@@ -82,6 +82,8 @@
           "slash-command-dropdown",
           "chatbubblebot_parent",
           "compact-chat",
+          "desktop-login-room",
+          "desktop-login-card",
           "markdown-table",
           "chat-demo-thread",
           "chat-demo-input",

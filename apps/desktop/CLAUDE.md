@@ -1,6 +1,6 @@
 # apps/desktop
 
-Electron desktop wrapper for the GAIA web app. It loads GAIA Cloud (heygaia.io) or the user's self-hosted server in its windows and bundles no web build, only the first-launch opening. Built with electron-vite.
+Electron desktop wrapper for the GAIA web app. It loads GAIA Cloud (heygaia.io) or the user's self-hosted server in its windows and bundles no web build, only its own sign-in page. Built with electron-vite.
 
 ## Key Commands
 
@@ -28,17 +28,18 @@ nx type-check desktop
 - `src/main/` — Electron main process only. No renderer code lives here.
   - `index.ts` — Entry point: startup sequence, single-instance lock, lifecycle
   - `ipc.ts` — All IPC handler registrations
-  - `windows/` — BrowserWindow creation (main window, assistant popup, wake listener, first launch)
+  - `windows/` — BrowserWindow creation (main window, assistant popup, wake listener, sign-in)
   - `server-config.ts` — Origins: `getAppOrigin()` (self-host or Cloud), `getCloudOrigin()`; dev uses the local Next.js dev server
   - `updater.ts` — Background updates and the sidebar's "Restart to update" (electron-updater; Squirrel.Mac on macOS, which only installs builds signed by the same Developer ID)
   - `deep-link.ts`, `protocol.ts`, `resources.ts` — Single-responsibility modules
   - `server-address.ts`, `server-switch.ts` — Self-hosted server: validate an address, persist it as `selfHostOrigin` in desktop settings, relaunch. When set, every app route loads from that origin (its web app, its `gaia_session` cookie); GAIA Cloud only serves the server form
 - `src/preload/` — Preload scripts (context bridge between main and renderer)
-- `src/first-launch/` — GAIA's opening on a Mac's first signed-out launch: the one page the app bundles, plain TypeScript with no React. It talks to main only through `src/first-launch-api.ts` (`window.firstLaunch`), and whatever goes wrong in it, the main window opens instead
+- `src/first-launch/` — GAIA's sign-in, the one page the app bundles: plain TypeScript with no React. A Mac's first signed-out launch plays it as the opening, over the whole screen; every later sign-in shows the same page in an ordinary window (`windows/sign-in.ts`). When the web app goes to `/desktop-login`, which is where every sign-out leads, this window takes the main window's place. It talks to main only through `src/first-launch-api.ts` (`window.firstLaunch`)
+- The web app's `/desktop-login` is for installs older than this page, for the self-host server form, and for when the bundled page fails. Keep the two looking the same
 - All other UI is the `apps/web` Next.js app — do not add UI code here
 - Two preloads must never import the same runtime module: a sandboxed preload can load only itself, and the build fails when they share one. That is why the opening's channels are not in `src/ipc-channels.ts`
 
-**Startup order**: protocol registration → single-instance lock → IPC setup → main window shown at once (the web app paints into it), or the opening the first time on a signed-out Mac → background surfaces after `window-ready` IPC or a 10 s fallback.
+**Startup order**: protocol registration → single-instance lock → IPC setup → main window shown at once (the web app paints into it), or the sign-in window for somebody signed out → background surfaces after `window-ready` IPC or a 10 s fallback.
 
 **`gaia://` deep link** protocol is registered before `app.ready`. Deep links received before the window is ready are queued via `setPendingDeepLink`.
 

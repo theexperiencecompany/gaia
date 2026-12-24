@@ -256,24 +256,14 @@ form button:disabled {
   color: #0b5f9f;
 }
 
-#later,
+/* As small as it can be and still be hit. */
 #hush {
   position: fixed;
+  right: 10px;
   bottom: 9px;
   height: 30px;
   opacity: 0.5;
   transition: opacity 0.4s;
-}
-
-#later {
-  left: 14px;
-  padding: 0 8px;
-  font-size: 13px;
-}
-
-/* As small as it can be and still be hit. */
-#hush {
-  right: 10px;
   width: 30px;
   display: grid;
   place-items: center;
@@ -284,12 +274,24 @@ form button:disabled {
   height: 14px;
 }
 
-#later:hover,
 #hush:hover {
   opacity: 1;
 }
 
-.leaving :is(#later, #hush) {
+.window #hush {
+  display: none;
+}
+
+/* The window has no title bar to be moved by. */
+.window::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: 44px;
+  -webkit-app-region: drag;
+}
+
+.leaving #hush {
   opacity: 0;
   pointer-events: none;
 }
@@ -298,7 +300,6 @@ form button:disabled {
   .main,
   form button,
   .code i,
-  #later,
   #hush {
     transition: none;
   }

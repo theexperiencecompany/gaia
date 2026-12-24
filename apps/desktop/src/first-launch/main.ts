@@ -1,6 +1,6 @@
 import type { FirstLaunchApi } from "../first-launch-api";
 import { clearWords, type Greeting, openDoor, say } from "./door";
-import { Opening, SKIP_TO_MS, windowBox } from "./opening";
+import { Opening, SKIP_TO_MS } from "./opening";
 import { element, gaia, sound } from "./stage";
 import { hangWallpaper } from "./wallpaper";
 
@@ -16,6 +16,10 @@ const CROSS = `<path d="m16 9.5 5 5m0-5-5 5"/></svg>`;
 
 const host = window.firstLaunch;
 const hush = element("hush");
+/** The first time it is the opening, over the whole screen; later the same page is a window. */
+const isWindow = new URLSearchParams(location.search).get("as") === "window";
+/** How long a greeting is read for before the app takes the window's place. */
+const GREETING_MS = 1700;
 
 function drawHush(): void {
   hush.innerHTML = SPEAKER + (sound.isOn ? WAVES : CROSS);
@@ -32,6 +36,11 @@ async function goHome(opening: Opening, greeting: Greeting): Promise<void> {
   opening.hop(620);
   gaia.rest({ mood: "beam" });
   say(greeting.title, greeting.line);
+  if (isWindow) {
+    await opening.clock.wait(GREETING_MS);
+    host.finish();
+    return;
+  }
   const home = await host.getHome();
   await opening.clock.wait(2300);
   clearWords();
@@ -45,16 +54,16 @@ function listen(opening: Opening): void {
   const skip = () => {
     if (!opening.canSkip()) return;
     opening.clock.skipTo(SKIP_TO_MS);
-    sound.startMusic(SKIP_TO_MS / 1000);
+    if (!isWindow) sound.startMusic(SKIP_TO_MS / 1000);
   };
   addEventListener("pointerdown", (event) => {
     if (!(event.target instanceof HTMLButtonElement)) skip();
   });
   addEventListener("keydown", (event) => {
-    if (event.key === "Escape") host.leave();
+    if (event.key === "Escape" && !isWindow) host.skip();
     if (!isTyping(event) && [" ", "Enter"].includes(event.key)) skip();
   });
-  element("later").addEventListener("click", () => host.leave());
+  addEventListener("resize", () => opening.fit());
   hush.addEventListener("click", () => {
     sound.toggle();
     drawHush();
@@ -78,7 +87,7 @@ async function start(): Promise<void> {
   ]);
   const wallpaper = await hangWallpaper(url);
   drawHush();
-  element("words").style.setProperty("--top", `${windowBox().y}px`);
+  document.body.classList.toggle("window", isWindow);
   host.ready();
 
   const opening = new Opening(from, wallpaper);
@@ -90,16 +99,17 @@ async function start(): Promise<void> {
   };
   host.onSignedIn(() => enter({ title: "You’re in", line: "Let’s go." }));
   listen(opening);
-  const isStill = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const isStill =
+    isWindow || matchMedia("(prefers-reduced-motion: reduce)").matches;
   const startAt = isStill ? SKIP_TO_MS : 0;
   opening.clock.skipTo(startAt);
-  sound.startMusic(startAt / 1000);
+  if (!isWindow) sound.startMusic(startAt / 1000);
   await opening.play();
   openDoor({ onWait: (on) => opening.wait(on), onIn: enter }, !isStill);
 }
 
 start().catch((error: unknown) => {
-  // Without its opening the app still has to open.
-  console.error("[FirstLaunch] The opening failed:", error);
-  host.leave();
+  // Without this page people still have to be able to sign in.
+  console.error("[FirstLaunch] The sign-in page failed:", error);
+  host.fail();
 });

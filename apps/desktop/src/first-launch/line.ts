@@ -37,29 +37,32 @@ export function relax(points: Point[], reach: number): Point[] {
 export class Pen {
   private readonly sharpness = Math.min(2, devicePixelRatio);
   private readonly pen: CanvasRenderingContext2D;
-  private readonly ink: CanvasGradient;
+  private ink: string | CanvasGradient = "#fff";
 
-  constructor(
-    private readonly canvas: HTMLCanvasElement,
-    word: { from: Point; to: Point },
-  ) {
-    canvas.width = innerWidth * this.sharpness;
-    canvas.height = innerHeight * this.sharpness;
+  constructor(private readonly canvas: HTMLCanvasElement) {
     const pen = canvas.getContext("2d");
     if (!pen) throw new Error("No 2D canvas");
     this.pen = pen;
+  }
+
+  /** Fill the page, with ink that runs from one end of the word to the other. */
+  fit(word: { from: Point; to: Point }): void {
+    const { canvas, pen } = this;
+    canvas.width = innerWidth * this.sharpness;
+    canvas.height = innerHeight * this.sharpness;
     pen.scale(this.sharpness, this.sharpness);
     pen.lineCap = "round";
     pen.lineJoin = "round";
-    this.ink = pen.createLinearGradient(
+    const ink = pen.createLinearGradient(
       word.from.x,
       word.from.y,
       word.to.x,
       word.to.y,
     );
-    this.ink.addColorStop(0, "#fff");
-    this.ink.addColorStop(0.5, "#c4f4ff");
-    this.ink.addColorStop(1, "#29b6ff");
+    ink.addColorStop(0, "#fff");
+    ink.addColorStop(0.5, "#c4f4ff");
+    ink.addColorStop(1, "#29b6ff");
+    this.ink = ink;
   }
 
   clear(): void {

@@ -693,6 +693,7 @@
 @source "../../[locale]/(landing)/use-cases/client.tsx";
 @source "../../[locale]/(landing)/use-cases/layout.tsx";
 @source "../../[locale]/(landing)/use-cases/page.tsx";
+@source "../../[locale]/(unindexed)/desktop-login/desktop-login-card.tsx";
 @source "../../[locale]/(unindexed)/desktop-login/desktop-login-client.tsx";
 @source "../../[locale]/(unindexed)/desktop-login/layout.tsx";
 @source "../../[locale]/(unindexed)/desktop-login/page.tsx";

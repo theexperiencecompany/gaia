@@ -54,11 +54,9 @@ export class Room {
   private readonly sharpness = Math.min(2, devicePixelRatio);
 
   constructor(
-    canvas: HTMLCanvasElement,
+    private readonly canvas: HTMLCanvasElement,
     private readonly wallpaper: Wallpaper,
   ) {
-    canvas.width = innerWidth * this.sharpness;
-    canvas.height = innerHeight * this.sharpness;
     const gl = canvas.getContext("webgl2", {
       alpha: true,
       premultipliedAlpha: true,
@@ -79,6 +77,13 @@ export class Room {
     this.hang(gl.TEXTURE1, wallpaper.soft);
     gl.uniform1i(this.where("sharp"), 0);
     gl.uniform1i(this.where("soft"), 1);
+  }
+
+  /** Fill the page. */
+  fit(): void {
+    const { canvas, gl } = this;
+    canvas.width = innerWidth * this.sharpness;
+    canvas.height = innerHeight * this.sharpness;
     gl.viewport(0, 0, canvas.width, canvas.height);
   }
 

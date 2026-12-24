@@ -20,7 +20,8 @@ const api: FirstLaunchApi = {
   },
   openPage: (page) => ipcRenderer.send(FIRST_LAUNCH_IPC.openPage, page),
   useOwnServer: () => ipcRenderer.send(FIRST_LAUNCH_IPC.ownServer),
-  leave: () => ipcRenderer.send(FIRST_LAUNCH_IPC.leave),
+  skip: () => ipcRenderer.send(FIRST_LAUNCH_IPC.skip),
+  fail: () => ipcRenderer.send(FIRST_LAUNCH_IPC.fail),
   getHome: () => ipcRenderer.invoke(FIRST_LAUNCH_IPC.home),
   finish: () => ipcRenderer.send(FIRST_LAUNCH_IPC.finish),
 };

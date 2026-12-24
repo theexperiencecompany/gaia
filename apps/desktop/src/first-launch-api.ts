@@ -15,7 +15,8 @@ export const FIRST_LAUNCH_IPC = {
   signedIn: "first-launch:signed-in",
   openPage: "first-launch:open-page",
   ownServer: "first-launch:own-server",
-  leave: "first-launch:leave",
+  skip: "first-launch:skip",
+  fail: "first-launch:fail",
   home: "first-launch:home",
   finish: "first-launch:finish",
 } as const;
@@ -42,8 +43,10 @@ export interface FirstLaunchApi {
   onSignedIn: (listener: () => void) => void;
   openPage: (page: FirstLaunchPage) => void;
   useOwnServer: () => void;
-  /** Leave for the app's ordinary sign-in window. */
-  leave: () => void;
+  /** Leave the opening for the same sign-in in an ordinary window. */
+  skip: () => void;
+  /** The page cannot go on: open the web app's sign-in instead. */
+  fail: () => void;
   /** Where GAIA lives in the menu bar, in this window's pixels. */
   getHome: () => Promise<{ x: number; y: number }>;
   /** Signed in and played out: open the app. */

@@ -1,11 +1,12 @@
 /**
- * First Launch Window Module
+ * Sign-In Window Module
  *
- * GAIA's opening: one see-through window over the whole screen, where GAIA
- * arrives and the person signs in. Its page is bundled, so it plays at once and
- * without a network. Whatever goes wrong in it, the app's own window opens.
+ * GAIA's own sign-in. The first time on a Mac it is the opening: a see-through
+ * window over the whole screen, where GAIA arrives. After that it is the same
+ * page in an ordinary window. The page is bundled, so it comes at once and
+ * without a network. Whatever goes wrong in it, the web app's page opens.
  *
- * @module windows/first-launch
+ * @module windows/sign-in
  */
 
 import { join, normalize, sep } from "node:path";
@@ -13,6 +14,7 @@ import { pathToFileURL } from "node:url";
 import {
   app,
   BrowserWindow,
+  type BrowserWindowConstructorOptions,
   type Display,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
@@ -28,10 +30,12 @@ import { getTrayBounds } from "../bridge/tray";
 import { takeSignIn } from "../deep-link";
 import { checkCode, sendCode } from "../first-launch/email-sign-in";
 import { readWallpaper } from "../first-launch/wallpaper";
+import type { SignInKind } from "../first-launch/which-sign-in";
 import { refuse } from "../ipc-trust";
 import { getCloudOrigin } from "../server-config";
 import { updateDesktopSettings } from "../settings";
 import { startSignIn } from "../sign-in-nonce";
+import { appFrame } from "./app-frame";
 
 const SCHEME = "gaia-first-launch";
 /** electron-vite serves the page in development; a build reads it from disk. */
@@ -44,14 +48,18 @@ const PAGES: Record<FirstLaunchPage, string> = {
   privacy: "/privacy",
 };
 
-/** How the opening ended: the app, its ordinary sign-in page, or its server form. */
-export type FirstLaunchEnd = "signed-in" | "left" | "own-server";
+/** The page's own blue, for the moment before it has painted. */
+const WINDOW_COLOUR = "#06131f";
+
+/** How it ended. "skipped" is the opening only: they want to sign in without it. */
+export type SignInEnd = "signed-in" | "skipped" | "own-server" | "failed";
 
 let win: BrowserWindow | null = null;
-let endWith: ((how: FirstLaunchEnd) => void) | null = null;
+let isOpening = false;
+let endWith: ((how: SignInEnd) => void) | null = null;
 
 /** Lets the page load its own files with fetch. Must run before app.ready. */
-export function registerFirstLaunchScheme(): void {
+export function registerSignInScheme(): void {
   protocol.registerSchemesAsPrivileged([
     {
       scheme: SCHEME,
@@ -70,32 +78,33 @@ function servePage(): void {
   });
 }
 
-export function isFirstLaunchOpen(): boolean {
+export function isSignInOpen(): boolean {
   return win !== null;
 }
 
-/** Bring the opening back, after it stepped aside for the browser. */
-export function showFirstLaunch(): void {
+/** Bring it to the front; the opening may have stepped aside for the browser. */
+export function showSignIn(): void {
   if (!win) return;
+  if (win.isMinimized()) win.restore();
   win.show();
   app.focus({ steal: true });
 }
 
-/** Step aside: a window over everything would cover the browser too. */
+/** The opening steps aside: a window over everything would cover the browser too. */
 function openInBrowser(url: string): void {
-  win?.hide();
+  if (isOpening) win?.hide();
   void shell.openExternal(url);
 }
 
-/** End the opening from outside it, such as from the menu bar. */
-export function endFirstLaunch(how: FirstLaunchEnd): void {
+/** End it from outside, such as from the menu bar. */
+export function endSignIn(how: SignInEnd): void {
   endWith?.(how);
 }
 
-/** Take a `gaia://` link while the opening is up. */
-export async function handleFirstLaunchLink(url: string): Promise<void> {
+/** Take a `gaia://` link while it is open. */
+export async function handleSignInLink(url: string): Promise<void> {
   const isSignedIn = await takeSignIn(url);
-  showFirstLaunch();
+  showSignIn();
   if (isSignedIn) win?.webContents.send(FIRST_LAUNCH_IPC.signedIn);
 }
 
@@ -112,7 +121,7 @@ function registerIpc(
   page: BrowserWindow,
   display: Display,
   onReady: () => void,
-  end: (how: FirstLaunchEnd) => void,
+  end: (how: SignInEnd) => void,
 ): void {
   const isPage = (event: IpcMainEvent | IpcMainInvokeEvent) =>
     event.sender === page.webContents;
@@ -131,7 +140,7 @@ function registerIpc(
       if (isPage(event)) act(...(args as Args));
     });
 
-  const wallpaper = readWallpaper(display.id);
+  const wallpaper = isOpening ? readWallpaper(display.id) : null;
   const pointer = screen.getCursorScreenPoint();
   answer(FIRST_LAUNCH_IPC.wallpaper, () => wallpaper);
   answer(FIRST_LAUNCH_IPC.pointer, () => ({
@@ -153,7 +162,8 @@ function registerIpc(
       openInBrowser(`${getCloudOrigin()}${PAGES[name]}`);
   });
   on(FIRST_LAUNCH_IPC.ownServer, () => end("own-server"));
-  on(FIRST_LAUNCH_IPC.leave, () => end("left"));
+  on(FIRST_LAUNCH_IPC.skip, () => end("skipped"));
+  on(FIRST_LAUNCH_IPC.fail, () => end("failed"));
   on(FIRST_LAUNCH_IPC.finish, () => end("signed-in"));
 }
 
@@ -164,12 +174,10 @@ function removeIpc(): void {
   }
 }
 
-/** Play the opening on the screen the pointer is on. Calls `onEnd` exactly once. */
-export function playFirstLaunch(onEnd: (how: FirstLaunchEnd) => void): void {
-  const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-  servePage();
-  const page = new BrowserWindow({
-    ...display.bounds,
+/** Over everything on one screen, the menu bar included, and see-through. */
+function openingFrame({ bounds }: Display): BrowserWindowConstructorOptions {
+  return {
+    ...bounds,
     show: false,
     frame: false,
     transparent: true,
@@ -181,6 +189,21 @@ export function playFirstLaunch(onEnd: (how: FirstLaunchEnd) => void): void {
     // Without it macOS keeps the window below the menu bar.
     enableLargerThanScreen: true,
     backgroundColor: "#00000000",
+  };
+}
+
+/** Open it on the screen the pointer is on. Calls `onEnd` once, unless they close it or quit. */
+export function openSignIn(
+  kind: SignInKind,
+  onEnd: (how: SignInEnd) => void,
+): void {
+  const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  isOpening = kind === "opening";
+  servePage();
+  const page = new BrowserWindow({
+    ...(isOpening
+      ? openingFrame(display)
+      : { ...appFrame(), backgroundColor: WINDOW_COLOUR }),
     webPreferences: {
       preload: join(import.meta.dirname, "../preload/first-launch.js"),
       sandbox: true,
@@ -190,11 +213,13 @@ export function playFirstLaunch(onEnd: (how: FirstLaunchEnd) => void): void {
     },
   });
   win = page;
-  page.setAlwaysOnTop(true, "screen-saver");
+  if (isOpening) page.setAlwaysOnTop(true, "screen-saver");
+  else page.maximize();
   page.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   page.webContents.on("will-navigate", (event) => event.preventDefault());
 
   const release = (): void => {
+    if (win !== page) return;
     win = null;
     endWith = null;
     clearTimeout(timeout);
@@ -202,22 +227,22 @@ export function playFirstLaunch(onEnd: (how: FirstLaunchEnd) => void): void {
     removeIpc();
     protocol.unhandle(SCHEME);
   };
-  const end = (how: FirstLaunchEnd): void => {
+  const end = (how: SignInEnd): void => {
     if (win !== page) return;
+    if (isOpening) updateDesktopSettings({ firstLaunchSeen: true });
     release();
-    updateDesktopSettings({ firstLaunchSeen: true });
     onEnd(how);
     if (!page.isDestroyed()) page.destroy();
   };
   endWith = end;
-  // Quitting closes the page too, and opening the app then would keep it running.
-  app.once("before-quit", release);
   const giveUp = (why: string): void => {
-    console.error("[FirstLaunch] Opening the app instead:", why);
-    end("left");
+    console.error("[SignIn] Opening the web app's page instead:", why);
+    end("failed");
   };
   const timeout = setTimeout(() => giveUp("it did not load"), LOAD_TIMEOUT_MS);
-  page.on("closed", () => end("left"));
+  // Quitting closes the page too, and opening the app then would keep it running.
+  app.once("before-quit", release);
+  page.on("closed", release);
   page.on("unresponsive", () => giveUp("it stopped responding"));
   page.webContents.on("render-process-gone", (_event, { reason }) =>
     giveUp(`its page crashed (${reason})`),
@@ -227,12 +252,12 @@ export function playFirstLaunch(onEnd: (how: FirstLaunchEnd) => void): void {
     display,
     () => {
       clearTimeout(timeout);
-      page.setBounds(display.bounds);
-      showFirstLaunch();
+      if (isOpening) page.setBounds(display.bounds);
+      showSignIn();
     },
     end,
   );
-  page
-    .loadURL(DEV_SERVER_URL ?? `${SCHEME}://app/index.html`)
-    .catch((error: unknown) => giveUp(String(error)));
+  const url = new URL(DEV_SERVER_URL ?? `${SCHEME}://app/index.html`);
+  url.searchParams.set("as", kind);
+  page.loadURL(url.href).catch((error: unknown) => giveUp(String(error)));
 }

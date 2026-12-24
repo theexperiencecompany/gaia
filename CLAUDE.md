@@ -168,7 +168,7 @@ Quick map:
 
 **Styling**: TailwindCSS with custom configuration. Uses Biome for linting/formatting instead of ESLint/Prettier.
 
-**Desktop App**: The Electron app loads GAIA Cloud (heygaia.io) or a self-hosted server in its windows; the only page it bundles is its first-launch opening.
+**Desktop App**: The Electron app loads GAIA Cloud (heygaia.io) or a self-hosted server in its windows; the only page it bundles is its own sign-in.
 
 ### Backend (API)
 
