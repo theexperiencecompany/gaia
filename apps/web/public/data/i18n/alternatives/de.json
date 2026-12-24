@@ -752,13 +752,13 @@
       "selbstgehosteter KI-Assistent"
     ],
     "painPoints": [
-      "Wird zugunsten von Gemini eingestellt; Zukunft für Power-User ungewiss",
+      "Seit September 2026 auf Handys und Tablets durch Gemini ersetzt, ohne Weg zurück",
       "Hauptsächlich sprachgesteuert; eingeschränkt bei komplexen, textbasierten Abläufen",
       "Keine Desktop- oder professionelle Produktivitätsintegration über die Grundlagen hinaus",
       "Kann berufliche E-Mails, komplexe Aufgabenlisten oder Kalender nicht verwalten",
       "Datenschutzbedenken wegen ständig aktiviertem Mikrofon und Google-Datenverarbeitung"
     ],
-    "whyPeopleLook": "Google ersetzt Google Assistant auf Android-Smartphones durch Gemini, und auf umgestellten Geräten öffnet „Hey Google“ jetzt Gemini. Das ist es, was Google Assistant für die meisten Menschen ersetzt hat. Manche vermissen, was Assistant gut konnte, etwa schnelle Gerätebefehle, Routinen und Smart-Home-Steuerung; andere wollen einen Assistenten, der mehr echte Arbeit erledigt als beide. Wenn Sie eine Google-Assistant-Alternative für Android suchen, klären Sie zuerst, welche Aufgabe abgedeckt sein soll.\n\nFür die Sprachsteuerung des Telefons (Aktivierungswort, Wecker, Einstellungen, Smart-Home-Geräte) brauchen Sie eine App, die Android als Standard-Assistenten zulässt. Gemini ist die naheliegende Wahl, und auf den meisten Geräten sehen Sie unter Einstellungen, Apps, Standard-Apps, welche installierten Apps infrage kommen. GAIA ist keine solche App: Es reagiert nicht auf das Aktivierungswort und ändert keine Telefoneinstellungen.\n\nFür professionelle Produktivität war Google Assistant immer eingeschränkt: Er konnte Timer stellen und Kalendereinträge vorlesen, aber keine E-Mails sortieren, keine komplexen Aufgabenlisten verwalten und keine mehrstufigen Workflows ausführen. GAIA schließt diese Lücke. Auf Android nutzen Sie es im Browser (die Web-App hat auch einen Sprachmodus) oder per Nachricht über Telegram oder WhatsApp. Es arbeitet tief mit Gmail und Google Kalender zusammen, merkt sich Kontext über Gespräche hinweg, verschickt Erinnerungen und führt Workflows im Hintergrund aus.",
+    "whyPeopleLook": "Google Assistant ist von Android-Handys verschwunden. Gemini hat im September 2026 begonnen, ihn zu ersetzen, „Hey Google“ öffnet jetzt Gemini, und Google hat die Umschaltung zurück entfernt. Nur Googles Smart Speaker und Displays nutzen vorerst noch Assistant. Manche vermissen, was er gut konnte, etwa schnelle Gerätebefehle, Routinen und Smart-Home-Steuerung. Andere wollen einen Assistenten, der mehr echte Arbeit erledigt als beide. Wenn Sie eine Google-Assistant-Alternative für Android suchen, klären Sie zuerst, welche Aufgabe abgedeckt werden soll.\n\nFür die Sprachsteuerung des Telefons (Aktivierungswort, Wecker, Einstellungen, Smart-Home-Geräte) brauchen Sie eine App, die Android als Standard-Assistenten zulässt. Gemini ist die naheliegende Wahl, und auf den meisten Geräten sehen Sie unter Einstellungen, Apps, Standard-Apps, welche installierten Apps infrage kommen. GAIA ist keine solche App: Es reagiert nicht auf das Aktivierungswort und ändert keine Telefoneinstellungen.\n\nFür professionelle Produktivität war Google Assistant immer eingeschränkt: Er konnte Timer stellen und Kalendereinträge vorlesen, aber keine E-Mails sortieren, keine komplexen Aufgabenlisten verwalten und keine mehrstufigen Workflows ausführen. GAIA schließt diese Lücke. Auf Android nutzen Sie es im Browser (die Web-App hat auch einen Sprachmodus) oder per Nachricht über Telegram oder WhatsApp. Es arbeitet tief mit Gmail und Google Kalender zusammen, merkt sich Kontext über Gespräche hinweg, verschickt Erinnerungen und führt Workflows im Hintergrund aus.",
     "gaiaReplaces": [
       "Erstellung und Planung von Kalendereinträgen per natürlicher Sprache",
       "Lesen und Verfassen von E-Mails mit vollständiger Gmail-Integration",
@@ -800,7 +800,7 @@
       },
       {
         "question": "Was hat Google Assistant ersetzt?",
-        "answer": "Auf Android-Smartphones ersetzt Google den Google Assistant durch Gemini, seinen KI-Assistenten; auf umgestellten Geräten öffnet „Hey Google“ Gemini, und Google stellt auch andere Geräte auf Gemini um. Wenn Sie eine Alternative für E-Mail, Kalender und Aufgaben statt für Gerätesteuerung suchen, deckt GAIA diesen Teil ab."
+        "answer": "Gemini, auf Android-Handys und -Tablets. Die Umstellung begann im September 2026, und „Hey Google“ öffnet jetzt Gemini. Googles Smart Speaker und Displays nutzen vorerst noch Assistant. Wenn Sie eine Alternative für E-Mail, Recherche, Buchungen und Routinen statt Gerätesteuerung wollen, deckt GAIA diese Seite ab."
       },
       {
         "question": "Was ist die beste Google-Assistant-Alternative für Android?",
@@ -3666,175 +3666,170 @@
   },
   "instinct": {
     "name": "Instinct",
-    "tagline": "Besorgungen per Text, ohne den offenen Code.",
-    "metaTitle": "Beste Instinct-Alternative: SMS-KI mit einsehbarem Code",
-    "metaDescription": "Eine Instinct-Alternative, die Sie prüfen können? GAIA antwortet in WhatsApp und Telegram und ergänzt offenen Code, viele Tools und Selbst-Hosting.",
+    "tagline": "Schreiben Sie Ihrem Assistenten weiter. Geben Sie ihm größere Aufgaben.",
+    "metaTitle": "Beste Instinct-Alternative: schreiben oder hosten",
+    "metaDescription": "Instinct-Alternative gesucht? Schreiben Sie GAIA in iMessage, WhatsApp, Telegram, Slack oder Discord und geben Sie Arbeit und Erledigungen ab. Offener Code.",
     "keywords": [
       "instinct alternative",
       "instinct ki alternative",
-      "instinct sms alternative",
-      "instinct source-available alternative",
-      "instinct ki ersatz",
+      "instinct alternativen",
+      "apps wie instinct",
+      "instinct whatsapp alternative",
+      "open source instinct alternative",
       "instinct alternative {{CURRENT_YEAR}}"
     ],
     "painPoints": [
-      "Instinct macht Besorgungen per Text und Anruf, mit Ihrem Kontext in einem geschlossenen Produkt",
-      "Zugang aus Wartelistenzeit heißt Verfügbarkeit und Funktionen ändern sich weiter",
-      "Reisen und Besorgungen sind der Fokus, also lebt breite Automation über Dutzende Tools anderswo",
-      "Geschlossenes Produkt ohne selbst gehostete Option und ohne öffentliche Roadmap",
-      "Vorlieben und Verlauf bleiben in einem System, das Sie weder prüfen noch selbst hosten können"
+      "Seit dem 14. Dezember 2026 nicht mehr auf WhatsApp, außer in Europa, Brasilien und der Türkei",
+      "Anfang Dezember 2026 gab es Zugang noch nur auf Einladung",
+      "Für Erledigungen gemacht, für Ihre Arbeitstools gibt es daher weniger",
+      "Manche Informationen dürfen zum KI-Training genutzt werden, sofern Sie nicht widersprechen",
+      "Instinct ist derzeit kostenlos, Gebühren später möglich"
     ],
-    "whyPeopleLook": "Instinct beweist, dass eine Besorgung zu texten besser ist als eine App zu öffnen. Aber Nutzer wachsen aus dem geschlossenen Kanal heraus: der Kontext bleibt in einem Produkt, das sie weder prüfen noch selbst hosten können. Wer eine Instinct-Alternative sucht, will dieselbe Textgewohnheit mit offenem Code, mehr Integrationen und Gedächtnis unter eigener Kontrolle.",
+    "whyPeopleLook": "Instinct hat bewiesen, dass eine Nachricht besser ist als eine App zu öffnen. Menschen suchen aus ein paar Gründen eine Alternative. Manche haben es auf WhatsApp genutzt, wo es am 14. Dezember 2026 in den meisten Ländern aufhörte zu funktionieren. Manche warten noch auf eine Einladung. Manche wollen Hilfe bei der Arbeit, in Tools, die Instinct nicht abdeckt. Und manche wüssten gern genauer, was mit dem passiert, was sie ihm erzählen.",
     "gaiaReplaces": [
-      "Reise- und Besorgungsanfragen die Sie heute an Instinct texten",
-      "Buchungsdetails von Hand in Ihren Kalender kopieren",
-      "Besorgungen über getrennte Apps nachverfolgen",
-      "Reisekontext im Kopf statt in Ihrem Assistenten behalten"
+      "Reisen, Tische und Buchungen auf Websites",
+      "E-Mails und Nachfassen, die Sie lieber nicht schreiben",
+      "Erinnerungen, die im richtigen Moment kommen",
+      "Vorhaben, die Sie ständig aufschieben, mit erledigter Recherche"
     ],
     "gaiaAdvantages": [
-      "Schreiben Sie GAIA in WhatsApp und Telegram, dieselbe Gewohnheit die Sie haben",
-      "Liest E-Mail und Kalender bevor es handelt, damit Besorgungen in Ihren Kalender passen",
-      "Graphbasiertes Gedächtnis das Kontext über Wochen und Monate trägt",
-      "Zahlreiche Integrationen statt einem Textkanal",
-      "Source-available (PolyForm Noncommercial), für nicht-kommerzielle Nutzung selbst hostbar mit Docker"
+      "Schreiben Sie ihm in iMessage, WhatsApp, Telegram, Slack oder Discord",
+      "Übernimmt auch Arbeit: Recherche, Präsentationen, Tabellen, Slack, Notion, GitHub",
+      "Nennen Sie eine wöchentliche Aufgabe einmal, und er wiederholt sie",
+      "GAIA verkauft Ihre Daten nie und trainiert keine KI damit",
+      "Öffentlicher Code, und Sie können ihn auf Ihrem eigenen Server betreiben"
     ],
     "migrationSteps": [
-      "Listen Sie die Besorgungen die Sie an Instinct texten: Reisen, Buchungen, Erinnerungen",
-      "Verbinden Sie Gmail und Google Kalender damit GAIA Ihren Kalender und Postfach hat",
-      "Schreiben Sie GAIA in WhatsApp oder Telegram Ihre nächste Besorgung",
-      "Sehen Sie wie GAIA die Besorgung mit Ihrem Kalender verbindet, dann delegieren Sie weiter"
+      "Notieren Sie die letzten fünf Dinge, um die Sie Instinct gebeten haben",
+      "Verbinden Sie E-Mail, Kalender und die Apps, die diese Aufgaben berühren",
+      "Verknüpfen Sie Ihre meistgenutzte Chat-App und schreiben Sie GAIA die erste Aufgabe",
+      "Entziehen Sie Instinct den Zugriff auf Konten, die es nicht mehr sehen soll"
     ],
     "faqs": [
       {
-        "answer": "GAIA läuft in WhatsApp und Telegram sowie im Web. Sie schreiben ihm Aufgaben genauso, und es sieht Ihre E-Mail und Ihren Kalender wenn es handelt.",
-        "question": "Kann ich GAIA schreiben wie Instinct?"
+        "question": "Was ist die beste Alternative zu Instinct?",
+        "answer": "Für Erledigungen und Arbeit in einem Assistenten, dem Sie schreiben können, probieren Sie GAIA. Für kostenlose Hilfe bei privaten Erledigungen ist Muse von Meta am ähnlichsten und läuft in WhatsApp. Wenn Sie ChatGPT oder Claude schon bezahlen, sehen Sie sich Dots oder Claude Duet an."
       },
       {
-        "answer": "GAIA Pro ist ein fester Preis von ${{PRO_MONTHLY_PRICE}} im Monat. Keine Messung pro Aufgabe und keine Hardware zu kaufen.",
-        "question": "Was kostet GAIA?"
+        "question": "Welchen Assistenten kann ich statt Instinct auf WhatsApp nutzen?",
+        "answer": "GAIA läuft heute auf WhatsApp und mit demselben Gedächtnis auf iMessage, Telegram, Slack und Discord. Metas eigener Muse läuft dort ebenfalls. Metas Regeln für Assistenten auf WhatsApp ändern sich, daher lohnt sich eine zweite verknüpfte App."
       },
       {
-        "answer": "Verbinden Sie Gmail und Google Kalender zuerst damit GAIA Kontext hat. Dann fügen Sie Slack, Notion oder Ihr Aufgaben-Tool hinzu. Die meisten delegieren ihre erste Besorgung in Minuten.",
-        "question": "Wie wechsle ich von Instinct zu GAIA?"
+        "question": "Kann GAIA wie Instinct Menschen anrufen?",
+        "answer": "Nein. GAIA arbeitet per Nachricht, im Web und in Ihren Apps, und Sie können mit ihm sprechen, aber er ruft keine Geschäfte für Sie an. Wenn Sie Anrufe brauchen, ist Instinct die bessere Wahl."
+      },
+      {
+        "question": "Was kostet GAIA?",
+        "answer": "Gehostetes GAIA kostet ${{PRO_MONTHLY_PRICE}}/Monat. Sie können es auch selbst hosten, kostenlos für privaten, nicht-kommerziellen Gebrauch, und zahlen nur für die KI-Modelle, die es aufruft."
       }
     ],
     "comparisonRows": [
       {
-        "feature": "Kernansatz",
-        "gaia": "Komplettes Produktivitäts-OS das über E-Mail, Kalender, Aufgaben und Chat wirkt",
-        "competitor": "Macht Reisebuchungen und Besorgungen per Textnachricht"
+        "feature": "Chat-Apps",
+        "gaia": "iMessage, WhatsApp, Telegram, Slack und Discord",
+        "competitor": "iMessage, SMS, RCS in den USA, Telegram und Signal; WhatsApp in einigen Regionen"
       },
       {
-        "feature": "Oberfläche",
-        "gaia": "Web, Desktop, Mobil, plus WhatsApp- und Telegram-Bots",
-        "competitor": "Text oder Anruf über WhatsApp, iMessage und E-Mail"
+        "feature": "Stärke",
+        "gaia": "Arbeit und Privatleben an einem Ort",
+        "competitor": "Alltagserledigungen"
       },
       {
-        "feature": "E-Mail und Kalender",
-        "gaia": "Liest Gmail, führt Google Calendar, bindet beide an jede Anfrage",
-        "competitor": "Verbindet E-Mail, Nachrichten, Kalender und Geräte"
+        "feature": "Telefonanrufe",
+        "gaia": "Nein",
+        "competitor": "Ja"
       },
       {
-        "feature": "Gedächtnis",
-        "gaia": "Graphbasiertes Gedächtnis das Ihre Gewohnheiten über alle Tools lernt",
-        "competitor": "Speichert Ihre Vorlieben und handelt in verbundenen Apps"
+        "feature": "Training mit Ihren Daten",
+        "gaia": "Nie",
+        "competitor": "Manche Informationen, sofern Sie nicht widersprechen"
       },
       {
-        "feature": "Offenheit",
-        "gaia": "Source-available (PolyForm Noncommercial), für nicht-kommerzielle Nutzung selbst hostbar",
-        "competitor": "Geschlossenes Produkt im Wartelisten-Rollout"
-      },
-      {
-        "feature": "Einrichtung",
-        "gaia": "Ihre Tools einmal verbinden, dann texten, sprechen oder tippen von überall",
-        "competitor": "Texten und los, nichts zu richten"
+        "feature": "Selbst betreiben",
+        "gaia": "Ja, mit Docker",
+        "competitor": "Nein"
       }
     ]
   },
   "openai-dots": {
     "name": "OpenAI Dots",
-    "tagline": "Dauerhafte Hilfe, die in OpenAIs Cloud bleibt.",
-    "metaTitle": "Beste OpenAI Dots Alternative: volles KI-OS",
-    "metaDescription": "Dots-Hilfe im Offenen gewünscht? GAIA ist die offene OpenAI Dots Alternative mit Gedächtnis, zahlreiche Tools und Selbst-Hosting.",
+    "tagline": "Derselbe Vorsprung, außerhalb von ChatGPT.",
+    "metaTitle": "ChatGPT Dots Alternative zum Texten und Selbsthosten",
+    "metaDescription": "Alternative zu OpenAI Dots gesucht? GAIA läuft in iMessage, WhatsApp, Telegram, Slack und Discord, startet selbst und kann auf Ihrem Server laufen.",
     "keywords": [
       "openai dots alternative",
-      "openai dots ersatz",
+      "chatgpt dots alternative",
+      "chatgpt dot alternative",
       "dots ki alternative",
-      "leichte ki agent alternative",
-      "openai dots ersatz app",
-      "source-available dots alternative"
+      "openai dots ersatz",
+      "open source dots alternative"
     ],
     "painPoints": [
-      "Dauerhaftes Gedächtnis, das in OpenAIs geschlossener Cloud lebt, nicht unter Ihrer Kontrolle",
-      "Gebunden an ChatGPT, Slack und Teams, Texten kommt noch",
-      "Ihr Agent läuft auf OpenAIs Servern, also bleibt Ihr Kontext auf deren Infrastruktur",
-      "Geschlossen und noch in Bewegung, also Fähigkeiten ändern sich",
-      "Kein offener Code und keine selbst gehostete Option für private oder regulierte Arbeit"
+      "Braucht einen bezahlten ChatGPT-Tarif",
+      "Texten ist auf manche Pro-Nutzer in den USA, Kanada und Mexiko beschränkt",
+      "Ein Tageslimit für aufwendigere Arbeit: Ist es erreicht, warten neue Aufgaben, bis es zurückgesetzt wird",
+      "Läuft nur in der Cloud von OpenAI, mit den Modellen von OpenAI",
+      "Keine Möglichkeit, den Code zu lesen oder selbst zu hosten"
     ],
-    "whyPeopleLook": "Dots beweist, dass immer aktive Hilfe nützt. Nutzer suchen eine Alternative, wenn sie dieselbe Dauer mit offenem Code wollen: einen Assistenten, der sich erinnert, sich mit Tools verbindet und auf Infrastruktur läuft, die sie kontrollieren.",
+    "whyPeopleLook": "Dots haben gezeigt, wie nützlich ein Assistent ist, der nach der Antwort nicht aufhört. Wer eine Alternative sucht, hat meist einen praktischen Grund. Man zahlt nicht für ChatGPT, oder man will nicht, dass ein einziges Unternehmen Chats, Gedächtnis und Agenten verwaltet. Man will ihm schreiben, aber die Text-Beta steht einem nicht offen. Oder man muss ihn auf dem eigenen Server betreiben.",
     "gaiaReplaces": [
-      "Immer aktive Aufgaben, die auf Infrastruktur laufen sollen, die Sie kontrollieren",
-      "Arbeit die E-Mail plus Kalender plus Aufgaben umspannt",
-      "Nachverfolgungen die getan werden müssen, nicht nur beantwortet",
-      "Automatisierungen die Sie jedes Mal von Grund auf neu bauen"
+      "Laufende Aufgaben, etwa Preise, Angebote oder ein volles Postfach im Blick behalten",
+      "Nachfassen, das Sie zugesagt haben und sonst vergessen würden",
+      "Recherche, Präsentationen und Tabellen, die entstehen, während Sie etwas anderes tun",
+      "Die morgendliche Übersicht, was Sie angeht"
     ],
     "gaiaAdvantages": [
-      "Dauerhaftes Gedächtnis das sich über jede Aufgabe summiert",
-      "zahlreiche Integrationen mit E-Mail, Kalender, Aufgaben und Chat",
-      "Proaktives Verhalten statt fragen-und-warten",
-      "Source-available und selbst hostbar mit Docker",
-      "Läuft in WhatsApp und Telegram, nicht in einer Chatfläche"
+      "Schreiben Sie ihm in iMessage, WhatsApp, Telegram, Slack oder Discord",
+      "Legt los, sobald in einer verbundenen App etwas passiert",
+      "Ein Gedächtnis, das Sie öffnen, ändern und löschen können",
+      "Selbst hosten mit OpenAI, Gemini, OpenRouter oder einem lokalen Modell",
+      "Öffentlicher Code, damit Sie sehen, was er mit Ihren Daten tut"
     ],
     "migrationSteps": [
-      "Listen Sie die Dots-Aufgaben, die auf Infrastruktur laufen sollen, die Sie kontrollieren",
-      "Verbinden Sie Gmail und Kalender um GAIA diesen fehlenden Kontext zu geben",
-      "Bauen Sie Ihre meist wiederholte Dots-Anfrage als GAIA-Workflow neu",
-      "Lassen Sie GAIA ihn proaktiv fahren statt jedes Mal zu fragen"
+      "Listen Sie auf, was Ihr Dot ungefragt für Sie erledigt",
+      "Verbinden Sie dieselbe E-Mail, denselben Kalender und dieselben Arbeits-Apps mit GAIA",
+      "Schreiben Sie GAIA jede Aufgabe in einem Satz, mit der gewünschten Häufigkeit",
+      "Fragen Sie Ihren Dot, was er sich über Sie merkt, und geben Sie das Wichtige weiter"
     ],
     "faqs": [
       {
-        "answer": "Dots ist ein dauerhafter Agent auf OpenAIs Cloud: Er lernt Ihre Vorlieben und arbeitet zwischen Chats weiter. GAIA ist die offene Alternative mit Gedächtnis, zahlreiche Tools und Selbst-Hosting.",
-        "question": "Wie unterscheidet sich GAIA von OpenAI Dots?"
+        "question": "Was ist die beste Alternative zu ChatGPT Dots?",
+        "answer": "Für einen Assistenten, dem Sie aus jeder Chat-App schreiben und den Sie selbst hosten können, probieren Sie GAIA. Wenn Sie Claude schon bezahlen, sehen Sie sich Claude Duet an. Für kostenlose Hilfe bei privaten Erledigungen sehen Sie sich Muse von Meta an. Für mehrere Bots mit eigenen Aufgaben sehen Sie sich Grok Bot an."
       },
       {
-        "answer": "GAIA Pro ist ein fester Preis von ${{PRO_MONTHLY_PRICE}} im Monat. Selbst gehostetes GAIA hat gar keine Messung pro Aufgabe.",
-        "question": "Was kostet GAIA?"
+        "question": "Gibt es eine Open-Source-Alternative zu OpenAI Dots?",
+        "answer": "Der Code von GAIA ist öffentlich unter der Lizenz PolyForm Noncommercial. Sie können ihn lesen und für privaten, nicht-kommerziellen Gebrauch kostenlos selbst hosten, mit dem KI-Modell Ihrer Wahl."
       },
       {
-        "answer": "Starten Sie mit Gmail und Kalender für Kontext, dann fügen Sie Slack oder Ihr Aufgaben-Tool hinzu. GAIAs Gedächtnis beginnt ab dem ersten verbundenen Tag zu wachsen.",
-        "question": "Wie wechsle ich zu GAIA?"
+        "question": "Was kostet GAIA?",
+        "answer": "Gehostetes GAIA ist ein einziger Tarif für ${{PRO_MONTHLY_PRICE}}/Monat. Wenn Sie es selbst hosten, zahlen Sie nur für die KI-Modelle, die es aufruft. Ein Dot ist ab ChatGPT Plus enthalten."
       }
     ],
     "comparisonRows": [
       {
-        "feature": "Kernansatz",
-        "gaia": "Volles Produktivitäts-OS mit Gedächtnis, Tools und Nachverfolgung",
-        "competitor": "Dauerhafter Agent in ChatGPT, Slack und Teams"
+        "feature": "Chat-Apps",
+        "gaia": "iMessage, WhatsApp, Telegram, Slack und Discord",
+        "competitor": "Slack und Teams, mit einer kleinen Text-Beta"
       },
       {
-        "feature": "Gedächtnis",
-        "gaia": "Graphbasiertes Gedächtnis das mit jedem Gespräch wächst",
-        "competitor": "Dauerhafter Agent, der Ihre Vorlieben und Ziele mit der Zeit lernt"
+        "feature": "Was Sie brauchen",
+        "gaia": "Einen GAIA-Tarif oder Ihren eigenen Server",
+        "competitor": "Einen bezahlten ChatGPT-Tarif"
       },
       {
-        "feature": "Integrationen",
-        "gaia": "zahlreiche Integrationen über E-Mail, Kalender, Aufgaben und Chat",
-        "competitor": "Verbindet über 4000 Apps, über ChatGPT, Slack und Teams"
+        "feature": "KI-Modelle",
+        "gaia": "Ihre Wahl, wenn Sie selbst hosten",
+        "competitor": "Nur die von OpenAI"
       },
       {
-        "feature": "Proaktivität",
-        "gaia": "Beobachtet Ihre Tools und handelt bevor Sie fragen",
-        "competitor": "Verfolgt Ziele allein und bringt Ergebnisse zur Prüfung zurück"
+        "feature": "Stärke",
+        "gaia": "Arbeit und Privatleben, per Nachricht",
+        "competitor": "Bauen und Recherchieren in ChatGPT"
       },
       {
-        "feature": "Offenheit",
-        "gaia": "Source-available (PolyForm Noncommercial) mit öffentlicher Roadmap",
-        "competitor": "Geschlossenes Produkt, Fähigkeiten 2026 noch im Wachsen"
-      },
-      {
-        "feature": "Einrichtung",
-        "gaia": "Tools einmal verbinden, dann nutzen aus Web, Mobil oder Messaging-Apps",
-        "competitor": "Nichts einzurichten, es lebt im Chat"
+        "feature": "Selbst betreiben",
+        "gaia": "Ja, mit Docker",
+        "competitor": "Nein, es läuft in der Cloud von OpenAI"
       }
     ]
   },
@@ -4185,349 +4180,334 @@
   },
   "friend-pendant": {
     "name": "Friend",
-    "tagline": "Behalten Sie die Gesellschaft. Fügen Sie die Fähigkeit hinzu.",
-    "metaTitle": "Beste Friend-Alternative: Assistent der handelt",
-    "metaDescription": "Wollen Sie mehr als einen Begleiter für 249 $ (v2)? GAIA ist die offene Friend-Alternative die Postfach, Kalender und Aufgaben für Sie leert.",
+    "tagline": "Gute Gesellschaft ist schön. Eine kürzere Liste ist schöner.",
+    "metaTitle": "Friend-AI-Alternative: ein Assistent, der hilft",
+    "metaDescription": "Alternative zum Friend-Anhänger gesucht? GAIA kostet viel weniger als das neue Paket, braucht keine Hardware und erledigt echte Aufgaben in Ihren Chat-Apps.",
     "keywords": [
       "friend anhänger alternative",
-      "friend ki alternative",
+      "friend ai alternative",
       "friend wearable alternative",
-      "friend ki ersatz",
-      "bester friend anhänger ersatz",
-      "begleiter alternative zu friend"
+      "friend ai ersatz",
+      "günstigere friend anhänger alternative",
+      "friend begleiter alternative"
     ],
     "painPoints": [
-      "249 $ (v2) kaufen Gesellschaft, keine Fähigkeit: nichts wird getan",
-      "Keine E-Mail-, Kalender- oder Aufgaben-Anbindung",
-      "Geschlossene Hardware und Software ohne selbst gehosteten Weg",
-      "Ständig aktives Mikrofon in der Cloud eines anderen",
-      "Kontext bleibt im Chat statt erledigte Arbeit zu werden"
+      "Der Anhänger wird jetzt als teures Monatspaket verkauft",
+      "Bei Friend nur 50 kostenlose Nachrichten im Monat im Web",
+      "Gesellschaft kommt zuerst, Besorgungen sind neu",
+      "Wenn Sie ihn tragen, nimmt er auf, was um Sie herum passiert, was nicht jedem gefällt",
+      "Geschlossen, ohne Möglichkeit, ihn selbst zu betreiben"
     ],
-    "whyPeopleLook": "Friend ist ehrlich darüber was es ist: Gesellschaft. Die Enttäuschung kommt um Woche drei, wenn Nutzer merken der Anhänger weiß von ihrem vollen Tag und tut nichts dagegen. Wer eine Friend-Alternative sucht, will dasselbe Immer-da-Gefühl verbunden mit echter Nachverfolgung: einen Assistenten der vom Zahnarzttermin hört und ihn bucht.",
+    "whyPeopleLook": "Der Neustart von Friend im Dezember 2026 hat die Frage verändert. Den Anhänger kaufte man früher einmal. Jetzt ist er ein Monatspaket, das mehr kostet, als die meisten für alle ihre anderen Apps zusammen zahlen. Manche Besitzer wollen etwas, das sie sich leisten können. Andere mochten die Idee einer KI, die immer da ist, wollten aber, dass sie mehr tut als reden.",
     "gaiaReplaces": [
-      "Sich alles selbst merken nachdem Friend darüber chattete",
-      "Pläne von Texten von Hand in Ihren Kalender kopieren",
-      "Postfach- und Aufgabenarbeit die Friend nicht berühren kann",
-      "249 $ (v2) zahlen für Gesellschaft ohne Fähigkeit"
+      "Besorgungen, die Sie Friend geben würden, etwa Dinge finden und bestellen",
+      "Sich Pläne merken und sie nachverfolgen",
+      "Jemanden, dem Sie schreiben, wenn der Kopf voll ist",
+      "Die Liste, über die Sie reden, aber nie anfangen"
     ],
     "gaiaAdvantages": [
-      "Leert Ihr Postfach statt über Ihren Tag zu chatten",
-      "Führt Kalender, Aufgaben und Nachverfolgung durchgehend",
-      "Zahlreiche Integrationen mit Tools die Sie schon nutzen",
-      "Source-available, keine Hardware zu kaufen",
-      "Handelt proaktiv statt zu warten bis Sie fragen"
+      "Ein Tarif zu einem Bruchteil des Preises des Anhänger-Pakets",
+      "Schreiben Sie ihm in iMessage, WhatsApp, Telegram, Slack oder Discord",
+      "Arbeitet in Ihrer E-Mail, Ihrem Kalender und Ihren Arbeits-Apps",
+      "Kein Mikrofon im Raum",
+      "Öffentlicher Code, und Sie können ihn auf Ihrem eigenen Server betreiben"
     ],
     "migrationSteps": [
-      "Behalten Sie Friend für Gesellschaft wenn Sie es mögen; GAIA ersetzt die Last",
-      "Verbinden Sie Gmail und Kalender damit GAIA sieht wovon Friend nur hört",
-      "Erzählen Sie GAIA Ihre Wochenroutinen einmal damit es sie fährt",
-      "Prüfen Sie das erste Morgenbriefing, dann lassen Sie es laufen"
+      "Speichern Sie Friend-Chats, die Ihnen wichtig sind",
+      "Verknüpfen Sie Ihre meistgenutzte Chat-App mit GAIA",
+      "Erzählen Sie GAIA ein wenig über sich und was Sie beschäftigt",
+      "Geben Sie ihm eine Besorgung und sehen Sie, wie es läuft"
     ],
     "faqs": [
       {
-        "answer": "Nein. Friend hört zu und chattet per Text, verbindet sich aber weder mit E-Mail noch Kalender noch Aufgaben. GAIA macht die Arbeit zahlreiche plus Tools.",
-        "question": "Macht Friend echte Arbeit?"
+        "question": "Was ist eine günstigere Alternative zum Friend-Anhänger?",
+        "answer": "Das hängt davon ab, was Ihnen gefiel. Für ein Wearable, das sich Gespräche merkt, kosten Bee und Omi viel weniger. Für einen Assistenten, der per Nachricht Dinge erledigt, kostet GAIA ${{PRO_MONTHLY_PRICE}}/Monat, ohne etwas zu tragen."
       },
       {
-        "answer": "Der Friend-Anhänger kostet 249 $ (v2) plus Ihre Zeit in der Sie alles selbst machen. GAIA Pro ist ein fester Preis von ${{PRO_MONTHLY_PRICE}} im Monat.",
-        "question": "Was spare ich beim Wechsel von Friend?"
+        "question": "Kann GAIA wie Friend ein Begleiter sein?",
+        "answer": "Sie können GAIA von Ihrem Tag erzählen, und er merkt sich, was Sie ihm sagen. Zuerst ist er aber ein Assistent. Wenn Sie vor allem einen Begleiter wollen, ist Friend dafür gebaut."
       },
       {
-        "answer": "GAIA liest Ihre E-Mail, führt Ihren Kalender und erstellt Aufgaben. Es verwandelt den Kontext über den Friend nur chattet in erledigte Arbeit.",
-        "question": "Was gewinne ich beim Wechsel zu GAIA?"
+        "question": "Was passiert mit vorhandenen Friend-Anhängern?",
+        "answer": "Friend hat gesagt, dass bisherige Besitzer mit den neuen Tarifen drei Monate gratis bekommen. Danach gilt ein Abo, laut Berichten vom Dezember 2026."
       }
     ],
     "comparisonRows": [
       {
-        "feature": "Kernansatz",
-        "gaia": "Volles Produktivitäts-OS das über Ihr digitales Leben wirkt",
-        "competitor": "249 $ (v2) Anhänger der zuhört und per Text antwortet"
+        "feature": "Gemacht für",
+        "gaia": "Dinge erledigen",
+        "competitor": "Gesellschaft"
       },
       {
-        "feature": "Was es tut",
-        "gaia": "Postfach-Triage, Kalenderführung, Aufgaben und Workflows",
-        "competitor": "Gesellschaft und Gespräche per Text"
+        "feature": "Chat-Apps",
+        "gaia": "iMessage, WhatsApp, Telegram, Slack und Discord",
+        "competitor": "Die eigene Web- und Mac-App"
       },
       {
-        "feature": "Kontext",
-        "gaia": "Graphbasiertes Gedächtnis über E-Mail, Kalender, Aufgaben und Chats",
-        "competitor": "Es kennt Ihren Tag weil es ihn hörte"
+        "feature": "Hardware",
+        "gaia": "Keine",
+        "competitor": "Optionaler Anhänger"
       },
       {
-        "feature": "Integrationen",
-        "gaia": "zahlreiche Integrationen mit Gmail, Slack, Notion, Linear",
-        "competitor": "Keine Tool-Anbindung, Sie machen alles selbst"
+        "feature": "E-Mail und Kalender",
+        "gaia": "Ja",
+        "competitor": "Nicht angegeben"
       },
       {
-        "feature": "Offenheit",
-        "gaia": "Source-available (PolyForm Noncommercial), für nicht-kommerzielle Nutzung selbst hostbar",
-        "competitor": "Geschlossene Hardware und Software"
-      },
-      {
-        "feature": "Einrichtung",
-        "gaia": "Anmelden, Ihre Tools verbinden, delegieren",
-        "competitor": "Anhänger kaufen, tragen, ihm schreiben"
+        "feature": "Selbst betreiben",
+        "gaia": "Ja, mit Docker",
+        "competitor": "Nein"
       }
     ]
   },
   "omi": {
-    "name": "OMI",
-    "tagline": "Offene Erinnerung ist die halbe Arbeit. GAIA macht den Rest.",
-    "metaTitle": "Beste OMI-Alternative: offene KI die handelt",
-    "metaDescription": "Mögen Sie OMIs offene Haltung aber brauchen Handlung? GAIA ist die offene OMI-Alternative die erinnerten Kontext in erledigte Arbeit verwandelt.",
+    "name": "Omi",
+    "tagline": "Weniger zu merken, weil es schon erledigt ist.",
+    "metaTitle": "Beste Omi-Alternative: ein Assistent, der es tut",
+    "metaDescription": "Omi-Alternative gesucht? GAIA braucht keinen Anhänger. Sagen Sie ihm, was im Meeting rauskam, und er schreibt, bucht und fasst nach. Code lesbar.",
     "keywords": [
       "omi alternative",
-      "omi ki alternative",
+      "omi ai alternative",
       "omi anhänger alternative",
-      "offene anhänger alternative",
+      "open source ki anhänger alternative",
       "omi wearable ersatz",
       "beste omi alternative"
     ],
     "painPoints": [
-      "Erinnerung ohne Handlung: OMI erinnert, Sie machen weiter alles",
-      "Gar keine E-Mail- oder Kalender-Automatisierung",
-      "Erfordert täglich getragene dedizierte Hardware",
-      "Erfassungsqualität hängt von Mikrofonreichweite und Lärm ab",
-      "Offene Software trotzdem an einen Hardwarekauf gebunden"
+      "Es gibt Ihnen eine bessere To-do-Liste, das meiste darauf müssen Sie weiter selbst tun",
+      "Sie müssen einen Anhänger tragen und laden",
+      "Menschen um Sie herum wollen vielleicht nicht aufgenommen werden, und mancherorts ist ihre Einwilligung nötig",
+      "Die Ergebnisse hängen davon ab, was das Mikrofon hört",
+      "Eine eigene vollständige Kopie des Servers zu betreiben ist echte technische Arbeit"
     ],
-    "whyPeopleLook": "OMI zieht genau die richtige Menge an: Leute die offene Technik wollen die sie prüfen können. Die Lücke ist was nach der Erinnerung passiert. Eine durchsuchbare Aufzeichnung des Dienstagsgesprächs entwirft nicht die Mittwochnachverfolgung. Wer eine OMI-Alternative sucht, teilt die Open-Source-Werte und will die fehlende Hälfte: Handlung über E-Mail, Kalender und Aufgaben.",
+    "whyPeopleLook": "Omi ist gut in dem, was es verspricht: Sie verlieren nicht mehr, was man Ihnen gesagt hat. Menschen schauen sich anderswo um, wenn die Liste wächst und niemand sie abarbeitet, wenn sie kein Mikrofon tragen wollen oder wenn die Leute um sie herum nicht aufgenommen werden möchten. Wenn die To-dos das Problem sind und nicht das Gedächtnis, brauchen Sie etwas, das handelt.",
     "gaiaReplaces": [
-      "Erinnerte Gespräche von Hand in Taten umsetzen",
-      "Meetingsergebnisse von Hand in Aufgaben kopieren",
-      "Apps wechseln um erinnertem Kontext zu folgen",
-      "Hardware tragen um zu bekommen was Software kann"
+      "Nach jedem Meeting das Nachfassen schreiben",
+      "Aus Zusagen Dokumente, E-Mails und Buchungen machen",
+      "Bei Leuten nachhaken, die nicht geantwortet haben",
+      "Den Wochenrückblick, den Sie von Hand zusammenstellen"
     ],
     "gaiaAdvantages": [
-      "Verwandelt erinnerten Kontext in entworfene E-Mails und erstellte Aufgaben",
-      "Tiefe Gmail- und Kalender-Automatisierung die OMI nicht versucht",
-      "zahlreiche Integrationen über Ihre vorhandenen Tools",
-      "Proaktives Zeigen ohne auf Abfrage zu warten",
-      "Keine Hardware zu kaufen"
+      "Erledigt das To-do, statt es nur aufzulisten",
+      "Keine Hardware und nichts, das den Raum aufnimmt",
+      "Schreiben Sie ihm in iMessage, WhatsApp, Telegram, Slack oder Discord",
+      "Wiederholt wöchentliche Aufgaben aus einem Satz",
+      "Öffentlicher Code, und Sie können ihn auf Ihrem eigenen Server betreiben"
     ],
     "migrationSteps": [
-      "Behalten Sie OMI für Erfassung wenn Sie den Anhänger lieben",
-      "Verbinden Sie Gmail, Kalender und Ihr Aufgaben-Tool mit GAIA",
-      "Richten Sie GAIA auf dieselben Meetings die OMI aufnimmt",
-      "Lassen Sie GAIA Nachverfolgungen und Aufgaben aus diesem Kontext entwerfen"
+      "Exportieren oder kopieren Sie die Omi-Notizen, die Sie noch brauchen",
+      "Verbinden Sie E-Mail, Kalender und Aufgaben-App mit GAIA",
+      "Schreiben Sie GAIA nach Ihrem nächsten Meeting, was Sie zugesagt haben",
+      "Lassen Sie ihn das Nachfassen schreiben und geben Sie es dann frei"
     ],
     "faqs": [
       {
-        "answer": "OMI erinnert was gesagt wurde. GAIA erinnert und handelt dann: entwirft E-Mails, erstellt Aufgaben und plant Termine aus diesem Kontext.",
-        "question": "Wie unterscheidet sich GAIA von OMI?"
+        "question": "Was ist die beste Omi-Alternative?",
+        "answer": "Für ein anderes Wearable, das sich Gespräche merkt, sehen Sie sich Bee an, das zu Amazon gehört. Für einen Assistenten, der die Folgearbeit ohne Hardware erledigt, probieren Sie GAIA."
       },
       {
-        "answer": "Beide legen ihren Code offen, aber unterschiedlich: GAIA ist source-available (PolyForm Noncommercial) und mit Docker für nicht-kommerzielle Nutzung selbst hostbar, OMI legt seinen Code zur Prüfung offen.",
-        "question": "Sind beide wirklich Open Source?"
+        "question": "Kann GAIA wie Omi meine Meetings aufnehmen?",
+        "answer": "Nein. GAIA hört nicht im Raum mit. Geben Sie ihm die Notizen oder sagen Sie ihm, was entschieden wurde, und er übernimmt die Arbeit von dort."
       },
       {
-        "answer": "Keine Hardware nötig. GAIA läuft auf Web, Desktop, Mobil und Messenger mit dem Telefon und Laptop die Sie schon besitzen.",
-        "question": "Muss ich Hardware für GAIA kaufen?"
+        "question": "Was kostet GAIA?",
+        "answer": "Gehostetes GAIA kostet ${{PRO_MONTHLY_PRICE}}/Monat. Selbsthosten ist für privaten, nicht-kommerziellen Gebrauch kostenlos, zuzüglich der KI-Modelle, die es aufruft."
       }
     ],
     "comparisonRows": [
       {
-        "feature": "Kernansatz",
-        "gaia": "Source-available-Produktivitäts-OS das erinnert und dann handelt",
-        "competitor": "Open-Source-Anhänger der Audio fängt und erinnert"
-      },
-      {
-        "feature": "Gedächtnis",
-        "gaia": "Graphbasiertes Gedächtnis an Aufgaben, E-Mails und Termine gebunden",
-        "competitor": "Durchsuchbare Akte des Gesagten"
-      },
-      {
-        "feature": "Was es tut",
-        "gaia": "Entwirft, plant, erstellt Aufgaben, fährt mehrstufige Workflows",
-        "competitor": "Nur Erinnerung: Keine E-Mail-, Kalender- oder Aufgaben-Aktionen"
-      },
-      {
         "feature": "Hardware",
-        "gaia": "Keine Hardware: Web, Desktop, Mobil und Messaging-Apps",
-        "competitor": "Verlangt den Anhänger täglich zu tragen"
+        "gaia": "Keine",
+        "competitor": "Ein Anhänger"
       },
       {
-        "feature": "Offenheit und Preis",
-        "gaia": "Source-available (PolyForm Noncommercial) und für nicht-kommerzielle Nutzung selbst hostbar",
-        "competitor": "Open Source, preiswerte offene Hardware"
+        "feature": "Hört Gespräche",
+        "gaia": "Nein",
+        "competitor": "Ja"
       },
       {
-        "feature": "Einrichtung",
-        "gaia": "Anmelden, Tools verbinden, von überall delegieren",
-        "competitor": "Hardware kaufen, täglich tragen, später suchen"
+        "feature": "Erledigt das Nachfassen",
+        "gaia": "Schreibt es, bucht es, sendet es nach Ihrer Freigabe",
+        "competitor": "Listet es auf und schickt es an Ihre Aufgaben-App"
+      },
+      {
+        "feature": "Lizenz",
+        "gaia": "PolyForm Noncommercial",
+        "competitor": "MIT"
+      },
+      {
+        "feature": "Chat-Apps",
+        "gaia": "iMessage, WhatsApp, Telegram, Slack und Discord",
+        "competitor": "Die eigenen Apps"
       }
     ]
   },
   "gemini-assistant": {
     "name": "Gemini Assistant",
-    "tagline": "Ihr Telefonassistent bleibt. Ihre Arbeit bekommt Hilfe.",
-    "metaTitle": "Beste Gemini Assistant Alternative: volle KI",
-    "metaDescription": "An die Grenzen der Telefonstimme gestoßen? GAIA ist die offene Gemini Assistant Alternative für Postfach, Kalender, Aufgaben und Briefings.",
+    "tagline": "Ein Assistent, der nicht an die Apps eines einzigen Unternehmens gebunden ist.",
+    "metaTitle": "Gemini-Assistant-Alternative für Chat und Arbeit",
+    "metaDescription": "Alternative zu Gemini Assistant gesucht? GAIA läuft in WhatsApp, Telegram, iMessage und Slack, auch mit Tools jenseits von Google, in der EU und in UK.",
     "keywords": [
       "gemini assistant alternative",
       "gemini android ersetzen",
-      "gemini telefon alternative",
+      "gemini alternative android",
       "gemini assistant ersatz",
       "gemini sprachassistent alternative",
-      "bester gemini assistant ersatz"
+      "beste gemini assistant alternative"
     ],
     "painPoints": [
-      "Gebaut für Geräteaufgaben zuerst: fasst in Gmail zusammen, arbeitet aber nicht über Slack, Notion oder Nicht-Google-Tools",
-      "Trägt keinen Projektkontext zwischen Tools",
-      "Erreicht weder Slack, Notion, Linear noch Ihre Aufgaben-Tools",
-      "Geschlossen, Android und iOS, an Ihr Google-Konto gebunden",
-      "Mehrstufige Anfragen fallen nach Schritt eins auseinander"
+      "Er hat Google Assistant auf Handys ersetzt, ob Sie wollten oder nicht",
+      "Aufgaben werden im EWR, in Großbritannien, der Schweiz und Nigeria nicht angeboten",
+      "Aufgaben funktionieren noch nicht mit Google-Arbeits- oder Schulkonten",
+      "Am besten in Googles eigenen Apps",
+      "Läuft nur in der Cloud von Google, Selbsthosten ist nicht möglich"
     ],
-    "whyPeopleLook": "Niemand kündigt seinen Telefonassistenten; man wächst heraus. Das Muster ist immer gleich: Timer und Anrufe laufen gut, dann bitten Sie ihn Sie auf einen Termin vorzubereiten oder Ihr Postfach zu leeren und er starrt leer zurück. Wer eine Gemini Assistant Alternative sucht, will eine zweite Schicht für Arbeit: Gedächtnis, Tools und Nachverfolgung die eine Sprachfernbedienung nie geben sollte.",
+    "whyPeopleLook": "Viele haben sich Gemini nicht ausgesucht. Es hat Google Assistant auf ihrem Handy ersetzt. Manche vermissen einfache Befehle, die früher funktionierten. Andere mögen, wohin Gemini geht, können es aber nicht nutzen: Seine Aufgaben werden im EWR, in Großbritannien und der Schweiz nicht angeboten, auch nicht in Arbeitskonten. Und manche wollen einen Assistenten, der Slack, Outlook oder Notion genauso gut behandelt wie Gmail.",
     "gaiaReplaces": [
-      "Jede E-Mail selbst lesen nachdem Gemini keine liest",
-      "Sich auf Termine ohne Briefing vorbereiten",
-      "Aufgaben über Apps von Hand verfolgen",
-      "Kontext jedes Mal wiederholen wenn Sie um Hilfe bitten"
+      "Aufgaben, die Sie Geminis Tasks geben würden, in Ländern, die sie nicht haben",
+      "Informationen zwischen Gmail und Tools außerhalb von Google verschieben",
+      "Erinnerungen und Routinen, die Sie per Nachricht wollen",
+      "Die morgendliche Übersicht über Mails, Meetings und Nachrichten"
     ],
     "gaiaAdvantages": [
-      "Sortiert Gmail und entwirft Antworten in Ihrer Stimme",
-      "Brieft Sie vor Terminen mit vollem Kontext",
-      "Erstellt und verfolgt Aufgaben über alle Ihre Tools",
-      "Gedächtnis das Wochen umfasst, nicht einzelne Sprachrunden",
-      "Source-available, auf jeder Plattform"
+      "Schreiben Sie ihm in WhatsApp, Telegram, iMessage, Slack oder Discord",
+      "Behandelt Outlook, Slack, Notion und GitHub wie Google",
+      "Funktioniert in Europa und mit Arbeitskonten",
+      "Fragt nach, bevor er sendet, postet, bezahlt oder löscht",
+      "Öffentlicher Code, und Sie können ihn auf Ihrem eigenen Server betreiben"
     ],
     "migrationSteps": [
-      "Behalten Sie Gemini Assistant für Anrufe, Timer und Gerätesteuerung",
-      "Verbinden Sie Gmail und Kalender mit GAIA für die Arbeitsschicht",
-      "Bitten Sie GAIA morgen um Ihr erstes Morgenbriefing",
-      "Verschieben Sie einen sich wiederholenden Workflow, wie Meetingvorbereitung, zu GAIA"
+      "Behalten Sie Gemini als Handy-Assistenten für Anrufe, Wecker und Einstellungen",
+      "Verbinden Sie Gmail oder Outlook, Ihren Kalender und Ihre Arbeits-Apps mit GAIA",
+      "Verknüpfen Sie WhatsApp oder Telegram, damit GAIA nur einen Tipp entfernt ist",
+      "Schreiben Sie GAIA die Aufgaben, die Gemini übernehmen sollte"
     ],
     "faqs": [
       {
-        "answer": "Nein. Es macht Geräteaufgaben per Stimme. Postfach-Triage, Meetingvorbereitung und toolübergreifende Projekte brauchen einen verbundenen Assistenten wie GAIA.",
-        "question": "Kann Gemini Assistant echte Arbeitsaufgaben?"
+        "question": "Kann ich zu Google Assistant zurückkehren?",
+        "answer": "Nicht auf Handys und Tablets. Google hat die Umschaltung im September 2026 entfernt. Googles eigene Smart Speaker und Displays nutzen vorerst noch Assistant."
       },
       {
-        "answer": "GAIA Pro ist ein fester Preis von ${{PRO_MONTHLY_PRICE}} im Monat. Es läuft auf jedem Gerät, nicht nur Android.",
-        "question": "Was kostet GAIA?"
+        "question": "Was ist die beste Gemini-Alternative für Android?",
+        "answer": "Zum Steuern des Handys bleibt Gemini derjenige, um den Android gebaut ist. Um Aufgaben per Nachricht abzugeben, probieren Sie GAIA in WhatsApp, Telegram oder im Browser. Für Fragen haben ChatGPT und Claude beide gute Android-Apps."
       },
       {
-        "answer": "Behalten Sie Gemini Assistant für Anrufe und Timer. Verbinden Sie Gmail und Kalender mit GAIA für die Arbeitsschicht, und nutzen Sie jedes wo es gewinnt.",
-        "question": "Muss ich Gemini Assistant aufgeben?"
+        "question": "Was kostet GAIA?",
+        "answer": "Gehostetes GAIA kostet ${{PRO_MONTHLY_PRICE}}/Monat. Selbsthosten ist für privaten, nicht-kommerziellen Gebrauch kostenlos. Gemini hat eine kostenlose Version und Bezahltarife."
       }
     ],
     "comparisonRows": [
       {
-        "feature": "Kernansatz",
-        "gaia": "Volles Produktivitäts-OS für Ihren ganzen Arbeitstag",
-        "competitor": "Eingebauter Assistent auf Android und iOS, am tiefsten in Google-Apps"
+        "feature": "Chat-Apps",
+        "gaia": "iMessage, WhatsApp, Telegram, Slack und Discord",
+        "competitor": "Die eigene App"
       },
       {
-        "feature": "Was es tut",
-        "gaia": "Postfach-Triage, Briefings, Aufgaben, Planung, Workflows",
-        "competitor": "Anrufe, Timer, Musik, Geräteeinstellungen, kurze Antworten, plus Gmail-Zusammenfassungen und Entwürfe in Workspace"
+        "feature": "Stärke",
+        "gaia": "Aufgaben in Arbeit und Alltag",
+        "competitor": "Ihr Handy und Googles Apps"
       },
       {
-        "feature": "Arbeitskontext",
-        "gaia": "Liest Gmail und Calendar, bindet beide an jede Aufgabe",
-        "competitor": "Liest und fasst in Gmail und Workspace zusammen, wirkt aber nicht über Slack, Notion oder Nicht-Google-Tools"
+        "feature": "Europa und Großbritannien",
+        "gaia": "Ja",
+        "competitor": "Nicht für Aufgaben"
       },
       {
-        "feature": "Gedächtnis",
-        "gaia": "Dauerhaftes graphbasiertes Gedächtnis über Wochen und Tools",
-        "competitor": "Erinnert in Google-Apps, trägt aber keinen Projektkontext über Slack, Notion oder E-Mail-Fäden"
+        "feature": "Steuert das Handy",
+        "gaia": "Nein",
+        "competitor": "Ja"
       },
       {
-        "feature": "Plattformen",
-        "gaia": "Web, Desktop, Mobil, WhatsApp, Telegram, Slack, Discord",
-        "competitor": "Android und iOS, am besten in Google-Apps"
-      },
-      {
-        "feature": "Offenheit",
-        "gaia": "Source-available (PolyForm Noncommercial), für nicht-kommerzielle Nutzung selbst hostbar",
-        "competitor": "Geschlossen, an Ihr Google-Konto gebunden"
+        "feature": "Selbst betreiben",
+        "gaia": "Ja, mit Docker",
+        "competitor": "Nein"
       }
     ]
   },
   "siri": {
     "name": "Siri",
-    "tagline": "Siri fährt Ihr Gerät. GAIA fährt Ihren Tag.",
+    "tagline": "Für Aufgaben, die mehr als eine Anfrage brauchen.",
     "metaTitle": "Beste Siri-Alternative: KI, die die Arbeit erledigt",
-    "metaDescription": "Brauchen Sie mehr als Sprachbefehle? GAIA ist eine Siri-Alternative, die Postfach, Kalender und Aufgaben für Sie übernimmt. So funktioniert der Wechsel.",
+    "metaDescription": "Mehr als schnelle Anfragen nötig? GAIA ist eine Siri-Alternative, die ganze Aufgaben im Hintergrund erledigt, auf iPhone, Android und jedem Computer.",
     "keywords": [
       "siri alternative",
       "beste siri alternative",
       "siri ersatz",
       "siri ersetzen",
       "siri alternative iphone",
-      "siri ersatz app"
+      "siri alternative für android",
+      "siri alternative in europa"
     ],
     "painPoints": [
-      "Nur Einzelbefehle: alles Mehrstufige fällt auseinander",
-      "Kein Gedächtnis zwischen Gesprächen, nie",
-      "Kann weder in Ihre E-Mail noch Ihre Projekttools",
-      "Nur Apple mit einer Roadmap die Sie weder sehen noch formen",
-      "Großartig bei Timern, nutzlos an Dienstagen"
+      "Siri AI braucht ein Gerät mit Apple Intelligence",
+      "Stand Dezember 2026 nicht auf iPhone oder iPad in der EU und nicht in Festlandchina",
+      "Nur Apple-Geräte, kann Ihnen also nicht zu Android oder Windows folgen",
+      "Für Anfragen im Moment gemacht, weniger für Aufgaben, die Stunden dauern oder sich wöchentlich wiederholen",
+      "Von Apple noch als Beta bezeichnet"
     ],
-    "whyPeopleLook": "Jeder liebt Siri den ersten Monat und verzeiht ihr die nächsten hundert. Die Decke bewegt sich nie: kein Gedächtnis, keine Tools, keine Nachverfolgung. Wer eine Siri-Alternative sucht, ist nicht wütend auf Apple; er hat nur Jobs die Siri nicht berühren kann. Sie wollen dasselbe normal-reden-Gefühl verbunden mit einem Assistenten der Dinge wirklich beendet.",
+    "whyPeopleLook": "Die neue Siri in iOS 27 ist ein echter Fortschritt. Trotzdem suchen Menschen eine Alternative, aus drei Hauptgründen. Ihr Gerät oder Land hat sie nicht: Siri AI braucht Apple Intelligence, und auf iPhones in der EU gibt es sie noch nicht. Sie nutzen einen Teil des Tages Android oder Windows. Oder sie wollen einen Assistenten, der eine Aufgabe übernimmt und sie abschließt, über die Tools hinweg, in denen sie arbeiten, ohne bei jedem Schritt gefragt zu werden.",
     "gaiaReplaces": [
-      "Jede E-Mail von Hand sortieren die Siri nicht lesen kann",
-      "Ohne Vorbereitung in Meetings gehen",
-      "Aufgaben über Apps im Kopf verfolgen",
-      "Sich einem Assistenten ohne Gedächtnis wiederholen"
+      "Jeden Montag dasselbe verlangen",
+      "Recherche, die zehn Tabs und eine Stunde braucht",
+      "Nachfassen, Buchungen und Formulare, die Sie von Hand erledigen würden",
+      "Informationen zwischen Ihren Arbeits-Apps verschieben"
     ],
     "gaiaAdvantages": [
-      "Sortiert Postfach und entwirft Antworten bevor Sie fragen",
-      "Brieft Sie vor jedem Termin mit vollem Kontext",
-      "Führt Aufgaben und Nachverfolgung zahlreiche plus Tools",
-      "Erinnert Muster mit graphbasiertem Gedächtnis",
-      "Source-available, auf allen Plattformen"
+      "Läuft auf jedem Handy oder Computer, per Text oder Sprache",
+      "Erledigt längere Aufgaben im Hintergrund",
+      "Arbeitet in Slack, Notion, GitHub, Linear und anderen Arbeitstools",
+      "Fragt nach, bevor er sendet, postet, bezahlt oder löscht",
+      "Öffentlicher Code, und Sie können ihn auf Ihrem eigenen Server betreiben"
     ],
     "migrationSteps": [
-      "Behalten Sie Siri für Timer, Anrufe und Gerätebefehle",
-      "Verbinden Sie Gmail und Kalender mit GAIA für die Arbeitsschicht",
-      "Bitten Sie GAIA Sie vor Ihrem nächsten Meeting zu briefen",
-      "Verschieben Sie Postfach-Triage zu GAIA und gewinnen Sie Ihre Morgen zurück"
+      "Behalten Sie Siri für Anrufe, Timer, Musik und Einstellungen",
+      "Verbinden Sie E-Mail, Kalender und Arbeits-Apps mit GAIA",
+      "Verknüpfen Sie iMessage, damit GAIA neben Ihren anderen Chats liegt",
+      "Übergeben Sie zuerst eine wöchentliche Aufgabe und dann mehr"
     ],
     "faqs": [
       {
-        "answer": "Nein. Siri macht Gerätebefehle und kurze Fragen. Postfach, Kalenderführung und toolübergreifende Arbeit brauchen GAIA.",
-        "question": "Kann Siri meinen Arbeitstag?"
+        "question": "Was ist die beste Siri-Alternative für das iPhone?",
+        "answer": "Für längere Aufgaben probieren Sie GAIA: Er läuft in iMessage, Sie müssen nichts Neues öffnen. Für schnelle Fragen sind die Apps von ChatGPT, Gemini und Claude gut. Keine davon kann Ihr iPhone so steuern wie Siri."
       },
       {
-        "answer": "GAIA Pro ist ein fester Preis von ${{PRO_MONTHLY_PRICE}} im Monat. Es läuft auf Apple-Geräten und überall sonst.",
-        "question": "Was kostet GAIA?"
+        "question": "Kann ich GAIA auf Android statt Siri nutzen?",
+        "answer": "Ja, für alles außer der Steuerung des Handys. GAIA läuft in WhatsApp und Telegram und im Browser. Für das Handy selbst nutzt Android Gemini."
       },
       {
-        "answer": "Behalten Sie Siri für Timer und Anrufe. Verbinden Sie Gmail und Kalender mit GAIA, bitten Sie um ein Morgenbriefing und spüren Sie den Unterschied an einem Tag.",
-        "question": "Wie starte ich mit GAIA neben Siri?"
+        "question": "Kann GAIA auf „Hey Siri“ reagieren?",
+        "answer": "Nein. Apple behält das Siri vor. Sie schreiben GAIA oder sprechen in der Web-App mit ihm."
+      },
+      {
+        "question": "Was kostet GAIA?",
+        "answer": "Gehostetes GAIA kostet ${{PRO_MONTHLY_PRICE}}/Monat. Selbsthosten ist für privaten, nicht-kommerziellen Gebrauch kostenlos. Siri ist in Ihrem Gerät enthalten."
       }
     ],
     "comparisonRows": [
       {
-        "feature": "Kernansatz",
-        "gaia": "Proaktives Produktivitäts-OS über alle Ihre Tools",
-        "competitor": "Eingebaute Sprachbefehle auf iPhone, iPad und Mac"
+        "feature": "Geräte",
+        "gaia": "Jedes Handy oder jeder Computer",
+        "competitor": "Apple-Geräte"
       },
       {
-        "feature": "Was es tut",
-        "gaia": "Postfach-Triage, Briefings, Planung, Aufgaben, Workflows",
-        "competitor": "Timer, Anrufe, Nachrichten, kurze Fragen"
+        "feature": "Stärke",
+        "gaia": "Aufgaben mit vielen Schritten",
+        "competitor": "Schnelle Anfragen auf Ihrem Gerät"
       },
       {
-        "feature": "Mehrstufige Arbeit",
-        "gaia": "Plant und fährt mehrstufige Arbeit über Tools",
-        "competitor": "Einzelne Befehle, keine Nachverfolgung"
+        "feature": "Arbeitet, während Sie weg sind",
+        "gaia": "Ja",
+        "competitor": "Meist auf Nachfrage"
       },
       {
-        "feature": "Gedächtnis",
-        "gaia": "Graphbasiertes Gedächtnis das Ihre Gewohnheiten über Zeit lernt",
-        "competitor": "Kein Gedächtnis zwischen Gesprächen"
+        "feature": "Steuert das Handy",
+        "gaia": "Nein",
+        "competitor": "Ja"
       },
       {
-        "feature": "Plattformen",
-        "gaia": "Web, Desktop, Mobil, WhatsApp, Telegram, Slack, Discord",
-        "competitor": "Nur Apple-Geräte"
-      },
-      {
-        "feature": "Offenheit",
-        "gaia": "Source-available und selbst hostbar via Docker",
-        "competitor": "Geschlossen, Apple gibt die Roadmap vor"
+        "feature": "Selbst betreiben",
+        "gaia": "Ja, mit Docker",
+        "competitor": "Nein"
       }
     ]
   },

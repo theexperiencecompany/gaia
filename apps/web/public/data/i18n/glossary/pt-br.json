@@ -4876,51 +4876,66 @@
   },
   "instinct": {
     "term": "Instinct",
-    "metaTitle": "O que é Instinct: agente de IA por SMS e WhatsApp",
-    "metaDescription": "Instinct é um agente de IA da Spear Street para viagens e recados por texto ou chamada. O que faz, se é aberto a todos e quando a GAIA serve melhor.",
-    "definition": "Instinct é um agente de IA da Spear Street que resolve reservas de viagens e recados por texto ou chamada. Você fala com ele por WhatsApp, iMessage ou e-mail, e ele trabalha em seus apps e dispositivos conectados.",
-    "extendedDescription": "Instinct funciona onde você já escreve. Não há app para aprender nem painel para conferir. Você manda uma mensagem sobre um voo, uma reserva ou um recado, e o agente resolve para você.\n\nO produto cresceu com lista de espera, focado em acertar viagens e recados antes de se expandir. Esse foco estreito é a ideia: Instinct quer ser o jeito mais rápido de delegar uma tarefa por texto.\n\nAgentes de texto trocam abertura por comodidade. Instinct conecta e-mail, mensagens, agenda e dispositivos, e guarda suas preferências. O custo é controle: é um produto fechado por convite que você não pode ver nem rodar você mesmo.",
+    "metaTitle": "O que é Instinct AI? Como funciona, apps e WhatsApp",
+    "metaDescription": "Instinct é um assistente de IA para quem você escreve ou liga para reservar, comprar e planejar. Veja como funciona, se é grátis e o que houve no WhatsApp.",
+    "definition": "O Instinct é um assistente pessoal de IA da Spear Street para quem você escreve ou liga. Ele se conecta ao seu e-mail, agenda e documentos, e usa um telefone e um computador para reservar, comprar e planejar coisas para você.",
+    "extendedDescription": "Como funciona: você manda uma mensagem ao Instinct, como \"reserve uma mesa para sexta\" ou \"pague as contas deste mês\". Ele usa as contas que você conectou, além de um telefone e um navegador próprios, e consulta você antes de comprar qualquer coisa. Ele também pode agir primeiro, por exemplo quando seu voo atrasa.\n\nOnde dá para usar: iMessage, SMS, RCS no Android nos Estados Unidos, Telegram, Signal, e-mail e ligações. Também há apps para iPhone e Android. Dá para colocar em um grupo, mesmo que seus amigos não usem.\n\nO que aconteceu no WhatsApp: a Meta restringiu os assistentes de outras empresas a partir de 14 de dezembro de 2026. O Instinct continua funcionando no WhatsApp na Europa, no Brasil e na Turquia, onde os órgãos reguladores intervieram. O regulador do Reino Unido disse à Meta para voltar a aceitar assistentes rivais enquanto investiga.\n\nQuanto custa: por enquanto, o Instinct não cobra nada. Os termos permitem cobrar depois, e no começo de dezembro o acesso ainda era por convite.",
     "keywords": [
       "instinct ai",
       "o que é instinct ai",
-      "agente sms instinct",
-      "spear street instinct",
-      "lista de espera instinct"
+      "como funciona o instinct",
+      "instinct whatsapp",
+      "instinct android",
+      "instinct ai é grátis",
+      "spear street instinct"
     ],
-    "howGaiaUsesIt": "GAIA encontra você nos mesmos lugares: funciona em WhatsApp e Telegram, não só na web. A diferença é controle. GAIA é source-available e auto-hospedável com diversas integrações, então uma viagem reservada conecta agenda, caixa e tarefas num sistema que você pode ver.",
+    "howGaiaUsesIt": "O GAIA é o mesmo tipo de assistente para uma parte maior da sua vida: tarefas do dia a dia, e também pesquisas, documentos, follow-ups e as ferramentas que você usa no trabalho. Dá para mandar mensagem no iMessage, WhatsApp, Telegram, Slack ou Discord. O código é público, e você pode hospedar.",
     "faqs": [
       {
-        "question": "O que faz Instinct?",
-        "answer": "Instinct resolve reservas de viagens e recados do dia a dia por SMS e WhatsApp. Você descreve o que precisa em um texto e o agente organiza."
+        "question": "O Instinct AI é grátis?",
+        "answer": "Sim, por enquanto o Instinct é grátis. Em dezembro de 2026 os termos dizem que o acesso é gratuito e que o Instinct pode passar a cobrar, com aviso prévio. O que ele comprar para você é pago à parte."
       },
       {
-        "question": "Instinct está aberto a todos?",
-        "answer": "Instinct cresceu com lista de espera enquanto a equipe focava em viagens e recados. O acesso se ampliou com o tempo, então confira o site para a disponibilidade atual."
+        "question": "Ainda posso usar o Instinct no WhatsApp?",
+        "answer": "Só na Europa, no Brasil e na Turquia. No resto do mundo parou em 14 de dezembro de 2026, quando a Meta restringiu os assistentes de outras empresas. Sua conta passa para mensagens de texto, Telegram, Signal ou o app do Instinct."
+      },
+      {
+        "question": "Existe app do Instinct para Android e iPhone?",
+        "answer": "Sim, para os dois. No Android ele também funciona no Google Mensagens por RCS, começando pelos Estados Unidos."
+      },
+      {
+        "question": "É seguro usar o Instinct?",
+        "answer": "Segundo o Instinct, ele só vê o que você conecta e consulta você antes de compras. Algumas informações podem ser usadas para treinar IA, a não ser que você recuse nos ajustes, e os dados do Google Workspace ficam fora disso."
       }
     ]
   },
   "openai-dots": {
     "term": "OpenAI Dots",
-    "metaTitle": "OpenAI Dots: o que é e como difere de um assistente",
-    "metaDescription": "Dots é o agente persistente da OpenAI: aprende suas metas, roda no próprio computador na nuvem e conecta milhares de apps. O que cobre e quando a GAIA serve.",
-    "definition": "Dots é o agente persistente da OpenAI para trabalho contínuo. Aprende suas preferências e metas, roda no próprio computador na nuvem e conecta milhares de apps por ChatGPT, Slack e Teams.",
-    "extendedDescription": "A ideia por trás de Dots é simples: um agente que segue no trabalho após o chat. Guarda suas metas, aprende com retornos e segue trabalhando em segundo plano.\n\nEm 2026 a superfície ainda evolui, então trate o que lê sobre Dots como foto do momento, não como ficha técnica.\n\nDots divide um limite com todo agente fechado: roda na nuvem da OpenAI, então você não pode ver o código nem hospedar você mesmo. Essa falta de controle um assistente aberto cobre.",
+    "metaTitle": "O que é OpenAI Dots no ChatGPT? Planos e limites",
+    "metaDescription": "Um dot é o assistente proativo da OpenAI no ChatGPT, com computador próprio na nuvem. Veja quais planos incluem, como mandar mensagem e onde ele para.",
+    "definition": "Os dots são os assistentes proativos da OpenAI no ChatGPT. O seu dot aprende o que importa para você, trabalha no próprio computador na nuvem e volta com o trabalho pronto ou com uma pergunta, no ChatGPT, no Slack ou no Teams.",
+    "extendedDescription": "Um dot difere de um chat comum em um ponto: ele não para quando a conversa acaba. Você conta o que importa e conecta seus apps. Depois ele fica atento a coisas para fazer, trabalha nelas e traz o resultado.\n\nO que ele faz: os exemplos da própria OpenAI são perceber uma conta que subiu, pedir que cubram um preço, cobrar retornos e montar um site pequeno. Ele tem navegador próprio e pode usar mais de 4.000 apps. Você também pode deixar que ele use seu computador.\n\nQuem tem um: maiores de 18 anos no ChatGPT Plus, Pro, Business e Enterprise. Desde 14 de dezembro de 2026 isso inclui o EEE, o Reino Unido e a Suíça. O plano grátis não tem.\n\nOnde ele para: há um limite diário para trabalhos mais pesados. Ações que podem compartilhar informações ou afetar suas contas são conferidas com as suas regras, e algumas precisam da sua aprovação. Mandar mensagem de texto ao dot é uma beta para alguns usuários Pro nos Estados Unidos, Canadá e México, em conversa individual.",
     "keywords": [
       "openai dots",
       "o que é openai dots",
-      "dots ai agent",
-      "openai dots explicado",
-      "assistente dots"
+      "chatgpt dot",
+      "chatgpt dots explicado",
+      "mandar mensagem para o dot",
+      "agente de ia dots"
     ],
-    "howGaiaUsesIt": "GAIA é o assistente aberto para o trabalho que cruza ferramentas e tempo. Conecta diversas ferramentas, constrói memória em grafo de como você trabalha e roda em código que você pode ver e hospedar.",
+    "howGaiaUsesIt": "O GAIA funciona com a mesma ideia fora do ChatGPT. Você manda mensagem no iMessage, WhatsApp, Telegram, Slack ou Discord, ele toca a tarefa e pergunta antes de qualquer coisa sair. O código é público, então dá para hospedar por conta própria.",
     "faqs": [
       {
-        "question": "O que é OpenAI Dots?",
-        "answer": "Dots é um agente persistente que segue trabalhando após o chat. É a via sempre ativa, não o assistente aberto."
+        "question": "Os dots do ChatGPT são grátis?",
+        "answer": "Não. Eles vêm no ChatGPT Plus, Pro, Business e Enterprise sem custo extra, e o plano grátis não inclui."
       },
       {
-        "question": "Como Dots difere de um assistente de IA completo?",
-        "answer": "Os dois lembram e agem. A diferença é controle: Dots roda fechado na nuvem da OpenAI, e GAIA é source-available e auto-hospedável com memória sob seu controle."
+        "question": "Como mando mensagem para o meu dot?",
+        "answer": "Se você está na beta, configura no ChatGPT e depois usa o iMessage, ou RCS no Android. Em dezembro de 2026 isso é limitado a alguns usuários Pro nos Estados Unidos, Canadá e México, e um dot não entra em grupos de mensagem."
+      },
+      {
+        "question": "Qual é a diferença entre o ChatGPT e um dot?",
+        "answer": "O ChatGPT responde quando você pergunta. Um dot mantém responsabilidades: procura o que fazer em segundo plano, trabalha no próprio computador e vem até você quando algo está pronto ou precisa de uma decisão."
       }
     ]
   },
@@ -4929,7 +4944,7 @@
     "metaTitle": "O que é o Meta Muse? Preço, países e WhatsApp",
     "metaDescription": "Meta Muse é um agente de IA pessoal que reserva, compra e manda e-mails por você. Veja o que faz, quanto custa, onde está disponível e como usar no WhatsApp.",
     "definition": "Muse é o agente de IA pessoal da Meta. Você diz o que quer, no app próprio, na web ou no WhatsApp, e ele faz o trabalho do próprio computador na nuvem, perguntando antes de mandar um e-mail ou comprar algo.",
-    "extendedDescription": "O Muse foi lançado nos Estados Unidos em 8 de setembro de 2026. Depois chegou a Singapura em outubro, à UE em 7 de dezembro e à Índia em meados de dezembro. É para maiores de 18 anos, e na Índia começou no iPhone e no WhatsApp, com o Android vindo depois.\n\nO que ele faz: abre um navegador, preenche formulários, reserva viagens, manda e-mails, faz compras e trabalha em metas mais longas, como economizar dinheiro ou planejar uma viagem. Continua trabalhando depois que você fecha o app. Também pode criar pequenas ferramentas para você, chamadas spaces, como um planejador da família ou um controle de economias. Desde 21 de dezembro, o Muse Network deixa o seu Muse combinar planos com o de um amigo.\n\nQuanto custa: a Meta diz que é grátis para quase tudo que as pessoas precisam. Dois planos pagos, Power e Maximum, dão mais uso.\n\nComo é mantido sob controle: o Muse de cada pessoa roda na própria máquina virtual. Um agente separado chamado Sentinel precisa aprovar tudo que chega ao mundo externo, e o Muse pergunta antes de ações sensíveis. A Meta diz que ele não consegue ver suas senhas nem os dados do cartão, e que suas conversas não são compartilhadas com os sistemas de anúncios. Você pode recusar que elas treinem a IA da Meta.",
+    "extendedDescription": "O Muse foi lançado nos Estados Unidos em 8 de setembro de 2026. Depois chegou a mais países, entre eles Singapura, Brasil, Austrália, Coreia do Sul e os países do Golfo, à UE em 7 de dezembro e à Índia em meados de dezembro. É para maiores de 18 anos, e na Índia começou no iPhone e no WhatsApp, com o Android depois.\n\nO que ele faz: abre um navegador, preenche formulários, reserva viagens, manda e-mails, faz compras e trabalha em metas mais longas, como economizar dinheiro ou planejar uma viagem. Continua trabalhando depois que você fecha o app. Também pode criar pequenas ferramentas para você, chamadas spaces, como um planejador da família ou um controle de economias. Desde 21 de dezembro, o Muse Network deixa o seu Muse combinar planos com o de um amigo.\n\nQuanto custa: a Meta diz que é grátis para quase tudo que as pessoas precisam. Dois planos pagos, Power e Maximum, dão mais uso.\n\nComo é mantido sob controle: o Muse de cada pessoa roda na própria máquina virtual. Um agente separado chamado Sentinel precisa aprovar tudo que chega ao mundo externo, e o Muse pergunta antes de ações sensíveis. A Meta diz que ele não consegue ver suas senhas nem os dados do cartão, e que suas conversas não são compartilhadas com os sistemas de anúncios. Você pode recusar que elas treinem a IA da Meta.",
     "keywords": [
       "meta muse",
       "o que é meta muse",
@@ -5055,102 +5070,122 @@
     ]
   },
   "friend-pendant": {
-    "term": "Friend Pendant",
-    "metaTitle": "O que é o pingente Friend? Preço e o que ele faz",
-    "metaDescription": "Friend é um pingente de IA de US$ 249 (v2) que ouve seu dia e escreve como um companheiro. Saiba o que faz e como GAIA difere.",
-    "definition": "Friend é um pingente de IA de US$ 249 (v2) que você usa no pescoço. Ouve seu dia e escreve como um companheiro, mas não gerencia seu e-mail nem sua agenda.",
-    "extendedDescription": "Friend está sempre com você, e essa é toda a proposta. O pingente ouve o que você ouve e responde por texto com observações, lembretes e conversa. É companhia, não software.\n\nA troca é o alcance. Friend conhece seu dia porque ouviu. Não lê sua caixa, não vê sua agenda nem conclui tarefas nas suas ferramentas. Quando algo precisa ser feito, é você quem faz.\n\nCompanheiros wearables e assistentes completos atendem necessidades diferentes. Um acompanha seu dia. O outro limpa o trabalho para você aproveitar.",
+    "term": "Friend",
+    "metaTitle": "Pingente Friend AI: o que faz e o que mudou",
+    "metaDescription": "Friend é uma IA de companhia para conversar online ou usar como pingente. Veja o que mudou em dezembro de 2026: tarefas, chat na web e um pacote mensal.",
+    "definition": "Friend é uma IA de companhia. Dá para conversar com ele na web ou usar como um pingente que ouve o seu dia e fala com você. Desde dezembro de 2026 ele também faz tarefas, como compras.",
+    "extendedDescription": "O Friend foi lançado como um colar que se comprava uma vez. Ele ouvia o que você ouvia e mandava mensagens sobre isso, como um amigo que foi junto.\n\nO que mudou: em 22 de dezembro de 2026 a empresa o relançou. Agora o Friend tem um chat na web que não precisa de hardware, com 50 mensagens grátis por mês e assinatura depois disso. O novo pingente, com bateria que dura mais, vem em um pacote mensal que está entre os mais caros em IA. O fundador diz que mantê-lo para um usuário ativo custa centenas de dólares por mês.\n\nO que ele faz agora: continua fazendo companhia, e pode navegar na web e comprar coisas depois da sua aprovação.\n\nPontos de atenção: um pingente que ouve também grava quem está em volta. O Friend não publicou uma lista de apps de e-mail, agenda ou trabalho aos quais se conecta, então não conte com ele para sua caixa de entrada.",
     "keywords": [
-      "friend pendant",
+      "pingente friend",
       "o que é friend ai",
-      "pingente friend ia",
+      "pingente friend ai",
+      "preço pingente friend",
       "friend wearable",
-      "friend companhia ia"
+      "ia de companhia friend"
     ],
-    "howGaiaUsesIt": "GAIA é a resolução que Friend nem tenta. Lê seu e-mail, gerencia sua agenda, cria tarefas e age em diversas ferramentas. Muita gente iria querer os dois: um pingente para companhia e GAIA para o trabalho. Se escolher um, escolha o que esvazia seu prato.",
+    "howGaiaUsesIt": "O Friend é uma companhia que começou a fazer tarefas. O GAIA é um assistente com quem é fácil conversar. Se você quer tarefas feitas no e-mail, na agenda, em documentos e na web, o GAIA faz isso por mensagem, sem nada para vestir.",
     "faqs": [
       {
-        "question": "Quanto custa Friend?",
-        "answer": "O pingente Friend custa US$ 249 (v2). Ouve ao longo do dia e fala por texto como um companheiro."
+        "question": "O Friend é grátis?",
+        "answer": "O chat na web do Friend dá 50 mensagens grátis por mês, depois é preciso assinar. O pingente vem com um pacote mensal separado e muito mais caro."
       },
       {
-        "question": "Friend gerencia e-mail ou tarefas?",
-        "answer": "Não. Friend ouve e conversa, mas não conecta e-mail, agenda nem ferramentas de tarefas. Esse é o trabalho de um assistente completo como GAIA."
+        "question": "O Friend cuida do meu e-mail ou da minha agenda?",
+        "answer": "Ele não diz que cuida. Em dezembro de 2026 ele conversa, navega na web e compra coisas que você aprova. Para e-mail e agenda você precisa de um assistente que se conecte a eles, como o GAIA."
+      },
+      {
+        "question": "O pingente Friend grava tudo?",
+        "answer": "Ele escuta enquanto você o usa, e é assim que sabe do seu dia. Avise as pessoas que estão com você, porque alguns lugares exigem o consentimento delas."
       }
     ]
   },
   "omi": {
-    "term": "OMI",
+    "term": "Omi",
     "metaTitle": "OMI: o que é o pingente de IA e o que ele não faz",
-    "metaDescription": "OMI é um pingente de IA source-available e barato que ouve conversas para você buscar depois. Veja o que ele faz, o que deixa de fazer e como o GAIA age.",
-    "definition": "OMI é um pingente de IA source-available que ouve conversas e deixa para buscar depois. O hardware é aberto e barato.",
-    "extendedDescription": "OMI aposta na via aberta em wearables. O hardware ouve seu dia e o software aberto vira essas conversas em um registro pesquisável que você controla.\n\nPor ser source-available, você pode conferir o que faz com seu áudio e rodar partes por conta própria. Essa transparência é rara numa categoria feita de microfones sempre ligados.\n\nCapturar é só meia tarefa. OMI lembra o que foi dito. Não redige o e-mail de follow-up, não cria a tarefa nem atualiza a agenda. Lembrar sem agir igual deixa a lista pendente.",
+    "metaDescription": "Omi é um pingente de IA de código aberto que ouve o seu dia, resume e lista pendências. Veja como funciona, quanto custa e o que ele deixa para você.",
+    "definition": "Omi é um pingente de IA de código aberto que ouve suas conversas e lembra delas. Ele escreve resumos, lista o que você prometeu e responde perguntas sobre qualquer coisa que você tenha ouvido.",
+    "extendedDescription": "Você usa o Omi no pescoço, ou usa o app de celular ou de computador sem o pingente. Ele transcreve as conversas enquanto acontecem e entrega um resumo com as decisões e os próximos passos. Semanas depois dá para perguntar \"o que a Sarah disse sobre o orçamento?\" e receber a resposta.\n\nAo que ele se conecta: o Omi envia pendências para seu app de tarefas e mantém a agenda em dia, e tem uma loja de complementos. O servidor MCP dele permite que Claude, ChatGPT e Cursor pesquisem suas memórias. O app de computador também pode captar o que está na tela.\n\nQuanto custa: você compra o pingente uma vez. O Omi inclui um plano grátis, e um plano pago acrescenta mais. Os apps, o servidor, o firmware e os projetos de hardware são de código aberto sob a licença MIT.\n\nO que ele não faz: o Omi é feito para lembrar e avisar. Trabalhos mais longos, como escrever a proposta ou organizar a viagem, continuam com você ou com outro assistente. Também é preciso pensar no consentimento, porque ele grava quem está em volta.",
     "keywords": [
       "omi ai",
       "o que é omi",
       "pingente omi",
+      "pingente de ia omi",
       "omi wearable",
-      "pingente ia aberto"
+      "pingente de ia código aberto"
     ],
-    "howGaiaUsesIt": "GAIA respeita a ética aberta e divide: GAIA é todo source-available e auto-hospedável via Docker. Onde OMI para na lembrança, GAIA segue até a ação, e vira o contexto capturado em e-mails redigidos, tarefas criadas e eventos agendados em diversas integrações.",
+    "howGaiaUsesIt": "O Omi lembra o que foi dito e o GAIA faz o que vem depois. Conte ao GAIA o que você prometeu, ou conecte o app de tarefas em que o Omi escreve, e ele redige os e-mails, faz os documentos e cobra as respostas. Não há nada para vestir e ele não grava o ambiente.",
     "faqs": [
       {
-        "question": "Quanto custa OMI?",
-        "answer": "OMI é hardware aberto de preço acessível, e o software é source-available para inspecionar e auto-hospedar."
+        "question": "O Omi é de código aberto?",
+        "answer": "Sim. Os apps de celular e computador, o servidor, o firmware e os projetos de hardware são publicados sob a licença MIT. O serviço hospedado na nuvem e o plano pago são do próprio Omi."
       },
       {
-        "question": "OMI é mesmo source-available?",
-        "answer": "Sim. OMI é source-available, então você pode inspecionar o código e auto-hospedar partes. É uma vantagem real de privacidade contra wearables fechados."
+        "question": "Preciso de assinatura para usar o Omi?",
+        "answer": "Não. O Omi inclui um plano grátis com o pingente. O plano pago dá mais uso dos melhores modelos de IA dele."
+      },
+      {
+        "question": "O Omi funciona sem o pingente?",
+        "answer": "Sim. O app de celular e o de computador conseguem ouvir sozinhos. O pingente existe para que não seja preciso lembrar de iniciá-los."
       }
     ]
   },
   "gemini-assistant": {
     "term": "Gemini Assistant",
     "metaTitle": "O que é Gemini Assistant? Diferenças para o GAIA",
-    "metaDescription": "Gemini Assistant é a IA integrada em telefones Android para comandos de voz. Saiba o que cobre e onde um assistente completo assume.",
-    "definition": "Gemini Assistant é a IA integrada em telefones Android. Responde perguntas, põe temporizadores e controla seu aparelho por voz.",
-    "extendedDescription": "Se você segurar o botão de ligar num Android moderno, aparece Gemini Assistant. Cuida dos trabalhos clássicos do telefone: ligar, pôr alarmes, tocar música, responder perguntas rápidas e trocar ajustes do aparelho.\n\nÉ um assistente de aparelho, não de trabalho. Não tria sua caixa, não prepara briefings de reunião nem gerencia projetos nas suas ferramentas. Quando o telefone volta ao bolso, a ajuda para.\n\nEsta página trata do assistente do telefone. O chatbot Gemini do Google e o antigo Google Assistente têm páginas próprias.",
+    "metaDescription": "O Gemini substituiu o Google Assistant no Android. Veja o que ele faz, o que é o Tasks no Gemini, onde funciona e como difere de um agente de IA.",
+    "definition": "Gemini Assistant é o assistente de IA do Google nos celulares Android. Ele substituiu o Google Assistant em setembro de 2026. Comanda o celular por voz, responde perguntas e agora pode assumir tarefas nos seus apps e na web.",
+    "extendedDescription": "Segure o botão de energia de um celular Android e o Gemini abre. Ele faz chamadas, define alarmes, toca música e muda ajustes, como o Google Assistant fazia. Nos celulares não há mais opção para voltar atrás. As caixas de som e telas inteligentes do Google ainda usam o Assistant por enquanto.\n\nA novidade é o Tasks. Você troca o app Gemini de Chat para Tasks e descreve um trabalho, como cancelar a inscrição em newsletters ou acompanhar preços de hotéis. O Gemini usa seus apps do Google, mais de 50 apps de outras empresas que dá para conectar e um navegador. As tarefas podem rodar em horários marcados.\n\nOnde ele para: o Tasks do Gemini é grátis para maiores de 18 anos em 190 países e territórios. Ele não é oferecido no EEE, no Reino Unido, na Suíça nem na Nigéria, nem em contas de trabalho ou escolares.\n\nEsta página é sobre o assistente do seu celular. O chatbot Gemini do Google e o antigo Google Assistant têm páginas próprias.",
     "keywords": [
       "gemini assistant",
       "o que é gemini assistant",
-      "gemini assistente android",
-      "assistente telefone gemini",
-      "gemini voz android"
+      "assistente gemini android",
+      "tasks no gemini",
+      "gemini substituiu google assistant",
+      "assistente gemini do celular"
     ],
-    "howGaiaUsesIt": "GAIA segue onde o assistente do telefone para. Lê seu Gmail, prepara briefings antes de reuniões, cria tarefas desde conversas e lembra contexto por semanas. Use a voz para temporizadores e ligações; use GAIA para tudo que cruza mais de um app.",
+    "howGaiaUsesIt": "O Gemini é melhor em um celular Android e nos apps do Google. O GAIA é melhor por mensagem, entre ferramentas de empresas diferentes, e funciona na Europa e com contas de trabalho. Dá para usar os dois: o Gemini no celular, o GAIA nas tarefas.",
     "faqs": [
       {
-        "question": "O que é Gemini Assistant?",
-        "answer": "Gemini Assistant é o assistente de voz integrado em telefones Android. Cuida de ligações, temporizadores, ajustes do aparelho e perguntas rápidas por voz."
+        "question": "O Gemini é a mesma coisa que o Google Assistant?",
+        "answer": "Não. O Gemini o substituiu em celulares e tablets Android a partir de setembro de 2026. Faz quase as mesmas coisas e ainda mantém conversas mais longas e executa tarefas. Alguns comandos simples funcionam de outro jeito."
       },
       {
-        "question": "Como Gemini Assistant difere de GAIA?",
-        "answer": "Gemini Assistant cuida do seu telefone. GAIA cuida do seu trabalho: tria e-mail, gerencia agenda, conclui tarefas e guarda memória em todas as suas ferramentas."
+        "question": "O Gemini Assistant é grátis?",
+        "answer": "Sim. O assistente Gemini e o Tasks são grátis onde são oferecidos. Os planos pagos do Google AI acrescentam mais."
+      },
+      {
+        "question": "Por que não vejo o Tasks no Gemini?",
+        "answer": "Talvez ele não seja oferecido onde você está: o EEE, o Reino Unido, a Suíça e a Nigéria não têm. Também é preciso ter 18 anos ou mais e estar conectado com uma conta Google pessoal."
       }
     ]
   },
   "siri": {
     "term": "Siri",
-    "metaTitle": "Siri: o que é, o que faz bem e onde ele para",
-    "metaDescription": "Siri é o assistente de voz de todo iPhone, iPad e Mac. Veja por que pedidos de várias etapas quebram, por que não há memória e quando a GAIA ajuda mais.",
-    "definition": "Siri é o assistente de voz integrado em cada iPhone, iPad e Mac. Cuida de comandos rápidos como temporizadores, ligações e perguntas simples.",
-    "extendedDescription": "Siri foi o primeiro assistente de voz de massa e ainda domina a camada de comandos rápidos em aparelhos Apple. Peça um temporizador, uma ligação, direções ou o clima, e responde em um segundo.\n\nO teto é conhecido. Pedidos de várias etapas quebram, não há memória entre conversas e não trabalha dentro do seu e-mail ou ferramentas de projeto. Usuários avançados batem nesse teto rápido.\n\nSiri cuida do seu aparelho. Nunca foi feita para carregar sua jornada, que é justo a lacuna que um assistente proativo preenche.",
+    "metaTitle": "O que é Siri AI? O que mudou no iOS 27",
+    "metaDescription": "A Siri é a assistente da Apple, refeita no iOS 27 como Siri AI. Veja o que ela faz agora, quais aparelhos e países têm e que tarefas ainda ficam com você.",
+    "definition": "A Siri é a assistente integrada aos aparelhos da Apple. No iOS 27 a Apple a refez como Siri AI, que mantém uma conversa, acha coisas nas suas mensagens, e-mails e fotos, e executa ações nos seus apps.",
+    "extendedDescription": "Por anos a Siri foi boa com timers e chamadas e se perdia com qualquer coisa mais longa. A Siri AI, lançada com o iOS 27 em setembro de 2026, é um produto diferente com o mesmo nome.\n\nO que há de novo: dá para digitar ou falar naturalmente e fazer perguntas em sequência. Ela acha um e-mail ou uma foto a partir de uma descrição vaga, usa o que está na tela e age em apps como Mensagens, Mail e Música. Tem um app próprio que guarda as conversas, e desde o iOS 27.2 lembra delas.\n\nQuem tem: quem tem um aparelho com Apple Intelligence, em um idioma compatível. Não está no iPhone nem no iPad na UE, nem na China continental, e a Apple ainda chama de beta.\n\nOnde ela para: a Siri atende pedidos no seu aparelho. Uma tarefa que leva uma hora, se repete toda semana ou passa por várias ferramentas de trabalho continua por sua conta.",
     "keywords": [
       "siri",
-      "o que é siri",
-      "siri apple assistente",
-      "siri voz assistente",
-      "limites da siri"
+      "o que é siri ai",
+      "siri ai ios 27",
+      "novidades da siri",
+      "limitações da siri",
+      "siri ai europa"
     ],
-    "howGaiaUsesIt": "GAIA faz o trabalho que Siri não alcança. Tria sua caixa antes de você acordar, prepara briefings para cada reunião, cria tarefas desde e-mails e mensagens, e lembra seus padrões em ferramentas. Deixe temporizadores com Siri; dê a jornada para GAIA.",
+    "howGaiaUsesIt": "A Siri comanda o celular. O GAIA tira tarefas da sua lista: faz a pesquisa, preenche o formulário, cobra a resposta e repete na semana seguinte. Dá para mandar mensagem ao GAIA pelo iMessage no mesmo iPhone, então muita gente usa os dois.",
     "faqs": [
       {
-        "question": "Para que serve Siri?",
-        "answer": "Siri cuida de comandos rápidos de voz em aparelhos Apple: temporizadores, ligações, mensagens, direções e perguntas simples. Trabalho complexo de várias etapas fica grande demais."
+        "question": "O que a nova Siri consegue fazer?",
+        "answer": "Ela mantém uma conversa, responde perguntas com informações da web, acha coisas nas suas mensagens, e-mails, fotos e notas, usa o que está na tela e age em muitos apps. Continua ligando timers e fazendo chamadas."
       },
       {
-        "question": "Como Siri difere de GAIA?",
-        "answer": "Siri cuida do seu aparelho por voz. GAIA cuida do seu trabalho: tria caixa, gerencia agenda, tarefas e memória em diversas ferramentas. Complementam mais do que competem."
+        "question": "Quais iPhones têm a Siri AI?",
+        "answer": "Os compatíveis com Apple Intelligence, com iOS 27 e em um idioma compatível. Ela não está disponível no iPhone na UE nem na China continental em dezembro de 2026."
+      },
+      {
+        "question": "Qual é a diferença entre a Siri e um agente de IA?",
+        "answer": "A Siri ajuda quando você pede, no seu aparelho. Um agente recebe um objetivo, avança pelas etapas sozinho e volta com o resultado. O GAIA é um agente."
       }
     ]
   },

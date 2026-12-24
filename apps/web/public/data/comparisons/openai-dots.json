@@ -1,71 +1,89 @@
 {
   "competitorAdvantages": [
-    "Always-on agent that keeps working after the chat ends",
-    "Backed by OpenAI, so it improves as their models improve"
+    "No extra cost if you already pay for ChatGPT",
+    "A much larger catalogue of apps",
+    "Can work on your own computer as well as in the cloud",
+    "Strong at building things: apps, decks, video"
   ],
-  "description": "OpenAI Dots is a persistent agent that works across ChatGPT, Slack, and Teams. GAIA is the source-available assistant you can inspect and self-host.",
+  "description": "A dot is a proactive assistant in ChatGPT with its own computer in the cloud. GAIA does the same kind of work from iMessage, WhatsApp, Telegram, Slack and Discord, and its code is public.",
   "domain": "openai.com",
   "faqs": [
     {
-      "answer": "Dots is a persistent agent with its own cloud computer: it learns your preferences, keeps your goals, and keeps working between chats. GAIA is the open alternative: source-available, self-hostable, with memory and tools under your control.",
-      "question": "What is the difference between Dots and a full assistant?"
+      "question": "What is the main difference between GAIA and OpenAI Dots?",
+      "answer": "Where they live and who controls them. A dot lives in ChatGPT, Slack and Teams, on OpenAI's cloud. GAIA lives in your chat apps, on the web and on the desktop, and its code is public, so you can run it yourself."
     },
     {
-      "answer": "As of 2026 the surface is still evolving. GAIA is source-available and self-hostable, so its roadmap is public and its data stays under your control either way.",
-      "question": "Is OpenAI Dots still changing?"
+      "question": "Can you text a ChatGPT dot?",
+      "answer": "Only in a small beta. As of December 2026 it's open to some Pro users in the US, Canada and Mexico, over iMessage or RCS, one to one. GAIA works in iMessage, WhatsApp and Telegram on its normal plan."
+    },
+    {
+      "question": "How do Dots compare with Muse, Claude Duet and Grok Bot?",
+      "answer": "Dots and Claude Duet both come with a paid AI plan you may already have, ChatGPT or Claude. Muse is free to start and aimed at personal errands. Grok Bot gives you a team of bots. GAIA is one assistant for work and life, in your chat apps."
     }
   ],
   "gaiaAdvantages": [
-    "Persistent graph-based memory across every task",
-    "Deep integrations with email, calendar, tasks, and chat",
-    "Proactive behavior that acts before you ask",
-    "Source-available and self-hostable via Docker",
-    "Works in WhatsApp and Telegram, not just one chat"
+    "Text it on iMessage, WhatsApp, Telegram, Slack or Discord on any plan",
+    "Reacts when something happens in a connected app, as well as on a schedule",
+    "Public code you can read and host yourself",
+    "Bring your own AI model when you host it, including local ones"
   ],
-  "intro": "Dots is OpenAI's always-on agent: it learns your preferences and goals, works on its own cloud computer, and connects to thousands of apps through ChatGPT, Slack, and Teams. That persistence is real, and it lives inside OpenAI's closed cloud. GAIA takes a different route. It is source-available and self-hostable, so its memory and roadmap stay under your control. It connects to the tools you live in and works from web, mobile, WhatsApp, and Telegram.",
+  "intro": "Dots are OpenAI's proactive assistants. Yours lives in ChatGPT, learns what matters to you, works on its own computer in the cloud and comes back with finished work or a decision to make. Since December 14, 2026 they're included worldwide with ChatGPT Plus, Pro, Business and Enterprise.\n\nGAIA has the same aim and a different home. You text it on iMessage, WhatsApp, Telegram, Slack or Discord, or use the web and desktop apps. Its code is public, so you can read how it handles your data or run it on your own server.\n\nThe short answer: if ChatGPT is already where you work, start with a dot. If you'd rather text your assistant like a person, or want to host it yourself, that's GAIA.",
   "keywords": [
     "GAIA vs OpenAI Dots",
     "OpenAI Dots vs GAIA",
-    "OpenAI Dots comparison"
+    "chatgpt dots comparison",
+    "chatgpt dot vs claude duet",
+    "dots vs muse",
+    "proactive ai assistant"
   ],
-  "metaDescription": "Compare GAIA and OpenAI Dots for AI help. Dots is a persistent agent in OpenAI's cloud while GAIA is the source-available, self-hostable alternative.",
-  "metaTitle": "GAIA vs OpenAI Dots: Open vs Closed AI Assistant",
+  "metaDescription": "OpenAI Dots live in ChatGPT, Slack and Teams on paid plans. GAIA works from iMessage, WhatsApp and Telegram too, with public code. Compare them side by side.",
+  "metaTitle": "ChatGPT Dots vs GAIA: Closed Cloud or Public Code?",
   "name": "OpenAI Dots",
   "rows": [
     {
-      "competitor": "Persistent agent with its own cloud computer and browser, reached through ChatGPT, Slack, and Teams",
-      "feature": "Core approach",
-      "gaia": "Full productivity OS with memory, tools, and follow-through"
+      "feature": "What it is",
+      "gaia": "A personal assistant for work and life: hand it research, bookings, documents or follow-ups and it comes back with the job done",
+      "competitor": "A proactive assistant in ChatGPT that takes on ongoing responsibilities and brings work back for review"
     },
     {
-      "competitor": "Persistent agent that learns your preferences and goals over time",
+      "feature": "Where you talk to it",
+      "gaia": "iMessage, WhatsApp, Telegram, Slack and Discord, plus web and desktop apps for macOS, Windows and Linux",
+      "competitor": "ChatGPT on web, desktop and phone, by voice, and in Slack and Teams; texting is a beta for some Pro users in the US, Canada and Mexico"
+    },
+    {
+      "feature": "Working on its own",
+      "gaia": "Runs on a schedule or when something happens in Gmail, your calendar, Slack, GitHub or Linear, and sends a daily brief",
+      "competitor": "Looks for ways to help in the background and keeps going between conversations, within a daily limit"
+    },
+    {
+      "feature": "Connections",
+      "gaia": "Gmail, Outlook, Slack, Notion, GitHub, Linear, HubSpot and more, plus any remote MCP server",
+      "competitor": "More than 4,000 apps through ChatGPT plugins, plus your own computer if you allow it"
+    },
+    {
+      "feature": "Asking first",
+      "gaia": "Asks before anything other people will see or that can't be undone, such as sending, posting, paying or deleting",
+      "competitor": "Checks actions against your instructions and Custom Rules; some need your approval"
+    },
+    {
       "feature": "Memory",
-      "gaia": "Graph-based memory that builds across every interaction"
+      "gaia": "Remembers people, promises and preferences wherever you talk to it; you can view, edit and delete what it knows",
+      "competitor": "Uses what ChatGPT knows about you and adds its own memories"
     },
     {
-      "competitor": "Connects to 4,000+ apps, reached through ChatGPT, Slack, and Teams",
-      "feature": "Integrations",
-      "gaia": "Deep integrations across email, calendar, tasks, and chat"
+      "feature": "Code and hosting",
+      "gaia": "Public code under the PolyForm Noncommercial license, which you can run on your own server with Docker",
+      "competitor": "Closed, and runs on OpenAI's cloud"
     },
     {
-      "competitor": "Works toward goals on its own and brings results back for review",
-      "feature": "Proactivity",
-      "gaia": "Monitors your tools and acts before you ask"
-    },
-    {
-      "competitor": "Closed product on OpenAI's cloud; first dot included on Pro and Business Premium plans",
-      "feature": "Openness",
-      "gaia": "Source-available (PolyForm Noncommercial) with a public roadmap"
-    },
-    {
-      "competitor": "Set up from ChatGPT on desktop or web; rollout varies by plan and region",
-      "feature": "Setup",
-      "gaia": "Connect tools once, then use from web, mobile, or messaging apps"
+      "feature": "Price",
+      "gaia": "One Pro plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting is free for personal, noncommercial use",
+      "competitor": "Included with ChatGPT Plus, Pro, Business and Enterprise; not with the free plan"
     }
   ],
   "slug": "openai-dots",
-  "tagline": "Always-on agents in OpenAI's cloud",
-  "verdict": "Choose OpenAI Dots for an always-on agent inside ChatGPT, Slack, and Teams. Choose GAIA when you want source-available code, self-hosting, and memory under your control.",
+  "tagline": "OpenAI's proactive assistant, inside ChatGPT",
+  "verdict": "Choose a dot if you live in ChatGPT and want help that builds on what it already knows. Choose GAIA if you want an assistant in the chat apps you already use, with code you can inspect and host.",
   "relatedPersonas": [
     "startup-founders",
     "software-developers"

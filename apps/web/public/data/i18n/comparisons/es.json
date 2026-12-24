@@ -3733,9 +3733,9 @@
   "google-assistant": {
     "name": "Google Assistant",
     "tagline": "Google's voice-first virtual assistant",
-    "description": "Google Assistant handles quick voice commands and smart home control. GAIA provides deep workflow automation, email management, and proactive productivity across your tools.",
+    "description": "Gemini está sustituyendo a Google Assistant en los teléfonos, aunque Google Assistant sigue vivo en los altavoces de Google. GAIA es un asistente para tareas enteras, de trabajo y de la vida, desde las apps de chat que ya usas.",
     "metaTitle": "GAIA vs Google Assistant: automatización de flujos",
-    "metaDescription": "Google Assistant atiende comandos de voz y casa inteligente. GAIA automatiza correo, tareas y flujos con IA. Compáralos para tu productividad.",
+    "metaDescription": "Google Assistant está dejando paso a Gemini en los teléfonos. Mira qué sigue haciendo en los altavoces y cómo GAIA lleva correo, reservas y rutinas.",
     "keywords": [
       "GAIA vs Google Assistant",
       "Google Assistant alternative",
@@ -3743,12 +3743,12 @@
       "smart assistant comparison",
       "AI assistant for work"
     ],
-    "intro": "Google Assistant is one of the most widely used virtual assistants in the world. It handles quick queries, controls smart home devices, sets timers, and performs simple tasks through voice commands. It benefits from Google's knowledge graph and deep integration with Android and Google services. But Google Assistant was designed for consumer convenience, not productivity depth. GAIA is built specifically for knowledge workers who need AI that manages email, automates workflows, and orchestrates their tools.",
+    "intro": "Google Assistant va de salida. Desde septiembre de 2026 Gemini lo está sustituyendo en teléfonos y tabletas Android, y la opción para volver atrás ya no está. Por ahora sigue siendo el asistente de los altavoces y pantallas inteligentes de Google, donde hace lo que siempre hizo bien: temporizadores, música, respuestas rápidas y control del hogar inteligente.\n\nGAIA nunca fue ese tipo de asistente. No responde a una palabra de activación ni apaga las luces. Se encarga de tareas: investigaciones, correo, reservas, documentos, seguimientos y rutinas semanales, por mensaje desde las apps de chat que ya usas.",
     "rows": [
       {
         "feature": "Core approach",
-        "gaia": "AI productivity OS that automates email, tasks, and workflows across your tools",
-        "competitor": "Voice-first virtual assistant for quick commands, smart home, and Google services"
+        "gaia": "Un asistente personal para el trabajo y la vida que coge una tarea y la devuelve hecha",
+        "competitor": "Un asistente de voz para órdenes rápidas y control del hogar inteligente, ahora sustituido por Gemini en los teléfonos"
       },
       {
         "feature": "Primary use case",
@@ -3800,7 +3800,7 @@
       "Real-time information from Google Search and Knowledge Graph",
       "Available on nearly every consumer device"
     ],
-    "verdict": "Choose Google Assistant for voice-controlled convenience, smart home management, and quick access to Google services. Choose GAIA for serious productivity automation: managing email, orchestrating workflows, and using AI to handle your work across tools that Google Assistant cannot reach.",
+    "verdict": "Sigue usando Google Assistant en tus altavoces para temporizadores, música y las luces, mientras Google lo mantenga. En tu teléfono, Gemini ha ocupado su lugar. Elige GAIA para el trabajo para el que ninguno de los dos se hizo: tareas enteras, en tus herramientas, que pasas por mensaje.",
     "faqs": [
       {
         "question": "Can GAIA do what Google Assistant does?",
@@ -4161,113 +4161,92 @@
   },
   "grok": {
     "name": "Grok",
-    "tagline": "xAI's real-time AI assistant integrated with X/Twitter",
-    "description": "Grok is xAI's AI assistant with real-time access to X/Twitter data and the latest world events. GAIA is a proactive productivity AI that manages your email, calendar, tasks, and workflows — turning AI into a system that works for you, not just answers questions.",
+    "tagline": "El chatbot de IA de xAI, con acceso en directo a X",
+    "description": "Grok responde preguntas con información en directo de X y de la web, y puede buscar cosas en tus apps. GAIA asume la tarea en sí, por su cuenta, desde las apps de chat que ya usas.",
     "metaTitle": "Grok IA vs GAIA: chat en tiempo real o asistente que actúa",
-    "metaDescription": "Grok responde con información en tiempo real de X. GAIA actúa sobre tu correo, calendario y tareas antes de que preguntes y recuerda el contexto. Compara.",
+    "metaDescription": "Grok responde con información en directo de X y de tus apps conectadas. GAIA te quita tareas enteras de encima y trabaja por su cuenta. Compáralos.",
     "keywords": [
-      "grok alternative",
       "gaia vs grok",
-      "best grok alternative",
       "grok vs gaia",
-      "grok ai alternative",
-      "xai grok alternative",
-      "grok replacement {{CURRENT_YEAR}}",
-      "ai assistant alternative to grok",
-      "source-available grok alternative"
+      "alternativa a grok ai",
+      "grok vs grok bot",
+      "mejor alternativa a grok",
+      "conectores de grok",
+      "alternativa a grok de código abierto"
     ],
-    "intro": "Grok launched with a memorable differentiator: real-time access to X/Twitter data. While other AI assistants had knowledge cutoffs, Grok could pull from the live stream of posts on X, making it uniquely suited for questions about current events, trending discussions, and the latest news. Developed by xAI, it has since grown into a competitive general-purpose AI assistant with strong capabilities in reasoning, coding, and conversation — available on X and as a standalone product.\n\nFor professionals who live on X and want an AI that understands what is happening right now in their industry, Grok has genuine utility. But for the productivity challenges that most knowledge workers face — managing an overflowing inbox, keeping track of tasks across multiple tools, coordinating calendars, and ensuring that important work actually gets done — Grok operates in the same reactive paradigm as other chat-based AI assistants. It waits for you to ask a question and provides an answer.\n\nGAIA approaches productivity differently. Rather than being a tool you query when you have a question, GAIA is an assistant that operates continuously on your behalf. It monitors your Gmail inbox and triages messages by urgency before you open your email client. It prepares briefing documents for calendar meetings before you need them. It creates tasks in Todoist or Linear from emails and conversations without you having to manually transfer that information. These are not capabilities you get by asking Grok a question — they require a system that is persistently connected to your tools and working proactively.\n\nThe integration footprint tells the story clearly. Grok connects to X and provides real-time web access. GAIA connects to Gmail, Google Calendar, Slack, GitHub, Linear, Notion, Todoist, Jira, and more, with bidirectional read and write access — meaning it can take action in those tools, not just read from them. For professionals evaluating AI tools on the basis of how much time they save on daily productivity work, GAIA's automation depth is a different proposition from Grok's conversational depth.",
+    "intro": "Grok es el chatbot de xAI, la empresa que ahora se llama SpaceXSI. Su mejor baza es saber qué está pasando ahora mismo, porque lee publicaciones de X además de la web. También escribe, programa, crea imágenes y vídeo, y puede buscar en tu Gmail, calendario, Drive o Notion una vez que los conectas.\n\nFunciona en un chat: preguntas y responde. GAIA funciona más como una persona a la que le has pasado algo. Planifica los pasos, los hace en tus apps y en la web, y vuelve cuando ha terminado o necesita que le digas que sí.\n\nSi quieres un agente de la misma empresa, ese es Grok Bot, una app aparte que tiene su propia página aquí.",
     "rows": [
       {
-        "feature": "Core approach",
-        "gaia": "Proactive productivity OS that monitors your digital life and executes tasks across your integrations automatically",
-        "competitor": "Conversational AI assistant with real-time X/Twitter data access and strong general reasoning"
+        "feature": "Qué es",
+        "gaia": "Un asistente personal para el trabajo y la vida: le pasas investigaciones, reservas, documentos o seguimientos y vuelve con la tarea hecha",
+        "competitor": "Un chatbot de IA para preguntas, textos, código, imágenes y vídeo"
       },
       {
-        "feature": "Proactive behavior",
-        "gaia": "Continuously monitors inbox, calendar, and connected tools; executes tasks and surfaces insights before you ask",
-        "competitor": "Reactive conversational AI — provides responses and analysis when you initiate a conversation"
+        "feature": "Dónde hablas con él",
+        "gaia": "iMessage, WhatsApp, Telegram, Slack y Discord, además de web y apps de escritorio para macOS, Windows y Linux",
+        "competitor": "La web, apps para iPhone y Android, y dentro de X"
       },
       {
-        "feature": "Real-time information",
-        "gaia": "Accesses real-time data from connected tools: live email, calendar events, GitHub status, Linear issues",
-        "competitor": "Real-time access to X/Twitter posts and trending topics; broader web search capabilities"
+        "feature": "Información en directo",
+        "gaia": "Busca en la web y lee páginas cuando una tarea lo necesita",
+        "competitor": "Publicaciones en directo de X además de la web"
       },
       {
-        "feature": "Email management",
-        "gaia": "Full Gmail automation: triage by urgency, draft replies, auto-label, create tasks from emails proactively",
-        "competitor": "Can help draft email copy on request; no email inbox integration or automation"
+        "feature": "Conexiones",
+        "gaia": "Gmail, Outlook, Slack, Notion, GitHub, Linear, HubSpot y más, además de cualquier servidor MCP remoto",
+        "competitor": "Gmail, Google Calendar, Drive, Outlook, Teams, Notion, Linear, GitHub y más, además de tu propio servidor MCP"
       },
       {
-        "feature": "Task management",
-        "gaia": "Native AI todo management with automatic task creation, priorities, deadlines, and semantic search",
-        "competitor": "No task management; can help plan work when asked but does not track or execute tasks"
+        "feature": "Trabajar por su cuenta",
+        "gaia": "Funciona con un horario o cuando pasa algo en Gmail, tu calendario, Slack, GitHub o Linear, y envía un resumen diario",
+        "competitor": "Responde cuando le preguntas; para el trabajo continuo está Grok Bot"
       },
       {
-        "feature": "Calendar integration",
-        "gaia": "Creates and edits Google Calendar events, finds free slots, generates meeting briefings automatically",
-        "competitor": "No calendar integration or event management"
+        "feature": "Memoria",
+        "gaia": "Recuerda personas, promesas y preferencias, hables donde hables; puedes ver, editar y borrar lo que sabe",
+        "competitor": "Usa tus conversaciones y las apps que conectas"
       },
       {
-        "feature": "Workflow automation",
-        "gaia": "Multi-step automations with natural-language triggers across your integrations",
-        "competitor": "No workflow automation engine"
+        "feature": "Código y alojamiento",
+        "gaia": "Código público bajo la licencia PolyForm Noncommercial, que puedes ejecutar en tu propio servidor con Docker",
+        "competitor": "Cerrado, y funciona en la nube de su creador"
       },
       {
-        "feature": "Integrations",
-        "gaia": "MCP integrations: Gmail, Slack, GitHub, Linear, Notion, Todoist, Jira, Google Calendar, and more",
-        "competitor": "X/Twitter integration; web search; limited third-party tool integrations"
-      },
-      {
-        "feature": "Memory and context",
-        "gaia": "Graph-based persistent memory connecting tasks, emails, people, and projects across all integrated tools",
-        "competitor": "Conversation memory within sessions; limited cross-session persistent context"
-      },
-      {
-        "feature": "Source-available / self-hosting",
-        "gaia": "Source-available (PolyForm Noncommercial) and self-hostable — complete data ownership",
-        "competitor": "Proprietary closed-source; data processed by xAI"
-      },
-      {
-        "feature": "Pricing",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
-        "competitor": "Paid plans available."
+        "feature": "Precio",
+        "gaia": "Un solo plan Pro por ${{PRO_MONTHLY_PRICE}}/mes; alojarlo tú es gratis para uso personal y no comercial",
+        "competitor": "Grok se puede probar gratis, con planes de pago que también cubren X"
       }
     ],
     "gaiaAdvantages": [
-      "Proactively manages your email, calendar, and tasks without requiring you to start a chat",
-      "Bidirectional tool integrations — reads and writes to your actual work tools",
-      "Workflow automation converts AI insights into real actions across your tool stack",
-      "Graph-based memory connecting tasks, emails, meetings, and people in context",
-      "Source-available and self-hostable — no data processed by a third-party AI company",
-      "Manages the daily operational overhead that reactive AI assistants leave for you to handle"
+      "Termina las tareas y no se queda en la respuesta",
+      "Arranca solo según un horario o cuando pasa algo",
+      "Vive en iMessage, WhatsApp, Telegram, Slack y Discord",
+      "Pregunta antes de que algo salga en tu nombre",
+      "Código público que puedes leer y alojar tú"
     ],
     "competitorAdvantages": [
-      "Real-time X/Twitter data access — uniquely suited for social listening, trend monitoring, and current events",
-      "Strong general reasoning and coding capabilities with access to xAI's most capable models",
-      "Bundled with X Premium — provides AI value at a low incremental cost for existing X users"
+      "Sabe lo que se está diciendo en X ahora mismo",
+      "Grok se puede probar gratis",
+      "Crea imágenes y vídeo en el mismo chat",
+      "Una sola suscripción cubre Grok, Grok Build y X"
     ],
-    "verdict": "Grok is a capable conversational AI with a unique advantage in real-time social and news intelligence. GAIA is the right choice for professionals who want AI that actively manages their productivity — proactively triaging email, managing calendars, creating tasks, and automating workflows across your tools without being prompted each time.",
+    "verdict": "Elige Grok para preguntar por las noticias, darle vueltas a algo o crear una imagen. Elige GAIA para pasar trabajo y recibirlo hecho. Si quieres un equipo de agentes de los creadores de Grok, mira Grok Bot.",
     "faqs": [
       {
-        "question": "Can GAIA replace Grok for everyday AI assistance?",
-        "answer": "They serve different primary purposes. Grok excels at real-time X/Twitter intelligence, current events, and general conversation. GAIA is purpose-built for productivity automation: managing your inbox, calendar, todos, and multi-step workflows proactively. Many users find value in both — Grok for information, GAIA for execution."
+        "question": "¿Qué diferencia hay entre Grok y Grok Bot?",
+        "answer": "Grok es el chatbot que responde preguntas. Grok Bot es una app aparte con compañeros de IA que hacen tareas en un ordenador en la nube. Grok Bot solo está incluido en los planes Premium, Super y Ultra."
       },
       {
-        "question": "How does GAIA's integration depth compare to Grok?",
-        "answer": "GAIA connects to your tools via MCP with bidirectional read-and-write access: Gmail, Google Calendar, Slack, GitHub, Linear, Notion, Todoist, Jira, and more. Grok's primary integrations are X/Twitter and web search. If your productivity needs span multiple tools beyond X, GAIA provides far deeper operational connectivity."
+        "question": "¿Grok puede leer mi correo y mi calendario?",
+        "answer": "Sí, si los conectas. Grok tiene conectores para Gmail, Google Calendar y Outlook, y puede buscar en ellos durante un chat. GAIA además trabaja en ellos entre una conversación y otra, ordenando el correo y redactando respuestas para que las apruebes."
       },
       {
-        "question": "Does GAIA have access to real-time information like Grok?",
-        "answer": "GAIA has real-time access to your connected tools — live email, calendar events, GitHub status, Linear issues, and Notion pages. It does not have the same real-time X/Twitter social data that Grok specializes in. If you need live social intelligence, Grok is the better choice for that specific use case."
+        "question": "¿GAIA es una buena alternativa a Grok?",
+        "answer": "Para sacar trabajo adelante, sí. Para publicaciones en directo de X o para crear imágenes y vídeo en un chat, Grok es más fuerte. Mucha gente usaría los dos."
       },
       {
-        "question": "Is GAIA more expensive than Grok?",
-        "answer": "Grok is bundled with paid X Premium. GAIA's Pro plan starts at ${{PRO_MONTHLY_PRICE}}/month, but GAIA can also be self-hosted free for non-commercial use (plus your own model API costs) with full data ownership. For users who primarily want productivity automation rather than social AI, GAIA's pricing reflects a substantially different and deeper capability set."
-      },
-      {
-        "question": "Is GAIA source-available while Grok is not?",
-        "answer": "Yes. GAIA is source-available (PolyForm Noncommercial) on GitHub and can be self-hosted on your own infrastructure. Your data never leaves your servers if you choose the self-hosted path. Grok is proprietary software owned by xAI, and all conversations are processed by xAI's infrastructure."
+        "question": "¿GAIA envía mis datos a una empresa de IA?",
+        "answer": "Sí, lo que una tarea necesita va al modelo de IA externo que hace el trabajo. GAIA nunca vende tus datos ni entrena IA con ellos. Si alojas GAIA tú, eliges el modelo, incluido uno que se ejecute en tu propio equipo."
       }
     ]
   },
@@ -10766,136 +10745,172 @@
   },
   "instinct": {
     "name": "Instinct",
-    "tagline": "Pasa un recado por texto",
-    "description": "Instinct lleva viajes y recados por texto y llamada. GAIA sigue ese hábito y suma código disponible, numerosas integraciones y autoalojamiento.",
-    "metaTitle": "GAIA vs Instinct: SO de IA abierto vs agente de texto",
-    "metaDescription": "Compara GAIA e Instinct para ayuda por texto. Instinct hace recados por texto y llamada; GAIA suma código fuente disponible, más herramientas y autoalojamiento.",
+    "tagline": "Un asistente personal al que escribes o llamas",
+    "description": "Instinct resuelve recados por mensaje o por teléfono: mesas, vuelos, facturas. GAIA hace ese tipo de trabajo y entra más en tu empleo, desde iMessage, WhatsApp, Telegram, Slack y Discord, con código público.",
+    "metaTitle": "Instinct vs GAIA: ¿solo recados o trabajo y vida?",
+    "metaDescription": "Instinct hace recados por mensaje y llamada. GAIA además asume trabajo, en iMessage, WhatsApp, Telegram, Slack y Discord. Compara apps, precio y datos.",
     "keywords": [
       "GAIA vs Instinct",
       "Instinct vs GAIA",
-      "Comparativa de Instinct SMS",
-      "Opinión de Instinct IA"
+      "instinct ai opiniones",
+      "instinct vs muse",
+      "comparativa instinct ai",
+      "asistente de ia por mensaje"
     ],
-    "intro": "Instinct clavó una cosa: pasar un recado por texto o llamada. Lo contactas por WhatsApp, iMessage o correo, y trabaja en tus apps y dispositivos conectados. GAIA respeta ese hábito y también te recibe en WhatsApp y Telegram. La diferencia es el control. GAIA es de código disponible y autoalojable, con numerosas integraciones y memoria en todas tus herramientas, así el recado conecta con el resto de tu trabajo en un sistema que puedes revisar.",
+    "intro": "Instinct, de Spear Street, popularizó el asistente al que escribes por mensaje. Le pides que reserve una mesa, encuentre un vuelo de vuelta o pague las facturas del mes, y usa un teléfono y un ordenador para hacerlo. Funciona en tus mensajes de texto, en Telegram y Signal, por llamada y en sus propias apps para iPhone y Android.\n\nAlgo cambió este mes. Desde el 14 de diciembre de 2026 Instinct ya no está en WhatsApp, salvo en Europa, Brasil y Turquía.\n\nGAIA comparte la costumbre: le escribes y hace el trabajo. Añade la parte laboral de la vida, en herramientas como Slack, Notion, Linear y GitHub, además de web y apps de escritorio para tareas más largas. Su código es público, así que puedes ver cómo funciona o alojarlo tú.",
     "rows": [
       {
-        "competitor": "Gestiona viajes y recados con mensajes de texto",
-        "feature": "Enfoque",
-        "gaia": "SO de productividad que actúa en correo, calendario, tareas y chat"
+        "feature": "Qué es",
+        "gaia": "Un asistente personal para el trabajo y la vida: le pasas investigaciones, reservas, documentos o seguimientos y vuelve con la tarea hecha",
+        "competitor": "Un asistente personal para recados: mesas, vuelos, facturas, compras y planes con amigos"
       },
       {
-        "competitor": "Texto o llamada por WhatsApp, iMessage y correo",
-        "feature": "Interfaz",
-        "gaia": "Web, escritorio, móvil, además de bots de WhatsApp y Telegram"
+        "feature": "Dónde hablas con él",
+        "gaia": "iMessage, WhatsApp, Telegram, Slack y Discord, además de web y apps de escritorio para macOS, Windows y Linux",
+        "competitor": "iMessage, SMS, RCS en Estados Unidos, Telegram, Signal, correo, llamadas y apps para iPhone y Android"
       },
       {
-        "competitor": "Conecta correo, mensajes, calendario y dispositivos",
-        "feature": "Correo y calendario",
-        "gaia": "Lee Gmail, gestiona Google Calendar y conecta ambos con cada pedido"
+        "feature": "WhatsApp",
+        "gaia": "Sí",
+        "competitor": "Solo en Europa, Brasil y Turquía desde el 14 de diciembre de 2026"
       },
       {
-        "competitor": "Guarda tus preferencias y actúa en apps conectadas",
-        "feature": "Memoria",
-        "gaia": "Memoria en grafos que aprende tus hábitos en todas las herramientas"
+        "feature": "Herramientas de trabajo",
+        "gaia": "Gmail, Outlook, Slack, Notion, GitHub, Linear, HubSpot y más, además de cualquier servidor MCP remoto",
+        "competitor": "Correo, calendario, documentos y las apps donde compras"
       },
       {
-        "competitor": "Producto cerrado con despliegue por lista de espera",
-        "feature": "Apertura",
-        "gaia": "Código source-available (PolyForm Noncommercial), autoalojable para uso no comercial"
+        "feature": "Llamadas y pagos",
+        "gaia": "Maneja un navegador real y te pasa la página cuando toca pagar; no hace llamadas por ti",
+        "competitor": "Puede usar un teléfono y un ordenador, y paga con Link o con una tarjeta después de consultarte"
       },
       {
-        "competitor": "Escribe y listo, nada que configurar",
-        "feature": "Primeros pasos",
-        "gaia": "Conecta tus herramientas una vez y escribe, habla o teclea desde donde sea"
+        "feature": "Tus datos",
+        "gaia": "GAIA nunca los vende ni entrena IA con ellos; lo que una tarea necesita se envía al modelo de IA externo que hace el trabajo",
+        "competitor": "Parte de la información puede usarse para entrenamiento salvo que te niegues"
+      },
+      {
+        "feature": "Código y alojamiento",
+        "gaia": "Código público bajo la licencia PolyForm Noncommercial, que puedes ejecutar en tu propio servidor con Docker",
+        "competitor": "Cerrado, y funciona en la nube de Instinct"
+      },
+      {
+        "feature": "Precio",
+        "gaia": "Un solo plan Pro por ${{PRO_MONTHLY_PRICE}}/mes; alojarlo tú es gratis para uso personal y no comercial",
+        "competitor": "Instinct es gratis por ahora; sus condiciones permiten cobrar más adelante"
       }
     ],
     "gaiaAdvantages": [
-      "Escríbele a GAIA en WhatsApp y Telegram, no solo en la web",
-      "Lee tu correo y tu calendario antes de actuar",
-      "Memoria en grafos que lleva contexto por semanas",
-      "Numerosas integraciones en vez de un solo canal de texto",
-      "Código disponible, autoalojable con Docker para uso no comercial"
+      "Cubre el trabajo además de los recados, en las herramientas que usa tu equipo",
+      "Web y apps de escritorio cuando un chat se queda corto para la tarea",
+      "Hace tareas semanales a partir de una sola frase",
+      "Nunca entrena IA con tus datos",
+      "Código público que puedes leer y alojar tú"
     ],
     "competitorAdvantages": [
-      "Simplísimo: si sabes enviar un texto, sabes usar Instinct",
-      "Enfocado en viajes y recados, así la experiencia se mantiene ajustada"
+      "Instinct es gratis por ahora",
+      "Puede llamar por teléfono a un negocio por ti",
+      "Funciona en chats de grupo, incluso con amigos que no tienen cuenta",
+      "Completa la compra por ti cuando lo apruebas"
     ],
-    "verdict": "Elige Instinct si todo lo que necesitas es lanzar un viaje o un recado por texto. Elige GAIA si quieres el mismo hábito de escribir en un sistema abierto y autoalojable con más integraciones.",
+    "verdict": "Elige Instinct si quieres ayuda gratis de Instinct con los recados de cada día y te gusta que pueda llamar por teléfono. Elige GAIA si quieres esa misma costumbre de escribir también para tu trabajo, y más control sobre tus datos.",
     "faqs": [
       {
-        "answer": "Sí. GAIA funciona en WhatsApp y Telegram además de la web, así que le escribes tareas igual. La diferencia es de código disponible, numerosas integraciones y memoria en cada herramienta que conectas.",
-        "question": "¿Puedo escribirle a GAIA como le escribo a Instinct?"
+        "question": "¿Cuál es la principal diferencia entre GAIA e Instinct?",
+        "answer": "Instinct está hecho para recados: reservas, facturas, compras. GAIA cubre ese tipo de tareas y también tu trabajo, con investigaciones, documentos, seguimientos y rutinas semanales en herramientas como Slack, Notion y GitHub. Además, el código de GAIA es público."
       },
       {
-        "answer": "Instinct es el pase más rápido para un recado suelto por texto. GAIA es mejor opción cuando quieres esa misma ayuda en un sistema abierto y autoalojable con más integraciones.",
-        "question": "¿Cuándo es mejor opción Instinct?"
+        "question": "¿Instinct sigue funcionando en WhatsApp?",
+        "answer": "Solo en Europa, Brasil y Turquía. Meta restringió los asistentes de otras empresas en WhatsApp desde el 14 de diciembre de 2026. En el resto de países puedes usar Instinct por mensaje de texto, en Telegram o Signal, o en sus propias apps."
+      },
+      {
+        "question": "¿Cuánto cuesta GAIA comparado con Instinct?",
+        "answer": "GAIA alojado por nosotros es un plan de pago de ${{PRO_MONTHLY_PRICE}}/mes. Instinct no cobra nada por ahora, aunque sus condiciones permiten cobrar más adelante. Alojar GAIA tú es gratis para uso personal y no comercial."
       }
     ]
   },
   "openai-dots": {
     "name": "OpenAI Dots",
-    "tagline": "Agentes siempre activos en la nube de OpenAI",
-    "description": "OpenAI Dots es un agente persistente que trabaja en ChatGPT, Slack y Teams. GAIA es el asistente de código disponible que puedes revisar y autoalojar.",
-    "metaTitle": "GAIA vs OpenAI Dots: IA abierta vs cerrada",
-    "metaDescription": "Compara GAIA y OpenAI Dots. Dots es un agente persistente en la nube de OpenAI y GAIA es la alternativa abierta y autoalojable.",
+    "tagline": "El asistente proactivo de OpenAI, dentro de ChatGPT",
+    "description": "Un dot es un asistente proactivo en ChatGPT con su propio ordenador en la nube. GAIA hace el mismo tipo de trabajo desde iMessage, WhatsApp, Telegram, Slack y Discord, y su código es público.",
+    "metaTitle": "ChatGPT Dots vs GAIA: ¿nube cerrada o código público?",
+    "metaDescription": "OpenAI Dots vive en ChatGPT, Slack y Teams con planes de pago. GAIA además funciona en iMessage, WhatsApp y Telegram, con código público. Compáralos.",
     "keywords": [
       "GAIA vs OpenAI Dots",
       "OpenAI Dots vs GAIA",
-      "Comparativa de OpenAI Dots"
+      "comparativa chatgpt dots",
+      "chatgpt dot vs claude duet",
+      "dots vs muse",
+      "asistente de ia proactivo"
     ],
-    "intro": "Dots es el agente siempre activo de OpenAI: aprende tus preferencias y metas, trabaja en su propia computadora en la nube y conecta miles de apps por ChatGPT, Slack y Teams. Esa persistencia es real, y vive dentro de la nube cerrada de OpenAI. GAIA toma otro camino. Es de código disponible y autoalojable, así que su memoria y su hoja de ruta siguen bajo tu control. Se conecta a las herramientas donde vives y funciona desde web, móvil, WhatsApp y Telegram.",
+    "intro": "Los dots son los asistentes proactivos de OpenAI. El tuyo vive en ChatGPT, aprende lo que te importa, trabaja en su propio ordenador en la nube y vuelve con el trabajo hecho o con una decisión que tomar. Desde el 14 de diciembre de 2026 están incluidos en todo el mundo con ChatGPT Plus, Pro, Business y Enterprise.\n\nGAIA tiene el mismo objetivo y otra casa. Le escribes por iMessage, WhatsApp, Telegram, Slack o Discord, o usas la web y las apps de escritorio. Su código es público, así que puedes leer cómo trata tus datos o ejecutarlo en tu propio servidor.\n\nEn pocas palabras: si ya trabajas en ChatGPT, empieza con un dot. Si prefieres escribirle a tu asistente como a una persona, o quieres alojarlo tú, ese es GAIA.",
     "rows": [
       {
-        "competitor": "Agente persistente dentro de ChatGPT, Slack y Teams",
-        "feature": "Enfoque",
-        "gaia": "SO de productividad con memoria, herramientas y seguimiento"
+        "feature": "Qué es",
+        "gaia": "Un asistente personal para el trabajo y la vida: le pasas investigaciones, reservas, documentos o seguimientos y vuelve con la tarea hecha",
+        "competitor": "Un asistente proactivo en ChatGPT que asume responsabilidades continuas y te trae el trabajo para que lo revises"
       },
       {
-        "competitor": "Agente persistente que aprende tus preferencias y metas con el tiempo",
+        "feature": "Dónde hablas con él",
+        "gaia": "iMessage, WhatsApp, Telegram, Slack y Discord, además de web y apps de escritorio para macOS, Windows y Linux",
+        "competitor": "ChatGPT en la web, el escritorio y el móvil, por voz, y en Slack y Teams; escribirle por mensaje de texto es una beta para algunos usuarios Pro en Estados Unidos, Canadá y México"
+      },
+      {
+        "feature": "Trabajar por su cuenta",
+        "gaia": "Funciona con un horario o cuando pasa algo en Gmail, tu calendario, Slack, GitHub o Linear, y envía un resumen diario",
+        "competitor": "Busca formas de ayudar en segundo plano y sigue entre una conversación y otra, dentro de un límite diario"
+      },
+      {
+        "feature": "Conexiones",
+        "gaia": "Gmail, Outlook, Slack, Notion, GitHub, Linear, HubSpot y más, además de cualquier servidor MCP remoto",
+        "competitor": "Más de 4.000 apps mediante los plugins de ChatGPT, además de tu propio ordenador si se lo permites"
+      },
+      {
+        "feature": "Pedir permiso",
+        "gaia": "Pregunta antes de cualquier cosa que otros vayan a ver o que no se pueda deshacer, como enviar, publicar, pagar o borrar",
+        "competitor": "Contrasta las acciones con tus instrucciones y Custom Rules; algunas necesitan tu aprobación"
+      },
+      {
         "feature": "Memoria",
-        "gaia": "Memoria en grafos que crece con cada interacción"
+        "gaia": "Recuerda personas, promesas y preferencias, hables donde hables; puedes ver, editar y borrar lo que sabe",
+        "competitor": "Usa lo que ChatGPT sabe de ti y añade sus propios recuerdos"
       },
       {
-        "competitor": "Conecta más de 4000 apps, por ChatGPT, Slack y Teams",
-        "feature": "Integraciones",
-        "gaia": "Numerosas integraciones de correo, calendario, tareas y chat"
+        "feature": "Código y alojamiento",
+        "gaia": "Código público bajo la licencia PolyForm Noncommercial, que puedes ejecutar en tu propio servidor con Docker",
+        "competitor": "Cerrado, y funciona en la nube de OpenAI"
       },
       {
-        "competitor": "Avanza metas por su cuenta y trae resultados para revisar",
-        "feature": "Proactividad",
-        "gaia": "Vigila tus herramientas y actúa antes de que preguntes"
-      },
-      {
-        "competitor": "Producto cerrado, aún evoluciona en 2026",
-        "feature": "Apertura",
-        "gaia": "Código source-available, con hoja de ruta pública"
-      },
-      {
-        "competitor": "Nada que configurar, vive en el chat",
-        "feature": "Primeros pasos",
-        "gaia": "Conecta herramientas una vez y usa desde web, móvil o mensajería"
+        "feature": "Precio",
+        "gaia": "Un solo plan Pro por ${{PRO_MONTHLY_PRICE}}/mes; alojarlo tú es gratis para uso personal y no comercial",
+        "competitor": "Incluido con ChatGPT Plus, Pro, Business y Enterprise; no con el plan gratis"
       }
     ],
     "gaiaAdvantages": [
-      "Memoria persistente en grafos en cada tarea",
-      "Numerosas integraciones de correo, calendario, tareas y chat",
-      "Conducta proactiva que actúa antes de que preguntes",
-      "Código disponible y autoalojable con Docker",
-      "Funciona en WhatsApp y Telegram, no en un solo chat"
+      "Escríbele por iMessage, WhatsApp, Telegram, Slack o Discord con cualquier plan",
+      "Reacciona cuando pasa algo en una app conectada, además de seguir un horario",
+      "Código público que puedes leer y alojar tú",
+      "Usa el modelo de IA que quieras cuando lo alojas tú, también modelos locales"
     ],
     "competitorAdvantages": [
-      "Agente siempre activo que sigue trabajando tras el chat",
-      "Con respaldo de OpenAI, así que mejora cuando mejoran sus modelos"
+      "Sin coste extra si ya pagas ChatGPT",
+      "Un catálogo de apps mucho más grande",
+      "Puede trabajar en tu propio ordenador además de en la nube",
+      "Muy bueno creando cosas: apps, presentaciones, vídeo"
     ],
-    "verdict": "Elige OpenAI Dots para un agente siempre activo dentro de ChatGPT, Slack y Teams. Elige GAIA cuando quieras código disponible, autoalojamiento y memoria bajo tu control.",
+    "verdict": "Elige un dot si vives en ChatGPT y quieres una ayuda que parta de lo que ya sabe. Elige GAIA si quieres un asistente en las apps de chat que ya usas, con código que puedes revisar y alojar.",
     "faqs": [
       {
-        "answer": "Dots es un agente persistente con su propia computadora en la nube: aprende tus preferencias, guarda tus metas y sigue trabajando entre chats. GAIA es la alternativa abierta: código disponible, autoalojable, con memoria y herramientas bajo tu control.",
-        "question": "¿Qué diferencia a Dots de un asistente completo?"
+        "question": "¿Cuál es la principal diferencia entre GAIA y OpenAI Dots?",
+        "answer": "Dónde viven y quién los controla. Un dot vive en ChatGPT, Slack y Teams, en la nube de OpenAI. GAIA vive en tus apps de chat, en la web y en el escritorio, y su código es público, así que puedes ejecutarlo tú."
       },
       {
-        "answer": "En 2026 la superficie sigue evolucionando. GAIA es de código disponible y autoalojable, así que su hoja de ruta es pública y tus datos siguen bajo tu control de todos modos.",
-        "question": "¿OpenAI Dots sigue cambiando?"
+        "question": "¿Se le puede escribir por mensaje a un dot de ChatGPT?",
+        "answer": "Solo en una beta pequeña. En diciembre de 2026 está abierta a algunos usuarios Pro en Estados Unidos, Canadá y México, por iMessage o RCS, de tú a tú. GAIA funciona en iMessage, WhatsApp y Telegram con su plan normal."
+      },
+      {
+        "question": "¿Cómo se comparan los Dots con Muse, Claude Duet y Grok Bot?",
+        "answer": "Dots y Claude Duet vienen con un plan de IA de pago que quizá ya tengas, ChatGPT o Claude. Muse se puede empezar a usar gratis y está pensado para recados personales. Grok Bot te da un equipo de bots. GAIA es un solo asistente para el trabajo y la vida, en tus apps de chat."
       }
     ]
   },
@@ -11257,273 +11272,336 @@
   },
   "friend-pendant": {
     "name": "Friend",
-    "tagline": "Compañía para tu día",
-    "description": "Friend es un colgante de 249 $ (v2) que hace compañía. GAIA es el asistente completo que vacía tu bandeja y lleva tu agenda.",
-    "metaTitle": "GAIA vs Friend: asistente total vs colgante",
-    "metaDescription": "Compara GAIA y el colgante Friend. Friend es compañía por 249 $ (v2) al día, GAIA es un asistente abierto que hace el trabajo.",
+    "tagline": "Un compañero de IA, ahora con recados",
+    "description": "Friend es un compañero de IA con el que chateas en internet o que llevas como colgante, y desde diciembre de 2026 puede hacer recados. GAIA es ante todo un asistente, para trabajo y vida, desde tus apps de chat.",
+    "metaTitle": "GAIA vs Friend: ¿un compañero o un asistente?",
+    "metaDescription": "Friend es un compañero de IA que sumó recados en diciembre de 2026. GAIA es un asistente hecho para el trabajo, en las apps de chat que ya usas. Compáralos.",
     "keywords": [
       "GAIA vs Friend",
       "Friend vs GAIA",
-      "Comparativa del colgante Friend",
-      "Opinión de Friend IA"
+      "comparativa colgante friend",
+      "friend ai opiniones",
+      "recados friend ai",
+      "compañero de ia vs asistente de ia"
     ],
-    "intro": "Friend hace compañía. El colgante de 249 $ (v2) escucha tu día y te escribe como alguien que estuvo ahí. Es un consuelo real, y también es todo el producto. Cuando un correo necesita respuesta, una reunión debe moverse o una tarea debe hacerse, Friend te mira hacerlo. GAIA es la otra mitad: un asistente que lee tu bandeja, lleva tu calendario y cumple en numerosas herramientas. La compañía es linda. Tener todo hecho es mejor.",
+    "intro": "Friend empezó como un colgante que escuchaba tu día y te escribía como alguien que había estado allí. El 22 de diciembre de 2026 se relanzó. Ahora puedes chatear con él en la web sin el colgante, y puede navegar y comprar cosas por ti cuando lo apruebas.\n\nEn el fondo sigue siendo un compañero, y el precio refleja lo que cuesta hacerlo funcionar. El chat web de Friend te da 50 mensajes gratis al mes antes de pagar. El colgante viene en un paquete mensual que cuesta muchas veces lo que cuesta GAIA.\n\nGAIA está construido al revés. El trabajo va primero: investigaciones, reservas, documentos, seguimientos y rutinas semanales, por mensaje desde las apps que ya tienes. También es cercano. Solo que no escucha lo que pasa en la habitación.",
     "rows": [
       {
-        "competitor": "Colgante de 249 $ (v2) que escucha y te responde por texto",
-        "feature": "Enfoque",
-        "gaia": "Sistema operativo de productividad que actúa en tu vida digital"
+        "feature": "Qué es",
+        "gaia": "Un asistente personal para el trabajo y la vida: le pasas investigaciones, reservas, documentos o seguimientos y vuelve con la tarea hecha",
+        "competitor": "Un compañero de IA para conversar, que ahora puede navegar y comprar por ti"
       },
       {
-        "competitor": "Compañía y conversación por texto",
-        "feature": "Qué hace",
-        "gaia": "Clasificación de correo, gestión de calendario, tareas y flujos"
+        "feature": "Dónde hablas con él",
+        "gaia": "iMessage, WhatsApp, Telegram, Slack y Discord, además de web y apps de escritorio para macOS, Windows y Linux",
+        "competitor": "La web, una app para Mac y un colgante que escucha y habla"
       },
       {
-        "competitor": "Conoce tu día porque lo escuchó",
-        "feature": "Contexto",
-        "gaia": "Memoria en grafos con correo, calendario, tareas y chats"
+        "feature": "Qué sabe",
+        "gaia": "Lo que le cuentas y lo que hay en las apps que conectas",
+        "competitor": "Lo que oye, si llevas el colgante, y lo que chateas con él"
       },
       {
-        "competitor": "Sin conexión a herramientas, tú haces todo",
-        "feature": "Integraciones",
-        "gaia": "Numerosas integraciones, incluidos Gmail, Slack, Notion y Linear"
+        "feature": "Herramientas de trabajo",
+        "gaia": "Gmail, Outlook, Slack, Notion, GitHub, Linear, HubSpot y más, además de cualquier servidor MCP remoto",
+        "competitor": "Navegación y compras; sin lista publicada de apps de trabajo a diciembre de 2026"
       },
       {
-        "competitor": "Hardware y software cerrados",
-        "feature": "Apertura",
-        "gaia": "Código source-available (PolyForm Noncommercial), autoalojable para uso no comercial"
+        "feature": "Pedir permiso",
+        "gaia": "Pregunta antes de cualquier cosa que otros vayan a ver o que no se pueda deshacer, como enviar, publicar, pagar o borrar",
+        "competitor": "Pregunta antes de comprar algo"
       },
       {
-        "competitor": "Compra el colgante, úsalo, escríbele",
-        "feature": "Primeros pasos",
-        "gaia": "Suscríbete, conecta tus herramientas y delega"
+        "feature": "Código y alojamiento",
+        "gaia": "Código público bajo la licencia PolyForm Noncommercial, que puedes ejecutar en tu propio servidor con Docker",
+        "competitor": "Cerrado"
+      },
+      {
+        "feature": "Precio",
+        "gaia": "Un solo plan Pro por ${{PRO_MONTHLY_PRICE}}/mes; alojarlo tú es gratis para uso personal y no comercial",
+        "competitor": "Friend da 50 mensajes gratis al mes en la web y luego pide suscripción; el colgante es un paquete mensual mucho más caro"
       }
     ],
     "gaiaAdvantages": [
-      "Vacía tu bandeja en vez de solo charlar sobre tu día",
-      "Gestiona calendario, tareas y seguimientos de principio a fin",
-      "Numerosas integraciones con las herramientas que ya usas",
-      "Código disponible, sin hardware de 249 $ (v2)",
-      "Proactivo: actúa según el contexto sin que se lo pidas dos veces"
+      "Hecho para sacar cosas adelante, en el trabajo y en casa",
+      "Nada que llevar puesto, y nunca graba lo que te rodea",
+      "Vive en iMessage, WhatsApp, Telegram, Slack y Discord",
+      "Un solo plan, por una fracción del precio del paquete del colgante"
     ],
     "competitorAdvantages": [
-      "Siempre contigo, escucha tu día mientras sucede",
-      "Se siente personal: te escribe como un amigo, no como una app"
+      "Compañía, que es una necesidad real y lo que mejor hace",
+      "Conoce tu día porque estuvo allí, si lo llevas puesto",
+      "Puedes probar gratis el chat web de Friend"
     ],
-    "verdict": "Elige Friend si quieres un compañero siempre presente que escucha y conversa. Elige GAIA si quieres el trabajo hecho: bandeja clasificada, calendario gestionado y tareas cumplidas.",
+    "verdict": "Elige Friend si quieres compañía y te gusta la idea de algo que comparta tu día. Elige GAIA si quieres que tu lista se acorte.",
     "faqs": [
       {
-        "answer": "No. Friend escucha y conversa por texto. No se conecta a correo, calendario ni herramientas de tareas, así que nada se hace sin ti.",
-        "question": "¿Friend gestiona tareas o correo?"
+        "question": "¿El colgante Friend ya puede hacer tareas?",
+        "answer": "Sí, algunas. Desde el 22 de diciembre de 2026 Friend puede navegar por la web y comprar cosas cuando lo apruebas. No dice que funcione en tu correo, calendario o apps de trabajo, que es donde GAIA pasa la mayor parte del tiempo."
       },
       {
-        "answer": "El colgante Friend cuesta 249 $ (v2). GAIA es una tarifa mensual fija, sin hardware que comprar.",
-        "question": "¿Cuánto cuesta Friend?"
+        "question": "¿Necesito el colgante para usar Friend?",
+        "answer": "No. Friend tiene un chat web con 50 mensajes gratis al mes, y después una suscripción de pago."
+      },
+      {
+        "question": "¿GAIA también es un compañero?",
+        "answer": "Puedes charlar con GAIA, y mucha gente lo hace. Pero está hecho para quitarte cosas de encima. Si lo que buscas es compañía, Friend está hecho para eso."
       }
     ]
   },
   "omi": {
-    "name": "OMI",
-    "tagline": "Recuerdo abierto para tu día",
-    "description": "OMI es un colgante abierto para recordar. GAIA comparte la ética abierta y suma acción en correo y calendario.",
-    "metaTitle": "GAIA vs OMI: SO de IA vs colgante abierto",
-    "metaDescription": "Compara GAIA y el colgante OMI. OMI es recuerdo abierto de conversaciones y GAIA suma acción abierta en tus herramientas.",
+    "name": "Omi",
+    "tagline": "Un colgante de código abierto que recuerda lo que se dijo",
+    "description": "Omi escucha tu día y lo convierte en notas, pendientes y respuestas. GAIA no requiere llevar nada puesto y hace el trabajo que viene después: el correo, la reserva, el documento.",
+    "metaTitle": "GAIA vs Omi: ¿recordar la reunión o hacer el trabajo?",
+    "metaDescription": "Omi es un colgante de código abierto que recuerda conversaciones y anota pendientes. GAIA los lleva a cabo, sin nada que llevar puesto. Compáralos.",
     "keywords": [
       "GAIA vs OMI",
       "OMI vs GAIA",
-      "Comparativa del colgante OMI",
-      "Opinión de OMI IA"
+      "comparativa colgante omi",
+      "omi ai opiniones",
+      "omi vs bee",
+      "colgante de ia vs asistente de ia"
     ],
-    "intro": "OMI merece crédito: un colgante de código abierto en una categoría de micrófonos cerrados es un producto valiente. Escucha, graba y convierte tu día en un archivo que puedes consultar. Pero el recuerdo es donde termina. Nadie vació su bandeja por recordarla mejor. GAIA comparte los valores abiertos de OMI y termina el trabajo: toma el contexto y actúa, redacta el seguimiento, crea la tarea, mueve la reunión. Dos productos abiertos, dos mitades distintas del problema.",
+    "intro": "Omi es un pequeño colgante que escucha mientras hablas. Cuando termina la conversación recibes un resumen, las decisiones y una lista de lo que prometiste, y más tarde puedes preguntarle qué dijo alguien. Envía los pendientes a tu app de tareas y actualiza tu calendario. También hay una app para el móvil y otra de escritorio, y todo es de código abierto bajo la licencia MIT.\n\nGAIA empieza por el otro extremo. No oye tu día. Le dices qué necesitas, por texto o por voz, y lo hace: redacta el correo de seguimiento, prepara la presentación, reserva la mesa, insiste hasta conseguir respuesta.\n\nFuncionan bien juntos. Omi atrapa lo que se te olvidaría. GAIA hace lo que irías posponiendo.",
     "rows": [
       {
-        "competitor": "Colgante abierto que captura y recuerda audio",
-        "feature": "Enfoque",
-        "gaia": "SO de productividad abierto que recuerda y luego actúa"
+        "feature": "Qué es",
+        "gaia": "Un asistente personal para el trabajo y la vida: le pasas investigaciones, reservas, documentos o seguimientos y vuelve con la tarea hecha",
+        "competitor": "Un colgante con apps para móvil y escritorio que graba conversaciones y las recuerda por ti"
       },
       {
-        "competitor": "Registro searchable de lo que se dijo",
-        "feature": "Memoria",
-        "gaia": "Memoria en grafos ligada a tareas, correos y eventos"
+        "feature": "Qué haces tú",
+        "gaia": "Le escribes una tarea, o dejas que arranque con un horario o cuando pasa algo en tus apps",
+        "competitor": "Lo llevas puesto y hablas como siempre"
       },
       {
-        "competitor": "Solo recuerdo: sin acciones de correo, calendario o tareas",
-        "feature": "Qué hace",
-        "gaia": "Redacta, agenda, crea tareas y ejecuta flujos de varios pasos"
+        "feature": "Qué recibes",
+        "gaia": "La tarea hecha: un correo, una reserva, un documento, una hoja de cálculo",
+        "competitor": "Resúmenes, pendientes y respuestas sacadas de tus propias conversaciones"
       },
       {
-        "competitor": "Requiere usar el colgante a diario",
+        "feature": "Conexiones",
+        "gaia": "Gmail, Outlook, Slack, Notion, GitHub, Linear, HubSpot y más, además de cualquier servidor MCP remoto",
+        "competitor": "Calendario, apps de tareas y complementos; un servidor MCP permite que Claude, ChatGPT y Cursor busquen en tus recuerdos"
+      },
+      {
         "feature": "Hardware",
-        "gaia": "Sin hardware: web, escritorio, móvil y mensajería"
+        "gaia": "Ninguno",
+        "competitor": "Un colgante que hay que llevar puesto y cargar"
       },
       {
-        "competitor": "Código abierto con hardware barato",
-        "feature": "Apertura y precio",
-        "gaia": "Código disponible y autoalojable para uso no comercial"
+        "feature": "Pedir permiso",
+        "gaia": "Pregunta antes de cualquier cosa que otros vayan a ver o que no se pueda deshacer, como enviar, publicar, pagar o borrar",
+        "competitor": "Sobre todo graba y sugiere, así que hay menos que aprobar"
       },
       {
-        "competitor": "Compra el hardware, úsalo a diario, busca después",
-        "feature": "Primeros pasos",
-        "gaia": "Suscríbete, conecta herramientas y delega desde donde sea"
+        "feature": "Código y alojamiento",
+        "gaia": "Código público bajo la licencia PolyForm Noncommercial, que puedes ejecutar en tu propio servidor con Docker",
+        "competitor": "Código abierto bajo la licencia MIT, desde la app hasta el hardware"
+      },
+      {
+        "feature": "Precio",
+        "gaia": "Un solo plan Pro por ${{PRO_MONTHLY_PRICE}}/mes; alojarlo tú es gratis para uso personal y no comercial",
+        "competitor": "Compras el colgante una vez; Omi incluye un plan gratis y uno de pago añade más"
       }
     ],
     "gaiaAdvantages": [
-      "Convierte el contexto captado en correos y tareas",
-      "Automatización profunda de correo y calendario, no solo recuerdo",
-      "Numerosas integraciones en tus herramientas actuales",
-      "Proactivo: muestra y actúa sin que le preguntes",
-      "Sin comprar hardware"
+      "Hace el trabajo que un resumen te deja pendiente",
+      "Nada que comprar, llevar puesto ni cargar",
+      "Vive en iMessage, WhatsApp, Telegram, Slack y Discord",
+      "Arranca solo cuando pasa algo en tus apps"
     ],
     "competitorAdvantages": [
-      "Código realmente abierto, inspeccionable hasta el firmware",
-      "Entrada barata: hardware abierto y barato"
+      "Oye conversaciones reales, cosa que GAIA nunca hace",
+      "Totalmente de código abierto, hardware incluido, con una licencia más permisiva",
+      "Útil desde la primera reunión, sin nada que configurar"
     ],
-    "verdict": "Elige OMI si quieres un registro abierto y ponible de tus conversaciones. Elige GAIA si quieres software abierto que convierte contexto en trabajo terminado.",
+    "verdict": "Elige Omi si pierdes la pista de lo que dijo la gente y de lo que prometiste. Elige GAIA si ya sabes qué hay que hacer y quieres que se haga. Si son las dos cosas, los pendientes de Omi son una buena lista para pasarle a GAIA.",
     "faqs": [
       {
-        "answer": "No exactamente. OMI es de código abierto y GAIA es de código disponible (PolyForm Noncommercial). GAIA es autoalojable con Docker, gratis para uso no comercial, y OMI publica su código para inspección y autoalojamiento.",
-        "question": "¿GAIA y OMI son de código abierto?"
+        "question": "¿Omi puede enviar correos o hacer reservas por mí?",
+        "answer": "El punto fuerte de Omi es capturar: resúmenes, pendientes y cambios en el calendario, además de complementos de su tienda de apps. Llevar a cabo un trabajo más largo, como investigar opciones y escribir a tres personas, es para lo que está GAIA."
       },
       {
-        "answer": "No. GAIA funciona con el teléfono y la laptop que ya tienes, en web, escritorio, móvil y apps de mensajería. Sin wearable.",
-        "question": "¿Necesito el hardware de OMI para usar GAIA?"
+        "question": "¿Puedo usar Omi y GAIA a la vez?",
+        "answer": "Sí. Omi envía sus pendientes a tu app de tareas. Conecta esa misma app a GAIA y pídele que vaya resolviendo la lista."
+      },
+      {
+        "question": "¿Omi y GAIA son los dos de código abierto?",
+        "answer": "Omi usa la licencia MIT, que permite cualquier uso. El código de GAIA es público bajo PolyForm Noncommercial: gratis de ejecutar para uso personal y no comercial, con una licencia enterprise para empresas."
       }
     ]
   },
   "gemini-assistant": {
     "name": "Gemini Assistant",
-    "tagline": "Tu teléfono, por voz",
-    "description": "Gemini Assistant maneja tu teléfono Android por voz. GAIA lleva tu trabajo en correo, calendario y tareas.",
-    "metaTitle": "GAIA vs Gemini Assistant: SO vs IA de teléfono",
-    "metaDescription": "Compara GAIA y Gemini Assistant. Gemini maneja tu Android por voz, GAIA lleva tu trabajo en correo y calendario. Mira cuándo conviene cada uno.",
+    "tagline": "El asistente de Google en Android, ahora con tareas",
+    "description": "Gemini ha sustituido a Google Assistant en los teléfonos Android y ya puede hacer tareas por ti. GAIA lo hace desde iMessage, WhatsApp, Telegram, Slack y Discord, con código público.",
+    "metaTitle": "GAIA vs Gemini Assistant: ¿cuál hace más por ti?",
+    "metaDescription": "Gemini maneja tu Android y puede asumir tareas en apps de Google. GAIA funciona desde tus apps de chat y de trabajo, con código público. Compáralos.",
     "keywords": [
       "GAIA vs Gemini Assistant",
       "Gemini Assistant vs GAIA",
-      "Comparativa del asistente de Gemini",
-      "Opinión del asistente Android de Gemini"
+      "tareas de gemini",
+      "comparativa agente gemini",
+      "gemini vs google assistant",
+      "asistente de ia para android"
     ],
-    "intro": "Gemini Assistant es bueno en tareas de teléfono: llama a mamá, pon un temporizador, pon música, responde una pregunta rápida. Nadie lo discute. La confusión empieza cuando se espera que haga tareas de trabajo. En Gmail resume hilos y responde preguntas de tu bandeja, pero no puede prepararte para una reunión ni mantener un proyecto entre Slack, Notion y correo. GAIA vive en ese hueco. Lleva tu jornada en numerosas herramientas mientras tu asistente del teléfono sigue con el teléfono.",
+    "intro": "Gemini es lo que aparece cuando mantienes pulsado el botón de encendido en un teléfono Android. Tomó el relevo de Google Assistant en septiembre de 2026, así que pone los temporizadores, hace las llamadas y responde las preguntas. Además, ha ido más allá. Con Tasks puedes encargarle a Gemini un trabajo, como limpiar boletines o vigilar el precio de un vuelo, y avanza usando tus apps de Google y la web.\n\nGAIA hace un trabajo parecido desde otro lugar. Está en las apps de chat que ya usas, funciona en herramientas de fuera de Google tan bien como en las de dentro, y su código es público.\n\nEn pocas palabras: Gemini es la elección natural para tu teléfono y para una vida dentro de las apps de Google. GAIA encaja mejor si quieres escribirle a tu asistente, trabajar con Slack, Notion o GitHub, o si vives en un sitio donde las tareas de Gemini no se ofrecen, como la UE o el Reino Unido.",
     "rows": [
       {
-        "competitor": "Asistente integrado en Android e iOS, más fuerte dentro de Google",
-        "feature": "Enfoque",
-        "gaia": "Sistema operativo de productividad para toda tu jornada"
+        "feature": "Qué es",
+        "gaia": "Un asistente personal para el trabajo y la vida: le pasas investigaciones, reservas, documentos o seguimientos y vuelve con la tarea hecha",
+        "competitor": "El asistente de Google en Android y en la app Gemini, para tu teléfono, tus preguntas y tus tareas"
       },
       {
-        "competitor": "Llamadas, temporizadores, música, ajustes, respuestas rápidas, más resúmenes y borradores de Gmail en Workspace",
-        "feature": "Qué hace",
-        "gaia": "Clasificación de correo, informes, tareas, agenda y flujos"
+        "feature": "Dónde hablas con él",
+        "gaia": "iMessage, WhatsApp, Telegram, Slack y Discord, además de web y apps de escritorio para macOS, Windows y Linux",
+        "competitor": "Teléfonos Android, la app Gemini para iPhone y Mac, y la web"
       },
       {
-        "competitor": "Lee y resume en Gmail y Workspace, pero no actúa entre Slack, Notion ni herramientas fuera de Google",
-        "feature": "Contexto de trabajo",
-        "gaia": "Lee Gmail y Calendar, y conecta ambos con cada tarea"
+        "feature": "Trabajar por su cuenta",
+        "gaia": "Funciona con un horario o cuando pasa algo en Gmail, tu calendario, Slack, GitHub o Linear, y envía un resumen diario",
+        "competitor": "Las tareas de Tasks pueden ejecutarse con un horario o tras un evento, y siguen en la nube"
       },
       {
-        "competitor": "Recuerda dentro de las apps de Google, pero sin contexto de proyecto entre herramientas",
-        "feature": "Memoria",
-        "gaia": "Memoria persistente en grafos que abarca semanas y herramientas"
+        "feature": "Conexiones",
+        "gaia": "Gmail, Outlook, Slack, Notion, GitHub, Linear, HubSpot y más, además de cualquier servidor MCP remoto",
+        "competitor": "Gmail, Calendar, Drive y otras apps de Google, además de 50 o más de otras empresas como OpenTable e Instacart"
       },
       {
-        "competitor": "Android e iOS, mejor dentro de Google",
-        "feature": "Plataformas",
-        "gaia": "Web, escritorio, móvil, WhatsApp, Telegram, Slack y Discord"
+        "feature": "Pedir permiso",
+        "gaia": "Pregunta antes de cualquier cosa que otros vayan a ver o que no se pueda deshacer, como enviar, publicar, pagar o borrar",
+        "competitor": "Pregunta antes de navegar por la web para una tarea; algunas tareas necesitan tu confirmación"
       },
       {
-        "competitor": "Cerrado, atado a tu cuenta de Google",
-        "feature": "Apertura",
-        "gaia": "Código source-available (PolyForm Noncommercial), autoalojable para uso no comercial"
+        "feature": "Disponibilidad",
+        "gaia": "Funciona también en la UE, el Reino Unido y Suiza",
+        "competitor": "Tasks no se ofrece en el EEE, el Reino Unido, Suiza ni Nigeria, ni en cuentas de trabajo o de centros educativos"
+      },
+      {
+        "feature": "Código y alojamiento",
+        "gaia": "Código público bajo la licencia PolyForm Noncommercial, que puedes ejecutar en tu propio servidor con Docker",
+        "competitor": "Cerrado, y funciona en la nube de Google"
+      },
+      {
+        "feature": "Precio",
+        "gaia": "Un solo plan Pro por ${{PRO_MONTHLY_PRICE}}/mes; alojarlo tú es gratis para uso personal y no comercial",
+        "competitor": "Gemini es gratis, con planes de pago de Google AI para tener más"
       }
     ],
     "gaiaAdvantages": [
-      "Clasifica Gmail y redacta respuestas con tu voz",
-      "Prepara informes antes de cada reunión",
-      "Crea y sigue tareas en tus herramientas",
-      "Memoria en grafos que abarca semanas, no turnos",
-      "Código disponible, en cualquier dispositivo"
+      "Vive en iMessage, WhatsApp, Telegram, Slack y Discord",
+      "Funciona con Outlook, Slack, Notion, GitHub y Linear además de Google",
+      "Disponible para cuentas de trabajo y en toda Europa",
+      "Memoria que puedes abrir, editar y borrar",
+      "Código público que puedes leer y alojar tú"
     ],
     "competitorAdvantages": [
-      "Ya está en tu teléfono Android, sin configurar nada para tareas del dispositivo",
-      "Genial para llamadas de voz, temporizadores, música y ajustes del teléfono"
+      "Gemini ya está en tu teléfono Android y es gratis",
+      "Controla el teléfono: llamadas, alarmas, música y ajustes",
+      "Muy cerca de Gmail, Calendar, Drive, Maps y YouTube",
+      "Manos libres por voz"
     ],
-    "verdict": "Quédate con Gemini Assistant para las tareas de teléfono que hace bien. Elige GAIA para el trabajo: bandeja, calendario, tareas y todo lo que cruza más de una app.",
+    "verdict": "Quédate con Gemini para tu teléfono, y usa sus tareas si tu vida está en las apps de Google. Elige GAIA si quieres escribirle a tu asistente, usar herramientas más allá de Google o ver y alojar el código.",
     "faqs": [
       {
-        "answer": "No. Gemini Assistant gestiona tareas del teléfono por voz. No clasifica bandejas, no prepara reuniones ni lleva proyectos entre herramientas.",
-        "question": "¿Gemini Assistant puede gestionar mi correo?"
+        "question": "¿GAIA puede sustituir a Gemini en mi teléfono?",
+        "answer": "No como asistente del propio teléfono. GAIA no responde a la palabra de activación ni cambia ajustes. Se encarga de tareas: investigaciones, correo, reservas, documentos y rutinas semanales, desde una app de chat o el navegador."
       },
       {
-        "answer": "Quédate con Gemini Assistant para llamadas, temporizadores y control del teléfono. Pasa a GAIA el trabajo que cruza apps: bandeja, agenda, tareas y seguimiento.",
-        "question": "¿Debo reemplazar Gemini Assistant con GAIA?"
+        "question": "¿Qué es Tasks en Gemini?",
+        "answer": "Una forma de encargarle a Gemini un trabajo entero. Avanza usando tus apps conectadas y la web, ahora o con un horario. Tasks de Gemini es gratis para mayores de 18 años en 190 países y territorios, pero no en el EEE, el Reino Unido, Suiza ni Nigeria."
+      },
+      {
+        "question": "¿GAIA funciona con las apps de Google?",
+        "answer": "Sí. GAIA se conecta con Gmail, Google Calendar, Docs, Sheets, Tasks y Meet. Se conecta con Outlook, Slack, Notion, GitHub y otras de la misma forma."
       }
     ]
   },
   "siri": {
     "name": "Siri",
-    "tagline": "Comandos rápidos, por voz",
-    "description": "Siri gestiona comandos rápidos de voz en dispositivos Apple. GAIA es el asistente proactivo que lleva toda tu jornada.",
-    "metaTitle": "GAIA vs Siri: asistente real vs IA de voz",
-    "metaDescription": "Compara GAIA y Siri para hacer trabajo. Siri da comandos rápidos de voz y GAIA lleva bandeja, calendario y tareas. Mira cuándo conviene cada uno.",
+    "tagline": "El asistente de Apple, rehecho como Siri AI en iOS 27",
+    "description": "El nuevo Siri entiende tus mensajes, correos y fotos y actúa en tus apps. GAIA se encarga de tareas completas en segundo plano, en cualquier dispositivo, desde las apps de chat que ya usas.",
+    "metaTitle": "GAIA vs Siri AI: ¿peticiones rápidas o tareas hechas?",
+    "metaDescription": "Siri AI en iOS 27 encuentra cosas y actúa en tus apps de Apple. GAIA termina tareas más largas de trabajo y vida, en cualquier dispositivo. Compáralos.",
     "keywords": [
       "GAIA vs Siri",
       "Siri vs GAIA",
-      "Comparativa de Siri",
-      "Siri para productividad"
+      "comparativa siri ai",
+      "siri ai vs chatgpt dots",
+      "siri ios 27",
+      "asistente de ia para iphone"
     ],
-    "intro": "Siri fijó expectativas para los asistentes de voz y luego se quedó ahí. Temporizadores, llamadas, clima, preguntas rápidas: instantáneo y confiable. Todo lo de más de un paso: no es su trabajo. Tu jornada es casi toda de varios pasos. Correos que necesitan respuesta, reuniones que necesitan preparación, tareas en cuatro herramientas. GAIA se hizo para esa capa. Se conecta a tus herramientas, recuerda tus patrones y hace el seguimiento que Siri nunca intentó.",
+    "intro": "Siri ha cambiado más este año que en los diez anteriores. Con iOS 27, Apple lo rehízo como Siri AI: puedes hablarle con naturalidad, encuentra cosas en tus mensajes, correos, fotos y notas, ve lo que tienes en pantalla y puede actuar en tus apps. Desde iOS 27.2 además recuerda tus conversaciones.\n\nSigue siendo un asistente al que le pides cosas, en dispositivos Apple. GAIA es uno al que le pasas cosas. Le mandas una tarea por mensaje, avanza paso a paso en segundo plano en tus cuentas y en la web, y vuelve cuando ha terminado o necesita que le digas que sí.\n\nLa mayoría de quienes tienen un iPhone no tienen que elegir. Siri es la forma más rápida de hacer algo en tu teléfono. GAIA es para las tareas que preferirías no hacer.",
     "rows": [
       {
-        "competitor": "Comandos de voz integrados en iPhone, iPad y Mac",
-        "feature": "Enfoque",
-        "gaia": "SO de productividad proactivo en todas tus herramientas"
+        "feature": "Qué es",
+        "gaia": "Un asistente personal para el trabajo y la vida: le pasas investigaciones, reservas, documentos o seguimientos y vuelve con la tarea hecha",
+        "competitor": "El asistente integrado en los dispositivos Apple, para preguntas, para encontrar cosas y para actuar en tus apps"
       },
       {
-        "competitor": "Temporizadores, llamadas, mensajes, preguntas rápidas",
-        "feature": "Qué hace",
-        "gaia": "Clasificación de correo, informes, agenda, tareas y flujos"
+        "feature": "Dónde lo usas",
+        "gaia": "iMessage, WhatsApp, Telegram, Slack y Discord, además de web y apps de escritorio para macOS, Windows y Linux",
+        "competitor": "iPhone, iPad, Mac, Apple Watch y Vision Pro, por voz o escribiendo, además de su propia app"
       },
       {
-        "competitor": "Comandos sueltos, sin seguimiento",
-        "feature": "Trabajo de varios pasos",
-        "gaia": "Planifica y ejecuta trabajo de varios pasos entre herramientas"
+        "feature": "Tareas largas",
+        "gaia": "Avanza por muchos pasos en segundo plano y trae el resultado",
+        "competitor": "Atiende las peticiones a medida que las haces, dentro de las apps compatibles"
       },
       {
-        "competitor": "Sin memoria entre conversaciones",
-        "feature": "Memoria",
-        "gaia": "Memoria en grafos que aprende tus hábitos con el tiempo"
+        "feature": "Trabajar por su cuenta",
+        "gaia": "Funciona con un horario o cuando pasa algo en Gmail, tu calendario, Slack, GitHub o Linear, y envía un resumen diario",
+        "competitor": "Casi siempre espera a que le pidas algo"
       },
       {
-        "competitor": "Solo dispositivos Apple",
-        "feature": "Plataformas",
-        "gaia": "Web, escritorio, móvil, WhatsApp, Telegram, Slack y Discord"
+        "feature": "Qué sabe de ti",
+        "gaia": "Recuerda personas, promesas y preferencias, hables donde hables; puedes ver, editar y borrar lo que sabe",
+        "competitor": "Busca en tus mensajes, correos, fotos y notas en el dispositivo, y recuerda conversaciones pasadas desde iOS 27.2"
       },
       {
-        "competitor": "Cerrado, Apple decide la hoja de ruta",
-        "feature": "Apertura",
-        "gaia": "Código totalmente abierto y autoalojable con Docker"
+        "feature": "Disponibilidad",
+        "gaia": "Cualquier teléfono u ordenador con un navegador o una app de chat",
+        "competitor": "Dispositivos con Apple Intelligence; todavía no en iPhone en la UE ni en China continental"
+      },
+      {
+        "feature": "Código y alojamiento",
+        "gaia": "Código público bajo la licencia PolyForm Noncommercial, que puedes ejecutar en tu propio servidor con Docker",
+        "competitor": "Cerrado; funciona en tu dispositivo y en la nube privada de Apple"
+      },
+      {
+        "feature": "Precio",
+        "gaia": "Un solo plan Pro por ${{PRO_MONTHLY_PRICE}}/mes; alojarlo tú es gratis para uso personal y no comercial",
+        "competitor": "Incluido con tu dispositivo Apple"
       }
     ],
     "gaiaAdvantages": [
-      "Clasifica tu bandeja y redacta respuestas antes de que preguntes",
-      "Te informa antes de reuniones con todo el contexto",
-      "Gestiona tareas y seguimientos en numerosas herramientas",
-      "Recuerda tus patrones con memoria en grafos",
-      "Código disponible, en cada plataforma"
+      "Termina tareas de muchos pasos mientras haces otra cosa",
+      "Funciona en Slack, Notion, GitHub, Linear y otras herramientas de trabajo",
+      "El mismo asistente también en Android, Windows y Linux",
+      "Arranca solo según un horario o cuando pasa algo",
+      "Código público que puedes leer y alojar tú"
     ],
     "competitorAdvantages": [
-      "En cada dispositivo Apple sin configurar nada",
-      "Instantáneo para temporizadores, llamadas, mensajes y datos rápidos"
+      "Ya está en tu iPhone, sin coste extra",
+      "Ve lo que tienes en pantalla y controla el propio dispositivo",
+      "Mucha privacidad, con buena parte del trabajo hecho en el dispositivo",
+      "Manos libres por voz, en el coche y en tu reloj"
     ],
-    "verdict": "Quédate con Siri para lo que hace al instante en tus dispositivos Apple. Elige GAIA para la jornada real: bandeja, calendario, tareas y memoria que se acumula.",
+    "verdict": "Quédate con Siri para todo lo rápido en tus dispositivos Apple. Ahora lo hace bien. Añade GAIA para las tareas que llevan muchos pasos, tocan tus herramientas de trabajo o deberían ocurrir sin que las pidas.",
     "faqs": [
       {
-        "answer": "No. Siri no puede leer tu bandeja, preparar reuniones ni gestionar tareas entre herramientas. Esos trabajos necesitan un asistente conectado como GAIA.",
-        "question": "¿Siri puede llevar mi agenda y mi correo?"
+        "question": "¿GAIA puede sustituir a Siri?",
+        "answer": "No para controlar tu iPhone. Siri pone temporizadores, hace llamadas y cambia ajustes, y GAIA no puede. GAIA se queda con las tareas largas: investigaciones, reservas, documentos, seguimientos y rutinas semanales."
       },
       {
-        "answer": "Quédate con Siri para comandos del teléfono y preguntas rápidas. Usa GAIA para clasificación de bandeja, gestión de calendario, informes y seguimiento.",
-        "question": "¿Debo reemplazar Siri con GAIA?"
+        "question": "¿El nuevo Siri recuerda cosas?",
+        "answer": "Sí. Siri AI puede usar lo que hay en tus mensajes, correos y fotos, y desde iOS 27.2 recuerda conversaciones anteriores. La memoria de GAIA guarda lo que le cuentas en cualquier app, y puedes abrirla y editarla."
+      },
+      {
+        "question": "¿Siri AI está disponible en Europa?",
+        "answer": "No en iPhone ni iPad en la UE, a diciembre de 2026. Apple dice que todavía no tiene fecha. Allí sí funciona en Mac. GAIA funciona en la UE, en el navegador y en apps de chat."
       }
     ]
   },

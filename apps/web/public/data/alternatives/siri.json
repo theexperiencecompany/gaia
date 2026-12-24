@@ -3,31 +3,35 @@
   "domain": "apple.com",
   "faqs": [
     {
-      "answer": "No. Siri handles device commands and quick questions. Inbox, calendar management, and cross-tool work need GAIA.",
-      "question": "Can Siri handle my workday?"
+      "question": "What is the best Siri alternative for iPhone?",
+      "answer": "For longer jobs, try GAIA: it works in iMessage, so there's nothing new to open. For quick questions, the ChatGPT, Gemini and Claude apps are good. None of them can control your iPhone the way Siri does."
     },
     {
-      "answer": "Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month. It works on Apple devices and everywhere else.",
-      "question": "How much does GAIA cost?"
+      "question": "Can I use GAIA instead of Siri on Android?",
+      "answer": "Yes, for everything except controlling the phone. GAIA works in WhatsApp and Telegram and in the browser. For the phone itself, Android uses Gemini."
     },
     {
-      "answer": "Keep Siri for timers and calls. Connect Gmail and Calendar to GAIA, ask for a morning briefing, and feel the difference in one day.",
-      "question": "How do I start with GAIA alongside Siri?"
+      "question": "Can GAIA answer to \"Hey Siri\"?",
+      "answer": "No. Apple keeps that for Siri. You text GAIA, or talk to it by voice in the web app."
+    },
+    {
+      "question": "How much does GAIA cost?",
+      "answer": "Hosted GAIA is ${{PRO_MONTHLY_PRICE}}/month. Self-hosting is free for personal, noncommercial use. Siri comes with your device."
     }
   ],
   "gaiaAdvantages": [
-    "Triages inbox and drafts replies before you ask",
-    "Briefs you before every meeting with full context",
-    "Manages tasks and follow-ups across your tools",
-    "Remembers patterns with graph-based memory",
-    "Source-available, on all platforms"
+    "Works on any phone or computer, by text or voice",
+    "Finishes longer jobs in the background",
+    "Works in Slack, Notion, GitHub, Linear and other work tools",
+    "Asks before it sends, posts, pays or deletes",
+    "Public code, and you can run it on your own server"
   ],
-  "gaiaFitScore": 4,
+  "gaiaFitScore": 3,
   "gaiaReplaces": [
-    "Manually triaging every email Siri cannot read",
-    "Walking into meetings with zero prep",
-    "Tracking tasks across apps in your head",
-    "Repeating yourself to an assistant with no memory"
+    "Asking for the same thing every Monday",
+    "Research that needs ten tabs and an hour",
+    "Follow-ups, bookings and forms you'd do by hand",
+    "Moving information between your work apps"
   ],
   "keywords": [
     "siri alternative",
@@ -35,58 +39,54 @@
     "siri replacement",
     "replace siri",
     "siri alternative iphone",
-    "siri replacement app"
+    "siri alternative for android",
+    "siri alternative in europe"
   ],
-  "metaDescription": "Need more than voice commands? GAIA is the source-available Siri alternative that manages inbox, calendar, and tasks for you.",
+  "metaDescription": "Need more than quick requests? GAIA is a Siri alternative that finishes whole jobs in the background, on iPhone, Android and any computer, by text or voice.",
   "metaTitle": "Best Siri Alternative: AI That Does the Work",
   "migrationSteps": [
-    "Keep Siri for timers, calls, and device commands",
-    "Connect Gmail and Calendar to GAIA for the work layer",
-    "Ask GAIA to brief you before your next meeting",
-    "Move email triage to GAIA and reclaim your mornings"
+    "Keep Siri for calls, timers, music and settings",
+    "Connect your email, calendar and work apps to GAIA",
+    "Link iMessage so GAIA sits next to your other chats",
+    "Hand over one weekly job first, then add more"
   ],
   "name": "Siri",
   "painPoints": [
-    "Single commands only: anything multi-step falls apart",
-    "No memory between conversations, ever",
-    "Cannot enter your email or project tools",
-    "Apple-only with a roadmap you cannot see or shape",
-    "Great at timers, useless at Tuesdays"
+    "Siri AI needs a device with Apple Intelligence",
+    "Not on iPhone or iPad in the EU, or in mainland China, as of December 2026",
+    "Apple devices only, so it can't follow you to Android or Windows",
+    "Made for requests in the moment, with less for jobs that run for hours or repeat every week",
+    "Still labelled a beta by Apple"
   ],
   "slug": "siri",
-  "tagline": "Siri runs your device. GAIA runs your day.",
-  "whyPeopleLook": "Everyone loves Siri for the first month and forgives it for the next hundred. The ceiling never moves: no memory, no tools, no follow-through. People searching for a Siri alternative are not angry at Apple; they just have jobs Siri cannot touch. They want the same talk-normally feeling attached to an assistant that actually finishes things.",
+  "tagline": "For the jobs that take more than one request.",
+  "whyPeopleLook": "The new Siri in iOS 27 is a real step up. People still look for an alternative, for three main reasons. Their device or country doesn't have it: Siri AI needs Apple Intelligence, and it isn't on iPhones in the EU yet. They use Android or Windows for part of the day. Or they want an assistant that takes a job and finishes it, across the tools they work in, without being asked at every step.",
   "comparisonRows": [
     {
-      "feature": "Core approach",
-      "gaia": "An assistant that works across all your tools instead of one vendor's devices",
-      "competitor": "Built-in voice commands on iPhone, iPad, and Mac"
+      "feature": "Devices",
+      "gaia": "Any phone or computer",
+      "competitor": "Apple devices"
     },
     {
-      "feature": "What it does",
-      "gaia": "Inbox triaged, meetings briefed, tasks tracked, and follow-ups closed without asking",
-      "competitor": "Timers, calls, messages, quick questions"
+      "feature": "Best at",
+      "gaia": "Jobs with many steps",
+      "competitor": "Quick requests on your device"
     },
     {
-      "feature": "Multi-step work",
-      "gaia": "Plans spanning email, calendar, and tasks executed end to end",
-      "competitor": "Single commands, no follow-through"
+      "feature": "Works while you're away",
+      "gaia": "Yes",
+      "competitor": "Mostly when you ask"
     },
     {
-      "feature": "Memory",
-      "gaia": "Habits and patterns remembered in graph memory that grows every week",
-      "competitor": "No memory between conversations"
+      "feature": "Controls the phone",
+      "gaia": "No",
+      "competitor": "Yes"
     },
     {
-      "feature": "Platforms",
-      "gaia": "Every platform covered: web, desktop, mobile, WhatsApp, Telegram, Slack, and Discord",
-      "competitor": "Apple devices only"
-    },
-    {
-      "feature": "Openness",
-      "gaia": "Source-available and Docker self-hostable for non-commercial use, on hardware you choose",
-      "competitor": "Closed, Apple decides the roadmap"
+      "feature": "Run it yourself",
+      "gaia": "Yes, with Docker",
+      "competitor": "No"
     }
   ],
-  "updated": "2026-12-18"
+  "updated": "2026-12-25"
 }

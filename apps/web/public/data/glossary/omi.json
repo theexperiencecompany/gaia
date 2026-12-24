@@ -1,39 +1,44 @@
 {
   "category": "productivity",
-  "definition": "OMI is a source-available AI pendant that listens to conversations and makes them searchable later. It is budget source-available hardware.",
-  "extendedDescription": "OMI takes the open route to wearables. The hardware listens throughout your day, and the source-available software turns those conversations into a searchable record you control.\n\nBecause it is source-available, you can inspect what it does with your audio and run parts of it yourself. That transparency is rare in a category built on always-on microphones.\n\nCapture is only half the job. OMI remembers what was said. It does not draft the follow-up email, create the task, or update the calendar. Recall without action still leaves you the to-do list.",
+  "definition": "Omi is an open source AI pendant that listens to your conversations and remembers them. It writes summaries, lists what you promised, and answers questions about anything you've heard.",
+  "extendedDescription": "You wear Omi around your neck, or use its phone or desktop app without the pendant. It transcribes conversations as they happen and hands you a summary with the decisions and next steps. Weeks later you can ask \"what did Sarah say about the budget?\" and get the answer.\n\nWhat it connects to: Omi sends to-dos to your task app and keeps your calendar up to date, and it has a store of add-ons. Its MCP server lets Claude, ChatGPT and Cursor search your memories. The desktop app can also take in what's on your screen.\n\nWhat it costs: you buy the pendant once. A free plan is included, and a paid plan adds more. The apps, server, firmware and hardware designs are open source under the MIT license.\n\nWhat it can't do: Omi is built to remember and remind. Longer work, such as writing the proposal or arranging the trip, is still yours or another assistant's. You also need to think about consent, because it records the people around you.",
   "faqs": [
     {
-      "answer": "OMI is budget-priced open hardware, and the software is source-available for inspection and self-hosting.",
-      "question": "How much does OMI cost?"
+      "question": "Is Omi open source?",
+      "answer": "Yes. The phone and desktop apps, the server, the firmware and the hardware designs are published under the MIT license. The hosted cloud service and its paid plan are Omi's own."
     },
     {
-      "answer": "Yes. OMI is source-available, so you can inspect the code and self-host parts of it. That is a real privacy advantage over closed wearables.",
-      "question": "Is OMI really source-available?"
+      "question": "Do I need a subscription for Omi?",
+      "answer": "No. A free plan comes with the pendant. The paid plan gives you more use of its best AI models."
+    },
+    {
+      "question": "Does Omi work without the pendant?",
+      "answer": "Yes. The phone app and the desktop app can listen on their own. The pendant is there so you don't have to remember to start them."
     }
   ],
-  "howGaiaUsesIt": "GAIA respects the source-available ethos and shares it: GAIA is source-available (PolyForm Noncommercial) and self-hostable via Docker. Where OMI stops at recall, GAIA continues into action, turning captured context into drafted emails, created tasks, and scheduled events across your integrations.",
+  "howGaiaUsesIt": "Omi remembers what was said and GAIA does what comes next. Tell GAIA what you promised, or connect the task app Omi writes to, and it drafts the emails, makes the documents and chases the replies. It has nothing to wear and doesn't record the room.",
   "keywords": [
     "omi ai",
     "what is omi",
     "omi pendant",
+    "omi ai pendant",
     "omi wearable",
-    "source-available ai pendant"
+    "open source ai pendant"
   ],
-  "metaDescription": "OMI is a budget-priced, source-available AI pendant that records your day so you can search it later. See what it does, what it leaves undone and how GAIA acts.",
-  "metaTitle": "OMI Pendant: What It Is and What It Can't Do",
+  "metaDescription": "Omi is an open source AI pendant that listens to your day, writes summaries and lists your to-dos. See how it works, what it costs and what it leaves to you.",
+  "metaTitle": "Omi Pendant: What It Is and What It Can't Do",
   "relatedComparisons": [
     "omi",
+    "bee",
     "limitless-ai"
   ],
   "relatedTerms": [
+    "bee",
+    "friend-pendant",
     "ai-assistant",
     "open-source-ai",
-    "self-hosting",
-    "proactive-ai",
-    "bee",
-    "friend-pendant"
+    "self-hosting"
   ],
   "slug": "omi",
-  "term": "OMI"
+  "term": "Omi"
 }

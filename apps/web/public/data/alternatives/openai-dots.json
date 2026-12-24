@@ -3,89 +3,85 @@
   "domain": "openai.com",
   "faqs": [
     {
-      "answer": "Dots is a persistent agent on OpenAI's cloud: it learns your preferences and keeps working between chats. GAIA is the open alternative with memory, Deep tools, and self-hosting.",
-      "question": "How is GAIA different from OpenAI Dots?"
+      "question": "What is the best alternative to ChatGPT Dots?",
+      "answer": "For an assistant you can text from any chat app and host yourself, try GAIA. If you already pay for Claude, look at Claude Duet. For free help with personal errands, look at Meta's Muse. For several bots with separate jobs, look at Grok Bot."
     },
     {
-      "answer": "Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month. Self-hosted GAIA has no per-task metering at all.",
-      "question": "How much does GAIA cost?"
+      "question": "Is there an open source alternative to OpenAI Dots?",
+      "answer": "GAIA's code is public under the PolyForm Noncommercial license. You can read it and self-host it free for personal, noncommercial use, with the AI model you choose."
     },
     {
-      "answer": "Start with Gmail and Calendar for context, then add Slack or your task tool. GAIA's memory starts building from the first connected day.",
-      "question": "How do I switch to GAIA?"
+      "question": "How much does GAIA cost?",
+      "answer": "Hosted GAIA is one plan at ${{PRO_MONTHLY_PRICE}}/month. If you host it yourself, you pay only for the AI models it calls. A dot is included with ChatGPT Plus and above."
     }
   ],
   "gaiaAdvantages": [
-    "Persistent memory that compounds across every task",
-    "Deep integrations with email, calendar, tasks, and chat",
-    "Proactive behavior instead of prompt-and-wait",
-    "Source-available (PolyForm Noncommercial) and self-hostable via Docker",
-    "Works in WhatsApp and Telegram, not one chat surface"
+    "Text it on iMessage, WhatsApp, Telegram, Slack or Discord",
+    "Starts as soon as something happens in a connected app",
+    "One memory you can open, edit and delete",
+    "Host it yourself with OpenAI, Gemini, OpenRouter or a local model",
+    "Public code, so you can see what it does with your data"
   ],
   "gaiaFitScore": 4,
   "gaiaReplaces": [
-    "Always-on tasks you want running on infrastructure you control",
-    "Work that spans email plus calendar plus tasks",
-    "Follow-ups that need doing, not just answering",
-    "Automations you rebuild every time from scratch"
+    "Ongoing jobs, like watching prices, listings or a busy inbox",
+    "Follow-ups you promised and would otherwise forget",
+    "Research, decks and spreadsheets made while you do something else",
+    "The morning summary of what needs you"
   ],
   "keywords": [
     "openai dots alternative",
-    "openai dots replacement",
+    "chatgpt dots alternative",
+    "chatgpt dot alternative",
     "dots ai alternative",
-    "lightweight ai agent alternative",
-    "openai dots replacement app",
-    "source-available dots alternative"
+    "openai dots replacement",
+    "open source dots alternative"
   ],
-  "metaDescription": "Want Dots-style help in the open? GAIA is a source-available OpenAI Dots alternative with memory, Deep tools, and self-hosting.",
-  "metaTitle": "Best OpenAI Dots Alternative: Full AI OS",
+  "metaDescription": "Looking for an OpenAI Dots alternative? GAIA works in iMessage, WhatsApp, Telegram, Slack and Discord, starts work on its own and can run on your server.",
+  "metaTitle": "ChatGPT Dots Alternative You Can Text and Self-Host",
   "migrationSteps": [
-    "List the Dots tasks you want running on infrastructure you control",
-    "Connect Gmail and Calendar to give GAIA your working context",
-    "Rebuild your most repeated Dots request as a GAIA workflow",
-    "Let GAIA run it proactively instead of prompting each time"
+    "List what your dot does for you without being asked",
+    "Connect the same email, calendar and work apps to GAIA",
+    "Text GAIA each job in a sentence, with how often it should run",
+    "Ask your dot what it remembers about you, and pass on what matters"
   ],
   "name": "OpenAI Dots",
   "painPoints": [
-    "Persistent memory that lives inside OpenAI's closed cloud, not under your control",
-    "Locked to ChatGPT, Slack, and Teams surfaces, with texting still to come",
-    "Your agent runs on OpenAI's servers, so your context stays on their infrastructure",
-    "Closed and still evolving, so capabilities shift under you",
-    "No open code and no self-hosted option for private or regulated work"
+    "Needs a paid ChatGPT plan",
+    "Texting is limited to some Pro users in the US, Canada and Mexico",
+    "A daily limit on deeper work: once you hit it, new tasks wait until it resets",
+    "Runs only on OpenAI's cloud, with OpenAI's models",
+    "No way to read the code or host it yourself"
   ],
   "slug": "openai-dots",
-  "tagline": "Persistent help that stays in OpenAI's cloud.",
-  "whyPeopleLook": "Dots proves always-on help is useful. Users look for an alternative when they want the same persistence with source-available code: an assistant that remembers, connects to tools, and runs on infrastructure they control.",
+  "tagline": "The same head start, outside ChatGPT.",
+  "whyPeopleLook": "Dots showed how useful an assistant is when it doesn't stop after the answer. People who look for an alternative usually have a practical reason. They don't pay for ChatGPT, or don't want one company holding their chats, their memory and their agent. They want to text it, and the texting beta isn't open to them. Or they need to run it on their own server.",
   "comparisonRows": [
     {
-      "feature": "Core approach",
-      "gaia": "An OS with memory, tools, and follow-through on infrastructure you can control",
-      "competitor": "Persistent agent with its own cloud computer and browser, reached through ChatGPT, Slack, and Teams"
+      "feature": "Chat apps",
+      "gaia": "iMessage, WhatsApp, Telegram, Slack and Discord",
+      "competitor": "Slack and Teams, with a small texting beta"
     },
     {
-      "feature": "Memory",
-      "gaia": "Memory compounding across every interaction and every connected tool",
-      "competitor": "Persistent agent that learns your preferences and goals over time"
+      "feature": "What you need",
+      "gaia": "A GAIA plan, or your own server",
+      "competitor": "A paid ChatGPT plan"
     },
     {
-      "feature": "Integrations",
-      "gaia": "Email, calendar, tasks, and chat across your integrations, not one chat surface",
-      "competitor": "Connects to 4,000+ apps, reached through ChatGPT, Slack, and Teams"
+      "feature": "AI models",
+      "gaia": "Your choice when you host it",
+      "competitor": "OpenAI's only"
     },
     {
-      "feature": "Proactivity",
-      "gaia": "Tools monitored with action before you ask, not prompt-and-wait loops",
-      "competitor": "Works toward goals on its own and brings results back for review"
+      "feature": "Best at",
+      "gaia": "Work and life, by text",
+      "competitor": "Building and research inside ChatGPT"
     },
     {
-      "feature": "Openness",
-      "gaia": "Public roadmap and code you can inspect and self-host for non-commercial use",
-      "competitor": "Closed product on OpenAI's cloud; first dot included on Pro and Business Premium plans"
-    },
-    {
-      "feature": "Setup",
-      "gaia": "Tools connected once, then delegate from web, mobile, WhatsApp, or Telegram",
-      "competitor": "Set up from ChatGPT on desktop or web; rollout varies by plan and region"
+      "feature": "Run it yourself",
+      "gaia": "Yes, with Docker",
+      "competitor": "No, it runs on OpenAI's cloud"
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

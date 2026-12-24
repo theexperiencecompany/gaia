@@ -3733,9 +3733,9 @@
   "google-assistant": {
     "name": "Google Assistant",
     "tagline": "Google's voice-first virtual assistant",
-    "description": "Google Assistant handles quick voice commands and smart home control. GAIA provides deep workflow automation, email management, and proactive productivity across your tools.",
+    "description": "Gemini가 휴대폰에서 Google 어시스턴트를 대체하고 있고, 어시스턴트는 Google 스피커에 남아 있어요. GAIA는 일과 생활의 일 전체를 맡는, 채팅 앱에서 쓰는 어시스턴트예요.",
     "metaTitle": "GAIA vs Google Assistant: 자동화와 음성 비서",
-    "metaDescription": "GAIA와 Google Assistant를 비교합니다. Google Assistant는 음성 명령과 스마트홈에 강하고, GAIA는 AI로 이메일, 작업, 워크플로우를 자동화합니다.",
+    "metaDescription": "Google 어시스턴트는 휴대폰에서 Gemini로 넘어가고 있어요. 스피커에서 여전히 하는 일과, GAIA가 이메일, 조사, 예약, 루틴을 어떻게 처리하는지 알아보세요.",
     "keywords": [
       "GAIA vs Google Assistant",
       "Google Assistant alternative",
@@ -3743,12 +3743,12 @@
       "smart assistant comparison",
       "AI assistant for work"
     ],
-    "intro": "Google Assistant is one of the most widely used virtual assistants in the world. It handles quick queries, controls smart home devices, sets timers, and performs simple tasks through voice commands. It benefits from Google's knowledge graph and deep integration with Android and Google services. But Google Assistant was designed for consumer convenience, not productivity depth. GAIA is built specifically for knowledge workers who need AI that manages email, automates workflows, and orchestrates their tools.",
+    "intro": "Google 어시스턴트는 물러나는 중이에요. 2026년 9월부터 Android 휴대폰과 태블릿에서 Gemini가 대체하고 있고, 되돌아가는 옵션도 사라졌어요. 당분간은 Google의 스마트 스피커와 디스플레이에서 어시스턴트로 남아, 늘 잘하던 타이머, 음악, 간단한 답변, 스마트 홈 제어를 해요.\n\nGAIA는 그런 종류의 어시스턴트였던 적이 없어요. 호출어에 응답하거나 조명을 끄지 않아요. 조사, 이메일, 예약, 문서, 후속 조치, 주간 루틴 같은 일을 이미 쓰는 채팅 앱에서 문자로 맡아요.",
     "rows": [
       {
         "feature": "Core approach",
-        "gaia": "AI productivity OS that automates email, tasks, and workflows across your tools",
-        "competitor": "Voice-first virtual assistant for quick commands, smart home, and Google services"
+        "gaia": "일과 생활을 위한 개인 어시스턴트로, 일을 맡아 끝낸 결과를 가져와요",
+        "competitor": "간단한 명령과 스마트 홈 제어를 위한 음성 어시스턴트. 휴대폰에서는 이제 Gemini로 대체됐어요"
       },
       {
         "feature": "Primary use case",
@@ -3800,7 +3800,7 @@
       "Real-time information from Google Search and Knowledge Graph",
       "Available on nearly every consumer device"
     ],
-    "verdict": "Choose Google Assistant for voice-controlled convenience, smart home management, and quick access to Google services. Choose GAIA for serious productivity automation: managing email, orchestrating workflows, and using AI to handle your work across tools that Google Assistant cannot reach.",
+    "verdict": "Google이 지원하는 동안에는 스피커의 Google 어시스턴트에 타이머, 음악, 조명을 맡기세요. 휴대폰에서는 Gemini가 그 자리를 이어받았어요. 둘 다 염두에 두고 만들지 않은 일, 즉 여러 도구에 걸친 일을 통째로 문자로 넘기려면 GAIA를 고르세요.",
     "faqs": [
       {
         "question": "Can GAIA do what Google Assistant does?",
@@ -4161,113 +4161,92 @@
   },
   "grok": {
     "name": "Grok",
-    "tagline": "xAI's real-time AI assistant integrated with X/Twitter",
-    "description": "Grok is xAI's AI assistant with real-time access to X/Twitter data and the latest world events. GAIA is a proactive productivity AI that manages your email, calendar, tasks, and workflows — turning AI into a system that works for you, not just answers questions.",
+    "tagline": "X에 실시간으로 접속하는 xAI의 AI 챗봇",
+    "description": "Grok은 X와 웹의 실시간 정보로 질문에 답하고, 앱에서 정보를 찾아볼 수도 있어요. GAIA는 이미 쓰는 채팅 앱에서 일 자체를 맡아 스스로 처리해요.",
     "metaTitle": "Grok vs GAIA: 실시간 대화와 직접 실행하는 AI 비서",
-    "metaDescription": "Grok은 X의 실시간 정보로 답합니다. GAIA는 요청 전에 메일, 일정, 작업을 처리하고 맥락을 기억합니다. 연동과 요금을 비교하세요.",
+    "metaDescription": "Grok은 X와 연결한 앱의 실시간 정보로 답해요. GAIA는 일을 통째로 맡아 스스로 처리해요. 각자 가장 잘하는 것을 비교해 보세요.",
     "keywords": [
-      "grok alternative",
-      "gaia vs grok",
-      "best grok alternative",
-      "grok vs gaia",
-      "grok ai alternative",
-      "xai grok alternative",
-      "grok replacement {{CURRENT_YEAR}}",
-      "ai assistant alternative to grok",
-      "source-available grok alternative"
+      "gaia grok 비교",
+      "grok gaia 비교",
+      "grok ai 대안",
+      "grok grok bot 차이",
+      "grok 대안 추천",
+      "grok 커넥터",
+      "grok 대안 오픈소스"
     ],
-    "intro": "Grok launched with a memorable differentiator: real-time access to X/Twitter data. While other AI assistants had knowledge cutoffs, Grok could pull from the live stream of posts on X, making it uniquely suited for questions about current events, trending discussions, and the latest news. Developed by xAI, it has since grown into a competitive general-purpose AI assistant with strong capabilities in reasoning, coding, and conversation — available on X and as a standalone product.\n\nFor professionals who live on X and want an AI that understands what is happening right now in their industry, Grok has genuine utility. But for the productivity challenges that most knowledge workers face — managing an overflowing inbox, keeping track of tasks across multiple tools, coordinating calendars, and ensuring that important work actually gets done — Grok operates in the same reactive paradigm as other chat-based AI assistants. It waits for you to ask a question and provides an answer.\n\nGAIA approaches productivity differently. Rather than being a tool you query when you have a question, GAIA is an assistant that operates continuously on your behalf. It monitors your Gmail inbox and triages messages by urgency before you open your email client. It prepares briefing documents for calendar meetings before you need them. It creates tasks in Todoist or Linear from emails and conversations without you having to manually transfer that information. These are not capabilities you get by asking Grok a question — they require a system that is persistently connected to your tools and working proactively.\n\nThe integration footprint tells the story clearly. Grok connects to X and provides real-time web access. GAIA connects to Gmail, Google Calendar, Slack, GitHub, Linear, Notion, Todoist, Jira, and more, with bidirectional read and write access — meaning it can take action in those tools, not just read from them. For professionals evaluating AI tools on the basis of how much time they save on daily productivity work, GAIA's automation depth is a different proposition from Grok's conversational depth.",
+    "intro": "Grok은 현재 SpaceXSI로 불리는 회사 xAI의 챗봇이에요. 가장 큰 장점은 웹뿐 아니라 X의 게시물도 읽어서 지금 벌어지는 일을 안다는 거예요. 글과 코드를 쓰고, 이미지와 영상을 만들고, 연결하면 Gmail, 캘린더, 드라이브, Notion도 검색할 수 있어요.\n\nGrok은 채팅 안에서 작동해요. 물으면 답해요. GAIA는 일을 넘겨받은 사람에 더 가깝게 일해요. 단계를 계획하고, 앱과 웹을 오가며 실행하고, 끝났거나 승인이 필요할 때 돌아와요.\n\n같은 회사의 에이전트를 원한다면 별도의 앱인 Grok Bot이 있고, 이 사이트에 전용 페이지가 있어요.",
     "rows": [
       {
-        "feature": "Core approach",
-        "gaia": "Proactive productivity OS that monitors your digital life and executes tasks across your integrations automatically",
-        "competitor": "Conversational AI assistant with real-time X/Twitter data access and strong general reasoning"
+        "feature": "어떤 서비스인지",
+        "gaia": "일과 생활을 위한 개인 어시스턴트. 조사, 예약, 문서, 후속 조치를 맡기면 끝낸 결과를 가지고 돌아와요",
+        "competitor": "질문, 글쓰기, 코드, 이미지, 영상을 위한 AI 챗봇"
       },
       {
-        "feature": "Proactive behavior",
-        "gaia": "Continuously monitors inbox, calendar, and connected tools; executes tasks and surfaces insights before you ask",
-        "competitor": "Reactive conversational AI — provides responses and analysis when you initiate a conversation"
+        "feature": "대화하는 곳",
+        "gaia": "iMessage, WhatsApp, Telegram, Slack, Discord와 웹, macOS·Windows·Linux용 데스크톱 앱",
+        "competitor": "웹, iPhone·Android 앱, X 안"
       },
       {
-        "feature": "Real-time information",
-        "gaia": "Accesses real-time data from connected tools: live email, calendar events, GitHub status, Linear issues",
-        "competitor": "Real-time access to X/Twitter posts and trending topics; broader web search capabilities"
+        "feature": "실시간 정보",
+        "gaia": "작업에 필요할 때 웹을 검색하고 페이지를 읽어요",
+        "competitor": "웹은 물론 X의 실시간 게시물"
       },
       {
-        "feature": "Email management",
-        "gaia": "Full Gmail automation: triage by urgency, draft replies, auto-label, create tasks from emails proactively",
-        "competitor": "Can help draft email copy on request; no email inbox integration or automation"
+        "feature": "연동",
+        "gaia": "Gmail, Outlook, Slack, Notion, GitHub, Linear, HubSpot 등과 모든 원격 MCP 서버",
+        "competitor": "Gmail, Google 캘린더, 드라이브, Outlook, Teams, Notion, Linear, GitHub 등, 그리고 내 MCP 서버"
       },
       {
-        "feature": "Task management",
-        "gaia": "Native AI todo management with automatic task creation, priorities, deadlines, and semantic search",
-        "competitor": "No task management; can help plan work when asked but does not track or execute tasks"
+        "feature": "스스로 일하기",
+        "gaia": "정해 둔 일정이나 Gmail, 캘린더, Slack, GitHub, Linear에서 일이 생기면 실행되고, 매일 브리핑을 보내요",
+        "competitor": "물으면 답해요. 계속되는 작업은 Grok Bot의 몫이에요"
       },
       {
-        "feature": "Calendar integration",
-        "gaia": "Creates and edits Google Calendar events, finds free slots, generates meeting briefings automatically",
-        "competitor": "No calendar integration or event management"
+        "feature": "기억",
+        "gaia": "어디서 대화하든 사람, 약속, 취향을 기억해요. 기억한 내용은 보고, 고치고, 지울 수 있어요",
+        "competitor": "내 대화와 연결한 앱을 활용해요"
       },
       {
-        "feature": "Workflow automation",
-        "gaia": "Multi-step automations with natural-language triggers across your integrations",
-        "competitor": "No workflow automation engine"
+        "feature": "코드와 호스팅",
+        "gaia": "PolyForm Noncommercial 라이선스의 공개 코드로, Docker를 써서 내 서버에서 실행할 수 있어요",
+        "competitor": "비공개이고 개발사의 클라우드에서 실행돼요"
       },
       {
-        "feature": "Integrations",
-        "gaia": "MCP integrations: Gmail, Slack, GitHub, Linear, Notion, Todoist, Jira, Google Calendar, and more",
-        "competitor": "X/Twitter integration; web search; limited third-party tool integrations"
-      },
-      {
-        "feature": "Memory and context",
-        "gaia": "Graph-based persistent memory connecting tasks, emails, people, and projects across all integrated tools",
-        "competitor": "Conversation memory within sessions; limited cross-session persistent context"
-      },
-      {
-        "feature": "Source-available / self-hosting",
-        "gaia": "Source-available (PolyForm Noncommercial) and self-hostable — complete data ownership",
-        "competitor": "Proprietary closed-source; data processed by xAI"
-      },
-      {
-        "feature": "Pricing",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
-        "competitor": "Paid plans available."
+        "feature": "가격",
+        "gaia": "Pro 요금제 하나로 월 ${{PRO_MONTHLY_PRICE}}. 개인적·비상업적 용도라면 셀프 호스팅은 무료예요",
+        "competitor": "Grok은 무료로 써 볼 수 있고, 유료 요금제는 X까지 포함해요"
       }
     ],
     "gaiaAdvantages": [
-      "Proactively manages your email, calendar, and tasks without requiring you to start a chat",
-      "Bidirectional tool integrations — reads and writes to your actual work tools",
-      "Workflow automation converts AI insights into real actions across your tool stack",
-      "Graph-based memory connecting tasks, emails, meetings, and people in context",
-      "Source-available and self-hostable — no data processed by a third-party AI company",
-      "Manages the daily operational overhead that reactive AI assistants leave for you to handle"
+      "답에서 멈추지 않고 일을 끝내요",
+      "일정에 맞춰, 또는 일이 생기면 스스로 시작해요",
+      "iMessage, WhatsApp, Telegram, Slack, Discord에 있어요",
+      "내 이름으로 무언가 나가기 전에 먼저 물어봐요",
+      "공개 코드를 읽고 직접 호스팅할 수 있어요"
     ],
     "competitorAdvantages": [
-      "Real-time X/Twitter data access — uniquely suited for social listening, trend monitoring, and current events",
-      "Strong general reasoning and coding capabilities with access to xAI's most capable models",
-      "Bundled with X Premium — provides AI value at a low incremental cost for existing X users"
+      "지금 X에서 무슨 말이 오가는지 알아요",
+      "Grok은 무료로 써 볼 수 있어요",
+      "같은 채팅에서 이미지와 영상을 만들어요",
+      "구독 하나로 Grok, Grok Build, X를 모두 써요"
     ],
-    "verdict": "Grok is a capable conversational AI with a unique advantage in real-time social and news intelligence. GAIA is the right choice for professionals who want AI that actively manages their productivity — proactively triaging email, managing calendars, creating tasks, and automating workflows across your tools without being prompted each time.",
+    "verdict": "뉴스를 묻거나, 생각을 정리하거나, 이미지를 만들려면 Grok을 고르세요. 일을 넘기고 끝낸 결과를 받으려면 GAIA예요. Grok을 만든 곳의 에이전트 팀을 원하면 Grok Bot을 살펴보세요.",
     "faqs": [
       {
-        "question": "Can GAIA replace Grok for everyday AI assistance?",
-        "answer": "They serve different primary purposes. Grok excels at real-time X/Twitter intelligence, current events, and general conversation. GAIA is purpose-built for productivity automation: managing your inbox, calendar, todos, and multi-step workflows proactively. Many users find value in both — Grok for information, GAIA for execution."
+        "question": "Grok과 Grok Bot의 차이는 무엇인가요?",
+        "answer": "Grok은 질문에 답하는 챗봇이에요. Grok Bot은 클라우드의 컴퓨터에서 일하는 AI 팀원이 있는 별도의 앱이에요. Grok Bot은 Premium, Super, Ultra 요금제에만 포함돼요."
       },
       {
-        "question": "How does GAIA's integration depth compare to Grok?",
-        "answer": "GAIA connects to your tools via MCP with bidirectional read-and-write access: Gmail, Google Calendar, Slack, GitHub, Linear, Notion, Todoist, Jira, and more. Grok's primary integrations are X/Twitter and web search. If your productivity needs span multiple tools beyond X, GAIA provides far deeper operational connectivity."
+        "question": "Grok은 내 이메일과 캘린더를 읽을 수 있나요?",
+        "answer": "네, 연결하면요. Grok에는 Gmail, Google 캘린더, Outlook 커넥터가 있어 대화 중에 검색할 수 있어요. GAIA는 대화 사이에도 일하면서 메일을 정리하고 승인받을 답장을 초안으로 써요."
       },
       {
-        "question": "Does GAIA have access to real-time information like Grok?",
-        "answer": "GAIA has real-time access to your connected tools — live email, calendar events, GitHub status, Linear issues, and Notion pages. It does not have the same real-time X/Twitter social data that Grok specializes in. If you need live social intelligence, Grok is the better choice for that specific use case."
+        "question": "GAIA는 Grok의 좋은 대안인가요?",
+        "answer": "일을 처리하는 데에는 그래요. X의 실시간 게시물이나 채팅에서 이미지와 영상을 만드는 데에는 Grok이 더 강해요. 둘 다 쓰는 사람도 많을 거예요."
       },
       {
-        "question": "Is GAIA more expensive than Grok?",
-        "answer": "Grok is bundled with paid X Premium. GAIA's Pro plan starts at ${{PRO_MONTHLY_PRICE}}/month, but GAIA can also be self-hosted free for non-commercial use (plus your own model API costs) with full data ownership. For users who primarily want productivity automation rather than social AI, GAIA's pricing reflects a substantially different and deeper capability set."
-      },
-      {
-        "question": "Is GAIA source-available while Grok is not?",
-        "answer": "Yes. GAIA is source-available (PolyForm Noncommercial) on GitHub and can be self-hosted on your own infrastructure. Your data never leaves your servers if you choose the self-hosted path. Grok is proprietary software owned by xAI, and all conversations are processed by xAI's infrastructure."
+        "question": "GAIA는 내 데이터를 AI 회사에 보내나요?",
+        "answer": "네, 작업에 필요한 내용은 그 일을 처리하는 외부 AI 모델로 전송돼요. GAIA는 데이터를 팔거나 AI 학습에 쓰지 않아요. GAIA를 직접 호스팅하면 내 컴퓨터에서 돌아가는 것을 포함해 모델을 고를 수 있어요."
       }
     ]
   },
@@ -10767,136 +10746,172 @@
   },
   "instinct": {
     "name": "Instinct",
-    "tagline": "심부름을 문자로 넘기기",
-    "description": "Instinct는 문자와 통화로 여행과 심부름을 맡습니다. GAIA는 같은 습관에 열린 코드와 50개가 넘는 연동과 셀프호스팅을 더합니다.",
-    "metaTitle": "GAIA와 Instinct 비교. 열린 AI 기반과 문자 대행",
-    "metaDescription": "문자로 돕는 일에서 GAIA와 Instinct를 비교합니다. Instinct는 문자와 통화로 심부름하고 GAIA는 열린 코드와 50개가 넘는 도구와 셀프호스팅을 더합니다.",
+    "tagline": "문자나 전화로 부탁하는 개인 어시스턴트",
+    "description": "Instinct는 식당 예약, 항공편, 청구서 같은 심부름을 문자나 전화로 처리해요. GAIA는 그런 일을 하면서 업무까지 더 깊이 들어가고, iMessage, WhatsApp, Telegram, Slack, Discord에서 쓰며, 코드도 공개되어 있어요.",
+    "metaTitle": "Instinct vs GAIA: 문자 심부름이냐, 일과 생활이냐",
+    "metaDescription": "Instinct는 문자와 통화로 심부름을 해요. GAIA는 iMessage, WhatsApp, Telegram, Slack, Discord에서 업무도 맡아요. 앱, 가격, 데이터, 제어권을 비교해 보세요.",
     "keywords": [
-      "GAIA Instinct 비교",
-      "Instinct GAIA",
-      "Instinct SMS 비교",
-      "Instinct AI 후기"
+      "gaia instinct 비교",
+      "instinct gaia 비교",
+      "instinct ai 후기",
+      "instinct muse 비교",
+      "instinct ai 비교",
+      "문자로 부탁하는 ai 비서"
     ],
-    "intro": "Instinct가 잘하는 것은 하나, 문자나 통화로 심부름을 넘기는 일입니다. WhatsApp이나 iMessage나 이메일로 닿고 이은 도구와 기기를 가로질러 돕니다. GAIA는 그 습관을 존중하고 WhatsApp과 Telegram에서도 맞습니다. 차이는 통제입니다. GAIA는 소스 공개형이며 셀프호스팅할 수 있고 50개가 넘는 연동과 모든 도구에 걸친 기억을 가져 심부름이 일의 다른 부분과 속을 볼 수 있는 체계로 이어집니다.",
+    "intro": "Spear Street의 Instinct는 문자로 부탁하는 어시스턴트를 대중화했어요. 식당 예약, 집으로 가는 항공편 찾기, 이번 달 청구서 납부를 부탁하면 전화와 컴퓨터를 써서 끝내요. 문자 메시지, Telegram, Signal, 전화, 그리고 자체 iPhone·Android 앱에서 작동해요.\n\n이번 달에 하나가 바뀌었어요. 2026년 12월 14일부터 Instinct는 WhatsApp에서 빠졌어요. 유럽, 브라질, 튀르키예는 예외예요.\n\nGAIA도 습관은 같아요. 문자를 보내면 일을 해요. 여기에 Slack, Notion, Linear, GitHub 같은 도구에서 업무 영역을 더하고, 긴 작업을 위한 웹과 데스크톱 앱도 있어요. 코드가 공개되어 있어 작동 방식을 확인하거나 직접 호스팅할 수 있어요.",
     "rows": [
       {
-        "competitor": "문자로 여행 예약과 심부름을 진행합니다",
-        "feature": "방향",
-        "gaia": "이메일, 캘린더, 할 일, 대화에서 움직이는 생산성 OS"
+        "feature": "어떤 서비스인지",
+        "gaia": "일과 생활을 위한 개인 어시스턴트. 조사, 예약, 문서, 후속 조치를 맡기면 끝낸 결과를 가지고 돌아와요",
+        "competitor": "식당 예약, 항공편, 청구서, 쇼핑, 친구와의 약속 같은 심부름을 위한 개인 어시스턴트"
       },
       {
-        "competitor": "WhatsApp과 iMessage와 이메일의 문자나 통화",
-        "feature": "접점",
-        "gaia": "웹, 데스크톱, 모바일에 WhatsApp과 Telegram 봇 추가"
+        "feature": "대화하는 곳",
+        "gaia": "iMessage, WhatsApp, Telegram, Slack, Discord와 웹, macOS·Windows·Linux용 데스크톱 앱",
+        "competitor": "iMessage, SMS, 미국의 RCS, Telegram, Signal, 이메일, 전화, iPhone·Android 앱"
       },
       {
-        "competitor": "이메일과 문자와 일정과 기기에 이어집니다",
-        "feature": "이메일과 일정",
-        "gaia": "Gmail을 읽고 구글 캘린더를 관리하며 요청마다 둘을 잇습니다"
+        "feature": "WhatsApp",
+        "gaia": "네",
+        "competitor": "2026년 12월 14일부터 유럽, 브라질, 튀르키예에서만 돼요"
       },
       {
-        "competitor": "취향을 담고 이은 도구들을 가로질러 움직입니다",
-        "feature": "기억",
-        "gaia": "모든 도구에서 습관을 배우는 그래프 기반 메모리"
+        "feature": "업무 도구",
+        "gaia": "Gmail, Outlook, Slack, Notion, GitHub, Linear, HubSpot 등과 모든 원격 MCP 서버",
+        "competitor": "이메일, 캘린더, 문서, 쇼핑하는 앱"
       },
       {
-        "competitor": "대기 순번제의 닫힌 제품",
-        "feature": "개방성",
-        "gaia": "소스 공개형이며 비상업적 용도라면 셀프호스팅 가능"
+        "feature": "통화와 결제",
+        "gaia": "실제 브라우저를 다루고, 결제할 때는 그 페이지를 넘겨 줘요. 대신 전화를 걸지는 않아요",
+        "competitor": "전화와 컴퓨터를 쓸 수 있고, 확인받은 뒤 Link나 카드로 결제해요"
       },
       {
-        "competitor": "보내고 끝. 설정 없음",
-        "feature": "시작 방법",
-        "gaia": "도구를 연결하면 어디서든 문자든 음성든 글로든"
+        "feature": "내 데이터",
+        "gaia": "GAIA는 데이터를 팔거나 AI 학습에 쓰지 않아요. 작업에 필요한 내용은 그 일을 처리하는 외부 AI 모델로 전송돼요",
+        "competitor": "거부하지 않으면 일부 정보가 학습에 쓰일 수 있어요"
+      },
+      {
+        "feature": "코드와 호스팅",
+        "gaia": "PolyForm Noncommercial 라이선스의 공개 코드로, Docker를 써서 내 서버에서 실행할 수 있어요",
+        "competitor": "비공개이고 Instinct의 클라우드에서 실행돼요"
+      },
+      {
+        "feature": "가격",
+        "gaia": "Pro 요금제 하나로 월 ${{PRO_MONTHLY_PRICE}}. 개인적·비상업적 용도라면 셀프 호스팅은 무료예요",
+        "competitor": "Instinct는 지금은 무료지만, 약관상 나중에 요금이 생길 수 있어요"
       }
     ],
     "gaiaAdvantages": [
-      "웹뿐 아니라 WhatsApp과 Telegram에서 GAIA에 문자를 보낼 수 있습니다",
-      "요청에 움직이기 전에 이메일과 캘린더를 읽습니다",
-      "주를 넘어 맥락을 갖고 가는 그래프 기반 메모리",
-      "하나의 문자 통로가 아닌 다양한 연동",
-      "소스 공개형이며 비상업적 용도라면 Docker로 무료 셀프호스팅 가능"
+      "심부름뿐 아니라 팀이 쓰는 도구에서의 업무까지 다뤄요",
+      "채팅으로는 좁은 작업에는 웹과 데스크톱 앱이 있어요",
+      "한 문장으로 매주 하는 일을 돌려요",
+      "내 데이터로 AI를 학습시키지 않아요",
+      "공개 코드를 읽고 직접 호스팅할 수 있어요"
     ],
     "competitorAdvantages": [
-      "문자를 보낼 수 있으면 쓸 수 있습니다. 그만큼 쉽습니다",
-      "여행과 심부름에 집중해서 경험이 흐트러지지 않습니다"
+      "Instinct는 지금은 무료예요",
+      "대신 가게나 업체에 전화해 줄 수 있어요",
+      "계정이 없는 친구가 있어도 그룹 채팅에서 작동해요",
+      "승인하면 결제까지 해 줘요"
     ],
-    "verdict": "여행이나 심부름을 문자로 넘기는 일이 전부라면 Instinct를 고릅니다. 같은 문자 습관을 열려 있고 직접 둘 수 있는 체계로 넓게 쓰고 싶다면 GAIA를 고릅니다.",
+    "verdict": "일상 심부름을 Instinct로 무료로 도움받고 싶고 전화도 걸어 주는 게 좋다면 Instinct를 고르세요. 같은 문자 습관을 업무에도 쓰고, 내 데이터에 대한 결정권을 더 갖고 싶다면 GAIA예요.",
     "faqs": [
       {
-        "answer": "그렇습니다. GAIA는 웹에 더해 WhatsApp과 Telegram에서 돌아가니 같은 방식으로 문자로 맡길 수 있습니다. 차이는 열린 코드와 50개가 넘는 연동과 이은 도구마다의 기억입니다.",
-        "question": "Instinct처럼 GAIA에 문자로 맡길 수 있나요."
+        "question": "GAIA와 Instinct의 가장 큰 차이는 무엇인가요?",
+        "answer": "Instinct는 예약, 청구서, 쇼핑 같은 심부름용으로 만들어졌어요. GAIA는 그런 일과 함께 Slack, Notion, GitHub 같은 도구를 넘나드는 조사, 문서, 후속 조치, 주간 루틴 등 업무도 다뤄요. GAIA는 코드도 공개되어 있어요."
       },
       {
-        "answer": "문자로 한 번의 심부름을 넘기는 속도는 Instinct가 빠릅니다. 같은 도움을 열려 있고 직접 둘 수 있는 체계로 넓게 쓰고 싶다면 GAIA가 낫습니다.",
-        "question": "Instinct가 나은 경우는 언제인가요."
+        "question": "Instinct는 아직 WhatsApp에서 되나요?",
+        "answer": "유럽, 브라질, 튀르키예에서만 돼요. Meta는 2026년 12월 14일부터 WhatsApp에서 다른 회사의 어시스턴트를 제한했어요. 다른 지역에서는 문자 메시지, Telegram이나 Signal, 자체 앱에서 Instinct를 쓸 수 있어요."
+      },
+      {
+        "question": "Instinct와 비교하면 GAIA는 얼마인가요?",
+        "answer": "호스팅형 GAIA는 월 ${{PRO_MONTHLY_PRICE}}의 유료 요금제예요. Instinct는 지금은 무료지만, 약관상 나중에 요금이 생길 수 있어요. GAIA 셀프 호스팅은 개인적·비상업적 용도라면 무료예요."
       }
     ]
   },
   "openai-dots": {
     "name": "OpenAI Dots",
-    "tagline": "OpenAI 클라우드의 상시 실행 에이전트",
-    "description": "OpenAI Dots는 ChatGPT와 Slack과 Teams에서 일하는 지속형 에이전트입니다. GAIA는 속을 보고 직접 둘 수 있는 열린 조수입니다.",
-    "metaTitle": "GAIA와 OpenAI Dots 비교. 열린 AI와 닫힌 AI",
-    "metaDescription": "GAIA와 OpenAI Dots를 비교합니다. Dots는 OpenAI 클라우드의 지속형 에이전트이고 GAIA는 열려 있고 직접 둘 수 있는 대안입니다.",
+    "tagline": "ChatGPT 안에 있는 OpenAI의 능동형 어시스턴트",
+    "description": "dot은 클라우드에 전용 컴퓨터를 두고 있는 ChatGPT의 능동형 어시스턴트예요. GAIA는 같은 종류의 일을 iMessage, WhatsApp, Telegram, Slack, Discord에서 하고, 코드도 공개되어 있어요.",
+    "metaTitle": "ChatGPT Dots vs GAIA: 비공개 클라우드냐 공개 코드냐",
+    "metaDescription": "OpenAI Dots는 유료 요금제의 ChatGPT, Slack, Teams에서 써요. GAIA는 iMessage, WhatsApp, Telegram에서도 되고 코드가 공개되어 있어요. 나란히 비교해 보세요.",
     "keywords": [
-      "GAIA OpenAI Dots 비교",
-      "OpenAI Dots GAIA",
-      "OpenAI Dots 비교"
+      "gaia openai dots 비교",
+      "openai dots gaia 비교",
+      "chatgpt dots 비교",
+      "chatgpt dot claude duet 비교",
+      "dots muse 비교",
+      "능동형 ai 비서"
     ],
-    "intro": "Dots는 OpenAI의 상시 실행 에이전트입니다. 취향과 목표를 배우고 자신의 클라우드 컴퓨터에서 일하며 ChatGPT와 Slack과 Teams를 통해 수천 개의 앱에 이어집니다. 그 지속은 참되고 OpenAI의 닫힌 클라우드 안에 있습니다. GAIA는 다른 길입니다. 소스 공개형이며 셀프호스팅할 수 있어 기억과 길이 내 관리 아래에 남습니다. 사는 도구에 이어지고 웹과 모바일과 WhatsApp과 Telegram에서 돕니다.",
+    "intro": "Dots는 OpenAI의 능동형 어시스턴트예요. 내 dot은 ChatGPT 안에 있으면서 나에게 중요한 것을 배우고, 클라우드의 전용 컴퓨터에서 일한 뒤, 끝낸 결과물이나 결정이 필요한 사항을 가지고 돌아와요. 2026년 12월 14일부터는 ChatGPT Plus, Pro, Business, Enterprise에 전 세계에서 포함돼요.\n\nGAIA는 목표는 같지만 있는 곳이 달라요. iMessage, WhatsApp, Telegram, Slack, Discord에서 메시지를 보내거나 웹과 데스크톱 앱을 써요. 코드가 공개되어 있어서 내 데이터를 어떻게 다루는지 읽어 보거나 내 서버에서 실행할 수 있어요.\n\n간단히 말하면, 이미 ChatGPT에서 일하고 있다면 dot부터 써 보세요. 사람에게 문자 보내듯 어시스턴트에게 맡기고 싶거나 직접 호스팅하고 싶다면 GAIA예요.",
     "rows": [
       {
-        "competitor": "ChatGPT와 Slack과 Teams 안의 지속형 에이전트",
-        "feature": "방향",
-        "gaia": "기억과 도구와 후속 조치를 갖춘 생산성 OS"
+        "feature": "어떤 서비스인지",
+        "gaia": "일과 생활을 위한 개인 어시스턴트. 조사, 예약, 문서, 후속 조치를 맡기면 끝낸 결과를 가지고 돌아와요",
+        "competitor": "계속되는 일을 맡아 처리하고 검토할 결과를 가져오는 ChatGPT의 능동형 어시스턴트"
       },
       {
-        "competitor": "취향과 목표를 때와 함께 배우는 지속형 에이전트",
-        "feature": "기억",
-        "gaia": "닿을 때마다 자라는 그래프 기반 메모리"
+        "feature": "대화하는 곳",
+        "gaia": "iMessage, WhatsApp, Telegram, Slack, Discord와 웹, macOS·Windows·Linux용 데스크톱 앱",
+        "competitor": "웹, 데스크톱, 휴대폰의 ChatGPT, 음성, Slack과 Teams. 문자 메시지는 미국·캐나다·멕시코의 일부 Pro 사용자를 위한 베타예요"
       },
       {
-        "competitor": "4000개가 넘는 앱에 이어지며 ChatGPT와 Slack과 Teams로 닿습니다",
+        "feature": "스스로 일하기",
+        "gaia": "정해 둔 일정이나 Gmail, 캘린더, Slack, GitHub, Linear에서 일이 생기면 실행되고, 매일 브리핑을 보내요",
+        "competitor": "뒤에서 도울 방법을 찾고 대화 사이에도 계속 일해요. 하루 한도 안에서요"
+      },
+      {
         "feature": "연동",
-        "gaia": "이메일, 캘린더, 할 일, 대화의 다양한 연동"
+        "gaia": "Gmail, Outlook, Slack, Notion, GitHub, Linear, HubSpot 등과 모든 원격 MCP 서버",
+        "competitor": "ChatGPT 플러그인으로 4,000개 이상의 앱. 허용하면 내 컴퓨터도 쓸 수 있어요"
       },
       {
-        "competitor": "스스로 목표를 좇고 결과를 가져와 함께 봅니다",
-        "feature": "선제 대응",
-        "gaia": "도구를 지켜보고 묻기 전에 움직임"
+        "feature": "먼저 물어보기",
+        "gaia": "보내기, 게시, 결제, 삭제처럼 다른 사람이 보게 되거나 되돌릴 수 없는 일은 먼저 물어봐요",
+        "competitor": "작업을 내 지시와 Custom Rules에 비춰 확인하고, 일부는 승인이 필요해요"
       },
       {
-        "competitor": "닫힌 제품. 2026년 현재 아직 변화 중",
-        "feature": "개방성",
-        "gaia": "소스 공개형이며 로드맵도 공개"
+        "feature": "기억",
+        "gaia": "어디서 대화하든 사람, 약속, 취향을 기억해요. 기억한 내용은 보고, 고치고, 지울 수 있어요",
+        "competitor": "ChatGPT가 나에 대해 아는 내용을 쓰고, 자체 기억도 더해요"
       },
       {
-        "competitor": "설정 없음. 대화 안에 삶",
-        "feature": "시작 방법",
-        "gaia": "도구를 연결하면 웹, 모바일, 연락 앱에서 쓰기"
+        "feature": "코드와 호스팅",
+        "gaia": "PolyForm Noncommercial 라이선스의 공개 코드로, Docker를 써서 내 서버에서 실행할 수 있어요",
+        "competitor": "비공개이고 OpenAI의 클라우드에서 실행돼요"
+      },
+      {
+        "feature": "가격",
+        "gaia": "Pro 요금제 하나로 월 ${{PRO_MONTHLY_PRICE}}. 개인적·비상업적 용도라면 셀프 호스팅은 무료예요",
+        "competitor": "ChatGPT Plus, Pro, Business, Enterprise에 포함돼요. 무료 요금제에는 없어요"
       }
     ],
     "gaiaAdvantages": [
-      "일마다 쌓이는 영속 그래프 기반 메모리",
-      "이메일, 캘린더, 할 일, 대화의 다양한 연동",
-      "묻기 전에 움직이는 선제 대응 방식",
-      "소스 공개형이며 Docker로 셀프호스팅 가능",
-      "하나의 대화가 아닌 WhatsApp과 Telegram에서 움직임"
+      "어떤 요금제에서든 iMessage, WhatsApp, Telegram, Slack, Discord로 메시지를 보낼 수 있어요",
+      "일정뿐 아니라 연결된 앱에서 일이 생길 때도 반응해요",
+      "공개 코드를 읽고 직접 호스팅할 수 있어요",
+      "직접 호스팅하면 로컬 모델을 포함해 원하는 AI 모델을 쓸 수 있어요"
     ],
     "competitorAdvantages": [
-      "대화가 끝나도 계속 일하는 상시 실행 에이전트",
-      "OpenAI 제품이라 모델이 자라면 함께 자랍니다"
+      "이미 ChatGPT를 결제하고 있다면 추가 비용이 없어요",
+      "훨씬 더 많은 앱 목록",
+      "클라우드뿐 아니라 내 컴퓨터에서도 작업할 수 있어요",
+      "앱, 발표 자료, 영상처럼 무언가를 만드는 데 강해요"
     ],
-    "verdict": "ChatGPT와 Slack과 Teams 안의 상시 실행 에이전트라면 OpenAI Dots를 고릅니다. 열린 코드와 셀프호스팅과 직접 관리하는 기억을 원한다면 GAIA를 고릅니다.",
+    "verdict": "ChatGPT에서 주로 지내고, 이미 아는 것을 바탕으로 한 도움을 원하면 dot을 고르세요. 이미 쓰는 채팅 앱에서 쓰고, 코드를 살펴보고 직접 호스팅할 수 있는 어시스턴트를 원하면 GAIA를 고르세요.",
     "faqs": [
       {
-        "answer": "Dots는 자신의 클라우드 컴퓨터를 가진 지속형 에이전트입니다. 취향을 배우고 목표를 쥐며 대화 사이에도 계속 일합니다. GAIA는 열린 대안입니다. 소스 공개형이며 셀프호스팅할 수 있고 기억과 도구가 내 관리 아래에 있습니다.",
-        "question": "Dots와 온전한 어시스턴트의 차이는 무엇인가요."
+        "question": "GAIA와 OpenAI Dots의 가장 큰 차이는 무엇인가요?",
+        "answer": "어디에 있고 누가 관리하느냐예요. dot은 OpenAI의 클라우드에서 ChatGPT, Slack, Teams 안에 있어요. GAIA는 채팅 앱, 웹, 데스크톱에 있고, 코드가 공개되어 있어 직접 실행할 수 있어요."
       },
       {
-        "answer": "2026년 현재 이 화면은 아직 바뀌는 중입니다. GAIA는 소스 공개형이며 셀프호스팅할 수 있어 길이 공개되고 데이터는 어느 경우든 내 관리 아래에 남습니다.",
-        "question": "OpenAI Dots는 아직 바뀌나요."
+        "question": "ChatGPT dot에게 문자를 보낼 수 있나요?",
+        "answer": "소규모 베타에서만 가능해요. 2026년 12월 기준으로 미국·캐나다·멕시코의 일부 Pro 사용자에게 열려 있고, iMessage나 RCS로 일대일만 돼요. GAIA는 일반 요금제로 iMessage, WhatsApp, Telegram에서 작동해요."
+      },
+      {
+        "question": "Dots는 Muse, Claude Duet, Grok Bot과 어떻게 다른가요?",
+        "answer": "Dots와 Claude Duet은 둘 다 이미 갖고 있을 수 있는 유료 AI 요금제(ChatGPT 또는 Claude)에 포함돼요. Muse는 무료로 시작할 수 있고 개인 심부름용이에요. Grok Bot은 봇 팀을 줘요. GAIA는 채팅 앱에서 일과 생활을 맡는 하나의 어시스턴트예요."
       }
     ]
   },
@@ -11258,273 +11273,336 @@
   },
   "friend-pendant": {
     "name": "Friend",
-    "tagline": "하루에 동행하는",
-    "description": "Friend는 249달러(v2)짜리 동행 펜던트입니다. GAIA는 받은함을 비우고 일정을 챙기는 온전한 어시스턴트입니다.",
-    "metaTitle": "Friend와 GAIA 비교: 일하는 AI 조수와 기록용 펜던트",
-    "metaDescription": "GAIA와 Friend 펜던트를 비교합니다. Friend는 249달러(v2)의 동행이고 GAIA는 일을 처리하는 소스 공개형 어시스턴트입니다. 어울리는 사람과 시작 방법도 비교합니다.",
+    "tagline": "이제 심부름도 하는 AI 컴패니언",
+    "description": "Friend는 온라인에서 대화하거나 펜던트로 착용하는 AI 컴패니언이고, 2026년 12월부터는 심부름도 할 수 있어요. GAIA는 어시스턴트가 먼저인 서비스로, 일과 생활을 위해 채팅 앱에서 써요.",
+    "metaTitle": "GAIA vs Friend: 컴패니언일까, 어시스턴트일까?",
+    "metaDescription": "Friend는 2026년 12월에 심부름 기능을 더한 AI 컴패니언이에요. GAIA는 일을 하려고 만든 어시스턴트로, 이미 쓰는 채팅 앱에서 써요. 둘을 비교해 보세요.",
     "keywords": [
-      "GAIA Friend 비교",
-      "Friend GAIA",
-      "Friend 펜던트 비교",
-      "Friend AI 후기"
+      "gaia friend 비교",
+      "friend gaia 비교",
+      "friend 펜던트 비교",
+      "friend ai 후기",
+      "friend ai 심부름",
+      "ai 컴패니언 ai 비서 차이"
     ],
-    "intro": "Friend는 동행합니다. 249달러(v2) 펜던트가 하루를 듣고 함께한 사람처럼 문자를 보냅니다. 진짜 위로이며 제품의 전부이기도 합니다. 답이 필요한 이메일, 옮겨야 할 회의, 해야 할 일이 나오면 Friend는 내가 하는 모습을 지켜봅니다. GAIA는 나머지 절반입니다. 받은함을 읽고 캘린더를 챙기며 50개가 넘는 도구에서 후속 조치를 합니다. 동행은 반갑습니다. 끝난 하루가 더 반갑습니다.",
+    "intro": "Friend는 하루를 듣고 마치 곁에 있던 사람처럼 문자를 보내는 펜던트로 시작했어요. 2026년 12월 22일에 새로 출시되었어요. 이제 펜던트 없이 웹에서 대화할 수 있고, 승인하면 웹을 둘러보고 물건도 사 줘요.\n\n그래도 본질은 컴패니언이고, 가격에는 운영 비용이 반영돼요. Friend의 웹 채팅은 매달 50개 메시지까지 무료이고 그 뒤에는 유료예요. 펜던트는 GAIA의 몇 배 가격인 월간 묶음으로 판매돼요.\n\nGAIA는 반대로 만들어졌어요. 일이 먼저예요. 조사, 예약, 문서, 후속 조치, 주간 루틴을 이미 가진 앱에서 문자로 맡겨요. 친근하기도 해요. 다만 방 안의 소리는 듣지 않아요.",
     "rows": [
       {
-        "competitor": "듣고 문자로 답하는 249달러(v2) 펜던트",
-        "feature": "방향",
-        "gaia": "디지털 생활 전체에서 행동하는 생산성 OS"
+        "feature": "어떤 서비스인지",
+        "gaia": "일과 생활을 위한 개인 어시스턴트. 조사, 예약, 문서, 후속 조치를 맡기면 끝낸 결과를 가지고 돌아와요",
+        "competitor": "대화를 위한 AI 컴패니언. 이제 대신 검색하고 쇼핑도 해 줘요"
       },
       {
-        "competitor": "문자로 나누는 동행과 대화",
-        "feature": "하는 일",
-        "gaia": "이메일 정리, 캘린더 관리, 할 일과 워크플로"
+        "feature": "대화하는 곳",
+        "gaia": "iMessage, WhatsApp, Telegram, Slack, Discord와 웹, macOS·Windows·Linux용 데스크톱 앱",
+        "competitor": "웹, Mac 앱, 듣고 말하는 펜던트"
       },
       {
-        "competitor": "들었기에 하루를 압니다",
-        "feature": "맥락",
-        "gaia": "이메일, 캘린더, 할 일, 대화를 잇는 그래프 기반 메모리"
+        "feature": "아는 것",
+        "gaia": "내가 말해 주는 것과 연결한 앱의 내용",
+        "competitor": "펜던트를 착용하면 들은 것, 그리고 나눈 대화"
       },
       {
-        "competitor": "도구 연결 없음. 하는 사람은 나",
-        "feature": "연동",
-        "gaia": "Gmail, Slack, Notion, Linear 포함 다양한 연동"
+        "feature": "업무 도구",
+        "gaia": "Gmail, Outlook, Slack, Notion, GitHub, Linear, HubSpot 등과 모든 원격 MCP 서버",
+        "competitor": "웹 검색과 쇼핑. 2026년 12월 기준으로 공개된 업무 앱 목록은 없어요"
       },
       {
-        "competitor": "닫힌 하드웨어와 소프트웨어",
-        "feature": "개방성",
-        "gaia": "소스 공개형이며 비상업적 용도라면 셀프호스팅 가능"
+        "feature": "먼저 물어보기",
+        "gaia": "보내기, 게시, 결제, 삭제처럼 다른 사람이 보게 되거나 되돌릴 수 없는 일은 먼저 물어봐요",
+        "competitor": "무언가 사기 전에 물어봐요"
       },
       {
-        "competitor": "펜던트를 사고 착용하고 말을 겁니다",
-        "feature": "시작 방법",
-        "gaia": "가입하고 도구를 연결한 뒤 맡기기 시작"
+        "feature": "코드와 호스팅",
+        "gaia": "PolyForm Noncommercial 라이선스의 공개 코드로, Docker를 써서 내 서버에서 실행할 수 있어요",
+        "competitor": "비공개"
+      },
+      {
+        "feature": "가격",
+        "gaia": "Pro 요금제 하나로 월 ${{PRO_MONTHLY_PRICE}}. 개인적·비상업적 용도라면 셀프 호스팅은 무료예요",
+        "competitor": "Friend의 웹 채팅은 매달 50개까지 무료이고 이후 구독제예요. 펜던트는 훨씬 비싼 월간 묶음이에요"
       }
     ],
     "gaiaAdvantages": [
-      "하루를 대화로 풀어 놓는 대신 받은함을 비웁니다",
-      "캘린더와 할 일과 후속 조치를 끝까지 챙깁니다",
-      "이미 쓰는 도구와 다양한 연동",
-      "소스 공개형이며 249달러(v2) 기계는 필요 없습니다",
-      "먼저 움직임. 두 번 묻기 전에 맥락으로 행동합니다"
+      "직장에서도 집에서도 일을 해내기 위해 만들었어요",
+      "착용할 것이 없고, 방 안의 소리를 절대 녹음하지 않아요",
+      "iMessage, WhatsApp, Telegram, Slack, Discord에 있어요",
+      "요금제 하나. 펜던트 묶음 가격의 일부만 들어요"
     ],
     "competitorAdvantages": [
-      "늘 함께함. 하루를 나는 대로 들음",
-      "앱이 아닌 친구처럼 문자로 다정하게 대함"
+      "곁에 있어 주는 것. 실제로 필요한 일이고, 가장 잘하는 것이에요",
+      "착용하면 그 자리에 있었으니 내 하루를 알아요",
+      "Friend의 웹 채팅은 무료로 써 볼 수 있어요"
     ],
-    "verdict": "늘 곁에서 듣고 대화하는 동행이 좋다면 Friend를 고릅니다. 일이 처리되길 원한다면 GAIA를 고릅니다. 받은함 정리, 캘린더 관리, 끝나는 할 일입니다.",
+    "verdict": "곁에 누군가 있기를 원하고, 하루를 함께 나누는 존재가 마음에 들면 Friend를 고르세요. 할 일 목록을 줄이고 싶다면 GAIA예요.",
     "faqs": [
       {
-        "answer": "아닙니다. Friend는 듣고 문자로 대화할 뿐 이메일이나 캘린더나 할 일 도구와 연결되지 않습니다. 아무것도 처리되지 않습니다.",
-        "question": "Friend가 일이나 이메일을 처리하나요."
+        "question": "Friend 펜던트가 이제 작업을 할 수 있나요?",
+        "answer": "네, 일부는 가능해요. 2026년 12월 22일부터 Friend는 승인하면 웹을 둘러보고 물건을 살 수 있어요. 이메일, 캘린더, 업무 앱에서 작동한다고는 밝히지 않았고, GAIA는 주로 그곳에서 일해요."
       },
       {
-        "answer": "Friend 펜던트는 249달러(v2)입니다. GAIA는 월 정액 유료 플랜이며 살 하드웨어가 없습니다.",
-        "question": "Friend는 얼마인가요."
+        "question": "Friend를 쓰려면 펜던트가 필요한가요?",
+        "answer": "아니요. 매달 50개까지 무료인 Friend 웹 채팅이 있고, 그 이후에는 유료 구독이에요."
+      },
+      {
+        "question": "GAIA도 컴패니언인가요?",
+        "answer": "GAIA와 대화할 수 있고, 그렇게 하는 사람도 많아요. 하지만 GAIA는 일을 덜어 주려고 만들었어요. 원하는 것이 곁에 있어 주는 것이라면, Friend가 그걸 위해 만들어졌어요."
       }
     ]
   },
   "omi": {
-    "name": "OMI",
-    "tagline": "하루를 위한 열린 기록",
-    "description": "OMI는 기억하기 위한 열린 펜던트입니다. GAIA는 열린 자세를 공유하고 이메일과 캘린더의 행동을 더합니다.",
-    "metaTitle": "OMI와 GAIA 비교: AI 어시스턴트 기반과 열린 펜던트",
-    "metaDescription": "GAIA와 OMI 펜던트를 비교합니다. OMI는 대화를 기억하는 열린 기록이고 GAIA는 모든 도구에서 움직이는 열린 행동을 더합니다. 개방성의 차이도 비교합니다.",
+    "name": "Omi",
+    "tagline": "말한 내용을 기억하는 오픈소스 펜던트",
+    "description": "Omi는 하루를 듣고 메모, 할 일, 답변으로 바꿔요. GAIA는 착용할 것이 없고, 그다음에 오는 일, 즉 이메일, 예약, 문서를 처리해요.",
+    "metaTitle": "GAIA vs Omi: 회의를 기억하기 vs 일을 처리하기",
+    "metaDescription": "Omi는 대화를 기억하고 할 일을 정리하는 오픈소스 펜던트예요. GAIA는 착용할 것 없이 그 일을 실행해요. 각각이 다루는 범위를 비교해 보세요.",
     "keywords": [
-      "GAIA OMI 비교",
-      "OMI GAIA",
-      "OMI 펜던트 비교",
-      "OMI AI 후기"
+      "gaia omi 비교",
+      "omi gaia 비교",
+      "omi 펜던트 비교",
+      "omi ai 후기",
+      "omi bee 비교",
+      "ai 펜던트 ai 비서 차이"
     ],
-    "intro": "OMI는 인정할 만한 제품입니다. 닫힌 마이크 분야에서 오픈소스 펜던트는 용기가 있습니다. 듣고 기록해서 하루를 나중에 찾아볼 수 있게 합니다. 하지만 기억하는 데서 멈춥니다. 다시 외워서 받은함을 비운 사람은 한 명도 없습니다. GAIA는 OMI의 열린 가치를 공유하고 일을 끝까지 합니다. 맥락을 가져와 움직이고 후속 조치를 쓰고 할 일을 만들며 회의를 옮깁니다. 열린 제품 둘, 문제의 다른 절반씩입니다.",
+    "intro": "Omi는 대화하는 동안 듣는 작은 펜던트예요. 대화가 끝나면 요약, 결정 사항, 약속한 일 목록이 도착하고, 나중에 누가 뭐라고 했는지 물어볼 수 있어요. 할 일은 작업 앱으로 보내고 캘린더도 업데이트해요. 휴대폰 앱과 데스크톱 앱도 있고, 전체가 MIT 라이선스의 오픈소스예요.\n\nGAIA는 반대편에서 시작해요. 하루를 듣지 않아요. 필요한 것을 문자나 음성으로 말하면 처리해요. 후속 메일을 쓰고, 발표 자료를 만들고, 자리를 예약하고, 답장을 재촉해요.\n\n둘은 함께 쓰면 잘 맞아요. Omi는 잊을 뻔한 것을 붙잡고, GAIA는 미루던 일을 해요.",
     "rows": [
       {
-        "competitor": "소리를 주워 기억하는 오픈소스 펜던트",
-        "feature": "방향",
-        "gaia": "기억하고 움직이는 소스 공개형 생산성 OS"
+        "feature": "어떤 서비스인지",
+        "gaia": "일과 생활을 위한 개인 어시스턴트. 조사, 예약, 문서, 후속 조치를 맡기면 끝낸 결과를 가지고 돌아와요",
+        "competitor": "대화를 녹음해 대신 기억해 주는, 휴대폰·데스크톱 앱이 있는 펜던트"
       },
       {
-        "competitor": "말한 내용의 찾아볼 수 있는 기록",
-        "feature": "기억",
-        "gaia": "할 일, 이메일, 일정과 잇는 그래프 기반 메모리"
+        "feature": "내가 하는 일",
+        "gaia": "문자로 일을 맡기거나, 일정이나 앱의 변화에 맞춰 시작하게 해요",
+        "competitor": "착용하고 평소처럼 말해요"
       },
       {
-        "competitor": "기억만. 이메일도 일정도 할 일 행동 없음",
-        "feature": "하는 일",
-        "gaia": "초안을 쓰고 일정을 잡고 할 일을 만들며 여러 단계 흐름을 돌립니다"
+        "feature": "돌려받는 것",
+        "gaia": "끝낸 일: 이메일, 예약, 문서, 스프레드시트",
+        "competitor": "내 대화에서 나온 요약, 할 일, 답변"
       },
       {
-        "competitor": "매일 펜던트를 차고 다녀야 함",
-        "feature": "기계",
-        "gaia": "기계 없음. 웹, 데스크톱, 모바일, 연락 앱"
+        "feature": "연동",
+        "gaia": "Gmail, Outlook, Slack, Notion, GitHub, Linear, HubSpot 등과 모든 원격 MCP 서버",
+        "competitor": "캘린더, 작업 앱, 추가 기능. MCP 서버를 통해 Claude, ChatGPT, Cursor가 내 기억을 검색할 수 있어요"
       },
       {
-        "competitor": "오픈소스에 기계도 부담 없음",
-        "feature": "개방성과 가격",
-        "gaia": "소스 공개형이며 비상업적 용도라면 셀프호스팅 가능"
+        "feature": "하드웨어",
+        "gaia": "없음",
+        "competitor": "착용하고 충전하는 펜던트"
       },
       {
-        "competitor": "사서 매일 차고 나중에 찾기",
-        "feature": "시작 방법",
-        "gaia": "가입하고 도구를 연결한 뒤 어디서든 맡기기"
+        "feature": "먼저 물어보기",
+        "gaia": "보내기, 게시, 결제, 삭제처럼 다른 사람이 보게 되거나 되돌릴 수 없는 일은 먼저 물어봐요",
+        "competitor": "주로 기록하고 제안하므로 승인할 일이 적어요"
+      },
+      {
+        "feature": "코드와 호스팅",
+        "gaia": "PolyForm Noncommercial 라이선스의 공개 코드로, Docker를 써서 내 서버에서 실행할 수 있어요",
+        "competitor": "앱부터 하드웨어까지 MIT 라이선스 오픈소스"
+      },
+      {
+        "feature": "가격",
+        "gaia": "Pro 요금제 하나로 월 ${{PRO_MONTHLY_PRICE}}. 개인적·비상업적 용도라면 셀프 호스팅은 무료예요",
+        "competitor": "펜던트는 한 번만 사요. Omi에는 무료 요금제가 포함되고, 유료 요금제로 더 쓸 수 있어요"
       }
     ],
     "gaiaAdvantages": [
-      "주운 맥락을 이메일 초안과 할 일로 바꿉니다",
-      "기억만이 아닌 깊은 이메일과 일정 자동화",
-      "익숙한 도구와 다양한 연동",
-      "묻기를 기다리지 않고 알리고 움직이는 선제 대응",
-      "기계를 살 필요 없음"
+      "요약이 남긴 일까지 해요",
+      "살 것도, 착용할 것도, 충전할 것도 없어요",
+      "iMessage, WhatsApp, Telegram, Slack, Discord에 있어요",
+      "앱에서 일이 생기면 스스로 시작해요"
     ],
     "competitorAdvantages": [
-      "진짜 오픈소스. 펌웨어까지 들여다볼 수 있습니다",
-      "부담 없는 시작. 기계는 부담 없는 오픈 제품"
+      "실제 대화를 들어요. GAIA는 절대 하지 않는 일이에요",
+      "하드웨어까지 완전한 오픈소스이고, 라이선스가 더 자유로워요",
+      "설정 없이 첫 회의부터 쓸모 있어요"
     ],
-    "verdict": "대화의 열린 몸에 차는 기록이 좋다면 OMI를 고릅니다. 맥락을 끝난 일로 바꾸는 열린 소프트웨어가 좋다면 GAIA를 고릅니다.",
+    "verdict": "남이 한 말과 내가 약속한 일을 자주 놓친다면 Omi를 고르세요. 해야 할 일을 알고 있고 처리되길 원하면 GAIA예요. 둘 다라면 Omi의 할 일은 GAIA에게 넘기기 좋은 목록이에요.",
     "faqs": [
       {
-        "answer": "엄밀히는 다릅니다. OMI는 오픈소스이고 GAIA는 소스 공개형(PolyForm Noncommercial)입니다. GAIA는 비상업적 용도라면 Docker로 무료 셀프호스팅할 수 있고 OMI는 살펴보고 직접 돌릴 수 있게 코드를 공개합니다.",
-        "question": "GAIA와 OMI가 둘 다 오픈소스인가요."
+        "question": "Omi가 이메일을 보내거나 예약해 주나요?",
+        "answer": "Omi의 강점은 기록이에요. 요약, 할 일, 캘린더 업데이트에 앱 스토어의 추가 기능이 더해져요. 선택지를 조사하고 세 사람에게 연락하는 것처럼 긴 작업을 해내는 것이 GAIA의 역할이에요."
       },
       {
-        "answer": "아닙니다. GAIA는 손에 있는 전화와 컴퓨터로 돕니다. 웹, 데스크톱, 모바일, 연락 앱입니다. 몸에 차는 기계는 필요 없습니다.",
-        "question": "GAIA에 OMI 기계가 필요한가요."
+        "question": "Omi와 GAIA를 함께 쓸 수 있나요?",
+        "answer": "네. Omi는 할 일을 작업 앱으로 보내요. 같은 앱을 GAIA에 연결하고 목록을 차례로 처리해 달라고 하세요."
+      },
+      {
+        "question": "Omi와 GAIA는 둘 다 오픈소스인가요?",
+        "answer": "Omi는 어떤 용도로든 쓸 수 있는 MIT 라이선스예요. GAIA의 코드는 PolyForm Noncommercial로 공개되어 있어요. 개인적·비상업적 용도라면 무료로 실행할 수 있고, 기업용으로는 엔터프라이즈 라이선스가 있어요."
       }
     ]
   },
   "gemini-assistant": {
     "name": "Gemini Assistant",
-    "tagline": "음성으로 다루는 전화",
-    "description": "Gemini Assistant는 안드로이드폰을 음성으로 다룹니다. GAIA는 이메일, 캘린더, 할 일의 업무를 챙깁니다.",
-    "metaTitle": "GAIA와 Gemini Assistant 비교. OS와 폰 AI",
-    "metaDescription": "GAIA와 Gemini Assistant를 비교합니다. Gemini는 안드로이드를 음성으로 다루고 GAIA는 이메일과 캘린더 업무를 챙깁니다. 어울리는 일과 시작 방법도 비교합니다.",
+    "tagline": "이제 작업까지 하는 Android의 Google 어시스턴트",
+    "description": "Android 휴대폰에서 Gemini가 Google 어시스턴트를 대체했고, 이제 작업도 대신 실행해요. GAIA는 iMessage, WhatsApp, Telegram, Slack, Discord에서 그 일을 하고, 코드도 공개되어 있어요.",
+    "metaTitle": "GAIA vs Gemini Assistant: 어느 쪽이 더 잘해요?",
+    "metaDescription": "Gemini는 Android 휴대폰을 다루고 Google 앱에서 작업도 맡아요. GAIA는 채팅 앱과 업무 도구에서 작동하고 코드가 공개되어 있어요. 차이를 비교해 보세요.",
     "keywords": [
-      "GAIA Gemini Assistant 비교",
-      "Gemini Assistant GAIA",
-      "Gemini 어시스턴트 비교",
-      "안드로이드 Gemini 후기"
+      "gaia gemini assistant 비교",
+      "gemini assistant gaia 비교",
+      "gemini 작업",
+      "gemini 에이전트 비교",
+      "gemini 구글 어시스턴트 차이",
+      "안드로이드 ai 비서"
     ],
-    "intro": "Gemini Assistant는 전화 업무에 강합니다. 엄마에게 전화, 타이머, 음악, 가벼운 질문. 누구도 의심하지 않습니다. 당황은 업무를 맡길 때 시작됩니다. Gmail에서는 스레드를 요약하고 받은함 질문에 답하지만, 회의 준비는 못 하며 Slack과 Notion과 이메일을 넘나드는 진행 관리는 안 됩니다. GAIA는 그 틈에 있습니다. 전화 조수가 전화를 지키는 옆에서 50개가 넘는 도구로 하루를 챙깁니다.",
+    "intro": "Gemini는 Android 휴대폰의 전원 버튼을 길게 누르면 나와요. 2026년 9월에 Google 어시스턴트를 이어받아서 타이머를 맞추고, 전화를 걸고, 질문에 답해요. 그 이상으로도 커졌어요. Tasks를 쓰면 뉴스레터 정리나 항공권 가격 지켜보기 같은 일을 Gemini에게 맡길 수 있고, Google 앱과 웹을 오가며 처리해요.\n\nGAIA는 비슷한 일을 다른 곳에서 해요. 이미 쓰는 채팅 앱에 있고, Google 밖의 도구에서도 안에서만큼 잘 작동하며, 코드가 공개되어 있어요.\n\n간단히 말하면, 휴대폰과 Google 앱 중심의 생활이라면 Gemini가 자연스러운 선택이에요. 어시스턴트에게 문자로 맡기고 싶거나, Slack, Notion, GitHub를 오가며 일하거나, EU나 영국처럼 Gemini의 작업 기능이 제공되지 않는 곳에 산다면 GAIA가 더 맞아요.",
     "rows": [
       {
-        "competitor": "안드로이드와 iOS 내장 어시스턴트, 구글 앱 안에서 가장 강력",
-        "feature": "방향",
-        "gaia": "하루 전체를 위한 생산성 OS"
+        "feature": "어떤 서비스인지",
+        "gaia": "일과 생활을 위한 개인 어시스턴트. 조사, 예약, 문서, 후속 조치를 맡기면 끝낸 결과를 가지고 돌아와요",
+        "competitor": "Android와 Gemini 앱의 Google 어시스턴트. 휴대폰, 질문, 작업용이에요"
       },
       {
-        "competitor": "통화, 타이머, 음악, 설정, 짧은 답, Workspace 내 Gmail 요약과 임시보관함",
-        "feature": "하는 일",
-        "gaia": "이메일 정리, 사전 자료, 할 일, 일정, 워크플로"
+        "feature": "대화하는 곳",
+        "gaia": "iMessage, WhatsApp, Telegram, Slack, Discord와 웹, macOS·Windows·Linux용 데스크톱 앱",
+        "competitor": "Android 휴대폰, iPhone과 Mac용 Gemini 앱, 웹"
       },
       {
-        "competitor": "Gmail과 Workspace 안에서는 읽고 요약하지만 Slack, Notion, 비구글 도구에서는 움직이지 않음",
-        "feature": "업무 맥락",
-        "gaia": "Gmail과 캘린더를 읽고 요청마다 둘을 잇습니다"
+        "feature": "스스로 일하기",
+        "gaia": "정해 둔 일정이나 Gmail, 캘린더, Slack, GitHub, Linear에서 일이 생기면 실행되고, 매일 브리핑을 보내요",
+        "competitor": "작업은 일정에 맞춰, 또는 일이 생긴 뒤 실행되고 클라우드에서 계속 돌아가요"
       },
       {
-        "competitor": "구글 앱 안에서는 기억하지만 도구를 넘나드는 업무 맥락은 없습니다",
-        "feature": "기억",
-        "gaia": "주와 도구를 아우르는 영속 그래프 기반 메모리"
+        "feature": "연동",
+        "gaia": "Gmail, Outlook, Slack, Notion, GitHub, Linear, HubSpot 등과 모든 원격 MCP 서버",
+        "competitor": "Gmail, 캘린더, 드라이브 등 Google 앱과 OpenTable, Instacart 같은 50개 이상의 다른 앱"
       },
       {
-        "competitor": "안드로이드와 iOS, 구글 앱 안에서 최강",
-        "feature": "지원 환경",
-        "gaia": "웹, 데스크톱, 모바일, WhatsApp, Telegram, Slack, Discord"
+        "feature": "먼저 물어보기",
+        "gaia": "보내기, 게시, 결제, 삭제처럼 다른 사람이 보게 되거나 되돌릴 수 없는 일은 먼저 물어봐요",
+        "competitor": "작업을 위해 웹을 둘러보기 전에 물어봐요. 일부 작업은 확인이 필요해요"
       },
       {
-        "competitor": "닫혀 있고 구글 계정에 묶입니다",
-        "feature": "개방성",
-        "gaia": "소스 공개형이며 비상업적 용도라면 셀프호스팅 가능"
+        "feature": "이용 가능 범위",
+        "gaia": "EU, 영국, 스위스에서도 작동해요",
+        "competitor": "작업 기능은 EEA, 영국, 스위스, 나이지리아, 그리고 회사·학교 계정에서는 제공되지 않아요"
+      },
+      {
+        "feature": "코드와 호스팅",
+        "gaia": "PolyForm Noncommercial 라이선스의 공개 코드로, Docker를 써서 내 서버에서 실행할 수 있어요",
+        "competitor": "비공개이고 Google의 클라우드에서 실행돼요"
+      },
+      {
+        "feature": "가격",
+        "gaia": "Pro 요금제 하나로 월 ${{PRO_MONTHLY_PRICE}}. 개인적·비상업적 용도라면 셀프 호스팅은 무료예요",
+        "competitor": "Gemini는 무료이고, 유료 Google AI 요금제로 더 쓸 수 있어요"
       }
     ],
     "gaiaAdvantages": [
-      "Gmail을 정리하고 내 말투로 답 초안을 씁니다",
-      "회의 전에 배경 자료를 준비합니다",
-      "도구 전체에서 할 일을 만들고 챙깁니다",
-      "한 마디가 아닌 주 단위로 기억하는 그래프 기반 메모리",
-      "소스 공개형이며 어떤 기기에서도 씁니다"
+      "iMessage, WhatsApp, Telegram, Slack, Discord에 있어요",
+      "Google뿐 아니라 Outlook, Slack, Notion, GitHub, Linear에서도 작동해요",
+      "회사 계정에서도, 유럽 전역에서도 쓸 수 있어요",
+      "열어 보고, 고치고, 지울 수 있는 기억",
+      "공개 코드를 읽고 직접 호스팅할 수 있어요"
     ],
     "competitorAdvantages": [
-      "안드로이드폰에 이미 들어 있음. 기기 일에는 설정이 필요 없습니다",
-      "음성 통화, 타이머, 음악, 기기 설정에 강합니다"
+      "Gemini는 이미 내 Android 휴대폰에 있고, 무료로 쓸 수 있어요",
+      "전화, 알람, 음악, 설정 등 휴대폰을 제어해요",
+      "Gmail, 캘린더, 드라이브, 지도, YouTube와 아주 가까워요",
+      "손을 쓰지 않고 음성으로"
     ],
-    "verdict": "잘하는 전화 업무는 Gemini Assistant에 남깁니다. 업무는 GAIA에 맡깁니다. 받은함도 캘린더도 할 일도, 하나의 앱에 안 담기는 전부입니다.",
+    "verdict": "휴대폰에는 Gemini를 두고, 생활이 Google 앱에 있다면 작업 기능도 쓰세요. 어시스턴트에게 문자로 맡기고 싶거나, Google 밖의 도구를 쓰거나, 코드를 보고 직접 호스팅하고 싶다면 GAIA를 고르세요.",
     "faqs": [
       {
-        "answer": "아닙니다. Gemini Assistant는 음성으로 기기 일을 처리합니다. 받은함 정리도 회의 준비도 도구를 넘나드는 관리도 못 합니다.",
-        "question": "Gemini Assistant가 이메일을 관리할 수 있나요."
+        "question": "GAIA가 휴대폰의 Gemini를 대신할 수 있나요?",
+        "answer": "휴대폰 자체의 어시스턴트로는 아니에요. GAIA는 호출어에 응답하지 않고 설정도 바꾸지 않아요. 조사, 이메일, 예약, 문서, 주간 루틴 같은 일을 채팅 앱이나 브라우저에서 맡아요."
       },
       {
-        "answer": "통화와 타이머와 기기 조작은 Gemini Assistant에 남깁니다. 앱을 넘나드는 일, 받은함도 일정도 할 일도 후속 조치도 GAIA에 넘깁니다.",
-        "question": "Gemini Assistant를 GAIA로 바꿔야 하나요."
+        "question": "Gemini의 Tasks란 무엇인가요?",
+        "answer": "Gemini에게 일 하나를 통째로 맡기는 방법이에요. 연결한 앱과 웹을 오가며 지금 바로 또는 일정에 맞춰 처리해요. Gemini의 Tasks는 190개 국가와 지역의 18세 이상에게 무료지만, EEA, 영국, 스위스, 나이지리아에서는 안 돼요."
+      },
+      {
+        "question": "GAIA는 Google 앱과 작동하나요?",
+        "answer": "네. GAIA는 Gmail, Google 캘린더, 문서, 스프레드시트, Tasks, Meet에 연결돼요. Outlook, Slack, Notion, GitHub 등에도 같은 방식으로 연결돼요."
       }
     ]
   },
   "siri": {
     "name": "Siri",
-    "tagline": "음성에 의한 짧은 명령",
-    "description": "Siri는 애플 기기에서 짧은 음성 명령을 처리합니다. GAIA는 하루 전체를 챙기는 선제 대응 어시스턴트입니다.",
-    "metaTitle": "Siri와 GAIA 비교: 일을 맡길 수 있는 AI 조수와 음성 AI",
-    "metaDescription": "업무에서 GAIA와 Siri를 비교합니다. Siri는 짧은 음성 명령을 처리하고 GAIA는 받은함, 캘린더, 할 일을 관리합니다. 어울리는 일과 시작 방법도 비교합니다.",
+    "tagline": "iOS 27에서 Siri AI로 다시 만든 Apple의 어시스턴트",
+    "description": "새 Siri는 메시지, 메일, 사진을 이해하고 앱 안에서 작동해요. GAIA는 일 전체를 뒤에서 맡아 처리하고, 어떤 기기에서든 이미 쓰는 채팅 앱에서 쓸 수 있어요.",
+    "metaTitle": "GAIA vs Siri AI: 빠른 요청이냐, 끝낸 일이냐?",
+    "metaDescription": "iOS 27의 Siri AI는 정보를 찾고 Apple 앱에서 작동해요. GAIA는 일과 생활의 긴 작업을 어떤 기기에서든 끝내요. 각자 가장 잘하는 것을 비교해 보세요.",
     "keywords": [
-      "GAIA Siri 비교",
-      "Siri GAIA",
-      "Siri 비교",
-      "업무용 Siri"
+      "gaia siri 비교",
+      "siri gaia 비교",
+      "siri ai 비교",
+      "siri ai chatgpt dots 비교",
+      "ios 27 siri",
+      "아이폰 ai 비서"
     ],
-    "intro": "Siri는 음성 조수의 기대를 만들고 거기에 머물렀습니다. 타이머, 통화, 날씨, 짧은 질문은 즉시에 확실합니다. 단계가 둘 이상이면 영역 밖입니다. 하루는 거의 다단계입니다. 답이 필요한 이메일, 준비가 필요한 회의, 네 가지 도구에 흩어진 할 일. GAIA는 그 층을 위해 만들어졌습니다. 도구에 연결되고 버릇을 기억하며 Siri가 시도하지 않은 후속 조치를 합니다.",
+    "intro": "Siri는 올해, 지난 10년보다 더 많이 바뀌었어요. iOS 27에서 Apple은 Siri AI로 다시 만들었어요. 자연스럽게 말을 걸 수 있고, 메시지, 메일, 사진, 메모에서 정보를 찾고, 화면에 있는 것을 보며, 앱 안에서 작동해요. iOS 27.2부터는 대화도 기억해요.\n\n그래도 여전히 Apple 기기에서 물어보는 어시스턴트예요. GAIA는 일을 맡기는 어시스턴트예요. 문자로 일을 보내면 내 계정과 웹을 오가며 뒤에서 단계를 처리하고, 끝났거나 승인이 필요할 때 돌아와요.\n\n대부분의 iPhone 사용자는 하나를 고를 필요가 없어요. 휴대폰에서 뭔가를 하는 가장 빠른 방법은 Siri예요. GAIA는 차라리 안 하고 싶은 일을 위한 거예요.",
     "rows": [
       {
-        "competitor": "아이폰, 아이패드, 맥 내장 음성 명령",
-        "feature": "방향",
-        "gaia": "모든 도구에서 먼저 움직이는 생산성 OS"
+        "feature": "어떤 서비스인지",
+        "gaia": "일과 생활을 위한 개인 어시스턴트. 조사, 예약, 문서, 후속 조치를 맡기면 끝낸 결과를 가지고 돌아와요",
+        "competitor": "Apple 기기에 내장된 어시스턴트. 질문에 답하고, 정보를 찾고, 앱에서 작동해요"
       },
       {
-        "competitor": "타이머, 통화, 메시지, 짧은 질문",
-        "feature": "하는 일",
-        "gaia": "이메일 정리, 사전 자료, 일정, 할 일, 워크플로"
+        "feature": "사용하는 곳",
+        "gaia": "iMessage, WhatsApp, Telegram, Slack, Discord와 웹, macOS·Windows·Linux용 데스크톱 앱",
+        "competitor": "iPhone, iPad, Mac, Apple Watch, Vision Pro에서 음성이나 타이핑으로, 전용 앱도 있어요"
       },
       {
-        "competitor": "한 번의 명령, 후속 조치 없음",
-        "feature": "다단계 업무",
-        "gaia": "도구를 넘나드는 다단계 업무를 짜서 진행합니다"
+        "feature": "긴 작업",
+        "gaia": "뒤에서 여러 단계를 처리하고 결과를 가져와요",
+        "competitor": "지원하는 앱 안에서 요청할 때 처리해요"
       },
       {
-        "competitor": "대화를 넘기는 기억 없음",
-        "feature": "기억",
-        "gaia": "버릇을 시간과 함께 배우는 그래프 기반 메모리"
+        "feature": "스스로 일하기",
+        "gaia": "정해 둔 일정이나 Gmail, 캘린더, Slack, GitHub, Linear에서 일이 생기면 실행되고, 매일 브리핑을 보내요",
+        "competitor": "대부분 요청을 기다려요"
       },
       {
-        "competitor": "애플 기기만",
-        "feature": "지원 환경",
-        "gaia": "웹, 데스크톱, 모바일, WhatsApp, Telegram, Slack, Discord"
+        "feature": "나에 대해 아는 것",
+        "gaia": "어디서 대화하든 사람, 약속, 취향을 기억해요. 기억한 내용은 보고, 고치고, 지울 수 있어요",
+        "competitor": "기기의 메시지, 메일, 사진, 메모를 검색하고, iOS 27.2부터 지난 대화를 기억해요"
       },
       {
-        "competitor": "닫혀 있고 길은 애플이 정합니다",
-        "feature": "개방성",
-        "gaia": "소스 공개형이며 Docker로 셀프호스팅 가능"
+        "feature": "이용 가능 범위",
+        "gaia": "브라우저나 채팅 앱이 있는 모든 휴대폰과 컴퓨터",
+        "competitor": "Apple Intelligence 지원 기기. EU와 중국 본토의 iPhone에서는 아직 안 돼요"
+      },
+      {
+        "feature": "코드와 호스팅",
+        "gaia": "PolyForm Noncommercial 라이선스의 공개 코드로, Docker를 써서 내 서버에서 실행할 수 있어요",
+        "competitor": "비공개. 기기와 Apple의 프라이빗 클라우드에서 실행돼요"
+      },
+      {
+        "feature": "가격",
+        "gaia": "Pro 요금제 하나로 월 ${{PRO_MONTHLY_PRICE}}. 개인적·비상업적 용도라면 셀프 호스팅은 무료예요",
+        "competitor": "Apple 기기에 포함돼 있어요"
       }
     ],
     "gaiaAdvantages": [
-      "묻기 전에 받은함을 정리하고 답을 씁니다",
-      "회의 전에 전체 맥락으로 사전 자료를 냅니다",
-      "50개가 넘는 도구에서 할 일과 후속 조치를 관리합니다",
-      "그래프 기반 메모리로 버릇을 기억합니다",
-      "소스 공개형이며 모든 환경에서"
+      "다른 일을 하는 동안 단계가 많은 작업을 끝내요",
+      "Slack, Notion, GitHub, Linear 등 업무 도구에서 작동해요",
+      "Android, Windows, Linux에서도 같은 어시스턴트예요",
+      "일정에 맞춰, 또는 일이 생기면 스스로 시작해요",
+      "공개 코드를 읽고 직접 호스팅할 수 있어요"
     ],
     "competitorAdvantages": [
-      "모든 애플 기기에 들어 있음. 설정이 필요 없습니다",
-      "타이머, 통화, 메시지, 짧은 상식에 즉시 답합니다"
+      "Siri는 추가 비용 없이 이미 내 iPhone에 있어요",
+      "화면의 내용을 보고 기기 자체를 제어해요",
+      "많은 작업을 기기에서 처리하는 강력한 개인정보 보호",
+      "차 안이나 시계에서 손을 쓰지 않고 음성으로"
     ],
-    "verdict": "애플 기기에서의 즉각적인 일은 Siri에 남깁니다. 진짜 하루는 GAIA에 맡깁니다. 받은함도 캘린더도 할 일도, 쌓이는 기억도입니다.",
+    "verdict": "Apple 기기에서 간단한 일은 계속 Siri를 쓰세요. 이제 그런 건 잘해요. 단계가 많거나, 업무 도구를 건드리거나, 부탁하지 않아도 진행돼야 하는 일에는 GAIA를 더하세요.",
     "faqs": [
       {
-        "answer": "아닙니다. Siri는 받은함을 못 읽고 회의를 준비 못 하며 도구를 넘나드는 할 일 관리를 못 합니다. 그 일에는 GAIA 같은 연결된 조수가 필요합니다.",
-        "question": "Siri가 일정과 이메일을 관리할 수 있나요."
+        "question": "GAIA가 Siri를 대신할 수 있나요?",
+        "answer": "iPhone 제어는 아니에요. Siri는 타이머를 맞추고, 전화를 걸고, 설정을 바꾸지만 GAIA는 못 해요. GAIA는 조사, 예약, 문서, 후속 조치, 주간 루틴 같은 긴 작업을 맡아요."
       },
       {
-        "answer": "기기 명령과 짧은 질문은 Siri에 남깁니다. 받은함 정리, 캘린더 관리, 사전 자료, 후속 조치는 GAIA에 맡깁니다.",
-        "question": "Siri를 GAIA로 바꿔야 하나요."
+        "question": "새 Siri는 기억을 하나요?",
+        "answer": "네. Siri AI는 메시지, 메일, 사진의 내용을 활용할 수 있고, iOS 27.2부터 이전 대화를 기억해요. GAIA의 기억은 어느 앱에서 말한 내용이든 담고, 열어서 고칠 수 있어요."
+      },
+      {
+        "question": "Siri AI는 유럽에서 쓸 수 있나요?",
+        "answer": "2026년 12월 기준으로 EU의 iPhone과 iPad에서는 안 돼요. Apple은 아직 일정이 없다고 해요. 그곳의 Mac에서는 작동해요. GAIA는 EU에서 브라우저와 채팅 앱으로 쓸 수 있어요."
       }
     ]
   },

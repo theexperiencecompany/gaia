@@ -3,89 +3,85 @@
   "domain": "omi.me",
   "faqs": [
     {
-      "answer": "OMI remembers what was said. GAIA remembers and then acts: drafting emails, creating tasks, and scheduling events from that context.",
-      "question": "How is GAIA different from OMI?"
+      "question": "What is the best Omi alternative?",
+      "answer": "For another wearable that remembers conversations, look at Bee, which belongs to Amazon. For an assistant that does the follow-up work without hardware, try GAIA."
     },
     {
-      "answer": "Both are source-available (PolyForm Noncommercial). GAIA is self-hostable via Docker for non-commercial use, and OMI publishes its code for inspection.",
-      "question": "Are both really source-available?"
+      "question": "Can GAIA record my meetings like Omi?",
+      "answer": "No. GAIA doesn't listen to the room. Give it the notes or tell it what was decided, and it takes the work from there."
     },
     {
-      "answer": "No hardware needed. GAIA runs on web, desktop, mobile, and messaging apps using the phone and laptop you already own.",
-      "question": "Do I need to buy hardware for GAIA?"
+      "question": "How much does GAIA cost?",
+      "answer": "Hosted GAIA is ${{PRO_MONTHLY_PRICE}}/month. Self-hosting is free for personal, noncommercial use, plus the AI models it calls."
     }
   ],
   "gaiaAdvantages": [
-    "Turns recalled context into drafted emails and created tasks",
-    "Deep Gmail and Calendar automation OMI does not attempt",
-    "Deep integrations across your existing tools",
-    "Proactive surfacing without waiting to be queried",
-    "No hardware purchase required"
+    "Finishes the to-do as well as listing it",
+    "No hardware, and nothing that records the room",
+    "Text it on iMessage, WhatsApp, Telegram, Slack or Discord",
+    "Repeats weekly jobs from one sentence",
+    "Public code, and you can run it on your own server"
   ],
-  "gaiaFitScore": 4,
+  "gaiaFitScore": 3,
   "gaiaReplaces": [
-    "Manually acting on conversations OMI recalls",
-    "Copying meeting outcomes into tasks by hand",
-    "Switching apps to follow up on recalled context",
-    "Wearing hardware to get what software can do"
+    "Writing the follow-up after every meeting",
+    "Turning promises into documents, emails and bookings",
+    "Chasing people who haven't replied",
+    "The weekly recap you put together by hand"
   ],
   "keywords": [
     "omi alternative",
     "omi ai alternative",
     "omi pendant alternative",
-    "source-available pendant alternative",
+    "open source ai pendant alternative",
     "omi wearable replacement",
     "best omi alternative"
   ],
-  "metaDescription": "Like OMI's open ethos but need action? GAIA is the source-available OMI alternative that turns recalled context into completed work.",
-  "metaTitle": "Best OMI Alternative: Open AI That Acts",
+  "metaDescription": "Looking for an Omi alternative? GAIA needs no pendant. Tell it what came out of the meeting and it writes, books and follows up, with code you can read.",
+  "metaTitle": "Best Omi Alternative: An Assistant That Does It",
   "migrationSteps": [
-    "Keep OMI for capture if you love the pendant",
-    "Connect Gmail, Calendar, and your task tool to GAIA",
-    "Point GAIA at the same meetings OMI records",
-    "Let GAIA draft follow-ups and tasks from that context"
+    "Export or copy the Omi notes you still need",
+    "Connect your email, calendar and task app to GAIA",
+    "After your next meeting, text GAIA what you promised",
+    "Let it write the follow-ups, then approve them"
   ],
-  "name": "OMI",
+  "name": "Omi",
   "painPoints": [
-    "Recall without action: OMI remembers, you still do everything",
-    "No email or calendar automation at all",
-    "Requires wearing dedicated hardware every day",
-    "Capture quality depends on microphone range and noise",
-    "Open software tied to a hardware purchase anyway"
+    "It gives you a better to-do list, and most of the list is still yours to do",
+    "You have to wear and charge a pendant",
+    "People around you may not want to be recorded, and some places require their consent",
+    "Results depend on what the microphone can hear",
+    "Running your own full copy of the server takes real technical work"
   ],
   "slug": "omi",
-  "tagline": "Open recall is half the job. GAIA does the rest.",
-  "whyPeopleLook": "OMI attracts exactly the right crowd: people who want open tech they can inspect. The gap is what happens after recall. A searchable record of Tuesday's conversation does not draft Wednesday's follow-up. People searching for an OMI alternative share the source-available values and want the missing half: action across email, calendar, and tasks.",
+  "tagline": "Less to remember, because it's already done.",
+  "whyPeopleLook": "Omi is good at what it promises: you stop losing things people told you. People look elsewhere when the list keeps growing and nobody works through it, when they don't want to wear a microphone, or when the people around them don't want to be recorded. If the to-dos are the problem and memory isn't, you need something that acts.",
   "comparisonRows": [
     {
-      "feature": "Core approach",
-      "gaia": "Recall plus action: remembered context turned into emails, tasks, and bookings",
-      "competitor": "Open-source pendant that captures and recalls audio"
-    },
-    {
-      "feature": "Memory",
-      "gaia": "Memory linked to tasks, emails, and events, so recall leads somewhere",
-      "competitor": "Searchable record of what was said"
-    },
-    {
-      "feature": "What it does",
-      "gaia": "Drafts written, events scheduled, tasks created, and workflows run from context",
-      "competitor": "Recall only: no email, calendar, or task actions"
-    },
-    {
       "feature": "Hardware",
-      "gaia": "No pendant to wear: the same capture from software on devices you own",
-      "competitor": "Requires wearing the pendant hardware"
+      "gaia": "None",
+      "competitor": "A pendant"
     },
     {
-      "feature": "Openness and price",
-      "gaia": "Source-available and self-hostable for non-commercial use, with no hardware bill",
-      "competitor": "Open source, budget open-source hardware"
+      "feature": "Hears conversations",
+      "gaia": "No",
+      "competitor": "Yes"
     },
     {
-      "feature": "Setup",
-      "gaia": "Sign up, connect tools, and delegate from anywhere today",
-      "competitor": "Buy hardware, wear it daily, search later"
+      "feature": "Does the follow-up",
+      "gaia": "Writes it, books it, sends it once you approve",
+      "competitor": "Lists it and sends it to your task app"
+    },
+    {
+      "feature": "License",
+      "gaia": "PolyForm Noncommercial",
+      "competitor": "MIT"
+    },
+    {
+      "feature": "Chat apps",
+      "gaia": "iMessage, WhatsApp, Telegram, Slack and Discord",
+      "competitor": "Its own apps"
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }
