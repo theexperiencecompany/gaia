@@ -1,4 +1,4 @@
-"""The comms turn-start section for work running beside the chat: the background executor.
+"""The comms turn-start sections for work running beside the chat (the background executor) and outside it.
 
 The executor block is how comms knows whether its background work is really
 running. It reads the busy lock, the holder's liveness and the background
@@ -13,6 +13,7 @@ actually be in:
 """
 
 import asyncio
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock
 
 import fakeredis.aioredis
@@ -20,7 +21,10 @@ import pytest
 from tests.helpers import captured_wide_event
 
 from app.agents.context import live_work
-from app.agents.context.live_work import build_executor_status_block
+from app.agents.context.live_work import (
+    build_executor_status_block,
+    build_running_elsewhere_block,
+)
 from app.agents.context.section_context import ExecutionMode, SectionContext
 from app.agents.context.tiers import AgentTier
 from app.agents.core.background.executor_queue import (
@@ -37,6 +41,7 @@ from app.constants.cache import (
 from app.constants.log_tags import LogTag
 from app.models.agent_models import RunningSubagent
 from app.models.executor_activity_models import ExecutorActivitySnapshot
+from app.services.conversation.running_work import RunningWork
 
 pytestmark = pytest.mark.unit
 
@@ -44,7 +49,7 @@ CONV = "conv-1"
 USER = "user-1"
 LOCK_KEY = f"{EXECUTOR_BUSY_PREFIX}{CONV}"
 IDLE_TEXT = (
-    "No background work is running right now. Every earlier hand-off in this chat has "
+    "No background work is running in this chat right now. Every earlier hand-off in this chat has "
     "finished or stopped, even one whose result you have not seen."
 )
 
@@ -227,4 +232,83 @@ async def test_a_failing_status_read_yields_nothing_and_says_why(
     assert block == ""
     [logged] = [e for e in event["errors"] if "Executor status unavailable" in e["msg"]]
     assert logged["msg"] == f"{LogTag.AGENT} Executor status unavailable"
+    assert logged["error_type"] == "ConnectionError"
+
+
+# ── Work running outside the chat ────────────────────────────────────
+
+
+def _running(work_id: str, name: str, *, awaits_approval: bool = False) -> RunningWork:
+    return RunningWork(
+        id=work_id,
+        conversation_id=f"c-{work_id}",
+        name=name,
+        started_at=datetime(2026, 1, 5, 8, tzinfo=UTC),
+        awaits_approval=awaits_approval,
+    )
+
+
+def _elsewhere(monkeypatch: pytest.MonkeyPatch, *running: RunningWork) -> AsyncMock:
+    read = AsyncMock(return_value=list(running))
+    monkeypatch.setattr(live_work, "running_elsewhere", read)
+    return read
+
+
+async def test_work_outside_the_chat_is_listed_with_what_tells_it_apart(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    read = _elsewhere(
+        monkeypatch,
+        _running("f1", 'workflow "Morning digest"'),
+        _running("t1", 'to-do "Watch the deploy"', awaits_approval=True),
+    )
+
+    block = await build_running_elsewhere_block(_ctx())
+
+    assert block == (
+        "Running for them outside this chat right now:\n"
+        '- id=f1 | workflow "Morning digest" | started Mon 5 Jan 8 am\n'
+        '- id=t1 | to-do "Watch the deploy" | started Mon 5 Jan 8 am'
+        " | waiting for their approval"
+    )
+    read.assert_awaited_once_with(USER, CONV)
+
+
+async def test_nothing_running_elsewhere_costs_the_turn_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _elsewhere(monkeypatch)
+
+    assert await build_running_elsewhere_block(_ctx()) == ""
+
+
+@pytest.mark.parametrize(
+    "ctx",
+    [
+        _ctx(execution_mode="background"),
+        _ctx(source="mcp"),
+        _ctx(user_id=None),
+        _ctx(conversation_id=None),
+    ],
+    ids=["nobody-to-ask", "an-outside-app", "no-user", "no-conversation"],
+)
+async def test_a_turn_with_no_one_to_stop_it_for_is_told_nothing(
+    monkeypatch: pytest.MonkeyPatch, ctx: SectionContext
+) -> None:
+    _elsewhere(monkeypatch, _running("f1", 'workflow "Morning digest"'))
+
+    assert await build_running_elsewhere_block(ctx) == ""
+
+
+async def test_a_failed_read_of_running_work_yields_nothing_and_says_why(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(live_work, "running_elsewhere", AsyncMock(side_effect=ConnectionError()))
+
+    async with captured_wide_event() as event:
+        block = await build_running_elsewhere_block(_ctx())
+
+    assert block == ""
+    [logged] = event["errors"]
+    assert logged["msg"] == f"{LogTag.AGENT} Work running elsewhere unavailable"
     assert logged["error_type"] == "ConnectionError"

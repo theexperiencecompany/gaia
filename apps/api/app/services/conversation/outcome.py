@@ -38,6 +38,8 @@ class EntryOutcome:
     settled: ReplySettled | None
     reply: Reply | None
     work: tuple[WorkFinished, ...]
+    # A Stop dropped work it caused before that work's run logged its own end.
+    work_cut_off: bool = False
 
     @property
     def stopped(self) -> bool:
@@ -45,6 +47,7 @@ class EntryOutcome:
         return (
             self.settled is None
             or self.settled.outcome is ReplyOutcome.STOPPED
+            or self.work_cut_off
             or any(work.outcome is WorkOutcome.CANCELLED for work in self.work)
         )
 
@@ -55,6 +58,8 @@ class EntryOutcome:
             return STOPPED
         if self.settled.failure is not None:
             return self.settled.failure.value
+        if self.work_cut_off:
+            return STOPPED
         unfinished = [work for work in self.work if work.outcome is not WorkOutcome.DONE]
         if not unfinished:
             return None
@@ -81,7 +86,9 @@ def entry_outcome(
         e.entry for e in entries if isinstance(e.entry, WorkFinished) and e.entry.task_id in tasks
     )
     settled, reply = last_answer(entry_id, entries)
-    return EntryOutcome(settled=settled, reply=reply, work=finished)
+    # No longer live, so work without an end logged was dropped by a Stop, whose run ends later.
+    ended = {work.task_id for work in finished}
+    return EntryOutcome(settled=settled, reply=reply, work=finished, work_cut_off=tasks != ended)
 
 
 def last_answer(

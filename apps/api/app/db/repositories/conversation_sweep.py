@@ -1,15 +1,16 @@
-"""The heads the sweeper and the bot followers visit: unsettled inputs or live work."""
+"""The heads with unsettled inputs or live work: the sweeper's, the bot followers', and a user's own running work."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-from sqlalchemy import ColumnElement, inspect, select
+from sqlalchemy import ColumnElement, inspect, select, tuple_
 
-from app.db.repositories.conversation_entries import current_state
+from app.db.repositories.conversation_entries import ENTRIES, current_state
 from app.db.repositories.conversation_log_reads import LogReadRepository
+from app.db.repositories.conversations import Head
 from app.db.tables.conversations import SWEEP_DUE, ConversationRow
-from app.models.conversation_log_models import ConversationState
+from app.models.conversation_log_models import ConversationState, LoggedEntry
 
 _Head = ConversationRow
 _HEAD_COLUMNS = inspect(_Head).columns
@@ -24,6 +25,14 @@ class SweepHead:
     state: ConversationState
 
 
+@dataclass(frozen=True)
+class RunningHead:
+    """A conversation of the user's with something running, and the entry that caused the oldest of it."""
+
+    head: Head
+    cause: LoggedEntry
+
+
 class ConversationSweepRepository(LogReadRepository):
     """The due-head scans over the sweep index, beside the log reads a sweep finishes with."""
 
@@ -36,6 +45,21 @@ class ConversationSweepRepository(LogReadRepository):
     async def list_live_heads(self, source: str, limit: int) -> list[SweepHead]:
         """Return the source's heads with live work or unanswered inputs (an open reply has its inputs unsettled)."""
         return await self._due_heads(limit, _Head.source == source)
+
+    async def list_running_of(self, user_id: str, *, besides: str) -> list[RunningHead]:
+        """Return the user's conversations with live work or unanswered inputs, leaving out besides, oldest cause first."""
+        heads = await self._read_heads(
+            SWEEP_DUE, _Head.user_id == user_id, _Head.conversation_id != besides
+        )
+        running = {(head.conversation_id, head.state.going_since): head for head in heads}
+        if not running:
+            return []
+        causes = await self._find_entries(
+            user_id, tuple_(ENTRIES.conversation_id, ENTRIES.seq).in_(list(running))
+        )
+        return [
+            RunningHead(running[row.conversation_id, row.logged.seq], row.logged) for row in causes
+        ]
 
     async def _due_heads(self, limit: int, *where: ColumnElement[bool]) -> list[SweepHead]:
         """Read up to limit due heads matching where along the sweep index, in key order."""

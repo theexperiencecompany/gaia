@@ -123,6 +123,8 @@ class TestTheTableIsWellFormed:
             "tracked_todos",
             # Live work beside the chat, comms-only: the executor IS that work.
             "executor_status",
+            # What runs outside the chat: only comms is asked to stop it.
+            "running_elsewhere",
             "bg_banner",
             "active_todo_banner",
         ]

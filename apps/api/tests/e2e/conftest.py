@@ -308,7 +308,7 @@ def open_stack(
     async def opened(
         *,
         executor: Sequence[Any] | StreamingScriptedModel,
-        comms: Sequence[Any] = (),
+        comms: Sequence[Any] | StreamingScriptedModel = (),
         replays: bool = True,
     ) -> AsyncGenerator[Stack]:
         built = Stack(
@@ -316,7 +316,9 @@ def open_stack(
             executor_model=executor
             if isinstance(executor, StreamingScriptedModel)
             else streaming_model(executor),
-            comms_model=streaming_model(comms),
+            comms_model=comms
+            if isinstance(comms, StreamingScriptedModel)
+            else streaming_model(comms),
         )
 
         built.executor_model.replays = built.comms_model.replays = replays

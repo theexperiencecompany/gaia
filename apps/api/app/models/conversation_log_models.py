@@ -549,6 +549,16 @@ class ConversationState(BaseModel):
         return DisplayState.WORKING if self.work else DisplayState.IDLE
 
     @property
+    def going_since(self) -> int | None:
+        """Return the seq of the entry behind the oldest thing not finished here, None when the conversation is idle."""
+        finished = {work.seq for work in self.finished_work}
+        causes = [work.cause_from for work in (*self.work, *self.finished_work)]
+        waiting = [seq for seq in self.unsettled_waking if seq not in finished]
+        oldest = min((*causes, *waiting), default=None)
+        # Work started in an empty log is caused from 0, and is itself the first entry.
+        return None if oldest is None else max(oldest, 1)
+
+    @property
     def asking(self) -> tuple[str, ...]:
         """Return the pending approvals in the one order every surface numbers them: the screen's."""
         return tuple(approval for item in self.work for approval in item.pending_approvals)
