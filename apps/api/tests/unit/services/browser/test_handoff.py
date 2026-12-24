@@ -70,6 +70,7 @@ def shown(
 ) -> _Shown:
     leases.url = "https://accounts.test/login"
     fake = _Shown(leases)
+    monkeypatch.setattr(handoff, "host_client", leases)
     monkeypatch.setattr(handoff, "show_handoff", fake.show)
     monkeypatch.setattr(handoff_notify, "tell_user", fake.tell)
     # A conversation a client or bot follows unless a test makes it a background run's.

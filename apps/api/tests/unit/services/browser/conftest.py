@@ -20,7 +20,6 @@ from app.constants.browser import BrowserEngine, IrreversibleKind
 from app.constants.chat import ConversationSource
 from app.services.browser import (
     cards,
-    handoff,
     live as live_mod,
     python_cell,
     session as session_mod,
@@ -201,7 +200,7 @@ def host_client(monkeypatch: pytest.MonkeyPatch) -> FakeHostClient:
 def leases(monkeypatch: pytest.MonkeyPatch) -> FakeHostClient:
     """Answer every call the live browser makes of its host: no test here reaches a real host."""
     fake = FakeHostClient()
-    for module in (live_mod, cards, python_cell, handoff):
+    for module in (live_mod, cards, python_cell):
         monkeypatch.setattr(module, "host_client", fake)
     return fake
 
