@@ -16,13 +16,16 @@ scheduled as tasks, since awaiting a round trip in the mux's read loop deadlocks
 from __future__ import annotations
 
 import asyncio
+import base64
 from collections.abc import Coroutine
 from dataclasses import dataclass, field
+import io
 import json
 import math
 import time
 from typing import TYPE_CHECKING, Any
 
+from PIL import Image
 from pydantic import ValidationError
 
 from app.browser_host.cdp_mux import (
@@ -75,6 +78,8 @@ _SETTLE_SECONDS = 0.25
 _STILL_QUALITY = 35
 # A page too busy to give a still in this time is shown as it streamed.
 _STILL_TIMEOUT_SECONDS = 0.5
+# How far a still may round from the size asked of it; further, it is of another size.
+_STILL_SLACK_PIXELS = 2
 # A still slower than this means a busy host, whose frames come slowly too: stills taken between
 # them would freeze the page they make look at rest.
 _QUICK_STILL_SECONDS = 0.2
@@ -287,7 +292,9 @@ async def _send_pointer(client_ws: WebSocket, session: HostSession, viewer: _Vie
 
 async def _send_fields(client_ws: WebSocket, mux: CdpMux, stream: _Stream, viewer: _Viewer) -> None:
     """Send a phone or tablet where the page takes typing, each time that changes."""
+    # pragma: no mutate start — any start that is no list of fields differs from the first read
     sent: list[TypingField] | None = None
+    # pragma: no mutate end
     while True:
         await stream.painted.wait()
         stream.painted.clear()
@@ -510,8 +517,12 @@ async def _send_frames(
         # Read after the wait: the page may have been sized to the phone, or given back, meanwhile.
         finer = _finer_screen(session, stream)
         if finer and not moving:
-            async with stream.page_free:
-                frame = await _still(session.mux, stream, finer) or frame
+            try:
+                async with stream.page_free:
+                    frame = await _still(session.mux, stream, finer) or frame
+            except _StillOutOfDate:
+                # Nothing else may ever repaint a page at rest: it is taken again once it has rested as long.
+                moving = True
         if frame is None or frame.data == showing:
             continue
         showing = frame.data
@@ -537,6 +548,10 @@ def _finer_screen(session: HostSession, stream: _Stream) -> Viewport | None:
     """Return the size the page is held at when its viewer's screen draws finer than the stream."""
     fitted = session.fit.applied(stream.page_session)
     return fitted if fitted is not None and fitted.scale > 1 else None
+
+
+class _StillOutOfDate(Exception):
+    """The engine gave a still of the size the page had before its viewer's screen changed."""
 
 
 async def _still(mux: CdpMux, stream: _Stream, fitted: Viewport) -> _Frame | None:
@@ -569,6 +584,13 @@ async def _still(mux: CdpMux, stream: _Stream, fitted: Viewport) -> _Frame | Non
         # The page changed, so the frames its last still set off are pictures of what it was.
         stream.still = still["data"]
         stream.echoes.clear()
+    # Its header alone says its size.
+    with Image.open(io.BytesIO(base64.b64decode(still["data"]))) as picture:
+        width, height = picture.size
+    off_width = abs(width - fitted.width * fitted.scale)
+    off_height = abs(height - fitted.height * fitted.scale)
+    if max(off_width, off_height) > _STILL_SLACK_PIXELS:
+        raise _StillOutOfDate
     return _Frame(still["data"], fitted.width, fitted.height)
 
 

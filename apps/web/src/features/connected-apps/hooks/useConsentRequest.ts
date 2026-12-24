@@ -23,7 +23,9 @@ export function useConsentRequest(requestId: string | null) {
   const isSignedOut = useIsSignedOut();
   const hasHydrated = !useIsRestoring();
   const { isPaid } = useIsPaid();
-  const [allowWriteChoice, setAllowWrite] = useState<boolean | null>(null);
+  const [allowWriteChoice, setAllowWriteChoice] = useState<boolean | null>(
+    null,
+  );
 
   // The plan is in the key: an upgrade made from this page asks the server again.
   const query = useQuery({
@@ -38,14 +40,13 @@ export function useConsentRequest(requestId: string | null) {
   // Starts at what the app asked for; the person can narrow it.
   const allowWrite = canOfferWrite && (allowWriteChoice ?? true);
 
+  const access = allowWrite ? "read_write" : "read";
+
   const decide = useMutation({
     mutationFn: async (decision: ConsentDecision) => {
       const { redirect_url } =
         decision === "approve"
-          ? await connectedAppsApi.approve(
-              requestId ?? "",
-              allowWrite ? "read_write" : "read",
-            )
+          ? await connectedAppsApi.approve(requestId ?? "", access)
           : await connectedAppsApi.decline(requestId ?? "");
       return safeRedirect(redirect_url);
     },
@@ -64,7 +65,7 @@ export function useConsentRequest(requestId: string | null) {
     retry: query.refetch,
     canOfferWrite,
     allowWrite,
-    setAllowWrite,
+    setAllowWrite: setAllowWriteChoice,
     decide: decide.mutate,
     pendingDecision: decide.isPending ? decide.variables : null,
     // A native app's redirect leaves this tab open, so it says where to go next.

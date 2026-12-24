@@ -38,7 +38,7 @@ const consoleListener: LoginListener = {
  */
 async function resolveApi(): Promise<string | undefined> {
   const repoPath = findInstallRoot();
-  if (!repoPath || (await detectSetupMode(repoPath)) !== "selfhost") {
+  if (!repoPath || detectSetupMode(repoPath) !== "selfhost") {
     return undefined;
   }
 

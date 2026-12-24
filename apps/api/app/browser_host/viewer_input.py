@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import deque
-from typing import Annotated, Literal
+from typing import Annotated, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from pydantic.alias_generators import to_camel
@@ -26,8 +26,9 @@ class _CdpMessage(BaseModel):
 
     def cdp_params(self) -> dict[str, object]:
         """Return the event's CDP params: its kind, and only the fields the viewer gave."""
-        params: dict[str, object] = self.model_dump(
-            by_alias=True, exclude_unset=True, exclude={"type", "event"}
+        params = cast(
+            "dict[str, object]",
+            self.model_dump(by_alias=True, exclude_unset=True, exclude={"type", "event"}),
         )
         params["type"] = self.event
         return params

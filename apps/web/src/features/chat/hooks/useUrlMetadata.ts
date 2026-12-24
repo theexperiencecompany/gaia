@@ -9,7 +9,7 @@ type UrlMetadata = URLResponse;
 
 const HTTP_BAD_REQUEST = 400;
 
-const isEmail = (str: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(str);
+const isEmail = (str: string) => /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(str);
 
 const isValidHttpUrl = (str: string): boolean => {
   try {

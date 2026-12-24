@@ -17,6 +17,7 @@ interface LiveScreenProps {
 const WAITING_ON = {
   connecting: "Connecting…",
   lost: "Connection lost",
+  lapsed: "This link expired",
   closed: "This browser session has ended",
 } as const;
 

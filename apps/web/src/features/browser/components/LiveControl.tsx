@@ -133,15 +133,16 @@ function DockedBar({
 }>) {
   const held = control.kind === "none" ? null : control;
   return (
-    <div
-      role="status"
-      className="flex shrink-0 flex-col gap-3 rounded-t-2xl bg-card px-4 pt-3.5 pb-4"
-    >
-      <div className="flex items-center gap-3">
-        {held && <WhoHoldsIt control={held} />}
-        <div className="ml-auto shrink-0">{tools}</div>
+    <div role="status" className="shrink-0 rounded-t-2xl bg-panel px-4 pt-3.5">
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center gap-3">
+          {held && <WhoHoldsIt control={held} />}
+          <div className="ml-auto shrink-0">{tools}</div>
+        </div>
+        {held && <ControlActions control={held} />}
       </div>
-      {held && <ControlActions control={held} />}
+      {/* Clears the phone's home bar. */}
+      <div className="h-[max(1rem,env(safe-area-inset-bottom))]" />
     </div>
   );
 }

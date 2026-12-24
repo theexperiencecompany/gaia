@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from playwright.sync_api import StorageState
 import pytest
 
 from app.browser_host.sandbox_wire import RefusalKind
 from app.browser_host.wire import (
-    BrowserHolder,
     ConflictReason,
     CreatedSession,
     FieldValue,
@@ -21,7 +20,6 @@ from app.constants.browser import BrowserEngine, IrreversibleKind
 from app.constants.chat import ConversationSource
 from app.services.browser import (
     cards,
-    handoff,
     live as live_mod,
     python_cell,
     session as session_mod,
@@ -32,6 +30,9 @@ from app.services.browser.live import BrowserOwner, LiveBrowser
 from app.services.browser.secrets import RunSecrets
 from app.services.browser.session import BrowserHostSession
 from app.services.browser.store import BrowserRecord
+
+if TYPE_CHECKING:
+    from app.browser_host.wire import BrowserHolder
 
 
 class FakeHostClient:
@@ -199,7 +200,7 @@ def host_client(monkeypatch: pytest.MonkeyPatch) -> FakeHostClient:
 def leases(monkeypatch: pytest.MonkeyPatch) -> FakeHostClient:
     """Answer every call the live browser makes of its host: no test here reaches a real host."""
     fake = FakeHostClient()
-    for module in (live_mod, cards, python_cell, handoff):
+    for module in (live_mod, cards, python_cell):
         monkeypatch.setattr(module, "host_client", fake)
     return fake
 

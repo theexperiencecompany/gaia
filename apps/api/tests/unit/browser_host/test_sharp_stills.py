@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import io
 from typing import Any
 
+from PIL import Image
 import pytest
 
 from app.browser_host import screencast
@@ -19,6 +22,21 @@ _SETTLE_SECONDS = 0.03
 _ECHO_AFTER = 0.005
 
 
+def _picture(width: int, height: int, shade: int = 0) -> str:
+    """Return a picture of these pixels as the engine sends one."""
+    drawn = io.BytesIO()
+    Image.new("L", (width, height), shade).save(drawn, "JPEG")
+    return base64.b64encode(drawn.getvalue()).decode()
+
+
+def _sharp(shade: int) -> str:
+    """Return a still of the phone's page, 390 by 700 at twice its scale, looking like no other shade's."""
+    return _picture(780, 1400, shade * 16)
+
+
+_SHARP = _sharp(0)
+
+
 @pytest.fixture(autouse=True)
 def _short_settle(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(screencast, "_SETTLE_SECONDS", _SETTLE_SECONDS)
@@ -30,7 +48,7 @@ def _short_settle(monkeypatch: pytest.MonkeyPatch) -> None:
 
 async def _phone(*, scale: float = 2, held: bool = True) -> _Run:
     run = _Run()
-    run.mux.responses[_STILL] = {"data": "<sharp>"}
+    run.mux.responses[_STILL] = {"data": _SHARP}
     if held:
         await run.session.fit.give_to_user()
     await run.start()
@@ -73,7 +91,7 @@ async def test_a_change_on_a_page_at_rest_is_shown_sharp_and_only_once() -> None
     run.frame("<soft>")
     await _rest()
 
-    assert _shown(run) == ["<sharp>"]
+    assert _shown(run) == [_SHARP]
     still = next(m for m in run.viewer.sent if m["type"] == "frame")
     # The space a tap is measured in is the page's, whatever the picture's own size.
     assert (still["cssWidth"], still["cssHeight"], still["seq"]) == (390, 700, 1)
@@ -90,19 +108,19 @@ async def test_a_moving_page_streams_fast_and_sharpens_once_it_settles() -> None
         await _settle()
     await _rest()
 
-    assert _shown(run) == ["<sharp>", "<soft1>", "<soft2>", "<soft3>", "<sharp>"]
+    assert _shown(run) == [_SHARP, "<soft1>", "<soft2>", "<soft3>", _SHARP]
     await _leave(run)
 
 
 async def test_a_blinking_cursor_never_drops_the_page_back_to_soft() -> None:
     run = await _phone()
-    run.mux.queues[_STILL] = [{"data": f"<sharp{index}>"} for index in range(3)]
+    run.mux.queues[_STILL] = [{"data": _sharp(index)} for index in range(3)]
 
     for index in range(3):
         run.frame(f"<blink{index}>")
         await _rest()
 
-    assert _shown(run) == ["<sharp0>", "<sharp1>", "<sharp2>"]
+    assert _shown(run) == [_sharp(0), _sharp(1), _sharp(2)]
     await _leave(run)
 
 
@@ -214,13 +232,13 @@ async def test_a_still_missed_as_the_page_settles_leaves_the_stream_running(
     run.frame("<later>")
     await _rest()
 
-    assert _shown(run) == ["<soft0>", "<soft1>", "<sharp>"]
+    assert _shown(run) == ["<soft0>", "<soft1>", _SHARP]
     await _leave(run)
 
 
 async def test_a_tab_just_switched_to_is_not_taken_a_still_of_before_it_paints() -> None:
     run = _Run(pages=["t1", "t2"])
-    run.mux.responses[_STILL] = {"data": "<sharp>"}
+    run.mux.responses[_STILL] = {"data": _SHARP}
     await run.session.fit.give_to_user()
     await run.start()
     run.viewer.say(type="viewport", width=390, height=700, scale=2)
@@ -256,7 +274,7 @@ async def test_a_page_counts_as_at_rest_from_the_settle_time_on(
 
 async def test_the_first_picture_is_streamed_at_once_and_sharpened_after() -> None:
     run = _Run()
-    run.mux.responses[_STILL] = {"data": "<sharp>"}
+    run.mux.responses[_STILL] = {"data": _SHARP}
     await run.session.fit.give_to_user()
     await run.start()
     run.viewer.say(type="viewport", width=390, height=700, scale=2)
@@ -265,7 +283,7 @@ async def test_the_first_picture_is_streamed_at_once_and_sharpened_after() -> No
     run.frame("<first>")
     await _rest()
 
-    assert _shown(run) == ["<first>", "<sharp>"]
+    assert _shown(run) == ["<first>", _SHARP]
     await _leave(run)
 
 
@@ -301,7 +319,7 @@ async def test_the_frames_a_still_sets_off_never_blur_the_page_it_sharpened(
     for _ in range(6):
         await _rest()
 
-    assert _shown(run) == ["<sharp>"]
+    assert _shown(run) == [_SHARP]
     # One to show it and one to be sure of it: an unchanged page then costs nothing.
     assert run.mux.methods.count(_STILL) == 2
     await _leave(run)
@@ -315,11 +333,11 @@ async def test_a_change_that_lands_among_a_stills_echoes_is_still_shown(
     run.frame("<soft>")
     await _settle()
 
-    run.mux.responses[_STILL] = {"data": "<sharp, changed>"}
+    run.mux.responses[_STILL] = {"data": _sharp(1)}
     await _rest()
     await _rest()
 
-    assert _shown(run) == ["<sharp>", "<sharp, changed>"]
+    assert _shown(run) == [_SHARP, _sharp(1)]
     await _leave(run)
 
 
@@ -329,14 +347,14 @@ async def test_what_the_page_answers_an_input_with_is_shown_at_once_even_right_a
     run = await _phone()
     run.frame("<soft>")
     await _settle()
-    assert _shown(run) == ["<sharp>"]
+    assert _shown(run) == [_SHARP]
 
     run.viewer.say(type="mouse", event="mousePressed", x=5, y=6, button="left")
     await _settle()
     run.frame("<pressed>")
     await _settle()
 
-    assert _shown(run) == ["<sharp>", "<pressed>"]
+    assert _shown(run) == [_SHARP, "<pressed>"]
     await _leave(run)
 
 
@@ -357,7 +375,7 @@ async def test_a_change_among_the_echoes_is_shown_as_it_streamed_when_no_still_w
     run.frame("<changed>")
     await _rest()
 
-    assert _shown(run) == ["<sharp>", "<changed>"]
+    assert _shown(run) == [_SHARP, "<changed>"]
     await _leave(run)
 
 
@@ -371,7 +389,7 @@ def _slow_stills(run: _Run, monkeypatch: pytest.MonkeyPatch, took: list[float]) 
         if method == _STILL:
             await asyncio.sleep(took.pop(0) if took else 0)
             taken += 1
-            return {"data": f"<sharp{taken}>"}
+            return {"data": _sharp(taken)}
         return await answer(method, params, session_id)
 
     monkeypatch.setattr(run.mux, "send_raw", _slowly)
@@ -390,7 +408,7 @@ async def test_a_blinking_cursor_stays_sharp_when_a_still_takes_a_little_longer(
         run.frame(f"<blink{index}>")
         await _rest()
 
-    assert _shown(run) == ["<sharp1>", "<sharp2>", "<sharp3>"]
+    assert _shown(run) == [_sharp(1), _sharp(2), _sharp(3)]
     await _leave(run)
 
 
@@ -408,8 +426,8 @@ async def test_a_blinking_page_one_slow_still_blurred_is_sharpened_again_before_
         await _rest()
 
     shown = _shown(run)
-    assert shown[:2] == ["<sharp1>", "<blink1>"]
-    assert shown[-1] == "<sharp2>"
+    assert shown[:2] == [_sharp(1), "<blink1>"]
+    assert shown[-1] == _sharp(2)
     await _leave(run)
 
 
@@ -424,7 +442,7 @@ async def test_a_change_while_a_still_is_being_taken_is_shown_after_it(
     run.frame("<changed meanwhile>")
     await _rest()
 
-    assert _shown(run) == ["<sharp1>", "<sharp2>"]
+    assert _shown(run) == [_sharp(1), _sharp(2)]
     await _leave(run)
 
 
@@ -442,7 +460,7 @@ async def test_an_answer_to_input_given_during_a_still_is_not_held_back(
     run.frame("<typed>")
     await _settle()
 
-    assert _shown(run) == ["<sharp1>", "<typed>"]
+    assert _shown(run) == [_sharp(1), "<typed>"]
     await _leave(run)
 
 
@@ -472,4 +490,40 @@ async def test_a_tap_given_during_a_still_lands_after_it(monkeypatch: pytest.Mon
         f"{_STILL} done",
         tap,
     ]
+    await _leave(run)
+
+
+@pytest.mark.regression
+async def test_a_turned_phone_is_never_left_on_a_still_of_the_way_it_was_held() -> None:
+    """Right after a turn the engine can still give the old picture: at rest, nothing would replace it."""
+    run = await _phone()
+    turned = _picture(1400, 780)
+    run.viewer.say(type="viewport", width=700, height=390, scale=2)
+    await _settle()
+
+    run.frame("<soft>")
+    await _rest()
+    assert _SHARP not in _shown(run)
+    run.mux.responses[_STILL] = {"data": turned}
+    await _rest()
+    await _rest()
+
+    assert _shown(run)[-1] == turned
+    await _leave(run)
+
+
+@pytest.mark.parametrize(
+    ("width", "height", "shown"),
+    [(782, 1398, True), (783, 1400, False), (780, 1397, False)],
+)
+async def test_a_still_may_round_by_two_pixels_and_no_more(
+    width: int, height: int, shown: bool
+) -> None:
+    run = await _phone()
+    run.mux.responses[_STILL] = {"data": _picture(width, height)}
+
+    run.frame("<soft>")
+    await _rest()
+
+    assert (run.mux.responses[_STILL]["data"] in _shown(run)) is shown
     await _leave(run)

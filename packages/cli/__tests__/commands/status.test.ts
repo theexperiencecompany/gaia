@@ -52,7 +52,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   findInstallRoot.mockReturnValue("/no/such/install");
   readConfig.mockReturnValue(null);
-  detectSetupMode.mockResolvedValue("selfhost");
+  detectSetupMode.mockReturnValue("selfhost");
   mockedExeca.mockImplementation(((_cmd: string, args: string[]) =>
     Promise.resolve({
       stdout: args.includes("ps") ? SELFHOST_CONTAINERS : "",
@@ -209,7 +209,7 @@ describe("gaia status on a self-host install", () => {
   });
 
   it("probes nothing when the install is not configured", async () => {
-    detectSetupMode.mockResolvedValue(null);
+    detectSetupMode.mockReturnValue(null);
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     const store = new CLIStore();

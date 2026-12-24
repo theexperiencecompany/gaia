@@ -10,6 +10,10 @@ export const SAVED_LOGIN_TTL_DAYS = 90;
  * against the API's `LiveViewCloseCode`, so a changed code fails to compile. */
 export const LIVE_VIEW_SESSION_GONE_CLOSE_CODE: LiveViewCloseCode = 4404;
 
+/** It closes with this one when a chat app's link lapsed while its step still waits
+ * on the user: the page offers to ask GAIA for a new link. */
+export const LIVE_VIEW_LINK_LAPSED_CLOSE_CODE: LiveViewCloseCode = 4410;
+
 /** The API the `gaia connect` tool talks to unless told otherwise — mirrors the
  * `--api` default in tools/gaia-connect/flags.go. The modal only spells out
  * `--api` when the web's own API origin differs (dev, self-hosted). */

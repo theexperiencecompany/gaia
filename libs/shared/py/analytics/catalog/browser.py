@@ -9,6 +9,7 @@ __all__ = [
     "BrowserHandoffResolved",
     "BrowserImportTokenMinted",
     "BrowserLoginsImported",
+    "BrowserReopenRequested",
     "BrowserTaskFinished",
 ]
 
@@ -41,6 +42,13 @@ class BrowserHandoffResolved(ServerEvent):
 
     decision: Identifier
     with_note: bool
+
+
+class BrowserReopenRequested(ServerEvent):
+    """The user asked, on a live link that lapsed first, for the browser back."""
+
+    event: ClassVar[str] = "browser:reopen_requested"
+    budget_per_user_day: ClassVar[int] = 50
 
 
 class BrowserImportTokenMinted(ServerEvent):

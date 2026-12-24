@@ -5,9 +5,10 @@ import { Alert01Icon } from "@icons";
 import { useHandoffDecision } from "@shared/cards/useHandoffDecision";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
+import type { ReactNode } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { GaiaWordmark } from "@/components/shared/GaiaWordmark";
 import { browserApi, liveSocketUrl } from "@/features/browser/api/browserApi";
-import { GaiaWordmark } from "@/features/browser/components/GaiaWordmark";
 import {
   LiveControl,
   type LiveControlState,
@@ -21,6 +22,7 @@ import {
 import useMediaQuery from "@/hooks/ui/useMediaQuery";
 import { LiveKeyboard } from "../bubbles/bot/LiveKeyboard";
 import { LiveScreen } from "../bubbles/bot/LiveScreen";
+import { LapsedLinkPanel } from "./LapsedLinkPanel";
 import { LiveDecision } from "./LiveDecision";
 import { LiveEnded, type LiveEnding, LiveNotice } from "./LiveNotice";
 
@@ -54,7 +56,8 @@ interface LiveViewPageProps {
  * The live browser full screen, for a user with no web session: a bot link, or the web
  * card's "open". A bot link is only sent for a step GAIA handed over, so its page is the
  * user's turn, answered from the bar (I'm done / Stop task); a token link answers nothing.
- * It opens on a cover and, once the step is settled or the link spent, ends on one message.
+ * It opens on a cover and, once the step is settled or the link spent, ends on one message;
+ * a link that lapsed while its step still waits offers to ask GAIA for a new one.
  */
 export function LiveViewPage({ code, token }: Readonly<LiveViewPageProps>) {
   const touch = useMediaQuery(TOUCH_SCREEN_QUERY);
@@ -77,14 +80,16 @@ export function LiveViewPage({ code, token }: Readonly<LiveViewPageProps>) {
         title: live.page.title || hostOf(live.page.url) || "Live browser",
         actions: <LiveDecision decide={decide} decided={decided} />,
       };
+  let over: ReactNode = null;
+  if (ending) over = <LiveEnded ending={ending} />;
+  else if (live.status === "lapsed") over = <LapsedLinkPanel code={code} />;
   const covered = lost || !live.shown;
-  const stream =
-    ending || covered || decided ? null : STREAM_LABEL[live.status];
+  const stream = over || covered || decided ? null : STREAM_LABEL[live.status];
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-sunken text-ink">
       <header className="flex shrink-0 items-center gap-3 px-4 py-3">
-        <GaiaWordmark />
+        <GaiaWordmark width={82} height={24} priority className="h-6 w-auto" />
         {stream && (
           <div className="ml-auto flex items-center gap-2 whitespace-nowrap text-sm text-ink-muted">
             <span className={`size-2 rounded-full ${stream.dot}`} />
@@ -93,9 +98,7 @@ export function LiveViewPage({ code, token }: Readonly<LiveViewPageProps>) {
         )}
       </header>
       <main className="relative min-h-0 flex-1 bg-inherit">
-        {ending ? (
-          <LiveEnded ending={ending} />
-        ) : (
+        {over ?? (
           <>
             <div inert={covered} className="h-full">
               {touch ? (

@@ -9,6 +9,7 @@ import type {
 import {
   LIVE_CLICK_RING_MS,
   LIVE_CURSOR_IDLE_MS,
+  LIVE_VIEW_LINK_LAPSED_CLOSE_CODE,
   LIVE_VIEW_SESSION_GONE_CLOSE_CODE,
 } from "../constants";
 import type { LiveCursor, LivePress } from "../types";
@@ -20,8 +21,9 @@ type LiveMessage =
   | BrowserCursorMessage
   | BrowserFieldsMessage;
 
-/** "lost" is a link that stopped answering and may again; "closed" is a session that is over. */
-export type LiveStatus = "connecting" | "live" | "lost" | "closed";
+/** "lost": the link stopped answering and may again. "lapsed": it ran out while its step still
+ * waits on the user. "closed": the session, or the step the link was for, is over. */
+export type LiveStatus = "connecting" | "live" | "lost" | "lapsed" | "closed";
 
 export type LiveBrowser = ReturnType<typeof useLiveBrowser>;
 
@@ -43,7 +45,7 @@ export function useLiveBrowser(
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   // State, not a ref: the keyboard input mounts later than the canvas, and
   // useLiveKeyboard binds to it when it does.
-  const [keyboard, keyboardRef] = useState<HTMLInputElement | null>(null);
+  const [keyboard, setKeyboard] = useState<HTMLInputElement | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   // Page CSS size — the coordinate space CDP input expects. The frame bitmap can
   // be a downscaled rendering of it, so pointer math must use THIS, never the
@@ -89,7 +91,7 @@ export function useLiveBrowser(
 
   const send = useCallback((msg: BrowserLiveInputMessage) => {
     const ws = wsRef.current;
-    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
+    if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
   }, []);
 
   const enabled = interactive && !!socketUrl;
@@ -186,6 +188,10 @@ export function useLiveBrowser(
       if (viewportRef.current) send(viewportRef.current);
     };
     ws.onclose = (event: CloseEvent) => {
+      if (event.code === LIVE_VIEW_LINK_LAPSED_CLOSE_CODE) {
+        setStatus("lapsed");
+        return;
+      }
       // The session ended: there is nothing left to watch or to mint a link for.
       if (event.code === LIVE_VIEW_SESSION_GONE_CLOSE_CODE) {
         setStatus("closed");
@@ -269,7 +275,7 @@ export function useLiveBrowser(
 
   return {
     canvasRef,
-    keyboardRef,
+    keyboardRef: setKeyboard,
     openKeyboard,
     fitTo,
     redial,

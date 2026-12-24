@@ -29,9 +29,10 @@ from redis.exceptions import RedisError
 
 from app.agents.core.background.executor_queue import get_lock_holder, parse_lock_value
 from app.browser_host.page_reads import PASSWORD_SET
-from app.browser_host.sandbox_wire import Answer, Asked
+from app.browser_host.sandbox_wire import Answer, Asked, CheckAnswer, Question
 from app.browser_host.wire import FieldValue
 from app.constants.browser import (
+    BROWSER_BLANK_URL,
     BROWSER_DEADLINE_CHECK_SECONDS,
     BROWSER_MAX_LIVE_PER_USER,
     BROWSER_OPENING_LEASE_SECONDS,
@@ -67,6 +68,7 @@ from app.services.browser.exceptions import (
     BrowserWaitsOnUser,
 )
 from app.services.browser.paused import PausedBrowser, load_paused, save_paused, take_paused
+from app.services.browser.run_rules import unreachable
 from app.services.browser.sandbox_runner import navigation_cell, run_cell
 from app.services.browser.secrets import RunSecrets
 from app.services.browser.session import (
@@ -395,8 +397,11 @@ async def _reopen(browser: LiveBrowser, paused: PausedBrowser) -> None:
         navigation_cell(paused.url),
         _asks_nothing,
     )
-    if navigated.error:
-        raise BrowserUnavailableError(f"Could not reopen {paused.url}: {navigated.error}")
+    # The page, not the cell, says how it went: the gate may refuse the cell's load wait.
+    load = await host_client.read_load(host)
+    missed = navigated.error if load.url == BROWSER_BLANK_URL else unreachable(load)
+    if missed:
+        raise BrowserUnavailableError(f"Could not reopen {paused.url}: {missed}")
     fillable = [field for field in paused.fields if field.value != PASSWORD_SET]
     await host_client.restore_fields(host, fillable)
     filled = "; ".join(f"{field.label} = {field.value}" for field in fillable)
@@ -408,6 +413,9 @@ async def _reopen(browser: LiveBrowser, paused: PausedBrowser) -> None:
 
 
 async def _asks_nothing(question: Asked) -> Answer:
+    """Turn down the load wait's own script, which Chrome 159 has the gate ask about; anything else is a bug."""
+    if question["type"] == Question.CHECK:
+        return CheckAnswer(permitted=False)
     raise BrowserUnavailableError(
         f"Reopening the page asked {question['type']}, which it never should."
     )
@@ -593,6 +601,7 @@ async def _pause(conversation_id: str, record: BrowserRecord, secrets: RunSecret
         fields=[_kept(field, secrets) for field in fields],
         secret_names=record.secret_names,
         user_step=record.user_step,
+        handoff_id=record.handoff.handoff_id if record.handoff else None,
         stopped=record.stopped,
     )
     # Saved before the record is taken, so a reply landing mid-release finds the pause.

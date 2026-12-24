@@ -70,6 +70,7 @@ def shown(
 ) -> _Shown:
     leases.url = "https://accounts.test/login"
     fake = _Shown(leases)
+    monkeypatch.setattr(handoff, "host_client", leases)
     monkeypatch.setattr(handoff, "show_handoff", fake.show)
     monkeypatch.setattr(handoff_notify, "tell_user", fake.tell)
     # A conversation a client or bot follows unless a test makes it a background run's.
@@ -83,7 +84,10 @@ def shown(
     # A bot chat is a DM unless a test makes it a group's.
     _bot_chat(monkeypatch, None)
 
-    async def live_view_link(session_id: str, user_id: str, handoff_id: str) -> str:
+    async def live_view_link(
+        session_id: str, user_id: str, handoff_id: str, conversation_id: str
+    ) -> str:
+        assert conversation_id == "c1"
         return f"https://live.test/{session_id}/{user_id}/{handoff_id}"
 
     monkeypatch.setattr(handoff, "create_live_view_link", live_view_link)

@@ -1,11 +1,18 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LiveStatus } from "@/features/browser/hooks/useLiveBrowser";
 import { LiveViewPage } from "@/features/chat/components/browser/LiveViewPage";
 
-const { postLiveDecision, live } = vi.hoisted(() => ({
+const { postLiveDecision, reopenLapsedLink, live } = vi.hoisted(() => ({
   postLiveDecision: vi.fn(),
+  reopenLapsedLink: vi.fn(),
   live: {
     status: "live" as LiveStatus,
     shown: true,
@@ -17,7 +24,7 @@ const { postLiveDecision, live } = vi.hoisted(() => ({
 vi.mock("next/image", () => ({ default: () => null }));
 vi.mock("@/hooks/ui/useMediaQuery", () => ({ default: () => false }));
 vi.mock("@/features/browser/api/browserApi", () => ({
-  browserApi: { postLiveDecision },
+  browserApi: { postLiveDecision, reopenLapsedLink },
   liveSocketUrl: () => "wss://browser.test/live",
 }));
 vi.mock("@/features/browser/hooks/useLiveBrowser", () => ({
@@ -134,5 +141,45 @@ describe("the full-page live view", () => {
 
     expect(screen.getByText("Reconnecting…")).toBeTruthy();
     expect(screen.queryByText(OPENING)).toBeNull();
+  });
+});
+
+describe("a link opened after it lapsed", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    live.status = "lapsed";
+  });
+
+  it("offers the browser back instead of saying the session ended", async () => {
+    reopenLapsedLink.mockResolvedValue(undefined);
+    render(<LiveViewPage code="abc" token={null} />);
+    expect(screen.queryByText("Session ended")).toBeNull();
+    expect(screen.queryByTestId("live-screen")).toBeNull();
+    expect(screen.queryByText("I’m done")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reopen browser" }));
+
+    await waitFor(() =>
+      expect(screen.getByText("Check your chat")).toBeTruthy(),
+    );
+    expect(reopenLapsedLink).toHaveBeenCalledExactlyOnceWith("abc");
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("offers it again when asking failed", async () => {
+    reopenLapsedLink.mockRejectedValueOnce(new Error("410"));
+    render(<LiveViewPage code="abc" token={null} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Reopen browser" }));
+
+    await waitFor(() => expect(reopenLapsedLink).toHaveBeenCalledOnce());
+    await waitFor(() =>
+      expect(
+        screen
+          .getByRole("button", { name: "Reopen browser" })
+          .hasAttribute("disabled"),
+      ).toBe(false),
+    );
+    expect(screen.queryByText("Check your chat")).toBeNull();
   });
 });
