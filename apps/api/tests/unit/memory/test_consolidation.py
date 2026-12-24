@@ -21,6 +21,7 @@ from app.constants.memory import (
     CONSOLIDATION_FACTS_LIMIT,
     CONSOLIDATION_PENDING_KEY,
     CONSOLIDATION_PENDING_TTL,
+    CORE_EXPERIENCE_MIN_IMPORTANCE,
     DOCUMENT_TARGET_MAX_CHARS,
     MemoryDocType,
     MemoryEntityType,
@@ -758,6 +759,18 @@ class TestInferDocTypes:
             category_path=category_path,
             importance=0.5,
         )
+
+    @pytest.mark.parametrize(
+        ("importance", "feeds"),
+        [(CORE_EXPERIENCE_MIN_IMPORTANCE - 0.01, False), (CORE_EXPERIENCE_MIN_IMPORTANCE, True)],
+    )
+    def test_only_a_defining_experience_rewrites_the_notes(
+        self, importance: float, feeds: bool
+    ) -> None:
+        event = self._fact("life").model_copy(
+            update={"kind": MemoryKind.EXPERIENCE, "importance": importance}
+        )
+        assert bool(consolidation.infer_doc_types([event])) is feeds
 
     def test_an_agenda_fact_feeds_no_consolidated_document(self) -> None:
         assert (

@@ -27,9 +27,11 @@ from app.constants.memory import (
     CONSOLIDATION_FACTS_LIMIT,
     CONSOLIDATION_PENDING_KEY,
     CONSOLIDATION_PENDING_TTL,
+    CORE_EXPERIENCE_MIN_IMPORTANCE,
     DOCUMENT_TARGET_MAX_CHARS,
     MemoryDocType,
     MemoryEntityType,
+    MemoryKind,
     MemoryShelfLife,
 )
 from app.db.redis import delete_cache, get_and_delete_cache, get_cache, set_cache
@@ -105,6 +107,8 @@ def infer_doc_types(facts: list[ExtractedFact]) -> set[MemoryDocType]:
     doc_types: set[MemoryDocType] = set()
     for fact in facts:
         if fact.shelf_life is not MemoryShelfLife.DURABLE:
+            continue
+        if fact.kind is MemoryKind.EXPERIENCE and fact.importance < CORE_EXPERIENCE_MIN_IMPORTANCE:
             continue
         top_folder = fact.category_path.split("/", 1)[0]
         doc_types.update(CATEGORY_DOC_MAP.get(top_folder, _DEFAULT_FACT_DOCS))

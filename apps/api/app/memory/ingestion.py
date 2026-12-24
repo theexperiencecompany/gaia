@@ -32,6 +32,7 @@ from app.constants.memory import (
     TRANSCRIPT_CHUNK_OVERLAP_CHARS,
     TRANSCRIPT_CHUNK_QUESTION_CHARS,
     TRANSCRIPT_CHUNKS_PER_INGEST_CAP,
+    TRANSCRIPT_USER_CHUNK_MIN_CHARS,
     MemoryKind,
     MemoryRelationType,
     MemoryShelfLife,
@@ -267,7 +268,7 @@ async def _close_resolved_agenda_items(user_id: str, items: list[str]) -> int:
     closed = 0
     for item, embedding in zip(items, embeddings):
         similar = await memory_vectors.nearest_memories(user_id, active_model().name, embedding, 1)
-        if not similar or similar[0][1] < active_model().reconcile_similarity:
+        if not similar or similar[0][1] < active_model().same_item_similarity:
             continue
         memory_id = similar[0][0]
         rows = await pg_store.get_memories_by_ids(user_id, [memory_id])
@@ -737,7 +738,11 @@ async def _apply_graph(
 
 
 def _transcript_chunks(messages: list[TranscriptTurn]) -> Iterator[str]:
-    """Yield one chunk per exchange (a user turn and what answered it), long ones in windows."""
+    """Yield each exchange (a user turn and what answered it), and the user's own words apart.
+
+    A long reply drowns an aside in the message it answers ("by the way, I moved to Goa"),
+    so the exchange alone is not found by it.
+    """
     exchange: list[str] = []
     for message in messages:
         content = message.get("content", "")
@@ -755,6 +760,13 @@ def _transcript_chunks(messages: list[TranscriptTurn]) -> Iterator[str]:
 def _exchange_windows(lines: list[str]) -> Iterator[str]:
     """Yield an exchange whole, or as overlapping windows that each open with its first line."""
     text = "\n".join(lines)
+    said = lines[0]
+    if (
+        len(lines) > 1
+        and said.startswith(f"{USER_ROLE}: ")
+        and TRANSCRIPT_USER_CHUNK_MIN_CHARS <= len(said) <= TRANSCRIPT_CHUNK_MAX_CHARS
+    ):
+        yield said
     yield text[:TRANSCRIPT_CHUNK_MAX_CHARS]
     opening = lines[0][:TRANSCRIPT_CHUNK_QUESTION_CHARS]
     step = TRANSCRIPT_CHUNK_MAX_CHARS - TRANSCRIPT_CHUNK_OVERLAP_CHARS

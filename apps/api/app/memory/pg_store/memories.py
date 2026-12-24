@@ -18,8 +18,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.constants.memory import (
     AGENDA_CATEGORY_PATH,
     AGENDA_ITEM_TTL_DAYS,
+    CORE_EXPERIENCE_MIN_IMPORTANCE,
     EXPIRY_SWEEP_BATCH_SIZE,
     FORGET_REASON_MAX_CHARS,
+    MemoryKind,
     MemoryRelationType,
     MemoryShelfLife,
 )
@@ -428,9 +430,12 @@ async def get_facts_for_consolidation(
 
     category_prefixes match a folder exactly or as a subtree prefix ('work'
     covers 'work/gaia' too); shelf_life narrows to durable rows. Both filters
-    are optional and AND-combined.
+    are optional and AND-combined. An experience counts only when it defines the user.
     """
-    query = _active_memories_query(user_id)
+    query = _active_memories_query(user_id).where(
+        (MemoryRecord.kind != MemoryKind.EXPERIENCE.value)
+        | (MemoryRecord.importance >= CORE_EXPERIENCE_MIN_IMPORTANCE)
+    )
     if shelf_life is not None:
         query = query.where(MemoryRecord.shelf_life == shelf_life)
     if category_prefixes is not None:

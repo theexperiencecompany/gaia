@@ -91,13 +91,14 @@ class ExtractedFact(BaseModel):
             "Decide this first: it routes the assertion. One of 'durable', "
             "'state', 'task' or 'journal', and only here, never in 'kind'. "
             "How long this assertion stays true. 'durable': identity, "
-            "relationships, preferences, style, health, values, long-run goals. "
-            "Never expires. 'state': a value that was only true as of a "
+            "relationships, preferences, style, health, values, long-run goals, and "
+            "anything that happened in the user's life outside this chat (a visit, an "
+            "event attended, a purchase, a gift, someone met), with its date. Never expires. 'state': a value that was only true as of a "
             "moment (counts, balances, metrics, connection status, deployment "
             "state, open bugs, in-flight applications, anything you would write "
-            "'as of <date>'). Expires. 'task': a commitment, deadline or "
+            "'as of <date>'); never a past event. Expires. 'task': a commitment, deadline or "
             "intention. Becomes an agenda item, never a plain fact. 'journal': "
-            "what happened today, anything GAIA itself recommended, produced, "
+            "what this conversation was about, anything GAIA itself recommended, produced, "
             "drafted or advised, or a world fact merely looked up. Becomes a "
             "journal line, never a fact. When torn between durable and state, "
             "choose state."
@@ -109,7 +110,8 @@ class ExtractedFact(BaseModel):
             "item still takes one of these two here, its shelf life goes in "
             "'shelf_life'. 'fact' for knowledge about the user and their world "
             "(preferences, relationships, identity mappings, context, commitments); "
-            "'experience' for something that happened (an event, a trip, a decision made)."
+            "'experience' for something that happened, big or small (an event attended, a "
+            "trip, a purchase, a gift, someone met, a decision made)."
         )
     )
     category_path: str = Field(

@@ -14,8 +14,11 @@ class EmbeddingModel:
     dims: int
     #: Byte-identical text at or above this collapses without an LLM call.
     duplicate_similarity: float
-    #: At or above this a fact goes to the LLM as a possible update/extend/duplicate.
+    #: At or above this a fact goes to the LLM as a possible update/extend/duplicate. Set by
+    #: contradictions, which share few words ("is vegetarian", "started eating chicken again").
     reconcile_similarity: float
+    #: At or above this two wordings are the same agenda item, with no LLM to say otherwise.
+    same_item_similarity: float
     #: At or above this a recall candidate is confident on dense similarity alone.
     confident_cosine: float
 
@@ -26,7 +29,9 @@ LOCAL_EMBEDDING_MODEL = EmbeddingModel(
     name=os.getenv("GAIA_EMBEDDING_MODEL", "mixedbread-ai/mxbai-embed-large-v1"),
     dims=int(os.getenv("GAIA_EMBEDDING_DIM", "1024")),
     duplicate_similarity=0.92,
-    reconcile_similarity=0.70,
+    # contradictions 0.61-0.92 on 10 pairs, unrelated facts 0.39-0.54; 0.70 hid 4 of the 10
+    reconcile_similarity=0.58,
+    same_item_similarity=0.70,
     confident_cosine=0.515,
 )
 # GAIA Cloud. Quantile-mapped from the local model's thresholds on 178k prod memory
@@ -35,8 +40,9 @@ HOSTED_EMBEDDING_MODEL = EmbeddingModel(
     name="text-embedding-3-small",
     dims=1536,
     duplicate_similarity=0.92,
-    # 0.55 keeps 98.3% of facts the local 0.70 reconciled (0.60 kept 94.7%); 5.4k prod facts
-    reconcile_similarity=0.55,
+    # contradictions 0.45-0.96 on the same 10 pairs; 0.55 hid 4 ("single", "dating Leila")
+    reconcile_similarity=0.42,
+    same_item_similarity=0.55,
     confident_cosine=0.38,
 )
 
@@ -84,8 +90,10 @@ TRANSCRIPT_CHUNK_QUESTION_CHARS = 200
 # window boundary isn't cut in half and stays matchable from either side.
 TRANSCRIPT_CHUNK_OVERLAP_CHARS = 200
 TRANSCRIPT_CHUNKS_PER_INGEST_CAP = 200
+# A shorter message ("yes, do it") says nothing on its own.
+TRANSCRIPT_USER_CHUNK_MIN_CHARS = 60
 # hit rate 0.82 at 3 passages, 0.88 at 5 (60 LongMemEval questions)
-TRANSCRIPT_RECALL_LIMIT = 5
+TRANSCRIPT_RECALL_LIMIT = 12
 
 # Hybrid recall pipeline: candidate counts per retriever and the RRF
 # fusion constant (k=60). Rerank pool capped at 16 -- never below the
@@ -258,6 +266,9 @@ FORGET_REASON_MAX_CHARS = 200
 CONSOLIDATION_DEBOUNCE_SECONDS = 120
 CONSOLIDATION_PENDING_KEY = "user:{user_id}:memory:consolidate:pending"
 CONSOLIDATION_PENDING_TTL = 3600
+# An experience is worth a line in user.md only when it defines them (a wedding, a move):
+# the extractor scores those 0.9+. A museum visit stays one search away.
+CORE_EXPERIENCE_MIN_IMPORTANCE = 0.85
 # Safety valve, not a window: user.md/people.md re-derive from EVERY live fact,
 # since a freshest-50 rewrite could never be contradicted by the fact it
 # corrupted ("Khyati Sheth, Oct 19 2022" became "Khyal Shetal, Oct 19 2026").

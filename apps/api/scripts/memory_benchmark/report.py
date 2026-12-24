@@ -106,29 +106,6 @@ def _build_weaknesses_section(
     return lines
 
 
-def _build_engine_seams_section() -> list[str]:
-    return [
-        "## Engine seams used for temporal injection",
-        "",
-        "- `ingestion.retain()` captures `datetime.now(UTC)` internally (line ~88 of ingestion.py).",
-        (
-            "- No `occurred_at` injection parameter exists on `retain()` — temporal simulation"
-            " required monkeypatching `app.memory.ingestion.datetime` with a subclass whose"
-            " `now()` classmethod returns the desired simulated date."
-        ),
-        (
-            "- The patch is scoped per-`retain()` call (context manager) so it does not leak"
-            " into retrieval, consolidation, or other concurrent tasks."
-        ),
-        (
-            "- `recall()` also calls `datetime.now(UTC)` for recency boosting and `forget_after`"
-            " enforcement — these were NOT patched so the recency decay scores reflect real wall"
-            " time, which may suppress older simulated facts unfairly."
-        ),
-        "",
-    ]
-
-
 def generate_report(results: list[ProbeResult], output_path: Path | None = None) -> str:
     """Build the report string, print it, and optionally write a .md file."""
     total = len(results)
@@ -149,7 +126,6 @@ def generate_report(results: list[ProbeResult], output_path: Path | None = None)
         *latency_lines,
         *_build_failures_section(failures, total),
         *_build_weaknesses_section(cat_accuracy, by_cat),
-        *_build_engine_seams_section(),
     ]
 
     report = "\n".join(lines)
