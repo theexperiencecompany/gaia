@@ -130,6 +130,8 @@ function drawRoom(canvas: SkCanvas, world: World, brushes: Brushes): void {
     word.top,
     WORD_SIZE.width * word.scale,
     WORD_SIZE.height * word.scale,
+    world.tilt.x.now,
+    world.tilt.y.now,
   ]);
   brushes.room.setShader(shader);
   canvas.drawPaint(brushes.room);

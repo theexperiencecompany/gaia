@@ -7,7 +7,9 @@ import {
   createWorld,
   finish,
   hop,
+  isCalm,
   skip,
+  tip,
   type World,
 } from "./opening";
 import { wordPoints } from "./shapes";
@@ -151,6 +153,26 @@ it("goes again for a touch in the air as soon as it is down, and then rests", ()
     landings += world.cues.splice(0).filter((cue) => cue === "hop").length;
   }
   expect(landings).toBe(2);
+});
+
+it("moves only the light with the phone, softly, and rests again when the phone does", () => {
+  const world = openOn("iPhone 17 Pro");
+  finish(world);
+  play(world, 13);
+  const { x, y } = world.gaia;
+  const before = [x.now, y.now, world.boxY.now];
+  tip(world, { x: 1, y: -1 });
+  advance(world, FRAME_S);
+  expect(world.tilt.x.now).toBeLessThan(0.05);
+  expect(isCalm(world)).toBe(false);
+  play(world, 15);
+  expect(world.tilt.x.now).toBeCloseTo(1, 1);
+  expect(world.tilt.y.now).toBeCloseTo(-1, 1);
+  expect([x.now, y.now, world.boxY.now]).toEqual(before);
+  // A hand's tremble does not keep it awake.
+  tip(world, { x: 0.99, y: -0.99 });
+  advance(world, FRAME_S);
+  expect(isCalm(world)).toBe(true);
 });
 
 it("hops when it is touched, and comes down where it was", () => {
