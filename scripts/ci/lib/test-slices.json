@@ -163,9 +163,7 @@
       "services": "false",
       "workers": "7",
       "serial": "false",
-      "after": [
-        "shared-suite"
-      ],
+      "after": ["shared-suite"],
       "timeout_minutes": "16",
       "engines": "false",
       "chromium": "false",
