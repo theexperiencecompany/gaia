@@ -8,6 +8,7 @@ from app.config.settings import settings
 from app.constants.providers import CredentialProviderName
 from app.models.web_search_models import SearchResponse, SearchResultItem
 from app.services.providers.provider_credentials_service import resolve
+from app.utils import search
 from app.utils.search.budget import FreeTierBudget
 from app.utils.search.engine import SearchEngine
 from app.utils.search.providers import default_providers
@@ -151,6 +152,31 @@ def test_waterfall_order_per_deployment(
     monkeypatch.setattr(settings, "AUTH_MODE", auth_mode)
 
     assert [p.name for p in default_providers()] == order
+
+
+@pytest.mark.parametrize(
+    ("env", "auth_mode", "asked"),
+    [
+        ("production", "workos", ["duckduckgo", "searxng"]),
+        ("selfhost", "local", ["searxng", "duckduckgo"]),
+    ],
+)
+async def test_what_is_watched_for_is_searched_only_where_it_costs_nothing(
+    monkeypatch: pytest.MonkeyPatch, env: str, auth_mode: str, asked: list[str]
+) -> None:
+    monkeypatch.setattr(settings, "ENV", env)
+    monkeypatch.setattr(settings, "AUTH_MODE", auth_mode)
+    tried: list[str] = []
+
+    class _Engine(SearchEngine):
+        def __init__(self, providers: list[SearchProvider]) -> None:
+            tried.extend(provider.name for provider in providers)
+            super().__init__([FakeProvider("free")], FakeBudget())
+
+    monkeypatch.setattr(search, "SearchEngine", _Engine)
+    found = await search.search_for_watch("acme news", 5)
+    assert tried == asked
+    assert [item.url for item in found] == ["https://free.example/1"]
 
 
 @respx.mock

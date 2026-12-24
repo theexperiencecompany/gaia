@@ -5,7 +5,7 @@ from enum import StrEnum
 import re
 from typing import Annotated, Final
 
-from pydantic import BaseModel, ConfigDict, Field, WithJsonSchema
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, WithJsonSchema
 
 from app.agents.tools.trigger_fields import render_catalog
 from app.constants.task_work import (
@@ -33,7 +33,7 @@ from app.schemas.tasks import (
 )
 from app.services.tasks.account_refs import watched_account_id
 from app.services.tasks.errors import rule_broken
-from app.services.tasks.watching.planning import read_sentence
+from app.services.tasks.watching.planning import read_app_sentence, read_sentence
 from app.services.triggers.subscription_validation import validate_scope
 from app.utils.schedule import RecurringSchedule
 from app.utils.timezone import Timezone
@@ -86,8 +86,9 @@ class StartInput(BaseModel):
 
     kind: Annotated[TriggerKind, words_of(TriggerKind)] = Field(
         description="at: once. schedule: again and again, for work to do each time. event: "
-        "something happens in a connected app. watch: a public page, feed or price changes; GAIA "
-        "reads it as often as it should, so never a schedule for that. task: another task "
+        "something happens in a connected app. watch: something changes on a public page or feed, "
+        "anywhere on the web, or in an app no event covers; GAIA reads it as often as it should "
+        "and tells the user itself, so never a schedule for that. task: another task "
         "finishes. webhook: another service calls its link"
     )
     at: MaybeText = Field(default=None, description="ISO with the user's offset, or '3h', '2d'")
@@ -107,6 +108,12 @@ class StartInput(BaseModel):
         default=None, description="What to look for, in their words: 'this lamp drops below 40'"
     )
     url: MaybeText = Field(default=None, description="The page it is on, when known")
+    tool: MaybeText = Field(
+        default=None, description="For a watch inside an app: its tool that only reads and shows it"
+    )
+    arguments: Annotated[dict[str, JsonValue] | None, WithJsonSchema({"type": "object"})] = Field(
+        default=None, description="What to call that tool with, the same each time"
+    )
     after_task_id: MaybeText = None
     max_times: Annotated[
         Annotated[int, Field(ge=1)] | None, WithJsonSchema({"type": "integer", "minimum": 1})
@@ -232,7 +239,13 @@ async def _watch(
     user_id: str, said: StartInput, until: datetime | None, timezone: str
 ) -> TriggerInput:
     sentence = _need(said, "watch", said.watch)
-    read = await read_sentence(user_id, WatchReadRequest(sentence=sentence, url=said.url), timezone)
+    if said.tool is not None:
+        read = await read_app_sentence(
+            user_id, sentence, said.tool, dict(said.arguments or {}), timezone
+        )
+    else:
+        asked = WatchReadRequest(sentence=sentence, url=said.url)
+        read = await read_sentence(user_id, asked, timezone)
     if read.question is not None:
         raise rule_broken(f"Ask the user this first, then try again: {read.question}")
     if read.watch is None:

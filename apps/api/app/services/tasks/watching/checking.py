@@ -1,203 +1,266 @@
-"""Checking the watches that are due: read with no transaction open, then settle it all in one."""
+"""Checking the watches that are due: read with no transaction open, then settle it all in one.
+
+Every check ends in one of two ways. It was surely looking at the right thing, and then the time
+by which it has to be again moves on. Or it could not tell, and that time stands still: when it
+passes, telling.tell_the_blind lets the user know, whatever kept the watch from being proven.
+"""
 
 import asyncio
-from datetime import datetime, timedelta
+from dataclasses import dataclass
+from datetime import datetime
+import time
 
 from app.constants.tasks import (
-    CODE_RUNGS,
     WATCH_BATCH,
-    WATCH_BLIND_LIMIT,
-    WATCH_SECOND_READ,
+    WATCH_LEASE,
+    WATCH_LOSSES_COUNT_FOR,
+    WATCH_ROUND_SECONDS,
     WATCHES_AT_ONCE,
+    BlindReason,
     TriggerStatus,
     WatchTemplate,
 )
-from app.db.repositories.task_events import task_event_repository
 from app.db.repositories.task_triggers import task_trigger_repository
 from app.db.repositories.tasks import task_repository
 from app.db.unit_of_work import unit_of_work
 from app.models.task_models import (
-    TaskEventDocument,
+    TaskDocument,
     TaskTriggerDocument,
     TaskTriggerUpdate,
     TaskWatch,
     WatchNote,
+    WatchSource,
 )
-from app.services.tasks.watching.judging import Verdict, judge
-from app.services.tasks.watching.sources import Reading, Unseen, read
-from shared.py.ids import new_object_id
+from app.services.scheduler_metrics import (
+    ScheduledTaskKind,
+    ScheduledTaskOutcome,
+    observe_lateness,
+    observe_outcome,
+)
+from app.services.tasks.watching.beginning import is_read_by_code, slowest_allowed
+from app.services.tasks.watching.fetching import Fetches
+from app.services.tasks.watching.looking import (
+    Look,
+    Proven,
+    Unproven,
+    Watched,
+)
+from app.services.tasks.watching.seen import Seen
+from app.services.tasks.watching.telling import (
+    have_gaia_look,
+    note_moved,
+    tell_back,
+    tell_finding,
+    tell_never,
+)
+from app.services.tasks.watching.timing import DOWN, next_look, next_try, prove_by
+from app.services.tasks.watching.visiting import visit
 from shared.py.wide_events import log
 
 
 async def check_due(now: datetime) -> int:
-    """Check every watch whose time has come, a few at a time; return how many had something to tell."""
-    due = await task_trigger_repository.due_watches(now, limit=WATCH_BATCH)
-    gate = asyncio.Semaphore(WATCHES_AT_ONCE)
+    """Check every watch whose time has come, a few at a time; return how many had something to tell.
 
-    async def _one(trigger: TaskTriggerDocument) -> bool:
-        async with gate:
-            try:
-                return await _check(trigger, now)
-            except Exception as error:
-                # One that breaks is checked again at its next time, without holding up the rest.
-                log.error(
-                    "tasks.watch_check_failed",
-                    trigger_id=trigger.id,
-                    error=str(error),
-                    error_type=type(error).__name__,
-                )
-                return False
-
-    return sum(await asyncio.gather(*(_one(trigger) for trigger in due)))
+    A round goes on until none is due or its minute is up, so a crowd at one moment does not wait
+    for later rounds.
+    """
+    started, told, checked = time.monotonic(), 0, 0
+    while time.monotonic() - started < WATCH_ROUND_SECONDS:
+        due = await task_trigger_repository.due_watches(now, limit=WATCH_BATCH)
+        if not due:
+            break
+        fetches = Fetches()
+        gate = asyncio.Semaphore(WATCHES_AT_ONCE)
+        results = await asyncio.gather(*(_guarded(gate, each, fetches, now) for each in due))
+        told += sum(results)
+        checked += len(due)
+    log.set_ns("task_watches", checked=checked, told=told)
+    return told
 
 
-async def _check(trigger: TaskTriggerDocument, now: datetime) -> bool:
+async def _guarded(
+    gate: asyncio.Semaphore, trigger: TaskTriggerDocument, fetches: Fetches, now: datetime
+) -> bool:
+    """Check one watch; one that breaks counts as not seen, so its user hears of it in time."""
+    async with gate:
+        if not await _claim(trigger, now):
+            return False
+        try:
+            has_told = await _check(trigger, fetches, now)
+        except Exception as error:
+            log.error(
+                "tasks.watch_check_failed",
+                trigger_id=trigger.id,
+                error=str(error),
+                error_type=type(error).__name__,
+                exc_info=True,
+            )
+            observe_outcome(ScheduledTaskKind.MONITOR, ScheduledTaskOutcome.FAILED)
+            await _note_failure(trigger, now)
+            return False
+        observe_outcome(ScheduledTaskKind.MONITOR, ScheduledTaskOutcome.OK)
+        return has_told
+
+
+async def _claim(trigger: TaskTriggerDocument, now: datetime) -> bool:
+    """Take this check for a few minutes: when this worker dies, another makes it then."""
+    if not await task_trigger_repository.claim_check(trigger, now + WATCH_LEASE):
+        return False
+    if trigger.next_fire_at is not None:
+        observe_lateness(ScheduledTaskKind.MONITOR, trigger.next_fire_at, now)
+    return True
+
+
+async def _check(trigger: TaskTriggerDocument, fetches: Fetches, now: datetime) -> bool:
     watch = trigger.watch
     if watch is None:
         raise ValueError(f"watch {trigger.id} has nothing to read")
-    if watch.source.rung not in CODE_RUNGS or watch.template in _GAIA_LOOKS:
-        return await _have_gaia_look(trigger, watch, now)
-    if not await _claim(trigger, watch, now):
-        return False
-    return await _settle(trigger, await read(watch), now)
+    if not is_read_by_code(watch):
+        return await _send_gaia(trigger, now)
+    kept = await task_trigger_repository.kept_of(trigger.id)
+    seen = Seen.unpack(kept.seen)
+    looked, source = await visit(Watched(trigger.user_id, watch, kept.memory, seen), fetches, now)
+    return await _settle(trigger, _Looked(looked, source, seen), now)
 
 
-async def _claim(trigger: TaskTriggerDocument, watch: TaskWatch, now: datetime) -> bool:
-    """Take this look, and set the time of the next; False when another worker has it."""
-    return await task_trigger_repository.claim_check(
-        trigger, now + timedelta(minutes=watch.every_minutes)
-    )
+@dataclass(frozen=True, slots=True)
+class _Looked:
+    """A look, the source it was at last made on, and what the watch had seen before it."""
 
-
-#: What no reading can answer: whether someone wrote back, or something with no one place to look.
-_GAIA_LOOKS = frozenset({WatchTemplate.REPLY_BY, WatchTemplate.OPEN})
+    look: Look
+    source: WatchSource
+    seen_before: Seen
 
 
 @unit_of_work
-async def _have_gaia_look(trigger: TaskTriggerDocument, watch: TaskWatch, now: datetime) -> bool:
+async def _send_gaia(trigger: TaskTriggerDocument, now: datetime) -> bool:
     """Start a run that looks for itself; a deadline is looked at once."""
-    # The task before its trigger, as every edit of a task takes them: the other way round, a look
-    # and the user switching the task off would each wait for the other.
-    stored = await _lock(trigger)
-    if stored is None or not await _claim(trigger, watch, now):
+    held = await _lock(trigger, now)
+    if held is None or held[1].watch is None:
         return False
-    await _tell(stored, {"look_for": watch.sentence}, f"look:{now.isoformat()}", now)
-    if watch.template is WatchTemplate.REPLY_BY:
-        await _count(stored, is_final=True)
-    # Looking is not finding: any other watch goes on until the run that finds it completes the task.
+    task, stored, watch = held[0], held[1], held[1].watch
+    await _again_at(stored, next_look(watch, now))
+    await have_gaia_look(task, stored, watch, now)
     return True
 
 
 @unit_of_work
-async def _settle(trigger: TaskTriggerDocument, reading: Reading, now: datetime) -> bool:
-    """Remember a reading and hand on what it means, both or neither."""
-    stored = await _lock(trigger)
-    if stored is None or stored.watch is None:
+async def _settle(trigger: TaskTriggerDocument, made: _Looked, now: datetime) -> bool:
+    """Remember a look and hand on what it means, all of it or none."""
+    held = await _lock(trigger, now)
+    if held is None or held[1].watch is None:
         return False
-    watch = stored.watch
-    if isinstance(reading, Unseen):
-        return await _out_of_sight(stored, watch, reading, now)
-    verdict = judge(watch, reading, await task_trigger_repository.known_items(stored.id))
-    await _remember(stored, verdict, reading.value, now)
-    if verdict.told is None:
+    task, stored, watch, looked = held[0], held[1], held[1].watch, made.look
+    if isinstance(looked, Unproven):
+        await _lost(stored, watch, looked, now)
         return False
-    payload: dict[str, object] = {"watch": watch.sentence, "change": verdict.told}
-    if verdict.items:
-        payload["items"] = [{"title": item.title, "url": item.url} for item in verdict.items]
-    await _tell(stored, payload, f"change:{now.isoformat()}", now)
-    await _count(stored, is_final=verdict.is_final)
-    return True
+    every = watch.every_minutes // 2 if looked.is_outrun else watch.every_minutes
+    changes = {
+        "source": made.source,
+        "every_minutes": max(every, slowest_allowed(watch.template, made.source)),
+    }
+    is_new = looked.seen != made.seen_before
+    await _proven(stored, watch.model_copy(update=changes), looked, now, has_new=is_new)
+    if made.source.url != watch.source.url:
+        await note_moved(task, stored, watch.source, made.source, now)
+    return await _hand_on(task, stored, watch, looked, now)
 
 
-async def _lock(trigger: TaskTriggerDocument) -> TaskTriggerDocument | None:
-    """Return the watch as it stands, its task held; None once it is off, over or gone."""
+async def _hand_on(
+    task: TaskDocument,
+    trigger: TaskTriggerDocument,
+    watch: TaskWatch,
+    looked: Proven,
+    now: datetime,
+) -> bool:
+    """Tell what a proven look found, that it did not happen in time, or that GAIA can see again."""
+    by = watch.condition.reply_by
+    if looked.finding is not None:
+        await tell_finding(task, trigger, watch, looked.finding, now, is_wanted=by is None)
+        return True
+    if by is not None and now >= by:
+        await tell_never(task, trigger, watch, by, now)
+        return True
+    if watch.blind_told_at is not None:
+        await tell_back(task, trigger, watch, looked.value, now)
+        return True
+    return False
+
+
+async def _lock(
+    trigger: TaskTriggerDocument, now: datetime
+) -> tuple[TaskDocument, TaskTriggerDocument] | None:
+    """Return the watch and its task as they stand, the task held.
+
+    None once either is off, over or gone, and when this check took so long that another worker
+    made it, or the user changed the watch meanwhile.
+    """
     task = await task_repository.lock(trigger.task_id, user_id=trigger.user_id)
-    # pragma: no mutate start — the id is this watch's own, so its owner only says so again
     stored = await task_trigger_repository.get(trigger.id, user_id=trigger.user_id)
-    # pragma: no mutate end
     if task is None or not task.is_live or stored is None:
         return None
-    return stored if stored.status is TriggerStatus.ACTIVE else None
+    is_ours = stored.next_fire_at == now + WATCH_LEASE
+    return (task, stored) if stored.status is TriggerStatus.ACTIVE and is_ours else None
 
 
 @unit_of_work
-async def _remember(
-    trigger: TaskTriggerDocument,
-    verdict: Verdict,
-    value: str | None,
-    now: datetime,
+async def _proven(
+    trigger: TaskTriggerDocument, watch: TaskWatch, looked: Proven, now: datetime, *, has_new: bool
 ) -> None:
-    """Keep what was seen; a change to be read again keeps the old value until it is sure."""
-    noted = WatchNote(last_checked_at=now, blind_reason=None, blind_since=None)
-    if verdict.needs_second_read:
-        noted = noted.model_copy(update={"unconfirmed_value": value, "unconfirmed_since": now})
-        await task_trigger_repository.update(
-            trigger.id,
-            user_id=trigger.user_id,
-            update=TaskTriggerUpdate(next_fire_at=now + WATCH_SECOND_READ),
-        )
-    else:
-        noted = noted.model_copy(update={"unconfirmed_value": None, "unconfirmed_since": None})
-        if value is not None:
-            noted = noted.model_copy(update={"last_value": value})
+    """Note a look at the right thing, and by when the next one is owed."""
+    memory = looked.memory
+    if watch.blind_told_at is not None:
+        lost_at = memory.lost_sight_at
+        is_again = lost_at is not None and now - lost_at <= WATCH_LOSSES_COUNT_FOR
+        losses = memory.lost_sight + 1 if is_again else 1
+        memory = memory.model_copy(update={"lost_sight": losses, "lost_sight_at": now})
+    noted = WatchNote(
+        source=watch.source,
+        every_minutes=watch.every_minutes,
+        last_value=looked.value,
+        last_checked_at=now,
+        blind_reason=None,
+        blind_since=None,
+        blind_why=None,
+        blind_told_at=None,
+        prove_by=prove_by(watch, memory, now),
+        memory=memory,
+    )
+    if has_new:
+        noted = noted.model_copy(update={"seen": looked.seen.pack()})
     await task_trigger_repository.note_check(trigger.id, noted)
-    await task_trigger_repository.remember_items(trigger.id, verdict.keys)
+    await _again_at(trigger, next_look(watch, now))
 
 
 @unit_of_work
-async def _out_of_sight(
-    trigger: TaskTriggerDocument, watch: TaskWatch, unseen: Unseen, now: datetime
-) -> bool:
-    """Note that a source can't be read; after days of it, stop and have GAIA find another way."""
-    since = watch.blind_since or now
-    await task_trigger_repository.note_check(
-        trigger.id,
-        WatchNote(blind_reason=unseen.reason, blind_since=since),
-    )
-    if now - since < WATCH_BLIND_LIMIT:
-        return False
-    await task_trigger_repository.update(
-        trigger.id,
-        user_id=trigger.user_id,
-        update=TaskTriggerUpdate(status=TriggerStatus.PAUSED, next_fire_at=None),
-    )
-    await _tell(
-        trigger,
-        {
-            "watch": watch.sentence,
-            "cannot_read": watch.source.url,
-            "why": unseen.reason.value,
-            "since": since.isoformat(),
-        },
-        f"blind:{since.isoformat()}",
-        now,
-    )
-    return True
-
-
-async def _tell(
-    trigger: TaskTriggerDocument, payload: dict[str, object], key: str, now: datetime
+async def _lost(
+    trigger: TaskTriggerDocument, watch: TaskWatch, looked: Unproven, now: datetime
 ) -> None:
-    """Keep what a watch has to say for a run of its own."""
-    await task_event_repository.receive(
-        TaskEventDocument(
-            id=new_object_id(),
-            user_id=trigger.user_id,
-            trigger_id=trigger.id,
-            task_id=trigger.task_id,
-            event_key=key,
-            payload=payload,
-            received_at=now,
-            ready_at=now,
-        )
+    """Note a look that could not tell; the time by which it has to be proven stands."""
+    noted = WatchNote(
+        blind_reason=looked.reason,
+        blind_since=watch.blind_since or now,
+        blind_why=looked.why or watch.blind_why,
+        memory=looked.memory,
     )
+    if watch.template is WatchTemplate.UPTIME:
+        noted = noted.model_copy(update={"last_value": DOWN})
+    await task_trigger_repository.note_check(trigger.id, noted)
+    await _again_at(trigger, next_try(watch, now))
 
 
-async def _count(trigger: TaskTriggerDocument, *, is_final: bool) -> None:
-    """Count one thing told, and end the watch once that was the last."""
-    fires = trigger.fire_count + 1
-    is_spent = is_final or (trigger.max_fires is not None and fires >= trigger.max_fires)
-    changes = TaskTriggerUpdate(fire_count=fires)
-    if is_spent:
-        changes = TaskTriggerUpdate(fire_count=fires, status=TriggerStatus.ENDED, next_fire_at=None)
-    await task_trigger_repository.update(trigger.id, user_id=trigger.user_id, update=changes)
+@unit_of_work
+async def _note_failure(trigger: TaskTriggerDocument, now: datetime) -> None:
+    """Note a check that broke on GAIA's side as one that could not tell."""
+    held = await _lock(trigger, now)
+    if held is None or held[1].watch is None or not is_read_by_code(held[1].watch):
+        return
+    kept = await task_trigger_repository.kept_of(trigger.id)
+    broke = Unproven(BlindReason.UNREACHABLE, "something broke on my side", kept.memory)
+    await _lost(held[1], held[1].watch, broke, now)
+
+
+async def _again_at(trigger: TaskTriggerDocument, at: datetime) -> None:
+    await task_trigger_repository.update(
+        trigger.id, user_id=trigger.user_id, update=TaskTriggerUpdate(next_fire_at=at)
+    )

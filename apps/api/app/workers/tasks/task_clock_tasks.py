@@ -20,6 +20,7 @@ from app.services.tasks.engine.starting import start_due
 from app.services.tasks.jobs.mail_thread.asking import ask_the_days_questions
 from app.services.tasks.jobs.mail_thread.sweep import read_missed_mail
 from app.services.tasks.watching.checking import check_due
+from app.services.tasks.watching.telling import tell_the_blind
 from app.workers.task_envelope import ArqJobContext, arq_task
 from shared.py.wide_events import log
 
@@ -59,6 +60,16 @@ async def look_after_mail_threads(_ctx: ArqJobContext) -> str:
     return f"changed={changed} asked={asked}"
 
 
+async def tell_what_is_unseen(_ctx: ArqJobContext) -> str:
+    """Tell the users of watches that have not been proven to see their source in time.
+
+    Apart from the checks on purpose: it holds them to their deadlines, whatever stopped them.
+    """
+    told = await tell_the_blind(datetime.now(UTC))
+    log.set(watches_blind_told=told)
+    return f"told={told}"
+
+
 def task_clock_crons() -> list[CronJob]:
     """Return the engine's crons: starts every few seconds, the rest once a minute, mail threads by the hour."""
     return [
@@ -66,4 +77,5 @@ def task_clock_crons() -> list[CronJob]:
         cron(arq_task(check_watches), second=5),
         cron(arq_task(close_what_ended), second=35),
         cron(arq_task(look_after_mail_threads), minute=MAIL_CLOCK_MINUTE, second=50),
+        cron(arq_task(tell_what_is_unseen), second=45),
     ]

@@ -13,8 +13,14 @@ search_for_research a ResearchSearchResult.
 
 from app.constants.cache import WEB_SEARCH_CACHE_TTL
 from app.decorators.caching import Cacheable
-from app.models.web_search_models import ResearchSearchResult, SearchResponse, WebSearchResult
+from app.models.web_search_models import (
+    ResearchSearchResult,
+    SearchResponse,
+    SearchResultItem,
+    WebSearchResult,
+)
 from app.utils.search.engine import SearchEngine
+from app.utils.search.providers import default_providers
 
 __all__ = [
     "ResearchSearchResult",
@@ -22,6 +28,7 @@ __all__ = [
     "WebSearchResult",
     "perform_search",
     "search_for_research",
+    "search_for_watch",
 ]
 
 
@@ -53,3 +60,9 @@ async def search_for_research(query: str, count: int = 5) -> ResearchSearchResul
     """Run the waterfall for deep research; returns the results only (cached)."""
     response = await SearchEngine().search(query, count)
     return ResearchSearchResult(results=response.results)
+
+
+async def search_for_watch(query: str, count: int) -> list[SearchResultItem]:
+    """Search again for something that is watched for: never cached, and only on what costs nothing."""
+    free = [provider for provider in default_providers() if not provider.monthly_free_limit]
+    return (await SearchEngine(free).search(query, count)).results

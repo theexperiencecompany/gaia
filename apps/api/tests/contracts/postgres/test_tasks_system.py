@@ -239,10 +239,11 @@ async def test_a_change_that_will_be_tried_again_is_not_bad_news_yet(world: Worl
             "rung": "page",
             "label": "Desk",
             "url": "https://shop.example/",
-            "pick": {"kind": "css", "at": "b"},
+            "reads": "$120",
         },
         condition={"direction": "below", "value": 100},
         every_minutes=60,
+        body="Then draft a message to my flatmate about it",
     )
     world.web.put("https://shop.example/", "<b>$80</b>")
     await world.live_through(HOUR + timedelta(minutes=5), result=HARMLESS)
