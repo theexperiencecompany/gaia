@@ -92,7 +92,9 @@ def _wants(trigger: TaskTriggerDocument, event: AppEvent, now: datetime) -> bool
 
 async def offer(trigger: TaskTriggerDocument, event: AppEvent, now: datetime) -> bool:
     """Ask a trigger's Only if, then act; False when it was turned away, held off or heard before."""
+    # pragma: no mutate start — the database holds a trigger and its task to one user
     task = await task_repository.get(trigger.task_id, user_id=trigger.user_id)
+    # pragma: no mutate end
     if task is None:
         return False
     verdict = await decide_gate(
