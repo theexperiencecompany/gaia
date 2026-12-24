@@ -112,7 +112,7 @@ export function ToolPicker({ isOpen, onClose, onPick }: ToolPickerProps) {
   const pressApp = ({ app: { category, locked } }: ToolSection) => {
     if (locked) {
       close();
-      router.push("/settings/connected-apps");
+      router.push("/integrations");
       return;
     }
     setOpenApp((current) => (current === category ? null : category));

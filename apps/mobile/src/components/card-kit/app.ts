@@ -126,7 +126,7 @@ export function useOpenPath() {
     const target = readIntegrationsPath(path);
     if (!target) void Linking.openURL(webUrl(path));
     else if (target.connect) void connectApp({ id: target.connect });
-    else router.push("/settings/connected-apps");
+    else router.push("/integrations");
   };
 }
 

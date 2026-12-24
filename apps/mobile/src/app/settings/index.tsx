@@ -11,7 +11,6 @@ import {
   Briefcase01Icon,
   BubbleChatIcon,
   ChartRingIcon,
-  ConnectIcon,
   Contact01Icon,
   CreditCardIcon,
   CustomerSupportIcon,
@@ -222,12 +221,6 @@ export default function SettingsRoute() {
           detail="Talk to GAIA on WhatsApp, Telegram and more"
           icon={BubbleChatIcon}
           opens="/settings/chat-apps"
-        />
-        <PageRow
-          label="Connected apps"
-          detail="Claude, ChatGPT and others that use your GAIA"
-          icon={ConnectIcon}
-          opens="/settings/connected-apps"
         />
       </SettingsGroup>
 
