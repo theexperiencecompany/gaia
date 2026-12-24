@@ -30,7 +30,7 @@ export function TemplateMatch({
         <p title={title} className="truncate text-sm text-ink">
           {title} already does this
         </p>
-        <p title={summary} className="truncate text-[13px] text-ink-faint">
+        <p title={summary} className="truncate text-xs text-ink-faint">
           {summary}
         </p>
       </div>

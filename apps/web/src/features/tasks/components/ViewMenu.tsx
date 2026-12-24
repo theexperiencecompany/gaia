@@ -88,7 +88,7 @@ export default function ViewMenu({
         shape="pill"
         variant={isDefault ? "default-soft" : "accent-soft"}
         tone={isDefault ? "muted" : "default"}
-        hoverTone={isDefault ? "bright" : "none"}
+        hoverTone={isDefault ? "ink" : "none"}
         aria-label={
           isDefault ? "Search and filter" : "Search and filter, active"
         }
@@ -176,7 +176,7 @@ export default function ViewMenu({
               tone="faint"
               hoverTone="ink"
               onPress={() => onChange(DEFAULT_VIEW)}
-              className="h-8 min-w-0 text-[13px]"
+              className="h-8 min-w-0 text-sm"
             >
               Reset
             </GaiaButton>

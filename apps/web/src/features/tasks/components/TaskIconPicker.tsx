@@ -20,7 +20,6 @@ import {
   TASK_ICON_COLORS,
 } from "@/features/tasks/icons/taskIconStyle";
 import type { Task } from "@/features/tasks/model/taskModel.types";
-import { cn } from "@/lib/utils";
 
 interface TaskIconPickerProps {
   icon: Task["icon"];

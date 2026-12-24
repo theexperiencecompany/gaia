@@ -59,8 +59,6 @@ interface IntervalPickerProps {
   maxMinutes?: number;
 }
 
-const TABS = tabsVariants({ variant: "solid" });
-
 export function IntervalPicker({
   value,
   onChange,

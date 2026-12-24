@@ -271,7 +271,7 @@ export default function TaskPanel({
 
         {task.isByGaia && (
           <div className="flex items-center justify-between gap-3">
-            <p className="text-[13px] text-ink-faint">Set up by GAIA</p>
+            <p className="text-sm text-ink-faint">Set up by GAIA</p>
             <GaiaButton
               size="sm"
               variant="text"
@@ -282,7 +282,7 @@ export default function TaskPanel({
               onPress={() =>
                 void act(async () => keep(await tasksApi.reset(task.id)))
               }
-              className="h-7 min-w-0 text-[13px]"
+              className="h-7 min-w-0 text-sm"
             >
               Reset to how it was
             </GaiaButton>
@@ -307,7 +307,7 @@ export default function TaskPanel({
             onPress={() =>
               void act(async () => keep(await tasksApi.run(task.id)))
             }
-            className="text-[13px]"
+            className="text-sm"
           >
             <PlayIcon className="size-4" />
             Run now
@@ -320,7 +320,7 @@ export default function TaskPanel({
             tone="muted"
             hoverTone="ink"
             onPress={() => ask()}
-            className="text-[13px]"
+            className="text-sm"
           >
             <Comment01Icon className="size-4" />
             Open chat

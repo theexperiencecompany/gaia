@@ -4,7 +4,6 @@ import { Tooltip } from "@heroui/react";
 import type { TaskTemplateResponse } from "@shared/api/generated";
 import type { ImageProps } from "next/image";
 import { SiteLink } from "@/components/seo/SiteLink";
-import { overlayVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { TEMPLATE_CARD_ICON_SIZE } from "@/features/tasks/icons/taskIconStyle";
 import { AuthorPicture } from "@/features/use-cases/components/TemplateAuthorLine";
@@ -37,9 +36,7 @@ export default function TemplateCard({
     <div
       className={cn(
         "group relative z-1 flex h-full min-h-fit w-full flex-col gap-2 rounded-3xl p-4 transition-all select-none hover:bg-tint",
-        isBlurred
-          ? "bg-glass backdrop-blur-lg"
-          : "bg-panel",
+        isBlurred ? "bg-glass backdrop-blur-lg" : "bg-panel",
       )}
     >
       <SiteLink
@@ -105,10 +102,7 @@ export default function TemplateCard({
       <Tooltip.Content
         placement="top"
         showArrow
-        className={overlayVariants({
-          surface: "raised",
-          className: "max-w-xs",
-        })}
+        className="max-w-xs"
       >
         <div className="p-2">{summary}</div>
       </Tooltip.Content>

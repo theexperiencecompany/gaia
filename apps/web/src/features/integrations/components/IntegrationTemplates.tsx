@@ -2,8 +2,8 @@
 
 import { Skeleton } from "@heroui/react";
 import { CircleArrowUpRightIcon } from "@icons";
-import { surfaceVariants } from "@shared/cards/surface";
 import type { TaskTemplateResponse } from "@shared/api/generated";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import {

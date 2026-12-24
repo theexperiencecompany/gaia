@@ -107,7 +107,7 @@ export default function OwnerSection({
       />
       {shownRepeating.length > 0 && (
         <>
-          <h3 className="px-2 pt-6 pb-1 text-[13px] font-medium text-ink-muted">
+          <h3 className="px-2 pt-6 pb-1 text-sm font-medium text-ink-muted">
             {repeatingTitle}
           </h3>
           <TaskRows

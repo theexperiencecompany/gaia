@@ -5,9 +5,7 @@ import { surfaceVariants } from "@shared/cards/surface";
 import type { ReactNode } from "react";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 import FinalSection from "@/features/landing/components/sections/FinalSection";
-import {
-  DEFAULT_TASK_ICON_COLOR,
-} from "@/features/tasks/icons/taskIconStyle";
+import { DEFAULT_TASK_ICON_COLOR } from "@/features/tasks/icons/taskIconStyle";
 import { onEvent, onSchedule } from "@/features/tasks/model/whenModel";
 import MetaInfoCard from "@/features/use-cases/components/MetaInfoCard";
 import { AuthorPicture } from "@/features/use-cases/components/TemplateAuthorLine";

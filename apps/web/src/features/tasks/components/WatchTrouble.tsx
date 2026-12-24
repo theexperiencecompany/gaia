@@ -62,7 +62,7 @@ export default function WatchTrouble({
           size="sm"
           variant="primary"
           onPress={act}
-          className="text-[13px] font-medium"
+          className="text-sm font-medium"
         >
           {fix}
         </GaiaButton>

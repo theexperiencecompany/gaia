@@ -63,7 +63,7 @@ function Notes({ notes }: { notes: TaskNote[] }) {
       {notes.map((note) => (
         <section key={note.kind}>
           {notes.length > 1 && (
-            <h4 className="text-[13px] font-medium text-ink-muted">
+            <h4 className="text-sm font-medium text-ink-muted">
               {NOTE_TITLES[note.kind]}
             </h4>
           )}
@@ -119,7 +119,7 @@ function RunLine({
             {isOpen ? run.at : words}
           </p>
           {!isOpen && (
-            <span className="shrink-0 text-[13px] leading-5 tabular-nums text-ink-faint">
+            <span className="shrink-0 text-xs leading-5 tabular-nums text-ink-faint">
               {shortWhen(run.at)}
             </span>
           )}
@@ -132,7 +132,7 @@ function RunLine({
             className="text-sm leading-6"
           />
           {run.error && (
-            <p className="text-[13px] leading-5 text-danger">{run.error}</p>
+            <p className="text-sm leading-5 text-danger">{run.error}</p>
           )}
           {run.trace.length > 0 && (
             <ol className="space-y-1">
@@ -140,7 +140,7 @@ function RunLine({
                 <li
                   key={call.id}
                   className={cn(
-                    "flex items-start gap-2 text-[13px] leading-5",
+                    "flex items-start gap-2 text-sm leading-5",
                     call.hasFailed ? "text-danger" : "text-ink-muted",
                   )}
                 >
@@ -175,7 +175,7 @@ function Runs({ taskId, count }: { taskId: string; count: number }) {
       hoverTone="ink"
       isDisabled={isFetchingNextPage}
       onPress={onPress}
-      className="h-7 min-w-0 text-[13px]"
+      className="h-7 min-w-0 text-sm"
     >
       {label}
     </GaiaButton>

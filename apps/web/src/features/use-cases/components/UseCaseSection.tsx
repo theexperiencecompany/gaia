@@ -188,10 +188,7 @@ export default function UseCaseSection({
       // Small delay to let state update, then bring the section into view
       setTimeout(() => {
         if (!dummySectionRef.current) return;
-        scrollSectionIntoView(
-          dummySectionRef.current,
-          scrollContainer,
-        );
+        scrollSectionIntoView(dummySectionRef.current, scrollContainer);
       }, 50);
       return;
     }

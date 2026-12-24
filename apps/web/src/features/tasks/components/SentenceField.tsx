@@ -54,7 +54,7 @@ function Tints({ text, marks }: { text: string; marks: Mark[] }) {
             {piece.text}
           </mark>
         ) : (
-          <span key={`text-${piece.at}`}>{piece.text}</span>
+          <span key={`plain-${piece.at}`}>{piece.text}</span>
         ),
       )}
     </div>
@@ -93,13 +93,12 @@ export function SentenceField({
         placeholder="What needs doing?"
         className={inputVariants({
           variant: "inline",
-          placeholder: "subtle",
+          placeholder: "faint",
           className: toneVariants({
             tone: "ink",
-            className: cn("relative block w-full resize-none", TYPE),
+            className: cn("relative field-sizing-content block w-full resize-none", TYPE),
           }),
         })}
-        style={{ fieldSizing: "content" }}
       />
     </div>
   );

@@ -72,7 +72,7 @@ function AppChip({ id, onRemove }: { id: string; onRemove: () => void }) {
       })}
     >
       <AppIcon id={id} size={16} />
-      <Chip.Label className="text-[13px]">{appName(id)}</Chip.Label>
+      <Chip.Label className="text-xs">{appName(id)}</Chip.Label>
       <GaiaButton
         isIconOnly
         size="sm"
@@ -91,7 +91,7 @@ function AppChip({ id, onRemove }: { id: string; onRemove: () => void }) {
 function Examples({ onPick }: { onPick: (example: string) => void }) {
   return (
     <div className="-mx-2">
-      <p className="px-2 pb-1 text-[13px] font-medium text-ink-muted">Try</p>
+      <p className="px-2 pb-1 text-sm font-medium text-ink-muted">Try</p>
       <ul>
         {EXAMPLES.map((example) => (
           <li key={example}>
@@ -297,8 +297,8 @@ export default function NewTaskModal({
             </div>
 
             <div className="flex items-center justify-between gap-3 border-t border-line px-5 py-3">
-              <span className="flex items-center gap-2 text-[13px] text-ink-faint">
-                <Kbd className="text-[13px]">Enter</Kbd>
+              <span className="flex items-center gap-2 text-sm text-ink-faint">
+                <Kbd className="text-xs">Enter</Kbd>
                 adds it. Who and when fill in as you type.
               </span>
               <GaiaButton
@@ -307,7 +307,7 @@ export default function NewTaskModal({
                 isDisabled={!read.title}
                 isPending={isBusy}
                 onPress={() => void create()}
-                className="shrink-0 gap-2 text-[13px] font-medium"
+                className="shrink-0 gap-2 text-sm font-medium"
               >
                 {submitLabel}
               </GaiaButton>

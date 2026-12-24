@@ -100,7 +100,8 @@ export const switchVariants = tv({
   slots: {
     control:
       "rounded-full [--switch-control-bg-checked-hover:var(--accent)] [--switch-control-bg-checked:var(--accent)] [--switch-control-bg-hover:var(--color-control)] [--switch-control-bg-pressed:var(--color-control)] [--switch-control-bg:var(--color-control)]",
-    thumb: "rounded-full bg-on-dark shadow-none in-data-[selected=true]:bg-on-dark",
+    thumb:
+      "rounded-full bg-on-dark shadow-none in-data-[selected=true]:bg-on-dark",
   },
   variants: {
     /** sm sits inside a 36px property row beside 18px app logos and 14px text. */
