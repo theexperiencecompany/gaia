@@ -4,7 +4,7 @@ A run says which words it ran for. Playbooks lose the two counters of an agent m
 it no longer does, and get one of how many in a row broke. The calls with which past runs decided
 on a playbook go from their records: a run's steps are what it did for the task.
 
-Revision ID: 0034_playbooks_from_runs
+Revision ID: 0043_playbooks_from_runs
 Revises: 0042_no_sources_file
 Create Date: 2026-12-24
 """
@@ -14,7 +14,7 @@ from collections.abc import Sequence
 from alembic import op
 import sqlalchemy as sa
 
-revision: str = "0034_playbooks_from_runs"
+revision: str = "0043_playbooks_from_runs"
 down_revision: str | Sequence[str] | None = "0042_no_sources_file"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
