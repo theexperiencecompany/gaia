@@ -2452,6 +2452,57 @@ groups:
           severity: warning
           service: api
 
+      # 5a. The clock that checks monitors, or the one that tells users which of them
+      # GAIA can't see, has stopped. Both run once a minute, and a monitor that is not
+      # checked cannot tell anyone so itself. A clock that never ran since the start
+      # has no series, which vector(0) counts as none. The 15m window and for 5m ride
+      # out a deploy. No dashboard link: nothing charts it.
+      - uid: gaia-monitors-unchecked
+        title: Monitors are not being checked
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: |
+                min(
+                  label_replace(sum(increase(arq_task_total{job="gaia-api", task_name="check_watches", status="success"}[15m])) or vector(0), "clock", "check", "", "")
+                  or
+                  label_replace(sum(increase(arq_task_total{job="gaia-api", task_name="tell_what_is_unseen", status="success"}[15m])) or vector(0), "clock", "tell", "", "")
+                )
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: lt, params: [1] }
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ printf "%.0f" $values.B.Value }} rounds of the monitor
+            clock finished in the last 15 minutes (threshold: at least one){{ else }}Unable
+            to read the monitor clock — this rule could not be evaluated, which almost
+            always means Prometheus is down or unreachable.{{ end }}
+          description: >-
+            Users are waiting to hear about something and GAIA is not looking. Look for
+            the check_watches and tell_what_is_unseen jobs: none at all means the job
+            queue or its schedule stopped, and jobs that end in an error name what broke.
+            Everything overdue is checked as soon as the clock runs again.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-monitors-unchecked
+        labels:
+          severity: critical
+          service: api
+
       # 6. A Dodo webhook delivery was not applied.
       # gaia_payment_webhook_total{outcome}: failed is a state change that did not
       # land and Dodo was asked to redeliver, deferred (not alerted) is a delivery
