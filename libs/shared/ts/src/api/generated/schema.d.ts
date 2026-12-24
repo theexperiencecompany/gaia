@@ -6348,8 +6348,8 @@ export interface paths {
          * @description Handle incoming Composio webhooks — trigger messages and connection lifecycle.
          *
          *     Routes events to the appropriate handler based on event type.
-         *     Returns 200 immediately; workflow matching and queueing, and the connection
-         *     expiry transition, happen in a fire-and-forget background task.
+         *     Returns 200 once the work is queued; workflow matching and queueing, and the
+         *     connection expiry transition, happen in the queue's own worker.
          */
         post: operations["composio_webhook_webhook_composio"];
         delete?: never;

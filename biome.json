@@ -328,6 +328,36 @@
       }
     },
     {
+      "includes": [
+        "apps/web/src/**/*.tsx",
+        "!**/*.test.tsx",
+        "!apps/web/src/__tests__/**",
+        "!apps/web/src/**/dev/**",
+        "!apps/web/src/components/ui/**",
+        "!apps/web/src/components/card-kit/press.tsx",
+        "!apps/web/src/components/card-kit/OptionToggle.tsx",
+        "!apps/web/src/features/landing/components/demo/**",
+        "!apps/web/src/features/landing/components/features/demos/**",
+        "!apps/web/src/features/landing/components/iphone/**"
+      ],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noRestrictedElements": {
+              "level": "error",
+              "options": {
+                "elements": {
+                  "button": "Use GaiaButton for a button, or Press (@/components/card-kit/press) for a clickable row or card.",
+                  "textarea": "Use HeroUI's TextArea.",
+                  "select": "Use HeroUI's Select."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "includes": ["apps/web/src/features/desktop-popup/desktop-popup.css"],
       "linter": {
         "rules": {
