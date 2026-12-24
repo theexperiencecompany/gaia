@@ -1,4 +1,4 @@
-"""The app pool's liveness check on real Postgres: only an idle connection is checked, and a dead one replaced."""
+"""The app pool on real Postgres: only an idle connection is checked, and a dead one is never handed out."""
 
 import asyncio
 from collections.abc import AsyncGenerator
@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 import asyncpg
 import pytest
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.db import postgresql
@@ -63,3 +63,32 @@ async def test_an_idle_connection_the_server_closed_is_replaced_unseen(
     monkeypatch.setattr(postgresql, "PING_AFTER_IDLE_SECONDS", 0.0)
 
     assert await _backend(engine) != dead
+
+
+async def test_a_statement_cancelled_twice_leaves_no_dead_connection_in_the_pool(
+    engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A cancelled statement's connection is closed; a second cancel during that close put it back in the pool."""
+    sent, closing = asyncio.Event(), asyncio.Event()
+    event.listen(engine.sync_engine, "before_cursor_execute", lambda *_: sent.set())
+
+    async def close_never_finishes(_: asyncpg.Connection, *, timeout: float | None = None) -> None:
+        closing.set()
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(asyncpg.Connection, "close", close_never_finishes)
+
+    async def query() -> None:
+        async with engine.connect() as connection:
+            await connection.execute(text("SELECT pg_sleep(60)"))
+
+    querying = asyncio.create_task(query())
+    await sent.wait()
+    querying.cancel()
+    await closing.wait()
+    querying.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await querying
+    monkeypatch.undo()
+
+    assert await _backend(engine)
