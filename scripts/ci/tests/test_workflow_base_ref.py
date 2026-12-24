@@ -47,7 +47,6 @@ UNSCOPED = {
     "quality-gate",
     "build-images",
     "trigger-build",
-    "deploy-unwedge",
     # Call a build, deploy or end-to-end workflow whole: detect's nx answer
     # already decided whether they run, and nothing inside them diffs the tree.
     "web-build",

@@ -1,7 +1,9 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.api.v1.dependencies.oauth_dependencies import get_current_user
+from app.api.v1.middleware.client_type import request_connect_entry
 from app.constants.cache import PLATFORM_LINK_TOKEN_PREFIX
+from app.constants.integrations import ConnectEntry
 from app.constants.platform_links import (
     CHAT_LINK_PLATFORMS,
     PLATFORM_LINK_CODE_FEATURE_KEY,
@@ -10,6 +12,7 @@ from app.constants.platform_links import (
 from app.db.redis import redis_cache
 from app.decorators import enforce_rate_limit
 from app.models.bot_models import LinkTokenRecord
+from app.models.oauth_models import ConnectStart
 from app.models.platform_models import (
     DisconnectPlatformResponse,
     GetPlatformLinksResponse,
@@ -264,6 +267,7 @@ async def open_platform_chat_endpoint(
 )
 async def initiate_platform_connect(
     platform: str,
+    request: Request,
     body: InitiatePlatformConnectRequest,
     current_user: AuthenticatedUser = Depends(get_current_user),
 ) -> InitiatePlatformConnectResponse:
@@ -282,7 +286,14 @@ async def initiate_platform_connect(
     user_id = _require_user_id(current_user)
     log.set(user={"id": user_id}, operation="initiate_platform_connect", platform=platform)
 
-    result = await start_platform_connect(user_id, platform, phone=body.phone)
+    entry = request_connect_entry(request)
+    result = await start_platform_connect(
+        user_id,
+        platform,
+        phone=body.phone,
+        # The apps open it in a browser with no session, where only GAIA's own link is recognised.
+        start=ConnectStart(entry=entry, through_link=entry is not ConnectEntry.WEB),
+    )
     log.set(outcome="success", auth_type=result.auth_type)
     capture(
         UserId(user_id),
