@@ -14,19 +14,25 @@ from tests.contracts.postgres.conftest import MakeUser
 from tests.contracts.postgres.task_world import DAY, HOUR, ME, MINUTE, World
 from tests.helpers import last_await
 
-from app.models.notification.notification_models import NotificationRequest
+from app.db.repositories.notifications import notification_repository
+from app.models.notification.notification_models import NotificationRecord, NotificationRequest
 from app.models.outbox_models import TaskReminder
 from app.models.task_models import TaskDocument
 from app.schemas.tasks import ScheduleTriggerInput
 from app.services.notification_service import notification_service
+from app.services.tasks import keeping_up
 from app.services.tasks.engine import telling
+from app.services.tasks.engine.snoozing import snooze
 from app.services.tasks.engine.telling import IgnoredReminder, remind
 from app.services.tasks.reading import require_task
+from app.utils.errors import AppError
+from shared.py.analytics.catalog.base import ServerEvent
 
 #: Six in the morning in Kolkata.
 START = datetime(2027, 1, 4, 0, 30, tzinfo=UTC)
 AT_NINE = {"on": "2027-01-04", "time": "09:00"}
 NINE = datetime(2027, 1, 4, 3, 30, tzinfo=UTC)
+SOMEONE_ELSE = "6812f0b3c9a14e2b7d5a9b02"
 DAILY = {"kind": "schedule", "cron": "0 9 * * *"}
 
 
@@ -240,3 +246,99 @@ async def test_a_lapsed_plan_switches_it_off_instead_of_ringing(
         await remind(owed)
     assert (await require_task(ME, owed.task_id)).pause_reason is not None
     sent.assert_not_awaited()
+
+
+# ---- putting it off ----
+
+
+async def _notified(world: World, sent: AsyncMock) -> str:
+    """Send the last ring owed, keep its notification as delivery does, and return its id."""
+    await remind((await _owed(world))[-1])
+    request: NotificationRequest = last_await(sent).args[0]
+    await notification_repository.insert_if_absent(
+        NotificationRecord(
+            id=request.id,
+            user_id=request.user_id,
+            created_at=request.created_at,
+            original_request=request,
+        )
+    )
+    return request.id
+
+
+async def _snooze(user_id: str, task_id: str, notice: str) -> TaskDocument:
+    again = await snooze(user_id, task_id, notice, "Asia/Kolkata")
+    return await require_task(user_id, again)
+
+
+@pytest.fixture
+def captured() -> Iterator[list[ServerEvent]]:
+    events: list[ServerEvent] = []
+    with patch.object(keeping_up, "capture", lambda _user, event: events.append(event)):
+        yield events
+
+
+async def test_one_that_rang_can_be_put_off_an_hour_once_for_each_time_it_rang(
+    world: World, sent: AsyncMock, captured: list[ServerEvent]
+) -> None:
+    task = await _remind_me(world)
+    await _through(world, 3 * HOUR)
+    first = await _notified(world, sent)
+
+    before = datetime.now(UTC).replace(second=0, microsecond=0)
+    put_off = await _snooze(ME, task, first)
+    assert put_off.id == task
+    assert put_off.due_at is not None
+    assert before + HOUR <= put_off.due_at <= datetime.now(UTC) + HOUR
+    assert (put_off.reminded_at, put_off.reminder_count) == (None, 0)
+    # The same button again changes nothing, nor does it once the reminder has rung anew.
+    assert (await _snooze(ME, task, first)).due_at == put_off.due_at
+    world.now = put_off.due_at + MINUTE
+    await world.tick()
+    rang = await _snooze(ME, task, first)
+    assert (rang.due_at, rang.reminder_count) == (put_off.due_at, 1)
+    # That ring is another, which can be put off too.
+    second = await _notified(world, sent)
+    assert (await _snooze(ME, task, second)).reminded_at is None
+    assert [event.event for event in captured].count("task:reminder_snoozed") == 2
+
+
+async def test_the_follow_up_can_be_put_off_as_well(world: World, sent: AsyncMock) -> None:
+    owed = await _rung(world)
+    said = IgnoredReminder(verdict="still_open", later_at=None, message="Did you call?")
+    with patch.object(telling, "ainvoke_structured", AsyncMock(return_value=said)):
+        notice = await _notified(world, sent)
+    assert (await _snooze(ME, owed.task_id, notice)).reminded_at is None
+
+
+async def test_a_daily_one_keeps_its_time_and_rings_once_more_beside_it(
+    world: World, sent: AsyncMock, captured: list[ServerEvent]
+) -> None:
+    task = await _remind_me(world, DAILY, body="About Sunday")
+    await _through(world, 3 * HOUR)
+    notice = await _notified(world, sent)
+    extra = await _snooze(ME, task, notice)
+    assert extra.id != task
+    assert (extra.title, extra.body, extra.is_reminder) == ("Call mum", "About Sunday", True)
+    assert extra.due_at is not None
+    assert datetime.now(UTC) + HOUR - 2 * MINUTE < extra.due_at <= datetime.now(UTC) + HOUR
+    assert (await _snooze(ME, task, notice)).id == extra.id
+    assert (await require_task(ME, task)).due_on is None
+    assert [event.event for event in captured].count("task:reminder_snoozed") == 1
+
+
+async def test_only_a_ring_of_this_users_open_reminder_can_be_put_off(
+    world: World, make_user: MakeUser, sent: AsyncMock
+) -> None:
+    await make_user(SOMEONE_ELSE)
+    task = await _remind_me(world)
+    await _through(world, 3 * HOUR)
+    notice = await _notified(world, sent)
+    other = await _remind_me(world, title="Pay rent", due={"on": "2027-01-09", "time": "09:00"})
+    for who, which, ring in ((SOMEONE_ELSE, task, notice), (ME, other, notice), (ME, task, "no")):
+        with pytest.raises(AppError) as refused:
+            await snooze(who, which, ring, "UTC")
+        assert (refused.value.status_code, refused.value.code) == (404, "reminder_not_fired")
+    await world.change(task, is_done=True)
+    with pytest.raises(AppError, match="can't be snoozed any more"):
+        await snooze(ME, task, notice, "UTC")

@@ -146,6 +146,7 @@ UNCOVERED: dict[str, Gap] = {
     "briefing:provisioned": Gap.BACKGROUND,
     "notification:agent_sent": Gap.NOT_DRIVABLE,  # no journey's sim script calls send_notification
     "task:reminder_rang": Gap.NOT_DRIVABLE,  # no journey waits for a reminder's time
+    "task:reminder_snoozed": Gap.NOT_DRIVABLE,  # nor snoozes one that rang
     "task:result_delivered": Gap.NOT_DRIVABLE,  # the run task keeps its result to itself
     "user:logged_in": Gap.NOT_DRIVABLE,  # emitted only by the WorkOS callbacks, which need a real code exchange
     "user:logged_out": Gap.NOT_DRIVABLE,  # POST /user/logout needs a sealed WorkOS session cookie

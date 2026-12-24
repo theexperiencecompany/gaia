@@ -5386,6 +5386,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{task_id}/snooze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Snooze Reminder
+         * @description Have a reminder that just rang ring again in an hour; asking twice about one ring does it once.
+         */
+        post: operations["tasks_snooze_reminder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{task_id}/template": {
         parameters: {
             query?: never;
@@ -18784,6 +18804,17 @@ export interface components {
             summary: string | null;
         };
         /**
+         * TaskSnoozeRequest
+         * @description Which ring of a reminder to put off.
+         */
+        TaskSnoozeRequest: {
+            /**
+             * Notification Id
+             * @description The notification the reminder arrived as
+             */
+            notification_id: string;
+        };
+        /**
          * TaskState
          * @description Where a task stands. Derived from its row, triggers and live run on every read, never stored.
          * @enum {string}
@@ -22151,6 +22182,7 @@ export type TaskResponse = components['schemas']['TaskResponse'];
 export type TaskRunCall = components['schemas']['TaskRunCall'];
 export type TaskRunListResponse = components['schemas']['TaskRunListResponse'];
 export type TaskRunResponse = components['schemas']['TaskRunResponse'];
+export type TaskSnoozeRequest = components['schemas']['TaskSnoozeRequest'];
 export type TaskState = components['schemas']['TaskState'];
 export type TaskTemplateListResponse = components['schemas']['TaskTemplateListResponse'];
 export type TaskTemplateResponse = components['schemas']['TaskTemplateResponse'];
@@ -37130,6 +37162,62 @@ export interface operations {
             };
             /** @description Successful Response */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDetailResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    tasks_snooze_reminder: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Browser timezone fallback */
+                "x-timezone"?: string;
+            };
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskSnoozeRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
