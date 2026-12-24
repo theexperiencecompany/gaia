@@ -18,9 +18,8 @@ GAIAS_OWN_AREAS = [
 ]
 
 
-@pytest.mark.regression
 async def test_only_the_calls_a_model_answered_are_metered() -> None:
-    """Regression: every run that opened with an app logged an error and wrote a no_usage ledger row."""
+    """The opening step has no usage: metering it logged an error and wrote a no_usage ledger row."""
     metered = AsyncMock(return_value=0.0)
 
     with patch.object(accounting, "record_llm_call", metered):
