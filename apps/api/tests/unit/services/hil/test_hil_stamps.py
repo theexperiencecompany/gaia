@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from unittest.mock import AsyncMock
 
@@ -226,6 +227,20 @@ async def test_a_name_that_cannot_be_looked_up_never_reaches_the_gate(
     request = make_request(name=EXECUTE_TOOL_NAME, args={"tool_name": _SUBMIT, "data": {}})
 
     with pytest.raises(ConnectionError):
+        await stamped_request(request)
+
+
+async def test_a_lookup_that_hangs_ends_the_call_before_it_runs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def hang(user_id: str | None, tool_name: str) -> None:
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(stamps, "resolve_tool", hang)
+    monkeypatch.setattr(stamps, "TOOL_EXECUTION_TIMEOUT_SECONDS", 0.01)
+    request = make_request(name=EXECUTE_TOOL_NAME, args={"tool_name": _SUBMIT, "data": {}})
+
+    with pytest.raises(TimeoutError):
         await stamped_request(request)
 
 
