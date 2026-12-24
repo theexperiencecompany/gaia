@@ -6,7 +6,7 @@ match an expectation carrying an uppercase letter. The run then looks like an ag
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, time
+from datetime import UTC, datetime, time, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -83,6 +83,7 @@ def _task(title: str, **said: object) -> TaskDetailResponse:
         "assignee": TaskAssignee.USER,
         "priority": Priority.NONE,
         "due_on": None,
+        "due_at": None,
         "due_time": None,
     }
     return TaskDetailResponse.model_construct(None, **{**shown, **said})
@@ -142,3 +143,14 @@ async def test_a_fact_counts_wherever_the_task_holds_it(said: dict[str, object])
 async def test_an_open_task_that_holds_the_fact_is_still_needed(task: TaskDetailResponse) -> None:
     want: dict[str, object] = {"tasks": [{"title_contains": "thesis", "says": "B14-Ost"}]}
     assert await _seen([task], want) != want
+
+
+@pytest.mark.parametrize(("days_away", "is_right"), [(30, True), (364, False), (-1, False)])
+async def test_a_reminder_set_a_year_late_is_not_the_one_asked_for(
+    days_away: int, is_right: bool
+) -> None:
+    """Asked on the 24th for "the 22nd", GAIA saved the 22nd of next year and the case passed."""
+    due = datetime.now(UTC) + timedelta(days=days_away)
+    task = _task("Blood test", is_reminder=True, due_at=due)
+    want: dict[str, object] = {"reminders": [{"title_contains": "blood", "within_days": 31}]}
+    assert (await _seen([task], want) == want) is is_right

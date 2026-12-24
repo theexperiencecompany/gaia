@@ -19,7 +19,7 @@ import asyncio
 import atexit
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 import shutil
 import tempfile
@@ -49,7 +49,7 @@ from shared.py.analytics.context import AnalyticsContext, analytics_context
 if TYPE_CHECKING:
     from app.agents.core.subagents.subagent_runner import SubagentExecutionContext
     from app.models.user_models import UserDocument
-    from app.schemas.tasks import TaskResponse
+    from app.schemas.tasks import TaskDetailResponse, TaskResponse
 
 # Every other app.* import is deliberately deferred into the function that
 # needs it: importing before _bootstrap_app runs caches settings and lazy
@@ -347,6 +347,13 @@ async def _best_entry(
     return next((entry for entry in entries if entry == item), entries[0])
 
 
+def _is_next_within(task: TaskDetailResponse, days: int) -> bool:
+    """Tell a task set for the day asked for from one set a year late."""
+    now = datetime.now(UTC)
+    moments = [task.due_at, *(trigger.next_fire_at for trigger in task.triggers)]
+    return any(at is not None and now < at <= now + timedelta(days=days) for at in moments)
+
+
 async def _task_entry(
     user_id: str, item: dict[str, object], task: TaskResponse
 ) -> dict[str, object]:
@@ -384,6 +391,9 @@ async def _task_entry(
             entry[key] = task.progress.total
         elif key == "subtasks_completed":
             entry[key] = task.progress.done
+        elif key == "within_days":
+            is_right = wanted is not None and _is_next_within(detail, int(str(wanted)))
+            entry[key] = wanted if is_right else None
         elif key in texts:
             term = str(wanted)
             entry[key] = (
