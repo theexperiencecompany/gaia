@@ -295,6 +295,38 @@ class TestAppGuide:
         assert "DOCS" not in reply
         assert "Always CC me." in reply
 
+    async def test_a_guide_from_before_a_tool_changed_does_not_stand_in_for_todays(self) -> None:
+        """The opening outlives a fold and a deploy; the reply then carries the schemas as they are."""
+        old = SystemMessage(
+            "# App guide: gmail\nOLD DOCS", additional_kwargs={APP_GUIDE_MARKER: "gmail"}
+        )
+
+        guides, reply = await self._load([old, AIMessage("On it.")])
+
+        assert guides == []
+        assert reply.endswith("DOCS")
+        assert "the schemas section at the end of this message" in reply
+
+    async def test_spawns_given_the_same_apps_in_another_order_open_alike(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        async def resolve(integration_id: str) -> MagicMock:
+            subagent = _subagent()
+            subagent.id = integration_id
+            return subagent
+
+        monkeypatch.setattr(f"{_MOD}.get_integration_target", resolve)
+        opened = [
+            [m.content for m in spawn.messages if isinstance(m, SystemMessage)]
+            for spawn in [
+                await integration_activation.preload_integrations(apps, {"user_id": "u1"})
+                for apps in (["slack", "gmail"], ["gmail", "slack", "gmail"])
+            ]
+        ]
+
+        assert opened[0] == opened[1]
+        assert len(opened[0]) == 2
+
     async def test_another_apps_guide_says_nothing_about_this_one(self) -> None:
         slack = SystemMessage("slack", additional_kwargs={APP_GUIDE_MARKER: "slack"})
 
