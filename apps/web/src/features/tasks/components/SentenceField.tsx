@@ -96,7 +96,10 @@ export function SentenceField({
           placeholder: "faint",
           className: toneVariants({
             tone: "ink",
-            className: cn("relative field-sizing-content block w-full resize-none", TYPE),
+            className: cn(
+              "relative field-sizing-content block w-full resize-none",
+              TYPE,
+            ),
           }),
         })}
       />

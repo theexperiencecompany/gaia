@@ -17,6 +17,7 @@ from app.constants.llm_ledger import (
     LlmJob,
     LlmStep,
 )
+from app.constants.mail_threads import MAIL_THREAD_LABEL
 from app.services.analytics_service import AIFeature
 from app.services.llm_attribution import (
     _JOB_OF_FEATURE,
@@ -155,6 +156,17 @@ def test_a_run_stored_before_jobs_is_read_from_what_it_works_on(
             job_of(CallSubject("executor_agent", agent_step=True), context.run(EnclosingRun.now))
             is job
         )
+
+
+@pytest.mark.parametrize(("label", "job"), [(MAIL_THREAD_LABEL, LlmJob.EMAIL_THREAD)])
+def test_a_fixed_jobs_call_is_named_by_its_label_and_booked_to_the_task_channel(
+    label: str, job: LlmJob
+) -> None:
+    """No agent runs it, so there is no run to read either from."""
+    log.set(task_run={"id": "run-1", "task_id": "task-1"})
+
+    assert job_of(CallSubject(label), EnclosingRun.now()) is job
+    assert call_run(EnclosingRun.now(), background=True).channel is BackgroundCostChannel.TODO
 
 
 def test_a_call_with_no_run_and_no_known_label_is_unattributed() -> None:

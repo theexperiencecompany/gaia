@@ -39,9 +39,10 @@ from app.constants.llm_ledger import (
     LlmJob,
     LlmStep,
 )
+from app.constants.mail_threads import MAIL_THREAD_LABEL
 from app.models.agent_config import AgentConfigurable, StepTurnRef, agent_configurable
 from app.services.analytics_service import AIFeature
-from shared.py.wide_events import log
+from shared.py.wide_events import current_task_run_id, log
 
 #: Built at runtime as ``f"memory:{operation}"``, so it cannot be an exact key.
 _MEMORY_LABEL_PREFIX = "memory:"
@@ -89,6 +90,9 @@ _JOB_OF_FEATURE: Final[dict[AIFeature, LlmJob]] = {
     AIFeature.MODERATION: LlmJob.APP_SETUP,
     AIFeature.PROVIDER_SETUP: LlmJob.APP_SETUP,
 }
+
+#: A fixed job asks its question outside any agent's run, so its label names the job.
+_JOB_OF_LABEL: Final[dict[str, LlmJob]] = {MAIL_THREAD_LABEL: LlmJob.EMAIL_THREAD}
 
 #: The job of a helper called outside any run; inside one, the run's own job wins.
 _JOB_OUTSIDE_A_RUN: Final[dict[AIFeature, LlmJob]] = {
@@ -312,6 +316,8 @@ def feature_for_label(label: str) -> AIFeature:
 
 def job_of(subject: CallSubject | None, run: EnclosingRun) -> LlmJob:
     """Return the piece of work the call was made for: its label's own job, else the run's, else unattributed."""
+    if subject is not None and (named := _JOB_OF_LABEL.get(subject.label)) is not None:
+        return named
     feature = (
         AIFeature.UNATTRIBUTED
         if subject is None or subject.agent_step
@@ -370,7 +376,8 @@ def resolve_channel(
     ambient = _wide_event().conversation_source
     if ambient:
         return ConversationSource(ambient)
-    if configurable.get("active_task_id"):
+    # A fixed job calls outside any agent's run: only the task's run around it says whose it is.
+    if configurable.get("active_task_id") or current_task_run_id():
         return BackgroundCostChannel.TODO
     if background or configurable.get("source_category") == _BACKGROUND_SOURCE_CATEGORY:
         return BackgroundCostChannel.SYSTEM
