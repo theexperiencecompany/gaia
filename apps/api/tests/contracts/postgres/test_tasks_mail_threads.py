@@ -2257,10 +2257,12 @@ async def test_a_run_leaves_its_record_without_touching_the_rest_of_the_notes(
 
     mine = canvas.replace("## Learnings", "## Learnings\n- she likes PDFs")
     await task_repository.write_note(task.id, TaskDocumentKind.CANVAS, mine)
-    await keep_record(task, TaskRecord(now_true="Sent.", log="Sent"), NOW)
+    facts = {"Draft id": "r-1", "Her phone": "555"}
+    said = TaskRecord(now_true="Sent.", log="Sent", details=facts, learned="She rings back")
+    await keep_record(task, said, NOW)
     (kept,) = [
         n.body for n in await task_repository.notes(task.id) if n.kind is TaskDocumentKind.CANVAS
     ]
     assert section_body(kept, "Current State") == "Sent."
-    assert section_body(kept, "Learnings") is not None
-    assert "she likes PDFs" in kept
+    assert section_body(kept, "Key Details") == "- Draft id: r-1\n- Her phone: 555"
+    assert section_body(kept, "Learnings") == "- she likes PDFs\n- She rings back"
