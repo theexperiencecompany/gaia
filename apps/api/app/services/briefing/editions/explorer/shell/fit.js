@@ -46,6 +46,6 @@ EXPLORER.fitDeck = (() => {
     );
     const run = () => printing.forEach(fit);
     run();
-    document.fonts.ready.then(run);
+    void document.fonts.ready.then(run);
   };
 })();

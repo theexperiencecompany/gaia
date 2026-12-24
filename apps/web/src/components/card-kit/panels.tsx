@@ -11,7 +11,10 @@ interface TabPanelsProps {
   tabs: { id: string; label: string; icon?: ReactNode; content: ReactNode }[];
 }
 
-export function TabPanels({ "aria-label": label, tabs }: TabPanelsProps) {
+export function TabPanels({
+  "aria-label": label,
+  tabs,
+}: Readonly<TabPanelsProps>) {
   return (
     <Tabs className={tabsStyles.base()}>
       <Tabs.List aria-label={label} className={tabsStyles.tabList()}>
@@ -41,7 +44,7 @@ interface PopupProps {
 }
 
 /** A list behind a pill button: a popover here, a bottom sheet on the phone. */
-export function Popup({ label, children }: PopupProps) {
+export function Popup({ label, children }: Readonly<PopupProps>) {
   return (
     <Popover>
       <GaiaButton shape="pill" variant="default-soft" size="sm">

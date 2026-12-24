@@ -1,5 +1,6 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import { AnimatePresence, useInView } from "motion/react";
 import * as m from "motion/react-m";
 import { useEffect, useRef, useState } from "react";
@@ -35,7 +36,7 @@ export default function CustomIntegrationsDemo() {
   }, [inView]);
 
   return (
-    <div ref={ref} className="rounded-2xl bg-zinc-800 p-5 w-full">
+    <div ref={ref} className={surfaceVariants({ className: "w-full" })}>
       <AnimatePresence mode="wait">
         {stage !== "success" ? (
           <m.div
@@ -47,32 +48,32 @@ export default function CustomIntegrationsDemo() {
             className="flex flex-col gap-3"
           >
             <div className="flex flex-col gap-1">
-              <span className="text-xs text-zinc-500">Name</span>
-              <div className="rounded-lg bg-zinc-900 border border-zinc-700 px-3 py-2 text-sm text-zinc-300">
+              <span className="text-xs text-ink-faint">Name</span>
+              <div className="rounded-lg bg-inset border border-line-strong px-3 py-2 text-sm text-ink-body">
                 Notion Tasks Sync
               </div>
             </div>
 
             <div className="flex flex-col gap-1">
-              <span className="text-xs text-zinc-500">URL</span>
-              <div className="rounded-lg bg-zinc-900 border border-zinc-700 px-3 py-2 text-sm text-zinc-300">
+              <span className="text-xs text-ink-faint">URL</span>
+              <div className="rounded-lg bg-inset border border-line-strong px-3 py-2 text-sm text-ink-body">
                 https://api.notion.com/v1
               </div>
             </div>
 
             <div className="flex flex-col gap-1">
-              <span className="text-xs text-zinc-500">Auth</span>
-              <div className="rounded-lg bg-zinc-900 border border-zinc-700 px-3 py-2 text-sm text-zinc-300 flex items-center justify-between">
+              <span className="text-xs text-ink-faint">Auth</span>
+              <div className="rounded-lg bg-inset border border-line-strong px-3 py-2 text-sm text-ink-body flex items-center justify-between">
                 <span>Bearer Token</span>
-                <span className="text-zinc-500">▼</span>
+                <span className="text-ink-faint">▼</span>
               </div>
             </div>
 
             <div className="flex items-center gap-2 py-1">
-              <div className="h-4 w-4 rounded border border-zinc-600 bg-zinc-900 flex items-center justify-center shrink-0">
-                <div className="h-2 w-2 rounded-sm bg-zinc-600" />
+              <div className="h-4 w-4 rounded border border-line-strong bg-inset flex items-center justify-center shrink-0">
+                <div className="h-2 w-2 rounded-sm bg-ink-ghost" />
               </div>
-              <span className="text-xs text-zinc-400">
+              <span className="text-xs text-ink-muted">
                 Publish to Marketplace
               </span>
             </div>
@@ -88,12 +89,12 @@ export default function CustomIntegrationsDemo() {
                   className="overflow-hidden"
                 >
                   <div className="flex flex-col gap-2 pt-1">
-                    <span className="text-xs text-zinc-400">
+                    <span className="text-xs text-ink-muted">
                       Creating integration...
                     </span>
-                    <div className="h-1.5 w-full rounded-full bg-zinc-700 overflow-hidden">
+                    <div className="h-1.5 w-full rounded-full bg-control overflow-hidden">
                       <m.div
-                        className="h-full rounded-full bg-[#00bbff]"
+                        className="h-full rounded-full bg-accent"
                         initial={{ width: "0%" }}
                         animate={{ width: `${progressWidth}%` }}
                         transition={{ duration: 1.1, ease: "easeInOut" }}
@@ -105,7 +106,7 @@ export default function CustomIntegrationsDemo() {
             </AnimatePresence>
 
             {stage === "form" && (
-              <div className="rounded-lg bg-[#00bbff]/10 px-4 py-2 text-sm font-medium text-[#00bbff] text-center w-full mt-1">
+              <div className="rounded-lg bg-accent-soft px-4 py-2 text-sm font-medium text-accent text-center w-full mt-1">
                 Create Integration
               </div>
             )}
@@ -116,29 +117,29 @@ export default function CustomIntegrationsDemo() {
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.35, ease: "easeOut" }}
-            className="rounded-2xl bg-[#00bbff]/5 border border-[#00bbff]/20 p-4 flex flex-col gap-3"
+            className="rounded-2xl bg-accent-wash border border-accent-soft p-4 flex flex-col gap-3"
           >
             <div className="flex items-center gap-2">
-              <span className="text-[#00bbff] text-base leading-none">✓</span>
-              <span className="text-sm font-semibold text-zinc-100">
+              <span className="text-accent text-base leading-none">✓</span>
+              <span className="text-sm font-semibold text-ink">
                 Integration Created
               </span>
             </div>
 
-            <p className="text-xs text-zinc-400">
+            <p className="text-xs text-ink-muted">
               Notion Tasks Sync · https://api.notion.com/v1
             </p>
 
-            <p className="text-xs text-zinc-400">
+            <p className="text-xs text-ink-muted">
               4 tools discovered:{" "}
-              <span className="text-zinc-300">
+              <span className="text-ink-body">
                 list_tasks, create_task, update_task, search_pages
               </span>
             </p>
 
             <div className="flex items-center gap-1.5">
-              <div className="h-1.5 w-1.5 rounded-full bg-[#00bbff]" />
-              <span className="text-xs text-[#00bbff]">
+              <div className="h-1.5 w-1.5 rounded-full bg-accent" />
+              <span className="text-xs text-accent">
                 Published to Marketplace
               </span>
             </div>

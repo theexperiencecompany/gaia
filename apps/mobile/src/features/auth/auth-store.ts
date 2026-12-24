@@ -1,18 +1,19 @@
 import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
+import { AppState } from "react-native";
+import { chatDb } from "@/features/chat/chat-db";
 import { clearChats } from "@/features/chat/chat-stores";
-import { useDraftStore } from "@/features/chat/draft-store";
+import { forgetDrafts } from "@/features/chat/draft-store";
 import { ApiError, apiRequest } from "@/lib/api";
-import {
-  AUTH_REDIRECT_URI,
-  CLOUD_API_ORIGIN,
-  normalizeOrigin,
-} from "@/lib/constants";
+import { AUTH_REDIRECT_URI, CLOUD_API_ORIGIN } from "@/lib/constants";
 import { getDeviceInfo } from "@/lib/device-info";
+import { holdWhile } from "@/lib/holds";
 import { queryClient } from "@/lib/query-client";
 import {
   currentSession,
+  isPhoneToken,
   isSamePerson,
+  personOf,
   type Session,
   useSessionStore,
 } from "@/lib/session";
@@ -27,6 +28,7 @@ import {
   fetchMe,
   getProviderLoginUrl,
   type LoginProvider,
+  linkPhone,
   toProfile,
 } from "./auth-api";
 import { oweSignOut, settleSignOuts } from "./owed-sign-outs";
@@ -38,15 +40,27 @@ WebBrowser.maybeCompleteAuthSession();
 function forgetPerson(): void {
   queryClient.clear();
   clearChats();
-  useDraftStore.setState(useDraftStore.getInitialState(), true);
+  forgetDrafts();
+}
+
+/** Whether what this phone saved is someone else's. An older version did not say whose; it is the person's it kept signed in. */
+function isAnothers(session: Session): boolean {
+  const owner = chatDb.owner();
+  return owner !== null && owner !== personOf(session);
 }
 
 // In the same tick as the change, so nothing of the last person's is fetched or saved in between.
 useSessionStore.subscribe(({ session, status }, previous) => {
+  if (status === "loading") return;
   const wasLoading = previous.status === "loading" && !previous.session;
-  // What the phone saved is the restored person's own; without one, it is nobody's.
-  if (wasLoading && status !== "signedOut") return;
-  if (wasLoading || !isSamePerson(session, previous.session)) forgetPerson();
+  // The app may have been closed after a new person was stored and before the last one's was cleared.
+  const isKept =
+    session !== null &&
+    (wasLoading
+      ? !isAnothers(session)
+      : isSamePerson(session, previous.session));
+  if (!isKept) forgetPerson();
+  if (session && (wasLoading || !isKept)) chatDb.setOwner(personOf(session));
 });
 
 async function persist(session: Session): Promise<Session> {
@@ -60,9 +74,33 @@ async function persist(session: Session): Promise<Session> {
   return session;
 }
 
+/** Resolves the next time the app is in front, which is only ever on an unlocked phone. */
+const nextInFront = () =>
+  new Promise<void>((resolve) => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state !== "active") return;
+      subscription.remove();
+      resolve();
+    });
+  });
+
+/** Read the saved session; an app started behind a locked screen waits, or its owner would find themselves signed out. */
+async function readSessionOnceUnlocked(): Promise<Session | null> {
+  try {
+    return await readStoredSession();
+  } catch (error) {
+    console.warn("[auth] could not read the saved sign-in:", error);
+    if (AppState.currentState === "active") return null;
+  }
+  await nextInFront();
+  return readSessionOnceUnlocked();
+}
+
 /** Load the saved session at launch, then refresh the profile in the background. */
-export async function restoreSession(): Promise<void> {
-  const stored = await readStoredSession();
+export const restoreSession = (): Promise<void> => holdWhile(restore());
+
+async function restore(): Promise<void> {
+  const stored = await readSessionOnceUnlocked();
   if (!stored) {
     useSessionStore.getState().setSignedOut();
     return;
@@ -70,8 +108,19 @@ export async function restoreSession(): Promise<void> {
   useSessionStore.getState().setSession(stored);
   try {
     const user = await fetchMe(stored.origin, { token: stored.token });
-    if (currentSession()?.token !== stored.token) return;
-    await persist({ ...stored, user: { ...stored.user, ...user } });
+    // A phone that signed in with Apple or Google before phones got their own token.
+    const token = isPhoneToken(stored.token)
+      ? stored.token
+      : await linkPhone(stored.origin, stored.token, await getDeviceInfo());
+    if (currentSession()?.token !== stored.token) {
+      // Signed out or someone else signed in meanwhile: the new token must not stay valid.
+      if (token !== stored.token) {
+        await oweSignOut({ ...stored, token });
+        await settleSignOuts();
+      }
+      return;
+    }
+    await persist({ ...stored, token, user: { ...stored.user, ...user } });
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
       await endRefusedSession(stored.token);
@@ -79,14 +128,15 @@ export async function restoreSession(): Promise<void> {
   }
 }
 
-/** Exchange a WorkOS mobile-login token (Apple or Google) for a persisted session. */
-export async function signInWithToken(
-  token: string,
-  origin: string = CLOUD_API_ORIGIN,
-): Promise<Session> {
-  const cleanOrigin = normalizeOrigin(origin);
-  const user = await fetchMe(cleanOrigin, { token });
-  return persist({ origin: cleanOrigin, token, user });
+/** Finish an Apple or Google sign-in: the session it gave is traded for this phone's own token and dropped. */
+export async function signInWithToken(token: string): Promise<Session> {
+  const origin = CLOUD_API_ORIGIN;
+  const user = await fetchMe(origin, { token });
+  return persist({
+    origin,
+    token: await linkPhone(origin, token, await getDeviceInfo()),
+    user,
+  });
 }
 
 const inflightQrClaims = new Map<string, Promise<Session>>();
@@ -161,8 +211,24 @@ const PROVIDER_NAMES: Record<LoginProvider, string> = {
   google: "Google",
 };
 
-/** Sign in on the provider's own page. Returns null when the user dismisses it. */
-export async function signInWithProvider(
+let providerSignIn: Promise<Session | null> | null = null;
+
+/** The Apple or Google sign-in this app is waiting to come back, if any. */
+export const providerSignInUnderWay = (): Promise<Session | null> | null =>
+  providerSignIn;
+
+/** Sign in on the provider's own page. Resolves to null when the user dismisses it. */
+export function signInWithProvider(
+  provider: LoginProvider,
+): Promise<Session | null> {
+  const attempt = openProviderSignIn(provider).finally(() => {
+    if (providerSignIn === attempt) providerSignIn = null;
+  });
+  providerSignIn = attempt;
+  return attempt;
+}
+
+async function openProviderSignIn(
   provider: LoginProvider,
 ): Promise<Session | null> {
   const name = PROVIDER_NAMES[provider];
@@ -181,7 +247,7 @@ export async function signInWithProvider(
   if (typeof token !== "string" || token.length === 0) {
     throw new Error(`${name} sign-in did not return a session.`);
   }
-  return signInWithToken(token, CLOUD_API_ORIGIN);
+  return signInWithToken(token);
 }
 
 /** Sign this phone out at once; false when its server could not be told yet, which settleSignOuts retries. */

@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict
 
 from app.agents.llm.chatbot import chatbot
 from app.agents.prompts.convo_prompts import CONVERSATION_DESCRIPTION_GENERATOR
+from app.constants.chat import UNTITLED_CONVERSATION
 from app.constants.log_tags import LogTag
 from app.models.message_models import MessageDict, SelectedWorkflowData
 from app.models.user_models import AuthenticatedUser
@@ -70,7 +71,7 @@ async def _generate_description_from_message(
             error=str(e),
             error_type=type(e).__name__,
         )
-        return "New Chat"
+        return UNTITLED_CONVERSATION
 
 
 @traced("Generate Conversation Description")

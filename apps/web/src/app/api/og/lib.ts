@@ -33,9 +33,7 @@ export async function loadGoogleFont(
     throw new Error(`failed to load font stylesheet (${cssResponse.status})`);
   }
   const css = await cssResponse.text();
-  const resource = css.match(
-    /src: url\((.+)\) format\('(opentype|truetype)'\)/,
-  );
+  const resource = /src: url\((.+)\) format\('(opentype|truetype)'\)/.exec(css);
 
   if (resource) {
     const fontResponse = await fetch(resource[1]);

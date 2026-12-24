@@ -32,7 +32,7 @@ export default function BlogPostClient({
   suggestedPosts,
   structuredData,
   breadcrumbSchema,
-}: BlogPostClientProps) {
+}: Readonly<BlogPostClientProps>) {
   useEffect(() => {
     if (!blog) return;
     track("blog:article_viewed", {
@@ -42,7 +42,7 @@ export default function BlogPostClient({
 
   if (!blog) {
     return (
-      <div className="flex h-screen items-center justify-center text-base font-medium text-zinc-400">
+      <div className="flex h-screen items-center justify-center text-base font-medium text-ink-muted">
         Blog post not found.
       </div>
     );
@@ -72,7 +72,7 @@ export default function BlogPostClient({
                 priority
                 fetchPriority="high"
                 sizes={BLOG_HERO_IMAGE_SIZES}
-                className="w-full rounded-2xl bg-zinc-900 object-cover"
+                className="w-full rounded-2xl bg-panel object-cover"
               />
             </div>
           )}
@@ -96,7 +96,7 @@ export default function BlogPostClient({
               authors={blog.authors}
               date={blog.date}
               updated={blog.updated}
-              className="my-10 border-t border-zinc-800 pt-10"
+              className="my-10 border-t border-line pt-10"
             />
           </article>
 
@@ -114,7 +114,7 @@ export default function BlogPostClient({
               <h2 className="text-2xl font-medium">Suggested Posts</h2>
               <Link
                 href="/blog"
-                className="text-sm text-zinc-400 underline underline-offset-2 hover:text-zinc-200"
+                className="text-sm text-ink-muted underline underline-offset-2 hover:text-ink"
               >
                 All posts
               </Link>

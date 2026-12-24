@@ -730,6 +730,7 @@ class RecordingEffects:
     addressed: list[tuple[str, str]] = field(default_factory=list)
     # The conversations a settled step asked to fold, in order.
     folds: list[tuple[str, str]] = field(default_factory=list)
+    remembered: list[tuple[str, str]] = field(default_factory=list)
 
     async def kick(self, conversation_id: str, user_id: str) -> None:
         self.addressed.append((conversation_id, user_id))
@@ -765,6 +766,9 @@ class RecordingEffects:
 
     async def fold_history(self, conversation_id: str, user_id: str) -> None:
         self.folds.append((conversation_id, user_id))
+
+    async def remember(self, conversation_id: str, user_id: str) -> None:
+        self.remembered.append((conversation_id, user_id))
 
     def _record(self, call: EffectCall) -> None:
         self.calls.append(call)

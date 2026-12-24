@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import { getTranslations } from "next-intl/server";
 
 import { BrandIcon } from "@/components/seo/BrandIcon";
@@ -39,15 +40,17 @@ export async function RelatedComparisonsGrid({
 
   return (
     <section className="mb-16">
-      <h2 className="mb-6 text-3xl font-semibold text-white">{heading}</h2>
+      <h2 className="mb-6 text-3xl font-semibold text-ink-strong">{heading}</h2>
       <div className="grid gap-4 sm:grid-cols-3">
         {[...cards].map(([href, comparison]) => (
           <SiteLink
             key={href}
             href={href}
-            className="group rounded-2xl bg-zinc-800 p-5 transition-colors hover:bg-zinc-700/50"
+            className={surfaceVariants({
+              className: "group transition-colors hover:bg-card-hover",
+            })}
           >
-            <h3 className="mb-1 flex items-center gap-2 text-base font-medium text-white group-hover:text-accent">
+            <h3 className="mb-1 flex items-center gap-2 text-base font-medium text-ink-strong group-hover:text-accent">
               <BrandIcon
                 name={comparison.name}
                 slug={comparison.slug}
@@ -56,7 +59,7 @@ export async function RelatedComparisonsGrid({
               />
               <span>{t("gaia_vs", { name: comparison.name })}</span>
             </h3>
-            <p className="text-xs text-zinc-400">{comparison.tagline}</p>
+            <p className="text-xs text-ink-muted">{comparison.tagline}</p>
           </SiteLink>
         ))}
       </div>

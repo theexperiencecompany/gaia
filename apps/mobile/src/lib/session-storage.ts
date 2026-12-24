@@ -3,16 +3,18 @@ import { currentSession, type Session, useSessionStore } from "./session";
 
 const SESSION_KEY = "gaia.mobile.session.v1";
 
+/** The saved sign-in, if any. Rejects while the phone is locked: iOS then keeps it from every app. */
 export async function readStoredSession(): Promise<Session | null> {
+  const raw = await SecureStore.getItemAsync(SESSION_KEY);
+  if (!raw) return null;
   try {
-    const raw = await SecureStore.getItemAsync(SESSION_KEY);
-    if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<Session>;
     if (!parsed.origin || !parsed.token || !parsed.user) return null;
     return {
       origin: parsed.origin,
       token: parsed.token,
       user: parsed.user,
+      onboarded: parsed.onboarded,
     };
   } catch {
     return null;

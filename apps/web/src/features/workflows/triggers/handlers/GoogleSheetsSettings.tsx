@@ -85,7 +85,7 @@ function renderSpreadsheetValue(
 export function GoogleSheetsSettings({
   triggerConfig,
   onConfigChange,
-}: TriggerSettingsProps) {
+}: Readonly<TriggerSettingsProps>) {
   const { integrations } = useIntegrations();
   const config = triggerConfig as GoogleSheetsConfig;
   const triggerData = config.trigger_data;
@@ -204,7 +204,7 @@ export function GoogleSheetsSettings({
             placeholder: "Select spreadsheet(s)",
             renderValue: renderSpreadsheetValue,
             description: (
-              <span className="text-xs text-zinc-500">
+              <span className="text-xs text-ink-faint">
                 Select spreadsheets to monitor
               </span>
             ),

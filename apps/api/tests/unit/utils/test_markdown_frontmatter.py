@@ -1,5 +1,7 @@
 """Unit tests for markdown utilities: frontmatter splitting, detection, conversion."""
 
+import time
+
 from app.utils.markdown_utils import json_blocks, split_yaml_frontmatter
 
 
@@ -83,6 +85,11 @@ class TestJsonBlocks:
 
     def test_a_reply_with_no_fence_is_its_own_candidate(self):
         assert json_blocks('  {"a": 1}\n') == ['{"a": 1}']
+
+    def test_an_unclosed_fence_before_a_long_blank_run_is_read_in_linear_time(self):
+        started = time.perf_counter()
+        json_blocks("```json" + "\n" * 100_000)
+        assert time.perf_counter() - started < 1
 
     def test_a_blank_reply_has_no_candidate(self):
         assert json_blocks("  \n") == []

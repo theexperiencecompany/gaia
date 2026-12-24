@@ -19,7 +19,7 @@ export function CollapsibleList({
   label,
   isCollapsible = true,
   defaultExpanded = true,
-}: CollapsibleListProps) {
+}: Readonly<CollapsibleListProps>) {
   const [isExpanded, setIsExpanded] = useState(defaultExpanded);
 
   const getCountLabel = () => {
@@ -49,7 +49,7 @@ export function CollapsibleList({
                 className: "cursor-pointer",
               })}
             >
-              <Box className="flex items-center gap-2 text-sm font-normal text-zinc-400 transition hover:text-white">
+              <Box className="flex items-center gap-2 text-sm font-normal text-ink-muted transition hover:text-ink-strong">
                 {icon}
                 <Box>
                   {isExpanded ? "Hide" : "Show"} {getCountLabel()}

@@ -11,13 +11,13 @@ export default function LargeHeader({
   subHeadingText,
   chipText2,
   centered = false,
-}: {
+}: Readonly<{
   chipText?: ReactNode;
   chipText2?: ReactNode;
   headingText: ReactNode;
   subHeadingText?: ReactNode;
   centered?: boolean;
-}) {
+}>) {
   const headingClass = cn(
     "relative z-2 my-2 text-4xl font-medium sm:text-5xl md:text-7xl font-serif!",
     centered ? "text-center" : "text-left",
@@ -52,7 +52,7 @@ export default function LargeHeader({
       {!!subHeadingText && (
         <SoftBlurInBlock
           className={cn(
-            "max-w-(--breakpoint-md) text-base sm:text-xl text-zinc-400 font-light",
+            "max-w-(--breakpoint-md) text-base sm:text-xl text-ink-muted font-light",
             centered && "text-center",
           )}
         >

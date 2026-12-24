@@ -4,6 +4,7 @@ import { create } from "zustand";
 import { wsManager } from "@/lib/websocket/WebSocketManager";
 import {
   batchSyncConversations,
+  readConversationOnReturn,
   syncPushedConversations,
 } from "@/services/syncService";
 
@@ -95,7 +96,7 @@ export const useBackgroundSync = (enabled: boolean) => {
     };
 
     // Initial sync on mount
-    runSync();
+    void runSync();
 
     // A push is never throttled: it names the row that changed now, so only that
     // row is synced. Pushes that land while a sync runs coalesce into one more sync after it.
@@ -121,15 +122,22 @@ export const useBackgroundSync = (enabled: boolean) => {
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === "visible") {
-        runSync();
+        void runSync();
       }
     };
 
+    const handleFocus = () => {
+      readConversationOnReturn().catch((err: unknown) => {
+        console.error("[BackgroundSync] Marking as read failed:", err);
+      });
+    };
+
     const handleOnline = () => {
-      runSync();
+      void runSync();
     };
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("focus", handleFocus);
     window.addEventListener("online", handleOnline);
     wsManager.on(CONVERSATION_LIST_CHANGED_EVENT, handleListChanged);
     // A socket that dropped may have missed pushes.
@@ -138,6 +146,7 @@ export const useBackgroundSync = (enabled: boolean) => {
     return () => {
       cancelled = true;
       document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("focus", handleFocus);
       window.removeEventListener("online", handleOnline);
       wsManager.off(CONVERSATION_LIST_CHANGED_EVENT, handleListChanged);
       wsManager.offConnect(runSync);

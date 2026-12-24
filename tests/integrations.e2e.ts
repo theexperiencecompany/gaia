@@ -47,7 +47,7 @@ const NOTION_TOOLS = {
 } satisfies IntegrationToolsResponse;
 
 // HeroUI v3's secondary chip ships no border, so a bare `border-1` fell through
-// to the near-white default: the white ring this pins shut, on the real page.
+// to the near-white default: the white ring this pins shut, on the real page and in both themes.
 test("an integration's tool chips keep the bordered pill look", async ({
   app,
   browser,
@@ -64,13 +64,26 @@ test("an integration's tool chips keep the bordered pill look", async ({
   // The heading renders over skeletons; the chips arrive with the tools request.
   await screen.getByText("Add Multiple Page Content").waitFor();
 
+  // --separator in app/styles/tokens.css, as each theme draws it.
+  for (const [colorScheme, border] of [
+    ["dark", "rgba(255, 255, 255, 0.15)"],
+    ["light", "rgba(130, 110, 78, 0.24)"],
+  ] as const) {
+    await browser.emulateMedia({ colorScheme });
+    await expect
+      .poll(
+        async () =>
+          (await browser.evaluate(readChipStyle, "^Add Multiple Page Content$"))
+            ?.borderColor,
+      )
+      .toBe(border);
+  }
   const tool = await browser.evaluate(
     readChipStyle,
     "^Add Multiple Page Content$",
   );
   expect(tool?.radius).toBe("9999px");
   expect(tool?.borderWidth).toBe("1px");
-  expect(tool?.borderColor).toBe("rgba(255, 255, 255, 0.15)");
   expect(tool?.background).toBe("rgba(0, 0, 0, 0)");
 
   // The count badge sets no weight of its own, so it proves the shared chip rule.

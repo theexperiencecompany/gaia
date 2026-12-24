@@ -4,7 +4,7 @@ export function BrandGuidelines() {
   return (
     <div className="mx-auto max-w-3xl">
       <h2 className="mb-8 text-3xl font-medium">Naming</h2>
-      <div className="space-y-3 text-zinc-300 dark:text-zinc-500">
+      <div className="space-y-3 text-ink-body">
         {BRAND_NAMING.map((item) => (
           <p key={item.term}>
             <strong>{item.term}</strong> {item.body}

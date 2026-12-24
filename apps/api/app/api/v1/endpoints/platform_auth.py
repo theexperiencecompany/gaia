@@ -1,16 +1,19 @@
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import Annotated
 from urllib.parse import urlencode
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from fastapi.responses import RedirectResponse
 import httpx
 from pydantic import BaseModel
 
+from app.api.v1.dependencies.oauth_dependencies import ArrivingBrowser, arriving_browser
 from app.config.settings import settings
 from app.constants.log_tags import LogTag
 from app.constants.platform_links import Platform
 from app.models.oauth_models import OAuthStateData
+from app.services.oauth.connect_finish import starter_may_finish
 from app.services.platform_link_completion import complete_platform_link
 from app.utils.errors import AppError
 from app.utils.log_identifiers import hash_platform_user_id
@@ -247,6 +250,7 @@ async def _handle_platform_oauth_callback(
     state: str | None,
     error: str | None,
     config: PlatformOAuthConfig,
+    browser: ArrivingBrowser,
 ) -> RedirectResponse:
     """Generic OAuth callback handler for all platforms."""
     # Deferred import: deferred import kept out of module load path
@@ -272,6 +276,8 @@ async def _handle_platform_oauth_callback(
         operation="platform_oauth_callback",
     )
     try:
+        if not await starter_may_finish(state_data, browser.user, browser.cookies):
+            raise _CallbackRefused("not_started_here")
         token_data = await _exchange_code(config, code)
         platform_user_id, profile = await _resolve_platform_user(config, token_data)
         log.set(profile_fields_extracted=list(profile.keys()))
@@ -296,6 +302,7 @@ async def _handle_platform_oauth_callback(
 @router.get("/discord/callback", response_class=RedirectResponse)
 # evlog-map-disable-next-line audit -- audited at the state change in _handle_platform_oauth_callback
 async def discord_oauth_callback(
+    browser: Annotated[ArrivingBrowser, Depends(arriving_browser)],
     code: str | None = None,
     state: str | None = None,
     error: str | None = None,
@@ -303,13 +310,14 @@ async def discord_oauth_callback(
     """Handle Discord OAuth callback."""
     log.set(oauth={"operation": "callback", "provider": "discord", "error_type": error})
     return await _handle_platform_oauth_callback(
-        code, state, error, PLATFORM_CONFIGS[Platform.DISCORD]
+        code, state, error, PLATFORM_CONFIGS[Platform.DISCORD], browser
     )
 
 
 @router.get("/slack/callback", response_class=RedirectResponse)
 # evlog-map-disable-next-line audit -- audited at the state change in _handle_platform_oauth_callback
 async def slack_oauth_callback(
+    browser: Annotated[ArrivingBrowser, Depends(arriving_browser)],
     code: str | None = None,
     state: str | None = None,
     error: str | None = None,
@@ -317,5 +325,5 @@ async def slack_oauth_callback(
     """Handle Slack OAuth callback."""
     log.set(oauth={"operation": "callback", "provider": "slack", "error_type": error})
     return await _handle_platform_oauth_callback(
-        code, state, error, PLATFORM_CONFIGS[Platform.SLACK]
+        code, state, error, PLATFORM_CONFIGS[Platform.SLACK], browser
     )

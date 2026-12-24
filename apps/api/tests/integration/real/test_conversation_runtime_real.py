@@ -1096,11 +1096,12 @@ class _Turn:
 
 async def _measured_turn(rig: Rig, engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch) -> _Turn:
     """Submit a second message, settle, and count what its turn cost before its first text and in all."""
-    # The memory node's spawned retain and precompute are no turn's own: unawaited, so the first
-    # turn's lands in the second's window, and their cost depends on the process's Postgres and models.
+    # The spawned memory work (retain, precompute, chat index) is no turn's own: unawaited, so the
+    # first turn's lands in the second's window, and it costs what the process's models make it.
     with (
         patch(f"{memory_node.__module__}._store_user_memory_background", new=AsyncMock()),
         patch(f"{memory_node.__module__}._precompute_next_turn_background", new=AsyncMock()),
+        patch("app.services.conversation.composition.index_chat", new=AsyncMock()),
     ):
         await rig.send("m1", "hi")
         await rig.settle()

@@ -2,6 +2,7 @@
 
 import { Spinner } from "@heroui/react";
 import { AlertCircleIcon, CheckmarkCircle02Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { RedirectType, redirect, useSearchParams } from "next/navigation";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { loginHref } from "@/features/auth/utils/loginHref";
@@ -24,7 +25,7 @@ export function ConsentForm() {
   if (consent.isExpired) {
     return (
       <ConsentNotice
-        icon={<AlertCircleIcon className="size-8 text-zinc-400" />}
+        icon={<AlertCircleIcon className="size-8 text-ink-muted" />}
         title="This request has expired"
         body="Go back to the app and connect to GAIA again."
       />
@@ -33,7 +34,13 @@ export function ConsentForm() {
 
   if (consent.loadFailed) {
     return (
-      <div className="flex flex-col items-center gap-3 rounded-2xl bg-zinc-800 p-8 text-center text-sm text-zinc-400">
+      <div
+        className={surfaceVariants({
+          size: "lg",
+          className:
+            "flex flex-col items-center gap-3 text-center text-sm text-ink-muted",
+        })}
+      >
         <span>Couldn&apos;t load this request.</span>
         <GaiaButton
           size="sm"

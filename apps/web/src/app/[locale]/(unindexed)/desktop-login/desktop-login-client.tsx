@@ -5,7 +5,7 @@ import { CancelCircleIcon } from "@icons";
 import type { DesktopServerFormReason } from "@shared/desktop-tools";
 import Image from "next/image";
 import { RedirectType, redirect, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ArrowUpRight } from "@/components/shared/icons";
 import ProgressiveImage from "@/components/ui/ProgressiveImage";
@@ -36,7 +36,7 @@ interface DesktopLoginClientProps {
 export function DesktopLoginClient({
   isSelfHosted,
   serverFormReason,
-}: DesktopLoginClientProps) {
+}: Readonly<DesktopLoginClientProps>) {
   const { isElectron, openExternal, signalReady } = useElectron();
   const router = useRouter();
   const [status, setStatus] = useState<
@@ -144,8 +144,103 @@ export function DesktopLoginClient({
     }
   };
 
+  let loginBody: ReactNode;
+  if (isSelfHosted) {
+    loginBody = (
+      <div className="flex justify-center py-4">
+        <Spinner color="accent" />
+      </div>
+    );
+  } else if (selfHostOrigin) {
+    loginBody = (
+      <SelfHostServerForm
+        currentOrigin={selfHostOrigin}
+        unreachable={serverFormReason === "unreachable"}
+      />
+    );
+  } else {
+    loginBody = (
+      <>
+        {status === "ready" && (
+          <RaisedButton className="w-fit gap-3" onClick={handleOpenLogin}>
+            <ArrowUpRight className="h-5 w-5" />
+            Open Login in Browser
+          </RaisedButton>
+        )}
+
+        {status === "opened" && (
+          <div className="flex flex-col items-center gap-4 py-4">
+            <Spinner color="accent" />
+            <p className="text-center text-sm text-ink-muted">
+              Opening your browser...
+            </p>
+          </div>
+        )}
+
+        {status === "waiting" && (
+          <div className="flex flex-col items-center gap-4 py-4">
+            <Spinner color="accent" />
+            <div className="text-center">
+              <p className="font-medium text-ink-strong">
+                Complete login in your browser
+              </p>
+              <p className="mt-1 text-sm text-ink-muted">
+                You&apos;ll be redirected back automatically
+              </p>
+            </div>
+            <GaiaButton
+              variant="ghost"
+              size="sm"
+              tone="faint"
+              className="mt-2"
+              onPress={() => setStatus("ready")}
+            >
+              Try again
+            </GaiaButton>
+          </div>
+        )}
+
+        {status === "error" && (
+          <div className="flex flex-col items-center gap-4 py-4">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-danger-soft">
+              <CancelCircleIcon
+                size={24}
+                className="text-danger"
+                aria-hidden="true"
+              />
+            </div>
+            <p className="text-center text-danger">Failed to open browser</p>
+            <GaiaButton
+              variant="default-soft"
+              size="sm"
+              onPress={() => setStatus("ready")}
+            >
+              Try Again
+            </GaiaButton>
+          </div>
+        )}
+
+        <div className="mt-6 flex w-full justify-center">
+          {showServerForm ? (
+            <SelfHostServerForm currentOrigin={null} unreachable={false} />
+          ) : (
+            <GaiaButton
+              shape="pill"
+              variant="ghost"
+              size="sm"
+              tone="muted"
+              onPress={() => setShowServerForm(true)}
+            >
+              Use my own server
+            </GaiaButton>
+          )}
+        </div>
+      </>
+    );
+  }
+
   return (
-    <div className="relative flex min-h-screen w-full items-center justify-center bg-black">
+    <div className="on-media relative flex min-h-screen w-full items-center justify-center bg-void">
       <div className="fixed inset-0 z-0 opacity-60">
         <ProgressiveImage
           webpSrc="/images/wallpapers/ethereal_alpine_valley.webp"
@@ -155,7 +250,7 @@ export function DesktopLoginClient({
         />
       </div>
       <div className="relative z-10 w-full max-w-xl px-6">
-        <div className="rounded-4xl bg-zinc-100/10 p-8 backdrop-blur-lg flex items-center flex-col">
+        <div className="rounded-4xl bg-frost p-8 backdrop-blur-lg flex items-center flex-col">
           <div className="mb-8 flex justify-center">
             <Image
               // src="/images/logos/macos.png"
@@ -168,113 +263,18 @@ export function DesktopLoginClient({
             />
           </div>
 
-          <h1 className="mb-2 text-center text-4xl font-semibold text-white">
+          <h1 className="mb-2 text-center text-4xl font-semibold text-ink-strong">
             Welcome to GAIA Desktop
           </h1>
-          <p className="mb-8 text-center text-zinc-300 text-xl font-light">
+          <p className="mb-8 text-center text-ink-body text-xl font-light">
             Sign in to your account to continue
           </p>
 
-          {isSelfHosted ? (
-            <div className="flex justify-center py-4">
-              <Spinner color="accent" />
-            </div>
-          ) : selfHostOrigin ? (
-            <SelfHostServerForm
-              currentOrigin={selfHostOrigin}
-              unreachable={serverFormReason === "unreachable"}
-            />
-          ) : (
-            <>
-              {status === "ready" && (
-                <RaisedButton
-                  color="#00bbff"
-                  className="w-fit gap-3"
-                  onClick={handleOpenLogin}
-                >
-                  <ArrowUpRight className="h-5 w-5" />
-                  Open Login in Browser
-                </RaisedButton>
-              )}
-
-              {status === "opened" && (
-                <div className="flex flex-col items-center gap-4 py-4">
-                  <Spinner color="accent" />
-                  <p className="text-center text-sm text-zinc-400">
-                    Opening your browser...
-                  </p>
-                </div>
-              )}
-
-              {status === "waiting" && (
-                <div className="flex flex-col items-center gap-4 py-4">
-                  <Spinner color="accent" />
-                  <div className="text-center">
-                    <p className="font-medium text-white">
-                      Complete login in your browser
-                    </p>
-                    <p className="mt-1 text-sm text-zinc-400">
-                      You&apos;ll be redirected back automatically
-                    </p>
-                  </div>
-                  <GaiaButton
-                    variant="ghost"
-                    size="sm"
-                    tone="faint"
-                    className="mt-2"
-                    onPress={() => setStatus("ready")}
-                  >
-                    Try again
-                  </GaiaButton>
-                </div>
-              )}
-
-              {status === "error" && (
-                <div className="flex flex-col items-center gap-4 py-4">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-full bg-red-500/20">
-                    <CancelCircleIcon
-                      size={24}
-                      className="text-red-400"
-                      aria-hidden="true"
-                    />
-                  </div>
-                  <p className="text-center text-red-400">
-                    Failed to open browser
-                  </p>
-                  <GaiaButton
-                    variant="default-soft"
-                    size="sm"
-                    onPress={() => setStatus("ready")}
-                  >
-                    Try Again
-                  </GaiaButton>
-                </div>
-              )}
-
-              <div className="mt-6 flex w-full justify-center">
-                {showServerForm ? (
-                  <SelfHostServerForm
-                    currentOrigin={null}
-                    unreachable={false}
-                  />
-                ) : (
-                  <GaiaButton
-                    shape="pill"
-                    variant="ghost"
-                    size="sm"
-                    tone="muted"
-                    onPress={() => setShowServerForm(true)}
-                  >
-                    Use my own server
-                  </GaiaButton>
-                )}
-              </div>
-            </>
-          )}
+          {loginBody}
         </div>
 
         {/* Footer text */}
-        <p className="mt-6 text-center text-xs text-zinc-500 font-light">
+        <p className="mt-6 text-center text-xs text-ink-faint font-light">
           By signing in, you agree to our Terms of Service and Privacy Policy
         </p>
       </div>

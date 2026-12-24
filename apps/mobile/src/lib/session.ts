@@ -9,17 +9,29 @@ export interface UserProfile {
 
 /**
  * One signed-in identity against one API origin. `token` is sent as `Authorization: Bearer`:
- * the phone's own device token after a QR sign-in, the sealed WorkOS session after Google.
+ * the phone's own token, however it signed in.
  */
 export interface Session {
   origin: string;
   token: string;
   user: UserProfile;
+  /** Known to have finished onboarding, so opening the app need not ask the server. */
+  onboarded?: boolean;
 }
+
+const PHONE_TOKEN_PREFIX = "gmd_";
+
+/** Whether a token is a phone's own, which the web lists and can end, not a sign-in provider's session. */
+export const isPhoneToken = (token: string): boolean =>
+  token.startsWith(PHONE_TOKEN_PREFIX);
 
 /** Whether two sessions are the same person on the same server; a renewed token changes nothing. */
 export const isSamePerson = (a: Session | null, b: Session | null): boolean =>
   a?.origin === b?.origin && a?.user.id === b?.user.id;
+
+/** Names the person a session is of, for telling whose something saved on this phone is. */
+export const personOf = ({ origin, user }: Session): string =>
+  `${origin} ${user.id}`;
 
 /** Call back in the same tick another person, or no one, takes the session's place; returns the stop. */
 export const onPersonChange = (changed: () => void): (() => void) =>

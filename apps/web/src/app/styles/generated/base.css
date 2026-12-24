@@ -6,8 +6,6 @@
 @source "../../../lib/analytics-headers.ts";
 @source "../../../lib/analytics.ts";
 @source "../../../lib/chunkErrorRecovery.ts";
-@source "../../../lib/utils.ts";
-@source "../../../utils/colorUtils.ts";
 @source "../../fonts/aeonik.ts";
 @source "../../fonts/geist-mono.ts";
 @source "../../fonts/index.ts";
@@ -17,4 +15,6 @@
 @source "../../../components/ui/raised-button.tsx";
 @source "../../../lib/observability/reportToSentry.ts";
 @source "../../../lib/observability/sentryClient.ts";
+@source "../../../lib/theme/bootScript.ts";
+@source "../../../lib/theme/theme.ts";
 @source "../../../../../../libs/shared/ts/src/cards/brand-icons.tsx";

@@ -5,6 +5,7 @@ from .cleanup_tasks import cleanup_stuck_personalization
 from .integration_reconcile_tasks import reconcile_integrations
 from .memory_backfill_tasks import backfill_active_users, backfill_user_memories
 from .memory_email_tasks import process_gmail_emails_to_memory
+from .memory_pattern_tasks import learn_memory_patterns
 from .memory_sweep_tasks import sweep_expired_memories
 from .nurture_tasks import run_nurture_sequence_task
 from .onboarding_tasks import (
@@ -28,6 +29,7 @@ from .workflow_tasks import (
 
 __all__ = [
     "fill_missing_vectors",
+    "learn_memory_patterns",
     "process_gmail_emails_to_memory",
     "process_onboarding_intelligence_task",
     "process_reminder",

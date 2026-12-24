@@ -19,7 +19,8 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-
+import { withCartoKey } from "@/lib/cartoKey";
+import { type Theme, useTheme } from "@/lib/theme/theme";
 import { cn } from "@/lib/utils";
 
 // maplibre-gl 6 resolves its tile worker next to its own module URL, which a
@@ -71,63 +72,6 @@ function mergeHoverPaint<T extends Record<string, unknown>>(
           ];
   }
   return merged as T;
-}
-
-type Theme = "light" | "dark";
-
-// Check document class for theme (works with next-themes, etc.)
-function getDocumentTheme(): Theme | null {
-  if (typeof document === "undefined") return null;
-  if (document.documentElement.classList.contains("dark")) return "dark";
-  if (document.documentElement.classList.contains("light")) return "light";
-  return null;
-}
-
-// Get system preference
-function getSystemTheme(): Theme {
-  if (typeof window === "undefined") return "light";
-  return window.matchMedia("(prefers-color-scheme: dark)").matches
-    ? "dark"
-    : "light";
-}
-
-function useResolvedTheme(themeProp?: "light" | "dark"): Theme {
-  const [detectedTheme, setDetectedTheme] = useState<Theme>(
-    () => getDocumentTheme() ?? getSystemTheme(),
-  );
-
-  useEffect(() => {
-    if (themeProp) return; // Skip detection if theme is provided via prop
-
-    // Watch for document class changes (e.g., next-themes toggling dark class)
-    const observer = new MutationObserver(() => {
-      const docTheme = getDocumentTheme();
-      if (docTheme) {
-        setDetectedTheme(docTheme);
-      }
-    });
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["class"],
-    });
-
-    // Also watch for system preference changes
-    const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
-    const handleSystemChange = (e: MediaQueryListEvent) => {
-      // Only use system preference if no document class is set
-      if (!getDocumentTheme()) {
-        setDetectedTheme(e.matches ? "dark" : "light");
-      }
-    };
-    mediaQuery.addEventListener("change", handleSystemChange);
-
-    return () => {
-      observer.disconnect();
-      mediaQuery.removeEventListener("change", handleSystemChange);
-    };
-  }, [themeProp]);
-
-  return themeProp ?? detectedTheme;
 }
 
 type MapContextValue = {
@@ -205,9 +149,9 @@ function DefaultLoader() {
   return (
     <div className="bg-background/50 absolute inset-0 z-10 flex items-center justify-center backdrop-blur-xs">
       <div className="flex gap-1">
-        <span className="bg-zinc-400/60 size-1.5 animate-pulse rounded-full" />
-        <span className="bg-zinc-400/60 size-1.5 animate-pulse rounded-full [animation-delay:150ms]" />
-        <span className="bg-zinc-400/60 size-1.5 animate-pulse rounded-full [animation-delay:300ms]" />
+        <span className="bg-ink-muted size-1.5 animate-pulse rounded-full" />
+        <span className="bg-ink-muted size-1.5 animate-pulse rounded-full [animation-delay:150ms]" />
+        <span className="bg-ink-muted size-1.5 animate-pulse rounded-full [animation-delay:300ms]" />
       </div>
     </div>
   );
@@ -250,7 +194,8 @@ const MapView = forwardRef<MapRef, MapProps>(function MapView(
   const currentStyleRef = useRef<MapStyleOption | null>(null);
   const styleTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const internalUpdateRef = useRef(false);
-  const resolvedTheme = useResolvedTheme(themeProp);
+  const pageTheme = useTheme();
+  const resolvedTheme = themeProp ?? pageTheme;
 
   const isControlled = viewport !== undefined && onViewportChange !== undefined;
 
@@ -315,6 +260,7 @@ const MapView = forwardRef<MapRef, MapProps>(function MapView(
       container: containerRef.current,
       style: initialStyle,
       renderWorldCopies: false,
+      transformRequest: withCartoKey,
       attributionControl: {
         compact: true,
       },
@@ -634,11 +580,11 @@ function MarkerContent({ children, className }: MarkerContentProps) {
 
 function DefaultMarkerIcon() {
   return (
-    <div className="relative h-4 w-4 rounded-full border-2 border-white bg-blue-500 shadow-lg" />
+    <div className="relative h-4 w-4 rounded-full border-2 border-gleam bg-tag-blue shadow-object" />
   );
 }
 
-function PopupCloseButton({ onClick }: { onClick: () => void }) {
+function PopupCloseButton({ onClick }: Readonly<{ onClick: () => void }>) {
   return (
     <button
       type="button"
@@ -718,7 +664,7 @@ function MarkerPopup({
   return createPortal(
     <div
       className={cn(
-        "bg-popover text-popover-foreground relative max-w-62 rounded-md border p-3 shadow-md",
+        "bg-card text-ink relative max-w-62 rounded-md border p-3",
         "animate-in fade-in-0 zoom-in-95 duration-200 ease-out",
         className,
       )}
@@ -795,7 +741,7 @@ function MarkerTooltip({
   return createPortal(
     <div
       className={cn(
-        "bg-foreground text-background pointer-events-none rounded-md px-2 py-1 text-xs text-balance shadow-md",
+        "bg-foreground text-background pointer-events-none rounded-md px-2 py-1 text-xs text-balance",
         "animate-in fade-in-0 zoom-in-95 duration-200 ease-out",
         className,
       )}
@@ -824,12 +770,12 @@ function MarkerLabel({
   children,
   className,
   position = "top",
-}: MarkerLabelProps) {
+}: Readonly<MarkerLabelProps>) {
   return (
     <div
       className={cn(
         "absolute left-1/2 -translate-x-1/2 whitespace-nowrap",
-        "text-foreground text-[10px] font-medium",
+        "text-foreground text-3xs font-medium",
         labelPositionClasses[position],
         className,
       )}
@@ -841,7 +787,7 @@ function MarkerLabel({
 
 function _ControlGroup({ children }: { children: React.ReactNode }) {
   return (
-    <div className="border-border bg-background [&>button:not(:last-child)]:border-border flex flex-col overflow-hidden rounded-md border shadow-sm [&>button:not(:last-child)]:border-b">
+    <div className="border-border bg-background [&>button:not(:last-child)]:border-border flex flex-col overflow-hidden rounded-md border [&>button:not(:last-child)]:border-b">
       {children}
     </div>
   );
@@ -933,7 +879,7 @@ function MapPopup({
   return createPortal(
     <div
       className={cn(
-        "bg-popover text-popover-foreground relative max-w-62 rounded-md border p-3 shadow-md",
+        "bg-card text-ink relative max-w-62 rounded-md border p-3",
         "animate-in fade-in-0 zoom-in-95 duration-200 ease-out",
         className,
       )}
@@ -1515,7 +1461,9 @@ function buildArcCoordinates(
   // arcs (e.g. Tokyo -> SF) bow the short way. Result may fall outside
   // [-180, 180]; MapLibre renders that correctly on globe/mercator-with-world-copies.
   const rawDx = xTo - x0;
-  const x2 = rawDx > 180 ? xTo - 360 : rawDx < -180 ? xTo + 360 : xTo;
+  let x2 = xTo;
+  if (rawDx > 180) x2 = xTo - 360;
+  else if (rawDx < -180) x2 = xTo + 360;
   const dx = x2 - x0;
   const dy = y2 - y0;
   const distance = Math.hypot(dx, dy);

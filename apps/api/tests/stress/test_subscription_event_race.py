@@ -24,8 +24,15 @@ import pytest
 
 from app.constants.payments import SubscriptionWorkflowSync
 from app.models.outbox_models import SubscriptionAutomationSync
-from app.models.payment_models import SubscriptionDocument, SubscriptionStatus, SubscriptionUpdate
+from app.models.payment_models import (
+    Seller,
+    SubscriptionDocument,
+    SubscriptionStatus,
+    SubscriptionUpdate,
+)
+from app.models.subscription_snapshot import SubscriptionSnapshot
 from app.models.webhook_models import DodoSubscriptionData
+from app.services.payments.dodo_snapshot import dodo_snapshot
 from app.services.payments.subscription_events import (
     SubscriptionEvent,
     SubscriptionEventKind,
@@ -43,8 +50,8 @@ ACTIVATED_AT = datetime(2025, 3, 2, tzinfo=UTC)
 EXPIRED_AT = datetime(2025, 3, 3, tzinfo=UTC)
 
 
-def _subscription_data(status: str) -> DodoSubscriptionData:
-    return DodoSubscriptionData.model_validate(
+def _subscription_data(status: str) -> SubscriptionSnapshot:
+    data = DodoSubscriptionData.model_validate(
         {
             "subscription_id": SUBSCRIPTION_ID,
             "product_id": "prod_abc123",
@@ -68,6 +75,7 @@ def _subscription_data(status: str) -> DodoSubscriptionData:
             "metadata": {"user_id": USER_ID},
         }
     )
+    return dodo_snapshot(data)
 
 
 def _lapsed_row() -> SubscriptionDocument:
@@ -91,7 +99,7 @@ class _RacingSubscriptionRepository:
 
     Both reducers read before either writes (the barrier), and the writes land
     in write_order — so the test can put the OLDER event's write last, the
-    order in which a lost update rewrites history. apply_update_by_dodo_id
+    order in which a lost update rewrites history. apply_update_by_seller_id
     reproduces the real filter semantics: if_not_newer_than is a condition
     on the stored row, not something the caller re-checks afterwards.
     """
@@ -104,8 +112,8 @@ class _RacingSubscriptionRepository:
         self._turn_changed = asyncio.Condition()
         self._reads = 0
 
-    async def get_by_dodo_id(
-        self, dodo_subscription_id: str, *, lock: bool = False
+    async def get_by_seller_id(
+        self, seller: Seller, subscription_id: str, *, lock: bool = False
     ) -> SubscriptionDocument | None:
         # Only each reducer's first read is held at the barrier; later reads see the row as it is.
         self._reads += 1
@@ -119,9 +127,10 @@ class _RacingSubscriptionRepository:
             return self.row.model_copy(deep=True)
         return None
 
-    async def apply_update_by_dodo_id(
+    async def apply_update_by_seller_id(
         self,
-        dodo_subscription_id: str,
+        seller: Seller,
+        subscription_id: str,
         update: SubscriptionUpdate,
         *,
         # Defaulted so an unguarded write — the caller not passing a condition at

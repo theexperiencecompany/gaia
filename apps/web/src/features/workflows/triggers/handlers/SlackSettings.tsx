@@ -32,7 +32,7 @@ export interface SlackConfig extends TriggerConfigDraft {
 export function SlackSettings({
   triggerConfig,
   onConfigChange,
-}: TriggerSettingsProps) {
+}: Readonly<TriggerSettingsProps>) {
   const { integrations } = useIntegrations();
   const config = triggerConfig as SlackConfig;
   const triggerData = config.trigger_data;
@@ -76,7 +76,7 @@ export function SlackSettings({
   // For channel_created, no config needed - just show a simple confirmation
   if (triggerName === "slack_channel_created") {
     return (
-      <p className="text-sm text-zinc-500">
+      <p className="text-sm text-ink-faint">
         This trigger will fire when a new channel is created. No additional
         configuration needed.
       </p>

@@ -1095,7 +1095,15 @@
     "width": 870,
     "height": 494
   },
+  "/images/wallpapers/bands_gradient_1_light.webp": {
+    "width": 1536,
+    "height": 1024
+  },
   "/images/wallpapers/bands_gradient_1.webp": {
+    "width": 1536,
+    "height": 1024
+  },
+  "/images/wallpapers/bands_gradient_black_light.webp": {
     "width": 1536,
     "height": 1024
   },
@@ -1147,25 +1155,13 @@
     "width": 673,
     "height": 1200
   },
-  "/images/wallpapers/subtle_glow_deep_blues.webp": {
+  "/images/wallpapers/subtle_glow_deep_blues_light.webp": {
     "width": 1672,
     "height": 941
   },
-  "/images/wallpapers/swiss_evening.webp": {
-    "width": 1536,
-    "height": 1024
-  },
-  "/images/wallpapers/swiss_morning.webp": {
-    "width": 1536,
-    "height": 1024
-  },
-  "/images/wallpapers/swiss_night.webp": {
-    "width": 1536,
-    "height": 1024
-  },
-  "/images/wallpapers/swiss.webp": {
-    "width": 1536,
-    "height": 1024
+  "/images/wallpapers/subtle_glow_deep_blues.webp": {
+    "width": 1672,
+    "height": 941
   },
   "/images/whats-new-fallback.png": {
     "width": 1920,

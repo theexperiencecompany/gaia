@@ -93,8 +93,7 @@ async def post_decisions(
     whose it is, where no run says.
     """
     config: ProviderConfig | None = await resolve(CredentialProviderName.OPENROUTER)
-    key = config.api_key if config else None
-    if not key:
+    if config is None or not config.api_key:
         raise JevUnconfiguredError("No OpenRouter key saved or set; cannot reach the JEV judge")
     async with recorded_call(
         model,
@@ -102,9 +101,9 @@ async def post_decisions(
         owner=CallOwner(user_id=user_id),
     ) as answer:
         resp = await jev_http_client.post(
-            decisions_url(config.base_url if config else None),
+            decisions_url(config.base_url),
             json={"model": model, "state": state, "questions": questions},
-            headers={"Authorization": f"Bearer {key}"},
+            headers={"Authorization": f"Bearer {config.api_key}"},
         )
         resp.raise_for_status()
         body: object = resp.json()

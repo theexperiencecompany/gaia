@@ -193,7 +193,9 @@ interface FounderLetterProps {
   hidden?: boolean;
 }
 
-export function FounderLetter({ hidden = false }: FounderLetterProps) {
+export function FounderLetter({
+  hidden = false,
+}: Readonly<FounderLetterProps>) {
   const {
     firstName,
     dismissed,
@@ -239,7 +241,7 @@ export function FounderLetter({ hidden = false }: FounderLetterProps) {
 
           {/* Letter content */}
           <div
-            className="relative px-[var(--letter-pad-x)] pt-[var(--letter-pad-t)] pb-[var(--letter-pad-b)]"
+            className="relative px-(--letter-pad-x) pt-(--letter-pad-t) pb-(--letter-pad-b)"
             style={{ fontFamily: BODY_FONT, color: INK }}
           >
             {/* Salutation */}
@@ -287,7 +289,7 @@ export function FounderLetter({ hidden = false }: FounderLetterProps) {
               target="_blank"
               rel="noreferrer"
               onClick={() => track("founder_letter:meeting_clicked", {})}
-              className="mt-1 inline-flex items-center gap-1.5 text-[calc(var(--letter-small)*1.05)] font-semibold underline decoration-[1.5px] underline-offset-4 outline-none transition-opacity hover:opacity-70 focus-visible:ring-2 focus-visible:ring-black/60"
+              className="mt-1 inline-flex items-center gap-1.5 text-[calc(var(--letter-small)*1.05)] font-semibold underline decoration-[1.5px] underline-offset-4 outline-none transition-opacity hover:opacity-70 focus-visible:ring-2 focus-visible:ring-scrim/60"
             >
               {MEETING_CTA}
             </a>

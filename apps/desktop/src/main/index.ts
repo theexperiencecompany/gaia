@@ -167,7 +167,7 @@ function bootMainSurface(): void {
 
   setTimeout(() => {
     const pendingUrl = markMainWindowReady();
-    if (pendingUrl) handleDeepLink(pendingUrl, getMainWindow());
+    if (pendingUrl) void handleDeepLink(pendingUrl, getMainWindow());
     scheduleBackgroundSurfaces();
   }, FALLBACK_SHOW_TIMEOUT_MS);
 }
@@ -222,7 +222,7 @@ if (!gotTheLock) {
     console.log("[Main] Second instance detected");
 
     const url = commandLine.find((arg) => arg.startsWith("gaia://"));
-    if (url) handleDeepLink(url, getMainWindow());
+    if (url) void handleDeepLink(url, getMainWindow());
 
     const win = getMainWindow();
     if (win) {
@@ -238,7 +238,7 @@ if (!gotTheLock) {
 
     const win = getMainWindow();
     if (win && !win.isDestroyed()) {
-      handleDeepLink(url, win);
+      void handleDeepLink(url, win);
     } else {
       setPendingDeepLink(url);
     }
@@ -261,7 +261,7 @@ if (!gotTheLock) {
 
     registerIpcHandlers(() => {
       const pendingUrl = markMainWindowReady();
-      if (pendingUrl) handleDeepLink(pendingUrl, getMainWindow());
+      if (pendingUrl) void handleDeepLink(pendingUrl, getMainWindow());
       scheduleBackgroundSurfaces();
     });
 

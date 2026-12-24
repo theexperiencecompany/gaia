@@ -151,6 +151,24 @@ async def test_block_body_matches_the_documented_wire_contract(
     assert body["message"]
 
 
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/v1/oauth/login/provider/mobile",
+        "/api/v1/mobile-auth/qr",
+        "/api/v1/mobile-auth/qr/claim",
+        "/api/v1/user/me",
+        "/api/v1/payments/subscription-status",
+        "/api/v1/payments/plans",
+        "/api/v1/payments/apple/prepare",
+        "/api/v1/payments/apple/transactions",
+    ],
+)
+def test_a_phone_reaches_the_plans_without_a_plan(path: str) -> None:
+    """Pro is sold in the app: every call from signing in to the purchase answers someone who has none."""
+    assert is_free_path(path)
+
+
 def test_allowlist_snapshot(gated_app: FastAPI) -> None:
     """A prefix frees a whole subtree; adding a route under /api/v1/payments would quietly ship un-monetised without this."""
     free = sorted({path for _, path in _routes(gated_app) if is_free_path(path)})
@@ -199,6 +217,11 @@ def test_allowlist_snapshot(gated_app: FastAPI) -> None:
         "/api/v1/l/unshare",
         "/api/v1/link-preview",
         "/api/v1/mcp/oauth/callback",
+        "/api/v1/mobile-auth/devices",
+        "/api/v1/mobile-auth/devices/device_id",
+        "/api/v1/mobile-auth/link",
+        "/api/v1/mobile-auth/qr",
+        "/api/v1/mobile-auth/qr/claim",
         "/api/v1/notifications/unregister-device",
         "/api/v1/notifications/unsubscribe",
         "/api/v1/oauth/client-metadata.json",
@@ -220,6 +243,8 @@ def test_allowlist_snapshot(gated_app: FastAPI) -> None:
         "/api/v1/onboarding/status",
         "/api/v1/onboarding/writing-style",
         "/api/v1/onboarding/writing-style/regenerate-example",
+        "/api/v1/payments/apple/prepare",
+        "/api/v1/payments/apple/transactions",
         "/api/v1/payments/checkout-session",
         "/api/v1/payments/customer-portal",
         "/api/v1/payments/discount-codes",
@@ -230,6 +255,7 @@ def test_allowlist_snapshot(gated_app: FastAPI) -> None:
         "/api/v1/payments/subscriptions",
         "/api/v1/payments/subscriptions/cancel",
         "/api/v1/payments/verify-payment",
+        "/api/v1/payments/webhooks/apple",
         "/api/v1/payments/webhooks/dodo",
         "/api/v1/platform-auth/discord/callback",
         "/api/v1/platform-auth/slack/callback",
@@ -266,6 +292,30 @@ async def test_llm_spend_under_a_free_prefix_keeps_its_own_gate(gated_client: As
             json={"edited_summary": "short and warm", "profession": "founder"},
         )
     assert response.status_code == 402
+
+
+@pytest.mark.usefixtures("free_caller")
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("GET", "/api/v1/user/me"),
+        ("GET", "/api/v1/onboarding/status"),
+        ("PUT", "/api/v1/onboarding/answers"),
+        ("POST", "/api/v1/onboarding/phase"),
+        ("POST", "/api/v1/onboarding"),
+        ("GET", "/api/v1/payments/plans"),
+        ("GET", "/api/v1/payments/subscription-status"),
+        ("POST", "/api/v1/support/requests"),
+        ("POST", "/api/v1/user/logout"),
+    ],
+)
+async def test_onboarding_up_to_buying_a_plan_needs_no_plan(
+    gated_client: AsyncClient, method: str, path: str
+) -> None:
+    """The phone reads any 402 here as no answer, and a new person without Pro would skip the questions."""
+    response = await gated_client.request(method, path)
+
+    assert response.status_code != 402
 
 
 @pytest.mark.regression

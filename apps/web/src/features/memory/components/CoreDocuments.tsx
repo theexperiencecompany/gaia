@@ -4,6 +4,7 @@ import { Separator, Skeleton, Tabs, TextArea } from "@heroui/react";
 import { FileEmpty02Icon, PencilEdit02Icon } from "@icons";
 import type { MemoryDocType, MemoryDocument } from "@shared/api/generated";
 import { CORE_DOCUMENTS } from "@shared/cards/core-documents";
+import { surfaceVariants } from "@shared/cards/surface";
 import { formatDistanceToNow } from "date-fns";
 import { type ReactNode, useEffect, useState, useTransition } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
@@ -17,17 +18,17 @@ import { toast } from "@/lib/toast";
 
 const MARKDOWN_COMPONENTS: Components = {
   h1: ({ children }) => (
-    <h1 className="mt-4 mb-2 text-base font-semibold text-white first:mt-0">
+    <h1 className="mt-4 mb-2 text-base font-semibold text-ink-strong first:mt-0">
       {children}
     </h1>
   ),
   h2: ({ children }) => (
-    <h2 className="mt-4 mb-2 text-sm font-semibold text-white first:mt-0">
+    <h2 className="mt-4 mb-2 text-sm font-semibold text-ink-strong first:mt-0">
       {children}
     </h2>
   ),
   h3: ({ children }) => (
-    <h3 className="mt-3 mb-1 text-sm font-medium text-white first:mt-0">
+    <h3 className="mt-3 mb-1 text-sm font-medium text-ink-strong first:mt-0">
       {children}
     </h3>
   ),
@@ -40,10 +41,10 @@ const MARKDOWN_COMPONENTS: Components = {
   ),
   li: ({ children }) => <li>{children}</li>,
   strong: ({ children }) => (
-    <strong className="font-semibold text-zinc-100">{children}</strong>
+    <strong className="font-semibold text-ink">{children}</strong>
   ),
   code: ({ children }) => (
-    <code className="rounded bg-zinc-900 px-1 py-0.5 font-mono text-xs">
+    <code className="rounded bg-panel px-1 py-0.5 font-mono text-xs">
       {children}
     </code>
   ),
@@ -69,7 +70,7 @@ export function CoreDocuments() {
         if (!cancelled) setLoading(false);
       }
     };
-    fetchDocuments();
+    void fetchDocuments();
     return () => {
       cancelled = true;
     };
@@ -178,10 +179,10 @@ export function CoreDocuments() {
         </Tabs.ListContainer>
       </Tabs>
 
-      <div className="rounded-2xl bg-zinc-800 px-5 py-4">
+      <div className={surfaceVariants({ pad: "none", className: "px-5 py-4" })}>
         {/* Description row */}
         {meta?.description && (
-          <p className="text-sm text-zinc-300">{meta.description}</p>
+          <p className="text-sm text-ink-body">{meta.description}</p>
         )}
 
         {/* Meta row — version + updated timestamp, separated by divider */}
@@ -194,9 +195,9 @@ export function CoreDocuments() {
               })}
             />
             <div className="flex items-center justify-between gap-3">
-              <p className="flex items-center gap-1.5 text-xs text-zinc-500">
+              <p className="flex items-center gap-1.5 text-xs text-ink-faint">
                 <span>v{document.version}</span>
-                <span className="size-0.5 rounded-full bg-zinc-600" />
+                <span className="size-0.5 rounded-full bg-ink-ghost" />
                 <span>
                   updated{" "}
                   {formatDistanceToNow(new Date(document.updated_at), {
@@ -231,9 +232,9 @@ export function CoreDocuments() {
   );
 }
 
-function DocumentMarkdown({ content }: { content: string }) {
+function DocumentMarkdown({ content }: Readonly<{ content: string }>) {
   return (
-    <div className="text-sm leading-relaxed text-zinc-300">
+    <div className="text-sm leading-relaxed text-ink-body">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={MARKDOWN_COMPONENTS}

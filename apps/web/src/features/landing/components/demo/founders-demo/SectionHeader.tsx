@@ -14,7 +14,7 @@ export default function SectionHeader({
   integrations,
   integrationsLoading,
   labelIcon,
-}: {
+}: Readonly<{
   label: string;
   headline: ReactNode;
   description: string;
@@ -22,7 +22,7 @@ export default function SectionHeader({
   /** Eager when the section starts in the first viewport. */
   integrationsLoading?: ImageProps["loading"];
   labelIcon?: ReactNode;
-}) {
+}>) {
   const ref = useRef<HTMLDivElement>(null);
   const inView = useInView(ref, { once: true, amount: 0.15 });
 
@@ -41,7 +41,7 @@ export default function SectionHeader({
         initial={{ opacity: 0, y: 16 }}
         animate={inView ? { opacity: 1, y: 0 } : {}}
         transition={{ duration: 0.6, ease, delay: 0.08 }}
-        className="font-serif mb-5 max-w-5xl text-5xl font-normal text-white sm:text-5xl"
+        className="font-serif mb-5 max-w-5xl text-5xl font-normal text-ink-strong sm:text-5xl"
       >
         {headline}
       </m.h2>
@@ -49,7 +49,7 @@ export default function SectionHeader({
         initial={{ opacity: 0, y: 16 }}
         animate={inView ? { opacity: 1, y: 0 } : {}}
         transition={{ duration: 0.6, ease, delay: 0.16 }}
-        className="mb-4 max-w-2xl text-lg font-light leading-relaxed text-zinc-400"
+        className="mb-4 max-w-2xl text-lg font-light leading-relaxed text-ink-muted"
       >
         {description}
       </m.p>

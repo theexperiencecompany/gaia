@@ -25,7 +25,7 @@ import {
   SystemChecksStep,
 } from "../components/shared-steps.js";
 import { BOX_BORDER, MARK, THEME_COLOR } from "../constants.js";
-import type { CLIStore } from "../store.js";
+import type { CLIState, CLIStore } from "../store.js";
 import type {
   ExistingRepoAction,
   InfisicalCredentials,
@@ -466,6 +466,7 @@ export const InfisicalSetupStep: React.FC<{
       {fields.map((field, idx) => {
         const isSensitive =
           field.key.includes("SECRET") || field.key.includes("TOKEN");
+        const shown = isSensitive ? "*".repeat(8) : values[field.key];
         return (
           <Box key={field.key} flexDirection="column" marginBottom={1}>
             <Box>
@@ -494,11 +495,7 @@ export const InfisicalSetupStep: React.FC<{
             ) : (
               <Box marginLeft={2}>
                 <Text color={values[field.key] ? "green" : "gray"}>
-                  {values[field.key]
-                    ? isSensitive
-                      ? `✓ ${"*".repeat(8)}`
-                      : `✓ ${values[field.key]}`
-                    : "(not set)"}
+                  {values[field.key] ? `✓ ${shown}` : "(not set)"}
                 </Text>
               </Box>
             )}
@@ -522,7 +519,7 @@ export const InfisicalSetupStep: React.FC<{
 };
 
 // Component for configuring multiple env vars in a group at once
-export const EnvGroupConfigStep: React.FC<{
+const EnvGroupConfigStep: React.FC<{
   category: EnvCategory;
   currentIndex: number;
   totalGroups: number;
@@ -619,6 +616,9 @@ export const EnvGroupConfigStep: React.FC<{
         {category.variables.map((envVar, idx) => {
           const isActive = idx === activeIndex;
           const hasDefault = !!envVar.defaultValue;
+          const emptyHint = envVar.required
+            ? "Enter a value (required)"
+            : "Press Enter to skip";
 
           return (
             <Box key={envVar.name} flexDirection="column" marginBottom={1}>
@@ -654,11 +654,7 @@ export const EnvGroupConfigStep: React.FC<{
                     }}
                     onSubmit={handleFieldSubmit}
                     placeholder={
-                      hasDefault
-                        ? `Default: ${envVar.defaultValue}`
-                        : envVar.required
-                          ? "Enter a value (required)"
-                          : "Press Enter to skip"
+                      hasDefault ? `Default: ${envVar.defaultValue}` : emptyHint
                     }
                   />
                 </Box>
@@ -772,6 +768,15 @@ export const AlternativeGroupSelectionStep: React.FC<
   const isOnField = currentItem?.type === "field";
   const isOnSubmit = currentItem?.type === "submit";
 
+  const toggleProvider = (catIdx: number) => {
+    setEnabledProviders((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(catIdx)) next.add(catIdx);
+      return next;
+    });
+    if (error) setError(null);
+  };
+
   useInput((input, key) => {
     // Clamp navIndex if navItems changed (e.g., when toggling a provider)
     const clampedIndex = Math.min(navIndex, navItems.length - 1);
@@ -780,43 +785,21 @@ export const AlternativeGroupSelectionStep: React.FC<
       return;
     }
 
-    if (isOnField) {
-      // When on a field, only handle navigation keys (not typing)
-      if (key.upArrow) {
-        setNavIndex((prev) => Math.max(0, prev - 1));
-      } else if (key.downArrow || key.tab) {
-        setNavIndex((prev) => Math.min(navItems.length - 1, prev + 1));
-      }
-      // Don't handle return here - TextInput handles it
-    } else if (isOnSubmit) {
-      // On submit button
-      if (key.upArrow) {
-        setNavIndex((prev) => Math.max(0, prev - 1));
-      } else if (key.return || input === " ") {
-        handleSubmit();
-      }
-    } else {
-      // On provider toggle
-      if (key.upArrow) {
-        setNavIndex((prev) => Math.max(0, prev - 1));
-      } else if (key.downArrow || key.tab) {
-        setNavIndex((prev) => Math.min(navItems.length - 1, prev + 1));
-      } else if (key.return || input === " ") {
-        // Toggle provider enabled state
-        if (currentItem?.type === "provider") {
-          const catIdx = currentItem.categoryIndex;
-          setEnabledProviders((prev) => {
-            const next = new Set(prev);
-            if (next.has(catIdx)) {
-              next.delete(catIdx);
-            } else {
-              next.add(catIdx);
-            }
-            return next;
-          });
-          if (error) setError(null);
-        }
-      }
+    const isDown = key.downArrow || key.tab;
+    if (key.upArrow) {
+      setNavIndex((prev) => Math.max(0, prev - 1));
+      return;
+    }
+    if (isDown && !isOnSubmit) {
+      setNavIndex((prev) => Math.min(navItems.length - 1, prev + 1));
+      return;
+    }
+    // On a field, TextInput handles every other key, return included.
+    if (isOnField || !(key.return || input === " ")) return;
+    if (isOnSubmit) {
+      handleSubmit();
+    } else if (currentItem?.type === "provider") {
+      toggleProvider(currentItem.categoryIndex);
     }
   });
 
@@ -1026,7 +1009,7 @@ export const AlternativeGroupSelectionStep: React.FC<
   );
 };
 
-export const EnvConfigStep: React.FC<{
+const EnvConfigStep: React.FC<{
   currentVar: EnvVar;
   currentIndex: number;
   totalCount: number;
@@ -1062,6 +1045,7 @@ export const EnvConfigStep: React.FC<{
   };
 
   const hasDefault = !!currentVar.defaultValue;
+  const emptyHint = currentVar.required ? "required" : "skip with Enter";
 
   return (
     <Box
@@ -1104,11 +1088,7 @@ export const EnvConfigStep: React.FC<{
           }}
           onSubmit={handleSubmit}
           placeholder={
-            hasDefault
-              ? `Default: ${currentVar.defaultValue}`
-              : currentVar.required
-                ? "required"
-                : "skip with Enter"
+            hasDefault ? `Default: ${currentVar.defaultValue}` : emptyHint
           }
         />
       </Box>
@@ -1133,6 +1113,52 @@ export const EnvConfigStep: React.FC<{
     </Box>
   );
 };
+
+/** What the two install steps show the same way. */
+export const dependencyProgress = ({ data }: CLIState) => ({
+  phase: data.dependencyPhase || "",
+  progress: data.dependencyProgress || 0,
+  logs: data.dependencyLogs || [],
+});
+
+/** The questions of the environment step, or its spinner between them. */
+export const EnvironmentStep: React.FC<{
+  store: CLIStore;
+  state: CLIState;
+}> = ({ store, state }) => (
+  <>
+    {state.inputRequest?.id === "env_var" && state.data.currentEnvVar && (
+      <EnvConfigStep
+        currentVar={state.data.currentEnvVar}
+        currentIndex={state.data.envVarIndex || 0}
+        totalCount={state.data.envVarTotal || 0}
+        onSubmit={(value) => store.submitInput("env_var", value)}
+        onSkip={() => store.submitInput("env_var", "")}
+      />
+    )}
+
+    {state.inputRequest?.id === "env_group" && state.data.currentEnvGroup && (
+      <EnvGroupConfigStep
+        category={state.data.currentEnvGroup}
+        currentIndex={state.data.envGroupIndex || 0}
+        totalGroups={state.data.envGroupTotal || 0}
+        onSubmit={(values) => store.submitInput("env_group", values)}
+      />
+    )}
+
+    {state.inputRequest?.id === "env_alternatives" &&
+      state.data.alternativeGroups && (
+        <AlternativeGroupSelectionStep
+          alternatives={state.data.alternativeGroups}
+          onSubmit={(selectedGroups, values) =>
+            store.submitInput("env_alternatives", { selectedGroups, values })
+          }
+        />
+      )}
+
+    {!state.inputRequest && <EnvSetupSpinnerStep status={state.status} />}
+  </>
+);
 
 export const InitScreen: React.FC<{ store: CLIStore }> = ({ store }) => {
   const state = useCLIState(store);
@@ -1199,42 +1225,8 @@ export const InitScreen: React.FC<{ store: CLIStore }> = ({ store }) => {
         />
       )}
 
-      {state.step === "Environment Setup" &&
-        state.inputRequest?.id === "env_var" &&
-        state.data.currentEnvVar && (
-          <EnvConfigStep
-            currentVar={state.data.currentEnvVar}
-            currentIndex={state.data.envVarIndex || 0}
-            totalCount={state.data.envVarTotal || 0}
-            onSubmit={(value) => store.submitInput("env_var", value)}
-            onSkip={() => store.submitInput("env_var", "")}
-          />
-        )}
-
-      {state.step === "Environment Setup" &&
-        state.inputRequest?.id === "env_group" &&
-        state.data.currentEnvGroup && (
-          <EnvGroupConfigStep
-            category={state.data.currentEnvGroup}
-            currentIndex={state.data.envGroupIndex || 0}
-            totalGroups={state.data.envGroupTotal || 0}
-            onSubmit={(values) => store.submitInput("env_group", values)}
-          />
-        )}
-
-      {state.step === "Environment Setup" &&
-        state.inputRequest?.id === "env_alternatives" &&
-        state.data.alternativeGroups && (
-          <AlternativeGroupSelectionStep
-            alternatives={state.data.alternativeGroups}
-            onSubmit={(selectedGroups, values) =>
-              store.submitInput("env_alternatives", { selectedGroups, values })
-            }
-          />
-        )}
-
-      {state.step === "Environment Setup" && !state.inputRequest && (
-        <EnvSetupSpinnerStep status={state.status} />
+      {state.step === "Environment Setup" && (
+        <EnvironmentStep store={store} state={state} />
       )}
 
       {state.step === "Finished" && (
@@ -1246,21 +1238,19 @@ export const InitScreen: React.FC<{ store: CLIStore }> = ({ store }) => {
         />
       )}
 
-      {(state.step === "Install Tools" || state.step === "Project Setup") && (
+      {state.step === "Install Tools" && (
         <DependencyInstallStep
-          title={
-            state.step === "Install Tools"
-              ? "Installing Tools"
-              : "Project Setup"
-          }
-          phase={state.data.dependencyPhase || ""}
-          progress={state.data.dependencyProgress || 0}
-          isComplete={
-            state.step === "Install Tools"
-              ? state.data.toolComplete || false
-              : state.data.dependencyComplete || false
-          }
-          logs={state.data.dependencyLogs || []}
+          title="Installing Tools"
+          {...dependencyProgress(state)}
+          isComplete={state.data.toolComplete || false}
+        />
+      )}
+
+      {state.step === "Project Setup" && (
+        <DependencyInstallStep
+          title="Project Setup"
+          {...dependencyProgress(state)}
+          isComplete={state.data.dependencyComplete || false}
         />
       )}
 

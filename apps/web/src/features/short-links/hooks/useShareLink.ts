@@ -103,10 +103,14 @@ export function useShareLink(target: LinkTarget): ShareLink {
     },
   });
 
+  let pending: "copy" | "stop" | null = null;
+  if (copy.isPending) pending = "copy";
+  else if (stop.isPending) pending = "stop";
+
   return {
     link,
     isShared: Boolean(link),
-    pending: copy.isPending ? "copy" : stop.isPending ? "stop" : null,
+    pending,
     copyLink: () => copy.mutate(),
     stopSharing: () => stop.mutate(),
     onMenuOpenChange: setMenuOpen,

@@ -50,6 +50,13 @@
       "cache": true,
       "inputs": ["typecheck", "^production", "{projectRoot}/tsconfig.json"]
     },
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm vitest run --config vitest.config.ts",
+        "cwd": "{projectRoot}"
+      }
+    },
     "clean": {
       "executor": "nx:run-commands",
       "options": {

@@ -17,19 +17,19 @@ interface EmailListProps {
 
 function extractSenderName(from: string): string {
   // Extract name before email or use email if no name
-  const match = from.match(/^"?([^"<]+)"?\s*</);
+  const match = /^"?([^"<]+)"?\s*</.exec(from);
   if (match) {
     return match[1].trim();
   }
 
   // If no angle brackets, check for name before space
-  const spaceMatch = from.match(/^([^<]+)\s+</);
+  const spaceMatch = /^([^<]+)\s+</.exec(from);
   if (spaceMatch) {
     return spaceMatch[1].trim();
   }
 
   // Extract just the email part if no name
-  const emailMatch = from.match(/<([^>]+)>/);
+  const emailMatch = /<([^>]+)>/.exec(from);
   if (emailMatch) {
     return emailMatch[1].split("@")[0];
   }
@@ -45,23 +45,23 @@ function formatTime(time: string | null): string {
  * Relative time label for one email row. Locale-dependent formatting runs
  * after mount so the server-rendered markup matches (no hydration mismatch).
  */
-function EmailTime({ time }: { time: string | null }) {
+function EmailTime({ time }: Readonly<{ time: string | null }>) {
   const [label, setLabel] = useState("");
 
   useEffect(() => {
     setLabel(formatTime(time));
   }, [time]);
 
-  return <Text className="text-xs text-gray-400">{label}</Text>;
+  return <Text className="text-xs text-ink-muted">{label}</Text>;
 }
 
 export function EmailListCard({
   emails,
-  backgroundColor = "bg-zinc-800",
+  backgroundColor = "bg-card",
   maxHeight = "max-h-[300px]",
   isCollapsible = true,
   footer,
-}: EmailListProps) {
+}: Readonly<EmailListProps>) {
   const appendToInput = useAppendToInput();
 
   const handleEmailClick = (email: EmailFetchData) => {
@@ -77,12 +77,12 @@ export function EmailListCard({
     const isSingle = emails.length === 1;
     const content = (
       <Box
-        className={`w-full max-w-2xl ${backgroundColor} px-3 text-white ${
+        className={`w-full max-w-2xl ${backgroundColor} px-3 text-ink-strong ${
           isSingle ? "rounded-2xl py-1" : "rounded-3xl py-3"
         }`}
       >
         {/* Email List */}
-        <ScrollShadow className={`${maxHeight} divide-y divide-zinc-800`}>
+        <ScrollShadow className={`${maxHeight} divide-y divide-line`}>
           {!!emails &&
             emails.length > 0 &&
             emails.map((email) => (
@@ -91,17 +91,17 @@ export function EmailListCard({
                 text={`Ask about this email from ${extractSenderName(email.from || "Unknown Sender")}`}
               >
                 <Press
-                  className="group flex w-full cursor-pointer items-center gap-3 p-3 text-left sm:gap-4 transition-colors hover:bg-zinc-700"
+                  className="group flex w-full cursor-pointer items-center gap-3 p-3 text-left sm:gap-4 transition-colors hover:bg-tint"
                   onPress={() => handleEmailClick(email)}
                 >
                   <Box className="w-20 flex-shrink-0 sm:w-40">
-                    <Text className="block truncate text-sm font-medium text-gray-300">
+                    <Text className="block truncate text-sm font-medium text-ink-body">
                       {extractSenderName(email.from || "Unknown Sender")}
                     </Text>
                   </Box>
 
                   <Box className="min-w-0 flex-1">
-                    <Text className="block truncate text-sm text-white group-hover:text-gray-100">
+                    <Text className="block truncate text-sm text-ink-strong group-hover:text-ink">
                       {email.subject || "Unknown Subject"}
                     </Text>
                   </Box>

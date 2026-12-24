@@ -5,7 +5,7 @@ PDF/DOCX/XLSX/PPTX/CSV are extracted locally (no network call) via local_documen
 
 import asyncio
 from pathlib import Path
-from typing import TYPE_CHECKING, Union, cast
+from typing import TYPE_CHECKING, cast
 
 from langchain_core.messages import BaseMessage
 
@@ -130,7 +130,7 @@ class DocumentProcessor:
 
     async def process_file(
         self, file_content: bytes, content_type: str, filename: str
-    ) -> Union[str, list[DocumentSummaryModel], DocumentSummaryModel]:
+    ) -> str | list[DocumentSummaryModel] | DocumentSummaryModel:
         """Process and summarize a file based on its content type."""
         log.set(filename=filename, content_type=content_type)
         try:
@@ -365,7 +365,7 @@ class DocumentProcessor:
 
 async def generate_file_summary(
     file_content: bytes, content_type: str, filename: str, *, user_id: str
-) -> Union[str, list[DocumentSummaryModel], DocumentSummaryModel]:
+) -> str | list[DocumentSummaryModel] | DocumentSummaryModel:
     """Generate a description for a file based on its content type.
 
     Args:
