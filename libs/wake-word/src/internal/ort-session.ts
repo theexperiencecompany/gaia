@@ -10,13 +10,11 @@ interface OrtTensorLike {
 }
 
 /** Minimal structural view of an onnxruntime Tensor constructor. */
-interface OrtTensorCtor {
-  new (
-    type: TypedTensor["type"],
-    data: TensorData,
-    dims: number[],
-  ): OrtTensorLike;
-}
+type OrtTensorCtor = new (
+  type: TypedTensor["type"],
+  data: TensorData,
+  dims: number[],
+) => OrtTensorLike;
 
 /** Minimal structural view of an onnxruntime InferenceSession. */
 interface OrtRunSession {
