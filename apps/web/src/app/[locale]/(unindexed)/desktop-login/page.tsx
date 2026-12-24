@@ -20,9 +20,9 @@ function isServerFormReason(value: unknown): value is DesktopServerFormReason {
  */
 export default async function DesktopLoginPage({
   searchParams,
-}: {
+}: Readonly<{
   searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
+}>) {
   const { [DESKTOP_SERVER_FORM_PARAM]: reason } = await searchParams;
   const isSelfHosted = (await resolveInstanceAuthMode()) === "local";
   return (

@@ -15,6 +15,7 @@ import subprocess
 
 CI = Path(__file__).parent.parent
 SCRIPT = CI / "deploy.sh"
+ENTRYPOINT = CI.parent / "docker-entrypoint.sh"
 IMAGE = "ghcr.io/theexperiencecompany/gaia:2611.21.abc1234"
 ENV_SECRET = "postgresql://user:hunter2@postgres/gaia"
 
@@ -137,6 +138,37 @@ def test_the_release_step_runs_as_one_job_and_touches_no_service(tmp_path: Path)
     result, calls = _migrate(tmp_path, state)
     assert result.returncode == 0, result.stdout + result.stderr
     assert _steps(calls) == ["create release", "rm release"]
+
+
+def test_the_job_does_not_wait_for_a_file_store_it_cannot_mount(tmp_path: Path) -> None:
+    state = _swarm(tmp_path)
+    _, calls = _migrate(tmp_path, state)
+    create = next(call for call in calls if call[:2] == ["service", "create"])
+    assert create[create.index("--env") + 1] == "JUICEFS_MOUNT=off"
+
+    bin_dir = tmp_path / "entrypoint-bin"
+    bin_dir.mkdir()
+    touched = tmp_path / "touched"
+    for tool in ("juicefs", "mountpoint", "python"):
+        stub = bin_dir / tool
+        stub.write_text(f'#!/bin/sh\necho "{tool} $*" >> "{touched}"\nexit 1\n')
+        stub.chmod(0o755)
+    storage = ("R2_ACCOUNT_ID", "R2_BUCKET", "R2_ACCESS_KEY", "R2_SECRET_KEY")
+    result = subprocess.run(
+        ["sh", str(ENTRYPOINT), "echo", "the job ran"],
+        env={
+            "PATH": f"{bin_dir}:{os.environ['PATH']}",
+            **dict.fromkeys((*storage, "JUICEFS_META_URL_TEMPLATE"), "set"),
+            "JUICEFS_MOUNT": "off",
+        },
+        capture_output=True,
+        text=True,
+        timeout=20,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines()[-1] == "the job ran"
+    assert not touched.exists(), touched.read_text()
 
 
 def test_a_failed_release_step_fails_the_deploy(tmp_path: Path) -> None:

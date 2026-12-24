@@ -56,7 +56,7 @@ EXECUTOR_RUN = AgentRunStarted(
 )
 TASK_DEDUPE = Dedupe(key="task-1", occurred_at=datetime(2026, 10, 9, tzinfo=UTC))
 CANCELLED = SubscriptionCancelled(
-    subscription_id="sub123", product_id="prod_1", billing_interval="Month"
+    seller="dodo", subscription_id="sub123", product_id="prod_1", billing_interval="Month"
 )
 OCCURRED_AT = datetime(2026, 10, 8, 6, 30, tzinfo=UTC)
 #: 23:00 IST on Oct 8, which is still Oct 8 17:30 UTC; two hours later is Oct 9 in IST.
@@ -64,7 +64,7 @@ LATE_EVENING_IST = datetime(2026, 10, 8, 17, 30, tzinfo=UTC)
 IST_DAY_START = datetime(2026, 10, 8, tzinfo=ANALYTICS_DAY_TIMEZONE)
 SUBMITTED = ChatMessageSubmitted(source="web", has_files=False, stream_id="s-1", is_retry=False)
 ACTIVATED = SubscriptionActivated(
-    subscription_id="sub123", plan_name="Pro", currency="USD", amount=9.99
+    seller="dodo", subscription_id="sub123", plan_name="Pro", currency="USD", amount=9.99
 )
 
 # ---------------------------------------------------------------------------
@@ -180,7 +180,9 @@ class TestCapture:
         assert event["analytics"] == {"user_id": USER_1.value, "event": "memory:cleared"}
 
     def test_a_none_field_is_left_out_not_sent_as_null(self, mock_posthog):
-        capture(USER_1, PaymentSucceeded(payment_id="pay_1", currency="USD", amount=None))
+        capture(
+            USER_1, PaymentSucceeded(seller="dodo", payment_id="pay_1", currency="USD", amount=None)
+        )
 
         props = mock_posthog.capture.call_args.kwargs["properties"]
         assert "amount" not in props

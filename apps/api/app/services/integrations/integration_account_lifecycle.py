@@ -159,9 +159,12 @@ async def _restore_account(
 
 @unit_of_work
 async def record_connected_account(
-    user_id: str, integration: OAuthIntegration, connected_account_id: str
+    user_id: str,
+    integration: OAuthIntegration,
+    connected_account_id: str,
+    replaces_account_id: str = "",  # pragma: no mutate — any id no account has means a new one
 ) -> AccountConnected | AccountLimitReached:
-    """Add a freshly authorized account, or let it supersede the account with the same identity.
+    """Add a freshly authorized account, or let it supersede the one it reconnects or shares an identity with.
 
     The account list is read, changed and saved under the user's lock on this integration, so
     two accounts connecting at once both land. The replaced provider account is owed a revoke
@@ -171,7 +174,7 @@ async def record_connected_account(
     record = await user_integration_repository.lock_record(user_id, integration.id)
     uow.after_commit(partial(invalidate_user_integration_caches, user_id))
     return await _record_connected_account_locked(
-        user_id, integration, connected_account_id, record
+        user_id, integration, connected_account_id, record, replaces_account_id
     )
 
 
@@ -196,6 +199,7 @@ async def _record_connected_account_locked(
     integration: OAuthIntegration,
     connected_account_id: str,
     record: UserIntegrationDocument | None,
+    replaces_account_id: str,
 ) -> AccountConnected | AccountLimitReached:
     accounts = list(record.accounts) if record else []
     previous_primary = record.primary_account_id if record else None
@@ -204,7 +208,11 @@ async def _record_connected_account_locked(
         return await _restore_account(user_id, integration, record, existing)
 
     identity = await _identity_or_empty(user_id, integration, connected_account_id)
-    superseded = next((a for a in accounts if _same_identity(a.identity, identity)), None)
+    twin = next((a for a in accounts if _same_identity(a.identity, identity)), None)
+    reconnecting = next((a for a in accounts if a.id == replaces_account_id), None)
+    superseded = twin or reconnecting
+    # Signed in as someone else: the reconnected account is now that person, so it drops the old name.
+    is_same_person = superseded is twin or not identity
 
     if superseded is None and len(accounts) >= MAX_ACCOUNTS_PER_INTEGRATION:
         await get_composio_service().delete_connected_account(connected_account_id)
@@ -219,7 +227,7 @@ async def _record_connected_account_locked(
         label=account_label(
             integration, identity, {a.label for a in accounts if a is not superseded}
         ),
-        nickname=superseded.nickname if superseded else None,
+        nickname=superseded.nickname if superseded and is_same_person else None,
     )
     if superseded is not None:
         accounts = [account if a is superseded else a for a in accounts]
@@ -228,6 +236,11 @@ async def _record_connected_account_locked(
     primary = pick_primary(accounts, previous_primary)
 
     await _save_and_revoke_superseded(user_id, integration.id, accounts, primary, superseded)
+
+    if twin is not None and reconnecting is not None and twin is not reconnecting:
+        # Signed back in as an account that is already here: one of the two is enough.
+        remaining = await remove_account(user_id, integration.id, reconnecting.id)
+        primary = remaining.primary_account_id if remaining else primary
 
     log.set_ns(
         "integration_account",

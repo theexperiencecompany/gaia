@@ -1,5 +1,5 @@
-import * as fs from "fs";
-import * as path from "path";
+import * as fs from "node:fs";
+import * as path from "node:path";
 import {
   runConcurrentInteractiveCommands,
   runInteractiveCommand,
@@ -87,7 +87,7 @@ export async function runLogs(): Promise<void> {
           cmd: "powershell",
           args: [
             "-Command",
-            `Get-Content -Path '${devLogPath.replace(/'/g, "''")}' -Wait -Tail 200`,
+            `Get-Content -Path '${devLogPath.replaceAll("'", "''")}' -Wait -Tail 200`,
           ],
           cwd: repoPath,
         },

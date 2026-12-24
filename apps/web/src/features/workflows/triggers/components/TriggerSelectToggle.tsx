@@ -7,7 +7,7 @@
 "use client";
 
 import { Input, ListBox, Select } from "@heroui/react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { inputVariants } from "@/components/shared/controlVariants";
 import { fieldVariants } from "@/components/shared/fieldVariants";
 import { GaiaListBoxItem } from "@/components/shared/GaiaListBoxItem";
@@ -21,7 +21,7 @@ export function TriggerSelectToggle({
   tagInputProps,
   searchConfig,
   allowManualInput = true,
-}: TriggerSelectToggleProps) {
+}: Readonly<TriggerSelectToggleProps>) {
   const [useManualInput, setUseManualInput] = useState(false);
 
   const {
@@ -42,13 +42,11 @@ export function TriggerSelectToggle({
         : [],
     );
 
-    const valueContent = renderValue
-      ? renderValue(selectedItems)
-      : selectedItems.length > 0
-        ? `${selectedItems.length} selected`
-        : isLoading
-          ? "Loading..."
-          : placeholder;
+    let valueContent: ReactNode = placeholder;
+    if (renderValue) valueContent = renderValue(selectedItems);
+    else if (selectedItems.length > 0)
+      valueContent = `${selectedItems.length} selected`;
+    else if (isLoading) valueContent = "Loading...";
 
     return (
       <div className="space-y-2">

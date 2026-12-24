@@ -33,7 +33,7 @@ const commands = [
   })),
 ];
 
-(async () => {
+void (async () => {
   try {
     await bot.api.setMyCommands(commands);
     setCommandsLogger.info("set_commands_succeeded", {

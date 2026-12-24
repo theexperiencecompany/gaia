@@ -4,7 +4,7 @@
  * @module lib/child-process
  */
 
-import { spawn } from "child_process";
+import { spawn } from "node:child_process";
 import { execa } from "execa";
 
 /** Whole lines of a failed command's output an error quotes; never a cut mid-word. */

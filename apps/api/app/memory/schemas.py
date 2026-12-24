@@ -7,10 +7,11 @@ just to document the code. The public API contract lives in
 app.models.memory_models.
 """
 
-from datetime import datetime
-from typing import cast
+from datetime import UTC, date, datetime
+from typing import Annotated, cast
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     Field,
     ValidationError,
@@ -27,6 +28,25 @@ from app.constants.memory import (
     ReconcileOutcome,
 )
 from shared.py.wide_events import log
+
+
+def _as_stated(value: datetime) -> datetime:
+    """Keep the clock reading the model wrote, as UTC, so a stored date reads back as the same day.
+
+    The model writes dates with no zone or a guessed one; converting a guess moves midnight a day.
+    """
+    return value.replace(tzinfo=UTC)
+
+
+#: When something happened, as the model stated it.
+StatedDatetime = Annotated[datetime, AfterValidator(_as_stated)]
+
+
+def event_day(kind: str, occurred_start: datetime | None) -> date | None:
+    """Return the day of something that happened; None for a fact, whose date can change."""
+    if kind != MemoryKind.EXPERIENCE or occurred_start is None:
+        return None
+    return occurred_start.date()
 
 
 class ExtractedEntity(BaseModel):
@@ -78,13 +98,14 @@ class ExtractedFact(BaseModel):
             "Decide this first: it routes the assertion. One of 'durable', "
             "'state', 'task' or 'journal', and only here, never in 'kind'. "
             "How long this assertion stays true. 'durable': identity, "
-            "relationships, preferences, style, health, values, long-run goals. "
-            "Never expires. 'state': a value that was only true as of a "
+            "relationships, preferences, style, health, values, long-run goals, and "
+            "anything that happened in the user's life outside this chat (a visit, an "
+            "event attended, a purchase, a gift, someone met), with its date. Never expires. 'state': a value that was only true as of a "
             "moment (counts, balances, metrics, connection status, deployment "
             "state, open bugs, in-flight applications, anything you would write "
-            "'as of <date>'). Expires. 'task': a commitment, deadline or "
+            "'as of <date>'); never a past event. Expires. 'task': a commitment, deadline or "
             "intention. Becomes an agenda item, never a plain fact. 'journal': "
-            "what happened today, anything GAIA itself recommended, produced, "
+            "what this conversation was about, anything GAIA itself recommended, produced, "
             "drafted or advised, or a world fact merely looked up. Becomes a "
             "journal line, never a fact. When torn between durable and state, "
             "choose state."
@@ -96,7 +117,8 @@ class ExtractedFact(BaseModel):
             "item still takes one of these two here, its shelf life goes in "
             "'shelf_life'. 'fact' for knowledge about the user and their world "
             "(preferences, relationships, identity mappings, context, commitments); "
-            "'experience' for something that happened (an event, a trip, a decision made)."
+            "'experience' for something that happened, big or small (an event attended, a "
+            "trip, a purchase, a gift, someone met, a decision made)."
         )
     )
     category_path: str = Field(
@@ -119,14 +141,14 @@ class ExtractedFact(BaseModel):
             "'entities'. Empty if the fact asserts no relationship."
         ),
     )
-    occurred_start: datetime | None = Field(
+    occurred_start: StatedDatetime | None = Field(
         default=None,
         description=(
             "When the described event starts/started, as an absolute datetime "
             "resolved against today's date. Null for timeless facts like preferences."
         ),
     )
-    occurred_end: datetime | None = Field(
+    occurred_end: StatedDatetime | None = Field(
         default=None,
         description="When the described event ends/ended, if it spans time. Usually null.",
     )
@@ -140,6 +162,11 @@ class ExtractedFact(BaseModel):
         ),
     )
 
+    @property
+    def happened_on(self) -> date | None:
+        """The day this happened, when it is something that happened."""
+        return event_day(self.kind, self.occurred_start)
+
 
 class AgendaUpdate(BaseModel):
     """One open loop this conversation opened or closed."""
@@ -149,9 +176,15 @@ class AgendaUpdate(BaseModel):
             "The open loop itself, phrased as the commitment: 'Sam owes the "
             "landlord a signed lease by March 3', not 'Sam mentioned the lease'. "
             "Self-contained and in third person, like a fact. When closing an "
-            "item, phrase it as the ORIGINAL commitment so it can be matched "
-            "against what is already on the agenda."
+            "item, copy its line from the open agenda you were given."
         )
+    )
+    due: StatedDatetime | None = Field(
+        default=None,
+        description=(
+            "The day it must be done by, or the day it happens, as an absolute date resolved "
+            "against today: 'by Friday', 'on March 3', 'tomorrow'. Null when none was said."
+        ),
     )
     resolved: bool = Field(
         description=(
@@ -213,6 +246,74 @@ class ExtractedMemoryBatch(BaseModel):
                 reasons=reasons,
             )
         return kept
+
+
+class LearnedPattern(BaseModel):
+    """One habit or tendency, with the numbered memories that show it."""
+
+    evidence: list[int] = Field(
+        description=(
+            "Fill this first: the numbers of the memories that each, on their own, are one "
+            "instance of the pattern. At least three, from three different days."
+        )
+    )
+    statement: str = Field(
+        description=(
+            "The pattern in one third-person sentence with the user's real name, worded as a "
+            "tendency: 'Sam usually orders Thai food on Fridays.' Only as specific as the "
+            "evidence: leave out a day, place or number the instances do not share."
+        )
+    )
+    category_path: str = Field(
+        description="The folder of the memories it comes from, e.g. 'food-preferences'."
+    )
+
+
+class RevealingRecords(BaseModel):
+    """Which numbered records give away what the user wants forgotten."""
+
+    # Written first: judged against "started looking in October, because of the pay", a record that
+    # shows the job search but not the reason was kept in 4 of 6 runs, and in none with this.
+    fact: str = Field(description="What they want forgotten, as one bare fact.")
+    numbers: list[int] = Field(
+        default_factory=list, description="The numbers of the records that give it away."
+    )
+
+
+class LearnedPatterns(BaseModel):
+    """What the user's recorded life shows they tend to do."""
+
+    patterns: list[LearnedPattern] = Field(
+        default_factory=list, description="Usually empty: most weeks show no new pattern."
+    )
+
+
+class PatternCheck(BaseModel):
+    """An independent reading of one proposed pattern."""
+
+    private: bool = Field(
+        description=(
+            "True when the pattern touches mood, mental or physical health, body, sleep, sexuality, "
+            "religion, politics, ethnicity, money trouble, addiction, or how a relationship is "
+            "going, in any wording; or when it is about someone other than the user."
+        )
+    )
+    same_thing: bool = Field(
+        description=(
+            "True only when every example is the same kind of thing done for the same kind of "
+            "reason. Coffee with a friend, a coffee at the airport and coffee beans bought as a "
+            "gift share a word, not a habit: false."
+        )
+    )
+    useful: bool = Field(
+        description="True when knowing it would change what an assistant suggests, asks or prepares."
+    )
+
+
+class PatternChecks(BaseModel):
+    """One check per proposed pattern, in the order given."""
+
+    checks: list[PatternCheck] = Field(description="Exactly one per pattern, in order.")
 
 
 class FactCategorization(BaseModel):

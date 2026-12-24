@@ -4,7 +4,8 @@
 runs recorded per test file. Without it (pytest.sh slices) each pool's files are packed into
 its slices by the newest of those, and the matrices are printed for ci.yml.
 
-Env: TEST_TIMINGS_DIR, GITHUB_REPOSITORY and GH_TOKEN to read the timings; CI_TIER.
+Env: TEST_TIMINGS_DIR, GITHUB_REPOSITORY and GH_TOKEN to read the timings; CI_TIER;
+ONLY_CHECKS (lib/only_checks.py) to plan only the slices those checks name.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ import subprocess
 import sys
 from typing import cast
 
+from lib import only_checks
 from lib.github import GitHub, GitHubError, field_of, records
 
 SLICES_FILE = Path(__file__).with_name("test-slices.json")
@@ -206,6 +208,16 @@ def plan(defs: list[Definition], seconds: dict[str, float], api_dir: Path) -> No
             )
 
 
+def narrowed(names: list[str], named: frozenset[str]) -> list[str]:
+    """Return the slices that hold the named ones' tests: a pool packs its files anew every run."""
+    if not named:
+        return names
+    if not named & set(names):
+        raise PlanError(f"no slice of the gate is named {', '.join(sorted(named))}")
+    wanted = {member for name in named for member in pool_members(name)}
+    return [name for name in names if name in wanted]
+
+
 def main(args: list[str]) -> int:
     directory = os.environ.get("TEST_TIMINGS_DIR")
     if args == ["history"]:
@@ -215,8 +227,11 @@ def main(args: list[str]) -> int:
     # Only the full tier runs a slice, so only it has timings to miss.
     full = os.environ.get("CI_TIER", "full") == "full"
     plan(defs, read_timings(directory) if full else {}, API_DIR)
+    named = only_checks.python_slices(only_checks.requested())
     for key, engines in (("python_slices", "false"), ("engine_slices", "true")):
         names = [s["name"] for s in defs if s["engines"] == engines]
+        if engines == "false":
+            names = narrowed(names, named)
         print(f"{key}={json.dumps(names, separators=(',', ':'))}")
     print(f"slice_defs={json.dumps({s['name']: s for s in defs}, separators=(',', ':'))}")
     return 0

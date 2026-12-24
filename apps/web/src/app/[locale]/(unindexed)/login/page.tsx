@@ -20,9 +20,9 @@ export const metadata: Metadata = generatePageMetadata({
 
 export default async function LoginPage({
   searchParams,
-}: {
+}: Readonly<{
   searchParams: Promise<{ return_url?: string }>;
-}) {
+}>) {
   const { return_url: returnUrl } = await searchParams;
   // URL-parser validation rejects `//evil.com`, `/\evil.com`, and
   // whitespace/control-character smuggling (`/\t/evil.com`).

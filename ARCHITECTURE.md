@@ -315,9 +315,16 @@ A **PG-backed** memory engine projected to VFS as Markdown (`/workspace/memory/.
 
 - `apps/api/app/memory/` — core memory engine (separate package):
   - `engine.py` — `memory_engine` (add/search/update/forget/journal/document actions).
-  - `pg_store.py` — Postgres storage of core documents, last-30-days journal episodes, live facts by category.
+  - `pg_store/` — Postgres storage, one module per table: facts, core documents, journal episodes.
+  - `patterns.py` — nightly: concludes habits from repeated events (`learn_patterns`). A habit is a `memories` row whose evidence is in `memory_evidence` (`app/db/memory_patterns.py`); forgetting the evidence forgets it.
   - `projection.py` — materializes memory to JuiceFS as Markdown (`materialize_memory`, `render_facts_page`, `render_journal_page`).
-  - `retrieval.py` — `EpisodeHit` type, semantic search.
+  - `retrieval.py` — deep recall (vectors, words and graph, then the reranker) and journal and passage search; `fast_recall.py` is the reply's quick lookup. `said_before` finds what the user said in past chats that bears on a request; it is a context section for replies and workers alike.
+  - **Past chats** are searched through an index built from the conversation log, which stays the only record of what was said:
+    - `passages.py` cuts a log into passages (each message the user sent, each statement in it, and each exchange whole); a pure function. The statement is what finds a fact mentioned in passing ("by the way, I ran 5 km").
+    - `chat_index.py` indexes whatever a log holds past its watermark: right after a reply settles (`RuntimeEffects.remember`), hourly for anything missed, and once at release. A new embedding model or a lost turn needs nothing else.
+    - `app/db/vector/memory_chats.py` stores and searches it. `memory_chats` keeps, per conversation, how far it is indexed and up to where the user had it forgotten; nothing before that is ever read again. A chat found is one conversation on one day, ranked by meaning and by the rare words the user typed; `retrieval.recall_chats` reads back all they said in the closest few, and from any other chat the messages that come close. A message counts by its closest passage, and is always read back as the message. `search_conversations` leaves out what the turn's earlier searches already showed, and says when nothing is new.
+    - `forgetting.py` is the user asking to forget: `forget_about(subject)` finds every note, exchange and journal line close to a subject, a model call picks those that give it away, and only they go. `memory_forgotten_exchanges` keeps an index rebuild from bringing one back, and no learning reads a marked exchange, or stores what it found before the mark: forgetting marks first, then takes the same per-user write lock as `retain`. `retire_memory` is the engine closing or replacing a memory: nothing else goes.
+  - `app/db/memory_scope.py` — `RecallScope`, what a lookup may return (folder, kinds, `TimeWindow`). It is applied inside the SQL, so a narrow scope still fills its limit.
   - `embeddings.py` — the one embedding entry point. GAIA Cloud embeds with OpenAI `text-embedding-3-small`; self-host runs the local mxbai model inside the API process. The jina reranker runs inside the API process on both. There is no embedding sidecar.
 
 ### Memory agent & active learning
@@ -352,6 +359,8 @@ A **PG-backed** memory engine projected to VFS as Markdown (`/workspace/memory/.
 ### Active learning
 
 `memory_node` (`apps/api/app/agents/core/nodes/memory_node.py`) is the end-graph hook on the comms turn. It runs LLM-based memory extraction passively, so conversational disclosures become durable memories without explicit `add_memory` calls. Subagents do NOT run it — they see the same thread comms already ingested.
+
+Each run learns only what the thread gained since its mark, one run per thread at a time. The mark moves only once `retain` returns, and `retain` raises when extraction failed, so an outage is retried on the next turn. The new exchanges are stored verbatim first, whatever extraction finds. `gaia_memory_job_total` counts how each run ended, which the `gaia-memory-jobs-failing` alert reads.
 
 ### Frontend types
 

@@ -985,6 +985,22 @@
   line-height: 1.65;
 }
 
+/* Links outside h2 */
+.whats-new-content a {
+  color: var(--color-accent, #3b82f6);
+  text-decoration: underline;
+  text-decoration-color: color-mix(
+    in srgb,
+    var(--color-accent, #3b82f6) 35%,
+    transparent
+  );
+  text-underline-offset: 3px;
+  transition: text-decoration-color 0.15s;
+}
+.whats-new-content a:hover {
+  text-decoration-color: var(--color-accent, #3b82f6);
+}
+
 /* h2 = version link heading, e.g. "API v0.16.0" (always contains <a>) */
 .whats-new-content h2 {
   margin-top: 1.5rem;
@@ -1064,23 +1080,6 @@
   color: rgb(212 212 216); /* zinc-300 */
 }
 
-/* Links outside h2 */
-.whats-new-content a {
-  color: var(--color-accent, #3b82f6);
-  text-decoration: underline;
-  text-decoration-color: color-mix(
-    in srgb,
-    var(--color-accent, #3b82f6) 35%,
-    transparent
-  );
-  text-underline-offset: 3px;
-  transition: text-decoration-color 0.15s;
-}
-/* biome-ignore lint/style/noDescendingSpecificity: hover for non-h2 links, intentionally less specific than .whats-new-content h2 a:hover above */
-.whats-new-content a:hover {
-  text-decoration-color: var(--color-accent, #3b82f6);
-}
-
 /* Inline code */
 .whats-new-content code {
   border-radius: 0.25rem;
@@ -1134,6 +1133,11 @@
 .chat-bubble-pop {
   animation: chat-bubble-pop 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
   transform-origin: bottom;
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-bubble-pop {
+    animation: none;
+  }
 }
 
 /* Landing chat-demo controls draw at 20-36px like the real apps; an invisible 44px square keeps each a full-size tap target. */

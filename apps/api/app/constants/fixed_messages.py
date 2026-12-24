@@ -64,6 +64,10 @@ ALLOWANCE_NEARLY_USED: Final = (
 TODOS_PAUSED: Final = "Your tracked todos are paused until {resets}, when your allowance resets."
 ALLOWANCE_HEADER: Final = "Your allowance"
 
+# A reply on the phone's lock screen that failed, or that is cards alone.
+REPLY_FAILED: Final = "That didn't go through. Open the chat to try again."
+REPLY_WITHOUT_WORDS: Final = "Open the chat to see it."
+
 # A brief that failed every try.
 BRIEF_FAILED: Final = "Something went wrong with today's brief."
 BRIEF_FAILED_HEADER: Final = "Your brief"

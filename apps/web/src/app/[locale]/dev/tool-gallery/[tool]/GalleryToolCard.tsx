@@ -8,9 +8,9 @@ import { GalleryToolCalls } from "./GalleryToolCalls";
 /** A fixture's card as the chat draws it, or a notice naming the tool when the web has no card for it. */
 export default function GalleryToolCard({
   fixture: { toolName, data },
-}: {
+}: Readonly<{
   fixture: ToolFixture;
-}): JSX.Element {
+}>): JSX.Element {
   if (toolName === "tool_calls_data")
     return <GalleryToolCalls calls={Array.isArray(data) ? data : [data]} />;
   if (!hasToolRenderer(toolName))
