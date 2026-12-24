@@ -96,6 +96,7 @@ WITHOUT_A_USER_ID = {
     "refresh_delivery_incident_task": OPS,
     "drain_outbox_task": "runs the deletion's own work",
     "erase_deleted_accounts": "erases the account",
+    "count_product_totals": "counts, and names nobody",
 }
 
 pytestmark = pytest.mark.unit
