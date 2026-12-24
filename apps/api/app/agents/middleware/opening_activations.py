@@ -24,11 +24,14 @@ from shared.py.wide_events import log
 
 
 def _to_open(opens_with: Sequence[str], messages: Sequence[AnyMessage]) -> list[str]:
-    """Return the integrations a run that has not taken a step yet still has to activate."""
+    """Return the integrations a run that has not taken a step yet still has to activate.
+
+    Sorted, so two runs handed the same ones open on the same guides.
+    """
     running = messages[running_turn_start(messages) or 0 :]
     if any(isinstance(message, AIMessage) for message in running):
         return []
-    return [name for name in dict.fromkeys(opens_with) if not still_active(messages, name)]
+    return [name for name in sorted(set(opens_with)) if not still_active(messages, name)]
 
 
 class OpeningActivationsMiddleware(AgentMiddleware):

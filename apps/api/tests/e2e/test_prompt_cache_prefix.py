@@ -32,6 +32,9 @@ from tests.e2e._harness.graph_run import call
 
 pytestmark = pytest.mark.e2e
 
+#: How the notes of an app the tests hand over begin.
+GUIDE = "## gaia_knowledge_guide: how it works"
+
 HANDOFF: dict[str, object] = call("call_executor", {"task": "check the inbox"})["args"]
 
 
@@ -39,8 +42,8 @@ def _shared_prefix(body: dict[str, Any]) -> dict[str, Any]:
     """Return all that decides what a request can read from another's cache: its settings, tools and marked opening."""
     items = body["input"]
     marked = [n for n, item in enumerate(items) if "prompt_cache_breakpoint" in json.dumps(item)]
-    assert marked == [0], f"the breakpoint sits on input items {marked}, not on the static prompt"
-    return {**body, "input": items[: marked[0] + 1]}
+    assert marked == list(range(len(marked))), f"input items {marked} are marked, not the opening"
+    return {**body, "input": items[: len(marked)]}
 
 
 def _assert_extends(earlier: dict[str, Any], later: dict[str, Any]) -> None:
@@ -55,6 +58,7 @@ async def test_two_users_requests_are_the_same_up_to_the_breakpoint(tier: AgentT
     (adas, *_) = await agent_requests(tier, ["Hi."])
     (bos, *_) = await agent_requests(tier, ["Hi."], asker=BO, loaded=["get_weather"])
 
+    assert len(_shared_prefix(adas)["input"]) == 1
     assert json.dumps(_shared_prefix(adas)) == json.dumps(_shared_prefix(bos))
     # The users really differ, so equal bytes above are the prefix's doing.
     assert adas["input"][1:] != bos["input"][1:]
@@ -133,12 +137,34 @@ async def test_a_run_handed_an_app_makes_its_first_call_holding_the_apps_tools()
         AgentTier.EXECUTOR, [DONE], opens_with=["gaia_knowledge_guide"]
     )
 
-    # The same opening as any run's, then the activation, its notes and the tools it loaded.
-    assert first["input"][: len(plain["input"])] == plain["input"]
-    call, reply, loaded = first["input"][len(plain["input"]) :]
+    # The same opening as any run's but for the app's guide, then the activation and its tools.
+    static, guide, *rest = first["input"]
+    assert [static, *rest[: len(plain["input"]) - 1]] == plain["input"]
+    assert GUIDE in json.dumps(guide)
+    call, reply, loaded = rest[len(plain["input"]) - 1 :]
     assert json.loads(call["arguments"]) == {"integration_id": "gaia_knowledge_guide"}
-    assert "## gaia_knowledge_guide: how it works" in json.dumps(reply)
+    assert GUIDE not in json.dumps(reply)
     assert "fetch_webpages" in [tool["name"] for tool in loaded["tools"]]
+
+
+async def test_two_users_runs_handed_the_same_apps_share_the_apps_guides_too() -> None:
+    """Regression: each run paid to write the same 5,000 tokens of Gmail notes and schemas into its thread."""
+    apps = ["skills", "gaia_knowledge_guide"]
+    (adas, *_) = await agent_requests(AgentTier.EXECUTOR, [DONE], opens_with=apps)
+    (bos, *_) = await agent_requests(AgentTier.EXECUTOR, [DONE], asker=BO, opens_with=apps[::-1])
+
+    assert len(_shared_prefix(adas)["input"]) == 3
+    assert json.dumps(_shared_prefix(adas)) == json.dumps(_shared_prefix(bos))
+
+
+async def test_an_app_loaded_after_the_model_answered_keeps_its_guide_in_the_reply() -> None:
+    """A guide put in front of a thread the model has read would bill all of it again."""
+    activation: Turn = [("activate_integration", {"integration_id": "gaia_knowledge_guide"})]
+
+    first, second, *_ = await agent_requests(AgentTier.EXECUTOR, [activation, DONE])
+
+    _assert_extends(first, second)
+    assert GUIDE in json.dumps(second["input"][len(first["input"]) :])
 
 
 async def test_a_spawn_is_offered_its_parents_tools_after_the_prefix_every_spawn_shares() -> None:
