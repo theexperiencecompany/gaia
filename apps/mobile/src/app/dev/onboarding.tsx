@@ -109,7 +109,7 @@ export default function OnboardingPreviews() {
         <ArrivedPreview
           key={preview.id}
           preview={preview}
-          onLeave={() => router.replace("/dev/onboarding")}
+          onLeave={() => router.replace("/dev/chat?state=first")}
         />
         {frames ? <FrameMeter /> : null}
       </>

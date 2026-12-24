@@ -42,9 +42,7 @@ describe("QR login from web chat", () => {
     await expect(seeded).toBeVisible();
 
     await seeded.tap();
-    await expect(screen.getByTestId("chat-title")).toContainText(
-      "Sample conversation 1",
-    );
+    await expect(screen.getByTestId("chat-thread-list")).toBeVisible();
   });
 
   test("a link to someone else's server names it", async ({

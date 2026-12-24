@@ -2,6 +2,9 @@ import { StyleSheet } from "react-native";
 
 export const colors = {
   bg: "#111111",
+  /** The page colour at 94% and at none: the ends of a fade into the page. */
+  bgVeil: "rgba(17,17,17,0.94)",
+  bgClear: "rgba(17,17,17,0)",
   bgElevated: "#18181b",
   control: "#27272a",
   /** The one main button on a screen, and the ring round what is picked. */
@@ -59,6 +62,6 @@ export const radii = {
 
 export const layout = {
   gutter: 16,
-  headerHeight: 52,
+  headerHeight: 76,
   sidebarWidth: 340,
 } as const;

@@ -7,7 +7,7 @@ import {
   TextEntry,
   toolkitIcon,
 } from "@card-kit";
-import { approvalsApi, toast } from "@card-kit/app";
+import { isAskedAtMessageBox } from "@card-kit/app";
 import { useMemo, useState } from "react";
 import { APPROVAL_COPY } from "../chat/approvalCopy";
 import type {
@@ -20,9 +20,9 @@ import {
   formatApprovalAge,
   needsReconfirm,
 } from "../chat/approvals";
-import { endAfterDecision } from "../utils/approvalSettle";
 import { flattenArgsPreview } from "../utils/argsPreview";
 import { ShieldAlertIcon } from "./brand-icons";
+import { sendDecision } from "./sendDecision";
 
 /** Labelled facts in the card's inner panel. */
 function detailRows(
@@ -108,30 +108,10 @@ export function ApprovalRequestCard({
   ) => {
     setSubmitting(decision);
     setPhase("submitting");
-    // A note rides either decision, as on the review sheet: with Approve it is the
-    // change, and the work asks again with it instead of running the call as it stands.
-    try {
-      const outcome = await approvalsApi.postApprovalDecision(
-        data.approval_id,
-        {
-          decision,
-          feedback: feedback.trim() || undefined,
-          scope,
-        },
-      );
-      // The server's screen ends the card with the action's result; reaching the
-      // catch means the submit genuinely failed.
-      if (endAfterDecision(decision, outcome) === null) {
-        setSubmitting(null);
-        setPhase("idle");
-        toast.error(APPROVAL_COPY.alreadyDecided);
-        return;
-      }
-    } catch {
-      toast.error(APPROVAL_COPY.submitFailed);
-      setSubmitting(null);
-      setPhase("idle");
-    }
+    if (await sendDecision(data.approval_id, decision, { feedback, scope }))
+      return;
+    setSubmitting(null);
+    setPhase("idle");
   };
 
   const onApproveTap = () => {
@@ -235,29 +215,33 @@ export function ApprovalRequestCard({
       )}
 
       <Box className="mt-3 flex flex-wrap items-center gap-2">
-        <TextEntry
-          className="w-full sm:w-auto sm:flex-1"
-          value={feedback}
-          onChange={setFeedback}
-          isDisabled={locked}
-          placeholder={APPROVAL_COPY.feedbackPlaceholder}
-        />
-        <Button
-          size="sm"
-          isDisabled={locked}
-          onPress={onApproveTap}
-          variant="primary"
-        >
-          {APPROVAL_COPY.approve}
-        </Button>
-        <Button
-          variant="default-soft"
-          size="sm"
-          isDisabled={locked}
-          onPress={() => submit("deny")}
-        >
-          {APPROVAL_COPY.deny}
-        </Button>
+        {isAskedAtMessageBox ? null : (
+          <>
+            <TextEntry
+              className="w-full sm:w-auto sm:flex-1"
+              value={feedback}
+              onChange={setFeedback}
+              isDisabled={locked}
+              placeholder={APPROVAL_COPY.feedbackPlaceholder}
+            />
+            <Button
+              size="sm"
+              isDisabled={locked}
+              onPress={onApproveTap}
+              variant="primary"
+            >
+              {APPROVAL_COPY.approve}
+            </Button>
+            <Button
+              variant="default-soft"
+              size="sm"
+              isDisabled={locked}
+              onPress={() => submit("deny")}
+            >
+              {APPROVAL_COPY.deny}
+            </Button>
+          </>
+        )}
         {!data.always_asks && (
           <ActionMenu
             aria-label={APPROVAL_COPY.moreOptions}

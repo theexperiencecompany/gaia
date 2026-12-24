@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -9,7 +9,7 @@ import Animated, {
   withSequence,
   withTiming,
 } from "react-native-reanimated";
-import { colors, fonts } from "@/ui/theme";
+import { colors } from "@/ui/theme";
 
 const DIM = 0.25;
 /** Every dot's cycle, whatever its delay, so the three stay in step. */
@@ -45,32 +45,7 @@ export function ThinkingDots() {
   );
 }
 
-/** Pulsing three-dot indicator with the server's live status line. */
-export function ThinkingRow({
-  text,
-  testID = "thinking-row",
-}: {
-  text: string;
-  testID?: string;
-}) {
-  return (
-    <View style={styles.row} testID={testID}>
-      <ThinkingDots />
-      <Text style={styles.text} numberOfLines={2}>
-        {text}
-      </Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingHorizontal: 18,
-    paddingVertical: 8,
-  },
   dots: {
     flexDirection: "row",
     alignItems: "center",
@@ -81,12 +56,5 @@ const styles = StyleSheet.create({
     height: 6,
     borderRadius: 3,
     backgroundColor: colors.accent,
-  },
-  text: {
-    flexShrink: 1,
-    color: colors.textSecondary,
-    fontFamily: fonts.medium,
-    fontSize: 14,
-    lineHeight: 19,
   },
 });

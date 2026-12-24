@@ -10,6 +10,7 @@ import {
 } from "react-native-safe-area-context";
 import { PlacedGaia } from "@/features/mascot/components/PlacedGaia";
 import { useActing } from "@/features/mascot/hooks/useActing";
+import { leaveFrom } from "@/features/mascot/left-place";
 import { useFooterSpace } from "@/ui/FloatingFooter";
 import { haptics } from "@/ui/haptics";
 import type { TextInputRef } from "@/ui/SearchField";
@@ -91,6 +92,10 @@ export function OnboardingFlow({
     () => layoutOf(scene, { width, height, insetTop: top }),
     [scene, width, height, top],
   );
+  // The last thing they see here is GAIA; the chat has it come from that very place.
+  useEffect(() => {
+    if (step === "chat") leaveFrom(layout.gaia);
+  }, [step, layout]);
   const { travel } = useMotion();
   const { actor, react } = useGaia(step, flow.isReady, layout);
   const { own } = dressing;

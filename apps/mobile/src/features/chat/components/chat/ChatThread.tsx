@@ -1,3 +1,4 @@
+import type { ApprovalRequestData } from "@gaia/shared/chat/approvals";
 import { copyText } from "@gaia/shared/conversation";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import type { RefObject } from "react";
@@ -5,12 +6,14 @@ import { useRef } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ArrowDown02Icon } from "@/components/icons";
+import type { Decide } from "@/features/chat/gaia/asks";
+import { WorkingRow } from "@/features/chat/gaia/WorkingRow";
 import { useFollowEnd } from "@/features/chat/hooks/useFollowEnd";
 import { useMessageMenu } from "@/features/chat/hooks/useMessageMenu";
 import {
   FloatingFooter,
+  type FooterSpace,
   FooterSpacer,
-  useFooterSpace,
 } from "@/ui/FloatingFooter";
 import { useHeaderSpace } from "@/ui/FloatingHeader";
 import { GlassIconButton } from "@/ui/GlassIconButton";
@@ -20,10 +23,9 @@ import { AiMessage } from "./AiMessage";
 import { Composer } from "./Composer";
 import type { ChatListRow } from "./chat-rows";
 import { NewChatHero } from "./NewChatHero";
-import { ThinkingRow } from "./ThinkingRow";
 import { UserBubble } from "./UserBubble";
 
-interface ChatThreadProps {
+export interface ChatThreadProps {
   rows: readonly ChatListRow[];
   emptyMode: "new" | "loading";
   draft: string;
@@ -35,6 +37,8 @@ interface ChatThreadProps {
   onSuggestion: (text: string) => void;
   busy: boolean;
   inputRef: RefObject<TextInputRef | null>;
+  asks: readonly ApprovalRequestData[];
+  onDecide: Decide;
 }
 
 /** The scrolling thread, new-chat hero, jump-to-bottom pill and glass composer. */
@@ -50,14 +54,16 @@ export function ChatThread({
   onSuggestion,
   busy,
   inputRef,
-}: ChatThreadProps) {
+  asks,
+  onDecide,
+  footerSpace,
+}: ChatThreadProps & { footerSpace: FooterSpace }) {
   const focusComposer = () => inputRef.current?.focus();
   const onHold = useMessageMenu(focusComposer);
   const listRef = useRef<FlashListRef<ChatListRow>>(null);
   const { scrollProps, hasLeft, goToEnd } = useFollowEnd(listRef, rows);
   const insets = useSafeAreaInsets();
   const topPadding = useHeaderSpace();
-  const footerSpace = useFooterSpace();
 
   const handleSend = () => {
     onSend();
@@ -151,13 +157,13 @@ export function ChatThread({
             canRetry={item.canRetry}
             imageUrl={item.imageUrl}
             quote={item.quote}
-            statusText={item.statusText}
+            working={item.working}
             onRetry={() => onRetry(item.id)}
             onFollowUp={onFollowUp}
           />
         );
       case "loading":
-        return <ThinkingRow text={item.text} />;
+        return <WorkingRow line={item.working} />;
       default:
         return null;
     }
@@ -219,6 +225,8 @@ export function ChatThread({
           onStop={onStop}
           busy={busy}
           inputRef={inputRef}
+          asks={asks}
+          onDecide={onDecide}
         />
       </FloatingFooter>
     </View>

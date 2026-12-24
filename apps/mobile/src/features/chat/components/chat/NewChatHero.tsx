@@ -1,8 +1,8 @@
 import { pickStarterPrompts } from "@gaia/shared/chat";
 import { getSimpleTimeGreeting } from "@gaia/shared/utils";
-import { Image } from "expo-image";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { GaiaSlot } from "@/features/chat/gaia/slots";
 import { useSessionStore } from "@/lib/session";
 import { haptics } from "@/ui/haptics";
 import { colors, fonts, radii } from "@/ui/theme";
@@ -21,12 +21,7 @@ export function NewChatHero({ onSuggestion }: NewChatHeroProps) {
 
   return (
     <View style={styles.root} testID="new-chat-hero">
-      <Image
-        source={require("@/assets/icons/gaialogo-mark.png")}
-        style={styles.mark}
-        contentFit="contain"
-        accessibilityLabel="GAIA"
-      />
+      <GaiaSlot name="hero" />
       <Text style={styles.greeting}>
         {getSimpleTimeGreeting()}
         {firstName ? `, ${firstName}` : ""}
@@ -61,7 +56,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 24,
   },
-  mark: { width: 36, height: 36 },
   greeting: {
     marginTop: 16,
     color: colors.text,

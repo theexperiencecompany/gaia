@@ -11,6 +11,8 @@ interface MainButtonProps {
   detail?: string;
   /** As wide as its words, for a corner. */
   isCompact?: boolean;
+  /** Quiet for the other answer beside it. */
+  tone?: "main" | "quiet";
 }
 
 /** The one main button of a screen: a flat pill, white in the dark and black in the light. */
@@ -21,6 +23,7 @@ export function MainButton({
   isDisabled = false,
   detail,
   isCompact = false,
+  tone = "main",
 }: MainButtonProps) {
   const styles = useStyles();
   return (
@@ -35,13 +38,18 @@ export function MainButton({
       }}
       style={({ pressed }) => [
         styles.button,
+        tone === "quiet" && styles.quiet,
         isCompact && styles.compact,
         isDisabled && styles.disabled,
         pressed && styles.pressed,
       ]}
     >
       <Text
-        style={[styles.label, isCompact && styles.compactLabel]}
+        style={[
+          styles.label,
+          isCompact && styles.compactLabel,
+          tone === "quiet" && styles.quietLabel,
+        ]}
         maxFontSizeMultiplier={1.4}
       >
         {label}
@@ -65,6 +73,8 @@ const useStyles = themedStyles((colors) => ({
     backgroundColor: colors.contrast,
   },
   compact: { minHeight: 44, borderRadius: 22, paddingHorizontal: 20 },
+  quiet: { backgroundColor: colors.surfaceStrong },
+  quietLabel: { color: colors.text },
   disabled: { opacity: 0.3 },
   pressed: { transform: [{ scale: 0.975 }] },
   label: { color: colors.onContrast, fontFamily: fonts.semibold, fontSize: 17 },

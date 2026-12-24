@@ -66,9 +66,9 @@ describe("onboarding", () => {
     await screen.getByTestId("onboarding-reach-no").tap();
 
     await expect(screen.getByTestId("chat-screen")).toBeVisible();
-    await expect(screen.getByTestId("chat-title")).toHaveText(
-      "Getting started",
-    );
+    await expect(
+      screen.getByText("What's first?", { exact: false }),
+    ).toBeVisible();
     const { completed, preferences } = await onboardingOf(request, newcomer);
     expect(completed).toBe(true);
     expect(preferences.profession).toBe("Baker");
