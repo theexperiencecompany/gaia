@@ -6,7 +6,7 @@ import doShardedTagCache from "@opennextjs/cloudflare/overrides/tag-cache/do-sha
 import { withFilter } from "@opennextjs/cloudflare/overrides/tag-cache/tag-cache-filter";
 import { PUBLIC_PAGE_TAGS } from "./src/lib/publicPages";
 
-export default defineCloudflareConfig({
+const cloudflare = defineCloudflareConfig({
   // R2 durable store fronted by Cloudflare's regional Cache API so repeat
   // in-region hits skip the R2 round-trip. Workers Cache sits before both (worker/edge-worker.mjs).
   incrementalCache: withRegionalCache(r2IncrementalCache, {
@@ -24,3 +24,9 @@ export default defineCloudflareConfig({
   // Serve cached ISR/SSG pages + RSC prefetches without booting the full NextServer.
   enableCacheInterception: true,
 });
+
+export default {
+  ...cloudflare,
+  // Not `pnpm build`: its type check is a CI check of its own, and took 11 s here.
+  buildCommand: "pnpm run build:bundle",
+};

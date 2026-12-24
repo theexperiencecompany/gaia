@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.constants.triggers import GMAIL_NEW_MESSAGE_TRIGGER_NAME
-from app.db.redis import set_cache
+from app.db.repositories.cache import CachePolicy, forget_entity
 from app.db.repositories.todos import todo_repository
 from app.db.tables.productivity import TodoTriggerSubscriptionRow
 from app.models.todo_models import TodoDocument
@@ -58,18 +58,18 @@ async def test_two_watches_added_at_once_are_both_stored_while_the_cache_lags(
     other_finished = asyncio.Event()
     held: list[bool] = []
 
-    async def set_late_once(key: str, value: object, ttl: int) -> bool:
-        # The first writer's cache refresh lands only after the other writer is done.
-        if isinstance(value, TodoDocument) and value.trigger_subscriptions and not held:
+    async def forget_late_once(policy: CachePolicy, scope: str, doc_id: str) -> None:
+        # The first writer's cache work lands only after the other writer is done.
+        if doc_id == todo.id and not held:
             held.append(True)
             await other_finished.wait()
-        return await set_cache(key, value, ttl=ttl)
+        await forget_entity(policy, scope, doc_id)
 
     def finish(_task: asyncio.Task[TriggerSubscription]) -> None:
         if held:
             other_finished.set()
 
-    with patch("app.db.repositories.postgres_cached_base.set_cache", set_late_once):
+    with patch("app.db.repositories.postgres_cached_base.forget_entity", forget_late_once):
         tasks = [
             asyncio.create_task(_watch(todo.id, user_id, cooldown)) for cooldown in (900, 1800)
         ]
@@ -79,6 +79,7 @@ async def test_two_watches_added_at_once_are_both_stored_while_the_cache_lags(
             asyncio.gather(*tasks, return_exceptions=True), RACE_TIMEOUT_SECONDS
         )
 
+    assert held
     assert [repr(result) for result in stored if isinstance(result, BaseException)] == []
     async with pg_engine.connect() as connection:
         cooldowns = (
