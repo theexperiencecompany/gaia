@@ -1,6 +1,7 @@
 import type { MascotLook } from "@gaia/shared/mascot/options";
 import { Image } from "expo-image";
 import { Pressable, Text, View } from "react-native";
+import { useSafeAreaFrame } from "react-native-safe-area-context";
 import { toast } from "sonner-native";
 import { SettingsGroup } from "@/features/settings/components/SettingsGroup";
 import { SettingsScreen } from "@/features/settings/components/SettingsScreen";
@@ -12,6 +13,8 @@ import { APP_ICON_GROUPS, APP_ICONS, type AppIcon } from "./catalog";
 import { closestIcon } from "./closest-icon";
 
 const COLUMNS = 4;
+/** Beside a settings page, to the edge of the screen. */
+const PAGE_SIDE = 16;
 /** A home screen icon's own corner, as a share of its width. */
 const CORNER = 0.225;
 const SHOWN_PT = 104;
@@ -31,6 +34,8 @@ interface IconTileProps {
 
 function IconTile({ icon, isPicked, isDisabled, onPick }: IconTileProps) {
   const styles = useStyles();
+  // In points: a share of the row with a fixed shape is laid out too low.
+  const side = (useSafeAreaFrame().width - 2 * PAGE_SIDE) / COLUMNS;
   return (
     <Pressable
       testID={`app-icon-${icon.id}`}
@@ -42,7 +47,11 @@ function IconTile({ icon, isPicked, isDisabled, onPick }: IconTileProps) {
         haptics.selection();
         onPick();
       }}
-      style={({ pressed }) => [styles.tile, pressed && styles.pressed]}
+      style={({ pressed }) => [
+        styles.tile,
+        { width: side, height: side },
+        pressed && styles.pressed,
+      ]}
     >
       <View style={[styles.ring, isPicked && styles.ringPicked]}>
         <Image source={icon.picture} style={styles.picture} />
@@ -132,7 +141,7 @@ const useStyles = themedStyles((colors) => ({
     fontSize: 14,
   },
   grid: { flexDirection: "row", flexWrap: "wrap" },
-  tile: { width: `${100 / COLUMNS}%`, aspectRatio: 1, padding: 4 },
+  tile: { padding: 4 },
   pressed: { transform: [{ scale: 0.95 }] },
   ring: {
     flex: 1,

@@ -16,7 +16,7 @@ import { Mascot } from "../components/Mascot";
 import { MascotStill } from "../components/MascotStill";
 import type { Reaction } from "../lib/actor";
 import { KINDS, type Page } from "./pages";
-import { Tile, type Touch } from "./Tile";
+import { PAGE_SIDE, Tile, type Touch } from "./Tile";
 import { dressedAs, outfitOf, skinName, wearing } from "./worn";
 
 /** The ball in a tile; what wears a hat needs room for it. */
@@ -297,7 +297,11 @@ export function WardrobePage({
 
 const useStyles = themedStyles((colors) => ({
   // Its end scrolls clear of the tab bar that floats over it.
-  scroller: { paddingTop: 18, paddingHorizontal: 14, paddingBottom: 130 },
+  scroller: {
+    paddingTop: 18,
+    paddingHorizontal: PAGE_SIDE,
+    paddingBottom: 130,
+  },
   grid: { flexDirection: "row", flexWrap: "wrap", rowGap: 6 },
   underKinds: { paddingTop: 42 },
   heading: {
