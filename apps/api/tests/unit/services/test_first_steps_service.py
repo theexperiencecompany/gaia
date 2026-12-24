@@ -1,12 +1,25 @@
 """The activation checklist derives every done from a real signal at read time; only the collapse is persisted."""
 
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from app.models.first_steps_models import FirstStepKey, FirstStepsResponse, FirstStepsState
+from app.models.brief_settings_models import BriefingSchedule
+from app.models.briefing_state_models import BriefingStateDocument
+from app.models.first_steps_models import (
+    FirstStepKey,
+    FirstStepsResponse,
+    FirstStepsState,
+    PhoneFirstStepKey,
+)
+from app.models.integration_models import UserIntegrationDocument
 from app.models.user_models import UserDocument
-from app.services.first_steps_service import get_first_steps, set_first_steps_collapsed
+from app.services.first_steps_service import (
+    get_first_steps,
+    get_phone_first_steps,
+    set_first_steps_collapsed,
+)
 from app.services.system_workflows.registry import UNLISTED_KEYS
 from app.utils.errors import AppError
 from shared.py.analytics import UserId
@@ -177,3 +190,90 @@ class TestSetFirstStepsCollapsed:
             await set_first_steps_collapsed(USER_ID, True)
         _assert_user_not_found(excinfo.value)
         repos["capture"].assert_not_called()
+
+
+SET_UP_AT = datetime(2026, 12, 20, 9, tzinfo=UTC)
+
+
+@pytest.fixture
+def phone(repos):
+    """Someone who just finished onboarding on their phone, without Gmail."""
+    with (
+        patch(f"{MODULE}.user_integration_repository") as integration_rows,
+        patch(f"{MODULE}.briefing_state_repository") as briefing,
+    ):
+        repos["users"].get.return_value = _user(
+            onboarding={"completed": True, "completed_at": SET_UP_AT}
+        )
+        integration_rows.get_for_user = AsyncMock(return_value=None)
+        briefing.state_for = AsyncMock(return_value=BriefingStateDocument(user_id=USER_ID))
+        yield {**repos, "integration_rows": integration_rows, "briefing": briefing}
+
+
+def _connect_gmail(phone, *, at: datetime) -> None:
+    phone["integrations"].return_value = {"gmail": True}
+    phone["integration_rows"].get_for_user.return_value = UserIntegrationDocument(
+        user_id=USER_ID, integration_id="gmail", connected_at=at
+    )
+
+
+async def _phone_steps() -> list[tuple[PhoneFirstStepKey, bool]]:
+    return [(step.key, step.done) for step in (await get_phone_first_steps(USER_ID)).steps]
+
+
+@pytest.mark.unit
+class TestGetPhoneFirstSteps:
+    async def test_without_gmail_it_is_the_step_to_take(self, phone) -> None:
+        assert await _phone_steps() == [
+            (PhoneFirstStepKey.SET_UP_GAIA, True),
+            (PhoneFirstStepKey.CONNECT_GMAIL, False),
+            (PhoneFirstStepKey.HAND_OVER_JOB, False),
+            (PhoneFirstStepKey.PICK_BRIEF_TIME, False),
+        ]
+
+    async def test_with_gmail_from_onboarding_the_calendar_takes_its_place(self, phone) -> None:
+        _connect_gmail(phone, at=SET_UP_AT - timedelta(minutes=2))
+
+        assert await _phone_steps() == [
+            (PhoneFirstStepKey.SET_UP_GAIA, True),
+            (PhoneFirstStepKey.HAND_OVER_JOB, False),
+            (PhoneFirstStepKey.CONNECT_CALENDAR, False),
+            (PhoneFirstStepKey.PICK_BRIEF_TIME, False),
+        ]
+
+    async def test_gmail_connected_later_stays_on_the_list_done(self, phone) -> None:
+        _connect_gmail(phone, at=SET_UP_AT + timedelta(days=1))
+
+        assert await _phone_steps() == [
+            (PhoneFirstStepKey.SET_UP_GAIA, True),
+            (PhoneFirstStepKey.CONNECT_GMAIL, True),
+            (PhoneFirstStepKey.HAND_OVER_JOB, False),
+            (PhoneFirstStepKey.PICK_BRIEF_TIME, False),
+        ]
+
+    async def test_the_rest_are_done_by_what_the_user_really_did(self, phone) -> None:
+        _connect_gmail(phone, at=SET_UP_AT)
+        phone["integrations"].return_value = {"gmail": True, "googlecalendar": True}
+        phone["conversations"].has_sent_message.return_value = True
+        # Set to exactly what it already was: picking the default is picking.
+        phone["briefing"].state_for.return_value = BriefingStateDocument.model_validate(
+            {"user_id": USER_ID, "schedule": BriefingSchedule().model_dump()}
+        )
+
+        assert [done for _, done in await _phone_steps()] == [True] * 4
+        phone["integration_rows"].get_for_user.assert_awaited_once_with(USER_ID, "gmail")
+
+    async def test_a_brief_nobody_set_is_not_picked(self, phone) -> None:
+        phone["briefing"].state_for.return_value = BriefingStateDocument.model_validate(
+            {"user_id": USER_ID, "schedule": {}}
+        )
+
+        assert (PhoneFirstStepKey.PICK_BRIEF_TIME, False) in await _phone_steps()
+
+    async def test_missing_user_is_a_404(self, phone) -> None:
+        phone["users"].get.return_value = None
+
+        with pytest.raises(AppError) as exc_info:
+            await get_phone_first_steps(USER_ID)
+
+        _assert_user_not_found(exc_info.value)

@@ -40,6 +40,7 @@ from app.api.v1.endpoints import (
     memory,
     mobile_auth,
     models,
+    moment,
     notes,
     notification,
     oauth,
@@ -112,6 +113,7 @@ router.include_router(mcp_proxy.router, prefix="/mcp", tags=["MCP"])
 router.include_router(onboarding.router, prefix="/onboarding", tags=["Onboarding"])
 router.include_router(user.router, prefix="/user", tags=["User"])
 router.include_router(first_steps.router)
+router.include_router(moment.router)
 router.include_router(features.router, prefix="/features", tags=["Features"])
 router.include_router(mail.router, tags=["Mail"])
 router.include_router(file.router, tags=["File"])

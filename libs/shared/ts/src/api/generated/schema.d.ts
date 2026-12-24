@@ -6039,6 +6039,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/user/first-steps/phone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Phone First Steps
+         * @description The phone app's own four steps; every ``done`` is derived server-side.
+         */
+        get: operations["first_steps_read_phone_first_steps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/user/holo-card/{card_id}": {
         parameters: {
             query?: never;
@@ -6147,6 +6167,26 @@ export interface paths {
          *     Supports updating name and profile picture.
          */
         patch: operations["user_update_me"];
+        trace?: never;
+    };
+    "/api/v1/user/moment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Moment
+         * @description What is going on for the user right now, for the greeting of a new chat.
+         */
+        get: operations["moment_read_moment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/user/name": {
@@ -6844,6 +6884,17 @@ export interface components {
              * @enum {string}
              */
             kind: "agent_message";
+        };
+        /**
+         * AllClearMoment
+         * @description The user finished something today, and nothing is left of the day.
+         */
+        AllClearMoment: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "all_clear";
         };
         /**
          * AllowanceNotification
@@ -11886,6 +11937,29 @@ export interface components {
             success: boolean;
         };
         /**
+         * EventMoment
+         * @description A meeting that is on, or about to start.
+         */
+        EventMoment: {
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "event";
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /** Title */
+            title: string;
+        };
+        /**
          * EventsWire
          * @description How the events stream writes its frames for one connection; a client names the newest it reads.
          * @enum {integer}
@@ -13870,6 +13944,27 @@ export interface components {
             logout_url: string | null;
         };
         /**
+         * MailMoment
+         * @description Mail the user owes an answer to.
+         */
+        MailMoment: {
+            /**
+             * Count
+             * @description How many threads wait on the user
+             */
+            count: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "mail";
+            /**
+             * Sender
+             * @description Who wrote the one last touched, when its todo says
+             */
+            sender: string | null;
+        };
+        /**
          * ManagedAt
          * @description The settings page that owns a credential, when its provider card does not.
          */
@@ -15064,6 +15159,14 @@ export interface components {
             props?: {
                 [key: string]: components["schemas"]["JsonValue"];
             };
+        };
+        /** MomentResponse */
+        MomentResponse: {
+            /**
+             * Moment
+             * @description The one thing worth opening on; null when nothing is known, never a guess
+             */
+            moment: (components["schemas"]["EventMoment"] | components["schemas"]["ReminderMoment"] | components["schemas"]["MailMoment"] | components["schemas"]["AllClearMoment"]) | null;
         };
         /** MultiURLResponse */
         MultiURLResponse: {
@@ -16340,6 +16443,29 @@ export interface components {
             example: components["schemas"]["WritingStyleExampleBlocks"] | null;
             /** Style Summary */
             style_summary: string;
+        };
+        /** PhoneFirstStep */
+        PhoneFirstStep: {
+            /**
+             * Done
+             * @description Derived server-side from a real signal at read time
+             */
+            done: boolean;
+            key: components["schemas"]["PhoneFirstStepKey"];
+        };
+        /**
+         * PhoneFirstStepKey
+         * @description What someone who starts on their phone does first, in display order.
+         * @enum {string}
+         */
+        PhoneFirstStepKey: "set_up_gaia" | "connect_gmail" | "hand_over_job" | "connect_calendar" | "pick_brief_time";
+        /** PhoneFirstStepsResponse */
+        PhoneFirstStepsResponse: {
+            /**
+             * Steps
+             * @description The user's four steps in order: Gmail among them if they set up without it, their calendar if they had it
+             */
+            steps: components["schemas"]["PhoneFirstStep"][];
         };
         /**
          * PhoneIdentity
@@ -18063,6 +18189,24 @@ export interface components {
          */
         RegistrationPolicyResponse: {
             policy: components["schemas"]["RegistrationPolicy"];
+        };
+        /**
+         * ReminderMoment
+         * @description A reminder about to go off.
+         */
+        ReminderMoment: {
+            /**
+             * Due At
+             * Format: date-time
+             */
+            due_at: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "reminder";
+            /** Title */
+            title: string;
         };
         /**
          * ReminderNotification
@@ -23232,6 +23376,7 @@ export type AddIntegrationResponse = components['schemas']['AddIntegrationRespon
 export type AddUserIntegrationRequest = components['schemas']['AddUserIntegrationRequest'];
 export type AddUserIntegrationResponse = components['schemas']['AddUserIntegrationResponse'];
 export type AgentMessageNotification = components['schemas']['AgentMessageNotification'];
+export type AllClearMoment = components['schemas']['AllClearMoment'];
 export type AllowanceNotification = components['schemas']['AllowanceNotification'];
 export type ApiCallConfig = components['schemas']['ApiCallConfig'];
 export type ApprovalDecider = components['schemas']['ApprovalDecider'];
@@ -23523,6 +23668,7 @@ export type ErrorEnvelope = components['schemas']['ErrorEnvelope'];
 export type EventCreateRequest = components['schemas']['EventCreateRequest'];
 export type EventDeleteRequest = components['schemas']['EventDeleteRequest'];
 export type EventDeleteResponse = components['schemas']['EventDeleteResponse'];
+export type EventMoment = components['schemas']['EventMoment'];
 export type EventsWire = components['schemas']['EventsWire'];
 export type EventUpdateRequest = components['schemas']['EventUpdateRequest'];
 export type FailureReason = components['schemas']['FailureReason'];
@@ -23644,6 +23790,7 @@ export type LiveViewTokenResponse = components['schemas']['LiveViewTokenResponse
 export type LoadedConversation = components['schemas']['LoadedConversation'];
 export type LoginRequest = components['schemas']['LoginRequest'];
 export type LogoutResponse = components['schemas']['LogoutResponse'];
+export type MailMoment = components['schemas']['MailMoment'];
 export type ManagedAt = components['schemas']['ManagedAt'];
 export type MarkAllReadSummary = components['schemas']['MarkAllReadSummary'];
 export type MarketplaceResponse = components['schemas']['MarketplaceResponse'];
@@ -23718,6 +23865,7 @@ export type MintPlatformLinkCodeResponse = components['schemas']['MintPlatformLi
 export type MobileLoginProvider = components['schemas']['MobileLoginProvider'];
 export type MobileLoginUrlResponse = components['schemas']['MobileLoginUrlResponse'];
 export type ModalConfig = components['schemas']['ModalConfig'];
+export type MomentResponse = components['schemas']['MomentResponse'];
 export type MultiURLResponse = components['schemas']['MultiURLResponse'];
 export type MyIntegrationItem = components['schemas']['MyIntegrationItem'];
 export type MyIntegrationsResponse = components['schemas']['MyIntegrationsResponse'];
@@ -23786,6 +23934,9 @@ export type PersonalizationResponse = components['schemas']['PersonalizationResp
 export type PersonalizationTodo = components['schemas']['PersonalizationTodo'];
 export type PersonalizationWorkflow = components['schemas']['PersonalizationWorkflow'];
 export type PersonalizationWritingStyle = components['schemas']['PersonalizationWritingStyle'];
+export type PhoneFirstStep = components['schemas']['PhoneFirstStep'];
+export type PhoneFirstStepKey = components['schemas']['PhoneFirstStepKey'];
+export type PhoneFirstStepsResponse = components['schemas']['PhoneFirstStepsResponse'];
 export type PhoneIdentity = components['schemas']['PhoneIdentity'];
 export type PhoneLinkResponse = components['schemas']['PhoneLinkResponse'];
 export type PinMessageResponse = components['schemas']['PinMessageResponse'];
@@ -23883,6 +24034,7 @@ export type RegisterServerResponse = components['schemas']['RegisterServerRespon
 export type RegistrationPolicy = components['schemas']['RegistrationPolicy'];
 export type RegistrationPolicyRequest = components['schemas']['RegistrationPolicyRequest'];
 export type RegistrationPolicyResponse = components['schemas']['RegistrationPolicyResponse'];
+export type ReminderMoment = components['schemas']['ReminderMoment'];
 export type ReminderNotification = components['schemas']['ReminderNotification'];
 export type ReminderResponse = components['schemas']['ReminderResponse'];
 export type RenderMode = components['schemas']['RenderMode'];
@@ -40661,6 +40813,53 @@ export interface operations {
             };
         };
     };
+    first_steps_read_phone_first_steps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneFirstStepsResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     user_get_public_holo_card: {
         parameters: {
             query?: never;
@@ -40949,6 +41148,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserUpdateResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    moment_read_moment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MomentResponse"];
                 };
             };
             /** @description Unprocessable Entity */

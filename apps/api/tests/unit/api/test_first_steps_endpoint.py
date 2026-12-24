@@ -11,6 +11,9 @@ from app.models.first_steps_models import (
     FirstStepKey,
     FirstStepsCollapseRequest,
     FirstStepsResponse,
+    PhoneFirstStep,
+    PhoneFirstStepKey,
+    PhoneFirstStepsResponse,
 )
 from app.utils.errors import AppError
 from tests.conftest import FAKE_USER
@@ -122,3 +125,19 @@ class TestCollapseFirstSteps:
     async def test_there_is_no_route_that_marks_a_step_done(self, client: AsyncClient) -> None:
         resp = await client.patch(URL, json={"key": "say_hi", "done": True})
         assert resp.status_code == 405
+
+
+@pytest.mark.unit
+class TestGetPhoneFirstSteps:
+    async def test_returns_the_phones_own_steps(self, client: AsyncClient) -> None:
+        checklist = PhoneFirstStepsResponse(
+            steps=[PhoneFirstStep(key=PhoneFirstStepKey.SET_UP_GAIA, done=True)]
+        )
+        with patch(
+            f"{MODULE}.get_phone_first_steps", new_callable=AsyncMock, return_value=checklist
+        ) as read:
+            resp = await client.get(f"{URL}/phone")
+
+        assert resp.status_code == 200
+        assert resp.json() == {"steps": [{"key": "set_up_gaia", "done": True}]}
+        read.assert_awaited_once_with(USER_ID)

@@ -339,6 +339,19 @@
         "title": "AgentMessageNotification",
         "type": "object"
       },
+      "AllClearMoment": {
+        "description": "The user finished something today, and nothing is left of the day.",
+        "properties": {
+          "kind": {
+            "const": "all_clear",
+            "default": "all_clear",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "title": "AllClearMoment",
+        "type": "object"
+      },
       "AllowanceNotification": {
         "additionalProperties": false,
         "description": "Where the user stands against the month's allowance.",
@@ -11851,6 +11864,38 @@
         "title": "EventDeleteResponse",
         "type": "object"
       },
+      "EventMoment": {
+        "description": "A meeting that is on, or about to start.",
+        "properties": {
+          "ends_at": {
+            "format": "date-time",
+            "title": "Ends At",
+            "type": "string"
+          },
+          "kind": {
+            "const": "event",
+            "default": "event",
+            "title": "Kind",
+            "type": "string"
+          },
+          "starts_at": {
+            "format": "date-time",
+            "title": "Starts At",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "starts_at",
+          "ends_at"
+        ],
+        "title": "EventMoment",
+        "type": "object"
+      },
       "EventUpdateRequest": {
         "description": "Request to update one event's fields, identified by id and calendar.",
         "properties": {
@@ -16448,6 +16493,41 @@
         "title": "MCPProxyToolCallResponse",
         "type": "object"
       },
+      "MailMoment": {
+        "description": "Mail the user owes an answer to.",
+        "properties": {
+          "count": {
+            "description": "How many threads wait on the user",
+            "minimum": 1.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "kind": {
+            "const": "mail",
+            "default": "mail",
+            "title": "Kind",
+            "type": "string"
+          },
+          "sender": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who wrote the one last touched, when its todo says",
+            "title": "Sender"
+          }
+        },
+        "required": [
+          "count",
+          "sender"
+        ],
+        "title": "MailMoment",
+        "type": "object"
+      },
       "ManagedAt": {
         "description": "The settings page that owns a credential, when its provider card does not.",
         "properties": {
@@ -18662,6 +18742,49 @@
           "component"
         ],
         "title": "ModalConfig",
+        "type": "object"
+      },
+      "MomentResponse": {
+        "properties": {
+          "moment": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "all_clear": "#/components/schemas/AllClearMoment",
+                    "event": "#/components/schemas/EventMoment",
+                    "mail": "#/components/schemas/MailMoment",
+                    "reminder": "#/components/schemas/ReminderMoment"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/EventMoment"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ReminderMoment"
+                  },
+                  {
+                    "$ref": "#/components/schemas/MailMoment"
+                  },
+                  {
+                    "$ref": "#/components/schemas/AllClearMoment"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The one thing worth opening on; null when nothing is known, never a guess",
+            "title": "Moment"
+          }
+        },
+        "required": [
+          "moment"
+        ],
+        "title": "MomentResponse",
         "type": "object"
       },
       "MultiURLResponse": {
@@ -21732,6 +21855,53 @@
           "example"
         ],
         "title": "PersonalizationWritingStyle",
+        "type": "object"
+      },
+      "PhoneFirstStep": {
+        "properties": {
+          "done": {
+            "description": "Derived server-side from a real signal at read time",
+            "title": "Done",
+            "type": "boolean"
+          },
+          "key": {
+            "$ref": "#/components/schemas/PhoneFirstStepKey"
+          }
+        },
+        "required": [
+          "key",
+          "done"
+        ],
+        "title": "PhoneFirstStep",
+        "type": "object"
+      },
+      "PhoneFirstStepKey": {
+        "description": "What someone who starts on their phone does first, in display order.",
+        "enum": [
+          "set_up_gaia",
+          "connect_gmail",
+          "hand_over_job",
+          "connect_calendar",
+          "pick_brief_time"
+        ],
+        "title": "PhoneFirstStepKey",
+        "type": "string"
+      },
+      "PhoneFirstStepsResponse": {
+        "properties": {
+          "steps": {
+            "description": "The user's four steps in order: Gmail among them if they set up without it, their calendar if they had it",
+            "items": {
+              "$ref": "#/components/schemas/PhoneFirstStep"
+            },
+            "title": "Steps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "steps"
+        ],
+        "title": "PhoneFirstStepsResponse",
         "type": "object"
       },
       "PhoneIdentity": {
@@ -25440,6 +25610,32 @@
           "policy"
         ],
         "title": "RegistrationPolicyResponse",
+        "type": "object"
+      },
+      "ReminderMoment": {
+        "description": "A reminder about to go off.",
+        "properties": {
+          "due_at": {
+            "format": "date-time",
+            "title": "Due At",
+            "type": "string"
+          },
+          "kind": {
+            "const": "reminder",
+            "default": "reminder",
+            "title": "Kind",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "due_at"
+        ],
+        "title": "ReminderMoment",
         "type": "object"
       },
       "ReminderNotification": {
@@ -59149,6 +59345,58 @@
         ]
       }
     },
+    "/api/v1/user/first-steps/phone": {
+      "get": {
+        "description": "The phone app's own four steps; every ``done`` is derived server-side.",
+        "operationId": "first_steps_read_phone_first_steps",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneFirstStepsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Read Phone First Steps",
+        "tags": [
+          "First Steps"
+        ]
+      }
+    },
     "/api/v1/user/holo-card/colors": {
       "patch": {
         "description": "Update holo card overlay color and opacity.",
@@ -59528,6 +59776,58 @@
         "summary": "Update Me",
         "tags": [
           "User"
+        ]
+      }
+    },
+    "/api/v1/user/moment": {
+      "get": {
+        "description": "What is going on for the user right now, for the greeting of a new chat.",
+        "operationId": "moment_read_moment",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MomentResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Read Moment",
+        "tags": [
+          "Moment"
         ]
       }
     },
