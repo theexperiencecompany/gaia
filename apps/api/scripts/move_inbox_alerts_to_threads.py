@@ -98,9 +98,10 @@ async def run_migration(*, dry_run: bool) -> MigrationResult:
     desks = await todo_repository.list_open_by_external_ref_source(ExternalRefSource.INBOX_DESK)
     threads = await todo_repository.list_open_by_external_ref_source(ExternalRefSource.GMAIL_THREAD)
     desk_ids = {desk.id for desk in desks}
+    watched = {desk.id: subs for desk in desks if (subs := legacy_watches(desk))}
     result = MigrationResult(
         dry_run=dry_run,
-        watched={desk.id: subs for desk in desks if (subs := legacy_watches(desk))},
+        watched=watched,
         silent_threads=[
             t
             for t in threads

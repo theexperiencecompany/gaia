@@ -246,7 +246,7 @@ class ReplayCache:
         patches.enter_context(patch.object(payment_service, "get_cached_plan_type", _pro))
         patches.enter_context(patch.object(ingestion, "schedule_consolidation", _nothing))
         patches.enter_context(
-            patch.object(ingestion, "schedule_memory_vfs_sync", lambda _user_id: None)
+            patch.object(ingestion, "schedule_memory_vfs_sync", return_value=None)
         )
         patches.enter_context(benchmark_clock())
         return patches

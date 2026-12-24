@@ -343,7 +343,7 @@ def _deduplicate_emails(emails: list[ProfileEmail]) -> list[ProfileEmail]:
         # Remove URLs
         text = re.sub(r"https?://\S+", "", text)
         # Remove email addresses
-        text = re.sub(r"(?<!\S)\S+@\S+", "", text)
+        text = re.sub(r"(?<!\S)@*[^\s@]+@\S+", "", text)
         # Remove extra whitespace and normalize
         text = re.sub(r"\s+", " ", text)
         # Remove punctuation
