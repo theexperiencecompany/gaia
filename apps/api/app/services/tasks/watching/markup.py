@@ -74,10 +74,13 @@ _IN_A_LINE: Final = frozenset(
 )
 #: Around everything; a page that leaves out its body tag may have all of it in its head.
 _WHOLE_PAGE: Final = frozenset({"html", "head", "body"})
+#: What React sends late comes hidden, for its script to put in its place at once.
+_STREAMED: Final = "S:"
 _HEADINGS: Final = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
 _CROSSED_OUT: Final = frozenset({"s", "del", "strike"})
 #: The attributes read off tags.
-_HREF, _TYPE, _CONTENT, _STYLE, _HIDDEN = "href", "type", "content", "style", "hidden"
+_ID, _HREF, _TYPE, _CONTENT = "id", "href", "type", "content"
+_STYLE, _HIDDEN = "style", "hidden"
 _META_NAMED_BY: Final = ("property", "itemprop", "name")
 _NAMED_IN: Final = ("id", "class", "itemprop", "data-testid", "data-test", "data-qa", "name")
 #: The parts of an address that change from one visit to the next.
@@ -183,6 +186,8 @@ def _described(root: HtmlElement) -> Iterator[Line]:
 
 
 def _is_hidden(tag: HtmlElement) -> bool:
+    if tag.get(_ID, "").startswith(_STREAMED):
+        return False
     style = tag.get(_STYLE, "").replace(" ", "").lower()
     return tag.get(_HIDDEN) is not None or "display:none" in style or "visibility:hidden" in style
 

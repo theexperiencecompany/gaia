@@ -32,10 +32,10 @@ from app.services.tasks.watching.looking import (
     Unproven,
     Watched,
     currency_at,
+    has_number,
     number_at,
     spots_for,
 )
-from app.services.tasks.watching.numbers import numbers_in
 from app.services.tasks.watching.page import Page
 from app.services.tasks.watching.rehearsing import would_notice
 from app.utils.search import search_for_watch
@@ -136,7 +136,7 @@ async def _at_address(
     source = WatchSource(rung=WatchRung.PAGE, label=site, site=site, url=url, is_found=is_found)
     page = await fetch(user_id, source)
     if isinstance(page, Unseen):
-        return WatchReadResponse(trouble=f"GAIA couldn't open {site}: {page.why}")
+        return WatchReadResponse(trouble=f"GAIA couldn't open {site or 'that page'}: {page.why}")
     answer = await _on_page(user_id, sentence, source, page, now)
     if answer.trouble is None or page.is_json or page.is_feed:
         return answer
@@ -185,16 +185,15 @@ async def _tried(
     tried = Watched(user_id, watch, looked.memory, looked.seen)
     if not would_notice(tried, page, now):
         return WatchReadResponse(trouble=f"GAIA can't follow {asked.source.label} there reliably")
-    if looked.finding is not None and asked.condition.reply_by is None:
-        return _so_already(asked.source.label, looked.value or "so")
+    # A price past its limit already is shown as it is, and told at the first check once they agree.
     return WatchReadResponse(watch=asked, reading=looked.value)
 
 
 def _so_already(label: str, reads: str) -> WatchReadResponse:
-    """Say at once that it has happened: often the page shows another size or model than was meant."""
+    """Say at once that it has happened: only its next time could be told, or another one was meant."""
     return WatchReadResponse(
-        question=f"It is so already: {label} says {reads}. Is that the one you meant, or should GAIA "
-        "wait for something else?"
+        question=f"It is so already: {label} says {reads}. Say which other one you mean, or that you "
+        "want to hear the next time it happens."
     )
 
 
@@ -214,9 +213,12 @@ async def _simpler_feed(user_id: str, source: WatchSource, page: Page) -> tuple[
 
 
 def _is_same_list(one: EntryList, other: EntryList) -> bool:
-    titles = {title_key(entry.title) for entry in one.entries}
-    shared = sum(title_key(entry.title) in titles for entry in other.entries)
-    return shared >= max(_SAME_ENTRIES, _SAME_LIST * min(len(titles), len(other.entries)))
+    """Whether two lists are one, each with the other's newest entry: a feed left behind lacks it."""
+    first, second = ([title_key(entry.title) for entry in x.entries] for x in (one, other))
+    if not first or not second or first[0] not in second or second[0] not in first:
+        return False
+    fewest, shared = min(len(first), len(second)), len({*first} & {*second})
+    return shared >= max(min(_SAME_ENTRIES, fewest), _SAME_LIST * fewest)
 
 
 async def _by_searching(
@@ -270,10 +272,11 @@ def _pick(setup: questions.SetUp, page: Page) -> WatchPick | None:
         return None
     if setup.kind != "number":
         return WatchPick(title=page.title, spots=spots_for(page, lines, None))
-    first = page.lines[lines[0]].text
-    if not numbers_in(first):
+    # The lines named may start with the thing's name; the price is where the value quoted stands.
+    says = [at for at in lines if has_number(page.lines[at].text, setup.value)]
+    if not says:
         return None
-    spots = spots_for(page, lines, number_at(first, setup.value))
+    spots = spots_for(page, says, number_at(page.lines[says[0]].text, setup.value))
     return WatchPick(title=page.title, spots=spots)
 
 

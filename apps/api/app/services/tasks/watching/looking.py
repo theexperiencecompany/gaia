@@ -52,7 +52,7 @@ _FINGERPRINT_LINES: Final = 400
 #: A page as served and as drawn, today's and yesterday's.
 _PUZZLES_KEPT: Final = 4
 #: What each kind of thing seen is kept under.
-_LINE, _LINK, _TITLE, _NOT_IT = "line:", "link:", "title:", "not:"
+_LINE, _LINK, _TITLE = "line:", "link:", "title:"
 #: A rate that moved this little between two reads is one rate, still moving.
 _STILL_MOVING: Final = 0.02
 #: Fewer known entries than this may be there by chance when the page is about something else now.
@@ -200,6 +200,12 @@ def currency_at(page: Page, at: int) -> str | None:
     return next(
         (sign for x in Company(page).before(at) if len(x) < 5 and (sign := currency_in(x))), None
     )
+
+
+def has_number(text: str, value: str | None) -> bool:
+    """Whether a line says the number quoted, however either writes it."""
+    quoted = numbers_in(value or "")
+    return bool(quoted) and any(is_same_number(n, quoted[0]) for n in numbers_in(text))
 
 
 def number_at(text: str, value: str | None) -> int:
@@ -380,9 +386,6 @@ class _ValueLook(_Looking):
         if target is None or is_over or _is_same_text(said, target):
             self._keep([line for _, line in sure], 0)
             return self._happened(Finding(shown_value(said), is_over=is_over), is_news=True)
-        if _together(self.page.lines[line].text for _, line in sure) in self.seen:
-            self._keep([line for _, line in sure], 0)
-            return self._proven(shown_value(said))
         return await self._doubted("What it says there has changed.", found)
 
     async def _doubted(self, doubt: str, found: "_Finds") -> Look:
@@ -420,9 +423,10 @@ class _ValueLook(_Looking):
         self._keep(named, 0)
         text = shown_value(self.page.lines[named[0]].text)
         if sight.happened == "no":
-            looked = self._proven(text)
-            noted = _together(self.page.lines[at].text for at in named[:SPOTS_MAX])
-            return Proven(looked.memory, looked.seen.with_these([noted], self.now), text)
+            # Judged with all the page says now, so whatever it says from here on is new: a price
+            # that was no use while it was sold out may be the one.
+            here = Seen().with_these(everything_on(self.page), self.now)
+            return Proven(self._proven(text).memory, here, text)
         doubt = sight.why if sight.happened == "mixed" else None
         return self._happened(Finding(text, doubt=doubt, is_over=sight.is_over))
 
@@ -430,8 +434,7 @@ class _ValueLook(_Looking):
         """Hold a price the model saw against the page: its own number, its currency and its side of the limit."""
         lines, happened = self.page.lines, sight.happened != "no"
         is_mixed = sight.happened == "mixed"
-        quoted = numbers_in(sight.value or "")[:1]
-        says = [at for at in named if any(_has_number(lines[at].text, n) for n in quoted)]
+        says = [at for at in named if has_number(lines[at].text, sight.value)]
         if is_mixed:
             says = [at for at in named if self._passing(lines[at].text) is not None]
         if not says:
@@ -483,15 +486,6 @@ class _ValueLook(_Looking):
 
 
 _Finds = list[tuple[WatchSpot, Found | None]]
-
-
-def _together(texts: Iterable[str]) -> str:
-    """Name what the lines of a state say at one time: "in stock" at $600 is not it, at $450 it may be."""
-    return _NOT_IT + " / ".join(title_key(text) for text in texts)
-
-
-def _has_number(text: str, number: float) -> bool:
-    return any(is_same_number(each, number) for each in numbers_in(text))
 
 
 def _is_same_text(one: str, other: str) -> bool:

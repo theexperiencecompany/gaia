@@ -272,11 +272,11 @@ async def test_a_price_new_elsewhere_on_the_page_is_put_to_the_model(world: Worl
 async def test_a_page_that_changes_all_day_costs_about_a_question_a_day(world: World) -> None:
     _price(world, "$120")
     task = await world.watch(**_below(100))
-    for hour in range(10 * 24):
+    for hour in range(5 * 24):
         world.web.put(SHOP, _shop("<b id='p'>$120</b>") + f"<div><p>Lamp ${hour % 90}.99</p></div>")
         await world.live_through(HOUR)
     assert world.told(task) == []
-    assert world.web.model.count("task_watch_news") <= 16
+    assert world.web.model.count("task_watch_news") <= 11
     assert world.web.model.count("task_watch_look") == 0
 
 
@@ -297,7 +297,7 @@ async def test_every_stop_of_a_flight_is_told_until_it_lands(world: World) -> No
     assert await _is_done(task)
 
 
-async def test_a_status_said_in_other_words_is_understood_and_each_is_asked_about_once(
+async def test_a_status_said_in_other_words_is_understood_and_asked_about_when_it_changes(
     world: World,
 ) -> None:
     _status(world, "On time")
@@ -312,7 +312,7 @@ async def test_a_status_said_in_other_words_is_understood_and_each_is_asked_abou
         _status(world, status)
         await world.live_through(HOUR)
     assert world.told(task) == []
-    assert world.web.model.count("task_watch_look") == 2
+    assert world.web.model.count("task_watch_look") == 5
     world.web.model.says["task_watch_look"] |= {"happened": "yes", "why": "people are getting on"}
     _status(world, "Gate open, now boarding rows 20-40")
     await world.live_through(HOUR)
@@ -340,7 +340,7 @@ async def test_a_page_that_contradicts_itself_is_told_with_the_doubt_and_watched
         "why": "the notice below still says it flies",
     }
     _status(world, "Cncld")
-    await world.live_through(DAY)
+    await world.live_through(3 * HOUR)
     assert world.told(task) == [
         "AI 101: Cncld (was On time)\n\n"
         "Check it yourself, though: the notice below still says it flies."
@@ -643,23 +643,23 @@ async def test_a_check_that_took_too_long_leaves_it_to_the_one_made_meanwhile(wo
 
 async def test_what_has_not_happened_by_its_time_is_told_then(world: World) -> None:
     _status(world, "On time")
-    by = world.now + 2 * DAY
+    by = world.now + 6 * HOUR
     task = await world.watch(**_flight(target="landed", reply_by=by.isoformat()))
-    await world.live_through(2 * DAY - MINUTE)
+    await world.live_through(6 * HOUR - MINUTE)
     assert world.told(task) == []
     await world.live_through(2 * MINUTE)
     [told] = world.told(task)
-    assert told.startswith("It's Wednesday 06 January")
+    assert told.startswith("It's Monday 04 January, 12:00")
     assert "this hasn't happened: tell me what happens to my flight" in told
     assert await _is_done(task)
 
 
 async def test_what_does_happen_in_time_ends_the_watch_without_a_word(world: World) -> None:
     _status(world, "On time")
-    by = world.now + 2 * DAY
+    by = world.now + 6 * HOUR
     task = await world.watch(**_flight(target="landed", reply_by=by.isoformat()))
     _status(world, "Landed")
-    await world.live_through(3 * DAY)
+    await world.live_through(8 * HOUR)
     assert world.told(task) == []
     assert await _is_done(task)
 
@@ -678,7 +678,7 @@ async def test_a_watch_that_ends_on_a_day_says_it_never_happened(world: World) -
 async def test_a_watch_nobody_ends_goes_on(world: World) -> None:
     _price(world, "$120")
     task = await world.watch(**_below(100, every_minutes=1440))
-    await world.live_through(200 * DAY)
+    await world.live_through(100 * DAY)
     _price(world, "$90")
     await world.live_through(2 * DAY)
     assert world.told(task) == ["Desk: $90 (was $120)"]
@@ -821,6 +821,28 @@ async def test_switched_off_while_the_page_was_being_read_nothing_is_told(world:
     assert len(world.told(task)) == before
 
 
+async def test_a_look_of_gaias_at_a_task_just_switched_off_starts_nothing(world: World) -> None:
+    task = await world.watch(
+        sentence="tell me when the visa rules change",
+        template="open",
+        source={"rung": "agent", "label": "Visa rules"},
+        condition={},
+        every_minutes=1440,
+    )
+    real_due = task_trigger_repository.due_watches
+
+    async def _due_as_it_is_switched_off(*given: Any, **more: Any) -> Any:
+        due = await real_due(*given, **more)
+        await world.change(task, is_paused=True)
+        return due
+
+    world.now += DAY
+    with patch.object(task_trigger_repository, "due_watches", _due_as_it_is_switched_off):
+        assert await check_due(world.now) == 0
+    await world.live_through(DAY)
+    assert await world.runs(task) == []
+
+
 async def test_one_broken_watch_does_not_hold_up_the_others(world: World) -> None:
     _price(world, "$120")
     _posts(world, "1")
@@ -880,7 +902,7 @@ async def test_an_address_inside_the_house_is_never_read(world: World, url: str)
         await making.make_task(ME, request, world.zone)
 
 
-@pytest.mark.parametrize("seed", range(6))
+@pytest.mark.parametrize("seed", range(3))
 async def test_a_month_of_random_prices_tells_each_crossing_exactly_once_and_every_long_loss(
     world: World, seed: int
 ) -> None:

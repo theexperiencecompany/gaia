@@ -5,12 +5,14 @@ from __future__ import annotations
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from app.agents.tools.execute.dispatch import ToolExecutionResult
 from app.constants.tasks import WatchRung, WatchTemplate
 from app.schemas.tasks import WatchReadRequest, WatchReadResponse
-from app.services.tasks.watching import planning
+from app.services.tasks.watching import fetching, planning
 from tests.watched_web import Web
 
 SHOP = "https://shop.example/desk"
@@ -64,12 +66,27 @@ async def test_a_sentence_about_a_page_comes_back_as_a_watch_with_what_it_says_n
 
 
 @pytest.mark.parametrize(
-    "wrong", [{"lines": []}, {"lines": [99]}, {"lines": [1]}, {"kind": "elsewhere"}]
+    "wrong",
+    [
+        {"lines": []},
+        {"lines": [99]},
+        {"lines": [1]},
+        {"kind": "elsewhere"},
+        {"value": "119"},
+        {"value": None},
+    ],
 )
 async def test_what_the_model_points_at_has_to_be_there(web: Web, wrong: dict[str, object]) -> None:
     _set_up(web, **wrong)
     read = await _read()
     assert (read.watch, read.trouble) == (None, "GAIA couldn't find it on shop.example")
+
+
+async def test_a_name_full_of_numbers_is_not_taken_for_the_price(web: Web) -> None:
+    web.put(SHOP, "<title>Desk</title><h1>Desk 120x60</h1><p>Desk 31 1/2 x 11</p><b>$120</b>")
+    _set_up(web, lines=[1, 2])
+    read = await _read()
+    assert (read.reading, read.question) == ("$120", None)
 
 
 async def test_what_only_a_browser_shows_is_read_as_a_browser_shows_it(web: Web) -> None:
@@ -104,13 +121,22 @@ async def test_what_cannot_be_guessed_is_asked(web: Web) -> None:
     assert await _read() == WatchReadResponse(question="Which size?")
 
 
-async def test_what_is_so_already_is_asked_about_and_not_started(web: Web) -> None:
+async def test_a_price_already_past_its_limit_is_shown_as_it_is(web: Web) -> None:
     web.put(SHOP, DESK.format("$80"))
-    _set_up(web, value="80")
+    _set_up(web, value="80", is_true_now=True)
     read = await _read()
+    assert read.watch is not None
+    assert (read.reading, read.question) == ("$80", None)
+
+
+@pytest.mark.parametrize("url", ["the desk page", "", "http://127.0.0.1/admin"])
+async def test_an_address_that_is_none_is_a_no(web: Web, url: str) -> None:
+    web.says[url] = ValueError("not a public address")
+    read = await _read(url)
     assert read.watch is None
-    assert read.question is not None
-    assert read.question.startswith("It is so already: Desk says $80.")
+    assert read.trouble is not None
+    assert read.trouble.startswith("GAIA couldn't open ")
+    assert web.model.asked == []
 
 
 @pytest.mark.parametrize(
@@ -219,9 +245,29 @@ async def test_a_page_with_a_feed_of_the_same_list_is_watched_by_its_feed(web: W
     assert read.reading == "4 there now"
 
 
-async def test_a_feed_of_something_else_is_left_alone(web: Web) -> None:
+async def test_a_page_that_shows_only_its_two_newest_posts_is_watched_by_its_feed(web: Web) -> None:
+    web.put(BLOG, _blog(*POSTS[:2], head=HAS_FEED))
+    web.put("https://blog.example/feed", _feed(*POSTS))
+    _set_up(web, kind="list", which_list="A", lines=[])
+    read = await _read(BLOG)
+    assert read.watch is not None
+    assert read.watch.source.rung is WatchRung.FEED
+
+
+@pytest.mark.parametrize(
+    "feed",
+    [
+        _feed("Comment 1", "Comment 2", "Comment 3"),
+        _feed(),
+        _feed(POSTS[0], "Comment 1"),
+        # Left behind when the site moved: all it has is on the page, but not the newest.
+        _feed(*POSTS[1:]),
+        _feed("Comment 1", *POSTS),
+    ],
+)
+async def test_a_feed_of_something_else_or_left_behind_is_not_taken(web: Web, feed: str) -> None:
     web.put(BLOG, _blog(*POSTS, head=HAS_FEED))
-    web.put("https://blog.example/feed", _feed("Comment 1", "Comment 2", "Comment 3"))
+    web.put("https://blog.example/feed", feed)
     _set_up(web, kind="list", which_list="A", lines=[])
     read = await _read(BLOG)
     assert read.watch is not None
@@ -270,3 +316,33 @@ async def test_gaia_never_looks_slower_than_hourly_of_its_own(web: Web) -> None:
     read = await _read()
     assert read.watch is not None
     assert read.watch.every_minutes == 60
+
+
+async def test_a_connected_app_with_no_event_for_it_is_watched_through_its_reading_tool(
+    web: Web,
+) -> None:
+    rows = '{"results": [{"id": "1", "title": "Ship it"}, {"id": "2", "title": "Fix it"}]}'
+    answer = ToolExecutionResult(ok=True, resolved_name="NOTION_QUERY_DATABASE", output=rows)
+    _set_up(web, kind="list", which_list="A", lines=[], every_minutes=1)
+    with (
+        patch.object(fetching, "dispatch_config_for", AsyncMock(return_value={})),
+        patch.object(fetching, "dispatch_tool", AsyncMock(return_value=answer)) as dispatch,
+    ):
+        read = await planning.read_app_sentence(
+            "u1", "tell me about new rows", "NOTION_QUERY_DATABASE", {"id": "db1"}, "Asia/Kolkata"
+        )
+        dispatch.return_value = answer.model_copy(update={"output": '{"successful": false}'})
+        failed = await planning.read_app_sentence(
+            "u1", "tell me about new rows", "NOTION_QUERY_DATABASE", {"id": "db1"}, "Asia/Kolkata"
+        )
+    assert read.watch is not None
+    source = read.watch.source
+    assert (source.rung, source.tool, source.arguments) == (
+        WatchRung.CONNECTOR,
+        "NOTION_QUERY_DATABASE",
+        {"id": "db1"},
+    )
+    assert (read.reading, read.watch.every_minutes) == ("2 there now", 15)
+    assert failed.watch is None
+    assert failed.trouble is not None
+    assert "the app didn't answer" in failed.trouble

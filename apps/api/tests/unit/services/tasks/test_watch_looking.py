@@ -232,11 +232,14 @@ async def test_every_change_of_a_state_is_told_until_the_last(web: Web) -> None:
     assert web.model.asked == []
 
 
-async def test_a_state_that_is_not_the_one_is_asked_about_once_in_its_life(web: Web) -> None:
+async def test_a_state_that_is_not_the_one_is_asked_about_when_it_comes_and_not_again(
+    web: Web,
+) -> None:
     flight = await _follow(web, "boarding", [])
     late, back = _page("Delayed", title="AI 101"), _page("On time", title="AI 101")
     _see(web, late, "Delayed", "", "no")
-    assert [_told(await flight.sees(page)) for page in (late, back, late, back)] == [None] * 4
+    pages = (late, late, late, back, back)
+    assert [_told(await flight.sees(page)) for page in pages] == [None] * 5
     assert web.model.count("task_watch_look") == 2
     assert _told(await flight.sees(_page("Boarding", title="AI 101"))) == "Boarding"
 
@@ -255,6 +258,25 @@ async def test_two_things_that_have_to_be_true_together_are_judged_together(web:
         assert _told(await desk.sees(shop(price, stock))) is None
     _see(web, page, "$600", "", "yes", lines=lines)
     assert _told(await desk.sees(shop("$450", "In stock"))) == "$450"
+
+
+async def test_a_line_that_meant_nothing_before_is_asked_about_again_once_the_state_changed(
+    web: Web,
+) -> None:
+    def shop(price: str, stock: str) -> Page:
+        return _page(stock, more=f"<div class='buy'><p>{price}</p></div>")
+
+    page = shop("$600", "Sold out")
+    pick = WatchPick(title=page.title, spots=spots_for(page, [_at(page, "Sold out")], None))
+    desk = Watcher(_watch("state", pick, target="in stock and under $500"), web)
+    await desk.begin(page)
+    assert _told(await desk.sees(shop("$450", "Sold out"))) is None
+    assert _told(await desk.sees(shop("$600", "Sold out"))) is None
+    _see(web, page, "Sold out", "", "no")
+    assert _told(await desk.sees(shop("$600", "In stock"))) is None
+    both = shop("$450", "In stock")
+    web.model.says["task_watch_news"] = {"line": _at(both, "$450"), "happened": True}
+    assert _told(await desk.sees(both, after=timedelta(days=1))) == "$450"
 
 
 def _jobs(*titles: str, title: str = "Jobs") -> Page:

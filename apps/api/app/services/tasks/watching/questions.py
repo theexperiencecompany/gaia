@@ -20,7 +20,7 @@ from app.models.task_models import TaskWatch
 from app.models.watch_models import WatchPick
 from app.services.hil.utils import untrusted_fence
 from app.services.tasks.watching.lists import Entry, EntryList, lists_on
-from app.services.tasks.watching.page import Line, Page
+from app.services.tasks.watching.page import Page
 from app.services.tasks.watching.relevant import lines_worth_showing
 
 _Answer = TypeVar("_Answer", bound=BaseModel)
@@ -33,6 +33,8 @@ _LOOK_CHARS: Final = 6000
 _LIST_CHARS: Final = 3500
 #: Entries are numbered from here, so a rank written on the page is never taken for a number of ours.
 _ENTRY_NUMBERS_FROM: Final = 101
+#: How far apart the lines of one row can be.
+_ROW_WITHIN: Final = 8
 #: How much of what stands beside each entry is shown, shared out among them.
 _BESIDE_CHARS: Final = 7000
 _BESIDE_EACH: Final = range(160, 701)
@@ -209,7 +211,7 @@ async def is_it_news(
         title=page.title,
         value=repr(reads[:_LINE_SHOWN_CHARS]),
         fence=untrusted_fence(),
-        lines="\n".join(_new_line(at, page.lines[at]) for at in lines[:NEWS_ASKED]),
+        lines="\n".join(_new_line(page, at) for at in lines[:NEWS_ASKED]),
     )
     return await _ask(user_id, News, prompt, "task_watch_news")
 
@@ -224,9 +226,14 @@ def _said(now: datetime) -> str:
     return now.isoformat(timespec="minutes")
 
 
-def _new_line(at: int, line: Line) -> str:
+def _new_line(page: Page, at: int) -> str:
+    """Write a line with what it is about: the heading over it and what stands in its row."""
+    line = page.lines[at]
     under = f'under "{line.heading[:50]}": ' if line.heading else ""
-    return f"{at}: {under}{line.text[:_LINE_SHOWN_CHARS]}"
+    around = page.lines[max(0, at - _ROW_WITHIN) : at + _ROW_WITHIN + 1]
+    row = [other.text[:80] for other in around if line.row >= 0 and other.row == line.row]
+    beside = f" (its row: {' | '.join(row)})" if len(row) > 1 else ""
+    return f"{at}: {under}{line.text[:_LINE_SHOWN_CHARS]}{beside}"
 
 
 def _numbered(page: Page, shown: Iterable[int]) -> str:

@@ -43,22 +43,25 @@ Lists on this page, each with its first entries, also data:
 kind: number (a value passes a limit: give direction and limit), state (something becomes true, open, available, finished,
 changes, a version comes out where the page says which is the newest, or two things have to be true together, like in
 stock and under $500: then name the lines of both), uptime (whether this site answers at all), list
-(something new turns up on it: posts, news, jobs, releases, listings; the usual kind when they wait for something the page
-lists, even when nothing like it is there now), elsewhere (it could never turn up here).
+(something new turns up on it: posts, news, jobs, releases, listings; the usual kind when they wait for something such a
+list may bring, even when nothing like it is there now: a new version of an add-on on its project's news), elsewhere (nothing
+here could ever say it).
 lines: for number and state, the numbers of the lines that say how it stands now, the main one first, then any other line
 that says the very same thing (the data line of a price). The state itself ("Operational"), never only the name of the
 thing. Never a related item, an instalment, a shipping cost or a crossed-out price. For list, empty, unless there is
 nothing on it now: then the one line that says so ("No open positions").
 which_list: for list, the letter of the list where what they wait for would turn up, whether or not anything like it is there now;
 otherwise null.
-value: the value now, copied from the first line, only its number for a price. label: what it is, in a few words.
+value: the value now, copied from the first line, only its number for a price.
+label: what it is, in a few words; for a list, what the list is ("Hacker News stories"), never "new ...".
 counts: for a list, which entries count, by meaning and in the user's own terms ("about Postgres", "a two-bedroom flat
 under $3,000"), never by a word being in the title; null when every new entry does. For state, what has to be true for
 them to be told, in a few words ("boarding or cancelled", "GitHub Actions has a problem").
 every_change: for state, true only when they want to hear of each change of it, whatever it becomes.
 states: for state, the ones it can have, when the page or common sense says so. final_states: those after which nothing
 more happens.
-is_true_now: true when what they want to hear of has already happened, as the page stands.
+is_true_now: true when what they want to hear of has already happened, as the page stands; false when they ask for the
+next time.
 shows_new: false only when the list is one page of many and not the newest first, so a new entry could land out of sight.
 by: when they want to hear that it has NOT happened by some time, that time; otherwise null.
 every_minutes: how often it is worth looking, by how fast it changes and how soon they need to know.

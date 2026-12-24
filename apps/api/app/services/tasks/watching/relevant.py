@@ -65,7 +65,9 @@ _ASKING: Final = frozenset(
 )
 _ASKS_A_VALUE = re.compile(r"[$£€₹¥]|price|cost|cheap|under|below|\d", re.IGNORECASE)
 _VALUE = re.compile(r"[$£€₹¥]|\bprice|cost|usd|inr|per month|/mo", re.IGNORECASE)
-_TELLING_FIELD = re.compile(r"price|avail|status|name")
+_TELLING_FIELD = re.compile(r"price|avail|status|state|name|version")
+#: A fact of the whole answer, not of one entry of a list in it.
+_FACTS_DEEP: Final = 2
 _LINE_COST_MAX: Final = 180
 _LINE_OVERHEAD: Final = 8
 #: The lines right after a page's main heading are usually what it is about.
@@ -111,6 +113,8 @@ def _worth(page: Page, sentence: str, near: str) -> list[float]:
             score += 1.2
         if line.is_data and _TELLING_FIELD.search(line.path):
             score += 2
+        if line.is_data and line.row < 0 and line.path.count(".") < _FACTS_DEEP:
+            score += 1
         if first is not None and 0 <= at - first <= _AFTER_HEADING:
             score += 2 - (at - first) * 0.05
         worth.append(score * 0.6 if len(line.text) > 200 else score)

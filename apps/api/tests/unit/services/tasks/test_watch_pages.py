@@ -33,6 +33,9 @@ URL = "https://shop.example/desk"
         ("−12", -12),
         ("1.234.567", 1234567),
         ("Now $49.", 49),
+        ("It fell to 1.5.", 1.5),
+        ("-0,125", -0.125),
+        ("1,234,567.89", 1234567.89),
     ],
 )
 def test_a_number_is_read_the_way_a_person_reads_it(text: str, number: float) -> None:
@@ -95,6 +98,11 @@ def test_a_page_is_read_as_a_person_sees_it() -> None:
 def test_a_page_that_leaves_out_its_body_tag_is_read_all_the_same() -> None:
     page = read_page("<title>Desk</title><header>Shop</header><main><p>$90</p></main>", URL)
     assert _texts(page) == ["Shop", "$90"]
+
+
+def test_what_react_sends_late_is_read_though_it_comes_hidden() -> None:
+    page = _html("<p>Rates</p><div hidden id='S:0'><b>92.87</b></div><div hidden id='menu'>x</div>")
+    assert _texts(page) == ["Rates", "92.87"]
 
 
 def test_what_a_page_crosses_out_is_marked() -> None:
@@ -206,6 +214,35 @@ def test_a_feed_is_read_rss_or_atom_alike() -> None:
 def test_a_feed_without_a_title_does_not_take_its_first_entrys() -> None:
     sent = "<rss><channel><item><guid>1</guid><title>One</title></item></channel></rss>"
     assert read_page(sent, URL).title == ""
+
+
+@pytest.mark.parametrize(
+    ("entry", "said"),
+    [
+        ("<guid>g1</guid>", "g1"),
+        ("<link>https://x.example/1</link>", "https://x.example/1"),
+        ("<title>One</title>", "One"),
+        ("<guid>g1</guid><description>Words only</description>", "Words only"),
+    ],
+)
+def test_a_post_is_called_by_the_best_name_it_has_and_an_empty_one_is_none(
+    entry: str, said: str
+) -> None:
+    page = read_page(f"<rss><channel><item>{entry}</item><item></item></channel></rss>", URL)
+    assert _texts(page) == [said]
+
+
+@pytest.mark.parametrize(
+    "sent",
+    [
+        "<rss><channel></channel></rss>",
+        '<feed xmlns="http://www.w3.org/2005/Atom"></feed>',
+        '<?xml version="1.0"?><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"></rdf:RDF>',
+    ],
+)
+def test_a_feed_with_no_posts_yet_is_a_feed(sent: str) -> None:
+    page = read_page(sent, URL)
+    assert (page.is_feed, page.lines) == (True, ())
 
 
 def test_a_feed_that_attacks_the_reader_is_not_read_as_one() -> None:

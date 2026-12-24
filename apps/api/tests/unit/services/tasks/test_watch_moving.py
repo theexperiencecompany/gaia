@@ -69,6 +69,7 @@ async def test_a_price_is_followed_to_a_place_that_says_about_the_same(
     lost = await _lost(web, SHOP, DESK.format("$120"))
     web.model.says["task_watch_plan"] = {"urls": [SHOP, OTHER]}
     web.put(OTHER, DESK.format(price))
+    web.model.says["task_watch_setup"] = {**PRICE, "value": price}
     found = await found_again(lost, NOW)
     assert (found is not None) is is_believed
     if found is not None:

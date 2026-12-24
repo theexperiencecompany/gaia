@@ -88,7 +88,7 @@ def _entry(entry: Element) -> Line | None:
     key = _said(parts, "guid") or _said(parts, "id") or link or title
     if not key:
         return None
-    return Line(title[:LINE_MAX_CHARS], FEED_PATH, link, frozenset({key}), detail=summary)
+    return Line((title or key)[:LINE_MAX_CHARS], FEED_PATH, link, frozenset({key}), detail=summary)
 
 
 def _said(parts: dict[str, Element], name: str) -> str:

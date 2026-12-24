@@ -2,19 +2,22 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import AsyncGenerator, Iterator
 from unittest.mock import AsyncMock, patch
 
+import httpx
 import pytest
 
 from app.agents.tools.execute.dispatch import ToolExecutionResult
-from app.constants.tasks import BlindReason, WatchRung
+from app.constants.tasks import WATCH_READ_SECONDS, BlindReason, WatchRung
 from app.models.execute_models import AllowedEffect, DispatchError, DispatchErrorKind
 from app.models.task_models import WatchSource
 from app.services.tasks.watching import fetching
 from app.services.tasks.watching.fetching import Fetched, Fetches, Unseen, answers, fetch
 from app.services.tasks.watching.page import Page
+from app.utils.favicon_utils import BROWSER_UA
 from tests.helpers import last_await
+from tests.unit.services.tasks.public_web import INSIDE, public_web
 from tests.watched_web import Web
 
 SHOP = "https://shop.example/desk"
@@ -46,6 +49,63 @@ async def test_a_page_too_long_to_read_whole_is_not_read_in_part(
     web.put(SHOP, "<p>long</p>" * 10)
     looked = await fetch("u1", _page())
     assert looked == Unseen(BlindReason.UNREACHABLE, "it is too large to read whole")
+
+
+async def test_no_more_of_a_page_is_taken_in_than_is_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(fetching, "WATCH_READ_MAX_BYTES", 1000)
+
+    async def _endless() -> AsyncGenerator[bytes]:
+        yield b"<p>$49</p>"
+        yield b" " * 1000
+        raise httpx.ReadError("still sending")
+
+    with public_web({SHOP: httpx.Response(200, content=_endless())}):
+        looked = await fetch("u1", _page())
+    assert looked == Unseen(BlindReason.UNREACHABLE, "it is too large to read whole")
+
+
+async def test_a_page_is_asked_for_as_a_browser_does_and_followed_where_it_moved() -> None:
+    moved = httpx.Response(301, headers={"location": f"{SHOP}-2"})
+    here = httpx.Response(200, html="<title>Desk</title><p>$49</p>")
+    with public_web({SHOP: moved, f"{SHOP}-2": here}) as web:
+        page = await fetch("u1", _page())
+        asked = [call.request for call in web.calls]
+    assert isinstance(page, Page)
+    assert (page.url, [line.text for line in page.lines]) == (f"{SHOP}-2", ["$49"])
+    assert [(each.method, str(each.url)) for each in asked] == [
+        ("GET", SHOP),
+        ("GET", f"{SHOP}-2"),
+    ]
+    assert {each.headers["user-agent"] for each in asked} == {BROWSER_UA}
+    assert asked[0].extensions["timeout"]["read"] == WATCH_READ_SECONDS
+
+
+async def test_a_page_that_points_inside_the_house_is_never_opened() -> None:
+    moved = httpx.Response(302, headers={"location": f"http://{INSIDE}/secrets"})
+    with public_web({SHOP: moved}) as web:
+        looked = await fetch("u1", _page())
+        asked = [str(call.request.url) for call in web.calls]
+    assert looked == Unseen(BlindReason.UNREACHABLE, "it didn't answer")
+    assert asked == [SHOP]
+
+
+@pytest.mark.parametrize(
+    ("sent", "kind", "said"),
+    [
+        ("49 €".encode("cp1252"), "text/html; charset=windows-1252", "49 €"),
+        ("49 €".encode(), "text/html", "49 €"),
+        ("49 €".encode(), "text/html; charset=nonsense", "49 €"),
+        (b"49 \xff", "text/html; charset=utf-8", "49 \ufffd"),
+    ],
+)
+async def test_a_page_is_read_in_the_letters_it_is_written_in(
+    sent: bytes, kind: str, said: str
+) -> None:
+    page = httpx.Response(200, content=b"<p>" + sent + b"</p>", headers={"content-type": kind})
+    with public_web({SHOP: page}):
+        looked = await fetch("u1", _page())
+    assert isinstance(looked, Page)
+    assert [line.text for line in looked.lines] == [said]
 
 
 async def test_a_site_that_does_not_answer_is_out_of_reach(web: Web) -> None:

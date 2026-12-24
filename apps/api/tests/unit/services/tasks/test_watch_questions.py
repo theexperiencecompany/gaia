@@ -89,6 +89,17 @@ async def test_a_row_is_shown_together_and_a_field_with_its_name(web: Web) -> No
     assert "It moved." in prompt
 
 
+async def test_a_new_line_is_shown_with_what_it_is_about(web: Web) -> None:
+    page = read_page(
+        "<h1>Flats</h1><ul><li><a href='/1'>Nob Hill</a><p>$2,850</p></li>"
+        "<li><a href='/2'>Mission</a><p>$4,000</p></li></ul>",
+        URL,
+    )
+    await questions.is_it_news("u1", WATCH, page, "2 there now", [2])
+    [(_, prompt)] = web.model.asked
+    assert '2: under "Flats": $2,850 (its row: Nob Hill | $2,850)\n' in prompt
+
+
 def _long_page() -> str:
     fill = "".join(f"<p>Paragraph {n} about nothing in particular at all</p>" for n in range(300))
     return f"<h1>Shop</h1>{fill}<h2>Desks</h2><p>Oak desk</p><p>$120</p><p>In stock</p>{fill}"
@@ -101,6 +112,15 @@ def test_of_a_long_page_what_was_asked_about_is_shown_with_what_stands_beside_it
     assert {"Oak desk", "$120", "In stock"} <= set(texts)
     assert shown == sorted(shown)
     assert sum(map(len, texts)) < 3000
+
+
+def test_of_a_long_answer_its_own_facts_are_shown_before_those_of_its_lists() -> None:
+    files = ", ".join(f'{{"file": "x-{n}.whl", "digest": "{n:064}"}}' for n in range(400))
+    page = read_page(
+        f'{{"files": [{files}], "info": {{"license": "MIT", "version": "0.29"}}}}', URL
+    )
+    shown = lines_worth_showing(page, "tell me when 1.0 is out", limit=1500)
+    assert {"MIT", "0.29"} <= {page.lines[at].text for at in shown}
 
 
 def test_a_line_in_doubt_is_always_shown_and_a_short_page_is_shown_whole() -> None:
