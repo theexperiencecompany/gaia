@@ -19,7 +19,7 @@ import { type Layout, layoutOf } from "../gaia-places";
 import { useDressing } from "../hooks/useDressing";
 import { useOnboardingFlow } from "../hooks/useOnboardingFlow";
 import { useMotion } from "../motion";
-import type { OnboardingPorts } from "../onboarding-ports";
+import type { OnboardingPorts } from "../onboarding-ports.types";
 import { ownWordsPromptAt } from "../own-words-prompt";
 import { dressedForWork } from "../reactions";
 import { RehearsalContext, useCue } from "../rehearsal";

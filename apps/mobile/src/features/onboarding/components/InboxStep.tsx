@@ -6,7 +6,7 @@ import { artSource } from "@/features/mascot/lib/art";
 import { haptics } from "@/ui/haptics";
 import { MainButton } from "@/ui/MainButton";
 import { fonts, themedStyles, useColors } from "@/ui/theme";
-import type { InboxPort } from "../onboarding-ports";
+import type { InboxPort } from "../onboarding-ports.types";
 import { REACTIONS } from "../reactions";
 import { useStage } from "../stage";
 import { WORDS } from "../words";

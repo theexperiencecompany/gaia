@@ -1,10 +1,9 @@
-import {
-  type AccessoryLayer,
-  type AccessoryLook,
-  MASCOT_ACCESSORIES,
-  MASCOT_SKINS,
-  type MascotColours,
-} from "./lookCatalog";
+import { MASCOT_ACCESSORIES } from "./accessoryCatalog";
+import type {
+  AccessoryLayer,
+  AccessoryLook,
+  MascotColours,
+} from "./lookCatalog.types";
 import { type BadgeText, badgeText, NAME_BADGE } from "./nameBadge";
 import {
   ACCESSORY_SLOTS,
@@ -13,6 +12,7 @@ import {
   EYE_COLOURS,
   type MascotLook,
 } from "./options";
+import { MASCOT_SKINS } from "./skinCatalog";
 
 /** The animated file's picture settings, back to front, each filled by one flattened picture. */
 export const PICTURE_SLOTS = [

@@ -16,7 +16,7 @@ import { onboardingApi } from "@/features/onboarding/onboarding-api";
 import type {
   InboxPort,
   PlanStatus,
-} from "@/features/onboarding/onboarding-ports";
+} from "@/features/onboarding/onboarding-ports.types";
 import {
   onboardingProgress,
   passedSteps,

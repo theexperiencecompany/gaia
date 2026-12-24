@@ -1,5 +1,3 @@
-import type { OnboardingStore } from "@gaia/shared/onboarding/state/persist";
-
 /** The order of onboarding on the phone. Moving a step is moving its line here. */
 export const ORDER = [
   "hello",
@@ -23,7 +21,7 @@ const QUESTION_INDEX: Partial<Record<Step, number>> = {
   source: 2,
 };
 /** Steps only the phone has: it remembers itself that they are done. */
-const PHONE_STEPS = ["inbox", "customise", "reach"] as const;
+export const PHONE_STEPS = ["inbox", "customise", "reach"] as const;
 export type PhoneStep = (typeof PHONE_STEPS)[number];
 
 export interface Standing {
@@ -61,21 +59,3 @@ export function stepBefore(step: Step): Step | undefined {
   if (step === "reach" || step === "chat") return undefined;
   return ORDER[ORDER.indexOf(step) - 1];
 }
-
-const key = (userId: string) => `gaia.onboarding.passed.${userId}`;
-
-export interface PassedSteps {
-  load: (userId: string) => PhoneStep[];
-  save: (userId: string, passed: readonly PhoneStep[]) => void;
-  clear: (userId: string) => void;
-}
-
-/** Which of the phone's own steps someone is past, kept when the app closes. */
-export const createPassedSteps = (store: OnboardingStore): PassedSteps => ({
-  load: (userId) => {
-    const kept = store.getItem(key(userId))?.split(" ") ?? [];
-    return PHONE_STEPS.filter((step) => kept.includes(step));
-  },
-  save: (userId, passed) => store.setItem(key(userId), passed.join(" ")),
-  clear: (userId) => store.removeItem(key(userId)),
-});

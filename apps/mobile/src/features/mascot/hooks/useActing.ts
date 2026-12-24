@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { type Actor, createActor, type Reaction } from "../lib/actor";
+import { type Actor, createActor, type MascotReaction } from "../lib/actor";
 import type { Place } from "../place";
 
 /** How far from GAIA a touch has it looking as far as it can. */
@@ -11,7 +11,7 @@ export interface Touched {
 }
 
 export type Reacts = (
-  reaction: Reaction | readonly Reaction[],
+  reaction: MascotReaction | readonly MascotReaction[],
   touch?: Touched,
 ) => void;
 

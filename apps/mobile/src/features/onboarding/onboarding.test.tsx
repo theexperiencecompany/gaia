@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OnboardingFlow } from "./components/OnboardingFlow";
 import { ONBOARDING_PREVIEWS } from "./dev/onboarding-previews";
 import { useFakePorts } from "./dev/useFakePorts";
-import type { OnboardingPorts } from "./onboarding-ports";
+import type { OnboardingPorts } from "./onboarding-ports.types";
 
 const onFinished = vi.fn();
 

@@ -2,7 +2,7 @@ import type { PurchasePhase } from "@gaia/shared/billing";
 import { FIELD_NAMES, questions } from "@gaia/shared/onboarding/questions";
 import type { OnboardingState } from "@gaia/shared/onboarding/state/types";
 import type { PlanStore } from "@/features/billing/offers";
-import type { PlanStatus } from "../onboarding-ports";
+import type { PlanStatus } from "../onboarding-ports.types";
 import type { CueName } from "../rehearsal";
 import type { PhoneStep } from "../steps";
 

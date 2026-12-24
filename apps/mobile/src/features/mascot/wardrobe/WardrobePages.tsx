@@ -14,7 +14,7 @@ import { haptics } from "@/ui/haptics";
 import { fonts, themedStyles } from "@/ui/theme";
 import { Mascot } from "../components/Mascot";
 import { MascotStill } from "../components/MascotStill";
-import type { Reaction } from "../lib/actor";
+import type { MascotReaction } from "../lib/actor";
 import { KINDS, type Page } from "./pages";
 import { PAGE_SIDE, Tile, type Touch } from "./Tile";
 import { dressedAs, outfitOf, skinName, wearing } from "./worn";
@@ -36,10 +36,10 @@ const RAINBOW = [
 export interface WardrobePageProps {
   look: MascotLook;
   /** GAIA wears it at once, and looks at what was touched. */
-  onPick: (look: MascotLook, reaction: Reaction, touch: Touch) => void;
+  onPick: (look: MascotLook, reaction: MascotReaction, touch: Touch) => void;
 }
 
-const pleased = (): Reaction => ({
+const pleased = (): MascotReaction => ({
   mood: PLEASED[Math.floor(Math.random() * PLEASED.length)],
   ms: 800,
 });

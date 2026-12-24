@@ -3,7 +3,7 @@ import {
   type OnboardingStore,
 } from "@gaia/shared/onboarding/state/persist";
 import Storage from "expo-sqlite/kv-store";
-import { createPassedSteps } from "./steps";
+import { createPassedSteps } from "./passed-steps";
 
 const store: OnboardingStore = {
   getItem: (key) => Storage.getItemSync(key),

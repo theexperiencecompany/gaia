@@ -1,6 +1,6 @@
 import { composeLook, skinThumb } from "./composeLook";
-import { MASCOT_SKINS } from "./lookCatalog";
 import type { MascotLook } from "./options";
+import { MASCOT_SKINS } from "./skinCatalog";
 
 /** One picture of a still, and which of `stillBoxes` it fills. */
 export interface StillLayer {

@@ -2,7 +2,7 @@ import type { Mascot } from "@gaia/shared/api/generated";
 import { DEFAULT_MASCOT } from "@gaia/shared/mascot/options";
 import { useState } from "react";
 import { toast } from "sonner-native";
-import type { OnboardingPorts } from "../onboarding-ports";
+import type { OnboardingPorts } from "../onboarding-ports.types";
 import { WORDS } from "../words";
 
 export interface Dressing {

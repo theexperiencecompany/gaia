@@ -1,6 +1,6 @@
 import type { MascotLook } from "@gaia/shared/mascot/options";
 import type { OptionValue } from "@gaia/shared/onboarding/options.types";
-import type { Reaction } from "@/features/mascot/lib/actor";
+import type { MascotReaction } from "@/features/mascot/lib/actor";
 
 /** What GAIA puts on for each job, until the next question. */
 const FOR_WORK: Partial<Record<OptionValue, Partial<MascotLook>>> = {
@@ -36,7 +36,7 @@ const today = () => {
 
 const NEED_MS = 1700;
 /** What GAIA acts out for something it takes over; the pairs for one job act as the nearest of these. */
-const FOR_NEED: Partial<Record<OptionValue, Reaction["state"]>> = {
+const FOR_NEED: Partial<Record<OptionValue, MascotReaction["state"]>> = {
   inbox: "email",
   calendar: "scheduling",
   mornings: "morningBrief",
@@ -75,7 +75,7 @@ const FOR_SOURCE: Partial<Record<OptionValue, string>> = {
 export const REACTIONS = {
   met: { mood: "beam", ms: 420 },
   job: { mood: "delighted", ms: 900 },
-  needPicked: (need: string): Reaction => {
+  needPicked: (need: string): MascotReaction => {
     const state = FOR_NEED[need as OptionValue] ?? "listening";
     return {
       state,
@@ -86,7 +86,7 @@ export const REACTIONS = {
   needDropped: { mood: "curious", ms: 500 },
   needRefused: { mood: "skeptical", ms: 900 },
   needsSent: { mood: "determined", ms: 420 },
-  source: (source: string): Reaction => ({
+  source: (source: string): MascotReaction => ({
     mood: FOR_SOURCE[source as OptionValue] ?? "wink",
     ms: 800,
   }),
@@ -106,5 +106,7 @@ export const REACTIONS = {
   ],
 } as const satisfies Record<
   string,
-  Reaction | readonly Reaction[] | ((answer: string) => Reaction)
+  | MascotReaction
+  | readonly MascotReaction[]
+  | ((answer: string) => MascotReaction)
 >;

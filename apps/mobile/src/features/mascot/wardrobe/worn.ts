@@ -1,5 +1,4 @@
 import { accessoriesIn, lookKey } from "@gaia/shared/mascot/composeLook";
-import { MASCOT_SKINS } from "@gaia/shared/mascot/lookCatalog";
 import {
   ACCESSORY_SLOTS,
   type AccessorySlot,
@@ -7,6 +6,7 @@ import {
   type MascotLook,
   OUTFITS,
 } from "@gaia/shared/mascot/options";
+import { MASCOT_SKINS } from "@gaia/shared/mascot/skinCatalog";
 import { KINDS, type Page } from "./pages";
 
 type Outfit = (typeof OUTFITS)[number];

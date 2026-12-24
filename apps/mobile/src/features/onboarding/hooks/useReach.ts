@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useState } from "react";
-import type { ReachPort } from "../onboarding-ports";
+import type { ReachPort } from "../onboarding-ports.types";
 
 const report = (error: unknown) =>
   console.warn("[onboarding] notifications:", error);

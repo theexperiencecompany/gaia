@@ -1,6 +1,6 @@
 import { MainButton } from "@/ui/MainButton";
 import { useReach } from "../hooks/useReach";
-import type { ReachPort } from "../onboarding-ports";
+import type { ReachPort } from "../onboarding-ports.types";
 import { REACTIONS } from "../reactions";
 import { useStage } from "../stage";
 import { WORDS } from "../words";

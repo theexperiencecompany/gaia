@@ -9,7 +9,7 @@ import type { OnboardingProgress } from "@gaia/shared/onboarding/state/persist";
 import type { OnboardingState } from "@gaia/shared/onboarding/state/types";
 import type { PlanStore } from "@/features/billing/offers";
 import type { UserProfile } from "@/lib/session";
-import type { PassedSteps } from "./steps";
+import type { PassedSteps } from "./passed-steps";
 
 export interface PlanStatus {
   /** Unknown is not "none": only a definite answer shows the plan step. */

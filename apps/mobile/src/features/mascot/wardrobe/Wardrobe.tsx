@@ -20,7 +20,7 @@ import { MainButton } from "@/ui/MainButton";
 import { NameField } from "@/ui/NameField";
 import { fonts, themedStyles } from "@/ui/theme";
 import type { Reacts } from "../hooks/useActing";
-import type { Reaction } from "../lib/actor";
+import type { MascotReaction } from "../lib/actor";
 import { firstPageOf, PAGES } from "./pages";
 import type { Touch } from "./Tile";
 import { KindBar, TabBar } from "./WardrobeBars";
@@ -35,7 +35,7 @@ const NAMING = {
   ],
   start: { mood: "hopeful", ms: 1500 },
   named: { mood: "beam", ms: 700 },
-} as const satisfies Record<string, Reaction | readonly Reaction[]>;
+} as const satisfies Record<string, MascotReaction | readonly MascotReaction[]>;
 
 interface WardrobeProps {
   /** What it has on now; every pick is a new one, worn at once. */
@@ -81,7 +81,7 @@ export function Wardrobe({
     arriveAt(next);
     pager.current?.scrollTo({ x: next * width, animated: true });
   };
-  const pick = (look: MascotLook, reaction: Reaction, touch: Touch) => {
+  const pick = (look: MascotLook, reaction: MascotReaction, touch: Touch) => {
     onChange({ ...mascot, ...look, name: mascot.name });
     react(reaction, touch);
   };

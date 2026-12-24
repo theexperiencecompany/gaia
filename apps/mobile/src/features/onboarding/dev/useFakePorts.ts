@@ -6,8 +6,8 @@ import {
 } from "@gaia/shared/onboarding/state/persist";
 import { useState } from "react";
 import { Alert } from "react-native";
-import type { OnboardingPorts, PlanStatus } from "../onboarding-ports";
-import { createPassedSteps } from "../steps";
+import type { OnboardingPorts, PlanStatus } from "../onboarding-ports.types";
+import { createPassedSteps } from "../passed-steps";
 import type { Answering, OnboardingPreview } from "./onboarding-previews";
 import { useFakeStore } from "./useFakeStore";
 

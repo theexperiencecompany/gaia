@@ -1,6 +1,6 @@
 import { notificationOffer } from "@/features/notifications/offer";
 import { usePhoneNotificationsStore } from "@/features/notifications/phone-notifications";
-import type { ReachPort } from "./onboarding-ports";
+import type { ReachPort } from "./onboarding-ports.types";
 
 /**
  * Settles with their answer to the system. Telling the server about this phone goes on behind

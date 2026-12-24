@@ -8,7 +8,7 @@ import { getStage } from "@gaia/shared/onboarding/state/derive";
 import { initialState } from "@gaia/shared/onboarding/state/initial";
 import { reducer } from "@gaia/shared/onboarding/state/reducer";
 import { useReducer, useState } from "react";
-import type { OnboardingPorts } from "../onboarding-ports";
+import type { OnboardingPorts } from "../onboarding-ports.types";
 import { type PhoneStep, stepAt } from "../steps";
 
 const MAX_RETRIES = 2;

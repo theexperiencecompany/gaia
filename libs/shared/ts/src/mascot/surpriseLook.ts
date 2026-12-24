@@ -1,6 +1,6 @@
 import { accessoriesIn } from "./composeLook";
-import { MASCOT_SKINS } from "./lookCatalog";
 import type { MascotLook } from "./options";
+import { MASCOT_SKINS } from "./skinCatalog";
 
 const pick = <T>(from: readonly T[]): T =>
   from[Math.floor(Math.random() * from.length)];

@@ -1,9 +1,9 @@
-import { MASCOT_SKINS } from "@gaia/shared/mascot/lookCatalog";
 import {
   ACCESSORY_SLOTS,
   type MascotLook,
   SKIN_GROUPS,
 } from "@gaia/shared/mascot/options";
+import { MASCOT_SKINS } from "@gaia/shared/mascot/skinCatalog";
 import { APP_ICONS, type AppIcon } from "./catalog";
 
 /** Hue says more about whose GAIA it is than how light it is. */

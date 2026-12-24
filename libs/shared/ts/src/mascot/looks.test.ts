@@ -7,8 +7,8 @@ import {
   lookKey,
   skinThumb,
 } from "./composeLook";
-import { MASCOT_SKINS } from "./lookCatalog";
 import { ACCESSORY_SLOTS, DEFAULT_MASCOT, SKIN_GROUPS } from "./options";
+import { MASCOT_SKINS } from "./skinCatalog";
 import { surpriseLook } from "./surpriseLook";
 
 const PICTURES = new URL("../../../assets/mascot/", import.meta.url).pathname;

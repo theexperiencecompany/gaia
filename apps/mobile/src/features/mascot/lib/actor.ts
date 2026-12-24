@@ -8,7 +8,7 @@ export interface Act {
 }
 
 /** One short thing GAIA does in answer to a person: a face, or an act with its prop. */
-export interface Reaction {
+export interface MascotReaction {
   mood?: string;
   state?: MascotState;
   date?: MascotActivity["date"];
@@ -26,7 +26,7 @@ export interface Actor {
   /** What it does when nothing is happening; a reaction under way is finished first. */
   settleInto: (activity: MascotActivity) => void;
   /** One reaction, or a few in a row, then back to rest. */
-  react: (...reactions: readonly Reaction[]) => void;
+  react: (...reactions: readonly MascotReaction[]) => void;
   /** Look somewhere until the reaction that follows is over. */
   lookAt: (gaze: Gaze) => void;
   current: () => Act;
@@ -47,7 +47,7 @@ export function createActor(slowness = 1): Actor {
   };
   const settle = () => show({ activity: resting, gaze: FRONT });
 
-  const play = ([now, ...later]: readonly Reaction[]) => {
+  const play = ([now, ...later]: readonly MascotReaction[]) => {
     clearTimeout(timer);
     isReacting = now !== undefined;
     if (!now) {

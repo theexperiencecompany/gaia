@@ -1,7 +1,7 @@
 import { composeStill } from "@gaia/shared/mascot/composeStill";
 import { stillBoxes } from "@gaia/shared/mascot/figure";
-import { MASCOT_SKINS } from "@gaia/shared/mascot/lookCatalog";
 import type { MascotLook } from "@gaia/shared/mascot/options";
+import { MASCOT_SKINS } from "@gaia/shared/mascot/skinCatalog";
 import { Image } from "expo-image";
 import { StyleSheet, View } from "react-native";
 import { artSource } from "../lib/art";
