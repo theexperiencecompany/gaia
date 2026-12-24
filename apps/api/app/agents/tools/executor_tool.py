@@ -104,7 +104,9 @@ async def call_executor(
     tool_call_id: Annotated[str, InjectedToolCallId],
     task: Annotated[
         str,
-        "The task to execute - describe what needs to be done",
+        "The task to execute - describe what needs to be done. Never add a limit the user did "
+        "not say: 'who do I need to reply to today?' and 'who is waiting on me today?' say "
+        "when they act, not when the mail came.",
     ],
     for_messages: Annotated[
         list[int],
