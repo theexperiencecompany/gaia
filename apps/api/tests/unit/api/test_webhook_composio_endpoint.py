@@ -11,7 +11,7 @@ would fail at collection and prove nothing.
 import asyncio
 import importlib
 import json
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch, sentinel
 
 from httpx import AsyncClient
 from prometheus_client import REGISTRY
@@ -31,11 +31,12 @@ from tests.integration_account_factories import EXPIRED_AT
 
 ENDPOINT = "/api/v1/webhook/composio"
 MODULE = "app.api.v1.endpoints.webhook_composio"
+TASKS = "app.workers.tasks.composio_webhook_tasks"
 
 
-def _endpoint():
-    """Resolve the endpoint module on use — see the module docstring."""
-    return importlib.import_module(MODULE)
+def _tasks():
+    """Resolve the queued work's module on use — see the module docstring."""
+    return importlib.import_module(TASKS)
 
 
 # A real Composio auth config whose toolkit slug is GOOGLECALENDAR (oauth_config.py).
@@ -76,21 +77,28 @@ def _expired_connection_event(
     }
 
 
+def _new_delivery(*, seen: bool = False) -> MagicMock:
+    """Redis as it is for a delivery Composio sent for the first time, or one already accepted."""
+    redis = MagicMock()
+    redis.client.exists = AsyncMock(return_value=int(seen))
+    redis.client.set = AsyncMock(return_value=True)
+    return redis
+
+
 @pytest.fixture
 def _accepted_delivery():
-    """Signature verified and the dedupe key unclaimed, so the body reaches the router."""
-    redis = MagicMock()
-    redis.client.set = AsyncMock(return_value=True)
+    """Signature verified and the delivery new, so the body reaches the router."""
     with (
         patch(f"{MODULE}.verify_composio_webhook_signature", AsyncMock()),
-        patch(f"{MODULE}.redis_cache", redis),
+        patch(f"{MODULE}.redis_cache", _new_delivery()),
+        patch(f"{MODULE}.RedisPoolManager.get_pool", AsyncMock(return_value=sentinel.pool)),
     ):
         yield
 
 
 @pytest.mark.usefixtures("_accepted_delivery")
 class TestMalformedBody:
-    """The dedupe key is claimed before the body is read, so a 500 on an unfixable body becomes an infinite redelivery loop swallowed as duplicates."""
+    """A 500 on a body nobody can fix becomes an endless redelivery loop."""
 
     @pytest.mark.regression
     @pytest.mark.parametrize(
@@ -134,7 +142,7 @@ class TestConnectionEventRouting:
     ) -> None:
         body = _expired_connection_event()
 
-        with patch(f"{MODULE}.spawn_logged_task") as spawn:
+        with patch(f"{MODULE}.enqueue_worker_job") as queue:
             response = await unauthed_client.post(
                 ENDPOINT,
                 content=json.dumps(body).encode(),
@@ -143,7 +151,7 @@ class TestConnectionEventRouting:
 
         assert response.status_code == 200
         assert response.json()["message"] == "Connection event accepted"
-        spawn.assert_called_once()
+        queue.assert_called_once()
 
     async def test_the_handler_receives_the_delivered_body_not_a_placeholder(
         self, unauthed_client: AsyncClient
@@ -195,11 +203,11 @@ class TestConnectionEventOutcomes:
         """INITIALIZING/ACTIVE arrive on the same event; expiring on them would kill a connection that is merely mid-handshake."""
         body = _expired_connection_event(status="INITIALIZING")
 
-        with patch(f"{MODULE}.spawn_logged_task") as spawn:
+        with patch(f"{MODULE}.enqueue_worker_job") as queue:
             response = await _post_event(unauthed_client, body, "conn-live-status")
 
         assert response.json()["message"] == "Connection status not terminal"
-        spawn.assert_not_called()
+        queue.assert_not_called()
 
     async def test_an_envelope_that_does_not_parse_is_acked_and_logged(
         self, unauthed_client: AsyncClient
@@ -245,42 +253,35 @@ class TestConnectionEventOutcomes:
             toolkit="NOT_A_REAL_TOOLKIT", auth_config_id=CALENDAR_AUTH_CONFIG_ID
         )
 
-        with patch(f"{MODULE}.spawn_logged_task") as spawn:
+        with patch(f"{MODULE}.enqueue_worker_job") as queue:
             response = await _post_event(unauthed_client, body, "conn-by-auth-config")
 
         assert response.json()["message"] == "Connection event accepted"
-        spawn.assert_called_once()
+        queue.assert_called_once()
 
 
 @pytest.mark.usefixtures("_accepted_delivery")
 class TestTheExpiryIsHandedOffCorrectly:
-    async def test_the_background_task_carries_this_account_user_and_reason(
+    async def test_the_queued_job_carries_this_account_user_and_reason(
         self, unauthed_client: AsyncClient
     ) -> None:
         """The wrong user here expires a stranger's integration; the wrong account id fails to invalidate the dead one."""
         body = _expired_connection_event()
 
-        # A plain MagicMock, not the auto-specced AsyncMock: the handler passes the
-        # coroutine along without awaiting it, so a real one would only leak.
-        expire = MagicMock(return_value="the-coroutine")
-        with (
-            patch(f"{MODULE}.spawn_logged_task") as spawn,
-            patch(f"{MODULE}._expire_connection", expire),
-        ):
+        with patch(f"{MODULE}.enqueue_worker_job") as queue:
             response = await _post_event(unauthed_client, body, "conn-handoff")
 
         assert response.json()["message"] == "Connection event accepted"
-        expire.assert_called_once_with(
-            "507f1f77bcf86cd799439011", "notion", "refresh_token_revoked", "ca_xxxxxxxxxxxx"
+        queue.assert_awaited_once_with(
+            sentinel.pool,
+            "expire_composio_connection",
+            "507f1f77bcf86cd799439011",
+            "notion",
+            "refresh_token_revoked",
+            "ca_xxxxxxxxxxxx",
+            _job_id="composio:conn-handoff",
+            _queue_name="arq:queue:composio-webhooks",
         )
-        assert spawn.call_args.args == ("composio_connection_expiry", "the-coroutine")
-        assert spawn.call_args.kwargs == {
-            "user": {"id": "507f1f77bcf86cd799439011"},
-            "webhook": {
-                "event_type": "composio.connected_account.expired",
-                "integration_id": "notion",
-            },
-        }
 
     async def test_the_wide_event_names_the_keys_a_delivery_carried_beyond_the_schema(
         self, unauthed_client: AsyncClient
@@ -292,7 +293,7 @@ class TestTheExpiryIsHandedOffCorrectly:
             "data": {**_expired_connection_event()["data"], "sdk_hint": "new-field"},
         }
 
-        with patch(f"{MODULE}.spawn_logged_task"), patch(f"{MODULE}.log") as mock_log:
+        with patch(f"{MODULE}.enqueue_worker_job"), patch(f"{MODULE}.log") as mock_log:
             await _post_event(unauthed_client, body, "conn-extra-keys")
 
         fields = _ns_fields(mock_log)
@@ -305,7 +306,7 @@ class TestTheExpiryIsHandedOffCorrectly:
         """The webhook runs with no user watching, so this event is the only record, and must never carry state, which holds the account's tokens."""
         body = _expired_connection_event()
 
-        with patch(f"{MODULE}.spawn_logged_task"), patch(f"{MODULE}.log") as mock_log:
+        with patch(f"{MODULE}.enqueue_worker_job"), patch(f"{MODULE}.log") as mock_log:
             await _post_event(unauthed_client, body, "conn-wide-event")
 
         assert _ns_fields(mock_log) == {
@@ -347,15 +348,17 @@ class TestTheBackgroundExpiry:
         """The paused titles become the notification copy, so the pause completes first and hands them over."""
         expired = self._expired(stops_workflows=True)
         with (
-            patch(f"{MODULE}.expire_account", AsyncMock(return_value=expired)) as expire,
+            patch(f"{TASKS}.expire_account", AsyncMock(return_value=expired)) as expire,
             patch(
-                f"{MODULE}.pause_workflows_for_expired_integration",
+                f"{TASKS}.pause_workflows_for_expired_integration",
                 AsyncMock(return_value=["Morning digest"]),
             ) as pause,
-            patch(f"{MODULE}.pause_watches_for_expired_account", AsyncMock()) as pause_watches,
-            patch(f"{MODULE}.announce_account_expiry", AsyncMock()) as announce,
+            patch(f"{TASKS}.pause_watches_for_expired_account", AsyncMock()) as pause_watches,
+            patch(f"{TASKS}.announce_account_expiry", AsyncMock()) as announce,
         ):
-            await _endpoint()._expire_connection("user-1", "gmail", "refresh_token_revoked", "ca_1")
+            await _tasks().expire_composio_connection(
+                {}, "user-1", "gmail", "refresh_token_revoked", "ca_1"
+            )
 
         expire.assert_awaited_once_with(
             "user-1", "gmail", "ca_1", trigger="webhook", reason="refresh_token_revoked"
@@ -372,12 +375,12 @@ class TestTheBackgroundExpiry:
         """Workflows run as the primary, so they keep going; the dead account's watches stop."""
         expired = self._expired(stops_workflows=False)
         with (
-            patch(f"{MODULE}.expire_account", AsyncMock(return_value=expired)),
-            patch(f"{MODULE}.pause_workflows_for_expired_integration", AsyncMock()) as pause,
-            patch(f"{MODULE}.pause_watches_for_expired_account", AsyncMock()) as pause_watches,
-            patch(f"{MODULE}.announce_account_expiry", AsyncMock()) as announce,
+            patch(f"{TASKS}.expire_account", AsyncMock(return_value=expired)),
+            patch(f"{TASKS}.pause_workflows_for_expired_integration", AsyncMock()) as pause,
+            patch(f"{TASKS}.pause_watches_for_expired_account", AsyncMock()) as pause_watches,
+            patch(f"{TASKS}.announce_account_expiry", AsyncMock()) as announce,
         ):
-            await _endpoint()._expire_connection("user-1", "gmail", "revoked", "ca_1")
+            await _tasks().expire_composio_connection({}, "user-1", "gmail", "revoked", "ca_1")
 
         pause.assert_not_awaited()
         pause_watches.assert_awaited_once_with(
@@ -387,12 +390,12 @@ class TestTheBackgroundExpiry:
 
     async def test_an_account_that_changed_nothing_is_not_announced(self) -> None:
         with (
-            patch(f"{MODULE}.expire_account", AsyncMock(return_value=None)),
-            patch(f"{MODULE}.pause_workflows_for_expired_integration", AsyncMock()) as pause,
-            patch(f"{MODULE}.pause_watches_for_expired_account", AsyncMock()) as pause_watches,
-            patch(f"{MODULE}.announce_account_expiry", AsyncMock()) as announce,
+            patch(f"{TASKS}.expire_account", AsyncMock(return_value=None)),
+            patch(f"{TASKS}.pause_workflows_for_expired_integration", AsyncMock()) as pause,
+            patch(f"{TASKS}.pause_watches_for_expired_account", AsyncMock()) as pause_watches,
+            patch(f"{TASKS}.announce_account_expiry", AsyncMock()) as announce,
         ):
-            await _endpoint()._expire_connection("user-1", "gmail", "revoked", "ca_gone")
+            await _tasks().expire_composio_connection({}, "user-1", "gmail", "revoked", "ca_gone")
 
         pause.assert_not_awaited()
         pause_watches.assert_not_awaited()
@@ -403,12 +406,12 @@ class TestTheBackgroundExpiry:
             await asyncio.sleep(10)
 
         with (
-            patch(f"{MODULE}.WEBHOOK_TASK_TIMEOUT", 0.01),
-            patch(f"{MODULE}.expire_account", _never_finishes),
-            patch(f"{MODULE}.announce_account_expiry", AsyncMock()) as announce,
-            patch(f"{MODULE}.log") as mock_log,
+            patch(f"{TASKS}.WEBHOOK_TASK_TIMEOUT", 0.01),
+            patch(f"{TASKS}.expire_account", _never_finishes),
+            patch(f"{TASKS}.announce_account_expiry", AsyncMock()) as announce,
+            patch(f"{TASKS}.log") as mock_log,
         ):
-            await _endpoint()._expire_connection("user-1", "gmail", "revoked", "ca_1")
+            await _tasks().expire_composio_connection({}, "user-1", "gmail", "revoked", "ca_1")
 
         announce.assert_not_awaited()
         mock_log.error.assert_called_once()
@@ -502,11 +505,9 @@ class TestDeliveryGuards:
     async def test_every_delivery_is_signature_checked_against_its_own_request(
         self, unauthed_client: AsyncClient
     ) -> None:
-        redis = MagicMock()
-        redis.client.set = AsyncMock(return_value=True)
         with (
             patch(f"{MODULE}.verify_composio_webhook_signature", AsyncMock()) as verify,
-            patch(f"{MODULE}.redis_cache", redis),
+            patch(f"{MODULE}.redis_cache", _new_delivery(seen=True)),
         ):
             await _post_event(unauthed_client, _trigger_event(), "sig-check-1")
 
@@ -515,36 +516,59 @@ class TestDeliveryGuards:
         # delivery's headers and body.
         assert last_await(verify).args[0].url.path == ENDPOINT
 
-    async def test_the_delivery_id_claims_a_dedupe_key_that_expires(
+    async def test_a_delivery_already_accepted_does_no_work(
         self, unauthed_client: AsyncClient
     ) -> None:
-        redis = MagicMock()
-        redis.client.set = AsyncMock(return_value=True)
+        redis = _new_delivery(seen=True)
         with (
             patch(f"{MODULE}.verify_composio_webhook_signature", AsyncMock()),
             patch(f"{MODULE}.redis_cache", redis),
-        ):
-            await _post_event(unauthed_client, _trigger_event(), "dedupe-key-1")
-
-        redis.client.set.assert_awaited_once_with(
-            "webhook:composio:dedupe-key-1", "1", nx=True, ex=3600
-        )
-
-    async def test_a_delivery_whose_key_is_already_claimed_does_no_work(
-        self, unauthed_client: AsyncClient
-    ) -> None:
-        redis = MagicMock()
-        # `nx` set returns falsy when the key already exists.
-        redis.client.set = AsyncMock(return_value=None)
-        with (
-            patch(f"{MODULE}.verify_composio_webhook_signature", AsyncMock()),
-            patch(f"{MODULE}.redis_cache", redis),
-            patch(f"{MODULE}.get_handler_by_event") as handler,
+            patch(f"{MODULE}.enqueue_worker_job") as queue,
         ):
             response = await _post_event(unauthed_client, _trigger_event(), "dupe-1")
 
         assert response.json()["message"] == "Duplicate webhook ignored"
-        handler.assert_not_called()
+        redis.client.exists.assert_awaited_once_with("webhook:composio:dupe-1")
+        queue.assert_not_awaited()
+
+    @pytest.mark.usefixtures("_accepted_delivery")
+    @pytest.mark.parametrize("body", [_trigger_event(), _expired_connection_event()])
+    async def test_a_copy_that_arrives_while_the_first_is_queued_is_a_duplicate(
+        self, unauthed_client: AsyncClient, body: dict
+    ) -> None:
+        with patch(f"{MODULE}.enqueue_worker_job", AsyncMock(return_value=None)):
+            response = await _post_event(unauthed_client, body, "racing-1")
+
+        assert response.json()["message"] == "Duplicate webhook ignored"
+
+    @pytest.mark.usefixtures("_accepted_delivery")
+    async def test_a_delivery_is_marked_accepted_for_an_hour_once_it_is_queued(
+        self, unauthed_client: AsyncClient
+    ) -> None:
+        redis = _new_delivery()
+        with (
+            patch(f"{MODULE}.redis_cache", redis),
+            patch(f"{MODULE}.enqueue_worker_job"),
+        ):
+            await _post_event(unauthed_client, _trigger_event(), "mark-1")
+
+        redis.client.set.assert_awaited_once_with("webhook:composio:mark-1", "1", ex=3600)
+
+    @pytest.mark.usefixtures("_accepted_delivery")
+    @pytest.mark.regression
+    async def test_a_delivery_that_could_not_be_queued_is_done_when_composio_sends_it_again(
+        self, unauthed_client: AsyncClient
+    ) -> None:
+        """Regression: the id was claimed first, so the retry of a failed delivery was dropped as a duplicate."""
+        redis = _new_delivery()
+        with (
+            patch(f"{MODULE}.redis_cache", redis),
+            patch(f"{MODULE}.enqueue_worker_job", AsyncMock(side_effect=ConnectionError("down"))),
+        ):
+            response = await _post_event(unauthed_client, _trigger_event(), "retry-1")
+
+        assert response.status_code == 500  # what makes Composio send it again
+        redis.client.set.assert_not_awaited()
 
 
 @pytest.mark.usefixtures("_accepted_delivery")
@@ -579,17 +603,17 @@ class TestTriggerEventRouting:
     async def test_a_recognised_trigger_is_dispatched_with_the_parsed_event(
         self, unauthed_client: AsyncClient
     ) -> None:
-        handler = MagicMock()
-        with (
-            patch(f"{MODULE}.get_handler_by_event", return_value=handler),
-            patch(f"{MODULE}.spawn_logged_task") as spawn,
-            patch(f"{MODULE}._process_webhook_event") as process,
-        ):
-            process.return_value = "the-coroutine"
+        with patch(f"{MODULE}.enqueue_worker_job") as queue:
             response = await _post_event(unauthed_client, _trigger_event(), "trigger-3")
 
         assert response.json()["message"] == "Webhook accepted"
-        event = process.call_args.args[1]
+        queue.assert_awaited_once()
+        assert last_await(queue).args[:2] == (sentinel.pool, "dispatch_trigger_event")
+        assert last_await(queue).kwargs == {
+            "_job_id": "composio:trigger-3",
+            "_queue_name": "arq:queue:composio-webhooks",
+        }
+        event = last_await(queue).args[2]
         assert event.trigger_id == "trig-1"
         assert event.connection_id == "conn-1"
         assert event.connection_nano_id == "nano-1"
@@ -597,7 +621,6 @@ class TestTriggerEventRouting:
         assert event.user_id == "507f1f77bcf86cd799439011"
         assert event.timestamp == "2026-08-10T05:44:33Z"
         assert event.data["payload"] == {"subject": "hi"}
-        spawn.assert_called_once()
 
 
 def _without(body: dict, *path: str) -> dict:
@@ -681,13 +704,11 @@ class TestDeliveryWithoutAnId:
     async def test_a_delivery_with_no_id_header_is_processed_without_claiming_a_key(
         self, unauthed_client: AsyncClient
     ) -> None:
-        """A missing webhook-id must not invent a dedupe key; one bogus key would swallow every later delivery that reused it as a duplicate."""
-        redis = MagicMock()
-        redis.client.set = AsyncMock(return_value=True)
+        """A missing webhook-id must not invent one: every later delivery that shared it would be dropped as a duplicate."""
+        redis = _new_delivery()
         with (
-            patch(f"{MODULE}.verify_composio_webhook_signature", AsyncMock()),
             patch(f"{MODULE}.redis_cache", redis),
-            patch(f"{MODULE}.get_handler_by_event", return_value=None) as get_handler,
+            patch(f"{MODULE}.enqueue_worker_job") as queue,
         ):
             response = await unauthed_client.post(
                 ENDPOINT,
@@ -695,15 +716,16 @@ class TestDeliveryWithoutAnId:
                 headers={"content-type": "application/json"},
             )
 
-        assert response.json()["message"] == "Webhook received"
+        assert response.json()["message"] == "Webhook accepted"
+        assert last_await(queue).kwargs["_job_id"] is None
+        redis.client.exists.assert_not_awaited()
         redis.client.set.assert_not_awaited()
-        get_handler.assert_called_once()
 
 
 class TestBackgroundTriggerProcessing:
     @pytest.fixture(autouse=True)
     def account_name(self):
-        with patch(f"{MODULE}.event_account", AsyncMock(return_value=None)) as name:
+        with patch(f"{TASKS}.event_account", AsyncMock(return_value=None)) as name:
             yield name
 
     async def test_an_event_carries_the_account_that_received_it(
@@ -724,7 +746,8 @@ class TestBackgroundTriggerProcessing:
             type="gmail_new_gmail_message",
         )
 
-        await _endpoint()._process_webhook_event(handler, event)
+        with patch(f"{TASKS}.get_handler_by_event", return_value=handler):
+            await _tasks().dispatch_trigger_event({}, event)
 
         account_name.assert_awaited_once_with("user-1", "GMAIL_NEW_GMAIL_MESSAGE", "ca_personal")
         assert last_await(handler.process_event).kwargs["data"] == {
@@ -748,7 +771,8 @@ class TestBackgroundTriggerProcessing:
             type="gmail_new_gmail_message",
         )
 
-        await _endpoint()._process_webhook_event(handler, event)
+        with patch(f"{TASKS}.get_handler_by_event", return_value=handler):
+            await _tasks().dispatch_trigger_event({}, event)
 
         handler.process_event.assert_awaited_once_with(
             event_type="GMAIL_NEW_GMAIL_MESSAGE",
@@ -756,6 +780,24 @@ class TestBackgroundTriggerProcessing:
             user_id="user-1",
             data={"payload": 1},
         )
+
+    @pytest.mark.regression
+    async def test_a_stopping_worker_leaves_the_event_to_be_run_again(self) -> None:
+        """Regression: an event Composio got a 200 for was lost when a deploy cut its work off."""
+        handler = MagicMock(process_event=AsyncMock(side_effect=asyncio.CancelledError))
+
+        with (
+            patch(f"{TASKS}.get_handler_by_event", return_value=handler),
+            pytest.raises(asyncio.CancelledError),
+        ):
+            await _tasks().dispatch_trigger_event({}, _trigger_delivery())
+
+    async def test_an_event_no_handler_knows_fails_its_job(self) -> None:
+        with (
+            patch(f"{TASKS}.get_handler_by_event", return_value=None),
+            pytest.raises(LookupError, match="GMAIL_NEW_GMAIL_MESSAGE"),
+        ):
+            await _tasks().dispatch_trigger_event({}, _trigger_delivery())
 
     async def test_it_falls_back_to_the_uuid_when_no_nano_id_arrived(self) -> None:
         handler = MagicMock()
@@ -771,7 +813,8 @@ class TestBackgroundTriggerProcessing:
             type="gmail_new_gmail_message",
         )
 
-        await _endpoint()._process_webhook_event(handler, event)
+        with patch(f"{TASKS}.get_handler_by_event", return_value=handler):
+            await _tasks().dispatch_trigger_event({}, event)
 
         assert last_await(handler.process_event).kwargs["trigger_id"] == "uuid-1"
 
@@ -802,8 +845,7 @@ class TestTokenRefreshMetric:
         metric = "gaia_integration_token_refresh_total"
         before = _webhook_count(metric, outcome)
 
-        with patch(f"{MODULE}.spawn_logged_task") as spawn:
-            spawn.side_effect = lambda _name, coro, **_kw: coro.close()
+        with patch(f"{MODULE}.enqueue_worker_job"):
             await _post_event(
                 unauthed_client, _expired_connection_event(status=status), f"refresh-{status}"
             )
@@ -814,14 +856,15 @@ class TestTokenRefreshMetric:
 class TestTriggerWebhookMetric:
     @pytest.fixture(autouse=True)
     def account_name(self):
-        with patch(f"{MODULE}.event_account", AsyncMock(return_value=None)) as name:
+        with patch(f"{TASKS}.event_account", AsyncMock(return_value=None)) as name:
             yield name
 
     async def test_processing_that_finishes_counts_ok(self) -> None:
         handler = MagicMock(process_event=AsyncMock())
         before = _webhook_count("gaia_trigger_webhook_total", "ok")
 
-        await _endpoint()._process_webhook_event(handler, _trigger_delivery())
+        with patch(f"{TASKS}.get_handler_by_event", return_value=handler):
+            await _tasks().dispatch_trigger_event({}, _trigger_delivery())
 
         assert _webhook_count("gaia_trigger_webhook_total", "ok") == before + 1
 
@@ -830,7 +873,8 @@ class TestTriggerWebhookMetric:
         handler = MagicMock(process_event=AsyncMock(side_effect=error))
         before = _webhook_count("gaia_trigger_webhook_total", "failed")
 
-        await _endpoint()._process_webhook_event(handler, _trigger_delivery())
+        with patch(f"{TASKS}.get_handler_by_event", return_value=handler):
+            await _tasks().dispatch_trigger_event({}, _trigger_delivery())
 
         assert _webhook_count("gaia_trigger_webhook_total", "failed") == before + 1
 
