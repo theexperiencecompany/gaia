@@ -15,6 +15,8 @@ export interface Session {
   origin: string;
   token: string;
   user: UserProfile;
+  /** Known to have finished onboarding, so opening the app need not ask the server. */
+  onboarded?: boolean;
 }
 
 const PHONE_TOKEN_PREFIX = "gmd_";

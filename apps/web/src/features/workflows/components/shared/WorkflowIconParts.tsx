@@ -4,6 +4,7 @@ import type { ImageProps } from "next/image";
 import type { ReactNode } from "react";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 import { useIntegrationLookup } from "@/features/integrations/hooks/useIntegrationLookup";
+import { iconTilt } from "@/utils/iconTilt";
 import { WORKFLOW_ICON_BG_ALPHA } from "../../constants/workflowIconStyle";
 
 export interface StepCategoryIconsProps {
@@ -76,12 +77,7 @@ export function StepCategoryIcons({
             key={category}
             className="relative flex min-w-8 items-center justify-center"
             style={{
-              rotate:
-                displayIcons.length > 1
-                  ? index % 2 === 0
-                    ? "8deg"
-                    : "-8deg"
-                  : "0deg",
+              rotate: iconTilt(index, displayIcons.length),
               zIndex: index,
             }}
           >

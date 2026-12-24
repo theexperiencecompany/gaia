@@ -7,6 +7,9 @@
   },
   "linter": {
     "rules": {
+      "style": {
+        "noNestedTernary": "error"
+      },
       "suspicious": {
         "noConsole": "off"
       }

@@ -469,42 +469,36 @@ export default function Tired() {
           const maxDelay = 3.8 * 0.12;
           const gatherDelay = maxDelay - scatterDelay;
 
+          const endPoint = {
+            "--end-top": icon.top,
+            "--end-left": icon.left,
+            "--end-opacity": String(icon.opacity),
+          } as React.CSSProperties;
+          const gathered: React.CSSProperties = {
+            top: "50%",
+            left: "50%",
+            opacity: 0,
+            transform: "translate(-50%, -50%) scale(0.3)",
+          };
+          let iconStyle = gathered;
+          if (isLeaving)
+            iconStyle = {
+              ...endPoint,
+              ...gathered,
+              animation: `tool-gather 0.6s cubic-bezier(0.55, 0, 1, 0.45) ${gatherDelay}s both`,
+            };
+          else if (hasAnimated)
+            iconStyle = {
+              ...endPoint,
+              top: icon.top,
+              left: icon.left,
+              opacity: icon.opacity,
+              filter: icon.blur > 0 ? `blur(${icon.blur}px)` : undefined,
+              animation: `tool-scatter ${scatterDuration}s cubic-bezier(0.34, 1.56, 0.64, 1) ${scatterDelay}s backwards, tool-float 5s ease-in-out ${floatDelay}s infinite`,
+            };
+
           return (
-            <div
-              key={icon.alt}
-              className="absolute"
-              style={
-                isLeaving
-                  ? ({
-                      "--end-top": icon.top,
-                      "--end-left": icon.left,
-                      "--end-opacity": String(icon.opacity),
-                      top: "50%",
-                      left: "50%",
-                      opacity: 0,
-                      transform: "translate(-50%, -50%) scale(0.3)",
-                      animation: `tool-gather 0.6s cubic-bezier(0.55, 0, 1, 0.45) ${gatherDelay}s both`,
-                    } as React.CSSProperties)
-                  : hasAnimated
-                    ? ({
-                        "--end-top": icon.top,
-                        "--end-left": icon.left,
-                        "--end-opacity": String(icon.opacity),
-                        top: icon.top,
-                        left: icon.left,
-                        opacity: icon.opacity,
-                        filter:
-                          icon.blur > 0 ? `blur(${icon.blur}px)` : undefined,
-                        animation: `tool-scatter ${scatterDuration}s cubic-bezier(0.34, 1.56, 0.64, 1) ${scatterDelay}s backwards, tool-float 5s ease-in-out ${floatDelay}s infinite`,
-                      } as React.CSSProperties)
-                    : {
-                        top: "50%",
-                        left: "50%",
-                        opacity: 0,
-                        transform: "translate(-50%, -50%) scale(0.3)",
-                      }
-              }
-            >
+            <div key={icon.alt} className="absolute" style={iconStyle}>
               <Tooltip delay={200} closeDelay={0}>
                 <Tooltip.Trigger aria-label={icon.alt}>
                   <div className="tool-icon-btn">
