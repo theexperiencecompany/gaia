@@ -1,9 +1,11 @@
 import type { MenuAction } from "@gaia/shared/cards/menu";
 import { ActionSheetIOS } from "react-native";
 import { Uniwind } from "uniwind";
+import { hold } from "@/lib/holds";
 
 /** iPhone's own action sheet. */
 export function showActions(actions: MenuAction[], onClose: () => void) {
+  const letGo = hold();
   ActionSheetIOS.showActionSheetWithOptions(
     {
       options: [...actions.map(({ label }) => label), "Cancel"],
@@ -15,6 +17,7 @@ export function showActions(actions: MenuAction[], onClose: () => void) {
       userInterfaceStyle: Uniwind.currentTheme === "light" ? "light" : "dark",
     },
     (index) => {
+      letGo();
       onClose();
       actions[index]?.onPress();
     },

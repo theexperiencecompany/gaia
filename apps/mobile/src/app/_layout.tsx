@@ -30,6 +30,7 @@ import { settleSignOuts } from "@/features/auth/owed-sign-outs";
 import { usePurchaseUpdates } from "@/features/billing/purchases";
 import { useSellsPro } from "@/features/billing/usePlanOptions";
 import { NotificationHost } from "@/features/notifications/components/NotificationHost";
+import { noteTouch, SelfUpdate } from "@/features/updates/SelfUpdate";
 import { queryClient } from "@/lib/query-client";
 import { useSessionStore } from "@/lib/session";
 // Applies the saved theme as it loads, before anything draws.
@@ -110,7 +111,10 @@ export default function RootLayout() {
   if (!fontsLoaded) return null;
 
   return (
-    <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>
+    <GestureHandlerRootView
+      style={{ flex: 1, backgroundColor: colors.bg }}
+      onStartShouldSetResponderCapture={noteTouch}
+    >
       {/* Preloading raises a hidden keyboard at launch, which our own listeners would hear. */}
       <KeyboardProvider preload={false}>
         <SafeAreaProvider>
@@ -161,6 +165,7 @@ export default function RootLayout() {
               <NotificationHost />
               <ActionSheetHost />
               <Toaster theme={theme} position="top-center" />
+              <SelfUpdate />
             </HeroUINativeProviderRaw>
           </QueryClientProvider>
         </SafeAreaProvider>

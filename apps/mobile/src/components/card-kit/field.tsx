@@ -1,8 +1,19 @@
 import { useState } from "react";
 import { TextInput, View } from "react-native";
+import { useHold } from "@/lib/holds";
 import { cn } from "@/lib/utils";
 import { useColors } from "@/ui/theme";
 import { Text } from "./elements";
+
+/** Words typed into a field are kept nowhere else until they are sent. */
+function useTyped(value: string, onChange: (value: string) => void) {
+  const [isTyped, setIsTyped] = useState(false);
+  useHold(isTyped && value !== "");
+  return (text: string) => {
+    setIsTyped(true);
+    onChange(text);
+  };
+}
 
 interface FieldProps {
   label: string;
@@ -28,6 +39,7 @@ export function Field({
 }: FieldProps) {
   const colors = useColors();
   const [isFocused, setIsFocused] = useState(false);
+  const type = useTyped(value, onChange);
   return (
     <View className={cn("gap-1", className)}>
       <View
@@ -46,7 +58,7 @@ export function Field({
           className={cn("p-0 text-base text-ink", isMultiline && "min-h-32")}
           style={{ fontFamily: "Inter_400Regular" }}
           value={value}
-          onChangeText={onChange}
+          onChangeText={type}
           placeholder={placeholder}
           placeholderTextColor={colors.textMuted}
           multiline={isMultiline}
@@ -83,6 +95,7 @@ export function TextEntry({
   className,
 }: TextEntryProps) {
   const colors = useColors();
+  const type = useTyped(value, onChange);
   return (
     <TextInput
       accessibilityLabel={label}
@@ -93,7 +106,7 @@ export function TextEntry({
       )}
       style={{ fontFamily: "Inter_400Regular" }}
       value={value}
-      onChangeText={onChange}
+      onChangeText={type}
       placeholder={placeholder}
       placeholderTextColor={colors.textSecondary}
       editable={!isDisabled}

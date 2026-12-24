@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Modal, Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useHold } from "@/lib/holds";
 import { themedStyles } from "./theme";
 
 interface PageSheetProps {
@@ -19,6 +20,7 @@ export function PageSheet({
 }: PageSheetProps) {
   const insets = useSafeAreaInsets();
   const styles = useStyles();
+  useHold(isOpen);
   return (
     <Modal
       visible={isOpen}
