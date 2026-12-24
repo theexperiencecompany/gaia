@@ -34,9 +34,9 @@ def can_be_contained(
 
 def _filled(args: Mapping[str, object], key: str) -> list[object]:
     """Return what the call puts in a field, once for each item; one that cannot be read counts as filled."""
-    items, each, name = key.partition(_EACH)
-    if not each:
+    if _EACH not in key:
         return [args.get(key)]
+    items, name = key.split(_EACH)
     rows = args.get(items)
     if not isinstance(rows, list) or not rows:
         return [rows or items]
