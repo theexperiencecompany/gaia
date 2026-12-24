@@ -13,9 +13,7 @@ def with_push_schema(document: dict[str, JsonValue]) -> dict[str, JsonValue]:
     components = document["components"]
     if not isinstance(components, dict) or not isinstance(schemas := components["schemas"], dict):
         raise SystemExit("the OpenAPI document has no components.schemas")
-    push = PushData.model_json_schema(
-        mode="serialization", ref_template="#/components/schemas/{model}"
-    )
+    push = PushData.model_json_schema(ref_template="#/components/schemas/{model}")
     for name, body in {**push.pop("$defs"), PushData.__name__: push}.items():
         schemas.setdefault(name, body)
     return document
