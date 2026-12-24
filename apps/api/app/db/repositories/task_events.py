@@ -131,6 +131,11 @@ class TaskEventRepository(UserScopedPostgresRepository[TaskEventDocument, TaskEv
         """Return the events a run is dealing with, in the order they came."""
         return await self._find(TaskEventRow.run_id == run_id, sort=[("received_at", 1), ("id", 1)])
 
+    async def can_wait(self, run_id: str) -> bool:
+        """Whether nobody waits for what a run finds or asks, so it comes with the user's next brief."""
+        answers = [event for event in await self.of_run(run_id) if event.trigger_id is None]
+        return any(TaskAnswer.model_validate(answer.payload).can_wait for answer in answers)
+
     async def handled(self, run_id: str, now: datetime) -> None:
         """Mark a run's events dealt with, which drops what they said."""
         await self._rowcount(

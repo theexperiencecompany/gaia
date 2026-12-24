@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class SavedDraft(BaseModel):
-    """A reply GAIA saved on a thread."""
+    """What GAIA drafted for a thread: a reply on it, or a new mail to somebody it sent the user on to."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -16,6 +16,8 @@ class SavedDraft(BaseModel):
     draft_message_id: str
     #: The message it answers.
     draft_for: str
+    #: The thread a new mail opens; None for a reply.
+    draft_thread_id: str | None = None
 
 
 class MailThread(BaseModel):
@@ -72,7 +74,11 @@ class MailDecision(BaseModel):
         description="What a needs_reply thread's reply still lacks; nothing in any other state"
     )
     draft: DraftChange
-    draft_text: str = Field(description="The whole reply when draft is write; empty otherwise")
+    write_to: str = Field(
+        description="The address the draft goes to when this thread sends the user on to somebody "
+        "who is not on it; empty for a reply"
+    )
+    draft_text: str = Field(description="The whole mail when draft is write; empty otherwise")
     announced_but_missing: str = Field(
         description="What your own draft_text says is in it or with it and is not, like a file or a "
         "list; empty when it holds all it announces, or draft is not write"

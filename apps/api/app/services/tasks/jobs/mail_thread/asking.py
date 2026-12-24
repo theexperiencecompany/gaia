@@ -15,12 +15,7 @@ from app.models.task_models import TaskDocument
 from app.models.wait_models import WaitDocument
 from app.services.briefing.held import brief_will_carry
 from app.services.conversation_service import get_or_create_task_conversation
-from app.services.delivery.chat_channel import (
-    ChatChannel,
-    bot_chat_address,
-    resolve_proactive_target,
-)
-from app.services.hil.notify import queue_for_ask_batch
+from app.services.hil.notify import leave_for_brief, queue_for_ask_batch
 from app.services.question_service import ask_for_task, take_question_of
 from app.utils.timezone import Timezone
 
@@ -34,12 +29,7 @@ async def ask(task: TaskDocument, question: str, *, is_told_now: bool) -> None:
     await take_question_of(task.user_id, WaiterKind.TASK, task.id, "new_run")
     chat_id = await get_or_create_task_conversation(task.user_id, task.id, task.title)
     asked = await ask_for_task(task, chat_id, question, about=task.title)
-    target = await resolve_proactive_target(task.user_id)
-    if isinstance(target, ChatChannel):
-        # Whatever message brings it, a brief included, a reply in that chat answers it.
-        await wait_repository.address(
-            asked.id, reply_to=bot_chat_address(target.source, task.user_id)
-        )
+    await leave_for_brief(asked)
     if is_told_now:
         await wait_repository.mark_told(asked.id)
 
@@ -56,7 +46,7 @@ async def ask_the_days_questions(now: datetime) -> int:
 
 
 async def _unasked(user_id: str, timezone: str | None, now: datetime) -> list[WaitDocument]:
-    """Return the questions code asked before this morning's hour that nobody has been told."""
+    """Return the questions code, or work left over from a mail, asked before this morning's hour that nobody was told."""
     zone = Timezone.parse_strict(timezone).tzinfo
     hour = datetime.combine(now.astimezone(zone).date(), time(QUESTIONS_HOUR), tzinfo=zone)
     if now < hour:
@@ -64,8 +54,11 @@ async def _unasked(user_id: str, timezone: str | None, now: datetime) -> list[Wa
     asked = await wait_repository.find_open(
         user_id, WaitCondition.QUESTION_ANSWERED, waiter=WaiterKind.TASK
     )
+    threads = {task.id for task in await task_repository.followed_threads(user_id)}
     return [
         wait
         for wait in asked
-        if wait.stream_id is None and wait.announcement is None and wait.created_at < hour
+        if (wait.stream_id is None or wait.waiter_id in threads)
+        and wait.announcement is None
+        and wait.created_at < hour
     ]

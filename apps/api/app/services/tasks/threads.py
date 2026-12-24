@@ -171,6 +171,7 @@ async def _open_again(
         task.id,
         TaskUpdateRequest(is_done=False, **{name: getattr(request, name) for name in said}),
         timezone,
+        is_worded_by_gaia=True,
     )
     await writing.update_extras(
         task.user_id,

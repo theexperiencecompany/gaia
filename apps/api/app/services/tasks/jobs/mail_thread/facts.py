@@ -1,6 +1,7 @@
 """What one look at a followed thread is decided on, read by code before any model is asked."""
 
 import asyncio
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -31,7 +32,7 @@ from app.services.mail.email_verdict import user_profile
 from app.services.mail.own_mail import mailbox
 from app.services.mail.thread_reader import HeadMessage, read_head, read_whole
 from app.services.question_service import open_question_of
-from app.services.tasks.jobs.mail_thread.standing import DraftStanding, draft_standing
+from app.services.tasks.jobs.mail_thread.standing import DraftStanding, read_standing
 from app.services.tasks.jobs.shape import JobRun, Nothing
 from app.services.user_instructions_service import get_all_instructions
 from app.utils.general_utils import clip_text
@@ -58,6 +59,8 @@ class MailFacts:
     #: What GAIA asked before and still waits to hear.
     open_question: str | None
     messages: list[GmailMessageView]
+    #: The new mail GAIA drafted for the thread, and what was written on it since.
+    new_mail: list[GmailMessageView]
     #: The user's own words on how this is done, the most specific last.
     instructions: tuple[str, ...]
     notes: str
@@ -88,10 +91,12 @@ async def gather(wake: JobRun) -> MailFacts | Nothing:
     is_news = _is_news(wake, head.newest, kept)
     nudge_due = _is_nudge_due(wake, head.newest, kept)
     answers = _answers(wake)
+    standing = await read_standing(task, kept, head)
+    was_sent = standing is DraftStanding.SENT
     was_asked_for = wake.run.cause is RunCause.MANUAL or (
-        _is_a_look_of_somebodys(wake, head.newest, kept) and not (is_news or nudge_due)
+        _is_a_look_of_somebodys(wake, head.newest, kept) and not (is_news or nudge_due or was_sent)
     )
-    if not (is_news or nudge_due or answers or was_asked_for or kept is None):
+    if not (is_news or nudge_due or was_sent or answers or was_asked_for or kept is None):
         return Nothing(QUIET)
     messages = await read_whole(task.user_id, thread_of(task), task.external_ref_account)
     if messages is None:
@@ -105,13 +110,14 @@ async def gather(wake: JobRun) -> MailFacts | Nothing:
     return MailFacts(
         newest=head.newest,
         kept=kept,
-        standing=draft_standing(kept, head),
+        standing=standing,
         is_news=is_news,
         nudge_due=nudge_due,
         was_asked_for=was_asked_for,
         answers=answers,
         open_question=question.subject_name if question is not None else None,
         messages=messages,
+        new_mail=await _new_mail(task, kept),
         instructions=instructions,
         notes=notes,
         about_user=about_user,
@@ -119,6 +125,13 @@ async def gather(wake: JobRun) -> MailFacts | Nothing:
         own_address=await _own_address(task),
         next_brief=await next_brief_at(task.user_id),
     )
+
+
+async def _new_mail(task: TaskDocument, kept: MailThread | None) -> list[GmailMessageView]:
+    opened = kept.draft.draft_thread_id if kept is not None and kept.draft is not None else None
+    if opened is None:
+        return []
+    return await read_whole(task.user_id, opened, task.external_ref_account) or []
 
 
 async def _own_address(task: TaskDocument) -> str | None:
@@ -187,9 +200,9 @@ async def _canvas(task_id: str) -> str | None:
     return next((note.body for note in notes if note.kind is TaskDocumentKind.CANVAS), None)
 
 
-def written_out(facts: MailFacts) -> str:
-    """Write the thread out for a reader, newest message last."""
-    return "\n\n".join(_message(message) for message in facts.messages[-MAIL_MESSAGES_READ:])
+def written_out(messages: Sequence[GmailMessageView]) -> str:
+    """Write a thread out for a reader, newest message last."""
+    return "\n\n".join(_message(message) for message in messages[-MAIL_MESSAGES_READ:])
 
 
 def _message(message: GmailMessageView) -> str:

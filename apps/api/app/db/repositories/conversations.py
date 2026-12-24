@@ -295,6 +295,13 @@ class ConversationRepository(
         found = await self._scalars(select(_Head.source).where(*head_is(conversation_id, user_id)))
         return ConversationSource(str(found[0])) if found else None
 
+    async def log_head(self, conversation_id: str, *, user_id: str) -> int:
+        """Return the number of the conversation's last log entry; 0 when it has none or doesn't exist."""
+        found = await self._scalars(
+            select(_Head.log_head).where(*head_is(conversation_id, user_id))
+        )
+        return int(str(found[0])) if found and found[0] is not None else 0
+
     async def connected_app_grant_id(self, conversation_id: str, *, user_id: str) -> str | None:
         """Return the grant of the connected app that opened the conversation; None when none did or it doesn't exist."""
         found = await self._scalars(
@@ -403,6 +410,21 @@ class ConversationRepository(
         """Return the user's most recent conversations, each with its newest page of entries."""
         heads = await self._read_heads(_Head.user_id == user_id, newest_first=True, limit=limit)
         return await self._with_pages(heads)
+
+    async def said_by_user(
+        self, user_id: str, conversation_id: str, *, through: int, limit: int
+    ) -> list[str]:
+        """Return the user's last messages in their conversation up to the entry numbered through, oldest first."""
+        found = await self._find_entries(
+            user_id,
+            ENTRIES.kind == EntryKind.USER_MESSAGE.value,
+            ENTRIES.conversation_id == conversation_id,
+            ENTRIES.seq <= through,
+            newest_first=True,
+            limit=limit,
+        )
+        messages = (row.logged.entry for row in reversed(found))
+        return [message.text for message in messages if isinstance(message, UserMessage)]
 
     async def find_task_conversation_id(self, user_id: str, task_id: str) -> str | None:
         """Return the id of the chat a task's runs happen in, or None before its first."""

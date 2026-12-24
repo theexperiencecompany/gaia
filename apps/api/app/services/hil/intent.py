@@ -41,7 +41,7 @@ from app.utils.narrowing import is_json_object
 from shared.py.approvals import ActionResult, ApprovalOutcome
 from shared.py.wide_events import log
 
-_NO_REQUEST_REASON = "Could not check this against anything you asked for."
+NO_REQUEST_REASON = "Could not check this against anything you asked for."
 _JUDGE_FAILED_REASON = "The approval check could not run."
 #: Shown when a call ran on containment rather than on the user's explicit words.
 CONTAINED_RUN_REASON = "Auto mode ran this: it stays in your account and can be undone"
@@ -283,17 +283,17 @@ async def judge_intent(
 ) -> IntentDecision:
     """Decide whether the user's own words authorize this call; fails toward asking.
 
-    No user turns and a tool on the never-auto list both ask without spending a
-    call. assistant is recent assistant prose: context for what a shorthand refers
+    A tool on the never-auto list asks without spending a call, and so do no user turns when
+    no standing permission reaches the call either. assistant is recent assistant prose: context for what a shorthand refers
     to ("send it" after "your draft to X is ready"), never authorization.
     """
     turns = [text for text in user_messages if text.strip()]
-    if not turns:
+    if not turns and not auto.permissions:
         log.info(
             f"{LogTag.HIL} intent judge : nothing to verify against; asking",
             tool_name=call.tool_name,
         )
-        return IntentDecision("ask", _NO_REQUEST_REASON, user_reason=ASK_NO_REQUEST)
+        return IntentDecision("ask", NO_REQUEST_REASON, user_reason=ASK_NO_REQUEST)
 
     if auto.never_auto:
         return IntentDecision(

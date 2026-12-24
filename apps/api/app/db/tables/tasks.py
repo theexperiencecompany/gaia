@@ -184,6 +184,12 @@ class TaskRow(Base):
     seen_run_id: Mapped[str | None] = mapped_column(Text)
 
     origin: Mapped[str | None] = mapped_column(Text)
+    worded_through_seq: Mapped[int | None] = mapped_column(
+        Integer,
+        server_default="0",
+        comment="The last log entry of source_conversation_id when GAIA first wrote the title; NULL"
+        " while it is the user's or our code's. The default trusts nothing",
+    )
     system_key: Mapped[str | None] = mapped_column(Text)
     template_id: Mapped[str | None] = mapped_column(
         Text, ForeignKey("task_templates.id", ondelete="SET NULL")
@@ -460,6 +466,8 @@ class TaskMailThreadRow(Base):
     draft_message_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.INTEGRATION))
     #: The message the draft answers.
     draft_for: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.INTEGRATION))
+    #: The thread a draft opens when it is a new mail and no reply.
+    draft_thread_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.INTEGRATION))
     nudged_for: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.INTEGRATION))
     asked_for: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.INTEGRATION))
     updated_at: Mapped[datetime] = updated_at_column()
@@ -467,6 +475,9 @@ class TaskMailThreadRow(Base):
     __table_args__ = (
         CheckConstraint(
             "num_nulls(draft_id, draft_message_id, draft_for) IN (0, 3)", name="draft_whole"
+        ),
+        CheckConstraint(
+            "draft_thread_id IS NULL OR draft_id IS NOT NULL", name="draft_thread_of_a_draft"
         ),
     )
 

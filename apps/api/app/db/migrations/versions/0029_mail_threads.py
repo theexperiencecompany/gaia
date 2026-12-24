@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from alembic import op
 import sqlalchemy as sa
 
-from app.db.tables.touch import touch_trigger
+from app.db.tables.touch import SUSPEND_ROW_TRIGGERS, touch_trigger
 
 revision: str = "0029_mail_threads"
 down_revision: str | Sequence[str] | None = "0028_links_of_tasks"
@@ -42,6 +42,22 @@ _PAST_LAST_DAY = "expires_at IS NOT NULL AND completed_at IS NULL"
 _NO_REPLY_DUE = f"{_PAST_LAST_DAY} AND NOT (flags && ARRAY['needs_reply', 'waiting_for_reply'])"
 
 
+#: The user or our code wrote these titles, by what made the task.
+NOT_WORDED_BY_GAIA = """
+UPDATE tasks SET worded_through_seq = NULL
+WHERE origin <> 'chat' AND external_ref_source IS DISTINCT FROM 'gmail_thread'
+   OR external_ref_source IN ('app_learner', 'inbox_desk') OR system_key IS NOT NULL
+"""
+#: The clock is read this once: what is older than this column kept no place in the log.
+MADE_IN_A_CHAT = """
+UPDATE tasks t SET worded_through_seq = coalesce((
+    SELECT max(e.seq) FROM conversation_entries e
+    WHERE e.conversation_id = t.source_conversation_id AND e.at <= t.created_at
+), 0)
+WHERE t.worded_through_seq IS NOT NULL AND t.source_conversation_id IS NOT NULL
+"""
+
+
 def upgrade() -> None:
     op.create_table(
         "task_mail_threads",
@@ -50,6 +66,7 @@ def upgrade() -> None:
         sa.Column("draft_id", sa.Text(), nullable=True, comment=_ISSUED_BY_GMAIL),
         sa.Column("draft_message_id", sa.Text(), nullable=True, comment=_ISSUED_BY_GMAIL),
         sa.Column("draft_for", sa.Text(), nullable=True, comment=_ISSUED_BY_GMAIL),
+        sa.Column("draft_thread_id", sa.Text(), nullable=True, comment=_ISSUED_BY_GMAIL),
         sa.Column("nudged_for", sa.Text(), nullable=True, comment=_ISSUED_BY_GMAIL),
         sa.Column("asked_for", sa.Text(), nullable=True, comment=_ISSUED_BY_GMAIL),
         sa.Column(
@@ -58,6 +75,10 @@ def upgrade() -> None:
         sa.CheckConstraint(
             "num_nulls(draft_id, draft_message_id, draft_for) IN (0, 3)",
             name=op.f("task_mail_threads_draft_whole_check"),
+        ),
+        sa.CheckConstraint(
+            "draft_thread_id IS NULL OR draft_id IS NOT NULL",
+            name=op.f("task_mail_threads_draft_thread_of_a_draft_check"),
         ),
         sa.ForeignKeyConstraint(
             ["task_id"],
@@ -71,6 +92,21 @@ def upgrade() -> None:
         "is done once a message.",
     )
     op.execute(touch_trigger("task_mail_threads"))
+    op.add_column(
+        "tasks",
+        sa.Column(
+            "worded_through_seq",
+            sa.Integer(),
+            server_default="0",
+            nullable=True,
+            comment="The last log entry of source_conversation_id when GAIA first wrote the title;"
+            " NULL while it is the user's or our code's. The default trusts nothing",
+        ),
+    )
+    op.execute(f"SET LOCAL {SUSPEND_ROW_TRIGGERS} = 'on'")
+    op.execute(NOT_WORDED_BY_GAIA)
+    op.execute(MADE_IN_A_CHAT)
+    op.execute(f"SET LOCAL {SUSPEND_ROW_TRIGGERS} = 'off'")
     _last_day_index(_PAST_LAST_DAY)
     _admit("task_runs", "run_mode", (*_RUN_MODES, "job"))
     _admit("outbox", "effect", (*_EFFECTS, "task_message"))
@@ -84,6 +120,7 @@ def downgrade() -> None:
     op.execute("UPDATE task_runs SET run_mode = 'system' WHERE run_mode = 'job'")
     _admit("task_runs", "run_mode", _RUN_MODES)
     _last_day_index(_NO_REPLY_DUE)
+    op.drop_column("tasks", "worded_through_seq")
     op.drop_table("task_mail_threads")
 
 

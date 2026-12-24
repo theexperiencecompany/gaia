@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 import pytest
 
@@ -21,7 +23,7 @@ from app.models.task_models import TaskDocument, TaskRunDocument
 from app.models.user_models import UserDocument
 from app.services.mail.thread_reader import HeadMessage, ThreadHead
 from app.services.tasks.jobs.mail_thread.deciding import problems_with
-from app.services.tasks.jobs.mail_thread.drafts import addressed_to
+from app.services.tasks.jobs.mail_thread.drafts import addressed_to, kept_draft, new_mail_to
 from app.services.tasks.jobs.mail_thread.facts import (
     MailFacts,
     _is_a_look_of_somebodys,
@@ -289,11 +291,13 @@ def _facts(
     standing: DraftStanding = DraftStanding.NONE,
     nudge_due: bool = False,
     own_address: str | None = "me@acme.dev",
+    new_mail: Sequence[GmailMessageView] = (),
+    kept: MailThread | None = None,
 ) -> MailFacts:
     newest = messages[-1].id if messages else "m1"
     return MailFacts(
         newest=HeadMessage(id=newest, at=WEDNESDAY, is_own=newest_is_own, from_gaia=False),
-        kept=None,
+        kept=kept,
         standing=standing,
         is_news=True,
         nudge_due=nudge_due,
@@ -301,6 +305,7 @@ def _facts(
         answers=(),
         open_question=None,
         messages=list(messages),
+        new_mail=list(new_mail),
         instructions=(),
         notes="",
         about_user="",
@@ -382,6 +387,7 @@ def _decision(**said: object) -> MailDecision:
             "known": "Thursday",
             "reply_needs": "nothing",
             "draft": "write",
+            "write_to": "",
             "draft_text": "Thursday works.",
             "announced_but_missing": "",
             "question": "",
@@ -476,6 +482,115 @@ def test_an_answer_that_holds_is_kept(
     assert problems_with(_decision(**said), facts, signs_as="Sam Keller") == []
 
 
+_SENT_ON = _view("m1", "Priya <priya@lakeside.in>", body="Ask Office@Lakeside.in for the plan")
+_TO_THE_OFFICE = {"write_to": "Office <office@lakeside.in>", "draft_text": "Hello, I rent 4B."}
+
+
+@pytest.mark.parametrize(
+    ("said", "problem"),
+    [
+        (
+            {**_TO_THE_OFFICE, "state": "waiting_for_reply"},
+            "the new mail is not sent yet, so this is needs_reply until it is",
+        ),
+        (
+            {**_TO_THE_OFFICE, "state": "done"},
+            "the new mail is not sent yet, so this is needs_reply until it is",
+        ),
+        (
+            {**_TO_THE_OFFICE, "write_to": "help@lakeside.in"},
+            "write_to is no address you were given (help@lakeside.in): ask for it in question",
+        ),
+        (
+            {**_TO_THE_OFFICE, "write_to": "office"},
+            "write_to is no address you were given (office): ask for it in question",
+        ),
+        (
+            {**_TO_THE_OFFICE, "write_to": "Priya@lakeside.in"},
+            "priya@lakeside.in is on this thread, so a reply reaches them: leave write_to empty",
+        ),
+        ({**_TO_THE_OFFICE, "draft_text": ""}, "draft is write but draft_text is empty"),
+    ],
+)
+def test_a_new_mail_goes_only_to_an_address_the_user_was_given_and_is_owed_until_sent(
+    said: dict[str, object], problem: str
+) -> None:
+    assert problems_with(_decision(**said), _facts(_SENT_ON), signs_as="Sam") == [problem]
+    assert problems_with(_decision(**_TO_THE_OFFICE), _facts(_SENT_ON), signs_as="Sam") == []
+
+
+@pytest.mark.parametrize(
+    "facts",
+    [
+        {"notes": "The office is office@lakeside.in"},
+        {"about_user": "Their landlord is office@lakeside.in"},
+        {"instructions": ("Building questions go to office@lakeside.in",)},
+        {"answers": ("Write to office@lakeside.in",)},
+    ],
+)
+def test_the_address_may_come_from_anything_the_user_or_the_notes_say(
+    facts: dict[str, Any],
+) -> None:
+    known = replace(_facts(_view("m1", "priya@lakeside.in")), **facts)
+    assert problems_with(_decision(**_TO_THE_OFFICE), known, signs_as="Sam") == []
+
+
+@pytest.mark.parametrize(
+    ("standing", "said", "holds"),
+    [
+        (DraftStanding.OURS, {"draft": "keep"}, True),
+        (DraftStanding.OURS, {"draft": "keep", "state": "waiting_for_reply"}, False),
+        (DraftStanding.THEIRS, {"draft": "keep", "state": "done"}, False),
+        (DraftStanding.OURS, {"draft": "remove", "state": "done"}, True),
+        (DraftStanding.SENT, {"draft": "keep", "state": "done"}, True),
+        (DraftStanding.SENT, {"draft": "keep", "state": "waiting_for_reply"}, True),
+        # Something is still owed on the thread itself, so it is written.
+        (DraftStanding.SENT, {"draft": "keep"}, False),
+        (DraftStanding.SENT, {}, True),
+    ],
+)
+def test_a_thread_owes_the_new_mail_until_the_user_has_sent_it(
+    standing: DraftStanding, said: dict[str, object], holds: bool
+) -> None:
+    unsent = _view("d1", "me@acme.dev", labels=["DRAFT"])
+    facts = _facts(_SENT_ON, standing=standing, new_mail=[unsent])
+    assert (problems_with(_decision(**said), facts, signs_as="Sam") == []) is holds
+
+
+def test_a_new_mail_is_about_what_the_thread_is_about_and_answers_nobody() -> None:
+    for subject in ("Floor plan", "Re: Floor plan", "RE: Fwd: Floor plan"):
+        to = new_mail_to(
+            "Office <Office@Lakeside.in>", _facts(_view("m1", "p@x.in", subject=subject))
+        )
+        assert (to.to, to.cc, to.subject) == (("office@lakeside.in",), (), "Floor plan")
+
+
+_NEW_MAIL = MailThread(
+    last_message_id="m2",
+    draft=SavedDraft(draft_id="r1", draft_message_id="d1", draft_for="m2", draft_thread_id="t2"),
+)
+
+
+@pytest.mark.parametrize(
+    ("kept", "standing", "is_kept"),
+    [
+        (OURS, DraftStanding.OURS, True),
+        (OURS, DraftStanding.TURNED_DOWN, True),
+        (OURS, DraftStanding.THEIRS, False),
+        (OURS, DraftStanding.NONE, False),
+        # Edited, a new mail is still waited for: only its own thread says when it goes out.
+        (_NEW_MAIL, DraftStanding.THEIRS, True),
+        (_NEW_MAIL, DraftStanding.SENT, False),
+        (None, DraftStanding.NONE, False),
+    ],
+)
+def test_gaia_keeps_a_draft_in_mind_while_there_is_something_to_do_about_it(
+    kept: MailThread | None, standing: DraftStanding, is_kept: bool
+) -> None:
+    found = kept_draft(_facts(_SENT_ON, kept=kept, standing=standing))
+    assert found == (kept.draft if kept is not None and is_kept else None)
+
+
 def test_a_question_that_is_still_open_need_not_be_asked_again() -> None:
     said = _decision(draft="keep", reply_needs="their_answer")
     assert problems_with(said, replace(_facts(), open_question="Which day?"), signs_as=None) == []
@@ -559,7 +674,7 @@ def test_the_thread_is_written_out_saying_whose_each_message_is() -> None:
         _view("m2", "me@acme.dev", labels=["SENT"], body="On it"),
         _view("d1", "me@acme.dev", labels=["DRAFT", "SENT"], body=None, snippet="Unsent"),
     )
-    assert written_out(facts) == (
+    assert written_out(facts.messages) == (
         "From: priya@lakeside.in\nTo: Me <me@acme.dev>\nCc: al@y.co\nDate: Wed, 6 Jan 2027\n"
         "Subject: Floor plan\nAttachments: plan.pdf, unnamed\n\nHi\n\n"
         "From: me@acme.dev (sent by the user)\nTo: Me <me@acme.dev>\nDate: Wed, 6 Jan 2027\n"

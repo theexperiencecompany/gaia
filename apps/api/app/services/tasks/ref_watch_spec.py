@@ -22,15 +22,19 @@ class RefWatch(NamedTuple):
     account_id: str | None = None
 
 
+def on_mail_thread(thread_id: str) -> SubscriptionCondition:
+    """Return what every message on a mail thread meets."""
+    return SubscriptionCondition(
+        field_name="thread_id", operator=ConditionOperator.EQUALS, value=thread_id
+    )
+
+
 def ref_watch(ref: ExternalRef) -> RefWatch | None:
     """Say what to watch for ref: a thread both ways; the desk and the app learner run on their own, so none."""
     match ref.source:
         case ExternalRefSource.GMAIL_THREAD:
-            on_thread = SubscriptionCondition(
-                field_name="thread_id", operator=ConditionOperator.EQUALS, value=ref.id
-            )
             return RefWatch(
-                (on_thread,),
+                (on_mail_thread(ref.id),),
                 (GMAIL_NEW_MESSAGE_TRIGGER_NAME, GMAIL_EMAIL_SENT_TRIGGER_NAME),
                 ref.account,
             )

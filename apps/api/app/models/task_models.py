@@ -99,6 +99,8 @@ class TaskDocument(_OwnedRow):
     suggestion: NonBlankStr | None = None
     seen_run_id: NonBlankStr | None = None
     origin: TaskOrigin | None = None
+    #: The last log entry of its source chat when GAIA first wrote the title; None while it is the user's or code's.
+    worded_through_seq: int | None = None
     system_key: str | None = None
     source_conversation_id: NonBlankStr | None = None
     external_ref_source: ExternalRefSource | None = None
@@ -235,6 +237,7 @@ class TaskUpdate(BaseModel):
     parent_id: str | None = None
     suggestion: str | None = None
     seen_run_id: str | None = None
+    worded_through_seq: int | None = None
 
 
 class WatchPick(BaseModel):
@@ -543,8 +546,12 @@ class TaskAnswer(BaseModel):
     conversation_id: str | None = None
     #: What was approved, in a line its chat shows; None for any other answer.
     approved: str | None = None
+    #: The user's answer as they gave it; None when code wrote all of the note.
+    said: str | None = None
     #: The task's fixed job found it does not do this itself; note is the whole of the agent's brief.
     is_left_over: bool = False
+    #: Nobody waits for what comes of it, so the user hears of it with their next brief.
+    can_wait: bool = False
 
     @property
     def is_for_agent(self) -> bool:
