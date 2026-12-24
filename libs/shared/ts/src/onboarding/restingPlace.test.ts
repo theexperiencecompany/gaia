@@ -19,19 +19,19 @@ describe("restingPlace", () => {
   it("starts at the first bubble when the whole turn fits", () => {
     const rows = [...question, answers(208, 440)];
 
-    expect(restingPlace(rows, 500)).toEqual({ anchorTop: 0, tail: 60 });
+    expect(restingPlace(rows, 500)).toEqual({ anchorTop: 0, hidden: 0 });
   });
 
   it("starts lower, at a bubble's own top, when it does not", () => {
     const rows = [...question, answers(208, 440)];
 
-    expect(restingPlace(rows, 400)).toEqual({ anchorTop: 46, tail: 6 });
+    expect(restingPlace(rows, 400)).toEqual({ anchorTop: 46, hidden: 0 });
   });
 
   it("starts at the question when even its answers do not fit", () => {
     const rows = [...question, answers(208, 900)];
 
-    expect(restingPlace(rows, 400)).toEqual({ anchorTop: 156, tail: 0 });
+    expect(restingPlace(rows, 400)).toEqual({ anchorTop: 156, hidden: 344 });
   });
 
   it("never starts at a row that may not, however well it would fit", () => {
@@ -39,7 +39,7 @@ describe("restingPlace", () => {
 
     expect(restingPlace([earlier, bubble(60, 100)], 500)).toEqual({
       anchorTop: 60,
-      tail: 460,
+      hidden: 0,
     });
   });
 

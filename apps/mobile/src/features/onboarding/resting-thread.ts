@@ -54,6 +54,8 @@ export class RestingThread {
   private isReading = false;
   private isCheckDue = false;
   private isPutAway = false;
+  /** How much of the end the footer covers at rest. */
+  private hidden = 0;
 
   surroundWith = (around: Surroundings) => {
     this.around = around;
@@ -139,7 +141,10 @@ export class RestingThread {
   onDragEnd = () => {
     if (!this.isReading || !this.around) return;
     const { offset, rest } = this.around.mover;
-    if (Math.abs(offset.get() - rest.get()) < NEARLY_THERE) this.returnToRest();
+    const distance = offset.get() - rest.get();
+    // Scrolled towards what the footer covers, however little that is, they came to read it.
+    const isReadingOn = this.hidden > 0 && distance > 0;
+    if (Math.abs(distance) < NEARLY_THERE && !isReadingOn) this.returnToRest();
     else this.around.onReading(true);
   };
   returnToRest = () => {
@@ -190,6 +195,7 @@ export class RestingThread {
     const height = this.viewport - headerSpace;
     const place = restingPlace(rows, height - footer);
     if (!place) return;
+    this.hidden = place.hidden;
     const shape = { height, footer, lift };
     if (isReading) {
       mover.go("here", shape, motion, false);
