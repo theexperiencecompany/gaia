@@ -2,21 +2,12 @@ import type { BotPlatform } from "../constants/platforms";
 
 // ── Stage copy ────────────────────────────────────────────────────────────────
 
-const WEB_COST_LINE =
-  "A person doing all this costs a salary. I cost about a dollar a day.";
-/** The app's prices are the store's, in the buyer's own money, so its words name none. */
-export const APP_COST_LINE =
-  "A person doing all this costs a salary. I cost a lot less.";
-
-export function paymentIntroLines(
-  firstName: string | undefined,
-  costLine = WEB_COST_LINE,
-): string[] {
+export function paymentIntroLines(firstName: string | undefined): string[] {
   return [
     firstName
       ? `So ${firstName}, quick thing before we go on. I'm not an app you're buying, I'm someone you're hiring.`
       : "Quick thing before we go on. I'm not an app you're buying, I'm someone you're hiring.",
-    costLine,
+    "A person doing all this costs a salary. I cost about a dollar a day.",
     "So, monthly or yearly?",
   ];
 }

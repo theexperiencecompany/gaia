@@ -67,7 +67,6 @@ function PlanStep({
     return (
       <PaymentStep
         titleTop={titleTop}
-        firstName={ports.firstName}
         planCheck={planCheck}
         onSignOut={ports.onSignOut}
         onContactSupport={ports.onContactSupport}
