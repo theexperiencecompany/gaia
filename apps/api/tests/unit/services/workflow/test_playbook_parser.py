@@ -8,7 +8,7 @@ The grammar itself is enforced by the models, since the structured tool schema
 is the only way a playbook is ever authored — nothing parses YAML back.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Annotated, Any, ClassVar
 from unittest.mock import patch
 
@@ -2335,10 +2335,12 @@ class TestStepsThatDepend:
         return {"id": "mail", "tool": "send_email", "args": {"to": "a", "subject": "b"}, **fields}
 
     @staticmethod
-    async def _refused(*steps: Mapping[str, object]) -> list[tuple[PlaybookRefusal, str, str]]:
+    async def _refused(
+        *steps: Mapping[str, object], returned: Sequence[RecordedResult] | None = None
+    ) -> list[tuple[PlaybookRefusal, str, str]]:
         body = PlaybookBody.model_validate({"description": "d", "steps": list(steps)})
         with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
-            checked = await validate_playbook(body)
+            checked = await validate_playbook(body, returned)
         return [(issue.kind, issue.where, issue.problem) for issue in checked.issues]
 
     @pytest.mark.parametrize("when", ["$steps.events.items", {"$ask": "Is there any?"}])
@@ -2370,6 +2372,19 @@ class TestStepsThatDepend:
         mail = self._mail(args={"to": "$steps.who.choice", "subject": "b"})
 
         assert await self._refused(self.EVENTS, pick, mail) == []
+
+    async def test_a_choice_has_no_other_field_to_read(self) -> None:
+        pick = {"id": "who", "pick": {"$ask": "Whom?"}}
+        sent = RecordedResult(args={"to": "a", "subject": "b"}, result="sent")
+
+        def to(who: str) -> dict[str, object]:
+            return self._mail(args={"to": who, "subject": "b"})
+
+        assert await self._refused(pick, to("$steps.who.choice"), returned=[sent]) == []
+        [(kind, where, problem)] = await self._refused(pick, to("$steps.who.name"), returned=[sent])
+
+        assert (kind, where) == (PlaybookRefusal.STEP_REFERENCE, "steps[1].args.to")
+        assert "choice" in problem
 
     async def test_a_choice_from_what_did_not_run_is_refused_where_it_stands(self) -> None:
         pick = {"id": "who", "pick": {"$ask": "Whom?"}, "options": "$steps.events.items"}

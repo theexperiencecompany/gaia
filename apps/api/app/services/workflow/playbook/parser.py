@@ -201,7 +201,8 @@ def _check_pick(step: PickStep, path: str, walk: _Walk) -> None:
     if isinstance(step.options, str):
         for token in placeholder_tokens(step.options):
             _check_placeholder(token, f"{path}.options", walk)
-    walk.step_results[step.id] = StepResult(value={PICK_CHOICE_FIELD: ""})
+    # Any text stands for the choice; only its field can be read.
+    walk.step_results[step.id] = StepResult(value={PICK_CHOICE_FIELD: step.id})
 
 
 def _check_when(step: ToolStep | ForEachStep, path: str, walk: _Walk) -> None:

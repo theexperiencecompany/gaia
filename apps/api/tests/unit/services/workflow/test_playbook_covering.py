@@ -113,13 +113,50 @@ class TestOneCall:
 
         assert _told(steps, _call("NOTE", text="Hi!", by="Dana", at="yesterday")) == []
 
+    def test_the_arguments_after_one_that_is_let_be_are_still_read(self) -> None:
+        steps = [
+            FETCH,
+            _step(
+                "NOTE",
+                "note",
+                text={"$ask": "Say hello and name $steps.orders.sheet"},
+                kind="plain",
+                by="$trigger.trigger_data.who",
+                rows=[["a", "$steps.orders.until"], ["$steps.orders.sheet"]],
+            ),
+        ]
+        sent = {
+            "text": "Hi, it is 2026-12-02",
+            "kind": "plain",
+            "by": "Dana",
+            "rows": [["a", "c-77"], ["week 50"]],
+        }
+
+        assert _told(steps, _fetched(), _call("NOTE", None, **sent)) == [
+            "note| rows.1.0 would be 'week 49', but the run sent 'week 50'"
+        ]
+
+    def test_an_argument_the_run_left_out_was_sent_empty(self) -> None:
+        steps = [FETCH, _step("NOTE", "note", text="$steps.orders.note")]
+
+        assert _told(steps, _fetched({"note": None, "until": "c"}), _call("NOTE")) == []
+
+    def test_a_step_through_execute_is_the_tool_it_runs(self) -> None:
+        through = _step(
+            "execute", "note", tool_name="NOTE", data={"text": "$steps.orders.until"}, account="a"
+        )
+
+        assert _told([FETCH, through], _fetched(), _call("NOTE", text="c-78")) == [
+            "note| text would be 'c-77', but the run sent 'c-78'"
+        ]
+
     def test_what_a_choice_decides_is_let_be(self) -> None:
         pick = PickStep.model_validate(
             {"id": "which", "pick": {"$ask": "Which team?"}, "options": ["web", "phone"]}
         )
-        steps = [pick, _step("NOTE", team="$steps.which.choice")]
+        steps = [pick, _step("NOTE", team="$steps.which.choice.name", at="$steps.which.choice")]
 
-        assert _told(steps, _call("NOTE", team="phone")) == []
+        assert _told(steps, _call("NOTE", team="phone", at="web")) == []
 
     def test_each_step_takes_the_call_it_comes_nearest_to(self) -> None:
         steps = [
@@ -302,6 +339,18 @@ class TestAResultCutToFitTheRecord:
         kept = digest[: digest.rindex("}") + 1] + "]}"
 
         assert _told([FETCH, _each()], _fetched(kept), _call("ADD", order="order-90000")) == []
+
+    def test_a_result_is_whole_up_to_three_quarters_of_what_the_record_holds(self) -> None:
+        edge = covering.RESULT_DIGEST_MAX_CHARS * 3 // 4
+        rows = json.dumps({"found": [{"id": "o-10"}, {"id": "o-11"}], "pad": ""})
+
+        def told(length: int) -> list[str]:
+            padded = rows.replace('"pad": ""', f'"pad": "{"x" * (length - len(rows))}"')
+            assert len(padded) == length
+            return _told([FETCH, _each()], _fetched(padded), _call("ADD", order="o-10"))
+
+        assert len(told(edge)) == 1
+        assert told(edge + 1) == []
 
     def test_a_result_kept_whole_is_held_against_it(self) -> None:
         steps = [_step("OTHER", "other"), FETCH, _each()]

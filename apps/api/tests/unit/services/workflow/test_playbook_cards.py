@@ -1,5 +1,6 @@
 """A replayed run's cards name what ran the way the same work done live is named."""
 
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from unittest.mock import patch
 
@@ -36,6 +37,14 @@ PLAYBOOK = PlaybookDocument(
 )
 
 
+def _no_ui(asked_for: set[str | None]) -> Callable[[str, str], Awaitable[tuple[None, None]]]:
+    async def resolve(tool_name: str, user_id: str) -> tuple[None, None]:
+        asked_for.add(user_id)
+        return None, None
+
+    return resolve
+
+
 async def test_the_cards_name_the_tools_that_ran_and_the_account_they_ran_as() -> None:
     trace = [
         RecordedCall(
@@ -48,7 +57,16 @@ async def test_the_cards_name_the_tools_that_ran_and_the_account_they_ran_as() -
         RecordedCall(tool_name="create_todo", args={"title": "x"}, result_digest="made"),
     ]
 
-    with patch("app.agents.core.agent_utils.get_tool_registry", return_value=ToolRegistry()):
+    asked_for: set[str | None] = set()
+
+    async def _owner(user_id: str | None, tool_name: str) -> None:
+        asked_for.add(user_id)
+
+    with (
+        patch("app.agents.core.agent_utils.get_tool_registry", return_value=ToolRegistry()),
+        patch("app.agents.core.agent_utils._resolve_mcp_ui_metadata", _no_ui(asked_for)),
+        patch("app.agents.core.agent_utils.mcp_tool_owner", _owner),
+    ):
         cards = await build_playbook_tool_data(trace, USER_ID, PLAYBOOK)
 
     shown = [card["data"] for card in cards]
@@ -68,4 +86,18 @@ async def test_the_cards_name_the_tools_that_ran_and_the_account_they_ran_as() -
         ),
         ("Create Todo", {"title": "x"}, "made"),
     ]
-    assert len({card["tool_call_id"] for card in shown}) == 3
+    ids = {card["tool_call_id"] for card in shown}
+    assert len(ids) == 3 and "None" not in ids
+    assert asked_for == {USER_ID}
+
+
+async def test_a_call_with_no_card_leaves_the_ones_after_it() -> None:
+    trace = [
+        RecordedCall(tool_name="", result_digest="x"),
+        RecordedCall(tool_name="create_todo", args={"title": "x"}, result_digest="made"),
+    ]
+
+    with patch("app.agents.core.agent_utils.get_tool_registry", return_value=ToolRegistry()):
+        cards = await build_playbook_tool_data(trace, USER_ID, PLAYBOOK)
+
+    assert [card["data"]["message"] for card in cards[1:]] == ["Create Todo"]

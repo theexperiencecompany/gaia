@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -11,9 +12,17 @@ from tests.contracts.postgres.conftest import MakeUser
 from app.agents.context.fetchers import build_bound_task_banner, build_open_tasks_block
 from app.agents.context.section_context import SectionContext
 from app.agents.context.tiers import AgentTier
-from app.constants.tasks import TaskAssignee, TaskDocumentKind
+from app.agents.prompts.task_run_prompts import TASK_REARM_BRIEF, WAKE_REASON_TEXT
+from app.constants.task_work import WaitingOn, WakeReason
+from app.constants.tasks import (
+    TaskAssignee,
+    TaskDocumentKind,
+    TriggerKind,
+    TriggerSetter,
+    TriggerStatus,
+)
 from app.db.repositories.tasks import task_repository
-from app.models.task_models import TaskDocument
+from app.models.task_models import TaskDocument, TaskEventDocument, TaskTriggerDocument
 from app.schemas.tasks import TaskCreateRequest, TaskUpdateRequest
 from app.services.tasks import writing
 from app.services.tasks.engine import prompt
@@ -88,6 +97,32 @@ async def test_a_run_reads_its_canvas_and_a_task_without_one_is_told_of_none() -
     canvas = "Canvas (canvas.md):\n# Rent\nOwed since May\n\n"
     assert canvas in told
     assert told.replace(canvas, "") == bare
+
+
+@pytest.mark.parametrize("is_heard", [False, True])
+async def test_a_run_of_a_task_done_once_is_told_last_why_it_was_woken(is_heard: bool) -> None:
+    task = await _gaias("Chase the rent")
+    task.waiting_on = WaitingOn.SUBTASKS
+    run = await run_now(ME, task.id, datetime.now(UTC))
+    once = TaskTriggerDocument(
+        id="once",
+        user_id=ME,
+        task_id=task.id,
+        kind=TriggerKind.AT,
+        set_by=TriggerSetter.USER,
+        run_at=datetime.now(UTC),
+        status=TriggerStatus.ENDED,
+    )
+    heard = TaskEventDocument(
+        id="e", user_id=ME, task_id=task.id, trigger_id="once", event_key="k", payload={}
+    )
+
+    with patch.object(prompt, "task_trigger_repository") as triggers:
+        triggers.for_tasks = AsyncMock(return_value={task.id: [once]})
+        told = await prompt.brief_run(task, run, [heard] if is_heard else [])
+
+    why = "what it waited for happened." if is_heard else WAKE_REASON_TEXT[WakeReason.SUBTASK_CHECK]
+    assert TASK_REARM_BRIEF.format(why=why) in told
 
 
 async def test_a_run_is_told_its_task_and_where_its_notes_are() -> None:

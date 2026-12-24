@@ -11,7 +11,7 @@ from collections.abc import Collection, Sequence
 from datetime import UTC, datetime
 import json
 
-from pydantic import BaseModel, ValidationError, field_validator
+from pydantic import BaseModel, ValidationError
 
 from app.agents.prompts.playbook_prompts import (
     PLAYBOOK_LEARN_AGAIN,
@@ -140,15 +140,9 @@ def _shown(
 
 
 class _Opened(BaseModel):
-    """The file a call opened, if it opened one."""
+    """What a call names as its path: a file, or whatever another app's tool means by one."""
 
-    path: str = ""
-
-    @field_validator("path", mode="before")
-    @classmethod
-    def _names_a_file(cls, value: object) -> object:
-        """Read a path that is no text, another tool's own argument, as no file."""
-        return value if isinstance(value, str) else ""
+    path: object = None
 
 
 def _words(task: TaskDocument) -> str:
@@ -157,7 +151,7 @@ def _words(task: TaskDocument) -> str:
 
 def _reads_a_skill(call: RecordedCall) -> bool:
     """Whether a call only read GAIA's own manual on a subject, which says the same every day."""
-    return classify(_Opened.model_validate(call.args).path)[0] is MountRole.SKILLS
+    return classify(str(_Opened.model_validate(call.args).path))[0] is MountRole.SKILLS
 
 
 async def _ask(

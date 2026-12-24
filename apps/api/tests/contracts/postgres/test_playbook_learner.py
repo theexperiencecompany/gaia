@@ -11,9 +11,11 @@ from __future__ import annotations
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+import re
 from unittest.mock import AsyncMock, patch
 
 from langchain_core.tools import BaseTool, StructuredTool
+from pydantic import ValidationError
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -31,7 +33,8 @@ from app.models.playbook_models import (
     PlaybookRunOutcome,
     PlaybookRunStatus,
 )
-from app.models.task_models import TaskDocument, TaskRunDocument, TaskTriggerDocument
+from app.models.task_models import TaskDocument, TaskRunDocument, TaskTriggerDocument, TaskUpdate
+from app.models.user_models import AuthenticatedUser
 from app.models.workflow_execution_models import RecordedCall, RunEndReason, RunMode
 from app.services import checked_call
 from app.services.workflow.playbook import covering, learner, parser
@@ -268,7 +271,8 @@ async def test_the_runs_are_shown_whole_on_the_users_clock_inside_a_fence(
     shown = prompt[prompt.index("THE TASK, in") :].splitlines()
     fence = shown[7]
     ping = '{"call": "run%s.PING#1", "tool": "PING", "args": {}, "returned": {"ok": "bool"}, "begins": "{\\"ok\\": true}"}'
-    assert fence.strip() and shown == [
+    assert re.fullmatch(r"<<[0-9a-f]+>>", fence)
+    assert shown == [
         "THE TASK, in the user's words",
         "Add new orders to the sheet",
         "Tell me when there are any.",
@@ -334,6 +338,19 @@ async def test_an_event_that_starts_the_task_is_what_a_step_may_read(model: Mode
         )
 
 
+@pytest.mark.parametrize("field", ["$user.name", "$user.email"])
+async def test_an_owner_without_a_name_or_an_address_has_none_to_send(
+    model: Model, field: str
+) -> None:
+    told = {**TELL, "vary": [{"arg": "text", "value": field}]}
+    model.says = [{"steps": [FETCH, ADD, told]}, {"is_worth_it": False, "steps": []}]
+    nobody = AuthenticatedUser(user_id=ME)
+    with patch.object(learner, "require_owner", AsyncMock(return_value=nobody)):
+        await learn_from(await _three())
+
+    assert f"run1: {field} is empty for this user" in model.asked[1]
+
+
 async def test_everything_that_does_not_hold_is_named_at_once(
     model: Model, counted: list[PlaybookLearning | PlaybookRefusal]
 ) -> None:
@@ -356,14 +373,49 @@ async def test_everything_that_does_not_hold_is_named_at_once(
     ]
 
 
+async def test_a_task_without_a_body_is_shown_by_its_title(model: Model) -> None:
+    await task_repository.update(TASK, user_id=ME, update=TaskUpdate(body=None))
+    model.says = [{"is_worth_it": False, "steps": []}]
+
+    await learn_from(await _three())
+
+    assert "in the user's words\nAdd new orders to the sheet\n\nTHE EVENT" in model.asked[0]
+
+
+async def test_a_word_of_the_task_that_one_run_sent_need_not_vary(model: Model) -> None:
+    """The run's search found the word "orders" too, which alone would make it that day's."""
+    for day in (1, 2, 3):
+        found, *adds, note = _day(day, 1)
+        if day == 2:
+            found = _call("FETCH_ORDERS", found.args, found.result_digest.replace("c2", "2 orders"))
+            adds = [_call("ADD_ROW", {**adds[0].args, "sheet": "orders"}, '{"ok": true}')]
+        last = await _ran(day, changed={"trace": [found, *adds, note]})
+    model.says = [{"steps": [FETCH, ADD, TELL]}, {"is_worth_it": False, "steps": []}]
+
+    assert await learn_from(last) is not None
+
+
+async def test_a_field_no_run_returned_is_refused_by_what_the_step_did_return(model: Model) -> None:
+    told = {**TELL, "vary": [{"arg": "text", "value": "$steps.orders.total"}]}
+    model.says = [{"steps": [FETCH, ADD, told]}, {"is_worth_it": False, "steps": []}]
+
+    await learn_from(await _three())
+
+    assert "- steps[2].args.text: " in model.asked[1]
+
+
 async def test_an_answer_that_cannot_be_read_goes_back_with_what_was_wrong(model: Model) -> None:
-    cut = MalformedStructuredOutputError("the reply was cut short", llm_output='{"is_worth')
-    model.says = [cut, {"steps": [FETCH, ADD, TELL]}]
+    with pytest.raises(ValidationError) as wrong:
+        LearnedPlaybook.model_validate({"is_worth_it": True, "steps": []})
+    malformed = MalformedStructuredOutputError("no answer", llm_output='{"is_worth')
+    malformed.__cause__ = wrong.value
+    model.says = [malformed, {"steps": [FETCH, ADD, TELL]}]
 
     assert await learn_from(await _three()) is not None
 
     assert model.asked[1].endswith(
-        "Your last answer could not be used (the reply was cut short). It was:\n"
+        "Your last answer could not be used "
+        "(why: Field required; description: Field required). It was:\n"
         '{"is_worth\nAnswer again, whole.'
     )
 

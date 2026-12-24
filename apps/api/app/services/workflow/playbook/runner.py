@@ -946,33 +946,33 @@ def _empty_where_previous_had_items(
     be one when a later replay found something, which stays in recent longer than it does: a call
     that broke for good is doubted again once the last real quiet day is gone.
     """
-    if not carries_no_data(value):
+    if not carries_no_data(value) or any(
+        _is_known_quiet(run, tool_name, later=recent[:nth]) for nth, run in enumerate(recent)
+    ):
         return None
-    newest_found: int | None = None
-    is_proven = False
-    for run in recent:
-        answers = _believed_answers(run, tool_name, is_proven=is_proven)
-        if any(carries_no_data(answer) and envelope_failure(answer) is None for answer in answers):
-            return None
-        found = _items_found(run, tool_name)
-        newest_found = newest_found or found
-        is_proven = is_proven or (found is not None and run.run_mode is RunMode.REPLAY)
-    if newest_found is None:
+    found = next(filter(None, (_items_found(run, tool_name) for run in recent)), None)
+    if found is None:
         return None
-    return f"{tool_name} returned no items where the last run with results had {newest_found}"
+    return f"{tool_name} returned no items where the last run with results had {found}"
 
 
-def _believed_answers(run: TaskRunDocument, tool_name: str, *, is_proven: bool) -> list[object]:
-    """Return what the tool answered in this run, as far as an empty answer among it can be believed.
+def _is_known_quiet(
+    run: TaskRunDocument, tool_name: str, *, later: Sequence[TaskRunDocument]
+) -> bool:
+    """Whether the tool came back with nothing in this run, and that answer can be believed.
 
     The agent that took over from a doubted replay was sent to look again: what it found itself
     counts, and when it did not look, it let the replay's answer stand.
     """
-    if run.status != "success" or (run.run_mode is RunMode.REPLAY and not is_proven):
-        return []
+    is_believed = run.run_mode is not RunMode.REPLAY or any(
+        each.run_mode is RunMode.REPLAY and _items_found(each, tool_name) for each in later
+    )
+    if run.status != "success" or not is_believed:
+        return False
     calls = [call for call in run.trace if call.tool_name == tool_name]
     own = [call for call in calls if not call.replayed]
-    return [parse_result(call.result_digest) for call in own or calls]
+    answers = [parse_result(call.result_digest) for call in own or calls]
+    return any(carries_no_data(answer) and envelope_failure(answer) is None for answer in answers)
 
 
 def _items_found(run: TaskRunDocument, tool_name: str) -> int | None:

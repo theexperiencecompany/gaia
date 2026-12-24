@@ -3575,6 +3575,22 @@ REPLAY_FOUND_NONE = RecordedCall(
 SUSPECT = "list_events returned no items where the last run with results had 1"
 
 
+def test_every_slot_of_one_call_is_listed_with_what_holds_its_answer() -> None:
+    asks = [
+        LocatedAsk(
+            key=f"mail.{arg}",
+            slot=AskSlot.model_validate(_slot(prompt, max_tokens=tokens)),
+            kind=AskKind.TEXT,
+        )
+        for arg, prompt, tokens in (("body", "Write it.", 90), ("subject", "Name it.", 9))
+    ]
+
+    assert _render_asks(asks) == (
+        "- mail.body: Write it.\n  budget: about 90 tokens\n"
+        "- mail.subject: Name it.\n  budget: about 9 tokens"
+    )
+
+
 class TestEmptyWherePreviousHadItems:
     HAD_ONE = RecordedCall(
         replayed=True, tool_name="list_events", result_digest='{"items": [{"id": 1}]}'
@@ -3750,7 +3766,7 @@ class TestReplayCalls:
         return seen, {"probe": probe.model_copy(update={"metadata": read_only})}
 
     async def _replay(
-        self, steps: Sequence[ToolStep], tools: dict[str, BaseTool], *, read_only: bool = False
+        self, steps: Sequence[PlaybookStep], tools: dict[str, BaseTool], *, read_only: bool = False
     ) -> Any:
         async def resolve(user_id: str | None, name: str) -> ResolvedTool | None:
             tool = tools.get(name)
@@ -3775,7 +3791,16 @@ class TestReplayCalls:
         ]
 
         replayed = await self._replay(steps, _tools(_Recorder()))
+        assert replayed.moved_shape is True
 
+        looped = ForEachStep(
+            id="mail",
+            tool="send_email",
+            args={"to": "$item"},
+            for_each="$steps.events.rows",
+            max_items=2,
+        )
+        replayed = await self._replay([steps[0], looped], _tools(_Recorder()))
         assert replayed.moved_shape is True
         assert replayed.failure.startswith("Playbook stopped at step 2 (send_email): ")
 

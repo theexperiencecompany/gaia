@@ -141,15 +141,16 @@ class _Walk:
 
     def _take_one(self, step: ToolStep) -> None:
         tool = step_tool(step)
-        entry = self._closest(step, self.left.get(tool, []))
+        made = self.left.get(tool, [])
+        entry = self._closest(step, made)
         holds = self._read(step, step.when) if step.when is not None else True
         if holds is not _UNKNOWN and bool(holds) is not (entry is not None):
             self._refuse(step, self._why_not_made(step, tool, was_made=entry is not None))
         if entry is None:
             self.skipped.add(step.label)
             return
-        self.left[tool].remove(entry)
-        for difference in self._differences(step, entry, _UNKNOWN):
+        made.remove(entry)
+        for difference in self._differences(step, entry):
             self._refuse(step, difference)
         self._keep(step, entry.result, [entry])
 
@@ -169,7 +170,7 @@ class _Walk:
         elif isinstance(found, list):
             self._pair_up(step, entries, list(found))
         elif found is _UNKNOWN:
-            for difference in [d for e in entries for d in self._differences(step, e, found)][:1]:
+            for difference in [d for e in entries for d in self._differences(step, e)][:1]:
                 self._refuse(step, difference)
         elif found is not None:
             self._refuse(step, f"{step.for_each} is {type(found).__name__}, not a list")
@@ -209,19 +210,18 @@ class _Walk:
 
     def _closest(self, step: ToolStep, entries: Sequence[RecordEntry]) -> RecordEntry | None:
         """Return the call this step stands for: the one its args come nearest to."""
-        if not entries:
-            return None
         written = _written(step)
         return min(
             entries,
             key=lambda entry: (
-                len(self._differences(step, entry, _UNKNOWN)),
+                len(self._differences(step, entry)),
                 sum(arg_at(entry.call.args, path) != value for path, value in written),
             ),
+            default=None,
         )
 
     def _differences(
-        self, step: ToolStep | ForEachStep, entry: RecordEntry, item: object
+        self, step: ToolStep | ForEachStep, entry: RecordEntry, item: object = _UNKNOWN
     ) -> list[str]:
         """Say what this step would have sent otherwise than the run did."""
         told: list[str] = []
@@ -260,7 +260,7 @@ class _Walk:
             for token in placeholder_tokens(value)
             if token.group("root") == "steps"
         }
-        if any(self.steps.get(each, StepResult(value=None)).value is _UNKNOWN for each in reads):
+        if any(each in self.steps and self.steps[each].value is _UNKNOWN for each in reads):
             return _UNKNOWN
         try:
             would = resolve_value(value, context)
