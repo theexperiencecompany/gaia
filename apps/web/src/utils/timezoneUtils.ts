@@ -140,7 +140,7 @@ export const getCurrentBrowserTimezone = (): TimezoneInfo => {
 /**
  * Returns a sorted list of commonly-used timezone entries.
  */
-const getPopularTimezones = (): TimezoneInfo[] => {
+export const getPopularTimezones = (): TimezoneInfo[] => {
   const popularTimezones = [
     "UTC",
     "America/New_York",
@@ -187,7 +187,7 @@ const getPopularTimezones = (): TimezoneInfo[] => {
  * obtained via Intl.supportedValuesOf("timeZone") (Node 18+ / modern browsers).
  * No timezone data bundle is needed.
  */
-const getAllTimezones = (): TimezoneInfo[] => {
+export const getAllTimezones = (): TimezoneInfo[] => {
   return Intl.supportedValuesOf("timeZone")
     .map(getTimezoneInfo)
     .sort((a, b) => {
@@ -198,13 +198,6 @@ const getAllTimezones = (): TimezoneInfo[] => {
       }
       return a.label.localeCompare(b.label);
     });
-};
-
-/**
- * Returns either the popular or the full timezone list.
- */
-export const getTimezoneList = (includeAll = false): TimezoneInfo[] => {
-  return includeAll ? getAllTimezones() : getPopularTimezones();
 };
 
 // IANA ids don't encode the country (searching "india" wouldn't match "Asia/Kolkata"), so this

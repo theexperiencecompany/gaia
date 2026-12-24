@@ -230,9 +230,10 @@ launch_juicefs() {
 # not the mount command's exit code — is the real readiness gate: a slow-but-
 # successful cold mount is no longer dropped to the ephemeral fallback.
 wait_mounted() {
+    local mount="$1"
     local secs="${2:-45}"
-    while [ "$secs" -gt 0 ]; do
-        mountpoint -q "$1" && return 0
+    while [[ "$secs" -gt 0 ]]; do
+        mountpoint -q "$mount" && return 0
         sleep 1
         secs=$((secs - 1))
     done

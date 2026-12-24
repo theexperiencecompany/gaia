@@ -97,7 +97,9 @@ export default function LinkedAccountsSettings() {
                     <DropdownPopover placement="bottom end">
                       <DropdownMenu
                         aria-label={`${name} actions`}
-                        onAction={() => void disconnect(platform)}
+                        onAction={() => {
+                          disconnect(platform);
+                        }}
                       >
                         <DropdownItem
                           id="disconnect"

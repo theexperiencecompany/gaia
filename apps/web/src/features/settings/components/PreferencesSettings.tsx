@@ -28,7 +28,7 @@ import { mergedOnboardingUpdate } from "@/features/settings/utils/onboardingPref
 import { toast } from "@/lib/toast";
 import {
   getCurrentBrowserTimezone,
-  getTimezoneList,
+  getPopularTimezones,
   normalizeTimezone,
 } from "@/utils/timezoneUtils";
 import type { ModalAction } from "./SettingsMenu";
@@ -55,7 +55,7 @@ function IdentitySettingsSection({
   onUpdate: (next: PreferenceValues) => void;
   isUpdating: boolean;
 }>) {
-  const timezoneOptions = getTimezoneList().map((tz) => ({
+  const timezoneOptions = getPopularTimezones().map((tz) => ({
     value: tz.value,
     label: tz.formattedLabel,
   }));
