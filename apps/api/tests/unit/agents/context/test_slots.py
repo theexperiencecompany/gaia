@@ -80,6 +80,7 @@ class TestTheLayout:
     def test_declaration_order_is_the_order_the_leading_slots_are_sent_in(self) -> None:
         assert list(PromptSlot) == [
             PromptSlot.STATIC,
+            PromptSlot.APP_GUIDE,
             PromptSlot.DYNAMIC_STABLE,
             PromptSlot.ONBOARDING,
             PromptSlot.MEMORY_RECALL,
@@ -91,6 +92,7 @@ class TestTheLayout:
         """A slot that changes per turn must never lead, or every turn re-bills the history."""
         assert {
             PromptSlot.STATIC,
+            PromptSlot.APP_GUIDE,
             PromptSlot.DYNAMIC_STABLE,
             PromptSlot.ONBOARDING,
         } == LEADING_SLOTS

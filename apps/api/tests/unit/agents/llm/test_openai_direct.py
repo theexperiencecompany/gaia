@@ -20,6 +20,7 @@ from langchain_openai import ChatOpenAI
 from pydantic import SecretStr
 import pytest
 
+from app.agents.context.slots import APP_GUIDE_MARKER
 from app.agents.llm.multimodal import extract_text_content
 from app.agents.llm.openai_direct import ChatOpenAIDirect
 from app.models.conversation_frame_models import MessageBoundaryEvent, ResponseEvent, StreamPayload
@@ -166,6 +167,35 @@ def test_a_model_or_endpoint_without_breakpoints_is_never_sent_one(
 ) -> None:
     """OpenAI answers the field on gpt-5.5 and older with a 400, which would fail every call."""
     assert _request(model, base_url)["input"][0]["content"] == "static rules"
+
+
+def _guide(app: str) -> SystemMessage:
+    return SystemMessage(f"{app} guide", additional_kwargs={APP_GUIDE_MARKER: app})
+
+
+@pytest.mark.parametrize(("apps", "marked"), [(["a"], 1), (["a", "b"], 2), (["a", "b", "c"], 2)])
+def test_each_app_guide_ends_a_prefix_up_to_the_writes_openai_takes(
+    apps: list[str], marked: int
+) -> None:
+    """A request may write four entries, and OpenAI's own at the request's end is one."""
+    static, *rest = _thread()
+
+    payload = _client(None)._get_request_payload([static, *map(_guide, apps), *rest])
+    items = cast("list[dict[str, Any]]", payload["input"])
+
+    assert items[0]["content"][0]["prompt_cache_breakpoint"] == _BREAKPOINT
+    # Kept half an hour, so a guide nobody reads again costs what sending it plainly would.
+    assert [item["content"] for item in items[1 : 1 + marked]] == [
+        [
+            {
+                "type": "input_text",
+                "text": f"{app} guide",
+                "prompt_cache_breakpoint": {"mode": "explicit"},
+            }
+        ]
+        for app in apps[:marked]
+    ]
+    assert "prompt_cache_breakpoint" not in json.dumps(items[1 + marked :])
 
 
 def test_a_request_that_opens_on_no_static_prompt_marks_nothing() -> None:

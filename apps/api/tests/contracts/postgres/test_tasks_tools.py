@@ -200,3 +200,17 @@ async def test_lines_added_in_one_step_are_all_kept(
     await asyncio.gather(*(_says(update_task, task_id=task, add_steps=[line]) for line in lines))
     kept = await task_repository.checklist(task)
     assert sorted(line.title for line in kept) == sorted(lines)
+
+
+async def test_a_tick_a_removal_and_a_new_line_in_one_step_do_not_undo_each_other(
+    world: World,
+) -> None:
+    task = await world.make(title="Sort the catering", checklist=["Tick me", "Drop me", "Leave me"])
+    ids = {line.title: line.id for line in await task_repository.checklist(task)}
+    await asyncio.gather(
+        _says(update_task, task_id=task, tick_steps=[ids["Tick me"]]),
+        _says(update_task, task_id=task, remove_steps=[ids["Drop me"]]),
+        _says(update_task, task_id=task, add_steps=["Add me"]),
+    )
+    kept = {line.title: line.completed for line in await task_repository.checklist(task)}
+    assert kept == {"Tick me": True, "Leave me": False, "Add me": False}

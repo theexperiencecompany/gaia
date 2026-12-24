@@ -28859,6 +28859,23 @@
         "title": "TaskRunResponse",
         "type": "object"
       },
+      "TaskSnoozeRequest": {
+        "additionalProperties": false,
+        "description": "Which ring of a reminder to put off.",
+        "properties": {
+          "notification_id": {
+            "description": "The notification the reminder arrived as",
+            "minLength": 1,
+            "title": "Notification Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "notification_id"
+        ],
+        "title": "TaskSnoozeRequest",
+        "type": "object"
+      },
       "TaskState": {
         "description": "Where a task stands. Derived from its row, triggers and live run on every read, never stored.",
         "enum": [
@@ -54969,6 +54986,91 @@
           }
         },
         "summary": "Run Task",
+        "tags": [
+          "Tasks"
+        ]
+      }
+    },
+    "/api/v1/tasks/{task_id}/snooze": {
+      "post": {
+        "description": "Have a reminder that just rang ring again in an hour; asking twice about one ring does it once.",
+        "operationId": "tasks_snooze_reminder",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Browser timezone fallback",
+            "in": "header",
+            "name": "x-timezone",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Browser timezone fallback",
+              "title": "X-Timezone",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskSnoozeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Snooze Reminder",
         "tags": [
           "Tasks"
         ]
