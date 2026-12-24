@@ -2,11 +2,12 @@
 name: formal-verification
 description: >
   GAIA's model checks: TLA+ models of the backend's stateful protocols (tla-py, checked by TLC
-  and replayed on the real code), TLA-ts models of web, bot and shared TypeScript, and CrossHair
-  properties of pure functions, all under verification/. Use when changing code where two
+  and replayed on the real code), TLA-ts models of web, bot and shared TypeScript, CrossHair
+  properties of pure functions, and tla-go models of the CI pipeline, all under verification/. Use when changing code where two
   things can run at once or a step can fail halfway (claims, locks, dedupe, retries, webhooks,
-  reminders, payments, approvals, bot delivery, streams), when a protocol-models, formal-ts or
-  python-contracts check goes red, when writing a new check from verification/rules/, or for
+  reminders, payments, approvals, bot delivery, streams), when changing a deploy, a concurrency
+  group or a script that cancels or re-runs CI, when a protocol-models, formal-ts,
+  python-contracts or ci-pipeline check goes red, when writing a new check from verification/rules/, or for
   "model check", "TLA+", "tla-py", "TLA-ts", "verify this race", "can this run twice".
 ---
 
@@ -26,10 +27,12 @@ or prints the shortest sequence of steps that breaks it.
 | `verification/python-protocols/harness/` | Scheduler, gated Redis, TLC runner, trace extraction, mutant patching. | — |
 | `verification/python-contracts/<area>/*_props.py` | CrossHair properties of pure functions (money, timezones, ids, limits). | `python-contracts` (verify-contracts) |
 | `verification/typescript/<area>/*.tla.ts` | TLA-ts models of web, bots and `libs/shared/ts`. | `formal-ts` (ts-build-test) |
+| `verification/ci-pipeline/` | Our workflow files and CI scripts, run in every order of merges, pushes, cancels and re-runs (tla-go). | `ci-pipeline` (verify-python, not on PR pushes) |
 
 Tools: [tla-py](https://github.com/theexperiencecompany/tla-py) (PyPI `tla-python`, pinned in
-`apps/api/pyproject.toml`'s `verification` group; docs at theexperiencecompany.github.io/tla-py),
-[TLA-ts](https://www.tla-ts.com/llms.txt) (npm `tla`), CrossHair.
+`apps/api/pyproject.toml`'s `verification` group; docs at tla-py.com),
+[TLA-ts](https://www.tla-ts.com/llms.txt) (npm `tla`), CrossHair, [tla-go](https://github.com/theexperiencecompany/tla-go) (pinned in
+`verification/ci-pipeline/go.mod`).
 
 ## The three files of a protocol check
 
@@ -122,9 +125,35 @@ behaviour:
 
 Never weaken an invariant, delete a mutant or move a model to `awaiting_founder/` to get green. Changing what "correct" means is the founder's decision.
 
+## CI pipeline
+
+`verification/ci-pipeline/` reads the real `.github/workflows/*.yml` (`gha/`: needs, `if`,
+concurrency groups, reusable workflows, cancels, re-runs) and runs the real `runner.py`,
+`deploy.sh` and `changes.sh`, one GitHub request at a time against a simulated GitHub (`api/`).
+Two models decide what happens around them:
+
+| Model | Rules |
+|---|---|
+| `deploys/` | The newest merge ships or its run says it did not; production never goes back, is never cut off mid-write and is never written without a green gate; no deploy of a commit master has left; no red run without a failed check |
+| `verdicts/` | Every PR's newest commit and every batch in the queue gets a green gate for the base it lands on; CI's own scripts never crash |
+
+```bash
+python3 verification/ci-pipeline/check.py            # what CI runs, about 2 min on 4 cores; needs Go
+python3 verification/ci-pipeline/check.py --history  # 9 past incidents, each on the commit before its fix
+python3 verification/ci-pipeline/check.py --long     # today's pipeline, 20 min a search
+```
+
+- **`FAILED deploys …`:** read the printed steps as a story. Either your change has that bug, or the model doesn't know something you changed. A job that is new, renamed or gated on a new `detect` output is taught in `slow`, `step` or `detect` in `deploys.go`.
+- **`MISSED …`:** the bug was put back and no rule noticed. The model went blind; fix the model, never drop the entry.
+- **"no longer contains …":** the line `check.py` undoes has moved. Point the entry in `BUGS` at whatever prevents that bug now.
+- **A new CI incident:** add it to `BUGS` (undo its fix) and see it caught before the fix lands.
+- **The simulated GitHub is where false alarms come from.** Before calling a finding a bug, check the behaviour it needs against the live API or in `gaia-mq-sandbox`, and note the evidence beside it (`// Live:`).
+
+The merge queue has its own models beside its code, in the gitea-mq fork's `verify/`.
+
 ## Scanning GAIA for bugs (one agent per folder)
 
-Follow tla-py's method, https://theexperiencecompany.github.io/tla-py/finding-bugs/, exactly.
+Follow tla-py's method, https://tla-py.com/finding-bugs/, exactly.
 GAIA adds four things:
 
 - **Boot the app offline.** Start every model with
