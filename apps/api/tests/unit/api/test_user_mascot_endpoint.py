@@ -13,7 +13,7 @@ from tests.helpers import captured_wide_event
 
 MASCOT_URL = "/api/v1/user/mascot"
 FAKE_USER_ID = "507f1f77bcf86cd799439011"
-SAVED = {
+SAVED: dict[str, object] = {
     "name": "Momo",
     "skin": "koi-pond",
     "eye_style": "smooth",
@@ -30,7 +30,9 @@ MOMO = Mascot(
 
 
 def _stored(**changed: object) -> MascotDocument:
-    return MascotDocument(user_id=FAKE_USER_ID, **{**MOMO.model_dump(), **changed})
+    return MascotDocument.model_validate(
+        {"user_id": FAKE_USER_ID, **MOMO.model_dump(), **changed}
+    )
 
 
 async def _put(client: AsyncClient, body: dict[str, object], before: MascotDocument | None):
