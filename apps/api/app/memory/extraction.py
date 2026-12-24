@@ -1,9 +1,8 @@
 """Transcript -> structured memories: the write-path LLM calls.
 
-Two operations, both built on the default model with structured output and
-graceful degradation — extraction failures must never break the conversation
-flow that spawned them, so total failure returns an empty batch / all-NEW
-decisions instead of raising.
+Two operations, both built on the default model with structured output. A failed
+extraction raises, so the caller retries the transcript instead of recording it as
+learned; a failed reconcile degrades to all-NEW decisions, which loses nothing.
 """
 
 from dataclasses import dataclass
@@ -74,6 +73,10 @@ _STRUCTURED_FAILURE_EXCEPTIONS: tuple[type[BaseException], ...] = (
     ValidationError,
     OutputParserException,
 )
+
+
+class MemoryExtractionError(RuntimeError):
+    """No provider could extract memories, so the transcript has not been learned from."""
 
 
 class SimilarMemory(BaseModel):
@@ -151,7 +154,8 @@ async def extract_memories(
 ) -> ExtractedMemoryBatch:
     """Extract durable facts, episode entries and agenda updates from a conversation.
 
-    Returns an empty batch on total LLM failure — never raises into callers.
+    Raises MemoryExtractionError when every provider failed: an empty batch would read
+    as "nothing to remember" and the conversation would never be extracted again.
     """
     transcript = format_transcript(messages)
     if not transcript:
@@ -197,10 +201,7 @@ async def extract_memories(
         user_id=user_id,
     )
     if result is None:
-        # Memory context (operation/counts) is owned by retain, the orchestrator;
-        # here we only flag that the extraction stage degraded to an empty batch.
-        log.error("memory_extraction_failed", user_id=user_id, error_type="llm_returned_none")
-        return ExtractedMemoryBatch()
+        raise MemoryExtractionError("every provider failed to extract memories")
 
     return result
 

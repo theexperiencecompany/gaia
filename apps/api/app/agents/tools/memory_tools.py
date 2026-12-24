@@ -25,6 +25,7 @@ from app.decorators import with_doc
 from app.decorators.rate_limiting import build_rate_limit_card
 from app.memory.engine import memory_engine
 from app.memory.ingestion import MemoryLimitReachedError
+from app.memory.mappers import entry_to_note
 from app.memory.retrieval import EpisodeHit
 from app.memory.user_time import local_today
 from app.models.agent_models import current_stream_writer, get_user_id
@@ -166,14 +167,11 @@ def _hits_to_episode_payloads(hits: list[EpisodeHit]) -> list[MemoryJournalDay]:
 
 
 def _format_entry_line(index: int, entry: MemoryEntry) -> str:
-    """One search-result line: content, id, folder, date, score."""
+    """One search-result line: the memory with its dates and what it replaced, id, folder, score."""
     details = [f"id: {entry.id}", f"folder: {entry.category_path}"]
-    mentioned = entry.mentioned_at or entry.created_at
-    if mentioned:
-        details.append(f"date: {mentioned.date().isoformat()}")
     if entry.relevance_score is not None:
         details.append(f"score: {entry.relevance_score:.2f}")
-    return f"{index}. {entry.content}\n   ({', '.join(details)})"
+    return f"{index}. {entry_to_note(entry)}\n   ({', '.join(details)})"
 
 
 def _resolve_doc_type(doc_type: str) -> MemoryDocType | None:

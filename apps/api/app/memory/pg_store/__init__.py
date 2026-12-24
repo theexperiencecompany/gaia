@@ -45,6 +45,7 @@ from app.memory.pg_store.memories import (
     insert_memories,
     list_memories,
     mark_forgotten,
+    reaffirm_memory,
     supersede_memory,
     sweep_expired_memories,
 )
@@ -82,6 +83,7 @@ __all__ = [
     "link_entities",
     "list_memories",
     "mark_forgotten",
+    "reaffirm_memory",
     "search_episode_entries",
     "set_episode_summary",
     "supersede_memory",

@@ -29,6 +29,8 @@ from app.constants.memory import (
     MEMORY_INGEST_MARK_TTL,
     MemorySourceType,
 )
+from app.memory.extraction import MemoryExtractionError
+from app.memory.metrics import MEMORY_JOB_TOTAL
 from app.override.langgraph_bigtool.utils import State
 from tests.helpers import WideEventRecorder, last_await
 
@@ -842,6 +844,59 @@ class TestTheIngestionHandoff:
             "role": "transcript",
             "content": "--- new since the last extraction ---",
         } in transcript
+
+    @pytest.mark.parametrize(("mark", "new_from"), [("m1", 4), (None, 0)])
+    async def test_the_engine_is_told_where_the_new_messages_start(
+        self, mark: str | None, new_from: int
+    ) -> None:
+        engine = MagicMock()
+        engine.retain = AsyncMock(return_value=None)
+        messages = [HumanMessage(content=f"message {i}", id=f"m{i}") for i in range(4)]
+
+        with (
+            patch(f"{NODE}.memory_engine", engine),
+            patch(f"{NODE}.redis_cache", _fake_redis(mark)),
+        ):
+            await _store_user_memory_background(
+                messages=messages,
+                turn=IngestTurn(
+                    user_id="u1",
+                    session_id="t1",
+                    extraction_prompt=None,
+                    subagent_id=None,
+                    user_name=None,
+                ),
+            )
+
+        transcript = last_await(engine.retain).args[1]
+        assert last_await(engine.retain).kwargs["new_from"] == new_from
+        assert [turn["content"] for turn in transcript[new_from:]] == [
+            f"message {i}" for i in (range(2, 4) if mark else range(4))
+        ]
+
+    @pytest.mark.regression
+    async def test_a_failed_extraction_leaves_the_mark_and_is_counted(self) -> None:
+        """An outage looked like "nothing to remember", so that turn was never learned from."""
+        engine = MagicMock()
+        engine.retain = AsyncMock(side_effect=MemoryExtractionError("down"))
+        redis = _fake_redis(None)
+        failed = MEMORY_JOB_TOTAL.labels("retain", "failed")
+        before = failed._value.get()
+
+        with patch(f"{NODE}.memory_engine", engine), patch(f"{NODE}.redis_cache", redis):
+            await _store_user_memory_background(
+                messages=self._thread(),
+                turn=IngestTurn(
+                    user_id="u1",
+                    session_id="t1",
+                    extraction_prompt=None,
+                    subagent_id=None,
+                    user_name=None,
+                ),
+            )
+
+        redis.client.set.assert_not_awaited()
+        assert failed._value.get() == before + 1
 
     async def test_the_memory_is_learned_from_this_conversation(self) -> None:
         engine = MagicMock()

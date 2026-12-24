@@ -267,6 +267,22 @@ class TestTokenize:
     def test_lowercases_and_strips_punctuation(self) -> None:
         assert tokenize("Nadia's BIRTHDAY, March!") == ["nadia's", "birthday", "march"]
 
+    @pytest.mark.regression
+    @pytest.mark.parametrize(
+        ("query", "words"),
+        [
+            ("Où est l'hôtel à München?", ["est", "l'hôtel", "münchen"]),
+            ("मेरी बहन का जन्मदिन", ["मेरी", "बहन", "जन्मदिन"]),
+            ("What\u2019s Nadia\u2019s size", ["what's", "nadia's", "size"]),
+        ],
+    )
+    def test_words_in_any_script_are_kept_whole(self, query: str, words: list[str]) -> None:
+        """Only a-z and 0-9 counted, so a Hindi message matched no memory by word."""
+        assert tokenize(query) == words
+
+    def test_symbols_and_underscores_end_a_word(self) -> None:
+        assert tokenize("room #204_b!") == ["room", "204"]
+
     def test_query_of_only_short_words_yields_no_tokens(self) -> None:
         assert tokenize("hi ok up") == []
 

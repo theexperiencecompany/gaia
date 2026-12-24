@@ -21,6 +21,7 @@ from app.constants.memory import (
     EXPIRY_SWEEP_BATCH_SIZE,
     FORGET_REASON_MAX_CHARS,
     MemoryRelationType,
+    MemoryShelfLife,
 )
 from app.db.live_parents import live_parents
 from app.db.tables.conversations import ConversationRow
@@ -182,6 +183,46 @@ async def supersede_memory(
     return new_record
 
 
+async def reaffirm_memory(
+    memory_id: str,
+    user_id: str,
+    *,
+    mentioned_at: datetime,
+    shelf_life: MemoryShelfLife,
+    forget_after: datetime | None,
+) -> None:
+    """Restart a live memory's shelf life because the user just said it again.
+
+    Only the same shelf life extends it, or a durable restatement of a state fact, which
+    makes it durable: a fact repeated in passing must not make an agenda item permanent.
+    """
+    async with memory_session() as session:
+        await session.execute(
+            update(MemoryRecord)
+            .where(
+                MemoryRecord.id == uuid.UUID(memory_id),
+                MemoryRecord.user_id == user_id,
+                MemoryRecord.is_latest.is_(True),
+                MemoryRecord.is_forgotten.is_(False),
+                or_(
+                    MemoryRecord.shelf_life == shelf_life.value,
+                    literal(shelf_life is MemoryShelfLife.DURABLE)
+                    & (MemoryRecord.shelf_life == MemoryShelfLife.STATE.value),
+                ),
+            )
+            .values(
+                mentioned_at=func.greatest(MemoryRecord.mentioned_at, mentioned_at),
+                shelf_life=shelf_life.value,
+                forget_after=(
+                    func.greatest(MemoryRecord.forget_after, forget_after)
+                    if forget_after is not None
+                    else None
+                ),
+            )
+        )
+        await session.commit()
+
+
 async def mark_forgotten(memory_id: str, user_id: str, reason: str) -> bool:
     """Soft-delete a memory. Returns False when it does not exist."""
     async with memory_session() as session:
@@ -285,7 +326,7 @@ async def fast_candidates(
     """Live memories that are semantic hits, pinned, or share any token, in that order.
 
     Tokens OR-match (fts_search ANDs every term, so a chat turn matched nothing)
-    and must be plain [a-z0-9]+. Liveness is re-checked here, so neither a pin
+    and must be bare words (letters, marks, digits). Liveness is re-checked here, so neither a pin
     nor a held vector resurrects a forgotten, superseded or expired memory.
     """
     semantic_uuids = [uuid.UUID(memory_id) for memory_id in semantic_ids]

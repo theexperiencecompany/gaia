@@ -1,16 +1,18 @@
 """The memory write path: extract -> embed -> reconcile -> apply -> journal.
 
 retain is the single ingestion pipeline, designed to run fire-and-forget
-after a turn ends — it never raises into callers for LLM failures
-(extraction degrades to an empty batch upstream). Every ingestion schedules
+after a turn ends. It raises when extraction failed, so its caller keeps the
+transcript for the next run. Every ingestion schedules
 the hash-gated /workspace/memory projection sync and a debounced
 core-document consolidation for the docs its changes touch.
 """
 
 import asyncio
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, date as date_type, datetime, timedelta
 from difflib import SequenceMatcher
+import hashlib
 import time
 from typing import TypedDict, Unpack, cast
 
@@ -23,12 +25,13 @@ from app.constants.memory import (
     EPISODE_ENTRY_TIME_FORMAT,
     FREE_MEMORY_CAP_COUNT_SAFETY_MARGIN,
     FREE_MEMORY_FACT_LIMIT,
+    MEMORY_WRITE_LOCK_KEY,
     RECENT_FACTS_LIMIT,
     STATE_FACT_TTL_DAYS,
     TRANSCRIPT_CHUNK_MAX_CHARS,
     TRANSCRIPT_CHUNK_OVERLAP_CHARS,
-    TRANSCRIPT_CHUNK_TURNS,
-    TRANSCRIPT_CHUNKS_PER_SESSION_CAP,
+    TRANSCRIPT_CHUNK_QUESTION_CHARS,
+    TRANSCRIPT_CHUNKS_PER_INGEST_CAP,
     MemoryKind,
     MemoryRelationType,
     MemoryShelfLife,
@@ -48,6 +51,7 @@ from app.memory.extraction import (
     extract_memories,
     summarize_episode_entries,
 )
+from app.memory.locks import memory_lock
 from app.memory.management import forget_memory
 from app.memory.mappers import row_to_entry
 from app.memory.pg_store import EpisodeEntry
@@ -63,6 +67,8 @@ from shared.py.wide_events import MemoryContext, UserContext, log
 
 _DEFAULT_USER_NAME = "the user"
 _FALLBACK_CATEGORY_PATH = "general"
+#: The transcript role that opens an exchange.
+USER_ROLE = "user"
 
 
 class TranscriptTurn(TypedDict):
@@ -277,10 +283,12 @@ class RetainOptions(TypedDict, total=False):
 
     conversation_id names the conversation the transcript is from: its facts point at it, and
     its verbatim chunks are stored under it. A transcript from no conversation (an email) keeps
-    no verbatim chunks.
+    no verbatim chunks. new_from is the index of the first message no earlier call stored; those
+    before it are only context for the extractor.
     """
 
     conversation_id: str | None
+    new_from: int
     extraction_hints: str | None
     user_name: str | None
     now: datetime | None
@@ -370,6 +378,20 @@ async def retain(
     local_now = context.local_now
     timings["context_ms"] = _elapsed_ms(started)
 
+    if conversation_id is not None:
+        # Before extraction, and whatever it finds: a turn that yields no fact is exactly the
+        # one only the transcript can answer for.
+        stage = time.perf_counter()
+        await _store_conversation_chunks(
+            user_id,
+            # ``retain``'s signature stays ``list[dict[str, str]]`` because the same
+            # list goes to the extractor; the turns are exactly ``TranscriptTurn``.
+            cast(list[TranscriptTurn], messages[options.get("new_from", 0) :]),  # ty: ignore[disjoint-cast]  # each turn is a plain dict with exactly these keys
+            conversation_id=conversation_id,
+            local_now=local_now,
+        )
+        timings["chunks_ms"] = _elapsed_ms(stage)
+
     stage = time.perf_counter()
     batch = await extract_memories(
         messages,
@@ -410,22 +432,22 @@ async def retain(
     embeddings = await embed_batch([fact.content for fact in batch.facts])
     timings["embed_ms"] = _elapsed_ms(stage)
 
-    stage = time.perf_counter()
-    reconciled = await reconcile(user_id, batch.facts, embeddings)
-    timings["reconcile_ms"] = _elapsed_ms(stage)
+    async with memory_lock(MEMORY_WRITE_LOCK_KEY.format(user_id=user_id)).hold():
+        stage = time.perf_counter()
+        reconciled = await reconcile(user_id, batch.facts, embeddings, stated_at=now)
+        timings["reconcile_ms"] = _elapsed_ms(stage)
 
-    # Free-plan cap: a batch that crosses the cap lands exactly at it, not over.
-    # Fail-open by design, so concurrent batches can transiently overshoot by a few.
-    reconciled = await _admit_under_free_cap(user_id, reconciled)
+        # Free-plan cap: a batch that crosses the cap lands exactly at it, not over.
+        reconciled = await _admit_under_free_cap(user_id, reconciled)
 
-    stage = time.perf_counter()
-    applied = await _apply_reconciled(
-        user_id,
-        reconciled,
-        source_type=source_type,
-        conversation_id=conversation_id,
-        mentioned_at=now,
-    )
+        stage = time.perf_counter()
+        applied = await _apply_reconciled(
+            user_id,
+            reconciled,
+            source_type=source_type,
+            conversation_id=conversation_id,
+            mentioned_at=now,
+        )
     result = RetainResult(
         facts_extracted=result.facts_extracted,
         new=applied.new,
@@ -443,18 +465,6 @@ async def retain(
     )
     await _summarize_rolled_over_days(user_id, today=local_now.date())
     timings["episodes_ms"] = _elapsed_ms(stage)
-
-    if conversation_id is not None:
-        stage = time.perf_counter()
-        await _store_conversation_chunks(
-            # ``retain``'s signature stays ``list[dict[str, str]]`` because the same
-            # list goes to the extractor; the turns are exactly ``TranscriptTurn``.
-            user_id,
-            cast(list[TranscriptTurn], messages),  # ty: ignore[disjoint-cast]  # each turn is a plain dict with exactly these keys
-            conversation_id=conversation_id,
-            local_now=local_now,
-        )
-        timings["chunks_ms"] = _elapsed_ms(stage)
 
     stage = time.perf_counter()
     await _refresh_agenda(user_id, resolved_agenda, applied)
@@ -502,20 +512,21 @@ async def retain_single(
     fact = await _build_single_fact(user_id, content, category_path, now)
 
     embeddings = await embed_batch([fact.content])
-    reconciled = await reconcile(user_id, [fact], embeddings)
-    if not reconciled:
-        # reconcile() drops facts the batched LLM returned no verdict for.
-        raise ValueError("Memory could not be reconciled against existing memories")
+    async with memory_lock(MEMORY_WRITE_LOCK_KEY.format(user_id=user_id)).hold():
+        reconciled = await reconcile(user_id, [fact], embeddings, stated_at=now)
+        if not reconciled:
+            # reconcile() drops facts the batched LLM returned no verdict for.
+            raise ValueError("Memory could not be reconciled against existing memories")
 
-    is_growth = reconciled[0].outcome is ReconcileOutcome.NEW
-    if is_growth:
-        remaining = await _free_cap_remaining(user_id, growth=1)
-        if remaining is not None and remaining <= 0:
-            raise MemoryLimitReachedError(FREE_MEMORY_FACT_LIMIT)
+        is_growth = reconciled[0].outcome is ReconcileOutcome.NEW
+        if is_growth:
+            remaining = await _free_cap_remaining(user_id, growth=1)
+            if remaining is not None and remaining <= 0:
+                raise MemoryLimitReachedError(FREE_MEMORY_FACT_LIMIT)
 
-    applied = await _apply_reconciled(
-        user_id, reconciled, source_type=source_type, conversation_id=None
-    )
+        applied = await _apply_reconciled(
+            user_id, reconciled, source_type=source_type, conversation_id=None
+        )
     await invalidate_user_memory_caches(user_id)
     await _schedule_post_ingest(
         user_id, inserted_facts=[inserted_fact for _, inserted_fact in applied.inserted]
@@ -628,6 +639,14 @@ async def _apply_reconciled(
     for item in reconciled:
         if item.outcome is ReconcileOutcome.DUPLICATE:
             duplicates += 1
+            if item.target_memory_id is not None:
+                await pg_store.reaffirm_memory(
+                    item.target_memory_id,
+                    user_id,
+                    mentioned_at=mentioned_at or datetime.now(UTC),
+                    shelf_life=item.fact.shelf_life,
+                    forget_after=_forget_after(item.fact.shelf_life, mentioned_at),
+                )
             continue
         record = _build_record(
             item.fact,
@@ -717,6 +736,32 @@ async def _apply_graph(
     return entities_linked, edges_added
 
 
+def _transcript_chunks(messages: list[TranscriptTurn]) -> Iterator[str]:
+    """Yield one chunk per exchange (a user turn and what answered it), long ones in windows."""
+    exchange: list[str] = []
+    for message in messages:
+        content = message.get("content", "")
+        if not content.strip():
+            continue
+        role = message.get("role", USER_ROLE)
+        if role == USER_ROLE and exchange:
+            yield from _exchange_windows(exchange)
+            exchange = []
+        exchange.append(f"{role}: {content}")
+    if exchange:
+        yield from _exchange_windows(exchange)
+
+
+def _exchange_windows(lines: list[str]) -> Iterator[str]:
+    """Yield an exchange whole, or as overlapping windows that each open with its first line."""
+    text = "\n".join(lines)
+    yield text[:TRANSCRIPT_CHUNK_MAX_CHARS]
+    opening = lines[0][:TRANSCRIPT_CHUNK_QUESTION_CHARS]
+    step = TRANSCRIPT_CHUNK_MAX_CHARS - TRANSCRIPT_CHUNK_OVERLAP_CHARS
+    for start in range(step, len(text) - TRANSCRIPT_CHUNK_OVERLAP_CHARS, step):
+        yield f"{opening}\n...\n{text[start : start + TRANSCRIPT_CHUNK_MAX_CHARS]}"
+
+
 async def _store_conversation_chunks(
     user_id: str,
     messages: list[TranscriptTurn],
@@ -724,43 +769,21 @@ async def _store_conversation_chunks(
     conversation_id: str,
     local_now: datetime,
 ) -> None:
-    """Embed the raw transcript in chunks (verbatim retention tier).
+    """Embed the raw transcript, one chunk per exchange (verbatim retention tier).
 
     Extracted facts compress a conversation, which loses verbatim
     micro-details ("the exact move GAIA suggested", "the 27th item in that
-    list"). Chunking the transcript keeps those details searchable via
-    recall_transcripts without polluting the fact store.
+    list"). A chunk is keyed by its own text, so storing the same exchange
+    again rewrites it and a later exchange never replaces an earlier one.
     """
-    chunks: list[str] = []
-    current: list[str] = []
-    current_len = 0
-
-    def _flush() -> None:
-        nonlocal current, current_len
-        if current:
-            chunks.append("\n".join(current))
-            current = []
-            current_len = 0
-
-    for message in messages:
-        content = message.get("content", "")
-        if not content.strip():
-            continue
-        line = f"{message.get('role', 'user')}: {content}"
-        if len(line) > TRANSCRIPT_CHUNK_MAX_CHARS:
-            # A single long turn: split into overlapping windows so every item
-            # stays searchable; truncating would silently drop the tail.
-            _flush()
-            step = TRANSCRIPT_CHUNK_MAX_CHARS - TRANSCRIPT_CHUNK_OVERLAP_CHARS
-            for start in range(0, len(line), step):
-                chunks.append(line[start : start + TRANSCRIPT_CHUNK_MAX_CHARS])
-            continue
-        current.append(line)
-        current_len += len(line)
-        if len(current) >= TRANSCRIPT_CHUNK_TURNS or current_len >= TRANSCRIPT_CHUNK_MAX_CHARS:
-            _flush()
-    _flush()
-    chunks = chunks[:TRANSCRIPT_CHUNKS_PER_SESSION_CAP]
+    chunks = list(dict.fromkeys(_transcript_chunks(messages)))
+    if len(chunks) > TRANSCRIPT_CHUNKS_PER_INGEST_CAP:
+        log.warning(
+            "memory_transcript_chunks_capped",
+            conversation_id=conversation_id,
+            dropped=len(chunks) - TRANSCRIPT_CHUNKS_PER_INGEST_CAP,
+        )
+        chunks = chunks[-TRANSCRIPT_CHUNKS_PER_INGEST_CAP:]
     if not chunks:
         return
 
@@ -770,13 +793,13 @@ async def _store_conversation_chunks(
         active_model().name,
         [
             ConversationChunk(
-                id=f"{user_id}:{conversation_id}:{index}",
+                id=f"{user_id}:{conversation_id}:{hashlib.sha256(chunk.encode()).hexdigest()[:16]}",
                 conversation_id=conversation_id,
                 date=local_now.date(),
                 content=chunk,
                 embedding=embedding,
             )
-            for index, (chunk, embedding) in enumerate(zip(chunks, embeddings, strict=True))
+            for chunk, embedding in zip(chunks, embeddings, strict=True)
         ],
     )
 

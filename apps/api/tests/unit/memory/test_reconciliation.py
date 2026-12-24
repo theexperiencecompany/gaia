@@ -393,3 +393,58 @@ class TestLiveCandidates:
         )
 
         assert candidate.age_days == 0
+
+
+@pytest.mark.unit
+class TestWhatTheStoreCannotShow:
+    """Cases the vector search alone gets wrong: a twin in the same batch, and an old statement."""
+
+    @pytest.mark.regression
+    async def test_the_same_fact_twice_in_one_batch_is_kept_once(self) -> None:
+        """Neither copy is in the store yet, so both came back NEW and both were stored."""
+        facts = [make_fact("Sam lives in Goa."), make_fact("sam lives in goa")]
+        with patch.object(memory_vectors, "nearest_memories", AsyncMock(return_value=[])):
+            results = await reconciliation.reconcile(USER, facts, [EMBEDDING, EMBEDDING])
+
+        assert [result.outcome for result in results] == [
+            ReconcileOutcome.NEW,
+            ReconcileOutcome.DUPLICATE,
+        ]
+        assert results[1].target_memory_id is None
+
+    @pytest.mark.regression
+    @pytest.mark.parametrize(
+        ("stated_at", "decision", "expected"),
+        [
+            (NOW - timedelta(days=90), ReconcileOutcome.UPDATES, ReconcileOutcome.DUPLICATE),
+            (NOW, ReconcileOutcome.UPDATES, ReconcileOutcome.UPDATES),
+            (NOW - timedelta(days=90), ReconcileOutcome.EXTENDS, ReconcileOutcome.EXTENDS),
+        ],
+    )
+    async def test_an_older_statement_never_replaces_a_newer_one(
+        self, stated_at: datetime, decision: ReconcileOutcome, expected: ReconcileOutcome
+    ) -> None:
+        """Replaying an old chat put the user back in the city they had since left."""
+        row = make_row("Sam lives in Goa.")
+        verdict = ReconcileDecision(
+            new_fact_index=0, decision=decision, target_memory_id=str(row.id)
+        )
+        with (
+            patch.object(
+                memory_vectors, "nearest_memories", AsyncMock(return_value=[(str(row.id), 0.9)])
+            ),
+            patch.object(pg_store, "get_memories_by_ids", AsyncMock(return_value=[row])),
+            patch.object(
+                reconciliation,
+                "reconcile_facts",
+                AsyncMock(return_value=ReconcileBatchResult(decisions=[verdict])),
+            ),
+        ):
+            (result,) = await reconciliation.reconcile(
+                USER, [make_fact("Sam lives in Pune.")], [EMBEDDING], stated_at=stated_at
+            )
+
+        assert result.outcome is expected
+        assert result.target_memory_id == (
+            None if expected is ReconcileOutcome.DUPLICATE else str(row.id)
+        )

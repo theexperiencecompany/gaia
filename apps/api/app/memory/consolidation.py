@@ -38,6 +38,7 @@ from app.db.tables.memory import MemoryRecord
 from app.memory import pg_store
 from app.memory.extraction import rewrite_core_document, verify_core_document
 from app.memory.management import update_document
+from app.memory.metrics import MemoryJob, count_memory_job
 from app.memory.prompts import (
     MEMORY_DOC_CONSOLIDATION_PROMPT,
     PEOPLE_DOC_CONSOLIDATION_PROMPT,
@@ -177,7 +178,8 @@ async def _debounce_waiter(user_id: str) -> None:
                     return
                 doc_types = [MemoryDocType(value) for value in pending.get(_PENDING_DOC_TYPES, [])]
                 if doc_types:
-                    await consolidate(user_id, doc_types)
+                    with count_memory_job(MemoryJob.CONSOLIDATE):
+                        await consolidate(user_id, doc_types)
     finally:
         _waiters.pop(user_id, None)
 
