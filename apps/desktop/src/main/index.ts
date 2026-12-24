@@ -52,6 +52,7 @@ import {
 import {
   endSignIn,
   handleSignInLink,
+  type InBrowser,
   isSignInOpen,
   openSignIn,
   registerSignInScheme,
@@ -191,14 +192,18 @@ function openMainWindow(): void {
   }, FALLBACK_SHOW_TIMEOUT_MS);
 }
 
-function startSignIn(kind: SignInKind): void {
-  openSignIn(kind, afterSignIn);
+function startSignIn(kind: SignInKind, behind?: InBrowser): void {
+  openSignIn(kind, afterSignIn, behind);
 }
 
 /** GAIA's own sign-in is over: open what comes next. */
 function afterSignIn(how: SignInEnd): void {
   if (how === "skipped") {
     startSignIn("window");
+    return;
+  }
+  if (how === "google" || how === "page") {
+    startSignIn("window", how);
     return;
   }
   if (how === "own-server") {

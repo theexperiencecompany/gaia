@@ -51,8 +51,20 @@ const PAGES: Record<FirstLaunchPage, string> = {
 /** The page's own blue, for the moment before it has painted. */
 const WINDOW_COLOUR = "#06131f";
 
-/** How it ended. "skipped" is the opening only: they want to sign in without it. */
-export type SignInEnd = "signed-in" | "skipped" | "own-server" | "failed";
+/**
+ * How it ended. The opening alone ends as "skipped", or as "google" or "page" when it opens the
+ * browser: it covers the whole screen, so the ordinary window goes on from there.
+ */
+export type SignInEnd =
+  | "signed-in"
+  | "skipped"
+  | "google"
+  | "page"
+  | "own-server"
+  | "failed";
+
+/** What the browser was opened for just now. The window then stays behind it. */
+export type InBrowser = Extract<SignInEnd, "google" | "page">;
 
 let win: BrowserWindow | null = null;
 let isOpening = false;
@@ -82,18 +94,12 @@ export function isSignInOpen(): boolean {
   return win !== null;
 }
 
-/** Bring it to the front; the opening may have stepped aside for the browser. */
+/** Bring it to the front. */
 export function showSignIn(): void {
   if (!win) return;
   if (win.isMinimized()) win.restore();
   win.show();
   app.focus({ steal: true });
-}
-
-/** The opening steps aside: a window over everything would cover the browser too. */
-function openInBrowser(url: string): void {
-  if (isOpening) win?.hide();
-  void shell.openExternal(url);
 }
 
 /** End it from outside, such as from the menu bar. */
@@ -140,6 +146,12 @@ function registerIpc(
       if (isPage(event)) act(...(args as Args));
     });
 
+  const openInBrowser = (url: string, what: InBrowser): void => {
+    if (isOpening) end(what);
+    shell.openExternal(url).catch((error: unknown) => {
+      console.error("[SignIn] The browser did not open:", error);
+    });
+  };
   const wallpaper = isOpening ? readWallpaper(display.id) : null;
   const pointer = screen.getCursorScreenPoint();
   answer(FIRST_LAUNCH_IPC.wallpaper, () => wallpaper);
@@ -155,11 +167,11 @@ function registerIpc(
   on(FIRST_LAUNCH_IPC.ready, onReady);
   on(FIRST_LAUNCH_IPC.google, () => {
     const url = `${getApiOrigin()}/api/v1/oauth/login/workos/desktop?provider=google`;
-    openInBrowser(startSignIn(url));
+    openInBrowser(startSignIn(url), "google");
   });
   on(FIRST_LAUNCH_IPC.openPage, (name: FirstLaunchPage) => {
     if (Object.hasOwn(PAGES, name))
-      openInBrowser(`${getCloudOrigin()}${PAGES[name]}`);
+      openInBrowser(`${getCloudOrigin()}${PAGES[name]}`, "page");
   });
   on(FIRST_LAUNCH_IPC.ownServer, () => end("own-server"));
   on(FIRST_LAUNCH_IPC.skip, () => end("skipped"));
@@ -196,6 +208,7 @@ function openingFrame({ bounds }: Display): BrowserWindowConstructorOptions {
 export function openSignIn(
   kind: SignInKind,
   onEnd: (how: SignInEnd) => void,
+  behind?: InBrowser,
 ): void {
   const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
   isOpening = kind === "opening";
@@ -253,11 +266,12 @@ export function openSignIn(
     () => {
       clearTimeout(timeout);
       if (isOpening) page.setBounds(display.bounds);
-      showSignIn();
+      if (!behind) showSignIn();
     },
     end,
   );
   const url = new URL(DEV_SERVER_URL ?? `${SCHEME}://app/index.html`);
   url.searchParams.set("as", kind);
+  if (behind === "google") url.searchParams.set("waiting", behind);
   page.loadURL(url.href).catch((error: unknown) => giveUp(String(error)));
 }

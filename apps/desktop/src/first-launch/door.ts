@@ -113,7 +113,9 @@ export function openDoor(door: Door, isFirst: boolean): void {
   const go = form.querySelector("button") as HTMLButtonElement;
   const google = button("main", `${GOOGLE_LOGO}Continue with Google`, () => {
     intro?.stop();
+    sound.touch("next", 0.3);
     waitForGoogle(door);
+    window.firstLaunch.signInWithGoogle();
   });
   const box = document.createElement("div");
   box.className = "door";
@@ -162,13 +164,12 @@ export function openDoor(door: Door, isFirst: boolean): void {
   });
 }
 
-function waitForGoogle(door: Door): void {
-  sound.touch("next", 0.3);
+/** Google is open in their browser; how that ends arrives from the app. */
+export function waitForGoogle(door: Door): void {
   const back = button("plain", "Go back", () => openDoor(door, false));
   say("Pick your account", "I opened Google in your browser.", back);
   door.onWait(true);
   gaia.rest({ mood: "content" });
-  window.firstLaunch.signInWithGoogle();
 }
 
 function askForCode(door: Door, email: string): void {

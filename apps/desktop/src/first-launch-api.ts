@@ -38,7 +38,7 @@ export interface FirstLaunchApi {
   ready: () => void;
   sendCode: (email: string) => Promise<CodeSent>;
   checkCode: (email: string, code: string) => Promise<CodeChecked>;
-  /** Opens the browser and hides this window until they are back. */
+  /** Opens the browser. The opening then gives way to the ordinary window. */
   signInWithGoogle: () => void;
   onSignedIn: (listener: () => void) => void;
   openPage: (page: FirstLaunchPage) => void;

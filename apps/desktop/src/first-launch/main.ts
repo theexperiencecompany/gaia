@@ -1,5 +1,11 @@
 import type { FirstLaunchApi } from "../first-launch-api";
-import { clearWords, type Greeting, openDoor, say } from "./door";
+import {
+  clearWords,
+  type Greeting,
+  openDoor,
+  say,
+  waitForGoogle,
+} from "./door";
 import { Opening, SKIP_TO_MS } from "./opening";
 import { element, gaia, sound } from "./stage";
 import { hangWallpaper } from "./wallpaper";
@@ -17,7 +23,10 @@ const CROSS = `<path d="m16 9.5 5 5m0-5-5 5"/></svg>`;
 const host = window.firstLaunch;
 const hush = element("hush");
 /** The first time it is the opening, over the whole screen; later the same page is a window. */
-const isWindow = new URLSearchParams(location.search).get("as") === "window";
+const query = new URLSearchParams(location.search);
+const isWindow = query.get("as") === "window";
+/** The opening gave way to this window when it opened Google in the browser. */
+const isWaiting = query.get("waiting") === "google";
 /** How long a greeting is read for before the app takes the window's place. */
 const GREETING_MS = 1700;
 
@@ -105,7 +114,10 @@ async function start(): Promise<void> {
   opening.clock.skipTo(startAt);
   if (!isWindow) sound.startMusic(startAt / 1000);
   await opening.play();
-  openDoor({ onWait: (on) => opening.wait(on), onIn: enter }, !isStill);
+  const door = { onWait: (on: boolean) => opening.wait(on), onIn: enter };
+  if (isIn) return;
+  if (isWaiting) waitForGoogle(door);
+  else openDoor(door, !isStill);
 }
 
 start().catch((error: unknown) => {
