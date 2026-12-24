@@ -252,12 +252,9 @@ query States($teamId: String!) {
 """
 
 QUERY_MY_ISSUES = """
-query MyIssues($assigneeId: ID!, $includeCompleted: Boolean!, $first: Int!) {
+query MyIssues($filter: IssueFilter, $first: Int!) {
     issues(
-        filter: {
-            assignee: { id: { eq: $assigneeId } }
-            completedAt: { null: $includeCompleted }
-        }
+        filter: $filter
         first: $first
     ) {
         nodes {

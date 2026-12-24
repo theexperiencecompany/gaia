@@ -19,10 +19,9 @@ from app.models.agent_models import run_local_today
 from app.models.common_models import GatherContextInput
 from app.models.integrations.composio import CustomToolAuthCredentials
 from app.models.integrations.linear import (
+    LinearComparator,
     LinearCyclesData,
-    LinearEq,
     LinearFirstVariables,
-    LinearGte,
     LinearIdFilter,
     LinearIssue,
     LinearIssueBatchUpdateData,
@@ -272,20 +271,33 @@ def _run_resolve_context(request: ResolveContextInput, user_id: str) -> dict[str
     return {"data": result}
 
 
-def _matches_task_filter(
-    task_filter: str | None, issue: LinearIssueSummary, today: date, week_end: date
-) -> bool:
-    """Whether issue belongs in a CUSTOM_GET_MY_TASKS view; unknown filters keep all."""
-    due_date = _parse_due_date(issue.due_date)
-    if task_filter == "today":
-        return due_date == today
-    if task_filter == "this_week":
-        return bool(due_date and today <= due_date <= week_end)
-    if task_filter == "overdue":
-        return bool(due_date and due_date < today)
-    if task_filter == "high_priority":
-        return issue.priority in _URGENT_PRIORITIES
-    return True
+def _open_issue_states() -> LinearStateFilter:
+    return LinearStateFilter(type=LinearComparator(nin=list(_CLOSED_STATE_TYPES)))
+
+
+def _assigned_filter(viewer_id: str) -> LinearIssueFilter:
+    """Return the IssueFilter for the viewer's issues that are still open."""
+    return LinearIssueFilter(
+        assignee=LinearIdFilter(id=LinearComparator(eq=viewer_id)), state=_open_issue_states()
+    )
+
+
+def _my_tasks_filter(request: GetMyTasksInput, viewer_id: str) -> LinearIssueFilter:
+    """Return the IssueFilter for one view: Linear narrows the issues before it cuts the page."""
+    conditions = _assigned_filter(viewer_id)
+    if request.include_completed:
+        conditions = LinearIssueFilter(assignee=conditions.assignee)
+    today = run_local_today()
+    if request.filter == "today":
+        conditions.due_date = LinearComparator(eq=today.isoformat())
+    elif request.filter == "this_week":
+        week_end = today + timedelta(days=7)
+        conditions.due_date = LinearComparator(gte=today.isoformat(), lte=week_end.isoformat())
+    elif request.filter == "overdue":
+        conditions.due_date = LinearComparator(lt=today.isoformat())
+    elif request.filter == "high_priority":
+        conditions.priority = LinearComparator(in_=list(_URGENT_PRIORITIES))
+    return conditions
 
 
 def _run_get_my_tasks(request: GetMyTasksInput, user_id: str) -> dict[str, object]:
@@ -294,28 +306,18 @@ def _run_get_my_tasks(request: GetMyTasksInput, user_id: str) -> dict[str, objec
     issues = graphql_request(
         QUERY_MY_ISSUES,
         LinearMyIssuesVariables(
-            assignee_id=viewer.id,
-            include_completed=not request.include_completed,
+            filter=_my_tasks_filter(request, viewer.id),
             first=min(request.limit * 2, 100),  # pragma: no mutate -- limit is capped at 50
         ),
         user_id,
         LinearIssuesData,
     ).issues.nodes
-    today = run_local_today()
-    week_end = today + timedelta(days=7)
-
-    filtered: list[LinearIssueSummary] = []
-    for issue in issues:
-        if not request.include_completed and issue.state.type in _CLOSED_STATE_TYPES:
-            continue
-        if _matches_task_filter(request.filter, issue, today, week_end):
-            filtered.append(issue)
 
     def sort_key(issue: LinearIssueSummary) -> tuple[int, str]:
         return (issue.priority, issue.due_date or _UNDATED_SORT_KEY)
 
-    filtered.sort(key=sort_key)
-    formatted = [format_issue_summary(i) for i in filtered[: request.limit]]
+    ordered = sorted(issues, key=sort_key)
+    formatted = [format_issue_summary(i) for i in ordered[: request.limit]]
 
     return {
         "filter": request.filter,
@@ -328,15 +330,15 @@ def _search_filter(request: SearchIssuesInput) -> LinearIssueFilter:
     """Return the IssueFilter for the request: Linear narrows the hits before it cuts the page."""
     conditions = LinearIssueFilter()
     if request.team_id:
-        conditions.team = LinearIdFilter(id=LinearEq(eq=request.team_id))
+        conditions.team = LinearIdFilter(id=LinearComparator(eq=request.team_id))
     if request.state_filter:
-        conditions.state = LinearStateFilter(type=LinearEq(eq=request.state_filter))
+        conditions.state = LinearStateFilter(type=LinearComparator(eq=request.state_filter))
     if request.assignee_id:
-        conditions.assignee = LinearIdFilter(id=LinearEq(eq=request.assignee_id))
+        conditions.assignee = LinearIdFilter(id=LinearComparator(eq=request.assignee_id))
     if request.priority_filter:
-        conditions.priority = LinearEq(eq=priority_to_int(request.priority_filter))
+        conditions.priority = LinearComparator(eq=priority_to_int(request.priority_filter))
     if request.created_after:
-        conditions.created_at = LinearGte(gte=request.created_after)
+        conditions.created_at = LinearComparator(gte=request.created_after)
     return conditions
 
 
@@ -730,7 +732,7 @@ def _run_get_workspace_context(user_id: str) -> dict[str, object]:
 
     my_issues = graphql_request(
         QUERY_MY_ISSUES,
-        LinearMyIssuesVariables(assignee_id=viewer.id, include_completed=True, first=50),
+        LinearMyIssuesVariables(filter=_assigned_filter(viewer.id), first=50),
         user_id,
         LinearIssuesData,
     ).issues.nodes
@@ -788,7 +790,7 @@ def _run_gather_context(user_id: str) -> dict[str, object]:
 
     my_issues = graphql_request(
         QUERY_MY_ISSUES,
-        LinearMyIssuesVariables(assignee_id=viewer.id, include_completed=True, first=50),
+        LinearMyIssuesVariables(filter=_assigned_filter(viewer.id), first=50),
         user_id,
         LinearIssuesData,
     ).issues.nodes
