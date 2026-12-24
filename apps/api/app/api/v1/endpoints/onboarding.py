@@ -106,7 +106,7 @@ def _normalize_example_blocks(
     return None
 
 
-@router.post("", response_model=OnboardingResponse)
+@router.post("", responses=error_responses({500: "Failed to complete onboarding"}))
 async def complete_user_onboarding(
     onboarding_data: OnboardingRequest,
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
@@ -168,7 +168,7 @@ async def reset_user_onboarding(
         raise HTTPException(status_code=500, detail="Failed to reset onboarding") from e
 
 
-@router.get("/status")
+@router.get("/status", responses=error_responses({500: "Failed to get onboarding status"}))
 async def get_onboarding_status(
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> OnboardingStatusResponse:
@@ -220,7 +220,7 @@ async def save_answers(
     return OnboardingResponse(success=True, message="Answers saved", user=updated_user)
 
 
-@router.patch("/preferences")
+@router.patch("/preferences", responses=error_responses({500: "Failed to update preferences"}))
 async def update_user_preferences(
     preferences: OnboardingPreferences,
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
@@ -341,7 +341,12 @@ async def _load_onboarding_todos(user_id: str) -> list[PersonalizationTodo]:
     ]
 
 
-@router.get("/personalization")
+@router.get(
+    "/personalization",
+    responses=error_responses(
+        {400: "Invalid user_id", 404: "User not found", 500: "Failed to fetch personalization data"}
+    ),
+)
 async def get_onboarding_personalization(
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> PersonalizationResponse:
