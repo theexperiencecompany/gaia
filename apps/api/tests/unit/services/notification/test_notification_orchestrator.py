@@ -794,8 +794,12 @@ class TestRouting:
             update={"details": TodoNotification(kind=NotificationKind.TODO, todo_id=None)}
         )
         orchestrator = NotificationOrchestrator(email_renderers={}, storage=MagicMock())
-        with patch(f"{ORCHESTRATOR}.resolve_proactive_target", AsyncMock(return_value=Phone())):
+        with patch(
+            f"{ORCHESTRATOR}.resolve_proactive_target", AsyncMock(return_value=Phone())
+        ) as resolve:
             assert await orchestrator._route(routed) == (["inapp", "mobile"], Phone())
+        # A phone that can take the news is never passed over.
+        resolve.assert_awaited_once_with("user-1", skip_phone=False)
 
     @pytest.mark.parametrize("next_place", [TELEGRAM, InApp()], ids=["chat-app", "app-only"])
     async def test_news_the_phone_cannot_take_goes_to_the_next_place(
