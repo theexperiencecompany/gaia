@@ -7,11 +7,11 @@ registering it again moves it to whoever is signed in there now.
 from collections.abc import Sequence
 from datetime import datetime
 
-from sqlalchemy import Boolean, ColumnClause, literal_column, update as sql_update
+from sqlalchemy import Boolean, ColumnClause, exists, literal_column, update as sql_update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.db.repositories.postgres_base import UserScopedPostgresRepository
-from app.db.tables.identity import DeviceTokenRow
+from app.db.tables.identity import DeviceTokenRow, MobileDeviceRow
 from app.models.device_token_models import DeviceTokenDocument, DeviceTokenUpdate, PlatformType
 
 #: True in RETURNING when the upsert inserted the row rather than updating an existing one.
@@ -57,8 +57,16 @@ class DeviceTokensRepository(UserScopedPostgresRepository[DeviceTokenDocument, D
         )
 
     async def has_active_since(self, user_id: str, since: datetime) -> bool:
-        """Whether an active token of the user's was registered or renewed after since."""
+        """Whether a phone linked to the user has an active token registered or renewed after since.
+
+        The app before the rebuild registered phones it never linked: those take no news.
+        """
+        linked = exists().where(
+            MobileDeviceRow.user_id == DeviceTokenRow.user_id,
+            MobileDeviceRow.device_id == DeviceTokenRow.device_id,
+        )
         return await self._exists(
+            linked,
             DeviceTokenRow.user_id == user_id,
             DeviceTokenRow.is_active.is_(True),
             DeviceTokenRow.updated_at > since,
