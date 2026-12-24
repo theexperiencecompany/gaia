@@ -53,5 +53,20 @@ export {
   STAMP_WIDTH,
   stampSheet,
 } from "./stampSheet";
+export { tokenComparisons } from "./tokenScale";
 export type { Period, ToolUsageRow } from "./usage";
 export { allowanceWindow, heroStatus, toolUsageRows } from "./usage";
+export type { UsageDayRow, UsageMetric, UsageRange } from "./usageDays";
+export { USAGE_METRIC_NOTES, USAGE_RANGES, usageDayRows } from "./usageDays";
+export type { HeatmapCell, HeatmapLevel } from "./usageHeatmap";
+export {
+  ACTIVITY_TIER_LABELS,
+  activityShareText,
+  HEATMAP_LEVELS,
+  heatmapLevel,
+  heatmapWeeks,
+  monthAbove,
+} from "./usageHeatmap";
+export { usagePace } from "./usagePace";
+export type { MonthTrend, TrendPoint } from "./usageTrend";
+export { monthEngagement, monthTrend, oldestFirst } from "./usageTrend";

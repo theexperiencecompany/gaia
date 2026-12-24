@@ -488,7 +488,12 @@
 @source "../../../../../../libs/shared/ts/src/settings/reachPlaces.ts";
 @source "../../../../../../libs/shared/ts/src/settings/skills.ts";
 @source "../../../../../../libs/shared/ts/src/settings/stampSheet.ts";
+@source "../../../../../../libs/shared/ts/src/settings/tokenScale.ts";
 @source "../../../../../../libs/shared/ts/src/settings/usage.ts";
+@source "../../../../../../libs/shared/ts/src/settings/usageDays.ts";
+@source "../../../../../../libs/shared/ts/src/settings/usageHeatmap.ts";
+@source "../../../../../../libs/shared/ts/src/settings/usagePace.ts";
+@source "../../../../../../libs/shared/ts/src/settings/usageTrend.ts";
 @source "../../../../../../libs/shared/ts/src/todos/createTodoApi.ts";
 @source "../../../../../../libs/shared/ts/src/todos/index.ts";
 @source "../../../../../../libs/shared/ts/src/todos/runWake.ts";
@@ -1333,7 +1338,6 @@
 @source "../../../features/settings/components/usage/severityColor.ts";
 @source "../../../features/settings/components/usage/shareActivityCard.ts";
 @source "../../../features/settings/components/usage/shareTweet.ts";
-@source "../../../features/settings/components/usage/tokenScale.ts";
 @source "../../../features/settings/components/usage/usageChrome.tsx";
 @source "../../../features/settings/components/usage/UsageHeatmap.tsx";
 @source "../../../features/settings/components/usage/usageTabs.ts";

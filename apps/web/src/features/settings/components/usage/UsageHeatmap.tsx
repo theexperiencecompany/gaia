@@ -3,8 +3,16 @@
 import { Chip, Modal, useOverlayState } from "@heroui/react";
 import { Fire02Icon, Share08Icon } from "@icons";
 import { surfaceVariants } from "@shared/cards/surface";
-import type { ActivityDay, UsageActivity } from "@shared/types";
-import { formatCompactNumber, formatDateUTC } from "@shared/utils";
+import {
+  ACTIVITY_TIER_LABELS,
+  activityShareText,
+  type HeatmapCell,
+  heatmapLevel,
+  heatmapWeeks,
+  monthAbove,
+} from "@shared/settings";
+import type { UsageActivity } from "@shared/types";
+import { formatCompactNumber } from "@shared/utils";
 import confetti from "canvas-confetti";
 import Image from "next/image";
 import {
@@ -21,7 +29,7 @@ import { shapeVariants } from "@/components/shared/shape";
 import { MEDAL_CONFETTI } from "@/lib/confettiColors";
 import { cn } from "@/lib/utils";
 import { shareActivityCard } from "./shareActivityCard";
-import { buildTweetText, openTweetIntent } from "./shareTweet";
+import { openTweetIntent } from "./shareTweet";
 
 const EMPTY = "var(--color-card)";
 
@@ -39,83 +47,47 @@ const INTENSITY_RAMP = [
 // and locked are the gold medal recolored at render time via CSS filters.
 const TIERS = {
   diamond: {
-    label: "Top 0.1%",
+    label: ACTIVITY_TIER_LABELS.diamond,
     src: "/badges/diamond.png",
     filter: "",
     confetti: MEDAL_CONFETTI.diamond,
   },
   gold: {
-    label: "Top 1%",
+    label: ACTIVITY_TIER_LABELS.gold,
     src: "/badges/gold.png",
     filter: "",
     confetti: MEDAL_CONFETTI.gold,
   },
   silver: {
-    label: "Top 10%",
+    label: ACTIVITY_TIER_LABELS.silver,
     src: "/badges/gold.png",
     filter: "grayscale(1) brightness(1.12) contrast(0.97)",
     confetti: MEDAL_CONFETTI.silver,
   },
   bronze: {
-    label: "Top 25%",
+    label: ACTIVITY_TIER_LABELS.bronze,
     src: "/badges/gold.png",
     filter:
       "sepia(1) saturate(2.2) hue-rotate(-26deg) brightness(0.8) contrast(1.05)",
     confetti: MEDAL_CONFETTI.bronze,
   },
   locked: {
-    label: "Top 25%",
+    label: ACTIVITY_TIER_LABELS.bronze,
     src: "/badges/gold.png",
     filter: "grayscale(1) brightness(0.5) blur(1.5px)",
     confetti: MEDAL_CONFETTI.locked,
   },
 } as const;
 
-interface Cell {
-  date: string;
-  count: number | null;
-  /** Prebuilt hover/aria label ("N actions · Mon, Jul 5"); empty for padding cells. */
-  label: string;
-}
-
-/** The hover/aria line for one cell. Tokens only join it when there are any —
- *  a quiet day should not read "0 tokens", and days that predate token
- *  accounting have none to report. */
-function cellLabel(
-  date: string,
-  day: ActivityDay | undefined,
-  count: number | null,
-): string {
-  if (count === null) return "";
-  const tokens = day?.tokens ?? 0;
-  return [
-    `${count} ${count === 1 ? "action" : "actions"}`,
-    tokens > 0 ? `${formatCompactNumber(tokens)} tokens` : null,
-    formatDateUTC(date, "weekday"),
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
-
 function intensity(count: number | null, max: number): string {
   if (count === null) return "transparent";
-  if (count === 0) return INTENSITY_RAMP[0];
-  const r = count / max;
-  if (r < 0.25) return INTENSITY_RAMP[1];
-  if (r < 0.5) return INTENSITY_RAMP[2];
-  if (r < 0.75) return INTENSITY_RAMP[3];
-  return INTENSITY_RAMP[4];
-}
-
-function shareToX(activity: UsageActivity) {
-  const label = activity.tier ? TIERS[activity.tier].label : null;
-  openTweetIntent(buildTweetText(label, activity.streak));
+  return INTENSITY_RAMP[heatmapLevel(count, max)];
 }
 
 /** Ranked users share a rendered image card; unranked fall back to plain text. */
 async function shareActivity(activity: UsageActivity) {
   if (!activity.tier) {
-    shareToX(activity);
+    openTweetIntent(activityShareText(activity));
     return;
   }
   await shareActivityCard(activity, TIERS[activity.tier], intensity);
@@ -284,47 +256,28 @@ export function UsageHeatmap({
     y: number;
   } | null>(null);
 
-  const { columns, max } = useMemo(() => {
-    const days = activity.days;
-    if (days.length < 14) return { columns: [] as Cell[][], max: 1 };
-    const byDate = new Map(days.map((d) => [d.date, d]));
-    const first = new Date(`${days[0].date}T00:00:00Z`);
-    const last = new Date(`${days.at(-1)?.date}T00:00:00Z`);
-    const cursor = new Date(first);
-    cursor.setUTCDate(cursor.getUTCDate() - cursor.getUTCDay());
-    const columns: Cell[][] = [];
-    while (cursor <= last) {
-      const col: Cell[] = [];
-      for (let wd = 0; wd < 7; wd++) {
-        const key = cursor.toISOString().slice(0, 10);
-        const inRange = cursor >= first && cursor <= last;
-        const day = inRange ? byDate.get(key) : undefined;
-        const count = inRange ? (day?.count ?? 0) : null;
-        col.push({ date: key, count, label: cellLabel(key, day, count) });
-        cursor.setUTCDate(cursor.getUTCDate() + 1);
-      }
-      columns.push(col);
-    }
-    return { columns, max: Math.max(1, ...days.map((d) => d.count)) };
-  }, [activity]);
+  const { weeks, max } = useMemo(() => heatmapWeeks(activity), [activity]);
 
   // One shared hover label positioned over the hovered cell — a grid of ~365
   // per-cell Tooltips is needlessly heavy for a single floating label.
-  const showTip = useCallback((e: MouseEvent<HTMLDivElement>, cell: Cell) => {
-    const grid = gridRef.current;
-    if (!grid || !cell.label) return;
-    const cr = e.currentTarget.getBoundingClientRect();
-    const gr = grid.getBoundingClientRect();
-    setTip({
-      label: cell.label,
-      x: cr.left - gr.left + cr.width / 2,
-      y: cr.top - gr.top - 4,
-    });
-  }, []);
+  const showTip = useCallback(
+    (e: MouseEvent<HTMLDivElement>, cell: HeatmapCell) => {
+      const grid = gridRef.current;
+      if (!grid || !cell.label) return;
+      const cr = e.currentTarget.getBoundingClientRect();
+      const gr = grid.getBoundingClientRect();
+      setTip({
+        label: cell.label,
+        x: cr.left - gr.left + cr.width / 2,
+        y: cr.top - gr.top - 4,
+      });
+    },
+    [],
+  );
 
   const hideTip = useCallback(() => setTip(null), []);
 
-  if (!columns.length) return null;
+  if (!weeks.length) return null;
 
   return (
     <section className={surfaceVariants({ tone: "panel" })}>
@@ -370,28 +323,21 @@ export function UsageHeatmap({
       </div>
 
       <div className="flex gap-0.75">
-        {columns.map((col, ci) => {
-          const m = new Date(`${col[0].date}T00:00:00Z`).getUTCMonth();
-          const prev =
-            ci > 0
-              ? new Date(`${columns[ci - 1][0].date}T00:00:00Z`).getUTCMonth()
-              : -1;
-          return (
-            <div
-              key={col[0].date}
-              className="flex-1 text-3xs leading-none text-ink-faint"
-            >
-              <span className="whitespace-nowrap">
-                {m !== prev ? formatDateUTC(col[0].date, "month") : ""}
-              </span>
-            </div>
-          );
-        })}
+        {weeks.map((week, index) => (
+          <div
+            key={week[0].date}
+            className="flex-1 text-3xs leading-none text-ink-faint"
+          >
+            <span className="whitespace-nowrap">
+              {monthAbove(weeks, index)}
+            </span>
+          </div>
+        ))}
       </div>
       <div ref={gridRef} className="relative mt-1 flex gap-0.75">
-        {columns.map((col) => (
-          <div key={col[0].date} className="flex flex-1 flex-col gap-0.75">
-            {col.map((cell) =>
+        {weeks.map((week) => (
+          <div key={week[0].date} className="flex flex-1 flex-col gap-0.75">
+            {week.map((cell) =>
               cell.count === null ? (
                 // Padding day outside the range — no data, no hover label.
                 <div key={cell.date} className="aspect-square rounded-xs" />
