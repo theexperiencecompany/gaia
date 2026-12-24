@@ -26,7 +26,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from unittest.mock import MagicMock, patch
 
 import _common
-from _common import forget_modules
 import check_plr_complexity
 import comment_slop
 import comms_graph_owner
@@ -563,6 +562,25 @@ def test_rule_crash_reports_rule_and_file_and_remaining_rules_still_run(
     assert "rule(s) crashed" in err  # the crash is in the failure summary
 
 
+def test_a_schema_one_test_file_defines_and_another_binds_is_exempt(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The rule must see every file at once: a parallel run once risked splitting the two apart."""
+    for index in range(lint_runner.MIN_FILES_FOR_PARALLEL):
+        _write(tmp_path, f"app/services/m{index}.py", "A = 1\n")
+    for index in range(100):
+        _write(tmp_path, f"tests/unit/test_{index:03}.py", "B = 1\n")
+    lines = "\n".join(f"    Line {index} the model reads." for index in range(20))
+    _write(
+        tmp_path,
+        "tests/unit/test_000.py",
+        f'class ZzSchema(TypedDict):\n    """Describe the reply.\n\n{lines}\n    """\n',
+    )
+    _write(tmp_path, "tests/unit/test_099.py", "bound = llm.with_structured_output(ZzSchema)\n")
+
+    assert lint_runner.main([str(tmp_path)]) == 0, capsys.readouterr().err
+
+
 def test_a_run_keeps_no_test_file_parsed(tmp_path: Path) -> None:
     """Regression: every worker held the whole parsed test tree, 3.8 GB across a full run."""
     app = _write(tmp_path, "app/services/a.py", "A = 1\n")
@@ -1025,7 +1043,7 @@ def test_an_edited_base_is_rescanned_not_read_from_the_index_cache(tmp_path: Pat
 
     base.write_text("class CamelModel:\n    pass\n", encoding="utf-8")
     docstring_slop._app_index.cache_clear()  # a new run: only the on-disk cache survives
-    forget_modules()
+    _common._TREES.clear()
 
     assert docstring_slop.check([model]) != [], "a stale cache entry kept the old base"
 

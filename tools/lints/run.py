@@ -47,14 +47,7 @@ if sys.version_info < REQUIRED_PYTHON:
         f"{' '.join(sys.argv[1:]) or 'apps/api/app'}"
     )
 
-from _common import (
-    Violation,
-    display,
-    forget_modules,
-    iter_python_files,
-    parse_module,
-    report_rule,
-)
+from _common import Violation, display, iter_python_files, parse_module, report_rule
 import after_commit_effects
 import comment_slop
 import comms_graph_owner
@@ -97,13 +90,12 @@ RULES = (
     dead_model_fields,
 )
 
-# Rules whose check judges each path it is handed on its own, so a file list can be
+# Rules whose check only reads the paths it is handed, so a file list can be
 # split across workers. Everything else reads a whole-app index and runs once.
 _FILE_LOCAL_RULES = frozenset(
     {
         "comment_slop",
         "comms_graph_owner",
-        "docstring_slop",
         "mutation_pragmas",
         "no_service_classes",
         "no_silent_fallback",
@@ -130,7 +122,7 @@ _WHOLE_APP_RULES = frozenset(
 # Each worker copies the trees it touches: 8 peaked at 3.8 GB and were no faster.
 MAX_WORKERS = 4
 MIN_FILES_FOR_PARALLEL = 200
-CHUNKS_PER_WORKER = 4
+CHUNKS_PER_WORKER = 2
 
 
 @dataclass(frozen=True)
@@ -147,7 +139,6 @@ class _Task:
     chunk: int
     paths: tuple[Path, ...]
     repo_root: Path | None
-    preloaded: frozenset[Path]
 
 
 @dataclass(frozen=True)
@@ -177,8 +168,6 @@ def _run_task(task: _Task) -> _TaskResult:
                 trace=traceback.format_exc(),
             ),
         )
-    finally:
-        forget_modules(keep=task.preloaded)
     return _TaskResult(task.module, task.chunk, violations, None)
 
 
@@ -211,14 +200,10 @@ def _preload(files: list[Path]) -> None:
 
 
 def _tasks(
-    module: ModuleType,
-    scope: list[Path],
-    repo_root: Path | None,
-    workers: int,
-    preloaded: frozenset[Path],
+    module: ModuleType, scope: list[Path], repo_root: Path | None, workers: int
 ) -> list[_Task]:
     return [
-        _Task(module.__name__, index, tuple(chunk), repo_root, preloaded)
+        _Task(module.__name__, index, tuple(chunk), repo_root)
         for index, chunk in enumerate(_chunks(module, scope, workers))
     ]
 
@@ -297,14 +282,13 @@ def main(argv: list[str]) -> int:
     files_with_tests = iter_python_files(paths, include_tests=True)
 
     workers = _worker_count(len(files))
-    # Every rule reads the app's trees; only two read the tests', a chunk at a time.
-    preloaded = frozenset(files)
     tasks: list[_Task] = []
     for module in rules:
         scope = files_with_tests if getattr(module, "INCLUDES_TESTS", False) else files
-        tasks.extend(_tasks(module, scope, repo_root, workers, preloaded))
+        tasks.extend(_tasks(module, scope, repo_root, workers))
 
     if workers > 1:
+        # The rules that read the tests too parse those as they go (read_module).
         _preload(files)
         with ProcessPoolExecutor(
             max_workers=workers, mp_context=multiprocessing.get_context("fork")
