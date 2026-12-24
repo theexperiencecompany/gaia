@@ -78,14 +78,6 @@ export function useTodoData(options: UseTodoDataOptions = {}) {
     [loadTodos],
   );
 
-  const loadTodosByLabel = useCallback(async () =>
-    // label: string
-    {
-      // TODO: Label filtering would need to be implemented in the API
-      // For now, we'll load all todos and filter client-side
-      await loadTodos();
-    }, [loadTodos]);
-
   return {
     // Filtered data
     todos: allTodos,
@@ -117,6 +109,5 @@ export function useTodoData(options: UseTodoDataOptions = {}) {
     loadCompletedTodos,
     loadTodosByPriority,
     loadTodosByProject,
-    loadTodosByLabel,
   };
 }

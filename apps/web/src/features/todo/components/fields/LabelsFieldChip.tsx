@@ -23,10 +23,9 @@ export default function LabelsFieldChip({
 }: Readonly<LabelsFieldChipProps>) {
   const [newLabel, setNewLabel] = useState("");
 
+  const labelWord = value.length > 1 ? "labels" : "label";
   const displayValue =
-    value.length > 0
-      ? `${value.length} label${value.length > 1 ? "s" : ""}`
-      : undefined;
+    value.length > 0 ? `${value.length} ${labelWord}` : undefined;
 
   const trimmedLabel = newLabel.trim();
   const canAddLabel = trimmedLabel !== "" && !value.includes(trimmedLabel);
