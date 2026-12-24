@@ -475,6 +475,27 @@ async def test_the_plan_covers_every_day_up_to_the_recorder(ledger: list[LLMCall
     assert [row.created_at.day for row in plan.estimated] == [16, 17]
 
 
+@pytest.mark.regression
+async def test_a_run_that_stopped_halfway_is_finished_by_the_next(
+    ledger: list[LLMCallDocument],
+) -> None:
+    """Regression: the calls the first run had added read as never lost, so nothing was estimated from them."""
+    held, missed = _row(1, input_tokens=50_001), _row(2, input_tokens=50_002)
+    ledger.extend([held, missed])
+    # Its reported cache writes are not what an old row's would be inferred to be.
+    langfuse = _Langfuse([_step_seen(held)], [_seen(cache_write_tokens=7_000)])
+    first = await make_plan(langfuse)
+    ledger.extend([*first.rebuilt, *first.estimated[:1]])
+
+    second = await make_plan(langfuse)
+
+    def keys(plan: Plan) -> list[str | None]:
+        return [row.backfill_key for row in (*plan.rebuilt, *plan.estimated)]
+
+    assert keys(second) == keys(first)
+    assert second.corrections == first.corrections
+
+
 async def test_a_ledger_the_recorder_always_wrote_needs_nothing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

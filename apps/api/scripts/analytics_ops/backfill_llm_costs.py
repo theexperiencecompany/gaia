@@ -368,7 +368,10 @@ async def make_plan(langfuse: LangfuseCalls) -> Plan:
     if window is None:
         return plan
     for start, end in _days(*window):
-        rows = await llm_calls_repository.made_between(start, end)
+        # Only this script gives an old row its step, so a run after one that stopped halfway plans the same.
+        rows = [
+            row for row in await llm_calls_repository.made_between(start, end) if row.step is None
+        ]
         plan.corrections.extend(each for row in rows if (each := corrected(row)) is not None)
         lost = not_in_ledger(await langfuse.lost(start, end), rows)
         plan.rebuilt.extend(rebuilt_row(call) for call in lost)
