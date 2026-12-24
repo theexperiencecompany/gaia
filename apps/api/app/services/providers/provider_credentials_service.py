@@ -211,16 +211,18 @@ async def delete(provider: CredentialProviderName) -> None:
     await resolve(provider)
 
 
-def invalidate_locally(provider: CredentialProviderName) -> None:
-    """Drop every pod-local cached view of a provider so consumers rebuild.
+def invalidate_locally(*changed: CredentialProviderName) -> None:
+    """Drop every pod-local cached view of the changed providers so consumers rebuild.
 
     Also the remote-update path: the runtime-config subscriber calls this for
-    saves served by another pod.
+    saves served by another pod. The hooks refresh every provider, so they run once.
     """
-    _cache.pop(provider, None)
+    for provider in changed:
+        _cache.pop(provider, None)
 
-    registry_key = PROVIDER_SPECS[provider].registry_key
-    if registry_key is not None:
+        registry_key = PROVIDER_SPECS[provider].registry_key
+        if registry_key is None:
+            continue
         try:
             providers.reset(registry_key)
         except KeyError:

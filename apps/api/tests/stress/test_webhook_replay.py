@@ -216,10 +216,12 @@ class _FakeSubscriptionRepository:
     def __init__(self) -> None:
         self.created: list[SubscriptionDocument] = []
 
-    async def get_by_dodo_id(self, dodo_id: str) -> SubscriptionDocument | None:
+    async def get_by_dodo_id(
+        self, dodo_id: str, *, lock: bool = False
+    ) -> SubscriptionDocument | None:
         return next((sub for sub in self.created if sub.dodo_subscription_id == dodo_id), None)
 
-    async def create(self, doc: SubscriptionDocument) -> SubscriptionDocument:
+    async def create_if_absent(self, doc: SubscriptionDocument) -> SubscriptionDocument:
         self.created.append(doc)
         return doc
 

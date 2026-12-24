@@ -19,6 +19,7 @@ from collections.abc import Awaitable, Callable
 
 from app.constants.log_tags import LogTag
 from app.constants.payments import SubscriptionWorkflowSync
+from app.db.repositories.subscriptions import subscription_repository
 from app.db.repositories.workflows import workflow_repository
 from app.models.scheduler_models import DeactivationReason
 from app.models.workflow_models import WorkflowDocument
@@ -63,10 +64,14 @@ async def lapsable_workflows(user_id: str) -> list[WorkflowDocument]:
 async def deactivate_workflows_for_lapsed_subscription(user_id: str) -> int:
     """Deactivate every lapsable workflow user_id owns; return the count deactivated.
 
-    Idempotent. One workflow that fails to deactivate does not abort the rest;
+    Nothing is paused while another subscription still pays for the account. Idempotent. One workflow that fails to deactivate does not abort the rest;
     the batch then raises SubscriptionWorkflowSyncIncomplete so the remainder
     is retried.
     """
+    if await subscription_repository.get_active_for_user(user_id):
+        log.info(f"{LogTag.WORKFLOW} Lapse ignored: still subscribed", user_id=user_id)
+        return 0
+
     deactivated = 0
     failed: list[str] = []
 

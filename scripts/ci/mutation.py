@@ -90,6 +90,7 @@ import threading
 import time
 from types import FrameType
 from typing import IO, cast
+import urllib.parse
 from urllib.parse import urlparse
 
 from lib import mutation_report as report
@@ -160,6 +161,7 @@ DURATIONS_FILE = "shard.durations.json"
 HISTORY_RUNS = 5
 # gitea-mq's batch branches (`gitea-mq/batch/N`): the runs whose proofs the next batch reuses.
 QUEUE_BRANCH_PREFIX = "gitea-mq/"
+MANUAL_EVENT = "workflow_dispatch"
 # A run that never finished its shards uploaded nothing worth downloading.
 UNMEASURED_CONCLUSIONS = frozenset({"cancelled", "skipped"})
 # The clean modules a shard proved, keyed by what the proof rests on (ModuleWork.proof_key):
@@ -823,7 +825,7 @@ def floor_rates(history: Path) -> dict[str, float]:
 
 
 def proven_keys(history: Path) -> dict[str, set[str]]:
-    """Read every proof earlier batch runs recorded or carried forward."""
+    """Read every proof earlier runs recorded or carried forward."""
     proven: dict[str, set[str]] = {}
     if not history.is_dir():
         return proven
@@ -835,15 +837,27 @@ def proven_keys(history: Path) -> dict[str, set[str]]:
 
 def batch_runs(repo: str) -> list[str]:
     """Return the ids of the newest completed ci.yml runs on this repo's merge-queue batch branches."""
+    return _completed_runs(
+        repo, "event=push", lambda branch: branch.startswith(QUEUE_BRANCH_PREFIX)
+    )
+
+
+def manual_runs(repo: str, branch: str) -> list[str]:
+    """Return the ids of the newest completed manual ci.yml runs of one branch of this repo."""
+    query = f"event={MANUAL_EVENT}&branch={urllib.parse.quote(branch, safe='')}"
+    return _completed_runs(repo, query, branch.__eq__)
+
+
+def _completed_runs(repo: str, query: str, wanted: Callable[[str], bool]) -> list[str]:
     listing = GitHub.from_env().get(
-        f"repos/{repo}/actions/workflows/ci.yml/runs?event=push&status=completed&per_page=100"
+        f"repos/{repo}/actions/workflows/ci.yml/runs?{query}&status=completed&per_page=100"
     )
     runs = []
     for run in records(listing, "workflow_runs"):
         head_repo = run.get("head_repository")
         branch = run.get("head_branch")
-        # A fork's run could upload any proofs it liked: same-repo batch branches only.
-        if not (isinstance(branch, str) and branch.startswith(QUEUE_BRANCH_PREFIX)):
+        # A fork's run could upload any proofs it liked: same-repo branches only.
+        if not (isinstance(branch, str) and wanted(branch)):
             continue
         if not (isinstance(head_repo, dict) and head_repo.get("full_name") == repo):
             continue
@@ -854,19 +868,26 @@ def batch_runs(repo: str) -> list[str]:
 
 
 def cmd_history(_args: list[str]) -> int:
-    """Land the durations and proofs the newest batch runs uploaded, one directory per run id."""
+    """Land the durations and proofs earlier runs uploaded, one directory per run id.
+
+    The newest batch runs', and on a manual run its own branch's earlier manual runs' too, so
+    a second one mutates only what changed. The queue never trusts a manual run's proof.
+    """
     out = Path(os.environ["MUTATION_HISTORY_DIR"])
     out.mkdir(parents=True, exist_ok=True)
     repo = os.environ["GITHUB_REPOSITORY"]
     try:
         earlier = batch_runs(repo)
+        if os.environ.get("GITHUB_EVENT_NAME") == MANUAL_EVENT:
+            earlier += manual_runs(repo, os.environ["GITHUB_REF_NAME"])
     except GitHubError as err:
         print(
-            f"::warning::mutation history: the batch runs are unreadable ({err}); "
+            f"::warning::mutation history: the earlier runs are unreadable ({err}); "
             "the plan uses the estimates"
         )
         return 0
-    for run in earlier:
+
+    def download(run: str) -> None:
         # No such artifact (a run that mutated nothing) is not an error: the next run may have it.
         subprocess.run(
             ["gh", "run", "download", run, "--repo", repo, "-p", f"{DURATIONS_ARTIFACT}-*"]
@@ -874,15 +895,19 @@ def cmd_history(_args: list[str]) -> int:
             capture_output=True,
             check=False,
         )
+
+    # Every job waits for this one, so the runs download side by side: 17 s one after another.
+    with ThreadPoolExecutor(max_workers=2 * HISTORY_RUNS) as pool:
+        list(pool.map(download, earlier))
     measured = measured_durations(out)
     print(
-        f"mutation history: {len(measured)} module(s) measured across {len(earlier)} batch run(s)"
+        f"mutation history: {len(measured)} module(s) measured across {len(earlier)} earlier run(s)"
     )
     return 0
 
 
 def unproven(modules: list[ModuleWork], history: str | None) -> list[ModuleWork]:
-    """Drop the modules an earlier batch run proved clean at the same proof key."""
+    """Drop the modules an earlier run proved clean at the same proof key."""
     proven = proven_keys(Path(history)) if history else {}
     reused = {work.module: work.proof_key() for work in modules}
     reused = {module: key for module, key in reused.items() if key in proven.get(module, set())}
@@ -892,7 +917,7 @@ def unproven(modules: list[ModuleWork], history: str | None) -> list[ModuleWork]
         Path(carried).write_text(json.dumps(reused))
     if reused:
         print(
-            f"{len(reused)} module(s) already proven clean by an earlier batch, with the module, its "
+            f"{len(reused)} module(s) already proven clean by an earlier run, with the module, its "
             "tests and this tool unchanged since — not mutated again:"
         )
         for module in sorted(reused):

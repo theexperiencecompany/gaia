@@ -13,8 +13,9 @@ from fastapi import FastAPI
 from httpx import AsyncClient
 import pytest
 
-from app.api.v1.dependencies.oauth_dependencies import get_optional_user
+from app.api.v1.dependencies.oauth_dependencies import get_current_user, get_optional_user
 from app.api.v1.endpoints.mcp import mcp_oauth_callback
+from app.constants.auth import MOBILE_CONNECT_RETURN_PATH
 from app.constants.log_tags import LogTag
 from app.services.mcp import mcp_token_store
 from app.services.mcp.mcp_token_store import MCPTokenStore
@@ -201,7 +202,10 @@ class TestMCPOAuthCallbackFromAnotherBrowser:
     ) -> None:
         state = await MCPTokenStore(USER_ID).create_oauth_state("github", "verifier")
 
-        with _callback_seams(_mcp_client(), real_owner_lookup=True) as seams:
+        with (
+            _callback_seams(_mcp_client(), real_owner_lookup=True) as seams,
+            patch("app.services.oauth.connect_finish.log.warning") as noted,
+        ):
             resp = await unauthed_client.get(
                 CALLBACK_URL,
                 params={"state": f"{state}:github:/integrations", "code": "code1"},
@@ -212,6 +216,12 @@ class TestMCPOAuthCallbackFromAnotherBrowser:
             "http://frontend/integrations?id=github&status=failed&error=wrong_browser"
         )
         seams["exchange"].assert_not_awaited()
+        assert noted.call_args.kwargs == {
+            "connect_entry": "browser",
+            "integration_id": "github",
+            "signed_in": False,
+            "refused": True,
+        }
 
     @pytest.mark.usefixtures("fake_redis")
     async def test_a_browser_bound_to_another_state_is_refused(
@@ -232,6 +242,39 @@ class TestMCPOAuthCallbackFromAnotherBrowser:
 
         assert "error=wrong_browser" in resp.headers["location"]
         seams["exchange"].assert_not_awaited()
+
+    @pytest.mark.usefixtures("fake_redis")
+    async def test_the_phones_sign_in_is_handed_to_the_app_that_started_it(
+        self, client: AsyncClient, unauthed_client: AsyncClient, test_app: FastAPI
+    ) -> None:
+        state = await MCPTokenStore(USER_ID).create_oauth_state("github", "verifier")
+        finish = "app.services.oauth.connect_finish"
+
+        with _callback_seams(_mcp_client(), real_owner_lookup=True) as seams:
+            resp = await unauthed_client.get(
+                CALLBACK_URL,
+                params={"state": f"{state}:github:{MOBILE_CONNECT_RETURN_PATH}", "code": "code1"},
+                follow_redirects=False,
+            )
+            seams["exchange"].assert_not_awaited()
+
+        code = resp.headers["location"].split("gaiamobile://integrations/connected?handback=")[1]
+        test_app.dependency_overrides[get_current_user] = lambda: FAKE_USER
+        with (
+            patch(f"{finish}.get_mcp_client", new_callable=AsyncMock) as get_client,
+            patch(f"{finish}.complete_oauth", new_callable=AsyncMock) as complete,
+        ):
+            finished = await client.post(
+                "/api/v1/integrations/connect-handback", json={"code": code}
+            )
+
+        assert finished.json() == {"integrationId": "github"}
+        get_client.assert_awaited_once_with(user_id=USER_ID)
+        assert complete.await_args is not None
+        sent = complete.await_args.kwargs
+        assert (sent["user_id"], sent["integration_id"]) == (USER_ID, "github")
+        assert (sent["code"], sent["state_token"]) == ("code1", state)
+        assert sent["redirect_uri"].endswith("/api/v1/mcp/oauth/callback")
 
     @pytest.mark.usefixtures("fake_redis")
     async def test_a_browser_signed_in_as_someone_else_is_refused(
@@ -309,6 +352,20 @@ class TestMCPOAuthCallback:
             resp.headers["location"]
             == "http://frontend/settings/integrations?id=github&status=connected&name=GitHub"
         )
+
+    async def test_a_connect_started_on_the_phone_ends_back_in_the_app(
+        self, client: AsyncClient
+    ) -> None:
+        state = f"tok:github:{MOBILE_CONNECT_RETURN_PATH}"
+        with _callback_seams(_mcp_client(), _resolved("GitHub")):
+            connected = await client.get(
+                CALLBACK_URL, params={"state": state, "code": "code1"}, follow_redirects=False
+            )
+            failed = await client.get(CALLBACK_URL, params={"state": state}, follow_redirects=False)
+
+        app = "gaiamobile://integrations/connected?id=github"
+        assert connected.headers["location"] == f"{app}&status=connected&name=GitHub"
+        assert failed.headers["location"] == f"{app}&status=failed&error=missing_code"
 
     async def test_success_defaults_the_redirect_path_and_name(self, client: AsyncClient) -> None:
         # Two-part state: no redirect path. Unresolvable integration: the id

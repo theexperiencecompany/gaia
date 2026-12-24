@@ -19,7 +19,7 @@ from app.api.v1.middleware.tiered_rate_limiter import (
 )
 from app.config.rate_limits import get_limits_for_plan
 from app.models.payment_models import PlanType
-from app.services.limit_upsell import LimitHitOrigin
+from app.services.limit_hits import LimitHitOrigin
 from shared.py.analytics import UserId
 
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
@@ -176,7 +176,6 @@ class TestRateLimitHitAnalytics:
                 AsyncMock(side_effect=RateLimitExceededException("fake_feature")),
             ),
             patch("app.api.v1.middleware.tiered_rate_limiter.capture_limit_hit") as hit,
-            patch("app.api.v1.middleware.tiered_rate_limiter.schedule_limit_upsell"),
             pytest.raises(RateLimitExceededException),
         ):
             await limiter.check_and_increment(

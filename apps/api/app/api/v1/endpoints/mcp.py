@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse
 
 from app.api.v1.dependencies.oauth_dependencies import get_current_user, get_optional_user
+from app.constants.auth import MOBILE_CONNECT_RETURN_PATH
 from app.constants.log_tags import LogTag
 from app.helpers.mcp_helpers import (
     get_frontend_url,
@@ -34,13 +35,19 @@ from app.services.mcp.mcp_token_store import (
     resolve_oauth_state_owner,
 )
 from app.services.mcp.oauth_callback import (
-    ProviderError,
     ScopeRetry,
     complete_oauth,
     resolve_provider_error,
     sanitized_error_code,
 )
-from app.services.oauth.oauth_state_service import is_safe_redirect_path
+from app.services.oauth.connect_finish import (
+    HandedBack,
+    McpGrant,
+    finished_by_starter,
+    hand_back,
+    note_unrecognised,
+)
+from app.services.oauth.oauth_state_service import connect_return_url, is_safe_redirect_path
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import McpConnectionTested
 from shared.py.wide_events import McpContext, log
@@ -164,7 +171,7 @@ class _McpCallback:
 
     def failure(self, error: str) -> str:
         return (
-            f"{self.frontend_url}{self.redirect_path}"
+            f"{connect_return_url(self.frontend_url, self.redirect_path)}"
             f"?id={self.integration_id}&status=failed&error={error}"
         )
 
@@ -180,8 +187,9 @@ async def mcp_oauth_callback(
 ) -> RedirectResponse:
     """Handle OAuth callback from MCP server, for the user its state was minted for.
 
-    The flow must come back to a browser that started it: one signed in as that user, or,
-    with no session (a chat app's connect link), the browser the connect link was opened in.
+    The flow must come back to a browser that started it: one signed in as that user, or, with
+    no session, the one their connect link was opened in. The phone's is neither, so its sign-in is
+    handed to the app.
     Handles both success (with code) and error responses from OAuth server.
     """
     log.set(operation="mcp_oauth_callback")
@@ -215,18 +223,17 @@ async def mcp_oauth_callback(
         )
         return RedirectResponse(url=callback.failure("expired_state"))
     # Without this, a provider link someone else started would attach the clicker's account to theirs.
-    started_here = (
-        user.user_id == user_id
-        if user is not None
-        else await oauth_state_bound_to_browser(
-            state_token, request.cookies.get(oauth_browser_cookie(integration_id))
-        )
+    opened_link = await oauth_state_bound_to_browser(
+        state_token, request.cookies.get(oauth_browser_cookie(integration_id))
     )
-    if not started_here:
-        log.warning(
-            f"{LogTag.MCP} OAuth callback reached a browser that did not start the flow",
+    started_here = finished_by_starter(user_id, user, opened_link=opened_link)
+    from_phone = redirect_path == MOBILE_CONNECT_RETURN_PATH
+    if not started_here and not from_phone:
+        note_unrecognised(
+            entry="browser",
             integration_id=integration_id,
             signed_in=user is not None,
+            refused=True,
         )
         return RedirectResponse(url=callback.failure("wrong_browser"))
     log.set(user={"id": user_id})
@@ -243,16 +250,22 @@ async def mcp_oauth_callback(
             error=error,
             error_description=error_description,
         )
-        match outcome:
-            case ScopeRetry(url=url):
-                return RedirectResponse(url=url)
-            case ProviderError(code=code):
-                return RedirectResponse(url=callback.failure(code))
+        return RedirectResponse(
+            url=outcome.url if isinstance(outcome, ScopeRetry) else callback.failure(outcome.code)
+        )
 
     # Validate code is present (required for success case)
     if not code:
         log.error(f"{LogTag.MCP} OAuth callback missing code", integration_id=integration_id)
         return RedirectResponse(url=callback.failure("missing_code"))
+
+    if not started_here:
+        held = HandedBack(
+            user_id=user_id,
+            integration_id=integration_id,
+            grant=McpGrant(state=state_token, code=code),
+        )
+        return RedirectResponse(url=await hand_back(held))
 
     # Resolve integration name for the frontend toast
     resolved = await IntegrationResolver.resolve(integration_id)
@@ -293,5 +306,6 @@ async def mcp_oauth_callback(
         user_id=user_id,
     )
     return RedirectResponse(
-        url=f"{frontend_url}{redirect_path}?id={integration_id}&status=connected&name={quote(integration_name)}"
+        url=f"{connect_return_url(frontend_url, redirect_path)}"
+        f"?id={integration_id}&status=connected&name={quote(integration_name)}"
     )

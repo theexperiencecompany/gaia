@@ -9,7 +9,7 @@ async def register_device_token(
     user_id: str,
     token: str,
     platform: PlatformType,
-    device_id: str | None = None,
+    device_id: str,
 ) -> bool:
     """Register or update a device token for push notifications. Returns success."""
     try:

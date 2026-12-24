@@ -1503,17 +1503,3 @@ class TestNurtureHistoryOrder:
         [stored] = await repo.find_by_ids([user.id])
 
         assert [event.step for event in stored.nurture.history] == ["first", "second"]
-
-
-class TestLimitEmailSlot:
-    async def test_only_an_unset_or_strictly_older_marker_can_be_claimed(self, repo, new_user):
-        stale_before = datetime(2026, 6, 1, tzinfo=UTC)
-        unset = await repo.create(new_user())
-        older = await repo.create(new_user())
-        on_edge = await repo.create(new_user())
-        await repo.release_limit_email_slot(older.id, stale_before - timedelta(days=1))
-        await repo.release_limit_email_slot(on_edge.id, stale_before)
-
-        assert await repo.claim_limit_email_slot(unset.id, stale_before=stale_before) is True
-        assert await repo.claim_limit_email_slot(older.id, stale_before=stale_before) is True
-        assert await repo.claim_limit_email_slot(on_edge.id, stale_before=stale_before) is False

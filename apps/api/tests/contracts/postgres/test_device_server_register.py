@@ -51,15 +51,17 @@ async def single_connection_pool(
     await engine.dispose()
 
 
-async def _seed_device(user_id: str) -> None:
+async def _seed_device(
+    user_id: str, device_id: str = DEVICE_ID, status: DeviceStatus = DeviceStatus.ACTIVE
+) -> None:
     async with get_db_session() as session:
         session.add(
             Device(
-                id=DEVICE_ID,
+                id=device_id,
                 user_id=user_id,
                 name="Laptop",
                 refresh_token_hash="0" * 64,
-                status=DeviceStatus.ACTIVE,
+                status=status,
             )
         )
         await session.commit()
@@ -158,3 +160,14 @@ async def test_revoking_a_device_with_servers_needs_one_connection(
     assert await device_service._revoke_with_integrations(user_id, DEVICE_ID) is True
 
     assert await integration_repository.get(server.integration_id) is None
+
+
+async def test_only_devices_still_paired_count_as_active(make_user: MakeUser) -> None:
+    user_id = await make_user(new_object_id())
+    await _seed_device(user_id)
+    await _seed_device(user_id, "dev-other")
+    await _seed_device(user_id, "dev-revoked", DeviceStatus.REVOKED)
+
+    asked = [DEVICE_ID, "dev-revoked", "dev-unknown"]
+    assert await device_service.active_device_ids(asked) == {DEVICE_ID}
+    assert await device_service.active_device_ids([]) == set()

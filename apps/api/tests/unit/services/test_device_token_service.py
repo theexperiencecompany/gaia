@@ -62,12 +62,12 @@ class TestRegisterDeviceToken:
 
         async with captured_wide_event() as event:
             result = await device_token_service.register_device_token(
-                USER_ID, TOKEN, PlatformType.ANDROID
+                USER_ID, TOKEN, PlatformType.ANDROID, device_id="pixel-9"
             )
 
         assert result is True
         mock_repo.register.assert_awaited_once_with(
-            user_id=USER_ID, token=TOKEN, platform=PlatformType.ANDROID, device_id=None
+            user_id=USER_ID, token=TOKEN, platform=PlatformType.ANDROID, device_id="pixel-9"
         )
         assert event["device_token"] == {
             "user_id": USER_ID,

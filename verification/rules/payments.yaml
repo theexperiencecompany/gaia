@@ -64,7 +64,7 @@
   kind: sequence/concurrency
   tool: tla-py model
   harm: 'high - an older on_hold landing last shows a paying user the paywall and pauses their automation'
-  status: 'known-broken:1'
+  status: 'covered-by:verification/python-protocols/payments_subscription_order'
 
 - id: 'payments.unchanged_event_advances_clock'
   rule: 'An event that changes no field still advances the row''s last_event_at, so an older event delivered afterwards is recognised as stale.'
@@ -72,8 +72,8 @@
   code: 'apps/api/app/services/payments/subscription_events.py:493'
   kind: sequence/concurrency
   tool: tla-py real-code
-  harm: 'high - root cause of ledger 1: the UNCHANGED branch returns without touching last_event_at'
-  status: 'known-broken:1'
+  harm: 'high - an older on_hold after an unchanged renewal would show a paying user the paywall'
+  status: 'covered-by:verification/python-protocols/payments_subscription_order'
 
 - id: 'payments.write_fenced_on_event_clock'
   rule: 'A subscription update is written only if no newer event was applied between the reducer''s read and its write.'
@@ -181,7 +181,7 @@
   kind: sequence/concurrency
   tool: tla-py real-code
   harm: 'high - the paying user sees an error on the page that should confirm their payment'
-  status: 'known-broken:27'
+  status: 'covered-by:verification/python-protocols/payments_subscription_order'
 
 - id: 'payments.verify_completed_means_unlocked'
   rule: 'When verify-payment answers payment_completed=true, the user''s next gated request is not refused for being on the free plan.'
@@ -236,6 +236,24 @@
   tool: tla-py model
   harm: 'high - a recovered subscriber whose automation stays paused silently loses the product'
   status: 'covered-by:apps/api/tests/unit/services/test_subscription_events.py'
+
+- id: 'payments.lapse_spares_other_active'
+  rule: 'A lapse of one subscription pauses nothing while another subscription of the same user is active; the last one to lapse pauses.'
+  source: 'apps/api/app/services/workflow/subscription_pause.py:67'
+  code: 'apps/api/app/services/workflow/subscription_pause.py:71'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'high - someone still being charged silently loses every workflow'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_subscription_two_active_and_uncancel.py'
+
+- id: 'payments.withdrawn_cancel_clears'
+  rule: 'A scheduled cancel taken back in Dodo, or a renewal that carries no scheduled cancel, leaves the subscription no longer marked as cancelling.'
+  source: 'apps/api/app/models/webhook_models.py:86'
+  code: 'apps/api/app/services/payments/subscription_events.py:187'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'medium - a paying user is told their plan is ending when it is not'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_subscription_two_active_and_uncancel.py'
 
 - id: 'payments.plan_change_no_pause'
   rule: 'A plan change touches neither workflows nor transition analytics.'
