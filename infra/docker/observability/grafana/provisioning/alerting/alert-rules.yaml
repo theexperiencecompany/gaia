@@ -2452,8 +2452,61 @@ groups:
           severity: warning
           service: api
 
-      # 6. A Dodo webhook delivery was not applied.
-      # gaia_payment_webhook_total{outcome}: failed is a state change that did not
+      # 5b. GAIA has stopped learning. gaia_memory_job_total{job_name,outcome}: retain
+      # stores what a chat taught, consolidate rewrites the notes read before every
+      # reply. Both run after the reply, so nothing else shows it: eight days of
+      # failures went unseen in December 2026. About 80 jobs run a day, hence 6h.
+      - uid: gaia-memory-jobs-failing
+        title: GAIA is failing to save memories
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 21600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: |
+                (
+                  sum by (job_name) (increase(gaia_memory_job_total{job="gaia-api", outcome="failed"}[6h]))
+                  / clamp_min(sum by (job_name) (increase(gaia_memory_job_total{job="gaia-api"}[6h])), 1)
+                )
+                and on(job_name) (sum by (job_name) (increase(gaia_memory_job_total{job="gaia-api", outcome="failed"}[6h])) >= 2)
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0.1] }
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        annotations:
+          headline: >-
+            {{ if $values.B }}Memory {{ $labels.job_name }} jobs are failing{{ else }}GAIA is failing to save memories{{ end }}
+          summary: >-
+            {{ if $values.B }}{{ $values.B.Value | humanizePercentage }} of memory
+            {{ $labels.job_name }} jobs failed in the last 6 hours (threshold 10%,
+            at least 2 failures){{ else }}Unable to read the memory job counts —
+            this rule could not be evaluated, which almost always means Prometheus
+            is down or unreachable.{{ end }}
+          description: >-
+            GAIA replies normally but forgets what it was just told, and the user
+            sees nothing wrong. retain stores what a chat taught; consolidate
+            rewrites the notes GAIA reads before every reply. Read the error on the
+            failed memory_retain or memory_consolidation events.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-memory-jobs-failing
+        labels:
+          severity: warning
+          service: api
+
+      # 6. A payment webhook delivery, from Dodo or Apple, was not applied.
+      # gaia_payment_webhook_total{seller,outcome}: failed is a state change that did not
       # land and Dodo was asked to redeliver, deferred (not alerted) is a delivery
       # that came before its subscription.active and is redelivered after it,
       # abandoned is one no retry can land,
@@ -2495,7 +2548,7 @@ groups:
             Prometheus is down or unreachable.{{ end }}
           description: >-
             Someone paid, cancelled or changed plan and GAIA did not record it:
-            at worst a paying user is still on the free plan. Dodo will not
+            at worst a paying user is still on the free plan. The seller will not
             retry these, so the subscription needs fixing by hand. A delivery
             that failed but can still be retried is not counted here. The API
             logs 'Webhook abandoned' with the event type and failure_reason.
@@ -2509,7 +2562,9 @@ groups:
       # wrong or rotated DODO_WEBHOOK_PAYMENTS_SECRET rejects every delivery, so
       # no payment activates. A stray unsigned request while real deliveries
       # verify is not that, hence the second half: no delivery verified in the
-      # same hour. No dashboard link: nothing charts this counter.
+      # same hour. Apple is left out: it signs with its own certificate, so there is
+      # no secret of ours to be wrong and a refused post is only junk at a public
+      # address. No dashboard link: nothing charts this counter.
       - uid: gaia-payment-webhook-bad-signature
         title: Payment webhooks are failing signature verification
         condition: C
@@ -2520,8 +2575,8 @@ groups:
             model:
               refId: A
               expr: |
-                sum(increase(gaia_payment_webhook_total{job="gaia-api", outcome="invalid_signature"}[1h]))
-                and on() (sum(increase(gaia_payment_webhook_total{job="gaia-api", outcome=~"processed|ignored"}[1h])) < 1)
+                sum(increase(gaia_payment_webhook_total{job="gaia-api", seller="dodo", outcome="invalid_signature"}[1h]))
+                and on() (sum(increase(gaia_payment_webhook_total{job="gaia-api", seller="dodo", outcome=~"processed|ignored"}[1h])) < 1)
               instant: true
           - refId: B
             datasourceUid: __expr__

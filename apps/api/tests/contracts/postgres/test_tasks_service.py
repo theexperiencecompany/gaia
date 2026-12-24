@@ -11,6 +11,7 @@ from sqlalchemy import func, insert, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
+from tests.helpers import connect_postgres_app
 
 from app.constants.tasks import (
     Priority,
@@ -21,7 +22,6 @@ from app.constants.tasks import (
     TriggerKind,
     TriggerSetter,
 )
-from app.db.tables.integrations import UserIntegrationRow
 from app.db.tables.tasks import (
     TaskAppRow,
     TaskChecklistItemRow,
@@ -68,15 +68,6 @@ async def _edit(task_id: str, **fields: object) -> TaskDetailResponse:
 async def _listed(**options: Any) -> dict[str, TaskResponse]:
     page = await reading.list_tasks(ME, KOLKATA, **options)
     return {task.title: task for task in page.tasks}
-
-
-async def _connect(engine: AsyncEngine, integration_id: str, status: str) -> None:
-    async with engine.begin() as connection:
-        await connection.execute(
-            insert(UserIntegrationRow).values(
-                user_id=ME, integration_id=integration_id, status=status
-            )
-        )
 
 
 async def _raw_trigger(
@@ -261,7 +252,7 @@ async def test_a_missing_app_is_named_until_it_is_connected(
     db: AsyncEngine, status: str | None, needs: TaskNeed | None
 ) -> None:
     if status is not None:
-        await _connect(db, "gmail", status)
+        await connect_postgres_app(db, ME, "gmail", status)
     task = await _make(assignee="gaia", app_ids=["gmail"])
     assert (task.needs, task.apps[0].name) == (needs, "Gmail")
     off = await _edit(task.id, is_paused=True)

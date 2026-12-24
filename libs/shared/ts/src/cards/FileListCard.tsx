@@ -51,7 +51,7 @@ function currentFiles(
   return Array.from(byPath.values());
 }
 
-function SessionFileCard({ file }: { file: SessionFile }) {
+function SessionFileCard({ file }: Readonly<{ file: SessionFile }>) {
   const name = basename(file.path);
   const contentType = contentTypeOf(file, name);
   const view = useSessionFile({ file, name, contentType });
@@ -77,7 +77,9 @@ function SessionFileCard({ file }: { file: SessionFile }) {
 }
 
 /** The files a reply made or changed. */
-export function FileListCard({ events }: { events: SessionFileEvent[] }) {
+export function FileListCard({
+  events,
+}: Readonly<{ events: SessionFileEvent[] }>) {
   const conversationId = events.find((e) => e?.session_id)?.session_id ?? "";
   const known = useSessionFiles(conversationId);
   const files = useMemo(() => currentFiles(events, known), [events, known]);

@@ -25,7 +25,7 @@ const getOffsetString = (timezone: string): string => {
   const tzPart = parts.find((p) => p.type === "timeZoneName")?.value ?? "GMT";
 
   // shortOffset produces values like "GMT+5:30", "GMT-5", "GMT"
-  const match = tzPart.match(/GMT([+-]\d+(?::\d+)?)?/);
+  const match = /GMT([+-]\d+(?::\d+)?)?/.exec(tzPart);
   if (!match?.[1]) return "+00:00";
 
   const [hours, mins = "00"] = match[1].split(":");
@@ -175,8 +175,8 @@ const getPopularTimezones = (): TimezoneInfo[] => {
   ];
 
   return popularTimezones.map(getTimezoneInfo).sort((a, b) => {
-    const offsetA = parseFloat(a.offset.replace(":", "."));
-    const offsetB = parseFloat(b.offset.replace(":", "."));
+    const offsetA = Number.parseFloat(a.offset.replace(":", "."));
+    const offsetB = Number.parseFloat(b.offset.replace(":", "."));
     if (offsetA !== offsetB) {
       return offsetA - offsetB;
     }
@@ -193,8 +193,8 @@ const getAllTimezones = (): TimezoneInfo[] => {
   return Intl.supportedValuesOf("timeZone")
     .map(getTimezoneInfo)
     .sort((a, b) => {
-      const offsetA = parseFloat(a.offset.replace(":", "."));
-      const offsetB = parseFloat(b.offset.replace(":", "."));
+      const offsetA = Number.parseFloat(a.offset.replace(":", "."));
+      const offsetB = Number.parseFloat(b.offset.replace(":", "."));
       if (offsetA !== offsetB) {
         return offsetA - offsetB;
       }

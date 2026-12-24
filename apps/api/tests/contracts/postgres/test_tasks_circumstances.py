@@ -12,7 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeIntegration, MakeUser
 from tests.contracts.postgres.task_world import DAY, ME, World
-from tests.helpers import present
+from tests.helpers import connect_postgres_app, present
 
 from app.constants.briefing import DAILY_BRIEFING_TASK_KEY
 from app.constants.tasks import HEAR_APP_EVENT, TaskNeed, TriggerStatus
@@ -53,7 +53,7 @@ async def world(
     await here.move_to(here.zone)
     for app in ("gmail", "slack"):
         await make_integration(app)
-        await _connection(here, app, "connected")
+        await connect_postgres_app(pg_engine, ME, app)
     async with pg_engine.begin() as connection:
         for position, account in enumerate((WORK, HOME)):
             await connection.execute(
@@ -65,18 +65,6 @@ async def world(
                 {"id": account, "me": ME, "position": position},
             )
     return here
-
-
-async def _connection(world: World, app: str, status: str) -> None:
-    async with world.db.begin() as connection:
-        await connection.execute(
-            text(
-                "INSERT INTO user_integrations (user_id, integration_id, status)"
-                " VALUES (:me, :app, :status)"
-                " ON CONFLICT (user_id, integration_id) DO UPDATE SET status = excluded.status"
-            ),
-            {"me": ME, "app": app, "status": status},
-        )
 
 
 async def _task(task_id: str) -> TaskDocument:
@@ -125,19 +113,19 @@ async def test_an_app_that_dies_stops_what_uses_it_until_it_is_back(world: World
     mail = await world.make(DAILY, title="Sort mail", app_ids=["gmail"])
     both = await world.make(DAILY, title="Post mail", app_ids=["gmail", "slack"])
     other = await world.make(DAILY, app_ids=["slack"])
-    await _connection(world, "gmail", "expired")
+    await connect_postgres_app(world.db, ME, "gmail", "expired")
     stopped = await app_lost(ME, "gmail", WORK, is_primary=True, is_last=True)
     assert sorted(stopped) == ["Post mail", "Sort mail"]
     assert await _needs(mail) is TaskNeed.RECONNECT
     assert (await _task(other)).is_live
     # Slack goes too: Gmail coming back is not enough for the one that needs both.
-    await _connection(world, "slack", "expired")
+    await connect_postgres_app(world.db, ME, "slack", "expired")
     await app_lost(ME, "slack", "acct_slack", is_primary=True, is_last=True)
-    await _connection(world, "gmail", "connected")
+    await connect_postgres_app(world.db, ME, "gmail", "connected")
     assert await app_connected(ME, "gmail", WORK, is_primary_live=True) == 1
     assert (await _task(mail)).is_live
     assert not (await _task(both)).is_live
-    await _connection(world, "slack", "connected")
+    await connect_postgres_app(world.db, ME, "slack", "connected")
     assert await app_connected(ME, "slack", None, is_primary_live=True) == 2
     assert (await _task(both)).is_live
 

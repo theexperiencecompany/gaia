@@ -81,5 +81,5 @@ async def test_a_second_run_with_nothing_missing_writes_nothing(
     await fill_missing_vectors({})
 
     assert await fill_missing_vectors({}) == (
-        "memories=0 episodes=0 tasks=0 documents=0 public_integrations=0"
+        "memories=0 episodes=0 tasks=0 documents=0 public_integrations=0 passages=0"
     )

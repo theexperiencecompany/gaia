@@ -69,6 +69,9 @@ ACCESS_NOT_OFFERED = "access_not_offered"
 # 404 — the grant is not one of the user's live connected apps.
 CONNECTED_APP_NOT_FOUND = "connected_app_not_found"
 
+# Notifications cannot be turned on for one more phone: the account is at its limit.
+TOO_MANY_PHONES = "too_many_phones"
+
 # 404 — the task is not one of the user's.
 TASK_NOT_FOUND = "task_not_found"
 

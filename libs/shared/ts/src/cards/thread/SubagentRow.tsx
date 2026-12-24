@@ -40,7 +40,7 @@ function deriveSubagentSteps(
   };
 }
 
-function SubagentIcon({ group }: { group: EnrichedSubagentGroup }) {
+function SubagentIcon({ group }: Readonly<{ group: EnrichedSubagentGroup }>) {
   return (
     <IntegrationIcon
       integrationId={group.tool_category ?? "subagent"}
@@ -56,13 +56,13 @@ function SubagentTextBlock({
   content,
   className,
   originalLength,
-}: {
+}: Readonly<{
   title: string;
   content: string;
   className: string;
   /** Set when the server cut content: how long the whole text was. */
   originalLength?: number;
-}) {
+}>) {
   return (
     <Box
       className={`${className} text-[11px] bg-zinc-800/50 rounded-xl p-3 w-full sm:w-fit`}
@@ -81,13 +81,13 @@ function SubagentStepList({
   stepKeys,
   lastIsTerminal,
   callbacks,
-}: {
+}: Readonly<{
   steps: ToolCallEntry[];
   stepKeys: string[];
   /** False when nested subagents follow the last step, so its connector continues. */
   lastIsTerminal: boolean;
   callbacks: StepCallbacks;
-}) {
+}>) {
   if (steps.length === 0) return null;
   return (
     <Box className="space-y-0">
@@ -118,7 +118,7 @@ function RunningSubagentBody({
   onToggle,
   steps,
   callbacks,
-}: SubagentBodyProps) {
+}: Readonly<SubagentBodyProps>) {
   return (
     <>
       <Press
@@ -166,12 +166,12 @@ function CompletedSubagentHeader({
   expanded,
   onToggle,
   toolCount,
-}: {
+}: Readonly<{
   group: EnrichedSubagentGroup;
   expanded: boolean;
   onToggle: () => void;
   toolCount: number;
-}) {
+}>) {
   return (
     <Press
       className="min-h-8 flex flex-col justify-center w-full text-left group/sa cursor-pointer"
@@ -209,7 +209,7 @@ function CompletedSubagentBody({
   steps,
   isStreaming,
   callbacks,
-}: SubagentBodyProps) {
+}: Readonly<SubagentBodyProps>) {
   const { visibleSteps } = steps;
   const hasNested = group.nested_subagents.length > 0;
   return (

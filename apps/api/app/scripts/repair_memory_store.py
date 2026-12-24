@@ -53,7 +53,7 @@ from app.db.postgresql import close_postgresql_db
 from app.db.tables.memory import MemoryRecord
 from app.memory import pg_store
 from app.memory.consolidation import consolidate, render_agenda_document
-from app.memory.management import forget_memory
+from app.memory.management import retire_memory
 from shared.py.analytics.catalog.attribution import Trigger
 from shared.py.analytics.context import analytics_context, worker_context
 
@@ -257,11 +257,11 @@ async def _repair_user(user_id: str, args: argparse.Namespace) -> int:
         return 0
 
     for parent, _child in extends_pairs:
-        await forget_memory(user_id, str(parent.id), _EXTENDS_RETIRE_REASON)
+        await retire_memory(user_id, str(parent.id), _EXTENDS_RETIRE_REASON)
     for row in stale:
-        await forget_memory(user_id, str(row.id), _STATE_RETIRE_REASON)
+        await retire_memory(user_id, str(row.id), _STATE_RETIRE_REASON)
     for row in manual:
-        await forget_memory(user_id, str(row.id), _MANUAL_RETIRE_REASON)
+        await retire_memory(user_id, str(row.id), _MANUAL_RETIRE_REASON)
 
     # Rebuild AFTER the retirements, so the documents are derived from the
     # repaired corpus rather than from the one that corrupted them.

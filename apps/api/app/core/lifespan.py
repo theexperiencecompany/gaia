@@ -21,6 +21,7 @@ from app.core.provider_registration import (
 )
 from app.core.runtime_config_subscriber import runtime_config_listener
 from app.core.shutdown_signal import install_shutdown_signal, remove_shutdown_signal
+from app.memory.metrics import create_memory_job_series
 from app.services.briefing.metrics import create_brief_run_series
 from app.services.briefing.scouts.metrics import create_alerted_scout_series
 from app.services.composio.webhook_metrics import create_composio_webhook_series
@@ -88,6 +89,7 @@ def _create_alerted_series() -> None:
     create_events_stream_series()
     create_llm_series()
     create_scheduled_task_series()
+    create_memory_job_series()
     create_payment_webhook_series()
     create_oauth_callback_series()
     create_composio_webhook_series()

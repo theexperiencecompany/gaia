@@ -14,7 +14,7 @@ export function FileDropModal({
   isDragging,
   acceptedFileTypes = ["*"],
   maxFileSize = 10,
-}: FileDropModalProps) {
+}: Readonly<FileDropModalProps>) {
   return (
     <AnimatePresence>
       {isDragging && (

@@ -19,7 +19,7 @@ export default function ImageBubble({
   image_data,
   setOpenImage,
   setImageData,
-}: ImageBubbleProps) {
+}: Readonly<ImageBubbleProps>) {
   // Only use image_data for image information
   if (!image_data?.url && !loading) return null;
 

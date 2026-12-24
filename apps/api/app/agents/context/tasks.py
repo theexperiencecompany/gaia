@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime, tzinfo
 
+from app.agents.prompts.task_prompts import BOUND_TASK_BANNER
 from app.constants.task_work import ACTIVE_TRACKED_SUMMARY_LIMIT
 from app.constants.tasks import TaskDocumentKind, TaskNeed, TaskState
 from app.db.repositories.tasks import task_repository
@@ -58,21 +59,7 @@ def _banner(task: TaskDocument, *, has_observations: bool) -> str:
     if has_observations:
         kinds.append(TaskDocumentKind.OBSERVATIONS)
     files = ", ".join(f"{folder}/{file_name(kind)}" for kind in kinds)
-    return (
-        "THE TASK THIS IS ABOUT\n"
-        f"   id: {task.id}\n"
-        f"   title: {task.title}\n"
-        f"   files: {files}\n"
-        "\n"
-        "   Write what you learn and do in this task's files, not elsewhere.\n"
-        "   - Read canvas.md first. Its Standing rules are the user's instructions for this "
-        "task: obey every one over your own defaults.\n"
-        "   - Record progress and outcomes as a dated entry at the end "
-        "of activity.md; keep Current State in canvas.md true; learnings go in canvas.md.\n"
-        "   - Use `add_memory(...)` ONLY for durable facts that have nothing to do with this "
-        "task (rare).\n"
-        "   - To work on another task, name it by its id."
-    )
+    return BOUND_TASK_BANNER.format(id=task.id, title=task.title, files=files)
 
 
 def _line(task: TaskResponse, bound_id: str | None, zone: tzinfo) -> str:

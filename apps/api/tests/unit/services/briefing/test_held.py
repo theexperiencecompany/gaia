@@ -18,7 +18,7 @@ from app.constants.briefing import (
     BriefingRunOutcome,
     BriefItemSource,
 )
-from app.constants.notifications import LinkPurpose
+from app.constants.notifications import LinkPurpose, NotificationKind
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.briefings import briefing_repository
 from app.db.repositories.pending_brief_items import pending_brief_items_repository
@@ -31,6 +31,7 @@ from app.models.briefing_state_models import (
     BriefingStateDocument,
     BriefingWindDown,
 )
+from app.models.notification.details_models import QuestionNotification
 from app.models.notification.notification_models import notification_id
 from app.models.tell_models import AskedWhere, HeldResults, QuestionAsk, TellLink
 from app.models.user_activity_models import UserActivityDates
@@ -306,6 +307,9 @@ class TestReleaseHeldItems:
             TellLink(purpose=LinkPurpose.OPEN_CHAT, url=FILE_LINKS.conversation_page("todo-chat")),
         )
         assert request.conversation_id == "todo-chat"
+        assert request.details == QuestionNotification(
+            kind=NotificationKind.QUESTION, conversation_id="todo-chat"
+        )
         assert (request.user_id, request.id) == (
             seams.user.id,
             notification_id(seams.user.id, "held_question", question.id),

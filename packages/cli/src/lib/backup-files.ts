@@ -111,5 +111,5 @@ export function backupStamps(dir: string): string[] {
     }),
   );
   // A stamp is fixed-width digits, so code-point order is time order.
-  return [...new Set(stamps)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  return [...new Set(stamps)].sort((a, b) => (a < b ? -1 : 1));
 }

@@ -36,6 +36,12 @@ function Reading({ children }: { children: ReactNode }) {
   );
 }
 
+/** What the kinds with nothing to set tell you on, in words. */
+const TOLD_ON: Partial<Record<WatchView["kind"], string>> = {
+  new_items: "Each new one",
+  uptime: "When it's down",
+};
+
 /** What it tells you on, set in the control its kind takes. */
 function TellMe({
   watch,
@@ -124,13 +130,7 @@ function TellMe({
     default:
       return (
         <Field label="Tell me">
-          <Reading>
-            {watch.kind === "new_items"
-              ? "Each new one"
-              : watch.kind === "uptime"
-                ? "When it's down"
-                : "When GAIA finds it"}
-          </Reading>
+          <Reading>{TOLD_ON[watch.kind] ?? "When GAIA finds it"}</Reading>
         </Field>
       );
   }

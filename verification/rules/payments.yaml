@@ -244,7 +244,7 @@
   kind: sequence/concurrency
   tool: tla-py real-code
   harm: 'high - someone still being charged silently loses every task'
-  status: 'covered-by:apps/api/tests/contracts/postgres/test_subscription_two_active_and_uncancel.py'
+  status: 'covered-by:verification/python-protocols/payments_two_sellers'
 
 - id: 'payments.withdrawn_cancel_clears'
   rule: 'A scheduled cancel taken back in Dodo, or a renewal that carries no scheduled cancel, leaves the subscription no longer marked as cancelling.'
@@ -327,6 +327,24 @@
   harm: 'high - a self-hoster paywalled by their own instance'
   status: 'covered-by:verification/python-protocols/scan_probes/money_scheduling/probe_plans_and_deployments.py'
 
+- id: 'payments.apple_signature_required'
+  rule: 'A purchase or notification counts only when Apple signed it, for this app and an environment this deployment accepts; an unsigned Xcode purchase counts only where dev tools are on.'
+  source: 'apps/api/app/services/payments/apple/signed_data.py:1'
+  code: 'apps/api/app/services/payments/apple/signed_data.py:103'
+  kind: permission
+  tool: crosshair
+  harm: 'high - a forged purchase would give Pro to anyone'
+  status: 'covered-by:apps/api/tests/unit/services/test_apple_signed_data.py'
+
+- id: 'payments.apple_token_names_its_buyer'
+  rule: 'The token on an Apple purchase reads back as exactly the user it was made for, and a UUID GAIA did not make names nobody.'
+  source: 'apps/api/app/services/payments/apple/account_token.py:1'
+  code: 'apps/api/app/services/payments/apple/account_token.py:30'
+  kind: boundary
+  tool: crosshair
+  harm: 'high - Pro unlocked on a stranger''s account and not the buyer''s'
+  status: 'covered-by:verification/python-contracts/billing/apple_token_props.py'
+
 - id: 'outbox.rolled_back_owes_nothing'
   rule: 'An outbox row written in a unit of work that rolls back never runs.'
   source: 'apps/api/tests/contracts/postgres/test_outbox.py:108'
@@ -371,6 +389,15 @@
   tool: tla-py model
   harm: 'high - a resume running before its pause leaves automation paused for a paying user'
   status: 'covered-by:apps/api/tests/contracts/postgres/test_outbox.py'
+
+- id: 'outbox.ordering_key_follows_commits'
+  rule: 'Two changes that owe effects under one ordering key commit in the order their outbox rows were written.'
+  source: 'apps/api/app/db/repositories/outbox.py:3'
+  code: 'apps/api/app/db/repositories/outbox.py:43'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'high - a pause runs before the resume written first and switches a paying user off'
+  status: 'covered-by:verification/python-protocols/payments_two_sellers'
 
 - id: 'outbox.bounded_retries'
   rule: 'A failing effect is retried with doubling backoff (30 s up to 4 h) and lands in FAILED after OUTBOX_MAX_ATTEMPTS, never retried forever.'

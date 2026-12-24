@@ -11,7 +11,9 @@ import {
 export { devicesApi } from "@/features/devices/api/devicesApi";
 
 /** One-click connect for the machine the desktop app runs on — no CLI, no code. */
-function DesktopEnableCard({ platform }: { platform: NodeJS.Platform | null }) {
+function DesktopEnableCard({
+  platform,
+}: Readonly<{ platform: NodeJS.Platform | null }>) {
   const { status, busy, pair } = useBridge();
   const label = thisDeviceLabel(platform);
   const noun = platform === "darwin" ? "this Mac" : "this computer";

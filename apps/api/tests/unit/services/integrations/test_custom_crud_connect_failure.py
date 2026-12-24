@@ -45,7 +45,7 @@ async def test_a_failed_connect_is_answered_and_warned_with_the_servers_error(
     )
     module = "app.services.integrations.custom_crud"
     with (
-        patch(f"{module}._fetch_icon_safely", AsyncMock(return_value=None)),
+        patch(f"{module}.fetch_favicon_from_url", AsyncMock(return_value=None)),
         patch(f"{module}.create_custom_integration", AsyncMock(return_value=_integration())),
         patch(f"{module}._reread", AsyncMock(return_value=_integration())) as get_integration,
         patch(f"{module}.MCPTokenStore", MagicMock(return_value=AsyncMock())),
@@ -80,7 +80,7 @@ async def test_a_connect_answers_with_the_stored_row_unless_it_was_deleted(
     reread = AsyncMock(return_value=None if deleted_meanwhile else stored)
     with (
         patch(f"{module}.assert_may_carry_credentials", AsyncMock()),
-        patch(f"{module}._fetch_icon_safely", AsyncMock(return_value=None)),
+        patch(f"{module}.fetch_favicon_from_url", AsyncMock(return_value=None)),
         patch(f"{module}.create_custom_integration", AsyncMock(return_value=created)),
         patch(f"{module}.integration_repository.get", reread),
         patch(f"{module}.MCPTokenStore", MagicMock(return_value=AsyncMock())),
