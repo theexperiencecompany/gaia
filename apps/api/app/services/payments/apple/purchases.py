@@ -27,6 +27,7 @@ from app.models.payment_models import (
     PlanDuration,
     ProcessedWebhookUpdate,
     Seller,
+    SubscriptionDocument,
     SubscriptionStatus,
 )
 from app.models.subscription_snapshot import SubscriptionSnapshot
@@ -43,6 +44,7 @@ from app.services.payments.plan_cache import invalidate_plan_cache
 from app.services.payments.subscription_events import (
     SubscriptionEvent,
     SubscriptionEventKind,
+    SubscriptionEventResult,
     apply_subscription_event,
 )
 from app.services.payments.webhook_delivery import HandledDelivery, process_delivery, reply_for
@@ -69,7 +71,8 @@ def _require_sold() -> None:
 async def prepare_purchase(user_id: str, billing_cycle: PlanDuration) -> PreparedApplePurchase:
     """Return what the phone needs to open Apple's sheet, unless the user already pays somewhere."""
     _require_sold()
-    if await subscription_repository.get_active_for_user(user_id):
+    active = await subscription_repository.get_active_for_user(user_id)
+    if active and not active.is_test_purchase:
         raise HTTPException(409, "Active subscription exists")
     return PreparedApplePurchase(
         product_id=APPLE_PRODUCT_IDS[billing_cycle], account_token=account_token(user_id)
@@ -91,7 +94,7 @@ def apple_snapshot(
         user_id=user_id,
         payer_email=None,
         customer_id=None,
-        quantity=1,
+        quantity=purchase.quantity,
         currency=purchase.currency,
         recurring_pre_tax_amount=None,
         price_amount=purchase.price_amount,
@@ -127,17 +130,77 @@ def _kind_of(notification: AppleNotification, purchase: ApplePurchase) -> Subscr
     return SubscriptionEventKind.ACTIVATED
 
 
-async def _owner(purchase: ApplePurchase) -> str | None:
-    """Return the GAIA user a purchase already belongs to, or names; None when that account is gone."""
-    row = await subscription_repository.get_by_seller_id(
-        Seller.APPLE, purchase.original_transaction_id
-    )
-    if row is not None:
+async def _owner(purchase: ApplePurchase, row: SubscriptionDocument | None) -> str | None:
+    """Return the GAIA user a purchase belongs to; None when the account it names is gone.
+
+    Apple keeps one subscription per Apple Account, so buying again on a second GAIA account
+    names that one. It moves there only once what the first account had is over.
+    """
+    if row is not None and not _starts_afresh(purchase, row):
         return row.user_id
     named = user_id_of(purchase.account_token) if purchase.account_token else None
-    if named is None or await user_repository.get(named) is None:
-        return None
-    return named
+    if named is not None and await user_repository.get(named) is not None:
+        return named
+    return row.user_id if row else None
+
+
+def _starts_afresh(purchase: ApplePurchase, row: SubscriptionDocument) -> bool:
+    """Whether purchase began after what the row held was over, reported or not."""
+    if purchase.status is not SubscriptionStatus.ACTIVE:
+        return False
+    if row.status != SubscriptionStatus.ACTIVE:
+        return True
+    return row.next_billing_date is not None and row.next_billing_date <= purchase.period_start
+
+
+def _is_renewal(purchase: ApplePurchase, row: SubscriptionDocument | None) -> bool:
+    """Whether purchase is a later period of an active row: a phone may report it before Apple does."""
+    return (
+        row is not None
+        and row.status == SubscriptionStatus.ACTIVE
+        and row.previous_billing_date is not None
+        and row.previous_billing_date < purchase.period_start
+    )
+
+
+@unit_of_work
+async def _apply(
+    kind: SubscriptionEventKind,
+    purchase: ApplePurchase,
+    renewal: AppleRenewal | None,
+    row: SubscriptionDocument | None,
+    owner: str,
+) -> SubscriptionEventResult:
+    """Give the reading to the billing writer, first ending what a former owner still has open."""
+    if purchase.quantity > 1:
+        log.error(
+            f"{LogTag.PAYMENT} Apple sold several seats at once; Pro went to one account",
+            subscription_id=purchase.original_transaction_id,
+            quantity=purchase.quantity,
+            user_id=owner,
+        )
+    data = apple_snapshot(purchase, renewal, owner)
+    if row is not None and row.user_id != owner and row.status == SubscriptionStatus.ACTIVE:
+        await apply_subscription_event(
+            SubscriptionEvent(
+                kind=SubscriptionEventKind.EXPIRED,
+                occurred_at=purchase.period_start,
+                data=data,
+            )
+        )
+    return await apply_subscription_event(
+        SubscriptionEvent(
+            kind=kind,
+            occurred_at=purchase.signed_at,
+            data=data,
+        )
+    )
+
+
+async def _row_of(purchase: ApplePurchase) -> SubscriptionDocument | None:
+    return await subscription_repository.get_by_seller_id(
+        Seller.APPLE, purchase.original_transaction_id
+    )
 
 
 async def record_purchase(user_id: str, signed_transaction: str) -> ApplePurchaseResponse:
@@ -156,15 +219,15 @@ async def record_purchase(user_id: str, signed_transaction: str) -> ApplePurchas
     if purchase.is_family_shared:
         return ApplePurchaseResponse(outcome=ApplePurchaseOutcome.NOT_ACTIVE)
 
-    owner = await _owner(purchase) or user_id
+    row = await _row_of(purchase)
+    owner = await _owner(purchase, row) or user_id
     if purchase.status is SubscriptionStatus.ACTIVE:
-        await apply_subscription_event(
-            SubscriptionEvent(
-                kind=SubscriptionEventKind.ACTIVATED,
-                occurred_at=purchase.signed_at,
-                data=apple_snapshot(purchase, None, owner),
-            )
+        kind = (
+            SubscriptionEventKind.RENEWED
+            if _is_renewal(purchase, row)
+            else SubscriptionEventKind.ACTIVATED
         )
+        await _apply(kind, purchase, None, row, owner)
     if owner != user_id:
         holder = await user_repository.get(owner)
         return ApplePurchaseResponse(
@@ -215,7 +278,8 @@ async def _handle(notification: AppleNotification) -> HandledDelivery:
     purchase = notification.purchase
     if purchase is None or purchase.is_family_shared:
         return _ignored(notification, "Not about a purchase GAIA sells")
-    user_id = await _owner(purchase)
+    row = await _row_of(purchase)
+    user_id = await _owner(purchase, row)
     if user_id is None:
         # Deleted accounts keep renewing with Apple until the buyer cancels there.
         log.warning(
@@ -225,19 +289,14 @@ async def _handle(notification: AppleNotification) -> HandledDelivery:
         return _ignored(notification, "No GAIA account behind this purchase")
 
     kind = _kind_of(notification, purchase)
-    applied = await apply_subscription_event(
-        SubscriptionEvent(
-            kind=kind,
-            occurred_at=purchase.signed_at,
-            data=apple_snapshot(purchase, notification.renewal, user_id),
-        )
-    )
+    applied = await _apply(kind, purchase, notification.renewal, row, user_id)
     status, message = reply_for(applied.outcome, kind, purchase.signed_at)
     is_charge = (
-        notification.kind is not AppleNoticeKind.OTHER
+        not purchase.is_test
+        and notification.kind is not AppleNoticeKind.OTHER
         and purchase.status is SubscriptionStatus.ACTIVE
     )
-    if is_charge and not purchase.is_test:
+    if is_charge:
         charge = Charge(
             seller=Seller.APPLE,
             user_id=user_id,

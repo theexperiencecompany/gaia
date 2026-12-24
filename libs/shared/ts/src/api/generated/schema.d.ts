@@ -36271,7 +36271,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApplePurchaseResponse"];
                 };
             };
-            /** @description Apple did not sign this purchase */
+            /** @description Apple did not sign this purchase, or it lacks something GAIA needs */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -36905,6 +36905,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaymentWebhookAckResponse"];
+                };
+            };
+            /** @description Apple sent a notification without something GAIA needs */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Invalid webhook signature */

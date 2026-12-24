@@ -52531,7 +52531,7 @@
                 }
               }
             },
-            "description": "Apple did not sign this purchase"
+            "description": "Apple did not sign this purchase, or it lacks something GAIA needs"
           },
           "404": {
             "content": {
@@ -53280,6 +53280,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Apple sent a notification without something GAIA needs"
           },
           "401": {
             "content": {

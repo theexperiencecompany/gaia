@@ -357,6 +357,7 @@ class SubscriptionUpdate(BaseModel):
 
     model_config = ConfigDict(extra="forbid", validate_assignment=True)
 
+    user_id: str | None = None
     status: SubscriptionStatus | None = None
     customer_id: str | None = None
     product_id: str | None = None

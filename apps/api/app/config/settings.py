@@ -567,6 +567,11 @@ class Settings(BrowserHostSettings):
     DODO_PAYMENTS_BASE_URL: str | None = None
     # The app's numeric Apple ID, from App Store Connect; unset, nothing Apple signed is accepted.
     APPLE_APP_ID: int | None = None
+    # The In-App Purchase key App Store Connect issues, which asks Apple for the notifications GAIA
+    # missed. Needed once APPLE_APP_ID is set.
+    APPLE_IAP_KEY_ID: str | None = None
+    APPLE_IAP_ISSUER_ID: str | None = None
+    APPLE_IAP_PRIVATE_KEY: str | None = None
 
     # ----------------------------------------------
     # Monitoring & Analytics

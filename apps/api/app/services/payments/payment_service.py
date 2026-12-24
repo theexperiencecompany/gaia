@@ -267,7 +267,7 @@ class DodoPaymentService:
 
         # Check for existing active subscription
         existing = await subscription_repository.get_active_for_user(user_id)
-        if existing:
+        if existing and not existing.is_test_purchase:
             raise HTTPException(409, "Active subscription exists")
 
         # Create hosted checkout session (preferred over deprecated subscriptions.create)
@@ -646,7 +646,7 @@ class DodoPaymentService:
                 seller=subscription.seller,
                 price=_price_paid(subscription),
                 next_billing_cycle=APPLE_PLAN_OF_PRODUCT.get(subscription.next_product_id),
-                also_paying=other if second else None,
+                also_paying=other if second and not second.is_test_purchase else None,
                 plan_type=PlanType.PRO,
                 status=_subscription_status(subscription.status),
             )

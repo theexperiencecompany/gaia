@@ -28,9 +28,11 @@ from app.db.repositories.subscriptions import subscription_repository
 from app.db.repositories.users import user_repository
 from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.outbox_models import (
+    AppleEndedEmail,
     InboxDeskProvision,
     Owed,
     PaidPersonSync,
+    SellerOverlap,
     SubscriptionAutomationSync,
     SubscriptionWelcomeEmail,
 )
@@ -138,6 +140,9 @@ def _active_state(data: SubscriptionSnapshot) -> SubscriptionUpdate:
     rather than write null over the stored value.
     """
     desired = SubscriptionUpdate(status=SubscriptionStatus.ACTIVE, customer_id=data.customer_id)
+    if data.seller is Seller.APPLE:
+        # Bought again on a second GAIA account, it is that one's from now on.
+        desired.user_id = data.user_id
     if data.next_billing_date is not None:
         desired.next_billing_date = data.next_billing_date
     if data.previous_billing_date is not None:
@@ -343,9 +348,11 @@ async def sync_paid_person_properties(request: PaidPersonSync) -> None:
     one this change lapsed. Raises RepositoryError when a read fails, for the
     caller to retry; a changed row that is gone is logged, since no retry brings it back.
     """
-    current = await subscription_repository.get_active_for_user(
-        request.user_id
-    ) or await subscription_repository.get_by_seller_id(request.seller, request.subscription_id)
+    current = await subscription_repository.get_active_for_user(request.user_id)
+    if current is None or current.is_test_purchase:
+        current = await subscription_repository.get_by_seller_id(
+            request.seller, request.subscription_id
+        )
     if current is None:
         log.error(
             f"{LogTag.PAYMENT} Paid person properties not synced: the row is gone",
@@ -452,12 +459,16 @@ def _owed_automation(event: SubscriptionEvent, user_id: str, status: str | None)
 
 
 def _owed_by_activation(event: SubscriptionEvent, user_id: str) -> list[Owed]:
-    """Return what a newly created subscription owes: the welcome, and its automation back on."""
+    """Return what a newly created subscription owes: its automation, and the welcome when it was paid for."""
+    owed = _owed_automation(event, user_id, SubscriptionStatus.ACTIVE.value)
+    if event.data.is_test:
+        return owed
     subscription_id = event.data.subscription_id
     welcome = SubscriptionWelcomeEmail(user_id=user_id, subscription_id=subscription_id)
     return [
         Owed(payload=welcome, key=subscription_id),
-        *_owed_automation(event, user_id, SubscriptionStatus.ACTIVE.value),
+        *owed,
+        Owed(payload=SellerOverlap(user_id=user_id), key=_event_key(event)),
     ]
 
 
@@ -466,10 +477,14 @@ def _owed_by_transition(
 ) -> list[Owed]:
     """Return what an applied change owes: its automation, and the paid state it moved."""
     owed = _owed_automation(event, user_id, changes.status)
-    if (
-        not event.data.is_test
-        and {"status", "cancel_at_next_billing_date"} & changes.model_fields_set
-    ):
+    if event.data.is_test:
+        return owed
+    if changes.status == SubscriptionStatus.ACTIVE.value:
+        owed.append(Owed(payload=SellerOverlap(user_id=user_id), key=_event_key(event)))
+    if event.data.seller is Seller.APPLE and changes.status == SubscriptionStatus.EXPIRED.value:
+        ended = AppleEndedEmail(user_id=user_id, subscription_id=event.data.subscription_id)
+        owed.append(Owed(payload=ended, key=_event_key(event)))
+    if {"status", "cancel_at_next_billing_date"} & changes.model_fields_set:
         paid = PaidPersonSync(
             user_id=user_id, seller=event.data.seller, subscription_id=event.data.subscription_id
         )
@@ -577,6 +592,7 @@ async def apply_subscription_event(event: SubscriptionEvent) -> SubscriptionEven
         )
         return SubscriptionEventResult(SubscriptionEventOutcome.UNCHANGED, row.user_id)
 
+    owner = changes.user_id or row.user_id
     # The staleness rule again, as a condition on the write itself.
     applied = await subscription_repository.apply_update_by_seller_id(
         data.seller,
@@ -585,9 +601,7 @@ async def apply_subscription_event(event: SubscriptionEvent) -> SubscriptionEven
         if_not_newer_than=event.occurred_at,
     )
     if applied:
-        await outbox_repository.add(
-            _owed_by_transition(event, row.user_id, changes), user_id=row.user_id
-        )
+        await outbox_repository.add(_owed_by_transition(event, owner, changes), user_id=owner)
     if not applied:
         log.warning(
             f"{LogTag.PAYMENT} Stale subscription event ignored at write time",
@@ -596,7 +610,7 @@ async def apply_subscription_event(event: SubscriptionEvent) -> SubscriptionEven
             event_at=event.occurred_at.strftime(EVENT_TIME_FORMAT),
         )
         return SubscriptionEventResult(SubscriptionEventOutcome.STALE, row.user_id)
-    current_unit().after_commit(partial(_after_transition, event, row.user_id, changes))
+    current_unit().after_commit(partial(_after_transition, event, owner, changes))
 
     log.info(
         f"{LogTag.PAYMENT} Subscription event applied",
@@ -604,7 +618,7 @@ async def apply_subscription_event(event: SubscriptionEvent) -> SubscriptionEven
         subscription_id=data.subscription_id,
         changed_fields=sorted(changes.model_fields_set),
     )
-    return SubscriptionEventResult(SubscriptionEventOutcome.APPLIED, row.user_id)
+    return SubscriptionEventResult(SubscriptionEventOutcome.APPLIED, owner)
 
 
 async def _after_transition(
