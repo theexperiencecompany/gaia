@@ -29,12 +29,16 @@ Search stored memories using a natural language query.
 Fast indexed recall over everything remembered about the user: semantically
 similar facts rank first. Use it to recall preferences, people, plans, or any
 context from past interactions. Pass `folder` to scope the search to one
-folder of the memory tree (and its subfolders).
+folder of the memory tree (and its subfolders). When the user names a time
+("last week", "in March", "since I moved"), work out the dates and pass `since`
+and `until`: they match both when something happened and when it was said.
 
 Args:
     query: The search query text
     limit: Maximum number of results to return
     folder: Optional folder path to search within (e.g. 'relationships')
+    since: Earliest day to search, as YYYY-MM-DD
+    until: Latest day to search, as YYYY-MM-DD
     config: Runtime configuration containing user context
 
 Returns:
@@ -80,10 +84,13 @@ what you did for them).
 
 Answers "when did we last talk about X" or "have I worked on Y before":
 recent journal lines are matched verbatim, older days through their
-summaries. For a specific date, use get_journal instead.
+summaries. Pass `since` and `until` to search another span of days. For one
+specific date, use get_journal instead.
 
 Args:
     query: What to look for in past activity
+    since: Earliest day to search, as YYYY-MM-DD
+    until: Latest day to search, as YYYY-MM-DD
     config: Runtime configuration containing user context
 
 Returns:

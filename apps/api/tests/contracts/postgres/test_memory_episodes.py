@@ -10,6 +10,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 
+from app.db.memory_scope import TimeWindow
 from app.memory.pg_store import (
     EpisodeEntry,
     append_episode_entries,
@@ -68,7 +69,7 @@ async def test_a_repeated_line_is_not_appended_twice() -> None:
 async def test_search_matches_a_line_and_returns_its_fields() -> None:
     await append_episode_entries(OWNER, DAY, [_line("Booked flights"), _line("Packed")])
 
-    hits = await search_episode_entries(OWNER, ["flight"], since=DAY, limit=5)
+    hits = await search_episode_entries(OWNER, ["flight"], window=TimeWindow(since=DAY), limit=5)
 
     assert hits == [(DAY, _line("Booked flights"))]
 

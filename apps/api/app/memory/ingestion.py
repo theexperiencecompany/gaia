@@ -270,11 +270,10 @@ async def _close_resolved_agenda_items(user_id: str, items: list[str]) -> int:
         similar = await memory_vectors.nearest_memories(user_id, active_model().name, embedding, 1)
         if not similar or similar[0][1] < active_model().same_item_similarity:
             continue
-        memory_id = similar[0][0]
-        rows = await pg_store.get_memories_by_ids(user_id, [memory_id])
-        if not rows or rows[0].category_path != AGENDA_CATEGORY_PATH:
+        row = similar[0][0]
+        if row.category_path != AGENDA_CATEGORY_PATH:
             continue
-        if await forget_memory(user_id, memory_id, f"agenda item resolved: {item}"):
+        if await forget_memory(user_id, str(row.id), f"agenda item resolved: {item}"):
             closed += 1
     return closed
 

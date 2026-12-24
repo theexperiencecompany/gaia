@@ -5,6 +5,7 @@ is mocked; the fusion, filtering, scoring and assembly logic under test is real.
 """
 
 import asyncio
+from contextlib import ExitStack
 from datetime import UTC, date as date_type, datetime, timedelta
 from fnmatch import fnmatch
 import inspect
@@ -24,6 +25,7 @@ from app.constants.memory import (
     EPISODE_SEARCH_DAYS,
     EPISODE_SEARCH_MIN_TOKEN_LENGTH,
     GRAPH_EXPANSION_MAX_SIBLINGS,
+    GRAPH_EXPANSION_SOURCE_RESULTS,
     HOSTED_EMBEDDING_MODEL,
     IMPORTANCE_BOOST_BASE,
     IMPORTANCE_BOOST_WEIGHT,
@@ -37,6 +39,7 @@ from app.constants.memory import (
     MemoryKind,
     MemoryRelationType,
 )
+from app.db.memory_scope import EVERYTHING, RecallScope, TimeWindow
 from app.db.tables.memory import MemoryRecord
 from app.db.vector import memory_vectors
 from app.embeddings.engine import active_model
@@ -47,10 +50,7 @@ from app.memory.retrieval import (
     _drop_below_relevance,
     _elapsed_ms,
     _episode_summary_search,
-    _graph_siblings,
-    _hydrate_candidates,
     _importance_boost,
-    _in_category,
     _recall_cache_key,
     _recency_boost,
     _rerank_and_boost,
@@ -67,6 +67,7 @@ from shared.py.wide_events import wide_task
 from tests.helpers import WideEventRecorder, captured_wide_event, last_await, unchecked
 
 USER = "507f1f77bcf86cd799439011"
+MARCH = TimeWindow(date_type(2026, 3, 1), date_type(2026, 3, 31))
 
 
 def freeze_time(*args, **kwargs):
@@ -226,32 +227,6 @@ class TestImportanceBoost:
         assert _importance_boost(make_row(importance=0.2)) < _importance_boost(
             make_row(importance=0.9)
         )
-
-
-# ---------------------------------------------------------------------------
-# _in_category
-# ---------------------------------------------------------------------------
-
-
-class TestInCategory:
-    @pytest.mark.parametrize(
-        ("path", "prefix", "expected"),
-        [
-            ("work", "work", True),
-            ("work/gaia", "work", True),
-            ("work/gaia/api", "work", True),
-            # The trap: a sibling folder that merely starts with the prefix
-            # string must NOT match — "workshop" is not under "work".
-            ("workshop", "work", False),
-            ("work-notes", "work", False),
-            ("health", "work", False),
-            ("work", "work/gaia", False),
-        ],
-    )
-    def test_prefix_matching_respects_path_segments(
-        self, path: str, prefix: str, expected: bool
-    ) -> None:
-        assert _in_category(path, prefix) is expected
 
 
 # ---------------------------------------------------------------------------
@@ -481,8 +456,10 @@ class TestRecallCacheKey:
         "knob",
         [
             {"limit": 3},
-            {"category_prefix": "work"},
-            {"kinds": [MemoryKind.EXPERIENCE]},
+            {"scope": RecallScope(folder="work")},
+            {"scope": RecallScope(kinds=[MemoryKind.EXPERIENCE])},
+            {"scope": RecallScope(window=TimeWindow(since=date_type(2026, 3, 1)))},
+            {"scope": RecallScope(window=TimeWindow(until=date_type(2026, 3, 1)))},
             {"include_graph_expansion": False},
         ],
     )
@@ -499,98 +476,11 @@ class TestRecallCacheKey:
             "recall", "user-b", "q"
         )
 
-    def test_kind_order_does_not_change_the_key(self) -> None:
-        assert _recall_cache_key(
-            "recall", USER, "q", kinds=[MemoryKind.FACT, MemoryKind.EXPERIENCE]
-        ) == _recall_cache_key("recall", USER, "q", kinds=[MemoryKind.EXPERIENCE, MemoryKind.FACT])
-
 
 async def test_invalidate_recall_cache_deletes_the_user_scoped_pattern() -> None:
     with patch.object(retrieval, "delete_cache", new=AsyncMock()) as mock_delete:
         await invalidate_recall_cache(USER)
     mock_delete.assert_awaited_once_with(MEMORY_SEARCH_CACHE_PATTERN.format(user_id=USER))
-
-
-# ---------------------------------------------------------------------------
-# _hydrate_candidates
-# ---------------------------------------------------------------------------
-
-
-class TestHydrateCandidates:
-    async def _hydrate(
-        self,
-        fused_ids: list[str],
-        fts_hits: list[tuple[MemoryRecord, float]],
-        extra_rows: list[MemoryRecord],
-        **kwargs,
-    ) -> list[MemoryRecord]:
-        kwargs.setdefault("category_prefix", None)
-        kwargs.setdefault("kinds", None)
-        with patch.object(pg_store, "get_memories_by_ids", new=AsyncMock(return_value=extra_rows)):
-            return await _hydrate_candidates(USER, fused_ids, fts_hits, **kwargs)
-
-    async def test_preserves_fused_ranking_order(self) -> None:
-        first, second = make_row("first"), make_row("second")
-        got = await self._hydrate([str(second.id), str(first.id)], [], [first, second])
-        assert [row.content for row in got] == ["second", "first"]
-
-    async def test_reuses_fts_rows_instead_of_refetching_them(self) -> None:
-        row = make_row("from fts")
-        fetch = AsyncMock(return_value=[])
-        with patch.object(pg_store, "get_memories_by_ids", new=fetch):
-            got = await _hydrate_candidates(
-                USER, [str(row.id)], [(row, 0.9)], category_prefix=None, kinds=None
-            )
-        assert got == [row]
-        fetch.assert_awaited_once_with(USER, [])
-
-    async def test_id_with_no_row_is_skipped(self) -> None:
-        got = await self._hydrate([str(uuid.uuid4())], [], [])
-        assert got == []
-
-    async def test_superseded_row_is_filtered_out(self) -> None:
-        stale = make_row("old version", is_latest=False)
-        got = await self._hydrate([str(stale.id)], [], [stale])
-        assert got == []
-
-    async def test_forgotten_row_is_filtered_out(self) -> None:
-        gone = make_row("forgotten", is_forgotten=True)
-        got = await self._hydrate([str(gone.id)], [], [gone])
-        assert got == []
-
-    async def test_expired_forget_after_is_filtered_out(self) -> None:
-        expired = make_row("expired", forget_after=datetime.now(UTC) - timedelta(seconds=1))
-        got = await self._hydrate([str(expired.id)], [], [expired])
-        assert got == []
-
-    async def test_future_forget_after_is_still_live(self) -> None:
-        live = make_row("still valid", forget_after=datetime.now(UTC) + timedelta(days=1))
-        got = await self._hydrate([str(live.id)], [], [live])
-        assert got == [live]
-
-    async def test_kinds_filter_excludes_other_kinds(self) -> None:
-        fact = make_row("a fact", kind=MemoryKind.FACT.value)
-        experience = make_row("an experience", kind=MemoryKind.EXPERIENCE.value)
-        got = await self._hydrate(
-            [str(fact.id), str(experience.id)],
-            [],
-            [fact, experience],
-            kinds=[MemoryKind.FACT],
-        )
-        assert got == [fact]
-
-    async def test_empty_kinds_list_does_not_filter(self) -> None:
-        fact = make_row("a fact", kind=MemoryKind.FACT.value)
-        got = await self._hydrate([str(fact.id)], [], [fact], kinds=[])
-        assert got == [fact]
-
-    async def test_category_prefix_scopes_to_the_subtree(self) -> None:
-        inside = make_row("inside", category_path="work/gaia")
-        outside = make_row("outside", category_path="workshop")
-        got = await self._hydrate(
-            [str(inside.id), str(outside.id)], [], [inside, outside], category_prefix="work"
-        )
-        assert got == [inside]
 
 
 # ---------------------------------------------------------------------------
@@ -785,97 +675,6 @@ def _entity(entity_id: uuid.UUID | None = None, name: str = "Nadia") -> MagicMoc
     return entity
 
 
-class TestGraphSiblings:
-    async def test_no_entities_returns_no_siblings_without_a_second_query(self) -> None:
-        siblings = AsyncMock()
-        with (
-            patch.object(pg_store, "get_entities_for_memories", new=AsyncMock(return_value={})),
-            patch.object(pg_store, "get_memories_for_entities", new=siblings),
-        ):
-            got = await _graph_siblings(USER, [make_row("only")], kinds=None)
-        assert got == []
-        siblings.assert_not_awaited()
-
-    async def test_returns_only_the_siblings_not_the_source_pool(self) -> None:
-        base = [make_row("base")]
-        sibling = make_row("sibling")
-        with (
-            patch.object(
-                pg_store,
-                "get_entities_for_memories",
-                new=AsyncMock(return_value={base[0].id: [_entity()]}),
-            ),
-            patch.object(
-                pg_store,
-                "get_memories_for_entities",
-                new=AsyncMock(return_value=[sibling]),
-            ),
-        ):
-            got = await _graph_siblings(USER, base, kinds=None)
-        assert [row.content for row in got] == ["sibling"]
-
-    async def test_only_the_top_results_supply_source_entities(self) -> None:
-        from app.constants.memory import GRAPH_EXPANSION_SOURCE_RESULTS
-
-        base = [make_row(f"c{i}") for i in range(GRAPH_EXPANSION_SOURCE_RESULTS + 3)]
-        entities = AsyncMock(return_value={})
-        with patch.object(pg_store, "get_entities_for_memories", new=entities):
-            await _graph_siblings(USER, base, kinds=None)
-        entities.assert_awaited_once_with([row.id for row in base[:GRAPH_EXPANSION_SOURCE_RESULTS]])
-
-    async def test_existing_candidates_are_excluded_and_filters_forwarded(self) -> None:
-        base = [make_row("base")]
-        fetch = AsyncMock(return_value=[])
-        with (
-            patch.object(
-                pg_store,
-                "get_entities_for_memories",
-                new=AsyncMock(return_value={base[0].id: [_entity()]}),
-            ),
-            patch.object(pg_store, "get_memories_for_entities", new=fetch),
-        ):
-            await _graph_siblings(USER, base, kinds=[MemoryKind.FACT])
-        kwargs = last_await(fetch).kwargs
-        assert kwargs["exclude_memory_ids"] == [base[0].id]
-        assert kwargs["kinds"] == [MemoryKind.FACT.value]
-        assert kwargs["limit"] == GRAPH_EXPANSION_MAX_SIBLINGS
-        assert last_await(fetch).args[0] == USER
-
-    async def test_no_kinds_filter_is_forwarded_as_none(self) -> None:
-        base = [make_row("base")]
-        fetch = AsyncMock(return_value=[])
-        with (
-            patch.object(
-                pg_store,
-                "get_entities_for_memories",
-                new=AsyncMock(return_value={base[0].id: [_entity()]}),
-            ),
-            patch.object(pg_store, "get_memories_for_entities", new=fetch),
-        ):
-            await _graph_siblings(USER, base, kinds=None)
-        assert last_await(fetch).kwargs["kinds"] is None
-
-    async def test_duplicate_entities_across_memories_are_deduplicated(self) -> None:
-        base = [make_row("a"), make_row("b")]
-        shared = _entity()
-        fetch = AsyncMock(return_value=[])
-        with (
-            patch.object(
-                pg_store,
-                "get_entities_for_memories",
-                new=AsyncMock(return_value={base[0].id: [shared], base[1].id: [shared]}),
-            ),
-            patch.object(pg_store, "get_memories_for_entities", new=fetch),
-        ):
-            await _graph_siblings(USER, base, kinds=None)
-        assert last_await(fetch).args[1] == [shared.id]
-
-
-# ---------------------------------------------------------------------------
-# build_entries
-# ---------------------------------------------------------------------------
-
-
 class TestBuildEntries:
     async def test_maps_rows_to_entries_with_rounded_scores(self) -> None:
         row = make_row("mapped")
@@ -916,17 +715,6 @@ class TestBuildEntries:
         assert last_await(fetch_entities).args == ([child.id],)
         assert entries[0].previous_content == "lives in Bengaluru"
 
-    async def test_no_parent_lookup_when_nothing_superseded_anything(self) -> None:
-        row = make_row("standalone")
-        fetch = AsyncMock(return_value=[])
-        with (
-            patch.object(pg_store, "get_entities_for_memories", new=AsyncMock(return_value={})),
-            patch.object(pg_store, "get_memories_by_ids", new=fetch),
-        ):
-            entries = await build_entries([(row, 0.9)])
-        fetch.assert_not_awaited()
-        assert entries[0].previous_content is None
-
     async def test_extends_relation_does_not_fetch_a_previous_version(self) -> None:
         parent = make_row("original")
         child = make_row(
@@ -938,7 +726,7 @@ class TestBuildEntries:
             patch.object(pg_store, "get_memories_by_ids", new=fetch),
         ):
             entries = await build_entries([(child, 0.9)])
-        fetch.assert_not_awaited()
+        fetch.assert_awaited_once_with(USER, [])
         assert entries[0].previous_content is None
 
     async def test_parent_expiring_exactly_now_is_already_expired(self) -> None:
@@ -1048,7 +836,18 @@ class _RecallHarness:
     ):
         return (
             patch.object(retrieval, "embed_query", new=AsyncMock(return_value=[0.1] * 8)),
-            patch.object(memory_vectors, "nearest_memories", new=AsyncMock(return_value=ann)),
+            patch.object(
+                memory_vectors,
+                "nearest_memories",
+                new=AsyncMock(
+                    return_value=[
+                        (row, similarity)
+                        for memory_id, similarity in ann
+                        for row in rows
+                        if str(row.id) == memory_id
+                    ]
+                ),
+            ),
             patch.object(pg_store, "fts_search", new=AsyncMock(return_value=fts)),
             patch.object(pg_store, "get_memories_by_ids", new=AsyncMock(return_value=rows)),
             patch.object(
@@ -1058,7 +857,7 @@ class _RecallHarness:
             ),
             patch.object(
                 pg_store,
-                "get_memories_for_entities",
+                "get_sibling_memories",
                 new=AsyncMock(return_value=siblings or []),
             ),
             patch.object(retrieval, "rerank", new=self.fake_rerank),
@@ -1066,8 +865,6 @@ class _RecallHarness:
 
 
 async def _run_recall(harness: _RecallHarness, patches, *, query: str = "the query", **kwargs):
-    from contextlib import ExitStack
-
     with ExitStack() as stack:
         for patcher in patches:
             stack.enter_context(patcher)
@@ -1079,8 +876,6 @@ class TestRecallCaching:
 
     @staticmethod
     async def _recall_twice(harness: _RecallHarness, patches) -> list:
-        from contextlib import ExitStack
-
         results = []
         with ExitStack() as stack:
             for patcher in patches:
@@ -1263,11 +1058,8 @@ class TestRecall:
             "embed_ms",
             "ann_ms",
             "fts_ms",
-            "fusion_ms",
-            "hydrate_ms",
             "siblings_ms",
             "rerank_ms",
-            "build_ms",
             "total_ms",
         }
 
@@ -1296,20 +1088,40 @@ class TestRecall:
         assert len(harness.rerank_inputs[0]) == RERANK_CANDIDATES + 4
         assert len(result.memories) == RERANK_CANDIDATES + 4
 
-    async def test_superseded_row_never_reaches_the_reranker(self) -> None:
-        stale = make_row("old value", is_latest=False)
-        live = make_row("current value")
+    async def test_every_leg_searches_only_the_callers_scope(self) -> None:
+        """Filtering the nearest 30 afterwards found nothing when all 30 sat outside the folder."""
+        row = make_row("the answer")
+        scope = RecallScope(folder="work", window=TimeWindow(since=date_type(2026, 3, 1)))
         harness = _RecallHarness()
-        harness.rerank_scores = {"current value": 5.0}
-        result = await _run_recall(
-            harness,
-            harness.patches(
-                ann=[(str(stale.id), 0.99), (str(live.id), 0.5)], fts=[], rows=[stale, live]
-            ),
-            include_graph_expansion=False,
+        patches = harness.patches(ann=[(str(row.id), 0.9)], fts=[], rows=[row])
+        with ExitStack() as stack:
+            _, nearest, fts, _, _, siblings, _ = [stack.enter_context(p) for p in patches]
+            await inspect.unwrap(recall)(USER, "the query", scope=scope)
+
+        assert nearest.await_args.kwargs["scope"] == scope
+        assert fts.await_args.kwargs["scope"] == scope
+        # A related memory may be filed in another folder, but not in another time.
+        assert siblings.await_args.kwargs["scope"] == RecallScope(window=scope.window)
+
+    async def test_the_strongest_matches_supply_the_siblings_and_the_whole_pool_is_excluded(
+        self,
+    ) -> None:
+        base = [make_row(f"fact {i}") for i in range(GRAPH_EXPANSION_SOURCE_RESULTS + 2)]
+        patches = _RecallHarness().patches(
+            ann=[(str(row.id), 0.9 - i * 0.1) for i, row in enumerate(base)], fts=[], rows=base
         )
-        assert "old value" not in harness.rerank_inputs[0]
-        assert [memory.content for memory in result.memories] == ["current value"]
+        with ExitStack() as stack:
+            siblings = [stack.enter_context(p) for p in patches][5]
+            await inspect.unwrap(recall)(USER, "the query")
+
+        ids = [row.id for row in base]
+        siblings.assert_awaited_once_with(
+            USER,
+            ids[:GRAPH_EXPANSION_SOURCE_RESULTS],
+            exclude_ids=ids,
+            limit=GRAPH_EXPANSION_MAX_SIBLINGS,
+            scope=EVERYTHING,
+        )
 
     async def test_fts_only_hit_is_recalled_without_any_ann_hit(self) -> None:
         row = make_row("PROJ-4821 tracks the refactor")
@@ -1558,7 +1370,35 @@ class TestRecallEpisodes:
         assert last_await(search).args == (USER, ["nadia's", "birthday"])
         assert last_await(search).kwargs["limit"] == EPISODE_ENTRY_CANDIDATES
         expected_since = date_type(2026, 3, 15) - timedelta(days=EPISODE_SEARCH_DAYS)
-        assert last_await(search).kwargs["since"] == expected_since
+        assert last_await(search).kwargs["window"] == TimeWindow(since=expected_since)
+
+    @pytest.mark.parametrize(
+        ("asked", "searched"),
+        [
+            (
+                TimeWindow(date_type(2025, 6, 1), date_type(2025, 6, 30)),
+                TimeWindow(date_type(2025, 6, 1), date_type(2025, 6, 30)),
+            ),
+            (
+                TimeWindow(until=date_type(2025, 6, 30)),
+                TimeWindow(
+                    date_type(2025, 6, 30) - timedelta(days=EPISODE_SEARCH_DAYS),
+                    date_type(2025, 6, 30),
+                ),
+            ),
+        ],
+    )
+    async def test_a_named_time_replaces_the_default_lookback(
+        self, asked: TimeWindow, searched: TimeWindow
+    ) -> None:
+        search, summaries = AsyncMock(return_value=[]), AsyncMock(return_value=[])
+        with (
+            patch.object(pg_store, "search_episode_entries", new=search),
+            patch.object(retrieval, "_episode_summary_search", new=summaries),
+        ):
+            await recall_episodes(USER, "the trip", window=asked)
+        assert last_await(search).kwargs["window"] == searched
+        assert last_await(summaries).args[3] == asked
 
 
 class TestEpisodeSummarySearch:
@@ -1574,18 +1414,18 @@ class TestEpisodeSummarySearch:
             patch.object(retrieval, "embed_query", new=AsyncMock(return_value=[0.1])),
             patch.object(memory_vectors, "nearest_episodes", new=nearest),
         ):
-            hits = await _episode_summary_search(USER, "productive", 5)
+            hits = await _episode_summary_search(USER, "productive", 5, MARCH)
         assert hits == [
             EpisodeHit(date=date_type(2026, 3, 12), text="a productive day", score=0.8123)
         ]
-        nearest.assert_awaited_once_with(USER, active_model().name, [0.1], 5)
+        nearest.assert_awaited_once_with(USER, active_model().name, [0.1], 5, window=MARCH)
 
     async def test_no_matching_days_gives_no_hits(self) -> None:
         with (
             patch.object(retrieval, "embed_query", new=AsyncMock(return_value=[0.1])),
             patch.object(memory_vectors, "nearest_episodes", new=AsyncMock(return_value=[])),
         ):
-            assert await _episode_summary_search(USER, "q", 5) == []
+            assert await _episode_summary_search(USER, "q", 5, MARCH) == []
 
 
 class TestRecallTranscripts:
@@ -1603,10 +1443,10 @@ class TestRecallTranscripts:
             patch.object(retrieval, "embed_query", new=AsyncMock(return_value=[0.5, 0.5])),
             patch.object(memory_vectors, "nearest_conversation_chunks", new=query_chunks),
         ):
-            got = await recall_transcripts(USER, "that list you gave me")
+            got = await recall_transcripts(USER, "that list you gave me", window=MARCH)
         assert got == [("2026-03-12", "the exact passage", 0.91)]
         query_chunks.assert_awaited_once_with(
-            USER, active_model().name, [0.5, 0.5], TRANSCRIPT_RECALL_LIMIT
+            USER, active_model().name, [0.5, 0.5], TRANSCRIPT_RECALL_LIMIT, window=MARCH
         )
 
     async def test_custom_limit_is_forwarded(self) -> None:
@@ -1632,7 +1472,9 @@ class TestEpisodeSearchWindowFollowsTheUsersTimezone:
         ):
             await retrieval.recall_episodes("u1", "ran the release")
 
-        assert last_await(search).kwargs["since"] == local - timedelta(days=EPISODE_SEARCH_DAYS)
+        assert last_await(search).kwargs["window"] == TimeWindow(
+            since=local - timedelta(days=EPISODE_SEARCH_DAYS)
+        )
 
 
 class TestInteractiveRecallEmbeds:
@@ -1656,7 +1498,7 @@ class TestInteractiveRecallEmbeds:
             patch.object(retrieval, "embed_query", new=fake_embed),
             patch.object(memory_vectors, "nearest_memories", new=fake_query),
         ):
-            hits = await retrieval._ann_search(USER, "the query", {})
+            hits = await retrieval._ann_search(USER, "the query", EVERYTHING, {})
 
         assert seen["embed"] == ("the query", True)
         assert seen["vector"] == [0.42]
@@ -1670,7 +1512,9 @@ class TestInteractiveRecallEmbeds:
             seen["embed"] = (query, interactive)
             return [0.7]
 
-        async def fake_chunks(user_id: str, model: str, embedding: list[float], limit: int):
+        async def fake_chunks(
+            user_id: str, model: str, embedding: list[float], limit: int, **_: object
+        ):
             seen["vector"] = embedding
             return []
 
@@ -1690,7 +1534,9 @@ class TestInteractiveRecallEmbeds:
             seen["embed"] = (query, interactive)
             return [0.55]
 
-        async def fake_episodes(user_id: str, model: str, embedding: list[float], limit: int):
+        async def fake_episodes(
+            user_id: str, model: str, embedding: list[float], limit: int, **_: object
+        ):
             seen["vector"] = embedding
             return []
 
@@ -1698,7 +1544,7 @@ class TestInteractiveRecallEmbeds:
             patch.object(retrieval, "embed_query", new=fake_embed),
             patch.object(memory_vectors, "nearest_episodes", new=fake_episodes),
         ):
-            await retrieval._episode_summary_search(USER, "the query", 5)
+            await retrieval._episode_summary_search(USER, "the query", 5, MARCH)
 
         assert seen["embed"] == ("the query", True)
         assert seen["vector"] == [0.55]
@@ -1732,7 +1578,7 @@ class TestInteractiveRecallEmbeds:
             ),
             patch.object(memory_vectors, "nearest_memories", new=query_similar),
         ):
-            hits = await retrieval._ann_search(USER, "the query", {})
+            hits = await retrieval._ann_search(USER, "the query", EVERYTHING, {})
         assert hits is None
         query_similar.assert_not_awaited()
 
@@ -1755,7 +1601,7 @@ class TestInteractiveRecallEmbeds:
             ),
             patch.object(memory_vectors, "nearest_episodes", new=query_episodes),
         ):
-            assert await retrieval._episode_summary_search(USER, "q", 5) == []
+            assert await retrieval._episode_summary_search(USER, "q", 5, MARCH) == []
         query_episodes.assert_not_awaited()
 
     async def test_embed_query_interactive_warns_with_context_when_the_sidecar_fails(self) -> None:

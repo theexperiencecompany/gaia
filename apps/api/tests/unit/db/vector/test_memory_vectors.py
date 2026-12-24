@@ -4,7 +4,6 @@ from datetime import UTC, date, datetime
 from unittest.mock import MagicMock
 import uuid
 
-import pytest
 from sqlalchemy.sql import ClauseElement
 
 from app.constants.memory import (
@@ -13,6 +12,8 @@ from app.constants.memory import (
     HNSW_ITERATIVE_SCAN,
     HOSTED_EMBEDDING_MODEL,
 )
+from app.db.memory_scope import RecallScope
+from app.db.tables.memory import MemoryRecord
 from app.db.vector import memory_vectors
 from app.db.vector.memory_vectors import ChunkHit, EpisodeHit
 from tests._harness.pg_session import compiled, executed, new_session, patched_session, rows, scalar
@@ -109,9 +110,10 @@ class TestNearestMemories:
             "set_config_8": True,
         }
         sql, params = _sql(search)
-        assert sql == _expanded(
-            "SELECT memory_embeddings.memory_id, %(param_1)s - (<vec> <=> %(param_2)s) "
-            "AS similarity FROM memory_embeddings JOIN memories "
+        assert sql.startswith("SELECT memories.id, memories.user_id")
+        assert sql[sql.index("%(param_1)s - ") :] == _expanded(
+            "%(param_1)s - (<vec> <=> %(param_2)s) "
+            "AS similarity FROM memories JOIN memory_embeddings "
             "ON memories.id = memory_embeddings.memory_id "
             "AND memories.user_id = memory_embeddings.user_id "
             "WHERE memory_embeddings.user_id = %(user_id_1)s "
@@ -142,32 +144,27 @@ class TestNearestMemories:
         assert params["param_3"] == 0.25
         assert params["param_4"] == 3
 
-    async def test_hits_come_back_as_string_ids_best_first(self) -> None:
-        low, high = uuid.UUID(int=2), uuid.UUID(int=1)
+    async def test_hits_come_back_as_memories_best_first(self) -> None:
+        low, high = MemoryRecord(content="low"), MemoryRecord(content="high")
         session = new_session(MagicMock(), rows((low, 0.4), (high, 0.9)))
         with patched_session(_SESSION, session):
             hits = await memory_vectors.nearest_memories(USER, MODEL, QUERY, 2)
 
-        assert hits == [(str(high), 0.9), (str(low), 0.4)]
+        assert hits == [(high, 0.9), (low, 0.4)]
 
-
-class TestHasMemories:
-    @pytest.mark.parametrize("found", [True, False])
-    async def test_asks_whether_the_user_has_a_live_vector_under_the_model(
-        self, found: bool
-    ) -> None:
-        session = new_session(scalar(found))
+    async def test_the_scope_filters_the_search_itself(self) -> None:
+        session = new_session(MagicMock(), rows())
         with patched_session(_SESSION, session):
-            assert await memory_vectors.has_memories(USER, MODEL) is found
+            await memory_vectors.nearest_memories(
+                USER, MODEL, QUERY, 2, scope=RecallScope(folder="work")
+            )
 
-        sql, params = _sql(executed(session)[0])
-        assert sql == _expanded(
-            "SELECT EXISTS (SELECT * FROM memory_embeddings, memories "
-            "WHERE memory_embeddings.user_id = %(user_id_1)s "
-            "AND memory_embeddings.model = %(model_1)s "
-            "AND memories.id = memory_embeddings.memory_id AND <live>) AS anon_1"
-        )
-        assert params == {"user_id_1": USER, "model_1": MODEL, "forget_after_1": "<now>"}
+        sql, params = _sql(executed(session)[1])
+        where = sql.split("WHERE")[1].split("ORDER BY")[0]
+        assert "memories.category_path = %(category_path_1)s" in where
+        assert "LIKE %(category_path_2)s || '%%' ESCAPE '/'" in where
+        # The slash is its own escape: "work/" and whatever follows, never "workshop".
+        assert (params["category_path_1"], params["category_path_2"]) == ("work", "work//")
 
 
 class TestUpsertEpisode:

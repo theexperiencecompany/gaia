@@ -45,6 +45,7 @@ from app.constants.memory import (
     MemorySourceType,
     ReconcileOutcome,
 )
+from app.db.memory_scope import EVERYTHING, RecallScope, TimeWindow
 from app.memory.ingestion import MemoryLimitReachedError
 from app.memory.management import MemoryNotFoundError
 from app.memory.retrieval import EpisodeHit
@@ -621,6 +622,43 @@ class TestAddMemory:
 # ---------------------------------------------------------------------------
 
 
+class TestSearchDates:
+    """since and until, shared by the three search tools."""
+
+    MARCH = TimeWindow(date_type(2026, 3, 1), date_type(2026, 3, 31))
+
+    @patch(f"{MODULE}.memory_engine")
+    async def test_every_search_tool_passes_the_dates_on(self, mock_engine: MagicMock) -> None:
+        mock_engine.recall = AsyncMock(return_value=MemorySearchResult(memories=[], total_count=0))
+        mock_engine.recall_episodes = AsyncMock(return_value=[])
+        mock_engine.recall_transcripts = AsyncMock(return_value=[])
+        for search in (search_memory, search_journal, search_conversations):
+            await tool_coroutine(search, str)(
+                config=_make_config(), query="the trip", since="2026-03-01", until="2026-03-31"
+            )
+
+        assert last_await(mock_engine.recall).kwargs["scope"] == RecallScope(window=self.MARCH)
+        assert last_await(mock_engine.recall_episodes).kwargs["window"] == self.MARCH
+        assert last_await(mock_engine.recall_transcripts).kwargs["window"] == self.MARCH
+
+    @pytest.mark.parametrize(
+        ("since", "until", "message"),
+        [
+            ("last week", None, "YYYY-MM-DD"),
+            (None, "2026-02-30", "YYYY-MM-DD"),
+            ("2026-03-02", "2026-03-01", "must not be after"),
+        ],
+    )
+    @patch(f"{MODULE}.memory_engine")
+    async def test_a_date_the_tool_cannot_use_is_refused_with_the_reason(
+        self, mock_engine: MagicMock, since: str | None, until: str | None, message: str
+    ) -> None:
+        with pytest.raises(ValueError, match=message):
+            await tool_coroutine(search_memory, str)(
+                config=_make_config(), query="q", since=since, until=until
+            )
+
+
 class TestSearchMemory:
     """Tests for the search_memory tool."""
 
@@ -647,7 +685,7 @@ class TestSearchMemory:
         assert "Works at ACME" in result
         assert "0.95" in result
         mock_engine.recall.assert_awaited_once_with(
-            FAKE_USER_ID, "coffee", limit=5, category_prefix=None
+            FAKE_USER_ID, "coffee", limit=5, scope=EVERYTHING
         )
 
     @patch(f"{MODULE}.memory_engine")
@@ -705,7 +743,7 @@ class TestSearchMemory:
         )
 
         assert "in 'relationships'" in result
-        assert last_await(mock_engine.recall).kwargs["category_prefix"] == "relationships"
+        assert last_await(mock_engine.recall).kwargs["scope"] == RecallScope(folder="relationships")
         assert _payloads(stream)[0]["folder"] == "relationships"
 
     @patch(f"{MODULE}.memory_engine")
@@ -962,7 +1000,9 @@ class TestSearchJournal:
         result = await tool_coroutine(search_journal, str)(config=_make_config(), query="shipped")
 
         assert "- 2026-03-12 09:30: shipped the API" in result
-        mock_engine.recall_episodes.assert_awaited_once_with(FAKE_USER_ID, "shipped")
+        mock_engine.recall_episodes.assert_awaited_once_with(
+            FAKE_USER_ID, "shipped", window=TimeWindow()
+        )
 
     @patch(f"{MODULE}.memory_engine")
     async def test_timeless_hit_is_labelled_a_day_summary(
@@ -1048,7 +1088,9 @@ class TestSearchConversations:
 
         assert "[2026-03-12] (match 0.91)" in result
         assert "the exact passage" in result
-        mock_engine.recall_transcripts.assert_awaited_once_with(FAKE_USER_ID, "passage")
+        mock_engine.recall_transcripts.assert_awaited_once_with(
+            FAKE_USER_ID, "passage", window=TimeWindow()
+        )
 
     @patch(f"{MODULE}.memory_engine")
     async def test_long_passages_are_capped_at_the_document_limit(

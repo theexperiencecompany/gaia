@@ -13,12 +13,13 @@ over day summaries.
 """
 
 import asyncio
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date as date_type, datetime, timedelta
 import hashlib
 import math
 import time
 import unicodedata
+import uuid
 
 from app.constants.memory import (
     ANN_CANDIDATES,
@@ -43,11 +44,11 @@ from app.constants.memory import (
     RERANK_CANDIDATES,
     RRF_K,
     TRANSCRIPT_RECALL_LIMIT,
-    MemoryKind,
     MemoryRelationType,
 )
+from app.db.memory_scope import EVERYTHING, RecallScope, TimeWindow
 from app.db.redis import delete_cache
-from app.db.tables.memory import MemoryRecord
+from app.db.tables.memory import MemoryEntity, MemoryRecord
 from app.db.vector import memory_vectors
 from app.decorators.caching import Cacheable
 from app.embeddings.engine import FAIL_FAST_ERRORS, active_model, embed_query, rerank
@@ -78,8 +79,7 @@ def _recall_cache_key(
     query: str,
     *,
     limit: int = DEFAULT_RECALL_LIMIT,
-    category_prefix: str | None = None,
-    kinds: list[MemoryKind] | None = None,
+    scope: RecallScope = EVERYTHING,
     include_graph_expansion: bool = True,
 ) -> str:
     """Build the cache key for recall: user:{id}:memories:{digest}.
@@ -88,8 +88,7 @@ def _recall_cache_key(
     ingestion. All non-user parameters are digested so calls differing in
     any knob never collide.
     """
-    kinds_part = ",".join(sorted(kind.value for kind in kinds)) if kinds else ""
-    payload = f"{query}|{limit}|{category_prefix}|{kinds_part}|{include_graph_expansion}"
+    payload = f"{query}|{limit}|{scope!r}|{include_graph_expansion}"
     digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
     return f"user:{user_id}:memories:{digest}"
 
@@ -109,8 +108,7 @@ async def recall(
     query: str,
     *,
     limit: int = DEFAULT_RECALL_LIMIT,
-    category_prefix: str | None = None,
-    kinds: list[MemoryKind] | None = None,
+    scope: RecallScope = EVERYTHING,
     include_graph_expansion: bool = True,
 ) -> MemorySearchResult:
     """Hybrid memory search: ANN + FTS -> RRF -> rerank -> boosts -> graph hop."""
@@ -118,26 +116,29 @@ async def recall(
     started = time.perf_counter()
 
     ann_result, fts_hits = await asyncio.gather(
-        _ann_search(user_id, query, timings),
-        _fts_search(user_id, query, timings),
+        _ann_search(user_id, query, scope, timings),
+        _fts_search(user_id, query, scope, timings),
     )
     ann_hits = ann_result or []
 
-    stage = time.perf_counter()
-    fused_ids = _rrf_fuse(
-        [memory_id for memory_id, _ in ann_hits], [str(row.id) for row, _ in fts_hits]
-    )
-    timings["fusion_ms"] = _elapsed_ms(stage)
-
-    stage = time.perf_counter()
-    candidates = await _hydrate_candidates(
-        user_id, fused_ids, fts_hits, category_prefix=category_prefix, kinds=kinds
-    )
-    timings["hydrate_ms"] = _elapsed_ms(stage)
+    rows = {str(row.id): row for row, _ in [*ann_hits, *fts_hits]}
+    candidates = [
+        rows[memory_id]
+        for memory_id in _rrf_fuse(
+            [str(row.id) for row, _ in ann_hits], [str(row.id) for row, _ in fts_hits]
+        )
+    ]
 
     stage = time.perf_counter()
     siblings = (
-        await _graph_siblings(user_id, candidates, kinds=kinds)
+        await pg_store.get_sibling_memories(
+            user_id,
+            # The strongest matches name the people and things worth following.
+            [row.id for row in candidates[:GRAPH_EXPANSION_SOURCE_RESULTS]],
+            exclude_ids=[row.id for row in candidates],
+            limit=GRAPH_EXPANSION_MAX_SIBLINGS,
+            scope=scope.across_folders(),
+        )
         if include_graph_expansion and candidates
         else []
     )
@@ -150,17 +151,17 @@ async def recall(
     stage = time.perf_counter()
     # Rerank the combined base+sibling pool together so siblings compete on real
     # query relevance, not a fixed score; the dropoff then cuts the weak tail.
-    ann_similarity = dict(ann_hits)
+    # What an entry shows besides its row is read meanwhile, for the whole pool.
+    ann_similarity = {str(row.id): similarity for row, similarity in ann_hits}
     fts_ids = {str(row.id) for row, _ in fts_hits}
-    scored = await _rerank_and_boost(
-        query, candidates, ann_similarity=ann_similarity, fts_ids=fts_ids
+    scored, details = await asyncio.gather(
+        _rerank_and_boost(query, candidates, ann_similarity=ann_similarity, fts_ids=fts_ids),
+        _entry_details(candidates),
     )
     timings["rerank_ms"] = _elapsed_ms(stage)
 
     kept = _cap_weak_results(_drop_below_relevance(scored))[:limit]
-    stage = time.perf_counter()
-    entries = await build_entries(kept)
-    timings["build_ms"] = _elapsed_ms(stage)
+    entries = [details.entry(row, score) for row, score in kept]
 
     timings["total_ms"] = _elapsed_ms(started)
     log.set(
@@ -195,23 +196,28 @@ async def recall_episodes(
     user_id: str,
     query: str,
     limit: int = DEFAULT_EPISODE_RECALL_LIMIT,
+    *,
+    window: TimeWindow = TimeWindow(),
 ) -> list[EpisodeHit]:
     """Search the journal: verbatim recent entries first, then day summaries.
 
-    Entry hits (token ILIKE over the last EPISODE_SEARCH_DAYS days) are
-    exact evidence of recent activity, so they outrank semantic summary hits,
+    Entry hits (token ILIKE over the window, by default the last
+    EPISODE_SEARCH_DAYS days) are exact evidence of activity, so they outrank semantic summary hits,
     which extend coverage to any past day whose rollover summary matches.
     """
     tokens = tokenize(query)
     # Journal days are keyed by the user's LOCAL date (user_time.py); a UTC
     # anchor started the window a day early/late at timezone edges and could
     # exclude the newest local day entirely.
-    since = await local_today(user_id) - timedelta(days=EPISODE_SEARCH_DAYS)
+    entries_window = window
+    if window.since is None:
+        last_day = window.until or await local_today(user_id)
+        entries_window = replace(window, since=last_day - timedelta(days=EPISODE_SEARCH_DAYS))
     entry_rows, summary_hits = await asyncio.gather(
         pg_store.search_episode_entries(
-            user_id, tokens, since=since, limit=EPISODE_ENTRY_CANDIDATES
+            user_id, tokens, window=entries_window, limit=EPISODE_ENTRY_CANDIDATES
         ),
-        _episode_summary_search(user_id, query, limit),
+        _episode_summary_search(user_id, query, limit, window),
     )
 
     hits = [_episode_hit(date, entry) for date, entry in entry_rows]
@@ -244,8 +250,8 @@ async def _embed_query_interactive(query: str) -> list[float] | None:
 
 
 async def _ann_search(
-    user_id: str, query: str, timings: dict[str, int]
-) -> list[tuple[str, float]] | None:
+    user_id: str, query: str, scope: RecallScope, timings: dict[str, int]
+) -> list[tuple[MemoryRecord, float]] | None:
     """Embed the query and run dense ANN over the user's latest memories.
 
     Returns None when the embedder failed fast, so recall degrades
@@ -259,18 +265,18 @@ async def _ann_search(
 
     stage = time.perf_counter()
     hits = await memory_vectors.nearest_memories(
-        user_id, active_model().name, embedding, ANN_CANDIDATES
+        user_id, active_model().name, embedding, ANN_CANDIDATES, scope=scope
     )
     timings["ann_ms"] = _elapsed_ms(stage)
     return hits
 
 
 async def _fts_search(
-    user_id: str, query: str, timings: dict[str, int]
+    user_id: str, query: str, scope: RecallScope, timings: dict[str, int]
 ) -> list[tuple[MemoryRecord, float]]:
     """Weighted Postgres FTS over live memories."""
     stage = time.perf_counter()
-    hits = await pg_store.fts_search(user_id, query, FTS_CANDIDATES)
+    hits = await pg_store.fts_search(user_id, query, FTS_CANDIDATES, scope=scope)
     timings["fts_ms"] = _elapsed_ms(stage)
     return hits
 
@@ -282,42 +288,6 @@ def _rrf_fuse(*ranked_lists: list[str]) -> list[str]:
         for rank, item_id in enumerate(ranked):
             scores[item_id] = scores.get(item_id, 0.0) + 1.0 / (RRF_K + rank + 1)
     return sorted(scores, key=lambda item_id: scores[item_id], reverse=True)
-
-
-async def _hydrate_candidates(
-    user_id: str,
-    fused_ids: list[str],
-    fts_hits: list[tuple[MemoryRecord, float]],
-    *,
-    category_prefix: str | None,
-    kinds: list[MemoryKind] | None,
-) -> list[MemoryRecord]:
-    """Resolve fused ids to rows (reusing FTS rows) and apply read-time filters.
-
-    The read-time filter re-checks is_latest / is_forgotten /
-    forget_after on the hydrated rows because a flag can flip between
-    the vector query and the row read.
-    """
-    rows_by_id: dict[str, MemoryRecord] = {str(row.id): row for row, _ in fts_hits}
-    missing = [memory_id for memory_id in fused_ids if memory_id not in rows_by_id]
-    for row in await pg_store.get_memories_by_ids(user_id, missing):
-        rows_by_id[str(row.id)] = row
-
-    now = datetime.now(UTC)
-    kind_values = {kind.value for kind in kinds} if kinds else None
-    candidates: list[MemoryRecord] = []
-    for memory_id in fused_ids:
-        row = rows_by_id.get(memory_id)
-        if row is None or not row.is_latest or row.is_forgotten:
-            continue
-        if row.forget_after is not None and row.forget_after <= now:
-            continue
-        if kind_values and row.kind not in kind_values:
-            continue
-        if category_prefix and not _in_category(row.category_path, category_prefix):
-            continue
-        candidates.append(row)
-    return candidates
 
 
 @dataclass
@@ -459,80 +429,65 @@ def _importance_boost(row: MemoryRecord) -> float:
     return IMPORTANCE_BOOST_BASE + IMPORTANCE_BOOST_WEIGHT * row.importance
 
 
-async def _graph_siblings(
-    user_id: str,
-    candidates: list[MemoryRecord],
-    *,
-    kinds: list[MemoryKind] | None,
-) -> list[MemoryRecord]:
-    """1-hop entity siblings for the candidate pool, excluding the pool itself.
+@dataclass(frozen=True)
+class _EntryDetails:
+    """What the entries of a pool show besides their own rows: linked entities, and what each replaced."""
 
-    The top GRAPH_EXPANSION_SOURCE_RESULTS candidates supply source entities;
-    their other memories join the pool so the reranker scores them on real
-    query relevance. Siblings pass the kinds filter, but not category_prefix,
-    since crossing category boundaries is the point.
+    entities: dict[uuid.UUID, list[MemoryEntity]]
+    replaced: dict[uuid.UUID, str]
+
+    def entry(self, row: MemoryRecord, score: float) -> MemoryEntry:
+        """Map one of the pool's rows to its API entry."""
+        entry = row_to_entry(row, self.entities.get(row.id, []), relevance_score=round(score, 4))
+        entry.previous_content = self.replaced.get(row.id)
+        return entry
+
+
+async def _entry_details(rows: list[MemoryRecord]) -> _EntryDetails:
+    """Read the pool's entities and replaced versions in one round.
+
+    A replaced version that was forgotten or expired is left out: deleted content must
+    never ride back into the prompt via its successor.
     """
-    source_ids = [row.id for row in candidates[:GRAPH_EXPANSION_SOURCE_RESULTS]]
-    entities_by_memory = await pg_store.get_entities_for_memories(source_ids)
-    entity_ids = list(
-        {entity.id for entities in entities_by_memory.values() for entity in entities}
+    if not rows:
+        return _EntryDetails(entities={}, replaced={})
+    updates = [
+        row
+        for row in rows
+        if row.parent_id is not None and row.relation_type == MemoryRelationType.UPDATES.value
+    ]
+    entities, parents = await asyncio.gather(
+        pg_store.get_entities_for_memories([row.id for row in rows]),
+        pg_store.get_memories_by_ids(rows[0].user_id, [str(row.parent_id) for row in updates]),
     )
-    if not entity_ids:
-        return []
-    return await pg_store.get_memories_for_entities(
-        user_id,
-        entity_ids,
-        exclude_memory_ids=[row.id for row in candidates],
-        limit=GRAPH_EXPANSION_MAX_SIBLINGS,
-        kinds=[kind.value for kind in kinds] if kinds else None,
+    now = datetime.now(UTC)
+    readable = {
+        parent.id: parent.content
+        for parent in parents
+        if not parent.is_forgotten and (parent.forget_after is None or parent.forget_after > now)
+    }
+    return _EntryDetails(
+        entities=entities,
+        replaced={
+            row.id: readable[row.parent_id]
+            for row in updates
+            if row.parent_id is not None and row.parent_id in readable
+        },
     )
 
 
 async def build_entries(scored: list[tuple[MemoryRecord, float]]) -> list[MemoryEntry]:
-    """Map reranked (record, score) pairs to API entries with their entities.
-
-    A superseded entry also carries its parent's content (previous_content),
-    unless that parent is forgotten or expired — deleted content must never
-    ride back into the prompt via its successor.
-    """
-    parent_ids = [
-        str(row.parent_id)
-        for row, _ in scored
-        if row.parent_id is not None and row.relation_type == MemoryRelationType.UPDATES.value
-    ]
-    parents: dict[str, MemoryRecord] = {}
-    if parent_ids:
-        user_id = scored[0][0].user_id
-        now = datetime.now(UTC)
-        # Independent lookups: gather them into one round instead of two.
-        entities_by_memory, parent_rows = await asyncio.gather(
-            pg_store.get_entities_for_memories([row.id for row, _ in scored]),
-            pg_store.get_memories_by_ids(user_id, parent_ids),
-        )
-        parents = {
-            str(parent.id): parent
-            for parent in parent_rows
-            if not parent.is_forgotten
-            and (parent.forget_after is None or parent.forget_after > now)
-        }
-    else:
-        entities_by_memory = await pg_store.get_entities_for_memories([row.id for row, _ in scored])
-    entries = []
-    for row, score in scored:
-        entry = row_to_entry(
-            row, entities_by_memory.get(row.id, []), relevance_score=round(score, 4)
-        )
-        parent = parents.get(str(row.parent_id)) if row.parent_id else None
-        if parent is not None:
-            entry.previous_content = parent.content
-        entries.append(entry)
-    return entries
+    """Map ranked (record, score) pairs to API entries with their entities and what they replaced."""
+    details = await _entry_details([row for row, _ in scored])
+    return [details.entry(row, score) for row, score in scored]
 
 
 async def recall_transcripts(
     user_id: str,
     query: str,
     limit: int = TRANSCRIPT_RECALL_LIMIT,
+    *,
+    window: TimeWindow = TimeWindow(),
 ) -> list[tuple[str, str, float]]:
     """Search raw conversation chunks: (date, chunk_text, similarity), best first.
 
@@ -545,17 +500,21 @@ async def recall_transcripts(
     if embedding is None:
         return []
     hits = await memory_vectors.nearest_conversation_chunks(
-        user_id, active_model().name, embedding, limit
+        user_id, active_model().name, embedding, limit, window=window
     )
     return [(hit.date.isoformat(), hit.content, hit.similarity) for hit in hits]
 
 
-async def _episode_summary_search(user_id: str, query: str, limit: int) -> list[EpisodeHit]:
+async def _episode_summary_search(
+    user_id: str, query: str, limit: int, window: TimeWindow
+) -> list[EpisodeHit]:
     """Semantic search over embedded day summaries."""
     embedding = await _embed_query_interactive(query)
     if embedding is None:
         return []
-    hits = await memory_vectors.nearest_episodes(user_id, active_model().name, embedding, limit)
+    hits = await memory_vectors.nearest_episodes(
+        user_id, active_model().name, embedding, limit, window=window
+    )
     return [
         EpisodeHit(date=hit.date, text=hit.summary, score=round(hit.similarity, 4)) for hit in hits
     ]
@@ -593,11 +552,6 @@ def _drop_below_relevance(scored: list[_ScoredCandidate]) -> list[_ScoredCandida
         return scored
     floor = top * RELEVANCE_DROPOFF_RATIO
     return [item for item in scored if item.confident or item.relevance >= floor]
-
-
-def _in_category(category_path: str, prefix: str) -> bool:
-    """Whether a folder path sits at or under the given prefix."""
-    return category_path == prefix or category_path.startswith(f"{prefix}/")
 
 
 def _elapsed_ms(since: float) -> int:
