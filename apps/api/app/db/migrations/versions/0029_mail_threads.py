@@ -103,6 +103,16 @@ def upgrade() -> None:
             " NULL while it is the user's or our code's. The default trusts nothing",
         ),
     )
+    op.add_column(
+        "approval_ledger",
+        sa.Column(
+            "answered",
+            sa.Text(),
+            nullable=True,
+            comment="What the user had typed to answer the task run that asked; the run it resumes "
+            "goes on with it, and it is cleared once handed on",
+        ),
+    )
     op.execute(f"SET LOCAL {SUSPEND_ROW_TRIGGERS} = 'on'")
     op.execute(NOT_WORDED_BY_GAIA)
     op.execute(MADE_IN_A_CHAT)
@@ -120,6 +130,7 @@ def downgrade() -> None:
     op.execute("UPDATE task_runs SET run_mode = 'system' WHERE run_mode = 'job'")
     _admit("task_runs", "run_mode", _RUN_MODES)
     _last_day_index(_NO_REPLY_DUE)
+    op.drop_column("approval_ledger", "answered")
     op.drop_column("tasks", "worded_through_seq")
     op.drop_table("task_mail_threads")
 
