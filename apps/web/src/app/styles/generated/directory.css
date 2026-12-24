@@ -68,6 +68,7 @@
 @source "../../../lib/serverApiBaseUrl.ts";
 @source "../../../lib/toast.tsx";
 @source "../../../lib/url-safety.ts";
+@source "../../../lib/urlMetadata.ts";
 @source "../../../lib/utils.ts";
 @source "../../../stores/composerStore.ts";
 @source "../../../stores/loginModalStore.ts";
