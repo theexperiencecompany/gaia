@@ -276,6 +276,10 @@ async def test_every_chat_thread_is_deleted() -> None:
     deleted.assert_awaited_once_with(["c1", "c2"])
 
 
+async def test_a_person_with_no_chats_has_no_threads_to_delete() -> None:
+    assert await erase.delete_checkpoint_threads([]) == 0
+
+
 async def test_every_chat_account_is_unlinked() -> None:
     with patch.object(erase.PlatformLinkService, "unlink_account", AsyncMock()) as unlink:
         await _STEP["chat_accounts"](USER)

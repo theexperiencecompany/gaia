@@ -5,12 +5,15 @@ Covers what test_email_senders.py does not: the Resend adapter itself
 and the support/pro senders (per-recipient isolation).
 """
 
+from collections.abc import Generator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 import re
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 import resend
+from resend.exceptions import ResendError
 
 from app.config.settings import settings
 from app.constants.log_tags import LogTag
@@ -445,3 +448,35 @@ class TestSendProSubscriptionEmail:
                 "error_type": "RuntimeError",
             }
         ]
+
+
+class TestResendProviderRemoveContact:
+    @pytest.mark.parametrize("code", [404, "404"])
+    async def test_a_contact_already_gone_is_removed(self, code: int | str) -> None:
+        with _audience_refusing(code) as remove:
+            await ResendEmailProvider().remove_contact("mira@example.com")
+        remove.assert_called_once_with(audience_id="aud", email="mira@example.com")
+
+    @pytest.mark.parametrize("code", [401, 429, 500])
+    async def test_any_other_refusal_fails_the_step(self, code: int) -> None:
+        with _audience_refusing(code), pytest.raises(ResendError):
+            await ResendEmailProvider().remove_contact("mira@example.com")
+
+    async def test_an_instance_with_no_audience_removes_nothing(self) -> None:
+        with (
+            _audience_refusing(500) as remove,
+            patch(f"{PROVIDER_MOD}.settings.RESEND_AUDIENCE_ID", None),
+        ):
+            await ResendEmailProvider().remove_contact("mira@example.com")
+        remove.assert_not_called()
+
+
+@contextmanager
+def _audience_refusing(code: int | str) -> Generator[MagicMock]:
+    refusal = ResendError(code, "error", "refused", "")
+    with (
+        patch(f"{PROVIDER_MOD}.settings.RESEND_AUDIENCE_ID", "aud"),
+        patch.object(ResendEmailProvider, "_apply_api_key", AsyncMock()),
+        patch(f"{PROVIDER_MOD}.resend.Contacts.remove", side_effect=refusal) as remove,
+    ):
+        yield remove

@@ -537,6 +537,25 @@ class TestWrites:
         assert await repo.delete_custom(iid, owner) is True
         assert await repo.get(iid) is None
 
+    async def test_erasing_a_creator_takes_only_what_nobody_else_uses(
+        self, make_user: MakeUser
+    ) -> None:
+        owner, other = await make_user(new_object_id()), await make_user(new_object_id())
+        private, public, shared, theirs = (_iid(p) for p in ("pr", "pu", "sh", "th"))
+        await repo.create(_integration(private, "Mine", created_by=owner))
+        await repo.create(_integration(public, "Published", created_by=owner, is_public=True))
+        await repo.create(_integration(shared, "Shared", created_by=owner))
+        await repo.create(_integration(theirs, "Theirs", created_by=other))
+        for holder, held in ((owner, private), (owner, shared), (other, shared)):
+            await user_integration_repository.create(
+                UserIntegrationDocument(user_id=holder, integration_id=held)
+            )
+
+        assert await repo.delete_private_of(owner) == 1
+
+        kept = {iid for iid in (private, public, shared, theirs) if await repo.get(iid)}
+        assert kept == {public, shared, theirs}
+
 
 class TestCreatorJoin:
     async def test_a_published_integration_carries_its_creators_name_and_picture(
