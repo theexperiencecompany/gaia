@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 import json
 from types import SimpleNamespace
-from typing import Annotated, Any, ClassVar, cast
+from typing import Annotated, Any, ClassVar, Literal, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
@@ -43,6 +43,7 @@ from app.agents.workspace.offload import mark_offload
 from app.constants.agents import PLAYBOOK_SUSPECT_BASELINE_WINDOW
 from app.constants.hil import HIL_STATUS_KWARG
 from app.constants.log_tags import LogTag
+from app.constants.tasks import RunCause
 from app.models.agent_models import AgentConfigurable, get_user_id
 from app.models.playbook_models import (
     DEFAULT_ASK_MAX_TOKENS,
@@ -57,10 +58,13 @@ from app.models.playbook_models import (
     PlaybookStep,
     ToolStep,
 )
+from app.models.task_models import TaskRunDocument
 from app.models.workflow_execution_models import (
     RECORD_CUT_MARKER,
     RESULT_DIGEST_MAX_CHARS,
     RecordedCall,
+    RunEndReason,
+    RunMode,
     build_result_digest,
 )
 from app.override.langgraph_bigtool.create_agent import create_agent as real_create_agent
@@ -991,10 +995,9 @@ class TestRunContext:
         """$last_run must be looked up scoped to this workflow and user; a drift on either silently resolves to nothing and restarts pagination."""
         recorder = _Recorder()
         registry = _FakeRegistry(_tools(recorder))
-        previous = MagicMock()
-        previous.trace = [RecordedCall(tool_name="list_events", result_digest='{"count": 7}')]
+        previous = _past_run(RecordedCall(tool_name="list_events", result_digest='{"count": 7}'))
 
-        async def find_recent(task_id: str, user_id: str, *, limit: int) -> list[MagicMock]:
+        async def find_recent(task_id: str, user_id: str, *, limit: int) -> list[TaskRunDocument]:
             return [previous] if (task_id, user_id) == ("wf_1", USER_ID) else []
 
         playbook = _playbook(
@@ -1802,11 +1805,28 @@ def test_a_scripted_turn_is_a_bare_tool_call_and_nothing_else() -> None:
 # --- results that are wrong without being errors ----------------------------
 
 
-def _previous_run(*calls: RecordedCall) -> AsyncMock:
-    """One previous execution's trace, as find_recent_with_trace hands it back."""
-    previous = MagicMock()
-    previous.trace = list(calls)
-    return AsyncMock(return_value=[previous])
+def _past_run(
+    *calls: RecordedCall,
+    mode: RunMode = RunMode.REPLAY,
+    status: Literal["success", "failed"] = "success",
+) -> TaskRunDocument:
+    at = datetime(2026, 9, 5, 9, tzinfo=UTC)
+    return TaskRunDocument(
+        id="run_before",
+        user_id=USER_ID,
+        task_id="wf_1",
+        cause=RunCause.EVENT,
+        status=status,
+        end_reason=None if status == "success" else RunEndReason.AGENT_ERROR,
+        started_at=at,
+        completed_at=at,
+        run_mode=mode,
+        trace=list(calls),
+    )
+
+
+def _previous_run(*calls: RecordedCall, mode: RunMode = RunMode.REPLAY) -> AsyncMock:
+    return AsyncMock(return_value=[_past_run(*calls, mode=mode)])
 
 
 class TestErrorEnvelope:
@@ -1984,7 +2004,8 @@ class TestSuspectVerdict:
         recorder = _Recorder()
         registry = _FakeRegistry(_tools(recorder, events_result='{"items": []}'))
         previous = _previous_run(
-            RecordedCall(tool_name="list_events", result_digest='{"items": [1, 2, 3]}')
+            RecordedCall(tool_name="list_events", result_digest='{"items": [1, 2, 3]}'),
+            mode=RunMode.AGENT,
         )
 
         result, _ = await _run(
@@ -3193,25 +3214,28 @@ async def test_an_empty_replay_is_measured_against_the_last_replay_with_results_
     """Bug fixed: comparing against the immediately prior heal fire instead of the last replay with data let an empty result always pass as clean."""
     recorder = _Recorder()
     registry = _FakeRegistry(_tools(recorder, events_result='{"items": []}'))
-    heal_run = MagicMock()
-    heal_run.trace = [RecordedCall(tool_name="list_events", result_digest='{"items": [{"id": 9}]}')]
-    suspect_replay = MagicMock()
-    suspect_replay.trace = [
-        RecordedCall(replayed=True, tool_name="list_events", result_digest='{"items": []}')
-    ]
-    full_replay = MagicMock()
-    full_replay.trace = [
+    agents_run = _past_run(
+        RecordedCall(tool_name="list_events", result_digest='{"items": [{"id": 9}]}'),
+        mode=RunMode.AGENT,
+    )
+    suspect_replay = _past_run(
+        RecordedCall(replayed=True, tool_name="list_events", result_digest='{"items": []}'),
+        mode=RunMode.REPLAY_FALLBACK,
+    )
+    full_replay = _past_run(
         RecordedCall(
             replayed=True,
             tool_name="list_events",
             result_digest='{"items": [{"id": 1}, {"id": 2}, {"id": 3}]}',
         )
-    ]
+    )
 
     result, _ = await _run(
         _playbook(AGENDA_STEPS),
         registry,
-        seams=_Seams(find_previous=AsyncMock(return_value=[heal_run, suspect_replay, full_replay])),
+        seams=_Seams(
+            find_previous=AsyncMock(return_value=[agents_run, suspect_replay, full_replay])
+        ),
     )
 
     assert (
@@ -3319,10 +3343,9 @@ class TestForEachRecord:
                 max_items=25,
             ),
         ]
-        first = MagicMock()
-        first.trace = [
+        first = _past_run(
             RecordedCall(replayed=True, tool_name="send_email", result_digest='{"items": [1]}')
-        ]
+        )
 
         with (
             patch(f"{MODULE}._empty_where_previous_had_items", side_effect=[None, "stale", None]),
@@ -3458,6 +3481,14 @@ class TestItemsNotInResults:
         assert _items_not_in_results(["a1", "2026-09-05"], run) == []
 
 
+AGENT_FOUND_NONE = RecordedCall(tool_name="list_events", result_digest='{"items": []}')
+AGENT_FOUND_ONE = RecordedCall(tool_name="list_events", result_digest='{"items": [{"id": 1}]}')
+REPLAY_FOUND_NONE = RecordedCall(
+    replayed=True, tool_name="list_events", result_digest='{"items": []}'
+)
+SUSPECT = "list_events returned no items where the last replay with results returned 1"
+
+
 class TestEmptyWherePreviousHadItems:
     HAD_ONE = RecordedCall(
         replayed=True, tool_name="list_events", result_digest='{"items": [{"id": 1}]}'
@@ -3466,17 +3497,85 @@ class TestEmptyWherePreviousHadItems:
 
     def test_a_result_with_items_is_never_suspect(self) -> None:
         assert (
-            _empty_where_previous_had_items("list_events", {"items": [{"id": 7}]}, [[self.HAD_ONE]])
+            _empty_where_previous_had_items(
+                "list_events", {"items": [{"id": 7}]}, [_past_run(self.HAD_ONE)]
+            )
             is None
         )
 
     def test_the_baseline_is_found_past_other_tools_later_in_that_run(self) -> None:
         assert (
             _empty_where_previous_had_items(
-                "list_events", {"items": []}, [[self.HAD_ONE, self.ANOTHER_TOOL]]
+                "list_events", {"items": []}, [_past_run(self.HAD_ONE, self.ANOTHER_TOOL)]
             )
-            == "list_events returned no items where the last replay with results returned 1"
+            == SUSPECT
         )
+
+    @pytest.mark.parametrize(
+        ("quiet", "says"),
+        [
+            pytest.param(_past_run(AGENT_FOUND_NONE, mode=RunMode.AGENT), None, id="agent"),
+            pytest.param(
+                _past_run(REPLAY_FOUND_NONE, AGENT_FOUND_NONE, mode=RunMode.REPLAY_FALLBACK),
+                None,
+                id="the agent looked again after a doubted replay",
+            ),
+            pytest.param(
+                _past_run(REPLAY_FOUND_NONE, mode=RunMode.REPLAY_FALLBACK),
+                SUSPECT,
+                id="only a doubted replay",
+            ),
+            pytest.param(
+                _past_run(AGENT_FOUND_NONE, mode=RunMode.AGENT, status="failed"),
+                SUSPECT,
+                id="a run that failed",
+            ),
+            pytest.param(
+                _past_run(AGENT_FOUND_NONE, AGENT_FOUND_ONE, mode=RunMode.AGENT),
+                SUSPECT,
+                id="one look of several",
+            ),
+            pytest.param(
+                _past_run(
+                    RecordedCall(tool_name="send_email", result_digest='{"items": []}'),
+                    mode=RunMode.AGENT,
+                ),
+                SUSPECT,
+                id="another tool",
+            ),
+            pytest.param(
+                _past_run(
+                    RecordedCall(tool_name="list_events", result_digest='{"success": false}'),
+                    mode=RunMode.AGENT,
+                ),
+                SUSPECT,
+                id="a call that was refused",
+            ),
+        ],
+    )
+    @pytest.mark.parametrize("newest_first", [True, False])
+    def test_a_quiet_day_a_believed_run_had_too_is_no_reason_for_doubt(
+        self, quiet: TaskRunDocument, says: str | None, newest_first: bool
+    ) -> None:
+        recent = [quiet, _past_run(self.HAD_ONE)]
+
+        assert (
+            _empty_where_previous_had_items(
+                "list_events", {"items": []}, recent if newest_first else recent[::-1]
+            )
+            == says
+        )
+
+    def test_a_quiet_replay_counts_once_a_later_replay_found_something(self) -> None:
+        quiet, busy = _past_run(REPLAY_FOUND_NONE), _past_run(self.HAD_ONE)
+
+        def judged(*recent: TaskRunDocument) -> str | None:
+            return _empty_where_previous_had_items("list_events", {"items": []}, recent)
+
+        assert judged(busy, quiet) is None
+        assert judged(quiet, busy, quiet) is None
+        assert judged(quiet, busy) == SUSPECT
+        assert judged(quiet, quiet) is None
 
 
 class TestItemOutsideForEach:
@@ -3922,7 +4021,7 @@ class TestNewRunWorkflowStamp:
                 conversation_id="c1",
                 stream_id="s1",
                 trigger={},
-                recent_traces=[],
+                recent=[],
             )
 
         assert run.configurable["active_task_id"] == ""
@@ -3938,7 +4037,7 @@ class TestNewRunWorkflowStamp:
                 conversation_id="c1",
                 stream_id="s1",
                 trigger={},
-                recent_traces=[],
+                recent=[],
             )
 
         assert run.configurable["active_task_id"] == "wf_9"

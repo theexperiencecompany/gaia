@@ -65,8 +65,10 @@ from app.models.playbook_models import (
     ask_slots,
     has_ask_slots,
 )
+from app.models.task_models import TaskRunDocument
 from app.models.workflow_execution_models import (
     RecordedCall,
+    RunMode,
     build_result_digest,
     carries_no_data,
     envelope_failure,
@@ -200,8 +202,8 @@ class _Run:
     configurable: AgentConfigurable
     #: The task's own instructions: the authority on what the write-up says and how.
     instructions: str = ""
-    #: Recent executions' traces, newest first: the baseline an empty result is judged against.
-    recent_traces: Sequence[Sequence[RecordedCall]] = ()
+    #: The task's recent runs, newest first: what an empty result is judged against.
+    recent: Sequence[TaskRunDocument] = ()
     trace: list[RecordedCall] = field(default_factory=list)
     steps: dict[str, StepResult] = field(default_factory=dict)
     #: The steps that had no reason to run; what reads one has none either.
@@ -256,7 +258,7 @@ async def _new_run(
     conversation_id: str,
     stream_id: str,
     trigger: Mapping[str, object],
-    recent_traces: Sequence[Sequence[RecordedCall]],
+    recent: Sequence[TaskRunDocument],
 ) -> _Run:
     configurable: AgentConfigurable = {
         "stream_id": stream_id,
@@ -267,7 +269,7 @@ async def _new_run(
         # create-once claim) resolve the same id a dispatched run would.
         "active_task_id": getattr(subject, "task_id", None) or "",
     }
-    previous = recent_traces[0] if recent_traces else None
+    previous = recent[0].trace if recent else None
     return _Run(
         registry=await get_tool_registry(),
         base=RunContext(
@@ -277,7 +279,7 @@ async def _new_run(
             last_run=last_run_index(previous) if previous is not None else {},
         ),
         configurable=configurable,
-        recent_traces=recent_traces,
+        recent=recent,
     )
 
 
@@ -298,7 +300,7 @@ async def replay_calls(
         conversation_id=conversation_id,
         stream_id=f"playbook_{uuid4().hex}",
         trigger={},
-        recent_traces=(),
+        recent=(),
     )
     if space.read_only:
         run.configurable["read_only"] = True
@@ -339,7 +341,7 @@ async def run_playbook(
         conversation_id=conversation_id,
         stream_id=stream_id,
         trigger=fire.trigger,
-        recent_traces=[run.trace for run in recent],
+        recent=recent,
     )
     run.instructions = fire.instructions
     space = ToolSpace(tools=run.registry.get_tool_dict())
@@ -887,7 +889,7 @@ def _record_step(
         info: OffloadInfo | None = read_offload(message)
         run.steps[step.id] = StepResult(value=value, file=info["path"] if info else None)
     if run.suspect is None:
-        run.suspect = _empty_where_previous_had_items(tool_name, value, run.recent_traces)
+        run.suspect = _empty_where_previous_had_items(tool_name, value, run.recent)
     # This line is the model's only view of what the tool returned, and it has
     # to write the user's result from it: bounded for the model, not the record.
     shown = build_result_digest(text, max_chars=_NARRATION_RESULT_MAX_CHARS)
@@ -929,27 +931,50 @@ def _envelope_failure(value: object) -> str | None:
 
 
 def _empty_where_previous_had_items(
-    tool_name: str, value: object, recent: Sequence[Sequence[RecordedCall]]
+    tool_name: str, value: object, recent: Sequence[TaskRunDocument]
 ) -> str | None:
-    """Return why an empty result is suspect: the last replay of the same tool had items.
+    """Return why an empty result is suspect: replays of this tool found items and no quiet day is known.
 
-    An empty list is legitimate until the replay before it had a full one,
-    which is more likely a silent auth/filter failure than a quiet day.
-    recent is newest first; the baseline is the newest REPLAYED call with
-    data, since heal runs between replays carry no signal of their own.
+    A filter that silently stopped working looks like a quiet day. The agent finding nothing itself
+    is a known one, and so is an empty replay that a later replay with items followed; that later
+    one stays in recent longer, so a call that broke for good is doubted once the quiet day is gone.
     """
     if not carries_no_data(value):
         return None
-    for trace in recent:
-        for call in reversed(trace):
-            if call.tool_name != tool_name or not call.replayed:
-                continue
-            before = largest_list_len(parse_result(call.result_digest))
-            if before:
-                return (
-                    f"{tool_name} returned no items where the last replay with results "
-                    f"returned {before}"
-                )
+    newest_found: int | None = None
+    for run in recent:
+        if _was_quiet(run, tool_name, is_proven=newest_found is not None):
+            return None
+        newest_found = newest_found or _replay_found(run, tool_name)
+    if newest_found is None:
+        return None
+    return (
+        f"{tool_name} returned no items where the last replay with results returned {newest_found}"
+    )
+
+
+def _was_quiet(run: TaskRunDocument, tool_name: str, *, is_proven: bool) -> bool:
+    """Whether this run's calls of the tool found nothing, by the agent's own or a proven replay's."""
+    if run.status != "success":
+        return False
+    answers = [
+        parse_result(call.result_digest)
+        for call in run.trace
+        if call.tool_name == tool_name
+        and (not call.replayed or (is_proven and run.run_mode is RunMode.REPLAY))
+    ]
+    return bool(answers) and all(
+        carries_no_data(answer) and envelope_failure(answer) is None for answer in answers
+    )
+
+
+def _replay_found(run: TaskRunDocument, tool_name: str) -> int | None:
+    """Return how many items the run's last replayed call of the tool with any came back with."""
+    for call in reversed(run.trace):
+        if call.tool_name == tool_name and call.replayed:
+            found = largest_list_len(parse_result(call.result_digest))
+            if found:
+                return found
     return None
 
 
