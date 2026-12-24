@@ -4,11 +4,14 @@ The route owns the redirect URLs; this module verifies the connected account
 and records it on the integration.
 """
 
+import asyncio
 from dataclasses import dataclass
-from typing import Literal
+from typing import Final, Literal
 
+from composio_client.types import ConnectedAccountRetrieveResponse
 from fastapi import BackgroundTasks
 
+from app.config.settings import settings
 from app.constants.integrations import AccountConnectOutcome
 from app.constants.log_tags import LogTag
 from app.services.analytics_service import capture
@@ -19,6 +22,10 @@ from app.services.oauth.oauth_service import handle_oauth_connection
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import IntegrationConnected
 from shared.py.wide_events import log
+
+_AUTHORIZED: Final = "ACTIVE"
+_AUTHORIZED_RETRIES: Final = 3
+_AUTHORIZED_RETRY_SECONDS: Final = 1.0
 
 
 @dataclass(frozen=True)
@@ -32,8 +39,31 @@ class ConnectionCompleted:
 @dataclass(frozen=True)
 class ConnectionRejected:
     reason: Literal[
-        "account_not_found", "user_missing", "config_missing", "user_mismatch", "account_limit"
+        "account_not_found",
+        "user_missing",
+        "config_missing",
+        "user_mismatch",
+        "account_limit",
+        "not_authorized",
     ]
+
+
+async def _authorized_account(
+    connected_account_id: str,
+) -> ConnectedAccountRetrieveResponse | None:
+    """Read the account, giving Composio a moment to mark a sign-in that just ended as authorized."""
+    composio_service = get_composio_service()
+    account = await asyncio.to_thread(
+        composio_service.get_connected_account_by_id, connected_account_id
+    )
+    for _ in range(_AUTHORIZED_RETRIES if settings.CONNECT_STARTER_CHECK else 0):
+        if account is None or account.status == _AUTHORIZED:
+            break
+        await asyncio.sleep(_AUTHORIZED_RETRY_SECONDS)
+        account = await asyncio.to_thread(
+            composio_service.get_connected_account_by_id, connected_account_id
+        )
+    return account
 
 
 async def complete_composio_connection(
@@ -41,16 +71,24 @@ async def complete_composio_connection(
     *,
     expected_user_id: str,
     background_tasks: BackgroundTasks,
+    replaces_account_id: str = "",  # pragma: no mutate — any id no account has means a new one
 ) -> ConnectionCompleted | ConnectionRejected:
     """Verify the connected account against the state token and record the connection."""
-    composio_service = get_composio_service()
-    connected_account = composio_service.get_connected_account_by_id(connected_account_id)
+    connected_account = await _authorized_account(connected_account_id)
     if not connected_account:
         log.error(
             f"{LogTag.OAUTH} Connected account not found",
             connected_account_id=connected_account_id,
         )
         return ConnectionRejected(reason="account_not_found")
+
+    if settings.CONNECT_STARTER_CHECK and connected_account.status != _AUTHORIZED:
+        log.warning(
+            f"{LogTag.OAUTH} Callback arrived before its account was authorized",
+            connected_account_id=connected_account_id,
+            status=connected_account.status,
+        )
+        return ConnectionRejected(reason="not_authorized")
 
     config_id = connected_account.auth_config.id
     user_id = connected_account.user_id
@@ -92,6 +130,7 @@ async def complete_composio_connection(
         integration_config=integration_config,
         background_tasks=background_tasks,
         connected_account_id=connected_account_id,
+        replaces_account_id=replaces_account_id,
     )
     if isinstance(connected, AccountLimitReached):
         log.warning(
