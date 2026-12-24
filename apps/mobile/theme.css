@@ -17,6 +17,9 @@
 
 /* The phone's own roles, read by name in src/ui/theme.ts. */
 @theme {
+  /* Web works out a nested box's shade from what is behind it; here these two only ever sit in a sheet. */
+  --color-inset: light-dark(#ffffff, #18181b);
+  --color-raised: light-dark(#ffffff, #27272a);
   --color-page-veil: light-dark(rgb(255 255 255 / 0.94), rgb(17 17 17 / 0.94));
   --color-page-clear: light-dark(rgb(255 255 255 / 0), rgb(17 17 17 / 0));
   --color-tint-strong: light-dark(rgb(130 110 78 / 0.16), rgb(255 255 255 / 0.1));
