@@ -11,6 +11,7 @@
     "./analytics": "./src/analytics/index.ts",
     "./analytics/events": "./src/analytics/generated/index.ts",
     "./analytics/identity": "./src/analytics/identity.ts",
+    "./app-updates": "./src/app-updates/index.ts",
     "./bridge-core": "./src/bridge-core/index.ts",
     "./bridge-core/*": "./src/bridge-core/*.ts",
     "./bots": "./src/bots/index.ts",
@@ -23,6 +24,7 @@
     "./cli": "./src/cli/index.ts",
     "./desktop-tools": "./src/desktop-tools/index.ts",
     "./markdown/*": "./src/markdown/*.ts",
+    "./billing": "./src/billing/index.ts",
     "./onboarding/*": "./src/onboarding/*.ts",
     "./settings": "./src/settings/index.ts",
     "./icons": "./src/icons/index.ts",
@@ -30,7 +32,6 @@
     "./utils": "./src/utils/index.ts",
     "./types": "./src/types/index.ts",
     "./types/integrations": "./src/types/integrations.ts",
-    "./types/reminders": "./src/types/reminders.ts",
     "./types/subscription": "./src/types/subscription.ts",
     "./api": "./src/api/index.ts",
     "./api/apiError": "./src/api/apiError.ts",
@@ -44,8 +45,7 @@
     "./utils/connectReturn": "./src/utils/connectReturn.ts",
     "./utils/firstName": "./src/utils/firstName.ts",
     "./utils/auth": "./src/utils/auth.ts",
-    "./utils/sessionCookies": "./src/utils/sessionCookies.ts",
-    "./hooks": "./src/hooks/index.ts"
+    "./utils/sessionCookies": "./src/utils/sessionCookies.ts"
   },
   "scripts": {
     "build": "node ../../../scripts/ts/type-check.mjs",

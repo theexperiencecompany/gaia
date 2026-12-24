@@ -11,9 +11,7 @@ export async function GET() {
         const pubDate = new Date(blog.date).toUTCString();
         const link = `${baseUrl}/blog/${blog.slug}`;
         const enclosureUrl = blog.image
-          ? /^https?:\/\//i.test(blog.image)
-            ? blog.image
-            : `${baseUrl}${blog.image.startsWith("/") ? blog.image : `/${blog.image}`}`
+          ? new URL(blog.image, `${baseUrl}/`).href
           : null;
         const authors = blog.authors.map((author) => author.name).join(", ");
 

@@ -1,3 +1,5 @@
+import type { CheckoutSource } from "@shared/api/generated";
+
 /**
  * A viewer's relationship to a single pricing plan card. Replaces three
  * booleans (`isCurrentPlan`, `hasActiveSubscription`, `isSubscriptionStatusUnknown`)
@@ -28,3 +30,6 @@ export function getPlanViewerState({
   if (hasActiveSubscription) return "subscribedElsewhere";
   return "available";
 }
+
+/** Where on the web a checkout was started; the phone's own places never start one here. */
+export type WebCheckoutSource = Exclude<CheckoutSource, `mobile_${string}`>;

@@ -10,7 +10,7 @@ interface DoneActionsProps {
   hasLlm: boolean;
 }
 
-export function DoneActions({ hasLlm }: DoneActionsProps) {
+export function DoneActions({ hasLlm }: Readonly<DoneActionsProps>) {
   return (
     <m.div variants={CARD_VARIANTS} transition={CARD_TRANSITION}>
       {hasLlm ? (

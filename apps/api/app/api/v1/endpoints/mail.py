@@ -12,6 +12,7 @@ from app.models.mail_models import (
     SendEmailForm,
     SendEmailWithAttachmentsResponse,
 )
+from app.schemas.errors import error_responses
 from app.services.mail.mail_service import (
     EmailContent,
     search_messages,
@@ -43,15 +44,19 @@ def _build_gmail_query(filters: GmailSearchFilters) -> str:
     return " ".join(parts)
 
 
-@router.get("/gmail/search", summary="Advanced search for Gmail messages")
+@router.get(
+    "/gmail/search",
+    summary="Advanced search for Gmail messages",
+    responses=error_responses({500: "Internal Server Error"}),
+)
 async def search_emails(
     # Bound as a dependency, not Query(): FastAPI 0.139 does not flatten
     # query-models through include_router, so Query() 422s every request;
     # Depends() binds each field as its own flattened query param.
     filters: Annotated[GmailSearchFilters, Depends()],
+    user_id: Annotated[str, Depends(require_integration_user_id("gmail"))],
     max_results: int = 20,
     page_token: str | None = None,
-    user_id: str = Depends(require_integration_user_id("gmail")),
 ) -> GmailMessagesResponse:
     """
     Search Gmail messages with advanced query parameters.
@@ -85,11 +90,15 @@ async def search_emails(
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 
-@router.post("/gmail/send", summary="Send an email using Gmail API")
+@router.post(
+    "/gmail/send",
+    summary="Send an email using Gmail API",
+    responses=error_responses({500: "Internal Server Error"}),
+)
 @tiered_rate_limit("mail_actions")
 async def send_email_route(
     form: Annotated[SendEmailForm, Form()],
-    user_id: str = Depends(require_integration_user_id("gmail")),
+    user_id: Annotated[str, Depends(require_integration_user_id("gmail"))],
 ) -> SendEmailWithAttachmentsResponse:
     """
     Send an email using the Gmail API.
@@ -147,10 +156,14 @@ async def send_email_route(
         raise HTTPException(status_code=500, detail=f"Failed to send email: {e!s}") from e
 
 
-@router.post("/gmail/drafts/{draft_id}/send", summary="Send a draft email")
+@router.post(
+    "/gmail/drafts/{draft_id}/send",
+    summary="Send a draft email",
+    responses=error_responses({500: "Internal Server Error"}),
+)
 @tiered_rate_limit("mail_actions")
 async def send_draft_route(
-    draft_id: str, user_id: str = Depends(require_integration_user_id("gmail"))
+    draft_id: str, user_id: Annotated[str, Depends(require_integration_user_id("gmail"))]
 ) -> SendDraftResponse:
     """
     Send an existing Gmail draft email.

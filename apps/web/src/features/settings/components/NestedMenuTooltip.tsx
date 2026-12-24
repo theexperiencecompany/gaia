@@ -166,11 +166,8 @@ export function NestedMenuTooltip({
         <div className="flex flex-col p-1">
           {menuItems?.map((item) => {
             const Icon = item.icon;
-            const iconContent = item.iconElement ? (
-              item.iconElement
-            ) : Icon ? (
-              <Icon className={iconClasses} />
-            ) : null;
+            const iconContent =
+              item.iconElement || (Icon && <Icon className={iconClasses} />);
 
             return (
               <GaiaButton

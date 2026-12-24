@@ -22,7 +22,7 @@ export interface StandaloneBriefingProps {
 export function StandaloneBriefing({
   briefing,
   ownedBriefingId,
-}: StandaloneBriefingProps) {
+}: Readonly<StandaloneBriefingProps>) {
   return (
     <StandalonePage
       width="letter"

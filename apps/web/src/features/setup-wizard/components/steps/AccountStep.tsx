@@ -19,7 +19,7 @@ interface AccountStepProps {
   onCreated: () => void;
 }
 
-export function AccountStep({ onCreated }: AccountStepProps) {
+export function AccountStep({ onCreated }: Readonly<AccountStepProps>) {
   const queryClient = useQueryClient();
   return (
     <m.div className="w-full" {...MOTION_FADE_UP}>

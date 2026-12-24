@@ -7,7 +7,9 @@ interface CalendarNamesCardProps {
 }
 
 /** The calendars the agent listed, read-only. */
-export function CalendarNamesCard({ calendars }: CalendarNamesCardProps) {
+export function CalendarNamesCard({
+  calendars,
+}: Readonly<CalendarNamesCardProps>) {
   const items = calendars.filter((calendar) => calendar.name);
   return (
     <Box className="w-full max-w-md rounded-2xl bg-zinc-800 p-4 text-white">

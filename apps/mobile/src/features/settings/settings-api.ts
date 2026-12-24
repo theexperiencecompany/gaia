@@ -68,9 +68,6 @@ export const subscriptionStatusQuery = {
     api.get<UserSubscriptionStatus>("/payments/subscription-status"),
 };
 
-export const planName = ({ current_plan, plan_type }: UserSubscriptionStatus) =>
-  current_plan?.name || (plan_type === "pro" ? "GAIA Pro" : "GAIA Free");
-
 export const profileApi = {
   updateName: (name: string) =>
     api.patch("/user/me", undefined, { form: { name } }),
@@ -106,7 +103,8 @@ export const activityQuery = {
 
 export const accountQuery = {
   queryKey: ["user", "me"],
-  queryFn: () => api.get<AuthenticatedUserResponse>("/user/me"),
+  queryFn: () =>
+    api.get<AuthenticatedUserResponse>("/user/me", { timeoutMs: 10_000 }),
 };
 
 export const linkedPhonesQuery = {

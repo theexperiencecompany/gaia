@@ -147,12 +147,13 @@ class TestMemoryAnalytics:
                 f"{MEMORY_ENDPOINT}.memory_engine.forget_memory",
                 new_callable=AsyncMock,
                 return_value=True,
-            ),
+            ) as forget,
             patch(ANALYTICS_PATCH) as mock_capture,
         ):
             resp = await client.delete("/api/v1/memory/507f1f77-bcf8-6cd7-9943-9011aaaaaaaa")
 
         assert resp.status_code == 200
+        forget.assert_awaited_once_with(FAKE_USER.user_id, "507f1f77-bcf8-6cd7-9943-9011aaaaaaaa")
         mock_capture.assert_called_once_with(
             UserId(FAKE_USER.user_id),
             MemoryItemDeleted(memory_id="507f1f77-bcf8-6cd7-9943-9011aaaaaaaa"),

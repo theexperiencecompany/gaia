@@ -1,7 +1,9 @@
 """Repository for the outbox table: effects a change owes, and the drain that runs them.
 
 A row is added inside the unit of work that makes the change, so it commits with the change or
-not at all. A drainer claims due rows in one statement (FOR UPDATE SKIP LOCKED, then a lease that
+not at all. Changes owing rows of one ordering key queue behind each other from the write to the
+commit: a drainer cannot see an uncommitted row, so without it a later one could run before an
+earlier one had committed. A drainer claims due rows in one statement (FOR UPDATE SKIP LOCKED, then a lease that
 pushes run_after out), runs them with no transaction open, and settles each. A concurrent drainer
 skips the locked rows and, once the claim commits, finds them leased, so each row runs once per
 claim. Every settle is fenced on the attempt it claimed: a drainer whose lease lapsed cannot
@@ -15,9 +17,11 @@ from sqlalchemy import exists, func, select, update as sql_update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import aliased
 
+from app.constants.db import OUTBOX_ORDERING_LOCK_CLASS
 from app.constants.outbox import OutboxStatus
 from app.db.repositories.postgres_base import PostgresRepository
 from app.db.tables.outbox import OutboxRow
+from app.db.unit_of_work import unit_of_work
 from app.models.outbox_models import OutboxDocument, OutboxUpdate, Owed
 
 
@@ -27,10 +31,15 @@ class OutboxRepository(PostgresRepository[OutboxDocument, OutboxUpdate]):
     update_model = OutboxUpdate
     uses_object_id = True
 
+    @unit_of_work
     async def add(self, owed: Sequence[Owed], *, user_id: str | None) -> int:
         """Owe each effect in one statement; return how many were new, skipping any already owed for its key."""
         if not owed:
             return 0
+        for key in sorted({key for item in owed if (key := item.payload.ordering_key())}):
+            await self._scalars(
+                select(func.pg_advisory_xact_lock(OUTBOX_ORDERING_LOCK_CLASS, func.hashtext(key)))
+            )
         rows = [
             self._insert_values(
                 OutboxDocument(

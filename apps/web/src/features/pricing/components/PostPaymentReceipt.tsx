@@ -1,14 +1,14 @@
 "use client";
 
 import { FIXED_LOCALE, formatDate } from "@shared/utils";
-import Image from "next/image";
-import { ReceiptPrinter } from "@/features/pricing/components/ReceiptPrinter";
-import type { ReceiptPrinterStage } from "@/features/pricing/components/receipt-printer.types";
 import {
   formatMoney,
   isWellFormedCurrency,
   toMajorUnits,
-} from "@/features/pricing/utils/money";
+} from "@shared/utils/money";
+import Image from "next/image";
+import { ReceiptPrinter } from "@/features/pricing/components/ReceiptPrinter";
+import type { ReceiptPrinterStage } from "@/features/pricing/components/receipt-printer.types";
 
 type PostPaymentReceiptProps = {
   /** Current printer stage, driven by useReceiptPrinterStage. */
@@ -98,7 +98,7 @@ export function PostPaymentReceipt({
   purchasedAt,
   customerEmail,
   quantity = 1,
-}: PostPaymentReceiptProps) {
+}: Readonly<PostPaymentReceiptProps>) {
   const displayName = planName ?? "GAIA Pro";
   const nextBilling = formatBillingDate(nextBillingDate);
   const purchased = formatBillingDate(purchasedAt);

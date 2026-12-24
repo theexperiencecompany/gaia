@@ -30,6 +30,9 @@
 #                            $GITHUB_OUTPUT, and each task's files to
 #                            $TASK_FILES_PATH when set. Every task on a
 #                            dispatch with no base, unless --since-last-success.
+#   manual-scope             Stop a manual run that names no checks ($ONLY_CHECKS)
+#                            and does not ask for all of them ($ALL_CHECKS=true),
+#                            or names checks but no base ($QUEUE_BASE_REF).
 #   shipped-base             On a master push, widen NX_BASE (via $GITHUB_ENV)
 #                            back to the ci/shipped tag when that is older, so
 #                            a run that went green without deploying cannot
@@ -164,6 +167,21 @@ _resolved_base() {
     base="${base#origin/}"
   fi
   printf '%s' "$base"
+}
+
+# Full runs started by hand took 62% of all machine time on 2026-12-23, repeating what the queue
+# runs for every PR anyway, while merges waited for machines.
+cmd_manual_scope() {
+  if [[ -n "${ONLY_CHECKS:-}" && -z "${QUEUE_BASE_REF:-}" ]]; then
+    echo "::error title=Name the base too::Without -f base=master there is no diff, so mutation and every diff-scoped check would pass on nothing."
+    return 1
+  fi
+  if [[ -n "${ONLY_CHECKS:-}" || "${ALL_CHECKS:-}" == "true" ]]; then
+    ci_ok "manual-scope: ${ONLY_CHECKS:-every check}"
+    return 0
+  fi
+  echo "::error title=Name the checks you need::This run would repeat everything the merge queue runs for your PR. Start it again with the checks you want to see, as GitHub names them: gh workflow run ci.yml --ref ${GITHUB_REF_NAME:-<branch>} -f base=master -f only='[\"mutation\",\"test-python (unit-a)\"]'. To land the PR, mise pr:ship is enough: a check that fails there only removes the PR that broke it. For the rare run that needs every check: -f all=true"
+  return 1
 }
 
 cmd_base_rev() {
@@ -513,6 +531,7 @@ main() {
     files)         cmd_files "$@" ;;
     py-source)     cmd_py_source "$@" ;;
     affected)      cmd_affected "$@" ;;
+    manual-scope)  cmd_manual_scope "$@" ;;
     scoped)        cmd_scoped "$@" ;;
     shipped-base)  cmd_shipped_base "$@" ;;
     mark-shipped)  cmd_mark_shipped "$@" ;;

@@ -143,8 +143,8 @@ async def list_builtin_skills_endpoint(
 
 @router.get("/discover")
 async def discover_skills_from_github(
-    repo: str = Query(..., description="GitHub repo (owner/repo or full URL)"),
-    branch: str = Query("main", description="Branch to search"),
+    repo: Annotated[str, Query(description="GitHub repo (owner/repo or full URL)")],
+    branch: Annotated[str, Query(description="Branch to search")] = "main",
 ) -> DiscoverSkillsResponse:
     """Discover available skills in a GitHub repository.
 
@@ -193,19 +193,18 @@ async def discover_skills_from_github(
 
 @router.post(
     "/install/github",
-    response_model=Skill,
     status_code=http_status.HTTP_201_CREATED,
 )
 async def install_skill_with_auto_discover(
-    repo_url: str = Query(..., description="GitHub repo (owner/repo or full URL)"),
-    skill_name: str | None = Query(
-        None, description="Skill name to install (auto-discovers if provided)"
-    ),
-    skill_path: str | None = Query(None, description="Explicit path to skill folder"),
-    target: str | None = Query(
-        None, description="Override target (executor or subagent agent_name)"
-    ),
-    user_id: str = Depends(_get_user_id),
+    repo_url: Annotated[str, Query(description="GitHub repo (owner/repo or full URL)")],
+    user_id: Annotated[str, Depends(_get_user_id)],
+    skill_name: Annotated[
+        str | None, Query(description="Skill name to install (auto-discovers if provided)")
+    ] = None,
+    skill_path: Annotated[str | None, Query(description="Explicit path to skill folder")] = None,
+    target: Annotated[
+        str | None, Query(description="Override target (executor or subagent agent_name)")
+    ] = None,
 ) -> Skill:
     """Install a skill from a GitHub repository.
 
@@ -277,13 +276,12 @@ async def install_skill_with_auto_discover(
 
 @router.post(
     "/install/inline",
-    response_model=Skill,
     status_code=http_status.HTTP_201_CREATED,
 )
 @tiered_rate_limit("skill_operations")
 async def create_inline_skill_endpoint(
     request: SkillInlineCreateRequest,
-    user_id: str = Depends(_get_user_id),
+    user_id: Annotated[str, Depends(_get_user_id)],
 ) -> Skill:
     """Create a skill from inline components."""
     log.set(user={"id": user_id}, skill={"name": request.name, "target": request.target})
@@ -366,13 +364,13 @@ async def update_skill_endpoint(
         ) from e
 
 
-@router.get("", response_model=SkillListResponse)
+@router.get("")
 async def list_skills_endpoint(
-    user_id: str = Depends(_get_user_id),
-    target: str | None = Query(
-        None, description="Filter by target (executor or subagent agent_name)"
-    ),
-    enabled_only: bool = Query(False, description="Only return enabled skills"),
+    user_id: Annotated[str, Depends(_get_user_id)],
+    target: Annotated[
+        str | None, Query(description="Filter by target (executor or subagent agent_name)")
+    ] = None,
+    enabled_only: Annotated[bool, Query(description="Only return enabled skills")] = False,
 ) -> SkillListResponse:
     """List all installed skills for the current user."""
     log.set(operation="list_skills")
@@ -398,10 +396,10 @@ async def list_skills_endpoint(
         ) from e
 
 
-@router.get("/{skill_id}", response_model=Skill)
+@router.get("/{skill_id}")
 async def get_skill_endpoint(
     skill_id: str,
-    user_id: str = Depends(_get_user_id),
+    user_id: Annotated[str, Depends(_get_user_id)],
 ) -> Skill:
     """Get a specific installed skill by ID."""
     log.set(operation="get_skill", skill_id=skill_id)
@@ -431,10 +429,10 @@ async def get_skill_endpoint(
         ) from e
 
 
-@router.patch("/{skill_id}/enable", response_model=SkillToggleResponse)
+@router.patch("/{skill_id}/enable")
 async def enable_skill_endpoint(
     skill_id: str,
-    user_id: str = Depends(_get_user_id),
+    user_id: Annotated[str, Depends(_get_user_id)],
 ) -> SkillToggleResponse:
     """Enable a disabled skill."""
     log.set(operation="enable_skill", skill_id=skill_id)
@@ -458,10 +456,10 @@ async def enable_skill_endpoint(
         ) from e
 
 
-@router.patch("/{skill_id}/disable", response_model=SkillToggleResponse)
+@router.patch("/{skill_id}/disable")
 async def disable_skill_endpoint(
     skill_id: str,
-    user_id: str = Depends(_get_user_id),
+    user_id: Annotated[str, Depends(_get_user_id)],
 ) -> SkillToggleResponse:
     """Disable a skill without uninstalling it."""
     log.set(operation="disable_skill", skill_id=skill_id)
@@ -488,7 +486,7 @@ async def disable_skill_endpoint(
 @router.delete("/{skill_id}", status_code=http_status.HTTP_204_NO_CONTENT)
 async def uninstall_skill_endpoint(
     skill_id: str,
-    user_id: str = Depends(_get_user_id),
+    user_id: Annotated[str, Depends(_get_user_id)],
 ) -> None:
     """Uninstall a skill and remove its files from VFS."""
     log.set(operation="uninstall_skill", skill_id=skill_id)

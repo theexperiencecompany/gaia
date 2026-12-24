@@ -78,9 +78,9 @@ const FinalSection = dynamic(
 
 export default function LandingPageClient({
   latestRelease,
-}: {
+}: Readonly<{
   latestRelease: LatestRelease | null;
-}) {
+}>) {
   useEffect(() => {
     document.documentElement.style.overflowY = "scroll";
 
