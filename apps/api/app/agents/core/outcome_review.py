@@ -14,6 +14,7 @@ from typing import NamedTuple
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolCall, ToolMessage
 from pydantic import BaseModel, ValidationError
+from pydantic_core import ErrorDetails
 
 from app.agents.core.delegation_window import current_delegation, running_turn_start
 from app.agents.core.run_progress import call_key
@@ -301,9 +302,9 @@ def _record_of(
     try:
         record = RunRecord.model_validate(sent)
     except ValidationError as unreadable:
+        errors: list[ErrorDetails] = unreadable.errors(include_url=False, include_input=False)
         return "the record cannot be read: " + "; ".join(
-            f"{'.'.join(str(part) for part in error['loc'])}: {error['msg']}"
-            for error in unreadable.errors(include_url=False, include_input=False)
+            f"{'.'.join(map(str, error['loc']))}: {error['msg']}" for error in errors
         )
     if record.done and record.check_again:
         return "the record says both done and check_again: a finished task is not looked at again"
