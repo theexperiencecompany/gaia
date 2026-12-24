@@ -3,9 +3,9 @@
 Only what they typed counts, never what GAIA wrote about it: it may just have read a mail or a page.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import MappingProxyType
-from typing import Final
+from typing import Final, Self
 
 from app.constants.conversation import RECENT_TURNS_LOOKBACK_SEQS
 from app.constants.hil import HIL_JUDGE_MAX_TURN_CHARS
@@ -16,6 +16,7 @@ from app.helpers.agent_helpers import recent_conversation, recent_user_messages
 from app.models.agent_config import ConversationLine
 from app.models.chat_models import ConversationSource
 from app.models.todo_models import ExternalRefSource, TodoDocument
+from app.models.typed_answer import TypedAnswer
 from app.models.workflow_models import WorkflowDocument
 from app.services.conversation.turns_before import shown_turns
 from app.utils.general_utils import clip_text
@@ -44,6 +45,31 @@ class TheirWords:
     typed: tuple[str, ...] = ()
     #: That chat's last lines, both speakers', which say what a bare "yes, do that" answers.
     chat: tuple[ConversationLine, ...] = ()
+
+    def with_answer(self, answered: TypedAnswer | None) -> Self:
+        """Return these words with what they typed to the run's own question after them.
+
+        Lines GAIA ended that chat on go: they never answered those there, and a bare "yes" to the
+        run's question must not read as a yes to one of them.
+        """
+        if answered is None:
+            return self
+        lines = list(self.chat)
+        while lines and _is_gaias(lines[-1]):
+            lines.pop()
+        return replace(
+            self,
+            typed=(*self.typed, answered.words),
+            chat=(
+                *lines,
+                ConversationLine(speaker="assistant", text=answered.question),
+                ConversationLine(speaker="user", text=answered.words),
+            ),
+        )
+
+
+def _is_gaias(line: ConversationLine) -> bool:
+    return line["speaker"] == "assistant"
 
 
 async def words_for_todo(todo: TodoDocument) -> TheirWords:

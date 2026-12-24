@@ -12,6 +12,7 @@ from app.constants.hil import (
 )
 from app.models.document_models import Document, StoredDocument
 from app.models.field_types import ClassifierFingerprint, Int32, NonBlankStr
+from app.models.typed_answer import TypedAnswer
 from shared.py.approvals import ActionResult, ApprovalOutcome
 
 # The three global approval modes. The default applies at read time to every user
@@ -166,9 +167,9 @@ class ApprovalProposal(BaseModel):
     # resume through the executor inbox; set once at registration.
     owner_run_type: LedgerOwner | None = None
     owner_id: str | None = None
-    # What the user had typed to answer the todo run that asked: the run an approval resumes goes
-    # on with it, and no other run does.
-    answered: str | None = None
+    # The question the background run had asked and what the user typed to it: the run an approval
+    # resumes goes on with it, and no other run does.
+    answered: TypedAnswer | None = None
     proposing_run_id: str | None = None
     # Hash of the shown draft fields when GMAIL_SEND_DRAFT was read at ask time;
     # verified again at redeem so edits after approval cannot slip through.

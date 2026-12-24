@@ -6,7 +6,7 @@ from app.constants.log_tags import LogTag
 from app.constants.notifications import NotificationChannel
 from app.constants.public_pages import COMMUNITY_WORKFLOWS_CACHE_PREFIX, PublicPageDomain
 from app.constants.trigger_gates import GateAuthor, GateOwner
-from app.constants.waits import ANSWERED_CONTEXT_KEY, WaitCondition
+from app.constants.waits import WaitCondition
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.workflows import workflow_repository
@@ -767,15 +767,11 @@ class WorkflowService:
                 raise ValueError(f"Failed to update workflow {workflow_id}")
 
             execution_id = new_execution_id()
-            context = {
-                k: v for k, v in (request.context or {}).items() if k != ANSWERED_CONTEXT_KEY
-            }
-
             success = await WorkflowQueueService.queue_workflow_execution(
                 workflow_id,
                 user_id,
                 {
-                    **context,
+                    **(request.context or {}),
                     "execution_id": execution_id,
                     # a run-now is counted here, so the worker must not count it again as background
                     "trigger_type": TriggerType.MANUAL.value,
