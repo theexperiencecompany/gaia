@@ -1,11 +1,12 @@
 """Unit tests for the integration connect prompt (card + agent copy)."""
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest.mock import ANY, AsyncMock, MagicMock, patch
 
 import pytest
+from tests.helpers import last_await
 from tests.integration_account_factories import make_integration_account, make_integration_record
 
 from app.config.oauth_config import get_integration_by_id
@@ -37,7 +38,7 @@ _INTEGRATION_ID = "gmail"
 
 
 @contextmanager
-def _mcp_oauth(build_url: AsyncMock) -> Iterator[MagicMock]:
+def _mcp_oauth(build_url: AsyncMock) -> Generator[MagicMock]:
     """Patch in a stand-in MCP client and the OAuth URL builder the checker calls with its token store."""
     client = MagicMock()
     with (
@@ -101,7 +102,7 @@ CHAT_RUN = {"conversation_id": "conv-1", "stream_id": "stream-1"}
 
 
 @contextmanager
-def _bot_connector(integration_id: str) -> Iterator[AsyncMock]:
+def _bot_connector(integration_id: str) -> Generator[AsyncMock]:
     """Run a bot chat's ask for a catalog connector, yielding its sign-in job enqueue."""
     with (
         _graph_run("bot", run_ids=CHAT_RUN),
@@ -136,7 +137,7 @@ def _graph_run(
     execution_mode: str | None = None,
     frontend: str = _FAKE_FRONTEND,
     run_ids: Mapping[str, object] | None = None,
-) -> Iterator[MagicMock]:
+) -> Generator[MagicMock]:
     """Run the prompt inside a graph run of category, yielding its stream writer.
 
     category=None simulates no runnable context; expired is the stored status
@@ -246,7 +247,7 @@ class TestConnectAskIsRemembered:
             await request_integration_connection("gmail", "Gmail", _USER)
 
         remember.assert_awaited_once()
-        run, user_id, condition, integration_id, name = remember.await_args.args
+        run, user_id, condition, integration_id, name = last_await(remember).args
         assert (run.conversation_id, run.stream_id) == ("conv-1", "stream-1")
         assert (user_id, condition, integration_id, name) == (
             _USER,
@@ -1089,7 +1090,7 @@ class TestOneCardPerProvider:
 
     @staticmethod
     @contextmanager
-    def _run_blocks() -> Iterator[set[tuple[str, str]]]:
+    def _run_blocks() -> Generator[set[tuple[str, str]]]:
         shown: set[tuple[str, str]] = set()
 
         async def _block(stream_id: str, integration_id: str) -> bool:

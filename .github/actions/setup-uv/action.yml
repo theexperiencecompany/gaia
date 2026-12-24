@@ -1,14 +1,14 @@
 name: Setup uv
 description: >
-  Install uv and restore/save its cache through actions/cache (the runner's
-  disk is thrown away after the job), shared here so every workflow uses one rule.
+  Install uv and restore its cache through actions/cache, shared here so every
+  workflow uses one rule. setup-python-test-env calls this: a job uses one or the other.
 inputs:
   version:
     description: uv version to install (pin; bump with uv.lock)
     required: false
     # Same uv as the api/voice-agent Dockerfiles. 0.8.x cannot read a lock
     # that records `exclude-newer-span` (uv.lock is written by >= 0.10).
-    default: "0.12.23"
+    default: "0.14.0"
 runs:
   using: composite
   steps:
@@ -18,6 +18,9 @@ runs:
         version: ${{ inputs.version }}
         enable-cache: true
         prune-cache: true
+        # Only master saves: a branch's copy serves that branch alone, and 460 MB per open PR
+        # overfilled the repo's 10 GB.
+        save-cache: ${{ github.ref == 'refs/heads/master' }}
         # The default glob (**/pyproject.toml, **/uv.lock, ...) walks every
         # node_modules tree a pnpm install left behind: 110-208 s of a
         # web-e2e-screen job (run 45053628480). uv.lock already pins every

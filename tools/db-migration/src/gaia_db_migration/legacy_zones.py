@@ -8,6 +8,7 @@ ValidTimezone goes through canonical_zone, so the transfer, verify and export-ba
 from collections.abc import Mapping, Sequence
 import functools
 import re
+from typing import cast
 
 import yaml
 
@@ -59,7 +60,7 @@ def legacy_zones(paths: frozenset[str]) -> Normaliser:
             converted = _convert_at(document, path, "")
             if not isinstance(converted, dict):
                 raise TypeError("a document converted to something other than a document")
-            document = converted
+            document = cast("RawDocument", converted)
         return document
 
     rewrite.__name__ = f"legacy_zones({', '.join(sorted(paths))})"
@@ -76,10 +77,13 @@ def _convert_at(node: object, steps: Sequence[str], where: str) -> object:
         return [_convert_at(child, rest, f"{where}{ARRAY_MARKER}") for child in node]
     if not isinstance(node, Mapping):
         return node
-    keys = list(node) if step == MAP_KEY else [step] if step in node else []
+    mapping = cast("Mapping[str, object]", node)
+    keys = list(mapping) if step == MAP_KEY else [step] if step in mapping else []
     if not keys:
         return node
     return {
-        **node,
-        **{key: _convert_at(node[key], rest, f"{where}.{key}" if where else key) for key in keys},
+        **mapping,
+        **{
+            key: _convert_at(mapping[key], rest, f"{where}.{key}" if where else key) for key in keys
+        },
     }

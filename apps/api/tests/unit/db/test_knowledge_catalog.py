@@ -11,7 +11,7 @@ from app.db.vector.knowledge_catalog import (
     chunk_markdown,
     knowledge_docs,
 )
-from tests.helpers import REPO_ROOT
+from tests.helpers import REPO_ROOT, present
 
 # The mutation lane relocates app/, so the shipped page is read from the repo, not from the constant.
 SHIPPED_PAGE = REPO_ROOT / "docs" / "GAIA.md"
@@ -59,7 +59,7 @@ def test_the_shipped_page_yields_stably_keyed_documents() -> None:
     assert docs
     assert {op.namespace for op in docs} == {(KNOWLEDGE_NAMESPACE,)}
     assert [op.key for op in docs] == sorted(op.key for op in docs)
-    assert all(op.value["content"].strip() for op in docs)
+    assert all(present(op.value)["content"].strip() for op in docs)
 
 
 class TestSections:

@@ -1,7 +1,7 @@
 """A CLI login run for the user: its link reaches the card, the user's code reaches the CLI, and it ends cleanly."""
 
 import asyncio
-from collections.abc import AsyncIterator, Callable, Coroutine
+from collections.abc import AsyncGenerator, Callable, Coroutine
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -73,6 +73,7 @@ from shared.py.analytics.catalog.integrations import (
     IntegrationConnectorLoginStarted,
 )
 from tests.connector_factories import make_connector_doc, make_connector_spec, stored_connectors
+from tests.helpers import last_await
 
 MODULE = "app.services.connectors.cli_login"
 STATE_MODULE = "app.services.connectors.cli_login_state"
@@ -174,7 +175,7 @@ class _Runner:
     requests: list[RunRequest] = field(default_factory=list)
 
     @asynccontextmanager
-    async def login(self, request: RunRequest) -> AsyncIterator[_Session]:
+    async def login(self, request: RunRequest) -> AsyncGenerator[_Session]:
         self.requests.append(request)
         if self.not_ready is not None:
             raise self.not_ready
@@ -218,7 +219,7 @@ async def _harness(
     runner: _Runner,
     verify: ConnectIntegrationResponse | None = None,
     plan: PlanType = PlanType.PRO,
-) -> AsyncIterator[_Harness]:
+) -> AsyncGenerator[_Harness]:
     doc: Integration = make_connector_doc(CONNECTOR_ID, USER_ID, spec, name="GitHub CLI")
     tasks: list[asyncio.Task[None]] = []
     spawned: list[tuple[str, dict[str, object]]] = []
@@ -780,7 +781,7 @@ async def test_the_login_runs_with_its_own_env_timeout_and_captures(
     assert (request.env, request.files, request.timeout_seconds) == ({"NO_BROWSER": "1"}, (), 120)
     assert request.capture_paths == ("~/.config/tool",)
     assert session.captured_paths == [("~/.config/tool",)]
-    user_id, doc, verified_spec, credential = h.verify.await_args.args
+    user_id, doc, verified_spec, credential = last_await(h.verify).args
     assert (user_id, doc.integration_id, verified_spec, credential) == (
         USER_ID,
         CONNECTOR_ID,
@@ -1267,7 +1268,7 @@ async def test_a_login_holds_a_runner_slot_while_it_runs_and_is_charged_the_seco
     assert len(held) == 1
     assert await redis_cache.client.hgetall(f"{CONNECTOR_RUNNING_KEY_PREFIX}:{USER_ID}") == {}
     h.record_usage.assert_awaited_once()
-    user, feature, plan, seconds = h.record_usage.await_args.args
+    user, feature, plan, seconds = last_await(h.record_usage).args
     assert (user, feature, plan) == (USER_ID, "connector_runner_seconds", PlanType.PRO)
     assert seconds >= 1
 

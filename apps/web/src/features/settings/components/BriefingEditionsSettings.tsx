@@ -3,11 +3,11 @@
 import { Chip, Skeleton, useOverlayState } from "@heroui/react";
 import { FavouriteIcon, FullScreenIcon } from "@icons";
 import type { BriefingEdition } from "@shared/api/generated";
+import { toneVariants } from "@shared/cards/tone";
 import Image from "next/image";
 import { useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LoadError } from "@/components/shared/LoadError";
-import { toneVariants } from "@/components/shared/tone";
 import { EditionDemoModal } from "@/features/settings/components/EditionDemoModal";
 import { SettingsSectionHeader } from "@/features/settings/components/ui/SettingsSection";
 import { useBriefingEditionsSettings } from "@/features/settings/hooks/useBriefingEditionsSettings";
@@ -19,7 +19,7 @@ const thumbnailSrc = (family: string) =>
 
 /** @icons is a solid set: the heart's own path, stroked and left unfilled, is its outline. */
 const OUTLINED_HEART_CLASSES =
-  "text-zinc-200 [&_path]:fill-transparent [&_path]:stroke-current [&_path]:stroke-[1.75]";
+  "text-ink [&_path]:fill-transparent [&_path]:stroke-current [&_path]:stroke-2";
 
 const SKELETON_KEYS = Array.from({ length: 6 }, (_, i) => `edition-${i}`);
 
@@ -82,12 +82,12 @@ function EditionCard({
   onToggle,
   onFavourite,
   onPreview,
-}: {
+}: Readonly<{
   edition: BriefingEdition;
   onToggle: () => void;
   onFavourite: () => void;
   onPreview: () => void;
-}) {
+}>) {
   const isOff = edition.choice === "off";
   const isFavourite = edition.choice === "favourite";
 
@@ -98,14 +98,14 @@ function EditionCard({
         onClick={onToggle}
         aria-label={`${edition.name}: ${isOff ? "off, tap to turn on" : "on, tap to turn off"}`}
         aria-pressed={!isOff}
-        className={`relative block aspect-[3/4] w-full cursor-pointer overflow-hidden rounded-2xl bg-zinc-800 outline-none transition focus-visible:ring-2 focus-visible:ring-accent active:scale-[0.97] ${isOff ? "opacity-40 grayscale" : ""}`}
+        className={`relative block aspect-[3/4] w-full cursor-pointer overflow-hidden rounded-2xl bg-card outline-none transition focus-visible:ring-2 focus-visible:ring-accent active:scale-97 ${isOff ? "opacity-40 grayscale" : ""}`}
       >
         <Image
           src={thumbnailSrc(edition.family)}
           alt=""
           fill
           sizes="(min-width: 640px) 220px, 45vw"
-          className="object-cover object-top"
+          className="rounded-2xl object-cover object-top outline-1 -outline-offset-1 outline-(--image-edge)"
         />
       </button>
       <GaiaButton
@@ -124,7 +124,7 @@ function EditionCard({
       >
         <FavouriteIcon
           size={16}
-          className={isFavourite ? "text-red-500" : OUTLINED_HEART_CLASSES}
+          className={isFavourite ? "text-danger" : OUTLINED_HEART_CLASSES}
         />
       </GaiaButton>
       <GaiaButton
@@ -136,11 +136,11 @@ function EditionCard({
         onPress={onPreview}
         className="absolute top-2 left-2 z-20 opacity-0 transition-opacity duration-200 ease-out group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
       >
-        <FullScreenIcon size={16} className="text-zinc-200" />
+        <FullScreenIcon size={16} className="text-ink" />
       </GaiaButton>
       <div className="mt-2 flex items-center justify-between gap-2">
         <p
-          className={`truncate text-sm font-medium ${isOff ? "text-zinc-500" : "text-zinc-200"}`}
+          className={`truncate text-sm font-medium ${isOff ? "text-ink-faint" : "text-ink"}`}
         >
           {edition.name}
         </p>

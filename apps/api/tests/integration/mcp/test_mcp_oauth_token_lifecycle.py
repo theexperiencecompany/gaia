@@ -30,6 +30,7 @@ from app.services.mcp.mcp_client import MCPClient
 from app.services.mcp.mcp_oauth import build_oauth_auth_url, handle_oauth_callback
 from app.services.mcp.mcp_token_store import MCPTokenStore
 from app.services.mcp.token_management import try_refresh_token
+from tests.helpers import last_await
 
 INTEGRATION_ID = "cimd-integration"
 API_BASE = "https://api.gaia.test"
@@ -305,7 +306,7 @@ async def test_a_grant_the_server_revoked_ends_with_the_integration_signed_out(
     assert refreshed is False
     assert await store.has_refresh_token(INTEGRATION_ID) is False
     auth_server.status_write.assert_awaited_once()
-    user_id, integration_id, status, reason = auth_server.status_write.await_args.args
+    user_id, integration_id, status, reason = last_await(auth_server.status_write).args
     assert (user_id, integration_id, status) == (
         "user-1",
         INTEGRATION_ID,

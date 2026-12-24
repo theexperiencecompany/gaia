@@ -33,7 +33,7 @@ interface NavbarMenuProps {
   wrapperWidth: number;
 }
 
-function MenuItem({ link }: { link: AppLink }) {
+function MenuItem({ link }: Readonly<{ link: AppLink }>) {
   const content = (
     <>
       {link.icon &&
@@ -42,23 +42,23 @@ function MenuItem({ link }: { link: AppLink }) {
             {link.icon}
           </span>
         ) : (
-          <span className="flex min-h-10 min-w-10 items-center justify-center rounded-xl bg-accent/10 p-2 text-accent transition group-hover:bg-accent/15">
+          <span className="flex min-h-10 min-w-10 items-center justify-center rounded-xl bg-accent-soft p-2 text-accent transition group-hover:bg-accent-soft-hover">
             {link.icon}
           </span>
         ))}
       <span className="flex flex-col gap-0.5">
-        <span className="flex items-center gap-1 text-sm text-zinc-100">
+        <span className="flex items-center gap-1 text-sm text-ink">
           {link.label}
           {link.external && (
             <ArrowUpRight01Icon
               width={13}
               height={13}
-              className="text-zinc-500"
+              className="text-ink-faint"
             />
           )}
         </span>
         {link.description && (
-          <span className="line-clamp-1 text-xs font-light text-zinc-400">
+          <span className="line-clamp-1 text-xs font-light text-ink-muted">
             {link.description}
           </span>
         )}
@@ -67,7 +67,7 @@ function MenuItem({ link }: { link: AppLink }) {
   );
 
   const className =
-    "group flex w-full items-center gap-3 rounded-xl p-2 pr-3 no-underline transition-colors hover:bg-zinc-800";
+    "group flex w-full items-center gap-3 rounded-xl p-2 pr-3 no-underline transition-colors hover:bg-tint";
 
   return (
     <li className="list-none">
@@ -94,7 +94,7 @@ export function NavbarMenu({
   activeMenu,
   anchorX,
   wrapperWidth,
-}: NavbarMenuProps) {
+}: Readonly<NavbarMenuProps>) {
   const index = MENU_ORDER.indexOf(activeMenu);
   const prevIndexRef = useRef(index);
   const direction = index >= prevIndexRef.current ? 1 : -1;
@@ -117,7 +117,7 @@ export function NavbarMenu({
       className="absolute top-full z-40 pt-2 transition-[left,width] duration-300 ease-out"
       style={{ left, width: menu.width }}
     >
-      <div className="overflow-hidden rounded-2xl border border-white/5 bg-zinc-900/60 shadow-2xl backdrop-blur-2xl">
+      <div className="overflow-hidden rounded-2xl border border-line bg-glass backdrop-blur-2xl">
         <AnimatePresence mode="wait" initial={false} custom={direction}>
           <m.div
             key={activeMenu}

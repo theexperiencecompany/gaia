@@ -33,7 +33,7 @@ from shared.py.analytics import UserId
 from shared.py.analytics.catalog.bots import BotAudioTranscribed, BotSessionReset
 from shared.py.analytics.catalog.chat import ChatMessageRefused
 from shared.py.analytics.catalog.integrations import IntegrationDisconnected
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 from tests.integration_account_factories import make_integration_record
 
 BOT_BASE = "/api/v1/bot"
@@ -203,10 +203,10 @@ class TestStopSession:
         assert response.json()["work"]["executor_task_id"] == "t1"
         # The caller resolves like every bot route: the platform account's linked user.
         mock_get_user.assert_awaited_once_with("telegram", "u1")
-        platform, platform_user_id, channel_id, user = mock_stop.await_args.args
+        platform, platform_user_id, channel_id, user = last_await(mock_stop).args
         assert (platform, platform_user_id, channel_id) == ("telegram", "u1", "ch1")
         assert (user.user_id, user.auth_provider) == (USER_ID, "bot:telegram")
-        assert mock_stop.await_args.kwargs == {"is_dm": False}
+        assert last_await(mock_stop).kwargs == {"is_dm": False}
         mock_reset.assert_not_awaited()
         assert bot_log.set.call_args_list == [
             call(operation="stop_session", platform="telegram"),
@@ -284,7 +284,7 @@ class TestBotSendMessage:
             "owed_reactions": [],
         }
         mock_limit.assert_awaited_once_with("discord", "u1")
-        body, user = mock_submit.await_args.args
+        body, user = last_await(mock_submit).args
         assert (body.message, body.platform, body.platform_user_id) == ("hello", "discord", "u1")
         assert user.user_id == USER_ID
 
@@ -1073,7 +1073,10 @@ class TestBotTranscribe:
         client: AsyncClient,
     ):
         """Transcription is Whisper spend, so a linked-but-unsubscribed user is turned away, gated imperatively so the bot API key is verified first."""
-        with patch(PLAN_PATCH, new_callable=AsyncMock, return_value=PlanType.FREE):
+        with (
+            patch(PLAN_PATCH, new_callable=AsyncMock, return_value=PlanType.FREE),
+            patch("app.api.v1.endpoints.bot.enforce_tiered_limit", new_callable=AsyncMock) as limit,
+        ):
             response = await client.post(
                 f"{BOT_BASE}/transcribe",
                 files={"file": ("voice.ogg", b"fake-audio-bytes", "audio/ogg")},
@@ -1082,6 +1085,8 @@ class TestBotTranscribe:
         assert response.status_code == 402
         assert response.json()["code"] == "subscription_required"
         mock_transcribe.assert_not_called()
+        # The limit never answers first: they need Pro, not a reset time.
+        limit.assert_not_awaited()
 
     @patch(
         "app.api.v1.endpoints.bot.transcribe_audio",
@@ -1097,9 +1102,12 @@ class TestBotTranscribe:
         fake_user: AuthenticatedUser,
     ):
         """The user id makes the gate a gate (asked about nobody, every caller passes), and feature is what the 402 and its metrics key on."""
-        with patch(
-            "app.api.v1.endpoints.bot.require_active_subscription", new_callable=AsyncMock
-        ) as mock_gate:
+        with (
+            patch(
+                "app.api.v1.endpoints.bot.require_active_subscription", new_callable=AsyncMock
+            ) as mock_gate,
+            patch("app.api.v1.endpoints.bot.enforce_tiered_limit", new_callable=AsyncMock) as limit,
+        ):
             response = await client.post(
                 f"{BOT_BASE}/transcribe",
                 files={"file": ("voice.ogg", b"fake-audio-bytes", "audio/ogg")},
@@ -1107,6 +1115,7 @@ class TestBotTranscribe:
 
         assert response.status_code == 200
         mock_gate.assert_awaited_once_with(str(fake_user.user_id), feature="bot_transcribe")
+        limit.assert_awaited_once_with(str(fake_user.user_id), "audio_transcription")
 
     @patch("app.api.v1.endpoints.bot.capture")
     @patch(

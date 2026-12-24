@@ -59,7 +59,9 @@ function PaidSessionEffects() {
   return null;
 }
 
-export default function ProvidersLayout({ children }: { children: ReactNode }) {
+export default function ProvidersLayout({
+  children,
+}: Readonly<{ children: ReactNode }>) {
   const appSessionEnabled = useAppSessionEnabled();
 
   // App-shell-only API error handling. Surfaces toasts for 5xx/429/403
@@ -77,8 +79,9 @@ export default function ProvidersLayout({ children }: { children: ReactNode }) {
         {/** biome-ignore lint/complexity/noUselessFragments: needs empty component */}
         <Suspense fallback={<></>}>
           <GlobalAuth />
+          {/* Reads the URL: outside a Suspense boundary it would keep every app page from prerendering. */}
+          <GlobalInterceptor />
         </Suspense>
-        <GlobalInterceptor />
         {appSessionEnabled && (
           <>
             <PaidSessionEffects />

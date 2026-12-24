@@ -16,7 +16,7 @@ import { TodoSidebar } from "@/components/layout/sidebar/right-variants/TodoSide
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import type { CardAction } from "@/features/chat/components/interface/BaseCardView";
 import BaseCardView from "@/features/chat/components/interface/BaseCardView";
-import TodoItem from "@/features/todo/components/TodoItem";
+import { TodoItem } from "@/features/todo/components/TodoItem";
 import { useTodoData } from "@/features/todo/hooks/useTodoData";
 import { changesListMembership } from "@/features/todo/utils/listMembership";
 import { useAppendToInput } from "@/stores/composerStore";
@@ -103,7 +103,7 @@ const InboxTodosView: React.FC<InboxTodosViewProps> = memo(({ onRefresh }) => {
     () => [
       {
         key: "plan-day",
-        icon: <TaskDailyIcon className="size-4 text-zinc-400" />,
+        icon: <TaskDailyIcon className="size-4 text-ink-muted" />,
         label: "Plan my day",
         description:
           "Get a time-blocked schedule using todos, due dates, and calendar",
@@ -114,7 +114,7 @@ const InboxTodosView: React.FC<InboxTodosViewProps> = memo(({ onRefresh }) => {
       },
       {
         key: "top-three",
-        icon: <FlashIcon className="size-4 text-zinc-400" />,
+        icon: <FlashIcon className="size-4 text-ink-muted" />,
         label: "What are my top 3 today?",
         description: "Pick the three highest-impact tasks to finish before EOD",
         onPress: () =>
@@ -124,7 +124,7 @@ const InboxTodosView: React.FC<InboxTodosViewProps> = memo(({ onRefresh }) => {
       },
       {
         key: "slipping",
-        icon: <Alert01Icon className="size-4 text-zinc-400" />,
+        icon: <Alert01Icon className="size-4 text-ink-muted" />,
         label: "Find what's slipping",
         description:
           "Surface overdue or stale tasks and decide what to do with them",
@@ -135,7 +135,7 @@ const InboxTodosView: React.FC<InboxTodosViewProps> = memo(({ onRefresh }) => {
       },
       {
         key: "break-down",
-        icon: <Flowchart01Icon className="size-4 text-zinc-400" />,
+        icon: <Flowchart01Icon className="size-4 text-ink-muted" />,
         label: "Break down big tasks",
         description: "Decompose complex todos into ordered checklists",
         onPress: () =>
@@ -145,7 +145,7 @@ const InboxTodosView: React.FC<InboxTodosViewProps> = memo(({ onRefresh }) => {
       },
       {
         key: "capture",
-        icon: <BubbleChatAddIcon className="size-4 text-zinc-400" />,
+        icon: <BubbleChatAddIcon className="size-4 text-ink-muted" />,
         label: "Capture action items",
         description:
           "Scan recent emails and conversations for commitments I haven't captured",
@@ -156,7 +156,7 @@ const InboxTodosView: React.FC<InboxTodosViewProps> = memo(({ onRefresh }) => {
       },
       {
         key: "weekly-review",
-        icon: <ChartLineData01Icon className="size-4 text-zinc-400" />,
+        icon: <ChartLineData01Icon className="size-4 text-ink-muted" />,
         label: "Weekly review",
         description:
           "Summarise completions, slippage, and what to focus on next week",
@@ -183,7 +183,7 @@ const InboxTodosView: React.FC<InboxTodosViewProps> = memo(({ onRefresh }) => {
       )}
       <BaseCardView
         title="Inbox Todos"
-        icon={<CheckmarkCircle02Icon className="h-6 w-6 text-zinc-500" />}
+        icon={<CheckmarkCircle02Icon className="h-6 w-6 text-ink-faint" />}
         isFetching={loading}
         isEmpty={isEmpty}
         emptyMessage="No todos in your inbox"
@@ -195,7 +195,7 @@ const InboxTodosView: React.FC<InboxTodosViewProps> = memo(({ onRefresh }) => {
         {initialLoading ? (
           <div className="flex h-full items-center justify-center">
             <div className="animate-spin">
-              <Loading02Icon className="h-8 w-8 text-zinc-500" />
+              <Loading02Icon className="h-8 w-8 text-ink-faint" />
             </div>
           </div>
         ) : (

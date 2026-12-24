@@ -26,13 +26,16 @@ decorated-function branch changed.
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Sequence
 from typing import TypeGuard
 
 import libcst as cst
 from libcst.metadata import PositionProvider
 from mutmut.mutation.file_mutation import (
+    MODULE_STATEMENT,
     NEVER_MUTATE_FUNCTION_CALLS,
     NEVER_MUTATE_FUNCTION_NAMES,
+    Mutation,
     MutationVisitor,
 )
 
@@ -81,16 +84,29 @@ def _decorator_name(decorator: cst.BaseExpression) -> str | None:
     return None
 
 
+def _note_sqlalchemy_cast(node: cst.CSTNode) -> None:
+    """Stop treating cast as typing's in a module that imports SQLAlchemy's cast(expression, type)."""
+    if (
+        isinstance(node, cst.ImportFrom)
+        and isinstance(node.module, cst.Name)
+        and node.module.value == "sqlalchemy"
+        and not isinstance(node.names, cst.ImportStar)
+        and any(alias.name.value == "cast" and alias.asname is None for alias in node.names)
+    ):
+        _typing_cast_names.discard("cast")
+
+
 def _is_cast(node: cst.CSTNode) -> TypeGuard[cst.Call]:
     return (
         isinstance(node, cst.Call)
         and isinstance(node.func, cst.Name)
-        and node.func.value == "cast"
+        and node.func.value in _typing_cast_names
         and len(node.args) > 1
     )
 
 
 def _skip_node_and_children(self: MutationVisitor, node: cst.CSTNode) -> bool:
+    _note_sqlalchemy_cast(node)
     if _is_cast(node):
         _cast_types.add(node.args[0])
     if _ignored_by_pragma(self, node) or _never_mutated(node) or node in _cast_types:
@@ -108,6 +124,8 @@ MutationVisitor._skip_node_and_children = _skip_node_and_children
 # cast(T, x) returns x whatever T is, so no test can catch a mutant of T, and one that nothing
 # catches runs every mapped test to the end (postgres_base.py spent its whole 720 s cap on seven).
 _cast_types: set[cst.CSTNode] = set()
+# One process mutates one module; typing_cast is what the SQLAlchemy modules import typing's as.
+_typing_cast_names = {"cast", "typing_cast"}
 _create_all_mutations = MutationVisitor._create_mutations
 
 
@@ -155,7 +173,14 @@ _orig_arrange = _file_mutation.function_trampoline_arrangement
 _REEXECUTE_SAFE_DECORATORS = ("classmethod", "staticmethod")
 
 
-def _patched_arrange(function, mutants, class_name):
+def _patched_arrange(
+    function: cst.FunctionDef, mutants: Iterable[Mutation], class_name: str | None
+) -> tuple[
+    Sequence[MODULE_STATEMENT],
+    Sequence[MODULE_STATEMENT],
+    Sequence[MODULE_STATEMENT],
+    Sequence[str],
+]:
     decls, method_nodes, assignments, names = _orig_arrange(function, mutants, class_name)
     fixed = [method_nodes[0]]
     for node in method_nodes[1:]:
@@ -173,7 +198,7 @@ def _patched_arrange(function, mutants, class_name):
     return decls, fixed, assignments, names
 
 
-_file_mutation.function_trampoline_arrangement = _patched_arrange
+vars(_file_mutation)["function_trampoline_arrangement"] = _patched_arrange
 
 
 # The covered-lines coverage pass unloads EVERY module imported during the
@@ -186,13 +211,14 @@ _file_mutation.function_trampoline_arrangement = _patched_arrange
 # safe and fixes the whole class.
 import importlib as _importlib
 import sys as _sys
+from types import ModuleType
 
 from mutmut import code_coverage as _code_coverage
 
 _orig_unload = _code_coverage._unload_modules_not_in
 
 
-def _patched_unload(modules: dict) -> None:
+def _patched_unload(modules: dict[str, ModuleType]) -> None:
     for name in list(_sys.modules):
         if name == "mutmut.code_coverage":
             continue
@@ -204,7 +230,7 @@ def _patched_unload(modules: dict) -> None:
     _importlib.invalidate_caches()
 
 
-_code_coverage._unload_modules_not_in = _patched_unload
+vars(_code_coverage)["_unload_modules_not_in"] = _patched_unload
 
 
 # mutmut's stack walk resolves every caller frame with
@@ -283,5 +309,5 @@ def _patched_record_trampoline_hit(name: str, caller: str | None = None) -> None
         _state().function_dependencies[name].add(caller)
 
 
-_mutmut_main.record_trampoline_hit = _patched_record_trampoline_hit
-_trampoline_mod.record_trampoline_hit = _patched_record_trampoline_hit
+vars(_mutmut_main)["record_trampoline_hit"] = _patched_record_trampoline_hit
+vars(_trampoline_mod)["record_trampoline_hit"] = _patched_record_trampoline_hit

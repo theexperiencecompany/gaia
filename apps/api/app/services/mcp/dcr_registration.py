@@ -43,7 +43,7 @@ def seal_legacy_registration(vault: CredentialVault, cred: MCPCredential) -> Non
 class DCRRegistrationStore:
     """Reads, stores and deletes the registered OAuth client of a user's integration."""
 
-    def __init__(self, user_id: str):
+    def __init__(self, user_id: str) -> None:
         self.user_id = user_id
         self._vault = CredentialVault(user_id)
 

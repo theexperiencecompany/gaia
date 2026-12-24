@@ -1,11 +1,12 @@
 "use client";
 
 import { ButtonGroup, Dropdown, Menu } from "@heroui/react";
-import { ArrowDown01Icon, Mic02Icon, MicOff02Icon } from "@icons";
+import { Mic02Icon, MicOff02Icon } from "@icons";
 import { useRoomContext } from "@livekit/components-react";
 import { Track } from "livekit-client";
 import * as React from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { ChevronDown } from "@/components/shared/icons";
 import { shapeVariants } from "@/components/shared/shape";
 import {
   type UseAgentControlBarProps,
@@ -34,7 +35,7 @@ export function AgentControlBar({
   className,
   onDisconnect,
   ...props
-}: AgentControlBarProps) {
+}: Readonly<AgentControlBarProps>) {
   const [isDisconnecting, setIsDisconnecting] = React.useState(false);
   const [devices, setDevices] = React.useState<MediaDeviceInfo[]>([]);
   const [activeDeviceId, setActiveDeviceId] = React.useState<string | null>(
@@ -107,7 +108,7 @@ export function AgentControlBar({
     setActiveDeviceId(id);
   }, [room?.localParticipant, microphoneToggle.enabled]);
 
-  const onLeave = async () => {
+  const onLeave = () => {
     setIsDisconnecting(true);
     handleDisconnect();
     setIsDisconnecting(false);
@@ -138,7 +139,7 @@ export function AgentControlBar({
             isDisabled={preConnectCapture}
             onPress={handleMicPress}
             variant="tertiary"
-            tone="white"
+            tone="strong"
             className="h-12 w-14 transition-colors"
           >
             <MicStateIcon className="h-6 w-6" />
@@ -151,12 +152,12 @@ export function AgentControlBar({
               tone="muted"
               className="h-12 w-9 transition-colors"
             >
-              <ArrowDown01Icon className="h-4 w-4" />
+              <ChevronDown className="h-4 w-4" />
             </GaiaButton>
             <Dropdown.Popover placement="top end">
               <Menu
                 aria-label="Audio input devices"
-                className="max-w-[300px]"
+                className="max-w-75"
                 selectionMode="single"
                 disallowEmptySelection
                 selectedKeys={activeDeviceId ? [activeDeviceId] : []}

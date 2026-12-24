@@ -13,6 +13,7 @@ from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 
 from app.agents.tools.core.mutations import (
+    AfterSuccess,
     define_mutation_tool,
     mutation_failure_text,
     user_id_from_config,
@@ -27,11 +28,13 @@ from app.constants.hil import (
     ApprovalRule,
     PermissionScope,
 )
+from app.constants.integrations import ConnectEntry
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.decorators import enforce_rate_limit
 from app.models.agent_models import read_agent_configurable
 from app.models.brief_preference_models import BriefPreferenceKind
 from app.models.brief_settings_models import BriefFreeDelivery, BriefingSchedule
+from app.models.oauth_models import ConnectStart
 from app.services.account_fs import schedule_account_sync
 from app.services.account_settings import (
     select_voice,
@@ -55,6 +58,9 @@ from app.services.user_service import require_user
 from app.utils.errors import AppError
 from shared.py.analytics.catalog.settings import AccountSettingChanged
 from shared.py.wide_events import log
+
+AUTH_REQUIRED_ERROR = "Error: user authentication required."
+
 
 HIL_CONFIRM_NOTE = (
     "The approval check always asks the user to confirm before this runs. Never ask "
@@ -213,8 +219,9 @@ update_notification_settings = define_mutation_tool(
     ),
     args_model=UpdateNotificationSettingsArgs,
     apply=set_notification_channels,
-    event=AccountSettingChanged(area="notifications"),
-    resync=schedule_account_sync,
+    after=AfterSuccess(
+        resync=schedule_account_sync, event=AccountSettingChanged(area="notifications")
+    ),
 )
 
 update_preferences = define_mutation_tool(
@@ -226,8 +233,9 @@ update_preferences = define_mutation_tool(
     ),
     args_model=UpdatePreferencesArgs,
     apply=set_preferences,
-    event=AccountSettingChanged(area="preferences"),
-    resync=schedule_account_sync,
+    after=AfterSuccess(
+        resync=schedule_account_sync, event=AccountSettingChanged(area="preferences")
+    ),
 )
 
 set_selected_voice = define_mutation_tool(
@@ -239,8 +247,7 @@ set_selected_voice = define_mutation_tool(
     ),
     args_model=SetSelectedVoiceArgs,
     apply=select_voice,
-    event=AccountSettingChanged(area="voice"),
-    resync=schedule_account_sync,
+    after=AfterSuccess(resync=schedule_account_sync, event=AccountSettingChanged(area="voice")),
 )
 
 
@@ -280,7 +287,13 @@ async def _manage_linked_account(
 ) -> str:
     if action == "generate_link":
         await enforce_rate_limit(user_id, LINK_GENERATION_FEATURE_KEY)
-        flow = await start_platform_connect(user_id, platform, phone=phone)
+        # The link is opened wherever the chat is, so it goes through GAIA's own page.
+        flow = await start_platform_connect(
+            user_id,
+            platform,
+            phone=phone,
+            start=ConnectStart(entry=ConnectEntry.LINK, through_link=True),
+        )
         parts = [f"To connect your {platform} account:"]
         if flow.instructions:
             parts.append(flow.instructions)
@@ -347,7 +360,7 @@ async def grant_standing_permission(
 ) -> str:
     user_id = user_id_from_config(config)
     if not user_id:
-        return "Error: user authentication required."
+        return AUTH_REQUIRED_ERROR
     # Only the run says which task it is: the model never names one.
     active_todo_id = read_agent_configurable(config).active_todo_id
     try:
@@ -380,7 +393,7 @@ async def revoke_standing_permission(config: RunnableConfig, permission_id: str,
     del words  # read by the approval gate as the user's consent, never by the revoke
     user_id = user_id_from_config(config)
     if not user_id:
-        return "Error: user authentication required."
+        return AUTH_REQUIRED_ERROR
     try:
         await revoke_permission(user_id, permission_id)
     except AppError as e:
@@ -434,7 +447,7 @@ set_brief_rule = define_mutation_tool(
     ),
     args_model=SetBriefRuleArgs,
     apply=_set,
-    event=AccountSettingChanged(area="brief_app_rules"),
+    after=AfterSuccess(event=AccountSettingChanged(area="brief_app_rules")),
 )
 
 remove_brief_rule = define_mutation_tool(
@@ -443,7 +456,7 @@ remove_brief_rule = define_mutation_tool(
     description="Remove one of the user's brief rules by its id, when they ask to undo it.",
     args_model=RemoveBriefRuleArgs,
     apply=_remove,
-    event=AccountSettingChanged(area="brief_app_rules"),
+    after=AfterSuccess(event=AccountSettingChanged(area="brief_app_rules")),
 )
 
 
@@ -455,7 +468,7 @@ async def list_brief_rules(config: RunnableConfig) -> str:
     """List the brief rules the user has set, each with its id."""
     user_id = user_id_from_config(config)
     if not user_id:
-        return "Error: user authentication required."
+        return AUTH_REQUIRED_ERROR
     rules = await rules_of(user_id)
     if not rules:
         return "No brief rules set."

@@ -4,11 +4,11 @@ import {
   SquareLock01Icon,
   WavingHand01Icon,
 } from "@icons";
+import { TwitterIcon } from "@shared/cards/brand-icons";
 import {
   DiscordIcon,
   Github,
   LinkedinIcon,
-  TwitterIcon,
   WhatsappIcon,
 } from "@/components/shared/icons";
 import {
@@ -78,7 +78,7 @@ export default function ContactSidebar() {
           <a
             key={label}
             href={href}
-            className="text-zinc-400 inline-flex items-center gap-2 text-zinc-400 hover:underline"
+            className="text-ink-muted inline-flex items-center gap-2 text-ink-muted hover:underline"
             {...(external
               ? { target: "_blank", rel: "noopener noreferrer" }
               : {})}
@@ -96,7 +96,7 @@ export default function ContactSidebar() {
         >
           Socials
         </h2>
-        <div className="mt-3 flex items-center gap-2 text-zinc-400">
+        <div className="mt-3 flex items-center gap-2 text-ink-muted">
           {CONTACT_SOCIALS.map(({ label, href, icon }) => (
             <a
               key={label}

@@ -39,6 +39,7 @@ from app.services.integrations.integration_connection_service import build_integ
 from app.services.integrations.user_integrations import get_user_integrations
 from app.services.mcp.connector_credential_store import ConnectorCredentialStore
 from tests.connector_factories import approval_of, make_connector_spec
+from tests.helpers import last_await
 
 USER_ID = "507f1f77bcf86cd799439011"
 ACTIVATION = "app.agents.core.subagents.integration_activation"
@@ -108,7 +109,7 @@ async def test_activating_an_unconnected_catalog_connector_shows_the_connect_car
         reply = await _activate_connector(target, USER_ID)
 
     assert reply == "connect card shown"
-    assert card.await_args.args == ("resend-api", "Resend API", USER_ID)
+    assert last_await(card).args == ("resend-api", "Resend API", USER_ID)
 
 
 async def test_defining_a_connector_for_a_shipped_provider_points_at_the_catalog() -> None:

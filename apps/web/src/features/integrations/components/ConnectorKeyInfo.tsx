@@ -1,8 +1,8 @@
 import { Link } from "@heroui/react";
 import { SquareArrowUpRight02Icon, SquareLock02Icon } from "@icons";
 import type { ConnectorCardInfo, KeyMethodCard } from "@shared/api/generated";
+import { toneVariants } from "@shared/cards/tone";
 import { TruncatedText } from "@/components/shared/TruncatedText";
-import { toneVariants } from "@/components/shared/tone";
 import { keyLinkLabel } from "@/features/integrations/utils/connectMethods";
 
 const MAX_INLINE_HOSTS = 2;
@@ -46,7 +46,7 @@ export function ConnectorKeyInfo({
       ? `Only sent to ${shownHosts.join(", ")} +${hiddenHostCount} more`
       : `Only sent to ${shownHosts.join(" and ")}`;
   return (
-    <div className="flex flex-col gap-1.5 text-xs text-zinc-500">
+    <div className="flex flex-col gap-1.5 text-xs text-ink-faint">
       {keyMethod?.tokenUrl && (
         <Link
           href={keyMethod.tokenUrl}

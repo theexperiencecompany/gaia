@@ -7,6 +7,7 @@ import {
   PuzzleIcon,
   Search01Icon,
 } from "@icons";
+import { useInstalledSkills } from "@shared/settings";
 import type { ComponentType } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
@@ -16,8 +17,10 @@ import { shapeVariants } from "@/components/shared/shape";
 import { tabsVariants } from "@/components/shared/tabsVariants";
 import { useConfirmation } from "@/hooks/useConfirmation";
 import { track } from "@/lib/analytics";
+import { toast } from "@/lib/toast";
+import { skillsApi } from "../api/skillsApi";
 import type { Skill } from "../api/types";
-import { useSkills } from "../hooks/useSkills";
+
 import { buildTargetMap } from "../utils";
 import { BuiltinSkillsList } from "./BuiltinSkillsList";
 import { SkillEditorModal } from "./SkillEditorModal";
@@ -33,7 +36,7 @@ const pageTabs = tabsVariants({
 
 export default function SkillsManagement() {
   const { skills, targets, loading, refetch, setEnabled, removeSkill } =
-    useSkills();
+    useInstalledSkills(skillsApi, toast);
   const [tab, setTab] = useState("yours");
   const [query, setQuery] = useState("");
   const [editorOpen, setEditorOpen] = useState(false);
@@ -90,8 +93,8 @@ export default function SkillsManagement() {
   return (
     <div className="flex h-full flex-col gap-4">
       <div>
-        <h2 className="text-xl font-medium text-white">Skills</h2>
-        <p className="mt-1 text-sm text-zinc-400">
+        <h2 className="text-xl font-medium text-ink-strong">Skills</h2>
+        <p className="mt-1 text-sm text-ink-muted">
           Reusable workflows your assistant can follow, scoped to where they
           run.
         </p>
@@ -129,7 +132,7 @@ export default function SkillsManagement() {
         >
           <SearchField.Group>
             <SearchField.SearchIcon>
-              <Search01Icon className="size-4 text-zinc-500" />
+              <Search01Icon className="size-4 text-ink-faint" />
             </SearchField.SearchIcon>
             <SearchField.Input placeholder="Search skills" />
             <SearchField.ClearButton />
@@ -170,7 +173,7 @@ export default function SkillsManagement() {
         isOpen={editorOpen}
         onClose={() => setEditorOpen(false)}
         onSaved={() => {
-          refetch();
+          void refetch();
           setTab("yours");
         }}
         targets={targets}

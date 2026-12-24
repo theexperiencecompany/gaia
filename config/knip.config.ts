@@ -17,7 +17,6 @@ const config: KnipConfig = {
     "apps/web/src/config/openui/genericLibrary.tsx": ["exports", "types"],
 
     // Tool/message registries: keys consumed via dynamic iteration
-    "apps/web/src/config/registries/toolRegistry.ts": ["exports", "types"],
     "apps/web/src/config/registries/baseMessageRegistry.ts": [
       "exports",
       "types",
@@ -32,14 +31,6 @@ const config: KnipConfig = {
       "exports",
       "types",
     ],
-
-    // Calendar support modules live outside features/calendar/** (a parked, ignored feature)
-    // but are consumed only by it; suppressed so the parked feature stays intact for
-    // re-enablement. TODO(team): fold in with the calendar decision.
-    "apps/web/src/stores/calendarStore.ts": ["exports", "types"],
-    "apps/web/src/utils/calendar/**": ["exports", "types"],
-    "apps/web/src/utils/date/calendarDateUtils.ts": ["exports", "types"],
-    "apps/web/src/types/features/calendarTypes.ts": ["exports", "types"],
 
     // Mirrors the backend ActionStyle contract (apps/api/.../notification_models.py): members
     // like PRIMARY/SECONDARY may be unused in TS today but are valid API-serialized values,
@@ -132,12 +123,6 @@ const config: KnipConfig = {
     // into every lab sandbox at setup, never imported — so knip reads them as unused files.
     "apps/api/app/services/agent_lab/*.js",
 
-    // Parked: /calendar renders notFound() with its CalendarPage import commented out
-    // (app/[locale]/(main)/calendar/page.tsx). Components stay intact for re-enablement.
-    // TODO(team): re-enable the route or remove the feature.
-    "apps/web/src/features/calendar/**",
-    "apps/web/src/components/layout/sidebar/**/Calendar*.tsx",
-
     // Dev-only galleries/pages: *.dev.tsx are excluded from production builds
     // and exist for local component/tool exploration.
     "apps/web/src/app/**/dev/**",
@@ -155,6 +140,8 @@ const config: KnipConfig = {
     // /dev/openui-samples page (page.dev.tsx, ignored above), so knip can't
     // see the import. Kept for the dev gallery.
     "apps/web/src/features/chat/components/dev/OpenUIPlayground.tsx",
+    // The palette tweaker: only /dev/theme mounts it.
+    "apps/web/src/features/theme-tweaker/ThemeTweaker.tsx",
     "apps/web/src/config/openui/examples/index.ts",
 
     // The artifact playground and its sample programs, consumed only by the
@@ -174,9 +161,6 @@ const config: KnipConfig = {
     // dev/wake-word gallery (ignored above). Work-in-progress, not dead.
     "apps/web/src/features/wake-word/**",
 
-    // Date helpers consumed only by the parked calendar feature (ignored above).
-    "apps/web/src/utils/date/dateTimeLocalUtils.ts",
-
     // One-shot maintenance scripts, not imported by app code.
     "apps/mobile/src/scripts/**",
     "docs/scripts/**",
@@ -191,11 +175,14 @@ const config: KnipConfig = {
 
     // Hand-run migration and review scripts, not imported by app code.
     "tools/heroui-migration/**",
+    "tools/web-review/**",
   ],
 
   // Binaries provided by monorepo root, mise, Nx, or pnpm scripts (not in each
   // package.json). Includes nx target names invoked as `nx run <target>`.
   ignoreBinaries: [
+    "eas", // apps/mobile update: installed by mise at the version eas.json requires
+    "tailscale", // apps/mobile start:dev: this computer's address for the phone
     // The e2e database helpers shell out to psql, which the CI test services
     // and a developer's Docker Postgres both provide.
     "psql",
@@ -276,15 +263,13 @@ const config: KnipConfig = {
         "e2e.explore.config.ts",
         "e2e.selfhost.config.ts",
         "e2e.worker.config.ts",
+        "e2e.mobile.config.ts",
         "tests/**/*.e2e.ts",
       ],
       ignoreDependencies: [
         // Spawned by scripts/ts/type-check.mjs at runtime. knip only traces
         // imports, so a compiler invoked through spawnSync reads as unused.
         "tsrs",
-        // `nx release` loads @nx/js/src/release/version-actions by name for every
-        // project; without it the release images are never built or deployed.
-        "@nx/js",
         // Hoisted for React Native / Expo resolution
         "@react-navigation/native",
         "@react-navigation/native-stack",
@@ -339,10 +324,14 @@ const config: KnipConfig = {
       ],
       project: ["src/**/*.{ts,tsx}", "!src/**/*.test.{ts,tsx}"],
 
-      // @icons is a path alias to the local icon barrel, not an npm package.
+      // Path aliases to the local icon barrel and card kit, not npm packages.
       paths: {
         "@icons": ["src/components/shared/icons.tsx"],
+        "@card-kit": ["src/components/card-kit/index.tsx"],
+        "@card-kit/*": ["src/components/card-kit/*"],
       },
+      // A Turbopack alias pattern in next.config.mjs, read as an import.
+      ignoreUnresolved: ["./src/components/card-kit/*"],
 
       // Shadcn/Radix primitives live here and are resolved dynamically; their
       // exports/deps (radix, etc.) are consumed only inside this directory.
@@ -366,14 +355,9 @@ const config: KnipConfig = {
         // transitive dep of rehype-katex, knip can't resolve the CSS subpath.
         "katex",
 
-        // Consumed only inside knip-ignored directories (calendar feature,
-        // components/ui, wake-word, web scripts) — real usage knip can't see.
-        "react-day-picker", // calendar + components/ui/calendar.tsx
-        "chrono-node", // calendar natural-language date parsing
-        "little-date", // calendar date formatting
+        // Consumed only inside knip-ignored directories
+        // (components/ui, wake-word, web scripts) — real usage knip can't see.
         "input-otp", // components/ui/input-otp.tsx
-        "react-twemoji", // emoji rendering in ignored UI
-        "@types/react-twemoji", // type stub for react-twemoji
         "@gaia/wake-word", // wake-word feature (ignored, WIP)
         "onnxruntime-web", // wake-word ONNX runtime (dynamic/worklet load)
         "glob", // used in apps/web/scripts/** (ignored)
@@ -421,6 +405,10 @@ const config: KnipConfig = {
       entry: [
         "metro.config.js",
         "vitest.config.ts",
+        // Stand-ins the vitest config names as aliases, never by import.
+        "test/stubs/*.tsx",
+        // `pnpm test:server`: a mode knip does not evaluate.
+        "test/server/*.{ts,tsx}",
         "src/**/*.{ts,tsx}",
         "app/**/*.{ts,tsx}",
       ],
@@ -430,6 +418,7 @@ const config: KnipConfig = {
         "metro-minify-terser",
         // Metro/Expo build config deps (used in metro.config.js / app.json).
         "@expo/metro-config",
+        "expo-dev-client",
         "expo-updates",
         // Expo plugins (consumed in app.json/app.config.js, not imported)
         "expo-auth-session",
@@ -510,7 +499,13 @@ const config: KnipConfig = {
     "libs/shared/ts": {
       entry: ["src/index.ts"],
       // Tests are not live references — see apps/bots note.
-      project: ["src/**/*.ts", "!src/**/*.test.ts", "!**/__tests__/**"],
+      project: ["src/**/*.{ts,tsx}", "!src/**/*.test.ts", "!**/__tests__/**"],
+      // The cards' two aliases are each app's own; web's stand for both here.
+      paths: {
+        "@icons": ["../../../apps/web/src/components/shared/icons.tsx"],
+        "@card-kit": ["../../../apps/web/src/components/card-kit/index.tsx"],
+        "@card-kit/*": ["../../../apps/web/src/components/card-kit/*"],
+      },
       includeEntryExports: false, // library exports consumed by other workspaces
       // Optional peer: zustand is a peerDependency consumed by importing apps.
       ignoreDependencies: ["zustand"],
@@ -531,12 +526,16 @@ const config: KnipConfig = {
       entry: [
         // The tla CLI loads each model by glob and calls its exported actions and invariants.
         "**/*.tla.ts",
+        // check.sh names it in `node --import`, and knip reads no shell script.
+        "loader/register.mjs",
         // Probes and bug repros are run by hand with node (their header names the command).
         "**/*.probe.mts",
         "**/*.repro.mts",
         // loader/register.mjs serves each stand-in to GAIA code by file path, not by import.
         "shims/*.ts",
       ],
+      // check.sh runs its cli.js by path.
+      ignoreDependencies: ["tla"],
       includeEntryExports: false,
     },
 

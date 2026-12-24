@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from tests.factories import make_user_id, stable_object_id
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 from app.constants.briefing import BriefAction, BriefItemSource
 from app.constants.integrations import ReadReason
@@ -768,8 +768,8 @@ async def test_failed_runs_are_read_for_the_user_since_the_last_brief(
 
     await gather_candidates(USER_ID, CLOCK, since, NOW, sources)
 
-    assert system.await_args.args[0] == USER_ID
-    assert runs.await_args.args == (USER_ID, since)
+    assert last_await(system).args[0] == USER_ID
+    assert last_await(runs).args == (USER_ID, since)
 
 
 async def test_held_results_look_up_the_users_own_inbox_desk(

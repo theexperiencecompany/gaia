@@ -21,7 +21,6 @@ const BASE_BUBBLE_DEFAULTS = {
   isConvoSystemGenerated: undefined,
   follow_up_actions: undefined,
   image_data: undefined,
-  memory_data: undefined,
   todo_progress: undefined,
   replyToMessage: undefined,
   error: undefined,

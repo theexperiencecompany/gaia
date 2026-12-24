@@ -14,6 +14,7 @@ from app.schemas.mcp.requests import (
     MCPProxyResourceTemplatesListRequest,
     MCPProxyToolCallRequest,
 )
+from tests.helpers import unchecked
 
 
 class TestMCPProxyToolCallRequest:
@@ -45,15 +46,15 @@ class TestMCPProxyToolCallRequest:
 
     def test_server_url_is_required(self) -> None:
         with pytest.raises(ValidationError):
-            MCPProxyToolCallRequest(tool_name="t")
+            unchecked(MCPProxyToolCallRequest)(tool_name="t")
 
     def test_tool_name_is_required(self) -> None:
         with pytest.raises(ValidationError):
-            MCPProxyToolCallRequest(server_url="u")
+            unchecked(MCPProxyToolCallRequest)(server_url="u")
 
     def test_arguments_must_be_a_dict(self) -> None:
         with pytest.raises(ValidationError):
-            MCPProxyToolCallRequest(server_url="u", tool_name="t", arguments="nope")
+            unchecked(MCPProxyToolCallRequest)(server_url="u", tool_name="t", arguments="nope")
 
 
 class TestListRequests:
@@ -102,8 +103,8 @@ class TestMCPProxyResourceReadRequest:
 
     def test_server_url_is_required(self) -> None:
         with pytest.raises(ValidationError):
-            MCPProxyResourceReadRequest(uri="file:///a.txt")
+            unchecked(MCPProxyResourceReadRequest)(uri="file:///a.txt")
 
     def test_uri_is_required(self) -> None:
         with pytest.raises(ValidationError):
-            MCPProxyResourceReadRequest(server_url="u")
+            unchecked(MCPProxyResourceReadRequest)(server_url="u")

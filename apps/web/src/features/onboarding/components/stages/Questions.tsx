@@ -8,21 +8,25 @@
 "use client";
 
 import { Spinner } from "@heroui/react";
-import * as m from "motion/react-m";
-import type { Dispatch } from "react";
-import { useCallback } from "react";
-import { FIELD_NAMES, isKnownNeed, questions } from "../../constants";
 import {
   ANSWERS_SAVE_FAILED_MESSAGE,
   ANSWERS_SAVING_LABEL,
   FINISH_RETRY_LABEL,
-} from "../../constants/messages";
+} from "@shared/onboarding/copy";
+import type { AnswersSave } from "@shared/onboarding/hooks/useAnswersSave";
+import {
+  FIELD_NAMES,
+  isKnownNeed,
+  questions,
+} from "@shared/onboarding/questions";
+import { canSubmitNeeds, isAtNeedsCap } from "@shared/onboarding/state/derive";
+import { questionRevealKey } from "@shared/onboarding/state/paceStore";
+import type { Action, OnboardingState } from "@shared/onboarding/state/types";
+import * as m from "motion/react-m";
+import type { Dispatch } from "react";
+import { useCallback } from "react";
 import { MOTION_FADE_UP } from "../../constants/motion";
-import type { AnswersSave } from "../../effects/useOnboardingPreferences";
 import { usePaceDone } from "../../hooks/useTypedLines";
-import { canSubmitNeeds, isAtNeedsCap } from "../../state/derive";
-import { questionRevealKey } from "../../state/paceStore";
-import type { Action, OnboardingState } from "../../state/types";
 import { OnboardingBotBubble } from "../OnboardingBotBubble";
 import { OnboardingCTAButton } from "../OnboardingCTAButton";
 import { OnboardingInput } from "../OnboardingInput";
@@ -33,7 +37,9 @@ interface QuestionsProps {
   answersSave: AnswersSave;
 }
 
-function AnswersSaveStatus({ answersSave }: { answersSave: AnswersSave }) {
+function AnswersSaveStatus({
+  answersSave,
+}: Readonly<{ answersSave: AnswersSave }>) {
   if (answersSave.status === "error") {
     return (
       <m.div className="flex flex-col items-start gap-3" {...MOTION_FADE_UP}>
@@ -60,7 +66,7 @@ export function QuestionsReply({
   state,
   dispatch,
   answersSave,
-}: QuestionsProps) {
+}: Readonly<QuestionsProps>) {
   const currentQuestion = questions[state.questionIndex];
   // The reply only shows up once GAIA has finished "typing" the question.
   const gaiaDone = usePaceDone(questionRevealKey(currentQuestion?.id ?? ""));

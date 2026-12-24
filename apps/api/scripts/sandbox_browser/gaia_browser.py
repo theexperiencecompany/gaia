@@ -23,6 +23,7 @@ from pathlib import Path
 import shutil
 import sys
 import time
+from typing import cast
 
 from browser_use import Browser
 from browser_use.browser.browser import _daemon_cdp, _daemon_request
@@ -75,7 +76,7 @@ class _Runner:
 
     async def handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         try:
-            request: CellOp | AskOp = json.loads(await reader.readline())
+            request = cast("CellOp | AskOp", json.loads(await reader.readline()))
             if request["op"] == RunnerOp.CELL:
                 await self._cell(request, reader, writer)
             else:
@@ -97,7 +98,7 @@ class _Runner:
         reader, writer = self.client
         writer.write(json.dumps(AskLine(ask=question)).encode() + b"\n")
         await writer.drain()
-        return json.loads(await reader.readline())
+        return cast("Answer", json.loads(await reader.readline()))
 
     async def _cell(
         self, request: CellOp, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
@@ -112,21 +113,22 @@ class _Runner:
         try:
             async with asyncio.timeout(_PAGE_READ_SECONDS):
                 result["page"] = await asyncio.to_thread(self._page)
-        except (RuntimeError, OSError, TimeoutError) as exc:
+        except (RuntimeError, OSError) as exc:
             # The cell already ran (and may have acted): its result must reach GAIA regardless.
             result["page"] = Page(attached=None, tabs=[], unread=repr(exc))
         result["refusal"] = self.refusal
         writer.write(json.dumps(ResultLine(result=result)).encode() + b"\n")
 
-    async def _run(self, code: str, deadline: float) -> dict:
+    async def _run(self, code: str, deadline: float) -> dict[str, object]:
         """Run code in a set-up worker, the worker's start and setup counted against the cell's own deadline."""
         try:
             async with asyncio.timeout(deadline - time.monotonic()):
                 await self._set_up_worker()
         except TimeoutError:
             return {"error": "The browser worker did not start in time; run the cell again"}
-        return await self.repl.call(
-            "exec", code, max(deadline - time.monotonic(), _MIN_CELL_SECONDS)
+        return cast(
+            "dict[str, object]",
+            await self.repl.call("exec", code, max(deadline - time.monotonic(), _MIN_CELL_SECONDS)),
         )
 
     async def _set_up_worker(self) -> None:
@@ -203,7 +205,7 @@ async def serve(session: str, idle_seconds: float) -> None:
 
 
 async def cell(session: str) -> None:
-    request: CellRequest = json.loads(sys.stdin.readline())
+    request = cast("CellRequest", json.loads(sys.stdin.readline()))
     try:
         reader, writer = await asyncio.open_unix_connection(_socket(session), limit=_STREAM_LIMIT)
     except (FileNotFoundError, ConnectionRefusedError):

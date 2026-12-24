@@ -22,7 +22,7 @@ from app.decorators import tiered_rate_limit
 from app.models.payment_models import PlanType
 from app.models.usage_models import FeatureUsage, UsagePeriod
 from app.models.user_models import AuthenticatedUser
-from app.services.limit_upsell import LimitHitOrigin
+from app.services.limit_hits import LimitHitOrigin
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.billing import RateLimitHit
 from tests.helpers import rate_limit_detail
@@ -393,7 +393,7 @@ class TestCheckAndIncrement:
         self.redis.get = AsyncMock(return_value="5")
         self.redis.redis = None
 
-        with pytest.raises(Exception, match="Redis connection not available"):
+        with pytest.raises(Exception, match=r"^Redis connection not available$"):
             await self.limiter.check_and_increment(USER_ID, "chat_messages", PlanType.FREE)
 
     @patch("app.api.v1.middleware.tiered_rate_limiter.get_reset_time")
@@ -519,7 +519,7 @@ class TestSyncUsageRealTime:
             limit=0,
             reset_time=datetime(2026, 4, 1, tzinfo=UTC),
         )
-        self.limiter._collect_feature_usage = AsyncMock(return_value=[usage])  # type: ignore[method-assign]  # test monkeypatches the limiter method with an AsyncMock
+        self.limiter._collect_feature_usage = AsyncMock(return_value=[usage])
 
         await self.limiter._sync_usage_real_time(USER_ID, "chat_messages", PlanType.PRO)
 
@@ -533,7 +533,7 @@ class TestSyncUsageRealTime:
         new_callable=AsyncMock,
     )
     async def test_no_usage_means_no_snapshot(self, mock_save: AsyncMock) -> None:
-        self.limiter._collect_feature_usage = AsyncMock(return_value=[])  # type: ignore[method-assign]  # test monkeypatches the limiter method with an AsyncMock
+        self.limiter._collect_feature_usage = AsyncMock(return_value=[])
 
         await self.limiter._sync_usage_real_time(USER_ID, "chat_messages", PlanType.PRO)
 
@@ -541,9 +541,7 @@ class TestSyncUsageRealTime:
 
     @patch("app.api.v1.middleware.tiered_rate_limiter.log")
     async def test_error_logged_not_raised(self, mock_log: MagicMock) -> None:
-        self.limiter._collect_feature_usage = AsyncMock(  # type: ignore[method-assign]  # test monkeypatches the limiter method with an AsyncMock
-            side_effect=RuntimeError("boom")
-        )
+        self.limiter._collect_feature_usage = AsyncMock(side_effect=RuntimeError("boom"))
 
         # Should not raise
         await self.limiter._sync_usage_real_time(USER_ID, "chat_messages", PlanType.PRO)
@@ -740,65 +738,43 @@ class TestTieredRateLimitDecorator:
 
 
 # ---------------------------------------------------------------------------
-# Upsell side effects on exceed
+# What a refusal records
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.asyncio
-class TestUpsellOnExceed:
-    """The exceed seam must reach the real upsell with the caller's identity."""
+class TestHitOnExceed:
+    """Every refusal records one event, on the caller, saying who ran into the wall."""
 
-    def setup_method(self) -> None:
-        self.limiter = TieredRateLimiter()
-        self.redis = AsyncMock()
-        self.limiter.redis = self.redis
-
-    async def _exceed(
-        self, origin: LimitHitOrigin | None = None
-    ) -> tuple[MagicMock, AsyncMock, AsyncMock]:
-        """Trip the plan gate for a FREE user, run the spawned upsell inline."""
-        from app.config.rate_limits import RateLimitConfig
-
-        spawned: list[Coroutine[object, object, None]] = []
+    async def _exceed(self, origin: LimitHitOrigin | None = None) -> MagicMock:
+        """Trip the plan gate for someone without Pro."""
+        limiter = TieredRateLimiter()
+        limiter.redis = AsyncMock()
         with (
             patch(
                 "app.api.v1.middleware.tiered_rate_limiter.get_limits_for_plan",
                 return_value=RateLimitConfig(day=0, month=0),
             ),
-            patch(
-                "app.services.limit_upsell.spawn_background_task",
-                side_effect=spawned.append,
-            ),
-            patch("app.services.limit_upsell.capture") as capture,
-            patch("app.services.limit_upsell.send_limit_reached_email") as upsell_email,
-            patch("app.services.limit_upsell.send_workflows_paused_email") as paused_email,
+            patch("app.services.limit_hits.capture") as capture,
+            pytest.raises(RateLimitExceededException),
         ):
-            with pytest.raises(RateLimitExceededException):
-                await self.limiter.check_and_increment(
-                    USER_ID, "chat_messages", PlanType.FREE, origin=origin
-                )
-            for coro in spawned:
-                await coro
-        return capture, upsell_email, paused_email
+            await limiter.check_and_increment(
+                USER_ID, "chat_messages", PlanType.FREE, origin=origin
+            )
+        return capture
 
-    async def test_interactive_exceed_sends_upsell_for_this_user(self) -> None:
-        capture, upsell_email, paused_email = await self._exceed()
-
-        capture.assert_called_once_with(
-            UserId(USER_ID),
-            RateLimitHit(feature="chat_messages", origin="interactive", plan="free"),
-        )
-        upsell_email.assert_awaited_once_with(USER_ID, "chat_messages")
-        paused_email.assert_not_awaited()
-
-    async def test_background_exceed_sends_workflows_paused_note(self) -> None:
-        capture, upsell_email, paused_email = await self._exceed(origin=LimitHitOrigin.BACKGROUND)
+    @pytest.mark.parametrize(
+        ("declared", "recorded"),
+        [({}, "interactive"), ({"origin": LimitHitOrigin.BACKGROUND}, "background")],
+    )
+    async def test_the_refusal_is_recorded_once(
+        self, declared: dict[str, LimitHitOrigin], recorded: str
+    ) -> None:
+        capture = await self._exceed(**declared)
 
         capture.assert_called_once_with(
-            UserId(USER_ID), RateLimitHit(feature="chat_messages", origin="background", plan="free")
+            UserId(USER_ID), RateLimitHit(feature="chat_messages", origin=recorded, plan="free")
         )
-        paused_email.assert_awaited_once_with(USER_ID)
-        upsell_email.assert_not_awaited()
 
 
 _SECONDS = "connector_runner_seconds"

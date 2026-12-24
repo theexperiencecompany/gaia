@@ -8,6 +8,7 @@ from app.models.composio_schemas.slack_tools import (
     SlackListAllChannelsData,
     SlackListAllChannelsInput,
 )
+from tests.helpers import unchecked
 
 
 class TestSlackListAllChannelsInput:
@@ -60,7 +61,7 @@ class TestSlackChannel:
         assert m.num_members == 42
 
     def test_extra_fields_ignored(self):
-        m = SlackChannel(id="C123", topic="ignored")
+        m = unchecked(SlackChannel)(id="C123", topic="ignored")
         assert not hasattr(m, "topic")
 
     def test_wrong_type_created(self):
@@ -91,7 +92,7 @@ class TestSlackListAllChannelsData:
         assert [c.id for c in channels] == ["C1"]
 
     def test_extra_fields_ignored(self):
-        m = SlackListAllChannelsData(channels=[], extra="dropped")
+        m = unchecked(SlackListAllChannelsData)(channels=[], extra="dropped")
         assert not hasattr(m, "extra")
 
     def test_next_cursor_present(self):

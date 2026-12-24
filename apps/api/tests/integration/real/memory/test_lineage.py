@@ -21,7 +21,8 @@ from app.embeddings.engine import active_model
 from app.memory import pg_store
 from app.memory.engine import memory_engine
 from app.memory.schemas import EpisodeSummary, ExtractedMemoryBatch
-from tests.integration.real.memory.llm import FakeMemoryLLM, make_batch, make_fact
+from tests.helpers import present
+from tests.integration.real.memory.llm import FactGraph, FakeMemoryLLM, make_batch, make_fact
 from tests.integration.real.memory.store import (
     count_entity_links,
     episode_vector_dates,
@@ -50,7 +51,7 @@ async def test_three_deep_update_chain_invariants(memory_user: str) -> None:
         "Arjun works at Hooli.",
         "Arjun works at Pied Piper.",
     ):
-        entry = await memory_engine.update_memory(memory_user, head_id, content)
+        entry = await memory_engine.update_memory(memory_user, present(head_id), content)
         assert entry is not None, f"update_memory refused live head {head_id}"
         head_id = entry.id
 
@@ -89,7 +90,7 @@ async def test_forgetting_chain_head_hides_the_whole_chain(memory_user: str) -> 
     )
     assert entry is not None
 
-    forgotten = await memory_engine.forget_memory(memory_user, entry.id, "user request")
+    forgotten = await memory_engine.forget_memory(memory_user, present(entry.id))
     assert forgotten is True
 
     result = await memory_engine.recall(memory_user, "when does Arjun play badminton")
@@ -101,7 +102,9 @@ async def test_forgetting_chain_head_hides_the_whole_chain(memory_user: str) -> 
     hits = await memory_vectors.nearest_memories(
         memory_user, active_model().name, await stored_memory_vector(uuid.UUID(entry.id)), 10
     )
-    assert entry.id not in [memory_id for memory_id, _ in hits], "a forgotten vector still matches"
+    assert entry.id not in [str(record.id) for record, _ in hits], (
+        "a forgotten vector still matches"
+    )
 
     # Forgetting is soft: the rows must still exist for lineage history.
     rows = await fetch_memory_rows(memory_user)
@@ -128,8 +131,10 @@ async def test_delete_all_leaves_zero_rows_and_zero_vectors(
                 make_fact(
                     "Arjun is dating Nadia.",
                     category="relationships",
-                    entities=[("Arjun", "person"), ("Nadia", "person")],
-                    edges=[("Arjun", "is dating", "Nadia")],
+                    graph=FactGraph(
+                        entities=[("Arjun", "person"), ("Nadia", "person")],
+                        edges=[("Arjun", "is dating", "Nadia")],
+                    ),
                 )
             ],
             entries=["Talked about weekend plans with Nadia"],

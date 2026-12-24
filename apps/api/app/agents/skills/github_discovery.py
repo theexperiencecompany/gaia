@@ -11,6 +11,7 @@ Based on Vercel skills CLI patterns (https://github.com/vercel-labs/skills)
 
 import asyncio
 from dataclasses import dataclass
+from typing import cast
 
 import httpx
 
@@ -69,7 +70,7 @@ async def _fetch_git_tree(
             return [], branch
 
         resp.raise_for_status()
-        data: GitHubTree = resp.json()
+        data: GitHubTree = cast("GitHubTree", resp.json())
 
         # Handle truncated trees (very large repos)
         check_tree_truncated(data, owner, repo)
@@ -126,7 +127,7 @@ async def _fetch_file_contents_batch(
     return contents
 
 
-async def _parse_skill_from_content(
+def _parse_skill_from_content(
     content: str,
     folder_path: str,
     repo_url: str,
@@ -195,7 +196,7 @@ async def discover_skills_from_repo(
     for file_path, content in contents:
         folder_path = get_folder_path(file_path)
 
-        skill = await _parse_skill_from_content(content, folder_path, full_repo_url)
+        skill = _parse_skill_from_content(content, folder_path, full_repo_url)
         if skill:
             all_skills.append(skill)
             log.debug(
@@ -249,7 +250,7 @@ async def get_skill_from_repo(
     for file_path, content in contents:
         folder_path = get_folder_path(file_path)
 
-        skill = await _parse_skill_from_content(content, folder_path, full_repo_url)
+        skill = _parse_skill_from_content(content, folder_path, full_repo_url)
         if skill and skill.name == skill_name:
             log.info(f"{LogTag.SKILLS} Found skill", skill_name=skill_name, folder_path=folder_path)
             log.set_ns("skill", success=True)

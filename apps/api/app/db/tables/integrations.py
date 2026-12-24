@@ -14,8 +14,7 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped
 
 from app.constants.connectors import MANAGED_BY_CONNECTOR
 from app.constants.integrations import IntegrationStatus, ReadIssue, ToolsSetup
@@ -32,8 +31,11 @@ from app.db.tables.columns import (
     INTEGRATIONS_ID,
     USERS_ID,
     AwareDateTime,
+    array_of,
     created_at_column,
+    jsonb,
     literal_members,
+    mapped_column,
     members,
     one_of,
     updated_at_column,
@@ -84,16 +86,17 @@ class IntegrationRow(Base):
     mcp_client_secret: Mapped[str | None] = mapped_column(Text)
     mcp_client_id_env: Mapped[str | None] = mapped_column(Text)
     mcp_client_secret_env: Mapped[str | None] = mapped_column(Text)
-    mcp_oauth_scopes: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    mcp_oauth_scopes: Mapped[list[str] | None] = mapped_column(array_of(Text))
     mcp_oauth_metadata: Mapped[dict[str, str] | None] = mapped_column(
-        JSONB, comment="The MCP server's OAuth metadata endpoints by name, read and written whole"
+        jsonb(),
+        comment="The MCP server's OAuth metadata endpoints by name, read and written whole",
     )
     composio_auth_config_id: Mapped[str | None] = mapped_column(
         Text, **external_id(IdIssuer.COMPOSIO)
     )
     composio_toolkit: Mapped[str | None] = mapped_column(Text)
     connector_config: Mapped[dict[str, object] | None] = mapped_column(
-        JSONB,
+        jsonb(),
         comment="A connector's spec (what to install and run, its auth and hosts), read and written whole",
     )
     connector_verified_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
@@ -101,7 +104,7 @@ class IntegrationRow(Base):
     display_priority: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     is_featured: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     content: Mapped[dict[str, object] | None] = mapped_column(
-        JSONB,
+        jsonb(),
         comment="LLM-written marketplace copy (use cases, how it works, FAQs), written whole at publish",
     )
     created_at: Mapped[datetime] = created_at_column()
@@ -217,7 +220,7 @@ class UserIntegrationRow(Base):
     first_read_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     primary_account_id: Mapped[str | None] = mapped_column(Text)
     approved_connector: Mapped[dict[str, object] | None] = mapped_column(
-        JSONB,
+        jsonb(),
         comment="The connector spec this user's connect approved, kept whole so it outlives its publisher's copy",
     )
     updated_at: Mapped[datetime] = updated_at_column()
@@ -262,7 +265,7 @@ class UserIntegrationAccountRow(Base):
         Text, nullable=False, **external_id(IdIssuer.COMPOSIO)
     )
     identity: Mapped[dict[str, str]] = mapped_column(
-        JSONB,
+        jsonb(),
         nullable=False,
         server_default="{}",
         comment="Who the account is on the provider (email, handle, workspace), read and written whole",

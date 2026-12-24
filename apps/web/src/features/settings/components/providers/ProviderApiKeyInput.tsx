@@ -2,9 +2,9 @@
 
 import { Link } from "@heroui/react";
 import { SquareArrowUpRight02Icon } from "@icons";
+import { toneVariants } from "@shared/cards/tone";
 import type { ComponentProps } from "react";
 import { SecretInput } from "@/components/shared/SecretInput";
-import { toneVariants } from "@/components/shared/tone";
 
 interface ProviderApiKeyInputProps
   extends Omit<ComponentProps<typeof SecretInput>, "subject"> {
@@ -20,7 +20,7 @@ export function ProviderApiKeyInput({
   label,
   keyUrl,
   ...inputProps
-}: ProviderApiKeyInputProps) {
+}: Readonly<ProviderApiKeyInputProps>) {
   return (
     <>
       <SecretInput {...inputProps} label={label} subject={label} />

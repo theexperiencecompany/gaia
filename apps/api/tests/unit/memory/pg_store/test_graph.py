@@ -5,7 +5,7 @@ mocked and the built SQL is compiled against the Postgres dialect and
 asserted on, so scoping is pinned without I/O.
 """
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from unittest.mock import AsyncMock, MagicMock, patch
 import uuid
@@ -15,6 +15,7 @@ import pytest
 from app.memory.pg_store.graph import (
     _collapse_batch_aliases,
     get_entities_by_type,
+    get_graph,
     upsert_entities,
 )
 from tests.unit.memory.pg_store.test_memories import (
@@ -26,7 +27,7 @@ from tests.unit.memory.pg_store.test_memories import (
 
 
 @contextmanager
-def _patched_graph_session(session: MagicMock) -> Iterator[MagicMock]:
+def _patched_graph_session(session: MagicMock) -> Generator[MagicMock]:
     """Patch graph.memory_session so async with yields session."""
     ctx = MagicMock()
     ctx.__aenter__ = AsyncMock(return_value=session)
@@ -68,6 +69,19 @@ class TestGetEntitiesByType:
         assert params["entity_type_1"] == "person"
 
 
+class TestGetGraph:
+    async def test_each_entity_comes_with_its_live_memory_count(self) -> None:
+        entity = MagicMock()
+        edges = MagicMock()
+        edges.scalars.return_value.all.return_value = []
+        session = MagicMock()
+        session.execute = AsyncMock(side_effect=[_all_result([(entity, 3)]), edges])
+        with _patched_graph_session(session):
+            result = await get_graph(USER)
+
+        assert result == ([(entity, 3)], [])
+
+
 class TestCollapseBatchAliases:
     def test_the_fullest_name_survives_and_its_shorter_mentions_map_to_it(self) -> None:
         survivors, alias_to_survivor = _collapse_batch_aliases(
@@ -104,7 +118,7 @@ class TestUpsertEntities:
         existing = MagicMock()
         existing.scalars.return_value.all.return_value = []
         created = MagicMock()
-        created.all.return_value = [("sam carter", carter_id)]
+        created.tuples.return_value.all.return_value = [("sam carter", carter_id)]
         session = MagicMock()
         session.execute = AsyncMock(side_effect=[existing, MagicMock(), created])
         session.commit = AsyncMock()

@@ -13,8 +13,7 @@ from sqlalchemy import (
     column,
     func,
 )
-from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped
 
 from app.constants.outbox import OutboxEffect, OutboxStatus
 from app.db.postgresql import Base
@@ -23,6 +22,8 @@ from app.db.tables.columns import (
     USERS_ID,
     AwareDateTime,
     created_at_column,
+    jsonb,
+    mapped_column,
     members,
     not_blank,
     object_id,
@@ -50,7 +51,9 @@ class OutboxRow(Base):
         comment="The fact the effect is owed for; one row per (effect, key), so a replay adds none",
     )
     payload: Mapped[dict[str, object]] = mapped_column(
-        JSONB, nullable=False, comment="The effect's arguments, its payload model dumped as JSON"
+        jsonb(),
+        nullable=False,
+        comment="The effect's arguments, its payload model dumped as JSON",
     )
     ordering_key: Mapped[str | None] = mapped_column(
         Text,

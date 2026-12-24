@@ -19,9 +19,12 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+from typing import LiteralString
 from urllib.parse import urlsplit, urlunsplit
 
 import psycopg
+from psycopg import sql
+from psycopg.rows import TupleRow
 from sqlalchemy import create_engine, make_url
 from sqlalchemy.pool import NullPool
 
@@ -30,6 +33,7 @@ sys.path.insert(0, str(API_DIR))
 
 import tests.offline_env  # noqa: F401 -- must run before any app import
 
+from app.constants.db import RETIRED_TABLES
 from app.db.role_timeouts import LOGIN_ROLE, RoleSettings, role_timeout_statements, role_timeouts
 from app.db.schema_migrations import validate_constraints
 from app.db.tables.connected_apps import (
@@ -59,6 +63,7 @@ NATIVE_TABLES = frozenset(
         "memories",
         "memory_entities",
         "memory_entity_links",
+        "memory_evidence",
         "memory_graph_edges",
         "memory_episodes",
         "memory_documents",
@@ -68,7 +73,10 @@ NATIVE_TABLES = frozenset(
         "memory_episode_entries",
         # Chat-set brief rules, added after the move to Postgres.
         "brief_app_preferences",
-        "memory_conversation_chunks",
+        "memory_chats",
+        "memory_forgotten_exchanges",
+        "memory_passages",
+        "mobile_devices",
         "todo_embeddings",
         "canvas_embeddings",
         "document_embeddings",
@@ -76,6 +84,8 @@ NATIVE_TABLES = frozenset(
         "public_integration_embeddings",
     }
 )
+#: Alembic's own table, and the ones waiting to be dropped: no rule of ours applies to them.
+UNRULED_TABLES = RETIRED_TABLES | {"alembic_version"}
 ROLLBACK_TRIGGER = "rollback_log_change"
 TOUCH_TRIGGER = "touch_updated_at"
 
@@ -116,18 +126,13 @@ FLOAT_COLUMNS = frozenset(
 )
 
 PG_INDEX_HEALTH = Path(__file__).resolve().parent / "pg_index_health"
+_NO_DELIVERY_PLAN = "NULL is a brief with no delivery plan; the delivery_whole CHECK ties it to the plan's other members"
 #: pg-index-health findings that are deliberate, each as it prints up to its volatile part (an
 #: index size), with the reason.
 PG_INDEX_HEALTH_EXEMPT: dict[str, str] = {
-    "columns_with_nullable_boolean: briefings | False | boolean | delivery_push": (
-        "NULL is a brief with no delivery plan; the delivery_whole CHECK ties it to the plan's other members"
-    ),
-    "columns_with_nullable_boolean: briefings | False | boolean | delivery_settlement_asked_goal": (
-        "NULL is a brief with no delivery plan; the delivery_whole CHECK ties it to the plan's other members"
-    ),
-    "columns_with_nullable_boolean: briefings | False | boolean | delivery_settlement_winds_down": (
-        "NULL is a brief with no delivery plan; the delivery_whole CHECK ties it to the plan's other members"
-    ),
+    "columns_with_nullable_boolean: briefings | False | boolean | delivery_push": _NO_DELIVERY_PLAN,
+    "columns_with_nullable_boolean: briefings | False | boolean | delivery_settlement_asked_goal": _NO_DELIVERY_PLAN,
+    "columns_with_nullable_boolean: briefings | False | boolean | delivery_settlement_winds_down": _NO_DELIVERY_PLAN,
     "columns_with_nullable_boolean: integrations | False | boolean | mcp_requires_auth": (
         "NULL is an integration with no MCP server; the mcp_config_whole CHECK ties it to mcp_server_url"
     ),
@@ -168,6 +173,13 @@ PG_INDEX_HEALTH_EXEMPT: dict[str, str] = {
     ),
     "unique_indexes_with_nullable_columns: short_links | ix_short_links_user_id_target_todo_id": (
         "The partial index's rows set target_todo_id: one live link per todo"
+    ),
+    "unique_indexes_with_nullable_columns: subscriptions | "
+    "subscriptions_apple_original_transaction_id_key": (
+        "NULL is a subscription Dodo sold, and many of them must not collide; the one_seller CHECK sets one id"
+    ),
+    "unique_indexes_with_nullable_columns: subscriptions | subscriptions_dodo_subscription_id_key": (
+        "NULL is a subscription Apple sold, and many of them must not collide; the one_seller CHECK sets one id"
     ),
     "unique_indexes_with_nullable_columns: todos | ix_todos_user_id_external_ref_open": (
         "The partial index's rows have an external_ref_id, and the external_ref_whole CHECK sets the source too"
@@ -211,7 +223,7 @@ SELECT level, lineno, message, detail FROM plpgsql_check.plpgsql_check_function_
 """
 
 # Each rule is one query whose rows are violations, and the message each row prints with.
-RULES: tuple[tuple[str, str], ...] = (
+RULES: tuple[tuple[str, LiteralString], ...] = (
     (
         "{}: JSONB column without a comment saying what it holds",
         """
@@ -320,12 +332,14 @@ def fresh(server_url: str) -> str:
     """Recreate the scratch database, migrate and validate it as a release does, and return its DSN."""
     name = scratch_database(server_url)
     with psycopg.connect(_with_database(server_url, "postgres"), autocommit=True) as conn:
-        conn.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
-        conn.execute(f'CREATE DATABASE "{name}"')
+        conn.execute(
+            sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name))
+        )
+        conn.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
     scratch = _with_database(server_url, name)
     with psycopg.connect(scratch, autocommit=True) as conn:
         for statement in role_timeout_statements(name, _roles(server_url)):
-            conn.execute(statement)
+            conn.execute(statement.encode())
     subprocess.run(
         # Under the suite's hermetic settings, so no deployment secret is needed to migrate.
         [sys.executable, "scripts/alembic_offline.py", "upgrade", "head"],
@@ -343,14 +357,13 @@ def fresh(server_url: str) -> str:
     return scratch
 
 
-def pg_index_health(conn: psycopg.Connection[tuple[object, ...]]) -> list[str]:
+def pg_index_health(conn: psycopg.Connection[TupleRow]) -> list[str]:
     """Return the findings of every vendored pg-index-health check, less the exempt ones."""
-    problems = []
+    problems: list[str] = []
     for path in sorted(PG_INDEX_HEALTH.glob("*.sql")):
         query = path.read_text().replace(":schema_name_param::text", "'public'::text")
-        for row in conn.execute(query).fetchall():
-            # Alembic owns alembic_version, so no rule of ours applies to it.
-            if row[0] == "alembic_version":
+        for row in conn.execute(query.encode()).fetchall():
+            if row[0] in UNRULED_TABLES:
                 continue
             finding = f"{path.stem}: {' | '.join(str(field) for field in row)}"
             if not any(
@@ -378,13 +391,13 @@ def check(server_url: str) -> list[str]:
         return violations(conn) + role_timeout_violations(conn, _roles(server_url))
 
 
-def splinter(conn: psycopg.Connection[tuple[object, ...]]) -> list[str]:
+def splinter(conn: psycopg.Connection[TupleRow]) -> list[str]:
     """Return the findings of every vendored splinter lint, less the exempt ones."""
     problems = []
     for path in sorted(SPLINTER.glob("*.sql")):
         query = SPLINTER_VIEW.sub("", path.read_text()).rstrip().removesuffix(";")
         for name, level, detail in conn.execute(
-            f"SELECT name, level, detail FROM ({query}) AS lint ORDER BY detail"  # noqa: S608 -- a vendored file, not input
+            f"SELECT name, level, detail FROM ({query}) AS lint ORDER BY detail".encode()  # noqa: S608 -- a vendored file, not input
         ).fetchall():
             finding = f"{name} ({level}): {str(detail).replace(SPLINTER_QUOTE, '')}"
             if finding not in SPLINTER_EXEMPT:
@@ -392,11 +405,11 @@ def splinter(conn: psycopg.Connection[tuple[object, ...]]) -> list[str]:
     return problems
 
 
-def plpgsql_check(conn: psycopg.Connection[tuple[object, ...]]) -> list[str]:
+def plpgsql_check(conn: psycopg.Connection[TupleRow]) -> list[str]:
     """Return plpgsql_check's errors and warnings for every PL/pgSQL function, triggers per table."""
     conn.execute(f"CREATE SCHEMA IF NOT EXISTS {PLPGSQL_CHECK_SCHEMA}")
     conn.execute(f"CREATE EXTENSION IF NOT EXISTS plpgsql_check SCHEMA {PLPGSQL_CHECK_SCHEMA}")
-    problems = []
+    problems: list[str] = []
     for function, name, is_trigger, relation, table in conn.execute(PLPGSQL_TARGETS).fetchall():
         if is_trigger and not relation:
             problems.append(
@@ -414,7 +427,7 @@ def plpgsql_check(conn: psycopg.Connection[tuple[object, ...]]) -> list[str]:
 
 
 def role_timeout_violations(
-    conn: psycopg.Connection[tuple[object, ...]], roles: Mapping[str, RoleSettings]
+    conn: psycopg.Connection[TupleRow], roles: Mapping[str, RoleSettings]
 ) -> list[str]:
     """Return each role timeout that sessions of the role in conn's database do not start with."""
     found = {
@@ -429,7 +442,7 @@ def role_timeout_violations(
     ]
 
 
-def violations(conn: psycopg.Connection[tuple[object, ...]]) -> list[str]:
+def violations(conn: psycopg.Connection[TupleRow]) -> list[str]:
     """Return every violation of the rules on the database conn is connected to."""
     params = {"global_tables": sorted(GLOBAL_TABLES), "float_columns": sorted(FLOAT_COLUMNS)}
     problems = [
@@ -444,6 +457,8 @@ def violations(conn: psycopg.Connection[tuple[object, ...]]) -> list[str]:
         for table in sorted(NATIVE_TABLES - {table for table, _, _ in tables})
     ]
     for table, triggers, has_updated_at in tables:
+        if table in UNRULED_TABLES:
+            continue
         present = set(triggers or ())
         if has_updated_at and TOUCH_TRIGGER not in present:
             problems.append(f"{table}: updated_at without the {TOUCH_TRIGGER} trigger")

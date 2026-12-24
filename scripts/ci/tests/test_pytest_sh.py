@@ -14,11 +14,13 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+from typing import cast
 
 import pytest
 from sandbox import VERDICT_FILES
 
 CI = Path(__file__).parent.parent
+FORKS = CI.parent.parent / "apps" / "api" / "tests" / "_harness" / "forks.py"
 
 
 def _git(root: Path, *args: str) -> None:
@@ -339,8 +341,8 @@ def test_a_test_that_fails_twice_is_a_genuine_failure(tmp_path: Path) -> None:
 
 # --- slice: the merge queue's one retry of what its diff cannot reach ---------
 
-# The real pytest behind `uv run --frozen pytest`, so xdist, the flake gate's
-# rerun and the retry's fresh process all happen for real. It keeps the two
+# The real pytest behind `uv run --frozen pytest`, so the forked workers, the flake
+# gate's rerun and the retry's fresh process all happen for real. It keeps the three
 # plugins the harness environment has and drops the suite's others and their seeds.
 REAL_PYTEST_UV_STUB = f"""\
 #!/usr/bin/env bash
@@ -351,15 +353,15 @@ args=() plugin=0
 for a in "$@"; do
   if [ "$plugin" = 1 ]; then
     plugin=0
-    case "$a" in xdist|pytest_rerunfailures) args+=(-p "$a") ;; esac
+    case "$a" in xdist|pytest_rerunfailures|tests._harness.forks) args+=(-p "$a") ;; esac
     continue
   fi
-  case "$a" in -p) plugin=1 ;; --randomly-seed=*|--hypothesis-seed=*) ;; *) args+=("$a") ;; esac
+  case "$a" in -p) plugin=1 ;; --randomly-seed=*|--hypothesis-seed=*|--timeout=*) ;; *) args+=("$a") ;; esac
 done
 exec {sys.executable} -m pytest "${{args[@]}}"
 """
 
-# State an xdist worker carries fails it twice in that worker (its first run and
+# State a worker carries fails it twice in that worker (its first run and
 # the flake gate's rerun), as a row another test leaked into a worker's database does.
 WORKER_STATE_TEST = """\
 import os
@@ -373,7 +375,10 @@ def test_worker_state():
 def _queue_slice(tmp_path: Path, test_body: str, event: str) -> subprocess.CompletedProcess[str]:
     """Run a slice whose map says the diff (none: HEAD is the map's commit) reaches nothing."""
     root = _repo_with_selector(tmp_path)
-    (root / "apps" / "api" / "tests" / "test_state.py").write_text(test_body)
+    tests = root / "apps" / "api" / "tests"
+    (tests / "test_state.py").write_text(test_body)
+    (tests / "_harness").mkdir()
+    shutil.copy(FORKS, tests / "_harness" / "forks.py")
     _git(root, "-c", "user.email=t@t", "-c", "user.name=t", "add", "-A")
     _git(root, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "state")
     head = subprocess.run(
@@ -382,18 +387,19 @@ def _queue_slice(tmp_path: Path, test_body: str, event: str) -> subprocess.Compl
     maps = tmp_path / "maps"
     maps.mkdir()
     state = "tests/test_state.py::test_worker_state"
-    (maps / "test-impact-map-unit-a.json").write_text(
-        json.dumps(
-            {
-                "meta": {"sha": head, "slice": "unit-a", "version": 1},
-                "files": {"app/x.py": ["tests/test_x.py::test_x"], "app/s.py": [state]},
-                "test_files": {
-                    "tests/test_x.py": ["tests/test_x.py::test_x"],
-                    "tests/test_state.py": [state],
-                },
-            }
-        )
+    record = json.dumps(
+        {
+            "meta": {"sha": head, "slice": "unit-a", "version": 1},
+            "files": {"app/x.py": ["tests/test_x.py::test_x"], "app/s.py": [state]},
+            "test_files": {
+                "tests/test_x.py": ["tests/test_x.py::test_x"],
+                "tests/test_state.py": [state],
+            },
+        }
     )
+    # unit-a is pooled, so it reads every map of the pool.
+    for letter in "abcd":
+        (maps / f"test-impact-map-unit-{letter}.json").write_text(record)
     return _run_slice(
         tmp_path,
         root,
@@ -408,7 +414,7 @@ def _queue_slice(tmp_path: Path, test_body: str, event: str) -> subprocess.Compl
 def _messages(verdict: dict[str, object]) -> list[object]:
     findings = verdict["findings"]
     assert isinstance(findings, list)
-    return [f["message"] for f in findings]
+    return [f["message"] for f in cast("list[dict[str, object]]", findings)]
 
 
 def test_the_queue_keeps_a_group_whose_unreachable_failure_passes_its_retry(
@@ -474,10 +480,10 @@ def test_regression_proof_on_the_pr_tier_proves_a_unit_test_under_its_own_lane(
         "--services",
         "false",
         "--lane",
-        "lint-python/regression-proof",
+        "verify-contracts/regression-proof",
     )
     # The fixture has no API venv, so the run stops after the scope; what matters is that it got there.
-    assert lanes == {"lint-python/regression-proof": "error"}, lanes
+    assert lanes == {"verify-contracts/regression-proof": "error"}, lanes
 
 
 def test_regression_proof_on_the_pr_tier_leaves_a_service_tier_test_to_the_queue(
@@ -519,10 +525,22 @@ def test_flake_gate_passes_a_selection_the_markers_deselected(tmp_path: Path) ->
     assert _flake_gate_on_exit(tmp_path, 5, FLAKE_GATE_SELECTION="1") == 0
 
 
-def test_the_slice_takes_its_markers_and_timeout_from_pytest_ini(tmp_path: Path) -> None:
-    """It overrode addopts and restated -m and --timeout, a second copy pytest.ini could drift from."""
+def test_the_slice_takes_its_markers_from_pytest_ini(tmp_path: Path) -> None:
+    """It overrode addopts and restated -m, a second copy pytest.ini could drift from."""
     argv = _suite_argv(tmp_path, "c" * 40)
-    assert not [a for a in argv if a.startswith(("--override-ini", "--timeout")) or a == "-m"], argv
+    assert not [a for a in argv if a.startswith("--override-ini") or a == "-m"], argv
+
+
+@pytest.mark.parametrize(("services", "seconds"), [("false", 30), ("true", 90)])
+def test_the_slice_stops_a_test_that_takes_too_long(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, services: str, seconds: int
+) -> None:
+    """Its own limit: pytest.ini's 300 s only catches a hang, on a busy laptop too."""
+    monkeypatch.setenv("SLICE_SERVICES", services)
+
+    argv = _suite_argv(tmp_path, "c" * 40)
+
+    assert [a for a in argv if a.startswith("--timeout")] == [f"--timeout={seconds}"]
 
 
 # --- regression-proof: a test tree that cannot be collected on base ----------
@@ -613,7 +631,7 @@ def _prove_on_base(
 def _locations(verdict: dict[str, object]) -> list[tuple[object, object]]:
     findings = verdict["findings"]
     assert isinstance(findings, list)
-    return [(f["file"], f["line"]) for f in findings]
+    return [(f["file"], f["line"]) for f in cast("list[dict[str, object]]", findings)]
 
 
 def test_regression_proof_names_a_conftest_that_imports_a_head_only_name(tmp_path: Path) -> None:

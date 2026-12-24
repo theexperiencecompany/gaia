@@ -1,5 +1,7 @@
 """Support API router for handling support requests."""
 
+from typing import Annotated
+
 from fastapi import (
     APIRouter,
     Depends,
@@ -33,6 +35,7 @@ from app.models.support_models import (
     SupportRequestType,
 )
 from app.models.user_models import AuthenticatedUser
+from app.schemas.errors import error_responses
 from app.services.support_service import (
     create_support_request,
     create_support_request_with_attachments,
@@ -59,16 +62,16 @@ router = APIRouter(dependencies=[Depends(_require_gaia_support)])
 
 @router.post(
     "/support/requests",
-    response_model=SupportRequestSubmissionResponse,
     summary="Submit a support or feature request",
     description="Create a new support request or feature request. Sends email notifications to support team and support to user.",
+    responses=error_responses({401: "User authentication required", 500: "Internal Server Error"}),
 )
-@limiter.limit("5/hour")  # 5 support requests per hour per user
-@limiter.limit("10/day")  # 10 support requests per day per user
+@limiter.route("5/hour")  # 5 support requests per hour per user
+@limiter.route("10/day")  # 10 support requests per day per user
 async def submit_support_request(
-    request: Request,  # noqa: ARG001 -- slowapi's @limiter.limit requires this param in the signature
+    request: Request,  # noqa: ARG001 -- slowapi's limit requires this param in the signature
     request_data: SupportRequestCreate,
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> SupportRequestSubmissionResponse:
     """
     Submit a new support or feature request.
@@ -115,22 +118,24 @@ async def submit_support_request(
 
 @router.post(
     "/support/requests/with-attachments",
-    response_model=SupportRequestSubmissionResponse,
     summary="Submit a support or feature request with images",
     description="Create a new support request or feature request with image attachments. Sends email notifications to support team and user.",
+    responses=error_responses(
+        {400: "Bad Request", 401: "User authentication required", 500: "Internal Server Error"}
+    ),
 )
-@limiter.limit("5/hour")  # 5 support requests per hour per user
-@limiter.limit("10/day")  # 10 support requests per day per user
+@limiter.route("5/hour")  # 5 support requests per hour per user
+@limiter.route("10/day")  # 10 support requests per day per user
 async def submit_support_request_with_attachments(
-    request: Request,  # noqa: ARG001 -- slowapi's @limiter.limit requires this param in the signature
+    request: Request,  # noqa: ARG001 -- slowapi's limit requires this param in the signature
     # Renamed from the wire field `type` to avoid shadowing the builtin;
     # `alias="type"` keeps the multipart field name the frontend sends
     # (apps/web/src/features/support/api/supportApi.ts) unchanged.
-    ticket_type: str = Form(..., alias="type"),
-    title: str = Form(...),
-    description: str = Form(...),
-    attachments: list[UploadFile] = File(default=[]),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    ticket_type: Annotated[str, Form(alias="type")],
+    title: Annotated[str, Form()],
+    description: Annotated[str, Form()],
+    current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    attachments: Annotated[list[UploadFile], File(default_factory=list)],
 ) -> SupportRequestSubmissionResponse:
     """
     Submit a new support or feature request with image attachments.
@@ -201,12 +206,12 @@ async def submit_support_request_with_attachments(
     summary="Submit a contact request without signing in",
     description="Create a support or feature request from the public contact form. Verifies a Cloudflare Turnstile token and is rate-limited per client IP.",
 )
-@limiter.limit("5/hour")  # per client IP: the limiter keys on the remote address
-@limiter.limit("10/day")
+@limiter.route("5/hour")  # per client IP: the limiter keys on the remote address
+@limiter.route("10/day")
 async def submit_public_support_request(
     request: Request,
     request_data: PublicSupportRequestCreate,
-    current_user: AuthenticatedUser | None = Depends(get_optional_user),
+    current_user: Annotated[AuthenticatedUser | None, Depends(get_optional_user)],
 ) -> SupportRequestSubmissionResponse:
     """Submit a contact-form request for a visitor, or for a signed-in caller who has no email on file."""
     log.set(
@@ -245,14 +250,15 @@ async def submit_public_support_request(
     "/support/requests/my",
     summary="Get user's support requests",
     description="Retrieve all support requests created by the current user with pagination.",
+    responses=error_responses({500: "Internal Server Error"}),
 )
-@limiter.limit("30/minute")  # Rate limit: 30 requests per minute for fetching support requests
+@limiter.route("30/minute")  # Rate limit: 30 requests per minute for fetching support requests
 async def get_my_support_requests(
-    request: Request,  # noqa: ARG001 -- slowapi's @limiter.limit requires this param in the signature
-    page: int = Query(1, ge=1, le=MAX_PAGE_NUMBER, description="Page number"),
-    per_page: int = Query(10, ge=1, le=50, description="Items per page"),
-    status: SupportRequestStatus | None = Query(None, description="Filter by status"),
-    user_id: str = Depends(get_user_id),
+    request: Request,  # noqa: ARG001 -- slowapi's limit requires this param in the signature
+    user_id: Annotated[str, Depends(get_user_id)],
+    page: Annotated[int, Query(ge=1, le=MAX_PAGE_NUMBER, description="Page number")] = 1,
+    per_page: Annotated[int, Query(ge=1, le=50, description="Items per page")] = 10,
+    status: Annotated[SupportRequestStatus | None, Query(description="Filter by status")] = None,
 ) -> SupportRequestListResponse:
     """Get the current user's support requests, newest first, paginated."""
     log.set(operation="list_support_requests")
@@ -275,10 +281,11 @@ async def get_my_support_requests(
     "/support/rate-limit-status",
     summary="Get rate limit status for support requests",
     description="Check current rate limit status for the authenticated user's support requests.",
+    responses=error_responses({500: "Internal Server Error"}),
 )
 async def get_support_rate_limit_status(
-    request: Request,  # noqa: ARG001 -- slowapi's @limiter.limit requires this param in the signature
-    current_user: AuthenticatedUser = Depends(get_current_user),  # noqa: ARG001 -- injected for auth side-effect only
+    request: Request,  # noqa: ARG001 -- slowapi's limit requires this param in the signature
+    current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],  # noqa: ARG001 -- injected for auth side-effect only
 ) -> SupportRateLimitStatusResponse:
     """
     Get the current rate limit status for support requests.

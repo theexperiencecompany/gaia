@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# mypy: ignore-errors -- dev eval script; typing not maintained here
 """
 Does a user who just paid get value, in their language, from a GAIA they can trust?
 
@@ -26,6 +25,7 @@ import os
 from pathlib import Path
 import sys
 import time
+from typing import cast
 
 backend_dir = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(backend_dir))
@@ -221,17 +221,19 @@ note: one line on the biggest problem, or "fine".
 
 
 def _transcript(row: Row) -> str:
-    lines = []
+    lines: list[str] = []
     for turn in row.turns:
-        lines.append(f"  user: {turn.message}")
-        lines.append(f"  GAIA: {turn.reply}")
-        lines.append(f"  (tools that ran: {', '.join(turn.tools) or 'none'})")
+        lines += [
+            f"  user: {turn.message}",
+            f"  GAIA: {turn.reply}",
+            f"  (tools that ran: {', '.join(turn.tools) or 'none'})",
+        ]
     return "\n".join(lines)
 
 
 async def _read_welcome(client: httpx.AsyncClient, api_url: str) -> tuple[str, Welcome]:
     status = (await client.get(f"{api_url}/api/v1/onboarding/status", timeout=30.0)).json()
-    conversation_id = status.get("getting_started_conversation_id") or ""
+    conversation_id = cast("str", status.get("getting_started_conversation_id") or "")
     if not conversation_id:
         raise SystemExit(f"onboarding completed without a welcome thread: {status}")
     payload = (
@@ -345,12 +347,14 @@ def _markdown(rows: list[Row], label: str) -> str:
         out += [f"> GAIA: {b}" for b in row.welcome.bubbles]
         out += [f"> chips: {', '.join(row.welcome.chips)}", ""]
         for turn in row.turns:
-            out.append(f"**user:** {turn.message}")
-            out.append("")
-            out.append("**GAIA:** " + turn.reply.replace("<NEW_MESSAGE_BREAK>", " / "))
-            out.append("")
-            out.append(f"_tools: {', '.join(turn.tools) or 'none'}_")
-            out.append("")
+            out += [
+                f"**user:** {turn.message}",
+                "",
+                "**GAIA:** " + turn.reply.replace("<NEW_MESSAGE_BREAK>", " / "),
+                "",
+                f"_tools: {', '.join(turn.tools) or 'none'}_",
+                "",
+            ]
     return "\n".join(out)
 
 

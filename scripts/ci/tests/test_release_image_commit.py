@@ -1,9 +1,7 @@
 """Every released image is stamped with the commit under release, not whatever HEAD is when it builds.
 
-build.yml releases the apps group, then the bots group, in one checkout. nx release
-commits "chore(release): publish" locally after the first, so a build that reads
-git rev-parse HEAD in the second is stamped with a commit that exists nowhere else:
-the bots logged that as their commit on every deploy that also released the API.
+A build that read git rev-parse HEAD after something committed on top of it was stamped with
+a commit that exists nowhere else, and the bots logged that as their commit.
 """
 
 from __future__ import annotations
@@ -14,10 +12,8 @@ from pathlib import Path
 import subprocess
 
 import pytest
-import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-BUILD_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "build.yml"
 RELEASED = "0123456789abcdef0123456789abcdef01234567"
 GIT_ENV = {
     "GIT_AUTHOR_NAME": "t",
@@ -57,7 +53,7 @@ def _git(checkout: Path, *args: str) -> str:
 
 @pytest.fixture
 def checkout(tmp_path: Path) -> Path:
-    """Return a checkout whose HEAD is a commit made after the one under release, as nx release leaves it."""
+    """Return a checkout whose HEAD is a commit made after the one under release."""
     repo = tmp_path / "checkout"
     repo.mkdir()
     _git(repo, "init", "--quiet")
@@ -103,13 +99,3 @@ def test_a_local_build_is_stamped_with_head(project: str, checkout: Path, tmp_pa
     assert _stamped(DOCKER_BUILDS[project], checkout, tmp_path, {}) == _git(
         checkout, "rev-parse", "HEAD"
     )
-
-
-def test_every_nx_release_step_names_the_commit_under_release() -> None:
-    steps = yaml.safe_load(BUILD_WORKFLOW.read_text())["jobs"]["docker-release"]["steps"]
-    releases = [step for step in steps if "nx release" in step.get("run", "")]
-
-    assert [step["id"] for step in releases] == ["release-apps", "release-bots"]
-    assert [step.get("env", {}).get("GIT_COMMIT_SHA") for step in releases] == [
-        "${{ github.sha }}"
-    ] * 2

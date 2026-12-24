@@ -35,6 +35,18 @@ const SPOT_CHECKS = [
   { urlPath: "en/alternative-to/calendly", dataFile: "alternatives/calendly.json" },
 ];
 
+// The signed-in app's pages hold no per-user data, so they prerender: one that turns
+// dynamic (a force-dynamic, a server read of the URL) makes every click wait on the server.
+const PRERENDERED_APP_PAGES = [
+  "/en/c",
+  "/en/dashboard",
+  "/en/todos",
+  "/en/integrations",
+  "/en/workflows",
+  "/en/briefings",
+  "/en/settings/account",
+];
+
 function escapeHtml(text) {
   return text
     .replaceAll("&", "&amp;")
@@ -97,7 +109,7 @@ function findCacheEntry(dir, urlPath, depth = 0) {
 for (const { urlPath, dataFile } of SPOT_CHECKS) {
   const routeKey = `/${urlPath}`;
   const entry = routes[routeKey];
-  if (!entry || entry.response !== "complete") {
+  if (entry?.response !== "complete") {
     failures.push(
       `${routeKey}: not a complete prerender (missing from manifest routes or response=${entry?.response})`,
     );
@@ -135,9 +147,18 @@ for (const { urlPath, dataFile } of SPOT_CHECKS) {
   }
 }
 
+for (const routeKey of PRERENDERED_APP_PAGES) {
+  if (!routes[routeKey]) {
+    failures.push(
+      `${routeKey}: not prerendered, so opening it waits on the server (see src/app/[locale]/(main)/layout.tsx)`,
+    );
+  }
+}
+
 if (failures.length > 0) {
+  const list = failures.map((f) => `  - ${f}`).join("\n");
   console.error(
-    `[verify-prerender-cache] ${failures.length} prerender check(s) failed:\n${failures.map((f) => `  - ${f}`).join("\n")}`,
+    `[verify-prerender-cache] ${failures.length} prerender check(s) failed:\n${list}`,
   );
   process.exit(1);
 }

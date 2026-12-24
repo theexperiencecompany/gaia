@@ -1,5 +1,7 @@
 """A connector's CLI sign-in, run by GAIA for the user: start it, poll it, type back a code, cancel it."""
 
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.api.v1.dependencies.oauth_dependencies import get_user_id
@@ -19,9 +21,9 @@ from shared.py.wide_events import log
 router = APIRouter()
 
 
-@router.post("/{integration_id}/cli-login", response_model=CliLoginState)
+@router.post("/{integration_id}/cli-login")
 async def start_connector_login(
-    integration_id: str, user_id: str = Depends(get_user_id)
+    integration_id: str, user_id: Annotated[str, Depends(get_user_id)]
 ) -> CliLoginState:
     log.set(user={"id": user_id}, integration={"id": integration_id, "action": "cli_login_start"})
     try:
@@ -40,9 +42,9 @@ async def start_connector_login(
     return state
 
 
-@router.get("/{integration_id}/cli-login", response_model=CliLoginState | None)
+@router.get("/{integration_id}/cli-login")
 async def get_connector_login(
-    integration_id: str, user_id: str = Depends(get_user_id)
+    integration_id: str, user_id: Annotated[str, Depends(get_user_id)]
 ) -> CliLoginState | None:
     log.set(user={"id": user_id}, integration={"id": integration_id, "action": "cli_login_status"})
     state = await login_status(user_id, integration_id)
@@ -52,9 +54,9 @@ async def get_connector_login(
     return state
 
 
-@router.post("/{integration_id}/cli-login/code", response_model=CliLoginState | None)
+@router.post("/{integration_id}/cli-login/code")
 async def submit_connector_login_code(
-    integration_id: str, payload: CliLoginCodeRequest, user_id: str = Depends(get_user_id)
+    integration_id: str, payload: CliLoginCodeRequest, user_id: Annotated[str, Depends(get_user_id)]
 ) -> CliLoginState | None:
     log.set(
         user={"id": user_id},
@@ -75,9 +77,9 @@ async def submit_connector_login_code(
     return await login_status(user_id, integration_id)
 
 
-@router.delete("/{integration_id}/cli-login", response_model=CliLoginState | None)
+@router.delete("/{integration_id}/cli-login")
 async def cancel_connector_login(
-    integration_id: str, user_id: str = Depends(get_user_id)
+    integration_id: str, user_id: Annotated[str, Depends(get_user_id)]
 ) -> CliLoginState | None:
     log.set(user={"id": user_id}, integration={"id": integration_id, "action": "cli_login_cancel"})
     await cancel_login(user_id, integration_id)

@@ -43,6 +43,7 @@ from app.constants.providers import (
 )
 from app.db.repositories.local_credentials import local_credentials_repository
 from app.models.user_models import AuthenticatedUser
+from app.schemas.errors import error_responses
 from app.schemas.providers import ProviderCredentialBody
 from app.services.members_service import get_registration_policy
 from app.services.providers.feature_status import (
@@ -326,9 +327,9 @@ async def list_providers(
 
 
 @router.put("/providers/{provider}")
-@limiter.limit("20/minute")
+@limiter.route("20/minute")
 async def put_provider(
-    request: Request,  # noqa: ARG001 -- slowapi's @limiter.limit requires request in the handler signature
+    request: Request,  # noqa: ARG001 -- slowapi's limit requires request in the handler signature
     provider: CredentialProviderName,
     body: ProviderCredentialBody,
     user: Annotated[AuthenticatedUser, Depends(require_instance_admin)],
@@ -351,9 +352,9 @@ async def put_provider(
 
 
 @router.delete("/providers/{provider}")
-@limiter.limit("20/minute")
+@limiter.route("20/minute")
 async def remove_provider(
-    request: Request,  # noqa: ARG001 -- slowapi's @limiter.limit requires request in the handler signature
+    request: Request,  # noqa: ARG001 -- slowapi's limit requires request in the handler signature
     provider: CredentialProviderName,
     user: Annotated[AuthenticatedUser, Depends(require_instance_admin)],
 ) -> dict[str, bool]:
@@ -365,10 +366,10 @@ async def remove_provider(
     return {"ok": True}
 
 
-@router.post("/providers/{provider}/test")
-@limiter.limit("5/minute")
+@router.post("/providers/{provider}/test", responses=error_responses({422: "Unprocessable Entity"}))
+@limiter.route("5/minute")
 async def test_provider(
-    request: Request,  # noqa: ARG001 -- slowapi's @limiter.limit requires request in the handler signature
+    request: Request,  # noqa: ARG001 -- slowapi's limit requires request in the handler signature
     provider: CredentialProviderName,
     body: ProviderCredentialBody,
     user: Annotated[AuthenticatedUser, Depends(require_instance_admin)],

@@ -19,12 +19,14 @@ import re
 import secrets
 import subprocess
 import time
+from typing import cast
 from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
 import httpx
 from standardwebhooks.webhooks import Webhook
 
+from app.api.v1.middleware.client_type import CLIENT_TYPE_HEADER
 from app.constants.analytics import POSTHOG_SESSION_HEADER
 from app.constants.briefing import BriefChannel, DailyBriefDays
 from app.constants.workflows import WorkflowDelivery
@@ -37,6 +39,11 @@ from app.models.conversation_send_models import (
     ConversationEvent,
     MessageAccepted,
     SendMessageRequest,
+)
+from app.models.device_token_models import (
+    PlatformType,
+    PushTokenRequest,
+    PushUnregisterRequest,
 )
 from app.models.user_models import (
     OnboardingAnswers,
@@ -52,11 +59,15 @@ from app.models.workflow_models import (
 )
 from scripts.evals.core.live_chat import TurnReader
 from shared.py.analytics import UserId
+from shared.py.analytics.catalog.attribution import EntrySurface
 from shared.py.analytics.catalog.onboarding import HeardFrom, OnboardingStep
 from shared.py.conversation_wire import ReplyOutcome
 
 from .dodo_webhook import DODO_WEBHOOK_PATH, dodo_payment_events, signed_dodo_webhook
 from .posthog_api import REPO_ROOT
+
+DEV_USERS_PATH = "/dev/users"
+
 
 DEV_USER_HEADER = "X-Dev-User"
 BOT_PLATFORM = "telegram"
@@ -83,6 +94,9 @@ BRIEFING_SCHEDULE = BriefingScheduleUpdate(
     weekly=WeeklyBriefSettings(enabled=True, channels=[BriefChannel.EMAIL]),
 )
 BRIEFING_SCHEDULE_PATH = "/briefings/schedule"
+PHONE = PushTokenRequest(
+    token="ExponentPushToken[analytics-e2e]", platform=PlatformType.IOS, device_id="analytics-e2e"
+)
 
 
 class JourneyError(RuntimeError):
@@ -136,7 +150,7 @@ def mint(stack: Stack) -> None:
         deleted = api.delete(f"/dev/users/{stack.email}")
         if deleted.status_code not in (HTTPStatus.OK, HTTPStatus.NOT_FOUND):
             _expect(deleted, HTTPStatus.OK)
-        minted = _expect(api.post("/dev/users", json={"email": stack.email}), HTTPStatus.OK)
+        minted = _expect(api.post(DEV_USERS_PATH, json={"email": stack.email}), HTTPStatus.OK)
     stack.user_id = UserId(str(minted.json()["id"]))
 
 
@@ -284,7 +298,7 @@ def _await_artifact_id(api: httpx.Client, conversation_id: str) -> str:
         conversation = _expect(api.get(f"/conversations/{conversation_id}"), HTTPStatus.OK)
         found = ARTIFACT_ID_PATTERN.search(conversation.text)
         if found is not None:
-            return found.group(1)
+            return cast("str", found.group(1))
         if time.monotonic() >= deadline:
             raise JourneyError(
                 f"no stored artifact on {conversation_id} after {ARTIFACT_TIMEOUT_S:.0f}s"
@@ -322,7 +336,7 @@ def artifact(stack: Stack) -> None:
         slug = link["slug"]
         _expect(api.get(f"/l/{slug}"), HTTPStatus.OK)
         # the page's open beacon, from a reader who is not the owner
-        _expect(api.post("/dev/users", json={"email": ARTIFACT_READER}), HTTPStatus.OK)
+        _expect(api.post(DEV_USERS_PATH, json={"email": ARTIFACT_READER}), HTTPStatus.OK)
         _expect(
             api.post(f"/l/{slug}/opened", headers={DEV_USER_HEADER: ARTIFACT_READER}),
             HTTPStatus.NO_CONTENT,
@@ -348,8 +362,8 @@ def link_share(stack: Stack) -> None:
         target = {"target": {"type": "todo_deliverable", "id": todo["id"]}}
         link = _expect(api.post("/l", json=target, headers=stack.browser()), HTTPStatus.OK).json()
         slug = link["slug"]
-        _expect(api.post("/dev/users", json={"email": ARTIFACT_READER}), HTTPStatus.OK)
-        _expect(api.post("/dev/users", json={"email": LINK_STRANGER}), HTTPStatus.OK)
+        _expect(api.post(DEV_USERS_PATH, json={"email": ARTIFACT_READER}), HTTPStatus.OK)
+        _expect(api.post(DEV_USERS_PATH, json={"email": LINK_STRANGER}), HTTPStatus.OK)
         _expect(
             api.post(
                 f"/l/{slug}/opened",
@@ -396,6 +410,25 @@ def briefing_schedule(stack: Stack) -> None:
             ),
             HTTPStatus.OK,
         )
+
+
+def phone_notifications(stack: Stack) -> None:
+    """Turn a phone's notifications on, open the app again, then turn them off."""
+    off = PushUnregisterRequest(device_id=PHONE.device_id)
+    with stack.client() as api:
+        for path, body in (
+            ("register", PHONE),
+            ("register", PHONE),
+            ("unregister", off),
+        ):
+            _expect(
+                api.post(
+                    f"/notifications/{path}-device",
+                    json=body.model_dump(mode="json"),
+                    headers={CLIENT_TYPE_HEADER: EntrySurface.MOBILE.value},
+                ),
+                HTTPStatus.NO_CONTENT,
+            )
 
 
 def briefs_off_guard(stack: Stack) -> None:

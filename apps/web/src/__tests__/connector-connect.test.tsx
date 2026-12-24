@@ -5,10 +5,10 @@
  * is stubbed (fixtures are the gallery's); the card, its hooks and React Query run for real.
  */
 import type { MyIntegrationItem } from "@shared/api/generated";
+import { IntegrationConnectCard } from "@shared/cards/IntegrationConnectCard";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-
 import { CLI_LOGIN_CELLS } from "@/app/[locale]/dev/connectors/cliLoginFixtures";
 import {
   AWS_CLI,
@@ -17,7 +17,6 @@ import {
   GITHUB_CLI,
   RESEND,
 } from "@/app/[locale]/dev/connectors/fixtures";
-import IntegrationConnectionPrompt from "@/features/chat/components/bubbles/bot/IntegrationConnectionPrompt";
 import { integrationKeys } from "@/features/integrations/api/queryKeys";
 import { CliLoginFlow } from "@/features/integrations/components/CliLoginFlow";
 
@@ -58,7 +57,7 @@ function renderCard(integration: MyIntegrationItem) {
   client.setQueryData(integrationKeys.me, catalog);
   return render(
     <QueryClientProvider client={client}>
-      <IntegrationConnectionPrompt
+      <IntegrationConnectCard
         integration_connection_required={{
           integration_id: integration.id,
           integration_name: integration.name,

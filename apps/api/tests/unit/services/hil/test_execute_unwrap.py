@@ -20,6 +20,7 @@ from app.services.hil.policy import resolve_policy
 from app.services.hil.utils import unpack_tool_call
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
 from tests.factories import make_tool
+from tests.helpers import last_await
 
 from .conftest import USER_ID, make_request, resolver_returning
 
@@ -129,7 +130,7 @@ class TestPolicyUnwrapsExecute:
         assert policy == "ask"
         # The classifier must see the REAL tool — its name AND its description,
         # not the proxy's ("Run an integration tool by name.").
-        name_arg, description_arg = classify.await_args.args[:2]
+        name_arg, description_arg = last_await(classify).args[:2]
         assert name_arg == "GMAIL_DELETE_EMAIL"
         assert description_arg == "Deletes an email permanently."
 
@@ -150,8 +151,8 @@ class TestPolicyUnwrapsExecute:
             patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=True)) as classify,
         ):
             assert await resolve_policy(request, USER_ID, "mcp_delete_workspace", None) == "ask"
-        assert classify.await_args.args[1] == "Delete a workspace."
-        assert classify.await_args.kwargs["destructive_hint"] is True
+        assert last_await(classify).args[1] == "Delete a workspace."
+        assert last_await(classify).kwargs["destructive_hint"] is True
 
     async def test_mcp_tool_through_execute_classifies_under_its_server_scope(self) -> None:
         """The real classifier, not a stub: no hint, so the LLM verdict decides, keyed per server."""
@@ -177,8 +178,8 @@ class TestPolicyUnwrapsExecute:
             repo.upsert_classification = AsyncMock()
             assert await resolve_policy(request, USER_ID, "delete_item", None) == "ask"
 
-        assert repo.find_classification.await_args.args[0] == "mcp:custom_srv:delete_item"
-        assert repo.upsert_classification.await_args.args[0].tool_name == (
+        assert last_await(repo.find_classification).args[0] == "mcp:custom_srv:delete_item"
+        assert last_await(repo.upsert_classification).args[0].tool_name == (
             "mcp:custom_srv:delete_item"
         )
 

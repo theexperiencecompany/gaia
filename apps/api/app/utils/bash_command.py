@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 import re
 import shlex
+from typing import cast
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel
@@ -12,7 +13,7 @@ BASH_COMMAND_INPUT = "command"
 
 _PUNCTUATION = ";<>|&\n"
 _REDIRECT_OPERATOR = re.compile(r"[<>]")
-_ENV_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+_ENV_ASSIGNMENT = re.compile(r"^[A-Za-z_]\w*=", re.ASCII)
 _DURATION = re.compile(r"^\d+(\.\d+)?[smhd]?$")
 _REDIRECT = re.compile(r"^\d*[<>]")
 
@@ -226,7 +227,7 @@ def _title_subject(program: str, args: list[str]) -> str:
 
 def _unquote(word: str) -> str:
     quoted = _QUOTED_WORD.match(word)
-    return quoted.group(2) if quoted else word
+    return cast("str", quoted.group(2) if quoted else word)
 
 
 def _parse_url(value: str) -> tuple[str, str, str] | None:
@@ -386,4 +387,6 @@ def summarize_bash_failure(output: str) -> str:
     sections = _STDERR_HEADER.split(output, maxsplit=1)
     stderr = sections[1] if len(sections) > 1 else output
     lines = (line.strip() for line in stderr.split("\n"))
-    return next((line for line in lines if line and not _BASH_OUTPUT_HEADER.match(line)), "")
+    return cast(
+        "str", next((line for line in lines if line and not _BASH_OUTPUT_HEADER.match(line)), "")
+    )

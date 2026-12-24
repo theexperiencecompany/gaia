@@ -4,8 +4,8 @@ import {
   statsSchema,
 } from "@gaia/artifacts/specs";
 import { Chip } from "@heroui/react";
-import { ArrowDown01Icon, ArrowUp01Icon } from "@icons";
 import { defineComponent } from "@openuidev/react-lang";
+import { ChevronDown, ChevronUp } from "@/components/shared/icons";
 import { GroundedText } from "../GroundedText";
 
 // Views stay file-private: this module's surface is the defs (react-refresh/only-export-components).
@@ -15,11 +15,11 @@ const SENTIMENT_TEXT: Record<string, string> = {
   bad: "text-danger",
 };
 
-function Trend({ trend }: { trend: string | null | undefined }) {
+function Trend({ trend }: Readonly<{ trend: string | null | undefined }>) {
   if (trend === "up")
-    return <ArrowUp01Icon className="size-4 shrink-0" aria-label="up" />;
+    return <ChevronUp className="size-4 shrink-0" aria-label="up" />;
   if (trend === "down")
-    return <ArrowDown01Icon className="size-4 shrink-0" aria-label="down" />;
+    return <ChevronDown className="size-4 shrink-0" aria-label="down" />;
   return null;
 }
 

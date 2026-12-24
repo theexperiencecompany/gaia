@@ -1,6 +1,6 @@
 """Connecting a connector: a key is stored only after its verify call proves it, with the account it names."""
 
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import AbstractContextManager, ExitStack, asynccontextmanager
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, call, patch
@@ -44,6 +44,7 @@ from shared.py.analytics.catalog.integrations import (
     IntegrationConnectorVerifyFailed,
 )
 from tests.connector_factories import make_connector_doc, make_connector_spec, stored_connectors
+from tests.helpers import last_await
 
 MODULE = "app.services.connectors.connect"
 USER_ID = "507f1f77bcf86cd799439011"
@@ -182,7 +183,7 @@ async def test_a_verified_key_is_stored_with_the_account_it_names_and_resumes_th
         CONNECTOR_ID, KeyCredential(values={"token": "ghp_key"})
     )
     assert patched.stored_for == [USER_ID]
-    [account] = patched.save_accounts.await_args.args[2]
+    [account] = last_await(patched.save_accounts).args[2]
     assert (account.label, account.identity) == ("octocat", {"account": "octocat"})
     assert account.connected_account_id == account.id
     patched.save_accounts.assert_awaited_once_with(USER_ID, CONNECTOR_ID, [account], account.id)
@@ -471,7 +472,7 @@ class _GrantLock:
         self.events: list[str] = []
 
     @asynccontextmanager
-    async def hold(self) -> AsyncIterator[None]:
+    async def hold(self) -> AsyncGenerator[None]:
         self.held = True
         self.events.append("lock")
         try:
@@ -514,7 +515,7 @@ async def test_the_verify_call_of_a_connect_is_the_connecting_users_run() -> Non
     with _Patched(_verified()) as patched:
         await connect_connector(USER_ID, CONNECTOR_ID, {"token": "ghp_key"})
 
-    user_id, runner, kind, _ = patched.metered.await_args.args
+    user_id, runner, kind, _ = last_await(patched.metered).args
     assert (user_id, runner, kind) == (USER_ID, patched.runner, "cli")
 
 
@@ -540,5 +541,5 @@ async def test_the_connection_is_announced_by_what_the_user_had_before(
         await connect_connector(USER_ID, CONNECTOR_ID, {"token": "ghp_key"})
 
     patched.users.get_for_user.assert_awaited_once_with(USER_ID, CONNECTOR_ID)
-    [announced] = patched.publish_connected.await_args.args
+    [announced] = last_await(patched.publish_connected).args
     assert (announced.newly_connected, announced.reconnected) == (newly_connected, reconnected)

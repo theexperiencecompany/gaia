@@ -83,6 +83,8 @@ class DodoWebhookEventType(str, Enum):
     SUBSCRIPTION_FAILED = "subscription.failed"
     SUBSCRIPTION_ON_HOLD = "subscription.on_hold"
     SUBSCRIPTION_PLAN_CHANGED = "subscription.plan_changed"
+    # A scheduled cancel was taken back before the period ended.
+    SUBSCRIPTION_REACTIVATED = "subscription.reactivated"
 
     # Events Dodo sends that GAIA acknowledges and ignores. Must parse here — an
     # event outside this enum fails validation as a processing error rather than
@@ -253,8 +255,8 @@ class WebhookProcessingStatus(StrEnum):
     ABANDONED = "abandoned"
 
 
-class DodoWebhookProcessingResult(BaseModel):
-    """Result of webhook processing."""
+class PaymentDeliveryResult(BaseModel):
+    """What GAIA did with one seller's webhook delivery."""
 
     event_type: str
     status: WebhookProcessingStatus
@@ -263,8 +265,8 @@ class DodoWebhookProcessingResult(BaseModel):
     subscription_id: str | None = None
 
 
-class DodoWebhookAckResponse(BaseModel):
-    """Acknowledgement returned to Dodo once a webhook has been accepted."""
+class PaymentWebhookAckResponse(BaseModel):
+    """Acknowledgement returned to a seller once a webhook has been accepted."""
 
     status: Literal["success"] = "success"
     event_type: str

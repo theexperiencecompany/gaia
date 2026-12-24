@@ -16,6 +16,8 @@ nested value is itself a typed model.
 from collections.abc import Mapping
 from types import MappingProxyType
 
+from pydantic import BaseModel
+
 from app.constants.triggers import (
     GMAIL_EMAIL_SENT_TRIGGER_NAME,
     GMAIL_NEW_MESSAGE_TRIGGER_NAME,
@@ -53,6 +55,10 @@ from app.models.trigger_subscription_models import (
     MatchableTrigger,
 )
 
+EXAMPLE_EMAIL = "alice@acme.com"
+EXAMPLE_TIME = "2026-08-27T10:15:00Z"
+
+
 _NESTED_BLOB = "Free-form nested object; its inner shape is not verified upstream."
 _OBJECT_LIST = "List of nested objects; no matching operator applies."
 
@@ -72,7 +78,7 @@ _GMAIL_NEW_MESSAGE = MatchableTrigger(
     fields=(
         _f("thread_id", _STRING, "Gmail thread the message belongs to", "18c9f0a1b2c3d4e5"),
         _f("message_id", _STRING, "Stable id of this message", "18c9f0a1b2c3d4e6"),
-        _f("sender", _STRING, "Sender email address", "alice@acme.com"),
+        _f("sender", _STRING, "Sender email address", EXAMPLE_EMAIL),
         _f("to", _STRING, "Recipient email address", "you@example.com"),
         _f("subject", _STRING, "Email subject line", "Re: Invoice 4021"),
         _f("message_text", _STRING, "Plain-text body of the message", "Thanks, approved."),
@@ -118,7 +124,7 @@ _GMAIL_EMAIL_SENT = MatchableTrigger(
             "Every To, Cc and Bcc address, comma-separated",
             "alice@acme.com, bob@acme.com",
         ),
-        _f("to", _STRING, "To recipients", "alice@acme.com"),
+        _f("to", _STRING, "To recipients", EXAMPLE_EMAIL),
         _f("subject", _STRING, "Email subject line", "Re: Invoice 4021"),
         _f("message_text", _STRING, "Plain-text body of the sent message", "Approved, thanks."),
     ),
@@ -135,7 +141,7 @@ _GMAIL_EMAIL_SENT = MatchableTrigger(
 _LINEAR_EVENT_EXCLUSIONS = MappingProxyType({"data": _NESTED_BLOB})
 
 
-def _linear(payload_model: type, action_example: str) -> MatchableTrigger:
+def _linear(payload_model: type[BaseModel], action_example: str) -> MatchableTrigger:
     """Linear's three triggers share one envelope; only the payload model differs."""
     return MatchableTrigger(
         payload_model=payload_model,
@@ -150,7 +156,7 @@ def _linear(payload_model: type, action_example: str) -> MatchableTrigger:
     )
 
 
-def _notion(payload_model: type, page_description: str) -> MatchableTrigger:
+def _notion(payload_model: type[BaseModel], page_description: str) -> MatchableTrigger:
     """Notion's three triggers share one envelope; only the page semantics differ."""
     return MatchableTrigger(
         payload_model=payload_model,
@@ -158,7 +164,7 @@ def _notion(payload_model: type, page_description: str) -> MatchableTrigger:
             _f("page_id", _STRING, page_description, "1f2e3d4c5b6a7890"),
             _f("event_id", _STRING, "Unique id of this webhook event", "evt_01H8X"),
             _f("event_type", _STRING, "Notion webhook event type", "page.created"),
-            _f("timestamp", _STRING, "ISO 8601 event timestamp", "2026-08-27T10:15:00Z"),
+            _f("timestamp", _STRING, "ISO 8601 event timestamp", EXAMPLE_TIME),
             _f("workspace_id", _STRING, "Workspace the event came from", "ws_9f8e7d"),
             _f("workspace_name", _STRING, "Workspace name", "Acme HQ"),
         ),
@@ -166,7 +172,7 @@ def _notion(payload_model: type, page_description: str) -> MatchableTrigger:
     )
 
 
-def _google_doc(payload_model: type, document_description: str) -> MatchableTrigger:
+def _google_doc(payload_model: type[BaseModel], document_description: str) -> MatchableTrigger:
     """Docs triggers carry a typed GoogleDocsDocument, so one level of dotting stays verified."""
     return MatchableTrigger(
         payload_model=payload_model,
@@ -179,7 +185,7 @@ def _google_doc(payload_model: type, document_description: str) -> MatchableTrig
                 "MIME type of the document",
                 "application/vnd.google-apps.document",
             ),
-            _f("document.createdTime", _STRING, "Creation time, ISO 8601", "2026-08-27T10:15:00Z"),
+            _f("document.createdTime", _STRING, "Creation time, ISO 8601", EXAMPLE_TIME),
             _f(
                 "document.modifiedTime",
                 _STRING,
@@ -208,7 +214,7 @@ MATCHABLE_TRIGGERS: Mapping[str, MatchableTrigger] = MappingProxyType(
                 _f("event_id", _STRING, "Unique id of the event", "7k2m4n6p8q"),
                 _f("calendar_id", _STRING, "Calendar the event lives on", "primary"),
                 _f("summary", _STRING, "Event title", "Acme kickoff"),
-                _f("organizer_email", _STRING, "Organizer's email", "alice@acme.com"),
+                _f("organizer_email", _STRING, "Organizer's email", EXAMPLE_EMAIL),
                 _f("organizer_name", _STRING, "Organizer's display name", "Alice Chen"),
                 _f("start_time", _STRING, "Start time, ISO 8601", "2026-09-01T15:00:00Z"),
                 _f("end_time", _STRING, "End time, ISO 8601", "2026-09-01T16:00:00Z"),
@@ -223,8 +229,8 @@ MATCHABLE_TRIGGERS: Mapping[str, MatchableTrigger] = MappingProxyType(
                 _f("summary", _STRING, "Event title", "Acme kickoff"),
                 _f("description", _STRING, "Event description", "Agenda in the doc"),
                 _f("location", _STRING, "Event location", "Room 4 / Meet"),
-                _f("organizer_email", _STRING, "Organizer's email", "alice@acme.com"),
-                _f("creator_email", _STRING, "Creator's email", "alice@acme.com"),
+                _f("organizer_email", _STRING, "Organizer's email", EXAMPLE_EMAIL),
+                _f("creator_email", _STRING, "Creator's email", EXAMPLE_EMAIL),
                 _f("start_time", _STRING, "Start time, ISO 8601", "2026-09-01T15:00:00Z"),
                 _f("hangout_link", _STRING, "Google Meet link", "https://meet.google.com/abc-defg"),
                 _f(
@@ -261,12 +267,12 @@ MATCHABLE_TRIGGERS: Mapping[str, MatchableTrigger] = MappingProxyType(
                 _f("spreadsheet_id", _STRING, "Spreadsheet the row was added to", "1BxiMVs0XRA5"),
                 _f("sheet_name", _STRING, "Sheet tab name", "Responses"),
                 _f("row_number", _INTEGER, "1-indexed row number", "42"),
-                _f("row_data", _STRING_LIST, "Cell values of the new row", "alice@acme.com"),
+                _f("row_data", _STRING_LIST, "Cell values of the new row", EXAMPLE_EMAIL),
                 _f(
                     "detected_at",
                     _STRING,
                     "When the row was detected, ISO 8601",
-                    "2026-08-27T10:15:00Z",
+                    EXAMPLE_TIME,
                 ),
             ),
         ),
@@ -276,9 +282,7 @@ MATCHABLE_TRIGGERS: Mapping[str, MatchableTrigger] = MappingProxyType(
             fields=(
                 _f("spreadsheet_id", _STRING, "Spreadsheet the sheet was added to", "1BxiMVs0XRA5"),
                 _f("sheet_name", _STRING, "New sheet tab name", "Q4"),
-                _f(
-                    "detected_at", _STRING, "When it was detected, ISO 8601", "2026-08-27T10:15:00Z"
-                ),
+                _f("detected_at", _STRING, "When it was detected, ISO 8601", EXAMPLE_TIME),
             ),
         ),
         "github_commit_event": MatchableTrigger(
@@ -288,7 +292,7 @@ MATCHABLE_TRIGGERS: Mapping[str, MatchableTrigger] = MappingProxyType(
                 _f("author", _STRING, "GitHub username of the author", "octocat"),
                 _f("message", _STRING, "Commit message", "fix: handle empty payload"),
                 _f("url", _STRING, "Link to the commit", "https://github.com/o/r/commit/9f8e"),
-                _f("timestamp", _STRING, "Commit timestamp, ISO 8601", "2026-08-27T10:15:00Z"),
+                _f("timestamp", _STRING, "Commit timestamp, ISO 8601", EXAMPLE_TIME),
             ),
         ),
         "github_pr_event": MatchableTrigger(
@@ -300,7 +304,7 @@ MATCHABLE_TRIGGERS: Mapping[str, MatchableTrigger] = MappingProxyType(
                 _f("title", _STRING, "PR title", "fix(triggers): sync schemas"),
                 _f("description", _STRING, "PR description", "Closes #1090"),
                 _f("createdBy", _STRING, "Username who opened the PR", "octocat"),
-                _f("createdAt", _STRING, "When the PR was created", "2026-08-27T10:15:00Z"),
+                _f("createdAt", _STRING, "When the PR was created", EXAMPLE_TIME),
                 _f("url", _STRING, "Link to the PR", "https://github.com/o/r/pull/1096"),
             ),
         ),
@@ -314,7 +318,7 @@ MATCHABLE_TRIGGERS: Mapping[str, MatchableTrigger] = MappingProxyType(
                 _f("title", _STRING, "Issue title", "Trigger drops events"),
                 _f("description", _STRING, "Issue description", "Steps to reproduce..."),
                 _f("createdBy", _STRING, "Username who opened the issue", "octocat"),
-                _f("createdAt", _STRING, "When the issue was created", "2026-08-27T10:15:00Z"),
+                _f("createdAt", _STRING, "When the issue was created", EXAMPLE_TIME),
                 _f("url", _STRING, "Link to the issue", "https://github.com/o/r/issues/1090"),
             ),
         ),
@@ -326,7 +330,7 @@ MATCHABLE_TRIGGERS: Mapping[str, MatchableTrigger] = MappingProxyType(
                 _f("repository_name", _STRING, "Repository name", "theexperiencecompany/gaia"),
                 _f("repository_url", _STRING, "Link to the repository", "https://github.com/o/r"),
                 _f("starred_by", _STRING, "Username who starred", "octocat"),
-                _f("starred_at", _STRING, "When the star was added", "2026-08-27T10:15:00Z"),
+                _f("starred_at", _STRING, "When the star was added", EXAMPLE_TIME),
             ),
         ),
         "linear_issue_created": _linear(LinearIssueCreatedPayload, "create"),
@@ -387,7 +391,7 @@ MATCHABLE_TRIGGERS: Mapping[str, MatchableTrigger] = MappingProxyType(
                     "account_label",
                     _STRING,
                     "Who the account is on the app; the same person signing in again keeps it",
-                    "alice@acme.com",
+                    EXAMPLE_EMAIL,
                 ),
                 _f("reconnected", _BOOLEAN, "Whether it had been connected before", "false"),
             ),
@@ -398,7 +402,7 @@ MATCHABLE_TRIGGERS: Mapping[str, MatchableTrigger] = MappingProxyType(
                 _f("task_gid", _STRING, "Gid of the created task", "1201234567890"),
                 _f("project_gid", _STRING, "Gid of the project it was added to", "1209876543210"),
                 _f("user_gid", _STRING, "Gid of the user who created it", "1205555555555"),
-                _f("created_at", _STRING, "Event timestamp, ISO 8601", "2026-08-27T10:15:00Z"),
+                _f("created_at", _STRING, "Event timestamp, ISO 8601", EXAMPLE_TIME),
             ),
         ),
     }

@@ -12,6 +12,7 @@ from langchain_core.messages import ToolCall
 import pytest
 
 from app.agents.core.agent_utils import format_tool_call_entry
+from tests.helpers import present
 
 REGISTRY_PATCH = "app.agents.core.agent_utils.get_tool_registry"
 
@@ -23,7 +24,7 @@ def _registry(category: str = "GMAIL") -> MagicMock:
     return registry
 
 
-def _execute_call(**overrides: Any) -> dict[str, Any]:
+def _execute_call(**overrides: Any) -> ToolCall:
     call: dict[str, Any] = {
         "name": "execute",
         "id": "tc-exec-1",
@@ -34,14 +35,14 @@ def _execute_call(**overrides: Any) -> dict[str, Any]:
         },
     }
     call.update(overrides)
-    return call
+    return cast(ToolCall, call)
 
 
 @pytest.mark.unit
 class TestExecuteProxyRendering:
     async def test_card_carries_the_real_tool_identity(self) -> None:
         with patch(REGISTRY_PATCH, new_callable=AsyncMock, return_value=_registry()):
-            entry = await format_tool_call_entry(_execute_call())  # type: ignore[arg-type]  # hand-built dict stands in for a ToolCall
+            entry = await format_tool_call_entry(_execute_call())
         assert entry is not None
         data = entry["data"]
         assert data["tool_name"] == "GMAIL_SEND_EMAIL"
@@ -57,7 +58,7 @@ class TestExecuteProxyRendering:
             }
         )
         with patch(REGISTRY_PATCH, new_callable=AsyncMock, return_value=_registry("connectors")):
-            entry = await format_tool_call_entry(cast(ToolCall, call))
+            entry = await format_tool_call_entry(call)
         assert entry is not None
         data = entry["data"]
         assert (data["message"], data["finished_message"]) == (
@@ -71,7 +72,7 @@ class TestExecuteProxyRendering:
         call = _execute_call()
         call["args"]["account"] = "work@example.com"
         with patch(REGISTRY_PATCH, new_callable=AsyncMock, return_value=_registry()):
-            entry = await format_tool_call_entry(cast(ToolCall, call))
+            entry = await format_tool_call_entry(call)
         assert entry is not None
         assert entry["data"]["inputs"] == {
             "recipient_email": "bob@example.com",
@@ -81,7 +82,7 @@ class TestExecuteProxyRendering:
 
     async def test_task_description_is_the_display_label(self) -> None:
         with patch(REGISTRY_PATCH, new_callable=AsyncMock, return_value=_registry()):
-            entry = await format_tool_call_entry(_execute_call())  # type: ignore[arg-type]  # hand-built dict stands in for a ToolCall
+            entry = await format_tool_call_entry(_execute_call())
         assert entry is not None
         assert entry["data"]["message"] == "Sending the reply to Bob"
         assert entry["data"]["show_category"] is False
@@ -90,7 +91,7 @@ class TestExecuteProxyRendering:
         call = _execute_call()
         del call["args"]["task_description"]
         with patch(REGISTRY_PATCH, new_callable=AsyncMock, return_value=_registry()):
-            entry = await format_tool_call_entry(call)  # type: ignore[arg-type]  # hand-built dict stands in for a ToolCall
+            entry = await format_tool_call_entry(call)
         assert entry is not None
         assert "Execute" not in entry["data"]["message"]
         assert entry["data"]["tool_name"] == "GMAIL_SEND_EMAIL"
@@ -98,14 +99,14 @@ class TestExecuteProxyRendering:
     async def test_malformed_execute_renders_as_itself(self) -> None:
         call = _execute_call(args={"task_description": "d", "data": {}})
         with patch(REGISTRY_PATCH, new_callable=AsyncMock, return_value=_registry("execute")):
-            entry = await format_tool_call_entry(call)  # type: ignore[arg-type]  # hand-built dict stands in for a ToolCall
+            entry = await format_tool_call_entry(call)
         assert entry is not None
         assert entry["data"]["tool_name"] == "execute"
 
     async def test_direct_call_rendering_is_unchanged(self) -> None:
-        call = {"name": "get_weather", "args": {"city": "Berlin"}, "id": "tc5"}
+        call: ToolCall = {"name": "get_weather", "args": {"city": "Berlin"}, "id": "tc5"}
         with patch(REGISTRY_PATCH, new_callable=AsyncMock, return_value=_registry("weather")):
-            entry = await format_tool_call_entry(call)  # type: ignore[arg-type]  # hand-built dict stands in for a ToolCall
+            entry = await format_tool_call_entry(call)
         assert entry is not None
         assert entry["data"]["tool_name"] == "get_weather"
         assert entry["data"]["inputs"] == {"city": "Berlin"}
@@ -127,7 +128,7 @@ class TestTicketCards:
             "data": {"id": "t1"},
         }
         with patch(REGISTRY_PATCH, new_callable=AsyncMock, return_value=_registry("unknown")):
-            entry = await format_tool_call_entry(cast(ToolCall, call))
+            entry = await format_tool_call_entry(call)
         assert entry is not None
         data = entry["data"]
         assert (data["tool_name"], data["tool_category"], data["message"]) == (
@@ -141,20 +142,20 @@ class TestTicketCards:
 @pytest.mark.unit
 class TestTheEntryEnvelope:
     async def test_the_entry_is_stamped_with_the_calls_category_and_when_it_rendered(self) -> None:
-        call = {"name": "get_weather", "args": {"city": "Berlin"}, "id": "tc5"}
+        call: ToolCall = {"name": "get_weather", "args": {"city": "Berlin"}, "id": "tc5"}
         before = datetime.now(UTC)
         with patch(REGISTRY_PATCH, new_callable=AsyncMock, return_value=_registry("weather")):
-            entry = await format_tool_call_entry(cast(ToolCall, call))
+            entry = await format_tool_call_entry(call)
         assert entry is not None
         assert entry["tool_category"] == entry["data"]["tool_category"] == "weather"
-        assert before <= datetime.fromisoformat(entry["timestamp"]) <= datetime.now(UTC)
+        assert before <= datetime.fromisoformat(present(entry["timestamp"])) <= datetime.now(UTC)
 
     async def test_a_call_with_no_known_category_is_stamped_with_an_empty_one(self) -> None:
-        call = {"name": "get_weather", "args": {"city": "Berlin"}, "id": "tc5"}
+        call: ToolCall = {"name": "get_weather", "args": {"city": "Berlin"}, "id": "tc5"}
         registry = _registry()
         registry.get_category_of_tool.return_value = None
         with patch(REGISTRY_PATCH, new_callable=AsyncMock, return_value=registry):
-            entry = await format_tool_call_entry(cast(ToolCall, call))
+            entry = await format_tool_call_entry(call)
         assert entry is not None
         assert entry["tool_category"] == entry["data"]["tool_category"] == ""
 
@@ -183,13 +184,13 @@ class TestFinishedLabel:
 @pytest.mark.unit
 class TestBashCallDescription:
     async def test_a_bash_card_carries_the_description_of_its_command(self) -> None:
-        call = {
+        call: ToolCall = {
             "name": "bash",
             "id": "tc-bash-1",
             "args": {"command": "curl -X POST https://api.x.io/v1/a"},
         }
         with patch(REGISTRY_PATCH, new_callable=AsyncMock, return_value=_registry("coding")):
-            entry = await format_tool_call_entry(cast(ToolCall, call))
+            entry = await format_tool_call_entry(call)
         assert entry is not None
         data = entry["data"]
         assert (data["message"], data["finished_message"]) == ("api.x.io/v1/a", "api.x.io/v1/a")
@@ -197,9 +198,9 @@ class TestBashCallDescription:
         assert data["http"] == {"method": "POST", "host": "api.x.io", "target": "api.x.io/v1/a"}
 
     async def test_another_tool_carries_no_bash_description(self) -> None:
-        call = {"name": "read", "id": "tc-read-1", "args": {"command": "ls"}}
+        call: ToolCall = {"name": "read", "id": "tc-read-1", "args": {"command": "ls"}}
         with patch(REGISTRY_PATCH, new_callable=AsyncMock, return_value=_registry("coding")):
-            entry = await format_tool_call_entry(cast(ToolCall, call))
+            entry = await format_tool_call_entry(call)
         assert entry is not None
         assert "program" not in entry["data"]
         assert "http" not in entry["data"]

@@ -171,6 +171,7 @@ UNCOVERED: dict[str, Gap] = {
     "briefing:provisioned": Gap.BACKGROUND,
     "notification:agent_sent": Gap.NOT_DRIVABLE,  # no journey's sim script calls send_notification
     "reminder:completed": Gap.NOT_DRIVABLE,  # no journey fires a reminder
+    "reminder:snoozed": Gap.NOT_DRIVABLE,  # nor snoozes one that fired
     "todos:run_result_delivered": Gap.NOT_DRIVABLE,  # no journey fires a tracked todo run
     "user:logged_in": Gap.NOT_DRIVABLE,  # emitted only by the WorkOS callbacks, which need a real code exchange
     "user:logged_out": Gap.NOT_DRIVABLE,  # POST /user/logout needs a sealed WorkOS session cookie
@@ -225,6 +226,7 @@ UNCOVERED: dict[str, Gap] = {
     "search:global_opened": Gap.WEB_CLIENT,
     "search:result_clicked": Gap.WEB_CLIENT,
     "settings:desktop_preference_changed": Gap.WEB_CLIENT,
+    "settings:theme_changed": Gap.WEB_CLIENT,
     "skill:searched": Gap.WEB_CLIENT,
     "subscription:failed": Gap.WEB_CLIENT,
     "subscription:page_viewed": Gap.WEB_CLIENT,

@@ -29,6 +29,8 @@ export {
   TOMORROW,
   YESTERDAY,
 } from "./dateUtils";
+export { getEmojiCount, isOnlyEmojis } from "./emoji";
+export { formatToolName } from "./formatToolName";
 export {
   extractUrls,
   formatCompactNumber,
@@ -39,6 +41,7 @@ export {
   formatPlanName,
   formatRunCount,
   getTriggerLabel,
+  toTitleCase,
   truncateText,
 } from "./formatters";
 export {
@@ -64,6 +67,13 @@ export {
   integrationConnectionState,
   PROMPT_ACTION_LABEL,
 } from "./integrationStatus";
+export { formatJsonLikeString, normalizeValue } from "./jsonFormatters";
+export {
+  currencyExponent,
+  formatMoney,
+  formatWholeOrCents,
+  toMajorUnits,
+} from "./money";
 export type {
   OpenUIActionEventLike,
   OpenUIActionHandlers,
@@ -83,8 +93,9 @@ export type {
   QuickAddProjectMatch,
   QuickAddResult,
 } from "./quickAdd";
-export { parseQuickAdd } from "./quickAdd";
+export { applyPriority, parseQuickAdd } from "./quickAdd";
 export type { RateLimitResetInfo } from "./rateLimitReset";
 export { rateLimitResetInfo } from "./rateLimitReset";
 export type { ParsedContent } from "./thinkingParser";
 export { parseThinkingFromText } from "./thinkingParser";
+export { trimTrailingSlashes } from "./trailingSlashes";

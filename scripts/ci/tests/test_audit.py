@@ -342,6 +342,10 @@ def test_pip_failing_with_nothing_to_show_is_an_error(tmp_path: Path) -> None:
     assert proc.returncode == 2
 
 
+# uv export has no such flags; --no-emit-workspace below leaves our own packages out.
+SYNC_ONLY_FLAGS = ("--inexact", "--no-install-workspace")
+
+
 def _requirement_names(export: str) -> set[str]:
     return {line.split("==")[0] for line in export.splitlines() if "==" in line}
 
@@ -389,7 +393,7 @@ def test_pip_audits_every_package_an_image_installs(tmp_path: Path, dockerfile: 
             [
                 "uv",
                 "export",
-                *[arg for arg in sync.split() if arg != "--inexact"],
+                *[arg for arg in sync.split() if arg not in SYNC_ONLY_FLAGS],
                 "--no-emit-workspace",
             ],
             cwd=repo_root,
@@ -957,7 +961,7 @@ def test_pip_allowlist_entry_with_an_impossible_date_fails_the_lane(tmp_path: Pa
 
 
 def _trivy(
-    tmp_path: Path, root: Path, *, exit_code: int = 0
+    tmp_path: Path, root: Path, *, exit_code: int = 0, warning: str = ""
 ) -> tuple[subprocess.CompletedProcess[str], list[str], list[str]]:
     """Run `audit.sh trivy` against a docker stub; return the run, its argv and the files it was shown."""
     bin_dir = tmp_path / "bin"
@@ -972,6 +976,7 @@ def _trivy(
           shift
         done
         (cd "$src" && find . -type f | sort) > {tmp_path}/scanned
+        printf '%s\\n' '{warning}' >&2
         exit {exit_code}
         """)
     )
@@ -1032,6 +1037,16 @@ def test_trivy_finding_fails_naming_the_fix(tmp_path: Path, trivy_repo: Path) ->
 
     assert proc.returncode == 1
     assert "trivy: findings" in proc.stderr
+
+
+def test_trivy_skipping_a_lockfile_it_cannot_read_is_never_a_pass(
+    tmp_path: Path, trivy_repo: Path
+) -> None:
+    warning = 'WARN [uv] Failed to parse uv lockfile err="failed to parse uv.lock"'
+    proc, _, _ = _trivy(tmp_path, trivy_repo, warning=warning)
+
+    assert proc.returncode == 1
+    assert "could not read the lockfile" in proc.stderr
 
 
 def test_trivy_scan_that_errors_is_never_a_pass(tmp_path: Path, trivy_repo: Path) -> None:

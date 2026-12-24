@@ -31,6 +31,7 @@ from app.models.connector_models import ConnectorSpec, RestConnectorSpec, parse_
 from app.services.connectors.docker_runner import DockerConnectorRunner
 from app.services.connectors.self_check import bad_credential
 from app.services.connectors.service import run_with_credential
+from app.utils.narrowing import is_json_object
 
 _STUB_KEY = "gaia_stub_key_0123456789abcdef"
 _BODY_CHARS = 300
@@ -70,13 +71,15 @@ def _readable(value: str) -> str:
 def credential_places(request: Mapping[str, object], secrets: set[str]) -> list[str]:
     """Name where a recorded request carries a secret: its headers, query values or body."""
     headers, query = request["headers"], request["query"]
-    assert isinstance(headers, dict) and isinstance(query, dict)
+    assert is_json_object(headers) and is_json_object(query)
     places = [
         f"header {name}"
         for name, value in headers.items()
-        if any(secret in _readable(value) for secret in secrets)
+        if any(secret in _readable(str(value)) for secret in secrets)
     ]
-    places += [f"query {name}" for name, value in query.items() if any(s in value for s in secrets)]
+    places += [
+        f"query {name}" for name, value in query.items() if any(s in str(value) for s in secrets)
+    ]
     if any(secret in str(request["body"]) for secret in secrets):
         places.append("body")
     return places

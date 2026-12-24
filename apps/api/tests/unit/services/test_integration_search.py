@@ -24,6 +24,7 @@ from app.services.integrations.integration_search import (
     match_integration,
     match_public_integrations,
 )
+from tests.helpers import present
 
 MODULE = "app.services.integrations.integration_search"
 USER = "user-1"
@@ -165,7 +166,7 @@ class TestMatchIntegration:
         platform = next(i for i in OAUTH_INTEGRATIONS if i.short_name)
         items = [_mine(platform.id, name="Display Name Differs")]
 
-        assert match_integration(items, platform.short_name.upper()) is items[0]
+        assert match_integration(items, present(platform.short_name).upper()) is items[0]
 
     def test_the_users_custom_integration_wins_over_a_platform_namesake(self) -> None:
         platform = _mine("notion", name="Notion")

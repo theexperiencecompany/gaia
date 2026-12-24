@@ -19,9 +19,10 @@ import argparse
 from dataclasses import dataclass
 from pathlib import Path
 import re
+from typing import cast
 
 import psycopg
-from psycopg.rows import dict_row
+from psycopg.rows import DictRow, dict_row
 
 ALWAYS_NULL_SHARE = 0.999
 #: The most-common values cover the column when their frequencies sum to this.
@@ -102,7 +103,7 @@ def _default_literal(default: str | None) -> str | None:
     if match is None:
         return None
     if match.group("value") is not None:
-        return match.group("value")
+        return cast("str", match.group("value"))
     bare = match.group("bare")
     return PG_BOOLEANS.get(bare, bare)
 
@@ -137,7 +138,9 @@ def _tags(column: Column, stats: Stats | None, rows: int, checks: list[str]) -> 
 
 def render(dsn: str) -> str:
     """Analyze the database at dsn and return its map."""
-    with psycopg.connect(dsn, autocommit=True, row_factory=dict_row) as connection:
+    with psycopg.Connection[DictRow].connect(
+        dsn, autocommit=True, row_factory=dict_row
+    ) as connection:
         connection.execute("ANALYZE")
         tables = connection.execute(TABLES).fetchall()
         columns: dict[int, list[Column]] = {}
@@ -176,9 +179,10 @@ def render(dsn: str) -> str:
         ]
         for column in columns.get(oid, []):
             flags = " NN" if column.not_null else ""
-            flags += (
-                " GEN" if column.generated else (f" ={column.default}" if column.default else "")
-            )
+            if column.generated:
+                flags += " GEN"
+            elif column.default:
+                flags += f" ={column.default}"
             flags += f" FK>{column.references}" if column.references else ""
             tags = _tags(column, stats.get((name, column.name)), rows, table_checks)
             lines.append(f"{column.name} {column.type}{flags}{tags}")

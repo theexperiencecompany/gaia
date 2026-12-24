@@ -1,8 +1,8 @@
 "use client";
 
 import { Modal } from "@heroui/react";
+import { toneVariants } from "@shared/cards/tone";
 import { modalVariants } from "@/components/shared/controlVariants";
-import { toneVariants } from "@/components/shared/tone";
 import type { IntegrationPermissions } from "@/features/integrations/hooks/useIntegrationPermissions";
 import type { IntegrationToolEntry } from "@/features/integrations/hooks/useIntegrationTools";
 import { PermissionModeDecision } from "./PermissionModeDecision";
@@ -36,7 +36,7 @@ export const IntegrationPermissionsModal = ({
           <Modal.Header className="flex-col items-start gap-1 pb-3">
             <Modal.Heading
               className={toneVariants({
-                tone: "strong",
+                tone: "ink",
                 className: "text-base font-semibold",
               })}
             >
@@ -44,7 +44,7 @@ export const IntegrationPermissionsModal = ({
             </Modal.Heading>
             {/* Someone opening this for the first time has no idea GAIA acts on
                 its own, which is the fact both cards below depend on. */}
-            <span className="text-sm font-normal text-zinc-400">
+            <span className="text-sm font-normal text-ink-muted">
               GAIA uses {name} on its own. Tell it when to stop and ask you
               first.
             </span>

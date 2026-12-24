@@ -21,8 +21,9 @@ from datetime import datetime
 import json
 import math
 import re
-from typing import Literal, Protocol
+from typing import Literal, Protocol, cast
 
+from app.constants.email import EMAIL_ADDRESS
 from app.constants.hil import (
     ASK_JUDGE_FAILED,
     ASK_NEVER_AUTO,
@@ -37,6 +38,7 @@ from app.services.hil.utils import (
     PriorCall,
     args_preview,
 )
+from app.utils.narrowing import is_json_object
 from shared.py.approvals import ActionResult, ApprovalOutcome
 from shared.py.wide_events import log
 
@@ -341,7 +343,7 @@ def _output_identifies(output: str) -> bool:
     """
     try:
         parsed: object = json.loads(output)
-    except (json.JSONDecodeError, ValueError):
+    except ValueError:
         return False
     return len([t for t in _target_values(parsed) if _is_id_like(t)]) == 1
 
@@ -392,7 +394,6 @@ def ungrounded_targets(
     ]
 
 
-_ADDRESS = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 #: What may sit between the addresses of a recipients column.
 _RECIPIENT_SEPARATORS = re.compile(r"[\s,;]+")
 #: Quoted text in a plain-text list line: content, never the entry's own fields.
@@ -419,7 +420,7 @@ def _entry_addresses(output: str, target: str) -> list[list[str]]:
     """
     try:
         parsed: object = json.loads(output)
-    except (json.JSONDecodeError, ValueError):
+    except ValueError:
         holds = re.compile(rf"(?<![\w-]){re.escape(target)}(?![\w-])")
         return [
             _line_recipients(_QUOTED.sub(" ", line))
@@ -427,7 +428,9 @@ def _entry_addresses(output: str, target: str) -> list[list[str]]:
             if holds.search(line)
         ]
     return [
-        _ADDRESS.findall(_own_fields(node)) for node in _objects(parsed) if target in node.values()
+        EMAIL_ADDRESS.findall(_own_fields(node))
+        for node in _objects(parsed)
+        if target in node.values()
     ]
 
 
@@ -440,8 +443,8 @@ def _line_recipients(line: str) -> list[str]:
     without columns can't part recipients from prose, so it names none either.
     """
     for cell in line.split("|")[1:]:
-        if found := _ADDRESS.findall(cell):
-            return found if not _RECIPIENT_SEPARATORS.sub("", _ADDRESS.sub("", cell)) else []
+        if found := cast("list[str]", EMAIL_ADDRESS.findall(cell)):
+            return found if not _RECIPIENT_SEPARATORS.sub("", EMAIL_ADDRESS.sub("", cell)) else []
     return []
 
 
@@ -464,7 +467,7 @@ def _own_fields(record: dict[str, object]) -> str:
 
 def _objects(value: object) -> list[dict[str, object]]:
     """Every JSON object nested anywhere in value."""
-    if isinstance(value, dict):
+    if is_json_object(value):
         return [value, *(found for child in value.values() for found in _objects(child))]
     if isinstance(value, list):
         return [found for child in value for found in _objects(child)]

@@ -40,14 +40,21 @@ import os
 from pathlib import Path
 import re
 import time
-from typing import Any, ClassVar
+from typing import Any, ClassVar, TypedDict, cast, override
 import uuid
 
 import httpx
+from opik.evaluation.metrics.base_metric import BaseMetric
 import yaml
 
 from scripts.evals.core.cost import EvalCostTracker, estimate_tokens
-from scripts.evals.core.gates import ExtraGates, known_gates, score_gates, validate_gates
+from scripts.evals.core.gates import (
+    ExtraGates,
+    dispatched_gate,
+    known_gates,
+    score_gates,
+    validate_gates,
+)
 from scripts.evals.core.live_chat import (
     TOOL_CALLS_CARD,
     Turn,
@@ -80,7 +87,20 @@ DATA_DIR = Path(__file__).resolve().parent.parent / "data" / "quality"
 
 # Type aliases: ANN401 bans `Any` in annotations but not in aliases; these
 # name the wire shapes without polluting every signature.
-TurnRecord = dict[str, Any]
+
+
+class TurnRecord(TypedDict):
+    """One turn as the suite gates on it."""
+
+    text: str
+    delivered: list[str]
+    tool_calls: list[dict[str, object]]
+    follow_up_actions: list[str] | None
+    error: str | None
+    reaction: str | None
+    raw: list[dict[str, object]]
+
+
 TurnPayload = dict[str, Any]
 
 
@@ -95,7 +115,7 @@ def turns_for(case: Case) -> list[str]:
     prompt with a line of ---. Public so this mapping is testable without an
     API — a silent disagreement would grade a conversation never had.
     """
-    setup_turns = case.setup.get("turns") if isinstance(case.setup, dict) else None
+    setup_turns = case.setup.get("turns")
     if setup_turns:
         return [str(t).strip() for t in setup_turns if str(t).strip()]
     return [t.strip() for t in case.prompt.split(TURN_SEPARATOR) if t.strip()]
@@ -194,21 +214,23 @@ class ChatTransport:
         start = time.monotonic()
 
         try:
-            async with asyncio.timeout(deadline):
-                async with httpx.AsyncClient(timeout=self._timeout) as client:
-                    email = await self._mint_user(client, provider, self.case_email(case))
-                    client.headers[DEV_USER_HEADER] = email
-                    for turn_text in turns:
-                        turn = await self._stream_turn(client, conversation_id, turn_text)
-                        transcript.extend(_transcript_entries(turn_text, turn))
-                        text_parts.append(turn["text"])
-                        tool_calls.extend(turn["tool_calls"])
-                        final_turn_tool_calls = turn["tool_calls"]
-                        raw.extend(turn["raw"])
-                        if turn["error"]:
-                            error = error or turn["error"]
-                        if turn["follow_up_actions"] is not None:
-                            follow_up_actions = turn["follow_up_actions"]
+            async with (
+                asyncio.timeout(deadline),
+                httpx.AsyncClient(timeout=self._timeout) as client,
+            ):
+                email = await self._mint_user(client, provider, self.case_email(case))
+                client.headers[DEV_USER_HEADER] = email
+                for turn_text in turns:
+                    turn = await self._stream_turn(client, conversation_id, turn_text)
+                    transcript.extend(_transcript_entries(turn_text, turn))
+                    text_parts.append(turn["text"])
+                    tool_calls.extend(turn["tool_calls"])
+                    final_turn_tool_calls = turn["tool_calls"]
+                    raw.extend(turn["raw"])
+                    if turn["error"]:
+                        error = error or turn["error"]
+                    if turn["follow_up_actions"] is not None:
+                        follow_up_actions = turn["follow_up_actions"]
         except TimeoutError:
             error = f"case timed out after {deadline:.0f}s"
         except httpx.HTTPError as e:
@@ -307,7 +329,7 @@ def _suggestion_check(run: CaseRun) -> tuple[float, str]:
     actions: list[str] | None = None
     for frame in reversed(run.raw):
         if frame.get("type") == "follow_up_actions":
-            actions = frame.get("actions")
+            actions = cast("list[str] | None", frame.get("actions"))
             break
     if actions is None:
         return 0.0, "no follow_up_actions frame in stream"
@@ -538,6 +560,7 @@ class QualitySuite(Suite):
         self._cases: list[Case] | None = None
         self._transport = ChatTransport()
 
+    @override
     def load_cases(self, cfg: EvalConfig) -> list[Case]:
         del cfg
         if self._cases is not None:
@@ -562,7 +585,7 @@ class QualitySuite(Suite):
                     prompt=row.pop("prompt", ""),
                     expected=expected,
                     tags=row.pop("tags", []),
-                    setup=row.pop("setup", {}),
+                    setup=row.pop("setup", {}) or {},
                 )
                 validate_gates(self.name, case.id, case.gates, self.EXTRA_GATES)
                 _reject_unfalsifiable_openui_gate(case)
@@ -572,6 +595,7 @@ class QualitySuite(Suite):
         self._cases = cases
         return cases
 
+    @override
     def transport(
         self,
         case: Case,
@@ -581,6 +605,7 @@ class QualitySuite(Suite):
     ) -> Awaitable[CaseRun]:
         return self._transport.run(case, cfg, tracker, provider)
 
+    @override
     def score(self, case: Case, run: CaseRun) -> dict[str, float]:
         """Score suite metrics, then the declared gates through the shared dispatcher.
 
@@ -590,17 +615,18 @@ class QualitySuite(Suite):
         entry, since a missing key reads back as 0.0 and can never pass.
         """
         available = known_gates(self.EXTRA_GATES)
-        scores = {name: available[name](case, run) for name in ALWAYS_SCORED}
+        scores = {name: dispatched_gate(available, name)(case, run) for name in ALWAYS_SCORED}
         for gate, expected_key in METRIC_WHEN_PRESENT.items():
             if case.expected.get(expected_key):
-                scores[gate] = available[gate](case, run)
+                scores[gate] = dispatched_gate(available, gate)(case, run)
         gate_scores = score_gates(case, run, self.EXTRA_GATES)
         gate_scores.pop("overall", None)
         scores.update(gate_scores)
         scores["overall"] = round(sum(scores.values()) / len(scores), 3) if scores else 0.0
         return scores
 
-    def finalize_scorers(self, cfg: EvalConfig) -> list[object]:
+    @override
+    def finalize_scorers(self, cfg: EvalConfig) -> list[BaseMetric]:
         return [
             CommunicateGate(),
             BubbleBoundary(),

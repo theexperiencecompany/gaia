@@ -1,6 +1,6 @@
 """Connector spec and document factories, apart so suites that never touch a connector import none of its schema."""
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from typing import Any, Literal
 from unittest.mock import AsyncMock, patch
@@ -186,7 +186,7 @@ def approval_of(
 
 
 @contextmanager
-def stored_connectors(*docs: Integration) -> Iterator[None]:
+def stored_connectors(*docs: Integration) -> Generator[None]:
     """Serve these connector documents to IntegrationResolver, the one read every connector path makes.
 
     No user holds an approved copy, so a connector the user may not see resolves to nothing.

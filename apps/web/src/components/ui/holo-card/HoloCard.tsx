@@ -1,9 +1,8 @@
+import { getHouseImage } from "@shared/settings/houses";
 import type React from "react";
 import { useId, useRef, useState } from "react";
 import Tilt from "react-parallax-tilt";
-
 import { StyledHoloCard } from "@/app/styles/holo-card.styles";
-import { getHouseImage } from "@/components/ui/holo-card/houses";
 
 import { BackCardContent, BackCardFooter } from "./BackCardContent";
 import { CardOverlay } from "./CardOverlay";
@@ -291,7 +290,7 @@ export const HoloCard = ({
   return (
     <button
       type="button"
-      className={`block w-full text-left ${forceSide ? "" : "perspective-1000"}`}
+      className="on-media block w-full text-left"
       onClick={handleCardClick}
       style={containerStyle}
     >

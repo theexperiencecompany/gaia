@@ -3,7 +3,7 @@
 import { ButtonGroup, Skeleton, Tooltip } from "@heroui/react";
 import { Copy01Icon, LinkSquare02Icon } from "@icons";
 import { CONNECT_ACTION_LABEL } from "@shared/utils";
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { HoloCardEditor } from "@/components/ui/holo-card/HoloCardEditor";
 import type { HoloCardDisplayData } from "@/components/ui/holo-card/types";
@@ -36,7 +36,7 @@ export default function ProfileCardSettings() {
       }
     };
 
-    fetchData();
+    void fetchData();
   }, []);
 
   const handleCopyLink = async () => {
@@ -87,13 +87,38 @@ export default function ProfileCardSettings() {
     [holoCardData],
   );
 
+  let cardPreview: ReactNode = null;
+  if (isLoading) {
+    cardPreview = <Skeleton className="h-100 w-70 rounded-2xl" />;
+  } else if (displayData) {
+    cardPreview = (
+      <div className="flex flex-col items-center gap-4">
+        <HoloCardEditor initialData={displayData} height={500} width={370} />
+        {displayData.user_bio &&
+          (displayData.user_bio.startsWith("Connect your Gmail") ||
+            displayData.user_bio.startsWith("Processing")) &&
+          // Only show button if Gmail is not connected
+          gmailState !== "connected" && (
+            <GaiaButton onPress={handleConnectGmail} variant="primary">
+              {CONNECT_ACTION_LABEL[gmailState]} Gmail for a more personalized
+              bio
+            </GaiaButton>
+          )}
+      </div>
+    );
+  }
+
   return (
     <SettingsPage>
       {/* Header row with actions */}
       <div className="flex items-center justify-between">
         <div>
-          <h3 className="text-sm font-medium text-white">Your GAIA Card</h3>
-          <p className="mt-0.5 text-xs text-zinc-500">A tiny window into you</p>
+          <h3 className="text-sm font-medium text-ink-strong">
+            Your GAIA Card
+          </h3>
+          <p className="mt-0.5 text-xs text-ink-faint">
+            A tiny window into you
+          </p>
         </div>
         <ButtonGroup>
           <Tooltip>
@@ -124,29 +149,7 @@ export default function ProfileCardSettings() {
       </div>
 
       {/* Card preview — centered, visual, no row structure needed */}
-      <div className="flex justify-center py-4">
-        {isLoading ? (
-          <Skeleton className="h-[400px] w-[280px] rounded-2xl" />
-        ) : displayData ? (
-          <div className="flex flex-col items-center gap-4">
-            <HoloCardEditor
-              initialData={displayData}
-              height={500}
-              width={370}
-            />
-            {displayData.user_bio &&
-              (displayData.user_bio.startsWith("Connect your Gmail") ||
-                displayData.user_bio.startsWith("Processing")) &&
-              // Only show button if Gmail is not connected
-              gmailState !== "connected" && (
-                <GaiaButton onPress={handleConnectGmail} variant="primary">
-                  {CONNECT_ACTION_LABEL[gmailState]} Gmail for a more
-                  personalized bio
-                </GaiaButton>
-              )}
-          </div>
-        ) : null}
-      </div>
+      <div className="flex justify-center py-4">{cardPreview}</div>
     </SettingsPage>
   );
 }

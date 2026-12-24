@@ -1,8 +1,5 @@
 import type { IntegrationConnectionState } from "../api/generated";
-import type {
-  IntegrationConnectionData,
-  IntegrationStatusValue,
-} from "../types";
+import type { IntegrationConnectionData } from "../types";
 
 export type { IntegrationConnectionState } from "../api/generated";
 
@@ -13,7 +10,7 @@ export type { IntegrationConnectionState } from "../api/generated";
  * build does not know degrades to `disconnected`, so it never renders as usable.
  */
 export function integrationConnectionState(
-  status: IntegrationStatusValue | string | undefined,
+  status: string | undefined,
 ): IntegrationConnectionState {
   switch (status) {
     case "connected":

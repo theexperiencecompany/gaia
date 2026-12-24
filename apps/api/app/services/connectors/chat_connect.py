@@ -14,6 +14,7 @@ from app.models.connector_login import (
     CliLoginCompleting,
     CliLoginConnected,
     CliLoginFailed,
+    CliLoginStarting,
     CliLoginState,
     CliLoginTimedOut,
     CliLoginWaiting,
@@ -69,7 +70,8 @@ def _step(name: str, state: CliLoginState, attempts: int) -> tuple[str, str] | N
             return "timed_out", f"The {name} sign-in timed out. Ask me to connect again."
         case CliLoginCancelled():
             return "cancelled", f"The {name} sign-in was cancelled."
-    return None
+        case CliLoginStarting() | CliLoginCompleting():
+            return None
 
 
 async def _tell_state(

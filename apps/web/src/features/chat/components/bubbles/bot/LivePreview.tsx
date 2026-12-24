@@ -7,12 +7,13 @@ import {
   SidebarRight01Icon,
   SquareArrowUpRight02Icon,
 } from "@icons";
+import type { LiveSurface } from "@shared/cards/browser-task";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useState } from "react";
 import { modalVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { useLiveBrowser } from "@/features/browser/hooks/useLiveBrowser";
-import type { LiveSurface } from "@/features/browser/types";
 import { LiveScreen } from "./LiveScreen";
 import { ShimmerText } from "./ShimmerText";
 
@@ -25,28 +26,28 @@ export function LivePreview({
   currentTask,
   onDropped,
   surface,
-}: {
+}: Readonly<{
   socketUrl: string;
   pageUrl: string;
   currentTask?: string;
   onDropped: () => void;
   surface: LiveSurface;
-}) {
+}>) {
   const [fullscreen, setFullscreen] = useState(false);
   const inPanel = surface.kind === "panel";
   // One socket: the screen renders inline OR in the modal, never both at once.
   const live = useLiveBrowser(inPanel ? null : socketUrl, false, onDropped);
   const screen = (
-    <div className="overflow-hidden rounded-xl bg-zinc-900">
+    <div className="overflow-hidden rounded-xl bg-inset">
       <LiveScreen live={live} interactive={false} />
     </div>
   );
 
   return (
-    <div className="rounded-2xl bg-zinc-900 p-3">
+    <div className={surfaceVariants({ tone: "inset", size: "sm" })}>
       <div className="mb-2 flex items-center gap-1.5 px-0.5">
-        <EyeIcon className="size-3.5 text-zinc-400" />
-        <span className="text-xs font-medium text-zinc-300">Live preview</span>
+        <EyeIcon className="size-3.5 text-ink-muted" />
+        <span className="text-xs font-medium text-ink-body">Live preview</span>
         {surface.kind === "card" && (
           <GaiaButton
             shape="pill"
@@ -78,7 +79,7 @@ export function LivePreview({
       </div>
 
       {inPanel ? (
-        <div className="flex aspect-[8/5] w-full items-center justify-center rounded-xl bg-zinc-800 text-xs text-zinc-500">
+        <div className="flex aspect-[8/5] w-full items-center justify-center rounded-xl bg-raised text-xs text-ink-faint">
           Streaming in the side panel
         </div>
       ) : (
@@ -126,7 +127,7 @@ export function LivePreview({
             <Modal.Dialog
               className={modalVariants({
                 inset: "none",
-                className: "bg-zinc-950",
+                surface: "sunken",
               })}
             >
               <Modal.CloseTrigger aria-label="Close" />
@@ -137,7 +138,14 @@ export function LivePreview({
                   )}
                 </div>
                 {currentTask && (
-                  <div className="mx-auto w-full max-w-6xl shrink-0 rounded-2xl bg-zinc-900 px-4 py-3 text-sm">
+                  <div
+                    className={surfaceVariants({
+                      tone: "inset",
+                      pad: "none",
+                      className:
+                        "mx-auto w-full max-w-6xl shrink-0 px-4 py-3 text-sm",
+                    })}
+                  >
                     <ShimmerText text={currentTask} />
                   </div>
                 )}

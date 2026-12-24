@@ -12,6 +12,7 @@ not a disclosure).
 
 from collections.abc import Sequence
 import contextlib
+from dataclasses import dataclass
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolCall, ToolMessage
 from langchain_core.runnables import RunnableConfig
@@ -25,9 +26,12 @@ from app.agents.context.slots import (
 )
 from app.agents.llm.multimodal import extract_text_content
 from app.config.oauth_config import get_memory_extraction_prompt
+from app.constants.conversation import LOG_SEQ
 from app.constants.log_tags import LogTag
 from app.constants.memory import (
+    FORGET_MEMORY_TOOL,
     MEMORY_DELTA_CONTEXT_MESSAGES,
+    MEMORY_INGEST_LOCK_KEY,
     MEMORY_INGEST_MARK_KEY,
     MEMORY_INGEST_MARK_TTL,
     MIN_USER_CONTENT_CHARS,
@@ -35,8 +39,11 @@ from app.constants.memory import (
 )
 from app.db.redis import redis_cache
 from app.db.repositories.conversations import conversation_repository
+from app.db.vector import memory_chats
 from app.memory.engine import memory_engine
 from app.memory.fast_recall import precompute_next_turn
+from app.memory.locks import memory_lock
+from app.memory.metrics import MemoryJob, count_memory_job
 from app.models.agent_models import AgentConfigurable, agent_configurable
 from app.override.langgraph_bigtool.utils import State
 from app.utils.background_tasks import spawn_background_task
@@ -155,6 +162,41 @@ def _format_messages_for_user_memory(
     return formatted
 
 
+def _since_forgetting(messages: Sequence[AnyMessage]) -> Sequence[AnyMessage]:
+    """Return what the thread holds after the last thing the user had GAIA forget.
+
+    The request repeats the fact, and what came before it may state it: learned from again,
+    "forget my allergy" was saved as a new note about the allergy.
+    """
+    for index in reversed(range(len(messages))):
+        message = messages[index]
+        if isinstance(message, ToolMessage) and message.name == FORGET_MEMORY_TOOL:
+            return messages[index + 1 :]
+    return messages
+
+
+def _unforgotten(
+    messages: Sequence[AnyMessage], context_count: int, forgotten: set[int]
+) -> tuple[Sequence[AnyMessage], int]:
+    """Leave out each exchange the user had forgotten; return the rest, and how much is context.
+
+    Learning can start after the user asked: under load a turn's began 27 s late.
+    """
+    if not forgotten:
+        return messages, context_count
+    kept: list[AnyMessage] = []
+    kept_context, dropping = 0, False
+    for index, message in enumerate(messages):
+        opened = message.additional_kwargs.get(LOG_SEQ)
+        if isinstance(message, HumanMessage) and opened is not None:
+            dropping = opened in forgotten
+        if dropping:
+            continue
+        kept.append(message)
+        kept_context += index < context_count
+    return kept, kept_context
+
+
 async def _messages_to_ingest(
     user_id: str, thread_id: str | None, messages: Sequence[AnyMessage]
 ) -> tuple[Sequence[AnyMessage], int]:
@@ -178,10 +220,22 @@ async def _messages_to_ingest(
         if messages[index].id == mark:
             cut = index + 1
             if cut >= len(messages):
-                return [], 0
+                return list[AnyMessage](), 0
             context_start = max(0, cut - MEMORY_DELTA_CONTEXT_MESSAGES)
             return messages[context_start:], cut - context_start
     return messages, 0
+
+
+@dataclass(frozen=True)
+class IngestTurn:
+    """Whose turn is being ingested, and how to extract from it."""
+
+    user_id: str
+    session_id: str | None
+    extraction_prompt: str | None
+    subagent_id: str | None
+    user_name: str | None
+    conversation_id: str | None = None
 
 
 async def _mark_ingested(
@@ -201,15 +255,7 @@ async def _mark_ingested(
     )
 
 
-async def _store_user_memory_background(
-    messages: Sequence[AnyMessage],
-    user_id: str,
-    session_id: str | None,
-    extraction_prompt: str | None,
-    subagent_id: str | None,
-    user_name: str | None,
-    conversation_id: str | None = None,
-) -> None:
+async def _store_user_memory_background(messages: Sequence[AnyMessage], turn: IngestTurn) -> None:
     """Background task — ingests the new part of the conversation.
 
     Integration-specific extraction hints (Slack, GitHub, ...) let the
@@ -220,48 +266,69 @@ async def _store_user_memory_background(
     # wide_task already records any failure; suppress the re-raise so this
     # fire-and-forget task doesn't surface an un-retrieved-exception warning.
     with contextlib.suppress(Exception):
-        async with wide_task("memory_retain", user=UserContext(id=user_id)):
-            log.set(subagent_id=subagent_id or "agent", session_id=session_id)
+        async with wide_task("memory_retain", user=UserContext(id=turn.user_id)):
+            log.set(subagent_id=turn.subagent_id or "agent", session_id=turn.session_id)
             # A workflow/email/reminder run is GAIA driving itself. Checked
             # here, not in the node, so it never sits on the turn's critical path.
-            if conversation_id and await conversation_repository.is_system_generated(
-                conversation_id
+            if turn.conversation_id and await conversation_repository.is_system_generated(
+                turn.conversation_id
             ):
                 log.set(memory_ingest={"skipped": "system_generated_conversation"})
                 return
-            to_ingest, context_count = await _messages_to_ingest(user_id, session_id, messages)
-            delta = to_ingest[context_count:]
-            if delta and not _delta_worth_learning(delta):
-                # Not advancing the mark keeps the trivial turn in the next
-                # delta, so its content is still extracted alongside the next
-                # substantive turn instead of being silently dropped.
-                log.set(
-                    memory_ingest={
-                        "skipped": "trivial_delta",
-                        "thread_messages": len(messages),
-                        "delta_messages": len(delta),
-                    }
-                )
-                return
-            formatted = _format_messages_for_user_memory(to_ingest, context_count)
-            if not formatted:
-                return
-            log.set(
-                memory_ingest={
-                    "thread_messages": len(messages),
-                    "ingested_messages": len(to_ingest) - context_count,
-                    "context_messages": context_count,
-                }
+            # A quick second message starts this again while the first is still extracting;
+            # waiting its turn, it reads the first one's mark and learns only what is new.
+            lock = memory_lock(
+                MEMORY_INGEST_LOCK_KEY.format(user_id=turn.user_id, thread_id=turn.session_id)
             )
-            await memory_engine.retain(
-                user_id,
-                formatted,
-                source_type=MemorySourceType.CONVERSATION,
-                conversation_id=conversation_id,
-                extraction_hints=extraction_prompt,
-                user_name=user_name,
-            )
-            await _mark_ingested(user_id, session_id, messages)
+            async with lock.hold():
+                await _ingest_new_messages(messages, turn)
+
+
+async def _ingest_new_messages(messages: Sequence[AnyMessage], turn: IngestTurn) -> None:
+    """Learn from what the thread gained since its mark, then move the mark."""
+    messages = _since_forgetting(messages)
+    forgotten = (
+        await memory_chats.forgotten_exchanges(turn.conversation_id, turn.user_id)
+        if turn.conversation_id
+        else set[int]()
+    )
+    to_ingest, context_count = _unforgotten(
+        *await _messages_to_ingest(turn.user_id, turn.session_id, messages), forgotten
+    )
+    delta = to_ingest[context_count:]
+    if delta and not _delta_worth_learning(delta):
+        # Not advancing the mark keeps the trivial turn in the next
+        # delta, so its content is still extracted alongside the next
+        # substantive turn instead of being silently dropped.
+        log.set(
+            memory_ingest={
+                "skipped": "trivial_delta",
+                "thread_messages": len(messages),
+                "delta_messages": len(delta),
+            }
+        )
+        return
+    formatted = _format_messages_for_user_memory(to_ingest, context_count)
+    if not formatted:
+        return
+    log.set(
+        memory_ingest={
+            "thread_messages": len(messages),
+            "ingested_messages": len(to_ingest) - context_count,
+            "context_messages": context_count,
+        }
+    )
+    with count_memory_job(MemoryJob.RETAIN):
+        await memory_engine.retain(
+            turn.user_id,
+            formatted,
+            source_type=MemorySourceType.CONVERSATION,
+            conversation_id=turn.conversation_id,
+            forgotten=forgotten,
+            extraction_hints=turn.extraction_prompt,
+            user_name=turn.user_name,
+        )
+    await _mark_ingested(turn.user_id, turn.session_id, messages)
 
 
 async def _precompute_next_turn_background(
@@ -318,12 +385,14 @@ async def memory_node(
     task = spawn_background_task(
         _store_user_memory_background(
             messages=messages,
-            user_id=user_id,
-            session_id=session_id,
-            extraction_prompt=extraction_prompt,
-            subagent_id=subagent_id,
-            user_name=user_name,
-            conversation_id=conversation_id,
+            turn=IngestTurn(
+                user_id=user_id,
+                session_id=session_id,
+                extraction_prompt=extraction_prompt,
+                subagent_id=subagent_id,
+                user_name=user_name,
+                conversation_id=conversation_id,
+            ),
         ),
         name="user_memory",
     )

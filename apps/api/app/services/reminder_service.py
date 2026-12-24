@@ -3,6 +3,7 @@
 from datetime import UTC, datetime
 import hashlib
 import json
+from typing import override
 
 from app.constants.reminders import (
     REMINDER_CREATE_LOCK_ACQUIRE_TIMEOUT_SECONDS,
@@ -10,8 +11,12 @@ from app.constants.reminders import (
     REMINDER_CREATE_LOCK_MAX_HOLD_SECONDS,
     REMINDER_CREATE_LOCK_PREFIX,
     REMINDER_CREATE_LOCK_RENEW_SECONDS,
+    REMINDER_SNOOZE,
 )
+from app.db.repositories.errors import AlreadyExistsError
+from app.db.repositories.notifications import notification_repository
 from app.db.repositories.reminders import reminder_repository
+from app.models.notification.details_models import ReminderNotification
 from app.models.reminder_models import (
     CreateReminderRequest,
     ReminderCreation,
@@ -45,8 +50,10 @@ from shared.py.analytics.catalog.reminders import (
     ReminderDeleted,
     ReminderPaused,
     ReminderResumed,
+    ReminderSnoozed,
     ReminderUpdated,
 )
+from shared.py.ids import object_id_from
 from shared.py.wide_events import log
 
 
@@ -69,6 +76,7 @@ class ReminderScheduler(BaseSchedulerService):
 
     kind = ScheduledTaskKind.REMINDER
 
+    @override
     def get_job_name(self) -> str:
         """Get the ARQ job name for reminder processing."""
         return "process_reminder"
@@ -138,14 +146,7 @@ class ReminderScheduler(BaseSchedulerService):
 
         # A twin is re-armed too: the job id dedupes an armed one, and a retry after an
         # unarmed create must not report a reminder that would fire only on the rescan.
-        if not await self.schedule_task(reminder_id, schedule_config):
-            raise ReminderNotArmedError(
-                message="Reminder saved but its job could not be queued",
-                why="the job queue is unavailable",
-                fix="retry; the reminder rescan arms a saved reminder within 30 minutes",
-                status_code=503,
-                meta={"reminder_id": reminder_id},
-            )
+        await self._arm(reminder_id, schedule_config)
         if not created:
             return ReminderCreation(reminder_id=reminder_id, created=False)
 
@@ -156,6 +157,58 @@ class ReminderScheduler(BaseSchedulerService):
         )
         capture(UserId(user_id), ReminderCreated(is_recurring=is_recurring))
         return ReminderCreation(reminder_id=reminder_id, created=True)
+
+    async def snooze(
+        self, reminder_id: str, notification_id: str, user_id: str
+    ) -> ReminderDocument | None:
+        """Send a fired reminder again later, once per firing however often it is asked; None when it never fired for the user.
+
+        The later one is a reminder of its own, so a recurring series keeps its schedule.
+        """
+        reminder = await reminder_repository.get_for_user(reminder_id, user_id)
+        if reminder is None:
+            return None
+        # pragma: no mutate start — a foreign key already ties a reminder's notification to its owner
+        fired = await notification_repository.get_for_user(notification_id, user_id)
+        # pragma: no mutate end
+        if fired is None:
+            return None
+        details = fired.original_request.details
+        if not isinstance(details, ReminderNotification) or details.reminder_id != reminder_id:
+            return None
+        # Named by the firing, so a retried tap finds the first one's reminder.
+        again_id = object_id_from(notification_id, fired.created_at)
+        try:
+            again = await reminder_repository.create(
+                ReminderDocument(
+                    id=again_id,
+                    user_id=user_id,
+                    payload=reminder.payload,
+                    scheduled_at=datetime.now(UTC) + REMINDER_SNOOZE,
+                    timezone=reminder.timezone,
+                    source_conversation_id=reminder.source_conversation_id,
+                )
+            )
+            capture(UserId(user_id), ReminderSnoozed())
+        except AlreadyExistsError:
+            earlier = await reminder_repository.get_for_user(again_id, user_id)
+            if earlier is None or earlier.status is not ReminderStatus.SCHEDULED:
+                return earlier
+            again = earlier
+        # Armed on a retry too, in case the first tap stored it and got no further; its job id dedupes.
+        await self._arm(again_id, ScheduleConfig(scheduled_at=again.scheduled_at))
+        return again
+
+    async def _arm(self, reminder_id: str, schedule: ScheduleConfig) -> None:
+        """Queue the reminder's next fire; raise when it is saved but the queue did not take it."""
+        if not await self.schedule_task(reminder_id, schedule):
+            raise ReminderNotArmedError(
+                message="Reminder saved but its job could not be queued",
+                why="the job queue is unavailable",
+                fix="retry; the reminder rescan arms a saved reminder within 30 minutes",
+                status_code=503,
+                meta={"reminder_id": reminder_id},
+            )
 
     async def update_reminder(self, reminder_id: str, update: ReminderUpdate, user_id: str) -> bool:
         """Edit a reminder's fields; True when the user's reminder was found."""
@@ -173,6 +226,7 @@ class ReminderScheduler(BaseSchedulerService):
             capture(UserId(user_id), ReminderPaused())
         return paused
 
+    @override
     async def cancel_task(self, task_id: str, user_id: str) -> bool:
         """Cancel the user's reminder; True when one was cancelled."""
         cancelled = await super().cancel_task(task_id, user_id)
@@ -286,12 +340,14 @@ class ReminderScheduler(BaseSchedulerService):
 
     # Implementation of abstract methods from BaseSchedulerService
 
+    @override
     async def get_task(self, task_id: str, user_id: str | None = None) -> BaseScheduledTask | None:
         """Get a reminder by ID (owner-scoped when user_id is given)."""
         if user_id:
             return await reminder_repository.get_for_user(task_id, user_id)
         return await reminder_repository.get(task_id)
 
+    @override
     async def execute_task(self, task: BaseScheduledTask) -> TaskExecutionResult:
         """Execute a reminder task."""
         try:
@@ -317,16 +373,19 @@ class ReminderScheduler(BaseSchedulerService):
                 outcome=TaskOutcome.FAILED, message=f"Failed to execute reminder: {e!s}"
             )
 
+    @override
     async def pause_for_reason(self, task: BaseScheduledTask, reason: DeactivationReason) -> None:
         """Pause the reminder with a system reason, so the resume that owns reason can find it."""
         if not task.id:
             raise ValueError("Reminder must have an ID to pause")
         await reminder_repository.set_status(task.id, ReminderStatus.PAUSED, pause_reason=reason)
 
+    @override
     async def find_stale_executing(self, cutoff: datetime) -> list[BaseScheduledTask]:
         """Reminders wedged in EXECUTING since before cutoff."""
         return list(await reminder_repository.find_stale_executing(cutoff))
 
+    @override
     async def claim_task_for_execution(
         self, task_id: str, expected_occurrence: datetime | None = None
     ) -> bool:
@@ -335,6 +394,7 @@ class ReminderScheduler(BaseSchedulerService):
             task_id, expected_scheduled_at=expected_occurrence
         )
 
+    @override
     def _build_job_args(self, task_id: str, scheduled_at: datetime) -> tuple[object, ...]:
         """Stamp the occurrence this job is armed for, so a stale job can be rejected.
 
@@ -343,6 +403,7 @@ class ReminderScheduler(BaseSchedulerService):
         """
         return (task_id, occurrence_stamp(scheduled_at))
 
+    @override
     async def update_task_status(
         self,
         task_id: str,
@@ -361,6 +422,7 @@ class ReminderScheduler(BaseSchedulerService):
             scheduled_at=scheduled_at,
         )
 
+    @override
     async def get_pending_task(self, current_time: datetime) -> list[BaseScheduledTask]:
         """Reminders that are scheduled and due (scheduled_at <= now).
 

@@ -1,6 +1,6 @@
 """File upload, update, and delete endpoints."""
 
-from typing import cast
+from typing import Annotated
 
 from fastapi import (
     APIRouter,
@@ -31,14 +31,14 @@ from shared.py.wide_events import log
 router = APIRouter()
 
 
-@router.post("/upload", response_model=FileData, status_code=status.HTTP_201_CREATED)
+@router.post("/upload", status_code=status.HTTP_201_CREATED)
 @tiered_rate_limit("file_upload")
 async def upload_file_endpoint(
     request: Request,
-    file: UploadFile = File(...),
-    conversation_id: str | None = Form(default=None, pattern=SAFE_PATH_ID_PATTERN),
-    content_length: int | None = Header(default=None, alias="content-length"),
-    user: AuthenticatedUser = Depends(get_current_user),
+    file: Annotated[UploadFile, File()],
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    conversation_id: Annotated[str | None, Form(pattern=SAFE_PATH_ID_PATTERN)] = None,
+    content_length: Annotated[int | None, Header(alias="content-length")] = None,
 ) -> FileData:
     """Upload a file, persist metadata, and generate embeddings for images.
 
@@ -46,11 +46,6 @@ async def upload_file_endpoint(
     the stored file is deleted here instead of being left orphaned.
     """
     user_id = user.user_id
-    if not user_id:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required."
-        )
-
     if conversation_id is not None:
         # Otherwise alice could key artifacts in her session tree under bob's conversation id.
         await require_owned_conversation(conversation_id, user_id)
@@ -58,14 +53,11 @@ async def upload_file_endpoint(
     try:
         # CacheInvalidator erases the wrapped function's return type; FileService.upload
         # is declared -> FileDocument, so this is correct by construction.
-        uploaded = cast(
-            FileDocument,
-            await FileService.upload(
-                file=file,
-                user_id=user_id,
-                conversation_id=conversation_id,
-                content_length=content_length,
-            ),
+        uploaded = await FileService.upload(
+            file=file,
+            user_id=user_id,
+            conversation_id=conversation_id,
+            content_length=content_length,
         )
 
         cancelled = await request.is_disconnected()
@@ -107,7 +99,7 @@ async def upload_file_endpoint(
 async def update_file_endpoint(
     file_id: str,
     payload: UpdateFileRequest,
-    user_id: str = Depends(get_user_id),
+    user_id: Annotated[str, Depends(get_user_id)],
 ) -> FileDocument:
     """Update file metadata; regenerates the embedding when the description changes."""
     try:
@@ -121,7 +113,7 @@ async def update_file_endpoint(
         capture(UserId(user_id), ChatFileUpdated())
         # CacheInvalidator erases the wrapped function's return type; FileService.update
         # is declared -> FileDocument, so this is correct by construction.
-        return cast(FileDocument, result)
+        return result
     except Exception as e:
         log.error(
             "Error updating file",
@@ -139,7 +131,7 @@ async def update_file_endpoint(
 @router.delete("/{file_id}", status_code=status.HTTP_200_OK)
 async def delete_file_endpoint(
     file_id: str,
-    user_id: str = Depends(get_user_id),
+    user_id: Annotated[str, Depends(get_user_id)],
 ) -> FileDeletedResponse:
     """Delete a file from the blob store, Postgres, and the vector index."""
     try:
@@ -157,7 +149,7 @@ async def delete_file_endpoint(
         capture(UserId(user_id), ChatFileDeleted())
         # CacheInvalidator erases the wrapped function's return type; FileService.delete
         # is declared -> FileDeletedResponse, so this is correct by construction.
-        return cast(FileDeletedResponse, result)
+        return result
     except Exception as e:
         log.error(
             "Error deleting file",

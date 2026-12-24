@@ -1,6 +1,6 @@
 """Unit tests for activate_integration — tool registration + context injection."""
 
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -1054,7 +1054,7 @@ class TestActivateIntegrationTool:
         client: MagicMock,
         render: AsyncMock,
         mark: AsyncMock,
-    ) -> Iterator[None]:
+    ) -> Generator[None]:
         """Run a connected per-user MCP activation against a fake MCP client."""
         with (
             patch(f"{_MOD}.get_integration_target", new=AsyncMock(return_value=target)),

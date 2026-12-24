@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, sentinel
 
 import pytest
 from tests.factories import make_user_id
+from tests.helpers import present
 
 from app.constants import scouts as scout_constants
 from app.constants.scouts import LEARN_SCOUT_TASK
@@ -57,7 +58,7 @@ async def test_a_disconnect_keeps_the_scout_and_queues_its_forget_past_a_grace(
     monkeypatch.setattr(RedisPoolManager, "get_pool", AsyncMock(return_value=sentinel.pool))
     monkeypatch.setattr(lifecycle, "enqueue_worker_job", enqueue)
 
-    await lifecycle.SCOUT_INTEGRATION_HOOKS.on_disconnected(USER_ID, "linear")
+    await present(lifecycle.SCOUT_INTEGRATION_HOOKS.on_disconnected)(USER_ID, "linear")
 
     drop_scout.assert_not_awaited()
     drop_memory.assert_not_awaited()

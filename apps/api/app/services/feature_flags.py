@@ -17,7 +17,7 @@ exposure record. Call sites never touch PostHog or settings.ENABLE_* directly.
 
 import asyncio
 from datetime import UTC, datetime
-from typing import NamedTuple
+from typing import NamedTuple, cast
 
 from posthog import Posthog
 
@@ -73,7 +73,7 @@ def _get_posthog_client() -> Posthog | None:
         if not providers.is_available(POSTHOG_PROVIDER_KEY):
             log.debug("PostHog client not available, flag falls back to default")
             return None
-        client: Posthog | None = providers.get(POSTHOG_PROVIDER_KEY)
+        client = cast("Posthog | None", providers.get(POSTHOG_PROVIDER_KEY))
         return client
     except Exception as e:
         log.debug(

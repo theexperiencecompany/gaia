@@ -1,6 +1,8 @@
 "use client";
 
 import { ListBox, Select } from "@heroui/react";
+import { RESPONSE_STYLES } from "@shared/constants/preferences";
+import { professionOptions } from "@shared/onboarding/options";
 import { useQueryClient } from "@tanstack/react-query";
 import { type Key, useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -10,13 +12,12 @@ import {
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { GaiaListBoxItem } from "@/components/shared/GaiaListBoxItem";
 import { GaiaSelectValue } from "@/components/shared/GaiaSelectValue";
-import { toneVariants } from "@/components/shared/tone";
 import { authApi } from "@/features/auth/api/authApi";
 import {
   patchCurrentUser,
   useCurrentUser,
 } from "@/features/auth/hooks/useCurrentUser";
-import { professionOptions } from "@/features/onboarding/constants/options";
+import { AppearanceSettings } from "@/features/settings/components/AppearanceSettings";
 import { CustomResponseStyleInput } from "@/features/settings/components/CustomResponseStyleInput";
 import { HilApprovalMode } from "@/features/settings/components/HilApprovalMode";
 import { StatusIndicator } from "@/features/settings/components/StatusIndicator";
@@ -27,20 +28,14 @@ import { mergedOnboardingUpdate } from "@/features/settings/utils/onboardingPref
 import { toast } from "@/lib/toast";
 import {
   getCurrentBrowserTimezone,
-  getTimezoneList,
+  getPopularTimezones,
   normalizeTimezone,
 } from "@/utils/timezoneUtils";
 import type { ModalAction } from "./SettingsMenu";
 
 const responseStyleOptions = [
-  { value: "brief", label: "Brief - Keep responses concise and to the point" },
-  { value: "detailed", label: "Detailed - Provide comprehensive explanations" },
-  { value: "casual", label: "Casual - Use a friendly and informal tone" },
-  {
-    value: "professional",
-    label: "Professional - Maintain a formal and business-like tone",
-  },
-  { value: "other", label: "Other - Define your own response style" },
+  ...RESPONSE_STYLES,
+  { value: "other", label: "Other", hint: "Define your own response style" },
 ];
 
 interface PreferenceValues {
@@ -54,13 +49,13 @@ function IdentitySettingsSection({
   preferences,
   onUpdate,
   isUpdating,
-}: {
+}: Readonly<{
   preferences: PreferenceValues;
   /** Replaces the whole preference object and schedules the debounced save. */
   onUpdate: (next: PreferenceValues) => void;
   isUpdating: boolean;
-}) {
-  const timezoneOptions = getTimezoneList().map((tz) => ({
+}>) {
+  const timezoneOptions = getPopularTimezones().map((tz) => ({
     value: tz.value,
     label: tz.formattedLabel,
   }));
@@ -104,13 +99,12 @@ function IdentitySettingsSection({
               className: "cursor-pointer",
             })}
           >
-            <GaiaSelectValue className={toneVariants({ tone: "white" })} />
+            <GaiaSelectValue tone="strong" />
             <Select.Indicator />
           </Select.Trigger>
           <Select.Popover
             className={overlayVariants({
-              surface: "raised",
-              className: "z-50",
+              className: "z-menu",
             })}
           >
             <ListBox>
@@ -138,9 +132,8 @@ function IdentitySettingsSection({
         <div className="flex items-center gap-2">
           <GaiaButton
             size="sm"
-            variant="tertiary"
-            tone="dim"
-            className="bg-zinc-800/50 hover:bg-zinc-700/50"
+            variant="default-soft"
+            tone="body"
             onPress={handleAutoDetectTimezone}
             isDisabled={isUpdating}
           >
@@ -158,13 +151,12 @@ function IdentitySettingsSection({
                 className: "cursor-pointer",
               })}
             >
-              <GaiaSelectValue className={toneVariants({ tone: "white" })} />
+              <GaiaSelectValue tone="strong" />
               <Select.Indicator />
             </Select.Trigger>
             <Select.Popover
               className={overlayVariants({
-                surface: "raised",
-                className: "z-50",
+                className: "z-menu",
               })}
             >
               <ListBox>
@@ -186,9 +178,9 @@ function IdentitySettingsSection({
 
 export default function PreferencesSettings({
   setModalAction,
-}: {
+}: Readonly<{
   setModalAction: React.Dispatch<React.SetStateAction<ModalAction | null>>;
-}) {
+}>) {
   const user = useCurrentUser();
   const queryClient = useQueryClient();
   const [isUpdating, setIsUpdating] = useState(false);
@@ -338,8 +330,18 @@ export default function PreferencesSettings({
     lastSavedPreferences.current = newPreferences;
   }, [user?.onboarding?.preferences, user?.timezone]);
 
+  let responseStyleKey: string | null = null;
+  if (preferences.response_style) {
+    const isListed = responseStyleOptions.some(
+      (option) => option.value === preferences.response_style,
+    );
+    responseStyleKey = isListed ? preferences.response_style : "other";
+  }
+
   return (
     <SettingsPage>
+      <AppearanceSettings />
+
       <IdentitySettingsSection
         preferences={preferences}
         onUpdate={updateIdentityPreferences}
@@ -350,15 +352,7 @@ export default function PreferencesSettings({
         <SettingsRow label="Response Style" stacked>
           <Select
             placeholder="Select response style"
-            selectedKey={
-              preferences.response_style
-                ? responseStyleOptions.some(
-                    (option) => option.value === preferences.response_style,
-                  )
-                  ? preferences.response_style
-                  : "other"
-                : null
-            }
+            selectedKey={responseStyleKey}
             onSelectionChange={handleResponseStyleChange}
             isDisabled={isUpdating}
           >
@@ -368,13 +362,12 @@ export default function PreferencesSettings({
                 className: "cursor-pointer",
               })}
             >
-              <GaiaSelectValue className={toneVariants({ tone: "white" })} />
+              <GaiaSelectValue tone="strong" />
               <Select.Indicator />
             </Select.Trigger>
             <Select.Popover
               className={overlayVariants({
-                surface: "raised",
-                className: "z-50",
+                className: "z-menu",
               })}
             >
               <ListBox>
@@ -382,18 +375,11 @@ export default function PreferencesSettings({
                   <GaiaListBoxItem
                     key={style.value}
                     id={style.value}
-                    textValue={
-                      style.value.charAt(0).toUpperCase() + style.value.slice(1)
-                    }
+                    textValue={style.label}
                   >
                     <div>
-                      <div className="text-sm font-medium">
-                        {style.value.charAt(0).toUpperCase() +
-                          style.value.slice(1)}
-                      </div>
-                      <div className="text-xs text-zinc-500">
-                        {style.label.split(" - ")[1]}
-                      </div>
+                      <div className="text-sm font-medium">{style.label}</div>
+                      <div className="text-xs text-ink-faint">{style.hint}</div>
                     </div>
                   </GaiaListBoxItem>
                 ))}

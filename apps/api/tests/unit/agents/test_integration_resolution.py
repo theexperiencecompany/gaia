@@ -1,7 +1,8 @@
 """Tests for app.agents.core.subagents.integration_resolution and the custom-MCP index."""
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
+from typing import Literal
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.tools import StructuredTool
@@ -46,14 +47,14 @@ def _make_subagent(
     subagent_id: str = "gmail",
     short_name: str | None = "gmail",
     name: str = "Gmail",
-    managed_by: str = "internal",
+    managed_by: Literal["composio", "mcp", "internal"] = "internal",
     mcp_config: MCPConfig | None = None,
 ) -> Subagent:
     return Subagent(
         id=subagent_id,
         name=name,
         provider=subagent_id,
-        managed_by=managed_by,  # type: ignore[arg-type]  # fixture uses a plain string for the managed_by Literal
+        managed_by=managed_by,
         config=SubAgentConfig(
             has_subagent=True,
             agent_name=f"{subagent_id}_agent",
@@ -79,7 +80,7 @@ def _auth_mcp(subagent_id: str = "posthog", name: str = "PostHog") -> Subagent:
 
 
 @contextmanager
-def _ui_graph_run(writer: MagicMock, *, expired: bool = False) -> Iterator[None]:
+def _ui_graph_run(writer: MagicMock, *, expired: bool = False) -> Generator[None]:
     """Make the connect prompt believe it is running inside a UI chat turn."""
     with (
         patch(
@@ -108,7 +109,7 @@ def _get_meetings() -> str:
 
 
 @contextmanager
-def _token_store(connected: dict[str, bool]) -> Iterator[MagicMock]:
+def _token_store(connected: dict[str, bool]) -> Generator[MagicMock]:
     """MCPTokenStore whose is_connected answers per integration id, so a swapped id changes the outcome."""
     with patch(f"{RESOLUTION}.MCPTokenStore") as store_cls:
         store = MagicMock()

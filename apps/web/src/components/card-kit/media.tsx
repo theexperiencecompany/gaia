@@ -1,0 +1,48 @@
+import {
+  AvatarFallback,
+  AvatarImage,
+  Avatar as RadixAvatar,
+} from "@radix-ui/react-avatar";
+import Image from "next/image";
+import { cn } from "@/lib/utils";
+
+interface PictureProps {
+  src: string;
+  alt: string;
+  width: number;
+  height: number;
+  title?: string;
+  className?: string;
+  onLoad?: () => void;
+  onError?: () => void;
+}
+
+/** An image from the app itself (a path) or from any host, which next/image cannot be told of in advance. */
+export function Picture({ src, ...props }: Readonly<PictureProps>) {
+  return <Image src={src} unoptimized={!src.startsWith("/")} {...props} />;
+}
+
+interface AvatarProps {
+  src?: string | null;
+  name: string;
+  /** Sizes the circle and, with a text- class, its initial. */
+  className: string;
+}
+
+/** A person's photo, or their initial until it loads. */
+export function Avatar({ src, name, className }: Readonly<AvatarProps>) {
+  return (
+    <RadixAvatar
+      className={cn("shrink-0 overflow-hidden rounded-full", className)}
+    >
+      <AvatarImage
+        src={src ?? undefined}
+        alt={name}
+        className="h-full w-full object-cover"
+      />
+      <AvatarFallback className="flex h-full w-full items-center justify-center bg-accent-soft font-semibold text-accent">
+        {name[0]?.toUpperCase() || "?"}
+      </AvatarFallback>
+    </RadixAvatar>
+  );
+}

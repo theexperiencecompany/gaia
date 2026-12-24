@@ -13,7 +13,7 @@ import http.client
 import json
 import os
 import sys
-from typing import TypedDict
+from typing import TypedDict, cast
 from urllib.parse import urlsplit
 import zlib
 
@@ -45,7 +45,7 @@ class SentRequest(TypedDict):
 
 
 def main(env: Mapping[str, str]) -> int:
-    request: SentRequest = json.loads(env[REQUEST_ENV])
+    request = cast(SentRequest, json.loads(env[REQUEST_ENV]))
     host, port = request["host"], request["port"]
     if proxy_url := env.get(PROXY_ENV):
         proxy = urlsplit(proxy_url)

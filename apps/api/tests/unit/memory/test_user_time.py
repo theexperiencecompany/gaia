@@ -1,6 +1,6 @@
 """Journal-day bucketing on the user's wall clock (app.memory.user_time)."""
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from types import SimpleNamespace
@@ -18,7 +18,7 @@ USER = "user-1"
 
 
 @contextmanager
-def _patch_user(timezone: str | None, *, missing: bool = False) -> Iterator[AsyncMock]:
+def _patch_user(timezone: str | None, *, missing: bool = False) -> Generator[AsyncMock]:
     value = None if missing else SimpleNamespace(timezone=timezone)
     mock_get = AsyncMock(return_value=value)
     with patch.object(user_repository, "get", mock_get):

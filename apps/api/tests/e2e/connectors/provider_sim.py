@@ -6,7 +6,7 @@ for all of them, signed by a CA the harness hands to the call containers (CONNEC
 A REST call leaves from the API itself, so it dials the published port (CONNECTOR_SIM_ADDRESS).
 """
 
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Generator, Iterable, Mapping
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 import ipaddress
@@ -45,7 +45,8 @@ _BUILD_TIMEOUT_SECONDS = 600
 _CERT_DAYS = 2
 
 sys.path.insert(0, str(SIM_DIR))
-from fixtures import (
+from rest_apis import REST_APIS, RestApi
+from sim_fixtures import (
     FLY_AUTH_CODE,
     GITLAB_OWN_HOST,
     KEYS,
@@ -54,7 +55,6 @@ from fixtures import (
     SUPABASE_VERIFICATION_CODE,
     TWILIO_SID,
 )
-from rest_apis import REST_APIS, RestApi
 
 __all__ = [
     "FLY_AUTH_CODE",
@@ -130,7 +130,7 @@ class ProviderSim:
         self.port = port
 
     @contextmanager
-    def impersonating(self) -> Iterator[None]:
+    def impersonating(self) -> Generator[None]:
         """Answer to every provider host's name on the sandbox network, only while a call runs.
 
         An install must still reach the real download hosts (github.com), so the names are
@@ -228,7 +228,7 @@ async def build_runner_image(spec: ConnectorSpec) -> None:
 @contextmanager
 def running_sim(
     stub_hosts: Iterable[str] = (), stub_answers: Mapping[str, object] | None = None
-) -> Iterator[ProviderSim]:
+) -> Generator[ProviderSim]:
     """Start the simulator on the connector sandbox network; remove it on exit.
 
     With stub_answers it is a stub: it also answers on stub_hosts, takes any credential and

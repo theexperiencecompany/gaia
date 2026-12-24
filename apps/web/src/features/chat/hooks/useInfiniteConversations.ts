@@ -1,9 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 
-import { type Conversation, chatApi } from "@/features/chat/api/chatApi";
-import { CONVERSATIONS_PAGE_SIZE } from "@/features/chat/constants";
-import { db } from "@/lib/db/chatDb";
-import { useChatStore } from "@/stores/chatStore";
+import { loadConversationPage } from "@/services/syncService";
 
 interface InfiniteConversationsState {
   isLoadingMore: boolean;
@@ -33,47 +30,13 @@ export const useInfiniteConversations = () => {
 
     try {
       const nextPage = state.currentPage + 1;
-      const response = await chatApi.fetchConversations(
-        nextPage,
-        CONVERSATIONS_PAGE_SIZE,
-      );
-
-      if (response.conversations.length > 0) {
-        // Convert API conversations to IConversation format and store in IndexedDB,
-        // keeping what only a sync row carries (hasOlder, artifacts, todoId).
-        const stored = new Map(
-          useChatStore.getState().conversations.map((conv) => [conv.id, conv]),
-        );
-        const mappedConversations = response.conversations.map(
-          (conv: Conversation) => ({
-            ...stored.get(conv.conversation_id),
-            id: conv.conversation_id,
-            title: conv.description || "Untitled conversation",
-            description: conv.description ?? "",
-            userId: conv.user_id,
-            starred: conv.starred ?? false,
-            isSystemGenerated: conv.is_system_generated ?? false,
-            systemPurpose: conv.system_purpose ?? null,
-            isUnread: conv.is_unread ?? false,
-            awaitingApproval: conv.awaiting_approval,
-            createdAt: new Date(conv.createdAt ?? 0),
-            updatedAt: conv.updatedAt
-              ? new Date(conv.updatedAt)
-              : new Date(conv.createdAt ?? 0),
-          }),
-        );
-
-        // Store in IndexedDB - this will trigger Zustand store updates via dbEventEmitter
-        await db.putConversationsBulk(mappedConversations);
-      }
-
-      const hasMore = nextPage < response.total_pages;
+      const { hasMore, totalPages } = await loadConversationPage(nextPage);
 
       setState({
         isLoadingMore: false,
         hasMore,
         currentPage: nextPage,
-        totalPages: response.total_pages,
+        totalPages,
         error: null,
       });
     } catch (error) {

@@ -36,7 +36,8 @@ from app.models.briefing_state_models import (
     BriefingWindDown,
     ShuffleBag,
 )
-from app.models.conversation_models import BotReplyRow
+from app.models.chat_models import ConversationSource, SystemPurpose
+from app.models.conversation_models import BotReplyRow, ConversationDocument
 from app.models.email_verdict_models import EmailVerdictDocument
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.integration_models import UserIntegrationDocument
@@ -48,6 +49,7 @@ from app.models.user_models import UserDocument
 from app.models.workflow_execution_models import WorkflowExecutionDocument
 from app.models.workflow_models import WorkflowDocument
 from app.utils.timezone import as_utc
+from tests.helpers import present
 
 if TYPE_CHECKING:
     from app.models.brief_preference_models import BriefAppPreferenceDocument
@@ -471,7 +473,7 @@ class InMemoryWorkflows(Store):
 def _per_day(moments: Iterable[datetime], day_starts: Sequence[datetime]) -> list[int]:
     counts = [0] * (len(day_starts) - 1)
     for moment in moments:
-        day = bisect_right(day_starts, as_utc(moment))
+        day = bisect_right(day_starts, present(as_utc(moment)))
         if 1 <= day <= len(counts):
             counts[day - 1] += 1
     return counts
@@ -567,11 +569,29 @@ class InMemoryReminders(Store):
         return sorted(due, key=lambda r: as_utc(r.scheduled_at) or start)
 
 
+BRIEFINGS_CHAT = "briefings-chat"
+
+
 class InMemoryConversations(Store):
     def __init__(self) -> None:
         super().__init__()
         #: The user's bot-platform messages, newest first, each with when it was sent.
         self.bot_replies: list[tuple[str, datetime, BotReplyRow]] = []
+
+    async def find_system_conversation(
+        self, user_id: str, purpose: SystemPurpose
+    ) -> ConversationDocument | None:
+        """Every user has their Briefings chat: a brief posts there before it is sent on."""
+        return (
+            ConversationDocument(
+                user_id=user_id,
+                conversation_id=BRIEFINGS_CHAT,
+                system_purpose=purpose,
+                source=ConversationSource.WORKFLOW_SYSTEM,
+            )
+            if purpose is SystemPurpose.BRIEFING
+            else None
+        )
 
     async def list_bot_replies_since(
         self, user_id: str, since: datetime, *, limit: int

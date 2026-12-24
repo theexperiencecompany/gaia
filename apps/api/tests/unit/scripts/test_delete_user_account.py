@@ -13,9 +13,11 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, Mock, call, patch
 
+import fakeredis
 import pytest
 
 from app.config.settings import settings
+from app.models.payment_models import SubscriptionDocument
 from app.models.platform_models import PlatformLinkEntry
 from app.models.short_link_models import LinkSnapshot, RenderMode
 from app.models.user_models import UserDocument
@@ -28,9 +30,11 @@ from app.scripts.delete_user_account import (
     _delete_workos_identity,
     _failures,
     _Footprint,
+    _redis_user_keys,
     _remove_resend_contact,
     _revoke_external_access,
     _run,
+    _stop_billing,
     _verify_removal,
 )
 
@@ -67,9 +71,41 @@ def resolved_users():
         yield finder
 
 
+@pytest.fixture(autouse=True)
+def stop_billing():
+    """Stand in for ending the user's Dodo subscriptions, which a run does first."""
+    with patch(
+        "app.scripts.delete_user_account.cancel_all_for_deletion",
+        new_callable=AsyncMock,
+        return_value=1,
+    ) as cancel:
+        yield cancel
+
+
+@pytest.fixture(autouse=True)
+def subscriptions():
+    with patch(
+        "app.scripts.delete_user_account.subscription_repository.list_for_user",
+        new_callable=AsyncMock,
+        return_value=[],
+    ) as listed:
+        yield listed
+
+
 # ---------------------------------------------------------------------------
 # Teardown helpers (the execute-mode phases)
 # ---------------------------------------------------------------------------
+
+
+_TELEGRAM_LINK = {
+    "telegram": PlatformLinkEntry(
+        platform="telegram",
+        platformUserId="tg-1",
+        username=None,
+        displayName=None,
+        connectedAt=None,
+    )
+}
 
 
 def _footprint(**overrides: Any) -> Any:
@@ -339,6 +375,37 @@ class TestDeleteLocalStores:
         rmtree.assert_called_once_with(ws)
         d.redis_client.unlink.assert_called_once_with("k1", "k2")
 
+    @pytest.mark.regression
+    def test_a_linked_chat_accounts_cached_sign_in_goes_too(self) -> None:
+        """Its key holds the platform's id, not the uid, so the sweep by uid never saw it."""
+        jfs = MagicMock()
+        jfs.exists.return_value = False
+        redis = fakeredis.FakeRedis()
+        for key in ("bot_user:telegram:tg-1", "bot_user:telegram:tg-2", f"plan:{UID}"):
+            redis.set(key, "x")
+        d = _footprint(
+            jfs_path=jfs,
+            redis_client=redis,
+            redis_keys=[f"plan:{UID}"],
+            platform_links=_TELEGRAM_LINK,
+        )
+
+        _delete_local_stores(d)
+
+        assert redis.keys("*") == [b"bot_user:telegram:tg-2"]
+
+    def test_the_inventory_names_a_cached_sign_in_only_while_it_exists(self) -> None:
+        redis = fakeredis.FakeRedis()
+        redis.set(f"plan:{UID}", "x")
+        redis.set("plan:someone-else", "x")
+        assert _redis_user_keys(redis, UID, _TELEGRAM_LINK) == [f"plan:{UID}"]
+
+        redis.set("bot_user:telegram:tg-1", "x")
+        assert _redis_user_keys(redis, UID, _TELEGRAM_LINK) == [
+            "bot_user:telegram:tg-1",
+            f"plan:{UID}",
+        ]
+
     def test_a_missing_juicefs_path_is_not_rmtree_d(self) -> None:
         jfs = MagicMock()
         jfs.exists.return_value = False
@@ -540,7 +607,7 @@ class TestVerifyRemoval:
         # The sweep re-inventories the SAME stores the footprint opened, scoped
         # to this user — a drifted argument would verify someone else.
         pg_inv.assert_awaited_once_with(d.uid)
-        redis_inv.assert_called_once_with(d.redis_client, d.uid)
+        redis_inv.assert_called_once_with(d.redis_client, d.uid, d.platform_links)
         return rc
 
     async def test_every_store_clean_with_no_failures_returns_zero(self, capsys: Any) -> None:
@@ -649,6 +716,7 @@ async def _run_build_footprint(
     composio_items: list[Any] | None = None,
     workos_users: list[Any] | None = None,
     pg_counts: dict[str, int] | None = None,
+    subscriptions: list[SubscriptionDocument] | None = None,
 ) -> tuple[Any, dict[str, Any]]:
     """Call _build_footprint under the standard client patches.
 
@@ -713,6 +781,11 @@ async def _run_build_footprint(
             new_callable=AsyncMock,
             return_value=["k-1"],
         ) as mock_edition_keys,
+        patch(
+            "app.scripts.delete_user_account.subscription_repository.list_for_user",
+            new_callable=AsyncMock,
+            return_value=subscriptions or [],
+        ) as mock_subscriptions,
     ):
         d = await _build_footprint(args, user, uid)
 
@@ -731,6 +804,7 @@ async def _run_build_footprint(
         "pinned_snapshots": mock_pinned_snapshots,
         "conversation_ids": mock_conversation_ids,
         "edition_keys": mock_edition_keys,
+        "subscriptions": mock_subscriptions,
     }
     return d, mocks
 
@@ -767,7 +841,7 @@ class TestBuildFootprint:
         assert d.uid == UID
         # ...the inventory, scoped to this user and the normalized email...
         mocks["pg_inv"].assert_awaited_once_with(UID)
-        mocks["redis_inv"].assert_called_once_with(mocks["redis_client"], UID)
+        mocks["redis_inv"].assert_called_once_with(mocks["redis_client"], UID, d.platform_links)
         assert d.redis_keys == ["cache:k1"]
         # ...and every field the teardown and verification phases need.
         # The email is normalized exactly like the resolve step normalizes it.
@@ -861,6 +935,28 @@ class TestRunExecuteMode:
             pytest.raises(SystemExit, match=r"^ABORT: --confirm-email does not match email$"),
         ):
             await _run(args)
+
+    async def test_nothing_is_deleted_while_dodo_could_still_charge(
+        self, resolved_users: AsyncMock, stop_billing: AsyncMock
+    ) -> None:
+        args = argparse.Namespace(
+            email="user@example.com", execute=True, uid=UID, confirm_email="user@example.com"
+        )
+        stop_billing.side_effect = RuntimeError("Dodo down")
+
+        with (
+            patch(
+                "app.scripts.delete_user_account._build_footprint",
+                new_callable=AsyncMock,
+                return_value=_footprint(),
+            ),
+            patch("app.scripts.delete_user_account._revoke_external_access") as revoke,
+            pytest.raises(SystemExit, match=r"^ABORT: nothing deleted.*Dodo down"),
+        ):
+            await _run(args)
+
+        stop_billing.assert_awaited_once_with(UID)
+        revoke.assert_not_called()
 
     async def test_execute_mode_runs_every_phase_then_verifies(
         self, resolved_users: AsyncMock, capsys: Any
@@ -980,3 +1076,64 @@ class TestRunExecuteMode:
         assert "=== deleting ===" in out.splitlines()
         assert "mode: EXECUTE" in out
         assert f"user: user@example.com  uid={UID}  name=U" in out
+
+
+def _subscription(status: str, **seller_id: str) -> SubscriptionDocument:
+    return SubscriptionDocument.model_validate({"user_id": UID, "status": status, **seller_id})
+
+
+_APPLE_WARNING = (
+    "  WARNING: Apple keeps charging until the buyer cancels with Apple; tell them first"
+)
+
+
+@pytest.mark.unit
+class TestBillingBeforeDeletion:
+    """Whoever deletes an account sees what it still pays, and Dodo stops charging first."""
+
+    async def test_what_a_seller_can_still_charge_is_listed_with_apples_warning(
+        self, capsys: Any
+    ) -> None:
+        _, mocks = await _run_build_footprint(
+            _user_doc(),
+            subscriptions=[
+                _subscription("on_hold", dodo_subscription_id="sub_1"),
+                _subscription("expired", dodo_subscription_id="sub_0"),
+                _subscription("active", apple_original_transaction_id="2000000001"),
+            ],
+        )
+
+        mocks["subscriptions"].assert_awaited_once_with(UID)
+        out = capsys.readouterr().out.splitlines()
+        assert "billing: [('dodo', 'sub_1', 'on_hold'), ('apple', '2000000001', 'active')]" in out
+        assert _APPLE_WARNING in out
+
+    async def test_a_web_buyer_brings_no_apple_warning_and_someone_unpaid_prints_none(
+        self, capsys: Any
+    ) -> None:
+        await _run_build_footprint(
+            _user_doc(), subscriptions=[_subscription("active", dodo_subscription_id="sub_1")]
+        )
+        assert _APPLE_WARNING not in capsys.readouterr().out
+
+        await _run_build_footprint(_user_doc())
+        assert "billing: none" in capsys.readouterr().out.splitlines()
+
+    async def test_dodo_is_ended_for_this_user_and_reported(self, capsys: Any) -> None:
+        with patch(
+            "app.scripts.delete_user_account.cancel_all_for_deletion", AsyncMock(return_value=2)
+        ) as cancel:
+            await _stop_billing(UID)
+
+        cancel.assert_awaited_once_with(UID)
+        assert "[dodo] ended 2 subscription(s)" in capsys.readouterr().out.splitlines()
+
+    async def test_nothing_is_deleted_while_dodo_could_still_charge(self) -> None:
+        with (
+            patch(
+                "app.scripts.delete_user_account.cancel_all_for_deletion",
+                AsyncMock(side_effect=RuntimeError("refused")),
+            ),
+            pytest.raises(SystemExit, match="nothing deleted, Dodo could still charge this user"),
+        ):
+            await _stop_billing(UID)

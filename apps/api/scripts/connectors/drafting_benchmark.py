@@ -152,7 +152,7 @@ async def _ask_in_chat(
 async def _drafted_spec(user_id: str, since: datetime) -> ConnectorSpec | None:
     """The spec the agent drafted, as define_connector saved it."""
     records = await user_integration_repository.list_for_user(user_id)
-    docs = await integration_repository.find_custom_by_ids([r.integration_id for r in records])
+    docs = await integration_repository.find_by_ids([r.integration_id for r in records])
     saved = [
         doc.connector_config
         for doc in docs

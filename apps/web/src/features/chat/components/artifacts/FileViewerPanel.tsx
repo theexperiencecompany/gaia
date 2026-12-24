@@ -8,26 +8,31 @@ import {
   Download01Icon,
   File01Icon,
 } from "@icons";
+import { getExtension } from "@shared/cards/file-types";
 import { formatFileSize } from "@shared/utils";
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useState, type WheelEvent } from "react";
 import { usePanelDrawsClose } from "@/components/layout/sidebar/RightSidebarSlot";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { tabsVariants } from "@/components/shared/tabsVariants";
-import {
-  FileViewerBody,
-  type ViewMode,
-} from "@/features/chat/components/artifacts/FileViewerBody";
+import type { ViewMode } from "@/features/chat/components/artifacts/FileViewerBody";
 import {
   type FileViewerSource,
   fileViewerSourceUrl,
 } from "@/features/chat/components/artifacts/fileViewerSource";
 import { PREVIEWABLE_CONTENT_TYPES } from "@/features/chat/constants/files";
 import { useFileText } from "@/features/chat/hooks/useFileText";
-import { getExtension } from "@/features/chat/utils/fileExtension";
 import { ShareLinkControls } from "@/features/short-links/components/ShareLinkControls";
 import { copyWithFeedback } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
 import { useCloseRightSidebar } from "@/stores/layoutStore";
+
+// Its viewers (markdown, code, tables) load when a file is opened, not with the composer.
+const FileViewerBody = dynamic(() =>
+  import("@/features/chat/components/artifacts/FileViewerBody").then(
+    (module) => module.FileViewerBody,
+  ),
+);
 
 const tabsStyles = tabsVariants({ variant: "solid", size: "sm" });
 
@@ -43,7 +48,7 @@ export default function FileViewerPanel({
   filename,
   contentType,
   sizeBytes,
-}: FileViewerPanelProps) {
+}: Readonly<FileViewerPanelProps>) {
   const isImage = contentType.startsWith("image/");
   const isPdf = contentType === "application/pdf";
   const {
@@ -89,7 +94,7 @@ export default function FileViewerPanel({
     link.rel = "noopener";
     document.body.appendChild(link);
     link.click();
-    document.body.removeChild(link);
+    link.remove();
     if (objectUrl) URL.revokeObjectURL(objectUrl);
   }, [content, contentType, fileUrl, filename, isImage]);
 
@@ -122,8 +127,8 @@ export default function FileViewerPanel({
   );
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-zinc-800">
-      <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-2 bg-zinc-800 px-2">
+    <div className="flex h-full min-h-0 flex-col bg-card">
+      <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-2 bg-tint px-2">
         {isPreviewable ? (
           <Tabs
             selectedKey={viewMode}
@@ -151,7 +156,7 @@ export default function FileViewerPanel({
 
         <p
           className={cn(
-            "min-w-0 truncate text-sm text-zinc-200",
+            "min-w-0 truncate text-sm text-ink",
             // Under sm the tabs and actions fill the row, so the name gets its own line.
             isPreviewable
               ? "order-last w-full flex-none pb-2 sm:order-none sm:w-auto sm:flex-1 sm:pb-0"
@@ -159,12 +164,12 @@ export default function FileViewerPanel({
           )}
         >
           {filename}
-          <span className="text-zinc-500">{` · ${ext || "FILE"}${sizeLabel}`}</span>
+          <span className="text-ink-faint">{` · ${ext || "FILE"}${sizeLabel}`}</span>
         </p>
 
         <div className="ml-auto flex h-12 items-center gap-0.5">
           {copied ? (
-            <span className="mr-1 text-xs text-emerald-400">Copied</span>
+            <span className="mr-1 text-xs text-success">Copied</span>
           ) : null}
           {source.kind === "artifact" && (
             <ShareLinkControls

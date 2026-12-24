@@ -109,6 +109,8 @@ def _verdict(result: ConnectorCallResult, tried: str) -> str | None:
                 "Fix the verify args or the key bindings so a wrong key is refused as 401/403 "
                 "(a malformed config, a missing body or a bad path fail first, and so would a real key)."
             )
+        case CallFailure.AUTH:
+            pass
     return None
 
 

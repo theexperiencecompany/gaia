@@ -46,13 +46,28 @@ _HTML_MIME_TYPE = "text/html"
 # original wire encoding must not be copied: an empty part stamped
 # "Content-Transfer-Encoding: base64" crashes get_payload(decode=True).
 _WIRE_ENCODING_HEADER = "content-transfer-encoding"
+_RECIPIENT_HEADERS = frozenset({"to", "cc", "bcc"})
+
+
+def _single_line(value: str) -> str:
+    """Join a folded value into one line: EmailMessage raises on any line break in a header."""
+    return " ".join(line.strip() for line in value.splitlines())
 
 
 def _copy_headers(part: GmailMessagePart, target: email.message.EmailMessage) -> None:
-    """Copy a Gmail MIME part's headers onto an EmailMessage, minus the transfer encoding set_content owns."""
+    """Copy a Gmail MIME part's headers onto an EmailMessage, minus the transfer encoding set_content owns.
+
+    EmailMessage raises on a second single-use header. Recipients are combined, so an approval
+    never hides one (RFC 5322 4.5.3); for the rest, such as Subject and From, the first stands.
+    """
     for header in part.headers:
-        if header.name and header.value and header.name.lower() != _WIRE_ENCODING_HEADER:
-            target[header.name] = header.value
+        if not header.name or not header.value or header.name.lower() == _WIRE_ENCODING_HEADER:
+            continue
+        value = _single_line(header.value)
+        if not target.policy.header_max_count(header.name) or header.name not in target:
+            target[header.name] = value
+        elif header.name.lower() in _RECIPIENT_HEADERS:
+            target.replace_header(header.name, f"{target[header.name]}, {value}")
 
 
 def _set_decoded_content(
@@ -125,7 +140,7 @@ class GmailMessageParser:
             parser = email.parser.BytesParser(policy=email.policy.default)
             # BytesParser is typed as producing a plain Message; under
             # ``email.policy.default`` it always builds an EmailMessage.
-            return cast("email.message.EmailMessage", parser.parsebytes(raw_email_bytes))
+            return parser.parsebytes(raw_email_bytes)
 
         # Manual parsing from payload structure
         payload = self.gmail_message.payload
@@ -181,7 +196,9 @@ class GmailMessageParser:
                     # Remove existing Content-Disposition header if present
                     if "Content-Disposition" in part:
                         del part["Content-Disposition"]
-                    part.add_header("Content-Disposition", "attachment", filename=filename)
+                    part.add_header(
+                        "Content-Disposition", "attachment", filename=_single_line(filename)
+                    )
 
             # Attach part to main message
             msg.attach(part)
@@ -200,7 +217,7 @@ class GmailMessageParser:
         """Return the named RFC 5322 header, or "" when it is absent or the parse failed."""
         if not self._parsed or not self.email_message:
             return ""
-        return self.email_message.get(name, "")
+        return cast("str", self.email_message.get(name, ""))
 
     @property
     def subject(self) -> str:
@@ -259,8 +276,7 @@ class GmailMessageParser:
                         continue
                     if isinstance(payload, bytes):
                         return payload.decode("utf-8", errors="ignore")
-                    if isinstance(payload, str):
-                        return payload
+                    return payload
 
         # If no text/plain, extract from HTML
         html = self.html_content
@@ -292,8 +308,7 @@ class GmailMessageParser:
                         continue
                     if isinstance(payload, bytes):
                         return payload.decode("utf-8", errors="ignore")
-                    if isinstance(payload, str):
-                        return payload
+                    return payload
 
         return ""
 
@@ -512,7 +527,7 @@ def project_message_view(
 
     None or an empty fields list means "all fields"; a desk bucket rides on every projection.
     """
-    wire = view.model_dump(by_alias=True)
+    wire = cast("dict[str, object]", view.model_dump(by_alias=True))
     if not fields:
         return wire
     projected: dict[str, object] = {key: wire[key] for key in fields if key in wire}
@@ -560,4 +575,4 @@ def process_list_drafts_response(raw: Mapping[str, object]) -> GmailDraftListVie
 def process_get_thread_response(raw: Mapping[str, object]) -> dict[str, object]:
     """Process the response from get_email_thread tool to minimize data."""
     thread = thread_template(GmailThreadData.model_validate(raw))
-    return thread.model_dump(by_alias=True)
+    return cast("dict[str, object]", thread.model_dump(by_alias=True))

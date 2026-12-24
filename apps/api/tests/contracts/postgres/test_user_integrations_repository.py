@@ -6,6 +6,7 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
 
+from langchain_core.runnables import RunnableConfig
 import pytest
 from sqlalchemy import text, update as sql_update
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -339,7 +340,7 @@ class TestConcurrentAccountWrites:
             primary_account_id="ca_2",
             status="connected",
         )
-        config = {"metadata": {"user_id": OWNER_ID}}
+        config: RunnableConfig = {"metadata": {"user_id": OWNER_ID}}
 
         results = await asyncio.gather(
             rename_integration_account.ainvoke(

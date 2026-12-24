@@ -15,7 +15,7 @@ routing reads are not keyed by id.
 from collections.abc import Collection, Mapping, Sequence
 from datetime import datetime
 import re
-from typing import ClassVar
+from typing import ClassVar, override
 
 from sqlalchemy import (
     ColumnClause,
@@ -44,6 +44,7 @@ from app.db.repositories.gate_skips import WORKFLOW_SKIPS, starts_fresh, stored_
 from app.db.repositories.postgres_base import DESCENDING, PostgresRepository
 from app.db.tables.automation import WorkflowExecutionRow, WorkflowRow, WorkflowStepRow
 from app.db.tables.identity import UserRow
+from app.db.typed_sql import typed_sql
 from app.db.unit_of_work import unit_of_work
 from app.models.scheduler_models import (
     DeactivationReason,
@@ -138,7 +139,7 @@ def _steps_subquery() -> ColumnElement[object]:
     pairs: list[object] = []
     for name in _STEP_FIELDS:
         pairs.extend((name, getattr(_Step, name)))
-    return (
+    return typed_sql(
         select(func.jsonb_agg(aggregate_order_by(func.jsonb_build_object(*pairs), _Step.position)))
         .where(_Step.workflow_id == _OUTER_WORKFLOW_ID)
         .scalar_subquery()
@@ -150,7 +151,7 @@ def _run_statistic(
     name: str, aggregate: ColumnElement[int] | ColumnElement[datetime], *where: ColumnElement[bool]
 ) -> ColumnElement[object]:
     """Aggregate the outer workflow's finished runs into one labelled value."""
-    return (
+    return typed_sql(
         select(aggregate)
         .where(
             WorkflowExecutionRow.workflow_id == _OUTER_WORKFLOW_ID,
@@ -236,6 +237,7 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
 
     # ------------------------------------------------- row <-> document mapping
 
+    @override
     def _document_columns(self) -> list[ColumnElement[object]]:
         return [
             *super()._document_columns(),
@@ -247,6 +249,7 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
             *_run_statistics(),
         ]
 
+    @override
     def _order_by(self, sort: Sequence[tuple[str, int]]) -> list[ColumnElement[object]]:
         """Order as the base does, with total_executions ordering by its counted value."""
         ordered: list[ColumnElement[object]] = []
@@ -275,9 +278,11 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
         fields[_GATE] = row[_GATE]
         return fields
 
+    @override
     def _to_model(self, row: RowMapping) -> WorkflowDocument:
         return WorkflowDocument.model_validate(self._document_fields(row))
 
+    @override
     def _row_values(self, doc: WorkflowDocument) -> dict[str, object]:
         values = {
             **self._dump(doc),
@@ -325,6 +330,7 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
 
     # ------------------------------------------------- write primitives
 
+    @override
     async def create(self, doc: WorkflowDocument) -> WorkflowDocument:
         """Insert the workflow, then its steps, in one unit."""
         return await self._create(self._insert_statement(doc), doc)
@@ -397,6 +403,7 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
         return values
 
     @unit_of_work
+    @override
     async def _apply_update(
         self, doc_id: str, update: WorkflowUpdate, *where: ColumnElement[bool]
     ) -> WorkflowDocument | None:

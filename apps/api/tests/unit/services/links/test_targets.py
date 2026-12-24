@@ -109,7 +109,7 @@ class TestTodoDeliverable:
                 ShortLinkTargetType.TODO_DELIVERABLE, "owner", "628b49d96dcde97a430dd4f5"
             )
 
-        assert view is not None
+        assert isinstance(view, PublicTodoDeliverable)
         body = view.model_dump_json()
         assert "Draft is ready for review." in body
         assert "Tuesday works for us." in body
@@ -139,7 +139,7 @@ class TestTodoDeliverable:
                 ShortLinkTargetType.TODO_DELIVERABLE, "owner", "628b49d96dcde97a430dd4f5"
             )
 
-        assert view is not None
+        assert isinstance(view, PublicTodoDeliverable)
         assert view.content == ""
 
     async def test_someone_elses_todo_projects_to_nothing(self):
@@ -322,7 +322,7 @@ class TestWorkflowRun:
             workflows.get_for_user = AsyncMock(return_value=workflow)
             view = await _project(ShortLinkTargetType.WORKFLOW_RUN, "owner", "exec-1")
 
-        assert view is not None
+        assert isinstance(view, PublicWorkflowRun)
         body = view.model_dump_json()
         assert "Triaged 12 emails" in body and "Inbox triage" in body
         for leaked in ("conv-secret", "internal stack trace", "wf-1", "exec-1"):
@@ -382,7 +382,7 @@ class TestWorkflowRunStillFinishing:
             workflows.get_for_user = AsyncMock(return_value=workflow)
             view = await _project(ShortLinkTargetType.WORKFLOW_RUN, "owner", "exec-1")
 
-        assert view is not None
+        assert isinstance(view, PublicWorkflowRun)
         assert view.status == "running"
         assert view.completed_at is None
         assert view.summary == ""
@@ -665,7 +665,7 @@ class TestOpenUIArtifact:
                 ShortLinkTargetType.OPENUI_ARTIFACT, "owner", "f55ff16f66f43360266b95db"
             )
 
-        assert view is not None and view.shared_by is None
+        assert isinstance(view, PublicOpenUIArtifact) and view.shared_by is None
         users.get.assert_awaited_once_with("owner")
 
     async def test_a_vanished_owner_shares_anonymously(self):
@@ -690,7 +690,7 @@ class TestOpenUIArtifact:
                 ShortLinkTargetType.OPENUI_ARTIFACT, "owner", "f55ff16f66f43360266b95db"
             )
 
-        assert view is not None and view.shared_by is None
+        assert isinstance(view, PublicOpenUIArtifact) and view.shared_by is None
 
     async def test_someone_elses_artifact_projects_to_nothing(self):
         with patch(

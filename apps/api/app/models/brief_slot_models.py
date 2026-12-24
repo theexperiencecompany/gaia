@@ -6,6 +6,7 @@ list are printed from the same templates, so the grammar is spelled in one place
 
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import override
 
 from app.models.brief_item_models import GroupState
 
@@ -66,6 +67,7 @@ class CountSlot:
 
     name: CountName
 
+    @override
     def __str__(self) -> str:
         return value_slot_text(SlotKind.COUNT, self.name.value)
 
@@ -77,6 +79,7 @@ class FactSlot:
     fact_id: int
     field: FactField | None = None
 
+    @override
     def __str__(self) -> str:
         return value_slot_text(
             SlotKind.FACT, str(self.fact_id), None if self.field is None else self.field.value
@@ -90,6 +93,7 @@ class SeriesSlot:
     series_id: str
     field: SeriesField
 
+    @override
     def __str__(self) -> str:
         return value_slot_text(SlotKind.SERIES, self.series_id, self.field.value)
 
@@ -101,6 +105,7 @@ class LinkSlot:
     phrase: str
     fact_id: int
 
+    @override
     def __str__(self) -> str:
         return link_slot_text(self.phrase, str(self.fact_id))
 

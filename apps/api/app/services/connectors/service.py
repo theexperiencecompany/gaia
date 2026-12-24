@@ -268,6 +268,8 @@ def _log_result(
                 provider=spec.provider_domain,
                 error=stderr[-_LOGGED_ERROR_CHARS:],
             )
+        case CallFailure.AUTH | CallFailure.TIMEOUT | CallFailure.EXIT | None:
+            pass
 
 
 async def run_with_credential(

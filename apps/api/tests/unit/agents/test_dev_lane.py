@@ -494,6 +494,7 @@ class TestAFailedAttemptOnTheEndpoint:
         assert isinstance(llm.request_timeout, httpx.Timeout)
         read = llm.request_timeout.read
         assert read is not None
+        assert isinstance(read, (int, float))
         assert read * LLM_RETRY_MAX_ATTEMPTS < LLM_INVOKE_TIMEOUT_SECONDS
 
     def test_an_unreachable_endpoint_gives_up_before_a_slow_reply_would(self) -> None:
@@ -505,6 +506,8 @@ class TestAFailedAttemptOnTheEndpoint:
         connect, read = llm.request_timeout.connect, llm.request_timeout.read
         assert connect is not None
         assert read is not None
+        assert isinstance(connect, (int, float))
+        assert isinstance(read, (int, float))
         assert connect < read
 
 
@@ -560,3 +563,38 @@ class TestSessionRouting:
     def test_any_other_endpoint_gets_no_session_header(self, base_url: str | None) -> None:
         assert dev_lane.routes_by_session(base_url) is False
         assert dev_lane.session_headers(base_url, "conv-1") == {}
+
+
+@pytest.mark.regression
+async def test_a_gateway_repeating_its_usage_on_every_chunk_is_counted_once() -> None:
+    """OpenCode Go did: 1,208,928 tokens for a 25,186 token call locked the user out of the day."""
+
+    def frame(text: str, written: int) -> str:
+        usage = {"prompt_tokens": 100, "completion_tokens": written, "total_tokens": 100 + written}
+        delta = {"index": 0, "delta": {"role": "assistant", "content": text}}
+        return f"data: {json.dumps({'id': 'x', 'choices': [delta], 'usage': usage})}\n\n"
+
+    body = "".join(frame(text, count) for count, text in enumerate(("a", "b", "c"), 1))
+    reply = httpx.Response(
+        200, headers={"content-type": "text/event-stream"}, text=f"{body}data: [DONE]\n\n"
+    )
+    llm = dev_lane.build_custom_chat_model.__wrapped__(
+        temperature=0.0,
+        max_tokens=10,
+        endpoint=dev_lane.CustomEndpoint(
+            base_url="http://gateway.test/v1",
+            api_key="k",  # pragma: allowlist secret
+            model="m",
+            api=DevLLMApi.CHAT_COMPLETIONS,
+        ),
+    )
+    with respx.mock:
+        respx.post("http://gateway.test/v1/chat/completions").mock(return_value=reply)
+        answer = await llm.ainvoke("hi")
+
+    assert answer.content == "abc"
+    assert answer.usage_metadata is not None
+    assert (answer.usage_metadata["input_tokens"], answer.usage_metadata["output_tokens"]) == (
+        100,
+        3,
+    )

@@ -2,8 +2,8 @@
 
 import { Chip, Switch } from "@heroui/react";
 import { Delete02Icon, Link04Icon, PencilEdit02Icon } from "@icons";
+import { toneVariants } from "@shared/cards/tone";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { toneVariants } from "@/components/shared/tone";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 import type { Skill, SkillTarget } from "../api/types";
 import { EXECUTOR_TARGET } from "../constants";
@@ -35,14 +35,14 @@ export function SkillRow({
   const isScoped = skill.target !== EXECUTOR_TARGET;
 
   return (
-    <div className="group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-white/5">
+    <div className="group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-tint">
       <button
         type="button"
         onClick={() => onView(skill)}
         className="min-w-0 flex-1 cursor-pointer text-left"
       >
         <div className="flex items-center gap-2">
-          <p className="truncate text-sm text-zinc-100">{skill.name}</p>
+          <p className="truncate text-sm text-ink">{skill.name}</p>
           {showTarget && isScoped && targetMeta && (
             <Chip
               size="sm"
@@ -66,7 +66,7 @@ export function SkillRow({
           )}
         </div>
         {skill.description && (
-          <p className="mt-0.5 line-clamp-2 text-xs text-zinc-400">
+          <p className="mt-0.5 line-clamp-2 text-xs text-ink-muted">
             {skill.description}
           </p>
         )}
@@ -88,7 +88,7 @@ export function SkillRow({
                   showBackground: false,
                 })
               ) : (
-                <Link04Icon className="size-3.5 text-zinc-300" />
+                <Link04Icon className="size-3.5 text-ink-body" />
               )}
               <Chip.Label
                 className={toneVariants({
@@ -111,7 +111,7 @@ export function SkillRow({
             aria-label={`Edit ${skill.name}`}
             onPress={() => onEdit(skill)}
           >
-            <PencilEdit02Icon className="size-4 text-zinc-400" />
+            <PencilEdit02Icon className="size-4 text-ink-muted" />
           </GaiaButton>
           <GaiaButton
             isIconOnly

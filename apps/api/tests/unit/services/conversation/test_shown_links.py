@@ -18,6 +18,7 @@ from app.services.links.placeholders import UNAVAILABLE_LINK, link_placeholder
 from app.services.links.urls import build_url
 from shared.py.conversation_wire import BubbleTextDelta, ReplyDeltaFrame, ReplyItem
 from tests.factories import make_reply_item
+from tests.helpers import last_await
 from tests.unit.services.conversation.log_helpers import settled, user
 from tests.unit.services.conversation.runtime_doubles import Runtime
 
@@ -64,7 +65,7 @@ async def test_a_client_is_sent_the_reply_with_its_link_while_the_log_keeps_the_
     assert reply["bubbles"] == [f"Here it is: [the plan]({URL})"]
     stored = await runtime.log.read_after(CONVERSATION, USER, 0)
     assert [logged.entry.text for logged in stored if isinstance(logged.entry, Reply)] == [text]
-    assert live_link.await_args.args[0] == USER
+    assert last_await(live_link).args[0] == USER
 
 
 async def test_a_streamed_bubble_delta_reaches_the_client_with_its_link(
@@ -120,7 +121,7 @@ async def test_a_patched_reply_reaches_the_client_with_its_link(
     assert isinstance(shown.item, ReplyItem)
     assert shown.item.bubbles == (f"Open {URL}",)
     assert shown.head == 3
-    assert live_link.await_args.args[0] == USER
+    assert last_await(live_link).args[0] == USER
 
 
 async def test_a_frame_with_no_text_passes_through_as_it_is(live_link: AsyncMock) -> None:

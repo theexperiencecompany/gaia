@@ -9,6 +9,7 @@ import pytest
 from app.constants.outbox import OutboxEffect
 from app.models.outbox_models import ProviderAccountRevoke
 from app.services.outbox.effects import EFFECTS, _effect
+from tests.helpers import last_await
 
 EFFECTS_MODULE = "app.services.outbox.effects"
 USER_ID = "507f1f77bcf86cd799439011"
@@ -61,7 +62,7 @@ class TestTheWelcomeEmail:
 
         await EFFECTS[OutboxEffect.SUBSCRIPTION_WELCOME_EMAIL](WELCOME)
 
-        assert send_email.await_args.kwargs["user_name"] == "User"
+        assert last_await(send_email).kwargs["user_name"] == "User"
 
     async def test_a_mail_failure_raises_for_the_drain_to_retry(
         self, users: MagicMock, send_email: AsyncMock
@@ -74,10 +75,22 @@ class TestTheWelcomeEmail:
     async def test_a_payload_that_does_not_match_its_effect_is_refused(
         self, users: MagicMock, send_email: AsyncMock
     ) -> None:
-        with pytest.raises(ValueError, match="dodo_subscription_id"):
+        with pytest.raises(ValueError, match="subscription_id"):
             await EFFECTS[OutboxEffect.SUBSCRIPTION_WELCOME_EMAIL]({"user_id": USER_ID})
 
         send_email.assert_not_awaited()
+
+    async def test_a_welcome_owed_before_apple_was_a_seller_is_still_sent(
+        self, users: MagicMock, send_email: AsyncMock
+    ) -> None:
+        """A row written by the previous release waits in the outbox across a deploy."""
+        users.get.return_value = MagicMock(email="payer@example.com", name="P")
+
+        await EFFECTS[OutboxEffect.SUBSCRIPTION_WELCOME_EMAIL](
+            {"user_id": USER_ID, "dodo_subscription_id": "sub_1"}
+        )
+
+        send_email.assert_awaited_once()
 
 
 async def test_an_effect_is_paired_with_a_run_fed_the_stored_payload_validated_into_its_model() -> (

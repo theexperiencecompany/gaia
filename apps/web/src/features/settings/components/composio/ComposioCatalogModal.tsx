@@ -2,6 +2,7 @@
 
 import { InputGroup, ListBox, Modal, Select, Skeleton } from "@heroui/react";
 import { Search01Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useDeferredValue, useState } from "react";
 import { modalVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
@@ -28,7 +29,7 @@ export function ComposioCatalogModal({
   isOpen,
   onClose,
   initialSlug = null,
-}: ComposioCatalogModalProps) {
+}: Readonly<ComposioCatalogModalProps>) {
   const [search, setSearch] = useState(initialSlug ?? "");
   const [category, setCategory] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(initialSlug);
@@ -55,7 +56,7 @@ export function ComposioCatalogModal({
               <Modal.Heading className="text-xl font-semibold">
                 Composio catalog
               </Modal.Heading>
-              <p className="text-sm font-normal text-zinc-400">
+              <p className="text-sm font-normal text-ink-muted">
                 Enable any app Composio supports. GAIA creates its auth config
                 in your Composio project, then everyone on this instance can
                 connect it from the integrations page.
@@ -69,7 +70,7 @@ export function ComposioCatalogModal({
                   <div className="flex gap-2">
                     <InputGroup className="flex-1">
                       <InputGroup.Prefix>
-                        <Search01Icon className="size-4 text-zinc-500" />
+                        <Search01Icon className="size-4 text-ink-faint" />
                       </InputGroup.Prefix>
                       <InputGroup.Input
                         aria-label="Search toolkits"
@@ -106,8 +107,15 @@ export function ComposioCatalogModal({
                     </Select>
                   </div>
 
-                  <div className="grid min-h-[420px] grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-                    <div className="flex max-h-[480px] flex-col gap-1 overflow-y-auto rounded-2xl bg-zinc-900 p-2">
+                  <div className="grid min-h-105 grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+                    <div
+                      className={surfaceVariants({
+                        tone: "panel",
+                        size: "sm",
+                        className:
+                          "flex max-h-120 flex-col gap-1 overflow-y-auto",
+                      })}
+                    >
                       {catalog.isLoading &&
                         LIST_SKELETON_KEYS.map((key) => (
                           <Skeleton
@@ -116,7 +124,7 @@ export function ComposioCatalogModal({
                           />
                         ))}
                       {catalog.error && (
-                        <p className="p-3 text-sm text-zinc-400">
+                        <p className="p-3 text-sm text-ink-muted">
                           {apiErrorMessage(catalog.error) ??
                             "Couldn't load the catalog. Try again in a moment."}
                         </p>
@@ -124,7 +132,7 @@ export function ComposioCatalogModal({
                       {!catalog.isLoading &&
                         !catalog.error &&
                         entries.length === 0 && (
-                          <p className="p-3 text-sm text-zinc-400">
+                          <p className="p-3 text-sm text-ink-muted">
                             No app matches that search.
                           </p>
                         )}
@@ -148,11 +156,11 @@ export function ComposioCatalogModal({
                       )}
                     </div>
 
-                    <div className="rounded-2xl bg-zinc-800 p-4">
+                    <div className={surfaceVariants()}>
                       {selected ? (
                         <ComposioToolkitDetail key={selected} slug={selected} />
                       ) : (
-                        <p className="text-sm text-zinc-400">
+                        <p className="text-sm text-ink-muted">
                           Pick an app to see what enabling it takes.
                         </p>
                       )}

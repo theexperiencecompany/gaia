@@ -19,8 +19,8 @@ import sys
 import threading
 from urllib.parse import urlsplit
 
-from fixtures import SERVICES
 from sim import Json, Request, Response, ok
+from sim_fixtures import SERVICES
 
 _HOSTS = {host: service for service in SERVICES for host in service.hosts}
 _LOG_LOCK = threading.Lock()

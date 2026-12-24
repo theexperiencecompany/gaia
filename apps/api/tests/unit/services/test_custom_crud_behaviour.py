@@ -1,6 +1,6 @@
 """Behaviour tests for custom_crud's creator-side insert, update and delete."""
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
@@ -21,7 +21,7 @@ _MODULE = "app.services.integrations.custom_crud"
 
 
 @contextmanager
-def _delete_seams(invalidate: AsyncMock) -> Iterator[MagicMock]:
+def _delete_seams(invalidate: AsyncMock) -> Generator[MagicMock]:
     with (
         patch(f"{_MODULE}.integration_repository.delete_custom", AsyncMock(return_value=True)),
         patch(
@@ -41,7 +41,7 @@ def _delete_seams(invalidate: AsyncMock) -> Iterator[MagicMock]:
 
 
 @contextmanager
-def _marketplace_seams(deleted: bool) -> Iterator[list[tuple[object, ...]]]:
+def _marketplace_seams(deleted: bool) -> Generator[list[tuple[object, ...]]]:
     """Record, in order, what a creator-side delete does to the marketplace."""
     calls: list[tuple[object, ...]] = []
 

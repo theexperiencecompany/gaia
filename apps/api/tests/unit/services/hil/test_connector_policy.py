@@ -23,6 +23,7 @@ from app.services.hil.policy import (
 )
 from app.services.hil.utils import unpack_tool_call
 from tests.connector_factories import make_connector_doc, make_connector_spec, stored_connectors
+from tests.helpers import last_await
 
 from .conftest import GATE_MODULE, USER_ID, GateSeams, make_request
 
@@ -332,7 +333,7 @@ def real_gate_policy(gate_seams: GateSeams) -> Iterator[GateSeams]:
 
 def _asked(seams: GateSeams) -> tuple[ApprovalRequested, ApprovalProposal]:
     """Return the request the gate logged and the ledger row it registered."""
-    return seams.requested.await_args.args[2], seams.ledger.register.await_args.args[0]
+    return last_await(seams.requested).args[2], last_await(seams.ledger.register).args[0]
 
 
 async def test_the_gate_asks_for_a_connector_write_on_a_card_naming_the_connector(

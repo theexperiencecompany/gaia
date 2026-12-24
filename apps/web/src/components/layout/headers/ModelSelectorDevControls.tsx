@@ -2,12 +2,12 @@
 
 import { ListBox, Popover, Select, Switch } from "@heroui/react";
 import { CpuIcon } from "@icons";
+import { toneVariants } from "@shared/cards/tone";
 import Image from "next/image";
 import { overlayVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { GaiaListBoxItem } from "@/components/shared/GaiaListBoxItem";
 import { GaiaSelectValue } from "@/components/shared/GaiaSelectValue";
-import { toneVariants } from "@/components/shared/tone";
 import { DEV_MODEL_OPTIONS } from "@/features/chat/constants/devModels";
 import { isDevelopment } from "@/lib/environment";
 import { useComposerModelSelection } from "@/stores/composerStore";
@@ -48,7 +48,7 @@ function ModelSelect({
 
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-[10px] font-medium tracking-wide text-zinc-500 uppercase">
+      <span className="text-3xs font-medium tracking-wide text-ink-faint uppercase">
         {label}
       </span>
       <Select
@@ -68,7 +68,7 @@ function ModelSelect({
           <GaiaSelectValue>{current?.name ?? "Model"}</GaiaSelectValue>
           <Select.Indicator className={toneVariants({ tone: "faint" })} />
         </Select.Trigger>
-        <Select.Popover className={overlayVariants({ surface: "raised" })}>
+        <Select.Popover className={overlayVariants()}>
           <ListBox>
             {DEV_MODEL_OPTIONS.map((m) => (
               <GaiaListBoxItem
@@ -78,7 +78,7 @@ function ModelSelect({
                 className="gap-2"
               >
                 <ModelLogo src={m.logo} alt={m.provider} size={18} />
-                <span className="text-xs text-zinc-200">{m.name}</span>
+                <span className="text-xs text-ink">{m.name}</span>
               </GaiaListBoxItem>
             ))}
           </ListBox>
@@ -117,10 +117,10 @@ export default function ModelSelectorDevControls() {
       >
         <CpuIcon width={20} height={20} />
       </GaiaButton>
-      <Popover.Content placement="bottom end" offset={8} className="w-[260px]">
+      <Popover.Content placement="bottom end" offset={8} className="w-65">
         <div className="flex w-full flex-col gap-3 p-3">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold tracking-wide text-zinc-300 uppercase">
+            <span className="text-2xs font-semibold tracking-wide text-ink-body uppercase">
               Dev models
             </span>
             <Switch
@@ -133,7 +133,7 @@ export default function ModelSelectorDevControls() {
                 <Switch.Control>
                   <Switch.Thumb />
                 </Switch.Control>
-                <span className="text-[11px] text-zinc-400">Defaults</span>
+                <span className="text-2xs text-ink-muted">Defaults</span>
               </Switch.Content>
             </Switch>
           </div>

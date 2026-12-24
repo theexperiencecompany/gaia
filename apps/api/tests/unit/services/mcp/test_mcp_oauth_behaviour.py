@@ -1,6 +1,6 @@
 """MCP OAuth flow: exact client_id resolution errors, scope string, DCR request and callback side effects."""
 
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncGenerator, Iterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 import secrets
@@ -444,7 +444,7 @@ class TestHandleOauthCallback:
         events: list[str] = []
 
         @asynccontextmanager
-        async def hold() -> AsyncIterator[bool]:
+        async def hold() -> AsyncGenerator[bool]:
             events.append("lock")
             yield True
             events.append("unlock")
@@ -465,7 +465,7 @@ class TestHandleOauthCallback:
         flow = _Callback()
 
         @asynccontextmanager
-        async def not_held() -> AsyncIterator[bool]:
+        async def not_held() -> AsyncGenerator[bool]:
             yield False
 
         flow.store.grant_lock.return_value.hold = not_held

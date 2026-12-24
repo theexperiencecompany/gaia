@@ -1,95 +1,46 @@
-"""Entry point: uv run python -m scripts.memory_benchmark.
+"""Run the GAIA memory scenarios: uv run python -m scripts.memory_benchmark [scenario-id ...]
 
-Bootstrap strategy (mirrors tests/memory/conftest.py):
-  The engine's Postgres accessor sits behind a lazy-provider
-  registry that only initialises inside a live FastAPI app.  We bypass the
-  registry by directly monkey-patching the accessor before any
-  memory code runs, exactly as the memory test conftest does.
+The real pipeline on the app's own model route, against a local database. Model and embedding
+answers are cached on disk (replay.py), so a rerun pays only for what a change reached.
 """
 
-from __future__ import annotations
-
 import asyncio
-import os
 from pathlib import Path
 import sys
 import time
 
+from app.agents.llm.client import register_llm_providers
+from app.db.postgresql import init_postgresql_engine
 
-async def _bootstrap() -> None:
-    """Patch Postgres and Redis accessors to bypass the lazy-provider registry."""
-    from sqlalchemy.pool import NullPool
+from .dataset import SCENARIOS
+from .replay import DEFAULT_CACHE_PATH, ReplayCache, scored_model
+from .report import generate_report, print_summary
+from .runner import run_all_scenarios
 
-    from app.config.settings import settings
-    import app.db.postgresql as postgresql_module
-    from app.db.redis import redis_cache
-
-    # ── Postgres ─────────────────────────────────────────────────────────────
-    assert settings.POSTGRES_URL, "POSTGRES_URL must be set"
-    engine = postgresql_module.create_postgres_engine(settings.POSTGRES_URL, poolclass=NullPool)
-
-    # Ensure memory tables exist
-
-    async with engine.begin() as conn:
-        await postgresql_module.bootstrap_schema(conn)
-
-    async def _get_engine():  # type: ignore[no-untyped-def]  # benchmark shim, not part of the typed app surface
-        # Must be async: replaces get_postgresql_engine which is awaited by callers.
-        await asyncio.sleep(0)
-        return engine
-
-    postgresql_module.get_postgresql_engine = _get_engine
-    print("  [bootstrap] Postgres engine ready", flush=True)
-
-    # ── Redis ─────────────────────────────────────────────────────────────────
-    from redis.asyncio import Redis
-
-    redis_client = Redis.from_url(settings.REDIS_URL, decode_responses=True)
-    await redis_client.ping()
-    redis_cache.redis = redis_client
-    print("  [bootstrap] Redis client ready", flush=True)
-
-    from app.embeddings.engine import active_model, embed_batch
-
-    print(f"  [bootstrap] Warming the {active_model().name} embedder ...", flush=True)
-    await embed_batch(["warmup"])
-    print("  [bootstrap] embedder ready", flush=True)
+#: Below this share of probes the run exits 1.
+PASS_FLOOR = 0.5
 
 
-async def main() -> None:
-    print("=" * 60)
-    print("GAIA Memory Engine — Accuracy Benchmark")
-    print("=" * 60)
-    print("Using base date: 2026-01-10 UTC")
-    print()
-
-    print("Bootstrapping providers …")
-    await _bootstrap()
-    print()
-
-    from .report import generate_report, print_summary
-    from .runner import run_all_scenarios
-
-    wall_start = time.perf_counter()
-    results = await run_all_scenarios()
-    wall_elapsed = time.perf_counter() - wall_start
-
-    print()
-    print(f"Total wall time: {wall_elapsed:.1f}s")
-    print()
-
-    report_path = Path(__file__).parent / "benchmark_report.md"
-    generate_report(results, output_path=report_path)
+async def main(wanted: list[str]) -> int:
+    init_postgresql_engine()
+    register_llm_providers()
+    model = await scored_model()
+    print(f"Memory model: {model}")
+    chosen = [scenario for scenario in SCENARIOS if not wanted or scenario["id"] in wanted]
+    cache = ReplayCache(DEFAULT_CACHE_PATH, model=model)
+    started = time.perf_counter()
+    with cache.install():
+        results = await run_all_scenarios(chosen)
+    print(
+        f"\nWall time {time.perf_counter() - started:.1f}s, "
+        f"{cache.hits} answers reused, {cache.misses} paid for\n"
+    )
+    if not wanted:
+        generate_report(results, output_path=Path(__file__).parent / "benchmark_report.md")
     print_summary(results)
-
-    # Exit 1 if overall accuracy < 50% so CI can gate on this
-    total = len(results)
-    passed = sum(1 for r in results if r["passed"])
-    pct = (passed / total * 100) if total else 0.0
-    if pct < 50.0:
-        sys.exit(1)
+    passed = sum(1 for result in results if result["passed"])
+    return 0 if results and passed / len(results) >= PASS_FLOOR else 1
 
 
 if __name__ == "__main__":
-    os.environ.setdefault("ENV", "development")
-    asyncio.run(main())
+    sys.exit(asyncio.run(main(sys.argv[1:])))

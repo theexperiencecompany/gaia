@@ -2,6 +2,7 @@ import asyncio
 from collections.abc import AsyncGenerator, MutableMapping
 from contextlib import asynccontextmanager
 import signal
+from typing import cast
 
 from fastapi import FastAPI
 from posthog import Posthog
@@ -12,16 +13,15 @@ from app.api.v1.middleware.internal_caller_metrics import create_internal_caller
 from app.config.settings import settings
 from app.constants.analytics import POSTHOG_PROVIDER_KEY
 from app.constants.log_tags import LogTag
+from app.constants.startup import BACKGROUND_DRAIN_GRACE_SECONDS
 from app.core.lazy_loader import providers
 from app.core.provider_registration import (
     unified_shutdown,
     unified_startup,
 )
-from app.core.runtime_config_subscriber import (
-    start_runtime_config_subscriber,
-    stop_runtime_config_subscriber,
-)
+from app.core.runtime_config_subscriber import runtime_config_listener
 from app.core.shutdown_signal import install_shutdown_signal, remove_shutdown_signal
+from app.memory.metrics import create_memory_job_series
 from app.services.briefing.metrics import create_brief_run_series
 from app.services.briefing.scouts.metrics import create_alerted_scout_series
 from app.services.composio.webhook_metrics import create_composio_webhook_series
@@ -37,11 +37,8 @@ from app.services.delivery_alerts.dead_letter_tap import (
     start_dead_letter_tap,
     stop_dead_letter_tap,
 )
-from app.services.device.revoke_listener import (
-    start_revoke_listener,
-    stop_revoke_listener,
-)
-from app.services.device.up_listener import start_up_listener, stop_up_listener
+from app.services.device.revoke_listener import device_revoke_listener
+from app.services.device.up_listener import device_up_listener
 from app.services.latency_metrics import create_chat_turn_series
 from app.services.links.metrics import create_link_mint_series
 from app.services.oauth.metrics import create_oauth_callback_series
@@ -50,7 +47,7 @@ from app.services.payments.webhook_metrics import create_payment_webhook_series
 from app.services.render.chromium import close_chromium
 from app.services.scheduler_metrics import create_scheduled_task_series
 from app.services.workflow.playbook.metrics import create_alerted_series
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import drain_background_tasks, spawn_background_task
 from app.utils.browser_reaper import start_browser_reaper, stop_browser_reaper
 from app.utils.context_utils import _CONTEXT_EXECUTOR
 from app.utils.crawl_obscura import shutdown_crawl_obscura
@@ -94,6 +91,7 @@ def _create_alerted_series() -> None:
     create_llm_series()
     create_connector_runner_series()
     create_scheduled_task_series()
+    create_memory_job_series()
     create_payment_webhook_series()
     create_oauth_callback_series()
     create_composio_webhook_series()
@@ -150,11 +148,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             services_ready = await unified_startup()
             install_runtime_ports(build_runtime_ports())
             if settings.POSTHOG_PROJECT_TOKEN and settings.POSTHOG_HOST:
-                posthog_client = providers.get(POSTHOG_PROVIDER_KEY)
+                posthog_client = cast("Posthog | None", providers.get(POSTHOG_PROVIDER_KEY))
             start_browser_reaper()
-            start_revoke_listener()
-            start_up_listener()
-            start_runtime_config_subscriber()
+            device_revoke_listener.start()
+            device_up_listener.start()
+            runtime_config_listener.start()
             _create_alerted_series()
             # Last: jobs run on everything above. On a non-blocking boot they wait
             # for the background init to bring the required services up.
@@ -180,10 +178,12 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         await _stop_background_jobs(jobs_starter, background_jobs)
         # While Postgres and Redis are still up: running steps settle, none start.
         await drain_conversation_steps()
+        # After the steps, which leave the most behind: a memory to store, a cost record.
+        await drain_background_tasks(BACKGROUND_DRAIN_GRACE_SECONDS)
         remove_shutdown_signal()
-        await stop_up_listener()
-        await stop_revoke_listener()
-        await stop_runtime_config_subscriber()
+        await device_up_listener.stop()
+        await device_revoke_listener.stop()
+        await runtime_config_listener.stop()
         await stop_browser_reaper()
         await shutdown_crawl_obscura()
         await close_chromium()

@@ -5,7 +5,7 @@ Clean and lean workflow models for GAIA workflow system.
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum, StrEnum
-from typing import Annotated, Any, Self, TypedDict
+from typing import Annotated, Any, Self, TypedDict, override
 import uuid
 
 from pydantic import (
@@ -32,9 +32,12 @@ from app.models.trigger_configs import TriggerConfigData, TriggerName
 from app.models.trigger_gate_models import GateCondition, GateEdit, TriggerGate, TriggerGateView
 from app.schemas.common import ResponseModel
 from app.utils.cron_utils import get_next_run_time
+from app.utils.errors import OwnerNotFoundError
 from app.utils.schedule import validate_recurring_schedule
 from app.utils.timezone import Timezone, ValidTimezone
 from shared.py.wide_events import log
+
+HEX_COLOR_PATTERN = r"^#[0-9a-fA-F]{6}$"
 
 
 class TriggerType(str, Enum):
@@ -236,14 +239,21 @@ class Workflow(BaseScheduledTask, ResponseModel):
     """Main workflow model extending BaseScheduledTask for scheduling capabilities."""
 
     # Override ID generation for workflows - always generate ID
-    id: str = Field(
+    id: str = Field(  # ty: ignore[incompatible-mutable-override]  # a workflow always has an id; the scheduler never clears one
         default_factory=new_workflow_id,
         description="Unique identifier",
     )
 
-    user_id: str | None = Field(
+    user_id: str | None = Field(  # ty: ignore[incompatible-attribute-override]  # a template has no owner and is never scheduled
         ..., description="The user who owns this workflow; None for a GAIA template"
     )
+
+    @property
+    def owner_id(self) -> str:
+        """The owner's id, for work only an owned workflow does; a GAIA template never runs."""
+        if self.user_id is None:
+            raise OwnerNotFoundError(None)
+        return self.user_id
 
     title: str = Field(min_length=1, description="Title of the workflow")
     description: str = Field(
@@ -261,7 +271,7 @@ class Workflow(BaseScheduledTask, ResponseModel):
     )
     icon_color: str | None = Field(
         default=None,
-        pattern=r"^#[0-9a-fA-F]{6}$",
+        pattern=HEX_COLOR_PATTERN,
         description="Hex color for the user-chosen icon.",
     )
     steps: list[WorkflowStep] = Field(
@@ -335,7 +345,7 @@ class Workflow(BaseScheduledTask, ResponseModel):
     total_executions: int = Field(default=0, description="Total number of executions")
     successful_executions: int = Field(default=0, description="Number of successful executions")
 
-    # Todo workflow flags (for auto-generated workflows linked to todos)
+    # Set on workflows generated for a todo
     is_todo_workflow: bool = Field(
         default=False,
         description="Whether this workflow was auto-generated for a todo item",
@@ -357,7 +367,7 @@ class Workflow(BaseScheduledTask, ResponseModel):
         ),
     )
 
-    @computed_field(description="Auto-provisioned by GAIA when an integration is connected.")  # type: ignore[prop-decorator]  # pydantic’s computed_field over @property trips mypy’s prop-decorator check
+    @computed_field(description="Auto-provisioned by GAIA when an integration is connected.")
     @property
     def is_system_workflow(self) -> bool:
         """Whether GAIA provisioned this workflow: exactly when it links to a definition in code."""
@@ -382,12 +392,14 @@ class Workflow(BaseScheduledTask, ResponseModel):
         return self
 
     @property
+    @override
     def recurrence(self) -> str | None:
         """The trigger's cron: a schedule workflow's one schedule, absent for any other trigger."""
         trigger = self.trigger_config
         return trigger.cron_expression if trigger.type is TriggerType.SCHEDULE else None
 
     @property
+    @override
     def due_at(self) -> datetime | None:
         """The trigger's next run, so a workflow with none never matches the due scan."""
         return self.trigger_config.next_run
@@ -409,7 +421,7 @@ class WorkflowWithIntegrations(Workflow):
         default=None,
         description="Required integrations the user has not connected yet.",
     )
-    gate: TriggerGateView | None = Field(
+    gate: TriggerGateView | None = Field(  # ty: ignore[incompatible-mutable-override]  # the API's view of the gate, set once when the response is built
         default=None,
         description="The check a fired integration event must pass before this workflow runs",
     )
@@ -433,7 +445,7 @@ class DraftedWorkflow(BaseModel):
     )
     icon_color: str | None = Field(
         default=None,
-        pattern=r"^#[0-9a-fA-F]{6}$",
+        pattern=HEX_COLOR_PATTERN,
         description="Hex color for the user-chosen icon",
     )
     trigger_config: NewTriggerConfig = Field(description="Trigger configuration")
@@ -535,7 +547,7 @@ class UpdateWorkflowRequest(BaseModel):
     description: str | None = Field(default=None)
     prompt: str | None = Field(default=None)
     icon: str | None = Field(default=None, max_length=64)
-    icon_color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    icon_color: str | None = Field(default=None, pattern=HEX_COLOR_PATTERN)
     steps: list[WorkflowStep] | None = Field(default=None)
     trigger_config: NewTriggerConfig | None = Field(default=None)
     gate: GateEdit | None = Field(
@@ -818,7 +830,7 @@ class GeneratedPromptResult(TypedDict):
     never crosses a validation boundary — the endpoint builds the response model
     from it, and onboarding's ``_build_one_workflow`` reads the same two keys
     off the dict. Being a plain dict at runtime keeps both call sites working
-    untouched while mypy starts checking the keys.
+    untouched while ty starts checking the keys.
     """
 
     prompt: str
@@ -903,6 +915,13 @@ class PublicWorkflowRow(WorkflowDocument):
     back as a WorkflowResponse.workflow (the get_public path) emits exactly the Workflow
     shape. The list paths read them to build their cards.
     """
+
+    @property
+    def public_slug(self) -> str:
+        """The slug its public page lives at; ensure_public_workflow_slug gives every listed row one."""
+        if self.slug is None:
+            raise RuntimeError(f"public workflow {self.id} has no slug")
+        return self.slug
 
     creator_info: WorkflowCreatorInfo | None = Field(default=None, exclude=True)
     # Set on explore templates only; a community or related row reads as featured.

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# mypy: ignore-errors -- dev eval script; typing not maintained here
 """
 Does a new paid user see the value and set things up without friction?
 

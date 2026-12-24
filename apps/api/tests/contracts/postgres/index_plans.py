@@ -16,6 +16,7 @@ from pathlib import Path
 import re
 import sys
 from types import FrameType
+from typing import cast
 
 from greenlet import getcurrent, greenlet
 from sqlalchemy import text
@@ -154,7 +155,9 @@ def _scan_nodes(
     children = plan.get("Plans", [])
     if isinstance(children, list):
         for child in children:
-            yield from _scan_nodes(child, str(plan.get("Merge Cond", "")))
+            yield from _scan_nodes(
+                cast("Mapping[str, object]", child), str(plan.get("Merge Cond", ""))
+            )
 
 
 @dataclass(frozen=True)

@@ -30,7 +30,6 @@ from app.override.langgraph_bigtool.utils import State
 
 def _noop_stream_writer(_: object) -> None:
     """Default stream writer used when graph stream writer is unavailable."""
-    return
 
 
 class GaiaAgentState(AgentState[object], total=False):
@@ -59,9 +58,7 @@ def to_agent_state(state: State) -> GaiaAgentState:
 
 
 @dataclass(frozen=True)
-class BigtoolRuntime(  # type: ignore[misc]  # Runtime IS frozen via _DC_KWARGS but mypy can't see it
-    Runtime[Any]
-):
+class BigtoolRuntime(Runtime[Any]):  # ty: ignore[invalid-frozen-dataclass-subclass]  # Runtime is frozen, through keyword arguments ty cannot read
     """
     Runtime adapter for langgraph_bigtool integration.
 
@@ -163,7 +160,7 @@ def create_model_request(
 
     # ModelRequest.state follows LangChain's AgentState schema.
     agent_state = to_agent_state(state)
-    tools_for_request: list[BaseTool | dict[str, Any]] = [tool for tool in tools]
+    tools_for_request: list[BaseTool | dict[str, Any]] = list(tools)
 
     return ModelRequest(
         model=model,

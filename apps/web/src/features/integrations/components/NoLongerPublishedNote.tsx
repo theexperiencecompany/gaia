@@ -12,7 +12,7 @@ export function NoLongerPublishedNote({
 }) {
   if (!integration.noLongerPublished) return null;
   return (
-    <span className={`text-xs text-zinc-500 ${className}`}>
+    <span className={`text-xs text-ink-faint ${className}`}>
       {NO_LONGER_PUBLISHED}
     </span>
   );

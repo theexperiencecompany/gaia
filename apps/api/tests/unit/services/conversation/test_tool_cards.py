@@ -44,7 +44,7 @@ STARTED_AT = "2026-11-14T10:00:00+00:00"
 
 
 def card(tool_name: str, data: object, **extra: str) -> ToolDataEntry:
-    return cast(ToolDataEntry, {"tool_name": tool_name, "data": data, **extra})
+    return {"tool_name": tool_name, "data": data, **extra}
 
 
 def approval(approval_id: str, summary: str) -> ToolDataEvent:

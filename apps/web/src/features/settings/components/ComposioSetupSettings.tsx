@@ -2,9 +2,9 @@
 
 import { Link, Spinner } from "@heroui/react";
 import { Search01Icon, SquareArrowUpRight02Icon } from "@icons";
+import { toneVariants } from "@shared/cards/tone";
 import { useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { toneVariants } from "@/components/shared/tone";
 import { COMPOSIO_SETUP_DOCS_URL } from "@/features/settings/api/composioSetupApi";
 import { ComposioAuthConfigRow } from "@/features/settings/components/ComposioAuthConfigRow";
 import { ComposioCatalogModal } from "@/features/settings/components/composio/ComposioCatalogModal";
@@ -70,7 +70,7 @@ export function ComposioSetupSettings() {
         title="Integrations"
         titleAccessory={
           composio.setup && (
-            <span className="text-xs text-zinc-500">
+            <span className="text-xs text-ink-faint">
               {setUpCount} of {composio.setup.integrations.length} set up
             </span>
           )
@@ -94,13 +94,13 @@ export function ComposioSetupSettings() {
           </div>
         )}
         {composio.error && (
-          <p className="p-4 text-sm text-zinc-400">
+          <p className="p-4 text-sm text-ink-muted">
             {apiErrorMessage(composio.error) ??
               "Couldn't load your Composio setup."}
           </p>
         )}
         {composio.setup && !composio.setup.composio_configured && (
-          <p className="p-4 text-sm text-zinc-400">
+          <p className="p-4 text-sm text-ink-muted">
             Add your Composio key above to find your auth configs automatically.
             You can also paste ids by hand.
           </p>

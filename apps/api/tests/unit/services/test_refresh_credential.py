@@ -291,7 +291,7 @@ class _CommitLost(Exception):
 
 def _failing_commit(before_raising: Callable[[], Awaitable[None]] | None = None):
     """Make every unit's commit fail, after an optional side step; rollbacks run as usual."""
-    finish = UnitOfWork._finish
+    finish = UnitOfWork._end
 
     async def finish_or_fail(
         unit: UnitOfWork, end: Callable[[AsyncTransaction], Awaitable[None]]
@@ -303,7 +303,7 @@ def _failing_commit(before_raising: Callable[[], Awaitable[None]] | None = None)
             await before_raising()
         raise _CommitLost
 
-    return patch.object(UnitOfWork, "_finish", finish_or_fail)
+    return patch.object(UnitOfWork, "_end", finish_or_fail)
 
 
 class TestCommitFailure:

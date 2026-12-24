@@ -17,6 +17,7 @@ from app.services.workflow.execution_service import (
     record_skipped_execution,
 )
 from shared.py.wide_events import log
+from tests.helpers import last_await
 
 _MOD = "app.services.workflow.execution_service"
 
@@ -72,7 +73,7 @@ class TestTheExecutionRecordsTheFireThatMadeIt:
         ) as create:
             await create_execution(workflow_id="wf_1", user_id="u1", trigger_type="integration")
 
-        stored = create.await_args.args[0]
+        stored = last_await(create).args[0]
         assert stored.trigger_type is TriggerType.INTEGRATION
 
     async def test_a_skipped_fire_is_recorded_closed_with_its_occurrence_and_reason(self) -> None:
@@ -90,7 +91,7 @@ class TestTheExecutionRecordsTheFireThatMadeIt:
                 summary="a run was already in flight",
             )
 
-        stored = record.await_args.args[0]
+        stored = last_await(record).args[0]
         assert (stored.execution_id, stored.workflow_id, stored.user_id) == ("exec_1", "wf_1", "u1")
         assert (stored.status, stored.end_reason) == ("skipped", RunEndReason.OVERLAPPED)
         assert stored.trigger_type is TriggerType.SCHEDULE

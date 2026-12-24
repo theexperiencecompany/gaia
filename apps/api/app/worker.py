@@ -1,7 +1,7 @@
 from typing import cast
 
 from arq import cron
-from arq.typing import WorkerCoroutine, WorkerSettingsBase
+from arq.typing import WorkerSettingsBase
 import arq.worker
 from arq.worker import Worker, func
 
@@ -21,6 +21,13 @@ from app.constants.notifications import (
     ASK_BATCH_MAX_TRIES,
     ASK_BATCH_TASK,
     DEFERRED_CHAT_MESSAGE_TASK,
+    PUSH_BADGE_TASK,
+    PUSH_RECEIPTS_MAX_TRIES,
+    PUSH_RECEIPTS_TASK,
+    PUSH_SEND_MAX_TRIES,
+    PUSH_SEND_TASK,
+    RING_FOR_APPROVAL_TASK,
+    RING_FOR_REPLY_TASK,
     TELL_TASK,
     TELL_WORKER_MAX_TRIES,
 )
@@ -50,6 +57,7 @@ from app.workers.tasks import (
     execute_workflow_by_id,
     fill_missing_vectors,
     generate_workflow_steps,
+    learn_memory_patterns,
     process_gmail_emails_to_memory,
     process_onboarding_intelligence_task,
     process_reminder,
@@ -67,6 +75,7 @@ from app.workers.tasks import (
     sweep_undelivered_signup_emails,
 )
 from app.workers.tasks.app_learner_tasks import provision_app_learner_task
+from app.workers.tasks.apple_notification_tasks import replay_missed_apple_notifications
 from app.workers.tasks.ask_batch_tasks import deliver_ask_batch
 from app.workers.tasks.briefing_retention_tasks import sweep_expired_briefings
 from app.workers.tasks.connector_tasks import connector_chat_connect
@@ -93,6 +102,8 @@ from app.workers.tasks.proactive_delivery_tasks import (
     deliver_deferred_chat_message,
 )
 from app.workers.tasks.purge_tasks import purge_expired_rows
+from app.workers.tasks.push_tasks import check_push_receipts, send_push
+from app.workers.tasks.ring_tasks import ring_for_approval, ring_for_reply, send_badge
 from app.workers.tasks.scheduler_recovery_tasks import rescan_pending_scheduled_tasks
 from app.workers.tasks.scout_tasks import forget_scout_task, learn_scout_task
 from app.workers.tasks.support_email_tasks import send_support_team_email, send_support_user_email
@@ -189,8 +200,10 @@ _run_nurture_sequence_task = arq_task(run_nurture_sequence_task)
 _promote_usage_badges = arq_task(promote_usage_badges)
 _sweep_abandoned_imessage_registrations = arq_task(sweep_abandoned_imessage_registrations)
 _sweep_expired_memories = arq_task(sweep_expired_memories)
+_learn_memory_patterns = arq_task(learn_memory_patterns)
 _fill_missing_vectors = arq_task(fill_missing_vectors)
 _sweep_expired_briefings = arq_task(sweep_expired_briefings)
+_replay_missed_apple_notifications = arq_task(replay_missed_apple_notifications)
 _purge_expired_rows = arq_task(purge_expired_rows)
 _drop_expired_tool_outputs = arq_task(drop_expired_tool_outputs)
 # Named from the constant platform linking enqueues it by, so the two cannot drift.
@@ -229,6 +242,13 @@ _deliver_deferred_chat_message = func(
     arq_task(deliver_deferred_chat_message), name=DEFERRED_CHAT_MESSAGE_TASK
 )
 # Named from the constants their producers enqueue by.
+_send_push = func(arq_task(send_push), name=PUSH_SEND_TASK, max_tries=PUSH_SEND_MAX_TRIES)
+_check_push_receipts = func(
+    arq_task(check_push_receipts), name=PUSH_RECEIPTS_TASK, max_tries=PUSH_RECEIPTS_MAX_TRIES
+)
+_ring_for_reply = func(arq_task(ring_for_reply), name=RING_FOR_REPLY_TASK)
+_ring_for_approval = func(arq_task(ring_for_approval), name=RING_FOR_APPROVAL_TASK)
+_send_badge = func(arq_task(send_badge), name=PUSH_BADGE_TASK, max_tries=PUSH_SEND_MAX_TRIES)
 _record_delivery_failure = func(
     arq_task(record_delivery_failure), name=RECORD_DELIVERY_FAILURE_TASK
 )
@@ -269,6 +289,11 @@ TASK_FUNCTIONS: list[WorkerFunction] = [
     _finish_tracked_todo_run,
     _tell_user,
     _deliver_deferred_chat_message,
+    _send_push,
+    _check_push_receipts,
+    _ring_for_reply,
+    _ring_for_approval,
+    _send_badge,
     _dispatch_todo_subscriptions,
     _expire_trigger_subscription,
     _backfill_active_users,
@@ -277,7 +302,9 @@ TASK_FUNCTIONS: list[WorkerFunction] = [
     _promote_usage_badges,
     _sweep_abandoned_imessage_registrations,
     _sweep_expired_memories,
+    _learn_memory_patterns,
     _fill_missing_vectors,
+    _replay_missed_apple_notifications,
     _sweep_expired_briefings,
     _purge_expired_rows,
     _drop_expired_tool_outputs,
@@ -338,58 +365,58 @@ WorkerSettings.cron_jobs = [
         second=0,
     ),
     cron(
-        cast(WorkerCoroutine, _sweep_idle_sandboxes),
+        _sweep_idle_sandboxes,
         minute=0,  # Hourly
         second=0,
     ),
     # Keep-warm for AGENT_LAB users: saves the agents' home and renews the
     # sandbox before E2B's lifetime cap ends it (see SANDBOX_LAB_RENEW_WHEN_SECONDS_LEFT).
     cron(
-        cast(WorkerCoroutine, _refresh_lab_sandboxes),
+        _refresh_lab_sandboxes,
         minute={0, 10, 20, 30, 40, 50},
         second=0,
     ),
     # Hourly, off the top of the hour so it does not pile onto the other sweeps.
     # A registration abandoned mid-connect holds a shared-pool seat until this runs.
     cron(
-        cast(WorkerCoroutine, _sweep_abandoned_imessage_registrations),
+        _sweep_abandoned_imessage_registrations,
         minute=20,
         second=0,
     ),
     # Hourly: a grant is refreshed before its access token dies, not by the call that finds it dead.
     cron(
-        cast(WorkerCoroutine, _renew_mcp_grants),
+        _renew_mcp_grants,
         minute=35,
         second=0,
     ),
     cron(
-        cast(WorkerCoroutine, _prune_inactive_sessions),
+        _prune_inactive_sessions,
         hour=3,  # Daily at 03:00 UTC
         minute=0,
         second=0,
     ),
     cron(
-        cast(WorkerCoroutine, _prune_checkpoint_versions),
+        _prune_checkpoint_versions,
         hour=4,  # Daily at 04:30 UTC (low traffic, after session prune)
         minute=30,
         second=0,
     ),
-    cron(cast(WorkerCoroutine, _safety_net_check_orphaned_todos), minute={0, 30}, second=0),
+    cron(_safety_net_check_orphaned_todos, minute={0, 30}, second=0),
     # Recovery safety net: end subscriptions whose expiry job was lost or failed.
     cron(
-        cast(WorkerCoroutine, _safety_net_expire_trigger_subscriptions),
+        _safety_net_expire_trigger_subscriptions,
         minute={10, 40},
         second=0,
     ),
     cron(
-        cast(WorkerCoroutine, _maintenance_sweep_tracked_todos),
+        _maintenance_sweep_tracked_todos,
         hour={0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22},
         minute=15,
         second=0,
     ),
     # Recovery safety net: re-enqueue due scheduled tasks whose ARQ job was lost
     # (Redis eviction/flush). Idempotent via the deterministic _job_id.
-    cron(cast(WorkerCoroutine, _rescan_pending_scheduled_tasks), minute={0, 30}, second=0),
+    cron(_rescan_pending_scheduled_tasks, minute={0, 30}, second=0),
     # Seed long-term memory for active pre-launch users (capped per run; the
     # marker makes it resume and pick up returning users).
     cron(
@@ -401,7 +428,7 @@ WorkerSettings.cron_jobs = [
     # First-time badge-tier promotions (monotonic + idempotent, so a missed or
     # doubled run is harmless). After the day's rollups have settled.
     cron(
-        cast(WorkerCoroutine, _promote_usage_badges),
+        _promote_usage_badges,
         hour=5,  # Daily at 05:00 UTC
         minute=0,
         second=0,
@@ -410,7 +437,7 @@ WorkerSettings.cron_jobs = [
     # hiccup during signup) or whose job failed. Hourly, off the other sweeps'
     # minutes; idempotent via the per-user job id and the delivery stamps.
     cron(
-        cast(WorkerCoroutine, _sweep_undelivered_signup_emails),
+        _sweep_undelivered_signup_emails,
         minute=40,
         second=0,
     ),
@@ -418,33 +445,48 @@ WorkerSettings.cron_jobs = [
     # only a read-time filter: an expired fact stays in the folder tree, the
     # plan cap count, the workspace projection and the rendered agenda.
     cron(
-        cast(WorkerCoroutine, _sweep_expired_memories),
+        _sweep_expired_memories,
         hour=2,  # Daily at 02:00 UTC, before the session/checkpoint prunes
         minute=0,
+        second=0,
+    ),
+    # What users keep doing, concluded from what they did. After the sweep, so an expired
+    # or duplicate memory is not counted as another time it happened.
+    cron(
+        _learn_memory_patterns,
+        hour=2,
+        minute=20,
         second=0,
     ),
     # Vectors the pgvector write path missed (a failed embed, rows the previous release wrote
     # during a deploy). Hourly, off the other sweeps' minutes; idempotent.
     cron(
-        cast(WorkerCoroutine, _fill_missing_vectors),
+        _fill_missing_vectors,
         minute=50,
         second=0,
     ),
     # Briefs past their year of retention, each with its edition image (a retention
     # purge would strand the image). Daily, off the other 02:00 sweep's minute.
     cron(
-        cast(WorkerCoroutine, _sweep_expired_briefings),
+        _sweep_expired_briefings,
         hour=2,
         minute=45,
         second=0,
     ),
+    # Daily, off the other 05:00 job's minute: what Apple could not deliver during an outage.
+    cron(
+        _replay_missed_apple_notifications,
+        hour=5,
+        minute=25,
+        second=0,
+    ),
     # Rows past their table's retention (app/db/retention.py). Hourly,
     # so no table holds more than an hour past its retention.
-    cron(cast(WorkerCoroutine, _purge_expired_rows), minute=50, second=0),
+    cron(_purge_expired_rows, minute=50, second=0),
     # Tool outputs and thinking on cards past their 30 days, the cards kept. Daily, between
     # the 03:00 session prune and the 04:00 backfill.
     cron(
-        cast(WorkerCoroutine, _drop_expired_tool_outputs),
+        _drop_expired_tool_outputs,
         hour=3,
         minute=30,
         second=0,

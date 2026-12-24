@@ -30,7 +30,7 @@ from pathlib import Path
 import shutil
 import sys
 import tempfile
-from typing import Any
+from typing import Any, override
 from urllib.parse import urlsplit
 
 import httpx
@@ -110,6 +110,7 @@ class Document:
     #: Decoded body bytes; None when the engine no longer holds the body.
     size: int | None
 
+    @override
     def __str__(self) -> str:
         size = "? KB" if self.size is None else f"{self.size / 1024:.1f} KB"
         return f"{self.status} {size} {self.url[:100]}"

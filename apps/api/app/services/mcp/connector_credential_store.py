@@ -14,7 +14,7 @@ from shared.py.wide_events import log
 
 
 class ConnectorCredentialStore:
-    def __init__(self, user_id: str):
+    def __init__(self, user_id: str) -> None:
         self.user_id = user_id
         self._vault = CredentialVault(user_id)
 

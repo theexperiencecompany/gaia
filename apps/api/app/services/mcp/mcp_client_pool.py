@@ -37,7 +37,7 @@ class MCPClientPool:
     def __init__(
         self,
         max_clients: int = 5000,
-    ):
+    ) -> None:
         self._clients: OrderedDict[str, PooledClient] = OrderedDict()
         self._max_clients = max_clients
         self._lock = asyncio.Lock()
@@ -111,7 +111,7 @@ class MCPClientPool:
     async def shutdown(self) -> None:
         """Graceful shutdown of all clients."""
         async with self._lock:
-            for user_id in list(self._clients.keys()):
+            for user_id in tuple(self._clients):
                 await self._evict(user_id)
 
         log.info(f"{LogTag.MCP} MCPClientPool shutdown complete")

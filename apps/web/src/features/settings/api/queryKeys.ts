@@ -1,3 +1,5 @@
+import { settingsKeys } from "@shared/settings/queries";
+
 /** Canonical React Query keys for the self-host /setup endpoints. */
 export const setupKeys = {
   /** Prefix — every /setup read. */
@@ -21,13 +23,4 @@ export const setupKeys = {
 };
 
 /** Canonical React Query keys for the user's own notification preferences and linked accounts. */
-export const preferenceKeys = {
-  /** GET /platform-links. */
-  platformLinks: ["user", "platform-links"] as const,
-  /** GET /notifications/preferences/channels. */
-  channels: ["user", "notification-channels"] as const,
-  /** GET /user/chat-channel-priority. */
-  chatChannelPriority: ["user", "chat-channel-priority"] as const,
-  /** GET /user/quiet-hours. */
-  quietHours: ["user", "quiet-hours"] as const,
-};
+export const preferenceKeys = settingsKeys;

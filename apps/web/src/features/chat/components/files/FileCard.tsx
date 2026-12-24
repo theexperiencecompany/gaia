@@ -2,17 +2,16 @@
 
 import { Spinner } from "@heroui/react";
 import { Cancel01Icon } from "@icons";
+import {
+  getFileTypeExtension,
+  getFormattedFileType,
+} from "@shared/cards/file-types";
 import { formatFileSize } from "@shared/utils";
 import Image from "next/image";
 import type { ReactNode } from "react";
 import { useState } from "react";
-
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { FileTypeIcon } from "@/features/chat/components/files/FileTypeIcon";
-import {
-  getFileTypeExtension,
-  getFormattedFileType,
-} from "@/features/chat/components/files/fileTypeConfig";
 import { isPrivateBlobUrl } from "@/lib/privateBlob";
 import { cn } from "@/lib/utils";
 
@@ -20,11 +19,11 @@ const ICON_SIZE = 36;
 
 /**
  * The surface the card sits on. Depth comes from one layer up: on the chat
- * page that is zinc-800, inside the zinc-800 composer it is zinc-700.
+ * page that is a card, inside the composer it is a control.
  */
 const SURFACE_CLASSES = {
-  page: "bg-zinc-800 hover:bg-zinc-700/70",
-  composer: "bg-zinc-700 hover:bg-zinc-600/60",
+  page: "bg-card hover:bg-tint",
+  composer: "bg-control hover:bg-control-hover",
 } as const;
 
 export type FileCardSurface = keyof typeof SURFACE_CLASSES;
@@ -55,7 +54,7 @@ export function FileCard({
   onPress,
   onRemove,
   actions,
-}: FileCardProps) {
+}: Readonly<FileCardProps>) {
   const [isHovered, setIsHovered] = useState(false);
   const extension = getFileTypeExtension(mimeType, name);
   const sizeLabel =
@@ -64,42 +63,49 @@ export function FileCard({
       : getFormattedFileType(mimeType, name);
   const meta = isUploading ? "Uploading" : sizeLabel;
 
+  let fileIcon: ReactNode;
+  if (isUploading) {
+    fileIcon = (
+      <span className="flex size-9 shrink-0 items-center justify-center">
+        <Spinner size="sm" />
+      </span>
+    );
+  } else if (thumbnailUrl) {
+    fileIcon = (
+      <Image
+        src={thumbnailUrl}
+        unoptimized={isPrivateBlobUrl(thumbnailUrl)}
+        alt={name}
+        width={ICON_SIZE}
+        height={ICON_SIZE}
+        className="size-9 shrink-0 rounded-lg object-cover outline outline-1 -outline-offset-1 outline-line"
+      />
+    );
+  } else {
+    fileIcon = (
+      <FileTypeIcon
+        extension={extension}
+        size={ICON_SIZE}
+        isHovered={isHovered}
+      />
+    );
+  }
+
   const body = (
     <>
-      {isUploading ? (
-        <span className="flex size-9 shrink-0 items-center justify-center">
-          <Spinner size="sm" />
-        </span>
-      ) : thumbnailUrl ? (
-        <Image
-          src={thumbnailUrl}
-          unoptimized={isPrivateBlobUrl(thumbnailUrl)}
-          alt={name}
-          width={ICON_SIZE}
-          height={ICON_SIZE}
-          className="size-9 shrink-0 rounded-lg object-cover outline outline-1 -outline-offset-1 outline-white/10"
-        />
-      ) : (
-        <FileTypeIcon
-          extension={extension}
-          size={ICON_SIZE}
-          isHovered={isHovered}
-        />
-      )}
+      {fileIcon}
       <span className="flex min-w-0 flex-1 flex-col text-left">
-        <span className="truncate text-sm font-medium text-zinc-100">
-          {name}
-        </span>
+        <span className="truncate text-sm font-medium text-ink">{name}</span>
         <span
           className={cn(
-            "text-xs text-zinc-400 tabular-nums",
+            "text-xs text-ink-muted tabular-nums",
             onPress && "group-hover/file:hidden",
           )}
         >
           {meta}
         </span>
         {onPress && (
-          <span className="hidden text-xs text-zinc-500 group-hover/file:inline">
+          <span className="hidden text-xs text-ink-faint group-hover/file:inline">
             Click to open
           </span>
         )}

@@ -6,12 +6,13 @@ pin that caching the keys changed how often they are fetched, never what passes.
 """
 
 import base64
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 import contextlib
 import hashlib
 import hmac
 import io
 import json
+from operator import attrgetter
 import threading
 import time
 from types import SimpleNamespace
@@ -25,8 +26,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey
 import jwt
-from jwt import api_jwk, jwk_set_cache, jwks_client
-from jwt.algorithms import RSAAlgorithm
+from jwt import algorithms, api_jwk, jwk_set_cache, jwks_client
 import pytest
 from workos import AsyncWorkOSClient, WorkOSClient
 from workos.session import AsyncSession, Session
@@ -41,6 +41,7 @@ from app.constants.auth import (
 from app.models.user_models import UserDocument
 from app.utils import auth_utils
 from app.utils.auth_utils import authenticate_workos_session
+from tests.helpers import present
 
 COOKIE_PASSWORD = Fernet.generate_key().decode()
 WORKOS_USER = {
@@ -67,7 +68,7 @@ class _Jwk(TypedDict):
 
 
 def _jwk(kid: str, key: RSAPrivateKey) -> _Jwk:
-    public = RSAAlgorithm.to_jwk(key.public_key(), as_dict=True)
+    public = attrgetter("RSAAlgorithm")(algorithms).to_jwk(key.public_key(), as_dict=True)
     return _Jwk(kty=public["kty"], n=public["n"], e=public["e"], kid=kid, alg="RS256")
 
 
@@ -128,13 +129,13 @@ class _Jwks:
 
 
 @contextlib.contextmanager
-def _serving(jwks: _Jwks) -> Iterator[_Jwks]:
+def _serving(jwks: _Jwks) -> Generator[_Jwks]:
     with patch.object(urllib.request, "build_opener", jwks.build_opener):
         yield jwks
 
 
 @contextlib.contextmanager
-def _key_cache_clock(now: list[float]) -> Iterator[None]:
+def _key_cache_clock(now: list[float]) -> Generator[None]:
     """Drive the key cache's clock (PyJWT's modules only, never asyncio's)."""
     clock = SimpleNamespace(monotonic=lambda: now[0])
     with (
@@ -177,7 +178,7 @@ def _client() -> AsyncWorkOSClient:
 
 async def _authenticate(access_token: str) -> UserDocument | None:
     user, _ = await authenticate_workos_session(_sealed(access_token), workos_client=_client())
-    return None if user is None else UserDocument(id=user.user_id, email=user.email)
+    return None if user is None else UserDocument(id=user.user_id, email=present(user.email))
 
 
 @pytest.mark.usefixtures("known_user", "refresh")

@@ -32,6 +32,7 @@ from app.models import agent_models
 from app.models.agent_models import AgentConfigurable
 from tests._harness.context_chain import comms_turn_messages, message_in_slot, text_of
 from tests._harness.context_sources import ContextSources, fake_context_sources
+from tests.helpers import present
 
 CONFIDENT_LOGIT = 5.0
 WEAK_LOGIT = -9.0
@@ -83,12 +84,12 @@ class MemoryStores:
         yield patch.object(
             memory_vectors,
             "nearest_memories",
-            new=AsyncMock(return_value=[(str(self.row.id), WEAK_COSINE)]),
+            new=AsyncMock(return_value=[(self.row, WEAK_COSINE)]),
         )
         yield patch.object(pg_store, "fts_search", new=AsyncMock(return_value=[]))
-        yield patch.object(pg_store, "get_memories_by_ids", new=AsyncMock(return_value=[self.row]))
+        yield patch.object(pg_store, "get_memories_by_ids", new=AsyncMock(return_value=[]))
         yield patch.object(pg_store, "get_entities_for_memories", new=AsyncMock(return_value={}))
-        yield patch.object(pg_store, "get_memories_for_entities", new=AsyncMock(return_value=[]))
+        yield patch.object(pg_store, "get_sibling_memories", new=AsyncMock(return_value=[]))
         yield patch.object(retrieval, "rerank", new=self.rerank)
 
 
@@ -139,7 +140,9 @@ async def _run_turn(stores: MemoryStores, request: str, task: str) -> str:
         ctx, error = await prepare_executor_execution(brief, configurable)
 
     assert error is None and ctx is not None
-    return text_of(message_in_slot(ctx.initial_state["messages"], PromptSlot.MEMORY_RECALL))
+    return text_of(
+        message_in_slot(present(ctx.initial_state)["messages"], PromptSlot.MEMORY_RECALL)
+    )
 
 
 @pytest.mark.integration

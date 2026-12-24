@@ -25,14 +25,15 @@ SERVICES=("$@")
 TIMEOUT="${DEPLOY_CONVERGE_TIMEOUT:-600}"
 DEADLINE=$(( $(date +%s) + TIMEOUT ))
 
-# No `|| echo ""`: an empty state reads as "untouched", which is converged, so a
-# failed inspect (a tailnet blip, a misspelt service) used to pass on the first
-# poll. The exit inside the command substitution fails the caller's assignment.
-svc_field() {
-  docker --context prod service inspect "gaia-prod_$1" --format "$2" || {
-    echo "::error::cannot inspect gaia-prod_$1 — an unreadable service is not a converged one" >&2
-    exit 1
-  }
+PREFIX="gaia-prod_"
+
+# Prints "<service>|<update state>|<declared replicas>" for every service. One call for all
+# of them: each docker call opens its own SSH connection, and one per field took 40 s a round.
+# An untouched service has no UpdateStatus (a bare .State errors on it), and a global-mode
+# one has no replica count; both print empty.
+read_services() {
+  docker --context prod service inspect "${SERVICES[@]/#/$PREFIX}" \
+    --format '{{.Spec.Name}}|{{if .UpdateStatus}}{{.UpdateStatus.State}}{{end}}|{{if .Spec.Mode.Replicated}}{{.Spec.Mode.Replicated.Replicas}}{{end}}'
 }
 
 echo "Waiting for ${SERVICES[*]} to converge (up to ${TIMEOUT}s)..."
@@ -41,10 +42,21 @@ while true; do
   pending=""
   status=""
 
+  # No `|| true`: an empty state reads as "untouched", which is converged, so a failed
+  # inspect (a tailnet blip, a misspelt service) would pass on the first poll.
+  specs=$(read_services) || {
+    echo "::error::cannot inspect ${SERVICES[*]} — an unreadable service is not a converged one" >&2
+    exit 1
+  }
+  tasks=$(docker --context prod service ps "${SERVICES[@]/#/$PREFIX}" \
+    --filter desired-state=running --format '{{.Name}} {{.CurrentState}}' 2>/dev/null || true)
+
   for svc in "${SERVICES[@]}"; do
-    # An untouched service has no UpdateStatus at all, and a bare
-    # .UpdateStatus.State errors on it (nil pointer) instead of printing "".
-    state=$(svc_field "$svc" '{{if .UpdateStatus}}{{.UpdateStatus.State}}{{end}}')
+    spec=$(grep -F "${PREFIX}${svc}|" <<< "$specs") || {
+      echo "::error::cannot inspect ${PREFIX}${svc} — an unreadable service is not a converged one" >&2
+      exit 1
+    }
+    IFS='|' read -r _ state want <<< "$spec"
 
     case "$state" in
       rollback_*|paused)
@@ -54,12 +66,7 @@ while true; do
         ;;
     esac
 
-    # Declared replicas; empty for a global-mode service, which has no count.
-    want=$(svc_field "$svc" '{{if .Spec.Mode.Replicated}}{{.Spec.Mode.Replicated.Replicas}}{{end}}')
-    running=$(docker --context prod service ps "gaia-prod_${svc}" \
-      --filter desired-state=running --format '{{.CurrentState}}' 2>/dev/null \
-      | grep -c "^Running" || true)
-    running=${running:-0}
+    running=$(grep -c "^${PREFIX}${svc}\.[^ ]* Running" <<< "$tasks" || true)
 
     status="${status}${svc}=${running}/${want:-?}(${state:-untouched}) "
 
@@ -83,5 +90,5 @@ while true; do
   fi
 
   echo "  ... waiting (${status}$(( DEADLINE - now ))s remaining)"
-  sleep 15
+  sleep 5
 done

@@ -14,7 +14,7 @@ interface LiveKeyboardProps {
  * text input, so focus goes to an off-screen input whose edits useLiveInput
  * forwards to the page.
  */
-export function LiveKeyboard({ live, className }: LiveKeyboardProps) {
+export function LiveKeyboard({ live, className }: Readonly<LiveKeyboardProps>) {
   return (
     <>
       {/* A raw input on purpose: it is never seen, only focused, and HeroUI's
@@ -27,7 +27,7 @@ export function LiveKeyboard({ live, className }: LiveKeyboardProps) {
         autoCorrect="off"
         spellCheck={false}
         aria-label="Type into the live browser"
-        className="fixed -left-[1000px] top-0 size-px text-[16px] opacity-0"
+        className="fixed -left-250 top-0 size-px text-base opacity-0"
       />
       <GaiaButton
         shape="pill"

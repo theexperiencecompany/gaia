@@ -212,6 +212,13 @@ describe("convertToTelegramHtml", () => {
     );
   });
 
+  it("keeps text shaped like a placeholder from repeating a link", () => {
+    const out = convertToTelegramHtml(
+      "[x](https://a.example) \uE0000\uE000 end",
+    );
+    expect(out).toBe('<a href="https://a.example">x</a> 0 end');
+  });
+
   it("does not collide with ' N ' substrings in ordinary text", () => {
     // The internal placeholder sentinel must never match real text.
     expect(convertToTelegramHtml("I have 3 apples and 12 oranges")).toBe(
@@ -664,5 +671,32 @@ describe("formatBotError", () => {
 
   afterAll(() => {
     consoleSpy.mockRestore();
+  });
+});
+
+describe("text with a very long run of one character", () => {
+  const withinASecond = (run: () => void): void => {
+    const started = performance.now();
+    run();
+    expect(performance.now() - started).toBeLessThan(1000);
+  };
+
+  it("does not hold up the bot while blank lines are formatted", () => {
+    withinASecond(() => convertToTelegramHtml("\n".repeat(100_000)));
+  });
+
+  it("does not hold up the bot on a code block that never closes", () => {
+    for (const run of ["a", " "])
+      withinASecond(() =>
+        convertToTelegramHtml(`\`\`\`${run.repeat(100_000)}`),
+      );
+  });
+
+  it("does not hold up the bot while tags are stripped", () => {
+    withinASecond(() => htmlToPlainText("<".repeat(100_000)));
+  });
+
+  it("keeps the indent of a nested bullet after a blank line", () => {
+    expect(convertToTelegramHtml("- a\n\n  - b")).toBe("• a\n\n  • b");
   });
 });

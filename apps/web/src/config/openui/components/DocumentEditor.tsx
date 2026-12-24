@@ -6,13 +6,14 @@ import {
   DropdownMenu,
   DropdownTrigger,
 } from "@heroui/react";
-import { ArrowDown01Icon, Copy01Icon, Tick01Icon } from "@icons";
+import { Copy01Icon, Tick01Icon } from "@icons";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
 import StarterKit from "@tiptap/starter-kit";
 import React from "react";
 import type { z } from "zod";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { ChevronDown } from "@/components/shared/icons";
 import { copyWithFeedback } from "@/lib/clipboard";
 import { ToolCard } from "../primitives/ToolCard";
 import type { textDocumentSchema } from "../promptSpecs";
@@ -89,19 +90,21 @@ interface ToolbarButtonProps {
   children: React.ReactNode;
 }
 
-function ToolbarButton({ active, onClick, children }: ToolbarButtonProps) {
+function ToolbarButton({
+  active,
+  onClick,
+  children,
+}: Readonly<ToolbarButtonProps>) {
   return (
     <GaiaButton
-      variant="ghost"
+      variant={active ? "default-solid" : "ghost"}
       size="sm"
       onPress={() => onClick()}
-      className={[
-        "h-7 min-w-7 rounded px-1.5",
-        "text-xs font-semibold transition-all duration-100",
-        active
-          ? "bg-zinc-600 text-zinc-100"
-          : "text-zinc-400 hover:bg-zinc-500 hover:text-zinc-50",
-      ].join(" ")}
+      tone={active ? "ink" : "muted"}
+      hoverTone="ink"
+      shape="sm"
+      inset="tight"
+      className="h-7 min-w-7 text-xs font-semibold transition-colors duration-100"
     >
       {children}
     </GaiaButton>
@@ -134,8 +137,7 @@ export function TextDocumentView(props: z.infer<typeof textDocumentSchema>) {
     shouldRerenderOnTransaction: true,
     editorProps: {
       attributes: {
-        class:
-          "outline-none text-sm text-zinc-200 leading-relaxed min-h-[120px]",
+        class: "outline-none text-sm text-ink leading-relaxed min-h-[120px]",
       },
     },
   });
@@ -176,13 +178,13 @@ export function TextDocumentView(props: z.infer<typeof textDocumentSchema>) {
     <ToolCard size="wide" className="openui-document">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <span className="text-sm font-semibold text-zinc-100">{title}</span>
+        <span className="text-sm font-semibold text-ink">{title}</span>
 
         {/* Copy button group */}
         <div
           className={[
-            "flex items-center rounded-lg overflow-hidden transition-all duration-150",
-            copied ? "bg-emerald-500/20" : "bg-white/[0.06]",
+            "flex items-center rounded-lg overflow-hidden transition-colors duration-150",
+            copied ? "bg-success-soft" : "bg-tint",
           ].join(" ")}
         >
           {/* Main copy button — copies as markdown */}
@@ -195,7 +197,7 @@ export function TextDocumentView(props: z.infer<typeof textDocumentSchema>) {
             aria-label={copied ? "Copied" : "Copy as Markdown"}
           >
             {copied ? (
-              <Tick01Icon size={14} className="text-emerald-400" />
+              <Tick01Icon size={14} className="text-success" />
             ) : (
               <Copy01Icon size={14} />
             )}
@@ -205,7 +207,7 @@ export function TextDocumentView(props: z.infer<typeof textDocumentSchema>) {
           <div
             className={[
               "h-4 w-px",
-              copied ? "bg-emerald-500/30" : "bg-zinc-600",
+              copied ? "bg-success-soft" : "bg-control-hover",
             ].join(" ")}
           />
 
@@ -219,9 +221,10 @@ export function TextDocumentView(props: z.infer<typeof textDocumentSchema>) {
                 tone={copied ? "default" : "muted"}
                 aria-label="Copy options"
               >
-                <ArrowDown01Icon
-                  size={12}
-                  className={copied ? "text-emerald-400" : undefined}
+                <ChevronDown
+                  width={12}
+                  height={12}
+                  className={copied ? "text-success" : undefined}
                 />
               </GaiaButton>
             </DropdownTrigger>
@@ -258,23 +261,23 @@ export function TextDocumentView(props: z.infer<typeof textDocumentSchema>) {
         <div className="space-y-1">
           {fields.map((field) => (
             <div key={JSON.stringify(field)} className="flex gap-2 text-sm">
-              <span className="min-w-16 shrink-0 font-medium text-zinc-400">
+              <span className="min-w-16 shrink-0 font-medium text-ink-muted">
                 {field.label}
               </span>
-              <span className="text-zinc-200">{field.value}</span>
+              <span className="text-ink">{field.value}</span>
             </div>
           ))}
         </div>
       )}
 
       {/* Divider */}
-      <div className="h-px bg-zinc-700" />
+      <div className="h-px bg-control" />
 
       {/* Bubble menu — appears on text selection */}
       {editor && (
         <BubbleMenu
           editor={editor}
-          className="flex items-center gap-0.5 rounded-2xl bg-zinc-700 p-1 shadow-lg"
+          className="flex items-center gap-0.5 rounded-2xl bg-control p-1"
         >
           <ToolbarButton
             active={editor.isActive("heading", { level: 1 })}
@@ -298,7 +301,7 @@ export function TextDocumentView(props: z.infer<typeof textDocumentSchema>) {
           >
             P
           </ToolbarButton>
-          <div className="mx-1 h-4 w-px bg-zinc-600" />
+          <div className="mx-1 h-4 w-px bg-ink-ghost" />
           <ToolbarButton
             active={editor.isActive("bold")}
             onClick={() => editor.chain().focus().toggleBold().run()}
@@ -324,23 +327,23 @@ export function TextDocumentView(props: z.infer<typeof textDocumentSchema>) {
       <div
         className={[
           "[&_.ProseMirror>*:first-child]:mt-0",
-          "[&_.ProseMirror_h1]:mt-5 [&_.ProseMirror_h1]:mb-2 [&_.ProseMirror_h1]:text-lg [&_.ProseMirror_h1]:font-semibold [&_.ProseMirror_h1]:leading-snug [&_.ProseMirror_h1]:text-zinc-100",
-          "[&_.ProseMirror_h2]:mt-4 [&_.ProseMirror_h2]:mb-1.5 [&_.ProseMirror_h2]:text-base [&_.ProseMirror_h2]:font-semibold [&_.ProseMirror_h2]:leading-snug [&_.ProseMirror_h2]:text-zinc-100",
-          "[&_.ProseMirror_h3]:mt-3 [&_.ProseMirror_h3]:mb-1 [&_.ProseMirror_h3]:text-sm [&_.ProseMirror_h3]:font-semibold [&_.ProseMirror_h3]:text-zinc-200",
-          "[&_.ProseMirror_h4]:mt-3 [&_.ProseMirror_h4]:mb-1 [&_.ProseMirror_h4]:text-sm [&_.ProseMirror_h4]:font-semibold [&_.ProseMirror_h4]:text-zinc-300",
-          "[&_.ProseMirror_:is(h5,h6)]:mt-3 [&_.ProseMirror_:is(h5,h6)]:mb-1 [&_.ProseMirror_:is(h5,h6)]:text-xs [&_.ProseMirror_:is(h5,h6)]:font-semibold [&_.ProseMirror_:is(h5,h6)]:uppercase [&_.ProseMirror_:is(h5,h6)]:tracking-wide [&_.ProseMirror_:is(h5,h6)]:text-zinc-400",
-          "[&_.ProseMirror_p]:text-sm [&_.ProseMirror_p]:leading-relaxed [&_.ProseMirror_p]:text-zinc-300 [&_.ProseMirror_p+p]:mt-2.5",
-          "[&_.ProseMirror_strong]:font-semibold [&_.ProseMirror_strong]:text-zinc-100",
-          "[&_.ProseMirror_em]:italic [&_.ProseMirror_s]:line-through [&_.ProseMirror_s]:text-zinc-400",
-          "[&_.ProseMirror_a]:font-medium [&_.ProseMirror_a]:text-accent [&_.ProseMirror_a]:underline [&_.ProseMirror_a]:decoration-accent/40 [&_.ProseMirror_a]:underline-offset-2 [&_.ProseMirror_a]:transition-colors hover:[&_.ProseMirror_a]:decoration-accent",
+          "[&_.ProseMirror_h1]:mt-5 [&_.ProseMirror_h1]:mb-2 [&_.ProseMirror_h1]:text-lg [&_.ProseMirror_h1]:font-semibold [&_.ProseMirror_h1]:leading-snug [&_.ProseMirror_h1]:text-ink",
+          "[&_.ProseMirror_h2]:mt-4 [&_.ProseMirror_h2]:mb-1.5 [&_.ProseMirror_h2]:text-base [&_.ProseMirror_h2]:font-semibold [&_.ProseMirror_h2]:leading-snug [&_.ProseMirror_h2]:text-ink",
+          "[&_.ProseMirror_h3]:mt-3 [&_.ProseMirror_h3]:mb-1 [&_.ProseMirror_h3]:text-sm [&_.ProseMirror_h3]:font-semibold [&_.ProseMirror_h3]:text-ink",
+          "[&_.ProseMirror_h4]:mt-3 [&_.ProseMirror_h4]:mb-1 [&_.ProseMirror_h4]:text-sm [&_.ProseMirror_h4]:font-semibold [&_.ProseMirror_h4]:text-ink-body",
+          "[&_.ProseMirror_:is(h5,h6)]:mt-3 [&_.ProseMirror_:is(h5,h6)]:mb-1 [&_.ProseMirror_:is(h5,h6)]:text-xs [&_.ProseMirror_:is(h5,h6)]:font-semibold [&_.ProseMirror_:is(h5,h6)]:uppercase [&_.ProseMirror_:is(h5,h6)]:tracking-wide [&_.ProseMirror_:is(h5,h6)]:text-ink-muted",
+          "[&_.ProseMirror_p]:text-sm [&_.ProseMirror_p]:leading-relaxed [&_.ProseMirror_p]:text-ink-body [&_.ProseMirror_p+p]:mt-2.5",
+          "[&_.ProseMirror_strong]:font-semibold [&_.ProseMirror_strong]:text-ink",
+          "[&_.ProseMirror_em]:italic [&_.ProseMirror_s]:line-through [&_.ProseMirror_s]:text-ink-muted",
+          "[&_.ProseMirror_a]:font-medium [&_.ProseMirror_a]:text-accent [&_.ProseMirror_a]:underline [&_.ProseMirror_a]:decoration-accent-soft [&_.ProseMirror_a]:underline-offset-2 [&_.ProseMirror_a]:transition-colors hover:[&_.ProseMirror_a]:decoration-accent",
           "[&_.ProseMirror_ul]:my-2 [&_.ProseMirror_ul]:list-disc [&_.ProseMirror_ul]:pl-5",
           "[&_.ProseMirror_ol]:my-2 [&_.ProseMirror_ol]:list-decimal [&_.ProseMirror_ol]:pl-5",
-          "[&_.ProseMirror_li]:my-0.5 [&_.ProseMirror_li]:text-sm [&_.ProseMirror_li]:leading-relaxed [&_.ProseMirror_li]:text-zinc-300 [&_.ProseMirror_li]:marker:text-zinc-500",
+          "[&_.ProseMirror_li]:my-0.5 [&_.ProseMirror_li]:text-sm [&_.ProseMirror_li]:leading-relaxed [&_.ProseMirror_li]:text-ink-body [&_.ProseMirror_li]:marker:text-ink-faint",
           "[&_.ProseMirror_li>ul]:my-1 [&_.ProseMirror_li>ol]:my-1",
-          "[&_.ProseMirror_blockquote]:my-2 [&_.ProseMirror_blockquote]:border-l-2 [&_.ProseMirror_blockquote]:border-zinc-600 [&_.ProseMirror_blockquote]:pl-3 [&_.ProseMirror_blockquote]:text-zinc-400 [&_.ProseMirror_blockquote]:italic",
-          "[&_.ProseMirror_code]:rounded [&_.ProseMirror_code]:bg-zinc-800 [&_.ProseMirror_code]:px-1 [&_.ProseMirror_code]:py-0.5 [&_.ProseMirror_code]:font-mono [&_.ProseMirror_code]:text-[0.8125rem] [&_.ProseMirror_code]:text-zinc-200",
-          "[&_.ProseMirror_pre]:my-2 [&_.ProseMirror_pre]:overflow-x-auto [&_.ProseMirror_pre]:rounded-xl [&_.ProseMirror_pre]:bg-zinc-950 [&_.ProseMirror_pre]:p-3 [&_.ProseMirror_pre]:text-[0.8125rem] [&_.ProseMirror_pre]:leading-relaxed [&_.ProseMirror_pre_code]:bg-transparent [&_.ProseMirror_pre_code]:p-0",
-          "[&_.ProseMirror_hr]:my-4 [&_.ProseMirror_hr]:border-zinc-700",
+          "[&_.ProseMirror_blockquote]:my-2 [&_.ProseMirror_blockquote]:border-l-2 [&_.ProseMirror_blockquote]:border-line-strong [&_.ProseMirror_blockquote]:pl-3 [&_.ProseMirror_blockquote]:text-ink-muted [&_.ProseMirror_blockquote]:italic",
+          "[&_.ProseMirror_code]:rounded [&_.ProseMirror_code]:bg-card [&_.ProseMirror_code]:px-1 [&_.ProseMirror_code]:py-0.5 [&_.ProseMirror_code]:font-mono [&_.ProseMirror_code]:text-[0.8125rem] [&_.ProseMirror_code]:text-ink",
+          "[&_.ProseMirror_pre]:my-2 [&_.ProseMirror_pre]:overflow-x-auto [&_.ProseMirror_pre]:rounded-xl [&_.ProseMirror_pre]:bg-sunken [&_.ProseMirror_pre]:p-3 [&_.ProseMirror_pre]:text-[0.8125rem] [&_.ProseMirror_pre]:leading-relaxed [&_.ProseMirror_pre_code]:bg-transparent [&_.ProseMirror_pre_code]:p-0",
+          "[&_.ProseMirror_hr]:my-4 [&_.ProseMirror_hr]:border-line-strong",
         ].join(" ")}
       >
         <EditorContent editor={editor} />

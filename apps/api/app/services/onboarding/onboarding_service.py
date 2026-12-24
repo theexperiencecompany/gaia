@@ -19,6 +19,7 @@ from app.models.user_models import (
     OnboardingStatusResponse,
     OnboardingSubdocument,
     OnboardingUser,
+    OwnOnboardingStatus,
     UserDocument,
 )
 from app.services.analytics_service import capture, identify_user
@@ -50,6 +51,8 @@ from shared.py.analytics.catalog.onboarding import (
 )
 from shared.py.wide_events import log
 
+USER_NOT_FOUND = "User not found"
+
 
 def _onboarding_status(user: UserDocument) -> OnboardingStatusResponse:
     """Return the client-facing onboarding state of user, with self-host's completion synthesized."""
@@ -61,6 +64,7 @@ def _onboarding_status(user: UserDocument) -> OnboardingStatusResponse:
         preferences=onboarding_data.preferences or OnboardingPreferences.model_validate({}),
         first_message_conversation_id=onboarding_data.first_message_conversation_id,
         getting_started_conversation_id=onboarding_data.getting_started_conversation_id,
+        steps_reached=[step for step in OnboardingStep if step in onboarding_data.steps_reached],
     )
 
 
@@ -101,7 +105,7 @@ async def complete_onboarding(
         if updated_user is None:
             existing = await user_repository.get(user_id)
             if existing is None:
-                raise HTTPException(status_code=404, detail="User not found")
+                raise HTTPException(status_code=404, detail=USER_NOT_FOUND)
             log.info(
                 f"{LogTag.ONBOARDING} complete_onboarding replay — onboarding already submitted",
                 user_id=user_id,
@@ -221,7 +225,7 @@ async def get_user_onboarding_status(user_id: str) -> OnboardingStatusResponse:
         user = await user_repository.get(user_id)
 
         if user is None:
-            raise HTTPException(status_code=404, detail="User not found")
+            raise HTTPException(status_code=404, detail=USER_NOT_FOUND)
 
         return _onboarding_status(user)
 
@@ -238,6 +242,14 @@ async def get_user_onboarding_status(user_id: str) -> OnboardingStatusResponse:
         raise HTTPException(status_code=500, detail="An internal error occurred") from e
 
 
+async def get_own_onboarding_status(user_id: str) -> OwnOnboardingStatus:
+    """Get the status with whether they ever used GAIA: a query more, so apart from what each page load asks."""
+    status = await get_user_onboarding_status(user_id)
+    return OwnOnboardingStatus(
+        **dict(status), has_used_gaia=await conversation_repository.has_used_gaia(user_id)
+    )
+
+
 async def update_onboarding_preferences(
     user_id: str, preferences: OnboardingPreferences
 ) -> OnboardingUser:
@@ -248,7 +260,7 @@ async def update_onboarding_preferences(
         # fields) can't clobber each other.
         updated_user = await user_repository.update_onboarding_preferences(user_id, preferences)
         if updated_user is None:
-            raise HTTPException(status_code=404, detail="User not found")
+            raise HTTPException(status_code=404, detail=USER_NOT_FOUND)
 
         log.info(
             f"{LogTag.ONBOARDING} Onboarding preferences updated successfully for user",
@@ -276,38 +288,35 @@ async def save_onboarding_answers(user_id: str, answers: OnboardingAnswers) -> O
     Written long before completion: the platform-link opener and the seeded
     first conversation are composed from these stored answers.
     """
-    # Unsent stays unset: a page cached from before Q3 must not null a stored answer.
-    heard_from = answers.model_dump(include={"heard_from"}, exclude_unset=True)
-    preferences = OnboardingPreferences(
-        profession=answers.profession,
-        needs=answers.needs,
-        other_need=answers.other_need,
-        language=answers.language,
-        **heard_from,
-    )
+    # Unsent stays unset: a page cached from before a question existed must not null a stored answer.
+    preferences = OnboardingPreferences.model_validate(answers.model_dump(exclude_unset=True))
 
     @unit_of_work
     async def save() -> UserDocument:
         updated = await user_repository.update_onboarding_preferences(user_id, preferences)
         if updated is None:
-            raise HTTPException(status_code=404, detail="User not found")
+            raise HTTPException(status_code=404, detail=USER_NOT_FOUND)
         await record_onboarding_step(user_id, OnboardingStep.QUESTIONS_ANSWERED, answers=answers)
         return updated
 
     updated_user = await save()
+    user = _onboarding_user(updated_user)
 
     # Detached on purpose: the wizard's next screens are the latency budget for
     # the model call the seeded conversation needs; a miss only costs the chips.
+    # Written from every stored answer: completion looks it up by those, not by this save's.
     spawn_background_task(
         prewarm_first_question(
-            user_id, preferences, next(iter(linked_platforms_of(updated_user)), None)
+            user_id,
+            user.onboarding.preferences,
+            next(iter(linked_platforms_of(updated_user)), None),
         ),
         name=f"prewarm_first_question:{user_id}",
     )
     # On the person, so every later event and cohort can be cut by acquisition source.
     if answers.heard_from is not None:
         identify_user(UserId(user_id), {"heard_from": answers.heard_from.value})
-    return _onboarding_user(updated_user)
+    return user
 
 
 async def record_onboarding_step(
@@ -355,7 +364,7 @@ async def reset_onboarding(
     user = await user_repository.get(user_id)
 
     if user is None:
-        raise HTTPException(status_code=404, detail="User not found")
+        raise HTTPException(status_code=404, detail=USER_NOT_FOUND)
 
     # Abort any in-flight pipeline first so it can't emit stage events after the
     # doc is wiped.

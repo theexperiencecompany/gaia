@@ -35,6 +35,7 @@ from app.models.execute_models import (
 )
 from shared.py.approvals import ActionResult
 from tests.factories import make_tool_call
+from tests.helpers import last_await
 
 MODULE = "app.agents.tools.execute.execute_tool"
 GRANT_ID = "6812f0b3c9a14e2b7d5a9100"
@@ -247,7 +248,7 @@ class TestExecuteToolScope:
         """The executor's space is the whole registry — scoping it would refuse every tool it is supposed to run."""
         with patch(f"{MODULE}.dispatch_tool", new=AsyncMock(return_value=_ok())) as dispatch:
             await _invoke(execute)
-        assert dispatch.await_args.kwargs["space"] == ToolSpace(
+        assert last_await(dispatch).kwargs["space"] == ToolSpace(
             effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL, tool_names=None
         )
 
@@ -260,7 +261,7 @@ class TestExecuteToolScope:
         )
         with patch(f"{MODULE}.dispatch_tool", new=AsyncMock(return_value=_ok())) as dispatch:
             await _invoke(proxy)
-        assert dispatch.await_args.kwargs["space"].tool_names == {"GMAIL_SEND_EMAIL"}
+        assert last_await(dispatch).kwargs["space"].tool_names == {"GMAIL_SEND_EMAIL"}
 
     async def test_a_scoped_instance_keeps_the_proxy_name(self) -> None:
         """The name is a constant five other seams key on (HIL unwrap, the stream formatter, the analytics dedupe) — a per-agent instance must not rename it."""
@@ -316,7 +317,7 @@ class TestAConnectedAppsAsk:
                 config={"configurable": {"user_id": USER_ID, "connected_app_grant_id": GRANT_ID}},
             )
 
-        space = dispatch.await_args.kwargs["space"]
+        space = last_await(dispatch).kwargs["space"]
         assert space.exposure is Exposure.EXTERNAL
         assert space.app == ConnectedApp(grant_id=GRANT_ID, name="Claude")
 
@@ -355,7 +356,7 @@ class TestAConnectedAppsAsk:
 
         active.assert_awaited_once_with(GRANT_ID)
         client.assert_awaited_once_with("client-1")
-        assert dispatch.await_args.kwargs["space"] == ToolSpace(
+        assert last_await(dispatch).kwargs["space"] == ToolSpace(
             effect=AllowedEffect.READ_ONLY,
             exposure=Exposure.EXTERNAL,
             tool_names={"create_todo"},
@@ -454,7 +455,7 @@ class TestExecuteToolCall:
                 ),
                 config=CONFIG,
             )
-        kwargs = dispatch.await_args.kwargs
+        kwargs = last_await(dispatch).kwargs
         assert kwargs["user_id"] == USER_ID
         assert kwargs["tool_name"] == "GMAIL_SEND_EMAIL"
         assert kwargs["data"] == {"to": "a"}
@@ -470,7 +471,9 @@ class TestExecuteToolCall:
                 ),
                 config={},
             )
-        assert dispatch.await_args.kwargs["config"]["configurable"] == {"execute_call_id": "call_x"}
+        assert last_await(dispatch).kwargs["config"]["configurable"] == {
+            "execute_call_id": "call_x"
+        }
 
     @pytest.mark.regression
     async def test_data_sent_as_a_json_encoded_object_is_dispatched_as_that_object(self) -> None:
@@ -487,7 +490,7 @@ class TestExecuteToolCall:
                 ),
                 config=CONFIG,
             )
-        assert dispatch.await_args.kwargs["data"] == {"fields": ["id", "from"], "timeframe": "1m"}
+        assert last_await(dispatch).kwargs["data"] == {"fields": ["id", "from"], "timeframe": "1m"}
 
     @pytest.mark.parametrize("data", ['["a", "b"]', "not json", "{broken"])
     async def test_data_that_is_not_an_object_still_fails_the_args_schema(self, data: str) -> None:

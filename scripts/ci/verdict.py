@@ -76,6 +76,9 @@ Subcommands:
         job's post then skips it.
     reuse-plan --repo R --workflow W --branch B --base B --head-sha S --run-id N --event E
         Write `reused`: the checks whose last pass on this PR still holds.
+    passed-jobs --repo R --workflow W --branch B --base B --run-id N
+        On a manual run: the jobs this branch's earlier manual runs passed and
+        nothing changed since. detect does not start them again.
     queue-verified --repo R --workflow W --sha S
         Write `queue_run` / `queue_run_url`: the green merge_group run that
         already checked S, or empty (full tier), including when the API fails.
@@ -110,7 +113,8 @@ import subprocess
 import sys
 import time
 import tomllib
-from typing import NamedTuple, TypedDict
+from typing import NamedTuple, TypedDict, cast
+import urllib.parse
 import zipfile
 
 from lib import nx_affected, output_findings, test_slices
@@ -554,7 +558,7 @@ def _is_member(lane: str, family: str) -> bool:
 def _load_verdicts(directory: Path) -> dict[str, VerdictDoc]:
     found: dict[str, VerdictDoc] = {}
     for path in sorted(directory.rglob("*.json")):
-        doc: VerdictDoc = json.loads(path.read_text())
+        doc = cast("VerdictDoc", json.loads(path.read_text()))
         found[doc["lane"]] = doc
     return found
 
@@ -938,7 +942,7 @@ _TRACEBACK_LOCATION = re.compile(r"^(?P<file>\S+\.py):(?P<line>\d+): ", re.MULTI
 
 
 def _location_from_traceback(text: str) -> tuple[str, int] | None:
-    matches = _TRACEBACK_LOCATION.findall(text)
+    matches = cast("list[tuple[str, str]]", _TRACEBACK_LOCATION.findall(text))
     if not matches:
         return None
     file_path, line = matches[-1]
@@ -969,6 +973,8 @@ class JUnitCase(NamedTuple):
     detail: str
     # The module never imported, so no test in it ran: pytest's own word for it.
     collection_failure: bool = False
+    # Setup, call and teardown.
+    seconds: float = 0.0
 
 
 # The <error> message pytest writes for a test module it could not import.
@@ -977,7 +983,7 @@ COLLECTION_FAILURE = "collection failure"
 
 def _first_tree_location(text: str) -> tuple[str, int] | None:
     """Return the first rootdir-relative frame: the test tree's own line, not the base code below it."""
-    for file_path, line in _TRACEBACK_LOCATION.findall(text):
+    for file_path, line in cast("list[tuple[str, str]]", _TRACEBACK_LOCATION.findall(text)):
         if not file_path.startswith("/"):
             return file_path, int(line)
     return None
@@ -996,9 +1002,9 @@ def _read_junit(path: str, path_prefix: str = "") -> list[JUnitCase]:
     # subcommand runs under a plain python3 that has no defusedxml.
     from defusedxml.ElementTree import parse as parse_xml
 
-    root = parse_xml(path).getroot()
+    report = parse_xml(path)
     cases: list[JUnitCase] = []
-    for case in root.iter("testcase"):
+    for case in report.iter("testcase"):
         problems = [n for tag in ("failure", "error") for n in case.iter(tag)]
         text = "\n".join(p.text or p.get("message", "") for p in problems)
         collection_failure = any(p.get("message") == COLLECTION_FAILURE for p in problems)
@@ -1020,9 +1026,29 @@ def _read_junit(path: str, path_prefix: str = "") -> list[JUnitCase]:
                 skipped=case.find("skipped") is not None,
                 detail=_junit_detail(text),
                 collection_failure=collection_failure,
+                seconds=float(case.get("time", "0")),
             )
         )
     return cases
+
+
+def _test_file(classname: str) -> str | None:
+    """Return the file a dotted JUnit classname (module, then classes) names, from the cwd."""
+    parts = classname.split(".")
+    for end in range(len(parts), 0, -1):
+        path = "/".join(parts[:end]) + ".py"
+        if Path(path).is_file():
+            return path
+    return None
+
+
+def _write_timings(cases: list[JUnitCase], out: Path) -> None:
+    """Write the seconds each test file took, which the next run's slice plan packs by."""
+    seconds: dict[str, float] = {}
+    for case in cases:
+        if path := _test_file(case.name.split("::", 1)[0]):
+            seconds[path] = seconds.get(path, 0.0) + case.seconds
+    out.write_text(json.dumps(seconds, sort_keys=True))
 
 
 # ---------------------------------------------------------------------------
@@ -1102,6 +1128,7 @@ def cmd_pytest_verdict(args: list[str]) -> int:
     # The merge queue's one retry of failures the diff cannot reach (pytest.sh slice).
     parser.add_argument("--retried", help="the retry's JUnit report")
     parser.add_argument("--run-id", default="", help="the run the retry happened in")
+    parser.add_argument("--timings", type=Path, help="where to write the seconds per test file")
     opts = parser.parse_args(args)
     if not opts.lane:
         parser.error("--lane is required")
@@ -1117,6 +1144,8 @@ def cmd_pytest_verdict(args: list[str]) -> int:
         )
         return 0
 
+    if opts.timings:
+        _write_timings(cases, opts.timings)
     broken = [c for c in cases if c.failed or c.errored]
     if opts.retried:
         _report_retry(opts, cases, broken)
@@ -1220,6 +1249,7 @@ def _read_regression_run(
 
     Raises OSError for a missing report only when no log can say why.
     """
+    cases: list[JUnitCase]
     try:
         cases = _read_junit(junit, path_prefix)
     except OSError:
@@ -1305,12 +1335,12 @@ def _added_by_this_pr(error: str, head: list[Path], base: list[Path]) -> str | N
     """Name what ``error`` says base lacks when the PR's own source defines it, else None."""
     named = _IMPORTED_NAME.search(error) or _MODULE_ATTRIBUTE.search(error)
     if named:
-        module, name = named["module"], named["name"]
+        module, name = cast("str", named["module"]), cast("str", named["name"])
         added = _provides(head, module, name) and not _provides(base, module, name)
         return name if added else None
     missing = _MISSING_MODULE.search(error)
     if missing:
-        module = missing["module"]
+        module = cast("str", missing["module"])
         added = _module_source(head, module) is not None and _module_source(base, module) is None
         return module if added else None
     return None
@@ -1601,11 +1631,13 @@ def report_failed_check(
 
 
 def _obj(value: object) -> Json:
-    return value if isinstance(value, dict) else {}
+    return cast("Json", value) if isinstance(value, dict) else {}
 
 
 def _objs(value: object) -> list[Json]:
-    return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+    if not isinstance(value, list):
+        return []
+    return [cast("Json", item) for item in cast("list[object]", value) if isinstance(item, dict)]
 
 
 def _sarif_findings(doc: Json) -> list[Finding]:
@@ -1899,9 +1931,10 @@ def cmd_post_statuses(args: list[str]) -> int:
         help="this job's check-run id (`job.check_run_id`): what statuses link to",
     )
     opts = parser.parse_args(args)
-    reused: dict[str, str] = json.loads(opts.reused or "{}")
-    raw: dict[str, nx_affected.TaskResult] = (
-        json.loads(opts.results.read_text()) if opts.results.is_file() else {}
+    reused = cast("dict[str, str]", json.loads(opts.reused or "{}"))
+    raw = cast(
+        "dict[str, nx_affected.TaskResult]",
+        json.loads(opts.results.read_text()) if opts.results.is_file() else {},
     )
     results = {task: result["status"] for task, result in raw.items()}
     steps = dict(pair.split("=", 1) for pair in opts.step)
@@ -2035,13 +2068,13 @@ def _validated_base(head_sha: str) -> str | None:
     return next(parent for parent in commits[1:] if parent != head_sha)
 
 
-def _recorded_base(gh: GitHub, job: Json) -> str | None:
+def _recorded_base(gh: GitHub, job: Json, title: str = VALIDATED_BASE_TITLE) -> str | None:
     """Return the base tip an earlier run's plan annotated on its detect job, if it left one."""
     url = text_of(job, "check_run_url")
     if "api.github.com/" not in url:
         return None
     for note in gh.get_list(f"{url.split('api.github.com/', 1)[1]}/annotations"):
-        if note.get("title") == VALIDATED_BASE_TITLE:
+        if note.get("title") == title:
             return str(note.get("message", "")).strip() or None
     return None
 
@@ -2233,13 +2266,119 @@ def cmd_reuse_plan(args: list[str]) -> int:
     return 0
 
 
+# A manual run reuses whole jobs, not checks: it starts up to 40 of them, and each branch ran
+# the full set 2.5 times on average (2026-12-23), mostly repeating jobs nothing had touched.
+MANUAL_LOOKBACK_RUNS = 10
+
+
+def _job_of(row: Json) -> str:
+    """Return the ci.yml job a run's row belongs to: `web-build / cf-build`, `test-python (unit-a)`."""
+    return text_of(row, "name").partition(" ")[0]
+
+
+def _job_outcomes(rows: list[Json]) -> dict[str, bool]:
+    """Say for each job that ran to an end whether every one of its rows passed."""
+    outcomes: dict[str, bool] = {}
+    for row in rows:
+        conclusion = row.get("conclusion")
+        if conclusion in ("skipped", "cancelled", None):
+            continue
+        job = _job_of(row)
+        outcomes[job] = outcomes.get(job, True) and conclusion == "success"
+    unfinished = {_job_of(row) for row in rows if row.get("conclusion") in ("cancelled", None)}
+    return {job: passed for job, passed in outcomes.items() if not passed or job not in unfinished}
+
+
+def _manual_anchors(gh: GitHub, runs: _PrRuns, wanted: set[str]) -> dict[str, _Anchor]:
+    """Return the run each job last ended in, for the jobs that passed there against this base."""
+    listing = gh.get(
+        f"repos/{runs.repo}/actions/workflows/{runs.workflow}/runs"
+        f"?branch={urllib.parse.quote(runs.branch, safe='')}&event=workflow_dispatch"
+        f"&status=completed&per_page={MANUAL_LOOKBACK_RUNS}"
+    )
+    anchors: dict[str, _Anchor] = {}
+    decided: set[str] = set()
+    for run in records(listing, "workflow_runs"):
+        run_id = field_of(run, "id", int)
+        if run_id == runs.run_id or decided == wanted:
+            continue
+        rows = _run_jobs(gh, runs.repo, run_id)
+        outcomes = {job: ok for job, ok in _job_outcomes(rows).items() if job in wanted - decided}
+        if not outcomes:
+            continue
+        # Decided even with no base recorded: an older pass never outranks a newer failure.
+        decided |= set(outcomes)
+        detect = next((row for row in rows if row.get("name") == DETECT_JOB), None)
+        recorded = _recorded_base(gh, detect, _manual_title(runs.base)) if detect else None
+        if recorded:
+            anchor = _Anchor(run_id, field_of(run, "head_sha", str), recorded)
+            anchors |= {job: anchor for job, passed in outcomes.items() if passed}
+    return anchors
+
+
+def _manual_title(base: str) -> str:
+    return f"{VALIDATED_BASE_TITLE} {base}"
+
+
+def cmd_passed_jobs(args: list[str]) -> int:
+    """Name the jobs this branch's earlier manual runs passed and nothing changed since."""
+    parser = argparse.ArgumentParser(prog="verdict.py passed-jobs")
+    parser.add_argument("--repo", required=True)
+    parser.add_argument("--workflow", required=True)
+    parser.add_argument("--branch", required=True)
+    parser.add_argument("--base", required=True, help="the branch this run compares with")
+    parser.add_argument("--run-id", required=True, type=int)
+    parser.add_argument("--run-attempt", type=int, default=1, help="a manual re-run reuses nothing")
+    opts = parser.parse_args(args)
+
+    head = _git_line("rev-parse", "HEAD")
+    base = _git_line("merge-base", "HEAD", f"origin/{opts.base}")
+    print(f"::notice title={_manual_title(opts.base)}::{base}")
+    tasks: dict[str, list[str]] = {}
+    always: set[str] = set()
+    for check in nx_affected.checks().values():
+        tasks.setdefault(check.job, []).append(check.task)
+        if not check.reuse:
+            always.add(check.job)
+    passed: dict[str, _Anchor] = {}
+    if opts.run_attempt == 1:
+        runs = _PrRuns(opts.repo, opts.workflow, opts.branch, opts.base, opts.run_id)
+        try:
+            anchors = _manual_anchors(GitHub.from_env(), runs, set(tasks) - always)
+        except GitHubError as err:
+            # Unreadable means no proof of an earlier pass; running more is the safe side.
+            print(f"::warning::passed-jobs: earlier runs are unreadable ({err}): every job runs")
+            anchors = {}
+        reached = _affected_since(anchors, head, base)
+        for job, anchor in sorted(anchors.items()):
+            changed = reached[(anchor.head_sha, anchor.base_sha)]
+            if changed is not None and not any(task in changed for task in tasks[job]):
+                passed[job] = anchor
+    for job, anchor in passed.items():
+        print(f"  {job}: passed in run {anchor.run_id}, and nothing it reads changed since")
+    outputs = os.environ.get("GITHUB_OUTPUT")
+    if outputs:
+        with Path(outputs).open("a") as handle:
+            handle.write(f"passed_jobs={json.dumps(sorted(passed))}\n")
+    print(f"passed-jobs: {len(passed)} job(s) not started again")
+    return 0
+
+
+def _git_line(*args: str) -> str:
+    out: str = subprocess.run(
+        ["git", *args], capture_output=True, text=True, check=True, cwd=REPO_ROOT
+    ).stdout
+    return out.strip()
+
+
 # ---------------------------------------------------------------------------
 # queue-verified — a master push of a commit the merge queue already passed.
 #
 # GitHub fast-forwards master to the group commit it tested, so the push run
-# checks the same SHA a second time. A green `merge_group` run of this workflow
-# on that SHA is the verdict this run reuses; anything less proves nothing and
-# the run takes the full tier. gitea-mq squash-merges each PR of a tested batch
+# checks the same SHA a second time. A `merge_group` run of this workflow whose
+# quality-gate passed on that SHA is the verdict this run reuses; anything less proves
+# nothing and the run takes the full tier. The gate, not the run: the queue merges on the
+# gate, while a job the gate does not wait for (browser, desktop) can still be running. gitea-mq squash-merges each PR of a tested batch
 # through GitHub instead, so master gets new commits whose tree is the batch's:
 # a green batch run whose head tree equals this commit's tree is that verdict.
 # ---------------------------------------------------------------------------
@@ -2260,26 +2399,35 @@ def _is_queue_run(run: Json) -> bool:
 
 def _trusted_queue_run(run: Json, repo: str) -> bool:
     head_repo = run.get("head_repository")
-    return (
-        _is_queue_run(run)
-        and run.get("conclusion") == "success"
-        and isinstance(head_repo, dict)
-        and head_repo.get("full_name") == repo
+    return _is_queue_run(run) and isinstance(head_repo, dict) and head_repo.get("full_name") == repo
+
+
+def _gate_passed(gh: GitHub, repo: str, run: Json) -> bool:
+    return run.get("conclusion") == "success" or any(
+        job.get("name") == GATE_LANE and job.get("conclusion") == "success"
+        for job in _run_jobs(gh, repo, field_of(run, "id", int))
     )
 
 
 def _queue_pass(gh: GitHub, repo: str, workflow: str, sha: str) -> Json | None:
     """Return a green merge-queue run of workflow that tested sha or its exact tree, or None."""
     runs = f"repos/{repo}/actions/workflows/{workflow}/runs"
-    for run in records(
-        gh.get(f"{runs}?head_sha={sha}&status=success&per_page=50"), "workflow_runs"
-    ):
-        if _trusted_queue_run(run, repo) and run.get("head_sha") == sha:
+    for run in records(gh.get(f"{runs}?head_sha={sha}&per_page=50"), "workflow_runs"):
+        if (
+            _trusted_queue_run(run, repo)
+            and run.get("head_sha") == sha
+            and _gate_passed(gh, repo, run)
+        ):
             return run
     tree = field_of(field_of(gh.get(f"repos/{repo}/git/commits/{sha}"), "tree", dict), "sha", str)
-    for run in records(gh.get(f"{runs}?event=push&status=success&per_page=50"), "workflow_runs"):
+    for run in records(gh.get(f"{runs}?event=push&per_page=50"), "workflow_runs"):
         head = run.get("head_commit")
-        if _trusted_queue_run(run, repo) and isinstance(head, dict) and head.get("tree_id") == tree:
+        if (
+            _trusted_queue_run(run, repo)
+            and isinstance(head, dict)
+            and head.get("tree_id") == tree
+            and _gate_passed(gh, repo, run)
+        ):
             return run
     return None
 
@@ -2375,7 +2523,7 @@ def cmd_flaky_issues(args: list[str]) -> int:
     if not report_path.exists():
         print(f"flaky-issues: no report at {report_path} — the slice never reached its flake gate")
         return 0
-    flaky: list[FlakyTest] = json.loads(report_path.read_text())
+    flaky = cast("list[FlakyTest]", json.loads(report_path.read_text()))
     if not flaky:
         print("flaky-issues: no flaky tests this run")
         return 0
@@ -2408,6 +2556,7 @@ SUBCOMMANDS = {
     "sarif": cmd_sarif,
     "post-statuses": cmd_post_statuses,
     "reuse-plan": cmd_reuse_plan,
+    "passed-jobs": cmd_passed_jobs,
     "queue-verified": cmd_queue_verified,
     "flaky-tests": cmd_flaky_tests,
     "flaky-issues": cmd_flaky_issues,

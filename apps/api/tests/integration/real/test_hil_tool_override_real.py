@@ -13,6 +13,7 @@ from app.models.user_models import UserDocument
 from app.services.hil.policy import resolve_policy
 from tests.conftest import FAKE_USER
 from tests.factories import make_tool
+from tests.helpers import present
 from tests.unit.services.hil.conftest import make_request
 
 pytestmark = [pytest.mark.integration, pytest.mark.service]
@@ -24,7 +25,7 @@ TOOL = "create_todo"
 async def owner(real_redis: Redis) -> AsyncIterator[str]:
     """Seed the signed-in user as a real users row, and remove it after."""
     await user_repository.delete(FAKE_USER.user_id)
-    await user_repository.create(UserDocument(id=FAKE_USER.user_id, email=FAKE_USER.email))
+    await user_repository.create(UserDocument(id=FAKE_USER.user_id, email=present(FAKE_USER.email)))
     yield FAKE_USER.user_id
     await user_repository.delete(FAKE_USER.user_id)
 

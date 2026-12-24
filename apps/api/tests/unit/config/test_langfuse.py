@@ -2,6 +2,7 @@
 
 import os
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 from langfuse import Langfuse
 import pytest
@@ -82,3 +83,40 @@ def test_a_seeded_callback_reuses_one_handler_per_trace(monkeypatch) -> None:
     assert first is second
     assert first is not other
     assert len(built) == 2
+
+
+@pytest.mark.parametrize("has_client", [True, False])
+def test_a_finish_is_recorded_only_when_there_is_a_client(
+    has_client: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = MagicMock()
+    get = MagicMock(return_value=client if has_client else None)
+    log = MagicMock()
+    monkeypatch.setattr(langfuse_config, "_langfuse_configured", lambda: True)
+    monkeypatch.setattr(langfuse_config, "providers", SimpleNamespace(get=get))
+    monkeypatch.setattr(langfuse_config, "log", log)
+
+    langfuse_config.emit_finish_observation(outcome="done", refused=False, agent_name="executor")
+
+    get.assert_called_once_with("langfuse")
+    log.warning.assert_not_called()
+    if has_client:
+        assert client.start_observation.call_args.kwargs["name"] == "finish_task"
+        client.start_observation.return_value.end.assert_called_once_with()
+
+
+def test_a_finish_reaches_the_client_the_provider_built(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Regression: the provider handed back True, so every finish span died on an AttributeError."""
+    client = MagicMock()
+    loader = langfuse_config.init_langfuse()
+    monkeypatch.setattr(loader, "loader_func", lambda: client)
+    monkeypatch.setattr(loader, "required_keys", [])
+    monkeypatch.setattr(loader, "_instance", None)
+    monkeypatch.setattr(langfuse_config, "_langfuse_configured", lambda: True)
+    monkeypatch.setattr(
+        langfuse_config, "providers", SimpleNamespace(get=lambda _name: loader.get())
+    )
+
+    langfuse_config.emit_finish_observation(outcome="done", refused=False, agent_name="executor")
+
+    client.start_observation.return_value.end.assert_called_once_with()

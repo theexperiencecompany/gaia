@@ -129,6 +129,12 @@ export interface ScenarioTurn {
    * the scenario-level {@link Scenario.settleMs}. See that field for why.
    */
   settleMs?: number;
+  /**
+   * End the settle window a few quiet seconds after the turn's assertions hold,
+   * for a turn that waits for a scheduled delivery. Its assertions must name
+   * that delivery, or they hold before it arrives.
+   */
+  settleUntilPassed?: boolean;
 }
 
 /** A complete scenario: which platform + user, and the ordered turns. */

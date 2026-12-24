@@ -1,7 +1,7 @@
 """send_request against a real HTTP server: what it sends, prints and exits with, direct and through a proxy."""
 
 import base64
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 import gzip
 from http.client import HTTPConnection
@@ -28,7 +28,7 @@ Seen = list[tuple[str, str, str | None, bytes]]
 @contextmanager
 def _server(
     status: int = 200, body: bytes = b"hi", encoding: str | None = None
-) -> Iterator[tuple[int, Seen]]:
+) -> Generator[tuple[int, Seen]]:
     """Answer every request alike and record it; TLS is left out, so the bytes on the wire are readable."""
     seen: Seen = []
 
@@ -52,7 +52,7 @@ def _server(
 
         do_GET = do_POST
 
-        def log_message(self, *_args: object) -> None:
+        def log_message(self, format: str, *args: object) -> None:  # noqa: A002 -- the base class names it
             """Keep the server off the captured stderr."""
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)

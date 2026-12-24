@@ -103,6 +103,482 @@
     "width": 1672,
     "height": 941
   },
+  "/images/brands/activepieces.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/akiflow.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/alexa-plus.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/alfred.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/anydo.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/anythingllm.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/apple-reminders.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/aziru.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/bardeen.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/basecamp.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/bear.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/bee.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/boomerang.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/cal.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/calendly.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/capacities.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/carly.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/chatgpt-agent.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/chatgpt-enterprise.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/clara.webp": {
+    "width": 64,
+    "height": 64
+  },
+  "/images/brands/claude.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/clockify.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/clockwise.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/coda.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/confluence.svg": {
+    "width": 48,
+    "height": 48
+  },
+  "/images/brands/copilot.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/craft.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/cursor-ai.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/damail.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/dify.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/discord.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/dot-app.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/evernote.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/fantastical.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/fathom.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/fellow.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/fireflies-ai.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/focusmate.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/forest.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/friend-pendant.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/fyxer.webp": {
+    "width": 96,
+    "height": 96
+  },
+  "/images/brands/grammarly.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/granola.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/grok.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/harvest.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/hermes-agent.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/hey-email.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/howie.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/ia-writer.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/inbox-zero.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/instinct.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/jan.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/jevmail.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/jira.svg": {
+    "width": 48,
+    "height": 48
+  },
+  "/images/brands/khoj.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/lark.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/librechat.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/lifestack.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/limitless-ai.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/lindy-ai.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/lm-studio.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/logseq.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/loom.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/mailtwine.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/make.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/manus.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/martin-ai.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/mem-ai.webp": {
+    "width": 64,
+    "height": 64
+  },
+  "/images/brands/meta-ai.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/miro.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/missive.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/mixmax.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/monday.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/morgen.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/motion.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/n8n.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/nextcloud-assistant.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/nuclino.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/obsidian.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/omi.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/omnifocus.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/onenote.svg": {
+    "width": 16,
+    "height": 16
+  },
+  "/images/brands/open-assistant.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/open-webui.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/openai-dots.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/otter-ai.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/perplexity-comet.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/pi-ai.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/pipedream.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/pipedrive.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/quip.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/read-ai.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/reclaim.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/reflect-app.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/relay.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/rescuetime.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/rewind-ai.webp": {
+    "width": 32,
+    "height": 32
+  },
+  "/images/brands/roam-research.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/sanebox.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/saner-ai.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/savvycal.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/shortwave.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/siri.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/smartsheet.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/spark.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/sunsama.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/superhuman.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/tana.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/things3.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/toggl.webp": {
+    "width": 32,
+    "height": 32
+  },
+  "/images/brands/toki.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/town.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/trevor-ai.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/ulysses.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/whimsical.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/wrike.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/zapia.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/zapier.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/zoho.webp": {
+    "width": 128,
+    "height": 128
+  },
   "/images/briefing/editions/almanac.webp": {
     "width": 360,
     "height": 480
@@ -391,6 +867,10 @@
     "width": 256,
     "height": 256
   },
+  "/images/icons/macos/gaia.webp": {
+    "width": 256,
+    "height": 256
+  },
   "/images/icons/macos/github.webp": {
     "width": 256,
     "height": 256
@@ -615,7 +1095,15 @@
     "width": 870,
     "height": 494
   },
+  "/images/wallpapers/bands_gradient_1_light.webp": {
+    "width": 1536,
+    "height": 1024
+  },
   "/images/wallpapers/bands_gradient_1.webp": {
+    "width": 1536,
+    "height": 1024
+  },
+  "/images/wallpapers/bands_gradient_black_light.webp": {
     "width": 1536,
     "height": 1024
   },
@@ -667,25 +1155,13 @@
     "width": 673,
     "height": 1200
   },
-  "/images/wallpapers/subtle_glow_deep_blues.webp": {
+  "/images/wallpapers/subtle_glow_deep_blues_light.webp": {
     "width": 1672,
     "height": 941
   },
-  "/images/wallpapers/swiss_evening.webp": {
-    "width": 1536,
-    "height": 1024
-  },
-  "/images/wallpapers/swiss_morning.webp": {
-    "width": 1536,
-    "height": 1024
-  },
-  "/images/wallpapers/swiss_night.webp": {
-    "width": 1536,
-    "height": 1024
-  },
-  "/images/wallpapers/swiss.webp": {
-    "width": 1536,
-    "height": 1024
+  "/images/wallpapers/subtle_glow_deep_blues.webp": {
+    "width": 1672,
+    "height": 941
   },
   "/images/whats-new-fallback.png": {
     "width": 1920,

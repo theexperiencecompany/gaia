@@ -14,9 +14,11 @@ from collections.abc import Awaitable
 import os
 from pathlib import Path
 import subprocess
-from typing import Any
+from typing import Any, override
 
 import httpx
+from langchain_core.runnables import RunnableConfig
+from opik.evaluation.metrics.base_metric import BaseMetric
 
 from scripts.evals.core.app_boot import ensure_app_registered
 from scripts.evals.core.cost import EvalCostTracker
@@ -96,6 +98,7 @@ class RegressionSuite(Suite):
         self.cfg = cfg
         self._cases: list[Case] | None = None
 
+    @override
     def load_cases(self, cfg: EvalConfig) -> list[Case]:
         del cfg
         if self._cases is not None:
@@ -167,6 +170,7 @@ class RegressionSuite(Suite):
         self._cases = cases
         return cases
 
+    @override
     def transport(
         self,
         case: Case,
@@ -200,7 +204,7 @@ class RegressionSuite(Suite):
         await ensure_app_registered()
         tokens_in_before = tracker.input_tokens.get(provider.name, 0)
         tokens_out_before = tracker.output_tokens.get(provider.name, 0)
-        config = {
+        config: RunnableConfig = {
             "configurable": {"thread_id": f"reg-{case.id}", "user_id": "reg-user"},
             "metadata": {"user_id": "reg-user"},
             "callbacks": [tracker],
@@ -221,13 +225,7 @@ class RegressionSuite(Suite):
                         for msg in payload.get("messages", []) if isinstance(payload, dict) else []:
                             content = getattr(msg, "content", None)
                             msg_type = getattr(msg, "type", "?")
-                            role = (
-                                "assistant"
-                                if msg_type == "ai"
-                                else "human"
-                                if msg_type == "human"
-                                else msg_type
-                            )
+                            role = "assistant" if msg_type == "ai" else msg_type
                             if content:
                                 messages.append({"role": role, "content": str(content)})
                             for call in getattr(msg, "tool_calls", []) or []:
@@ -259,10 +257,12 @@ class RegressionSuite(Suite):
             tokens_out=tracker.output_tokens.get(provider.name, 0) - tokens_out_before,
         )
 
+    @override
     def score(self, case: Case, run: CaseRun) -> dict[str, float]:
         return score_gates(case, run)
 
-    def finalize_scorers(self, cfg: EvalConfig) -> list[object]:
+    @override
+    def finalize_scorers(self, cfg: EvalConfig) -> list[BaseMetric]:
         del cfg
 
         return [CommunicateGate(), ToolCallCorrectness(), ProviderQuality()]

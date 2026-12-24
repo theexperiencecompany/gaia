@@ -87,8 +87,9 @@ def _method_cards(spec: ConnectorSpec) -> list[MethodCard]:
                         host_field=method.host_field,
                     )
                 )
-            case CliLoginAuth() if isinstance(spec, CliConnectorSpec):
-                cards.append(CliLoginMethodCard(command=" ".join([spec.command, *method.args])))
+            case CliLoginAuth():
+                if isinstance(spec, CliConnectorSpec):
+                    cards.append(CliLoginMethodCard(command=" ".join([spec.command, *method.args])))
     return cards
 
 

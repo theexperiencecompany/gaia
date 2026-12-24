@@ -1,19 +1,17 @@
 "use client";
 
 import { ArrowExpand01Icon } from "@icons";
+import { briefPath, type FoldedBriefSummary } from "@shared/cards/brief";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-
 import { LetterModal, LetterSheet } from "@/components/shared/LetterModal";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { LoadError } from "@/components/shared/LoadError";
 import { LETTER_CONTROL_PROPS } from "@/components/shared/letterControlProps";
-
 import { briefingQuery } from "../api/briefingApi";
 import { type BriefTriggerState, useOpenBrief } from "../hooks/useOpenBrief";
 import { BRIEF_LETTER_WIDTH } from "../letterTokens";
-
-import { briefPath, type FoldedBriefSummary } from "../utils/briefCard";
 import { BriefingEdition, BriefingText } from "./BriefingEdition";
 import { EditionUnfold } from "./EditionUnfold";
 
@@ -29,7 +27,7 @@ export function BriefingFold({
   briefingId,
   brief,
   children,
-}: BriefingFoldProps) {
+}: Readonly<BriefingFoldProps>) {
   const { trigger, opened, origin, isOpen, close, retry, settle } =
     useOpenBrief(brief, briefingId);
   // The unfolding edition is a picture; a screen reader reads the letter's text, fetched alongside it.
@@ -40,6 +38,35 @@ export function BriefingFold({
   const { headline } = brief;
   const fullBrief =
     opened && opened.kind !== "missing" ? briefPath(briefingId) : null;
+
+  let letterBody: ReactNode;
+  if (opened?.kind === "text") {
+    letterBody = (
+      <BriefingEdition
+        payload={opened.briefing.payload}
+        leftOut={opened.briefing.left_out}
+      />
+    );
+  } else if (opened?.kind === "failed") {
+    letterBody = (
+      <LoadError
+        className="bg-card"
+        title="Couldn't load this brief"
+        description="It's still in your briefings. This letter just couldn't reach it."
+        onRetry={retry}
+      />
+    );
+  } else {
+    letterBody = (
+      <p
+        className={surfaceVariants({
+          className: "text-sm text-ink-muted",
+        })}
+      >
+        This brief isn&apos;t available anymore.
+      </p>
+    );
+  }
 
   return (
     <>
@@ -81,27 +108,8 @@ export function BriefingFold({
             )}
           </>
         ) : (
-          <LetterSheet
-            style={{ width: BRIEF_LETTER_WIDTH }}
-            className="rounded-2xl shadow-[0_32px_80px_-24px_rgba(0,0,0,0.75)]"
-          >
-            {opened?.kind === "text" ? (
-              <BriefingEdition
-                payload={opened.briefing.payload}
-                leftOut={opened.briefing.left_out}
-              />
-            ) : opened?.kind === "failed" ? (
-              <LoadError
-                className="bg-zinc-800"
-                title="Couldn't load this brief"
-                description="It's still in your briefings. This letter just couldn't reach it."
-                onRetry={retry}
-              />
-            ) : (
-              <p className="rounded-2xl bg-zinc-800 p-4 text-sm text-zinc-400">
-                This brief isn&apos;t available anymore.
-              </p>
-            )}
+          <LetterSheet style={{ width: BRIEF_LETTER_WIDTH }} isLifted>
+            {letterBody}
           </LetterSheet>
         )}
       </LetterModal>

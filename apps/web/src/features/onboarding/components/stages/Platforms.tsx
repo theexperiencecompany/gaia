@@ -10,6 +10,15 @@
 "use client";
 
 import { Spinner } from "@heroui/react";
+import {
+  AWAITING_LINK_LINES,
+  AWAITING_LINK_OTHER_APP_LABEL,
+  AWAITING_LINK_SKIP_LABEL,
+  PLATFORM_INTRO_LINES,
+} from "@shared/onboarding/copy";
+import { FIELD_NAMES } from "@shared/onboarding/questions";
+import type { Action, OnboardingState } from "@shared/onboarding/state/types";
+import { firstNameOf } from "@shared/utils/firstName";
 import * as m from "motion/react-m";
 import type { Dispatch } from "react";
 import { useEffect, useRef, useState } from "react";
@@ -17,20 +26,11 @@ import { GaiaButton } from "@/components/shared/GaiaButton";
 import { PhoneLinkModal } from "@/components/shared/PhoneLinkModal";
 import { BOT_PLATFORM_LABELS } from "@/config/botPlatforms";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
-import { firstNameOf } from "@/features/auth/utils/firstName";
-import { FIELD_NAMES } from "../../constants";
-import {
-  AWAITING_LINK_LINES,
-  AWAITING_LINK_OTHER_APP_LABEL,
-  AWAITING_LINK_SKIP_LABEL,
-  PLATFORM_INTRO_LINES,
-} from "../../constants/messages";
 import { MOTION_FADE_UP } from "../../constants/motion";
 import type { PlatformPreviewPlatform } from "../../constants/platformPreviewMessages";
 import { useConnectPlatform } from "../../hooks/useConnectPlatform";
 import { useOnboardingPlatforms } from "../../hooks/useOnboardingPlatforms";
 import { usePaceDone } from "../../hooks/useTypedLines";
-import type { Action, OnboardingState } from "../../state/types";
 import { OnboardingBotBubble } from "../OnboardingBotBubble";
 import { OnboardingBotBubbles } from "../OnboardingBotBubbles";
 import { OnboardingPlatformConnect } from "../OnboardingPlatformConnect";
@@ -44,7 +44,11 @@ interface PlatformsProps {
 
 const PLATFORM_REVEAL_KEY = "platform";
 
-export function Platforms({ state, dispatch, onConfirmed }: PlatformsProps) {
+export function Platforms({
+  state,
+  dispatch,
+  onConfirmed,
+}: Readonly<PlatformsProps>) {
   const gaiaDone = usePaceDone(PLATFORM_REVEAL_KEY);
   const [hoveredPlatform, setHoveredPlatform] =
     useState<PlatformPreviewPlatform | null>(null);

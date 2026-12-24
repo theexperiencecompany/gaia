@@ -133,7 +133,6 @@ const surface = {
   windowClosed: async () => false,
   requester: {
     sendNotice: async () => undefined,
-    sendPhoto: async () => undefined,
   },
   links: { pricing: "https://heygaia.io/pricing" },
 } as unknown as FollowSurface;

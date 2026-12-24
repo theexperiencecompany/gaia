@@ -1,124 +1,197 @@
-"""Expo push: an approval request wakes the user's phones, with approve and deny buttons."""
+"""The phone: a push for every kind of news, and the chat it opens.
 
-import httpx
-from pydantic import BaseModel, Field
+News a listed chat already holds opens that chat. Anything else is first logged as a Notice in
+the phone's standing chat, as a bot's DM keeps it on Telegram, so it can be read again and
+answered. The phone never holds a message for quiet hours: it arrives at once without a sound.
+"""
 
+from dataclasses import dataclass
+from typing import override
+
+from app.constants.hil import HIL_APPROVAL_TIMEOUT_SECONDS
 from app.constants.notifications import (
-    APPROVAL_PUSH_CATEGORY,
-    CHANNEL_TYPE_PUSH,
+    FROM_GAIA_CONVERSATION_TITLE,
+    FROM_GAIA_LOCK_PREFIX,
+    FROM_GAIA_LOCK_TIMING,
+    PUSH_BODY_MAX_CHARS,
+    PUSH_TTL,
+    PUSH_TTL_EXPIRING,
+    PUSH_TTL_USER_TIMED,
     DeliveryChannelType,
+    NotificationChannel,
+    NotificationKind,
+    ProactiveMessageClass,
 )
-from app.db.repositories.device_tokens import device_token_repository
-from app.models.notification.details_models import ApprovalNotification
-from app.models.notification.notification_models import (
-    ChannelDeliveryStatus,
-    NotificationRequest,
-    NotificationSourceEnum,
+from app.constants.push_policy import (
+    PUSH_POLICY,
+    Loudness,
+    PushScreen,
 )
+from app.db.repositories.conversations import conversation_repository
+from app.models.chat_models import SystemPurpose
+from app.models.conversation_log_models import Notice
+from app.models.notification.details_models import (
+    ApprovalNotification,
+    BrowserStepNotification,
+    NotificationDetails,
+    QuestionNotification,
+    ReminderNotification,
+    WorkflowCompletedNotification,
+)
+from app.models.notification.notification_models import ChannelDeliveryStatus, NotificationRequest
+from app.models.push_models import PushData, PushMessage
+from app.services.conversation.runtime import runtime_ports
+from app.services.conversation_service import SystemChat, log_in_system_conversation
+from app.services.delivery.chat_channel import phones_in_reach
 from app.services.notification.channels.base import ChannelAdapter
+from app.services.notification.channels.external import (
+    notice_origin,
+    notification_links,
+    render_notification_text,
+)
+from app.services.notification.push_manner import android_channel, loudness_for, queue_push
+from app.utils.plain_text import cut_at_word, plain_text, spoken_text
+from app.utils.redis_lock import DistributedLock
 
-_EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send"
-_EXPO_PUSH_TIMEOUT_SECONDS = 10.0
-# Expo rejects a push request carrying more than 100 messages.
-_EXPO_PUSH_BATCH_SIZE = 100
-_EXPO_UNREGISTERED_DEVICE_ERROR = "DeviceNotRegistered"
-
-
-class _ExpoTicketDetails(BaseModel):
-    error: str | None = None
-
-
-class _ExpoTicket(BaseModel):
-    status: str
-    details: _ExpoTicketDetails | None = None
+_EDITIONS = frozenset({NotificationKind.BRIEFING_DAILY, NotificationKind.BRIEFING_WEEKLY})
 
 
-class _ExpoPushReceipts(BaseModel):
-    """Expo's reply to a push batch: one ticket per message, in the order sent."""
+@dataclass(frozen=True, slots=True)
+class PhoneNews:
+    """A push, and the Notice its chat needs first; None when a chat already says it."""
 
-    data: list[_ExpoTicket] = Field(default_factory=list)
-
-
-class PushMessage(BaseModel):
-    """One Expo message body, before it is addressed to a device token."""
-
-    title: str
-    body: str
-    category_id: str
-    data: dict[str, object]
+    message: PushMessage
+    notice: Notice | None
 
 
-class PushChannelAdapter(ChannelAdapter[PushMessage]):
-    """Sends the notification to every active Expo token the user registered."""
+class PushChannelAdapter(ChannelAdapter[PhoneNews]):
+    """Queues the notification for every phone of the user that has notifications on."""
 
     @property
+    @override
     def channel_type(self) -> DeliveryChannelType:
-        return CHANNEL_TYPE_PUSH
+        return NotificationChannel.MOBILE
 
+    @override
     def can_handle(self, notification: NotificationRequest) -> bool:
-        """Return True for an approval request only: the phone is woken for nothing else."""
-        return notification.source is NotificationSourceEnum.APPROVAL
+        """Return whether the notification says what it is about, which decides how it behaves on a phone."""
+        return notification.details is not None
 
-    async def transform(self, notification: NotificationRequest) -> PushMessage:
-        """Carry the notification id and the approval it asks for, so a tap opens it."""
+    @override
+    async def transform(self, notification: NotificationRequest) -> PhoneNews:
+        """Word the push and say how loud it is, by its kind's policy and the user's quiet hours."""
         details = notification.details
-        if not isinstance(details, ApprovalNotification):
-            raise TypeError(f"push notification {notification.id} carries no approval details")
-        return PushMessage(
-            title=notification.content.title,
-            body=notification.content.body,
-            category_id=APPROVAL_PUSH_CATEGORY,
-            data={
-                "notification_id": notification.id,
-                "type": APPROVAL_PUSH_CATEGORY,
-                "conversation_id": details.conversation_id,
-                "approval_id": details.approval_id,
-            },
+        if details is None:
+            raise TypeError(f"push notification {notification.id} names no kind")
+        policy = PUSH_POLICY[details.kind]
+        title, body = _words(notification, details.kind)
+        loudness = await loudness_for(notification.user_id, notification.message_class, policy)
+        links = notification_links(notification)
+        text = render_notification_text(notification)
+        message = PushMessage(
+            title=title,
+            body=body,
+            loudness=loudness,
+            sound=loudness is not Loudness.QUIET,
+            category=policy.category,
+            channel=android_channel(loudness, policy),
+            ttl_seconds=_ttl_seconds(notification, details.kind),
+            data=PushData(
+                notification_id=notification.id,
+                user_id=notification.user_id,
+                kind=details.kind,
+                opens=policy.opens,
+                conversation_id=_chat_of(details) or notification.conversation_id,
+                approval_id=details.approval_id
+                if isinstance(details, ApprovalNotification)
+                else None,
+                reminder_id=details.reminder_id
+                if isinstance(details, ReminderNotification)
+                else None,
+                link=links[0].url if links and policy.opens is PushScreen.BROWSER else None,
+            ),
         )
+        if policy.in_own_chat:
+            return PhoneNews(message, None)
+        notice = Notice(
+            id=f"notice:{notification.id}",
+            text=text,
+            origin=notice_origin(notification),
+            links=links,
+        )
+        return PhoneNews(message, notice)
 
-    async def deliver(self, content: PushMessage, user_id: str) -> ChannelDeliveryStatus:
-        """Post the message to Expo in batches and retire the tokens Expo says are gone."""
-        tokens = await device_token_repository.list_active_tokens(user_id)
-        if not tokens:
+    @override
+    async def deliver(self, content: PhoneNews, user_id: str) -> ChannelDeliveryStatus:
+        """Log the Notice, then hand the push to the job that sends it and retries; a skip with no phone."""
+        if not await phones_in_reach(user_id):
             return self._skipped("push: no registered device")
-        messages = [
-            {
-                "to": token,
-                "title": content.title,
-                "body": content.body,
-                "categoryId": content.category_id,
-                "data": content.data,
-            }
-            for token in tokens
-        ]
-        dead_tokens: list[str] = []
-        async with httpx.AsyncClient(timeout=_EXPO_PUSH_TIMEOUT_SECONDS) as client:
-            for start in range(0, len(messages), _EXPO_PUSH_BATCH_SIZE):
-                response = await client.post(
-                    _EXPO_PUSH_URL, json=messages[start : start + _EXPO_PUSH_BATCH_SIZE]
-                )
-                response.raise_for_status()
-                dead_tokens.extend(
-                    _dead_tokens_from_receipts(
-                        tokens[start : start + _EXPO_PUSH_BATCH_SIZE], response
-                    )
-                )
-        if dead_tokens:
-            await device_token_repository.deactivate(dead_tokens)
+        message = content.message
+        if content.notice is not None:
+            chat = await _keep_in_standing_chat(user_id, content.notice)
+            message = message.model_copy(
+                update={"data": message.data.model_copy(update={"conversation_id": chat})}
+            )
+        await queue_push(message)
         return self._success()
 
 
-def _dead_tokens_from_receipts(tokens: list[str], response: httpx.Response) -> list[str]:
-    """Return the tokens of this batch whose ticket Expo marked DeviceNotRegistered (uninstalled or expired)."""
-    try:
-        receipts = _ExpoPushReceipts.model_validate(response.json())
-    except ValueError:
-        return []
-    pairs = zip(tokens, receipts.data, strict=False)  # pragma: no mutate — the default; B905
-    return [
-        token
-        for token, ticket in pairs
-        if ticket.status == "error"
-        and ticket.details is not None
-        and ticket.details.error == _EXPO_UNREGISTERED_DEVICE_ERROR
-    ]
+def _words(notification: NotificationRequest, kind: NotificationKind) -> tuple[str | None, str]:
+    """Return the push's title and body in plain words, never the same words twice.
+
+    An edition is headed by its headline, not its name. A message that is only its title
+    has no title: iOS heads it with the app's name.
+    """
+    title = notification.content.title
+    text = render_notification_text(notification)
+    if kind in _EDITIONS:
+        title, _, text = text.partition("\n\n")
+    heading = plain_text(title)
+    spoken = spoken_text(text)
+    body = spoken.removeprefix(heading).strip()
+    if not body:
+        return None, heading
+    return heading, cut_at_word(body, PUSH_BODY_MAX_CHARS)
+
+
+def _ttl_seconds(notification: NotificationRequest, kind: NotificationKind) -> int:
+    if kind is NotificationKind.APPROVAL:
+        return HIL_APPROVAL_TIMEOUT_SECONDS
+    by_class = {
+        ProactiveMessageClass.EXPIRING: PUSH_TTL_EXPIRING,
+        ProactiveMessageClass.USER_TIMED: PUSH_TTL_USER_TIMED,
+    }
+    return int(by_class.get(notification.message_class, PUSH_TTL).total_seconds())
+
+
+def _chat_of(details: NotificationDetails) -> str | None:
+    """Return the chat the details name as where the news is, when they name one."""
+    if isinstance(
+        details,
+        ApprovalNotification
+        | BrowserStepNotification
+        | QuestionNotification
+        | WorkflowCompletedNotification,
+    ):
+        return details.conversation_id
+    return None
+
+
+async def _keep_in_standing_chat(user_id: str, notice: Notice) -> str:
+    """Log notice in the user's From GAIA chat, opening it once, and return the chat's id."""
+    # Locked, so two first messages at once never open two chats.
+    lock = DistributedLock(f"{FROM_GAIA_LOCK_PREFIX}{user_id}", **FROM_GAIA_LOCK_TIMING)
+    async with lock.hold() as held:
+        if not held:
+            raise RuntimeError("the lock on the user's From GAIA chat could not be taken")
+        existing = await conversation_repository.find_system_conversation(
+            user_id, SystemPurpose.FROM_GAIA
+        )
+        chat = SystemChat(
+            user_id,
+            FROM_GAIA_CONVERSATION_TITLE,
+            SystemPurpose.FROM_GAIA,
+            existing.conversation_id if existing else None,
+        )
+        opened = await log_in_system_conversation(runtime_ports(), chat, notice)
+    return opened.conversation_id

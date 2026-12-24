@@ -1,8 +1,8 @@
+import { surfaceVariants } from "@shared/cards/surface";
+import { ALLOWED_FILE_TYPES } from "@shared/constants/attachments";
 import type React from "react";
 import { useEffect, useImperativeHandle, useMemo, useRef } from "react";
-
 import FilePreview from "@/features/chat/components/files/FilePreview";
-import { ALLOWED_FILE_TYPES } from "@/features/chat/constants/files";
 import { useCalendarEventSelection } from "@/features/chat/hooks/useCalendarEventSelection";
 import { useComposerPaste } from "@/features/chat/hooks/useComposerPaste";
 import { useComposerSeeds } from "@/features/chat/hooks/useComposerSeeds";
@@ -172,7 +172,13 @@ const Composer: React.FC<MainSearchbarProps> = ({
     <div className="searchbar_container relative flex w-full flex-col justify-center pb-1">
       <div
         ref={searchbarRef}
-        className="searchbar relative transition-[height] z-2 rounded-3xl bg-zinc-800 px-1 pt-1 pb-2"
+        className={surfaceVariants({
+          tone: "input",
+          size: "lg",
+          pad: "none",
+          className:
+            "searchbar relative transition-[height] z-2 px-1 pt-1 pb-2",
+        })}
       >
         {/* Child of this stacking context; see IntegrationsBanner's file header. */}
         <IntegrationsBanner

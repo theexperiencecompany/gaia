@@ -130,16 +130,19 @@ def format_subagent_start_event(
 ) -> dict[str, object]:
     """Format a subagent_start SSE payload."""
     details = details or SubagentStartDetails()
-    return SubagentStartPayload(
-        subagent=subagent,
-        subagent_id=subagent_id,
-        subagent_name=subagent_name,
-        agent_type=agent_type,
-        started_at=datetime.now(UTC).isoformat(),
-        icon_url=details.icon_url,
-        tool_category=details.tool_category,
-        parent_subagent_id=details.parent_subagent_id,
-    ).model_dump(exclude_none=True)
+    return cast(
+        "dict[str, object]",
+        SubagentStartPayload(
+            subagent=subagent,
+            subagent_id=subagent_id,
+            subagent_name=subagent_name,
+            agent_type=agent_type,
+            started_at=datetime.now(UTC).isoformat(),
+            icon_url=details.icon_url,
+            tool_category=details.tool_category,
+            parent_subagent_id=details.parent_subagent_id,
+        ).model_dump(exclude_none=True),
+    )
 
 
 def format_subagent_end_event(
@@ -148,11 +151,14 @@ def format_subagent_end_event(
     token_count: int | None = None,
 ) -> dict[str, object]:
     """Format a subagent_end SSE payload."""
-    return SubagentEndPayload(
-        subagent_id=subagent_id,
-        duration_ms=duration_ms,
-        token_count=token_count,
-    ).model_dump()
+    return cast(
+        "dict[str, object]",
+        SubagentEndPayload(
+            subagent_id=subagent_id,
+            duration_ms=duration_ms,
+            token_count=token_count,
+        ).model_dump(),
+    )
 
 
 def _describe_bash_call(tool_name: str, inputs: dict[str, object]) -> BashCommandDescription | None:
@@ -184,7 +190,7 @@ async def format_tool_call_entry(
     # An execute-proxied call renders as its REAL tool (name/category/icon/inputs
     # from the unwrapped identity), else every card collapses to a generic
     # "Execute" row. The proxy's task_description becomes the card's label.
-    call_args: dict[str, object] = tool_call.get("args", {}) or {}
+    call_args = cast("dict[str, object]", tool_call.get("args", {}) or {})
     task_description: str | None = None  # pragma: no mutate — only read as truthy; "" equals None
     unwrapped_name, unwrapped_args = unwrap_execute_call(tool_name_raw, call_args)
     if unwrapped_name != tool_name_raw:

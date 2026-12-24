@@ -14,7 +14,7 @@ from datetime import UTC, datetime, timedelta
 import hashlib
 from http.cookies import Morsel
 import time
-from types import SimpleNamespace
+from typing import TypeVar
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
@@ -37,9 +37,12 @@ from app.db.repositories.instance_settings import instance_settings_repository
 from app.db.repositories.local_invites import local_invites_repository
 from app.models.auth_models import (
     ADMIN_CREDENTIAL_SLOT,
+    ChangePasswordRequest,
     LocalCredentialDocument,
     LocalCredentialUpdate,
     LocalInviteDocument,
+    LoginRequest,
+    SignupRequest,
 )
 from app.models.runtime_models import InstanceSettingsDocument
 from app.models.user_models import UserDocument
@@ -76,6 +79,9 @@ PASSWORD_MULTIBYTE_OVER_LIMIT = "🔐" * 19
 # ---------------------------------------------------------------------------
 # Fixtures / helpers
 # ---------------------------------------------------------------------------
+
+
+BodyT = TypeVar("BodyT", SignupRequest, LoginRequest)
 
 
 @pytest.fixture
@@ -199,6 +205,19 @@ def credential_store():
         store[updated.user_id] = updated
         return updated
 
+    async def rotate_password(
+        user_id: str, password_hash: str, *, from_version: int
+    ) -> LocalCredentialDocument | None:
+        """Compare-and-set on the version, mirroring the repository's one UPDATE."""
+        await asyncio.sleep(0)
+        doc = store.get(user_id)
+        if doc is None or doc.token_version != from_version:
+            return None
+        store[user_id] = doc.model_copy(
+            update={"password_hash": password_hash, "token_version": from_version + 1}
+        )
+        return store[user_id]
+
     async def admin_exists() -> bool:
         await asyncio.sleep(0)
         return admin_slot_taken()
@@ -217,6 +236,7 @@ def credential_store():
     holder.create = AsyncMock(side_effect=create)
     holder.try_create = AsyncMock(side_effect=try_create)
     holder.update = AsyncMock(side_effect=update)
+    holder.rotate_password = AsyncMock(side_effect=rotate_password)
     holder.admin_exists = AsyncMock(side_effect=admin_exists)
     holder.delete = AsyncMock(side_effect=delete)
     return holder
@@ -324,6 +344,7 @@ def patched_repos(directory, credential_store, monkeypatch):
         patch.object(real_creds, "create", credential_store.create),
         patch.object(real_creds, "try_create", credential_store.try_create),
         patch.object(real_creds, "update", credential_store.update),
+        patch.object(real_creds, "rotate_password", credential_store.rotate_password),
         patch.object(real_creds, "admin_exists", credential_store.admin_exists),
         patch.object(real_creds, "delete", credential_store.delete),
     ):
@@ -840,9 +861,9 @@ class TestBcryptValueErrorGuards:
     never an orphaned user row."""
 
     @staticmethod
-    def _unvalidated_body(password: str) -> SimpleNamespace:
-        """Stand-in for a request model that skipped validation."""
-        return SimpleNamespace(email="admin@gaia.dev", password=password, name=None)
+    def _unvalidated_body(model: type[BodyT], password: str) -> BodyT:
+        """Build a request model that skipped validation."""
+        return model.model_construct(email="admin@gaia.dev", password=password, name=None)
 
     async def test_signup_refused_hash_is_422_without_orphan(self, patched_repos, credential_store):
         import app.api.v1.endpoints.auth_local as auth_local_module
@@ -850,7 +871,7 @@ class TestBcryptValueErrorGuards:
         with pytest.raises(HTTPException) as exc_info:
             await auth_local_module.signup(
                 request=MagicMock(),
-                body=self._unvalidated_body(PASSWORD_OVER_BCRYPT_LIMIT),
+                body=self._unvalidated_body(SignupRequest, PASSWORD_OVER_BCRYPT_LIMIT),
             )
 
         assert exc_info.value.status_code == 422
@@ -866,7 +887,7 @@ class TestBcryptValueErrorGuards:
         with pytest.raises(HTTPException) as exc_info:
             await auth_local_module.login(
                 request=MagicMock(),
-                body=self._unvalidated_body(PASSWORD_OVER_BCRYPT_LIMIT),
+                body=self._unvalidated_body(LoginRequest, PASSWORD_OVER_BCRYPT_LIMIT),
             )
 
         assert exc_info.value.status_code == 401
@@ -1024,10 +1045,9 @@ class TestChangePassword:
         assert response.status_code == 422, response.text
         assert credential_store.store[admin.id] is original
 
-    async def test_update_receives_typed_rotation_model(
+    async def test_the_change_is_written_against_the_version_it_checked(
         self, admin, credential_store, _instance_secret, monkeypatch
     ):
-        """Carry new hash plus bumped token_version through the seam; identity fields cannot drift."""
         import app.api.v1.endpoints.auth_local as auth_local_module
 
         monkeypatch.setattr(settings, "AUTH_MODE", "local")
@@ -1052,14 +1072,10 @@ class TestChangePassword:
             )
 
         assert response.status_code == 200, response.text
-        credential_store.update.assert_awaited_once()
-        update_arg = credential_store.update.await_args.args[1]
-        assert isinstance(update_arg, LocalCredentialUpdate)
-        assert set(update_arg.model_dump(exclude_unset=True).keys()) == {
-            "password_hash",
-            "token_version",
-        }
-        assert update_arg.token_version == 1  # bumped from 0 → 1
+        credential_store.update.assert_not_awaited()
+        credential_store.rotate_password.assert_awaited_once_with(
+            admin.id, credential_store.store[admin.id].password_hash, from_version=0
+        )
 
 
 def _build_user_route_app() -> FastAPI:
@@ -1571,11 +1587,13 @@ class TestSignupTrail:
         with pytest.raises(HTTPException) as refused:
             await auth_local_module.signup(
                 request=MagicMock(),
-                body=SimpleNamespace(
-                    email="admin@gaia.dev",
-                    password=PASSWORD_OVER_BCRYPT_LIMIT,
-                    name=None,
-                    invite=None,
+                body=(
+                    SignupRequest.model_construct(
+                        email="admin@gaia.dev",
+                        password=PASSWORD_OVER_BCRYPT_LIMIT,
+                        name=None,
+                        invite=None,
+                    )
                 ),
             )
 
@@ -1685,7 +1703,7 @@ class TestLoginTrail:
             with pytest.raises(HTTPException) as refused:
                 await auth_local_module.login(
                     request=MagicMock(),
-                    body=SimpleNamespace(
+                    body=LoginRequest.model_construct(
                         email="admin@gaia.dev", password=PASSWORD_OVER_BCRYPT_LIMIT
                     ),
                 )
@@ -1741,9 +1759,11 @@ class TestChangePasswordTrail:
             with pytest.raises(HTTPException) as refused:
                 await auth_local_module.change_password(
                     request=MagicMock(),
-                    body=SimpleNamespace(
-                        current_password=PASSWORD_OVER_BCRYPT_LIMIT,
-                        new_password="brand-new-password",
+                    body=(
+                        ChangePasswordRequest.model_construct(
+                            current_password=PASSWORD_OVER_BCRYPT_LIMIT,
+                            new_password="brand-new-password",
+                        )
                     ),
                     user_id=admin.id,
                     _user=MagicMock(),
@@ -1769,8 +1789,10 @@ class TestChangePasswordTrail:
         with pytest.raises(HTTPException) as refused:
             await auth_local_module.change_password(
                 request=MagicMock(),
-                body=SimpleNamespace(
-                    current_password=TEST_PASSWORD, new_password=PASSWORD_OVER_BCRYPT_LIMIT
+                body=(
+                    ChangePasswordRequest.model_construct(
+                        current_password=TEST_PASSWORD, new_password=PASSWORD_OVER_BCRYPT_LIMIT
+                    )
                 ),
                 user_id=admin.id,
                 _user=MagicMock(),
@@ -1781,21 +1803,3 @@ class TestChangePasswordTrail:
             "message": "Password must be at most 72 bytes (UTF-8 encoded)"
         }
         assert credential_store.store[admin.id] == before
-
-    async def test_a_rotation_that_did_not_persist_is_a_500_not_a_success(
-        self, admin, credential_store
-    ):
-        import app.api.v1.endpoints.auth_local as auth_local_module
-
-        credential_store.update.side_effect = None
-        credential_store.update.return_value = None
-        with pytest.raises(HTTPException) as refused:
-            await auth_local_module.change_password(
-                request=MagicMock(),
-                body=SimpleNamespace(current_password=TEST_PASSWORD, new_password="brand-new-pw"),
-                user_id=admin.id,
-                _user=MagicMock(),
-            )
-
-        assert refused.value.status_code == 500
-        assert refused.value.detail == {"message": "Password update did not persist"}

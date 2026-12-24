@@ -30,6 +30,8 @@ const DEFAULT_API_PORT = "8000";
 
 /** How long a restart turn waits for the reply to reach its restartAfterSends-th message. */
 const RESTART_TRIGGER_TIMEOUT_MS = 60_000;
+/** How long a turn waited for by its assertions listens on for a delivery too many. */
+const QUIET_AFTER_PASS_MS = 10_000;
 
 /**
  * Resolves the API base URL: explicit arg → `GAIA_API_URL` → `API_PORT` on
@@ -160,8 +162,8 @@ async function todoFailures(
         `a todo titled ${JSON.stringify(todo.title)} was created at ${todo.created_at}`,
     );
   if (assertion.createdTodos) {
-    const got = created.map((todo) => todo.title).sort();
-    const want = [...assertion.createdTodos].sort();
+    const got = created.map((todo) => todo.title).sort(); // NOSONAR typescript:S2871
+    const want = [...assertion.createdTodos].sort(); // NOSONAR typescript:S2871
     if (JSON.stringify(got) !== JSON.stringify(want)) {
       failures.push(
         `expected todos created ${JSON.stringify(want)}, got ${JSON.stringify(got)}`,
@@ -216,6 +218,28 @@ function settle(settleMs: number, cutShort: Promise<void>): Promise<void> {
       resolve();
     });
   });
+}
+
+/**
+ * {@link settle} for a turn that waits for a scheduled delivery: over once the turn's
+ * assertions hold and {@link QUIET_AFTER_PASS_MS} more have passed, so a second
+ * delivery still fails it, and settleMs is only how long it may take.
+ */
+export async function settleUntilPassed(
+  settleMs: number,
+  cutShort: Promise<void>,
+  transcript: TranscriptRecorder,
+  before: number,
+  expected: readonly ScenarioAssertion[],
+): Promise<void> {
+  const passed = transcript.until((events) =>
+    expected.every(
+      (assertion) =>
+        evaluateAssertion(events.slice(before), assertion).length === 0,
+    ),
+  );
+  await settle(settleMs, Promise.race([cutShort, passed]));
+  await settle(QUIET_AFTER_PASS_MS, cutShort);
 }
 
 /**
@@ -400,10 +424,17 @@ export async function runScenario(
       }
       // Settle BEFORE slicing: a late outbound delivery belongs to the turn
       // that caused it, and its assertions must be able to see it.
-      await settle(
-        turn.settleMs ?? settleMsOverride ?? scenario.settleMs ?? 0,
-        cutShort,
-      );
+      const settleMs =
+        turn.settleMs ?? settleMsOverride ?? scenario.settleMs ?? 0;
+      await (turn.settleUntilPassed
+        ? settleUntilPassed(
+            settleMs,
+            cutShort,
+            transcript,
+            before,
+            turn.expect ?? [],
+          )
+        : settle(settleMs, cutShort));
       const turnEvents = transcript.getEvents().slice(before);
       for (const assertion of turn.expect ?? []) {
         for (const failure of [
@@ -575,11 +606,16 @@ function deliveredTexts(
       if (index !== undefined) texts[index] = null;
     } else if (event.type === "card") {
       texts.push(event.text);
+    } else if (proactive && event.type === "photo-edit") {
+      const index = indexById.get(event.messageId);
+      if (index !== undefined) texts[index] = event.text;
     } else if (
       proactive &&
       (event.type === "outbound-delivery" ||
         event.type === "outbound-attachment")
     ) {
+      if (event.type === "outbound-attachment" && event.messageId)
+        indexById.set(event.messageId, texts.length);
       texts.push(event.text);
     }
   }
@@ -757,7 +793,8 @@ export function evaluateAssertion(
       e.type === "edit" ||
       e.type === "card" ||
       e.type === "outbound-delivery" ||
-      e.type === "outbound-attachment",
+      e.type === "outbound-attachment" ||
+      e.type === "photo-edit",
   );
 
   if (

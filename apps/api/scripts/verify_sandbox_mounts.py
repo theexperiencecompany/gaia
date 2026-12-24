@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 import sys
+from typing import cast
 import uuid
 
 from dotenv import load_dotenv
@@ -70,7 +71,14 @@ def check(ok: bool, name: str, detail: str = "") -> None:
     )
 
 
-async def sh(sbx, cmd: str, *, user: str = "user", timeout: int = 60, envs: dict | None = None):
+async def sh(
+    sbx: AsyncSandbox,
+    cmd: str,
+    *,
+    user: str = "user",
+    timeout: int = 60,
+    envs: dict[str, str] | None = None,
+) -> tuple[int, str, str]:
     """Run a command without raising; return (exit_code, stdout, stderr)."""
     try:
         r = await sbx.commands.run(cmd, user=user, timeout=timeout, envs=envs or {})
@@ -78,9 +86,100 @@ async def sh(sbx, cmd: str, *, user: str = "user", timeout: int = 60, envs: dict
     except Exception as e:  # probe helper, surface code/output
         return (
             int(getattr(e, "exit_code", 1) or 1),
-            getattr(e, "stdout", "") or "",
-            getattr(e, "stderr", "") or str(e),
+            cast("str", getattr(e, "stdout", "") or ""),
+            cast("str", getattr(e, "stderr", "") or str(e)),
         )
+
+
+async def _check_mounts(sbx: AsyncSandbox) -> None:
+    print("\nVerifying mounts...", flush=True)
+    code, _, _ = await sh(sbx, "mountpoint -q /workspace", user="root")
+    check(code == 0, "/workspace is a mountpoint (JuiceFS, not ephemeral)")
+
+    code, out, _ = await sh(sbx, "stat -f -c %T /workspace 2>/dev/null", user="root")
+    check("fuse" in out.lower(), "/workspace is FUSE-backed", out.strip())
+
+    code, _, _ = await sh(sbx, "mountpoint -q /workspace/.system", user="root")
+    _, out2, _ = await sh(sbx, "ls /workspace/.system 2>/dev/null | head", user="root")
+    check(
+        code == 0 and bool(out2.strip()),
+        "/workspace/.system bound + populated",
+        out2.replace("\n", " ")[:80],
+    )
+
+    code, _, _ = await sh(sbx, "mountpoint -q /workspace/skills", user="root")
+    check(code == 0, "/workspace/skills mounted (JuiceFS RO)")
+
+    code, _, _ = await sh(sbx, "touch /workspace/.system/__rotest 2>&1", user="user")
+    check(code != 0, "/workspace/.system is read-only")
+
+    # Count distinct JuiceFS FUSE devices (MAJ:MIN), so bind mounts of a
+    # JuiceFS mount aren't double-counted. Expect 2: user RW + skills RO.
+    code, out, _ = await sh(sbx, "findmnt -rn -t fuse.juicefs -o MAJ:MIN || true", user="root")
+    devs = sorted({d for d in out.split() if d})
+    check(
+        len(devs) == 2,
+        f"JuiceFS daemons (distinct FUSE devices) == 2 (got {len(devs)})",
+        " ".join(devs),
+    )
+
+    code, out, _ = await sh(
+        sbx,
+        "for p in $(pgrep -f 'juicefs .*mount'); do tr '\\0' ' ' < /proc/$p/cmdline; echo; done",
+        user="root",
+    )
+    cmd_rw = next((ln for ln in out.splitlines() if "/users/" in ln), "")
+    cmd_sk = next((ln for ln in out.splitlines() if "/skills/" in ln), "")
+    check("--no-bgjob" in cmd_rw, "RW mount has --no-bgjob")
+    check("--readdir-cache" in cmd_rw and "--attr-cache" in cmd_rw, "RW mount has cache flags")
+    check("--heartbeat" in cmd_rw, "RW mount has --heartbeat")
+    check("--read-only" in cmd_sk and "--attr-cache" in cmd_sk, "skills mount RO + cached")
+
+    code, out, _ = await sh(
+        sbx,
+        "ls -d /workspace/.gaia/runs /workspace/pinned /workspace/settings 2>&1",
+        user="root",
+    )
+    check(
+        code == 0,
+        "base dirs (.gaia/runs, pinned, settings) present",
+        out.replace("\n", " ")[:80],
+    )
+
+
+async def _check_session_round_trip(sbx: AsyncSandbox) -> None:
+    print("\nSimulating session folders + file round-trip...", flush=True)
+    sess = f"/workspace/sessions/{CONV}"
+    mk = (
+        f"mkdir -p {sess}/scratch {sess}/artifacts {sess}/user-uploaded && "
+        f"echo 'hello-artifact' > {sess}/artifacts/out.txt && "
+        f"echo 'scratch-work' > {sess}/scratch/notes.md && "
+        f"echo 'uploaded' > {sess}/user-uploaded/data.csv && "
+        f"ls -1 {sess}"
+    )
+    _, out, _ = await sh(sbx, mk, user="user")
+    listed = {ln.strip() for ln in out.splitlines() if ln.strip()}
+    check(
+        {"scratch", "artifacts", "user-uploaded"} <= listed,
+        "session has scratch/artifacts/user-uploaded",
+        " ".join(sorted(listed)),
+    )
+
+    _, out, _ = await sh(sbx, f"cat {sess}/artifacts/out.txt", user="user")
+    check(
+        out.strip() == "hello-artifact",
+        "artifact file content round-trips through JuiceFS",
+        out.strip()[:40],
+    )
+
+    code, out, _ = await sh(
+        sbx, f"sync; stat -c %s {sess}/user-uploaded/data.csv 2>&1", user="user"
+    )
+    check(
+        code == 0 and out.strip().isdigit(),
+        "user-uploaded file is stat-able (persisted)",
+        out.strip(),
+    )
 
 
 async def main() -> int:
@@ -111,92 +210,8 @@ async def main() -> int:
         except Exception as e:
             check(False, "mount.sh ran (exit 0)", str(e)[:160])
 
-        print("\nVerifying mounts...", flush=True)
-        code, _, _ = await sh(sbx, "mountpoint -q /workspace", user="root")
-        check(code == 0, "/workspace is a mountpoint (JuiceFS, not ephemeral)")
-
-        code, out, _ = await sh(sbx, "stat -f -c %T /workspace 2>/dev/null", user="root")
-        check("fuse" in out.lower(), "/workspace is FUSE-backed", out.strip())
-
-        code, _, _ = await sh(sbx, "mountpoint -q /workspace/.system", user="root")
-        _, out2, _ = await sh(sbx, "ls /workspace/.system 2>/dev/null | head", user="root")
-        check(
-            code == 0 and bool(out2.strip()),
-            "/workspace/.system bound + populated",
-            out2.replace("\n", " ")[:80],
-        )
-
-        code, _, _ = await sh(sbx, "mountpoint -q /workspace/skills", user="root")
-        check(code == 0, "/workspace/skills mounted (JuiceFS RO)")
-
-        code, _, _ = await sh(sbx, "touch /workspace/.system/__rotest 2>&1", user="user")
-        check(code != 0, "/workspace/.system is read-only")
-
-        # Count distinct JuiceFS FUSE devices (MAJ:MIN), so bind mounts of a
-        # JuiceFS mount aren't double-counted. Expect 2: user RW + skills RO.
-        code, out, _ = await sh(sbx, "findmnt -rn -t fuse.juicefs -o MAJ:MIN || true", user="root")
-        devs = sorted({d for d in out.split() if d})
-        check(
-            len(devs) == 2,
-            f"JuiceFS daemons (distinct FUSE devices) == 2 (got {len(devs)})",
-            " ".join(devs),
-        )
-
-        code, out, _ = await sh(
-            sbx,
-            "for p in $(pgrep -f 'juicefs .*mount'); do tr '\\0' ' ' < /proc/$p/cmdline; echo; done",
-            user="root",
-        )
-        cmd_rw = next((ln for ln in out.splitlines() if "/users/" in ln), "")
-        cmd_sk = next((ln for ln in out.splitlines() if "/skills/" in ln), "")
-        check("--no-bgjob" in cmd_rw, "RW mount has --no-bgjob")
-        check("--readdir-cache" in cmd_rw and "--attr-cache" in cmd_rw, "RW mount has cache flags")
-        check("--heartbeat" in cmd_rw, "RW mount has --heartbeat")
-        check("--read-only" in cmd_sk and "--attr-cache" in cmd_sk, "skills mount RO + cached")
-
-        code, out, _ = await sh(
-            sbx,
-            "ls -d /workspace/.gaia/runs /workspace/pinned /workspace/settings 2>&1",
-            user="root",
-        )
-        check(
-            code == 0,
-            "base dirs (.gaia/runs, pinned, settings) present",
-            out.replace("\n", " ")[:80],
-        )
-
-        print("\nSimulating session folders + file round-trip...", flush=True)
-        sess = f"/workspace/sessions/{CONV}"
-        mk = (
-            f"mkdir -p {sess}/scratch {sess}/artifacts {sess}/user-uploaded && "
-            f"echo 'hello-artifact' > {sess}/artifacts/out.txt && "
-            f"echo 'scratch-work' > {sess}/scratch/notes.md && "
-            f"echo 'uploaded' > {sess}/user-uploaded/data.csv && "
-            f"ls -1 {sess}"
-        )
-        _, out, _ = await sh(sbx, mk, user="user")
-        listed = {ln.strip() for ln in out.splitlines() if ln.strip()}
-        check(
-            {"scratch", "artifacts", "user-uploaded"} <= listed,
-            "session has scratch/artifacts/user-uploaded",
-            " ".join(sorted(listed)),
-        )
-
-        _, out, _ = await sh(sbx, f"cat {sess}/artifacts/out.txt", user="user")
-        check(
-            out.strip() == "hello-artifact",
-            "artifact file content round-trips through JuiceFS",
-            out.strip()[:40],
-        )
-
-        code, out, _ = await sh(
-            sbx, f"sync; stat -c %s {sess}/user-uploaded/data.csv 2>&1", user="user"
-        )
-        check(
-            code == 0 and out.strip().isdigit(),
-            "user-uploaded file is stat-able (persisted)",
-            out.strip(),
-        )
+        await _check_mounts(sbx)
+        await _check_session_round_trip(sbx)
 
         print("\nExercising graceful unmount...", flush=True)
         await _release_juicefs_sessions(sbx)

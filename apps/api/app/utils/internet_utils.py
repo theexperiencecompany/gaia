@@ -13,7 +13,11 @@ from app.constants.log_tags import LogTag
 from app.db.redis import get_cache, set_cache
 from app.db.repositories.search_urls import search_url_repository
 from app.models.search_models import SearchUrlDocument, URLResponse
+from app.utils.url_safety import checked_transport
 from shared.py.wide_events import log
+
+HOST_NOT_ALLOWED = "URL host is not allowed."
+
 
 # Cap scraped HTML to 2 MiB so a single URL cannot exhaust memory
 _MAX_RESPONSE_BYTES = 2 * 1024 * 1024
@@ -89,7 +93,7 @@ async def _resolve_and_validate(hostname: str) -> None:
             )
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="URL host is not allowed.",
+                detail=HOST_NOT_ALLOWED,
             )
 
 
@@ -125,7 +129,7 @@ async def _validate_url_for_fetch(url: str) -> None:
     if hostname in _BLOCKED_HOSTNAMES:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="URL host is not allowed.",
+            detail=HOST_NOT_ALLOWED,
         )
 
     # Single-label hostnames (e.g. "rabbitmq", "grafana") are docker service
@@ -149,7 +153,7 @@ async def _validate_url_for_fetch(url: str) -> None:
     if _is_blocked_ip(ip):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="URL host is not allowed.",
+            detail=HOST_NOT_ALLOWED,
         )
 
 
@@ -184,9 +188,10 @@ def _attr_value(tag: Tag | NavigableString | None, attr_name: str) -> str | None
     """Safely get attribute value from a BeautifulSoup tag."""
     if not tag or not hasattr(tag, "attrs"):
         return None
-    if attr_name not in tag.attrs:
+    attrs = cast("dict[str, object]", tag.attrs)
+    if attr_name not in attrs:
         return None
-    attr_value = tag.attrs[attr_name]
+    attr_value = attrs[attr_name]
     if isinstance(attr_value, str):
         return attr_value.strip()
     if isinstance(attr_value, list) and attr_value:
@@ -210,9 +215,12 @@ async def _fetch_following_redirects(
     Returns None once the redirect budget is exhausted.
     """
     current_url = url
-    async with httpx.AsyncClient(timeout=_REQUEST_TIMEOUT, follow_redirects=False) as client:
+    async with httpx.AsyncClient(
+        transport=checked_transport(), timeout=_REQUEST_TIMEOUT, follow_redirects=False
+    ) as client:
         for _ in range(_MAX_REDIRECTS + 1):
-            response = await client.get(current_url)
+            # checked_transport dials only public addresses.
+            response = await client.get(current_url)  # NOSONAR pythonsecurity:S5144
             if not response.is_redirect:
                 return response
             next_location = response.headers.get("location")

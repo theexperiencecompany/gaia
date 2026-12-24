@@ -6,7 +6,7 @@ still run exactly once, just after the reply opened; a writer outside any attemp
 """
 
 import asyncio
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
 
@@ -14,7 +14,7 @@ _gate: ContextVar[asyncio.Event | None] = ContextVar("reply_shown_gate", default
 
 
 @contextmanager
-def reply_shown_gate() -> Iterator[None]:
+def reply_shown_gate() -> Generator[None]:
     """Hold the gate for writers spawned inside; it opens when the reply opens, or when the block ends."""
     event = asyncio.Event()
     token = _gate.set(event)

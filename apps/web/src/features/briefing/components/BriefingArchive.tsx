@@ -3,6 +3,8 @@
 import { Skeleton } from "@heroui/react";
 import { News01Icon } from "@icons";
 import type { BriefCard } from "@shared/api/generated";
+import { foldedBrief } from "@shared/cards/brief";
+import { surfaceVariants } from "@shared/cards/surface";
 import { BRIEFINGS_SETTINGS_PATH } from "@shared/constants/routes";
 import { formatDate } from "@shared/utils";
 import {
@@ -14,11 +16,11 @@ import {
   subWeeks,
 } from "date-fns";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { IconTile } from "@/components/shared/IconTile";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { LoadError } from "@/components/shared/LoadError";
 import { cn } from "@/lib/utils";
 import { useBriefingsQuery } from "../hooks/useBriefingsQuery";
-import { foldedBrief } from "../utils/briefCard";
 import { BriefingFold } from "./BriefingFold";
 import { FoldedBriefCard } from "./FoldedBriefCard";
 
@@ -67,14 +69,14 @@ function weekRange(start: Date, now: Date): string {
 }
 
 /** Pinned while its week scrolls by, so the reader always knows which week they are in. */
-function WeekHeader({ start }: { start: Date }) {
+function WeekHeader({ start }: Readonly<{ start: Date }>) {
   const now = new Date();
   const range = weekRange(start, now);
   const title = weekTitle(start, now);
   return (
-    <header className="sticky top-0 z-10 flex items-baseline gap-3 bg-primary-bg py-3">
-      <h2 className="text-base font-medium text-zinc-100">{title ?? range}</h2>
-      {title && <span className="text-xs text-zinc-500">{range}</span>}
+    <header className="sticky top-0 z-10 flex items-baseline gap-3 bg-page py-3">
+      <h2 className="text-base font-medium text-ink">{title ?? range}</h2>
+      {title && <span className="text-xs text-ink-faint">{range}</span>}
     </header>
   );
 }
@@ -82,12 +84,18 @@ function WeekHeader({ start }: { start: Date }) {
 /** No brief has arrived yet: what this page will hold, and where to set when they come. */
 function ArchiveEmpty() {
   return (
-    <div className="flex flex-col items-center gap-3 rounded-2xl bg-zinc-900 px-6 py-14 text-center">
-      <span className="flex size-11 items-center justify-center rounded-2xl bg-zinc-800">
-        <News01Icon className="size-5 text-zinc-400" />
-      </span>
-      <p className="text-sm font-medium text-zinc-100">No briefs yet</p>
-      <p className="max-w-xs text-sm text-pretty text-zinc-500">
+    <div
+      className={surfaceVariants({
+        tone: "panel",
+        pad: "none",
+        className: "flex flex-col items-center gap-3 px-6 py-14 text-center",
+      })}
+    >
+      <IconTile size="md">
+        <News01Icon className="size-5 text-ink-muted" />
+      </IconTile>
+      <p className="text-sm font-medium text-ink">No briefs yet</p>
+      <p className="max-w-xs text-sm text-pretty text-ink-faint">
         Every brief GAIA sends you is filed here by week, ready to unfold again.
       </p>
       <LinkButton
@@ -106,7 +114,7 @@ function ArchiveEmpty() {
  * Every brief as the same folded card, titled only, grouped by week, newest first, the
  * weekly recap leading its week; each unfolds above the page.
  */
-export function BriefingArchive({ className }: BriefingArchiveProps) {
+export function BriefingArchive({ className }: Readonly<BriefingArchiveProps>) {
   const {
     data,
     isLoading,

@@ -29,6 +29,7 @@ from app.constants.cache import REPO_ENTITY_TTL, REPO_GLOBAL_SCOPE, REPO_QUERY_T
 from app.constants.log_tags import LogTag
 from app.db.redis import get_cache, redis_cache, serialize_any, set_cache
 from app.db.unit_of_work import written_in_open_unit
+from app.utils.callables import callable_name
 from shared.py.wide_events import log
 
 # Bound to the decorated finder itself so cached_query preserves its exact
@@ -60,9 +61,10 @@ class CachePolicy:
         return f"{self.prefix}:{scope}:q:{generation}:{method}:{arg_hash}"
 
 
-_BUMP_VERSION_LUA = """
+_FORGET_ENTITY_LUA = """
 redis.call('INCR', KEYS[1])
 redis.call('EXPIRE', KEYS[1], ARGV[1])
+redis.call('DEL', KEYS[2])
 return 1
 """
 
@@ -137,18 +139,26 @@ async def read_entity_version(policy: CachePolicy, scope: str, doc_id: str) -> i
     return int(raw) if raw is not None else 0
 
 
-async def bump_entity_version(policy: CachePolicy, scope: str, doc_id: str) -> None:
-    """Mark the entity as written, so a read that started earlier cannot publish its snapshot."""
+async def forget_entity(policy: CachePolicy, scope: str, doc_id: str) -> None:
+    """Drop the entity's cached copy and bump its version, so a read that started earlier cannot publish its snapshot.
+
+    The writer stores no copy of its own: of two commits, the first may get here last, and
+    would leave its older row cached for the whole TTL.
+    """
     client = redis_cache.redis
     if client is None:
         return
     try:
         await client.eval(
-            _BUMP_VERSION_LUA, 1, policy.version_key(scope, doc_id), str(policy.entity_ttl)
+            _FORGET_ENTITY_LUA,
+            2,
+            policy.version_key(scope, doc_id),
+            policy.entity_key(scope, doc_id),
+            str(policy.entity_ttl),
         )
     except Exception as exc:
         log.warning(
-            f"{LogTag.STORAGE} repo entity version bump failed for",
+            f"{LogTag.STORAGE} repo entity could not be dropped from the cache for",
             scope=scope,
             error=str(exc),
             error_type=type(exc).__name__,
@@ -205,7 +215,7 @@ async def read_through_query_cache(
     generation = await read_generation(policy, scope)
     if generation is None:
         return await fn(owner, *args, **kwargs)
-    key = policy.query_key(scope, generation, fn.__name__, query_arg_hash(call_args))
+    key = policy.query_key(scope, generation, callable_name(fn), query_arg_hash(call_args))
     cached = await get_cache(key, model=result_model)
     if cached is not None:
         return cached

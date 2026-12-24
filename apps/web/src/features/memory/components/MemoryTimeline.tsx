@@ -1,17 +1,13 @@
 "use client";
 
 import { Accordion, Skeleton } from "@heroui/react";
-import {
-  ArrowLeft01Icon,
-  ArrowRight01Icon,
-  BookOpen01Icon,
-  Calendar01Icon,
-} from "@icons";
+import { BookOpen01Icon, Calendar01Icon } from "@icons";
 import type { MemoryEpisode } from "@shared/api/generated";
+import { toneVariants } from "@shared/cards/tone";
 import { addDays, format, isToday, parseISO, subDays } from "date-fns";
 import { type ReactNode, useEffect, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { toneVariants } from "@/components/shared/tone";
+import { ChevronLeft, ChevronRight } from "@/components/shared/icons";
 import { memoryApi } from "@/features/memory/api/memoryApi";
 import { MemoryEmptyState } from "@/features/memory/components/MemoryEmptyState";
 import { JOURNAL_RANGE_DAYS } from "@/features/memory/constants";
@@ -48,7 +44,7 @@ export function MemoryTimeline() {
         if (mounted) setLoading(false);
       }
     };
-    fetchEpisodes();
+    void fetchEpisodes();
     return () => {
       mounted = false;
     };
@@ -92,8 +88,8 @@ export function MemoryTimeline() {
               <Accordion.Heading>
                 <Accordion.Trigger>
                   <div className="flex items-center gap-2">
-                    <Calendar01Icon className="size-4 shrink-0 text-zinc-500" />
-                    <span className="text-sm font-medium text-white">
+                    <Calendar01Icon className="size-4 shrink-0 text-ink-faint" />
+                    <span className="text-sm font-medium text-ink-strong">
                       {format(date, "EEEE, MMM d")}
                     </span>
                     {isToday(date) && (
@@ -108,7 +104,7 @@ export function MemoryTimeline() {
               <Accordion.Panel>
                 <div className="pb-4">
                   {episode.summary && (
-                    <p className="text-sm text-zinc-400">{episode.summary}</p>
+                    <p className="text-sm text-ink-muted">{episode.summary}</p>
                   )}
 
                   {episode.entries.length > 0 && (
@@ -118,10 +114,10 @@ export function MemoryTimeline() {
                           key={`${entry.time}-${entry.text}`}
                           className="flex items-baseline gap-3"
                         >
-                          <span className="shrink-0 text-xs tabular-nums text-zinc-500">
+                          <span className="shrink-0 text-xs tabular-nums text-ink-faint">
                             {entry.time}
                           </span>
-                          <p className="text-sm text-zinc-300">{entry.text}</p>
+                          <p className="text-sm text-ink-body">{entry.text}</p>
                         </div>
                       ))}
                     </div>
@@ -138,7 +134,7 @@ export function MemoryTimeline() {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <p className="text-sm text-zinc-400">
+        <p className="text-sm text-ink-muted">
           {format(rangeStart, "MMM d")} to {format(rangeEnd, "MMM d, yyyy")}
         </p>
         <div className="flex gap-1">
@@ -150,7 +146,7 @@ export function MemoryTimeline() {
             aria-label="Previous two weeks"
             onPress={() => setRangeEnd(subDays(rangeEnd, JOURNAL_RANGE_DAYS))}
           >
-            <ArrowLeft01Icon className="size-4" />
+            <ChevronLeft className="size-4" />
           </GaiaButton>
           <GaiaButton
             isIconOnly
@@ -164,7 +160,7 @@ export function MemoryTimeline() {
               setRangeEnd(next > new Date() ? new Date() : next);
             }}
           >
-            <ArrowRight01Icon className="size-4" />
+            <ChevronRight className="size-4" />
           </GaiaButton>
         </div>
       </div>

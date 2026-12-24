@@ -20,8 +20,7 @@ from sqlalchemy import (
     column,
     text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped
 
 from app.agents.skills.models import SkillSource
 from app.constants.notifications import NotificationChannel
@@ -41,8 +40,11 @@ from app.db.tables.columns import (
     USERS_ID,
     AwareDateTime,
     OnDelete,
+    array_of,
     created_at_column,
+    jsonb,
     literal_members,
+    mapped_column,
     members,
     object_id,
     one_of,
@@ -64,6 +66,10 @@ from app.models.workflow_execution_models import (
     WorkflowExecution,
 )
 from app.models.workflow_models import TriggerType, WorkflowOrigin
+
+NEWEST_FIRST = "created_at DESC"
+LATEST_START_FIRST = "started_at DESC"
+
 
 #: The workflows table's key, which steps, runs, playbooks and linked todos reference.
 _WORKFLOWS_ID = "workflows.id"
@@ -94,16 +100,16 @@ class WorkflowRow(Base):
     trigger_type: Mapped[str] = mapped_column(Text, nullable=False)
     trigger_name: Mapped[str | None] = mapped_column(Text)
     trigger_data: Mapped[dict[str, object] | None] = mapped_column(
-        JSONB,
+        jsonb(),
         comment="The integration trigger's provider config, a union keyed by trigger_name, read whole",
     )
-    trigger_composio_trigger_ids: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    trigger_composio_trigger_ids: Mapped[list[str] | None] = mapped_column(array_of(Text))
     trigger_cron_expression: Mapped[str | None] = mapped_column(Text)
     trigger_timezone: Mapped[str | None] = mapped_column(Text)
     trigger_next_run: Mapped[datetime | None] = mapped_column(AwareDateTime())
     trigger_last_event_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     gate: Mapped[dict[str, object] | None] = mapped_column(
-        JSONB,
+        jsonb(),
         comment="The authored or system gate (a kind-discriminated union with a condition tree), "
         "written whole; its skip count and recent skips are gate_skipped_count and workflow_gate_skips",
     )
@@ -127,16 +133,16 @@ class WorkflowRow(Base):
     source_integration: Mapped[str | None] = mapped_column(Text)
     system_workflow_key: Mapped[str | None] = mapped_column(Text)
     integration_ids: Mapped[list[str]] = mapped_column(
-        ARRAY(Text), nullable=False, server_default="{}"
+        array_of(Text), nullable=False, server_default="{}"
     )
     blocked_on_integrations: Mapped[list[str]] = mapped_column(
-        ARRAY(Text), nullable=False, server_default="{}"
+        array_of(Text), nullable=False, server_default="{}"
     )
     last_playbook_discard: Mapped[dict[str, object] | None] = mapped_column(
-        JSONB,
+        jsonb(),
         comment="The last playbook the worker dropped and why, set and cleared whole",
     )
-    use_case_categories: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    use_case_categories: Mapped[list[str] | None] = mapped_column(array_of(Text))
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
@@ -169,13 +175,13 @@ class WorkflowRow(Base):
             name="todo_workflow_has_its_todo",
         ),
         CheckConstraint("gate_skipped_count >= 0", name="gate_skipped_count_not_negative"),
-        Index("ix_workflows_user_id_created_at", "user_id", text("created_at DESC")),
+        Index("ix_workflows_user_id_created_at", "user_id", text(NEWEST_FIRST)),
         Index("ix_workflows_user_id_updated_at", "user_id", text("updated_at DESC")),
         Index(
             "ix_workflows_user_id_activated_created_at",
             "user_id",
             "activated",
-            text("created_at DESC"),
+            text(NEWEST_FIRST),
         ),
         Index(
             "ix_workflows_user_id_activated_trigger_type",
@@ -189,7 +195,7 @@ class WorkflowRow(Base):
             "trigger_type",
             "trigger_next_run",
         ),
-        Index("ix_workflows_is_public_created_at", "is_public", text("created_at DESC")),
+        Index("ix_workflows_is_public_created_at", "is_public", text(NEWEST_FIRST)),
         Index("ix_workflows_status_updated_at", "status", "updated_at"),
         Index(
             "ix_workflows_trigger_composio_trigger_ids",
@@ -260,7 +266,7 @@ class WorkflowGateSkipRow(Base):
     )
     event: Mapped[str] = mapped_column(Text, nullable=False)
     at: Mapped[datetime] = mapped_column(AwareDateTime(), nullable=False)
-    certainty: Mapped[float | None] = mapped_column(Float)
+    certainty: Mapped[float | None] = mapped_column(Float())
 
     __table_args__ = (
         CheckConstraint("certainty BETWEEN 0 AND 1", name="certainty_is_a_probability"),
@@ -298,7 +304,7 @@ class WorkflowExecutionRow(Base):
     delivery: Mapped[str | None] = mapped_column(Text)
     notification_id: Mapped[str | None] = mapped_column(Text)
     trace: Mapped[list[dict[str, object]]] = mapped_column(
-        JSONB,
+        jsonb(),
         nullable=False,
         server_default="[]",
         comment="The run's tool calls in order, written once at completion and read whole",
@@ -340,16 +346,16 @@ class WorkflowExecutionRow(Base):
             "ix_workflow_executions_workflow_id_user_id_started_at",
             "workflow_id",
             "user_id",
-            text("started_at DESC"),
+            text(LATEST_START_FIRST),
         ),
         Index("ix_workflow_executions_workflow_id_status", "workflow_id", "status"),
-        Index("ix_workflow_executions_user_id_started_at", "user_id", text("started_at DESC")),
+        Index("ix_workflow_executions_user_id_started_at", "user_id", text(LATEST_START_FIRST)),
         # A workflow's runs with a trace: most of a busy workflow's runs have none to skip.
         Index(
             "ix_workflow_executions_with_trace",
             "workflow_id",
             "user_id",
-            text("started_at DESC"),
+            text(LATEST_START_FIRST),
             postgresql_where=text(TRACED_RUN),
         ),
         Index(
@@ -370,7 +376,7 @@ class PlaybookRow(Base):
     user_id: Mapped[str] = user_id_column()
     description: Mapped[str] = mapped_column(Text, nullable=False)
     steps: Mapped[list[dict[str, object]]] = mapped_column(
-        JSONB,
+        jsonb(),
         nullable=False,
         comment="The authored steps (tool and for_each union, nested), replaced whole per revision",
     )
@@ -432,7 +438,7 @@ class WaitRow(Base):
     #: The name a question is about, as the user would say it; naming it answers it.
     about: Mapped[str | None] = mapped_column(Text)
     #: The answers a question offered; an answer must be one of them.
-    choices: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, server_default="{}")
+    choices: Mapped[list[str]] = mapped_column(array_of(Text), nullable=False, server_default="{}")
     #: The integration whose sign-in this question rides with: telling that sign-in covers the question.
     connects_integration: Mapped[str | None] = mapped_column(Text)
     claimed_by: Mapped[str | None] = mapped_column(Text)
@@ -537,21 +543,21 @@ class SkillRow(Base):
     license: Mapped[str | None] = mapped_column(Text)
     compatibility: Mapped[str | None] = mapped_column(Text)
     metadata_: Mapped[dict[str, str]] = mapped_column(
-        "metadata",
-        JSONB,
+        jsonb(),
+        name="metadata",
         nullable=False,
         server_default="{}",
         comment="Free-form frontmatter key-values from SKILL.md, read and written whole",
     )
     allowed_tools: Mapped[list[str]] = mapped_column(
-        ARRAY(Text), nullable=False, server_default="{}"
+        array_of(Text), nullable=False, server_default="{}"
     )
     body_content: Mapped[str | None] = mapped_column(Text)
     vfs_path: Mapped[str] = mapped_column(Text, nullable=False)
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
     source: Mapped[str] = mapped_column(Text, nullable=False)
     source_url: Mapped[str | None] = mapped_column(Text)
-    files: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, server_default="{}")
+    files: Mapped[list[str]] = mapped_column(array_of(Text), nullable=False, server_default="{}")
     installed_at: Mapped[datetime] = mapped_column(AwareDateTime(), nullable=False)
     updated_at: Mapped[datetime] = updated_at_column()
 
@@ -617,7 +623,7 @@ class ToolOutputShapeRow(Base):
         Text, ForeignKey(INTEGRATIONS_ID, ondelete="CASCADE")
     )
     output_schema: Mapped[dict[str, object]] = mapped_column(
-        JSONB,
+        jsonb(),
         nullable=False,
         comment="The tool's observed output as a JSON-schema-like shape, replaced whole per call",
     )

@@ -10,6 +10,7 @@ import {
   TextField,
 } from "@heroui/react";
 import { ConnectIcon, KeyIcon, PuzzleIcon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { fieldVariants } from "@/components/shared/fieldVariants";
@@ -18,8 +19,11 @@ import { useDeployment } from "@/features/settings/hooks/useSetupStatus";
 import { useModalForm } from "@/hooks/ui/useModalForm";
 import { useModalKeyboardSubmit } from "@/hooks/ui/useModalKeyboardSubmit";
 import { usePlatform } from "@/hooks/ui/usePlatform";
+import { getElectronAPI } from "@/lib/electron/api";
 import { toast } from "@/lib/toast";
 import { useComposerTextActions } from "@/stores/composerStore";
+import { integrationsApi } from "../api/integrationsApi";
+import { finishInBrowserMessage } from "../constants/connect";
 import { useIntegrations } from "../hooks/useIntegrations";
 
 const SERVER_URL_REGEX = /^https?:\/\/.+/;
@@ -109,9 +113,11 @@ export const MCPIntegrationModal: React.FC<MCPIntegrationModalProps> = ({
             `Connected to ${result.name} with ${connection.toolsCount || 0} tools!`,
           );
         } else if (connection?.status === "requires_oauth") {
-          toast.info("Authorization required - redirecting...");
-          // Redirect to OAuth URL
-          if (connection.oauthUrl && typeof window !== "undefined") {
+          if (getElectronAPI()) {
+            await integrationsApi.connectIntegration(result.integrationId);
+            toast.info(finishInBrowserMessage(result.name));
+          } else if (connection.oauthUrl) {
+            toast.info("Authorization required - redirecting...");
             window.location.href = connection.oauthUrl;
           }
         } else if (connection?.status === "failed") {
@@ -162,7 +168,7 @@ export const MCPIntegrationModal: React.FC<MCPIntegrationModalProps> = ({
               <Modal.Heading className="text-xl font-semibold">
                 New Integration
               </Modal.Heading>
-              <p className="text-sm font-normal text-zinc-400">
+              <p className="text-sm font-normal text-ink-muted">
                 Connect a server that gives GAIA new tools
               </p>
             </Modal.Header>
@@ -239,7 +245,15 @@ export const MCPIntegrationModal: React.FC<MCPIntegrationModalProps> = ({
                   </Description>
                 </TextField>
 
-                <div className="flex items-center justify-between gap-3 rounded-2xl bg-zinc-900 py-2 pr-2 pl-3 text-xs text-zinc-400">
+                <div
+                  className={surfaceVariants({
+                    tone: "panel",
+                    size: "sm",
+                    pad: "none",
+                    className:
+                      "flex items-center justify-between gap-3 py-2 pr-2 pl-3 text-xs text-ink-muted",
+                  })}
+                >
                   <span>Have a CLI, API or SDK instead?</span>
                   <GaiaButton
                     size="sm"

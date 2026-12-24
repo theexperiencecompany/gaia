@@ -46,7 +46,7 @@ from shared.py.analytics.context import (
     analytics_context,
     worker_context,
 )
-from tests.helpers import captured_wide_event, drain_at_most_once_sends
+from tests.helpers import at, captured_wide_event, drain_at_most_once_sends, unchecked
 
 USER_1 = UserId("6812f0b3c9a14e2b7d5a91cc")
 USER_2 = UserId("6812f0b3c9a14e2b7d5a91dd")
@@ -56,7 +56,7 @@ EXECUTOR_RUN = AgentRunStarted(
 )
 TASK_DEDUPE = Dedupe(key="task-1", occurred_at=datetime(2026, 10, 9, tzinfo=UTC))
 CANCELLED = SubscriptionCancelled(
-    subscription_id="sub123", product_id="prod_1", billing_interval="Month"
+    seller="dodo", subscription_id="sub123", product_id="prod_1", billing_interval="Month"
 )
 OCCURRED_AT = datetime(2026, 10, 8, 6, 30, tzinfo=UTC)
 #: 23:00 IST on Oct 8, which is still Oct 8 17:30 UTC; two hours later is Oct 9 in IST.
@@ -64,7 +64,7 @@ LATE_EVENING_IST = datetime(2026, 10, 8, 17, 30, tzinfo=UTC)
 IST_DAY_START = datetime(2026, 10, 8, tzinfo=ANALYTICS_DAY_TIMEZONE)
 SUBMITTED = ChatMessageSubmitted(source="web", has_files=False, stream_id="s-1", is_retry=False)
 ACTIVATED = SubscriptionActivated(
-    subscription_id="sub123", plan_name="Pro", currency="USD", amount=9.99
+    seller="dodo", subscription_id="sub123", plan_name="Pro", currency="USD", amount=9.99
 )
 
 # ---------------------------------------------------------------------------
@@ -180,7 +180,9 @@ class TestCapture:
         assert event["analytics"] == {"user_id": USER_1.value, "event": "memory:cleared"}
 
     def test_a_none_field_is_left_out_not_sent_as_null(self, mock_posthog):
-        capture(USER_1, PaymentSucceeded(payment_id="pay_1", currency="USD", amount=None))
+        capture(
+            USER_1, PaymentSucceeded(seller="dodo", payment_id="pay_1", currency="USD", amount=None)
+        )
 
         props = mock_posthog.capture.call_args.kwargs["properties"]
         assert "amount" not in props
@@ -213,16 +215,16 @@ class TestCaptureRefusesUntypedInput:
 
     def test_a_raw_event_name_cannot_be_captured(self, mock_posthog_none):
         with pytest.raises(TypeError, match="catalog event model"):
-            capture(USER_1, "user:logged_out")
+            capture(USER_1, unchecked("user:logged_out"))
 
     def test_a_raw_string_user_id_cannot_be_captured(self, mock_posthog_none):
         with pytest.raises(TypeError, match="UserId or PlatformIdentity"):
-            capture("6812f0b3c9a14e2b7d5a91cc", UserLoggedOut())
+            capture(unchecked("6812f0b3c9a14e2b7d5a91cc"), UserLoggedOut())
 
     def test_a_web_owned_event_cannot_be_captured_by_the_server(self, mock_posthog):
         web_event = ChatComposerPlusMenuClicked(item_id="upload_file", is_mode=False)
         with pytest.raises(TypeError, match="web event; server may not emit it"):
-            capture(USER_1, web_event)
+            capture(USER_1, unchecked(web_event))
         mock_posthog.capture.assert_not_called()
 
     @pytest.mark.parametrize("raw", ["system", "someone@example.com", ""])
@@ -324,7 +326,7 @@ class TestAttribution:
 
     def test_an_emitter_cannot_pass_attribution_by_hand(self):
         with pytest.raises(ValidationError):
-            MemoryCleared(deleted_count=1, actor="user")
+            unchecked(MemoryCleared)(deleted_count=1, actor="user")
 
     def test_a_capture_with_no_context_bound_fails(self, mock_posthog_none):
         """Fails even with no client configured, so a missing entry point shows up in every local run."""
@@ -374,8 +376,10 @@ class TestUserActive:
         [mark] = self._active_marks(posthog_events)
         assert mark["distinct_id"] == USER_1.value
         # The first action's surface; the timestamp is the IST day's start, fixed.
-        assert mark["properties"]["surface"] == "web"
-        assert datetime.fromisoformat(mark["timestamp"]) == IST_DAY_START
+        assert at(mark, "properties", "surface") == "web"
+        stamp = mark["timestamp"]
+        assert isinstance(stamp, str)
+        assert datetime.fromisoformat(stamp) == IST_DAY_START
 
     async def test_a_message_an_outside_app_sends_marks_the_user_active_on_the_mcp_surface(
         self, posthog_events
@@ -387,7 +391,7 @@ class TestUserActive:
 
         [mark] = self._active_marks(posthog_events)
         assert mark["distinct_id"] == USER_1.value
-        assert mark["properties"]["surface"] == "mcp"
+        assert at(mark, "properties", "surface") == "mcp"
 
     async def test_the_next_ist_day_marks_the_user_active_again(self, posthog_events):
         with analytics_context(_user_context(EntrySurface.WEB)):

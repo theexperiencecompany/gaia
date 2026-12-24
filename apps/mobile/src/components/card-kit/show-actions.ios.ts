@@ -1,0 +1,27 @@
+import type { MenuAction } from "@gaia/shared/cards/menu";
+import { ActionSheetIOS } from "react-native";
+import { hold } from "@/lib/holds";
+
+/** iPhone's own action sheet. */
+export function showActions(actions: MenuAction[], onClose: () => void) {
+  const letGo = hold();
+  ActionSheetIOS.showActionSheetWithOptions(
+    {
+      options: [...actions.map(({ label }) => label), "Cancel"],
+      cancelButtonIndex: actions.length,
+      destructiveButtonIndex: actions.flatMap(({ isDestructive }, index) =>
+        isDestructive ? [index] : [],
+      ),
+      message: actions.length === 1 ? actions[0].hint : undefined,
+      userInterfaceStyle: "dark",
+    },
+    (index) => {
+      letGo();
+      onClose();
+      actions[index]?.onPress();
+    },
+  );
+}
+
+/** The system draws its own sheet, so there is nothing to mount. */
+export const ActionSheetHost = () => null;

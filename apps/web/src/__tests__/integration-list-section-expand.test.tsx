@@ -26,7 +26,7 @@ vi.mock("@/lib/toast", () => ({
   },
 }));
 
-import { IntegrationListSection } from "@/features/integrations/components/IntegrationListSection";
+import { IntegrationListCard } from "@shared/cards/IntegrationListCard";
 
 function availableTrigger(): HTMLElement {
   return screen.getByRole("button", { name: /Available/ });
@@ -38,17 +38,17 @@ describe("IntegrationListSection", () => {
   });
 
   it("opens Available when the integrations arrive after mount, then keeps the user's toggle", () => {
-    const { rerender } = render(<IntegrationListSection />);
+    const { rerender } = render(<IntegrationListCard />);
 
     integrations = [makeMyIntegration("Notion"), makeMyIntegration("Slack")];
-    rerender(<IntegrationListSection />);
+    rerender(<IntegrationListCard />);
     expect(availableTrigger().getAttribute("aria-expanded")).toBe("true");
 
     fireEvent.click(availableTrigger());
     expect(availableTrigger().getAttribute("aria-expanded")).toBe("false");
 
     integrations = [...integrations, makeMyIntegration("Linear")];
-    rerender(<IntegrationListSection />);
+    rerender(<IntegrationListCard />);
     expect(availableTrigger().getAttribute("aria-expanded")).toBe("false");
   });
 });

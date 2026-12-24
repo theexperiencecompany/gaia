@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
+
+import { EmailComposeCard } from "@shared/cards/EmailComposeCard";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-
-import EmailComposeCard from "@/features/mail/components/EmailComposeCard";
 import type { EmailComposeData } from "@/types/features/mailTypes";
 
 /**

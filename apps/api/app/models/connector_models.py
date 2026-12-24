@@ -10,7 +10,7 @@ from enum import StrEnum
 import hashlib
 import json
 import re
-from typing import Annotated, Literal, Self
+from typing import Annotated, Literal, Self, override
 from urllib.parse import urlsplit
 
 from pydantic import (
@@ -332,6 +332,7 @@ class RestConnectorSpec(_ConnectorSpecBase):
             raise ValueError(f"rest.base_url's host {base_host!r} must be in allowed_hosts")
         return self
 
+    @override
     def _host_values(self) -> set[str]:
         return {name for name in (self.rest.account_value, self.rest.host_value) if name}
 

@@ -4,9 +4,9 @@
 # scenario's transcript and bot log land in test-results/<name>.{jsonl,log}; the
 # console gets its PASS/FAIL verdict and the failed assertions.
 #
-# --shard=<current>/<total> plays one contiguous slice of the sorted scenarios, sized
-# the way Playwright's --shard sizes its shards (the remainder goes to the first
-# ones), so CI can spread them over several stacks. A shard left empty passes.
+# --shard=<current>/<total> plays every <total>th scenario from the <current>th on, so CI
+# can spread them over several stacks: neighbours in the sorted list tend to be the same kind
+# of scenario and about as slow, so dealing them out keeps the shards even.
 set -uo pipefail
 
 cd "$(dirname "$0")" || exit 1
@@ -41,13 +41,12 @@ if ((${#all[@]} == 0)); then
   echo "run-scenarios.sh: no scenarios in scenarios/" >&2
   exit 1
 fi
-size=$((${#all[@]} / shard_total))
-remainder=$((${#all[@]} % shard_total))
-from=$(((shard_current - 1) * size + (shard_current - 1 < remainder ? shard_current - 1 : remainder)))
-count=$((size + (shard_current - 1 < remainder ? 1 : 0)))
-echo "shard $shard_current/$shard_total: $count of ${#all[@]} scenarios"
-((count > 0)) || exit 0
-mine=("${all[@]:from:count}")
+mine=()
+for ((index = shard_current - 1; index < ${#all[@]}; index += shard_total)); do
+  mine+=("${all[@]:index:1}")
+done
+echo "shard $shard_current/$shard_total: ${#mine[@]} of ${#all[@]} scenarios"
+((${#mine[@]} > 0)) || exit 0
 
 mkdir -p test-results
 failed=()

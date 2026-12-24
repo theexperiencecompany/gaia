@@ -19,14 +19,14 @@ export type {
   CreateCustomIntegrationResponse,
 } from "@shared/api/generated";
 
-export type {
-  IntegrationConnectionData,
-  IntegrationStatusRecord as IntegrationStatus,
-} from "@shared/types";
+export type { IntegrationStatusRecord as IntegrationStatus } from "@shared/types";
+
+/** Where a sign-in went: this tab is leaving for it, or the desktop app opened a browser. */
+type SignInStarted = "redirecting" | "opened";
 
 /** `addIntegration`'s result: the API's answer plus the two client-side states. */
 export type AddIntegrationOutcome = Omit<AddIntegrationResponse, "status"> & {
-  status: AddIntegrationResponse["status"] | "redirecting" | "bearer_required";
+  status: AddIntegrationResponse["status"] | SignInStarted | "bearer_required";
 };
 
 /** `connectIntegration`'s result: the API's answer plus the client-side redirect. */
@@ -34,7 +34,7 @@ export type ConnectIntegrationOutcome = Omit<
   ConnectIntegrationResponse,
   "status"
 > & {
-  status: ConnectIntegrationResponse["status"] | "redirecting";
+  status: ConnectIntegrationResponse["status"] | SignInStarted;
 };
 
 /**
@@ -56,11 +56,7 @@ export type IntegrationConnectOptions = Omit<
   "redirect_path"
 >;
 
-/** What a key connect sends: an MCP server's one token, or a connector's fields by name. */
-export type KeyCredentials = Pick<
-  ConnectIntegrationRequest,
-  "connector_fields"
->;
+export type { KeyCredentials } from "@shared/cards/useInlineConnect";
 
 /** One way to connect an integration, as the server lists them, best first. */
 export type ConnectMethod = ConnectorCardInfo["methods"][number];

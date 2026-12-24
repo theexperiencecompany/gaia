@@ -9,6 +9,7 @@ from typing import Literal, Self
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app.constants.auth import MOBILE_CONNECT_RETURN_PATH
 from app.constants.connectors import MAX_CREDENTIAL_FIELDS, MCP_TOKEN_FIELD
 from app.helpers.mcp_helpers import dialable_mcp_server_url
 
@@ -78,6 +79,14 @@ class ConnectIntegrationRequest(BaseModel):
         default="/integrations",
         description="Frontend path to redirect after OAuth completes",
     )
+    return_to: Literal["web", "phone", "desktop"] = Field(
+        "web",
+        description=(
+            "What the sign-in opens in: this browser, ending at redirect_path; the phone app's sheet, "
+            "ending back in the app; or, for the desktop app, the system browser, through GAIA's own "
+            "connect link"
+        ),
+    )
     bearer_token: str | None = Field(None)
     connector_fields: dict[str, str] | None = Field(
         None,
@@ -93,6 +102,17 @@ class ConnectIntegrationRequest(BaseModel):
     def mcp_token(self) -> str | None:
         """An MCP server's bearer token: its key field, else the top-level one older clients send."""
         return (self.connector_fields or {}).get(MCP_TOKEN_FIELD) or self.bearer_token
+
+    @property
+    def return_path(self) -> str:
+        """The path the OAuth state carries to the callback."""
+        return MOBILE_CONNECT_RETURN_PATH if self.return_to == "phone" else self.redirect_path
+
+
+class ConnectHandbackRequest(BaseModel):
+    """The one-time code a finished sign-in handed the phone app."""
+
+    code: str = Field(min_length=1)
 
 
 class ConnectLinkPreviewRequest(BaseModel):

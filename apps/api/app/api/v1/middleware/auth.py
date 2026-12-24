@@ -1,6 +1,7 @@
 """WorkOS session auth middleware + get_current_user dependency."""
 
 from collections.abc import Awaitable, Callable
+from typing import override
 
 from fastapi import Request, Response
 from posthog import identify_context, new_context
@@ -37,6 +38,7 @@ from app.constants.error_codes import NOT_AUTHENTICATED
 from app.constants.log_tags import LogTag
 from app.core.lazy_loader import providers
 from app.core.request_context import set_authenticated_user
+from app.db.repositories.mobile_devices import mobile_devices_repository
 from app.db.repositories.users import user_repository
 from app.models.user_models import AuthenticatedUser
 from app.schemas.errors import ErrorEnvelope, error_response
@@ -56,10 +58,13 @@ from app.utils.local_auth_utils import (
     LocalSessionFailure,
     authenticate_local_session,
 )
+from app.utils.mobile_device_tokens import hash_mobile_device_token, mobile_device_bearer
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.catalog.properties import Identifier
 from shared.py.analytics.context import AnalyticsContext, analytics_context, worker_context
 from shared.py.wide_events import log
+
+BEARER_PREFIX = "Bearer "
 
 
 def get_current_user(request: Request) -> AuthenticatedUser | None:
@@ -160,6 +165,7 @@ class PostHogRequestContextMiddleware(BaseHTTPMiddleware):
     activity; a client's automatic request is the agent's.
     """
 
+    @override
     async def dispatch(
         self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
@@ -223,11 +229,9 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
         # Only AUTH_MODE="workos" has a WorkOS client: local (self-host) mode
         # runs with no WorkOS credentials configured, so constructing the
         # client there would either raise or carry a useless None-keyed client.
-        self.workos: AsyncWorkOSClient | None = (
-            workos_client
-            if workos_client is not None
-            else (None if settings.deployment.local_auth else get_async_workos_client())
-        )
+        if workos_client is None and not settings.deployment.local_auth:
+            workos_client = get_async_workos_client()
+        self.workos: AsyncWorkOSClient | None = workos_client
         self.exclude_paths = exclude_paths or [
             # The connected-apps OAuth endpoints authenticate the app themselves (client auth, PKCE).
             *sorted(AUTHORIZATION_SERVER_PATHS),
@@ -238,6 +242,9 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
             "/api/v1/oauth/workos/callback",
             "/api/v1/oauth/workos/mobile/callback",
             "/api/v1/oauth/workos/desktop/callback",
+            # QR mobile login claim: unauthenticated by design — the single-use,
+            # short-lived code stored in Redis authenticates the phone itself.
+            "/api/v1/mobile-auth/qr/claim",
             "/health",
             "/api/v1/bot",
             "/api/v1/webhook",
@@ -295,6 +302,8 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
             "/api/v1/auth/login",
             "/api/v1/setup/status",
             "/api/v1/setup/catalog",
+            # Its /preview reads who is signed in, if anyone.
+            "/api/v1/integrations/connect-link",
             *AUTHORIZATION_SERVER_PATHS,
         }
         self._exclude_exact: set[str] = _exact_candidates.intersection(self.exclude_paths)
@@ -321,6 +330,7 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
             return True
         return any(path == p or path.startswith(p.rstrip("/") + "/") for p in self._exclude_prefix)
 
+    @override
     async def dispatch(
         self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
@@ -333,6 +343,12 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
         if self._is_excluded(request.url.path):
             self._publish_user(request)
             return await call_next(request)
+
+        # A linked phone presents its own bearer token (gmd_...): honour it in every mode,
+        # including the dev bypass, so unlinking on the web signs that phone out at once.
+        device_token = mobile_device_bearer(request.headers.get("Authorization"))
+        if device_token is not None:
+            return await self._dispatch_mobile_device(request, call_next, device_token)
 
         # A bot names its user with its own token, so it authenticates exactly as in production.
         if self.dev_bypass_email and BOT_API_KEY_HEADER not in request.headers:
@@ -347,7 +363,7 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
         wos_session = request.cookies.get(WOS_SESSION_COOKIE)
         if not wos_session:
             auth_header = request.headers.get("Authorization")
-            if auth_header and auth_header.startswith("Bearer "):
+            if auth_header and auth_header.startswith(BEARER_PREFIX):
                 wos_session = auth_header.split(" ", 1)[1]
 
         request.state.user = None
@@ -379,6 +395,28 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
             )
 
         return response
+
+    async def _dispatch_mobile_device(
+        self,
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+        token: str,
+    ) -> Response:
+        """Authenticate a phone by its linked-device bearer token; a revoked token stays anonymous."""
+        request.state.user = None
+        request.state.authenticated = False
+        request.state.new_session = None
+        with turn_step(TurnStep.AUTH):
+            device = await mobile_devices_repository.get_by_token_hash(
+                hash_mobile_device_token(token)
+            )
+            if device is not None:
+                user_data = await user_repository.get(device.user_id)
+                if user_data is not None:
+                    request.state.user = build_user_context(user_data, auth_provider="workos")
+                    request.state.authenticated = True
+        self._publish_user(request)
+        return await call_next(request)
 
     async def _authenticate_wos_session(self, request: Request, wos_session: str) -> None:
         """Resolve a WorkOS session cookie/bearer onto request.state."""
@@ -419,7 +457,7 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
         if request.state.authenticated or not AGENT_TOKEN_PATHS.fullmatch(request.url.path):
             return
         auth_header = request.headers.get("Authorization")
-        if not auth_header or not auth_header.startswith("Bearer "):
+        if not auth_header or not auth_header.startswith(BEARER_PREFIX):
             return
         agent_info = verify_agent_token(auth_header.split(" ", 1)[1])
         if not agent_info:
@@ -539,7 +577,7 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
         token: str | None = request.cookies.get(LOCAL_SESSION_COOKIE)
         if not token:
             auth_header = request.headers.get("Authorization")
-            if auth_header and auth_header.startswith("Bearer "):
+            if auth_header and auth_header.startswith(BEARER_PREFIX):
                 token = auth_header.split(" ", 1)[1]
 
         if token:

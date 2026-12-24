@@ -8,6 +8,7 @@ nothing.
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
 from datetime import date
+from typing import cast
 import uuid
 
 from sqlalchemy import String, exists, select
@@ -101,7 +102,7 @@ async def _memory_pages(
             rows = (await session.execute(query)).all()
         if not rows:
             return
-        after = rows[-1][0]
+        after = cast("uuid.UUID | None", rows[-1][0])
         yield [
             Item(id=str(memory_id), user_id=owner, text=content)
             for memory_id, owner, content in rows
@@ -136,7 +137,7 @@ async def _episode_pages(
             rows = (await session.execute(query)).all()
         if not rows:
             return
-        after = rows[-1][0]
+        after = cast("uuid.UUID | None", rows[-1][0])
         yield [
             Item(id=str(episode_id), user_id=owner, text=summary or "", day=day)
             for episode_id, owner, day, summary in rows

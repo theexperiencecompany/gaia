@@ -44,7 +44,7 @@ from app.models.integration_models import (
     UserIntegrationDocument,
 )
 from app.models.mcp_config import MCPConfig
-from app.models.oauth_models import OAuthIntegration
+from app.models.oauth_models import ConnectStart, OAuthIntegration
 from app.models.scheduler_models import DeactivationReason
 from app.services.integrations.integration_account_lifecycle import (
     AccountConnected,
@@ -489,6 +489,7 @@ class TestComposioIntegrationConnection:
                 user_id=USER_ID,
                 redirect_path="/c",
                 integration_id="slack",
+                start=ConnectStart(),
             )
 
     async def test_connect_composio_sets_status_to_created(self) -> None:

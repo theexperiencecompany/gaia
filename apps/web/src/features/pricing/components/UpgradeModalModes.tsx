@@ -1,9 +1,8 @@
 "use client";
 
 import { Chip, ModalBody, Tabs } from "@heroui/react";
+import { surfaceVariants } from "@shared/cards/surface";
 import type { ReactNode } from "react";
-import { chipVariants } from "@/components/shared/controlVariants";
-import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { RaisedButton } from "@/components/ui/raised-button";
 import type { Plan } from "../api/pricingApi";
@@ -13,6 +12,7 @@ import {
   isCheckoutSettled,
 } from "../stores/checkoutOverlayStore";
 import { CheckoutConfirming } from "./CheckoutConfirming";
+import { LogOutLink } from "./LogOutLink";
 import { PlanFeature } from "./PlanFeature";
 import { PricingCards } from "./PricingCards";
 
@@ -27,14 +27,14 @@ export function UpgradeModalPlanPicker({
   offerMessage,
   discountBanner,
   plans,
-}: UpgradeModalPlanPickerProps) {
+}: Readonly<UpgradeModalPlanPickerProps>) {
   return (
     <div className="flex flex-col items-center gap-5 py-8 overflow-y-auto">
       <div className="flex flex-col items-center gap-1.5 text-center">
         <h2 className="font-serif text-5xl font-normal tracking-tight">
           Level Up
         </h2>
-        <p className="text-sm font-light text-zinc-400">
+        <p className="text-sm font-light text-ink-muted">
           {offerMessage ??
             "You've been doing this manually. Let GAIA handle it."}
         </p>
@@ -52,12 +52,7 @@ export function UpgradeModalPlanPicker({
             <Tabs.Tab id="yearly">
               <div className="flex items-center gap-2">
                 Yearly
-                <Chip
-                  color="accent"
-                  size="sm"
-                  variant="primary"
-                  className={chipVariants({ isSelected: true })}
-                >
+                <Chip color="accent" size="sm" variant="primary">
                   <Chip.Label className="text-xs font-medium">
                     2 months free
                   </Chip.Label>
@@ -67,13 +62,13 @@ export function UpgradeModalPlanPicker({
             </Tabs.Tab>
           </Tabs.List>
           <Tabs.Panel id="monthly">
-            <p className="mt-3 mb-4 text-center text-xs text-zinc-600">
+            <p className="mt-3 mb-4 text-center text-xs text-ink-ghost">
               Secure payment · Cancel anytime
             </p>
             <PricingCards durationIsMonth initialPlans={plans} hideEnterprise />
           </Tabs.Panel>
           <Tabs.Panel id="yearly">
-            <p className="mt-3 mb-4 text-center text-xs text-zinc-600">
+            <p className="mt-3 mb-4 text-center text-xs text-ink-ghost">
               Secure payment · Cancel anytime
             </p>
             <PricingCards initialPlans={plans} hideEnterprise />
@@ -105,14 +100,14 @@ export function UpgradeModalOffer({
   checkoutPhase,
   onSubscribe,
   onLogout,
-}: UpgradeModalOfferProps) {
+}: Readonly<UpgradeModalOfferProps>) {
   return (
     <ModalBody>
       <div className="mb-2 flex flex-col items-center gap-1.5 text-center">
         <h2 className="font-serif text-4xl font-normal tracking-tight">
           {copy.heading}
         </h2>
-        <p className="text-sm font-light text-zinc-400">
+        <p className="text-sm font-light text-ink-muted">
           {offerMessage ?? copy.body}
         </p>
       </div>
@@ -120,7 +115,7 @@ export function UpgradeModalOffer({
       {discountBanner}
 
       {proPlan && (
-        <div className="rounded-2xl bg-zinc-800/50 p-5">
+        <div className={surfaceVariants({ tone: "panel" })}>
           <div className="flex flex-col gap-2">
             {proPlan.features.map((feature) => (
               <div
@@ -140,7 +135,6 @@ export function UpgradeModalOffer({
       ) : (
         <RaisedButton
           className="w-full"
-          color="#00bbff"
           onClick={onSubscribe}
           disabled={!isCheckoutSettled(checkoutPhase)}
         >
@@ -156,23 +150,13 @@ export function UpgradeModalOffer({
           variant="text"
           size="sm"
           tone="faint"
-          hoverTone="dim"
+          hoverTone="body"
           inset="none"
           className="text-xs data-[hover=true]:underline"
         >
           See all plans
         </LinkButton>
-        <GaiaButton
-          variant="text"
-          size="sm"
-          tone="faint"
-          hoverTone="dim"
-          inset="none"
-          className="text-xs data-[hover=true]:underline"
-          onPress={() => onLogout()}
-        >
-          Log out
-        </GaiaButton>
+        <LogOutLink onLogout={onLogout} />
       </div>
     </ModalBody>
   );

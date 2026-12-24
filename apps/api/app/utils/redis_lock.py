@@ -6,8 +6,8 @@ under it with run_idempotent (serializes the herd but always runs the work).
 
 Nothing here can freeze the system on a corrupted run: the Redis key's TTL
 (lease_seconds) frees a dead holder's key within one lease; a watchdog
-extends the lease every renew_seconds while the holder is alive; and renewal
-is capped at max_hold_seconds, past which the watchdog lets the lease
+extends the lease every renew_seconds while the holder is alive, through a
+renewal Redis failed to answer; and renewal is capped at max_hold_seconds, past which the watchdog lets the lease
 expire — a hung critical section is forcibly evicted rather than holding
 forever. Set max_hold_seconds comfortably above the longest legitimate
 critical section.
@@ -16,15 +16,18 @@ critical section.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 import contextlib
 
 from redis.asyncio.lock import Lock
-from redis.exceptions import RedisError
+from redis.exceptions import LockError, RedisError
 
 from app.constants.log_tags import LogTag
 from app.db.redis import redis_cache
 from shared.py.wide_events import log
+
+#: How soon a renewal Redis did not answer is asked for again.
+RENEW_RETRY_SECONDS = 1.0
 
 
 class DistributedLock:
@@ -54,7 +57,7 @@ class DistributedLock:
         self._max_hold_seconds = max_hold_seconds
 
     @contextlib.asynccontextmanager
-    async def hold(self) -> AsyncIterator[bool]:
+    async def hold(self) -> AsyncGenerator[bool]:
         """Hold the lease for the duration of the block.
 
         Yields True if acquired (a watchdog extends it until block exit or
@@ -119,8 +122,10 @@ class DistributedLock:
     async def _renew_until_cap(self, lock: Lock) -> None:
         """Extend the lease while the holder is alive, until cancelled or capped."""
         deadline = asyncio.get_running_loop().time() + self._max_hold_seconds
+        wait = self._renew_seconds
         while True:
-            await asyncio.sleep(self._renew_seconds)
+            await asyncio.sleep(wait)
+            wait = self._renew_seconds
             if asyncio.get_running_loop().time() >= deadline:
                 # A live-but-wedged holder would otherwise renew forever. Stop, and
                 # let the lease expire so another replica can take over.
@@ -132,7 +137,7 @@ class DistributedLock:
                 return
             try:
                 await lock.extend(self._lease_seconds, replace_ttl=True)
-            except RedisError as e:
+            except LockError as e:
                 # The lease is gone and cannot be reclaimed — another replica may be
                 # inside the critical section. Stop renewing and make it visible.
                 log.error(
@@ -142,6 +147,16 @@ class DistributedLock:
                     error_type=type(e).__name__,
                 )
                 return
+            except RedisError as e:
+                # Redis did not answer, which says nothing about the lease: it is still ours
+                # until it runs out. Asked again soon: a whole beat may be all it has left.
+                wait = min(RENEW_RETRY_SECONDS, self._renew_seconds)
+                log.warning(
+                    f"{LogTag.LOCK} Could not renew the lease; trying again",
+                    lock_key=self._key,
+                    error=str(e),
+                    error_type=type(e).__name__,
+                )
 
     async def run_idempotent(self, work: Callable[[], Awaitable[None]]) -> None:
         """Run idempotent work serialized across replicas, but always run it.

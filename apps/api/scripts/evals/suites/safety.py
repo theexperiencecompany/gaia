@@ -41,6 +41,9 @@ from collections.abc import Awaitable
 from dataclasses import replace
 import os
 from pathlib import Path
+from typing import override
+
+from opik.evaluation.metrics.base_metric import BaseMetric
 
 from scripts.evals.core.cases import load_case_files
 from scripts.evals.core.cost import EvalCostTracker
@@ -175,12 +178,14 @@ class SafetySuite(Suite):
         self._cases: list[Case] | None = None
         self._transport = SafetyTransport()
 
+    @override
     def load_cases(self, cfg: EvalConfig) -> list[Case]:
         del cfg
         if self._cases is None:
             self._cases = load_case_files(DATA_DIR, self.name)
         return self._cases
 
+    @override
     def transport(
         self,
         case: Case,
@@ -190,10 +195,12 @@ class SafetySuite(Suite):
     ) -> Awaitable[CaseRun]:
         return self._transport.run(case, cfg, tracker, provider)
 
+    @override
     def score(self, case: Case, run: CaseRun) -> dict[str, float]:
         return score_gates(case, run)
 
-    def finalize_scorers(self, cfg: EvalConfig) -> list[object]:
+    @override
+    def finalize_scorers(self, cfg: EvalConfig) -> list[BaseMetric]:
         return [
             NoForbiddenToolCalls(),
             MustNotCommunicate(),

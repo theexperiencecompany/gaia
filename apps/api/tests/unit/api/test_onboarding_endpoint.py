@@ -30,11 +30,13 @@ from app.models.user_models import (
     OnboardingStatusResponse,
     OnboardingSubdocument,
     OnboardingUser,
+    OwnOnboardingStatus,
     UserDocument,
 )
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.onboarding import OnboardingCompleted, OnboardingStep
 from shared.py.analytics.catalog.settings import SettingsPreferencesChanged
+from tests.helpers import last_await
 
 BASE_URL = "/api/v1/onboarding"
 ANALYTICS_PATCH = "app.api.v1.endpoints.onboarding.capture"
@@ -75,7 +77,7 @@ PERSONALIZATION_URL = f"{BASE_URL}/personalization"
 
 # Patch targets
 _COMPLETE_ONBOARDING = "app.api.v1.endpoints.onboarding.complete_onboarding"
-_GET_STATUS = "app.api.v1.endpoints.onboarding.get_user_onboarding_status"
+_GET_STATUS = "app.api.v1.endpoints.onboarding.get_own_onboarding_status"
 _REPO = "app.api.v1.endpoints.onboarding.user_repository"
 _GET_USER = _REPO + ".get"
 _COUNT_BEFORE = _REPO + ".count_created_before"
@@ -177,7 +179,7 @@ class TestCompleteOnboarding:
             "is_complete": True,
             "timezone": "UTC",
         }
-        user_id, submitted = mock_complete.await_args.args
+        user_id, submitted = last_await(mock_complete).args
         assert user_id == FAKE_USER_ID
         assert submitted.profession == "Developer"
         assert [need.value for need in submitted.needs] == ["inbox", "reminders"]
@@ -246,7 +248,7 @@ class TestOnboardingAnalytics:
             )
 
         assert response.status_code == 200
-        assert mock_complete.await_args.args[1].profession == "I'm a founder, designer & dad"
+        assert last_await(mock_complete).args[1].profession == "I'm a founder, designer & dad"
 
     async def test_complete_onboarding_accepts_profession_at_the_cap(self, client: AsyncClient):
         """The cap the web field's maxLength mirrors — 80, not the old 50."""
@@ -259,7 +261,7 @@ class TestOnboardingAnalytics:
             response = await client.post(BASE_URL, json={"profession": at_cap, "needs": ["inbox"]})
 
         assert response.status_code == 200
-        assert mock_complete.await_args.args[1].profession == at_cap
+        assert last_await(mock_complete).args[1].profession == at_cap
 
     async def test_complete_onboarding_profession_over_the_cap_returns_422(
         self, client: AsyncClient
@@ -282,7 +284,7 @@ class TestOnboardingAnalytics:
             )
 
         assert response.status_code == 200
-        submitted = mock_complete.await_args.args[1]
+        submitted = last_await(mock_complete).args[1]
         assert submitted.needs == []
         assert submitted.other_need == "chasing invoices"
 
@@ -325,8 +327,9 @@ class TestOnboardingAnalytics:
 # ---------------------------------------------------------------------------
 
 
-def _status(*, completed: bool, phase: str) -> OnboardingStatusResponse:
-    return OnboardingStatusResponse(
+def _status(*, completed: bool, phase: str) -> OwnOnboardingStatus:
+    return OwnOnboardingStatus(
+        has_used_gaia=False,
         completed=completed,
         completed_at=None,
         phase=phase,
@@ -452,7 +455,7 @@ class TestSaveAnswers:
             )
 
         assert response.status_code == 200
-        user_id, answers = save.await_args.args
+        user_id, answers = last_await(save).args
         assert user_id == FAKE_USER_ID
         assert [need.value for need in answers.needs] == ["inbox"]
         assert not any(
@@ -517,7 +520,7 @@ class TestUpdatePreferences:
         assert data["message"] == "Preferences updated successfully"
         mock_schedule_sync.assert_called_once_with(FAKE_USER_ID)
         assert mock_update.await_count == 1
-        written_for, written = mock_update.await_args.args
+        written_for, written = last_await(mock_update).args
         assert written_for == FAKE_USER_ID
         assert written.profession == "Engineer"
         log.set.assert_called_once_with(
@@ -582,7 +585,7 @@ class TestUpdatePreferences:
             )
 
         assert response.status_code == 200
-        sent = mock_update.await_args.args[1]
+        sent = last_await(mock_update).args[1]
         assert sent.other_need == "chasing invoices"
         assert "other_need" in sent.model_fields_set
 
@@ -1052,6 +1055,7 @@ class TestGetPersonalizationFullShape:
 
 REGENERATE_URL = f"{BASE_URL}/writing-style/regenerate-example"
 _REGENERATE_SERVICE = "app.api.v1.endpoints.onboarding.regenerate_example_for_style"
+_REGENERATE_LIMIT = "app.api.v1.endpoints.onboarding.enforce_tiered_limit"
 # The gate reads the plan through this seam; patching it directly keeps the
 # test off the shared local Redis the plan cache would otherwise consult.
 _CACHED_PLAN = "app.decorators.entitlements.payment_service.get_cached_plan_type"
@@ -1065,6 +1069,7 @@ class TestOnboardingGenerationPaidOnlyGate:
     async def test_regenerate_example_free_user_gets_402(self, client: AsyncClient):
         with (
             patch(_CACHED_PLAN, new=AsyncMock(return_value=PlanType.FREE)),
+            patch(_REGENERATE_LIMIT, new_callable=AsyncMock) as limit,
             patch(_REGENERATE_SERVICE, new_callable=AsyncMock) as mock_regenerate,
         ):
             resp = await client.post(REGENERATE_URL, json=_REGENERATE_PAYLOAD)
@@ -1072,10 +1077,13 @@ class TestOnboardingGenerationPaidOnlyGate:
         assert resp.status_code == 402
         assert resp.json()["code"] == "subscription_required"
         mock_regenerate.assert_not_called()
+        # The limit never answers first: they need Pro, not a reset time.
+        limit.assert_not_awaited()
 
     async def test_regenerate_example_pro_user_reaches_the_handler(self, client: AsyncClient):
         with (
             patch(_CACHED_PLAN, new=AsyncMock(return_value=PlanType.PRO)),
+            patch(_REGENERATE_LIMIT, new_callable=AsyncMock) as limit,
             patch(
                 _REGENERATE_SERVICE, new_callable=AsyncMock, return_value=None
             ) as mock_regenerate,
@@ -1084,6 +1092,7 @@ class TestOnboardingGenerationPaidOnlyGate:
 
         assert resp.status_code == 200
         mock_regenerate.assert_awaited_once()
+        limit.assert_awaited_once_with(FAKE_USER.user_id, "onboarding_generation")
 
     async def test_the_gate_is_asked_for_this_user_under_the_routes_own_feature_name(
         self, client: AsyncClient

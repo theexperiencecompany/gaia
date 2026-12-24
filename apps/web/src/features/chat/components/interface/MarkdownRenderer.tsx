@@ -1,26 +1,21 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import "./markdown.css";
+import { MESSAGE_REMARK_PLUGINS } from "@shared/markdown/plugins";
 import Image from "next/image";
 import type React from "react";
 import { useMemo } from "react";
-import rehypeKatex from "rehype-katex";
-import remarkBreaks from "remark-breaks";
-import remarkGfm from "remark-gfm";
-import remarkMath from "remark-math";
-import remarkSmartypants from "remark-smartypants";
-import remarkSupersub from "remark-supersub";
 import {
   type AllowedTags,
   type AnimateOptions,
   type Components,
   defaultUrlTransform,
-  type PluginConfig,
   Streamdown,
   type UrlTransform,
 } from "streamdown";
 
 import { ChatCodeBlock } from "@/features/chat/components/code-block/ChatCodeBlock";
 import CustomAnchor from "@/features/chat/components/code-block/CustomAnchor";
-import { remarkBareListMarker } from "@/features/chat/utils/remarkBareListMarker";
+import { useMathPlugins } from "@/features/chat/hooks/useMathPlugins";
 import { cn } from "@/lib/utils";
 import { useImageDialog } from "@/stores/uiStore";
 
@@ -44,29 +39,6 @@ const ANIMATION: AnimateOptions = {
   // stagger: 80,
 };
 
-// Math uses streamdown's plugin slot so rehype-katex runs after sanitize/harden,
-// which would strip its trusted markup. Only `$$…$$` is math: a single `$` is
-// currency ("$347.53 … $8"), which remark-math's default renders as a formula.
-const PLUGINS: PluginConfig = {
-  math: {
-    name: "katex",
-    type: "math",
-    remarkPlugin: [remarkMath, { singleDollarTextMath: false }],
-    rehypePlugin: rehypeKatex,
-  },
-};
-
-// gfm is included explicitly: passing remarkPlugins replaces streamdown's default
-// set, so we restate it here alongside the GAIA flavors (line breaks, smart
-// punctuation, super/subscript).
-const REMARK_PLUGINS = [
-  remarkGfm,
-  remarkBreaks,
-  remarkSmartypants,
-  remarkSupersub,
-  remarkBareListMarker,
-];
-
 interface MarkdownImageProps {
   src?: string;
   alt?: string;
@@ -80,7 +52,7 @@ const MarkdownImage: React.FC<MarkdownImageProps> = ({ src, alt, onOpen }) => {
       width={500}
       height={500}
       alt={alt || "image"}
-      className="mx-auto my-4 cursor-pointer rounded-xl bg-zinc-900 object-contain transition hover:opacity-80"
+      className="mx-auto my-4 cursor-pointer rounded-xl bg-inset object-contain transition hover:opacity-80"
       src={src}
       onClick={() => onOpen(src)}
       unoptimized
@@ -118,14 +90,20 @@ function buildMarkdownComponents(
         {children}
       </ChatCodeBlock>
     ),
-    h1: ({ ...props }) => (
-      <h1 className="mt-6 mb-4 text-3xl font-bold" {...props} />
+    h1: ({ children, ...props }) => (
+      <h1 className="mt-6 mb-4 text-3xl font-bold" {...props}>
+        {children}
+      </h1>
     ),
-    h2: ({ ...props }) => (
-      <h2 className="mt-5 mb-3 text-2xl font-bold" {...props} />
+    h2: ({ children, ...props }) => (
+      <h2 className="mt-5 mb-3 text-2xl font-bold" {...props}>
+        {children}
+      </h2>
     ),
-    h3: ({ ...props }) => (
-      <h3 className="mt-4 mb-2 text-xl font-bold" {...props} />
+    h3: ({ children, ...props }) => (
+      <h3 className="mt-4 mb-2 text-xl font-bold" {...props}>
+        {children}
+      </h3>
     ),
     ul: ({ ...props }) => <ul className="mb-4 list-disc pl-6" {...props} />,
     ol: ({ ...props }) => <ol className="mb-4 list-decimal pl-6" {...props} />,
@@ -140,28 +118,25 @@ function buildMarkdownComponents(
     ),
     blockquote: ({ ...props }) => (
       <blockquote
-        className="my-2 border-gray-300 bg-gray-300/10 py-3 pl-4 italic"
+        className="my-2 border-ink-muted bg-panel py-3 pl-4 italic"
         {...props}
       />
     ),
     hr: ({ ...props }) => (
-      <hr className="my-8 border-t border-zinc-700" {...props} />
+      <hr className="my-8 border-t border-line-strong" {...props} />
     ),
     p: ({ ...props }) => <p className="mb-4 last:mb-0" {...props} />,
     li: ({ ...props }) => <li className="mb-2 last:mb-0" {...props} />,
     img: MarkdownImageNode,
     pre: ({ ...props }) => <pre className="font-serif! text-wrap" {...props} />,
     table: ({ ...props }) => (
-      <div className="markdown-table my-4 overflow-x-auto rounded-3xl bg-zinc-900 p-3">
-        <style>{`
-                .markdown-table table { border-separate: separate; border-spacing: 0; }
-                .markdown-table tbody tr:first-child td:first-child { border-top-left-radius: 0.75rem; }
-                .markdown-table tbody tr:first-child td:last-child { border-top-right-radius: 0.75rem; }
-                .markdown-table tbody tr:last-child td:first-child { border-bottom-left-radius: 0.75rem; }
-                .markdown-table tbody tr:last-child td:last-child { border-bottom-right-radius: 0.75rem; }
-                .markdown-table tbody tr:last-child td { border-bottom: none; }
-                .markdown-table tbody tr:hover td { background-color: #27272A80; }
-              `}</style>
+      <div
+        className={surfaceVariants({
+          tone: "inset",
+          size: "sm",
+          className: "markdown-table my-4 overflow-x-auto",
+        })}
+      >
         <table
           className="min-w-full border-separate border-spacing-0 text-sm"
           {...props}
@@ -173,13 +148,13 @@ function buildMarkdownComponents(
     tr: ({ ...props }) => <tr className="transition-colors" {...props} />,
     th: ({ ...props }) => (
       <th
-        className="px-3 pb-3 pt-1 text-left text-xs font-medium tracking-wide text-zinc-500 bg-zinc-900"
+        className="px-3 pb-3 pt-1 text-left text-xs font-medium tracking-wide text-ink-faint"
         {...props}
       />
     ),
     td: ({ ...props }) => (
       <td
-        className="border-b border-zinc-700/50 bg-zinc-800 px-3 py-3 text-zinc-100"
+        className="border-b border-line-strong bg-card px-3 py-3 text-ink"
         {...props}
       />
     ),
@@ -216,6 +191,9 @@ const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
   extraLinkProtocols,
   lightBackground,
 }) => {
+  // Math goes in streamdown's plugin slot so rehype-katex runs after sanitize/harden,
+  // which would strip its trusted markup.
+  const mathPlugins = useMathPlugins(content);
   const urlTransform = useMemo<UrlTransform>(() => {
     if (!extraLinkProtocols?.length) return defaultUrlTransform;
     return (url, key, node) =>
@@ -241,17 +219,15 @@ const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
   return (
     <div
       className={cn(
-        "prose fadein-style max-w-none",
-        lightBackground
-          ? "text-black [--tw-prose-body:#000] [--tw-prose-headings:#000] [--tw-prose-bold:#000] [--tw-prose-links:#000] [--tw-prose-code:#000]"
-          : "dark:prose-invert text-white",
+        "max-w-none",
+        lightBackground ? "text-on-bright" : "text-ink-strong",
         className,
       )}
     >
       <Streamdown
         components={mergedComponents}
-        remarkPlugins={REMARK_PLUGINS}
-        plugins={PLUGINS}
+        remarkPlugins={MESSAGE_REMARK_PLUGINS}
+        plugins={mathPlugins}
         allowedTags={ALLOWED_TAGS}
         urlTransform={urlTransform}
         isAnimating={isStreaming}

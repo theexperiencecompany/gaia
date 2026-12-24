@@ -1,6 +1,6 @@
 """IntegrationResolver: what a custom integration resolves to, for anyone and for one user."""
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import replace
 from unittest.mock import AsyncMock, patch
@@ -26,7 +26,7 @@ OTHER_ID = "resolver-test-other"
 @contextmanager
 def _stored(
     docs: list[Integration], records: list[UserIntegrationDocument] | None = None
-) -> Iterator[None]:
+) -> Generator[None]:
     """Serve these catalog docs by id and these user rows by (user, integration)."""
     by_id = {doc.integration_id: doc for doc in docs}
     by_pair = {(r.user_id, r.integration_id): r for r in records or []}

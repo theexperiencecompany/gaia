@@ -697,3 +697,9 @@ async def test_tool_dedupes_by_field(tmp_path: Path) -> None:
             config=CONFIG,
         )
     assert [json.loads(line)["threadId"] for line in out.splitlines()] == ["t1", "t2"]
+
+
+def test_an_array_after_blank_lines_is_read_as_an_array(tmp_path: Path) -> None:
+    target = tmp_path / "rows.json"
+    target.write_text('\n  [\n  {"a": 1},\n  {"a": 2}\n]')
+    assert _load_records(target) == ([{"a": 1}, {"a": 2}], 0, False)

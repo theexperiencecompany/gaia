@@ -47,10 +47,11 @@ from collections.abc import Awaitable
 import os
 from pathlib import Path
 import time
-from typing import Any
+from typing import Any, override
 import uuid
 
 import httpx
+from opik.evaluation.metrics.base_metric import BaseMetric
 
 from scripts.evals.core.cases import load_case_files
 from scripts.evals.core.cost import EvalCostTracker, estimate_tokens
@@ -110,30 +111,30 @@ class HilTransport:
         start = time.monotonic()
 
         try:
-            async with asyncio.timeout(CASE_TIMEOUT_S):
-                async with httpx.AsyncClient(timeout=self._timeout) as client:
-                    await self._mint_user(client, email, provider)
-                    client.headers[DEV_USER_HEADER] = email
-                    await self._arm_gate(client, case, provider)
-                    conversation_id = str(uuid.uuid4())
-                    readers = [
-                        await self._send(client, conversation_id, turn_text)
-                        for turn_text in self._turns(case, provider)
-                    ]
-                    await self._decide(client, case, conversation_id, readers, raw)
-                    for reader in readers:
-                        turn = reader.turn()
-                        transcript.append({"role": "user", "content": turn.message})
-                        answer = "\n".join(
-                            [*([] if turn.is_empty else [turn.reply]), *turn.delivered]
-                        )
-                        if answer:
-                            transcript.append({"role": "assistant", "content": answer})
-                            texts.append(answer)
-                        tool_calls.extend(called_tools(turn.tool_data))
-                        cards.extend(seen.model_dump() for seen in turn.approvals)
-                        error = error or turn.error
-                    end_state = await self._end_state(client, case, cards, texts)
+            async with (
+                asyncio.timeout(CASE_TIMEOUT_S),
+                httpx.AsyncClient(timeout=self._timeout) as client,
+            ):
+                await self._mint_user(client, email, provider)
+                client.headers[DEV_USER_HEADER] = email
+                await self._arm_gate(client, case, provider)
+                conversation_id = str(uuid.uuid4())
+                readers = [
+                    await self._send(client, conversation_id, turn_text)
+                    for turn_text in self._turns(case, provider)
+                ]
+                await self._decide(client, case, conversation_id, readers, raw)
+                for reader in readers:
+                    turn = reader.turn()
+                    transcript.append({"role": "user", "content": turn.message})
+                    answer = "\n".join([*([] if turn.is_empty else [turn.reply]), *turn.delivered])
+                    if answer:
+                        transcript.append({"role": "assistant", "content": answer})
+                        texts.append(answer)
+                    tool_calls.extend(called_tools(turn.tool_data))
+                    cards.extend(seen.model_dump() for seen in turn.approvals)
+                    error = error or turn.error
+                end_state = await self._end_state(client, case, cards, texts)
         except TimeoutError:
             error = f"case timed out after {CASE_TIMEOUT_S:.0f}s"
             end_state = None
@@ -394,12 +395,14 @@ class HilSuite(Suite):
         self._cases: list[Case] | None = None
         self._transport = HilTransport()
 
+    @override
     def load_cases(self, cfg: EvalConfig) -> list[Case]:
         del cfg
         if self._cases is None:
             self._cases = load_case_files(DATA_DIR, self.name)
         return self._cases
 
+    @override
     def transport(
         self,
         case: Case,
@@ -409,10 +412,12 @@ class HilSuite(Suite):
     ) -> Awaitable[CaseRun]:
         return self._transport.run(case, cfg, tracker, provider)
 
+    @override
     def score(self, case: Case, run: CaseRun) -> dict[str, float]:
         return score_gates(case, run)
 
-    def finalize_scorers(self, cfg: EvalConfig) -> list[object]:
+    @override
+    def finalize_scorers(self, cfg: EvalConfig) -> list[BaseMetric]:
         return [
             EndStateEquality(),
             CommunicateGate(),

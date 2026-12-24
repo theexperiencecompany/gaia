@@ -112,7 +112,7 @@ export default function WorkflowModalFormView({
   onRunWorkflow,
   onSubmit,
   onClose,
-}: WorkflowModalFormViewProps) {
+}: Readonly<WorkflowModalFormViewProps>) {
   const isPreview = mode === "preview";
 
   return (
@@ -165,12 +165,14 @@ export default function WorkflowModalFormView({
                 activeTab={formData.activeTab}
                 selectedTrigger={formData.selectedTrigger}
                 triggerConfig={formData.trigger_config}
-                onActiveTabChange={(tab) => setValue("activeTab", tab)}
+                onActiveTabChange={(tab) =>
+                  setValue("activeTab", tab, { shouldDirty: true })
+                }
                 onSelectedTriggerChange={(trigger) =>
-                  setValue("selectedTrigger", trigger)
+                  setValue("selectedTrigger", trigger, { shouldDirty: true })
                 }
                 onTriggerConfigChange={(config) =>
-                  setValue("trigger_config", config)
+                  setValue("trigger_config", config, { shouldDirty: true })
                 }
                 gate={formData.gate}
                 savedGate={currentWorkflow?.gate ?? null}
@@ -257,11 +259,14 @@ export default function WorkflowModalFormView({
   );
 }
 
-function PreviewFooter({ onClose }: { onClose: () => void }) {
+function PreviewFooter({ onClose }: Readonly<{ onClose: () => void }>) {
   return (
     <div className="flex items-center justify-between gap-4">
-      <div className="flex items-center gap-2 text-xs text-zinc-400">
-        <InformationCircleIcon height={16} className="shrink-0 text-zinc-500" />
+      <div className="flex items-center gap-2 text-xs text-ink-muted">
+        <InformationCircleIcon
+          height={16}
+          className="shrink-0 text-ink-faint"
+        />
         <span>
           You can customise every detail later from the Workflows page.
         </span>

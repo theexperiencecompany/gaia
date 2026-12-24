@@ -23,6 +23,7 @@ import importlib
 import os
 import re
 import time
+from typing import cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from arq.connections import ArqRedis
@@ -31,6 +32,7 @@ from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from posthog import Posthog
 import pytest
+from redis.asyncio.connection import ConnectionPool
 from starlette.types import Receive, Scope, Send
 
 from tests.hypothesis_profiles import load_profile as load_hypothesis_profile
@@ -52,7 +54,7 @@ from app.agents.tools.core.registry import init_tool_registry
 from app.config.posthog import init_posthog
 from app.config.settings import settings
 from app.core.lazy_loader import MissingKeyStrategy, ProviderRegistry, providers
-from app.db.redis import redis_cache
+from app.db.redis import AsyncRedisCommands, redis_cache
 from app.embeddings import engine as embeddings_engine
 from app.models.payment_models import (
     PlanType,
@@ -254,12 +256,14 @@ class _FenceAsyncRedis:
         return _command
 
 
-_fence_redis_client = _FenceAsyncRedis()
+_fence_redis_client = cast(AsyncRedisCommands, _FenceAsyncRedis())  # a structural fake
 
 
 async def _fence_arq_pool(*_args: object, **_kwargs: object) -> ArqRedis:
     """Serve the ARQ pool from a fresh in-process fakeredis instead of arq's 5 x 1 s connect retries."""
-    return ArqRedis(pool_or_conn=fakeredis.aioredis.FakeRedis().connection_pool)
+    return ArqRedis(
+        pool_or_conn=cast(ConnectionPool, fakeredis.aioredis.FakeRedis().connection_pool)
+    )
 
 
 # Only fence Redis when real services are NOT available. When
@@ -414,14 +418,14 @@ async def fake_redis(
     monkeypatch.setattr(redis_cache, "redis", client)
     yield client
     await client.flushall()
-    await client.connection_pool.disconnect()
+    await cast(ConnectionPool, client.connection_pool).disconnect()
 
 
 @pytest.fixture
 async def arq_queue() -> AsyncIterator[ArqRedis]:
     """Serve a real ArqRedis on fakeredis, so job-id dedupe and each job's time are as in production."""
     server = fakeredis.aioredis.FakeRedis()
-    pool = ArqRedis(pool_or_conn=server.connection_pool)
+    pool = ArqRedis(pool_or_conn=cast(ConnectionPool, server.connection_pool))
     with patch.object(RedisPoolManager, "get_pool", AsyncMock(return_value=pool)):
         yield pool
     await server.aclose()

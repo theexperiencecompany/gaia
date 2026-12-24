@@ -47,7 +47,6 @@ export default function IntegrationsPage() {
   // Search + category filter — page-owned, so they reset when you leave.
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState(ALL_CATEGORIES);
-  const clearSearch = useCallback(() => setSearchQuery(""), []);
   const clearFilters = useCallback(() => {
     setSearchQuery("");
     setSelectedCategory(ALL_CATEGORIES);
@@ -187,7 +186,6 @@ export default function IntegrationsPage() {
           ref={searchInputRef}
           value={searchQuery}
           onChange={setSearchQuery}
-          onClear={clearSearch}
           onEnter={handleEnterSearch}
           endContent={
             <div className="flex items-center gap-1.5">
@@ -200,14 +198,7 @@ export default function IntegrationsPage() {
       </div>,
     );
     return () => setHeader(null);
-  }, [
-    searchQuery,
-    setSearchQuery,
-    clearSearch,
-    setHeader,
-    isMac,
-    handleEnterSearch,
-  ]);
+  }, [searchQuery, setSearchQuery, setHeader, isMac, handleEnterSearch]);
 
   const handleRequestIntegration = () => {
     setIsSupportModalOpen(true);

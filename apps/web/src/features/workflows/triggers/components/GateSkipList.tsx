@@ -11,14 +11,14 @@ import {
 } from "../../constants/gates";
 
 /** The events the rule kept from running the job, newest first; one opens to say why. */
-export function GateSkipList({ skips }: { skips: GateSkipRecord[] }) {
+export function GateSkipList({ skips }: Readonly<{ skips: GateSkipRecord[] }>) {
   const [openKey, setOpenKey] = useState<string | null>(null);
 
   return (
     <div className="flex flex-col gap-1">
-      <p className="text-xs font-medium text-zinc-500">{GATE_SKIPS_LABEL}</p>
+      <p className="text-xs font-medium text-ink-faint">{GATE_SKIPS_LABEL}</p>
       {skips.length === 0 ? (
-        <p className="text-xs text-zinc-500">{GATE_NO_SKIPS_NOTE}</p>
+        <p className="text-xs text-ink-faint">{GATE_NO_SKIPS_NOTE}</p>
       ) : (
         <ul className="-mx-2 flex flex-col">
           {[...skips].reverse().map((skip) => {
@@ -31,15 +31,15 @@ export function GateSkipList({ skips }: { skips: GateSkipRecord[] }) {
                   inset="tight"
                   onPress={() => setOpenKey(isOpen ? null : key)}
                   aria-expanded={isOpen}
-                  className="flex h-auto w-full min-w-0 flex-col items-start gap-0.5 py-1.5 text-left data-[hover=true]:bg-zinc-800/60"
+                  className="flex h-auto w-full min-w-0 flex-col items-start min-h-11 justify-center gap-0.5 text-left"
                 >
                   <span className="flex w-full min-w-0 items-baseline text-xs">
-                    <span className="truncate text-zinc-300" title={skip.event}>
+                    <span className="truncate text-ink-body" title={skip.event}>
                       {skip.event}
                     </span>
                     <time
                       dateTime={skip.at}
-                      className="shrink-0 whitespace-pre tabular-nums text-zinc-500"
+                      className="shrink-0 whitespace-pre tabular-nums text-ink-faint"
                     >
                       {" · "}
                       {formatDistanceToNowStrict(new Date(skip.at), {
@@ -48,7 +48,7 @@ export function GateSkipList({ skips }: { skips: GateSkipRecord[] }) {
                     </time>
                   </span>
                   {isOpen && (
-                    <span className="text-xs text-zinc-500">
+                    <span className="text-xs text-ink-faint">
                       {gateSkipReason(skip.certainty)}
                     </span>
                   )}

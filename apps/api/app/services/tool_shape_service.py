@@ -29,6 +29,7 @@ from app.constants.execute import (
 from app.constants.log_tags import LogTag
 from app.db.repositories.tool_shapes import tool_shapes_repository
 from app.models.json_schema_models import JsonSchemaNode
+from app.utils.narrowing import is_json_object
 from shared.py.wide_events import log
 
 # What may become a schema property name: an ALLOWLIST (the denylist it replaced
@@ -76,7 +77,7 @@ def _sample(node: object) -> object:
     """Return a structure-preserving skeleton of node for schema inference."""
     if isinstance(node, list):
         return [_sample(item) for item in node[:TOOL_SHAPE_ARRAY_SAMPLE]]
-    if isinstance(node, dict):
+    if is_json_object(node):
         return _sample_dict(node)
     if node is None or isinstance(node, str | int | float | bool):
         return node
@@ -85,7 +86,7 @@ def _sample(node: object) -> object:
     return str(node)  # pragma: no mutate
 
 
-def _sample_dict(node: dict[object, object]) -> dict[str, object]:
+def _sample_dict(node: dict[str, object]) -> dict[str, object]:
     keys = [str(key) for key in node]
     if len(keys) > TOOL_SHAPE_MAX_KEYS_PER_OBJECT or not all(_is_field_name(key) for key in keys):
         # A map keyed by data. Its values ride as a sampled list so genson
@@ -107,14 +108,14 @@ def _sentinel_to_additional(node: object) -> object:
         return [_sentinel_to_additional(item) for item in node]
     if not isinstance(node, dict):
         return node
-    out: JsonSchemaNode = cast(
+    out: JsonSchemaNode = cast(  # ty: ignore[disjoint-cast]  # a schema node is a plain dict
         JsonSchemaNode, {key: _sentinel_to_additional(value) for key, value in node.items()}
     )
     properties = out.get("properties")
     if isinstance(properties, dict) and _MAP_KEY_SENTINEL in properties:
-        sentinel = properties.pop(_MAP_KEY_SENTINEL)
+        sampled = properties.pop(_MAP_KEY_SENTINEL)
         sentinel_schema: JsonSchemaNode | None = (
-            cast(JsonSchemaNode, sentinel) if isinstance(sentinel, dict) else None
+            cast(JsonSchemaNode, sampled) if isinstance(sampled, dict) else None
         )
         # Unmutated default: a sentinel always samples at least one value, so genson emits items.
         out["additionalProperties"] = (
@@ -138,14 +139,14 @@ def _additional_to_sentinel(node: object) -> object:
         return [_additional_to_sentinel(item) for item in node]
     if not isinstance(node, dict):
         return node
-    out: JsonSchemaNode = cast(
+    out: JsonSchemaNode = cast(  # ty: ignore[disjoint-cast]  # a schema node is a plain dict
         JsonSchemaNode, {key: _additional_to_sentinel(value) for key, value in node.items()}
     )
     additional = out.get("additionalProperties")
     if isinstance(additional, dict):
         del out["additionalProperties"]
         properties = out.setdefault("properties", {})
-        if isinstance(properties, dict):
+        if is_json_object(properties):
             properties[_MAP_KEY_SENTINEL] = {
                 # Unmutated: genson already reads "items" alone as an array schema.
                 "type": "array",  # pragma: no mutate

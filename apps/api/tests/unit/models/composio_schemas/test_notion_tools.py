@@ -8,6 +8,7 @@ from app.models.composio_schemas.notion_tools import (
     NotionFetchDataInput,
     NotionItem,
 )
+from tests.helpers import unchecked
 
 
 class TestNotionFetchDataInput:
@@ -35,7 +36,7 @@ class TestNotionFetchDataInput:
 
     def test_missing_fetch_type(self):
         with pytest.raises(ValidationError):
-            NotionFetchDataInput()
+            unchecked(NotionFetchDataInput)()
 
     def test_wrong_type_page_size(self):
         with pytest.raises(ValidationError):
@@ -56,16 +57,16 @@ class TestNotionItem:
         assert m.type == "page"
 
     def test_extra_fields_ignored(self):
-        m = NotionItem(id="page1", parent_id="ignored")
+        m = unchecked(NotionItem)(id="page1", parent_id="ignored")
         assert not hasattr(m, "parent_id")
 
     def test_missing_id(self):
         with pytest.raises(ValidationError):
-            NotionItem()
+            unchecked(NotionItem)()
 
     def test_wrong_type_id(self):
         with pytest.raises(ValidationError):
-            NotionItem(id=123)
+            unchecked(NotionItem)(id=123)
 
 
 class TestNotionFetchDataData:
@@ -93,7 +94,7 @@ class TestNotionFetchDataData:
             m.get_items()
 
     def test_extra_fields_ignored(self):
-        m = NotionFetchDataData(values=[], extra="dropped")
+        m = unchecked(NotionFetchDataData)(values=[], extra="dropped")
         assert not hasattr(m, "extra")
 
 

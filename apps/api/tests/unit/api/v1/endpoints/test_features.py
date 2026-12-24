@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 from httpx import AsyncClient
 import pytest
 from tests.conftest import FAKE_USER
-from tests.helpers import captured_wide_event
+from tests.helpers import at, captured_wide_event, present
 
 from app.api.v1.endpoints.features import list_features, update_feature
 from app.config.feature_flags import FEATURE_FLAGS, KILL_SWITCH_REASON, FeatureFlag
@@ -87,7 +87,9 @@ class TestListFeatures:
                 {
                     "key": "TRIGGER_GATES",
                     "label": "Trigger gates",
-                    "description": FEATURE_FLAGS[FeatureFlag.TRIGGER_GATES].user_toggle.description,
+                    "description": present(
+                        FEATURE_FLAGS[FeatureFlag.TRIGGER_GATES].user_toggle
+                    ).description,
                     "stage": "experimental",
                     "enabled": False,
                     "available": True,
@@ -96,7 +98,9 @@ class TestListFeatures:
                 {
                     "key": "AGENT_LAB",
                     "label": "Agent lab",
-                    "description": FEATURE_FLAGS[FeatureFlag.AGENT_LAB].user_toggle.description,
+                    "description": present(
+                        FEATURE_FLAGS[FeatureFlag.AGENT_LAB].user_toggle
+                    ).description,
                     "stage": "experimental",
                     "enabled": False,
                     "available": True,
@@ -171,8 +175,8 @@ class TestUpdateFeature:
         assert captured["distinct_id"] == USER_ID
         properties = captured["properties"]
         assert isinstance(properties, dict)
-        assert properties["flag"] == "AGENT_LAB"
-        assert properties["enabled"] is True
+        assert at(properties, "flag") == "AGENT_LAB"
+        assert at(properties, "enabled") is True
         posthog.set.assert_called_once_with(
             distinct_id=USER_ID, properties={"feature_agent_lab": True}
         )

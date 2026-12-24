@@ -1,10 +1,9 @@
 "use client";
 
+import { getFaviconUrl } from "@shared/cards/favicon";
 import Image from "next/image";
 import { memo, useState } from "react";
-
 import { useUrlMetadata } from "@/features/chat/hooks/useUrlMetadata";
-import { getFaviconUrl } from "@/lib/favicon";
 
 interface TodoLinkPreviewProps {
   href: string;
@@ -29,7 +28,7 @@ export const TodoLinkPreview = memo(function TodoLinkPreview({
       rel="noreferrer noopener"
       aria-label={`${label} (opens in new tab)`}
       onClick={(e) => e.stopPropagation()}
-      className={`underline decoration-zinc-500 underline-offset-2 transition-colors hover:text-accent text-white px-0.5 ${isLoading ? "opacity-70" : ""}`}
+      className={`underline decoration-ink-faint underline-offset-2 transition-colors hover:text-accent text-ink-strong px-0.5 ${isLoading ? "opacity-70" : ""}`}
     >
       {faviconUrl && !faviconFailed && (
         <Image
@@ -38,8 +37,7 @@ export const TodoLinkPreview = memo(function TodoLinkPreview({
           aria-hidden="true"
           width={20}
           height={20}
-          style={{ verticalAlign: "-0.25em" }}
-          className="mr-1 inline-block size-4 rounded-full"
+          className="mr-1 inline-block size-4 align-[-0.25em] rounded-full"
           onError={() => setFaviconFailed(true)}
           unoptimized
         />

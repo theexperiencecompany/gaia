@@ -174,7 +174,7 @@ class CommsGraphRun:
             agent_run_lifecycle(self._claim.user_id if turn.counted else None, turn.run_started),
         ):
             await self._stream(state)
-            *tail, finished = await self._mapper.finish()
+            *tail, finished = self._mapper.finish()
             for event in tail:
                 await self._emit(event)
             self._out.put_nowait(finished)
@@ -285,7 +285,7 @@ class CommsGraphRunner:
 
 def _thread_config(conversation_id: str, user_id: str) -> AgentRunnableConfig:
     configurable: AgentConfigurable = {"thread_id": conversation_id, "user_id": user_id}
-    return cast(AgentRunnableConfig, {CONF: configurable})
+    return cast(AgentRunnableConfig, {CONF: configurable})  # ty: ignore[disjoint-cast]  # langgraph passes a config through as a plain dict
 
 
 async def _thread(graph: CompiledAgentGraph, config: AgentRunnableConfig) -> list[AnyMessage]:

@@ -53,6 +53,7 @@ from tests.connector_factories import (
     make_connector_spec,
     stored_connectors,
 )
+from tests.helpers import last_await
 
 MODULE = "app.agents.tools.connector_tools"
 CREDENTIALS = "app.services.connectors.credentials"
@@ -535,7 +536,7 @@ async def test_the_time_a_call_asks_for_reaches_the_runner() -> None:
     with patch.dict(_EXTRA_ARGS, {"timeout_seconds": 600}):
         called = await _call(RESEND, RESEND_KEY, _ran("{}"))
 
-    assert called.run.await_args.kwargs["timeout_seconds"] == 600
+    assert last_await(called.run).kwargs["timeout_seconds"] == 600
 
 
 async def test_a_call_whose_own_host_is_no_longer_public_says_why_and_counts_no_run() -> None:

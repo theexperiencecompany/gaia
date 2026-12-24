@@ -117,11 +117,11 @@ export default async function AutomateAppPage({ params }: PageProps) {
         />
 
         <header className="mb-16">
-          <h1 className="mb-4 flex flex-col items-start gap-4 font-serif text-4xl font-normal text-white sm:flex-row sm:items-center sm:text-5xl md:text-6xl">
+          <h1 className="mb-4 flex flex-col items-start gap-4 font-serif text-4xl font-normal text-ink-strong sm:flex-row sm:items-center sm:text-5xl md:text-6xl">
             <ComboAppIcon app={app} size={48} loading="eager" />
             {title}
           </h1>
-          <p className="max-w-2xl text-xl text-zinc-400">{subtitle}</p>
+          <p className="max-w-2xl text-xl text-ink-muted">{subtitle}</p>
         </header>
 
         <RelatedAutomationsGrid
@@ -129,7 +129,7 @@ export default async function AutomateAppPage({ params }: PageProps) {
             count: app.combos.length,
             app: app.name,
           })}
-          headingClassName="text-2xl font-semibold text-white"
+          headingClassName="text-2xl font-semibold text-ink-strong"
           combos={app.combos}
           opensInView
         />

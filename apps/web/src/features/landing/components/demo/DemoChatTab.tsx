@@ -8,9 +8,9 @@ import {
   PinIcon,
   StarIcon,
 } from "@icons";
+import { toneVariants } from "@shared/cards/tone";
 import { useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { toneVariants } from "@/components/shared/tone";
 
 interface DemoChatTabProps {
   label: string;
@@ -18,7 +18,10 @@ interface DemoChatTabProps {
 }
 
 // Mirrors real ChatTab — always-rendered 3-dot button that fades in on hover
-export default function DemoChatTab({ label, active }: DemoChatTabProps) {
+export default function DemoChatTab({
+  label,
+  active,
+}: Readonly<DemoChatTabProps>) {
   const [buttonHovered, setButtonHovered] = useState(false);
 
   return (
@@ -33,8 +36,8 @@ export default function DemoChatTab({ label, active }: DemoChatTabProps) {
         className="w-full justify-start text-sm font-light"
         size="sm"
         variant={active ? "tertiary" : "ghost"}
-        tone={active ? "dim" : "muted"}
-        hoverTone={active ? "none" : "dim"}
+        tone={active ? "body" : "muted"}
+        hoverTone={active ? "none" : "body"}
         inset="tight"
       >
         <span className="truncate">{label}</span>
@@ -48,8 +51,8 @@ export default function DemoChatTab({ label, active }: DemoChatTabProps) {
             size="sm"
             variant="ghost"
             tone="muted"
-            hoverTone="white"
-            className={`shrink-0 hover:bg-zinc-700 ${buttonHovered ? "backdrop-blur-lg" : ""}`}
+            hoverTone="strong"
+            className="shrink-0"
             aria-label="Chat options"
           >
             <MoreVerticalIcon
@@ -58,17 +61,14 @@ export default function DemoChatTab({ label, active }: DemoChatTabProps) {
               className={`transition-all ${buttonHovered ? "opacity-100" : "opacity-0"}`}
             />
           </GaiaButton>
-          <Dropdown.Popover
-            placement="right top"
-            className="dark w-fit min-w-fit"
-          >
+          <Dropdown.Popover placement="right top" className="w-fit min-w-fit">
             <Menu aria-label="Chat actions">
               <Menu.Item
                 id="star"
                 textValue="Star"
                 className={toneVariants({ tone: "muted" })}
               >
-                <StarIcon className="h-[15px] w-[15px]" />
+                <StarIcon className="h-3.75 w-3.75" />
                 Star
               </Menu.Item>
               <Menu.Item
@@ -76,7 +76,7 @@ export default function DemoChatTab({ label, active }: DemoChatTabProps) {
                 textValue="Rename"
                 className={toneVariants({ tone: "muted" })}
               >
-                <PencilEdit02Icon className="h-[15px] w-[15px]" />
+                <PencilEdit02Icon className="h-3.75 w-3.75" />
                 Rename
               </Menu.Item>
               <Menu.Item
@@ -84,11 +84,11 @@ export default function DemoChatTab({ label, active }: DemoChatTabProps) {
                 textValue="Pin"
                 className={toneVariants({ tone: "muted" })}
               >
-                <PinIcon className="h-[15px] w-[15px]" />
+                <PinIcon className="h-3.75 w-3.75" />
                 Pin
               </Menu.Item>
               <Menu.Item id="delete" textValue="Delete" variant="danger">
-                <Delete02Icon className="h-[15px] w-[15px]" />
+                <Delete02Icon className="h-3.75 w-3.75" />
                 Delete
               </Menu.Item>
             </Menu>

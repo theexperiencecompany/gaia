@@ -4,6 +4,7 @@ from pydantic import ValidationError
 import pytest
 
 from app.models.composio_schemas.todoist import TodoistNewTaskCreatedPayload
+from tests.helpers import unchecked
 
 
 class TestTodoistNewTaskCreatedPayload:
@@ -18,7 +19,7 @@ class TestTodoistNewTaskCreatedPayload:
 
     def test_task_required_shape_is_object(self):
         with pytest.raises(ValidationError):
-            TodoistNewTaskCreatedPayload(task="not-a-dict")
+            unchecked(TodoistNewTaskCreatedPayload)(task="not-a-dict")
 
 
 # ---------------------------------------------------------------------------

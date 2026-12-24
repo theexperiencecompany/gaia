@@ -455,9 +455,9 @@ def _redeem_refusal(
 
 async def _app_access_ended(row: ApprovalLedgerDocument) -> bool:
     """Whether the row is an outside app's ask whose grant is no longer live (revoked, expired)."""
-    return (
-        row.owner_run_type == CONNECTED_APP_OWNER and await get_active_grant(row.owner_id) is None
-    )
+    if row.owner_run_type != CONNECTED_APP_OWNER:
+        return False
+    return row.owner_id is None or await get_active_grant(row.owner_id) is None
 
 
 async def _app_access_refusal(row: ApprovalLedgerDocument) -> RedeemResult | None:
@@ -766,6 +766,8 @@ async def _hand_off(row: ApprovalLedgerDocument, stands: ApprovalDecided) -> Non
             await record_owner_deny(row, stands.feedback)
         case ApprovalOutcome.EXPIRED:
             await _deliver_verdict(row, ApprovalOutcome.EXPIRED, None)
+        case ApprovalOutcome.CANCELLED | ApprovalOutcome.WITHDRAWN:
+            pass
 
 
 async def hand_off_stale_decision(row: ApprovalLedgerDocument, now: datetime) -> bool:

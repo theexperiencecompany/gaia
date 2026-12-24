@@ -45,7 +45,7 @@ async def _store_spec(
 
 
 async def _update_existing(
-    existing: Integration, name: str, description: str, spec: ConnectorSpec
+    user_id: str, existing: Integration, name: str, description: str, spec: ConnectorSpec
 ) -> DefinedConnector:
     old_spec = existing.connector_config
     reach_changed = old_spec is None or old_spec.trust_fingerprint() != spec.trust_fingerprint()
@@ -59,7 +59,7 @@ async def _update_existing(
     updated = await _store_spec(existing.integration_id, update, spec)
     if reach_changed and existing.is_public:
         # Publishing vouched for the old reach; the new one has to pass its checks again.
-        await unpublish_custom_integration(existing.integration_id, existing.created_by)
+        await unpublish_custom_integration(existing.integration_id, user_id)
     await invalidate_integration_users_caches(existing.integration_id)
     log.set_ns(
         "connector", id=existing.integration_id, action="update", reach_changed=reach_changed
@@ -73,7 +73,7 @@ async def define_connector(
     """Upsert the user's private connector for the spec's provider and add it to their workspace."""
     existing = await integration_repository.find_custom_connector(user_id, spec.provider_domain)
     if existing is not None:
-        defined = await _update_existing(existing, name, description, spec)
+        defined = await _update_existing(user_id, existing, name, description, spec)
     else:
         defined = await _create(user_id, name, description, spec)
     capture(
@@ -112,6 +112,6 @@ async def _create(
             f"{LogTag.INTEGRATION} Connector define raced; updating the winner",
             integration_id=winner.integration_id,
         )
-        return await _update_existing(winner, name, description, spec)
+        return await _update_existing(user_id, winner, name, description, spec)
     log.set_ns("connector", id=doc.integration_id, action="create", kind=spec.kind)
     return DefinedConnector(doc=doc, created=True, reach_changed=False)

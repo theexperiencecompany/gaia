@@ -1,10 +1,10 @@
 import { Link } from "@heroui/react";
 import { defineComponent } from "@openuidev/react-lang";
+import { toneVariants } from "@shared/cards/tone";
 import { FIXED_LOCALE, formatDate, formatTime } from "@shared/utils";
 import React from "react";
 import type { z } from "zod";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { toneVariants } from "@/components/shared/tone";
 import { sanitizeRedirectUrl } from "@/lib/url-safety";
 import { useSafeTriggerAction } from "../hooks/useSafeTriggerAction";
 import { ToolCard } from "../primitives/ToolCard";
@@ -19,26 +19,26 @@ const TIMELINE_STATUS: Record<
   { dot: string; ring: string; label: string; labelColor: string }
 > = {
   success: {
-    dot: "bg-emerald-400",
-    ring: "ring-emerald-400/25",
+    dot: "bg-success",
+    ring: "ring-success-soft",
     label: "Success",
-    labelColor: "text-emerald-400 bg-emerald-400/10",
+    labelColor: "text-success bg-success-soft",
   },
   error: {
-    dot: "bg-red-400",
-    ring: "ring-red-400/25",
+    dot: "bg-danger",
+    ring: "ring-danger-soft",
     label: "Failed",
-    labelColor: "text-red-400 bg-red-400/10",
+    labelColor: "text-danger bg-danger-soft",
   },
   warning: {
-    dot: "bg-amber-400",
-    ring: "ring-amber-400/25",
+    dot: "bg-warning",
+    ring: "ring-warning-soft",
     label: "Warning",
-    labelColor: "text-amber-400 bg-amber-400/10",
+    labelColor: "text-warning bg-warning-soft",
   },
   neutral: {
-    dot: "bg-zinc-500",
-    ring: "ring-zinc-500/20",
+    dot: "bg-ink-faint",
+    ring: "ring-ink-ghost",
     label: "",
     labelColor: "",
   },
@@ -60,7 +60,7 @@ function TimelineView(props: z.infer<typeof timelineSchema>) {
   return (
     <ToolCard size="standard" title={props.title}>
       <div className="relative">
-        <div className="absolute left-[5px] top-3 bottom-3 w-px bg-zinc-700/50" />
+        <div className="absolute left-1.25 top-3 bottom-3 w-px bg-control" />
         <div className="space-y-0">
           {props.items.map((item, i) => {
             const st = TIMELINE_STATUS[item.status ?? "neutral"];
@@ -82,11 +82,11 @@ function TimelineView(props: z.infer<typeof timelineSchema>) {
                 <div className="flex-1 min-w-0">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="text-sm font-medium text-zinc-100 leading-tight">
+                      <p className="text-sm font-medium text-ink leading-tight">
                         {item.title}
                       </p>
                       {item.actor && (
-                        <p className="text-xs text-zinc-500 mt-0.5">
+                        <p className="text-xs text-ink-faint mt-0.5">
                           {item.actor}
                         </p>
                       )}
@@ -94,18 +94,18 @@ function TimelineView(props: z.infer<typeof timelineSchema>) {
                     <div className="flex items-center gap-1.5 shrink-0">
                       {item.status && item.status !== "neutral" && (
                         <span
-                          className={`text-[10px] font-medium px-1.5 py-0.5 rounded-md ${st.labelColor}`}
+                          className={`text-3xs font-medium px-1.5 py-0.5 rounded-md ${st.labelColor}`}
                         >
                           {st.label}
                         </span>
                       )}
-                      <span className="text-[11px] text-zinc-500 tabular-nums">
+                      <span className="text-2xs text-ink-faint tabular-nums">
                         {formatTimelineTime(item.time)}
                       </span>
                     </div>
                   </div>
                   {item.description && (
-                    <p className="text-xs text-zinc-400 mt-1 leading-relaxed">
+                    <p className="text-xs text-ink-muted mt-1 leading-relaxed">
                       {item.description}
                     </p>
                   )}

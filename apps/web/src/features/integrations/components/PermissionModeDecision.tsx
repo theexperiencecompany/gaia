@@ -1,8 +1,9 @@
 "use client";
 
 import { Description, Radio, RadioGroup } from "@heroui/react";
+import { toneVariants } from "@shared/cards/tone";
 import type { HilMode } from "@shared/chat";
-import { toneVariants } from "@/components/shared/tone";
+import { fillVariants } from "@/components/shared/controlVariants";
 import type { IntegrationPermissions } from "@/features/integrations/hooks/useIntegrationPermissions";
 import { MODE_OPTIONS } from "@/features/integrations/utils/permissionCopy";
 import { cn } from "@/lib/utils";
@@ -41,11 +42,11 @@ export const PermissionModeDecision = ({
           value={option.mode}
           className={cn(
             "m-0 max-w-full items-start gap-2 rounded-xl p-2.5",
-            option.mode === permissions.mode && "bg-zinc-800",
+            option.mode === permissions.mode && fillVariants({ fill: "card" }),
           )}
         >
           <Radio.Content
-            className={toneVariants({ tone: "bright", className: "text-sm" })}
+            className={toneVariants({ tone: "ink", className: "text-sm" })}
           >
             <Radio.Control>
               <Radio.Indicator />

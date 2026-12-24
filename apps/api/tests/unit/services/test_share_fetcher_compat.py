@@ -7,8 +7,10 @@ redirect design — their fetcher raises on 301/302/303/307/308, so the token
 route must serve bytes itself, never 302 elsewhere.
 """
 
+from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import threading
+from typing import override
 
 import pytest
 
@@ -24,7 +26,8 @@ class _DirectHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def log_message(self, *args: object) -> None:
+    @override
+    def log_message(self, format: str, *args: object) -> None:
         pass
 
 
@@ -34,17 +37,18 @@ class _RedirectHandler(BaseHTTPRequestHandler):
         self.send_header("Location", "/api/v1/files/s/tok/report.pdf")
         self.end_headers()
 
-    def log_message(self, *args: object) -> None:
+    @override
+    def log_message(self, format: str, *args: object) -> None:
         pass
 
 
 @pytest.fixture
-def _direct_url() -> str:
+def _direct_url() -> Iterator[str]:
     server = ThreadingHTTPServer(("127.0.0.1", 0), _DirectHandler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        host, port = server.server_address
+        host, port = server.server_address[:2]
         # Real minted shape: filename in path (basename derivation), bearer in
         # query (redacted by Composio's error sanitizer, absent from our logs).
         yield f"http://{host}:{port}/api/v1/files/s/report.pdf?token=some-token"
@@ -54,12 +58,12 @@ def _direct_url() -> str:
 
 
 @pytest.fixture
-def _redirect_url() -> str:
+def _redirect_url() -> Iterator[str]:
     server = ThreadingHTTPServer(("127.0.0.1", 0), _RedirectHandler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        host, port = server.server_address
+        host, port = server.server_address[:2]
         yield f"http://{host}:{port}/api/v1/files/s/report.pdf?token=some-token"
     finally:
         server.shutdown()

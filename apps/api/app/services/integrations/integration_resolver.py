@@ -34,7 +34,7 @@ class ResolvedIntegration:
     mcp_config: MCPConfig | None
     # Original sources for backward compatibility
     platform_integration: OAuthIntegration | None
-    custom_doc: dict | None
+    custom_doc: dict[str, object] | None
     icon_url: str | None = None
     # A connector's spec; None for an MCP or Composio integration.
     connector_config: ConnectorSpec | None = None

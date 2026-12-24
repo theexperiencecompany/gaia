@@ -32,7 +32,7 @@ def _convert_message_to_dict(message: BaseMessage) -> dict[str, Any]:
 
 def apply() -> None:
     """Rebind the module-level name _create_message_dicts resolves at call time."""
-    chat_models._convert_message_to_dict = _convert_message_to_dict
+    chat_models._convert_message_to_dict = _convert_message_to_dict  # ty: ignore[invalid-assignment]  # the patch replaces it on purpose
 
 
 apply()

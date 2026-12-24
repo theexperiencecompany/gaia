@@ -1,7 +1,7 @@
-"""lib/image-repos.sh names exactly the repos nx releases, and the bots the CLI self-hosts.
+"""lib/image-repos.sh names exactly the repos the image jobs push to, and the bots the CLI self-hosts.
 
 The release and deploy scripts are bash in jobs with no node, so they read
-these arrays rather than nx. A bot added to an nx release group but not here
+these arrays rather than nx. A bot given a release:bots tag but not named here
 was never pinned or re-pointed at deploy; one added to the CLI's SELFHOST_BOTS
 but not here was never tagged for `gaia bots add` to pull.
 """
@@ -30,23 +30,22 @@ def _array(name: str) -> list[str]:
 
 
 def _released_repos(tag: str) -> list[str]:
-    """Return the GHCR repo of every project carrying the release group's tag, as nx.json selects them."""
+    """Return the GHCR repo each project with the release group's tag pushes its image to."""
     repos = []
     for path in REPO_ROOT.glob("apps/**/project.json"):
         if "node_modules" in path.parts:
             continue
         project = json.loads(path.read_text())
         if tag in project.get("tags", []):
-            repos.append(project["release"]["docker"]["repositoryName"].split("/", 1)[1])
+            command = project["targets"]["docker:build"]["options"]["command"]
+            repos += re.findall(r"-t ghcr\.io/theexperiencecompany/([\w-]+):", command)
     return sorted(repos)
 
 
 @pytest.mark.parametrize(
     ("array", "tag"), [("APPS_IMAGE_REPOS", "release:apps"), ("BOTS_IMAGE_REPOS", "release:bots")]
 )
-def test_an_image_group_is_the_nx_release_group(array: str, tag: str) -> None:
-    groups = json.loads((REPO_ROOT / "nx.json").read_text())["release"]["groups"]
-    assert f"tag:{tag}" in {p for g in groups.values() for p in g["projects"]}
+def test_an_image_group_is_the_release_group(array: str, tag: str) -> None:
     assert sorted(_array(array)) == _released_repos(tag)
 
 

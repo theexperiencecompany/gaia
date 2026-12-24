@@ -1,17 +1,18 @@
 from dataclasses import dataclass
 
 from langchain_core.messages import AnyMessage, BaseMessage, HumanMessage, SystemMessage
-from langsmith import traceable
 from pydantic import BaseModel, ConfigDict
 
 from app.agents.llm.chatbot import chatbot
 from app.agents.prompts.convo_prompts import CONVERSATION_DESCRIPTION_GENERATOR
+from app.constants.chat import UNTITLED_CONVERSATION
 from app.constants.log_tags import LogTag
 from app.models.message_models import MessageDict, SelectedWorkflowData
 from app.models.user_models import AuthenticatedUser
 from app.services.conversation_service import (
     update_conversation_description,
 )
+from app.utils.traced import traced
 from shared.py.wide_events import log
 
 
@@ -40,8 +41,8 @@ class PromptResponse:
 
 async def _generate_description_from_message(
     last_message: MessageDict | None,
-    selectedTool: str | None,
-    selectedWorkflow: SelectedWorkflowData | None,
+    selected_tool: str | None,
+    selected_workflow: SelectedWorkflowData | None,
     user_id: str,
 ) -> str:
     """Generate a conversation description from message context, metered to user_id."""
@@ -51,13 +52,13 @@ async def _generate_description_from_message(
         else "New conversation started"
     )
 
-    workflow_context = f" - Workflow: {selectedWorkflow.title}" if selectedWorkflow else ""
+    workflow_context = f" - Workflow: {selected_workflow.title}" if selected_workflow else ""
 
     try:
         response = await do_prompt_no_stream(
             prompt=CONVERSATION_DESCRIPTION_GENERATOR.format(
                 user_message=user_message,
-                selectedTool=selectedTool,
+                selectedTool=selected_tool,
                 workflow_context=workflow_context,
             ),
             user_id=user_id,
@@ -70,20 +71,20 @@ async def _generate_description_from_message(
             error=str(e),
             error_type=type(e).__name__,
         )
-        return "New Chat"
+        return UNTITLED_CONVERSATION
 
 
-@traceable(name="Generate Conversation Description")
+@traced("Generate Conversation Description")
 async def generate_and_update_description(
     conversation_id: str,
     last_message: MessageDict | None,
     user: AuthenticatedUser,
-    selectedTool: str | None | None,
-    selectedWorkflow: SelectedWorkflowData | None | None = None,
+    selected_tool: str | None,
+    selected_workflow: SelectedWorkflowData | None = None,
 ) -> str:
     """Generate a description for an existing conversation and update it."""
     description = await _generate_description_from_message(
-        last_message, selectedTool, selectedWorkflow, user.user_id
+        last_message, selected_tool, selected_workflow, user.user_id
     )
 
     try:

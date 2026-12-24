@@ -5,7 +5,7 @@ from collections.abc import Awaitable, Callable, Collection, Iterable
 import functools
 import re
 import time
-from typing import NamedTuple, TypedDict
+from typing import NamedTuple, TypedDict, cast
 
 from langchain_core.tools import BaseTool
 from mcp_use import MCPClient as BaseMCPClient
@@ -153,7 +153,7 @@ def _parse_device_server_url(server_url: str) -> tuple[str, str]:
 class MCPClient:
     """One user's MCP connections: their sessions, live tools and connect/disconnect lifecycle."""
 
-    def __init__(self, user_id: str):
+    def __init__(self, user_id: str) -> None:
         self.user_id = user_id
         self.token_store = MCPTokenStore(user_id)
         self._clients: dict[str, BaseMCPClient] = {}
@@ -556,7 +556,7 @@ class MCPClient:
             config=self._sanitize_config(config),
         )
         log.info(f"{LogTag.MCP} Creating BaseMCPClient instance", integration_id=integration_id)
-        client = BaseMCPClient(config)
+        client = BaseMCPClient({**config})
         log.info(
             f"{LogTag.MCP} Creating session with integration_id", integration_id=integration_id
         )
@@ -855,7 +855,7 @@ class MCPClient:
             scope_match = re.search(r'scope="([^"]+)"', str(e))
             required_scopes: list[str] = []
             if scope_match:
-                required_scopes = scope_match.group(1).split()
+                required_scopes = cast("str", scope_match.group(1)).split()
             log.info(
                 f"{LogTag.MCP} Step-up auth required",
                 integration_id=integration_id,
@@ -1400,7 +1400,7 @@ class MCPClient:
 
         Public method for graceful shutdown - used by MCPClientPool.
         """
-        for integration_id in list(self._clients.keys()):
+        for integration_id in tuple(self._clients):
             try:
                 await self._clients[integration_id].close_all_sessions()
             except Exception as e:

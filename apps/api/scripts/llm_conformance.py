@@ -9,7 +9,7 @@ import argparse
 import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import NoReturn
+from typing import NoReturn, cast
 
 import httpx
 from langchain_core.language_models import BaseChatModel
@@ -43,6 +43,10 @@ from app.agents.llm.workers_ai import ChatWorkersAI
 from app.constants.llm import LLMProviderName, ModelUse
 from app.constants.providers import LLM_MODEL_PROFILES, LLM_PROVIDER_PRIORITY
 from app.services.llm_metering import classify_error_family
+from app.utils.callables import callable_name
+
+NOT_CUT = "not cut at the cap"
+
 
 _CHECK_TIMEOUT_SECONDS = 90
 _CAP = 20
@@ -154,7 +158,10 @@ async def _empty_tools(model: BaseChatModel) -> Result:
 
 
 async def _structured(model: BaseChatModel) -> Result:
-    answer = await structured_runnable(model, Verdict, held=False).ainvoke("Is 4 an even number?")
+    answer = cast(
+        "Verdict",
+        await structured_runnable(model, Verdict, held=False).ainvoke("Is 4 an even number?"),
+    )
     observed = f"is_even={answer.is_even}"
     return Result("structured output", "is_even=True", observed, answer.is_even is True)
 
@@ -162,23 +169,24 @@ async def _structured(model: BaseChatModel) -> Result:
 async def _held_cap(model: BaseChatModel) -> Result:
     """A held schema: the reply must come back whole and fail our own check, never cut to fit."""
     try:
-        answer = await structured_runnable(model, Headline, held=True).ainvoke(_ASK_SENTENCE)
+        answer = cast(
+            "Headline",
+            await structured_runnable(model, Headline, held=True).ainvoke(_ASK_SENTENCE),
+        )
     except MalformedStructuredOutputError:
-        return Result("held schema, maxLength", "not cut at the cap", "whole, sent back", True)
+        return Result("held schema, maxLength", NOT_CUT, "whole, sent back", True)
     observed = f"{len(answer.headline)} characters, {len(answer.tags)} tags"
-    return Result(
-        "held schema, maxLength", "not cut at the cap", observed, not _cut(answer.headline)
-    )
+    return Result("held schema, maxLength", NOT_CUT, observed, not _cut(answer.headline))
 
 
 async def _forced_cap(model: BaseChatModel) -> Result:
     """A forced tool call that is not strict, which Workers AI has cut too (2026-11-24, after a strict one)."""
-    reply = await model.bind_tools([Headline], tool_choice=True).ainvoke(_ASK_SENTENCE)
+    reply = await model.bind_tools([Headline], tool_choice=True).ainvoke(_ASK_SENTENCE)  # ty: ignore[invalid-argument-type]  # providers take True; langchain-core types the name only
     if not reply.tool_calls:
-        return Result("forced tool, maxLength", "not cut at the cap", "no tool call", False)
+        return Result("forced tool, maxLength", NOT_CUT, "no tool call", False)
     headline = str(reply.tool_calls[0]["args"].get("headline", ""))
     observed = f"{len(headline)} characters"
-    return Result("forced tool, maxLength", "not cut at the cap", observed, not _cut(headline))
+    return Result("forced tool, maxLength", NOT_CUT, observed, not _cut(headline))
 
 
 def _drifted_thread() -> list[AnyMessage]:
@@ -346,11 +354,11 @@ async def _check_provider(provider: LLMProviderName, model_name: str) -> list[Re
         return [Result("reachable", "answers a plain call", first.observed, False)]
     results = [first]
     for check in _CHECKS[1:]:
-        results.append(await _run(check.__name__, check(model)))
+        results.append(await _run(callable_name(check), check(model)))
     results.append(await _run(_rate_limit_fallback.__name__, _rate_limit_fallback(provider)))
     if isinstance(model, ChatWorkersAI):
         for raw_check in _WORKERS_AI_CHECKS:
-            results.append(await _run(raw_check.__name__, raw_check(model)))
+            results.append(await _run(callable_name(raw_check), raw_check(model)))
     return results
 
 

@@ -32,6 +32,7 @@ from shared.py.analytics.catalog.calendars import (
     CalendarEventUpdated,
 )
 from tests.conftest import FAKE_USER
+from tests.helpers import last_await
 
 API = "/api/v1"
 USER_ID = FAKE_USER.user_id
@@ -101,6 +102,21 @@ class TestGetCalendarList:
 # ---------------------------------------------------------------------------
 
 
+class TestInvalidDates:
+    """Every route that reads a date range refuses a date it cannot parse, and says which one."""
+
+    @pytest.mark.parametrize("field", ["start_date", "end_date"])
+    @pytest.mark.parametrize("path", ["events", "primary/events"])
+    async def test_an_unreadable_date_is_a_400_naming_it(
+        self, client: AsyncClient, path: str, field: str
+    ) -> None:
+        with patch(INTEGRATION_PATCH, new_callable=AsyncMock, return_value=True):
+            resp = await client.get(f"{API}/calendar/{path}", params={field: "24-12-2026"})
+
+        assert resp.status_code == 400
+        assert f"Invalid {field} format. Use YYYY-MM-DD" in resp.text
+
+
 class TestQueryEvents:
     """POST /api/v1/calendar/events/query."""
 
@@ -127,6 +143,10 @@ class TestQueryEvents:
         assert resp.status_code == 200
         data = resp.json()
         assert len(data["events"]) == 1
+        # The last day is included whole: the range runs to the start of the day after it.
+        asked = last_await(mock_svc.get_calendar_events).kwargs
+        assert asked["time_min"] == "2026-03-01T00:00:00+00:00"
+        assert asked["time_max"] == "2026-04-01T00:00:00+00:00"
 
     async def test_query_events_without_dates(self, client: AsyncClient) -> None:
         with (
@@ -900,8 +920,8 @@ class TestCalendarAnalytics:
 
         assert resp.status_code == 200
         mock_capture.assert_called_once_with(UserId(USER_ID), CalendarEventUpdated())
-        assert len(mock_update.await_args.args) == 2
-        assert all(arg is not None for arg in mock_update.await_args.args)
+        assert len(last_await(mock_update).args) == 2
+        assert all(arg is not None for arg in last_await(mock_update).args)
         mock_log.set.assert_any_call(user={"id": USER_ID}, calendar={"operation": "update_event"})
 
     async def test_delete_event_captures_event_deleted(self, client: AsyncClient) -> None:
@@ -918,8 +938,8 @@ class TestCalendarAnalytics:
 
         assert resp.status_code == 200
         mock_capture.assert_called_once_with(UserId(USER_ID), CalendarEventDeleted())
-        assert len(mock_delete.await_args.args) == 2
-        assert all(arg is not None for arg in mock_delete.await_args.args)
+        assert len(last_await(mock_delete).args) == 2
+        assert all(arg is not None for arg in last_await(mock_delete).args)
         mock_log.set.assert_any_call(user={"id": USER_ID}, calendar={"operation": "delete_event"})
 
     async def test_batch_create_captures_counts(self, client: AsyncClient) -> None:

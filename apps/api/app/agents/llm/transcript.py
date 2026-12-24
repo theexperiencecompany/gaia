@@ -94,4 +94,4 @@ def provider_input(model_input: LanguageModelInput) -> LanguageModelInput:
         model_input = model_input.to_messages()
     if isinstance(model_input, str) or not isinstance(model_input, Sequence):
         return model_input
-    return provider_transcript(cast("list[AnyMessage]", convert_to_messages(model_input)))
+    return provider_transcript(cast("Sequence[AnyMessage]", convert_to_messages(model_input)))

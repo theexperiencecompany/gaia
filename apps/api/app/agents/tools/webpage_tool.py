@@ -2,7 +2,7 @@ import asyncio
 from collections.abc import Sequence
 import re
 import time
-from typing import Annotated, Union
+from typing import Annotated, cast
 
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
@@ -34,7 +34,7 @@ async def fetch_webpages(
     config: RunnableConfig,  # noqa: ARG001 -- framework contract
     urls: Annotated[list[str], "List of URLs to fetch content from"],
     # state: Annotated[dict, InjectedState],
-) -> dict[str, Union[str, Sequence[str]]]:
+) -> dict[str, str | Sequence[str]]:
     try:
         log.set(tool={"name": "fetch_webpages", "action": "fetch"})
         if not urls:
@@ -146,7 +146,7 @@ async def web_search_tool(
         # Include explicit URL list so the LLM has a ground-truth set and cannot hallucinate
         real_urls = [item.url for item in search_result.web if item.url]
         return {
-            **search_result.model_dump(),
+            **cast("dict[str, object]", search_result.model_dump()),
             "real_urls_from_search": real_urls,
             "integrity_note": (
                 f"Search query: '{query_text}'. "

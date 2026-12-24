@@ -15,30 +15,7 @@
 # This file only ever shrinks. A line that no longer matches anything is
 # reported as removable and does not fail the gate.
 
-apps/mobile/src/features/auth/api/auth-api.ts:UserInfoResponse=AuthenticatedUserResponse
-apps/mobile/src/features/auth/types/index.ts:UserInfo=AuthenticatedUserResponse
-apps/mobile/src/features/chat/tool-data/cards/calendar-edit-card.tsx:CalendarEditOption=EventDeleteRequest
-apps/mobile/src/features/chat/tool-data/cards/integration-list-card.tsx:SuggestedIntegration=IntegrationConfigItem
-apps/mobile/src/features/chat/tool-data/cards/support-ticket-card.tsx:SupportResponse=SupportRequestSubmissionResponse
-apps/mobile/src/features/chat/tool-data/cards/support-ticket-card.tsx:SupportTicketData=SupportRequestCreate
-apps/mobile/src/features/integrations/api/integrations-api.ts:ConnectionTestResult=CustomIntegrationConnectionResult
-apps/mobile/src/features/integrations/api/integrations-api.ts:CreateCustomIntegrationParams=CreateCustomIntegrationRequest
-apps/mobile/src/features/integrations/components/CreateMCPIntegrationSheet.tsx:FormState=CreateCustomIntegrationRequest
-apps/mobile/src/features/notes/api/notes-api.ts:Note=MemoryEntry
-apps/mobile/src/features/notifications/types/inapp-notification-types.ts:InAppNotificationsListResponse=PaginatedNotificationsResponse
-apps/mobile/src/features/settings/api/settings-api.ts:UserProfile=AuthenticatedUserResponse
-apps/mobile/src/features/settings/components/SupportScreen.tsx:SupportRequest=Body_support_submit_support_request_with_attachments
-apps/mobile/src/features/settings/components/SupportScreen.tsx:SupportResponse=SupportRequestSubmissionResponse
 # growth approved by aryanranderiya on 2026-12-10: mobile is not under development; the generated MemoryEntry has a nullable id and date the mobile screens do not handle
-apps/mobile/src/features/memory/api/memory-api.ts:Memory=MemoryEntry
-apps/mobile/src/features/settings/components/sections/memory-section.tsx:Memory=MemoryEntry
-apps/mobile/src/features/todos/components/create/todo-create-sheet.tsx:ManualSelections=TodoModel
-apps/mobile/src/features/todos/types/todo-types.ts:TodoCreate=TodoModel
-apps/mobile/src/features/workflows/components/edit-workflow-modal.tsx:EditFormState=SelectedWorkflowDataInput
-apps/mobile/src/features/workflows/types/trigger-types.ts:TriggerFieldSchema=TriggerConfigFieldSchema
-apps/mobile/src/features/workflows/types/trigger-types.ts:TriggerSchema=WorkflowTriggerResponse
-apps/mobile/src/features/workflows/types/workflow-types.ts:UpdateWorkflowPayload=CreateWorkflowRequest
-apps/mobile/src/lib/analytics.ts:UserTraits=AuthenticatedUserResponse
 # A server-rendered view model: its description is a rendered ReactNode, three generic names match.
 apps/web/src/app/[locale]/(landing)/marketplace/[slug]/ToolList.tsx:ToolListItem=UserFeatureFlagResponse
 apps/web/src/components/ui/map.tsx:MapArcDatum=GmailMessageSummary
@@ -68,11 +45,5 @@ apps/web/src/types/features/workflowTypes.ts:UseCase=PublicWorkflowCard
 libs/shared/ts/src/bots/types/index.ts:ChatRequest=BotChatRequest
 libs/shared/ts/src/chat/types.ts:CalendarEditOptions=EventDeleteRequest
 libs/shared/ts/src/chat/types.ts:SearchResults=WebSearchResult
-libs/shared/ts/src/hooks/useWorkflowsBase.ts:WorkflowFilterState=WorkflowWithIntegrations
-libs/shared/ts/src/types/integrations.ts:CommunityIntegration=CommunityIntegrationItem
 libs/shared/ts/src/types/integrations.ts:Integration=IntegrationConfigItem
-libs/shared/ts/src/types/integrations.ts:MarketplaceIntegration=CommunityIntegrationItem
-libs/shared/ts/src/types/notification.ts:InAppNotification=NotificationView
-libs/shared/ts/src/workflows/triggers.ts:TriggerFieldSchema=TriggerConfigFieldSchema
-libs/shared/ts/src/workflows/triggers.ts:TriggerSchema=WorkflowTriggerResponse
 

@@ -28,6 +28,29 @@
         }
       }
     },
+    "design": {
+      "executor": "nx:run-commands",
+      "inputs": [
+        "{workspaceRoot}/.oxlintrc.json",
+        "{workspaceRoot}/apps/web/src/**/*",
+        "{workspaceRoot}/libs/shared/ts/src/**/*",
+        "ciHarness",
+        {
+          "externalDependencies": ["oxlint", "@shadcn/lint"]
+        }
+      ],
+      "options": {
+        "command": "pnpm run quality:design"
+      },
+      "cache": false,
+      "metadata": {
+        "ci": {
+          "job": "lint-node",
+          "check": "design",
+          "area": "node"
+        }
+      }
+    },
     "deps": {
       "executor": "nx:run-commands",
       "inputs": [
@@ -59,6 +82,7 @@
       "inputs": [
         "{workspaceRoot}/biome.json",
         "{workspaceRoot}/config/biome-rules/**/*",
+        "{workspaceRoot}/package.json",
         "ciHarness",
         "{workspaceRoot}/**/*.{ts,tsx,js,jsx}",
         {
@@ -73,8 +97,7 @@
         "ci": {
           "job": "lint-node",
           "check": "circular",
-          "area": "node",
-          "events": ["merge_group", "push", "workflow_dispatch"]
+          "area": "node"
         }
       }
     },
@@ -389,36 +412,6 @@
         }
       }
     },
-    "mypy-tests": {
-      "executor": "nx:run-commands",
-      "options": {
-        "command": "python3 tools/lints/check_mypy_tests.py"
-      },
-      "cache": false,
-      "inputs": [
-        "{workspaceRoot}/tools/lints/check_mypy_tests.py",
-        "{workspaceRoot}/tools/lints/mypy_tests_baseline.txt",
-        "{workspaceRoot}/tools/lints/_ratchet.py",
-        "{workspaceRoot}/tools/lints/_common.py",
-        "{workspaceRoot}/pyproject.toml",
-        "{workspaceRoot}/apps/api/pyproject.toml",
-        "{workspaceRoot}/uv.lock",
-        "ciHarness",
-        "{workspaceRoot}/apps/api/tests/**/*.py",
-        "{workspaceRoot}/apps/api/app/**/*.py",
-        "{workspaceRoot}/libs/shared/py/**/*.py",
-        {
-          "externalDependencies": []
-        }
-      ],
-      "metadata": {
-        "ci": {
-          "job": "lint-python",
-          "check": "mypy-tests",
-          "area": "python"
-        }
-      }
-    },
     "typed-boundaries": {
       "executor": "nx:run-commands",
       "options": {
@@ -517,10 +510,10 @@
         }
       }
     },
-    "mypy": {
+    "types": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "uv run --project apps/api --frozen --group backend --group dev mypy tools/lints --ignore-missing-imports && MYPYPATH=scripts/ci:scripts/ci/tests:tools/alert-rules uv run --project apps/api --frozen --group backend --group dev mypy --explicit-package-bases scripts/ci --ignore-missing-imports --cache-dir \"${MYPY_CACHE_DIR:-.mypy_cache}/scripts-ci\""
+        "command": "uv run --project apps/api --frozen --group backend --group dev ty check --output-format concise --extra-search-path scripts/ci --extra-search-path scripts/test scripts/ci scripts/test tools --exclude tools/db-migration --exclude tools/llm-stub && uv run --project apps/api --frozen --group backend --group dev ty check --output-format concise --extra-search-path tools/llm-stub tools/llm-stub"
       },
       "cache": false,
       "inputs": [
@@ -528,9 +521,10 @@
         "{workspaceRoot}/apps/api/pyproject.toml",
         "{workspaceRoot}/uv.lock",
         "ciHarness",
-        "{workspaceRoot}/tools/lints/**/*.py",
+        "{workspaceRoot}/tools/**/*.py",
         "{workspaceRoot}/scripts/ci/**/*.py",
-        "{workspaceRoot}/tools/alert-rules/**/*.py",
+        "{workspaceRoot}/scripts/test/**/*.py",
+        "{workspaceRoot}/libs/shared/py/**/*.py",
         {
           "externalDependencies": []
         }
@@ -538,7 +532,7 @@
       "metadata": {
         "ci": {
           "job": "lint-python",
-          "check": "mypy",
+          "check": "types-tooling",
           "area": "python"
         }
       }
@@ -591,7 +585,7 @@
     "regression-proof": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "bash scripts/ci/pytest.sh regression-proof --services false --lane lint-python/regression-proof \"$(bash scripts/ci/changes.sh base-rev --change)\""
+        "command": "bash scripts/ci/pytest.sh regression-proof --services false --lane verify-contracts/regression-proof \"$(bash scripts/ci/changes.sh base-rev --change)\""
       },
       "cache": false,
       "inputs": [
@@ -603,7 +597,7 @@
       ],
       "metadata": {
         "ci": {
-          "job": "lint-python",
+          "job": "verify-contracts",
           "check": "regression-proof",
           "area": "tests",
           "events": ["pull_request", "merge_group"]
@@ -1013,7 +1007,7 @@
       ],
       "metadata": {
         "ci": {
-          "job": "lint-mixed",
+          "job": "test-harness",
           "check": "harness-tests",
           "area": "tests"
         }
@@ -1240,8 +1234,7 @@
       "metadata": {
         "ci": {
           "events": ["merge_group", "push", "workflow_dispatch"],
-          "job": "web-build",
-          "local": "pnpm --filter ./apps/web cf:build, then bash scripts/ci/smoke-worker.sh (boots the worker in workerd)"
+          "job": "web-build"
         }
       }
     },
@@ -1284,6 +1277,29 @@
           "events": ["merge_group", "push", "workflow_dispatch"],
           "job": "e2e-agentic",
           "local": "mise dev --sim, then mise e2e:agentic"
+        }
+      }
+    },
+    "web-screens": {
+      "executor": "nx:noop",
+      "inputs": [
+        "{workspaceRoot}/apps/web/src/**/*",
+        "{workspaceRoot}/apps/web/package.json",
+        "{workspaceRoot}/apps/web/next.config.*",
+        "{workspaceRoot}/apps/web/public/**/*",
+        "{workspaceRoot}/libs/shared/ts/**/*",
+        "{workspaceRoot}/tools/web-review/**/*",
+        "{workspaceRoot}/scripts/ci/sim-stack.sh",
+        "{workspaceRoot}/pnpm-lock.yaml",
+        {
+          "externalDependencies": []
+        }
+      ],
+      "metadata": {
+        "ci": {
+          "events": ["merge_group", "push", "workflow_dispatch"],
+          "job": "web-screens",
+          "local": "mise web:screens"
         }
       }
     },

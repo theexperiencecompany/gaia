@@ -17,13 +17,14 @@ import asyncio
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import ClassVar, Final
+from typing import ClassVar, Final, cast, override
 
 from sqlalchemy import (
     ColumnElement,
     Select,
     and_,
     delete,
+    exists,
     func,
     inspect,
     or_,
@@ -59,6 +60,7 @@ from app.models.chat_models import (
     BOT_CONVERSATION_SOURCES,
     ConversationSource,
     ConversationSyncItem,
+    SourceCategory,
     SystemPurpose,
 )
 from app.models.conversation_frame_models import EntryFrame, state_frame
@@ -92,6 +94,11 @@ _Head = ConversationRow
 _HEAD_COLUMNS = inspect(_Head).columns
 #: A quote, a settle's quote, an approval, its work: the longest chain a message reads beside it.
 _BESIDE_PASSES = 4
+_APP_SOURCE_VALUES: Final = [
+    s.value for s in ConversationSource if SourceCategory.from_source(s) is SourceCategory.UI
+]
+#: The key of a user message's body that says a link sent it.
+_FIRST_CONTACT: Final = "first_contact"
 _BOT_SOURCE_VALUES: Final = [s.value for s in BOT_CONVERSATION_SOURCES]
 #: The entries that carry follow-up actions: GAIA's replies and notices.
 _FOLLOW_UP_KINDS: frozenset[str] = frozenset({EntryKind.REPLY, EntryKind.NOTICE})
@@ -168,6 +175,24 @@ class ConversationRepository(
         """How many active (non-starred, non-bot) conversations the user has."""
         return await self._count(*self._active(user_id))
 
+    async def has_used_gaia(self, user_id: str) -> bool:
+        """Whether the user has ever started something with GAIA, in its own apps or a chat app.
+
+        Threads GAIA opens itself have a purpose. A linked chat app's chat has none, but opens
+        with GAIA's greeting, so it counts once the user writes there: the text a link sends
+        for them (first_contact) is not theirs.
+        """
+        wrote = exists().where(
+            ENTRIES.conversation_id == _Head.conversation_id,
+            ENTRIES.kind == EntryKind.USER_MESSAGE.value,
+            ENTRIES.body[_FIRST_CONTACT].as_boolean().is_not(True),
+        )
+        return await self._exists(
+            _Head.user_id == user_id,
+            _Head.system_purpose.is_(None),
+            or_(_Head.source.not_in(_BOT_SOURCE_VALUES), wrote),
+        )
+
     async def count_non_onboarding(self, user_id: str) -> int:
         """Real (non-onboarding) conversations for a user, the chat-usage signal; a todo's chat is its runs' log."""
         return await self._count(
@@ -212,10 +237,6 @@ class ConversationRepository(
         """Whether the user owns a conversation with this id."""
         return await self._exists(*head_is(conversation_id, user_id))
 
-    async def any_exist(self) -> bool:
-        """Whether the install holds any conversation at all, of any user."""
-        return await self._exists()
-
     # ---- conversation-level writes ----
 
     async def set_starred(self, conversation_id: str, *, user_id: str, starred: bool) -> bool:
@@ -228,9 +249,37 @@ class ConversationRepository(
         """Set the conversation's summary description."""
         return await self._set_fields(conversation_id, user_id, {"description": description})
 
-    async def set_unread(self, conversation_id: str, *, user_id: str, unread: bool) -> bool:
-        """Set the conversation's unread flag."""
-        return await self._set_fields(conversation_id, user_id, {"is_unread": unread})
+    async def mark_unread(self, conversation_id: str, *, user_id: str) -> bool:
+        """Mark the conversation unread; False when it doesn't exist."""
+        return await self._set_fields(conversation_id, user_id, {"is_unread": True})
+
+    async def mark_read(self, conversation_id: str, *, user_id: str) -> bool:
+        """Mark the conversation read; False when it already was, or doesn't exist."""
+        return await self._set_fields(
+            conversation_id, user_id, {"is_unread": False}, _Head.is_unread.is_(True)
+        )
+
+    async def unread_chat_title(self, conversation_id: str, *, user_id: str) -> str | None:
+        """Return the title of an unread chat of GAIA's own apps; None once read, or for any other conversation."""
+        found = await self._scalars(
+            select(_Head.description).where(
+                *head_is(conversation_id, user_id),
+                _Head.is_unread.is_(True),
+                _Head.source.in_(_APP_SOURCE_VALUES),
+                _Head.system_purpose.is_(None),
+                _Head.todo_id.is_(None),
+            )
+        )
+        return str(found[0]) if found else None
+
+    async def count_unread(self, user_id: str) -> int:
+        """How many conversations in the user's list are unread, which the app icon shows."""
+        return await self._count(
+            _Head.user_id == user_id,
+            _Head.is_unread.is_(True),
+            or_(_Head.starred.is_(True), self._in_sidebar()),
+            *self._listed(),
+        )
 
     async def set_workflow_binding(
         self, conversation_id: str, *, user_id: str, workflow_id: str
@@ -285,6 +334,7 @@ class ConversationRepository(
 
     # ---- targeted reads ----
 
+    @override
     async def get(self, doc_id: str, *, user_id: str) -> StoredConversation | None:
         """Read the conversation with its newest page of entries."""
         heads = await self._read_heads(*head_is(doc_id, user_id))
@@ -437,6 +487,7 @@ class ConversationRepository(
         found = await self._scalars(select(_Head.todo_id).where(*head_is(conversation_id, user_id)))
         return None if not found or found[0] is None else str(found[0])
 
+    @override
     async def create(self, doc: ConversationDocument) -> StoredConversation:
         """Insert the conversation's head at an empty log.
 
@@ -500,6 +551,7 @@ class ConversationRepository(
             message=f"conversation {doc.conversation_id} already exists", meta=meta
         )
 
+    @override
     async def delete(self, doc_id: str, *, user_id: str) -> bool:
         """Delete the conversation; its entries and everything else it owns go with it."""
         return bool(await self._delete_conversations(user_id, _Head.conversation_id == doc_id))
@@ -608,14 +660,19 @@ class ConversationRepository(
 
     # ---- the document and the head ----
 
+    @override
     def _document_select(self) -> Select[tuple[object, ...]]:
-        return select(
-            *self._document_columns(),
-            self._column(_CREATED_AT),
-            self._column(_ACTIVITY_AT),
-            _Head.awaiting_approval,
+        return cast(
+            "Select[tuple[object, ...]]",
+            select(
+                *self._document_columns(),
+                self._column(_CREATED_AT),
+                self._column(_ACTIVITY_AT),
+                _Head.awaiting_approval,
+            ),
         )
 
+    @override
     def _to_model(self, row: RowMapping) -> ConversationDocument:
         return ConversationDocument.model_validate(
             {
@@ -631,7 +688,10 @@ class ConversationRepository(
         )
 
     def _head_select(self) -> Select[tuple[object, ...]]:
-        return self._document_select().add_columns(_Head.log_head, _Head.state)
+        return cast(
+            "Select[tuple[object, ...]]",
+            self._document_select().add_columns(_Head.log_head, _Head.state),
+        )
 
     def _head_from_row(self, row: RowMapping) -> Head:
         log_head = int(row[_HEAD_COLUMNS.log_head] or 0)
@@ -674,13 +734,17 @@ class ConversationRepository(
 
     @unit_of_work
     async def _set_fields(
-        self, conversation_id: str, user_id: str, fields: dict[str, object]
+        self,
+        conversation_id: str,
+        user_id: str,
+        fields: dict[str, object],
+        *only_if: ColumnElement[bool],
     ) -> bool:
         uow = current_unit()
         # pragma: no mutate start — RETURNING NULL yields the same rows as RETURNING the id
         changed = await self._scalars(
             sql_update(_Head)
-            .where(*head_is(conversation_id, user_id))
+            .where(*head_is(conversation_id, user_id), *only_if)
             .values(**fields, activity_at=func.now())
             .returning(_Head.conversation_id)
         )
@@ -728,13 +792,16 @@ class ConversationRepository(
         return _Head.source.not_in(_BOT_SOURCE_VALUES), _Head.todo_id.is_(None)
 
     def _active(self, user_id: str) -> tuple[ColumnElement[bool], ...]:
-        # Background runs stay out of the sidebar unless their work awaits the user's approval.
         return (
             _Head.user_id == user_id,
             _Head.starred.is_not(True),
-            or_(_Head.source != ConversationSource.BACKGROUND.value, _Head.awaiting_approval),
+            self._in_sidebar(),
             *self._listed(),
         )
+
+    def _in_sidebar(self) -> ColumnElement[bool]:
+        # Background runs stay out of the sidebar unless their work awaits the user's approval.
+        return or_(_Head.source != ConversationSource.BACKGROUND.value, _Head.awaiting_approval)
 
     async def _delete_conversations(self, user_id: str, *where: ColumnElement[bool]) -> list[str]:
         """Delete the user's conversations matching where, returning their ids; their rows cascade."""

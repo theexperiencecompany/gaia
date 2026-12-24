@@ -267,12 +267,13 @@ def _synthetic_group(call: _Json, index: int, agent_type: str) -> _Json:
     subagent = _text(inputs.get("subagent_id")) if isinstance(inputs, dict) else ""
     named = _text(call.get("message"))
     prefix = "handing off to "
+    name = "Task Agent"
+    if handoff:
+        name = named[len(prefix) :] if named.lower().startswith(prefix) else "Subagent"
     group: _Json = {
         "subagent_id": _text(call.get("tool_call_id"))
         or f"synth-{'' if handoff else 'spawn-'}{index}",
-        "subagent_name": (named[len(prefix) :] if named.lower().startswith(prefix) else "Subagent")
-        if handoff
-        else "Task Agent",
+        "subagent_name": name,
         "agent_type": agent_type,
         "tool_calls": [],
         "duration_ms": _UNMEASURED,

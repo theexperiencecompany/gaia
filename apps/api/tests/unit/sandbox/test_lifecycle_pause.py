@@ -8,7 +8,7 @@ that the scheduler doesn't leak overlapping pause tasks.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncGenerator, Generator
 from contextlib import asynccontextmanager, contextmanager
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -16,6 +16,7 @@ from unittest.mock import AsyncMock, patch
 import uuid
 
 import pytest
+from tests.helpers import present
 
 from app.config.settings import settings
 from app.models.sandbox_models import E2bSandboxDocument, E2bSandboxState
@@ -71,7 +72,7 @@ def _idle_timer_world(
     record: E2bSandboxDocument | None,
     *,
     todos: list[TodoDocument] | None = None,
-) -> Iterator[tuple[str, AsyncMock]]:
+) -> Generator[tuple[str, AsyncMock]]:
     """Pool the entry under a fresh user with a zero idle window; yields (user_id, repo)."""
     user_id = f"u-{uuid.uuid4().hex}"
     repo = AsyncMock()
@@ -121,7 +122,7 @@ async def test_the_idle_timer_pauses_under_the_users_lock() -> None:
     paused_holding: list[bool] = []
 
     @asynccontextmanager
-    async def lock(user_id: str) -> AsyncIterator[None]:
+    async def lock(user_id: str) -> AsyncGenerator[None]:
         held.append(user_id)
         try:
             yield
@@ -219,10 +220,10 @@ async def test_schedule_pause_cancels_a_prior_pending_task() -> None:
         second = entry.pause_task
         await asyncio.sleep(0)  # let the cancellation propagate
         assert first is not second
-        assert first.cancelled(), "the prior pause task must be cancelled"
-        second.cancel()
+        assert present(first).cancelled(), "the prior pause task must be cancelled"
+        present(second).cancel()
         with pytest.raises(asyncio.CancelledError):
-            await second
+            await present(second)
 
 
 async def test_idle_check_treats_the_window_edge_as_idle() -> None:

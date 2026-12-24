@@ -9,10 +9,12 @@
 
 "use client";
 
-import { ArrowDown01Icon, Cancel01Icon, Wrench01Icon } from "@icons";
+import { Cancel01Icon, Wrench01Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import * as m from "motion/react-m";
 import { useEffect, useMemo, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { ChevronDown } from "@/components/shared/icons";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { useProviderCatalog } from "@/features/settings/hooks/useProviderCatalog";
@@ -25,7 +27,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useSetupChecklistStore } from "@/stores/setupChecklistStore";
 
-function ChecklistAction({ item }: { item: SetupChecklistItem }) {
+function ChecklistAction({ item }: Readonly<{ item: SetupChecklistItem }>) {
   return (
     <LinkButton
       href={item.href}
@@ -41,10 +43,10 @@ function ChecklistAction({ item }: { item: SetupChecklistItem }) {
 function DismissButton({
   label,
   onDismiss,
-}: {
+}: Readonly<{
   label: string;
   onDismiss: () => void;
-}) {
+}>) {
   return (
     <GaiaButton
       shape="pill"
@@ -61,12 +63,12 @@ function DismissButton({
   );
 }
 
-function ChecklistLine({ item }: { item: SetupChecklistItem }) {
+function ChecklistLine({ item }: Readonly<{ item: SetupChecklistItem }>) {
   return (
     <div className="flex min-w-0 flex-1 items-center gap-3">
       <p className="min-w-0 flex-1 truncate text-xs">
-        <span className="font-medium text-zinc-200">{item.title}</span>
-        <span className="hidden text-zinc-500 sm:inline">
+        <span className="font-medium text-ink">{item.title}</span>
+        <span className="hidden text-ink-faint sm:inline">
           {" "}
           {item.description}
         </span>
@@ -115,14 +117,19 @@ export function SetupChecklistBanner({
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2 }}
     >
-      <div className="w-full max-w-2xl rounded-2xl bg-zinc-800 px-3 py-2">
+      <div
+        className={surfaceVariants({
+          pad: "none",
+          className: "w-full max-w-2xl px-3 py-2",
+        })}
+      >
         <div className="flex items-center gap-3">
-          <Wrench01Icon size={16} className="shrink-0 text-zinc-400" />
+          <Wrench01Icon size={16} className="shrink-0 text-ink-muted" />
           {isSingle ? (
             <ChecklistLine item={onlyItem} />
           ) : (
             <div className="flex min-w-0 flex-1 items-center gap-3">
-              <p className="min-w-0 flex-1 truncate text-xs font-medium text-zinc-200">
+              <p className="min-w-0 flex-1 truncate text-xs font-medium text-ink">
                 {visible.length} setup steps left
               </p>
               <GaiaButton
@@ -133,8 +140,9 @@ export function SetupChecklistBanner({
                 onPress={() => setIsExpanded((open) => !open)}
               >
                 {isExpanded ? "Hide" : "Show"}
-                <ArrowDown01Icon
-                  size={14}
+                <ChevronDown
+                  width={14}
+                  height={14}
                   className={cn(
                     "transition-transform duration-200",
                     isExpanded && "rotate-180",
@@ -153,7 +161,12 @@ export function SetupChecklistBanner({
             {visible.map((item) => (
               <li
                 key={item.key}
-                className="flex items-center gap-1 rounded-xl bg-zinc-900 py-1.5 pr-1.5 pl-3"
+                className={surfaceVariants({
+                  tone: "inset",
+                  size: "sm",
+                  pad: "none",
+                  className: "flex items-center gap-1 py-1.5 pr-1.5 pl-3",
+                })}
               >
                 <ChecklistLine item={item} />
                 <DismissButton

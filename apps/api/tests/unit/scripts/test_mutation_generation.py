@@ -48,3 +48,21 @@ def test_the_type_of_a_cast_is_never_mutated_and_its_value_is(tmp_path: Path) ->
             '"A"',
         ]
     )
+
+
+def test_a_sqlalchemy_cast_has_its_expression_mutated_and_a_typing_cast_beside_it_does_not(
+    tmp_path: Path,
+) -> None:
+    source = """from sqlalchemy import cast, func
+from typing import cast as typing_cast
+
+def f(x):
+    return typing_cast("Rows", cast(g("a"), T))
+"""
+
+    mutants = _mutants(source, tmp_path)
+
+    assert "cast(None, T)" in mutants
+    assert '"XXaXX"' in mutants
+    assert not [mutant for mutant in mutants if "ROWS" in mutant.upper() and "Rows" not in mutant]
+    assert 'typing_cast(None, cast(g("a"), T))' not in mutants

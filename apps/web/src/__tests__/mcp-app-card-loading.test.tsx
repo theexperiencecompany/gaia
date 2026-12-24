@@ -2,10 +2,10 @@
 /** While the MCP app chunk loads, its card shows a local placeholder instead of blanking the messages around it. */
 
 import type { McpAppData } from "@shared/api/generated";
+import { renderToolCard } from "@shared/cards/renderers";
 import { render, screen } from "@testing-library/react";
 import { Suspense } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { renderTool } from "@/features/chat/components/bubbles/bot/TextBubble/ToolRenderers";
 
 // The app-router next/dynamic, which production resolves next/dynamic to; the
 // pages-router build vitest would otherwise load never suspends.
@@ -40,7 +40,7 @@ describe("MCP app card while its chunk loads", () => {
     render(
       <Suspense fallback={<p>ancestor fallback</p>}>
         <p>earlier message</p>
-        {renderTool("mcp_app", MCP_APP)}
+        {renderToolCard("mcp_app", MCP_APP)}
       </Suspense>,
     );
 

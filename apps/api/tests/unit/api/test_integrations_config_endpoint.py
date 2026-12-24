@@ -6,14 +6,19 @@ only HTTP status codes, response shapes, and error handling are verified.
 """
 
 from contextlib import ExitStack
+from http.cookies import SimpleCookie
 from unittest.mock import ANY, AsyncMock, MagicMock, call, patch
 
+from fastapi import FastAPI
 from httpx import AsyncClient
 import pytest
 
-from app.constants.integrations import NOT_SET_UP_ON_INSTANCE
+from app.api.v1.dependencies.oauth_dependencies import get_optional_user
+from app.constants.auth import MOBILE_CONNECT_RETURN_PATH
+from app.constants.integrations import NOT_SET_UP_ON_INSTANCE, ConnectEntry
 from app.constants.log_tags import LogTag
 from app.constants.mcp import MCP_OAUTH_CALLBACK_PATH
+from app.models.oauth_models import ConnectStart
 from app.models.user_models import UserDocument
 from app.schemas.integrations.responses import ConnectIntegrationResponse
 from app.services.composio.error_detail import AuthConfigNotFoundError
@@ -101,7 +106,7 @@ class TestGetIntegrationsConfig:
     async def test_config_success(self, client: AsyncClient) -> None:
         from app.schemas.integrations.responses import IntegrationsConfigResponse
 
-        mock_response = IntegrationsConfigResponse(integrations=[_config_item()])  # type: ignore[list-item]  # fixture returns a raw dict where IntegrationConfigItem is expected
+        mock_response = IntegrationsConfigResponse(integrations=[_config_item()])
         with patch(
             "app.api.v1.endpoints.integrations.config.build_integrations_config",
             return_value=mock_response,
@@ -134,10 +139,8 @@ class TestDisconnectIntegration:
     async def test_disconnect_success(self, client: AsyncClient) -> None:
         from app.schemas.integrations.responses import IntegrationSuccessResponse
 
-        mock_result = IntegrationSuccessResponse(  # type: ignore[call-arg]  # pydantic ignores the extra success kwarg at runtime
-            success=True,
-            message="Disconnected",
-            integration_id="github",
+        mock_result = IntegrationSuccessResponse.model_validate(
+            {"success": True, "message": "Disconnected", "integration_id": "github"}
         )
         with (
             patch(
@@ -265,6 +268,7 @@ class TestConnectIntegration:
             server_url="https://mcp.example.com",
             is_platform=True,
             bearer_token=None,
+            through_link=False,
         )
         mock_capture.assert_called_once_with(
             UserId(_VALID_UID),
@@ -313,6 +317,7 @@ class TestConnectIntegration:
             server_url="https://mcp.example.com",
             is_platform=False,
             bearer_token="tok-1",
+            through_link=False,
         )
         mock_capture.assert_called_once_with(
             UserId(_VALID_UID),
@@ -327,6 +332,46 @@ class TestConnectIntegration:
                 "provider": "my-mcp",
             },
         )
+
+    async def test_the_desktop_app_is_sent_through_a_connect_link(
+        self, client: AsyncClient
+    ) -> None:
+        resolved = _resolved("github", managed_by="composio", name="GitHub", provider="GITHUB")
+        with (
+            patch(f"{_MODULE}.IntegrationResolver.resolve", AsyncMock(return_value=resolved)),
+            patch(
+                f"{_SERVICE}.connect_composio_integration",
+                AsyncMock(return_value=_redirect("github", "GitHub")),
+            ) as connect,
+            patch(f"{_MODULE}.capture") as capture,
+        ):
+            await client.post(
+                f"{API}/connect/github",
+                json={"return_to": "desktop"},
+                headers={"X-Client-Type": "desktop"},
+            )
+
+        assert connect.await_args is not None
+        assert connect.await_args.kwargs["start"] == ConnectStart(
+            entry=ConnectEntry.DESKTOP, through_link=True
+        )
+        # Opening the link is what starts the sign-in, and it counts it then.
+        capture.assert_not_called()
+
+    async def test_a_browser_tab_is_the_web_and_names_no_account(self, client: AsyncClient) -> None:
+        resolved = _resolved("github", managed_by="composio", name="GitHub", provider="GITHUB")
+        with (
+            patch(f"{_MODULE}.IntegrationResolver.resolve", AsyncMock(return_value=resolved)),
+            patch(
+                f"{_SERVICE}.connect_composio_integration",
+                AsyncMock(return_value=_redirect("github", "GitHub")),
+            ) as connect,
+            patch(f"{_MODULE}.capture"),
+        ):
+            await client.post(f"{API}/connect/github", json={})
+
+        assert connect.await_args is not None
+        assert connect.await_args.kwargs["start"] == ConnectStart(entry=ConnectEntry.WEB)
 
     async def test_connect_composio_success(self, client: AsyncClient) -> None:
         resolved = _resolved("github", managed_by="composio", name="GitHub", provider="GITHUB")
@@ -346,7 +391,8 @@ class TestConnectIntegration:
         ):
             resp = await client.post(
                 f"{API}/connect/github",
-                json={"redirect_path": "/integrations", "account_id": "ca_expired"},
+                json={"return_to": "phone", "account_id": "ca_expired"},
+                headers={"X-Client-Type": "mobile"},
             )
         assert resp.status_code == 200
         assert resp.json() == {
@@ -364,8 +410,8 @@ class TestConnectIntegration:
             integration_id="github",
             integration_name="GitHub",
             provider="GITHUB",
-            redirect_path="/integrations",
-            reconnect_account_id="ca_expired",
+            redirect_path=MOBILE_CONNECT_RETURN_PATH,
+            start=ConnectStart(entry=ConnectEntry.PHONE, replaces_account_id="ca_expired"),
         )
         mock_capture.assert_called_once_with(
             UserId(_VALID_UID),
@@ -662,8 +708,14 @@ class TestConnectLinkEndpoint:
             _VALID_UID,
             ANY,
             redirect_path="/integrations",
-            reconnect_account_id="ca_work",
+            start=ANY,
         )
+        start = initiate.call_args.kwargs["start"]
+        cookie = SimpleCookie(resp.headers["set-cookie"])[oauth_browser_cookie("gmail")]
+        assert start == ConnectStart(
+            entry=ConnectEntry.LINK, browser_nonce=cookie.value, replaces_account_id="ca_work"
+        )
+        assert cookie["path"] == "/api/v1/oauth/composio/callback"
         assert initiate.call_args.args[1].integration_id == "gmail"
 
     async def test_a_code_bound_to_a_malformed_user_id_bounces_without_a_lookup(
@@ -763,6 +815,45 @@ class TestConnectLinkEndpoint:
         assert resp.status_code == 405
         mock_consume.assert_not_awaited()
 
+    async def test_a_chat_app_link_starts_its_sign_in_and_marks_this_browser(
+        self, unauthed_client: AsyncClient
+    ) -> None:
+        binding = ConnectLinkBinding(user_id=_VALID_UID, integration_id="slack", chat_app=True)
+        flow = MagicMock(auth_url="https://slack.example/go")
+        with (
+            patch(f"{_MODULE}.resolve_and_consume_connect_code", AsyncMock(return_value=binding)),
+            patch(f"{_MODULE}.start_platform_connect", AsyncMock(return_value=flow)) as start,
+            patch(f"{_MODULE}.log") as mock_log,
+        ):
+            resp = await unauthed_client.post(
+                f"{API}/connect-link", data={"code": "somecode"}, follow_redirects=False
+            )
+
+        assert (resp.status_code, resp.headers["location"]) == (303, "https://slack.example/go")
+        cookie = SimpleCookie(resp.headers["set-cookie"])[oauth_browser_cookie("slack")]
+        assert cookie["path"] == "/api/v1/platform-auth/slack/callback"
+        start.assert_awaited_once_with(
+            _VALID_UID,
+            "slack",
+            start=ConnectStart(entry=ConnectEntry.LINK, browser_nonce=cookie.value),
+        )
+        mock_log.set.assert_called_with(outcome="redirect")
+
+    async def test_a_chat_app_with_no_sign_in_cannot_start(self, client: AsyncClient) -> None:
+        binding = ConnectLinkBinding(user_id=_VALID_UID, integration_id="slack", chat_app=True)
+        flow = MagicMock(auth_url=None)
+        with (
+            patch(f"{_MODULE}.resolve_and_consume_connect_code", AsyncMock(return_value=binding)),
+            patch(f"{_MODULE}.start_platform_connect", AsyncMock(return_value=flow)),
+            patch(f"{_MODULE}.log") as mock_log,
+        ):
+            resp = await client.post(
+                f"{API}/connect-link", data={"code": "somecode"}, follow_redirects=False
+            )
+
+        assert resp.headers["location"].endswith("/integrations?connect_error=could_not_start")
+        mock_log.set.assert_called_with(outcome="error")
+
     async def test_works_without_login(self, unauthed_client: AsyncClient) -> None:
         """A logged-out user reaches it (not 401) and is sent into OAuth — identity comes from the single-use code, not a session."""
         result = MagicMock(status="redirect", redirect_url="https://oauth.example/go", error=None)
@@ -778,13 +869,14 @@ class TestConnectLinkEndpoint:
                 f"{_MODULE}.initiate_integration_connection",
                 new_callable=AsyncMock,
                 return_value=result,
-            ),
+            ) as initiate,
         ):
             resp = await unauthed_client.post(
                 f"{API}/connect-link", data={"code": "somecode"}, follow_redirects=False
             )
         assert resp.status_code != 401
         assert resp.headers["location"] == "https://oauth.example/go"
+        assert initiate.call_args.kwargs["start"].replaces_account_id == ""
 
 
 class TestConnectLinkPreview:
@@ -812,6 +904,24 @@ class TestConnectLinkPreview:
         assert body["account_email"] == "ar***@heygaia.io"
         assert await resolve_and_consume_connect_code(code) is not None
         mock_log.set.assert_called_with(outcome="success", integration={"id": "gmail"})
+
+    @pytest.mark.usefixtures("fake_redis")
+    async def test_a_visitor_signed_in_to_another_account_is_told_so(
+        self, unauthed_client: AsyncClient, test_app: FastAPI, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        url = await build_connect_link_url("507f1f77bcf86cd799439099", "gmail")
+        assert url is not None
+        monkeypatch.setitem(test_app.dependency_overrides, get_optional_user, lambda: FAKE_USER)
+        with patch(
+            "app.services.connect_link_service.user_repository.get",
+            new_callable=AsyncMock,
+            return_value=UserDocument(email="aryan@heygaia.io", name="Aryan"),
+        ):
+            resp = await unauthed_client.post(
+                f"{API}/connect-link/preview", json={"code": url.rsplit("/", 1)[1]}
+            )
+
+        assert resp.json()["signed_in_as"] == FAKE_USER.email
 
     @pytest.mark.usefixtures("fake_redis")
     async def test_a_dead_link_is_not_found(self, unauthed_client: AsyncClient) -> None:

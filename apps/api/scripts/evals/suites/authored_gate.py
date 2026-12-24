@@ -13,7 +13,7 @@ from collections.abc import Mapping, Sequence
 from enum import StrEnum
 import json
 from pathlib import Path
-from typing import Final, NotRequired, TypedDict
+from typing import Final, NotRequired, TypedDict, cast
 
 from langchain_core.utils.function_calling import convert_to_openai_tool
 import yaml
@@ -124,7 +124,9 @@ def authoring_tools(path: AuthoringPath) -> list[dict[str, object]]:
 
 
 def load_requests() -> list[CreationRequest]:
-    requests: list[CreationRequest] = yaml.safe_load((AUTHORED_DIR / "requests.yaml").read_text())
+    requests = cast(
+        "list[CreationRequest]", yaml.safe_load((AUTHORED_DIR / "requests.yaml").read_text())
+    )
     for request in requests:
         request["path"] = AuthoringPath(request["path"])
         request["split"] = Split(request["split"])
@@ -135,7 +137,7 @@ def load_mail() -> dict[str, LabelledMail]:
     """Return every labelled email by id: the corpus's and the extra ones, which start threads."""
     corpus = yaml.safe_load((DATA_DIR / "corpus.yaml").read_text())
     extra = yaml.safe_load((AUTHORED_DIR / "extra_mail.yaml").read_text())
-    mail = {
+    mail: dict[str, LabelledMail] = {
         case["id"]: LabelledMail(
             message=case["setup"]["message"],
             wrote_in_thread=bool(case["setup"].get("user_wrote_in_thread", True)),
@@ -181,7 +183,7 @@ def load_recorded() -> list[RecordedGate]:
                 request_id=str(row["request_id"]),
                 mail_id=str(row["mail_id"]),
                 request_sha=str(row["request_sha"]),
-                response=response,
+                response=cast("dict[str, object]", response),
             )
         )
     return rows

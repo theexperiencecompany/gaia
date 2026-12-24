@@ -21,6 +21,12 @@ export interface IsPaidResult {
    * Undefined while unknown.
    */
   hasEverSubscribed: boolean | undefined;
+  /**
+   * Whether their subscription is on hold after a failed payment. It is still
+   * theirs: a working card brings it back, and a new one would bill them twice.
+   * A `failed` subscription is over and cannot be brought back.
+   */
+  paymentFailed: boolean;
 }
 
 /**
@@ -33,9 +39,13 @@ export function useIsPaid(): IsPaidResult {
   const { data: subscriptionStatus } = useUserSubscriptionStatus();
   const isUnknown = useIsSubscriptionStatusUnknown();
 
+  const isPaid = !isUnknown && subscriptionStatus?.plan_type === "pro";
+
   return {
-    isPaid: !isUnknown && subscriptionStatus?.plan_type === "pro",
+    isPaid,
     isUnknown,
+    paymentFailed:
+      !isPaid && subscriptionStatus?.latest_subscription?.status === "on_hold",
     hasEverSubscribed: subscriptionStatus?.has_ever_subscribed,
   };
 }

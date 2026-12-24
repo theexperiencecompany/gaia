@@ -1,7 +1,7 @@
 """GitHub trigger handler."""
 
 import asyncio
-from typing import Any, ClassVar
+from typing import Any, ClassVar, override
 
 from composio.types import ToolExecutionResponse
 
@@ -54,13 +54,16 @@ class GitHubTriggerHandler(TriggerHandler):
     }
 
     @property
+    @override
     def trigger_names(self) -> list[str]:
         return self.SUPPORTED_TRIGGERS
 
     @property
+    @override
     def event_types(self) -> set[str]:
         return self.SUPPORTED_EVENTS
 
+    @override
     async def get_config_options(self, query: TriggerOptionsQuery) -> list[TriggerOption]:
         """Get dynamic options for GitHub trigger config fields."""
         composio_service = get_composio_service()
@@ -121,6 +124,7 @@ class GitHubTriggerHandler(TriggerHandler):
         )
         return options
 
+    @override
     async def register(
         self,
         user_id: str,
@@ -191,6 +195,7 @@ class GitHubTriggerHandler(TriggerHandler):
             composio_slug=composio_slug,
         )
 
+    @override
     async def find_workflows(
         self, event_type: str, trigger_id: str, data: dict[str, object]
     ) -> list[Workflow]:

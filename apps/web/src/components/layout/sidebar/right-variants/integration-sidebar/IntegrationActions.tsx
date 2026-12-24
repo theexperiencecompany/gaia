@@ -2,8 +2,8 @@
 
 import { RemoveCircleIcon, Unlink04Icon } from "@icons";
 import type { MyIntegrationItem } from "@shared/api/generated";
+import { connectedAsLabel } from "@shared/settings";
 import { useState } from "react";
-
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
 import { BearerTokenModal } from "@/features/integrations/components/BearerTokenModal";
 import { useBearerTokenModal } from "@/features/integrations/hooks/useBearerTokenModal";
@@ -13,7 +13,6 @@ import { marketplacePath } from "@/features/integrations/lib/marketplaceSlug";
 import type { ConnectIntegrationOutcome } from "@/features/integrations/types";
 import { copyText } from "@/lib/clipboard";
 import { toast } from "@/lib/toast";
-import { connectedAsLabel } from "@/utils/connectedAsLabel";
 import { ConnectedActions } from "./ConnectedActions";
 import { NotConnectedActions } from "./NotConnectedActions";
 
@@ -44,11 +43,11 @@ function getDisconnectDialogCopy(
   noLongerPublished: boolean,
 ): DialogCopy {
   if (isCustom) {
-    const message = isOwnIntegration
-      ? `Remove ${name}? This permanently deletes the integration and its tools, and can't be undone.`
-      : noLongerPublished
-        ? `Remove ${name} from your workspace? Its creator no longer publishes it, so you can't add it again.`
-        : `Remove ${name} from your workspace? You can add it again from the marketplace later.`;
+    let message = `Remove ${name} from your workspace? You can add it again from the marketplace later.`;
+    if (noLongerPublished)
+      message = `Remove ${name} from your workspace? Its creator no longer publishes it, so you can't add it again.`;
+    if (isOwnIntegration)
+      message = `Remove ${name}? This permanently deletes the integration and its tools, and can't be undone.`;
     return { title: "Remove Integration", message, confirmText: "Remove" };
   }
   if (!isConnected) {
@@ -177,7 +176,7 @@ export function IntegrationActions({
   onDelete,
   onPublish,
   onUnpublish,
-}: IntegrationActionsProps) {
+}: Readonly<IntegrationActionsProps>) {
   const { isOwnIntegration, isForkedIntegration } =
     useIntegrationOwnership(integration);
 

@@ -17,9 +17,6 @@ export const WORKFLOW_ICON_COLORS = [
 
 export const DEFAULT_WORKFLOW_ICON_COLOR = WORKFLOW_ICON_COLORS[6]; // blue
 
-/** Alpha suffix appended to a swatch hex for the icon's tinted background. */
-export const WORKFLOW_ICON_BG_ALPHA = "26"; // ~15%
-
 /** The size UnifiedWorkflowCard draws its custom icon at. */
 export const WORKFLOW_CARD_ICON_SIZE = 25;
 

@@ -1,5 +1,41 @@
 export { ArtifactCardDataSchema } from "../artifacts/schema";
-export type { ArtifactCardData } from "../artifacts/types";
+export type {
+  ArtifactCardData,
+  SessionFile,
+  SessionFileEvent,
+} from "../artifacts/types";
+export {
+  type ProfessionArchetype,
+  pickStarterPrompts,
+  type StarterPrompt,
+  type StarterPromptIcon,
+} from "../constants/starter-prompts";
+export type { ChartData } from "../tool-utils/chart-data";
+export {
+  dedupeBy,
+  groupRedditData,
+  type IntegrationListPayload,
+  isGroupedToolCard,
+  mergeIntegrationList,
+  mergeSearchResults,
+  type RedditGroups,
+  readDeviceApprovals,
+  readIntegrationConnections,
+  readRateLimits,
+  type TimelineToolCardName,
+  TOOL_CARD_DEFINITIONS,
+  toolCardDefinition,
+  toolCardItems,
+  toolCardLabel,
+} from "../tool-utils/tool-cards";
+export type {
+  CalendarOptions,
+  MemoryData,
+  RenderedToolName,
+  ToolDataMap,
+  ToolPayloadMap,
+} from "../tool-utils/tool-data-map.types";
+export { APPROVAL_COPY } from "./approvalCopy";
 export type {
   ActionResult,
   ApprovalDecider,
@@ -26,10 +62,15 @@ export {
   DEFAULT_HIL_MODE,
   formatApprovalAge,
   isSettled,
-  RECONFIRM_AGE_SECONDS,
+  needsReconfirm,
   toolAsks,
   toolOverrideValue,
 } from "./approvals";
+export {
+  BATCH_OUTCOME_REASON,
+  decideInBatches,
+  isSettledOutcome,
+} from "./batchOutcome";
 export type { ToolFixture } from "./fixtures";
 export { getFixture, TOOL_FIXTURES } from "./fixtures";
 export type {
@@ -38,8 +79,6 @@ export type {
 } from "./streaming";
 export { TOOL_CALLS_DATA_TOOL_NAME } from "./streaming";
 export type {
-  ApiFileData,
-  ArtifactData,
   CalendarDeleteOptions,
   CalendarEditOptions,
   CalendarEventDateTime,
@@ -60,7 +99,6 @@ export type {
   EnhancedWebResult,
   GoogleDocsData,
   GoogleDocsDocument,
-  GroupedConversations,
   ImageResult,
   MCPAppData,
   NewsResult,
@@ -76,7 +114,6 @@ export type {
   RedditSearchData,
   ReplyToMessageData,
   SearchResults,
-  SharedMemoryData,
   SubagentGroupData,
   TodoProgressData,
   TodoProgressItem,

@@ -51,6 +51,7 @@ def _run(
     # fixed system path. CHANGED_FILES is set explicitly per case so a value
     # leaking in from the surrounding lane cannot silently rescope the gate.
     env = {"PATH": os.environ["PATH"], "CHANGED_FILES": changed_files or ""}
+    assert NODE is not None
     return subprocess.run(
         [NODE, str(CHECKS), *args],
         cwd=repo,
@@ -335,6 +336,7 @@ def _stub_generators(tmp_path: Path, openapi: str, types: str) -> dict[str, str]
 
 
 def _run_env(repo: Path, env: dict[str, str], *args: str) -> subprocess.CompletedProcess[str]:
+    assert NODE is not None
     return subprocess.run(
         [NODE, str(CHECKS), *args], cwd=repo, capture_output=True, text=True, check=False, env=env
     )
@@ -473,6 +475,20 @@ def test_an_alias_of_an_imported_generated_binding_is_not_a_twin(tmp_path: Path)
         'import type { TodoResponse as TodoRow } from "@shared/api/generated";\n'
         "export type TodoResponse = TodoRow;\n"
         'export const TodoResponse = { id: "" } as const satisfies TodoRow;\n',
+    )
+
+    process = _run(repo, "api-schema-types")
+
+    assert process.returncode == 0, process.stdout
+
+
+def test_an_alias_of_a_generated_types_field_is_not_a_twin(tmp_path: Path) -> None:
+    repo = _schema_repo(tmp_path)
+    _add_text(
+        repo,
+        "libs/shared/ts/src/types/todo.ts",
+        'import type { TodoResponse } from "../api/generated";\n'
+        'export type TodoStatus = TodoResponse["status"];\n',
     )
 
     process = _run(repo, "api-schema-types")
@@ -1047,6 +1063,8 @@ def test_a_shared_component_that_keeps_its_classname_is_not_a_wrapper(tmp_path: 
     [
         '<Button className="w-full h-10 min-w-0 max-w-sm mt-2 flex grid gap-2 order-1 self-end justify-between items-center">x</Button>',
         '<Chip className="text-sm border border-2 border-dashed">x</Chip>',
+        '<Kbd className="text-3xs">C</Kbd>',
+        '<Chip className="text-2xs">x</Chip>',
         "<Button style={{ width: 20, marginTop: 4 }}>x</Button>",
         '<div className="bg-zinc-800 rounded-xl p-4">x</div>',
     ],
@@ -1310,6 +1328,7 @@ def _run_uninstalled(repo: Path, *args: str) -> subprocess.CompletedProcess[str]
         repo / "scripts" / "ci",
         ignore=shutil.ignore_patterns("tests", "__pycache__"),
     )
+    assert NODE is not None
     return subprocess.run(
         [NODE, str(repo / "scripts" / "ci" / "checks.mjs"), *args],
         cwd=repo,

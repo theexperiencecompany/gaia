@@ -3,15 +3,17 @@
 import { Badge, Popover, Spinner, Tabs, Tooltip } from "@heroui/react";
 import { NotificationIcon } from "@icons";
 import { formatDay } from "@shared/utils";
-import { useMemo, useState } from "react";
+import dynamic from "next/dynamic";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { overlayVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { tabsVariants } from "@/components/shared/tabsVariants";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useNotifications } from "@/features/notification/hooks/useNotifications";
 import { track } from "@/lib/analytics";
+import { whenIdle } from "@/lib/idle";
 import { NotificationStatus } from "../../../types/features/notificationTypes";
-import { NotificationCard } from "./NotificationCard";
 import { NotificationConnectBanner } from "./NotificationConnectBanner";
 import { NotificationsEmptyState } from "./NotificationsEmptyState";
 import { UnreadCountChip } from "./UnreadCountChip";
@@ -19,6 +21,16 @@ import { UnreadCountChip } from "./UnreadCountChip";
 interface NotificationCenterProps {
   className?: string;
 }
+
+// The bell sits in every page header; its cards (markdown, whole briefings) load once the page is idle.
+const loadCard = () =>
+  import("@shared/cards/NotificationCard").then(
+    (module) => module.NotificationCard,
+  );
+const NotificationCard = dynamic(loadCard, {
+  ssr: false,
+  loading: () => <Skeleton className="h-20 w-full rounded-2xl" />,
+});
 
 const PANEL_TABS = tabsVariants({
   variant: "solid",
@@ -29,9 +41,13 @@ const PANEL_TABS = tabsVariants({
 
 export function NotificationCenter({
   className = "",
-}: NotificationCenterProps) {
+}: Readonly<NotificationCenterProps>) {
   const [activeTab, setActiveTab] = useState<"unread" | "all">("unread");
   const [isMarkingAllRead, setIsMarkingAllRead] = useState(false);
+
+  useEffect(() => {
+    whenIdle(loadCard, { timeoutMs: 10_000, fallbackDelayMs: 4_000 });
+  }, []);
 
   const notificationOptions = useMemo(
     () => ({
@@ -88,6 +104,52 @@ export function NotificationCenter({
     ]);
   }
 
+  let body: ReactNode;
+  if (loading) {
+    body = (
+      <div className="flex items-center justify-center py-12">
+        <Spinner size="sm" color="accent" />
+      </div>
+    );
+  } else if (filteredNotifications.length === 0) {
+    body = (
+      <div className="flex items-center justify-center px-6 py-12">
+        <NotificationsEmptyState
+          title={
+            activeTab === "unread"
+              ? "No unread notifications"
+              : "No notifications yet"
+          }
+          description={
+            activeTab === "unread"
+              ? "You're all caught up."
+              : "New notifications will show up here."
+          }
+        />
+      </div>
+    );
+  } else {
+    body = (
+      <div className="flex w-full flex-col gap-4 p-3">
+        {[...notificationsByDay].map(([day, group]) => (
+          <section key={day} className="flex flex-col gap-2">
+            <h2 className="px-1 text-xs font-medium text-ink-faint">{day}</h2>
+            {group.map((notification) => (
+              <NotificationCard
+                key={notification.id}
+                notification={notification}
+                tone="inset"
+                clampBody
+                onMarkAsRead={handleMarkAsRead}
+                onRefresh={refetch}
+              />
+            ))}
+          </section>
+        ))}
+      </div>
+    );
+  }
+
   return (
     <div className={`relative ${className}`}>
       <Popover>
@@ -105,7 +167,7 @@ export function NotificationCenter({
                 capture hover/press; select-none keeps it from being
                 text-selected. */}
             <Badge.Anchor>
-              <NotificationIcon className="min-h-[20px] min-w-[20px]" />
+              <NotificationIcon className="min-h-5 min-w-5" />
               {unreadCount > 0 && (
                 <Badge
                   color="accent"
@@ -123,8 +185,7 @@ export function NotificationCenter({
 
         <Popover.Content
           className={overlayVariants({
-            surface: "raised",
-            className: "mr-4 w-96 shadow-xl",
+            className: "mr-4 w-96",
           })}
         >
           <div className="flex w-full items-center justify-between gap-2 px-3 pt-2">
@@ -169,46 +230,7 @@ export function NotificationCenter({
           </div>
 
           <ScrollArea className="w-full" viewportClassName="max-h-[60vh]">
-            {loading ? (
-              <div className="flex items-center justify-center py-12">
-                <Spinner size="sm" color="accent" />
-              </div>
-            ) : filteredNotifications.length === 0 ? (
-              <div className="flex items-center justify-center px-6 py-12">
-                <NotificationsEmptyState
-                  title={
-                    activeTab === "unread"
-                      ? "No unread notifications"
-                      : "No notifications yet"
-                  }
-                  description={
-                    activeTab === "unread"
-                      ? "You're all caught up."
-                      : "New notifications will show up here."
-                  }
-                />
-              </div>
-            ) : (
-              <div className="flex w-full flex-col gap-4 p-3">
-                {[...notificationsByDay].map(([day, group]) => (
-                  <section key={day} className="flex flex-col gap-2">
-                    <h2 className="px-1 text-xs font-medium text-zinc-500">
-                      {day}
-                    </h2>
-                    {group.map((notification) => (
-                      <NotificationCard
-                        key={notification.id}
-                        notification={notification}
-                        tone="inset"
-                        clampBody
-                        onMarkAsRead={handleMarkAsRead}
-                        onRefresh={refetch}
-                      />
-                    ))}
-                  </section>
-                ))}
-              </div>
-            )}
+            {body}
           </ScrollArea>
 
           <div className="pb-3">

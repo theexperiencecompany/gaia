@@ -61,7 +61,7 @@ def is_damaged(error: CredentialUnreadableError) -> bool:
 class CredentialVault:
     """One user's credential cells: seal on write, audited open on read, mark a damaged value."""
 
-    def __init__(self, user_id: str):
+    def __init__(self, user_id: str) -> None:
         self.user_id = user_id
 
     def cell(self, integration_id: str, column: CredentialColumn) -> CredentialCell:

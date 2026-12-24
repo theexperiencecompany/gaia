@@ -8,6 +8,7 @@ vi.mock("node:dns/promises", () => {
   const IPV6_LITERAL = /:/;
   return {
     lookup: vi.fn(async (hostname: string) => {
+      if (hostname.startsWith("[")) throw new Error(`ENOTFOUND ${hostname}`);
       if (IPV4_LITERAL.test(hostname) || IPV6_LITERAL.test(hostname)) {
         return [
           {
@@ -106,7 +107,19 @@ describe("assertIsPublicHttpsUrl", () => {
     await expect(
       assertIsPublicHttpsUrl("https://res.cloudinary.com/x"),
     ).resolves.toBeUndefined();
+    await expect(
+      assertIsPublicHttpsUrl("https://[2606:4700:4700::1111]/x"),
+    ).resolves.toBeUndefined();
   });
+});
+
+describe("a private IPv6 address in a URL", () => {
+  it.each(["https://[::1]/x", "https://[fc00::1]/x"])(
+    "is refused as private, not as unknown (%s)",
+    async (url) => {
+      await expect(assertIsPublicHttpsUrl(url)).rejects.toThrow(/public/i);
+    },
+  );
 });
 
 describe("fetchPublicAsset", () => {

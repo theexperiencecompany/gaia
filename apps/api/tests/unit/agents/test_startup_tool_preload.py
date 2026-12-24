@@ -242,3 +242,37 @@ class TestFactoryDoesNotBindIntegrationTools:
         # The proxy itself always binds: preloaded docs are unusable without it.
         assert "execute" in initial_ids
         assert "get_tool_schema" in initial_ids
+
+
+async def test_a_provider_subagent_is_compiled_with_the_durable_checkpointer() -> None:
+    saver = object()
+    builder = MagicMock()
+    with (
+        patch("app.agents.core.subagents.base_subagent.get_catalog_store", new=AsyncMock()),
+        patch(
+            "app.agents.core.subagents.base_subagent.get_tool_registry",
+            new=AsyncMock(return_value=_registry(integration_names=set(), internal_names=set())),
+        ),
+        patch(
+            "app.agents.core.subagents.base_subagent.build_scoped_tool_dict",
+            return_value=({}, []),
+        ),
+        patch(
+            "app.agents.core.subagents.base_subagent.create_subagent_middleware",
+            return_value=[],
+        ),
+        patch("app.agents.core.subagents.base_subagent.create_todo_tools", return_value=[]),
+        patch("app.agents.core.subagents.base_subagent.create_agent", return_value=builder),
+        patch(
+            "app.agents.core.subagents.base_subagent.get_checkpointer_manager",
+            new=AsyncMock(return_value=MagicMock(get_checkpointer=lambda: saver)),
+        ),
+    ):
+        await SubAgentFactory.create_provider_subagent(
+            provider="gmail",
+            name="gmail_agent",
+            llm=MagicMock(),
+            config=SubAgentToolConfig(tool_space="gmail"),
+        )
+
+    assert builder.compile.call_args.kwargs["checkpointer"] is saver

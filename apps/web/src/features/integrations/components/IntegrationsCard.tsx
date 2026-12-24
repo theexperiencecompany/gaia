@@ -4,6 +4,7 @@ import { Add01Icon, ConnectIcon, RedoIcon } from "@icons";
 import type { MyIntegrationItem } from "@shared/api/generated";
 import { CONNECT_ACTION_LABEL } from "@shared/utils";
 import type React from "react";
+import type { ReactNode } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { TruncatedText } from "@/components/shared/TruncatedText";
 import { InstanceSetupNotice } from "@/features/integrations/components/InstanceSetupNotice";
@@ -48,9 +49,47 @@ const IntegrationItem: React.FC<{
     onConnect(integration.id);
   };
 
+  let connectionAction: ReactNode;
+  if (isConnected) {
+    connectionAction = <span className="h-2 w-2 rounded-full bg-success" />;
+  } else if (integration.instanceSetupRequired) {
+    connectionAction = <InstanceSetupNotice />;
+  } else {
+    const isActionable = isAvailable || needsAttention;
+    connectionAction = isActionable && size !== "small" && (
+      <GaiaButton
+        size="sm"
+        variant="secondary"
+        className="text-xs"
+        onPress={handleConnectClick}
+      >
+        {needsAttention && <RedoIcon width={16} height={16} />}
+        {actionLabel}
+      </GaiaButton>
+    );
+    // A small tile keeps its width for the name; the action is an icon.
+    if (isActionable && size === "small") {
+      const ActionIcon = needsAttention ? RedoIcon : ConnectIcon;
+      connectionAction = (
+        <Tooltip>
+          <GaiaButton
+            size="sm"
+            variant="secondary"
+            isIconOnly
+            aria-label={actionLabel}
+            onPress={handleConnectClick}
+          >
+            <ActionIcon width={16} height={16} />
+          </GaiaButton>
+          <Tooltip.Content>{actionLabel}</Tooltip.Content>
+        </Tooltip>
+      );
+    }
+  }
+
   return (
     <div
-      className={`flex min-h-12 items-center overflow-hidden ${ITEM_SIZE_CLASSES[size]} bg-zinc-800/40 transition hover:bg-zinc-700`}
+      className={`flex min-h-12 items-center overflow-hidden ${ITEM_SIZE_CLASSES[size]} bg-panel transition hover:bg-tint`}
     >
       <button
         type="button"
@@ -74,7 +113,7 @@ const IntegrationItem: React.FC<{
             {integration.noLongerPublished ? (
               <NoLongerPublishedNote integration={integration} />
             ) : (
-              <TruncatedText className="text-xs font-light text-zinc-400">
+              <TruncatedText className="text-xs font-light text-ink-muted">
                 {integration.description}
               </TruncatedText>
             )}
@@ -88,44 +127,7 @@ const IntegrationItem: React.FC<{
 
       {/* Inline status: a colored dot when connected, otherwise the action
           button (pending reads as Retry, expired as Reconnect, never Connect). */}
-      <div className="flex shrink-0 items-center">
-        {isConnected ? (
-          <span className="h-2 w-2 rounded-full bg-success" />
-        ) : integration.instanceSetupRequired ? (
-          <InstanceSetupNotice />
-        ) : (
-          (isAvailable || needsAttention) &&
-          (size === "small" ? (
-            // A small tile keeps its width for the name; the action is an icon.
-            <Tooltip>
-              <GaiaButton
-                size="sm"
-                variant="secondary"
-                isIconOnly
-                aria-label={actionLabel}
-                onPress={handleConnectClick}
-              >
-                {needsAttention ? (
-                  <RedoIcon width={16} height={16} />
-                ) : (
-                  <ConnectIcon width={16} height={16} />
-                )}
-              </GaiaButton>
-              <Tooltip.Content>{actionLabel}</Tooltip.Content>
-            </Tooltip>
-          ) : (
-            <GaiaButton
-              size="sm"
-              variant="secondary"
-              className="text-xs"
-              onPress={handleConnectClick}
-            >
-              {needsAttention && <RedoIcon width={16} height={16} />}
-              {actionLabel}
-            </GaiaButton>
-          ))
-        )}
-      </div>
+      <div className="flex shrink-0 items-center">{connectionAction}</div>
     </div>
   );
 };
@@ -169,7 +171,7 @@ export const IntegrationsCard: React.FC<IntegrationsCardProps> = ({
   ).length;
 
   return (
-    <div className="mx-2 mb-3 border-b-1 border-zinc-800">
+    <div className="mx-2 mb-3 border-b-1 border-line">
       <Accordion
         variant="default"
         expandedKeys={expandedKeys}
@@ -182,10 +184,10 @@ export const IntegrationsCard: React.FC<IntegrationsCardProps> = ({
               <div className="flex items-center gap-3 pt-1">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-normal text-zinc-400">
+                    <span className="text-xs font-normal text-ink-muted">
                       Integrations
                     </span>
-                    <span className="text-xs font-light text-zinc-400">
+                    <span className="text-xs font-light text-ink-muted">
                       {connectedCount}/{myIntegrations.length}
                     </span>
                   </div>

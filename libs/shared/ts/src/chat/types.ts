@@ -6,7 +6,6 @@
 // ---------------------------------------------------------------------------
 
 import type {
-  ArtifactDataCard,
   CalendarEventDisplay,
   CalendarListCard,
   ContactCard,
@@ -35,6 +34,7 @@ import type {
   WorkflowCreatedData,
   WorkflowDraftData,
 } from "../api/generated";
+import type { ChartData } from "../tool-utils/chart-data";
 
 export type {
   RecurrenceData,
@@ -50,14 +50,6 @@ export type {
 /** A card of any tool name, as apps/mobile builds and reads it; the web reads the generated per-tool ToolDataEntry. */
 export type ToolDataEntry = ToolCardEnvelope;
 
-export interface ApiFileData {
-  fileId: string;
-  fileName?: string;
-  fileSize?: number;
-  contentType?: string;
-  url?: string;
-}
-
 export interface Conversation {
   id: string;
   title: string;
@@ -65,15 +57,6 @@ export interface Conversation {
   updated_at: string;
   is_starred?: boolean;
   is_unread?: boolean;
-}
-
-export interface GroupedConversations {
-  starred: Conversation[];
-  today: Conversation[];
-  yesterday: Conversation[];
-  lastWeek: Conversation[];
-  last30Days: Conversation[];
-  older: Conversation[];
 }
 
 // ---------------------------------------------------------------------------
@@ -264,19 +247,7 @@ export interface CodeChartData {
   type?: string;
   title?: string;
   description?: string;
-  chart_data?: {
-    type: string;
-    title: string;
-    x_label: string;
-    y_label: string;
-    x_unit?: string | null;
-    y_unit?: string | null;
-    elements: Array<{
-      label: string;
-      value: number;
-      group: string;
-    }>;
-  };
+  chart_data?: ChartData;
 }
 
 export interface CodeData {
@@ -318,38 +289,6 @@ export interface GoogleDocsData {
 // ---------------------------------------------------------------------------
 
 export type { WorkflowCreatedData, WorkflowDraftData };
-
-// ---------------------------------------------------------------------------
-// Artifacts
-// ---------------------------------------------------------------------------
-
-/** One artifact_data event: a file the agent wrote, or one it removed. */
-export type ArtifactData = ArtifactDataCard["data"];
-
-// ---------------------------------------------------------------------------
-// Memory
-// ---------------------------------------------------------------------------
-
-export interface SharedMemoryData {
-  operation?: string;
-  status?: string;
-  results?: Array<{
-    id: string;
-    content: string;
-    relevance_score?: number;
-    metadata?: Record<string, unknown>;
-  }>;
-  memories?: Array<{
-    id: string;
-    content: string;
-    metadata?: Record<string, unknown>;
-    created_at?: string;
-  }>;
-  count?: number;
-  content?: string;
-  memory_id?: string;
-  error?: string;
-}
 
 // ---------------------------------------------------------------------------
 // Rate limit

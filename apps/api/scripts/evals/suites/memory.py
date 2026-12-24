@@ -2,7 +2,7 @@
 
 Reuses scripts.memory_benchmark wholesale instead of reimplementing it:
 - dataset.SCENARIOS   — the 45 scenarios / 52 probes (10 weakness categories)
-- runner.run_scenario — fresh UUID user per case, ingestion at injected day
+- runner.run_scenario — its own user per case, ingestion at injected day
   offsets (_retain_at), probes via memory_engine.recall, teardown
 - runner._score_probe — the benchmark's own substring verdicts, re-applied in
   score() so the stored run is independently re-judged
@@ -19,55 +19,17 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable
-from typing import ClassVar, TypedDict, cast
+from typing import ClassVar, override
 from urllib.parse import urlsplit
+
+from opik.evaluation.metrics.base_metric import BaseMetric
 
 from scripts.evals.core.cost import EvalCostTracker
 from scripts.evals.core.gates import SELF_SCORED, ExtraGates, validate_gates
 from scripts.evals.core.providers import EvalConfig, ProviderConfig
 from scripts.evals.core.runner import Suite, register_suite
 from scripts.evals.core.types import Case, CaseRun
-
-
-class Turn(TypedDict):
-    role: str
-    content: str
-    day_offset: int
-
-
-class Probe(TypedDict):
-    query: str
-    must_contain: list[str]
-    must_not_contain: list[str]
-    description: str
-    is_negative: bool
-
-
-class Scenario(TypedDict):
-    """One memory_benchmark.dataset entry, as this suite consumes it.
-
-    The benchmark declares SCENARIOS: list[dict], which checks nothing. This
-    names the keys the suite actually reads so a dataset change that drops one
-    is a type error here rather than a KeyError mid-run.
-    """
-
-    id: str
-    category: str
-    turns: list[Turn]
-    probes: list[Probe]
-
-
-class ProbeResult(TypedDict):
-    """One probe's outcome, as memory_benchmark.runner.run_scenario returns it."""
-
-    probe: str
-    description: str
-    passed: bool
-    recalled_text: str
-    must_contain: list[str]
-    must_not_contain: list[str]
-    is_negative: bool
-
+from scripts.memory_benchmark.dataset import Scenario
 
 _BOOTSTRAPPED = False
 _LLM_PATCHED = False
@@ -129,7 +91,7 @@ async def _bootstrap_dbs() -> None:
         await asyncio.sleep(0)
         return engine
 
-    postgresql_module.get_postgresql_engine = _get_engine
+    vars(postgresql_module)["get_postgresql_engine"] = _get_engine
     print("  [bootstrap] Postgres engine ready", flush=True)
 
     from redis.asyncio import Redis
@@ -170,10 +132,13 @@ async def _ensure_ready(tracker: EvalCostTracker) -> None:
 
         register_llm_providers()
         _force_the_pinned_lane()
-        _LLM_PATCHED = True
-    import app.memory.extraction as extraction_mod
+        from scripts.memory_benchmark.extraction_meter import meter_extraction
+        from scripts.memory_benchmark.replay import benchmark_clock
 
-    extraction_mod._SILENT_CONFIG = {**extraction_mod._SILENT_CONFIG, "callbacks": [tracker]}
+        meter_extraction(tracker)
+        # Open for the process: every scenario sets its own date.
+        benchmark_clock()
+        _LLM_PATCHED = True
 
 
 @register_suite("memory")
@@ -195,11 +160,10 @@ class MemorySuite(Suite):
         if self._scenarios is None:
             from scripts.memory_benchmark.dataset import SCENARIOS
 
-            self._scenarios = {
-                str(scenario["id"]): cast(Scenario, scenario) for scenario in SCENARIOS
-            }
+            self._scenarios = {str(scenario["id"]): scenario for scenario in SCENARIOS}
         return self._scenarios[case_id]
 
+    @override
     def load_cases(self, cfg: EvalConfig) -> list[Case]:
         del cfg
         from scripts.memory_benchmark.dataset import SCENARIOS
@@ -225,6 +189,7 @@ class MemorySuite(Suite):
             validate_gates(self.name, case.id, case.gates, self.EXTRA_GATES)
         return cases
 
+    @override
     def transport(
         self,
         case: Case,
@@ -248,11 +213,7 @@ class MemorySuite(Suite):
 
         tokens_in_before = tracker.total_input
         tokens_out_before = tracker.total_output
-        # run_scenario is declared over bare dicts in the benchmark, which is not
-        # ours to retype; the cast names the shape it really returns so the rest
-        # of this method is checked.
-        raw_results = await run_scenario(cast("dict[str, object]", scenario))
-        results = [cast(ProbeResult, result) for result in raw_results]
+        results = await run_scenario(scenario)
         tokens_in = tracker.total_input - tokens_in_before
         tokens_out = tracker.total_output - tokens_out_before
 
@@ -290,6 +251,7 @@ class MemorySuite(Suite):
             tokens_out=tokens_out,
         )
 
+    @override
     def score(self, case: Case, run: CaseRun) -> dict[str, float]:
         from scripts.memory_benchmark.runner import _score_probe
 
@@ -302,7 +264,8 @@ class MemorySuite(Suite):
             scores["probes"] = sum(scores.values()) / len(scores)
         return scores
 
-    def finalize_scorers(self, cfg: EvalConfig) -> list[object]:
+    @override
+    def finalize_scorers(self, cfg: EvalConfig) -> list[BaseMetric]:
         del cfg
         # Memory verdicts are the benchmark's deterministic substring checks,
         # already applied at runtime and journaled per probe. An LLM judge

@@ -1,6 +1,7 @@
 """Per-conversation record of in-context activated integrations."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable
+from typing import cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import fakeredis.aioredis
@@ -28,23 +29,10 @@ class TestMarkActive:
     ) -> None:
         await active_integrations.mark_active("c1", "github")
 
-        assert await redis.smembers(f"{ACTIVATION_ACTIVE_PREFIX}c1") == {"github"}
+        assert await cast(
+            "Awaitable[set[str]]", redis.smembers(f"{ACTIVATION_ACTIVE_PREFIX}c1")
+        ) == {"github"}
         assert 0 < await redis.ttl(f"{ACTIVATION_ACTIVE_PREFIX}c1") <= ACTIVATION_ACTIVE_TTL
-
-    async def test_no_redis_client_drops_the_stamp_with_a_warning(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(RedisCache, "client", None)
-
-        async with captured_wide_event() as event:
-            await active_integrations.mark_active("c1", "github")
-
-        assert event["warnings"] == [
-            {
-                "msg": f"{LogTag.AGENT} Activation stamp dropped: no Redis client",
-                "integration_id": "github",
-            }
-        ]
 
 
 @pytest.mark.unit

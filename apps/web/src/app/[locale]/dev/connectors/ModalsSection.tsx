@@ -1,6 +1,7 @@
 "use client";
 
 import type { MyIntegrationItem } from "@shared/api/generated";
+import { connectedAsLabel } from "@shared/settings";
 import { useState } from "react";
 import {
   AWS_CLI,
@@ -13,7 +14,6 @@ import { MCPIntegrationModal } from "@/features/integrations/components/MCPInteg
 import { useBearerTokenModal } from "@/features/integrations/hooks/useBearerTokenModal";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import { toast } from "@/lib/toast";
-import { connectedAsLabel } from "@/utils/connectedAsLabel";
 import { GalleryCell, GallerySection } from "./GalleryCell";
 
 /** The key modal wired as IntegrationActions wires it. */

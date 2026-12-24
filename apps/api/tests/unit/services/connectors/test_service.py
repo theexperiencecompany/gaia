@@ -49,6 +49,7 @@ from tests.connector_factories import (
     resolve_connector_doc,
     stored_connectors,
 )
+from tests.helpers import last_await
 
 SECRET = "re_live_9f8e7d6c5b4a3210fedcba"
 MODULE = "app.services.connectors.service"
@@ -595,7 +596,7 @@ async def test_a_call_to_a_host_gaia_ships_starts_no_runner_and_is_charged_no_ti
     assert (out.outcome, out.runner) == (RunOutcome.OK, RunnerKind.SERVER)
     get_runner.assert_not_awaited()
     metered.assert_not_awaited()
-    prepared, timeout = call_rest.await_args.args
+    prepared, timeout = last_await(call_rest).args
     assert (prepared.host, prepared.target, timeout) == (
         "api.resend.com",
         "/domains",
@@ -800,7 +801,7 @@ async def test_a_users_run_is_metered_and_a_run_with_no_user_is_not() -> None:
         mine = await run_with_credential(spec, ["api", "user"], key_of(spec, SECRET), user_id=OWNER)
         await run_with_credential(spec, ["api", "user"], key_of(spec, SECRET))
 
-    user_id, used_runner, kind, request = metered.await_args.args
+    user_id, used_runner, kind, request = last_await(metered).args
     assert (user_id, used_runner, kind) == (OWNER, runner, spec.kind)
     assert request.argv == ("gh", "api", "user")
     assert metered.await_count == 1 and len(runner.requests) == 1

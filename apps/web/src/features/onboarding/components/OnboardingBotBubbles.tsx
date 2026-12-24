@@ -12,12 +12,12 @@ export function OnboardingBotBubbles({
   lines,
   revealKey,
   instant,
-}: {
+}: Readonly<{
   lines: string[];
   revealKey?: string;
   /** With a `revealKey`: this turn is history, show it at once. */
   instant?: boolean;
-}) {
+}>) {
   if (revealKey)
     return (
       <OnboardingPacedBubbles

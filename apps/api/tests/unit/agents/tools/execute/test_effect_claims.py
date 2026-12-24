@@ -75,7 +75,7 @@ class TestDocCreateKey:
         assert key.endswith(f":{_digest('plain')}")
 
     def test_no_content_field_digests_the_canonical_args(self) -> None:
-        args = {"zeta": 1, "title": "T", "alpha": 2}
+        args: dict[str, object] = {"zeta": 1, "title": "T", "alpha": 2}
 
         key = _key(args)
 

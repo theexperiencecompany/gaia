@@ -44,7 +44,7 @@ export function ConnectorToolList({
         if (rows.length === 0) return null;
         return (
           <section key={group} aria-label={title}>
-            <h3 className="mb-1.5 text-xs font-medium text-zinc-500">
+            <h3 className="mb-1.5 text-xs font-medium text-ink-faint">
               {title}
             </h3>
             <div className="flex flex-wrap gap-2">

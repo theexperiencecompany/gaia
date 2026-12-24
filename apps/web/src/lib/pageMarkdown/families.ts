@@ -173,7 +173,7 @@ const learn = markdownFamily<GlossaryTermWithGuide>({
       data.howGaiaUsesIt,
       ...(data.guide && data.relatedGuide
         ? [
-            `${link(data.guide.heading, absoluteUrl(`/${data.relatedGuide}`))}: ${oneLine(data.guide.metaDescription)}`,
+            `${link(data.guide.heading, absoluteUrl(["", data.relatedGuide].join("/")))}: ${oneLine(data.guide.metaDescription)}`,
           ]
         : []),
       faqSection(t("common.faq"), data.faqs),
@@ -255,8 +255,8 @@ const persona = markdownFamily<PersonaPage>({
 });
 
 const feature = markdownFamily<FeatureData>({
-  slugs: async () => FEATURES.map((item) => item.slug),
-  load: async (slug) => FEATURES.find((item) => item.slug === slug),
+  slugs: () => Promise.resolve(FEATURES.map((item) => item.slug)),
+  load: (slug) => Promise.resolve(FEATURES.find((item) => item.slug === slug)),
   render: (data) =>
     document([
       `# ${oneLine(data.headline)}`,

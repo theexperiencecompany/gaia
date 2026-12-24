@@ -1,7 +1,7 @@
 import type { ToolCallsDataEntryData } from "@shared/api/generated";
+import { BashProgramTile } from "@shared/cards/thread/BashProgramTile";
+import { BASH_PROGRAM_ICONS } from "@shared/cards/thread/bash-programs";
 import type { JSX } from "react";
-import { BashProgramTile } from "@/features/chat/components/bubbles/bot/BashProgramTile";
-import { BASH_PROGRAM_ICONS } from "@/features/chat/components/bubbles/bot/bashPrograms";
 import { GalleryToolCalls } from "./GalleryToolCalls";
 
 const PROGRAMS = Object.keys(BASH_PROGRAM_ICONS);
@@ -96,20 +96,20 @@ export function BashToolGallery(): JSX.Element {
   return (
     <div className="mb-10 space-y-8">
       <section>
-        <h2 className="mb-3 text-sm font-medium text-zinc-300">
+        <h2 className="mb-3 text-sm font-medium text-ink-body">
           Programs · {PROGRAMS.length}
         </h2>
         <div className="grid max-h-96 grid-cols-2 gap-x-6 gap-y-3 overflow-y-auto pr-2">
           {PROGRAMS.map((program) => (
             <div key={program} className="flex min-w-0 items-center gap-3">
               <BashProgramTile program={program} iconProgram={program} />
-              <p className="font-mono text-xs text-zinc-300">{program}</p>
+              <p className="font-mono text-xs text-ink-body">{program}</p>
             </div>
           ))}
         </div>
       </section>
       <section>
-        <h2 className="mb-3 text-sm font-medium text-zinc-300">
+        <h2 className="mb-3 text-sm font-medium text-ink-body">
           HTTP requests
         </h2>
         <GalleryToolCalls calls={HTTP_CALLS} />

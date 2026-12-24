@@ -45,6 +45,7 @@ if not os.getenv("ENV"):
 
 
 from composio import Composio
+from openai.types.chat import ChatCompletionToolParam
 
 from app.config.oauth_config import OAUTH_INTEGRATIONS
 from app.config.settings import settings
@@ -163,7 +164,7 @@ def build_toolkit_versions(
 
 
 def fetch_composio_tools(
-    composio: Composio,
+    composio: Composio[ChatCompletionToolParam, list[ChatCompletionToolParam]],
     toolkit: str,
     limit: int,
 ) -> tuple[list[dict[str, str]], str | None]:
@@ -367,30 +368,40 @@ def build_unknown_tool_report(
     return report
 
 
-def write_markdown_report(
-    path: Path,
-    generated_at: str,
-    toolkits: list[str],
-    total_available_tools: int,
-    total_references: int,
-    unknown_tools: list[dict[str, Any]],
-    fetch_errors: list[dict[str, str]],
-    skill_parse_errors: list[dict[str, str]],
-    custom_scan_errors: list[dict[str, str]],
-) -> None:
-    lines: list[str] = []
-    lines.append("# Composio Tool Verification")
-    lines.append("")
-    lines.append(f"Generated: {generated_at}")
-    lines.append(f"Toolkits scanned: {', '.join(toolkits)}")
-    lines.append(f"Available tools: {total_available_tools}")
-    lines.append(f"Skill tool references scanned: {total_references}")
-    lines.append(f"Unknown references: {len(unknown_tools)}")
-    lines.append("")
+@dataclass(frozen=True)
+class VerificationReport:
+    generated_at: str
+    toolkits: list[str]
+    total_available_tools: int
+    total_references: int
+    unknown_tools: list[dict[str, Any]]
+    fetch_errors: list[dict[str, str]]
+    skill_parse_errors: list[dict[str, str]]
+    custom_scan_errors: list[dict[str, str]]
+
+
+def _error_section(title: str, key: str, errors: list[dict[str, str]]) -> list[str]:
+    if not errors:
+        return []
+    return [f"## {title}", "", *(f"- {error[key]}: {error['error']}" for error in errors), ""]
+
+
+def write_markdown_report(path: Path, report: VerificationReport) -> None:
+    unknown_tools = report.unknown_tools
+    lines = [
+        "# Composio Tool Verification",
+        "",
+        f"Generated: {report.generated_at}",
+        f"Toolkits scanned: {', '.join(report.toolkits)}",
+        f"Available tools: {report.total_available_tools}",
+        f"Skill tool references scanned: {report.total_references}",
+        f"Unknown references: {len(unknown_tools)}",
+        "",
+        "## Unknown Tool References",
+        "",
+    ]
 
     if unknown_tools:
-        lines.append("## Unknown Tool References")
-        lines.append("")
         for item in unknown_tools:
             lines.append(f"### {item['tool']}")
             if item["suggestions"]:
@@ -400,101 +411,55 @@ def write_markdown_report(
                 lines.append(f"- {location} ({ref['skill']})")
             lines.append("")
     else:
-        lines.append("## Unknown Tool References")
-        lines.append("")
-        lines.append("No unknown references detected.")
-        lines.append("")
+        lines += ["No unknown references detected.", ""]
 
-    if fetch_errors:
-        lines.append("## Toolkit Fetch Errors")
-        lines.append("")
-        for error in fetch_errors:
-            lines.append(f"- {error['toolkit']}: {error['error']}")
-        lines.append("")
-
-    if skill_parse_errors:
-        lines.append("## Skill Parse Errors")
-        lines.append("")
-        for error in skill_parse_errors:
-            lines.append(f"- {error['file']}: {error['error']}")
-        lines.append("")
-
-    if custom_scan_errors:
-        lines.append("## Custom Tool Scan Errors")
-        lines.append("")
-        for error in custom_scan_errors:
-            lines.append(f"- {error['file']}: {error['error']}")
-        lines.append("")
+    lines += _error_section("Toolkit Fetch Errors", "toolkit", report.fetch_errors)
+    lines += _error_section("Skill Parse Errors", "file", report.skill_parse_errors)
+    lines += _error_section("Custom Tool Scan Errors", "file", report.custom_scan_errors)
 
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
 
 
-def main() -> int:
-    args = parse_args()
-
-    all_toolkits = load_integration_toolkits()
-    selected_toolkits = resolve_toolkits_to_scan(
-        all_toolkits=all_toolkits,
-        toolkit_filters=args.toolkit,
-        integration_filters=args.integration,
-    )
-
-    if not settings.COMPOSIO_KEY:
-        print("ERROR: COMPOSIO_KEY is not set.")
-        return 2
-
-    toolkit_versions = build_toolkit_versions(all_toolkits)
-    composio = Composio(
-        api_key=settings.COMPOSIO_KEY,
-        timeout=120,
-        toolkit_versions=toolkit_versions or None,
-    )
-
-    print("=" * 80)
-    print("COMPOSIO TOOLS SYNC")
-    print("=" * 80)
-    print(f"Toolkits requested: {', '.join(selected_toolkits)}")
-
+def _fetch_inventory(
+    composio: Composio[ChatCompletionToolParam, list[ChatCompletionToolParam]],
+    toolkits: list[str],
+    limit: int,
+) -> tuple[dict[str, list[dict[str, str]]], list[dict[str, str]]]:
     composio_tools_by_toolkit: dict[str, list[dict[str, str]]] = {}
     fetch_errors: list[dict[str, str]] = []
 
-    for toolkit in selected_toolkits:
+    for toolkit in toolkits:
         print(f"Fetching Composio tools for {toolkit}...")
-        tools, error = fetch_composio_tools(composio, toolkit=toolkit, limit=args.limit)
+        tools, error = fetch_composio_tools(composio, toolkit=toolkit, limit=limit)
         composio_tools_by_toolkit[toolkit] = tools
         if error:
             fetch_errors.append({"toolkit": toolkit, "error": error})
             print(f"  ERROR: {error}")
             continue
         print(f"  OK: {len(tools)} tools")
+    return composio_tools_by_toolkit, fetch_errors
 
-    custom_tools_by_toolkit, custom_scan_errors = scan_custom_tools()
 
-    selected_set = set(selected_toolkits)
-    if args.toolkit or args.integration:
-        custom_tools_by_toolkit = {
-            toolkit: records
-            for toolkit, records in custom_tools_by_toolkit.items()
-            if toolkit in selected_set
-        }
+@dataclass(frozen=True)
+class ToolInventory:
+    composio: dict[str, list[dict[str, str]]]
+    custom: dict[str, list[dict[str, str]]]
 
-    known_prefixes = selected_set | set(custom_tools_by_toolkit)
 
-    inventory_toolkits = sorted(set(composio_tools_by_toolkit) | set(custom_tools_by_toolkit))
-
-    output_dir = (BACKEND_DIR / args.output_dir).resolve()
-    toolkits_dir = output_dir / "toolkits"
-    verification_dir = output_dir / "verification"
-
-    generated_at = datetime.now(UTC).isoformat()
-
+def _write_toolkit_inventories(
+    toolkits_dir: Path,
+    generated_at: str,
+    all_toolkits: dict[str, IntegrationToolkit],
+    inventory: ToolInventory,
+) -> tuple[set[str], dict[str, dict[str, Any]]]:
+    """Write one JSON and one text file per toolkit; return every slug and the summaries."""
     all_available_tools: set[str] = set()
     toolkit_summaries: dict[str, dict[str, Any]] = {}
 
-    for toolkit in inventory_toolkits:
-        composio_tools = composio_tools_by_toolkit.get(toolkit, [])
-        custom_tools = custom_tools_by_toolkit.get(toolkit, [])
+    for toolkit in sorted(set(inventory.composio) | set(inventory.custom)):
+        composio_tools = inventory.composio.get(toolkit, [])
+        custom_tools = inventory.custom.get(toolkit, [])
 
         composio_slugs = sorted({tool["slug"] for tool in composio_tools})
         custom_slugs = sorted({tool["slug"] for tool in custom_tools})
@@ -532,6 +497,92 @@ def main() -> int:
             "\n".join(all_slugs) + ("\n" if all_slugs else ""),
             encoding="utf-8",
         )
+    return all_available_tools, toolkit_summaries
+
+
+def _print_result(report: VerificationReport, output_dir: Path, *, no_fail: bool) -> int:
+    print("-" * 80)
+    print(f"Output directory: {output_dir}")
+    print(f"Available tools: {report.total_available_tools}")
+    print(f"Skill references scanned: {report.total_references}")
+    print(f"Unknown references: {len(report.unknown_tools)}")
+
+    if report.fetch_errors:
+        print(f"Toolkit fetch errors: {len(report.fetch_errors)}")
+    if report.skill_parse_errors:
+        print(f"Skill parse errors: {len(report.skill_parse_errors)}")
+    if report.custom_scan_errors:
+        print(f"Custom scan errors: {len(report.custom_scan_errors)}")
+
+    if (
+        report.unknown_tools
+        or report.fetch_errors
+        or report.skill_parse_errors
+        or report.custom_scan_errors
+    ) and (not no_fail):
+        print("Result: FAIL (unknown references or errors detected)")
+        return 1
+
+    print("Result: OK")
+    return 0
+
+
+def main() -> int:
+    args = parse_args()
+
+    all_toolkits = load_integration_toolkits()
+    selected_toolkits = resolve_toolkits_to_scan(
+        all_toolkits=all_toolkits,
+        toolkit_filters=args.toolkit,
+        integration_filters=args.integration,
+    )
+
+    if not settings.COMPOSIO_KEY:
+        print("ERROR: COMPOSIO_KEY is not set.")
+        return 2
+
+    toolkit_versions = build_toolkit_versions(all_toolkits)
+    composio = Composio(
+        api_key=settings.COMPOSIO_KEY,
+        timeout=120,
+        toolkit_versions=toolkit_versions or None,
+    )
+
+    print("=" * 80)
+    print("COMPOSIO TOOLS SYNC")
+    print("=" * 80)
+    print(f"Toolkits requested: {', '.join(selected_toolkits)}")
+
+    composio_tools_by_toolkit, fetch_errors = _fetch_inventory(
+        composio, selected_toolkits, args.limit
+    )
+
+    custom_tools_by_toolkit, custom_scan_errors = scan_custom_tools()
+
+    selected_set = set(selected_toolkits)
+    if args.toolkit or args.integration:
+        custom_tools_by_toolkit = {
+            toolkit: records
+            for toolkit, records in custom_tools_by_toolkit.items()
+            if toolkit in selected_set
+        }
+
+    known_prefixes = selected_set | set(custom_tools_by_toolkit)
+
+    inventory_toolkits = sorted(set(composio_tools_by_toolkit) | set(custom_tools_by_toolkit))
+
+    output_dir = (BACKEND_DIR / args.output_dir).resolve()
+    toolkits_dir = output_dir / "toolkits"
+    verification_dir = output_dir / "verification"
+
+    generated_at = datetime.now(UTC).isoformat()
+
+    all_available_tools, toolkit_summaries = _write_toolkit_inventories(
+        toolkits_dir,
+        generated_at,
+        all_toolkits,
+        ToolInventory(composio_tools_by_toolkit, custom_tools_by_toolkit),
+    )
 
     skills_dir = BACKEND_DIR / "app" / "agents" / "skills" / "builtin"
     skill_refs, skill_parse_errors = collect_skill_tool_references(
@@ -563,8 +614,7 @@ def main() -> int:
 
     write_json(verification_dir / "report.json", verification_payload)
     write_json(verification_dir / "skill_tool_references.json", skill_refs)
-    write_markdown_report(
-        path=verification_dir / "report.md",
+    report = VerificationReport(
         generated_at=generated_at,
         toolkits=inventory_toolkits,
         total_available_tools=len(all_available_tools),
@@ -574,28 +624,9 @@ def main() -> int:
         skill_parse_errors=skill_parse_errors,
         custom_scan_errors=custom_scan_errors,
     )
+    write_markdown_report(verification_dir / "report.md", report)
 
-    print("-" * 80)
-    print(f"Output directory: {output_dir}")
-    print(f"Available tools: {len(all_available_tools)}")
-    print(f"Skill references scanned: {len(skill_refs)}")
-    print(f"Unknown references: {len(unknown_tools)}")
-
-    if fetch_errors:
-        print(f"Toolkit fetch errors: {len(fetch_errors)}")
-    if skill_parse_errors:
-        print(f"Skill parse errors: {len(skill_parse_errors)}")
-    if custom_scan_errors:
-        print(f"Custom scan errors: {len(custom_scan_errors)}")
-
-    if (unknown_tools or fetch_errors or skill_parse_errors or custom_scan_errors) and (
-        not args.no_fail
-    ):
-        print("Result: FAIL (unknown references or errors detected)")
-        return 1
-
-    print("Result: OK")
-    return 0
+    return _print_result(report, output_dir, no_fail=args.no_fail)
 
 
 if __name__ == "__main__":

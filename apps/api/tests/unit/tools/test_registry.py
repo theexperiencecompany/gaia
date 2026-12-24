@@ -20,6 +20,7 @@ from app.constants import hil as hil_constants
 from app.constants.agents import PLAYBOOK_TOOL_NAMES
 from app.models.execute_models import ToolEffect
 from shared.py.wide_events import log
+from tests.helpers import present
 
 
 def _make_mock_tool(name: str) -> BaseTool:
@@ -257,7 +258,7 @@ class TestToolRegistry:
         regular = [_make_mock_tool("reg_1")]
         registry._add_category("mixed", tools=regular, core_tools=core, risk=_UNDECLARED)
 
-        cat = registry.get_category("mixed")
+        cat = present(registry.get_category("mixed"))
         assert len(cat.tools) == 2
         core_tools = cat.get_core_tools()
         assert len(core_tools) == 1
@@ -273,7 +274,7 @@ class TestToolRegistry:
             risk=CategoryRisk(read_tools=None, destructive_tools={"reg_dangerous", "core_gated"}),
         )
 
-        stamps = {t.name: t for t in registry.get_category("mixed").tools}
+        stamps = {t.name: t for t in present(registry.get_category("mixed")).tools}
         assert stamps["core_gated"].destructive is True
         assert stamps["core_plain"].destructive is False
         assert stamps["reg_dangerous"].destructive is True
@@ -287,7 +288,7 @@ class TestToolRegistry:
             risk=CategoryRisk(read_tools=frozenset({"core_read"})),
         )
 
-        stamps = {t.name: t.effect for t in registry.get_category("mixed").tools}
+        stamps = {t.name: t.effect for t in present(registry.get_category("mixed")).tools}
         assert stamps == {"core_read": ToolEffect.READ, "reg_write": ToolEffect.WRITE}
 
     def test_a_read_tool_the_category_does_not_hold_fails_registration(self):
@@ -967,12 +968,14 @@ class TestToolRegistryAsync:
         with _patch_initialize_categories():
             registry.setup()
             counts_after_first = {
-                name: len(registry.get_category(name).tools) for name in _CORE_CATEGORY_NAMES
+                name: len(present(registry.get_category(name)).tools)
+                for name in _CORE_CATEGORY_NAMES
             }
 
             registry.setup()
             counts_after_second = {
-                name: len(registry.get_category(name).tools) for name in _CORE_CATEGORY_NAMES
+                name: len(present(registry.get_category(name)).tools)
+                for name in _CORE_CATEGORY_NAMES
             }
 
         # _initialize_categories replaces the dict entry each call, so counts

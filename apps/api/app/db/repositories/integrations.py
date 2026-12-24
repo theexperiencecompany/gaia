@@ -12,7 +12,7 @@ creator (created_by NULL, or no such user) reads as creator None.
 
 from collections.abc import Collection, Sequence
 from datetime import UTC, datetime
-from typing import ClassVar
+from typing import ClassVar, override
 
 from pydantic import BaseModel
 from sqlalchemy import (
@@ -43,6 +43,7 @@ from app.db.repositories.postgres_cached_base import CachedPostgresRepository
 from app.db.repositories.user_integrations import user_integration_repository
 from app.db.tables.identity import UserRow
 from app.db.tables.integrations import IntegrationRow, IntegrationToolRow, UserIntegrationRow
+from app.db.typed_sql import typed_sql
 from app.db.unit_of_work import unit_of_work
 from app.helpers.integration_helpers import dedup_server_url_key
 from app.helpers.slug_helpers import generate_integration_slug
@@ -108,11 +109,11 @@ def _tools_json() -> ColumnElement[object]:
     """Aggregate the grouped or correlated id's stored tools in stored order; [] when it has none."""
     tool = func.jsonb_build_object("name", _Tool.name, "description", _Tool.description)
     ordered = aggregate_order_by(tool, _Tool.position)
-    return func.coalesce(func.jsonb_agg(ordered), literal([], JSONB))
+    return typed_sql(func.coalesce(func.jsonb_agg(ordered), literal([], JSONB)))
 
 
 def _tools_subquery() -> ColumnElement[object]:
-    return (
+    return typed_sql(
         select(_tools_json())
         .where(_Tool.integration_id == _OUTER_INTEGRATION_ID)
         .scalar_subquery()
@@ -122,7 +123,7 @@ def _tools_subquery() -> ColumnElement[object]:
 
 def _clone_count() -> ColumnElement[int]:
     """Count the integration's holders other than its creator: the users who cloned it."""
-    return (
+    return typed_sql(
         select(func.count())
         .select_from(UserIntegrationRow)
         .where(
@@ -152,6 +153,7 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
 
     # ------------------------------------------------- row <-> document mapping
 
+    @override
     def _document_columns(self) -> list[ColumnElement[object]]:
         return [
             *super()._document_columns(),
@@ -160,6 +162,7 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
             _tools_subquery(),
         ]
 
+    @override
     def _order_by(self, sort: Sequence[tuple[str, int]]) -> list[ColumnElement[object]]:
         """Order as the base does, with clone_count ordering by its counted value."""
         ordered: list[ColumnElement[object]] = []
@@ -174,6 +177,7 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
                 ordered.extend(super()._order_by([(field, direction)]))
         return ordered
 
+    @override
     def _to_model(self, row: RowMapping) -> Integration:
         fields: dict[str, object] = {
             name: row[self._column(name)]
@@ -192,6 +196,7 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
         fields[_TOOLS] = row[_TOOLS]
         return Integration.model_validate(fields)
 
+    @override
     def _dump(self, model: BaseModel, *, exclude_unset: bool = False) -> dict[str, object]:
         """Add the mcp_* and composio_* columns a document or an update carries as nested configs."""
         values = super()._dump(model, exclude_unset=exclude_unset)
@@ -217,9 +222,10 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
         if not integrations:
             return
         upsert = platform_upsert(integrations).returning(*self._document_columns())
-        await self._after_write(await self._all(upsert), [])
+        await self._after_write(await self._all(upsert))
 
     @unit_of_work
+    @override
     async def create(self, doc: Integration) -> Integration:
         """Insert the integration with its tools in one unit; the tools land first so RETURNING reads them."""
         if doc.tools:
@@ -239,10 +245,11 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
         )
         stored = await self._one(statement)
         if stored is not None:
-            await self._after_write([stored], [])
+            await self._after_write([stored])
         return stored
 
     @unit_of_work
+    @override
     async def _delete_returning(self, *where: ColumnElement[bool]) -> list[Integration]:
         """Delete the integrations, removing their user records first so that cache sees it; the rest cascade."""
         doomed = await self._distinct(self.identity_field, *where)
@@ -600,7 +607,7 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
         await self._replace_tools(integration_id, tools)
         stored = await self._fetch(integration_id)
         if stored is not None:
-            await self._after_write([stored], [])
+            await self._after_write([stored])
 
     @unit_of_work
     async def store_tools_batch(self, items: list[tuple[str, list[StoredIntegrationTool]]]) -> None:
@@ -625,7 +632,7 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
             for row in rows
         ]
 
-    def _tools_records_select(self) -> Select[tuple[str, str, str, object]]:
+    def _tools_records_select(self) -> Select[tuple[str, str, str | None, object]]:
         return (
             select(
                 _Tool.integration_id,

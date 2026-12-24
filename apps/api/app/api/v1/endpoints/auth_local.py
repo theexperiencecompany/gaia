@@ -8,7 +8,7 @@ members when an invite or the open registration policy admits them.
 """
 
 import secrets
-from typing import Never, cast
+from typing import Annotated, Never, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -24,7 +24,6 @@ from app.models.auth_models import (
     ADMIN_CREDENTIAL_SLOT,
     ChangePasswordRequest,
     LocalCredentialDocument,
-    LocalCredentialUpdate,
     LoginRequest,
     SignupRequest,
 )
@@ -66,6 +65,15 @@ def _burn_one_verification(password: str) -> None:
 PASSWORD_TOO_LONG_RESPONSES = error_responses(
     {422: "Invalid body, or a password longer than bcrypt's 72-byte (UTF-8) limit."}
 )
+
+
+def _current_password_refused(user_id: str) -> HTTPException:
+    """Audit a refused password change and return its 401."""
+    log.audit("password change rejected", actor=user_id)
+    return HTTPException(
+        status_code=401,
+        detail={"code": INVALID_CREDENTIALS, "message": "Current password is incorrect"},
+    )
 
 
 def _hash_new_password(password: str) -> str:
@@ -139,7 +147,7 @@ def _login_failed(email: str) -> Never:
 
 
 @router.post("/signup", status_code=201, responses=PASSWORD_TOO_LONG_RESPONSES)
-@limiter.limit("10/minute")
+@limiter.route("10/minute")
 async def signup(request: Request, body: SignupRequest) -> JSONResponse:
     """Create an account and open a session.
 
@@ -219,8 +227,8 @@ async def signup(request: Request, body: SignupRequest) -> JSONResponse:
     return response
 
 
-@router.post("/login")
-@limiter.limit("10/minute")
+@router.post("/login", responses=error_responses({401: "Invalid email or password"}))
+@limiter.route("10/minute")
 async def login(request: Request, body: LoginRequest) -> JSONResponse:
     """Verify email + password and open a session.
 
@@ -253,12 +261,12 @@ async def login(request: Request, body: LoginRequest) -> JSONResponse:
 
 
 @router.patch("/password", responses=PASSWORD_TOO_LONG_RESPONSES)
-@limiter.limit("5/minute")
+@limiter.route("5/minute")
 async def change_password(
     request: Request,
     body: ChangePasswordRequest,
-    user_id: str = Depends(get_user_id),
-    _user: AuthenticatedUser = Depends(get_current_user),
+    user_id: Annotated[str, Depends(get_user_id)],
+    _user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> JSONResponse:
     """Rotate the caller's own password after re-verifying the current one.
 
@@ -287,36 +295,23 @@ async def change_password(
     credential = await local_credentials_repository.get_by_user_id(user_id)
 
     if credential is None or not verify_password(body.current_password, credential.password_hash):
-        log.audit("password change rejected", actor=user_id)
-        raise HTTPException(
-            status_code=401,
-            detail={
-                "code": INVALID_CREDENTIALS,
-                "message": "Current password is incorrect",
-            },
-        )
+        raise _current_password_refused(user_id)
 
     # Hash BEFORE touching the stored row: bcrypt >= 5 refuses over-cap input,
     # and a failed hash must leave the old (working) credential untouched.
     password_hash = _hash_new_password(body.new_password)
 
-    new_version = credential.token_version + 1
-    updated = await local_credentials_repository.update(
-        credential.user_id,
-        LocalCredentialUpdate(password_hash=password_hash, token_version=new_version),
+    rotated = await local_credentials_repository.rotate_password(
+        user_id, password_hash, from_version=credential.token_version
     )
-    if updated is None:
-        # Unreachable in practice (single admin holding a live session), but a
-        # vanished row must never be reported as success.
-        raise HTTPException(
-            status_code=500,
-            detail={"message": "Password update did not persist"},
-        )
+    if rotated is None:
+        # Another change landed since the check above, so the password it checked is no longer current.
+        raise _current_password_refused(user_id)
 
     log.audit("password changed", actor=user_id)
     # Rotate the caller's session so they stay logged in while every other
     # session (old ``ver``) is revoked.
-    new_token = await issue_session_token(user_id, new_version)
+    new_token = await issue_session_token(user_id, rotated.token_version)
     response = JSONResponse(content={"status": "ok"})
     _set_session_cookie(response, new_token, request=request)
     log.set(outcome="success")

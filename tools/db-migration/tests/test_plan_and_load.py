@@ -175,7 +175,7 @@ def test_no_table_the_transfer_leaves_unowned_keeps_a_child_table() -> None:
 
 def test_a_not_null_refusal_names_the_column_it_left_empty() -> None:
     refused = NotNullViolationError("null value in column")
-    refused.table_name, refused.column_name = "conversations", "title"
+    vars(refused).update(table_name="conversations", column_name="title")
     assert refusal_reason(refused).endswith("NotNullViolationError conversations.title")
 
 
@@ -190,7 +190,7 @@ def test_every_key_from_a_table_the_copy_keeps_into_one_it_moves_is_settled() ->
         ("bridge_device_mcp_servers", "integrations"),
         ("memories", "users"),
         ("memories", "conversations"),
-        ("memory_conversation_chunks", "conversations"),
+        ("memory_passages", "conversations"),
     } <= settled
     assert not {name for name, _ in settled} & (owned | set(DERIVED_TABLES))
 

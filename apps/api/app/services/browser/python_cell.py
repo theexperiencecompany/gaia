@@ -98,7 +98,7 @@ async def _type_secret(browser: LiveBrowser, name: str) -> TypedAnswer | AnswerE
 
 
 async def _answer(browser: LiveBrowser, question: Asked) -> Answer:
-    if question["type"] is Question.CHECK:
+    if question["type"] == Question.CHECK:
         return await _check(browser, question["refusal_id"])
     return await _type_secret(browser, question["name"])
 
@@ -109,7 +109,7 @@ async def _stop_said(browser: LiveBrowser, refusal_id: str) -> str:
     match refusal.kind, refusal.user_only:
         case RefusalKind.USER_ONLY, UserOnlyStep() as step:
             # A user-only step holds unattended runs back: the browser notes it.
-            await browser.met_user_step(step, refusal.url)
+            browser.met_user_step(step, refusal.url)
             return USER_ONLY_REFUSED[step].format(summary=refusal.summary)
         case RefusalKind.NEEDS_APPROVAL, _:
             return await _stopped_for_approval(browser, refusal_id, refusal)
@@ -136,12 +136,11 @@ async def _stopped_for_approval(browser: LiveBrowser, refusal_id: str, refusal: 
 def _page_said(page: Page) -> list[str]:
     """Say the tab the cell left the browser on and the other tabs open."""
     attached: Tab | None = page["attached"]
+    lines: list[str] = []
     if attached is not None:
         lines = [f"Page: {attached['title'] or '(untitled)'} — {attached['url']}"]
     elif page["unread"]:
         lines = [f"Page: not read after the cell ({page['unread']})"]
-    else:
-        lines = []
     others: list[Tab] = [tab for tab in page["tabs"] if tab != attached]
     if others:
         lines.append(

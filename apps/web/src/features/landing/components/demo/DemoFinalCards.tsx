@@ -5,6 +5,7 @@ import {
   Flag02Icon,
   ZapIcon,
 } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 import { FOUNDER_EMAIL } from "./demoConstants";
 import EmailComposeCard from "./EmailComposeCardLoader";
@@ -18,13 +19,18 @@ function WorkflowCard() {
     { icon: "slack", label: "Posted to Slack", count: "#engineering-standup" },
   ];
   return (
-    <div className="w-full max-w-sm rounded-2xl bg-zinc-900 p-4">
+    <div
+      className={surfaceVariants({
+        tone: "panel",
+        className: "w-full max-w-sm",
+      })}
+    >
       <div className="mb-3 flex items-center gap-2">
         <ZapIcon width={16} height={16} className="text-accent" />
-        <span className="text-sm font-medium text-zinc-200">
+        <span className="text-sm font-medium text-ink">
           Workflow: Daily Standup
         </span>
-        <span className="ml-auto rounded-full bg-green-500/20 px-2 py-0.5 text-[10px] text-green-400">
+        <span className="ml-auto rounded-full bg-success-soft px-2 py-0.5 text-3xs text-success">
           Completed
         </span>
       </div>
@@ -39,13 +45,13 @@ function WorkflowCard() {
               })}
             </div>
             <div className="flex min-w-0 flex-1 items-center justify-between">
-              <span className="text-xs text-zinc-300">{s.label}</span>
-              <span className="text-[10px] text-zinc-500">{s.count}</span>
+              <span className="text-xs text-ink-body">{s.label}</span>
+              <span className="text-3xs text-ink-faint">{s.count}</span>
             </div>
             <CheckmarkBadge01Icon
               width={14}
               height={14}
-              className="text-green-400"
+              className="text-success"
             />
           </div>
         ))}
@@ -86,60 +92,61 @@ function SocialContentCard() {
 
   return (
     <div className="flex w-full max-w-sm flex-col gap-2">
-      <p className="px-1 text-[11px] text-zinc-500">
+      <p className="px-1 text-2xs text-ink-faint">
         2 drafts scheduled · Mon to Wed
       </p>
       {posts.map((p) => (
         <div
           key={p.platform}
-          className="flex w-full flex-col gap-2.5 rounded-xl border border-zinc-700/60 bg-zinc-900 p-4"
+          className={surfaceVariants({
+            tone: "panel",
+            className: "flex w-full flex-col gap-2.5 border border-line-strong",
+          })}
         >
           {/* Author row */}
           <div className="flex items-center gap-2.5">
             <div
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white"
-              style={{ backgroundColor: p.platformColor }}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-2xs font-bold text-ink-strong bg-picked"
+              style={{ "--picked": p.platformColor }}
             >
               G
             </div>
             <div className="flex min-w-0 flex-1 flex-col">
               <div className="flex items-center gap-1">
-                <span className="text-sm font-semibold text-zinc-100">
-                  {p.name}
-                </span>
+                <span className="text-sm font-semibold text-ink">{p.name}</span>
                 {p.verified && (
-                  <CheckmarkBadge02Icon className="h-3.5 w-3.5 shrink-0 text-[#1d9bf0]" />
+                  <CheckmarkBadge02Icon className="h-3.5 w-3.5 shrink-0 text-x-blue" />
                 )}
               </div>
               <div className="flex items-center gap-1.5">
-                <span className="text-[11px] text-zinc-500">@{p.handle}</span>
-                <span className="text-zinc-700">·</span>
+                <span className="text-2xs text-ink-faint">@{p.handle}</span>
+                <span className="text-ink-faint">·</span>
                 {getToolCategoryIcon(p.platform, { width: 11, height: 11 })}
               </div>
             </div>
-            <span className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] text-amber-400">
+            <span className="shrink-0 rounded-full bg-warning-soft px-2 py-0.5 text-3xs text-warning">
               {p.scheduledFor}
             </span>
           </div>
 
           {/* Post text */}
-          <p className="text-xs leading-relaxed text-zinc-300">{p.text}</p>
+          <p className="text-xs leading-relaxed text-ink-body">{p.text}</p>
 
           {/* Hashtags */}
           <div className="flex flex-wrap gap-1">
             {p.hashtags.map((tag) => (
-              <span key={tag} className="text-[11px] text-[#1d9bf0]">
+              <span key={tag} className="text-2xs text-x-blue">
                 {tag}
               </span>
             ))}
           </div>
 
           {/* Footer: char count + draft badge */}
-          <div className="flex items-center justify-between border-t border-zinc-800 pt-2">
-            <span className="text-[11px] text-zinc-600">
+          <div className="flex items-center justify-between border-t border-line pt-2">
+            <span className="text-2xs text-ink-faint">
               {p.charCount} / {p.charLimit} chars
             </span>
-            <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-[10px] text-zinc-400">
+            <span className="rounded-full bg-tint px-2 py-0.5 text-3xs text-ink-muted">
               Draft · Ready to publish
             </span>
           </div>
@@ -173,28 +180,36 @@ function StudyTasksCard() {
   ];
 
   const priorityStyle = {
-    high: { bg: "bg-red-500/10", text: "text-red-500" },
-    medium: { bg: "bg-yellow-500/10", text: "text-yellow-500" },
-    low: { bg: "bg-blue-500/10", text: "text-blue-500" },
+    high: { bg: "bg-danger-soft", text: "text-danger" },
+    medium: { bg: "bg-warning-soft", text: "text-warning" },
+    low: { bg: "bg-tag-blue-soft", text: "text-tag-blue" },
   };
 
   return (
-    <div className="w-fit min-w-[420px] rounded-2xl rounded-bl-none bg-zinc-800 p-4">
+    <div
+      className={surfaceVariants({
+        className: "w-fit min-w-105 rounded-bl-none",
+      })}
+    >
       <div className="mb-3 flex items-center justify-between">
-        <span className="text-sm text-zinc-200">Finals Study Plan</span>
-        <span className="text-xs text-zinc-500">5 tasks · Added to Todos</span>
+        <span className="text-sm text-ink">Finals Study Plan</span>
+        <span className="text-xs text-ink-faint">5 tasks · Added to Todos</span>
       </div>
       <div className="space-y-2">
         {tasks.map((t) => (
           <div
             key={t.label}
-            className="cursor-pointer rounded-xl bg-zinc-900 p-3 transition-colors hover:bg-zinc-900/70"
+            className={surfaceVariants({
+              tone: "inset",
+              size: "sm",
+              className: "cursor-pointer transition-colors hover:bg-tint",
+            })}
           >
             <div className="flex items-start gap-3">
               {/* Circular checkbox matching TodoSection */}
-              <div className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 border-zinc-600" />
+              <div className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 border-line-strong" />
               <div className="flex-1">
-                <p className="text-sm font-medium text-zinc-100">{t.label}</p>
+                <p className="text-sm font-medium text-ink">{t.label}</p>
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                   <span
                     className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-xs ${priorityStyle[t.priority].bg} ${priorityStyle[t.priority].text}`}
@@ -202,7 +217,7 @@ function StudyTasksCard() {
                     <Flag02Icon className="h-3 w-3" />
                     {t.priority}
                   </span>
-                  <span className="flex items-center gap-1 rounded-full bg-zinc-800 px-2 py-0.5 text-xs text-zinc-400">
+                  <span className="flex items-center gap-1 rounded-full bg-tint px-2 py-0.5 text-xs text-ink-muted">
                     <CalendarIcon className="h-3 w-3" />
                     {t.due}
                   </span>
@@ -255,33 +270,33 @@ function MorningBriefingCard() {
   return (
     <div className="flex w-full max-w-sm flex-col gap-2">
       {/* Calendar section — matches chat calendar card styling */}
-      <div className="w-full rounded-3xl bg-zinc-800 p-4 text-white">
+      <div className={surfaceVariants({ className: "w-full text-ink-strong" })}>
         <div className="mb-2 flex items-center justify-between">
-          <span className="text-xs font-medium text-zinc-400">
+          <span className="text-xs font-medium text-ink-muted">
             Today's meetings
           </span>
-          <span className="text-[10px] text-zinc-500">4 events</span>
+          <span className="text-3xs text-ink-faint">4 events</span>
         </div>
         <div className="space-y-1.5">
           {calendarEvents.map((ev) => (
             <div
               key={ev.title}
-              className="relative flex items-start gap-2 rounded-lg p-3 pl-5 transition-colors hover:bg-zinc-700/50"
-              style={{ backgroundColor: `${ev.color}18` }}
+              className="relative flex items-start gap-2 rounded-lg p-3 pl-5 transition-colors hover:bg-tint bg-picked-soft"
+              style={{ "--picked": ev.color }}
             >
               <div className="absolute left-1 top-0 flex h-full items-center">
                 <div
-                  className="h-[80%] w-1 flex-shrink-0 rounded-full"
-                  style={{ backgroundColor: ev.color }}
+                  className="h-[80%] w-1 flex-shrink-0 rounded-full bg-picked"
+                  style={{ "--picked": ev.color }}
                 />
               </div>
               <div className="min-w-0 flex-1">
-                <div className="text-sm leading-tight text-white">
+                <div className="text-sm leading-tight text-ink-strong">
                   {ev.title}
                 </div>
-                <div className="mt-0.5 flex items-center gap-2 text-xs text-zinc-400">
+                <div className="mt-0.5 flex items-center gap-2 text-xs text-ink-muted">
                   <span>{ev.time}</span>
-                  <span className="text-zinc-600">·</span>
+                  <span className="text-ink-faint">·</span>
                   <span>{ev.calendar}</span>
                 </div>
               </div>
@@ -291,25 +306,25 @@ function MorningBriefingCard() {
       </div>
 
       {/* Urgent emails — matches EmailListCard item styling */}
-      <div className="w-full overflow-hidden rounded-2xl bg-zinc-800">
+      <div className="w-full overflow-hidden rounded-2xl bg-card">
         <div className="flex items-center justify-between px-4 py-2.5">
-          <span className="text-xs font-medium text-zinc-400">
+          <span className="text-xs font-medium text-ink-muted">
             Urgent emails
           </span>
-          <span className="rounded-full bg-red-500/15 px-2 py-0.5 text-[10px] text-red-400">
+          <span className="rounded-full bg-danger-soft px-2 py-0.5 text-3xs text-danger">
             3 unread
           </span>
         </div>
-        <div className="divide-y divide-zinc-700/50">
+        <div className="divide-y divide-line-strong">
           {emails.map((em) => (
             <div
               key={em.subject}
-              className="flex cursor-pointer items-start gap-3 px-4 py-3 transition-colors hover:bg-zinc-700/30"
+              className="flex cursor-pointer items-start gap-3 px-4 py-3 transition-colors hover:bg-tint"
             >
               <div className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
               <div className="min-w-0 flex-1">
-                <p className="text-xs font-medium text-zinc-200">{em.from}</p>
-                <p className="mt-0.5 truncate text-[11px] text-zinc-500">
+                <p className="text-xs font-medium text-ink">{em.from}</p>
+                <p className="mt-0.5 truncate text-2xs text-ink-faint">
                   {em.subject}
                 </p>
               </div>
@@ -322,17 +337,10 @@ function MorningBriefingCard() {
 }
 
 // ─── Router ────────────────────────────────────────────────────────────────────
-export function DemoFinalCard({ type }: { type: FinalCardType }) {
+export function DemoFinalCard({ type }: Readonly<{ type: FinalCardType }>) {
   switch (type) {
     case "email":
-      return (
-        <EmailComposeCard
-          emailData={FOUNDER_EMAIL}
-          onSent={() => {
-            /* demo card: no real send flow */
-          }}
-        />
-      );
+      return <EmailComposeCard emailData={FOUNDER_EMAIL} />;
     case "workflow":
       return <WorkflowCard />;
     case "tools":

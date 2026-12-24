@@ -41,7 +41,7 @@ from app.browser_host.sandbox_wire import BATCH_METHOD, REFUSAL_KEY, RefusalKind
 from app.config.browser_host_settings import browser_host_settings
 from app.constants.browser import SECRET_MASK
 from app.constants.log_tags import LogTag
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, present
 from tests.unit.browser_host.conftest import FakeMux, make_session
 
 
@@ -783,7 +783,7 @@ async def test_page_javascript_with_a_side_effect_is_held_in_the_sessions_record
     refusal = running.session.gate.refusals[held[REFUSAL_KEY]["refusal_id"]]
     assert refusal.kind.value == "needs_check"
     assert refusal.url == "https://shop.test/"
-    assert refusal.permit.page == "page-1"
+    assert present(refusal.permit).page == "page-1"
     assert reply["error"]["message"] == f"{refusal.summary}: needs_check"
     assert running.event["warnings"][0]["browser"]["reason"] == refusal.summary
 

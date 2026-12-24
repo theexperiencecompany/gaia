@@ -2,8 +2,7 @@
 
 from dataclasses import dataclass, replace
 from datetime import datetime
-
-from typing_extensions import override
+from typing import override
 
 from app.agents.prompts.briefing_prompts import (
     VoicePromptBlocks,
@@ -54,7 +53,7 @@ class DailyStanding(Standing):
     user: UserDocument
     state: BriefingStateDocument
     clock: UserClock
-    goals: list[StatedGoal]
+    goals: list[StatedGoal]  # ty: ignore[incompatible-attribute-override]  # frozen once built, and nothing writes it through Standing
     lookback: Lookback
     winback: WinbackState
     is_first: bool
@@ -62,8 +61,8 @@ class DailyStanding(Standing):
     prior: BriefingWindDown
     ladder: wind_down.IdleLadder | None = None
 
-    @override
     @property
+    @override
     def since(self) -> datetime:
         return self.lookback.since
 

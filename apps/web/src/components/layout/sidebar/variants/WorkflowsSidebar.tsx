@@ -2,7 +2,7 @@
 
 import { Kbd, Spinner, Tooltip, useOverlayState } from "@heroui/react";
 import { ZapIcon } from "@icons";
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import CreateWorkflowModal from "@/features/workflows/components/CreateWorkflowModal";
 import WorkflowIcons from "@/features/workflows/components/shared/WorkflowIcons";
@@ -26,6 +26,39 @@ export default function WorkflowsSidebar() {
     setIsEditModalOpen(true);
   };
 
+  let workflowRows: ReactNode;
+  if (isLoading) {
+    workflowRows = (
+      <div className="flex items-center justify-center py-4">
+        <Spinner size="sm" />
+      </div>
+    );
+  } else if (workflows.length === 0) {
+    workflowRows = (
+      <p className="text-xs text-ink-faint px-2 py-2">No workflows yet</p>
+    );
+  } else {
+    workflowRows = workflows.map((workflow) => (
+      <button
+        key={workflow.id}
+        type="button"
+        onClick={() => handleWorkflowClick(workflow)}
+        className="flex items-center justify-between gap-2 rounded-xl px-2 pl-3 py-0.5 text-left transition-colors hover:bg-tint cursor-pointer"
+      >
+        <span className="truncate text-sm text-ink-body">{workflow.title}</span>
+        <WorkflowIcons
+          steps={workflow.steps || []}
+          icon={workflow.icon}
+          iconColor={workflow.icon_color}
+          iconSize={17}
+          maxIcons={3}
+          spacing="-space-x-3.5!"
+          showBackground={true}
+        />
+      </button>
+    ));
+  }
+
   return (
     <>
       <div className="flex flex-col gap-3">
@@ -45,43 +78,13 @@ export default function WorkflowsSidebar() {
           <Tooltip.Content placement="right">
             <span className="flex items-center gap-2">
               New Workflow
-              <Kbd className="text-[10px]">C</Kbd>
+              <Kbd className="text-3xs">C</Kbd>
             </span>
           </Tooltip.Content>
         </Tooltip>
 
         {/* Workflows List */}
-        <div className="flex flex-col overflow-y-auto">
-          {isLoading ? (
-            <div className="flex items-center justify-center py-4">
-              <Spinner size="sm" />
-            </div>
-          ) : workflows.length === 0 ? (
-            <p className="text-xs text-zinc-500 px-2 py-2">No workflows yet</p>
-          ) : (
-            workflows.map((workflow) => (
-              <button
-                key={workflow.id}
-                type="button"
-                onClick={() => handleWorkflowClick(workflow)}
-                className="flex items-center justify-between gap-2 rounded-xl px-2 pl-3 py-0.5 text-left transition-colors hover:bg-zinc-800/60 cursor-pointer"
-              >
-                <span className="truncate text-sm text-zinc-300">
-                  {workflow.title}
-                </span>
-                <WorkflowIcons
-                  steps={workflow.steps || []}
-                  icon={workflow.icon}
-                  iconColor={workflow.icon_color}
-                  iconSize={17}
-                  maxIcons={3}
-                  spacing="-space-x-3.5!"
-                  showBackground={true}
-                />
-              </button>
-            ))
-          )}
-        </div>
+        <div className="flex flex-col overflow-y-auto">{workflowRows}</div>
       </div>
 
       <CreateWorkflowModal isOpen={isOpen} onOpenChange={setOpen} />

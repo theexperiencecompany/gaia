@@ -590,7 +590,7 @@ async def test_run_code_with_code_mode_off_names_the_fix_and_points_at_execute(
 
 @pytest.fixture
 def real_limiter() -> Iterator[None]:
-    """Run the real tiered limiter (the suite stubs it) on fake Redis, without its upsell side effects."""
+    """Run the real tiered limiter (the suite stubs it) on fake Redis, without recording the hit."""
     with (
         patch.object(
             tiered_limiter,
@@ -598,7 +598,6 @@ def real_limiter() -> Iterator[None]:
             MethodType(TieredRateLimiter.check_and_increment, tiered_limiter),
         ),
         patch(f"{LIMITER}.capture_limit_hit"),
-        patch(f"{LIMITER}.schedule_limit_upsell"),
     ):
         yield
 

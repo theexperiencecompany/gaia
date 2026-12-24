@@ -15,6 +15,7 @@ from app.services.notification.actions import (
     ActionHandler,
 )
 from app.services.notification.channels import ChannelAdapter
+from app.services.notification.channels.base import TContent
 from app.services.notification.channels.email import EmailRenderers
 from app.services.notification.orchestrator import NotificationOrchestrator, Notified
 
@@ -33,6 +34,10 @@ class NotificationService:
     async def notify(self, request: NotificationRequest) -> Notified:
         """Tell the user something GAIA found on its own; the one entry point, idempotent on request.id."""
         return await self.orchestrator.notify(request)
+
+    async def notify_next_place(self, notification_id: str, user_id: str) -> None:
+        """Send news no phone took to where the user is reached now."""
+        await self.orchestrator.notify_next_place(notification_id, user_id)
 
     async def execute_action(
         self,
@@ -85,7 +90,7 @@ class NotificationService:
     # WebSocket management
 
     # Registration methods
-    def register_channel_adapter(self, adapter: ChannelAdapter) -> None:
+    def register_channel_adapter(self, adapter: ChannelAdapter[TContent]) -> None:
         self.orchestrator.register_channel_adapter(adapter)
 
     def register_action_handler(self, handler: ActionHandler) -> None:

@@ -1,16 +1,13 @@
 "use client";
 
 import type { ButtonProps } from "@heroui/react";
-import { CheckmarkCircle02Icon, Copy01Icon } from "@icons";
-import { useEffect, useRef, useState } from "react";
+import { CheckmarkCircle01Icon, Copy01Icon } from "@icons";
+import { useState } from "react";
 import {
   GaiaButton,
   type GaiaButtonVariant,
 } from "@/components/shared/GaiaButton";
 import { copyWithFeedback } from "@/lib/clipboard";
-
-const COPIED_FEEDBACK_MS = 2000;
-const DEFAULT_LABEL = "Copy to clipboard";
 
 interface CopyButtonProps {
   textToCopy: string;
@@ -19,49 +16,37 @@ interface CopyButtonProps {
   variant?: GaiaButtonVariant;
   size?: ButtonProps["size"];
   className?: string;
-  /** The caller's own copied state, for a page that also copies from somewhere else. */
-  copied?: boolean;
-  /** The caller's own copy handler, used in place of copying `textToCopy`. */
-  onCopy?: () => void;
-  /** Called once the built-in copy has succeeded. */
-  onCopied?: () => void;
+  copied?: boolean; // Optional external copied state
+  onCopy?: () => void; // Optional external copy handler
+  onCopied?: () => void; // Called once the built-in copy has succeeded
 }
 
-/** An icon button that copies text, and shows a check for a moment once it landed. */
 export default function CopyButton({
   textToCopy,
-  label = DEFAULT_LABEL,
+  label = "Copy to clipboard",
   variant = "default-soft",
   size = "sm",
   className = "",
   copied: externalCopied,
   onCopy,
   onCopied,
-}: CopyButtonProps) {
+}: Readonly<CopyButtonProps>) {
   const [internalCopied, setInternalCopied] = useState(false);
-  const reset = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(
-    () => () => {
-      if (reset.current) clearTimeout(reset.current);
-    },
-    [],
-  );
 
+  // Use external copied state if provided, otherwise use internal
   const copied = externalCopied ?? internalCopied;
 
   const handleCopy = async () => {
     if (onCopy) {
+      // If external handler provided, use it
       onCopy();
-      return;
+    } else {
+      // Otherwise use internal logic
+      if (!(await copyWithFeedback(textToCopy))) return;
+      onCopied?.();
+      setInternalCopied(true);
+      setTimeout(() => setInternalCopied(false), 2000);
     }
-    if (!(await copyWithFeedback(textToCopy))) return;
-    onCopied?.();
-    setInternalCopied(true);
-    if (reset.current) clearTimeout(reset.current);
-    reset.current = setTimeout(
-      () => setInternalCopied(false),
-      COPIED_FEEDBACK_MS,
-    );
   };
 
   return (
@@ -74,9 +59,9 @@ export default function CopyButton({
       aria-label={copied ? "Copied" : label}
     >
       {copied ? (
-        <CheckmarkCircle02Icon className="size-4 text-success" />
+        <CheckmarkCircle01Icon className="h-4 w-4" />
       ) : (
-        <Copy01Icon className="size-4" />
+        <Copy01Icon className="h-4 w-4" />
       )}
     </GaiaButton>
   );

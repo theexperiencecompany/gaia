@@ -8,10 +8,11 @@ Each run starts its own MinIO container and skips where the docker CLI is unavai
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Iterator, Mapping
 from dataclasses import dataclass
 import shutil
 import time
+from typing import Protocol, cast
 import uuid
 
 import boto3
@@ -36,6 +37,12 @@ MINIO_IMAGE = "pgsty/minio@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b
 ACCESS_KEY = "gaia-test-access"
 SECRET_KEY = "gaia-test-secret-key"
 READY_DEADLINE_SECONDS = 30.0
+
+
+class BaseClientWithList(Protocol):
+    """The boto3 listing call the store itself never makes."""
+
+    def list_objects_v2(self, *, Bucket: str) -> Mapping[str, list[Mapping[str, str]]]: ...
 
 
 @dataclass(frozen=True)
@@ -156,7 +163,9 @@ async def test_another_members_upload_stays_private(
 async def test_the_boot_probe_leaves_no_object_behind(s3_deployment: str) -> None:
     await ensure_blob_store_ready()
 
-    listed = s3_blob_store().client.list_objects_v2(Bucket=s3_deployment)  # type: ignore[attr-defined]  # why: boto3's generated client, outside the narrow protocol
+    listed = cast("BaseClientWithList", s3_blob_store().client).list_objects_v2(
+        Bucket=s3_deployment
+    )
     assert all(o["Key"] != S3_WRITE_PROBE_KEY for o in listed.get("Contents", []))
 
 

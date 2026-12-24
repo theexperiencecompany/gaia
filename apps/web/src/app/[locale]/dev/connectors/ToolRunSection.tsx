@@ -5,7 +5,7 @@ import type {
   ToolCallsDataEntryData,
 } from "@shared/api/generated";
 
-import { ToolCallRow } from "@/features/chat/components/bubbles/bot/ToolCallRow";
+import { ToolCallRow } from "@shared/cards/thread/ToolCallRow";
 import { GalleryCell, GallerySection } from "./GalleryCell";
 
 const GITHUB_ICON =

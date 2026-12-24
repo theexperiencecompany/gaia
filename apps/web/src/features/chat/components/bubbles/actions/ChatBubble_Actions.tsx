@@ -7,6 +7,7 @@ import {
   ThumbsDownIcon,
   ThumbsUpIcon,
 } from "@icons";
+import { replyQuote } from "@shared/conversation";
 import { useParams } from "next/navigation";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { chatApi } from "@/features/chat/api/chatApi";
@@ -33,19 +34,12 @@ export default function ChatBubble_Actions({
   messageRole = "assistant",
   onRetry,
   isRetrying = false,
-}: ChatBubbleActionsProps) {
+}: Readonly<ChatBubbleActionsProps>) {
   const { id: convoIdParam } = useParams<{ id: string }>();
   const { setReplyToMessage } = useReplyToMessage();
 
   const handleReply = () => {
-    // Truncate content for preview (first 150 chars)
-    const truncatedContent =
-      text.length > 150 ? `${text.slice(0, 150)}...` : text;
-    setReplyToMessage({
-      id: message_id,
-      content: truncatedContent,
-      role: messageRole,
-    });
+    setReplyToMessage(replyQuote({ id: message_id, text, role: messageRole }));
   };
 
   const copyToClipboard = async () => {
@@ -97,10 +91,11 @@ export default function ChatBubble_Actions({
             <GaiaButton
               aria-label="Reply"
               isIconOnly
-              className="aspect-square size-7.5 min-w-7.5 rounded-md"
+              className="aspect-square size-7.5 min-w-7.5"
+              shape="sm"
               variant="ghost"
               tone="faint"
-              hoverTone="dim"
+              hoverTone="body"
               onPress={handleReply}
             >
               <LinkBackwardIcon
@@ -116,10 +111,11 @@ export default function ChatBubble_Actions({
             <GaiaButton
               aria-label="Copy to clipboard"
               isIconOnly
-              className="aspect-square size-7.5 min-w-7.5 rounded-md"
+              className="aspect-square size-7.5 min-w-7.5"
+              shape="sm"
               variant="ghost"
               tone="faint"
-              hoverTone="dim"
+              hoverTone="body"
               onPress={copyToClipboard}
             >
               <Copy01Icon className="cursor-pointer" height="20" width="20" />
@@ -133,10 +129,11 @@ export default function ChatBubble_Actions({
             <GaiaButton
               aria-label="Pin message"
               isIconOnly
-              className="aspect-square size-7.5 min-w-7.5 rounded-md"
+              className="aspect-square size-7.5 min-w-7.5"
+              shape="sm"
               variant="ghost"
               tone="faint"
-              hoverTone="dim"
+              hoverTone="body"
               onPress={handlePinToggle}
             >
               <PinIcon className={`cursor-pointer`} height="20" width="20" />
@@ -149,10 +146,11 @@ export default function ChatBubble_Actions({
               <GaiaButton
                 aria-label="Helpful response"
                 isIconOnly
-                className="aspect-square size-7.5 min-w-7.5 rounded-md"
+                className="aspect-square size-7.5 min-w-7.5"
+                shape="sm"
                 variant="ghost"
                 tone="faint"
-                hoverTone="dim"
+                hoverTone="body"
                 onPress={handleThumbsUp}
               >
                 <ThumbsUpIcon
@@ -172,10 +170,11 @@ export default function ChatBubble_Actions({
               <GaiaButton
                 aria-label="Not helpful"
                 isIconOnly
-                className="aspect-square size-7.5 min-w-7.5 rounded-md"
+                className="aspect-square size-7.5 min-w-7.5"
+                shape="sm"
                 variant="ghost"
                 tone="faint"
-                hoverTone="dim"
+                hoverTone="body"
                 onPress={handleThumbsDown}
               >
                 <ThumbsDownIcon
@@ -194,10 +193,11 @@ export default function ChatBubble_Actions({
                 aria-label="Retry"
                 isIconOnly
                 isDisabled={isRetrying}
-                className="aspect-square size-7.5 min-w-7.5 rounded-md"
+                className="aspect-square size-7.5 min-w-7.5"
+                shape="sm"
                 variant="ghost"
                 tone="faint"
-                hoverTone="dim"
+                hoverTone="body"
                 onPress={onRetry}
               >
                 <div className={isRetrying ? "animate-spin" : ""}>

@@ -19,12 +19,12 @@ vi.mock("@/features/integrations/hooks/useIntegrationLookup", () => ({
   }),
 }));
 
-import ConnectOptions from "@/features/chat/components/bubbles/bot/ConnectOptions";
+import { ConnectOptionsCard } from "@shared/cards/ConnectOptionsCard";
 
 describe("ConnectOptions", () => {
   it("renders one button per option with the app icon and navigates in the same tab", () => {
     render(
-      <ConnectOptions
+      <ConnectOptionsCard
         connect_options={{
           options: [
             {
@@ -52,7 +52,7 @@ describe("ConnectOptions", () => {
 
   it("renders nothing for an empty row", () => {
     const { container } = render(
-      <ConnectOptions connect_options={{ options: [] }} />,
+      <ConnectOptionsCard connect_options={{ options: [] }} />,
     );
     expect(container.firstChild).toBeNull();
   });

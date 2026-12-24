@@ -1,10 +1,10 @@
 import { Chip } from "@heroui/react";
 import { Cancel01Icon } from "@icons";
+import { toneVariants } from "@shared/cards/tone";
 import type { ReactNode } from "react";
 import { chipVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { shapeVariants } from "@/components/shared/shape";
-import { toneVariants } from "@/components/shared/tone";
 
 interface ToolChipProps {
   children: ReactNode;
@@ -24,7 +24,7 @@ export function ToolChip({ children, onRemove, removeLabel }: ToolChipProps) {
         className: chipVariants({
           isBordered: true,
           className: toneVariants({
-            tone: "dim",
+            tone: "body",
             className: "max-w-full font-light",
           }),
         }),

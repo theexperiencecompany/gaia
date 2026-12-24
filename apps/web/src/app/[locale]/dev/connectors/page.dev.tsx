@@ -19,11 +19,11 @@ export default function ConnectorGalleryPage(): JSX.Element {
   const ownerId = useCurrentUser()?.user_id ?? null;
 
   return (
-    <div className="h-screen overflow-y-auto bg-primary-bg text-zinc-100">
-      <div className="mx-auto max-w-7xl divide-y divide-zinc-800 px-8 py-8">
+    <div className="h-screen overflow-y-auto bg-page text-ink">
+      <div className="mx-auto max-w-7xl divide-y divide-line px-8 py-8">
         <header className="pb-6">
           <h1 className="text-2xl font-semibold">Connector surfaces</h1>
-          <p className="mt-2 text-sm text-zinc-400">
+          <p className="mt-2 text-sm text-ink-muted">
             Every connector UI in each state, rendered by the real components.
             API calls are answered from fixtures; drafted connectors belong to
             the signed-in user.

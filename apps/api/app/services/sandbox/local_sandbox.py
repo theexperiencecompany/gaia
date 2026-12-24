@@ -30,7 +30,7 @@ import re
 import signal
 import tarfile
 import time
-from typing import Literal, TypeAlias, overload
+from typing import Literal, TypeAlias, TypedDict, Unpack, overload, override
 import uuid
 
 from e2b import (
@@ -86,7 +86,7 @@ __all__ = [
     "NotFoundException",
     "TimeoutException",
     "container_name_for",
-    "ensure_sandbox_image",
+    "ensure_local_sandbox_image",
     "ensure_sandbox_network",
     "get_local_sandbox",
     "hardened_run_args",
@@ -317,8 +317,8 @@ async def ensure_sandbox_network() -> None:
         )
 
 
-async def ensure_sandbox_image() -> None:
-    """Build the sandbox image on the host daemon unless an earlier create did."""
+async def ensure_local_sandbox_image() -> None:
+    """Build the sandbox image on the host daemon unless it is already there."""
     rc, _, _ = await run_docker("image", "inspect", "--format", "{{.Id}}", LOCAL_SANDBOX_IMAGE)
     if rc == 0:
         return
@@ -329,6 +329,31 @@ async def ensure_sandbox_image() -> None:
     if rc != 0:
         raise LocalSandboxError(f"docker build failed for {LOCAL_SANDBOX_IMAGE}: {stderr.strip()}")
     log.info(f"{LogTag.SANDBOX} built the local sandbox image", image=LOCAL_SANDBOX_IMAGE)
+
+
+class CommandOptions(TypedDict, total=False):
+    """The keywords of E2B's commands.run, which the local sandbox mirrors."""
+
+    background: bool | None
+    envs: dict[str, str] | None
+    user: str | None
+    cwd: str | None
+    on_stdout: Callable[[str], None] | None
+    on_stderr: Callable[[str], None] | None
+    timeout: float | None
+
+
+@dataclass(frozen=True)
+class CommandRequest:
+    """CommandOptions with E2B's defaults applied."""
+
+    background: bool | None = None
+    envs: dict[str, str] | None = None
+    user: str | None = None
+    cwd: str | None = None
+    on_stdout: Callable[[str], None] | None = None
+    on_stderr: Callable[[str], None] | None = None
+    timeout: float | None = 60
 
 
 class LocalDockerSandbox:
@@ -342,7 +367,6 @@ class LocalDockerSandbox:
         if not user_id:
             raise ValueError("user_id is required")
         self.user_id = user_id
-        self.image = LOCAL_SANDBOX_IMAGE
         # Guards ensure_started() against concurrent first acquires racing two
         # `docker run`s into a name clash.
         self._start_lock = asyncio.Lock()
@@ -357,12 +381,13 @@ class LocalDockerSandbox:
     def sandbox_id(self) -> str:
         return self.container_name
 
+    @override
     def __repr__(self) -> str:
         return f"<LocalDockerSandbox {self.container_name}>"
 
     # ── low-level docker plumbing ────────────────────────────────────────
 
-    async def _exec_argv(
+    def _exec_argv(
         self,
         cmd_args: list[str],
         *,
@@ -382,7 +407,7 @@ class LocalDockerSandbox:
 
     async def _exec_capture(self, cmd_args: list[str]) -> tuple[int, bytes, str]:
         """Run a command inside the container, capturing (exit_code, stdout, stderr)."""
-        return await run_docker(*await self._exec_argv(cmd_args))
+        return await run_docker(*self._exec_argv(cmd_args))
 
     # ── container lifecycle ──────────────────────────────────────────────
 
@@ -430,7 +455,7 @@ class LocalDockerSandbox:
         return "infinity"
 
     async def _create_container(self) -> tuple[int, str]:
-        await ensure_sandbox_image()
+        await ensure_local_sandbox_image()
         residence_args = await self._residence_args()
         await ensure_sandbox_network()
         rc, _, stderr = await run_docker(
@@ -460,7 +485,7 @@ class LocalDockerSandbox:
             f"HOME={SANDBOX_USER_HOME}",
             # PID 1 is sleep, which reaps nothing: tini reaps the agents' orphaned children.
             "--init",
-            self.image,
+            LOCAL_SANDBOX_IMAGE,
             "sleep",
             self._sleep_for(),
         )
@@ -554,63 +579,36 @@ class LocalDockerSandbox:
         def __init__(self, sandbox: LocalDockerSandbox) -> None:
             self._sandbox = sandbox
 
-        async def run(
-            self,
-            cmd: str,
-            *,
-            background: bool | None = None,
-            envs: dict[str, str] | None = None,
-            user: str | None = None,
-            cwd: str | None = None,
-            on_stdout: Callable[[str], None] | None = None,
-            on_stderr: Callable[[str], None] | None = None,
-            timeout: float | None = 60,
-        ) -> CommandResult:
-            return await self._sandbox.commands_run(
-                cmd,
-                background=background,
-                envs=envs,
-                user=user,
-                cwd=cwd,
-                on_stdout=on_stdout,
-                on_stderr=on_stderr,
-                timeout=timeout,
-            )
+        async def run(self, cmd: str, **options: Unpack[CommandOptions]) -> CommandResult:
+            return await self._sandbox.commands_run(cmd, CommandRequest(**options))
 
     @property
     def commands(self) -> CommandsFacade:
         return LocalDockerSandbox.CommandsFacade(self)
 
-    async def commands_run(
-        self,
-        cmd: str,
-        *,
-        background: bool | None,
-        envs: dict[str, str] | None,
-        user: str | None,
-        cwd: str | None,
-        on_stdout: Callable[[str], None] | None,
-        on_stderr: Callable[[str], None] | None,
-        timeout: float | None,
-    ) -> CommandResult:
+    async def commands_run(self, cmd: str, request: CommandRequest) -> CommandResult:
         """Run a command in the container through a login shell.
 
         Non-zero exits raise CommandExitException with captured output. The
         timeout is enforced inside the container, where killing the command's
         process group actually stops it; exceeding it raises TimeoutException.
         """
-        if background:
+        if request.background:
             raise NotImplementedError(
                 "commands.run(background=True) is not supported by the local "
                 "sandbox; detach inside the command itself (nohup … &)"
             )
+        timeout = request.timeout
         deadline = timeout if timeout is not None and timeout > 0 else None
         # e2b runs commands through a login shell (`bash -l -c`) so profile
         # environment is present — mirror it exactly.
         shell = ["/bin/bash", "-l", "-c", cmd]
         if deadline is not None:
             shell = ["timeout", "--signal=KILL", f"{deadline}s", *shell]
-        argv = ["docker", *await self._exec_argv(shell, user=user, envs=envs, cwd=cwd)]
+        argv = [
+            "docker",
+            *self._exec_argv(shell, user=request.user, envs=request.envs, cwd=request.cwd),
+        ]
         loop = asyncio.get_running_loop()
         started = loop.time()
         proc = await spawn_process(argv)
@@ -622,10 +620,14 @@ class LocalDockerSandbox:
 
         pumps = [
             asyncio.create_task(
-                pump_stream(proc.stdout, partial(_deliver, parts=stdout_parts, callback=on_stdout))
+                pump_stream(
+                    proc.stdout, partial(_deliver, parts=stdout_parts, callback=request.on_stdout)
+                )
             ),
             asyncio.create_task(
-                pump_stream(proc.stderr, partial(_deliver, parts=stderr_parts, callback=on_stderr))
+                pump_stream(
+                    proc.stderr, partial(_deliver, parts=stderr_parts, callback=request.on_stderr)
+                )
             ),
         ]
         waiter = asyncio.create_task(proc.wait())
@@ -787,12 +789,15 @@ class EphemeralDockerSandbox(LocalDockerSandbox):
         self._lifetime_seconds = lifetime_seconds
 
     @property
+    @override
     def container_name(self) -> str:
         return self._container_name
 
+    @override
     async def _residence_args(self) -> list[str]:
         return ["--rm"]
 
+    @override
     def _sleep_for(self) -> str:
         return str(self._lifetime_seconds)
 

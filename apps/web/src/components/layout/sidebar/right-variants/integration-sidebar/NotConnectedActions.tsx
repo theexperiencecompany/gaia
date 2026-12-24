@@ -52,13 +52,13 @@ function ConnectActionIcon({ state }: { state: IntegrationConnectionState }) {
 export function NotConnectedActions({
   connect,
   remove = null,
-}: NotConnectedActionsProps) {
+}: Readonly<NotConnectedActionsProps>) {
   const label = CONNECT_ACTION_LABEL[connect.state];
 
   if (!remove) {
     return (
       <RaisedButton
-        color={connect.state === "pending" ? "#f5a524" : "#00bbff"}
+        tone={connect.state === "pending" ? "warning" : "accent"}
         className="font-medium"
         onClick={connect.onConnect}
         disabled={connect.isPending}

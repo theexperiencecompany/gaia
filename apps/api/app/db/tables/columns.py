@@ -7,17 +7,19 @@ altered when it grows.
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import Enum, StrEnum
 import types
-from typing import Literal, TypeVar, Union, get_args, get_origin
+from typing import Literal, TypedDict, TypeVar, Union, Unpack, cast, get_args, get_origin, override
 
+from pgvector.sqlalchemy import HALFVEC, Vector
 from pydantic import BaseModel
 from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
+    Interval,
     Table,
     Text,
     TypeDecorator,
@@ -26,7 +28,11 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.engine import Dialect
-from sqlalchemy.orm import MappedColumn, mapped_column
+from sqlalchemy.orm import Mapped, MappedColumn, mapped_column as untyped_mapped_column
+from sqlalchemy.schema import FetchedValue, SchemaItem
+from sqlalchemy.sql.elements import ColumnElement, TextClause
+from sqlalchemy.sql.operators import OperatorType
+from sqlalchemy.types import TypeEngine
 
 from app.models.field_types import CURRENCY_SHAPE, EMAIL_SHAPE, MEDIA_TYPE_SHAPE
 from shared.py.ids import OBJECT_ID_PATTERN
@@ -43,6 +49,7 @@ OWNER = "user_id"
 
 
 E = TypeVar("E", bound=StrEnum)
+T = TypeVar("T")
 
 
 class EnumText(TypeDecorator[E]):
@@ -55,9 +62,11 @@ class EnumText(TypeDecorator[E]):
         super().__init__()
         self.enum = enum
 
+    @override
     def process_bind_param(self, value: E | str | None, dialect: Dialect) -> str | None:
         return None if value is None else self.enum(value).value
 
+    @override
     def process_result_value(self, value: str | None, dialect: Dialect) -> E | None:
         return None if value is None else self.enum(value)
 
@@ -68,10 +77,61 @@ class AwareDateTime(TypeDecorator[datetime]):
     impl = DateTime(timezone=True)
     cache_ok = True
 
+    @override
     def process_bind_param(self, value: datetime | None, dialect: Dialect) -> datetime | None:
         if value is not None and value.utcoffset() is None:
             raise ValueError(f"naive datetime {value.isoformat()} bound to a timestamptz column")
         return value
+
+    @override
+    def coerce_compared_value(
+        self, op: OperatorType | None, value: object
+    ) -> TypeEngine[datetime] | TypeEngine[timedelta]:
+        """Bind a timedelta added to the column as an interval; anything else is a time like the column."""
+        return Interval() if isinstance(value, timedelta) else self
+
+
+class ColumnOptions(TypedDict, total=False):
+    """The keyword arguments a table passes to mapped_column."""
+
+    name: str
+    nullable: bool
+    primary_key: bool
+    unique: bool
+    index: bool
+    default: object
+    server_default: str | TextClause | ColumnElement[object] | FetchedValue
+    comment: str
+    info: dict[str, object]
+
+
+def mapped_column(
+    kind: type[TypeEngine[T]] | TypeEngine[T],
+    *args: SchemaItem,
+    **options: Unpack[ColumnOptions],
+) -> MappedColumn[T]:
+    """Declare a column whose Python type is its SQL type's; SQLAlchemy's own returns Any."""
+    return cast(MappedColumn[T], untyped_mapped_column(kind, *args, **options))
+
+
+def jsonb() -> TypeEngine[T]:
+    """Return a jsonb type that loads as the shape its column's Mapped declares."""
+    return cast(TypeEngine[T], postgresql.JSONB())
+
+
+def array_of(element: type[TypeEngine[T]] | TypeEngine[T]) -> TypeEngine[list[T]]:
+    """Return an array type; the driver loads one as a list."""
+    return cast(TypeEngine[list[T]], postgresql.ARRAY(element))  # ty: ignore[disjoint-cast]  # SQLAlchemy types it a Sequence; the driver returns a list
+
+
+def vector() -> TypeEngine[list[float]]:
+    """Return a pgvector type of any dimension."""
+    return cast(TypeEngine[list[float]], Vector())
+
+
+def half_vector() -> TypeEngine[list[float]]:
+    """Return a half-precision pgvector type of any dimension."""
+    return cast(TypeEngine[list[float]], HALFVEC())
 
 
 class OnDelete(StrEnum):
@@ -218,7 +278,7 @@ def user_id_column() -> MappedColumn[str]:
     return mapped_column(Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False)
 
 
-def system_owned_user_id_column() -> MappedColumn[str | None]:
+def system_owned_user_id_column() -> Mapped[str | None]:
     """Return the owner column of a table whose NULL owner means GAIA's own (system) rows."""
     return mapped_column(
         Text,

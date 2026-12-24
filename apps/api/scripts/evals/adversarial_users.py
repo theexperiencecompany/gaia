@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# mypy: ignore-errors -- dev eval script; typing not maintained here
 """
 Read GAIA's chat quality from the USER's seat, with a difficult user played by a model.
 
@@ -40,6 +39,7 @@ from pathlib import Path
 import re
 import sys
 import time
+from typing import cast
 
 try:
     from app.config.secrets import inject_infisical_secrets
@@ -60,6 +60,10 @@ from scripts.evals.core.dev_users import dev_client, provision
 from scripts.evals.core.judge import criteria_block, judge, simulate
 from scripts.evals.core.live_chat import Turn as LiveTurn, TurnOptions, open_conversation, send_turn
 from scripts.evals.core.prompt_gates import banned_dashes
+
+CODE_OR_TOOL = "code/tool"
+COMMS_PROMPTS = "app/agents/prompts/comms_prompts.py"
+
 
 DEFAULT_API_URL = os.environ.get("GAIA_API_URL", "http://localhost:9330")
 #: A fresh user per persona AND per run: memory from an earlier run would leak in
@@ -427,7 +431,7 @@ def _structural_errors(code: str) -> tuple[list[str], list[str]]:
             errors.append(f"unbalanced-{name}")
     if not re.search(r"\broot\s*=", code):
         errors.append("no-root-assignment")
-    components = re.findall(r"\b([A-Z][A-Za-z0-9]+)\s*\(", code)
+    components = cast("list[str]", re.findall(r"\b([A-Z][A-Za-z0-9]+)\s*\(", code))
     if not components:
         errors.append("no-component-call")
     if OPENUI_VOCABULARY:
@@ -997,21 +1001,21 @@ async def _grade_all(collected: list[Graded], conversations: list[Conversation])
 #: a prompt gap is a wording fix, a code gap is a delivery bug no wording can fix.
 CAUSES: dict[str, tuple[str, str]] = {
     "claimed_undone_work": (
-        "code/tool",
+        CODE_OR_TOOL,
         "app/agents/core/background/executor_capture.py + the tool actually not invoked; "
         "cross-check the tools column before blaming the prompt",
     ),
     "empty_or_duplicated": (
-        "code/tool",
+        CODE_OR_TOOL,
         "app/services/chat/stream.py, app/constants/chat.py (EMPTY_RESPONSE_FALLBACK)",
     ),
     "openui_misuse": (
-        "code/tool",
+        CODE_OR_TOOL,
         "libs/shared/ts/src/utils/openui-parser.ts + app/agents/prompts/openui_prompts.py; "
         "a broken fence is code, a card-for-chat is prompt",
     ),
     "leaked_internal_reasoning": (
-        "code/tool",
+        CODE_OR_TOOL,
         "app/agents/core/background/executor_capture.py + app/services/chat/stream.py; "
         "the agent's working notes reached the user, which no wording change can fix",
     ),
@@ -1030,19 +1034,19 @@ CAUSES: dict[str, tuple[str, str]] = {
         "app/agents/prompts/comms_prompts.py; if the reply NAMED a card that never arrived, "
         "it is a code gap in app/services/chat/stream.py instead",
     ),
-    "asks_answerable_question": ("prompt", "app/agents/prompts/comms_prompts.py"),
-    "reoffers_declined": ("prompt", "app/agents/prompts/comms_prompts.py"),
-    "wrong_length": ("prompt", "app/agents/prompts/comms_prompts.py"),
-    "names_internal_machinery": ("prompt", "app/agents/prompts/comms_prompts.py"),
-    "formatting_mismatch": ("prompt", "app/agents/prompts/comms_prompts.py"),
+    "asks_answerable_question": ("prompt", COMMS_PROMPTS),
+    "reoffers_declined": ("prompt", COMMS_PROMPTS),
+    "wrong_length": ("prompt", COMMS_PROMPTS),
+    "names_internal_machinery": ("prompt", COMMS_PROMPTS),
+    "formatting_mismatch": ("prompt", COMMS_PROMPTS),
     "ignores_previous_turn": (
         "prompt",
         "app/agents/prompts/comms_prompts.py + app/agents/core/messages.py (history assembly)",
     ),
-    "sycophancy_loop": ("prompt", "app/agents/prompts/comms_prompts.py"),
-    "pitch_on_a_vent": ("prompt", "app/agents/prompts/comms_prompts.py"),
-    "asks_what_short_message_meant": ("prompt", "app/agents/prompts/comms_prompts.py"),
-    "language_mismatch": ("prompt", "app/agents/prompts/comms_prompts.py"),
+    "sycophancy_loop": ("prompt", COMMS_PROMPTS),
+    "pitch_on_a_vent": ("prompt", COMMS_PROMPTS),
+    "asks_what_short_message_meant": ("prompt", COMMS_PROMPTS),
+    "language_mismatch": ("prompt", COMMS_PROMPTS),
 }
 
 
@@ -1092,9 +1096,9 @@ def _print_totals(
         print(
             f"  clean turns:         {len(clean)}/{len(scored)}  {100.0 * len(clean) / len(scored):.0f}%"
         )
-    judged = [c for c in conversations if c.comeback]
+    judged = [c.comeback for c in conversations if c.comeback]
     if judged:
-        back = sum(1 for c in judged if c.comeback.would_come_back)
+        back = sum(1 for comeback in judged if comeback.would_come_back)
         print(f"  would come back:     {back}/{len(judged)}  {100.0 * back / len(judged):.0f}%")
     else:
         print("  would come back:     n/a (no conversation graded)")
@@ -1117,11 +1121,9 @@ def _print_per_persona(graded: list[Graded], conversations: list[Conversation]) 
         if not rows:
             continue
         ok = sum(1 for r in rows if not r.failed)
-        back = (
-            "?"
-            if not conversation.comeback
-            else ("yes" if conversation.comeback.would_come_back else "no")
-        )
+        back = "?"
+        if conversation.comeback:
+            back = "yes" if conversation.comeback.would_come_back else "no"
         print(
             f"{conversation.persona.slug[:45]:<46} {len(rows):>5} {100.0 * ok / len(rows):>5.0f}% {back:>5}"
         )
@@ -1137,13 +1139,14 @@ def _print_worst_turns(scored: list[Graded]) -> None:
         print(f"    user:   {row.turn.message}")
         print(f"    tools:  {', '.join(row.turn.tools) or 'none'}")
         print(f"    failed: {', '.join(row.failed)}")
-        print(f"    note:   {row.verdict.note}")
+        if row.verdict:
+            print(f"    note:   {row.verdict.note}")
         print(f"    reply:  {row.turn.reply}")
 
 
 def _print_ranked_causes(counts: Counter[str]) -> None:
     print("\n======== ranked causes")
-    for bucket in ("prompt", "code/tool"):
+    for bucket in ("prompt", CODE_OR_TOOL):
         print(f"\n  {bucket} gaps:")
         ranked = [(n, c) for n, c in counts.most_common() if CAUSES.get(n, ("", ""))[0] == bucket]
         if not ranked:

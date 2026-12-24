@@ -5,6 +5,8 @@
  * integrations API module is stubbed; the card, its hooks and React Query run for real.
  */
 import type { MyIntegrationItem } from "@shared/api/generated";
+import { IntegrationConnectCard } from "@shared/cards/IntegrationConnectCard";
+import type { IntegrationConnectionData } from "@shared/types";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   act,
@@ -14,11 +16,8 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-
 import { RESEND } from "@/app/[locale]/dev/connectors/fixtures";
-import IntegrationConnectionPrompt from "@/features/chat/components/bubbles/bot/IntegrationConnectionPrompt";
 import { integrationKeys } from "@/features/integrations/api/queryKeys";
-import type { IntegrationConnectionData } from "@/features/integrations/types";
 
 const api = vi.hoisted(() => ({
   connectIntegration: vi.fn(),
@@ -58,6 +57,7 @@ const oauth: MyIntegrationItem = {
   ...bearer,
   id: "custom-oauth",
   authType: "oauth",
+  connectMethods: [],
 };
 
 const connectedGmail: MyIntegrationItem = {
@@ -126,7 +126,7 @@ function renderCard(
   }
   return render(
     <QueryClientProvider client={client}>
-      <IntegrationConnectionPrompt integration_connection_required={data} />
+      <IntegrationConnectCard integration_connection_required={data} />
     </QueryClientProvider>,
   );
 }
@@ -203,6 +203,18 @@ describe("IntegrationConnectionPrompt: inline token entry", () => {
         account_id: undefined,
       }),
     );
+  });
+
+  it("is ready again, with no error, once the desktop app has opened the sign-in", async () => {
+    api.connectIntegration.mockResolvedValue({ status: "opened" });
+    renderCard([oauth], prompt(oauth));
+
+    fireEvent.click(screen.getByRole("button", { name: /connect/i }));
+
+    await waitFor(() => expect(api.connectIntegration).toHaveBeenCalled());
+    const button = await screen.findByRole("button", { name: "Connect" });
+    expect(button.hasAttribute("disabled")).toBe(false);
+    expect(screen.queryByText(/failed/i)).toBeNull();
   });
 
   it("shows a loading header (from the streamed name) until the catalog resolves", () => {

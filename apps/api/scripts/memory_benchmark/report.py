@@ -6,6 +6,8 @@ from collections import defaultdict
 from pathlib import Path
 import statistics
 
+from .dataset import ProbeResult
+
 
 def _build_header(passed: int, total: int, overall_pct: float) -> list[str]:
     return [
@@ -17,7 +19,7 @@ def _build_header(passed: int, total: int, overall_pct: float) -> list[str]:
 
 
 def _build_category_table(
-    by_cat: dict[str, list[dict]],
+    by_cat: dict[str, list[ProbeResult]],
 ) -> tuple[list[str], list[tuple[str, float, int, int]]]:
     lines = [
         "## Per-category accuracy",
@@ -36,7 +38,7 @@ def _build_category_table(
     return lines, cat_accuracy
 
 
-def _build_latency_section(results: list[dict]) -> tuple[list[str], float, float]:
+def _build_latency_section(results: list[ProbeResult]) -> tuple[list[str], float, float]:
     latencies = [r["latency_s"] for r in results if r["latency_s"] > 0]
     if not latencies:
         return [], 0.0, 0.0
@@ -55,7 +57,7 @@ def _build_latency_section(results: list[dict]) -> tuple[list[str], float, float
     return lines, p50, p95
 
 
-def _build_failure_entry(r: dict) -> list[str]:
+def _build_failure_entry(r: ProbeResult) -> list[str]:
     lines = [
         f"### `{r['scenario_id']}` — {r['category']}",
         f"- **Description:** {r['description']}",
@@ -75,7 +77,7 @@ def _build_failure_entry(r: dict) -> list[str]:
     return lines
 
 
-def _build_failures_section(failures: list[dict], total: int) -> list[str]:
+def _build_failures_section(failures: list[ProbeResult], total: int) -> list[str]:
     lines = [f"## Failing probes ({len(failures)} of {total})", ""]
     if not failures:
         lines.append("_All probes passed._")
@@ -87,7 +89,7 @@ def _build_failures_section(failures: list[dict], total: int) -> list[str]:
 
 def _build_weaknesses_section(
     cat_accuracy: list[tuple[str, float, int, int]],
-    by_cat: dict[str, list[dict]],
+    by_cat: dict[str, list[ProbeResult]],
 ) -> list[str]:
     lines = ["## Ranked weaknesses (worst categories first)", ""]
     sorted_cats = sorted(cat_accuracy, key=lambda x: x[1])
@@ -104,36 +106,13 @@ def _build_weaknesses_section(
     return lines
 
 
-def _build_engine_seams_section() -> list[str]:
-    return [
-        "## Engine seams used for temporal injection",
-        "",
-        "- `ingestion.retain()` captures `datetime.now(UTC)` internally (line ~88 of ingestion.py).",
-        (
-            "- No `occurred_at` injection parameter exists on `retain()` — temporal simulation"
-            " required monkeypatching `app.memory.ingestion.datetime` with a subclass whose"
-            " `now()` classmethod returns the desired simulated date."
-        ),
-        (
-            "- The patch is scoped per-`retain()` call (context manager) so it does not leak"
-            " into retrieval, consolidation, or other concurrent tasks."
-        ),
-        (
-            "- `recall()` also calls `datetime.now(UTC)` for recency boosting and `forget_after`"
-            " enforcement — these were NOT patched so the recency decay scores reflect real wall"
-            " time, which may suppress older simulated facts unfairly."
-        ),
-        "",
-    ]
-
-
-def generate_report(results: list[dict], output_path: Path | None = None) -> str:
+def generate_report(results: list[ProbeResult], output_path: Path | None = None) -> str:
     """Build the report string, print it, and optionally write a .md file."""
     total = len(results)
     passed = sum(1 for r in results if r["passed"])
     overall_pct = (passed / total * 100) if total else 0.0
 
-    by_cat: dict[str, list[dict]] = defaultdict(list)
+    by_cat: dict[str, list[ProbeResult]] = defaultdict(list)
     for r in results:
         by_cat[r["category"]].append(r)
 
@@ -147,7 +126,6 @@ def generate_report(results: list[dict], output_path: Path | None = None) -> str
         *latency_lines,
         *_build_failures_section(failures, total),
         *_build_weaknesses_section(cat_accuracy, by_cat),
-        *_build_engine_seams_section(),
     ]
 
     report = "\n".join(lines)
@@ -161,7 +139,7 @@ def generate_report(results: list[dict], output_path: Path | None = None) -> str
     return report
 
 
-def print_summary(results: list[dict]) -> None:
+def print_summary(results: list[ProbeResult]) -> None:
     """Quick one-liner summary for CI / scripted runs."""
     total = len(results)
     passed = sum(1 for r in results if r["passed"])

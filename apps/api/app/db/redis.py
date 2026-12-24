@@ -505,7 +505,6 @@ async def set_cache(
 
 async def delete_cache(key: str) -> None:
     """Delete a cached key."""
-    # TODO: Optimize this
     if key.endswith("*"):
         await delete_cache_by_pattern(key)
         return

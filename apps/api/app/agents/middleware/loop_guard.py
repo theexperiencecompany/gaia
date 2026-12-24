@@ -19,7 +19,7 @@ from __future__ import annotations
 import asyncio
 from collections import OrderedDict
 from collections.abc import Awaitable, Callable
-from typing import Any, TypedDict, cast
+from typing import Any, TypedDict, cast, override
 
 from langchain.agents.middleware import AgentMiddleware
 from langchain.agents.middleware.types import ToolCallRequest
@@ -138,6 +138,7 @@ class LoopGuardMiddleware(AgentMiddleware):
         self._max_tracked_runs = max_tracked_runs
         self._runs: OrderedDict[RunKey, _RunCounters] = OrderedDict()
 
+    @override
     async def awrap_tool_call(
         self,
         request: ToolCallRequest,
@@ -227,9 +228,8 @@ class LoopGuardMiddleware(AgentMiddleware):
             message = matched[1] if matched is not None else result
             if isinstance(message, ToolMessage):
                 self._note_result(counters, tool_name, message, first_call=repeat == 1)
-                if tool_name == "read":
-                    if fingerprint_before is not None:
-                        counters.read_fingerprints[args_key] = fingerprint_before
+                if fingerprint_before is not None:
+                    counters.read_fingerprints[args_key] = fingerprint_before
             # A successful call that repeats identical arguments is still a loop —
             # warn in-band so the model reuses the earlier result instead of
             # re-issuing the same handoff/search.

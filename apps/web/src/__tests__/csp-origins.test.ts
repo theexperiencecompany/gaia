@@ -58,36 +58,52 @@ function resolveUrl(raw: string, origins: Record<string, string>): string {
   return raw.replace(INTERPOLATION, value);
 }
 
+/** The raw URLs an element's `src` can take: its literal, or what its identifier holds. */
+function elementUrls(
+  source: string,
+  match: RegExpMatchArray,
+  origins: Record<string, string>,
+): string[] {
+  const identifier = match[4];
+  if (!identifier) return [match[3]];
+  if (origins[identifier]) return [origins[identifier]];
+  return assignedUrls(source, identifier);
+}
+
+/** The URLs assigned to an element made with `document.createElement`. */
+function createdElementUrls(source: string, name: string): string[] {
+  const urlAssignment = new RegExp(
+    `\\b${name}\\.(?:href|src)\\s*=\\s*(?:(["'\`])(https://[^"'\`]+)\\1|([A-Za-z_]\\w*))`,
+    "g",
+  );
+  return [...source.matchAll(urlAssignment)].flatMap((m) =>
+    m[3] ? assignedUrls(source, m[3]) : [m[2]],
+  );
+}
+
 function loadSites(origins: Record<string, string>): LoadSite[] {
   const sites: LoadSite[] = [];
-  for (const file of SOURCE_ROOTS.flatMap(sourceFiles)) {
-    const source = readFileSync(file, "utf8");
-    const rel = path.relative(WEB_ROOT, file);
+  for (const absolute of SOURCE_ROOTS.flatMap(sourceFiles)) {
+    const source = readFileSync(absolute, "utf8");
+    const file = path.relative(WEB_ROOT, absolute);
     for (const m of source.matchAll(ELEMENT_SRC)) {
       const directive = ELEMENT_DIRECTIVE[m[1]];
-      const identifier = m[4];
-      const urls = !identifier
-        ? [m[3]]
-        : origins[identifier]
-          ? [origins[identifier]]
-          : assignedUrls(source, identifier);
-      for (const raw of urls) {
-        const url = resolveUrl(raw, origins);
-        if (url.startsWith("https://"))
-          sites.push({ file: rel, directive, url });
-      }
+      sites.push(
+        ...elementUrls(source, m, origins)
+          .map((raw) => resolveUrl(raw, origins))
+          .filter((url) => url.startsWith("https://"))
+          .map((url) => ({ file, directive, url })),
+      );
     }
     for (const [, name, tag] of source.matchAll(CREATED_ELEMENT)) {
-      const urlAssignment = new RegExp(
-        `\\b${name}\\.(?:href|src)\\s*=\\s*(?:(["'\`])(https://[^"'\`]+)\\1|([A-Za-z_]\\w*))`,
-        "g",
+      const directive = CREATED_DIRECTIVE[tag];
+      sites.push(
+        ...createdElementUrls(source, name).map((url) => ({
+          file,
+          directive,
+          url,
+        })),
       );
-      for (const m of source.matchAll(urlAssignment)) {
-        const urls = m[3] ? assignedUrls(source, m[3]) : [m[2]];
-        for (const url of urls) {
-          sites.push({ file: rel, directive: CREATED_DIRECTIVE[tag], url });
-        }
-      }
     }
   }
   return sites;

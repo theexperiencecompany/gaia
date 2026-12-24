@@ -2,14 +2,12 @@
 
 import { Tooltip } from "@heroui/react";
 import type { Postmark } from "@shared/api/generated";
+import { foldedBrief } from "@shared/cards/brief";
+import { stampSheet } from "@shared/settings";
 import Image from "next/image";
 import { Focusable } from "react-aria-components";
-
 import { overlayVariants } from "@/components/shared/controlVariants";
-
 import { useGridColumnCount } from "../../hooks/useGridColumnCount";
-import { foldedBrief } from "../../utils/briefCard";
-import { stampSheet } from "../../utils/stampSheet";
 import { BriefingFold } from "../BriefingFold";
 import { BriefTrigger } from "../BriefTrigger";
 import { PostmarkCard } from "./PostmarkCard";
@@ -21,7 +19,7 @@ interface StampCollectionProps {
 }
 
 /** One collected stamp: its city on hover, its brief readied as the pointer arrives, unfolding when pressed. */
-function CollectedStamp({ postmark }: { postmark: Postmark }) {
+function CollectedStamp({ postmark }: Readonly<{ postmark: Postmark }>) {
   const place = `${postmark.city}, ${postmark.country}`;
   return (
     <BriefingFold
@@ -48,7 +46,7 @@ function CollectedStamp({ postmark }: { postmark: Postmark }) {
                   className="h-full w-full object-contain drop-shadow-[0_6px_12px_rgb(0_0_0/0.45)]"
                 />
               </span>
-              <span className="mt-1.5 block truncate text-center text-xs text-zinc-400 sm:hidden">
+              <span className="mt-1.5 block truncate text-center text-xs text-ink-muted sm:hidden">
                 {postmark.city}
               </span>
             </BriefTrigger>
@@ -66,16 +64,16 @@ function CollectedStamp({ postmark }: { postmark: Postmark }) {
 }
 
 /** A city still to collect, at a collected stamp's size; the last one counts every city the sheet leaves out. */
-function BlankStamp({ counts }: { counts: number | null }) {
+function BlankStamp({ counts }: Readonly<{ counts: number | null }>) {
   return (
     <li aria-hidden className="relative block aspect-[600/850] w-full">
       <StampBlank />
       {counts !== null && (
         <span className="absolute inset-0 flex flex-col items-center justify-center px-2 text-center leading-tight">
-          <span className="text-sm font-medium text-zinc-300 tabular-nums">
+          <span className="text-sm font-medium text-ink-body tabular-nums">
             +{counts}
           </span>{" "}
-          <span className="text-xs text-balance text-zinc-500">
+          <span className="text-xs text-balance text-ink-faint">
             more to unlock
           </span>
         </span>
@@ -90,7 +88,10 @@ function BlankStamp({ counts }: { counts: number | null }) {
  * counting the rest. Each stamp is captioned with its city below sm, where
  * there is no hover.
  */
-export function StampCollection({ postmarks, total }: StampCollectionProps) {
+export function StampCollection({
+  postmarks,
+  total,
+}: Readonly<StampCollectionProps>) {
   const [gridRef, columns] = useGridColumnCount<HTMLUListElement>();
   const sheet =
     columns === null ? null : stampSheet(postmarks.length, total, columns);

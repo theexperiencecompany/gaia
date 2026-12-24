@@ -1,7 +1,7 @@
 """A user's connector runs: only so many at once, and every run charged the seconds it took."""
 
 import asyncio
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncGenerator, Iterator
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from datetime import UTC, datetime
 import time
@@ -33,6 +33,7 @@ from app.services.connectors.runner import (
     RunResult,
 )
 from shared.py.analytics import UserId
+from tests.helpers import last_await
 
 MODULE = "app.services.connectors.limits"
 USER_ID = "507f1f77bcf86cd799439011"
@@ -200,7 +201,7 @@ async def test_a_whole_second_is_charged_as_itself() -> None:
     ):
         await metered_run(USER_ID, _Runner(duration_ms=3000), ConnectorKind.REST, _request())
 
-    assert record.await_args.args[3] == 3
+    assert last_await(record).args[3] == 3
 
 
 async def test_a_long_calls_slot_outlives_its_install_its_time_and_the_slack() -> None:
@@ -316,7 +317,7 @@ class _LoginRunner(_Runner):
         runner = self
 
         @asynccontextmanager
-        async def session() -> AsyncIterator[LoginSession]:
+        async def session() -> AsyncGenerator[LoginSession]:
             runner.started = True
             runner.held_during_run = len(await _held())
             yield MagicMock()

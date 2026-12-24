@@ -35,6 +35,7 @@ from app.constants.browser import (
     HostSessionEnd,
 )
 from shared.py.wide_events import log, spawn_logged_task
+from tests.helpers import last_await
 from tests.unit.browser_host.conftest import (
     FAKE_ROOT_WS_URL,
     AdmissionProbe,
@@ -749,7 +750,9 @@ async def test_an_engine_that_launches_for_the_host_is_supervised_until_stopped(
 
 
 @pytest.mark.unit
-async def test_resource_sampling_needs_a_session_and_a_sampler(engine: FakeEngine) -> None:
+async def test_resource_sampling_needs_a_session_and_a_sampler(
+    engine: FakeEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
     stub = StubEngine()
     host = make_host(stub, mux=engine)
     session = await host.create_context(None)
@@ -757,7 +760,7 @@ async def test_resource_sampling_needs_a_session_and_a_sampler(engine: FakeEngin
 
     stub.sampler.sample = MagicMock(return_value=None)
     host.sample_resources(session.session_id)
-    stub.sampler = None
+    monkeypatch.setattr(stub, "sampler", None)
     host.sample_resources(session.session_id)
     host.sample_resources("ghost")
 
@@ -857,7 +860,7 @@ async def test_a_fresh_host_has_not_failed_and_launches_with_nothing_learned(
     await host._launch()
 
     assert host.failed is False
-    assert launch.await_args.args == (browser_host_settings.BROWSER_ENGINE, None, None, None)
+    assert last_await(launch).args == (browser_host_settings.BROWSER_ENGINE, None, None, None)
     await host.stop()
 
 
@@ -1099,7 +1102,7 @@ async def test_the_launch_names_the_configured_engine_and_the_resolved_binary(
 
     await host._launch()
 
-    assert launch.await_args.args == (
+    assert last_await(launch).args == (
         browser_host_settings.BROWSER_ENGINE,
         chrome,
         "Earlier UA",

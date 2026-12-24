@@ -14,8 +14,10 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import time
 
 import pytest
+import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 # What `gaia up` writes into the checkout it boots.
@@ -312,3 +314,50 @@ def test_teardown_is_not_a_command_of_its_own(env: dict[str, str]) -> None:
 
     assert result.returncode == 2
     assert not Path(env["DOCKER_CALLS"]).exists()
+
+
+def test_prebuild_builds_the_images_gaia_up_builds(env: dict[str, str]) -> None:
+    calls = Path(env["DOCKER_CALLS"])
+
+    result = _run(env, "prebuild")
+
+    assert result.returncode == 0, result.stderr
+    deadline = time.monotonic() + 10
+    while not (calls.exists() and calls.read_text()) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert calls.read_text().split() == [
+        *("buildx", "bake", "-f", "docker-compose.build.yml"),
+        *("--allow", f"fs.read={env['CHECKOUT']}"),
+        *("--set", "*.output=type=docker,compression=uncompressed", "--progress", "plain"),
+    ]
+
+
+def test_no_service_waits_a_whole_interval_for_its_first_check() -> None:
+    """Regression: the web app was up at once, and `gaia up` waited 30 s for Docker to look at it."""
+    compose = yaml.safe_load(
+        (REPO_ROOT / "packages/cli/selfhost/docker-compose.selfhost.yml").read_text()
+    )
+    checks = {
+        name: service["healthcheck"]
+        for name, service in compose["services"].items()
+        if "healthcheck" in service
+    }
+
+    assert checks
+    # Docker reads start_interval only inside a start_period.
+    assert [
+        name for name, c in checks.items() if not {"start_interval", "start_period"} <= c.keys()
+    ] == []
+
+
+def test_a_source_build_builds_each_image_once() -> None:
+    """Run 51422260201: two services exported one tag at once, and Docker refused the second."""
+    selfhost = Path(__file__).parents[3] / "packages" / "cli" / "selfhost"
+    base, built = (
+        yaml.safe_load((selfhost / f"docker-compose.{name}.yml").read_text())["services"]
+        for name in ("selfhost", "build")
+    )
+
+    tags = [base[name]["image"] for name, service in built.items() if "build" in service]
+
+    assert len(tags) == len(set(tags)) > 0

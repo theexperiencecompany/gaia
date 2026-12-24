@@ -8,6 +8,7 @@ from app.models.composio_schemas.notion import (
     NotionPageCreatedPayload,
     NotionPagePropertiesUpdatedPayload,
 )
+from tests.helpers import unchecked
 
 
 class TestNotionPageCreatedPayload:
@@ -36,7 +37,7 @@ class TestNotionPageCreatedPayload:
 
     def test_wrong_type_page_id(self):
         with pytest.raises(ValidationError):
-            NotionPageCreatedPayload(page_id=123)
+            unchecked(NotionPageCreatedPayload)(page_id=123)
 
 
 class TestNotionPagePropertiesUpdatedPayload:

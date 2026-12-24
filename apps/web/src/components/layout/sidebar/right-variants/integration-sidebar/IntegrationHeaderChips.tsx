@@ -3,10 +3,10 @@
 import { Avatar, Chip } from "@heroui/react";
 import { UserCircle02Icon } from "@icons";
 import type { MyIntegrationItem } from "@shared/api/generated";
+import { IntegrationStatusChip } from "@shared/cards/IntegrationStatusChip";
+import { toneVariants } from "@shared/cards/tone";
 import { shapeVariants } from "@/components/shared/shape";
-import { toneVariants } from "@/components/shared/tone";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
-import { IntegrationStatusChip } from "@/features/integrations/components/IntegrationStatusChip";
 
 interface IntegrationHeaderChipsProps {
   integration: MyIntegrationItem;
@@ -30,7 +30,7 @@ export function IntegrationHeaderChips({
   integration,
   isOwnIntegration,
   isForkedIntegration,
-}: IntegrationHeaderChipsProps) {
+}: Readonly<IntegrationHeaderChipsProps>) {
   const currentUser = useCurrentUser();
 
   return (

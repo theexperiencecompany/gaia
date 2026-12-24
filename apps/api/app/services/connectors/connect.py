@@ -88,7 +88,7 @@ def extract_identity(extractor: IdentityExtractor, stdout: str) -> str | None:
         except TimeoutError:
             log.warning(f"{LogTag.INTEGRATION} Connector identity regex timed out")
             return None
-        return match.group(1)[:_IDENTITY_MAX_CHARS] if match else None
+        return str(match[1])[:_IDENTITY_MAX_CHARS] if match else None
     return None
 
 

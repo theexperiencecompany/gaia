@@ -1,5 +1,6 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import { CLI_INSTALL_COMMANDS } from "@shared/cli/command-manifest";
 import CopyButton from "@/components/ui/CopyButton";
 import { BRIDGE_ADD_COMMAND, BRIDGE_CLI_NAME } from "../constants";
@@ -29,17 +30,24 @@ const SETUP_STEPS: SetupStep[] = [
   },
 ];
 
-function CommandRow({ command }: { command: string }) {
+function CommandRow({ command }: Readonly<{ command: string }>) {
   return (
-    <div className="flex items-center gap-2 rounded-xl bg-zinc-900 py-1 pr-1 pl-3">
-      <code className="min-w-0 flex-1 truncate font-mono text-xs text-zinc-300">
+    <div
+      className={surfaceVariants({
+        tone: "panel",
+        size: "sm",
+        pad: "none",
+        className: "flex items-center gap-2 py-1 pr-1 pl-3",
+      })}
+    >
+      <code className="min-w-0 flex-1 truncate font-mono text-xs text-ink-body">
         {command}
       </code>
       <CopyButton
         textToCopy={command}
         variant="ghost"
         size="md"
-        className="shrink-0 text-zinc-400 data-[hover=true]:text-zinc-100"
+        className="shrink-0"
       />
     </div>
   );
@@ -50,13 +58,13 @@ export function DeviceSetupGuide() {
     <ol className="flex flex-col gap-5">
       {SETUP_STEPS.map((step, index) => (
         <li key={step.title} className="flex gap-3">
-          <span className="mt-px flex size-5 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-[11px] font-medium text-zinc-400 tabular-nums">
+          <span className="mt-px flex size-5 shrink-0 items-center justify-center rounded-full bg-panel text-2xs font-medium text-ink-muted tabular-nums">
             {index + 1}
           </span>
           <div className="flex min-w-0 flex-1 flex-col gap-2">
             <div className="flex flex-col gap-0.5">
-              <p className="text-sm font-medium text-zinc-100">{step.title}</p>
-              <p className="text-pretty text-sm text-zinc-400">
+              <p className="text-sm font-medium text-ink">{step.title}</p>
+              <p className="text-pretty text-sm text-ink-muted">
                 {step.description}
               </p>
             </div>

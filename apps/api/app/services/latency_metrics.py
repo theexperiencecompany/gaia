@@ -13,7 +13,7 @@ never the per-call row uuid.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Generator, Mapping
 import contextlib
 from enum import StrEnum
 import time
@@ -316,7 +316,9 @@ class ChatTurnStatus(StrEnum):
 
 
 def _bool_label(value: bool | str) -> str:
-    return value if isinstance(value, str) else ("true" if value else "false")
+    if isinstance(value, str):
+        return value
+    return "true" if value else "false"
 
 
 def _observe(histogram: Histogram, amount: float, **labels: str) -> None:
@@ -354,7 +356,7 @@ def create_chat_turn_series() -> None:
 
 
 @contextlib.contextmanager
-def span() -> Iterator[Callable[[], float]]:
+def span() -> Generator[Callable[[], float]]:
     """Time one span, yielding an elapsed() reader in seconds."""
     start = time.perf_counter()
     yield lambda: time.perf_counter() - start

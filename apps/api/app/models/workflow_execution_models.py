@@ -13,6 +13,7 @@ from app.models.document_models import Document
 from app.models.field_types import NonBlankStr
 from app.models.workflow_models import TriggerType
 from app.schemas.common import ResponseModel
+from app.utils.narrowing import is_json_array, is_json_object
 
 #: How much of a tool's result is kept on the record. Enough to tell the next run
 #: what came back (ids, a count, a cursor) without storing message bodies — the
@@ -134,9 +135,9 @@ def _largest_sequence(
     list that carries the bulk sits under ``data``, and a search that stopped
     at the top level found nothing to shed and fell back to a blind slice.
     """
-    if isinstance(value, list):
+    if is_json_array(value):
         return value, _as_is
-    if not isinstance(value, dict):
+    if not is_json_object(value):
         return None, _as_is
 
     best: list[object] | None = None
@@ -269,10 +270,10 @@ def largest_list_len(value: object) -> int | None:
     means.
     """
     best: int | None = None
-    if isinstance(value, list):
+    if is_json_array(value):
         best = len(value)
-        children: list[object] = value
-    elif isinstance(value, dict):
+        children = list(value)
+    elif is_json_object(value):
         children = list(value.values())
     else:
         return None

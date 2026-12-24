@@ -21,7 +21,7 @@ from typing import Any
 from e2b import CommandExitException, NotFoundException, TimeoutException
 from e2b.sandbox.filesystem.filesystem import FileType
 import pytest
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, present, unchecked
 
 from app.config.settings import settings
 from app.constants.log_tags import LogTag
@@ -365,7 +365,7 @@ async def test_write_creates_parents_then_copies_an_in_memory_tar(
         assert members[0].name == "canary.txt"
         # --archive keeps these, so the file belongs to the sandbox user, not root.
         assert (members[0].uid, members[0].gid) == (os.getuid(), os.getgid())
-        assert tar.extractfile(members[0]).read() == b"ts-1"
+        assert present(tar.extractfile(members[0])).read() == b"ts-1"
     assert info.name == "canary.txt"
     assert info.type is FileType.FILE
     assert info.path == "/workspace/.gaia/canary.txt"
@@ -382,14 +382,14 @@ async def test_write_round_trips_arbitrary_bytes_without_shell_mangling(
     with tarfile.open(fileobj=io.BytesIO(tar_payload)) as tar:
         member = tar.getmembers()[0]
         assert member.name == "blob.bin"
-        assert tar.extractfile(member).read() == payload
+        assert present(tar.extractfile(member)).read() == payload
 
 
 async def test_write_rejects_non_str_bytes_data_instead_of_corrupting_it(
     recorder: SpawnRecorder,
 ) -> None:
     with pytest.raises(TypeError, match="str or bytes"):
-        await _sandbox().files.write("/workspace/x", 123)  # type: ignore[arg-type]  # deliberately wrong type: the runtime guard under test must reject it
+        await _sandbox().files.write("/workspace/x", unchecked(123))
     assert recorder.argvs == []
 
 

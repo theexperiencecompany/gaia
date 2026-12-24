@@ -1,7 +1,7 @@
 """Connector tools: define a connector for any CLI, REST API or SDK, and run one call against it."""
 
 import json
-from typing import Annotated
+from typing import Annotated, cast
 
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
@@ -78,7 +78,8 @@ def _never_ran(error: Exception) -> str:
         case InvalidConnectorKeyError():
             # The user's own host no longer resolves to a public address.
             return f"Not run: {error}"
-    return str(error)
+        case _:
+            return str(error)
 
 
 def _for_model(result: ConnectorCallResult) -> str:
@@ -198,7 +199,7 @@ async def run_connector(
     shown = result.terminal().model_copy(
         update={"connector_name": doc.name, "icon_url": doc.icon_url}
     )
-    return _for_model(result), shown.model_dump(mode="json")
+    return _for_model(result), cast("dict[str, object]", shown.model_dump(mode="json"))
 
 
 @tool(DEFINE_CONNECTOR_TOOL)

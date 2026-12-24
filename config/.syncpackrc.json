@@ -32,8 +32,15 @@
   "sortPackages": true,
   "semverGroups": [
     {
-      "label": "Pin React + Next to exact versions",
-      "dependencies": ["react", "react-dom", "next"],
+      "label": "Expo SDK sets the phone app's native versions and ranges (`expo install --check`)",
+      "dependencies": ["**"],
+      "packages": ["gaia-mobile"],
+      "dependencyTypes": ["prod"],
+      "isIgnored": true
+    },
+    {
+      "label": "Pin React, React Native and Next to exact versions",
+      "dependencies": ["react", "react-dom", "react-native", "next"],
       "range": ""
     },
     {
@@ -62,7 +69,7 @@
       "pinVersion": "workspace:*"
     },
     {
-      "label": "TS 7 has no compiler API; root aliases typescript@6 for nx release / @swc-node, apps keep 7 for tsc (https://nx.dev/docs/kb/typescript-7)",
+      "label": "TS 7 has no compiler API; root aliases typescript@6 for @swc-node, apps keep 7 for tsc (https://nx.dev/docs/kb/typescript-7)",
       "dependencies": ["typescript"],
       "packages": ["gaia-monorepo"],
       "isIgnored": true

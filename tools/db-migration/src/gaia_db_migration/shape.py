@@ -13,7 +13,7 @@ from enum import Enum, StrEnum
 import json
 from pathlib import Path
 import types
-from typing import Annotated, Any, Literal, Union, get_args, get_origin
+from typing import Annotated, Any, Literal, Union, cast, get_args, get_origin
 import uuid
 
 from pydantic import BaseModel
@@ -102,7 +102,7 @@ def _classify(annotation: object) -> tuple[Placement, str, type[BaseModel] | Non
 def _fields(
     model: type[BaseModel], prefix: str, seen: frozenset[type]
 ) -> Iterator[tuple[str, FieldInfo, object, bool]]:
-    for name, info in model.model_fields.items():
+    for name, info in cast("dict[str, FieldInfo]", model.model_fields).items():
         path = f"{prefix}{info.alias or name}"
         annotation, optional = _unwrap(info.annotation)
         yield path, info, annotation, optional
@@ -122,7 +122,7 @@ def shapes(
         for path, info, annotation, optional in _fields(model, "", frozenset({model})):
             placement, sql, _ = _classify(annotation)
             stats = profile["paths"].get(path, {})
-            types_seen: dict[str, int] = stats.get("types", {})
+            types_seen = cast("dict[str, int]", stats.get("types", {}))
             found.setdefault(
                 path,
                 FieldShape(

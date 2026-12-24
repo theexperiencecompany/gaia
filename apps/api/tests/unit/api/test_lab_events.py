@@ -1,6 +1,6 @@
 """/api/v1/lab/events: token-only identity, the body wakes the todo watching the run."""
 
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from contextlib import ExitStack, contextmanager
 import json
 import time
@@ -33,7 +33,7 @@ from app.services.sandbox.local_sandbox import LocalDockerSandbox
 from app.utils.errors import AppError
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.todos import TodosTriggerFired
-from tests.helpers import captured_wide_event, signed_sandbox_token
+from tests.helpers import captured_wide_event, last_await, signed_sandbox_token
 
 # A real ObjectId: analytics refuses anything that is not a GAIA user id.
 USER_ID = "507f1f77bcf86cd799439011"
@@ -125,7 +125,7 @@ class _Seams:
 @contextmanager
 def _service_seams(
     todos: list[TodoDocument], *, paid: bool = True, lab_on: bool = True
-) -> Iterator[_Seams]:
+) -> Generator[_Seams]:
     """Mock the receiver's seams one layer down; fire_subscription itself runs for real."""
     seams = _Seams(paid=paid, lab_on=lab_on)
     seams.repo.find_active_by_user_and_trigger = AsyncMock(return_value=todos)
@@ -203,8 +203,8 @@ class TestLabEventsIdentityFromToken:
             patch(f"{BUDGET}.redis_cache", _redis()),
         ):
             await report_lab_event(_request({"kind": "idle"}), authorization=f"Bearer {token}")
-        assert record.await_args.args[0] == "run-1"
-        assert record.await_args.kwargs["user_id"] == USER_ID
+        assert last_await(record).args[0] == "run-1"
+        assert last_await(record).kwargs["user_id"] == USER_ID
 
     async def test_claude_hook_with_its_own_session_id_is_accepted_for_the_token_run(
         self,
@@ -220,7 +220,7 @@ class TestLabEventsIdentityFromToken:
             patch(f"{BUDGET}.redis_cache", _redis()),
         ):
             await report_lab_event(_request(body), authorization=_bearer(run_id="run-1"))
-        assert record.await_args.args[0] == "run-1"
+        assert last_await(record).args[0] == "run-1"
 
     async def test_body_is_forwarded_verbatim_with_the_token_user(self) -> None:
         body = {"kind": "permission", "raw": {"nested": {"list": [1, {"deep": True}]}}}
@@ -229,7 +229,7 @@ class TestLabEventsIdentityFromToken:
             patch(f"{BUDGET}.redis_cache", _redis()),
         ):
             response = await report_lab_event(_request(body), authorization=_bearer(user_id="u7"))
-        assert record.await_args.kwargs == {"user_id": "u7", "body": body}
+        assert last_await(record).kwargs == {"user_id": "u7", "body": body}
         assert response == LabEventResponse(ok=True, run_id="run-1")
 
     async def test_non_object_json_is_422(self) -> None:
@@ -400,7 +400,7 @@ class TestRecordLabEventWakesTheTodo:
         assert receipt == lab_events.LabEventReceipt(
             todo_id="c44474038d459e40e4714afe", kind="Stop"
         )
-        _, job, todo_id, origin = seams.enqueue.await_args.args
+        _, job, todo_id, origin = last_await(seams.enqueue).args
         assert (job, todo_id) == ("execute_tracked_todo", "c44474038d459e40e4714afe")
         assert isinstance(origin, TriggerOrigin)
         assert origin.trigger_name == SANDBOX_RUN_TRIGGER
@@ -410,7 +410,7 @@ class TestRecordLabEventWakesTheTodo:
     async def test_event_lands_on_the_todo_timeline(self) -> None:
         with _service_seams([_todo()]) as seams:
             await lab_events.record_lab_event("run-1", user_id=USER_ID, body={"kind": "idle"})
-        todo_id, user_id, event, _ = seams.activity.await_args.args
+        todo_id, user_id, event, _ = last_await(seams.activity).args
         assert (todo_id, user_id, event) == (
             "628b49d96dcde97a430dd4f5",
             USER_ID,
@@ -435,7 +435,7 @@ class TestRecordLabEventWakesTheTodo:
         with _service_seams([_todo()]) as seams:
             await lab_events.record_lab_event("run-1", user_id=USER_ID, body=body)
 
-        payload = seams.enqueue.await_args.args[3].payload
+        payload = last_await(seams.enqueue).args[3].payload
         assert payload == {
             "kind": "Stop",
             "event": {
@@ -454,7 +454,7 @@ class TestRecordLabEventWakesTheTodo:
             await lab_events.record_lab_event("run-1", user_id=USER_ID, body=body)
 
         assert len(json.dumps(body).encode()) == execute.LAB_EVENT_MAX_RAW_BYTES
-        assert seams.enqueue.await_args.args[3].payload == {"kind": "event", "event": body}
+        assert last_await(seams.enqueue).args[3].payload == {"kind": "event", "event": body}
         seams.log.warning.assert_not_called()
 
     def test_kind_falls_back_from_plugin_kind_to_hook_name_to_generic(self) -> None:

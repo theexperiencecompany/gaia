@@ -1,5 +1,5 @@
-import * as fs from "fs";
-import * as path from "path";
+import * as fs from "node:fs";
+import * as path from "node:path";
 import {
   runConcurrentInteractiveCommands,
   runInteractiveCommand,
@@ -35,7 +35,7 @@ export async function runLogs(): Promise<void> {
     );
   }
 
-  const setupMode = await detectSetupMode(repoPath);
+  const setupMode = detectSetupMode(repoPath);
   if (!setupMode) {
     throw new Error(
       "This GAIA install isn't set up yet, so it has no logs.\nFinish it with 'gaia up'.",
@@ -87,7 +87,7 @@ export async function runLogs(): Promise<void> {
           cmd: "powershell",
           args: [
             "-Command",
-            `Get-Content -Path '${devLogPath.replace(/'/g, "''")}' -Wait -Tail 200`,
+            `Get-Content -Path '${devLogPath.replaceAll("'", "''")}' -Wait -Tail 200`,
           ],
           cwd: repoPath,
         },

@@ -1,8 +1,8 @@
 "use client";
 
 import type { MyIntegrationItem } from "@shared/api/generated";
+import { IntegrationConnectCard } from "@shared/cards/IntegrationConnectCard";
 import { withStatus } from "@/app/[locale]/dev/connectors/fixtures";
-import IntegrationConnectionPrompt from "@/features/chat/components/bubbles/bot/IntegrationConnectionPrompt";
 import { GalleryCell } from "./GalleryCell";
 import type { CellScript } from "./useCellScript";
 
@@ -35,7 +35,7 @@ export function ConnectorCards({ cells }: { cells: CardCell[] }) {
             integrations={[cardIntegration]}
             script={script}
           >
-            <IntegrationConnectionPrompt
+            <IntegrationConnectCard
               integration_connection_required={{
                 integration_id: integration.id,
                 integration_name: integration.name,

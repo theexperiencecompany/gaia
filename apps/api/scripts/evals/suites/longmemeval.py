@@ -14,7 +14,9 @@ import json
 import os
 from pathlib import Path
 import random
-from typing import Any, ClassVar
+from typing import Any, ClassVar, cast, override
+
+from opik.evaluation.metrics.base_metric import BaseMetric
 
 from scripts.evals.core.cost import EvalCostTracker
 from scripts.evals.core.gates import SELF_SCORED, ExtraGates, validate_gates
@@ -22,6 +24,7 @@ from scripts.evals.core.providers import EvalConfig, ProviderConfig
 from scripts.evals.core.runner import Suite, register_suite
 from scripts.evals.core.scorers import ProviderQuality
 from scripts.evals.core.types import Case, CaseRun, InfraError
+from scripts.memory_benchmark.dataset import LmeItem
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data" / "longmemeval"
 DEFAULT_DATASET = DATA_DIR / "longmemeval_oracle.json"
@@ -107,14 +110,14 @@ class LongMemEvalSuite(Suite):
         self._offsets = offsets
         return offsets
 
-    def _read_item(self, question_id: str) -> dict[str, Any] | None:
+    def _read_item(self, question_id: str) -> LmeItem | None:
         offset = self._load_offsets().get(question_id)
         if offset is None:
             return None
         with self._jsonl_path().open("rb") as f:
             f.seek(offset)
             item = json.loads(f.readline())
-        return item if isinstance(item, dict) else None
+        return cast("LmeItem", item) if isinstance(item, dict) else None
 
     def _iter_items(self) -> list[dict[str, Any]]:
         """Transient full read for case listing; nothing retains the result."""
@@ -122,6 +125,7 @@ class LongMemEvalSuite(Suite):
         with sidecar.open() as f:
             return [json.loads(line) for line in f if line.strip()]
 
+    @override
     def load_cases(self, cfg: EvalConfig) -> list[Case]:
         del cfg
 
@@ -171,6 +175,7 @@ class LongMemEvalSuite(Suite):
             validate_gates(self.name, case.id, case.gates, self.EXTRA_GATES)
         return cases
 
+    @override
     def transport(
         self,
         case: Case,
@@ -208,16 +213,14 @@ class LongMemEvalSuite(Suite):
 
         if not self._backend_ready:
             from scripts.memory_benchmark import longmemeval as lme
+            from scripts.memory_benchmark.extraction_meter import meter_extraction
+            from scripts.memory_benchmark.replay import benchmark_clock
 
             lme.init_postgresql_engine()
             lme.register_llm_providers()
-
-            import app.memory.extraction as extraction_mod
-
-            extraction_mod._SILENT_CONFIG = {
-                **extraction_mod._SILENT_CONFIG,
-                "callbacks": [tracker],
-            }
+            meter_extraction(tracker)
+            # Open for the process: every case sets its own date.
+            benchmark_clock()
             self._backend_ready = True
 
         try:
@@ -259,6 +262,7 @@ class LongMemEvalSuite(Suite):
             tokens_out=tracker.total_output - tokens_out_before,
         )
 
+    @override
     def score(self, case: Case, run: CaseRun) -> dict[str, float]:
         del case
         if run.error:
@@ -266,6 +270,7 @@ class LongMemEvalSuite(Suite):
         exact = run.end_state or {}
         return {"gaia_exact": float(exact.get("gaia_exact", 0.0))}
 
-    def finalize_scorers(self, cfg: EvalConfig) -> list[object]:
+    @override
+    def finalize_scorers(self, cfg: EvalConfig) -> list[BaseMetric]:
         del cfg
         return [ProviderQuality()]

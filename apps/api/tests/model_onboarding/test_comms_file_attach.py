@@ -6,9 +6,10 @@ Needs OPENAI_API_KEY (or COMMS_EVAL_VIA_OPENROUTER=1). One model call per case: 
 reports finished work which wrote two files.
 """
 
-from typing import Any, cast
+from typing import Any
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langgraph.store.memory import InMemoryStore
 import pytest
 
 from app.agents.core.graph_builder.build_graph import comms_tools
@@ -19,6 +20,7 @@ from app.constants.chat import ConversationSource
 from app.constants.comms import ANSWERED_TOOL_NAME
 from app.constants.conversation import MESSAGE_HANDLE, WORK_DONE_NOTE, WORK_FILES_NOTE
 from app.constants.general import CALL_EXECUTOR_NAME
+from app.override.langgraph_bigtool.utils import State
 from tests._harness.context_chain import comms_turn_messages
 from tests.model_onboarding.test_comms_executor_status import _model
 
@@ -45,11 +47,8 @@ async def _report_step(request: str) -> AIMessage:
         query=f"{MESSAGE_HANDLE.format(seq=1)}{request}",
         scope=MessageScope(source=ConversationSource.TELEGRAM),
     )
-    first = cast(
-        AIMessage,
-        await model.ainvoke(
-            manage_system_prompts_node(cast(Any, {"messages": built}), config, None)["messages"]
-        ),
+    first = await model.ainvoke(
+        manage_system_prompts_node(State(messages=[*built]), config, InMemoryStore())["messages"]
     )
     calls = [call for call in first.tool_calls if call["name"] == CALL_EXECUTOR_NAME]
     if not calls:
@@ -62,8 +61,8 @@ async def _report_step(request: str) -> AIMessage:
         HumanMessage(content=WORK_DONE_NOTE.format(report=WORK_REPORT)),
         HumanMessage(content=WORK_FILES_NOTE.format(paths=", ".join(FILES))),
     ]
-    ordered = manage_system_prompts_node(cast(Any, {"messages": thread}), config, None)
-    return cast(AIMessage, await model.ainvoke(ordered["messages"]))
+    ordered = manage_system_prompts_node(State(messages=[*thread]), config, InMemoryStore())
+    return await model.ainvoke(ordered["messages"])
 
 
 def _attached(step: AIMessage) -> list[str]:

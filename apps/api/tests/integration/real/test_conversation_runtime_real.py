@@ -6,14 +6,22 @@ context slots, and the instant reaction, which is never asked for.
 """
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping, Sequence
+from collections.abc import (
+    AsyncGenerator,
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Generator,
+    Mapping,
+    Sequence,
+)
 from contextlib import AsyncExitStack, asynccontextmanager, contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from functools import partial
 import json
 import time
-from typing import Any, Protocol, TypeVar, cast
+from typing import Any, Protocol, TypeVar
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
@@ -307,7 +315,7 @@ from shared.py.ids import new_object_id
 from shared.py.wide_events import _spawned_tasks
 from tests.e2e._harness.graph_run import call as graph_call, comms_graph
 from tests.factories import stable_object_id
-from tests.helpers import item_text, shown_items
+from tests.helpers import item_text, last_await, present, shown_items
 from tests.integration.real.ledger_fixtures import Edges
 from tests.unit.services.conversation.log_helpers import described, workflow_run
 from tests.unit.services.conversation.runtime_doubles import ScriptedApprovals
@@ -425,20 +433,17 @@ class RigFactory(Protocol):
 
 
 def _run_config(conversation_id: str, user_id: str) -> AgentRunnableConfig:
-    return cast(
-        AgentRunnableConfig,
-        {
-            "configurable": {
-                "thread_id": conversation_id,
-                "conversation_id": conversation_id,
-                "user_id": user_id,
-                "agent_name": "comms_agent",
-            },
-            "metadata": {"user_id": user_id},
-            "recursion_limit": 25,
+    return {
+        "configurable": {
+            "thread_id": conversation_id,
+            "conversation_id": conversation_id,
+            "user_id": user_id,
             "agent_name": "comms_agent",
         },
-    )
+        "metadata": {"user_id": user_id},
+        "recursion_limit": 25,
+        "agent_name": "comms_agent",
+    }
 
 
 def _turn_builder(
@@ -525,8 +530,11 @@ async def rig_for(
             return Rig(conversation_id, user_id, ports, effects, turns)
 
         yield build
-        for task in running_steps():
+        steps = running_steps()
+        for task in steps:
             task.cancel()
+        # A cancelled step still holds its connection until it has unwound.
+        await asyncio.gather(*steps, return_exceptions=True)
 
 
 @pytest.fixture
@@ -1007,7 +1015,7 @@ WORK_TURN = _Budget(postgres=46, postgres_before_text=21, redis=32, redis_before
 
 
 @contextmanager
-def _counting_statements(engine: AsyncEngine) -> Iterator[list[str]]:
+def _counting_statements(engine: AsyncEngine) -> Generator[list[str]]:
     """Record every statement the repository engine sends while the block runs."""
     statements: list[str] = []
 
@@ -1031,7 +1039,7 @@ def _counting_statements(engine: AsyncEngine) -> Iterator[list[str]]:
 @contextmanager
 def _marking_reply_opens(
     rig: Rig, statements: list[str], trips: list[float], marks: list[tuple[int, int]]
-) -> Iterator[None]:
+) -> Generator[None]:
     """Just before the turn's reply is appended, note the statements and Redis trips so far."""
     append_fenced = rig.ports.log.append_fenced
 
@@ -1072,11 +1080,12 @@ class _Turn:
 
 async def _measured_turn(rig: Rig, engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch) -> _Turn:
     """Submit a second message, settle, and count what its turn cost before its first text and in all."""
-    # The memory node's spawned retain and precompute are no turn's own: unawaited, so the first
-    # turn's lands in the second's window, and their cost depends on the process's Postgres and models.
+    # The spawned memory work (retain, precompute, chat index) is no turn's own: unawaited, so the
+    # first turn's lands in the second's window, and it costs what the process's models make it.
     with (
         patch(f"{memory_node.__module__}._store_user_memory_background", new=AsyncMock()),
         patch(f"{memory_node.__module__}._precompute_next_turn_background", new=AsyncMock()),
+        patch("app.services.conversation.composition.index_chat", new=AsyncMock()),
     ):
         await rig.send("m1", "hi")
         await rig.settle()
@@ -2243,7 +2252,7 @@ async def _todo_rig(
     model: GatedModel,
     todo: TodoDocument,
     executor: Callable[..., Awaitable[object]],
-) -> AsyncIterator[tuple[Rig, _TodoDelivery]]:
+) -> AsyncGenerator[tuple[Rig, _TodoDelivery]]:
     rig = await rig_for(model, build_turn=build_comms_turn)
     repo = MagicMock()
     repo.get_by_id = AsyncMock(return_value=todo.model_copy(update={"user_id": rig.user_id}))
@@ -2304,12 +2313,12 @@ async def test_a_todo_wake_gets_one_write_up_in_its_chat_and_that_write_up_is_wh
     assert any("tracked todo" in text for text in humans(model.prompts[0]))
     delivery.sent.assert_awaited_once()
     assert (
-        delivery.sent.await_args.args[0].message
+        last_await(delivery.sent).args[0].message
         == "Acme accepted the quote and asked for the invoice"
     )
-    assert delivery.finished.await_args.args[2] == "run_acme"
+    assert last_await(delivery.finished).args[2] == "run_acme"
     assert {"outcome=delivered", "platform=telegram"} <= set(
-        delivery.finished.await_args.args[3].split()
+        last_await(delivery.finished).args[3].split()
     )
     # The todo's chat is reached from the todo: its write-up leaves no unread dot.
     assert await _unread(rig) is False
@@ -2329,7 +2338,7 @@ async def test_a_thread_todos_raw_report_never_reaches_the_user(rig_for: RigFact
         await run_todo_on_executor(_todo_request(rig, todo))
         await rig.settle()
     delivery.sent.assert_awaited_once()
-    request = delivery.sent.await_args.args[0]
+    request = last_await(delivery.sent).args[0]
     assert request.message == "The Vercel build on PR 55 is still running; lint and types passed"
     assert report not in (request.message, request.content.body)
 
@@ -2437,7 +2446,7 @@ async def test_a_todo_run_that_found_nothing_for_the_user_settles_silent_and_sen
     ]
     assert [(r.text, r.tool_data) for r in await rig.of(Reply)] == [("", ())]
     delivery.sent.assert_not_awaited()
-    assert delivery.finished.await_args.args[3].startswith("outcome=nothing_to_report ")
+    assert last_await(delivery.finished).args[3].startswith("outcome=nothing_to_report ")
 
 
 @pytest.mark.service
@@ -2587,7 +2596,7 @@ async def _the_run_that_wrote_the_playbook(rig: Rig, workflow: Workflow) -> None
 
 
 @contextmanager
-def _replay_seams(rig: Rig, replay: _GatedReplay) -> Iterator[None]:
+def _replay_seams(rig: Rig, replay: _GatedReplay) -> Generator[None]:
     """Replay against the rig's conversation; the tools answer through replay, the narration says Two sent."""
     with (
         patch.object(
@@ -2660,7 +2669,7 @@ def _hand_off_work(
 @asynccontextmanager
 async def _fire_rig(
     rig_for: RigFactory, model: GatedModel, turns: _Turns
-) -> AsyncIterator[tuple[Rig, AsyncMock]]:
+) -> AsyncGenerator[tuple[Rig, AsyncMock]]:
     """Build a workflow conversation answered by model, with the chat-app delivery recorded."""
     rig = await rig_for(model, build_turn=turns.build)
     notified = AsyncMock()
@@ -2699,12 +2708,15 @@ async def test_a_fire_gets_one_reply_in_its_conversation_and_the_job_sees_succes
     ]
     assert [answers for _outcome, answers in await rig.answered()][-1][-1] == "workflow:exec_a"
     notified.assert_awaited_once()
-    assert notified.await_args.args[3] == "Three unread: rent, dentist, flights"
+    assert last_await(notified).args[3] == "Three unread: rent, dentist, flights"
     fired_turn = turns.configurable(0)
     assert fired_turn["stream_id"] == "exec_a"
     assert fired_turn["workflow_id"] == workflow.id
     assert fired_turn["execution_mode"] == "background"
-    assert any("Scheduled workflow: Morning inbox" in m for m in fired_turn["user_messages"])
+    assert any(
+        "Scheduled workflow: Morning inbox" in m
+        for m in present(present(fired_turn)["user_messages"])
+    )
     assert any("Fetch mail" in text for text in humans(model.prompts[0]))
 
 
@@ -2754,7 +2766,7 @@ async def test_a_fire_hands_its_work_to_the_executor_through_call_executor(
     [handed] = [m for m in model.prompts[1] if isinstance(m, ToolMessage)]
     assert (str(handed.content)[:22], handed.status) == ("Handed to the executor", "success")
     assert [work.answers for work in await rig.of(WorkStarted)] == [("workflow:exec_h",)]
-    assert notified.await_args.args[3] == "Three unread: rent, dentist, flights"
+    assert last_await(notified).args[3] == "Three unread: rent, dentist, flights"
 
 
 @pytest.mark.service
@@ -2862,8 +2874,8 @@ async def test_a_successful_fire_records_success_and_emits_workflow_executed_onc
         c.args[1] for c in captured.call_args_list if isinstance(c.args[1], WorkflowExecuted)
     ]
     assert executed == [WorkflowExecuted(workflow_id=workflow.id, trigger_type="schedule")]
-    assert completed.await_args.kwargs["status"] == "success"
-    assert completed.await_args.kwargs["conversation_id"] == rig.conversation_id
+    assert last_await(completed).kwargs["status"] == "success"
+    assert last_await(completed).kwargs["conversation_id"] == rig.conversation_id
     notified.assert_awaited_once()
 
 
@@ -3245,7 +3257,7 @@ async def test_a_fire_that_outlives_its_wait_is_handed_on_never_stopped(
             )
         entries = await rig.ports.log.read_after(rig.conversation_id, rig.user_id, 0)
         assert not any(isinstance(logged.entry, StopRequested) for logged in entries)
-        (wait,) = handed.await_args.args
+        (wait,) = last_await(handed).args
         assert (wait.execution_id, wait.conversation_id) == ("exec_t", rig.conversation_id)
         # Its run is still going, as it should be; the user's Stop is what ends it.
         await record_user_stop(rig.conversation_id, rig.user_id, "s1")
@@ -3979,7 +3991,7 @@ async def test_a_tool_heavy_turn_shows_the_same_screen_live_and_on_reload(
 
 
 @contextmanager
-def _jev_out_of_credit() -> Iterator[None]:
+def _jev_out_of_credit() -> Generator[None]:
     """Refuse every classifier call, as OpenRouter does with no credit left."""
     refused = httpx.Response(402, request=httpx.Request("POST", decisions_url(None)))
     with (

@@ -1,5 +1,5 @@
 import { expect } from "e2e";
-import { APPROVAL_COPY } from "../apps/web/src/features/chat/constants/approvalCopy";
+import { APPROVAL_COPY } from "../libs/shared/ts/src/chat/approvalCopy";
 import { test } from "./support/fixtures";
 import {
   firstShownAt,

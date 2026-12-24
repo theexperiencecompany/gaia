@@ -42,6 +42,7 @@ import os
 from pathlib import Path
 import sys
 import tarfile
+from typing import cast
 
 from dotenv import load_dotenv
 from e2b import Template
@@ -253,7 +254,7 @@ def build(name: str, memory_mb: int = MEMORY_MB_DEFAULT, cpu_count: int = CPU_CO
     if not template_id:
         raise SystemExit(f"Build did not return a template id (got: {info!r})")
     print(template_id)
-    return template_id
+    return cast("str", template_id)
 
 
 def main() -> int:

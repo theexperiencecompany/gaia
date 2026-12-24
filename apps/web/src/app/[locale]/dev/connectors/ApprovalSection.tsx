@@ -1,16 +1,14 @@
 "use client";
 
+import { ApprovalRequestCard } from "@shared/cards/ApprovalRequestCard";
+import { ToolCallRow } from "@shared/cards/thread/ToolCallRow";
+import type { ApprovalReceipt } from "@shared/cards/thread/thread.types";
+import { APPROVAL_COPY } from "@shared/chat/approvalCopy";
 import {
   REST_WRITE_APPROVAL,
   RUN_CONNECTOR_CALL,
   SDK_SCRIPT_APPROVAL,
 } from "@/app/[locale]/dev/connectors/fixtures";
-import ApprovalRequestSection from "@/features/chat/components/bubbles/bot/ApprovalRequestSection";
-import {
-  type ApprovalReceipt,
-  ToolCallRow,
-} from "@/features/chat/components/bubbles/bot/ToolCallRow";
-import { APPROVAL_COPY } from "@/features/chat/constants/approvalCopy";
 import { GalleryCell, GallerySection } from "./GalleryCell";
 
 const SETTLED_ROWS: { state: string; outcome?: ApprovalReceipt }[] = [
@@ -53,7 +51,7 @@ export function ApprovalSection() {
     >
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         <GalleryCell component="ApprovalRequestSection" state="REST write: ask">
-          <ApprovalRequestSection data={REST_WRITE_APPROVAL} />
+          <ApprovalRequestCard data={REST_WRITE_APPROVAL} />
         </GalleryCell>
         <GalleryCell
           component="ApprovalRequestSection"
@@ -61,14 +59,14 @@ export function ApprovalSection() {
           script={{ pressLabel: APPROVAL_COPY.moreOptions }}
         >
           <div className="min-h-56">
-            <ApprovalRequestSection data={REST_WRITE_APPROVAL} />
+            <ApprovalRequestCard data={REST_WRITE_APPROVAL} />
           </div>
         </GalleryCell>
         <GalleryCell
           component="ApprovalRequestSection"
           state="SDK script: ask, no always allow"
         >
-          <ApprovalRequestSection data={SDK_SCRIPT_APPROVAL} />
+          <ApprovalRequestCard data={SDK_SCRIPT_APPROVAL} />
         </GalleryCell>
       </div>
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">

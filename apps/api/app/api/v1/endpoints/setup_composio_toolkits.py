@@ -69,9 +69,9 @@ async def get_composio_toolkit(
 
 
 @router.post("/composio/toolkits/{slug}", status_code=201)
-@limiter.limit("20/minute")
+@limiter.route("20/minute")
 async def enable_composio_toolkit(
-    request: Request,  # noqa: ARG001 -- slowapi's @limiter.limit requires request in the handler signature
+    request: Request,  # noqa: ARG001 -- slowapi's limit requires request in the handler signature
     slug: str,
     body: EnableComposioToolkitRequest,
     user: Annotated[AuthenticatedUser, Depends(require_instance_admin)],

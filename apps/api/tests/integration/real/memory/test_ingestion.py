@@ -15,9 +15,11 @@ from redis.asyncio import Redis
 from app.constants.memory import CONSOLIDATION_PENDING_KEY, MemorySourceType, ReconcileOutcome
 from app.memory import consolidation
 from app.memory.engine import RetainResult, memory_engine
+from app.memory.mappers import entry_to_note, row_to_entry
 from app.memory.pg_store import journal_entries
-from app.memory.schemas import ExtractedMemoryBatch
+from app.memory.schemas import ExtractedFact, ExtractedMemoryBatch
 from tests.integration.real.memory.llm import (
+    FactGraph,
     FakeMemoryLLM,
     human_prompt,
     make_batch,
@@ -60,14 +62,18 @@ async def test_full_retain_persists_facts_graph_and_journal(
                 "Arjun's girlfriend Nadia's birthday is March 12.",
                 category="relationships",
                 importance=0.9,
-                entities=[("Arjun", "person"), ("Nadia", "person")],
-                edges=[("Arjun", "is dating", "Nadia")],
+                graph=FactGraph(
+                    entities=[("Arjun", "person"), ("Nadia", "person")],
+                    edges=[("Arjun", "is dating", "Nadia")],
+                ),
             ),
             make_fact(
                 "Arjun works at TechNova as a backend engineer.",
                 category="work",
-                entities=[("Arjun", "person"), ("TechNova", "organization")],
-                edges=[("Arjun", "works at", "TechNova")],
+                graph=FactGraph(
+                    entities=[("Arjun", "person"), ("TechNova", "organization")],
+                    edges=[("Arjun", "works at", "TechNova")],
+                ),
             ),
             make_fact("Arjun is vegetarian.", category="food-preferences"),
         ],
@@ -112,6 +118,24 @@ async def test_full_retain_persists_facts_graph_and_journal(
     ]
 
 
+@pytest.mark.regression
+async def test_a_fact_dated_without_a_timezone_is_stored_with_the_rest_of_its_batch(
+    memory_user: str, fake_llm: FakeMemoryLLM
+) -> None:
+    dated = ExtractedFact.model_validate(
+        make_fact("Arjun flies to Lisbon on January 9, 2027.").model_dump()
+        | {"occurred_start": "2027-01-09T00:00:00"}
+    )
+
+    await _retain(memory_user, fake_llm, make_batch([dated, make_fact("Arjun is vegetarian.")]))
+
+    rows = {row.content: row for row in await fetch_memory_rows(memory_user)}
+    assert set(rows) == {"Arjun flies to Lisbon on January 9, 2027.", "Arjun is vegetarian."}
+    assert "[occurred 2027-01-09]" in entry_to_note(
+        row_to_entry(rows["Arjun flies to Lisbon on January 9, 2027."], [])
+    )
+
+
 async def test_entities_dedupe_case_insensitively_across_retains(
     memory_user: str, fake_llm: FakeMemoryLLM
 ) -> None:
@@ -123,7 +147,7 @@ async def test_entities_dedupe_case_insensitively_across_retains(
                 make_fact(
                     "Arjun's girlfriend Nadia's birthday is March 12.",
                     category="relationships",
-                    entities=[("Nadia", "person")],
+                    graph=FactGraph(entities=[("Nadia", "person")]),
                 )
             ]
         ),
@@ -136,7 +160,7 @@ async def test_entities_dedupe_case_insensitively_across_retains(
                 make_fact(
                     "nadia is allergic to shellfish.",
                     category="relationships",
-                    entities=[("nadia", "person")],
+                    graph=FactGraph(entities=[("nadia", "person")]),
                 )
             ]
         ),
@@ -166,8 +190,7 @@ async def test_edges_are_idempotent_across_repeat_retains(
                 make_fact(
                     "Arjun is dating Nadia.",
                     category="relationships",
-                    entities=entities,
-                    edges=edge,
+                    graph=FactGraph(entities=entities, edges=edge),
                 )
             ]
         ),
@@ -182,8 +205,7 @@ async def test_edges_are_idempotent_across_repeat_retains(
                 make_fact(
                     "Arjun booked a table at Burma Burma for Friday evening.",
                     category="food-preferences",
-                    entities=entities,
-                    edges=edge,
+                    graph=FactGraph(entities=entities, edges=edge),
                 )
             ]
         ),
@@ -250,7 +272,7 @@ async def test_concurrent_retains_do_not_corrupt_graph_or_journal(
                 make_fact(
                     content,
                     category=category,
-                    entities=[("Marco", "person")],
+                    graph=FactGraph(entities=[("Marco", "person")]),
                 )
             ],
             entries=[entry_texts[index]],

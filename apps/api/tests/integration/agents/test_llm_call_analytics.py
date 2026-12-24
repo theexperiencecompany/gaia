@@ -28,7 +28,7 @@ from app.services import llm_metering
 from app.services.cost_budget import BudgetCheck
 from shared.py.analytics.catalog.agents import AiLlmCallCompleted
 from shared.py.ids import new_object_id
-from tests.helpers import BindableToolsFakeModel
+from tests.helpers import BindableToolsFakeModel, last_await
 from tests.integration.agents.test_comms_agent_flow import (
     _common_patches,
     _make_catalog_store_mock,
@@ -110,7 +110,7 @@ async def test_a_graph_call_emits_exactly_one_completed_event_carrying_the_ledge
     await _run_one_turn(posthog, ledger)
 
     ledger.assert_awaited_once()
-    row: LLMCallDocument = ledger.await_args.args[0]
+    row: LLMCallDocument = last_await(ledger).args[0]
     completed = [c for c in _captured(posthog) if c["event"] == AiLlmCallCompleted.event]
     assert len(completed) == 1
     assert completed[0]["properties"]["cost_usd"] == row.cost_usd == _PROVIDER_COST

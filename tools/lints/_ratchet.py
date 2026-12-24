@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
 import subprocess
+from typing import override
 
 from _common import Violation, report_rule
 
@@ -52,6 +53,7 @@ class Deferral:
         until, reason = field.removeprefix(DEFERRAL_PREFIX).split("; ", 1)
         return cls(date.fromisoformat(until), reason)
 
+    @override
     def __str__(self) -> str:
         return f"{DEFERRAL_PREFIX}{self.until.isoformat()}; {self.reason}"
 

@@ -1,7 +1,7 @@
 """The comms fast lane: query tokens, the semantic deadline, the rendered block, and the next-turn precompute."""
 
 import asyncio
-from collections.abc import AsyncIterator, Coroutine
+from collections.abc import AsyncGenerator, Coroutine
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from types import SimpleNamespace
@@ -59,6 +59,9 @@ _IN_TIME = 5.0
 _ALREADY_LATE = 0.0
 
 
+_Rows = list[tuple[SimpleNamespace, float]]
+
+
 @dataclass
 class _Lane:
     """The lane's patched sources, and the semantic steps it spawned."""
@@ -68,36 +71,36 @@ class _Lane:
     candidates: AsyncMock
     build: AsyncMock
     log: MagicMock
-    steps: list[asyncio.Task[list[str]]]
+    steps: list[asyncio.Task[_Rows]]
 
 
 def _row(memory_id: str) -> tuple[SimpleNamespace, float]:
     return SimpleNamespace(id=memory_id), 0.0
 
 
-#: What the store returns: the semantic hits by id, else the pinned and word matches.
+#: What the vector search and the store return.
 _SEMANTIC_ROWS = [_row("s1")]
 _WORD_ROWS = [_row("p1"), _row("s1"), _row("w1")]
 
 
 async def _store(
-    _user_id: str, _tokens: list[str], _pinned: list[str], _limit: int, *, semantic_ids: list[str]
+    _user_id: str, _tokens: list[str], _pinned: list[str], _limit: int
 ) -> list[tuple[SimpleNamespace, float]]:
-    return _SEMANTIC_ROWS if semantic_ids else _WORD_ROWS
+    return _WORD_ROWS
 
 
 @asynccontextmanager
-async def _lane(semantic: AsyncMock, *, budget: float) -> AsyncIterator[_Lane]:
+async def _lane(semantic: AsyncMock, *, budget: float) -> AsyncGenerator[_Lane]:
     """Patch the lane's sources; on exit, cancel and await any step still running."""
-    steps: list[asyncio.Task[list[str]]] = []
+    steps: list[asyncio.Task[_Rows]] = []
 
-    def spawn(coro: Coroutine[object, object, list[str]], *, name: str) -> asyncio.Task[list[str]]:
+    def spawn(coro: Coroutine[object, object, _Rows], *, name: str) -> asyncio.Task[_Rows]:
         task = spawn_background_task(coro, name=name)
         steps.append(task)
         return task
 
     with (
-        patch.object(fast_recall, "_semantic_ids", new=semantic),
+        patch.object(fast_recall, "_semantic_rows", new=semantic),
         patch.object(fast_recall, "_pinned_ids", new=AsyncMock(return_value=["p1"])) as pinned,
         patch.object(pg_store, "fast_candidates", new=AsyncMock(side_effect=_store)) as candidates,
         patch.object(
@@ -132,10 +135,10 @@ async def _answer() -> list[MemoryEntry]:
     )
 
 
-def _late(release: asyncio.Event, result: list[str] | Exception) -> AsyncMock:
+def _late(release: asyncio.Event, result: _Rows | Exception) -> AsyncMock:
     """Build a semantic step that answers only once released: after the lane has moved on."""
 
-    async def step(_user_id: str, _query: str) -> list[str]:
+    async def step(_user_id: str, _query: str) -> _Rows:
         await release.wait()
         if isinstance(result, Exception):
             raise result
@@ -145,21 +148,18 @@ def _late(release: asyncio.Event, result: list[str] | Exception) -> AsyncMock:
 
 
 async def test_an_embedding_in_time_ranks_its_hits_first() -> None:
-    async with _lane(AsyncMock(return_value=["s1"]), budget=_IN_TIME) as lane:
+    async with _lane(AsyncMock(return_value=_SEMANTIC_ROWS), budget=_IN_TIME) as lane:
         await _answer()
 
     lane.semantic.assert_awaited_once_with("u1", QUERY)
     lane.pinned.assert_awaited_once_with("u1", "c1")
-    assert lane.candidates.await_count == 2
     lane.candidates.assert_has_awaits(
         [
-            call("u1", [], [], 1, semantic_ids=["s1"]),
             call(
                 "u1",
                 fast_recall.fts_tokens(QUERY),
                 ["p1"],
                 MEMORY_RECALL_BLOCK_LIMIT,
-                semantic_ids=[],
             ),
         ],
         any_order=True,
@@ -172,11 +172,11 @@ async def test_an_embedding_in_time_ranks_its_hits_first() -> None:
 async def test_the_word_search_runs_while_the_embedding_is_still_pending() -> None:
     release, searched = asyncio.Event(), asyncio.Event()
 
-    async def store(*args: object, semantic_ids: list[str]) -> list[tuple[SimpleNamespace, float]]:
+    async def store(*args: object) -> _Rows:
         searched.set()
-        return _SEMANTIC_ROWS if semantic_ids else _WORD_ROWS
+        return _WORD_ROWS
 
-    async with _lane(_late(release, ["s1"]), budget=_IN_TIME) as lane:
+    async with _lane(_late(release, _SEMANTIC_ROWS), budget=_IN_TIME) as lane:
         lane.candidates.side_effect = store
         lane_answer = asyncio.create_task(_answer())
         # Bounded: a lane that searches only after the embedding never reads here.
@@ -186,29 +186,25 @@ async def test_the_word_search_runs_while_the_embedding_is_still_pending() -> No
         await lane_answer
 
     assert searched_before_the_embedding == [
-        call(
-            "u1", fast_recall.fts_tokens(QUERY), ["p1"], MEMORY_RECALL_BLOCK_LIMIT, semantic_ids=[]
-        )
+        call("u1", fast_recall.fts_tokens(QUERY), ["p1"], MEMORY_RECALL_BLOCK_LIMIT)
     ]
 
 
 async def test_the_block_is_capped_after_the_semantic_hits_are_merged() -> None:
-    hits = [f"s{i}" for i in range(MEMORY_RECALL_BLOCK_LIMIT)]
-    many = [_row(memory_id) for memory_id in hits]
-    async with _lane(AsyncMock(return_value=hits), budget=_IN_TIME) as lane:
-        lane.candidates.side_effect = lambda *_a, semantic_ids: many if semantic_ids else _WORD_ROWS
+    many = [_row(f"s{i}") for i in range(MEMORY_RECALL_BLOCK_LIMIT)]
+    async with _lane(AsyncMock(return_value=many), budget=_IN_TIME) as lane:
         await _answer()
 
     lane.build.assert_awaited_once_with(many)
 
 
 async def test_a_late_embedding_still_returns_pinned_and_word_matches() -> None:
-    async with _lane(_late(asyncio.Event(), ["s1"]), budget=_ALREADY_LATE) as lane:
+    async with _lane(_late(asyncio.Event(), _SEMANTIC_ROWS), budget=_ALREADY_LATE) as lane:
         entries = await _answer()
 
     assert entries == [MemoryEntry(content="Lives in Berlin.")]
     lane.candidates.assert_awaited_once_with(
-        "u1", fast_recall.fts_tokens(QUERY), ["p1"], MEMORY_RECALL_BLOCK_LIMIT, semantic_ids=[]
+        "u1", fast_recall.fts_tokens(QUERY), ["p1"], MEMORY_RECALL_BLOCK_LIMIT
     )
     lane.build.assert_awaited_once_with(_WORD_ROWS)
 
@@ -219,7 +215,7 @@ async def test_words_alone_still_search_when_nothing_is_pinned() -> None:
         await _answer()
 
     lane.candidates.assert_awaited_once_with(
-        "u1", fast_recall.fts_tokens(QUERY), [], MEMORY_RECALL_BLOCK_LIMIT, semantic_ids=[]
+        "u1", fast_recall.fts_tokens(QUERY), [], MEMORY_RECALL_BLOCK_LIMIT
     )
 
 
@@ -235,13 +231,13 @@ async def test_a_late_embedding_is_counted_and_named_on_the_turn() -> None:
 
 async def test_a_late_embedding_keeps_running_for_the_next_turn() -> None:
     release = asyncio.Event()
-    async with _lane(_late(release, ["s1"]), budget=_ALREADY_LATE) as lane:
+    async with _lane(_late(release, _SEMANTIC_ROWS), budget=_ALREADY_LATE) as lane:
         await _answer()
         release.set()
         [step] = lane.steps
         await asyncio.wait({step})
 
-    assert step.result() == ["s1"]
+    assert step.result() == _SEMANTIC_ROWS
 
 
 async def test_a_late_step_that_fails_is_reported_under_its_task_name() -> None:
@@ -313,24 +309,20 @@ async def test_a_failing_lane_costs_only_its_own_section() -> None:
     assert block == ""
 
 
-class TestSemanticIds:
+class TestSemanticRows:
     """The hosted-model vector lookup behind the fast lane's semantic leg."""
 
-    async def test_hits_are_returned_as_ids_from_the_hosted_model_above_the_floor(self) -> None:
-        nearest = AsyncMock(return_value=[("m1", 0.9), ("m2", 0.7)])
-        has = AsyncMock(return_value=True)
+    async def test_hits_come_from_the_hosted_model_above_the_floor(self) -> None:
+        nearest = AsyncMock(return_value=_SEMANTIC_ROWS)
         embed = AsyncMock(return_value=[0.5])
         with (
             patch.object(hosted, "configured", return_value=True),
-            patch.object(memory_vectors, "has_memories", new=has),
             patch.object(fast_recall, "embed_query", new=embed),
             patch.object(memory_vectors, "nearest_memories", new=nearest),
         ):
-            ids = await fast_recall._semantic_ids("u1", QUERY)
+            assert await fast_recall._semantic_rows("u1", QUERY) == _SEMANTIC_ROWS
 
-        assert ids == ["m1", "m2"]
         embed.assert_awaited_once_with(QUERY, interactive=True)
-        has.assert_awaited_once_with("u1", MEMORY_VECTOR_MODEL)
         nearest.assert_awaited_once_with(
             "u1",
             MEMORY_VECTOR_MODEL,
@@ -339,24 +331,14 @@ class TestSemanticIds:
             min_similarity=FAST_RECALL_MIN_SIMILARITY,
         )
 
-    async def test_without_an_openai_key_nothing_is_searched(self) -> None:
-        has = AsyncMock(return_value=True)
+    async def test_without_an_openai_key_nothing_is_embedded(self) -> None:
+        embed = AsyncMock()
         with (
             patch.object(hosted, "configured", return_value=False),
-            patch.object(memory_vectors, "has_memories", new=has),
+            patch.object(fast_recall, "embed_query", new=embed),
         ):
-            assert await fast_recall._semantic_ids("u1", QUERY) == []
-        has.assert_not_awaited()
-
-    async def test_a_user_with_no_hosted_vectors_is_not_embedded_for(self) -> None:
-        query_vector = AsyncMock(return_value=[0.5])
-        with (
-            patch.object(hosted, "configured", return_value=True),
-            patch.object(memory_vectors, "has_memories", new=AsyncMock(return_value=False)),
-            patch.object(fast_recall, "embed_query", new=query_vector),
-        ):
-            assert await fast_recall._semantic_ids("u1", QUERY) == []
-        query_vector.assert_not_awaited()
+            assert await fast_recall._semantic_rows("u1", QUERY) == []
+        embed.assert_not_awaited()
 
 
 class TestOneEmbeddingPerTurn:
@@ -372,11 +354,10 @@ class TestOneEmbeddingPerTurn:
 
         monkeypatch.setattr(hosted, "configured", lambda: True)
         monkeypatch.setattr(hosted, "embed_query", embed_query)
-        monkeypatch.setattr(memory_vectors, "has_memories", AsyncMock(return_value=True))
         monkeypatch.setattr(memory_vectors, "nearest_memories", AsyncMock(return_value=[]))
 
         start_query_embedding(QUERY)
-        await fast_recall._semantic_ids("u1", QUERY)
+        await fast_recall._semantic_rows("u1", QUERY)
         assert await memory_retrieval._embed_query_interactive(QUERY) == [0.5]
 
         assert embedded == [QUERY]

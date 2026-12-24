@@ -38,8 +38,6 @@ function renderBubble(over: Partial<BubbleProps> = {}, children?: ReactNode) {
   return render(<ChatBubbleBot {...props}>{children}</ChatBubbleBot>);
 }
 
-const MEMORY = { type: "memory_stored" } as ChatBubbleBotProps["memory_data"];
-
 describe("ChatBubbleBot visibility", () => {
   it("renders nothing while loading before any content arrives", () => {
     const { container } = renderBubble({ loading: true });
@@ -151,19 +149,6 @@ describe("ChatBubbleBot avatar", () => {
 });
 
 describe("ChatBubbleBot attachments", () => {
-  it("shows the memory indicator only when an opener is wired", () => {
-    const { unmount } = renderBubble({ text: "hi", memory_data: MEMORY });
-    expect(screen.queryByText("memory stored")).toBeNull();
-    unmount();
-
-    renderBubble({
-      text: "hi",
-      memory_data: MEMORY,
-      onOpenMemoryModal: () => undefined,
-    });
-    expect(screen.getByText("memory stored")).toBeDefined();
-  });
-
   it("shows no reaction badge on GAIA's own bubble", () => {
     renderBubble({
       text: "hi",

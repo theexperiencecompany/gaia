@@ -41,6 +41,7 @@ from app.services.conversation.ports import (
     Summarized,
 )
 from app.utils.message_breaks import strip_partial_message_break
+from app.utils.narrowing import is_str_mapping
 from shared.py.conversation_wire import ToolDataEntry
 
 #: The comms graph node that runs the model.
@@ -116,7 +117,7 @@ class CommsEventMapper:
         tail = [self._streamed(payload) for payload in owed]
         return [*tail, Answered(outcome=self._outcome())]
 
-    async def finish(self) -> list[RunEvent]:
+    def finish(self) -> list[RunEvent]:
         """Return the frames still owed once the stream ended, then the run's outcome."""
         owed = flush_held_payloads(self._graph)
         tail = [self._streamed(payload) for payload in owed]
@@ -139,7 +140,7 @@ class CommsEventMapper:
         return Streamed(payload=payload, by_model=by_model)
 
     def _model_output(self, payload: object) -> list[RunEvent]:
-        if not isinstance(payload, Mapping) or _MODEL_NODE not in payload:
+        if not is_str_mapping(payload) or _MODEL_NODE not in payload:
             return []
         update = payload[_MODEL_NODE]
         if not isinstance(update, Mapping):

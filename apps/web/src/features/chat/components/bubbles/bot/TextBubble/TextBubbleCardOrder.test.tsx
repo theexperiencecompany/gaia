@@ -14,8 +14,9 @@ vi.mock("next/navigation", () => ({
 
 vi.mock("./ToolRenderers", () => ({
   getTypedData: (card: TimelineToolCard) => card.data,
-  hasToolRenderer: () => true,
-  renderTool: (toolName: string) => <div data-testid={toolName} />,
+}));
+vi.mock("@shared/cards/renderers", () => ({
+  renderToolCard: (toolName: string) => <div data-testid={toolName} />,
 }));
 
 const card = (tool_name: string, after_text = false) => ({

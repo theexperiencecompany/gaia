@@ -7,12 +7,15 @@ documented at the top of the module under test.
 """
 
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import UTC, date as date_type, datetime
 import re
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
 from langchain_core.tools import BaseTool
+from langchain_core.utils.function_calling import convert_to_openai_tool
 import pytest
 
 from app.agents.tools.memory_tools import (
@@ -37,6 +40,12 @@ from app.agents.tools.memory_tools import (
     update_memory_document,
 )
 from app.constants.memory import (
+    CHAT_MORE_RESULTS_NOTE,
+    CHAT_NOTHING_NEW_NOTE,
+    CHAT_RESULTS_NOTE,
+    CHAT_SEARCHED_ENOUGH_NOTE,
+    CHAT_SEARCHES_PER_REPLY,
+    FREE_MEMORY_FACT_LIMIT,
     MEMORY_DOC_FILENAMES,
     MEMORY_TOOL_CONTENT_MAX_CHARS,
     MEMORY_TOOL_DOCUMENT_MAX_CHARS,
@@ -44,8 +53,11 @@ from app.constants.memory import (
     MemorySourceType,
     ReconcileOutcome,
 )
+from app.db.memory_scope import EVERYTHING, RecallScope, TimeWindow
+from app.memory.forgetting import Forgotten
+from app.memory.ingestion import MemoryLimitReachedError
 from app.memory.management import MemoryNotFoundError
-from app.memory.retrieval import EpisodeHit
+from app.memory.retrieval import EpisodeHit, RecalledChat
 from app.models.agent_models import RunUserMissingError
 from app.models.memory_card_models import MemoryForgetCard
 from app.models.memory_models import (
@@ -56,6 +68,7 @@ from app.models.memory_models import (
     MemoryEpisodesResponse,
     MemorySearchResult,
 )
+from tests.helpers import captured_wide_event, last_await
 from tests.tool_helpers import tool_coroutine
 
 # ---------------------------------------------------------------------------
@@ -111,7 +124,7 @@ def stream() -> Iterator[MagicMock]:
         yield writer
 
 
-_FORGET_CARD = MemoryForgetCard(memory_id="mem-1", reason="outdated", message="Memory forgotten")
+_FORGET_CARD = MemoryForgetCard(about="Sam is allergic to peanuts", message="Forgotten")
 
 
 def _journal_json(hits: list[EpisodeHit]) -> list[dict[str, Any]]:
@@ -134,9 +147,8 @@ class TestStreamMemoryData:
             {
                 "memory_data": {
                     "action": "forget",
-                    "memory_id": "mem-1",
-                    "reason": "outdated",
-                    "message": "Memory forgotten",
+                    "about": "Sam is allergic to peanuts",
+                    "message": "Forgotten",
                 }
             }
         )
@@ -332,7 +344,7 @@ class TestFormatEntryLine:
             relevance_score=0.9512,
         )
         assert _format_entry_line(2, entry) == (
-            "2. Likes coffee\n   (id: mem-1, folder: food, date: 2026-03-12, score: 0.95)"
+            "2. Likes coffee [mentioned 2026-03-12]\n   (id: mem-1, folder: food, score: 0.95)"
         )
 
     def test_falls_back_to_created_at_when_never_mentioned(self) -> None:
@@ -342,7 +354,7 @@ class TestFormatEntryLine:
             created_at=datetime(2025, 1, 2, tzinfo=UTC),
             relevance_score=None,
         )
-        assert "date: 2025-01-02" in _format_entry_line(1, entry)
+        assert "[mentioned 2025-01-02]" in _format_entry_line(1, entry)
 
     def test_mentioned_at_wins_over_created_at(self) -> None:
         entry = MemoryEntry(
@@ -351,12 +363,25 @@ class TestFormatEntryLine:
             created_at=datetime(2025, 1, 2, tzinfo=UTC),
             mentioned_at=datetime(2026, 3, 12, tzinfo=UTC),
         )
-        assert "date: 2026-03-12" in _format_entry_line(1, entry)
+        assert "[mentioned 2026-03-12]" in _format_entry_line(1, entry)
 
     def test_undated_entry_omits_the_date_field(self) -> None:
         entry = MemoryEntry(id="mem-1", content="c")
         line = _format_entry_line(1, entry)
-        assert "date:" not in line
+        assert "[mentioned" not in line
+
+    @pytest.mark.regression
+    def test_when_it_happened_and_what_it_replaced_reach_the_agent(self) -> None:
+        """The agent saw only the day a fact was mentioned, so "when is the flight" had no answer."""
+        entry = MemoryEntry(
+            id="mem-1",
+            content="Sam flies to Lisbon",
+            occurred_start=datetime(2027, 1, 9, tzinfo=UTC),
+            previous_content="Sam flies to Porto",
+        )
+        line = _format_entry_line(1, entry)
+        assert "[occurred 2027-01-09]" in line
+        assert "[previously: Sam flies to Porto]" in line
 
     def test_missing_score_omits_the_score_field(self) -> None:
         entry = MemoryEntry(id="mem-1", content="c", relevance_score=None)
@@ -435,6 +460,25 @@ class TestModuleWiring:
 # ---------------------------------------------------------------------------
 
 
+class TestAddMemoryAtTheCap:
+    async def test_someone_without_pro_sees_the_card_and_hears_nothing_was_saved(
+        self, stream: MagicMock
+    ) -> None:
+        full = AsyncMock(side_effect=MemoryLimitReachedError(FREE_MEMORY_FACT_LIMIT))
+        with patch(f"{MODULE}.memory_engine.retain_single", full):
+            result = await tool_coroutine(add_memory)(config=_make_config(), content="likes tea")
+
+        assert result.startswith(
+            f"Memory limit reached: without Pro, GAIA keeps up to {FREE_MEMORY_FACT_LIMIT} "
+            "memories, and this user's memory is full. The new fact was NOT saved."
+        )
+        [event] = [call.args[0] for call in stream.call_args_list]
+        assert event["tool_data"]["data"]["message"] == (
+            f"Without Pro, GAIA keeps up to {FREE_MEMORY_FACT_LIMIT} memories, and they are all "
+            "used. Everything already saved keeps working. Upgrade to Pro for unlimited memories."
+        )
+
+
 class TestAddMemory:
     """Tests for the add_memory tool."""
 
@@ -485,7 +529,7 @@ class TestAddMemory:
             config=_make_config(), content="c", folder="work/gaia"
         )
 
-        assert mock_engine.retain_single.await_args.kwargs["category_path"] == "work/gaia"
+        assert last_await(mock_engine.retain_single).kwargs["category_path"] == "work/gaia"
 
     @pytest.mark.parametrize(
         ("outcome", "expected_label", "expected_phrase"),
@@ -586,6 +630,58 @@ class TestAddMemory:
 # ---------------------------------------------------------------------------
 
 
+class TestSearchDates:
+    """since and until, shared by the three search tools."""
+
+    MARCH = TimeWindow(date_type(2026, 3, 1), date_type(2026, 3, 31))
+
+    @patch(f"{MODULE}.memory_engine")
+    async def test_every_search_tool_passes_the_dates_on(self, mock_engine: MagicMock) -> None:
+        mock_engine.recall = AsyncMock(return_value=MemorySearchResult(memories=[], total_count=0))
+        mock_engine.recall_episodes = AsyncMock(return_value=[])
+        mock_engine.recall_chats = AsyncMock(return_value=[])
+        for search in (search_memory, search_journal, search_conversations):
+            read = {"messages": []} if search is search_conversations else {}
+            await tool_coroutine(search, str)(
+                config=_make_config(),
+                query="the trip",
+                since="2026-03-01",
+                until="2026-03-31",
+                **read,
+            )
+
+        assert last_await(mock_engine.recall).kwargs["scope"] == RecallScope(window=self.MARCH)
+        assert last_await(mock_engine.recall_episodes).kwargs["window"] == self.MARCH
+        assert last_await(mock_engine.recall_chats).kwargs["window"] == self.MARCH
+
+    @pytest.mark.parametrize(
+        ("since", "until", "message"),
+        [
+            ("last week", None, "since and until must be dates written as YYYY-MM-DD"),
+            (None, "2026-02-30", "since and until must be dates written as YYYY-MM-DD"),
+            ("2026-03-02", "2026-03-01", "since must not be after until"),
+        ],
+    )
+    @patch(f"{MODULE}.memory_engine")
+    async def test_a_date_the_tool_cannot_use_is_refused_with_the_reason(
+        self, mock_engine: MagicMock, since: str | None, until: str | None, message: str
+    ) -> None:
+        with pytest.raises(ValueError, match=f"^{message}$"):
+            await tool_coroutine(search_memory, str)(
+                config=_make_config(), query="q", since=since, until=until
+            )
+
+    @patch(f"{MODULE}.memory_engine")
+    async def test_one_day_can_be_searched(self, mock_engine: MagicMock) -> None:
+        mock_engine.recall_chats = AsyncMock(return_value=[])
+        await tool_coroutine(search_conversations, str)(
+            config=_make_config(), messages=[], query="q", since="2026-03-01", until="2026-03-01"
+        )
+
+        day = date_type(2026, 3, 1)
+        assert last_await(mock_engine.recall_chats).kwargs["window"] == TimeWindow(day, day)
+
+
 class TestSearchMemory:
     """Tests for the search_memory tool."""
 
@@ -612,7 +708,7 @@ class TestSearchMemory:
         assert "Works at ACME" in result
         assert "0.95" in result
         mock_engine.recall.assert_awaited_once_with(
-            FAKE_USER_ID, "coffee", limit=5, category_prefix=None
+            FAKE_USER_ID, "coffee", limit=5, scope=EVERYTHING
         )
 
     @patch(f"{MODULE}.memory_engine")
@@ -642,7 +738,7 @@ class TestSearchMemory:
 
         await tool_coroutine(search_memory, str)(config=_make_config(), query="q", limit=0)
 
-        assert mock_engine.recall.await_args.kwargs["limit"] == DEFAULT_RECALL_LIMIT
+        assert last_await(mock_engine.recall).kwargs["limit"] == DEFAULT_RECALL_LIMIT
 
     @patch(f"{MODULE}.memory_engine")
     async def test_no_results(
@@ -670,7 +766,7 @@ class TestSearchMemory:
         )
 
         assert "in 'relationships'" in result
-        assert mock_engine.recall.await_args.kwargs["category_prefix"] == "relationships"
+        assert last_await(mock_engine.recall).kwargs["scope"] == RecallScope(folder="relationships")
         assert _payloads(stream)[0]["folder"] == "relationships"
 
     @patch(f"{MODULE}.memory_engine")
@@ -848,64 +944,53 @@ class TestUpdateMemory:
 
 
 class TestForgetMemory:
-    @patch(f"{MODULE}.memory_engine")
-    async def test_confirms_the_id_and_reason(
-        self, mock_engine: MagicMock, stream: MagicMock
-    ) -> None:
-        mock_engine.forget_memory = AsyncMock(return_value=True)
-
-        result = await tool_coroutine(forget_memory, str)(
-            config=_make_config(), memory_id="mem-1", reason="user moved"
-        )
-
-        assert "mem-1" in result
-        assert "user moved" in result
-        mock_engine.forget_memory.assert_awaited_once_with(FAKE_USER_ID, "mem-1", "user moved")
+    ABOUT = "Sam is allergic to peanuts"
 
     @patch(f"{MODULE}.memory_engine")
-    async def test_streams_the_forget_payload_contract(
+    async def test_says_and_shows_what_is_gone(
         self, mock_engine: MagicMock, stream: MagicMock
     ) -> None:
-        mock_engine.forget_memory = AsyncMock(return_value=True)
-
-        await tool_coroutine(forget_memory, str)(
-            config=_make_config(), memory_id="mem-1", reason="outdated"
+        mock_engine.forget_about = AsyncMock(
+            return_value=Forgotten(notes=1, exchanges=2, journal_lines=3)
         )
 
-        assert _payloads(stream)[0] == {
-            "action": "forget",
-            "memory_id": "mem-1",
-            "reason": "outdated",
-            "message": "Memory forgotten",
-        }
+        async with captured_wide_event() as event:
+            result = await tool_coroutine(forget_memory, str)(
+                config=_make_config(), about=self.ABOUT
+            )
+
+        assert event["user"] == {"id": FAKE_USER_ID}
+        assert event["memory"] == {"operation": "delete", "success": True}
+        assert event["memory_forget"] == {"notes": 1, "exchanges": 2, "journal_lines": 3}
+        assert result == (
+            "Forgotten: 1 notes, 2 past messages and 3 journal lines gave it away, and are gone."
+        )
+        mock_engine.forget_about.assert_awaited_once_with(FAKE_USER_ID, self.ABOUT)
+        assert _payloads(stream) == [
+            {"action": "forget", "about": self.ABOUT, "message": "Forgotten"}
+        ]
 
     @patch(f"{MODULE}.memory_engine")
-    async def test_unknown_id_reports_not_found_without_streaming(
+    async def test_nothing_kept_is_said_and_shows_no_card(
         self, mock_engine: MagicMock, stream: MagicMock
     ) -> None:
-        mock_engine.forget_memory = AsyncMock(return_value=False)
+        mock_engine.forget_about = AsyncMock(return_value=Forgotten())
 
-        result = await tool_coroutine(forget_memory, str)(
-            config=_make_config(), memory_id="gone", reason="r"
-        )
+        result = await tool_coroutine(forget_memory, str)(config=_make_config(), about=self.ABOUT)
 
-        assert result == "Error: memory gone not found."
+        assert result.startswith("Nothing is kept about that")
         stream.assert_not_called()
 
     async def test_missing_user_id_returns_error(self) -> None:
         with pytest.raises(RunUserMissingError):
-            await tool_coroutine(forget_memory, str)(
-                config=_make_config_no_user(), memory_id="m", reason="r"
-            )
+            await tool_coroutine(forget_memory, str)(config=_make_config_no_user(), about="m")
 
     @patch(f"{MODULE}.memory_engine")
     async def test_engine_failure_propagates(self, mock_engine: MagicMock) -> None:
-        mock_engine.forget_memory = AsyncMock(side_effect=RuntimeError("pg down"))
+        mock_engine.forget_about = AsyncMock(side_effect=RuntimeError("pg down"))
 
         with pytest.raises(RuntimeError, match="pg down"):
-            await tool_coroutine(forget_memory, str)(
-                config=_make_config(), memory_id="m", reason="r"
-            )
+            await tool_coroutine(forget_memory, str)(config=_make_config(), about="m")
 
 
 # ---------------------------------------------------------------------------
@@ -927,7 +1012,9 @@ class TestSearchJournal:
         result = await tool_coroutine(search_journal, str)(config=_make_config(), query="shipped")
 
         assert "- 2026-03-12 09:30: shipped the API" in result
-        mock_engine.recall_episodes.assert_awaited_once_with(FAKE_USER_ID, "shipped")
+        mock_engine.recall_episodes.assert_awaited_once_with(
+            FAKE_USER_ID, "shipped", window=TimeWindow()
+        )
 
     @patch(f"{MODULE}.memory_engine")
     async def test_timeless_hit_is_labelled_a_day_summary(
@@ -1002,51 +1089,44 @@ class TestSearchJournal:
 
 class TestSearchConversations:
     @patch(f"{MODULE}.memory_engine")
-    async def test_renders_each_passage_with_date_and_score(self, mock_engine: MagicMock) -> None:
-        mock_engine.recall_transcripts = AsyncMock(
-            return_value=[("2026-03-12", "the exact passage", 0.9123)]
-        )
-
-        result = await tool_coroutine(search_conversations, str)(
-            config=_make_config(), query="passage"
-        )
-
-        assert "[2026-03-12] (match 0.91)" in result
-        assert "the exact passage" in result
-        mock_engine.recall_transcripts.assert_awaited_once_with(FAKE_USER_ID, "passage")
-
-    @patch(f"{MODULE}.memory_engine")
-    async def test_long_passages_are_capped_at_the_document_limit(
+    async def test_each_chat_shows_when_it_was_what_was_said_and_what_matched(
         self, mock_engine: MagicMock
     ) -> None:
-        long = "x" * (MEMORY_TOOL_DOCUMENT_MAX_CHARS + 100)
-        mock_engine.recall_transcripts = AsyncMock(return_value=[("2026-03-12", long, 0.9)])
+        moved = RecalledChat(
+            datetime(2025, 1, 1, 9, 5),
+            said=["I moved to Goa", "for work"],
+            whole=True,
+            exchanges=[],
+        )
+        hotel = RecalledChat(
+            datetime(2026, 3, 12, 18, 30),
+            said=["back to Goa"],
+            whole=False,
+            exchanges=["gaia: Casa Balthazar", "gaia: It has a pool"],
+        )
+        mock_engine.recall_chats = AsyncMock(return_value=[moved, hotel])
 
-        result = await tool_coroutine(search_conversations, str)(config=_make_config(), query="q")
-
-        assert "x" * MEMORY_TOOL_DOCUMENT_MAX_CHARS not in result
-        assert result.endswith("...")
-
-    @patch(f"{MODULE}.memory_engine")
-    async def test_multiple_passages_are_separated(self, mock_engine: MagicMock) -> None:
-        mock_engine.recall_transcripts = AsyncMock(
-            return_value=[("2026-03-12", "first", 0.9), ("2025-01-01", "second", 0.5)]
+        result = await tool_coroutine(search_conversations, str)(
+            config=_make_config(), messages=[], query="goa"
         )
 
-        result = await tool_coroutine(search_conversations, str)(config=_make_config(), query="q")
-
-        assert "first" in result
-        assert "second" in result
+        assert result == (
+            f"{CHAT_RESULTS_NOTE}\n\n"
+            "[2025-01-01 09:05]\nThe user said:\n- I moved to Goa\n- for work\n\n"
+            "[2026-03-12 18:30]\nThe user said, among other things:\n- back to Goa\n"
+            "From the conversation:\ngaia: Casa Balthazar\n...\ngaia: It has a pool"
+        )
+        mock_engine.recall_chats.assert_awaited_once_with(FAKE_USER_ID, "goa", window=TimeWindow())
 
     @patch(f"{MODULE}.memory_engine")
     async def test_no_hits_reports_the_query_back(self, mock_engine: MagicMock) -> None:
-        mock_engine.recall_transcripts = AsyncMock(return_value=[])
+        mock_engine.recall_chats = AsyncMock(return_value=[])
 
         result = await tool_coroutine(search_conversations, str)(
-            config=_make_config(), query="nothing"
+            config=_make_config(), messages=[], query="nothing"
         )
 
-        assert result == "No past-conversation passages matching 'nothing'."
+        assert result == "No past conversations matching 'nothing'."
 
     @patch(f"{MODULE}.memory_engine")
     async def test_never_streams_a_tool_card(
@@ -1054,24 +1134,150 @@ class TestSearchConversations:
     ) -> None:
         # search_conversations is deliberately absent from the memory_data
         # contract — raw transcript text must not be pushed to the tool card.
-        mock_engine.recall_transcripts = AsyncMock(return_value=[("2026-03-12", "text", 0.9)])
+        mock_engine.recall_chats = AsyncMock(
+            return_value=[
+                RecalledChat(datetime(2026, 3, 12), said=["text"], whole=True, exchanges=[])
+            ]
+        )
 
-        await tool_coroutine(search_conversations, str)(config=_make_config(), query="q")
+        async with captured_wide_event() as event:
+            await tool_coroutine(search_conversations, str)(
+                config=_make_config(), messages=[], query="q"
+            )
 
         stream.assert_not_called()
+        assert (event["memory"]["operation"], event["memory"]["result_count"]) == (
+            "recall_chats",
+            1,
+        )
+
+    @patch(f"{MODULE}.memory_engine")
+    async def test_a_failed_search_is_recorded_as_one(self, mock_engine: MagicMock) -> None:
+        mock_engine.recall_chats = AsyncMock(side_effect=RuntimeError("pg down"))
+
+        async with captured_wide_event() as event:
+            with pytest.raises(RuntimeError, match="pg down"):
+                await tool_coroutine(search_conversations, str)(
+                    config=_make_config(), messages=[], query="q"
+                )
+
+        assert event["memory"] == {"operation": "recall_chats", "success": False}
+        (error,) = event["errors"]
+        assert (error["msg"], error["operation"]) == ("memory_tool_failed", "recall_chats")
 
     async def test_missing_user_id_returns_error(self) -> None:
         with pytest.raises(RunUserMissingError):
             await tool_coroutine(search_conversations, str)(
-                config=_make_config_no_user(), query="q"
+                config=_make_config_no_user(), messages=[], query="q"
             )
 
     @patch(f"{MODULE}.memory_engine")
     async def test_engine_failure_propagates(self, mock_engine: MagicMock) -> None:
-        mock_engine.recall_transcripts = AsyncMock(side_effect=RuntimeError("vector store down"))
+        mock_engine.recall_chats = AsyncMock(side_effect=RuntimeError("vector store down"))
 
         with pytest.raises(RuntimeError, match="vector store down"):
-            await tool_coroutine(search_conversations, str)(config=_make_config(), query="q")
+            await tool_coroutine(search_conversations, str)(
+                config=_make_config(), messages=[], query="q"
+            )
+
+
+class TestSearchingTheChatsAgain:
+    """A second search shows only what the first did not."""
+
+    GOA = RecalledChat(
+        datetime(2025, 1, 1, 9, 5), said=["I moved to Goa", "for work"], whole=True, exchanges=[]
+    )
+
+    @staticmethod
+    def _read(text: str, tool: str = "search_conversations") -> ToolMessage:
+        return ToolMessage(text, name=tool, tool_call_id="1")
+
+    async def _search(
+        self, mock_engine: MagicMock, chats: list[RecalledChat], *read: AnyMessage
+    ) -> str:
+        mock_engine.recall_chats = AsyncMock(return_value=chats)
+        return await tool_coroutine(search_conversations, str)(
+            config=_make_config(), messages=list(read), query="goa"
+        )
+
+    @patch(f"{MODULE}.memory_engine")
+    async def test_what_was_read_is_left_out_and_the_rest_shown(
+        self, mock_engine: MagicMock
+    ) -> None:
+        first = await self._search(mock_engine, [self.GOA])
+        grown = replace(self.GOA, said=[*self.GOA.said, "work"], exchanges=["gaia: Casa Balthazar"])
+        partly = RecalledChat(datetime(2026, 3, 12, 18, 30), ["back in Goa"], False, [])
+
+        again = await self._search(mock_engine, [grown, partly], self._read(first))
+
+        assert again == (
+            f"{CHAT_MORE_RESULTS_NOTE}\n\n"
+            "[2025-01-01 09:05]\nThe user said, among other things:\n- work\n"
+            "From the conversation:\ngaia: Casa Balthazar\n\n"
+            "[2026-03-12 18:30]\nThe user said, among other things:\n- back in Goa"
+        )
+
+    @patch(f"{MODULE}.memory_engine")
+    async def test_a_chat_read_only_in_part_is_not_called_whole(
+        self, mock_engine: MagicMock
+    ) -> None:
+        shown = self._read("The user said, among other things:\n- for work")
+
+        again = await self._search(mock_engine, [self.GOA], shown)
+
+        assert "The user said, among other things:\n- I moved to Goa" in again
+        assert "- for work" not in again
+
+    @patch(f"{MODULE}.memory_engine")
+    async def test_an_exchange_already_read_is_not_shown_beside_a_new_message(
+        self, mock_engine: MagicMock
+    ) -> None:
+        matched = replace(self.GOA, exchanges=["gaia: Casa Balthazar"])
+        shown = self._read("From the conversation:\ngaia: Casa Balthazar")
+
+        assert "Casa Balthazar" not in await self._search(mock_engine, [matched], shown)
+
+    @patch(f"{MODULE}.memory_engine")
+    async def test_it_says_when_nothing_is_new(self, mock_engine: MagicMock) -> None:
+        matched = replace(self.GOA, exchanges=["gaia: Casa Balthazar"])
+        first = await self._search(mock_engine, [matched])
+
+        # Read over two searches: the last line of the one and the first of the next stay apart.
+        reads = [self._read("- unrelated"), self._read(first), self._read("- more")]
+        assert await self._search(mock_engine, [matched], *reads) == CHAT_NOTHING_NEW_NOTE
+
+    @patch(f"{MODULE}.memory_engine")
+    async def test_only_searches_of_the_chats_count_as_read(self, mock_engine: MagicMock) -> None:
+        first = await self._search(mock_engine, [self.GOA])
+        elsewhere = [self._read(first, "search_memory"), AIMessage(first)]
+
+        assert await self._search(mock_engine, [self.GOA], *elsewhere) == first
+
+    @patch(f"{MODULE}.memory_engine")
+    async def test_a_reply_searches_only_so_often(self, mock_engine: MagicMock) -> None:
+        looked = [self._read("- unrelated")] * CHAT_SEARCHES_PER_REPLY
+
+        told = await self._search(mock_engine, [self.GOA], HumanMessage("where?"), *looked)
+
+        assert told == CHAT_SEARCHED_ENOUGH_NOTE.format(searches=CHAT_SEARCHES_PER_REPLY)
+        mock_engine.recall_chats.assert_not_awaited()
+
+    @pytest.mark.parametrize("asked_after", [0, 1])
+    @patch(f"{MODULE}.memory_engine")
+    async def test_the_last_search_allowed_and_the_next_question_still_look(
+        self, mock_engine: MagicMock, asked_after: int
+    ) -> None:
+        looked = [self._read("- unrelated")] * (CHAT_SEARCHES_PER_REPLY - 1 + asked_after)
+        asked = [HumanMessage("and then?")] * asked_after
+
+        told = await self._search(mock_engine, [self.GOA], HumanMessage("where?"), *looked, *asked)
+
+        assert "- I moved to Goa" in told
+
+    async def test_the_model_is_not_asked_for_what_it_has_read(self) -> None:
+        assert set(
+            convert_to_openai_tool(search_conversations)["function"]["parameters"]["properties"]
+        ) == {"query", "since", "until"}
 
 
 # ---------------------------------------------------------------------------
@@ -1398,7 +1604,7 @@ class TestUpdateMemoryDocument:
         )
 
         assert "now v5" in result
-        assert mock_engine.update_document.await_args.args[2] == ""
+        assert last_await(mock_engine.update_document).args[2] == ""
 
     @patch(f"{MODULE}.memory_engine")
     async def test_unknown_doc_type_is_rejected_before_any_write(

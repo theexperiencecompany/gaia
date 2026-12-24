@@ -25,11 +25,11 @@ from pathlib import Path
 import sys
 from urllib.parse import urlsplit, urlunsplit
 
-import desbordante
+import desbordante  # ty: ignore[import-not-found]  # installed only for this run, through uv run --with
 import pandas as pd
 import psycopg
 from psycopg import sql
-from psycopg.rows import dict_row
+from psycopg.rows import DictRow, dict_row
 
 DEFAULT_DSN = "postgresql://postgres:postgres@localhost:5432/gaia_transfer"
 #: Hosts that are this machine; anything else could be production, so the profile refuses it.
@@ -164,7 +164,7 @@ def local_dsn(dsn: str) -> str:
     return dsn
 
 
-def read_schema(conn: psycopg.Connection[dict[str, object]]) -> dict[int, Table]:
+def read_schema(conn: psycopg.Connection[DictRow]) -> dict[int, Table]:
     tables = {int(r["oid"]): Table(int(r["oid"]), str(r["table"])) for r in conn.execute(TABLES)}
     for r in conn.execute(COLUMNS):
         table = tables.get(int(r["oid"]))
@@ -192,7 +192,7 @@ def read_schema(conn: psycopg.Connection[dict[str, object]]) -> dict[int, Table]
     return tables
 
 
-def measure(conn: psycopg.Connection[dict[str, object]], table: Table) -> None:
+def measure(conn: psycopg.Connection[DictRow], table: Table) -> None:
     """Fill each column's row, null, distinct and blank counts from every row of the table."""
     parts: list[sql.Composable] = [sql.SQL("count(*) AS rows")]
     for i, column in enumerate(table.columns):
@@ -291,9 +291,7 @@ def column_findings(table: Table) -> list[Finding]:
     return out
 
 
-def _sample(
-    conn: psycopg.Connection[dict[str, object]], table: Table, columns: list[Column]
-) -> pd.DataFrame:
+def _sample(conn: psycopg.Connection[DictRow], table: Table, columns: list[Column]) -> pd.DataFrame:
     query = sql.SQL("SELECT {} FROM {} ORDER BY random() LIMIT {}").format(
         sql.SQL(", ").join(
             sql.SQL("{}::text AS {}").format(sql.Identifier(c.name), sql.Identifier(c.name))
@@ -306,7 +304,7 @@ def _sample(
     return pd.DataFrame(rows, columns=[c.name for c in columns]).fillna(NULL_MARK)
 
 
-def _holds(conn: psycopg.Connection[dict[str, object]], table: Table, lhs: str, rhs: str) -> bool:
+def _holds(conn: psycopg.Connection[DictRow], table: Table, lhs: str, rhs: str) -> bool:
     """Whether lhs determines rhs in every row, nulls on the right counted as a value."""
     query = sql.SQL(
         "SELECT 1 FROM {t} WHERE {a} IS NOT NULL GROUP BY {a} "
@@ -320,7 +318,7 @@ def _holds(conn: psycopg.Connection[dict[str, object]], table: Table, lhs: str, 
     return conn.execute(query).fetchone() is None
 
 
-def dependency_findings(conn: psycopg.Connection[dict[str, object]], table: Table) -> list[Finding]:
+def dependency_findings(conn: psycopg.Connection[DictRow], table: Table) -> list[Finding]:
     """Find A -> B on a sample with HyFD, keep the ones every row of the table agrees with."""
     candidates = [
         c
@@ -371,9 +369,7 @@ def dependency_findings(conn: psycopg.Connection[dict[str, object]], table: Tabl
     return out
 
 
-def _distinct_values(
-    conn: psycopg.Connection[dict[str, object]], table: str, column: str
-) -> pd.DataFrame:
+def _distinct_values(conn: psycopg.Connection[DictRow], table: str, column: str) -> pd.DataFrame:
     query = sql.SQL("SELECT DISTINCT {0}::text AS v FROM {1} WHERE {0} IS NOT NULL").format(
         sql.Identifier(column), sql.Identifier(table)
     )
@@ -381,7 +377,7 @@ def _distinct_values(
 
 
 def foreign_key_findings(
-    conn: psycopg.Connection[dict[str, object]], tables: dict[int, Table]
+    conn: psycopg.Connection[DictRow], tables: dict[int, Table]
 ) -> list[Finding]:
     """Find child id columns whose every value is a parent key (Desbordante Spider), with no FK."""
     parents = [
@@ -433,7 +429,7 @@ def foreign_key_findings(
 
 
 def profile(dsn: str) -> tuple[list[Finding], dict[int, Table]]:
-    with psycopg.connect(dsn, row_factory=dict_row, autocommit=True) as conn:
+    with psycopg.Connection[DictRow].connect(dsn, row_factory=dict_row, autocommit=True) as conn:
         tables = read_schema(conn)
         findings: list[Finding] = []
         for table in tables.values():

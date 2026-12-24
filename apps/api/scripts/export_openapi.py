@@ -13,6 +13,7 @@ import json
 import os
 from pathlib import Path
 import sys
+from typing import cast
 
 API_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(API_ROOT))
@@ -31,17 +32,24 @@ os.environ["ENV"] = "selfhost"
 os.environ["AUTH_MODE"] = "local"
 
 from app.core.app_factory import create_app
+from app.models.push_schema import with_push_schema
 from app.models.tool_card_schema import with_tool_card_schemas
 from scripts.openapi_contract import assert_refs_resolve, with_identifier_component_names
 
 OUTPUT = API_ROOT / "openapi.json"
 
 
+def _operation_count(paths: object) -> int:
+    return sum(len(methods) for methods in cast("dict[str, dict[str, object]]", paths).values())
+
+
 def main() -> None:
-    schema = with_identifier_component_names(with_tool_card_schemas(create_app().openapi()))
+    schema = with_identifier_component_names(
+        with_push_schema(with_tool_card_schemas(create_app().openapi()))
+    )
     assert_refs_resolve(schema)
     OUTPUT.write_text(json.dumps(schema, indent=2, sort_keys=True) + "\n")
-    operations = sum(len(methods) for methods in schema["paths"].values())
+    operations = _operation_count(schema["paths"])
     print(f"wrote {OUTPUT.relative_to(API_ROOT.parent.parent)}: {operations} operations")
 
 

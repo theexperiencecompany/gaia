@@ -46,7 +46,7 @@ export function KeyInfoSection() {
                 component="ConnectorKeyInfo"
                 state={state}
               >
-                <div className="max-w-md rounded-2xl bg-zinc-800 p-3">
+                <div className="max-w-md rounded-2xl bg-card p-3">
                   <ConnectorKeyInfo
                     connector={connector}
                     keyMethod={firstKeyMethod(connector)}

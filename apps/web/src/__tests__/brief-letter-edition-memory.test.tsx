@@ -6,8 +6,8 @@ vi.mock("@/features/briefing/utils/frontPaper", () => ({
   frontPaper: () => [240, 236, 228],
 }));
 
+import type { FoldedBriefSummary } from "@shared/cards/brief";
 import { BriefLetter } from "@/features/briefing/components/BriefLetter";
-import type { FoldedBriefSummary } from "@/features/briefing/utils/briefCard";
 
 const LETTER_COUNT = 50;
 /** Letters inside the viewport's neighbourhood at once as the chat scrolls. */

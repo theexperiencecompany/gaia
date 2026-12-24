@@ -30,7 +30,7 @@ const NoIntegrationsFound: React.FC<NoIntegrationsFoundProps> = ({
   clearFilters,
 }) => (
   <div className="py-16 text-center space-y-2">
-    <p className="text-sm text-zinc-400">
+    <p className="text-sm text-ink-muted">
       {searchQuery
         ? `No integrations found for "${searchQuery}"`
         : `No ${getCategoryLabel(selectedCategory).toLowerCase()} integrations found`}
@@ -111,8 +111,8 @@ export const IntegrationsList: React.FC<IntegrationsListProps> = ({
 
       {showCatalogEmptyState && (
         <div className="py-16 text-center">
-          <p className="text-sm text-zinc-400">No integrations available</p>
-          <p className="mt-1 text-xs text-zinc-500">
+          <p className="text-sm text-ink-muted">No integrations available</p>
+          <p className="mt-1 text-xs text-ink-faint">
             Check back later for new integrations
           </p>
         </div>

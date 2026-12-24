@@ -10,14 +10,18 @@
 
 "use client";
 
+import {
+  getProgress,
+  PROGRESS_TOTAL_STEPS,
+} from "@shared/onboarding/state/derive";
+import type { OnboardingState, Stage } from "@shared/onboarding/state/types";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import BlurStack, { type BlurLayer } from "@/components/ui/blur-stack";
+import { GlowBackdrop } from "@/components/ui/GlowBackdrop";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { useLogout } from "@/features/auth/hooks/useLogout";
 import { useIsMobile } from "@/hooks/ui/useMobile";
-import { getProgress, PROGRESS_TOTAL_STEPS } from "../state/derive";
-import type { OnboardingState, Stage } from "../state/types";
 import { DevSkipOnboarding } from "./DevSkipOnboarding";
 import { OnboardingProgress } from "./OnboardingProgress";
 
@@ -60,7 +64,7 @@ export function OnboardingShell({
   onRestart,
   children,
   composer,
-}: OnboardingShellProps) {
+}: Readonly<OnboardingShellProps>) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLDivElement>(null);
@@ -105,14 +109,13 @@ export function OnboardingShell({
   }, [fingerprint, composerHeight, isMobile]);
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-primary-bg backdrop-blur-2xl">
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 z-0 bg-center bg-cover opacity-40"
-        style={{
-          backgroundImage: "url('/images/wallpapers/bands_gradient_black.png')",
-        }}
-      />
+    <div className="fixed inset-0 z-nav flex flex-col bg-sky backdrop-blur-2xl">
+      <GlowBackdrop glow="bandsLow" className="opacity-50">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 z-0 bg-bands bg-center bg-cover opacity-40"
+        />
+      </GlowBackdrop>
       <OnboardingProgress
         currentStep={progressStep}
         totalSteps={PROGRESS_TOTAL_STEPS}

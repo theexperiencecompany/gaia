@@ -23,7 +23,7 @@ import json
 from pathlib import Path
 import re
 import sys
-from typing import Any
+from typing import Any, TypeGuard, cast
 
 import yaml
 
@@ -301,7 +301,8 @@ def _coolify_caddyfile() -> Block:
     """Resolve the Caddyfile's {$VAR} and {$VAR:default} placeholders to Coolify's values, share domains dropped."""
 
     def value(match: re.Match[str]) -> str:
-        name, default = match.group(1), match.group(2)
+        name = cast("str", match.group(1))
+        default = cast("str | None", match.group(2))
         if name in COOLIFY_CADDY_VALUES:
             return COOLIFY_CADDY_VALUES[name]
         if default is None:
@@ -659,7 +660,7 @@ def _emit_value(prefix: str, value: object, indent: int, lines: list[str]) -> No
         )
     elif isinstance(value, Flow):
         lines.append(f"{prefix} [{', '.join(json.dumps(item) for item in value)}]")
-    elif isinstance(value, dict) and value:
+    elif _is_yaml_map(value) and value:
         lines.append(prefix)
         _emit_mapping(value, indent + 2, lines)
     elif isinstance(value, list) and value:
@@ -670,6 +671,10 @@ def _emit_value(prefix: str, value: object, indent: int, lines: list[str]) -> No
     else:
         text = _scalar(value)
         lines.append(f"{prefix} {text}" if text else prefix)
+
+
+def _is_yaml_map(value: object) -> TypeGuard[YamlMap]:
+    return isinstance(value, dict)
 
 
 def _emit_mapping(mapping: YamlMap, indent: int, lines: list[str]) -> None:
@@ -685,7 +690,7 @@ def _emit_list(items: list[Any], indent: int, lines: list[str]) -> None:
         if isinstance(items, SpacedList) and index:
             lines.append("")
         item = _comment(raw, indent, lines)
-        if isinstance(item, dict) and item:
+        if _is_yaml_map(item) and item:
             nested: list[str] = []
             _emit_mapping(item, indent + 2, nested)
             lines.append(f"{' ' * indent}- {nested[0][indent + 2 :]}")
@@ -700,7 +705,7 @@ def _plain(value: object) -> object:
         return _plain(value.value)
     if isinstance(value, Merged):
         return {**_plain_mapping(value.base), **_plain_mapping(value)}
-    if isinstance(value, dict):
+    if _is_yaml_map(value):
         return _plain_mapping(value)
     if isinstance(value, list):
         return [_plain(item) for item in value]

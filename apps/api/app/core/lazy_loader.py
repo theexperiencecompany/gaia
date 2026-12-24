@@ -26,13 +26,13 @@ from typing import (
     Protocol,
     TypedDict,
     TypeVar,
-    Union,
     Unpack,
     cast,
     overload,
 )
 
 from app.constants.log_tags import LogTag
+from app.utils.callables import callable_name
 from app.utils.exceptions import ConfigurationError, ProviderNotConfiguredError
 from shared.py.wide_events import log
 
@@ -73,7 +73,7 @@ class LazyLoader(Generic[T]):
 
     def __init__(
         self,
-        loader_func: Union[Callable[[], T], Callable[[], Awaitable[T]]],
+        loader_func: Callable[[], T] | Callable[[], Awaitable[T]],
         provider_name: str | None = None,
         **options: Unpack[ProviderOptions],
     ) -> None:
@@ -82,7 +82,7 @@ class LazyLoader(Generic[T]):
         self.required_keys = options.get("required_keys") or []
         self.strategy = options.get("strategy", MissingKeyStrategy.ERROR)
         self.warning_message = options.get("warning_message")
-        self.provider_name = provider_name or loader_func.__name__
+        self.provider_name = provider_name or callable_name(loader_func)
         self.validate_values_func = options.get("validate_values_func")
         self.is_global_context = options.get("is_global_context", False)
         self.auto_initialize = options.get("auto_initialize", False)
@@ -165,7 +165,7 @@ class LazyLoader(Generic[T]):
             if self.strategy == MissingKeyStrategy.WARN_ONCE:
                 self._warned_indices.update(missing_indices)
 
-    def get(self) -> Union[T, bool] | None:
+    def get(self) -> T | bool | None:
         """Get the provider instance synchronously. Only works for sync loader functions."""
         if self.is_async and not self.auto_initialize:
             raise RuntimeError(
@@ -187,7 +187,7 @@ class LazyLoader(Generic[T]):
 
             return self._initialize_sync()
 
-    async def aget(self) -> Union[T, bool] | None:
+    async def aget(self) -> T | bool | None:
         """Get the provider instance asynchronously. Works for both sync and async loader functions."""
         # Quick check without lock for already initialized instances
         if self.is_global_context and self._is_configured:
@@ -219,7 +219,7 @@ class LazyLoader(Generic[T]):
 
                 return self._initialize_sync()
 
-    def _initialize_sync(self) -> Union[T, bool] | None:
+    def _initialize_sync(self) -> T | bool | None:
         """Initialize the provider instance or configure global context synchronously."""
         if self.is_async:
             raise RuntimeError(
@@ -232,9 +232,8 @@ class LazyLoader(Generic[T]):
             return self._handle_missing_values_on_get(missing_indices)
 
         # Validate values if custom validator provided
-        if self.validate_values_func:
-            if not self.validate_values_func():
-                return self._handle_validation_failure_on_get()
+        if self.validate_values_func and not self.validate_values_func():
+            return self._handle_validation_failure_on_get()
 
         try:
             result = self.loader_func()
@@ -261,7 +260,7 @@ class LazyLoader(Generic[T]):
                 raise ConfigurationError(error_msg) from e
             return None
 
-    async def _initialize_async(self) -> Union[T, bool] | None:
+    async def _initialize_async(self) -> T | bool | None:
         """Initialize an async provider instance or configure its global context."""
         # Check if required values are valid
         missing_indices = self._check_required_keys()
@@ -269,9 +268,8 @@ class LazyLoader(Generic[T]):
             return self._handle_missing_values_on_get(missing_indices)
 
         # Validate values if custom validator provided
-        if self.validate_values_func:
-            if not self.validate_values_func():
-                return self._handle_validation_failure_on_get()
+        if self.validate_values_func and not self.validate_values_func():
+            return self._handle_validation_failure_on_get()
 
         try:
             result = self.loader_func()
@@ -297,7 +295,7 @@ class LazyLoader(Generic[T]):
                 raise ConfigurationError(error_msg) from e
             return None
 
-    def _store_loaded(self, result: object) -> Union[T, bool]:
+    def _store_loaded(self, result: object) -> T | bool:
         """Record a successful load: a global provider is configured, any other keeps its instance."""
         if self.is_global_context:
             self._is_configured = True
@@ -325,7 +323,7 @@ class LazyLoader(Generic[T]):
         """Check if a value is considered missing/invalid."""
         return value is None or (isinstance(value, str) and value.strip() == "")
 
-    def _handle_missing_values_on_get(self, missing_indices: set[int]) -> Union[T, bool] | None:
+    def _handle_missing_values_on_get(self, missing_indices: set[int]) -> T | bool | None:
         """Handle missing values when get() is called."""
         if self.strategy == MissingKeyStrategy.ERROR:
             indices_str = ", ".join(f"index {i}" for i in missing_indices)
@@ -351,7 +349,7 @@ class LazyLoader(Generic[T]):
                 reason=self.warning_message or error.message,
             )
 
-    def _handle_validation_failure_on_get(self) -> Union[T, bool] | None:
+    def _handle_validation_failure_on_get(self) -> T | bool | None:
         """Handle custom validation failure when get() is called."""
         if self.strategy == MissingKeyStrategy.ERROR:
             raise ConfigurationError(
@@ -461,7 +459,7 @@ class ProviderRegistry:
     def register(
         self,
         name: str,
-        loader_func: Union[Callable[[], T], Callable[[], Awaitable[T]]],
+        loader_func: Callable[[], T] | Callable[[], Awaitable[T]],
         **options: Unpack[ProviderOptions],
     ) -> LazyLoader[T]:
         """Register a new provider; strategy defaults to WARN."""
@@ -619,10 +617,10 @@ class ProviderRegistry:
             failed = ", ".join(name for name, _ in errors)
             raise RuntimeError(f"Provider warmup failed for: {failed}")
 
-    def get(self, name: str) -> Any | None:  # noqa: ANN401 -- framework contract
+    def get(self, name: str) -> object:
         """Get a provider instance by name synchronously - only works for sync providers.
 
-        Returns Any because the registry is keyed by name, not by type: the
+        Returns object because the registry is keyed by name, not by type: the
         concrete provider type is only knowable at the call site. Callers narrow
         with cast(TheProvider, ...) rather than isinstance (Type Safety
         item 12) — the registered value is correct by construction.
@@ -641,10 +639,10 @@ class ProviderRegistry:
                     self.get(dep)
         return loader.get()
 
-    async def aget(self, name: str) -> Any | None:  # noqa: ANN401 -- framework contract
+    async def aget(self, name: str) -> object:
         """Get a provider instance by name asynchronously - works for both sync and async providers.
 
-        Returns Any for the same reason as get(); narrow with cast.
+        Returns object for the same reason as get(); narrow with cast.
         """
         if name not in self._providers:
             raise KeyError(f"Provider '{name}' not found in registry")
@@ -706,7 +704,7 @@ class _ProviderDecorator(Protocol):
     inference to __call__ recovers the provider's real type. The overloads
     (async first — a coroutine function also matches the sync form, with
     T bound to the coroutine) are what makes async def factories infer;
-    a single union parameter leaves mypy solving T to Never.
+    a single union parameter leaves ty solving T to Never.
     """
 
     @overload
@@ -725,10 +723,12 @@ def lazy_provider(name: str, **options: Unpack[ProviderOptions]) -> _ProviderDec
     """
 
     def decorator(
-        func: Union[Callable[[], T], Callable[[], Awaitable[T]]],
+        func: Callable[[], T] | Callable[[], Awaitable[T]],
     ) -> Callable[[], LazyLoader[T]]:
         def register_provider() -> LazyLoader[T]:
-            return providers.register(name=name, loader_func=func, **options)
+            return providers.register(
+                name=name, loader_func=cast("Callable[[], T]", func), **options
+            )
 
         return register_provider
 

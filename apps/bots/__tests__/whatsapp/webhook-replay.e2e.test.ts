@@ -63,8 +63,8 @@ function freshen(event: KapsoEvent): KapsoEvent {
   return event;
 }
 
-function sign(body: string): string {
-  return createHmac("sha256", SECRET).update(body, "utf8").digest("hex");
+function sign(body: string | Uint8Array): string {
+  return createHmac("sha256", SECRET).update(body).digest("hex");
 }
 
 interface Harnessed {
@@ -147,7 +147,7 @@ async function buildHarness(): Promise<Harnessed> {
 
 async function post(
   app: Hono,
-  body: string,
+  body: string | Uint8Array<ArrayBuffer>,
   headers: Record<string, string>,
 ): Promise<Response> {
   return app.request("/webhook", {
@@ -185,6 +185,15 @@ describe("WhatsApp webhook replay (real Hono webhook, in-process)", () => {
     // wa_id is the phone number without the leading "+".
     expect(request.platformUserId).toBe("15550000001");
     expect(request.message).toBe("remind me to water the plants tomorrow");
+  });
+
+  it("accepts a signed body that starts with a byte order mark", async () => {
+    const event = freshen(loadFixture("text-message.json"));
+    const body = new TextEncoder().encode(`\uFEFF${JSON.stringify(event)}`);
+    const res = await post(h.app, body, { "x-webhook-signature": sign(body) });
+
+    expect(res.status).toBe(200);
+    await vi.waitFor(() => expect(h.gaia.postMessage).toHaveBeenCalledTimes(1));
   });
 
   it("asks a linked sender's auth status once, not on every message", async () => {

@@ -28,6 +28,7 @@ from app.models.workflow_models import (
     new_workflow_id,
     public_workflow_steps,
 )
+from tests.helpers import present
 
 BASE = datetime(2025, 1, 1, 0, 0, tzinfo=UTC)  # midnight UTC
 
@@ -54,7 +55,7 @@ class TestTriggerConfigCalculateNextRun:
         assert result == datetime(2025, 1, 1, 3, 30, tzinfo=UTC)
 
     def test_stored_timezone_used_when_no_param(self) -> None:
-        result = _schedule(tz="Asia/Kolkata").calculate_next_run(base_time=BASE)
+        result = present(_schedule(tz="Asia/Kolkata").calculate_next_run(base_time=BASE))
         assert (result.hour, result.minute) == (3, 30)
 
     def test_none_timezone_computes_in_utc(self) -> None:
@@ -75,7 +76,7 @@ class TestTriggerConfigCalculateNextRun:
 
     def test_result_is_utc(self) -> None:
         result = _schedule(tz="America/New_York").calculate_next_run(base_time=BASE)
-        assert result.tzinfo == UTC
+        assert present(result).tzinfo == UTC
 
 
 class TestTriggerConfigUnknownTimezone:

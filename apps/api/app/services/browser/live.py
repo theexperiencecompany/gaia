@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import defaultdict
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 import time
@@ -163,7 +163,7 @@ class LiveBrowser:
         info = await host_client.get_session(self.host)
         return info.url or ""
 
-    async def met_user_step(self, step: UserOnlyStep, url: str) -> None:
+    def met_user_step(self, step: UserOnlyStep, url: str) -> None:
         """Note the page of a step only the user can take that holds a run back, which holds its site from unattended runs."""
         if step in USER_ONLY_WAITS:
             self.record.user_step = UserStep(url=url, met_by=self.owner.stream_id)
@@ -175,7 +175,7 @@ class LiveBrowser:
         await _save(self.owner.conversation_id, self.record)
 
     @asynccontextmanager
-    async def in_use(self) -> AsyncIterator[LiveBrowser]:
+    async def in_use(self) -> AsyncGenerator[LiveBrowser]:
         """Hold the browser for one tool call, saved afterwards unless that call released it."""
         async with self.lock:
             self.this_run()
@@ -200,11 +200,11 @@ _LIVE: dict[str, LiveBrowser] = {}
 _OPENING: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
 
-async def _connect(owner: BrowserOwner, record: BrowserRecord, secrets: RunSecrets) -> LiveBrowser:
+def _connect(owner: BrowserOwner, record: BrowserRecord, secrets: RunSecrets) -> LiveBrowser:
     """Take the host context as this process's live browser and start holding its lease."""
     browser = LiveBrowser(owner=owner, record=record, secrets=secrets)
     _LIVE[owner.conversation_id] = browser
-    spawn_background_task(_hold(browser), name="browser_lease")
+    spawn_background_task(_hold(browser), name="browser_lease", endless=True)
     return browser
 
 
@@ -246,7 +246,7 @@ async def attached_browser(owner: BrowserOwner) -> LiveBrowser | None:
         )
         await _end_unattended(owner.conversation_id, owner.user_id, BrowserEnd.HOST_GONE)
         return None
-    return await _answered(await _connect(owner, record, RunSecrets({})))
+    return await _answered(_connect(owner, record, RunSecrets({})))
 
 
 async def _answered(browser: LiveBrowser) -> LiveBrowser:
@@ -302,7 +302,7 @@ async def _hold_back_unattended(owner: BrowserOwner, url: str | None) -> None:
 
 
 @asynccontextmanager
-async def _opening_for(user_id: str) -> AsyncIterator[None]:
+async def _opening_for(user_id: str) -> AsyncGenerator[None]:
     """Hold the user's opening lock, so their opens count room under the cap one at a time; refuse when it stays taken."""
     lock = DistributedLock(
         f"{BROWSER_OPENING_PREFIX}{user_id}",
@@ -332,7 +332,7 @@ async def _open(owner: BrowserOwner, start_url: str, task: str, secrets: RunSecr
         )
         try:
             await _save(owner.conversation_id, record)
-            return await _connect(owner, record, secrets)
+            return _connect(owner, record, secrets)
         except BaseException:
             await _release_unshown(owner.conversation_id, host, owner.user_id)
             raise

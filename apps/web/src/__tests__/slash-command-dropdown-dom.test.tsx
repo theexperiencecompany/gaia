@@ -94,11 +94,11 @@ vi.mock("@/features/integrations/api/integrationsApi", async () => {
   };
 });
 
+import { formatToolName } from "@shared/utils";
 import { toolIconConfigs } from "@/config/toolIconConfig";
 import { LockedCategorySection } from "@/features/chat/components/composer/LockedCategorySection";
 import SlashCommandDropdown from "@/features/chat/components/composer/SlashCommandDropdown";
 import type { SlashCommandMatch } from "@/features/chat/hooks/useSlashCommands";
-import { formatToolName } from "@/features/chat/utils/chatUtils";
 
 class ResizeObserverStub implements ResizeObserver {
   private readonly cb: ResizeObserverCallback;
@@ -226,7 +226,6 @@ describe("composer tools dropdown DOM health", () => {
   it("locked category section renders without nesting buttons", async () => {
     const { container } = withProviders(
       <LockedCategorySection
-        category="notion"
         tools={[matches[1] as SlashCommandMatch]}
         requiredIntegration={{ id: "notion", name: "Notion" }}
         onConnect={noop}

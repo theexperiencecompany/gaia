@@ -9,12 +9,12 @@ import {
   MessageMultiple02Icon,
   PlayIcon,
 } from "@icons";
+import { toneVariants } from "@shared/cards/tone";
 import { FIXED_LOCALE, formatDate } from "@shared/utils";
 import { useRouter } from "next/navigation";
 import { memo, useCallback, useMemo } from "react";
 import { DiscordIcon } from "@/components/shared/icons";
 import { shapeVariants } from "@/components/shared/shape";
-import { toneVariants } from "@/components/shared/tone";
 import type { CardAction } from "@/features/chat/components/interface/BaseCardView";
 import BaseCardView from "@/features/chat/components/interface/BaseCardView";
 import { useConversationList } from "@/features/chat/hooks/useConversationList";
@@ -46,7 +46,7 @@ const RecentConversationsView = memo(() => {
     () => [
       {
         key: "catch-me-up",
-        icon: <BookOpen01Icon className="size-4 text-zinc-400" />,
+        icon: <BookOpen01Icon className="size-4 text-ink-muted" />,
         label: "Catch me up",
         description:
           "Summarise key decisions and open questions from recent chats",
@@ -57,7 +57,7 @@ const RecentConversationsView = memo(() => {
       },
       {
         key: "unresolved",
-        icon: <HelpCircleIcon className="size-4 text-zinc-400" />,
+        icon: <HelpCircleIcon className="size-4 text-ink-muted" />,
         label: "Find unresolved threads",
         description: "Identify conversations that ended with open action items",
         onPress: () =>
@@ -67,7 +67,7 @@ const RecentConversationsView = memo(() => {
       },
       {
         key: "themes",
-        icon: <ChartLineData01Icon className="size-4 text-zinc-400" />,
+        icon: <ChartLineData01Icon className="size-4 text-ink-muted" />,
         label: "What have we been working on?",
         description:
           "Identify recurring topics and patterns across recent chats",
@@ -78,7 +78,7 @@ const RecentConversationsView = memo(() => {
       },
       {
         key: "continue",
-        icon: <PlayIcon className="size-4 text-zinc-400" />,
+        icon: <PlayIcon className="size-4 text-ink-muted" />,
         label: "Continue where we left off",
         description: "Resume the most recent unfinished conversation",
         onPress: () =>
@@ -93,7 +93,7 @@ const RecentConversationsView = memo(() => {
   return (
     <BaseCardView
       title="Recent Conversations"
-      icon={<MessageMultiple02Icon className="h-6 w-6 text-zinc-500" />}
+      icon={<MessageMultiple02Icon className="h-6 w-6 text-ink-faint" />}
       isFetching={isLoading}
       isEmpty={displayConversations.length === 0 && !isLoading}
       emptyMessage="No recent conversations"
@@ -109,20 +109,20 @@ const RecentConversationsView = memo(() => {
             onClick={() =>
               handleConversationClick(conversation.conversation_id)
             }
-            className="flex w-full cursor-pointer items-start gap-3 p-4 text-left transition-colors hover:bg-zinc-700/30"
+            className="flex w-full cursor-pointer items-start gap-3 p-4 text-left transition-colors hover:bg-tint"
           >
             <div className="min-w-0 flex-1 flex justify-between">
               <div>
                 <div className="flex items-start justify-between gap-2">
-                  <h3 className="text-base font-medium text-white line-clamp-1">
+                  <h3 className="text-base font-medium text-ink-strong line-clamp-1">
                     {conversation.title}
                   </h3>
                   {conversation.starred && (
-                    <span className="flex-shrink-0 text-yellow-500">★</span>
+                    <span className="flex-shrink-0 text-warning">★</span>
                   )}
                 </div>
                 {conversation.description && (
-                  <p className="mt-1 text-xs text-zinc-400 line-clamp-2">
+                  <p className="mt-1 text-xs text-ink-muted line-clamp-2">
                     {conversation.description}
                   </p>
                 )}
@@ -175,7 +175,11 @@ const RecentConversationsView = memo(() => {
                           className: toneVariants({ tone: "muted" }),
                         })}
                       >
-                        <DiscordIcon width={13} height={13} color="#5865f2" />
+                        <DiscordIcon
+                          width={13}
+                          height={13}
+                          color="var(--color-discord)"
+                        />
                       </Chip>
                     </Tooltip.Trigger>
                     <Tooltip.Content placement="top" showArrow>

@@ -13,7 +13,7 @@ from datetime import UTC, date, datetime, timedelta
 import math
 import subprocess
 import sys
-from typing import NamedTuple
+from typing import NamedTuple, cast
 
 import redis
 
@@ -44,8 +44,8 @@ _parser = argparse.ArgumentParser(
 _parser.add_argument("email", nargs="?", default="aryan.k.randeriya@gmail.com")
 _parser.add_argument("plan", nargs="?", choices=("free", "pro"), default="pro")
 _args = _parser.parse_args()
-EMAIL: str = _args.email
-PLAN: str = _args.plan
+EMAIL = cast("str", _args.email)
+PLAN = cast("str", _args.plan)
 NAME = "Aryan"
 
 r = redis.Redis(host="127.0.0.1", port=6379, decode_responses=True)
@@ -75,7 +75,7 @@ total = 0
 for i in range(365):
     d = today - timedelta(days=364 - i)
     dow = d.weekday()  # 0=Mon
-    # weekday base higher than weekend; gentle seasonal wave; deterministic jitter
+    # Weekdays sit above weekends, on a gentle seasonal wave with a deterministic jitter.
     base = 22 if dow < 5 else 9
     wave = 1 + 0.35 * math.sin(i / 30.0)
     jitter = ((i * 7919) % 13) - 5

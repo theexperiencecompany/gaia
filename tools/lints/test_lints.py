@@ -25,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from unittest.mock import MagicMock, patch
 
-from _common import parse_module
+import _common
 import check_plr_complexity
 import comment_slop
 import comms_graph_owner
@@ -318,6 +318,16 @@ def test_unquoted_reserved_word_column_in_raw_sql_is_flagged(tmp_path: Path, sql
     assert "reserved-word column end" in violations[0].detail
 
 
+def test_a_reserved_word_column_named_by_keyword_is_flagged(tmp_path: Path) -> None:
+    src = (
+        "class Slot(Base):\n"
+        "    end_: Mapped[int] = mapped_column(Integer, name='end')\n"
+        "    __table_args__ = (CheckConstraint('end > 0', name='positive'),)\n"
+    )
+    path = _write(tmp_path, "app/db/tables/slots.py", src)
+    assert len(sql_reserved_words.check([path])) == 1
+
+
 @pytest.mark.parametrize(
     "sql",
     [
@@ -550,6 +560,36 @@ def test_rule_crash_reports_rule_and_file_and_remaining_rules_still_run(
     assert "route-contract" in err  # rules before the crash still ran
     assert "repository-boundaries" in err  # rules after the crash still ran
     assert "rule(s) crashed" in err  # the crash is in the failure summary
+
+
+def test_a_schema_one_test_file_defines_and_another_binds_is_exempt(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The rule must see every file at once: a parallel run once risked splitting the two apart."""
+    for index in range(lint_runner.MIN_FILES_FOR_PARALLEL):
+        _write(tmp_path, f"app/services/m{index}.py", "A = 1\n")
+    for index in range(100):
+        _write(tmp_path, f"tests/unit/test_{index:03}.py", "B = 1\n")
+    lines = "\n".join(f"    Line {index} the model reads." for index in range(20))
+    _write(
+        tmp_path,
+        "tests/unit/test_000.py",
+        f'class ZzSchema(TypedDict):\n    """Describe the reply.\n\n{lines}\n    """\n',
+    )
+    _write(tmp_path, "tests/unit/test_099.py", "bound = llm.with_structured_output(ZzSchema)\n")
+
+    assert lint_runner.main([str(tmp_path)]) == 0, capsys.readouterr().err
+
+
+def test_a_run_keeps_no_test_file_parsed(tmp_path: Path) -> None:
+    """Regression: every worker held the whole parsed test tree, 3.8 GB across a full run."""
+    app = _write(tmp_path, "app/services/a.py", "A = 1\n")
+    _write(tmp_path, "tests/unit/test_a.py", "def test_a() -> None:\n    assert True\n")
+
+    assert lint_runner.main([str(tmp_path)]) == 0
+
+    kept = {path for path in _common._TREES if path.is_relative_to(tmp_path)}
+    assert kept == {app}
 
 
 # --------------------------------------------------------------------------- #
@@ -1003,7 +1043,7 @@ def test_an_edited_base_is_rescanned_not_read_from_the_index_cache(tmp_path: Pat
 
     base.write_text("class CamelModel:\n    pass\n", encoding="utf-8")
     docstring_slop._app_index.cache_clear()  # a new run: only the on-disk cache survives
-    parse_module.cache_clear()
+    _common._TREES.clear()
 
     assert docstring_slop.check([model]) != [], "a stale cache entry kept the old base"
 
@@ -1228,9 +1268,7 @@ def test_three_consecutive_comment_lines_are_clean(tmp_path: Path) -> None:
 
 
 def test_pragmas_and_trailing_comments_do_not_count(tmp_path: Path) -> None:
-    src = (
-        "# noqa: E501\n# type: ignore\n# fmt: off\n# pragma: no cover\nX = 1  # why\nY = 2  # why\n"
-    )
+    src = "# noqa: E501\n# ty: ignore\n# fmt: off\n# pragma: no cover\nX = 1  # why\nY = 2  # why\n"
     assert _comment_codes(tmp_path, src) == []
 
 

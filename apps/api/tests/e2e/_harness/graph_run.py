@@ -11,10 +11,10 @@ Assertions go through :class:GraphRun, never through raw event tuples.
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Iterable, Mapping, Sequence
+from collections.abc import AsyncGenerator, AsyncIterator, Iterable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
-from typing import Any, TypedDict
+from typing import Any, TypedDict, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
@@ -28,6 +28,7 @@ from langchain_core.messages import (
     ToolMessage,
 )
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
+from langchain_core.runnables.config import ensure_config
 from langchain_core.tools import BaseTool
 from langgraph.store.base import Op, Result, SearchOp
 from langgraph.store.memory import InMemoryStore
@@ -37,7 +38,7 @@ from app.agents.core.graph_builder import build_graph as _build_graph
 from app.agents.tools import ask_user_tool as _ask_user_tool
 from app.constants.general import ASK_USER_TOOL_NAME
 from app.models import integration_models
-from tests.helpers import BindableToolsFakeModel
+from tests.helpers import BindableToolsFakeModel, at
 
 #: The node that runs the LLM. Only its updates carry the model's own decisions.
 AGENT_NODE = "agent"
@@ -368,10 +369,10 @@ class CallAllToolsModel(RecordingFakeModel):
 
 @asynccontextmanager
 async def executor_graph(
-    script: Sequence[Mapping[str, object] | str],
+    script: Sequence[Mapping[str, object] | Sequence[Mapping[str, object]] | str | BaseMessage],
     store: InMemoryStore | None = None,
     model: RecordingFakeModel | None = None,
-) -> AsyncIterator[Any]:
+) -> AsyncGenerator[Any]:
     """Build the REAL executor graph, with only the model and the I/O seams replaced.
 
     Patched: get_catalog_store (InjectedStore rejects a MagicMock; exact_tool_names never
@@ -412,7 +413,7 @@ async def comms_graph(
     store: InMemoryStore | None = None,
     model: RecordingFakeModel | None = None,
     checkpointer_manager: Any | None = None,
-) -> AsyncIterator[Any]:
+) -> AsyncGenerator[Any]:
     """Build the REAL comms graph, with only the model and the external edges replaced.
 
     Three tools, the pre-model hooks and both end-graph hooks are the real
@@ -510,10 +511,10 @@ def _record_update(run: GraphRun, node: str, update: object) -> None:
     if not isinstance(update, dict):
         return
     if "selected_tool_ids" in update:
-        run.selected.append(list(update["selected_tool_ids"]))
+        run.selected.append(list(at(update, "selected_tool_ids")))
     if update.get("todos"):
-        run.todos = list(update["todos"])
-    for message in update.get("messages", []) or []:
+        run.todos = list(at(update, "todos"))
+    for message in cast("list[BaseMessage]", update.get("messages", []) or []):
         run.events.append(NodeMessage(node=node, message=message))
 
 
@@ -580,7 +581,33 @@ class StreamingScriptedModel(RecordingFakeModel):
     (the executor/subagent driver) accepts AIMessageChunk alone, so a non-streaming
     double would collapse every answer to the no-answer notice instead of
     the real text.
+
+    With replays off, a call past the end of the script fails instead of starting it again, and is
+    kept in unscripted: a run may handle the error, so the stack fails the test for it on the way out.
     """
+
+    replays: bool = True
+    _unscripted: list[str] = PrivateAttr(default_factory=list)
+
+    @property
+    def unscripted(self) -> list[str]:
+        """Every call the script had no answer for, by where it came from and what it was shown last."""
+        return list(self._unscripted)
+
+    def _generate(self, messages: list[BaseMessage], *args: Any, **kwargs: Any) -> Any:
+        number = len(self.prompts) + 1
+        if not self.replays and number > len(self.responses):
+            origin = ensure_config().get("metadata", {})
+            last = messages[-1] if messages else None
+            asked = (
+                f"model call {number} of a script of {len(self.responses)},"
+                f" from node {origin.get('langgraph_node')} of thread {origin.get('thread_id')},"
+                f" last shown {type(last).__name__}: {str(last.content if last else None)[:300]!r}"
+            )
+            self._prompts.append(list(messages))
+            self._unscripted.append(asked)
+            raise AssertionError(asked)
+        return super()._generate(messages, *args, **kwargs)
 
     async def _astream(
         self,

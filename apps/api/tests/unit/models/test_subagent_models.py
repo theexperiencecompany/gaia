@@ -5,11 +5,13 @@ values, immutability, equality, and hashability.
 """
 
 import dataclasses
+from typing import Any
 
 import pytest
 
 from app.models.mcp_config import MCPConfig, SubAgentConfig
 from app.models.subagent_models import Subagent
+from tests.helpers import unchecked
 
 
 def _make_config() -> SubAgentConfig:
@@ -25,7 +27,7 @@ def _make_config() -> SubAgentConfig:
 
 
 def _make_subagent(**overrides: object) -> Subagent:
-    fields: dict[str, object] = {
+    fields: dict[str, Any] = {
         "id": "test",
         "name": "Test",
         "provider": "test",
@@ -33,7 +35,7 @@ def _make_subagent(**overrides: object) -> Subagent:
         "config": _make_config(),
     }
     fields.update(overrides)
-    return Subagent(**fields)  # type: ignore[arg-type]  # fixture spreads an untyped defaults dict into the model
+    return Subagent(**fields)
 
 
 class TestSubagentConstruction:
@@ -72,13 +74,13 @@ class TestSubagentImmutability:
         subagent = _make_subagent()
 
         with pytest.raises(dataclasses.FrozenInstanceError):
-            subagent.id = "mutated"  # type: ignore[misc]  # deliberate write asserts FrozenInstanceError
+            unchecked(subagent).id = "mutated"
 
     def test_frozen_blocks_optional_field_assignment(self) -> None:
         subagent = _make_subagent()
 
         with pytest.raises(dataclasses.FrozenInstanceError):
-            subagent.short_name = "x"  # type: ignore[misc]  # deliberate write asserts FrozenInstanceError
+            unchecked(subagent).short_name = "x"
 
 
 class TestSubagentEquality:

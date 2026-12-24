@@ -2,7 +2,7 @@ import { tv } from "tailwind-variants";
 
 /** A terminal pane: black, monospace, wrapping long lines. */
 export const terminalVariants = tv({
-  base: "rounded-2xl bg-black p-3 font-mono text-xs leading-relaxed",
+  base: "rounded-2xl bg-sunken p-3 font-mono text-xs leading-relaxed",
   variants: {
     /** full scrolls in a modal; preview shows the first lines inside a chat row. */
     size: {
@@ -18,9 +18,9 @@ export const terminalLineVariants = tv({
   base: "break-all whitespace-pre-wrap",
   variants: {
     kind: {
-      command: "text-emerald-400",
-      output: "text-zinc-300",
-      error: "text-red-300/70",
+      command: "text-success",
+      output: "text-ink-body",
+      error: "text-danger",
     },
   },
   defaultVariants: { kind: "output" },

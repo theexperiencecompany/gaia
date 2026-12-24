@@ -1,6 +1,6 @@
 """The comms fast lane against real Postgres and Redis: semantic hits, pins and shared words."""
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from dataclasses import replace
 from unittest.mock import AsyncMock, patch
@@ -31,7 +31,7 @@ _NO_DEADLINE_SECONDS = 60.0
 
 
 @contextmanager
-def query_embeds_to(vector: Sequence[float]) -> Iterator[None]:
+def query_embeds_to(vector: Sequence[float]) -> Generator[None]:
     """Report OpenAI configured, make the query embedding return vector, and lift the semantic deadline.
 
     The deadline is the unit tests' subject; on a shared runner it cut off these plumbing checks.
@@ -49,7 +49,7 @@ def query_embeds_to(vector: Sequence[float]) -> Iterator[None]:
 pytestmark = pytest.mark.memory
 
 #: These judge what the semantic step finds; a shared CI runner can miss the
-#: 0.19s production deadline. The deadline is unit-tested in tests/unit/memory.
+#: production deadline. The deadline is unit-tested in tests/unit/memory.
 _PATIENT_SEMANTIC_BUDGET_SECONDS = 30.0
 
 

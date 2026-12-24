@@ -13,7 +13,7 @@ Everything is labelled with when it expires, so what a crashed process left behi
 is swept the next time a process runs a connector (sweep_expired).
 """
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 import re
@@ -173,7 +173,7 @@ def _proxy_env(proxy_name: str) -> dict[str, str]:
 @asynccontextmanager
 async def egress_proxy(
     owner: str, rules: EgressRules, *, lifetime_seconds: int
-) -> AsyncIterator[EgressProxy]:
+) -> AsyncGenerator[EgressProxy]:
     """Stand up an internal network and its proxy for one container, and tear both down after.
 
     lifetime_seconds is how long the container they serve may run, for their expiry labels.

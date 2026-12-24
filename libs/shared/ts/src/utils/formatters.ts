@@ -113,7 +113,7 @@ export function formatNumber(num: number): string {
 }
 
 const URL_REGEX =
-  /https?:\/\/(?:[-\w]+\.)+[a-z]{2,}(?:\/[-\w%_.~+]*)*(?:\?[-\w%_.~+=&]*)?(?:#[-\w]*)?/gi;
+  /https?:\/\/(?:[-\w]+\.)+[a-z]{2,}(?:\/[-\w%.~+]*)*(?:\?[-\w%.~+=&]*)?(?:#[-\w]*)?/gi;
 
 /**
  * Extract all HTTP/HTTPS URLs found in the given text.
@@ -146,4 +146,11 @@ export function formatFeatureName(feature?: string): string {
     .split("_")
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
     .join(" ");
+}
+
+/** "google-calendar" as "Google Calendar". */
+export function toTitleCase(text: string): string {
+  return text
+    .replace(/[-_]/g, " ")
+    .replace(/\w\S*/g, (word) => word.charAt(0).toUpperCase() + word.slice(1));
 }

@@ -1,4 +1,6 @@
 import asyncio
+from collections.abc import Iterator, Sequence
+import contextlib
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -12,26 +14,52 @@ from app.agents.context.slots import (
     mark as mark_message,
 )
 from app.agents.core.nodes.memory_node import (
+    _DELTA_MARKER,
     MAX_TOOL_OUTPUT_SIZE,
+    IngestTurn,
     _check_worth_learning,
     _format_messages_for_user_memory,
     _mark_ingested,
     _messages_to_ingest,
     _precompute_next_turn_background,
+    _since_forgetting,
     _store_user_memory_background,
     memory_node,
 )
 from app.agents.llm.multimodal import extract_text_content
+from app.constants.conversation import LOG_SEQ
 from app.constants.memory import (
+    FORGET_MEMORY_TOOL,
     MEMORY_DELTA_CONTEXT_MESSAGES,
+    MEMORY_INGEST_LOCK_KEY,
     MEMORY_INGEST_MARK_KEY,
     MEMORY_INGEST_MARK_TTL,
     MemorySourceType,
 )
+from app.db.repositories.conversations import conversation_repository
+from app.db.vector import memory_chats
+from app.memory.extraction import MemoryExtractionError
+from app.memory.metrics import MEMORY_JOB_TOTAL
 from app.override.langgraph_bigtool.utils import State
-from tests.helpers import WideEventRecorder
+from tests.helpers import WideEventRecorder, last_await
+
+pytestmark = pytest.mark.usefixtures("unlocked")
 
 NODE = "app.agents.core.nodes.memory_node"
+
+
+def nullcontext_lock() -> MagicMock:
+    """Build a lock that is always free."""
+    lock = MagicMock()
+    lock.hold.return_value = contextlib.nullcontext()
+    return lock
+
+
+@pytest.fixture(autouse=True)
+def nothing_forgotten() -> Iterator[None]:
+    """Nothing was forgotten in any conversation, unless a test says so."""
+    with patch.object(memory_chats, "forgotten_exchanges", AsyncMock(return_value=set())):
+        yield
 
 
 def _fake_redis(mark: str | None) -> SimpleNamespace:
@@ -294,11 +322,11 @@ class TestMemoryNode:
         mock_background.assert_called_once()
 
         call_kwargs = mock_background.call_args.kwargs
-        assert call_kwargs["user_id"] == "u1"
+        assert call_kwargs["turn"].user_id == "u1"
         assert call_kwargs["messages"] == state["messages"]
-        assert call_kwargs["session_id"] == "t1"
-        assert call_kwargs["extraction_prompt"] is None or isinstance(
-            call_kwargs["extraction_prompt"], str
+        assert call_kwargs["turn"].session_id == "t1"
+        assert call_kwargs["turn"].extraction_prompt is None or isinstance(
+            call_kwargs["turn"].extraction_prompt, str
         )
         assert result is state
 
@@ -326,15 +354,36 @@ class TestMemoryNode:
                     ToolMessage(content="r1", tool_call_id="tc1"),
                     ToolMessage(content="r2", tool_call_id="tc2"),
                 ],
-                user_id="u1",
-                session_id="s1",
-                extraction_prompt=None,
-                subagent_id=None,
-                user_name=None,
+                turn=IngestTurn(
+                    user_id="u1",
+                    session_id="s1",
+                    extraction_prompt=None,
+                    subagent_id=None,
+                    user_name=None,
+                ),
             )
 
         # If we reach here, the exception was swallowed correctly
         mock_engine.retain.assert_awaited_once()
+
+    async def test_the_background_event_names_the_user(self) -> None:
+        recorder = WideEventRecorder()
+        with (
+            patch("shared.py.wide_events._loguru", recorder),
+            patch(f"{NODE}.redis_cache", _fake_redis(None)),
+        ):
+            await _store_user_memory_background(
+                messages=[],
+                turn=IngestTurn(
+                    user_id="u1",
+                    session_id="s1",
+                    extraction_prompt=None,
+                    subagent_id=None,
+                    user_name=None,
+                ),
+            )
+
+        assert recorder.event("memory_retain")["user"] == {"id": "u1"}
 
 
 @pytest.mark.unit
@@ -409,6 +458,49 @@ class TestDeltaIngestion:
         assert to_ingest == messages
         assert context_count == 0
 
+    @pytest.mark.parametrize("after", [0, 1])
+    async def test_a_thread_that_ends_by_forgetting_teaches_nothing(self, after: int) -> None:
+        """The last thing forgotten counts, wherever in the thread it is."""
+        forgot = ToolMessage(content="Forgotten", name=FORGET_MEMORY_TOOL, tool_call_id="c")
+        later: list[AnyMessage] = [AIMessage(content="Done.", id="m9")]
+
+        assert (
+            _since_forgetting([HumanMessage(content="x"), forgot, forgot, *later[:after]])
+            == (later[:after])
+        )
+        assert _since_forgetting([forgot, *later]) == later
+
+    @pytest.mark.regression
+    async def test_nothing_said_up_to_a_request_to_forget_is_learned_again(self) -> None:
+        """A request to forget an allergy was saved as a new note about the allergy."""
+        messages: list[AnyMessage] = [
+            HumanMessage(content="I am allergic to peanuts", id="m1"),
+            HumanMessage(content="forget the peanut allergy", id="m2"),
+            ToolMessage(content="Memory forgotten", name=FORGET_MEMORY_TOOL, tool_call_id="c"),
+            AIMessage(content="Done.", id="m4"),
+            HumanMessage(content="I moved to Bangalore last week", id="m5"),
+        ]
+        with (
+            patch(f"{NODE}.memory_engine") as engine,
+            patch(f"{NODE}.redis_cache", _fake_redis(None)),
+        ):
+            engine.retain = AsyncMock()
+            await _store_user_memory_background(
+                messages=messages,
+                turn=IngestTurn(
+                    user_id="u1",
+                    session_id="t1",
+                    extraction_prompt=None,
+                    subagent_id=None,
+                    user_name="Sam",
+                ),
+            )
+
+        assert last_await(engine.retain).args[1] == [
+            {"role": "gaia", "content": "Done."},
+            {"role": "user", "content": "I moved to Bangalore last week"},
+        ]
+
     async def test_the_mark_advances_only_after_a_successful_ingestion(self) -> None:
         messages = [HumanMessage(content="my anniversary is October 19", id="m1")]
 
@@ -419,17 +511,97 @@ class TestDeltaIngestion:
             engine.retain = AsyncMock(side_effect=RuntimeError("pg down"))
             await _store_user_memory_background(
                 messages=messages,
-                user_id="u1",
-                session_id="t1",
-                extraction_prompt=None,
-                subagent_id=None,
-                user_name="Sam",
+                turn=IngestTurn(
+                    user_id="u1",
+                    session_id="t1",
+                    extraction_prompt=None,
+                    subagent_id=None,
+                    user_name="Sam",
+                ),
             )
 
         fake_redis.client.set.assert_not_awaited()
 
 
 @pytest.mark.unit
+class TestForgottenExchangesAreNeverLearned:
+    """Learning began 27 s after the reply under load, and after the user asked to forget it."""
+
+    @staticmethod
+    def _said(seq: int, text: str) -> list[AnyMessage]:
+        return [
+            HumanMessage(content=text, id=f"u{seq}", additional_kwargs={LOG_SEQ: seq}),
+            AIMessage(content=f"about {text}", id=f"g{seq}"),
+        ]
+
+    async def _learned(
+        self,
+        mark: str | None,
+        forgotten: set[int],
+        *,
+        opening: Sequence[AnyMessage] = (),
+    ) -> list[str]:
+        thread = [*opening, *self._said(1, "one"), *self._said(4, "two"), *self._said(7, "three")]
+        with (
+            patch(f"{NODE}.memory_engine") as engine,
+            patch(f"{NODE}.redis_cache", _fake_redis(mark)),
+            patch.object(
+                memory_chats, "forgotten_exchanges", AsyncMock(return_value=forgotten)
+            ) as marks,
+            patch(f"{NODE}.memory_lock", return_value=nullcontext_lock()) as lock,
+            patch.object(
+                conversation_repository, "is_system_generated", AsyncMock(return_value=False)
+            ),
+        ):
+            engine.retain = AsyncMock()
+            await _store_user_memory_background(
+                messages=[*thread, *self._said(10, "a long enough new message")],
+                turn=IngestTurn(
+                    user_id="u1",
+                    session_id="t1",
+                    extraction_prompt=None,
+                    subagent_id=None,
+                    user_name="Sam",
+                    conversation_id="c1",
+                ),
+            )
+        assert last_await(engine.retain).kwargs["forgotten"] == forgotten
+        marks.assert_awaited_once_with("c1", "u1")
+        lock.assert_called_once_with(MEMORY_INGEST_LOCK_KEY.format(user_id="u1", thread_id="t1"))
+        return [
+            turn["content"]
+            for turn in last_await(engine.retain).args[1]
+            if turn["role"] in ("user", "transcript")
+        ]
+
+    async def test_only_the_forgotten_exchange_is_left_out(self) -> None:
+        assert await self._learned(None, {4}) == ["one", "three", "a long enough new message"]
+
+    async def test_an_exchange_cut_by_the_mark_is_left_out_on_both_sides(self) -> None:
+        learned = await self._learned("u7", {7})
+
+        assert "three" not in learned
+        assert learned[-2:] == [_DELTA_MARKER, "a long enough new message"]
+
+    async def test_what_no_message_opens_is_kept_and_ends_no_forgotten_exchange(self) -> None:
+        note = HumanMessage(content="an older note", id="n0")
+        reply = AIMessage(content="a", id="a0", additional_kwargs={LOG_SEQ: 4})
+
+        learned = await self._learned(None, {4}, opening=[note, reply])
+
+        assert learned == ["an older note", "one", "three", "a long enough new message"]
+
+    async def test_a_note_inside_a_forgotten_exchange_goes_with_it(self) -> None:
+        note = HumanMessage(content="she reacted to that", id="n0")
+
+        learned = await self._learned(None, {4}, opening=[*self._said(4, "zero"), note])
+
+        assert learned == ["one", "three", "a long enough new message"]
+
+    async def test_nothing_forgotten_leaves_the_thread_as_it_is(self) -> None:
+        assert len(await self._learned(None, set())) == 4
+
+
 class TestSystemGeneratedConversations:
     """GAIA talking to itself is not the user disclosing anything."""
 
@@ -447,12 +619,14 @@ class TestSystemGeneratedConversations:
         ):
             await _store_user_memory_background(
                 messages=[HumanMessage(content="Run the daily digest workflow now", id="m1")],
-                user_id="u1",
-                session_id="t1",
-                extraction_prompt=None,
-                subagent_id=None,
-                user_name="Sam",
-                conversation_id="c1",
+                turn=IngestTurn(
+                    user_id="u1",
+                    session_id="t1",
+                    extraction_prompt=None,
+                    subagent_id=None,
+                    user_name="Sam",
+                    conversation_id="c1",
+                ),
             )
         return engine.retain
 
@@ -479,7 +653,7 @@ class TestSystemGeneratedConversations:
         ):
             await memory_node(state, config, MagicMock())
 
-        assert background.call_args.kwargs["conversation_id"] == "c1"
+        assert background.call_args.kwargs["turn"].conversation_id == "c1"
 
 
 @pytest.mark.unit
@@ -740,11 +914,13 @@ class TestTheIngestionHandoff:
         ):
             await _store_user_memory_background(
                 messages=self._thread() if messages is None else messages,
-                user_id=user_id,
-                session_id=session_id,
-                extraction_prompt=extraction_prompt,
-                subagent_id=subagent_id,
-                user_name=user_name,
+                turn=IngestTurn(
+                    user_id=user_id,
+                    session_id=session_id,
+                    extraction_prompt=extraction_prompt,
+                    subagent_id=subagent_id,
+                    user_name=user_name,
+                ),
             )
         return {"retain": engine.retain, "redis": fake.client}
 
@@ -796,14 +972,16 @@ class TestTheIngestionHandoff:
         ):
             await _store_user_memory_background(
                 messages=messages,
-                user_id="u1",
-                session_id="t1",
-                extraction_prompt=None,
-                subagent_id=None,
-                user_name=None,
+                turn=IngestTurn(
+                    user_id="u1",
+                    session_id="t1",
+                    extraction_prompt=None,
+                    subagent_id=None,
+                    user_name=None,
+                ),
             )
 
-        transcript = engine.retain.await_args.args[1]
+        transcript = last_await(engine.retain).args[1]
         assert transcript[0] == {
             "role": "transcript",
             "content": "--- earlier context: already extracted, do NOT re-extract ---",
@@ -812,6 +990,30 @@ class TestTheIngestionHandoff:
             "role": "transcript",
             "content": "--- new since the last extraction ---",
         } in transcript
+
+    @pytest.mark.regression
+    async def test_a_failed_extraction_leaves_the_mark_and_is_counted(self) -> None:
+        """An outage looked like "nothing to remember", so that turn was never learned from."""
+        engine = MagicMock()
+        engine.retain = AsyncMock(side_effect=MemoryExtractionError("down"))
+        redis = _fake_redis(None)
+        failed = MEMORY_JOB_TOTAL.labels("retain", "failed")
+        before = failed._value.get()
+
+        with patch(f"{NODE}.memory_engine", engine), patch(f"{NODE}.redis_cache", redis):
+            await _store_user_memory_background(
+                messages=self._thread(),
+                turn=IngestTurn(
+                    user_id="u1",
+                    session_id="t1",
+                    extraction_prompt=None,
+                    subagent_id=None,
+                    user_name=None,
+                ),
+            )
+
+        redis.client.set.assert_not_awaited()
+        assert failed._value.get() == before + 1
 
     async def test_the_memory_is_learned_from_this_conversation(self) -> None:
         engine = MagicMock()
@@ -825,16 +1027,18 @@ class TestTheIngestionHandoff:
         ):
             await _store_user_memory_background(
                 messages=self._thread(),
-                user_id="u1",
-                session_id="t1",
-                extraction_prompt=None,
-                subagent_id=None,
-                user_name=None,
-                conversation_id="c1",
+                turn=IngestTurn(
+                    user_id="u1",
+                    session_id="t1",
+                    extraction_prompt=None,
+                    subagent_id=None,
+                    user_name=None,
+                    conversation_id="c1",
+                ),
             )
 
         is_system.assert_awaited_once_with("c1")
-        assert engine.retain.await_args.kwargs["conversation_id"] == "c1"
+        assert last_await(engine.retain).kwargs["conversation_id"] == "c1"
 
     async def test_a_skipped_system_conversation_says_so_in_the_wide_event(self) -> None:
         """Without the reason on the event, a skipped ingestion and a broken one look the same in Loki."""
@@ -852,12 +1056,14 @@ class TestTheIngestionHandoff:
             with patch("shared.py.wide_events._loguru", recorder):
                 await _store_user_memory_background(
                     messages=self._thread(),
-                    user_id="u1",
-                    session_id="t1",
-                    extraction_prompt=None,
-                    subagent_id=None,
-                    user_name=None,
-                    conversation_id="c1",
+                    turn=IngestTurn(
+                        user_id="u1",
+                        session_id="t1",
+                        extraction_prompt=None,
+                        subagent_id=None,
+                        user_name=None,
+                        conversation_id="c1",
+                    ),
                 )
 
         assert recorder.event("memory_retain")["memory_ingest"] == {
@@ -878,11 +1084,13 @@ class TestTheIngestionHandoff:
             with patch("shared.py.wide_events._loguru", recorder):
                 await _store_user_memory_background(
                     messages=messages,
-                    user_id="u1",
-                    session_id="t1",
-                    extraction_prompt=None,
-                    subagent_id=None,
-                    user_name=None,
+                    turn=IngestTurn(
+                        user_id="u1",
+                        session_id="t1",
+                        extraction_prompt=None,
+                        subagent_id=None,
+                        user_name=None,
+                    ),
                 )
 
         assert recorder.event("memory_retain")["memory_ingest"] == {
@@ -925,11 +1133,13 @@ class TestTrivialDeltaGate:
         ):
             await _store_user_memory_background(
                 messages=messages,
-                user_id="u1",
-                session_id="t1",
-                extraction_prompt=None,
-                subagent_id=None,
-                user_name=None,
+                turn=IngestTurn(
+                    user_id="u1",
+                    session_id="t1",
+                    extraction_prompt=None,
+                    subagent_id=None,
+                    user_name=None,
+                ),
             )
         return {"retain": engine.retain, "set": fake.client.set}
 
@@ -959,11 +1169,13 @@ class TestTrivialDeltaGate:
             with patch("shared.py.wide_events._loguru", recorder):
                 await _store_user_memory_background(
                     messages=self._thread(),
-                    user_id="u1",
-                    session_id="t1",
-                    extraction_prompt=None,
-                    subagent_id=None,
-                    user_name=None,
+                    turn=IngestTurn(
+                        user_id="u1",
+                        session_id="t1",
+                        extraction_prompt=None,
+                        subagent_id=None,
+                        user_name=None,
+                    ),
                 )
 
         assert recorder.event("memory_retain")["memory_ingest"] == {
@@ -1066,8 +1278,8 @@ class TestWhatTheNodeSpawns:
         ):
             await memory_node(state, config, store)
 
-        assert background.call_args.kwargs["extraction_prompt"] == "slack hints"
-        assert background.call_args.kwargs["subagent_id"] == "slack"
+        assert background.call_args.kwargs["turn"].extraction_prompt == "slack hints"
+        assert background.call_args.kwargs["turn"].subagent_id == "slack"
 
     async def test_the_user_name_reaches_the_task(self) -> None:
         """Retain uses it to attribute first-person facts to a named person."""
@@ -1083,7 +1295,7 @@ class TestWhatTheNodeSpawns:
         ):
             await memory_node(state, config, store)
 
-        assert background.call_args.kwargs["user_name"] == "Sam"
+        assert background.call_args.kwargs["turn"].user_name == "Sam"
 
 
 class TestConversationSummaryIsNotUserSpeech:

@@ -25,6 +25,7 @@ from app.services.mcp.mcp_client import MCPClient
 from app.services.mcp.mcp_oauth import build_oauth_auth_url
 from app.services.mcp.token_management import revoke_tokens, try_refresh_token
 from app.utils.url_safety import CredentialsNeedHttpsError
+from tests.helpers import last_await
 
 INTEGRATION_ID = "custom-mcp-1"
 USER_ID = "507f1f77bcf86cd799439011"
@@ -188,7 +189,7 @@ class TestAddCustomServer:
         )
         request = CreateCustomIntegrationRequest(name="Mine", server_url=PUBLIC_HTTP)
         with (
-            patch(f"{_CRUD}._fetch_icon_safely", AsyncMock(return_value=None)),
+            patch(f"{_CRUD}.fetch_favicon_from_url", AsyncMock(return_value=None)),
             patch(f"{_CRUD}.create_custom_integration", AsyncMock(return_value=integration)),
             patch(
                 f"{_CRUD}.build_oauth_auth_url",
@@ -282,7 +283,7 @@ class TestEditCustomServer:
         ):
             await update_custom_integration(USER_ID, INTEGRATION_ID, edit)
 
-        saved = repository.update.await_args.args[1]
+        saved = last_await(repository.update).args[1]
         assert saved.mcp_config is not None
         assert saved.mcp_config.server_url == edit.server_url
 
@@ -352,7 +353,7 @@ class TestAuthorizationServerEndpoints:
             )
 
         assert refreshed is True
-        assert client.post.await_args.args[0] == "http://192.168.1.20/token"
+        assert last_await(client.post).args[0] == "http://192.168.1.20/token"
 
     async def _refresh_warning(self, outcome: object) -> tuple[dict[str, object], str]:
         """Run a refresh that fails with outcome; return its one warning's fields and full text."""

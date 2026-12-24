@@ -4,6 +4,7 @@ import type {
   ConnectorCardInfo,
   MyIntegrationItem,
 } from "@shared/api/generated";
+import { connectOutcomeMessage } from "@shared/cards/useConnectAttempt";
 import { useCallback, useState } from "react";
 import type {
   AddIntegrationOutcome,
@@ -11,7 +12,6 @@ import type {
   ConnectMethod,
   KeyCredentials,
 } from "../types";
-import { connectOutcomeMessage } from "./useConnectAttempt";
 
 /** Either endpoint's answer: native `connect` or community `add`. */
 type BearerConnectResult = ConnectIntegrationOutcome | AddIntegrationOutcome;

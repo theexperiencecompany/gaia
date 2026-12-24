@@ -98,7 +98,9 @@ const DeferredBoundary = memo(
  *
  * A pointer, key or focus inside it opens it early. Mounted by a client navigation, it renders at once.
  */
-export function HydrateOnVisible({ children }: { children: ReactNode }) {
+export function HydrateOnVisible({
+  children,
+}: Readonly<{ children: ReactNode }>) {
   const ref = useRef<HTMLDivElement>(null);
   const isHydrating = useIsHydrating();
   // Server render and hydration both read the server snapshot, so only the global tells them apart.

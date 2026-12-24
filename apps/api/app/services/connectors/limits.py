@@ -6,7 +6,7 @@ plan limit. The live runs of a user are one Redis hash, run id to the time the r
 must have ended by, so a crashed process frees its slots on its own.
 """
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from datetime import datetime
 import math
@@ -34,7 +34,7 @@ from app.services.connectors.runner import (
     RunRequest,
     RunResult,
 )
-from app.services.limit_upsell import capture_limit_hit
+from app.services.limit_hits import capture_limit_hit
 from app.services.payments.payment_service import payment_service
 from app.utils.prometheus_registry import register_once
 from shared.py.analytics import UserId
@@ -88,7 +88,7 @@ def _enforced() -> bool:
 
 
 @asynccontextmanager
-async def runner_slot(user_id: str, plan: PlanType, lifetime_seconds: int) -> AsyncIterator[None]:
+async def runner_slot(user_id: str, plan: PlanType, lifetime_seconds: int) -> AsyncGenerator[None]:
     """Hold one of the user's runner slots for a run that ends within lifetime_seconds.
 
     Raises ConnectorBusyError when the plan's slots are all held by runs still inside their own lifetime.
@@ -138,7 +138,6 @@ async def _ensure_runner_time_left(user_id: str, plan: PlanType) -> None:
             user_id=user_id, feature_key=CONNECTOR_RUNNER_SECONDS_FEATURE, user_plan=plan, amount=0
         )
     except RateLimitExceededException as error:
-        capture_limit_hit(UserId(user_id), CONNECTOR_RUNNER_SECONDS_FEATURE, plan)
         raise ConnectorRuntimeSpentError(error.reset_time) from error
 
 
@@ -157,7 +156,7 @@ async def metered_run(
 @asynccontextmanager
 async def metered_login(
     user_id: str, runner: ConnectorRunner, kind: ConnectorKind, request: RunRequest
-) -> AsyncIterator[LoginSession]:
+) -> AsyncGenerator[LoginSession]:
     """Hold one of the user's runner slots for a CLI login, then charge the seconds it ran.
 
     Raises ConnectorLimitError before the runner starts when the plan's slots or runner time are spent.

@@ -25,24 +25,10 @@
         "cwd": "apps/mobile"
       }
     },
-    "android": {
-      "executor": "nx:run-commands",
-      "options": {
-        "command": "pnpm android",
-        "cwd": "apps/mobile"
-      }
-    },
     "ios": {
       "executor": "nx:run-commands",
       "options": {
         "command": "pnpm ios",
-        "cwd": "apps/mobile"
-      }
-    },
-    "web": {
-      "executor": "nx:run-commands",
-      "options": {
-        "command": "pnpm web",
         "cwd": "apps/mobile"
       }
     },
@@ -58,24 +44,24 @@
     "type-check": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "node \"$NX_WORKSPACE_ROOT/scripts/ts/type-check.mjs\" --noEmit",
+        "command": "pnpm type-check",
         "cwd": "apps/mobile"
       },
       "cache": true,
       "inputs": ["typecheck", "^production", "{projectRoot}/tsconfig.json"]
-    },
-    "clean": {
-      "executor": "nx:run-commands",
-      "options": {
-        "command": "rm -rf .expo node_modules",
-        "cwd": "apps/mobile"
-      }
     },
     "test": {
       "executor": "nx:run-commands",
       "options": {
         "command": "pnpm vitest run --config vitest.config.ts",
         "cwd": "{projectRoot}"
+      }
+    },
+    "clean": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "rm -rf .expo ios android",
+        "cwd": "apps/mobile"
       }
     }
   },

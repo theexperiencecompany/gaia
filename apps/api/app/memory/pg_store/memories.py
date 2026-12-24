@@ -8,22 +8,28 @@ filter); everything semantic happens upstream in the engine.
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import cast as typing_cast
 import uuid
 
-from sqlalchemy import ARRAY, ColumnElement, Select, cast, func, literal, or_, select, update
-from sqlalchemy.dialects.postgresql import UUID, array as pg_array
+from sqlalchemy import ColumnElement, Select, func, literal, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.constants.memory import (
     AGENDA_CATEGORY_PATH,
     AGENDA_ITEM_TTL_DAYS,
+    AGENDA_OVERDUE_GRACE_DAYS,
+    CORE_EXPERIENCE_MIN_IMPORTANCE,
     EXPIRY_SWEEP_BATCH_SIZE,
     FORGET_REASON_MAX_CHARS,
+    MemoryKind,
     MemoryRelationType,
+    MemoryShelfLife,
 )
 from app.db.live_parents import live_parents
+from app.db.memory_scope import EVERYTHING, RecallScope
 from app.db.tables.conversations import ConversationRow
 from app.db.tables.memory import MemoryEntityLink, MemoryRecord
+from app.db.typed_sql import typed_sql
 from app.memory.pg_store._session import (
     LIKE_ESCAPE_CHAR,
     escape_like,
@@ -31,7 +37,8 @@ from app.memory.pg_store._session import (
     rowcount,
 )
 
-_EXPIRY_FORGET_REASON = "expired"
+EXPIRY_FORGET_REASON = "expired"
+DUPLICATE_FORGET_REASON = "duplicate"
 
 
 def _not_expired_clause() -> ColumnElement[bool]:
@@ -87,7 +94,7 @@ async def count_live_memories(user_id: str) -> int:
         result = await session.execute(
             select(func.count()).select_from(_active_memories_query(user_id).subquery())
         )
-        return result.scalar_one()
+        return typing_cast("int", result.scalar_one())
 
 
 async def get_memory(memory_id: str, user_id: str) -> MemoryRecord | None:
@@ -180,6 +187,46 @@ async def supersede_memory(
     return new_record
 
 
+async def reaffirm_memory(
+    memory_id: str,
+    user_id: str,
+    *,
+    mentioned_at: datetime,
+    shelf_life: MemoryShelfLife,
+    forget_after: datetime | None,
+) -> None:
+    """Restart a live memory's shelf life because the user just said it again.
+
+    Only the same shelf life extends it, or a durable restatement of a state fact, which
+    makes it durable: a fact repeated in passing must not make an agenda item permanent.
+    """
+    async with memory_session() as session:
+        await session.execute(
+            update(MemoryRecord)
+            .where(
+                MemoryRecord.id == uuid.UUID(memory_id),
+                MemoryRecord.user_id == user_id,
+                MemoryRecord.is_latest.is_(True),
+                MemoryRecord.is_forgotten.is_(False),
+                or_(
+                    MemoryRecord.shelf_life == shelf_life.value,
+                    literal(shelf_life is MemoryShelfLife.DURABLE)
+                    & (MemoryRecord.shelf_life == MemoryShelfLife.STATE.value),
+                ),
+            )
+            .values(
+                mentioned_at=func.greatest(MemoryRecord.mentioned_at, mentioned_at),
+                shelf_life=shelf_life.value,
+                forget_after=(
+                    func.greatest(MemoryRecord.forget_after, forget_after)
+                    if forget_after is not None
+                    else None
+                ),
+            )
+        )
+        await session.commit()
+
+
 async def mark_forgotten(memory_id: str, user_id: str, reason: str) -> bool:
     """Soft-delete a memory. Returns False when it does not exist."""
     async with memory_session() as session:
@@ -225,9 +272,14 @@ async def list_memories(
         filters.append(category_filter)
 
     async with memory_session() as session:
-        total = (
-            await session.execute(select(func.count()).select_from(MemoryRecord).where(*filters))
-        ).scalar_one()
+        total = typing_cast(
+            "int",
+            (
+                await session.execute(
+                    select(func.count()).select_from(MemoryRecord).where(*filters)
+                )
+            ).scalar_one(),
+        )
         result = await session.execute(
             select(MemoryRecord)
             .where(*filters)
@@ -238,7 +290,9 @@ async def list_memories(
         return list(result.scalars().all()), total
 
 
-async def fts_search(user_id: str, query: str, limit: int) -> list[tuple[MemoryRecord, float]]:
+async def fts_search(
+    user_id: str, query: str, limit: int, *, scope: RecallScope = EVERYTHING
+) -> list[tuple[MemoryRecord, float]]:
     """Weighted full-text search over live memories, best match first.
 
     Uses websearch_to_tsquery so user-style queries (quoted phrases,
@@ -246,7 +300,7 @@ async def fts_search(user_id: str, query: str, limit: int) -> list[tuple[MemoryR
     search_tsv column.
     """
     tsquery = func.websearch_to_tsquery("english", query)
-    rank = func.ts_rank_cd(MemoryRecord.search_tsv, tsquery)
+    rank = typed_sql(func.ts_rank_cd(MemoryRecord.search_tsv, tsquery))
     async with memory_session() as session:
         result = await session.execute(
             select(MemoryRecord, rank)
@@ -256,6 +310,7 @@ async def fts_search(user_id: str, query: str, limit: int) -> list[tuple[MemoryR
                 MemoryRecord.is_forgotten.is_(False),
                 _not_expired_clause(),
                 MemoryRecord.search_tsv.op("@@")(tsquery),
+                *scope.filters(),
             )
             .order_by(rank.desc())
             .limit(limit)
@@ -263,42 +318,22 @@ async def fts_search(user_id: str, query: str, limit: int) -> list[tuple[MemoryR
         return [(row[0], float(row[1])) for row in result.all()]
 
 
-# as_uuid only shapes result rows; this type is used only to cast a bound array.
-_UUID_ARRAY = ARRAY(UUID(as_uuid=True))  # pragma: no mutate — bind-only cast
-
-
 async def fast_candidates(
-    user_id: str,
-    tokens: list[str],
-    pinned_ids: list[str],
-    limit: int,
-    *,
-    semantic_ids: list[str],
+    user_id: str, tokens: list[str], pinned_ids: list[str], limit: int
 ) -> list[tuple[MemoryRecord, float]]:
-    """Live memories that are semantic hits, pinned, or share any token, in that order.
+    """Live memories that are pinned or share any token, in that order.
 
     Tokens OR-match (fts_search ANDs every term, so a chat turn matched nothing)
-    and must be plain [a-z0-9]+. Liveness is re-checked here, so neither a pin
-    nor a held vector resurrects a forgotten, superseded or expired memory.
+    and must be bare words (letters, marks, digits). Liveness is re-checked here,
+    so a pin never resurrects a forgotten, superseded or expired memory.
     """
-    semantic_uuids = [uuid.UUID(memory_id) for memory_id in semantic_ids]
-    semantic = MemoryRecord.id.in_(semantic_uuids)
     pinned = MemoryRecord.id.in_([uuid.UUID(memory_id) for memory_id in pinned_ids])
-    matched = [semantic, pinned]
+    matched = [pinned]
     rank: ColumnElement[float] = literal(0.0)
     if tokens:
         tsquery = func.to_tsquery("english", " | ".join(tokens))
         matched.append(MemoryRecord.search_tsv.op("@@")(tsquery))
-        rank = func.ts_rank_cd(MemoryRecord.search_tsv, tsquery)
-    semantic_first = (
-        (
-            func.array_position(cast(pg_array(semantic_uuids), _UUID_ARRAY), MemoryRecord.id)
-            .asc()
-            .nulls_last(),
-        )
-        if semantic_uuids
-        else ()
-    )
+        rank = typed_sql(func.ts_rank_cd(MemoryRecord.search_tsv, tsquery))
     async with memory_session() as session:
         result = await session.execute(
             select(MemoryRecord, rank)
@@ -309,49 +344,38 @@ async def fast_candidates(
                 _not_expired_clause(),
                 or_(*matched),
             )
-            .order_by(*semantic_first, pinned.desc(), rank.desc(), MemoryRecord.importance.desc())
+            .order_by(pinned.desc(), rank.desc(), MemoryRecord.importance.desc())
             .limit(limit)
         )
         return [(row[0], float(row[1])) for row in result.all()]
 
 
-async def get_memories_for_entities(
+async def get_sibling_memories(
     user_id: str,
-    entity_ids: list[uuid.UUID],
-    exclude_memory_ids: list[uuid.UUID],
+    source_ids: list[uuid.UUID],
+    exclude_ids: list[uuid.UUID],
     limit: int,
     *,
-    kinds: list[str] | None = None,
-    category_prefix: str | None = None,
+    scope: RecallScope = EVERYTHING,
 ) -> list[MemoryRecord]:
-    """Live memories linked to any of the entities, most important first.
+    """Live memories naming any person, place or thing the source memories name, most important first.
 
-    Powers 1-hop graph expansion in recall: the entities on the top results
-    pull in sibling memories that mention the same people/places/projects.
-    kinds and category_prefix mirror the filters applied to the base
-    results so siblings never bypass the caller's search scope.
+    Powers 1-hop graph expansion in recall, within the scope of the search it expands.
     """
-    if not entity_ids:
+    if not source_ids:
         return []
+    entities = select(MemoryEntityLink.entity_id).where(MemoryEntityLink.memory_id.in_(source_ids))
+    linked = select(MemoryEntityLink.memory_id).where(MemoryEntityLink.entity_id.in_(entities))
     query = (
         _active_memories_query(user_id)
-        .join(MemoryEntityLink, MemoryEntityLink.memory_id == MemoryRecord.id)
-        .where(MemoryEntityLink.entity_id.in_(entity_ids))
-        .distinct()
+        .where(
+            MemoryRecord.id.in_(linked),
+            MemoryRecord.id.not_in([*source_ids, *exclude_ids]),
+            *scope.filters(),
+        )
         .order_by(MemoryRecord.importance.desc(), MemoryRecord.created_at.desc())
         .limit(limit)
     )
-    if exclude_memory_ids:
-        query = query.where(MemoryRecord.id.not_in(exclude_memory_ids))
-    if kinds:
-        query = query.where(MemoryRecord.kind.in_(kinds))
-    if category_prefix:
-        query = query.where(
-            (MemoryRecord.category_path == category_prefix)
-            | MemoryRecord.category_path.like(
-                f"{escape_like(category_prefix)}/%", escape=LIKE_ESCAPE_CHAR
-            )
-        )
     async with memory_session() as session:
         result = await session.execute(query)
         return list(result.scalars().all())
@@ -380,9 +404,12 @@ async def get_facts_for_consolidation(
 
     category_prefixes match a folder exactly or as a subtree prefix ('work'
     covers 'work/gaia' too); shelf_life narrows to durable rows. Both filters
-    are optional and AND-combined.
+    are optional and AND-combined. An experience counts only when it defines the user.
     """
-    query = _active_memories_query(user_id)
+    query = _active_memories_query(user_id).where(
+        (MemoryRecord.kind != MemoryKind.EXPERIENCE.value)
+        | (MemoryRecord.importance >= CORE_EXPERIENCE_MIN_IMPORTANCE)
+    )
     if shelf_life is not None:
         query = query.where(MemoryRecord.shelf_life == shelf_life)
     if category_prefixes is not None:
@@ -400,12 +427,16 @@ async def get_facts_for_consolidation(
 
 
 async def get_agenda_memories(user_id: str, limit: int) -> list[MemoryRecord]:
-    """Live agenda rows, most important first then newest — what agenda.md renders."""
+    """Live agenda rows, the soonest due first, then undated ones most important and newest first."""
     async with memory_session() as session:
         result = await session.execute(
             _active_memories_query(user_id)
             .where(MemoryRecord.category_path == AGENDA_CATEGORY_PATH)
-            .order_by(MemoryRecord.importance.desc(), MemoryRecord.created_at.desc())
+            .order_by(
+                MemoryRecord.occurred_start.asc().nulls_last(),
+                MemoryRecord.importance.desc(),
+                MemoryRecord.created_at.desc(),
+            )
             .limit(limit)
         )
         return list(result.scalars().all())
@@ -440,6 +471,72 @@ class SweptMemory:
     memory_id: str
 
 
+async def expire_overdue_agenda() -> int:
+    """Bring each dated agenda item's expiry forward to its own day plus the grace, returning the count.
+
+    Items stored before an item kept its date were given a flat 90 days whatever they were due.
+    """
+    due = func.coalesce(MemoryRecord.occurred_end, MemoryRecord.occurred_start) + literal(
+        timedelta(days=AGENDA_OVERDUE_GRACE_DAYS)
+    )
+    async with memory_session() as session:
+        result = await session.execute(
+            update(MemoryRecord)
+            .where(
+                MemoryRecord.is_forgotten.is_(False),
+                MemoryRecord.category_path == AGENDA_CATEGORY_PATH,
+                # An item with no day has no due date, and nothing is later than that.
+                MemoryRecord.forget_after > due,
+            )
+            .values(forget_after=due)
+        )
+        await session.commit()
+        return rowcount(result)
+
+
+async def merge_identical_memories() -> list[SweptMemory]:
+    """Forget all but one of each user's word-for-word identical live memories; return the forgotten.
+
+    The same words about another day are another event, and stay. The one that lives longest
+    is kept, the oldest of those that tie. The rest are only marked, with reason "duplicate", so nothing is lost if that was wrong.
+    """
+    words = func.btrim(MemoryRecord.content, " .!?")
+    text_key = func.lower(words)  # pragma: no mutate — either case makes the same groups
+    ranked = (
+        select(
+            MemoryRecord.id,
+            func.row_number()
+            .over(
+                partition_by=(MemoryRecord.user_id, text_key, MemoryRecord.occurred_start),
+                order_by=(
+                    MemoryRecord.forget_after.desc().nulls_first(),
+                    MemoryRecord.created_at,
+                    MemoryRecord.id,
+                ),
+            )
+            .label("copy"),
+        )
+        .where(
+            MemoryRecord.is_latest.is_(True),
+            MemoryRecord.is_forgotten.is_(False),
+            _not_expired_clause(),
+        )
+        .subquery()
+    )
+    async with memory_session() as session:
+        result = await session.execute(
+            update(MemoryRecord)
+            .where(MemoryRecord.id.in_(select(ranked.c.id).where(ranked.c.copy > 1)))
+            .values(is_forgotten=True, forget_reason=DUPLICATE_FORGET_REASON)
+            .returning(MemoryRecord.user_id, MemoryRecord.id)
+        )
+        await session.commit()
+        return [
+            SweptMemory(user_id=owner, memory_id=str(memory_id))
+            for owner, memory_id in result.all()
+        ]
+
+
 async def sweep_expired_memories(user_id: str | None = None) -> list[SweptMemory]:
     """Forget every row whose forget_after has passed; returns the swept rows.
 
@@ -467,7 +564,7 @@ async def sweep_expired_memories(user_id: str | None = None) -> list[SweptMemory
             result = await session.execute(
                 update(MemoryRecord)
                 .where(MemoryRecord.id.in_(batch.scalar_subquery()))
-                .values(is_forgotten=True, forget_reason=_EXPIRY_FORGET_REASON)
+                .values(is_forgotten=True, forget_reason=EXPIRY_FORGET_REASON)
                 .returning(MemoryRecord.user_id, MemoryRecord.id)
             )
             await session.commit()

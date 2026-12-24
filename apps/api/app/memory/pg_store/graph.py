@@ -1,5 +1,6 @@
 """CRUD for the entity graph: entities, memory links, and labeled edges."""
 
+from typing import cast
 import uuid
 
 from sqlalchemy import func, select
@@ -122,7 +123,7 @@ async def upsert_entities(user_id: str, names_types: list[tuple[str, str]]) -> d
                     MemoryEntity.name_lower.in_([name_lower for _, name_lower, _ in survivors]),
                 )
             )
-            id_map.update({name_lower: entity_id for name_lower, entity_id in created.all()})
+            id_map.update(created.tuples().all())
             for alias_lower, survivor_lower in alias_to_survivor.items():
                 if survivor_lower in id_map:
                     id_map[alias_lower] = id_map[survivor_lower]
@@ -257,7 +258,10 @@ async def get_graph(
             .join(MemoryRecord, MemoryRecord.id == MemoryGraphEdge.memory_id)
             .where(MemoryGraphEdge.user_id == user_id, live)
         )
-        entities = [(entity, count) for entity, count in entity_result.all()]
+        entities = cast(
+            "list[tuple[MemoryEntity, int]]",
+            [(entity, count) for entity, count in entity_result.all()],
+        )
         raw_edges = list(edge_result.scalars().all())
         return entities, _dedupe_edges(raw_edges)
 

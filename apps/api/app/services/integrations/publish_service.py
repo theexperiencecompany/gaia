@@ -19,11 +19,13 @@ from app.services.integrations.user_integrations import invalidate_integration_u
 from app.services.public_pages import invalidate_public_pages
 from shared.py.wide_events import log
 
+INTEGRATION_NOT_FOUND = "Integration not found"
+
 
 class PublishError(Exception):
     """Raised when publish/unpublish fails with a user-facing message."""
 
-    def __init__(self, message: str, status_code: int = 400):
+    def __init__(self, message: str, status_code: int = 400) -> None:
         self.message = message
         self.status_code = status_code
         super().__init__(message)
@@ -54,7 +56,7 @@ async def publish_custom_integration(
     log.set(integration={"provider": integration_id, "action": "publish"})
     integration = await integration_repository.get(integration_id)
     if not integration:
-        raise PublishError("Integration not found", 404)
+        raise PublishError(INTEGRATION_NOT_FOUND, 404)
 
     if integration.created_by != user_id:
         raise PublishError("You can only publish integrations you created", 403)
@@ -122,7 +124,7 @@ async def publish_custom_integration(
         existing = await integration_repository.get_by_creator(integration_id, user_id)
         if existing and existing.is_public:
             raise PublishError("Integration is already published")
-        raise PublishError("Integration not found", 404)
+        raise PublishError(INTEGRATION_NOT_FOUND, 404)
 
     # Straight after the write: the integration is public even if indexing below fails.
     await invalidate_public_pages(PublicPageDomain.INTEGRATIONS)
@@ -151,7 +153,7 @@ async def unpublish_custom_integration(
     log.set(integration={"provider": integration_id, "action": "unpublish"})
     integration = await integration_repository.get(integration_id)
     if not integration:
-        raise PublishError("Integration not found", 404)
+        raise PublishError(INTEGRATION_NOT_FOUND, 404)
 
     if integration.created_by != user_id:
         raise PublishError("You can only unpublish integrations you created", 403)

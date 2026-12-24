@@ -131,8 +131,8 @@ const { useAddIntegration } = await import(
 const { IntegrationActions } = await import(
   "@/components/layout/sidebar/right-variants/integration-sidebar/IntegrationActions"
 );
-const { IntegrationListSection } = await import(
-  "@/features/integrations/components/IntegrationListSection"
+const { IntegrationListCard } = await import(
+  "@shared/cards/IntegrationListCard"
 );
 
 function withQueryClient({ children }: { children: ReactNode }) {
@@ -233,7 +233,7 @@ describe("a connect the user makes refreshes the integration caches", () => {
       relevanceScore: 1,
       slug: "deepwiki",
     };
-    render(<IntegrationListSection suggestedIntegrations={[suggestion]} />, {
+    render(<IntegrationListCard suggestedIntegrations={[suggestion]} />, {
       wrapper: withQueryClient,
     });
 

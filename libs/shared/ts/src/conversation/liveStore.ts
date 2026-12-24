@@ -11,6 +11,7 @@ import {
   applyFrame,
   applyPage,
   EMPTY_CONVERSATION_VIEW,
+  removePendingSend,
 } from "./view";
 
 /** A message this device sent: the request it POSTs (resent unchanged on retry, so the server's dedup holds). */
@@ -60,6 +61,8 @@ export interface LiveConversationState<Send extends QueuedSend> {
     messageId: string,
     failed: boolean,
   ) => void;
+  /** Forget a send the server refused, as if it was never made. */
+  withdrawSend: (conversationId: string, messageId: string) => void;
   /** Forget a conversation and the sends it held. */
   discard: (conversationId: string) => void;
   /** Take another window's copy of a conversation as-is. */
@@ -227,6 +230,22 @@ export function createLiveConversationStore<Send extends QueuedSend>() {
         }));
       },
 
+      withdrawSend: (conversationId, messageId) => {
+        const live = get().conversations[conversationId];
+        if (!live?.sends[messageId]) return;
+        const { [messageId]: _withdrawn, ...sends } = live.sends;
+        set((state) => ({
+          conversations: {
+            ...state.conversations,
+            [conversationId]: {
+              ...live,
+              view: removePendingSend(live.view, messageId),
+              sends,
+            },
+          },
+        }));
+      },
+
       discard: (conversationId) =>
         set((state) => ({
           conversations: Object.fromEntries(
@@ -246,13 +265,12 @@ export function createLiveConversationStore<Send extends QueuedSend>() {
   const liveConversation = (conversationId: string): LiveConversation<Send> =>
     useLiveConversationStore.getState().conversations[conversationId] ?? empty;
 
-  /** The live state of one conversation; the empty view for one not opened. */
-  const useLiveConversation = (
-    conversationId: string | null,
-  ): LiveConversation<Send> =>
-    useLiveConversationStore((state) =>
-      conversationId ? state.conversations[conversationId] : undefined,
-    ) ?? empty;
+  /** Selects one conversation's live state; the empty view for one not opened. */
+  const selectLiveConversation =
+    (conversationId: string | null) =>
+    (state: LiveConversationState<Send>): LiveConversation<Send> =>
+      (conversationId ? state.conversations[conversationId] : undefined) ??
+      empty;
 
-  return { useLiveConversationStore, liveConversation, useLiveConversation };
+  return { useLiveConversationStore, liveConversation, selectLiveConversation };
 }

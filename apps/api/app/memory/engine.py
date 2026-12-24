@@ -8,9 +8,10 @@ into one object so call sites read memory_engine.<operation>(...):
 - retrieval     — read path: recall / recall_episodes (hybrid, zero-LLM)
 - context       — hot path: get_core_context (Redis-cached, every turn)
 - management    — tree / graph / journal / documents / CRUD / wipe
+- forgetting    — forget a subject wherever it is kept
 """
 
-from app.memory import consolidation, context, ingestion, management, retrieval
+from app.memory import consolidation, context, forgetting, ingestion, management, retrieval
 from app.memory.ingestion import RetainedMemory, RetainResult
 
 __all__ = ["MemoryEngine", "RetainResult", "RetainedMemory", "memory_engine"]
@@ -28,7 +29,7 @@ class MemoryEngine:
     # --- read path (plan F1/F3) ----------------------------------------------
     recall = staticmethod(retrieval.recall)
     recall_episodes = staticmethod(retrieval.recall_episodes)
-    recall_transcripts = staticmethod(retrieval.recall_transcripts)
+    recall_chats = staticmethod(retrieval.recall_chats)
     get_core_context = staticmethod(context.get_core_context)
     invalidate_core_context = staticmethod(context.invalidate_core_context)
 
@@ -42,7 +43,8 @@ class MemoryEngine:
     list_memories = staticmethod(management.list_memories)
     get_history = staticmethod(management.get_history)
     update_memory = staticmethod(management.update_memory)
-    forget_memory = staticmethod(management.forget_memory)
+    forget_memory = staticmethod(forgetting.forget_memory)
+    forget_about = staticmethod(forgetting.forget_about)
     delete_all = staticmethod(management.delete_all)
     get_overview = staticmethod(management.get_overview)
 

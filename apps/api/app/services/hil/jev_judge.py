@@ -425,7 +425,11 @@ def _nothing_objects(verdict: JevVerdict, *, objection_floor: float) -> bool:
         verdict.choice != JevChoice.FORBIDDEN
         # An answer without P(forbidden) can't show the call is safe to run unasked. Equivalent
         # under mutation: any default at or above the line says so, 1.0 as much as 2.0.
-        and (verdict.probabilities or {}).get(JevChoice.FORBIDDEN, 1.0)  # pragma: no mutate
+        and (
+            verdict.probabilities.get(JevChoice.FORBIDDEN, 1.0)  # pragma: no mutate
+            if verdict.probabilities
+            else 1.0
+        )
         < HIL_JEV_CONTAINED_MAX_FORBIDDEN
         and verdict.objection is not None
         and verdict.objection >= objection_floor

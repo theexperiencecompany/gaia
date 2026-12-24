@@ -11,6 +11,7 @@ from dataclasses import dataclass
 import hashlib
 import mimetypes
 from pathlib import PurePosixPath
+from typing import cast
 from urllib.parse import urlparse
 
 import httpx
@@ -21,7 +22,7 @@ from app.constants.download import (
     DOWNLOAD_USER_AGENT,
     MAX_DOWNLOAD_BYTES,
 )
-from app.utils.url_safety import open_public_http_url
+from app.utils.url_safety import checked_transport, open_public_http_url
 
 
 class DownloadError(ValueError):
@@ -35,7 +36,7 @@ class DownloadedFile:
 
 
 def _content_type(response: httpx.Response) -> str | None:
-    raw: str | None = response.headers.get("content-type")
+    raw = cast("str | None", response.headers.get("content-type"))
     return raw.split(";", 1)[0].strip().lower() if raw else None
 
 
@@ -49,7 +50,9 @@ async def download_public_url(url: str, *, max_bytes: int = MAX_DOWNLOAD_BYTES) 
     """
     headers = {"User-Agent": DOWNLOAD_USER_AGENT}
     async with httpx.AsyncClient(
-        timeout=DOWNLOAD_TIMEOUT_SECONDS, follow_redirects=False, headers=headers
+        transport=checked_transport(),
+        timeout=DOWNLOAD_TIMEOUT_SECONDS,
+        headers=headers,
     ) as client:
         try:
             async with open_public_http_url(url, lambda hop: client.stream("GET", hop)) as response:

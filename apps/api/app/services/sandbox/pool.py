@@ -14,7 +14,7 @@ the e2b_sandboxes row as the source of truth for sandbox_id.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 import contextlib
 from dataclasses import dataclass, field
 import time
@@ -108,7 +108,7 @@ class SandboxPool:
         return dict(self._entries)
 
     @contextlib.asynccontextmanager
-    async def distributed_lock(self, user_id: str) -> AsyncIterator[None]:
+    async def distributed_lock(self, user_id: str) -> AsyncGenerator[None]:
         """Serialize sandbox acquisition for one user across every replica.
 
         Two locks answer different questions: the in-process asyncio.Lock
@@ -116,9 +116,8 @@ class SandboxPool:
         and the Redis lease then serializes against the other pods. Failing
         to take the Redis lease raises rather than proceeding silently.
         """
-        async with await self.get_lock(user_id):
-            async with _redis_user_lock(user_id):
-                yield
+        async with await self.get_lock(user_id), _redis_user_lock(user_id):
+            yield
 
     def _publish_size(self) -> None:
         """Recompute per-shard pool occupancy and publish to Prometheus.
@@ -131,7 +130,7 @@ class SandboxPool:
         counts: dict[int, int] = {}
         # Snapshot keys: a concurrent put/evict from another user's acquire can
         # mutate _entries, and iterating a dict mid-mutation raises RuntimeError.
-        for user_id in list(self._entries):
+        for user_id in tuple(self._entries):
             shard = shard_for(user_id)
             counts[shard] = counts.get(shard, 0) + 1
         for shard, n in counts.items():
@@ -172,7 +171,7 @@ async def init_sandbox_pool() -> SandboxPool:
 
 
 @contextlib.asynccontextmanager
-async def _redis_user_lock(user_id: str) -> AsyncIterator[None]:
+async def _redis_user_lock(user_id: str) -> AsyncGenerator[None]:
     """Hold the cross-replica lease for user_id for the duration of the block.
 
     Correctness-critical: a failed acquire (another replica held it past the

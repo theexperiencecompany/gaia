@@ -58,9 +58,10 @@ async def resolve_auth_configs() -> dict[str, ResolvedAuthConfig]:
     use_catalog = settings.deployment.catalog_composio_auth_configs
     resolved: dict[str, ResolvedAuthConfig] = {}
     for integration in composio_integrations():
-        if integration.origin == "user" and integration.composio_config:
+        config = integration.composio_config
+        if integration.origin == "user" and config is not None and config.auth_config_id:
             resolved[integration.id] = ResolvedAuthConfig(
-                integration.composio_config.auth_config_id, ComposioAuthConfigSource.TOOLKIT_RECORD
+                config.auth_config_id, ComposioAuthConfigSource.TOOLKIT_RECORD
             )
         elif integration.id in stored:
             resolved[integration.id] = ResolvedAuthConfig(

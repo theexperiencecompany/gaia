@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, computed_field
 from app.constants.chat import (
     BOT_CONVERSATION_SOURCES,
     SYNC_MAX_CONVERSATIONS,
+    UNTITLED_CONVERSATION,
     ConversationSource,
     SourceCategory,
 )
@@ -92,6 +93,8 @@ class SystemPurpose(str, Enum):
     CONNECTED_APPS = "connected_apps"
     #: The thread announcing the user's holo card, seeded with one static message.
     HOLO_CARD = "holo_card"
+    #: The thread that keeps what GAIA told the user's phone on its own.
+    FROM_GAIA = "from_gaia"
     OTHER = "other"
 
 
@@ -100,7 +103,7 @@ class SystemPurposed(BaseModel):
 
     system_purpose: SystemPurpose | None = None
 
-    @computed_field  # type: ignore[prop-decorator]  # pydantic's computed_field over @property trips mypy's prop-decorator check
+    @computed_field
     @property
     def is_system_generated(self) -> bool:
         """Whether GAIA created this conversation itself: exactly when it has a system purpose."""
@@ -111,7 +114,7 @@ class ConversationModel(SystemPurposed):
     """A conversation to create: its id and the display/system metadata it starts with."""
 
     conversation_id: NonBlankStr
-    description: str = "New Chat"
+    description: str = UNTITLED_CONVERSATION
     is_unread: bool = False
     #: The surface the conversation lives on; it picks the prompt a reply without a newer message is written for.
     source: ConversationSource

@@ -44,6 +44,7 @@ from app.services.workflow.playbook.record import (
     render_record,
     result_shape,
 )
+from tests.helpers import at
 
 PARSER = "app.services.workflow.playbook.parser"
 #: Every day within the offsets below is past the 12th, so no recorded date reads as two layouts.
@@ -153,7 +154,7 @@ _Items = list[dict[str, object]]
 def _items(result: object) -> _Items:
     """Return a generated listing's elements, the shape _runs records every call with."""
     assert isinstance(result, dict)
-    items = result["items"]
+    items = at(result, "items")
     assert isinstance(items, list)
     return items
 
@@ -268,7 +269,7 @@ def _with_written_text(value: object, recorded: object) -> object:
     if is_ask_slot(value):
         return recorded
     if isinstance(value, Mapping) and isinstance(recorded, Mapping):
-        return {key: _with_written_text(item, recorded[key]) for key, item in value.items()}
+        return {key: _with_written_text(item, at(recorded, key)) for key, item in value.items()}
     return value
 
 
@@ -310,7 +311,7 @@ def _at(args: Mapping[str, object], path: str) -> object:
     value: object = args
     for part in path.split("."):
         assert isinstance(value, Mapping)
-        value = value[part]
+        value = at(value, part)
     return value
 
 
@@ -326,13 +327,14 @@ def test_every_marked_value_is_what_the_step_stores(run: _Run) -> None:
         vary = pick["vary"]
         assert isinstance(vary, dict)
         for path, marked in vary.items():
+            assert isinstance(path, str)
             value = _at(args, path)
             if isinstance(marked, dict):
                 assert isinstance(value, dict)
-                assert {key: value[key] for key in marked} == marked
+                assert {key: at(value, key) for key in marked} == marked
             elif value != marked:
                 assert isinstance(value, dict)
-                assert value == {"$time": marked, "format": value["format"]}
+                assert value == {"$time": marked, "format": at(value, "format")}
 
 
 @given(_runs())
@@ -1017,7 +1019,7 @@ def test_a_wide_object_shows_its_first_fifteen_keys_and_counts_the_rest() -> Non
 
     assert isinstance(shape, dict)
     assert list(shape)[:15] == [f"k{index:02}" for index in range(15)]
-    assert shape["..."] == "3 more keys"
+    assert at(shape, "...") == "3 more keys"
     assert len(shape) == 16
 
 

@@ -6,7 +6,6 @@ even when the upstream call fails.
 """
 
 import asyncio
-from typing import cast
 
 import httpx
 
@@ -45,7 +44,6 @@ from shared.py.wide_events import log
 @Cacheable(
     ttl=ONE_DAY_TTL,
     key_pattern=ELEVENLABS_VOICES_CACHE_KEY,
-    model=list[ElevenLabsAccountVoice],
 )
 async def _fetch_elevenlabs_voices() -> list[ElevenLabsAccountVoice]:
     """Fetch the account's voices (trimmed) from the ElevenLabs voices API.
@@ -85,7 +83,7 @@ async def get_elevenlabs_voices() -> list[ElevenLabsAccountVoice]:
     try:
         # @Cacheable's __call__ erases the return type to Awaitable[Any]; cast back
         # since the function itself and the cache-hit path (via model=) agree on it.
-        return cast(list[ElevenLabsAccountVoice], await _fetch_elevenlabs_voices())
+        return await _fetch_elevenlabs_voices()
     except (httpx.HTTPError, ValueError, KeyError) as e:
         log.warning("Failed to fetch ElevenLabs voices", error=str(e))
         return []
@@ -94,7 +92,6 @@ async def get_elevenlabs_voices() -> list[ElevenLabsAccountVoice]:
 @Cacheable(
     ttl=ONE_DAY_TTL,
     key_pattern=ELEVENLABS_SHARED_VOICES_CACHE_KEY,
-    model=list[ElevenLabsSharedVoice],
 )
 async def _fetch_shared_voices() -> list[ElevenLabsSharedVoice]:
     """Fetch featured shared-library voices (trimmed) from ElevenLabs.
@@ -135,7 +132,7 @@ async def get_shared_voices() -> list[ElevenLabsSharedVoice]:
         return []
     try:
         # Same Cacheable return-type erasure as get_elevenlabs_voices above.
-        return cast(list[ElevenLabsSharedVoice], await _fetch_shared_voices())
+        return await _fetch_shared_voices()
     except (httpx.HTTPError, ValueError, KeyError) as e:
         log.warning("Failed to fetch ElevenLabs shared voices", error=str(e))
         return []
@@ -221,13 +218,10 @@ async def list_voices(user_id: str) -> VoiceListResponse:
 async def get_starred_voice_ids(user_id: str) -> list[str]:
     """Return the user's starred voice ids, defaulting to the product starter set."""
     user = await user_repository.get(user_id)
-    # Both absences are real: a missing user_id resolves to None, same as a user
-    # who never starred anything. mypy erases `| None` outside the repository's
-    # strict-optional island, so an `isinstance(stored, list)` guard here read as unreachable.
     stored: list[str] | None = user.starred_voice_ids if user else None
     if stored is None:
         return list(DEFAULT_STARRED_VOICE_IDS)
-    return [v for v in stored if isinstance(v, str)]
+    return list(stored)
 
 
 async def set_voice_star(user_id: str, voice_id: str, starred: bool) -> list[str]:

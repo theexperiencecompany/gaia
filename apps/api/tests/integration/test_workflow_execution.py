@@ -58,7 +58,7 @@ from app.services.workflow.validators import WorkflowValidator
 from app.utils.exceptions import TriggerRegistrationError
 from shared.py.analytics.context import current_analytics_context
 from shared.py.wide_events import get_trace_id, wide_task
-from tests.helpers import users_get
+from tests.helpers import last_await, users_get
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -698,7 +698,7 @@ class TestSlugGeneration:
         ) as mock_conflict:
             await generate_unique_workflow_slug("Test Workflow", exclude_id="wf_self")
 
-        assert mock_conflict.await_args.kwargs["exclude_id"] == "wf_self"
+        assert last_await(mock_conflict).kwargs["exclude_id"] == "wf_self"
 
 
 # ---------------------------------------------------------------------------
@@ -750,7 +750,7 @@ class TestQueueService:
         mock_job = MagicMock()
         mock_job.job_id = "job_exec_456"
         mock_pool.enqueue_job = AsyncMock(return_value=mock_job)
-        context = {"source": "api"}
+        context: dict[str, object] = {"source": "api"}
 
         with patch(
             "app.services.workflow.queue_service.RedisPoolManager.get_pool",
@@ -827,7 +827,7 @@ class TestGenerationServiceRetries:
                 "app.agents.llm.client._structured_runnable",
                 return_value=RunnableLambda(capped_reply),
             ),
-            patch("app.agents.llm.client.record_failed_llm_call", new_callable=AsyncMock),
+            patch("app.agents.llm.client.record_failed_llm_call", autospec=True),
             patch("app.agents.llm.client._record_auxiliary_usage", new_callable=AsyncMock),
             # Patch the local binding in generation_service (where it is imported),
             # not the source registry module.

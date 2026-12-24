@@ -1,4 +1,4 @@
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from unittest.mock import AsyncMock, patch
 
@@ -22,6 +22,7 @@ from app.services.integrations.user_integrations import (
     get_user_integrations,
 )
 from tests.connector_factories import approval_of, make_connector_doc, make_connector_spec
+from tests.factories import make_user_id
 
 _MOD = "app.services.integrations.user_integrations"
 
@@ -66,7 +67,7 @@ _PUBLISHER_USER = UserDocument(
 @contextmanager
 def _stored(
     docs: list[Integration], rows: list[UserIntegrationDocument], users: list[UserDocument]
-) -> Iterator[None]:
+) -> Generator[None]:
     """Serve catalog docs, user rows and users by the ids each read is given, so a wrong id reads nothing."""
 
     async def find_integrations(ids: list[str]) -> list[Integration]:
@@ -174,3 +175,34 @@ class TestNamedIntegrations:
             named = await get_connected_integrations_named(ADOPTER)
 
         assert named == [ConnectedIntegration(id=CONNECTOR_ID, name="Live gh")]
+
+
+class TestGetUserIntegrations:
+    async def test_a_custom_integration_names_its_creator(self) -> None:
+        owner = make_user_id()
+        row = UserIntegrationDocument(user_id=owner, integration_id="custom-mcp-1")
+        custom = Integration(
+            integration_id="custom-mcp-1",
+            name="Mine",
+            description="Mine",
+            category="custom",
+            managed_by="mcp",
+            created_by=owner,
+        )
+        creator = UserDocument(id=owner, email="ada@example.com", name="Ada", picture="ada.png")
+        find_users = AsyncMock(return_value=[creator])
+
+        with (
+            patch(
+                f"{_MOD}.user_integration_repository.list_for_user_newest_first",
+                new=AsyncMock(return_value=[row]),
+            ),
+            patch(
+                f"{_MOD}.integration_repository.find_by_ids", new=AsyncMock(return_value=[custom])
+            ),
+            patch(f"{_MOD}.user_repository.find_by_ids", new=find_users),
+        ):
+            result = await get_user_integrations(owner)
+
+        find_users.assert_awaited_once_with([owner])
+        assert result.integrations[0].integration.creator == {"name": "Ada", "picture": "ada.png"}

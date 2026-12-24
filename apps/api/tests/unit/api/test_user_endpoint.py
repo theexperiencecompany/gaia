@@ -34,7 +34,7 @@ from shared.py.analytics import UserId
 from shared.py.analytics.catalog.auth import UserLoggedOut
 from shared.py.analytics.catalog.settings import ProfileUpdated, SettingsQuietHoursUpdated
 from tests.conftest import FAKE_USER
-from tests.helpers import captured_wide_event, session_cookie_morsel
+from tests.helpers import captured_wide_event, last_await, session_cookie_morsel
 
 USER_BASE = "/api/v1/user"
 FAKE_USER_ID = "507f1f77bcf86cd799439011"
@@ -485,7 +485,7 @@ class TestUpdateTimezone:
 
         assert response.status_code == 404
         assert response.json()["why"] == f"User {FAKE_USER_ID} does not exist"
-        assert update.await_args.args[0] == FAKE_USER_ID
+        assert last_await(update).args[0] == FAKE_USER_ID
         resync.assert_not_awaited()
 
     async def test_the_stored_user_is_what_the_briefs_move_onto(self, client: AsyncClient):
@@ -731,6 +731,28 @@ class TestLogout:
         assert event["outcome"] == "success"
         assert event["audit"] == [{"msg": "logged out", "actor": FAKE_USER_ID, "mode": "local"}]
 
+    @pytest.mark.parametrize("auth_mode", ["workos", "local"])
+    async def test_a_phone_signs_out_with_its_own_token_and_no_cookie(
+        self, client: AsyncClient, monkeypatch: pytest.MonkeyPatch, auth_mode: str
+    ):
+        """A self-hosted server used to answer a phone's sign-out with success and end nothing."""
+        monkeypatch.setattr(settings, "AUTH_MODE", auth_mode)
+        with (
+            patch("app.api.v1.endpoints.user.sign_out_phone", AsyncMock()) as sign_out,
+            patch("app.api.v1.endpoints.user.capture") as mock_capture,
+        ):
+            async with captured_wide_event() as live:
+                response = await client.post(
+                    f"{USER_BASE}/logout", headers={"Authorization": "Bearer gmd_a-phone"}
+                )
+                event = dict(live)
+
+        assert (response.status_code, response.json()) == (200, {"logout_url": None})
+        sign_out.assert_awaited_once_with("gmd_a-phone")
+        mock_capture.assert_called_once_with(UserId(FAKE_USER_ID), UserLoggedOut())
+        assert event["operation"] == "logout"
+        assert event["audit"] == [{"msg": "logged out", "actor": FAKE_USER_ID, "mode": "phone"}]
+
     @patch("app.api.v1.endpoints.user.get_workos_client")
     async def test_logout_success(self, mock_workos: MagicMock, client: AsyncClient):
         session = MagicMock()
@@ -818,3 +840,18 @@ class TestLogout:
         client.cookies.set("wos_session", "sealed_token")
         response = await client.post(f"{USER_BASE}/logout")
         assert response.status_code == 500
+
+
+async def test_logout_without_a_cookie_password_fails_naming_it(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "WORKOS_COOKIE_PASSWORD", None)
+    client.cookies.set("wos_session", "sealed_token")
+    with (
+        patch("app.api.v1.endpoints.user.get_workos_client"),
+        patch("app.api.v1.endpoints.user.log") as log,
+    ):
+        response = await client.post(f"{USER_BASE}/logout")
+
+    assert response.status_code == 500
+    assert log.error.call_args.kwargs["error"] == "WORKOS_COOKIE_PASSWORD is not set"

@@ -3,16 +3,16 @@
  * alternating bot/user chat bubbles. No state, no effects.
  */
 
+import { questionRevealKey } from "@shared/onboarding/state/paceStore";
+import type { Message } from "@shared/onboarding/types";
 import * as m from "motion/react-m";
 import { memo } from "react";
 import ChatBubbleUser from "@/features/chat/components/bubbles/user/ChatBubbleUser";
 import { USER_BUBBLE_DEFAULTS } from "../constants/bubbleDefaults";
 import { EASE_OUT_QUART } from "../constants/motion";
-import { questionRevealKey } from "../state/paceStore";
-import type { Message } from "../types";
 import { OnboardingBotBubbles } from "./OnboardingBotBubbles";
 
-function OnboardingUserBubble({ text }: { text: string }) {
+function OnboardingUserBubble({ text }: Readonly<{ text: string }>) {
   return <ChatBubbleUser {...USER_BUBBLE_DEFAULTS} text={text} />;
 }
 
@@ -20,7 +20,9 @@ interface OnboardingMessagesProps {
   messages: Message[];
 }
 
-function OnboardingMessagesImpl({ messages }: OnboardingMessagesProps) {
+function OnboardingMessagesImpl({
+  messages,
+}: Readonly<OnboardingMessagesProps>) {
   return (
     <>
       {messages.map((message, index) => (

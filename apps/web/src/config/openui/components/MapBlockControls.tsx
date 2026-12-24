@@ -5,10 +5,10 @@ import { useMap } from "@/components/ui/map";
 export function MapBlockControls({
   initialCenter,
   initialZoom,
-}: {
+}: Readonly<{
   initialCenter: [number, number];
   initialZoom: number;
-}) {
+}>) {
   const { map } = useMap();
 
   const handleZoomIn = () => {
@@ -32,33 +32,27 @@ export function MapBlockControls({
       <GaiaButton
         isIconOnly
         size="sm"
-        variant="tertiary"
-        tone="bright"
+        variant="glass"
         onPress={handleZoomIn}
         aria-label="Zoom in"
-        className="bg-zinc-800/90 backdrop-blur-md hover:bg-zinc-700"
       >
         <PlusSignIcon className="size-3.5" />
       </GaiaButton>
       <GaiaButton
         isIconOnly
         size="sm"
-        variant="tertiary"
-        tone="bright"
+        variant="glass"
         onPress={handleZoomOut}
         aria-label="Zoom out"
-        className="bg-zinc-800/90 backdrop-blur-md hover:bg-zinc-700"
       >
         <MinusSignIcon className="size-3.5" />
       </GaiaButton>
       <GaiaButton
         isIconOnly
         size="sm"
-        variant="tertiary"
-        tone="bright"
+        variant="glass"
         onPress={handleReset}
         aria-label="Reset view"
-        className="bg-zinc-800/90 backdrop-blur-md hover:bg-zinc-700"
       >
         <RefreshIcon className="size-3.5" />
       </GaiaButton>

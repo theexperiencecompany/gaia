@@ -57,12 +57,13 @@ from pathlib import Path
 import re
 import string
 import sys
-from typing import Any, ClassVar
+from typing import Any, ClassVar, cast, override
 import uuid
 import warnings
 
 import httpx
 from opik.evaluation.metrics import base_metric, score_result
+from opik.evaluation.metrics.base_metric import BaseMetric
 import pandas as pd
 
 from app.constants.files import CSV_MIME, DOCX_MIME, PDF_MIME, PPTX_MIME, XLSX_MIME
@@ -72,6 +73,11 @@ from scripts.evals.core.gates import SELF_SCORED, ExtraGates, validate_gates
 from scripts.evals.core.providers import EvalConfig, ProviderConfig
 from scripts.evals.core.runner import Suite, register_suite
 from scripts.evals.core.types import Case, CaseRun
+
+FINAL_ANSWER = "Final answer"
+ATTACHMENT_INLINED = "attachment:inlined"
+EXAMPLE_NUMBER = "3,676"
+
 
 DATASET_REPO = "gaia-benchmark/GAIA"
 METADATA_REPO_PATH = "2023/validation/metadata.parquet"
@@ -127,7 +133,7 @@ if _UNSHIPPED_TYPES:
 # ingestion path, and tagged so no report treats them as upload evidence.
 INLINE_EXTS = {".xml", ".jsonld", ".py"}
 
-REQUIRED_COLUMNS = ("task_id", "Question", "Level", "Final answer")
+REQUIRED_COLUMNS = ("task_id", "Question", "Level", FINAL_ANSWER)
 
 
 # Official GAIA scorer — bug-for-bug port of leaderboard scorer.py (do not
@@ -135,7 +141,7 @@ REQUIRED_COLUMNS = ("task_id", "Question", "Level", "Final answer")
 # whitespace/punctuation then lowercases — no article/month/unicode normalization.
 
 
-def is_float(element: str | int | float) -> bool:
+def is_float(element: str | float) -> bool:
     try:
         float(element)
         return True
@@ -157,7 +163,7 @@ def normalize_number_str(number_str: str) -> float:
 
 def split_string(s: str, char_list: tuple[str, ...] = (",", ";")) -> list[str]:
     pattern = f"[{''.join(char_list)}]"
-    return re.split(pattern, s)
+    return cast("list[str]", re.split(pattern, s))
 
 
 def normalize_str(input_str: str, remove_punct: bool = True) -> str:
@@ -252,6 +258,7 @@ class GaiaExactMetric(base_metric.BaseMetric):
     def __init__(self) -> None:
         super().__init__("gaia_exact")
 
+    @override
     def score(
         self,
         output: str,
@@ -281,10 +288,15 @@ class GaiaExactMetric(base_metric.BaseMetric):
             )
         # core's journal drops run.text, so finalize replays give output="";
         # fall back to the stored end_state / transcript.
+        stored = (
+            cast("dict[str, object]", end_state).get("final_answer")
+            if isinstance(end_state, dict)
+            else None
+        )
         if output:
             model_answer = extract_final_answer(output)
-        elif isinstance(end_state, dict) and isinstance(end_state.get("final_answer"), str):
-            model_answer = end_state["final_answer"]
+        elif isinstance(stored, str):
+            model_answer = stored
         else:
             model_answer = extract_final_answer(_last_assistant_text(messages))
         matched = question_scorer(model_answer, ground_truth)
@@ -331,12 +343,15 @@ def _read_parquet(path: Path) -> list[dict[str, object]]:
         ) from exc
     del pa
     frame = pd.read_parquet(path, engine="pyarrow")
-    return frame.to_dict(orient="records")
+    return [
+        {str(key): value for key, value in row.items()} for row in frame.to_dict(orient="records")
+    ]
 
 
 def _rows_from_datasets() -> list[dict[str, object]] | None:
     try:
-        from datasets import load_dataset
+        # Optional: without it the rows are fetched another way.
+        from datasets import load_dataset  # ty: ignore[import-not-found]  # not installed here
     except ImportError:
         return None
     dataset = load_dataset(DATASET_REPO, "2023_all", split="validation")
@@ -493,7 +508,7 @@ def _real_case(row: dict[str, object], index: int) -> Case:
     task_id = _as_str(row.get("task_id")) or f"real-{index:03d}"
     question = _as_str(row.get("Question"))
     level = _as_int(row.get("Level"))
-    ground_truth = _as_str(row.get("Final answer"))
+    ground_truth = _as_str(row.get(FINAL_ANSWER))
     file_name = _as_str(row.get("file_name")) or None
     file_path = _as_str(row.get("file_path")) or None
     gaia: dict[str, object] = {
@@ -541,7 +556,7 @@ def _real_case(row: dict[str, object], index: int) -> Case:
                 if truncated:
                     content = content + "\n...[attachment truncated]"
                 prompt = f"{question}\n\n[Attachment: {display_name}]\n{content}\n[/Attachment]"
-                tags.append("attachment:inlined")
+                tags.append(ATTACHMENT_INLINED)
                 attachment["delivery"] = "inlined"
                 attachment["truncated"] = truncated
                 gaia["attachment"] = attachment
@@ -619,7 +634,7 @@ def _print_load_report(cases: list[Case]) -> None:
     """
     skipped = [case for case in cases if "skip" in case.tags]
     uploaded = sum(1 for case in cases if "attachment:uploaded" in case.tags)
-    inlined = sum(1 for case in cases if "attachment:inlined" in case.tags)
+    inlined = sum(1 for case in cases if ATTACHMENT_INLINED in case.tags)
     print(
         f"[gaia_bench] {len(cases)} real GAIA validation cases: "
         f"{len(cases) - len(skipped)} runnable, {len(skipped)} skipped. "
@@ -697,7 +712,7 @@ class DevExecutorTransport:
             await self._mint_user(client, email)
             if attachment is not None:
                 attachment_record = await self._attach(client, email, conversation_id, attachment)
-            elif "attachment:inlined" in case.tags:
+            elif ATTACHMENT_INLINED in case.tags:
                 attachment_record = {"kind": "attachment", "delivery": "inlined"}
             payload = await self._run_executor(client, email, task, conversation_id)
         text = self._extract_message(payload)
@@ -802,7 +817,7 @@ class DevExecutorTransport:
             raise RuntimeError(f"dev executor returned non-JSON: {_body_snippet(resp)}") from exc
         if not isinstance(payload, dict):
             raise RuntimeError(f"dev executor returned unexpected JSON: {payload!r}")
-        return payload
+        return cast("dict[str, object]", payload)
 
     @staticmethod
     def _extract_message(payload: dict[str, object]) -> str:
@@ -839,6 +854,7 @@ class GaiaBenchSuite(Suite):
         self._dataset_available = False
         self._transport: DevExecutorTransport | None = None
 
+    @override
     def load_cases(self, cfg: EvalConfig) -> list[Case]:
         del cfg
         if self._cases is None:
@@ -856,6 +872,7 @@ class GaiaBenchSuite(Suite):
                 validate_gates(self.name, case.id, case.gates, self.EXTRA_GATES)
         return self._cases
 
+    @override
     def transport(
         self,
         case: Case,
@@ -867,6 +884,7 @@ class GaiaBenchSuite(Suite):
             self._transport = DevExecutorTransport(self._dataset_available)
         return self._transport.run(case, cfg, tracker, provider)
 
+    @override
     def score(self, case: Case, run: CaseRun) -> dict[str, float]:
         if run.error or not run.end_state:
             return {}
@@ -880,7 +898,8 @@ class GaiaBenchSuite(Suite):
         matched = question_scorer(final_answer, ground_truth)
         return {"gaia_exact": 1.0 if matched else 0.0}
 
-    def finalize_scorers(self, cfg: EvalConfig) -> list[object]:
+    @override
+    def finalize_scorers(self, cfg: EvalConfig) -> list[BaseMetric]:
         del cfg
         return [GaiaExactMetric()]
 
@@ -899,10 +918,14 @@ def _skip_reason_names_the_allowlist(suffix: str) -> bool:
 
 def _run_self_test() -> int:
     checks: list[tuple[str, object, object]] = [
-        ("list: identical '3,676' vs '3,676'", question_scorer("3,676", "3,676"), True),
+        (
+            "list: identical '3,676' vs '3,676'",
+            question_scorer(EXAMPLE_NUMBER, EXAMPLE_NUMBER),
+            True,
+        ),
         (
             "number: '3,676' vs '3676' (numeric GT strips the comma)",
-            question_scorer("3,676", "3676"),
+            question_scorer(EXAMPLE_NUMBER, "3676"),
             True,
         ),
         ("number: '4.6%' vs '4.6'", question_scorer("4.6%", "4.6"), True),
@@ -981,7 +1004,7 @@ def _run_self_test() -> int:
         for row in rows:
             if checked >= 3:
                 break
-            ground_truth = _as_str(row.get("Final answer"))
+            ground_truth = _as_str(row.get(FINAL_ANSWER))
             task_id = _as_str(row.get("task_id")) or "?"
             if not ground_truth:
                 continue

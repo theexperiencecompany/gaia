@@ -3,7 +3,6 @@ import { timelineShows } from "@shared/conversation";
 import { type ReactNode, useMemo, useRef } from "react";
 
 import { SystemPurpose } from "@/features/chat/api/chatApi";
-import MemoryIndicator from "@/features/chat/components/memory/MemoryIndicator";
 import {
   type PartChoreography,
   resolvePartChoreography,
@@ -37,8 +36,6 @@ export default function ChatBubbleBot(
     pinned,
     image_data,
     date,
-    memory_data,
-    onOpenMemoryModal,
     isConvoSystemGenerated,
     systemPurpose,
     follow_up_actions,
@@ -129,12 +126,6 @@ export default function ChatBubbleBot(
 
         <div className={`chatbubblebot_parent ${hideAvatar ? "" : "pl-10.75"}`}>
           <div className="flex w-full flex-col gap-2">
-            {memory_data && onOpenMemoryModal && (
-              <MemoryIndicator
-                memoryData={memory_data}
-                onOpenModal={onOpenMemoryModal}
-              />
-            )}
             <div className="chat_bubble_container">{renderedComponent}</div>
           </div>
         </div>

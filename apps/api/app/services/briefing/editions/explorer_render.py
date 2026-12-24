@@ -14,6 +14,7 @@ from functools import lru_cache
 import json
 from pathlib import Path
 import re
+from typing import cast
 
 from app.constants.briefing import (
     DECK_MAX_LINES,
@@ -45,7 +46,7 @@ _TEC_MARK_WEBP = _ASSETS_DIR / "brand" / "tec_mark_black.webp"
 # Matches only a top-level `EXPLORER.register({ id: "...", name: "..."` — not an
 # axis option's `id:` further down the same object literal.
 _REGISTER_PATTERN = re.compile(
-    r'EXPLORER\.register\(\{\s*\n\s*id:\s*"([a-z0-9-]+)",\s*\n\s*name:\s*"([^"]+)"'
+    r'EXPLORER\.register\(\{\s+id:\s*"([a-z0-9-]+)",\s+name:\s*"([^"]+)"'
 )
 
 # Leaves the root's backdrop (a desk family's desk) unpainted, so only the paper and
@@ -115,7 +116,7 @@ def explorer_family_ids() -> tuple[str, ...]:
 @lru_cache(maxsize=1)
 def _raw_assets() -> dict[str, str]:
     """Return assets.json: asset key -> base64 file bytes."""
-    raw: dict[str, str] = json.loads(_ASSETS_JSON.read_text())
+    raw = cast("dict[str, str]", json.loads(_ASSETS_JSON.read_text()))
     return raw
 
 

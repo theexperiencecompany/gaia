@@ -1,0 +1,12 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// The import ban cannot see this one: @expo/ui draws an SF Symbol from a prop.
+JsxAttribute() as $node where {
+  $node <: r"\s*system(?:Image|Name)=[\s\S]*",
+  register_diagnostic(
+    span = $node,
+    message = "This draws one of Apple's icons. Use the Image assetName prop with a GAIA icon name from libs/shared/ts/src/icons/icon-paths.generated.json.",
+    severity = "error"
+  )
+}

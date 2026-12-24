@@ -8,6 +8,7 @@ import {
 } from "@heroui/react";
 import { SquareArrowUpRight02Icon } from "@icons";
 import type { CliLoginWaiting } from "@shared/api/generated";
+import { surfaceVariants } from "@shared/cards/surface";
 import { type ReactNode, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
@@ -99,9 +100,15 @@ export function CliLoginApproval({
         <SquareArrowUpRight02Icon className="size-4" />
       </LinkButton>
       {login.userCode && (
-        <div className="flex flex-col gap-1.5 rounded-2xl bg-zinc-900 p-3">
+        <div
+          className={surfaceVariants({
+            tone: "inset",
+            size: "sm",
+            className: "flex flex-col gap-1.5",
+          })}
+        >
           <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-2xl font-semibold tracking-widest text-zinc-100">
+            <span className="font-mono text-2xl font-semibold tracking-widest text-ink">
               {login.userCode}
             </span>
             <CopyButton
@@ -110,7 +117,7 @@ export function CliLoginApproval({
               variant="ghost"
             />
           </div>
-          <p className="text-xs text-zinc-400">
+          <p className="text-xs text-ink-muted">
             Enter this code there, then approve.
           </p>
         </div>
@@ -127,7 +134,7 @@ export function CliLoginApproval({
         {login.needsCode ? (
           <span />
         ) : (
-          <span className="flex items-center gap-2 text-xs text-zinc-400">
+          <span className="flex items-center gap-2 text-xs text-ink-muted">
             <Spinner size="sm" />
             Waiting for you to approve
           </span>

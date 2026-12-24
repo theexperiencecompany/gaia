@@ -18,6 +18,7 @@ from app.services.hil import gate
 from app.services.hil.intent import IntentDecision
 from app.services.hil.utils import GatedCall, unpack_tool_call
 from tests.factories import make_tool
+from tests.helpers import last_await
 
 from .conftest import CONVERSATION_ID, STREAM_ID, USER_ID, make_request, resolver_returning
 
@@ -97,7 +98,7 @@ class TestLedgerPathResolvesForTheRunsUser:
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
-            patch(f"{MODULE}.announce_approval", new=AsyncMock()) as publish,
+            patch(f"{MODULE}.announce_approval", autospec=True) as publish,
         ):
             result = await gate.decide_tool_call(_execute_request())
 
@@ -106,7 +107,7 @@ class TestLedgerPathResolvesForTheRunsUser:
         proposal: ApprovalProposal = ledger.register.await_args.args[0]
         assert proposal.tool_key == SERVER_KEY
         assert proposal.summary == SUMMARY
-        card = publish.await_args.args[0]
+        card = publish.call_args.args[0]
         assert card.integration_name == INTEGRATION_NAME
         assert card.summary == SUMMARY
 
@@ -120,7 +121,7 @@ class TestLedgerPathResolvesForTheRunsUser:
             )
 
         assert verdict.runs is True
-        assert judged.await_args.args[3] == SUMMARY
+        assert last_await(judged).args[3] == SUMMARY
 
 
 def _call() -> GatedCall:

@@ -9,7 +9,7 @@ allow_out against subdomains only, so the apex needs its own entry.
 """
 
 import asyncio
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 import posixpath
@@ -87,7 +87,7 @@ class E2BConnectorRunner:
             return error.result
 
     @asynccontextmanager
-    async def login(self, request: RunRequest) -> AsyncIterator["_E2BLogin"]:
+    async def login(self, request: RunRequest) -> AsyncGenerator["_E2BLogin"]:
         started = time.monotonic()
         async with _prepared(request, started) as sandbox:
             session = _E2BLogin(
@@ -179,7 +179,7 @@ async def _call_sandbox(access: E2BAccess, request: RunRequest, started: float) 
 
 
 @asynccontextmanager
-async def _prepared(request: RunRequest, started: float) -> AsyncIterator[AsyncSandbox]:
+async def _prepared(request: RunRequest, started: float) -> AsyncGenerator[AsyncSandbox]:
     """Yield a fresh call sandbox: the install done, egress narrowed to call_hosts and the files written."""
     access = await resolved_e2b_access()
     if access is None:

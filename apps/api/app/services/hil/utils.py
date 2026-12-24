@@ -32,6 +32,7 @@ from app.constants.hil import (
 from app.models.agent_models import AgentConfigurable, runtime_configurable
 from app.models.hil_models import ApprovalDescription
 from app.utils.general_utils import clip_text
+from app.utils.narrowing import is_json_array
 
 
 @dataclass(frozen=True)
@@ -103,7 +104,7 @@ def raw_tool_call(request: ToolCallRequest) -> GatedCall:
     if isinstance(cast(object, tool_call), dict):
         return GatedCall(
             name=tool_call.get("name", ""),
-            id=tool_call.get("id", ""),
+            id=tool_call.get("id") or "",
             args=tool_call.get("args", {}) or {},
         )
     return GatedCall(
@@ -139,7 +140,7 @@ def tool_of(request: ToolCallRequest) -> BaseTool | None:
 
 
 def tool_description(tool: BaseTool | None) -> str:
-    return getattr(tool, "description", "") or ""
+    return cast("str", getattr(tool, "description", "") or "")
 
 
 def configurable_of(request: ToolCallRequest) -> AgentConfigurable:
@@ -168,7 +169,7 @@ def prior_tool_calls(state: object, exclude_id: str) -> list[PriorCall]:
         PriorCall(
             name=call["name"],
             args=call.get("args", {}) or {},
-            output=outputs.get(call_id, "") if (call_id := call.get("id")) else "",
+            output=outputs.get(str(call.get("id")), ""),
         )
         for call in made
         if call.get("name") and call.get("id") != exclude_id
@@ -254,7 +255,7 @@ def _message_text(message: object) -> str:
 
 def _messages_of(state: object) -> list[object]:
     messages = _state_get(state, "messages")
-    return messages if isinstance(messages, list) else []
+    return messages if is_json_array(messages) else []
 
 
 def _state_get(state: object, key: str) -> object:

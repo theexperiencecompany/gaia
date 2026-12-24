@@ -14,19 +14,20 @@ lane without grepping the workflow first.
 | Where and how hard a job runs | `runner.py` | `cancel-superseded`, `rescope`, `parallel`, `run-job` |
 | The service containers a suite talks to | `test-services.sh` | `up`, `prepare`, `down`, `exec`, `ports` |
 | The real browsers a lane drives | `browser.sh` | `locate`, `install-chromium`, `install-playwright-chromium` |
-| Running the Python suite | `pytest.sh` | `slices`, `slice`, `flake-gate`, `regression-proof` |
+| Running the Python suite | `pytest.sh` | `timings` and `slices` (the plan, `lib/test_slices.py`), `slice`, `flake-gate`, `regression-proof` |
 | Is the suite strong enough | `mutation.py` | `matrix`, `plan`, `shard`, `module`, `local`, `replay` |
 | Which tests a diff can reach | `test_impact.py` | `record`, `select`, `fetch`, `selection-path`, `retry-scope` |
 | What this PR changed | `changes.sh` | `base`, `base-rev`, `files`, `py-source`, `affected` |
-| The self-host stack an end-to-end lane boots and drives | `selfhost.sh` | `prepare`, `stub`, `up`, `postgres`, `journey`, `logs`, `e2e` |
+| The self-host stack an end-to-end lane boots and drives | `selfhost.sh` | `prepare`, `prebuild`, `stub`, `up`, `postgres`, `journey`, `logs`, `e2e` |
 | The sim stack (API, worker, web, LLM stub) a browser e2e lane boots and drives | `sim-stack.sh` | `up` |
 | Standing dependency, pin, secret and SAST gates | `audit.sh` | `pnpm`, `pip`, `playwright-pin`, `model-pin`, `alert-rule-tools`, `db-tools`, `evlog`, `uv-lock`, `secrets`, `semgrep` |
-| The PostHog project: the event catalog contract, and the CSP soak its violation reports measure | `analytics.py` | `check`, `sync-actions`, `sync-loop-alert`, `csp-soak` |
-| Turning a run's output into a verdict | `verdict.py` | `emit`, `consolidate`, `dir`, `check-ownership`, `pytest-verdict`, `regression-proof-scope`, `regression-proof-select`, `regression-proof-verdict`, `check`, `sarif`, `post-statuses`, `reuse-plan`, `queue-verified`, `flaky-tests`, `flaky-issues` |
-| Publishing what a green master produced | `release.sh` | `mirror-semgrep`, `resolve-image-tags`, `promote-latest`, `dispatch-cli-publish`, `cli-release-images`, `pin-selfhost-release`, `cli-beta-release`, `selfhost-bots-arm64`, `selfhost-bots-manifest`, `connect-cross-check`, `connect-binaries`, `selfhost-bundle`, `disable-cf-builds` |
+| The PostHog project: the event catalog contract, the CSP soak its violation reports measure, and real visitors' page speed | `analytics.py` | `check`, `sync-actions`, `sync-loop-alert`, `csp-soak`, `page-speed` |
+| Turning a run's output into a verdict | `verdict.py` | `emit`, `consolidate`, `dir`, `check-ownership`, `pytest-verdict`, `regression-proof-scope`, `regression-proof-select`, `regression-proof-verdict`, `check`, `sarif`, `post-statuses`, `reuse-plan`, `passed-jobs`, `queue-verified`, `flaky-tests`, `flaky-issues` |
+| Publishing what a green master produced | `release.sh` | `mirror-semgrep`, `image-tag`, `image`, `published`, `promote-latest`, `dispatch-cli-publish`, `cli-release-images`, `pin-selfhost-release`, `cli-beta-release`, `selfhost-bots-arm64`, `selfhost-bots-manifest`, `connect-cross-check`, `connect-binaries`, `selfhost-bundle`, `disable-cf-builds` |
 | The release-metadata guards | `release.mjs` | `validate-manifest`, `verify-cli` |
-| Shipping to production | `deploy.sh` | `plan`, `stack`, `migrate`, `verify`, `smoke`, `retag`, `notify`, `failing-checks`, `served-commit`, `verify-commit`, `changelog`, `unwedge` |
-| What search engines see of, and are told about, the live marketing site | `smoke-web.sh` | `audit`, `squirrel`, `tighten`, `indexnow` |
+| Shipping to production | `deploy.sh` | `plan`, `stack`, `migrate`, `verify`, `smoke`, `web-smoke`, `retag`, `notify`, `failing-checks`, `keep-web-static`, `served-commit`, `verify-commit`, `changelog`, `unwedge` |
+| What search engines see of, and are told about, the live marketing site, and whether its pages come from the edge cache | `smoke-web.sh` | `audit`, `squirrel`, `tighten`, `edge-cache`, `indexnow` |
+| Did the merge queue or a deploy get slower | `speed.py` | `check` |
 | The ratchet baselines, which only shrink | `baselines.py` | `growth` |
 | The declared PR label set | `pr.py` | `sync-labels` |
 
@@ -75,16 +76,24 @@ the founder has approved the growth in so many words.
 
 `lib/` holds what the entrypoints share or delegate to: `output_findings.py`
 (what a tool printed, read back as findings at file:line — pytest, vitest,
-Playwright, mypy, tsc, ruff, biome, the lints, workflow annotations — behind
-`verdict.py check` and `collect`), `github.py` (the one
+Playwright, ty, tsc, ruff, biome, the lints, workflow annotations — behind
+`verdict.py check` and `collect`), `test_slices.py` (the slice definitions and
+each run's packing of the pooled ones), `only_checks.py` (the checks a run is limited
+to, ci.yml's `only`), `github.py` (the one
 GitHub REST client `runner.py`, `verdict.py` and `test_impact.py` call the API
 through — retries, timeouts, and a raised `GitHubError` instead of an empty
 answer; a caller with a safe fallback catches it at the call site), `log.sh` (the log
 convention),
 `webhook.sh` (`post_webhook`, the one Discord/Slack webhook sender: `deploy.sh
-notify` sources it and `analytics.py csp-soak` runs it through bash),
+notify` sources it and `lib/slack.py` runs it through bash),
+`slack.py` (`post`, how a Python entrypoint reaches `webhook.sh`), `ci_speed.py` (which steps
+got slower than their recent runs, the whole-run budgets, and the issue and Slack text behind
+`speed.py`),
 `csp_soak.py` (the CSP soak's header classification, HogQL query and Slack
 message behind `analytics.py csp-soak`, kept out of the catalog checks' file),
+`page_speed.py` (the load-time query, thresholds and Slack message behind
+`analytics.py page-speed`), `edge_cache.py` (the live-page reads behind
+`smoke-web.sh edge-cache`),
 `pinned-release.sh` (`fetch_verified`, the one download of a pinned release:
 checked against its digest and fetched again up to `DOWNLOAD_ATTEMPTS` times),
 `service-images.sh` (the digest-pinned test-service images),
@@ -105,7 +114,7 @@ Render template generator behind `checks.mjs deploy-templates`; Python for
 PyYAML, run through the apps/api environment), `prod_smoke.py` (the anonymous
 post-deploy read of production behind `deploy.sh smoke`: retries, the hard/soft
 classification, the rate-limit burst sized from the API's `ANONYMOUS_VIEWER_PER_MINUTE`;
-its targets are `prod-smoke-targets.toml`, one line each, held to `apps/api/openapi.json`
+`web-smoke` reads the website the same way after its own deploy, from `web-smoke-targets.toml`; its targets are `prod-smoke-targets.toml`, one line each, held to `apps/api/openapi.json`
 by `tests/test_prod_smoke_contract.py`), `seo_audit.py` (the sitemap
 crawler behind `smoke-web.sh audit`), `squirrel.py` (the pages a squirrelscan run
 audits, the one ignore list of squirrel's own bugs, and the per-page, per-check,
@@ -183,7 +192,7 @@ estimated: each shard uploads `mutation-durations-N` (`shard.durations.json`,
 the seconds every started module took), `detect` runs `mutation.py history` to
 download those from the five newest completed runs on `gitea-mq/` batch branches, and `plan` costs a
 measured module at its newest measurement, falling back to the estimate. A
-module an earlier batch already proved clean is not mutated again (a batch the queue rebuilds after an ejection, or a PR re-shipped after a fix, skips what an earlier batch proved): the same artifact
+module an earlier run already proved clean is not mutated again (on a manual run its own branch's earlier manual runs count too; a batch the queue rebuilds after an ejection, or a PR re-shipped after a fix, skips what an earlier batch proved): the same artifact
 carries `shard.proofs.json`, each clean module's `ModuleWork.proof_key()` (a
 hash of the module, its changed lines, its mapped tests and the conftests above
 them, the shared test catalog, `uv.lock` and the mutation engine), and `plan`
@@ -301,7 +310,7 @@ then is each test
 file rerun alone, so the broken file voids only the tests under it and every
 other one still gets its own outcome; when everything imports, the lane stays
 one pytest start. All outcomes land in one verdict. `--services false` (in
-lint-python) and `--services true` (in the integration slice) share this one
+verify-contracts) and `--services true` (in the integration slice) share this one
 path. The selection runs first, with the main venv's python; the base's own venv
 (when `uv.lock` differs) is synced only once a regression test is selected, and
 a selected `integration/render` test also gets that venv's Playwright Chromium
@@ -325,8 +334,8 @@ and dispatches `sys.argv[1]` into `cmd_<sub>` functions like `verdict.py`. It
 imports its `lib/` modules as `from lib import x` (the script's directory is on
 `sys.path`) instead of shelling out to them, so data crosses as dataclasses, and
 every external call that can fail either raises or is checked. The
-`mypy` check (`ci:mypy`) checks `scripts/ci`, but not strictly, so check a changed
-entrypoint with `mypy --strict` run from `scripts/ci` as well.
+`types-tooling` check (`ci:types`) holds `scripts/ci` to the same strict ty rules as
+the apps.
 
 ## Conventions every bash script here follows
 
@@ -420,7 +429,7 @@ therefore a strict improvement, not a prerequisite. The gate downloads every
 Every check is an nx target whose `metadata.ci` names its ci.yml job, its status
 (`check`, `area`) and, when it is not every event's, its `events`/`branch`
 (tools/ci/project.json for the repo-wide checks, the code projects' targets for
-`api:type-check`, `web:build`, …). detect publishes each job's affected tasks
+`api:type-check`, `desktop:build`, …). detect publishes each job's affected tasks
 (`job_tasks`); `runner.py run-job <job>` runs them through `nx_affected.run`: a
 `parallelism: false` target (it rewrites tracked files) first and alone, targets whose
 `metadata.ci` names the same `shares` (the database gates all take the job's one
@@ -429,7 +438,7 @@ build chains (a target with `dependsOn`) in one `nx run-many` so a shared
 dependency builds once, and every other check on its own, in parallel: its
 command straight from the project graph when it is one shell command (starting nx
 costs ~3 s of CPU), else `nx run`. A failed check's status is posted (`post-statuses --check`) the
-moment its last task ends, so a red lint check shows while mypy is still running,
+moment its last task ends, so a red lint check shows while a slower one is still running,
 and its output prints in its own log group; a pass posts nothing.
 `verdict.py post-statuses --job <job>` at the end posts every failure run-job did
 not (a step's check, a post that did not land), writes a `<job>/<check>` verdict

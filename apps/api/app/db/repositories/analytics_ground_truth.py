@@ -11,6 +11,7 @@ from datetime import datetime
 from sqlalchemy import ColumnElement, Executable, and_, case, distinct, func, not_, select, union
 from sqlalchemy.orm import InstrumentedAttribute
 
+from app.constants.apple_purchases import APPLE_TAKEN_BACK
 from app.db.tables.billing import ProcessedWebhookRow, SubscriptionRow
 from app.db.tables.content import SupportRequestRow
 from app.db.tables.conversations import ConversationEntryRow, ConversationRow
@@ -18,6 +19,7 @@ from app.db.tables.identity import UserRow
 from app.db.tables.usage import LLMCallRow
 from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.conversation_log_models import EntryKind
+from app.models.payment_models import SubscriptionStatus
 from app.models.webhook_models import DodoWebhookEventType, WebhookProcessingStatus
 
 #: The conversation_entries.body keys the user-turn count reads.
@@ -50,7 +52,9 @@ CHANGE_COLUMNS = {
 
 
 def _within(
-    column: InstrumentedAttribute[datetime], start: datetime, end: datetime
+    column: InstrumentedAttribute[datetime] | InstrumentedAttribute[datetime | None],
+    start: datetime,
+    end: datetime,
 ) -> ColumnElement[bool]:
     return and_(column >= start, column < end)
 
@@ -73,6 +77,10 @@ def _processed_between(start: datetime, end: datetime) -> ColumnElement[bool]:
     )
 
 
+#: A notification's name without its subtype, as Apple's deliveries store "NAME.SUBTYPE".
+_APPLE_NAME = func.split_part(ProcessedWebhookRow.event_type, ".", 1)
+
+
 class AnalyticsGroundTruth:
     """The stored facts each dashboard signal counts."""
 
@@ -90,7 +98,10 @@ class AnalyticsGroundTruth:
 
     async def subscriptions_started_between(self, start: datetime, end: datetime) -> int:
         return await _count(
-            select(func.count()).where(_within(SubscriptionRow.created_at, start, end))
+            select(func.count()).where(
+                _within(SubscriptionRow.created_at, start, end),
+                SubscriptionRow.is_test_purchase.is_(False),
+            )
         )
 
     async def webhook_state_changes_between(
@@ -130,8 +141,31 @@ class AnalyticsGroundTruth:
         )
         return {str(kind): int(str(count)) for kind, count in await _rows(statement)}
 
+    async def apple_notifications_between(self, start: datetime, end: datetime) -> dict[str, int]:
+        """Count Apple's processed notifications by name, those about a test purchase left out."""
+        statement = (
+            select(_APPLE_NAME, func.count())
+            .join(
+                SubscriptionRow,
+                SubscriptionRow.apple_original_transaction_id
+                == ProcessedWebhookRow.subscription_id,
+            )
+            .where(_processed_between(start, end), SubscriptionRow.is_test_purchase.is_(False))
+            .group_by(_APPLE_NAME)
+        )
+        return {str(name): int(str(count)) for name, count in await _rows(statement)}
+
+    async def paying_users_now(self) -> int:
+        """Count the users with an active subscription somebody is charged for."""
+        return await _count(
+            select(func.count(distinct(SubscriptionRow.user_id))).where(
+                SubscriptionRow.status == SubscriptionStatus.ACTIVE.value,
+                SubscriptionRow.is_test_purchase.is_(False),
+            )
+        )
+
     async def subscriptions_cancelled_between(self, start: datetime, end: datetime) -> int:
-        """Count subscriptions cancelled through Dodo's webhook or in the app.
+        """Count subscriptions cancelled through a seller's webhook or in the app.
 
         An in-app cancel gets no webhook: the row's flag and the time the reducer applied it record
         it. A later applied event overwrites last_event_at; that surfaces as drift, never a false match.
@@ -141,11 +175,29 @@ class AnalyticsGroundTruth:
             ProcessedWebhookRow.event_type == DodoWebhookEventType.SUBSCRIPTION_CANCELLED.value,
             ProcessedWebhookRow.subscription_id.is_not(None),
         )
-        in_app = select(SubscriptionRow.dodo_subscription_id).where(
+        by_apple_refund = (
+            select(ProcessedWebhookRow.subscription_id)
+            .join(
+                SubscriptionRow,
+                SubscriptionRow.apple_original_transaction_id
+                == ProcessedWebhookRow.subscription_id,
+            )
+            .where(
+                _processed_between(start, end),
+                _APPLE_NAME.in_(APPLE_TAKEN_BACK),
+                SubscriptionRow.is_test_purchase.is_(False),
+            )
+        )
+        flagged = select(
+            func.coalesce(
+                SubscriptionRow.dodo_subscription_id, SubscriptionRow.apple_original_transaction_id
+            )
+        ).where(
             SubscriptionRow.cancel_at_next_billing_date.is_(True),
+            SubscriptionRow.is_test_purchase.is_(False),
             _within(SubscriptionRow.last_event_at, start, end),
         )
-        cancelled = union(by_webhook, in_app).subquery()
+        cancelled = union(by_webhook, by_apple_refund, flagged).subquery()
         return await _count(select(func.count()).select_from(cancelled))
 
     async def llm_cost_between(self, start: datetime, end: datetime) -> float:

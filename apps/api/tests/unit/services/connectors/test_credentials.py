@@ -1,6 +1,6 @@
 """A user's stored connector credential: read only under an approving connect, kept current after a CLI rewrites it."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import ClassVar
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -89,7 +89,7 @@ class _UserStore:
 
     def grant_lock(self, integration_id: str) -> MagicMock:
         @asynccontextmanager
-        async def hold() -> AsyncIterator[None]:
+        async def hold() -> AsyncGenerator[None]:
             self.locks.append((self.user_id, integration_id, "acquired"))
             yield
             self.locks.append((self.user_id, integration_id, "released"))

@@ -18,7 +18,7 @@ import json
 from pathlib import Path
 import ssl
 import time
-from typing import NoReturn
+from typing import NoReturn, override
 from urllib.parse import urlencode, urlsplit
 
 import httpx
@@ -95,6 +95,7 @@ class PreparedRequest:
 
 
 class _Parser(argparse.ArgumentParser):
+    @override
     def error(self, message: str) -> NoReturn:
         raise RestUsageError(message)
 

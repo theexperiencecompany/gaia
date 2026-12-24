@@ -1,7 +1,6 @@
 import { Chip } from "@heroui/react";
-
+import { toneVariants } from "@shared/cards/tone";
 import { SiteLink } from "@/components/seo/SiteLink";
-import { toneVariants } from "@/components/shared/tone";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 import { marketplacePath } from "@/features/integrations/lib/marketplaceSlug";
 import type { CommunityIntegration } from "@/features/integrations/types";
@@ -17,7 +16,7 @@ export function IntegrationChipLink({ integration }: IntegrationChipLinkProps) {
       <Chip
         variant="secondary"
         size="md"
-        className={toneVariants({ tone: "dim" })}
+        className={toneVariants({ tone: "body" })}
       >
         {getToolCategoryIcon(
           integration.integrationId,

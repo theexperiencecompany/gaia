@@ -4,6 +4,8 @@ Kept out of client.py so the policy lives in one named place instead of as
 module-level globals next to the invocation logic.
 """
 
+from typing import override
+
 from google.genai.errors import APIError as GeminiAPIError, ServerError as GeminiServerError
 import httpx
 from langchain_core.exceptions import OutputParserException
@@ -84,6 +86,7 @@ _HTTPX_TRANSIENT_ERRORS: tuple[type[BaseException], ...] = (
 
 
 class _TransientRateLimitMeta(type):
+    @override
     def __instancecheck__(cls, instance: object) -> bool:
         return (
             isinstance(instance, OpenAIRateLimitError) and instance.type != OPENAI_QUOTA_ERROR_TYPE

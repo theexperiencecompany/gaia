@@ -283,6 +283,12 @@ class ConnectIntegrationResponse(ResponseModel, CamelModel):
     account_label: str | None = None
 
 
+class ConnectHandbackResponse(ResponseModel, CamelModel):
+    """The integration a sign-in handed back to the phone app connected."""
+
+    integration_id: str
+
+
 class PublishIntegrationResponse(SuccessResponse, CamelModel):
     """A custom integration published to the marketplace."""
 
@@ -412,3 +418,6 @@ class ConnectLinkPreviewResponse(ResponseModel):
     integration_name: str
     icon_url: str | None = None
     account_email: str | None = Field(description="The GAIA account's email, masked")
+    signed_in_as: str | None = Field(
+        description="The visitor's own email, when signed in to a GAIA account the link is not for"
+    )

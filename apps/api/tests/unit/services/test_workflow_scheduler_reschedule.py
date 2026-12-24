@@ -26,6 +26,7 @@ from app.models.user_models import UserDocument
 from app.services.conversation.runtime import install_runtime_ports
 from app.services.workflow.scheduler import WorkflowScheduler
 from app.workers.tasks.workflow_tasks import execute_workflow_by_id
+from tests.helpers import last_await
 from tests.unit.services.conversation.runtime_doubles import Runtime
 
 
@@ -136,7 +137,7 @@ class TestScheduledFireStamping:
             ) as mock_enqueue:
                 await scheduler._enqueue_task("wf_1", naive)
 
-            call = mock_enqueue.await_args
+            call = last_await(mock_enqueue)
             context = call.args[3]
             assert context["scheduled_for"] == int(utc_armed.timestamp())
             defer_until = call.kwargs["_defer_until"]
@@ -172,6 +173,7 @@ class TestWorkerRejectsStaleFire:
         workflow = MagicMock()
         workflow.id = f"wf_{uuid4().hex[:12]}"
         workflow.user_id = "64abc123def4567890abcdef"
+        workflow.owner_id = workflow.user_id
         workflow.recurrence = "0 16 * * *"
         workflow.activated = True
         workflow.trigger_config.next_run = next_run
@@ -255,7 +257,10 @@ class TestWorkerRejectsStaleFire:
         scheduler.claim_task_for_execution = AsyncMock(
             side_effect=_gate_claim(workflow, claim_calls)
         )
-        context = {"trigger_type": "schedule", "scheduled_for": int(old_fire.timestamp())}
+        context: dict[str, object] = {
+            "trigger_type": "schedule",
+            "scheduled_for": int(old_fire.timestamp()),
+        }
 
         with (
             patch("app.workers.tasks.workflow_tasks.workflow_scheduler", scheduler),

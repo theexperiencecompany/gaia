@@ -5,10 +5,10 @@ in that subagent's mailbox, a cancel raises its flag — and that a stale id fai
 loud rather than silently no-op'ing.
 """
 
-from typing import Any
 from unittest.mock import patch
 
 import fakeredis.aioredis
+from langchain_core.runnables import RunnableConfig
 import pytest
 
 from app.agents.core.background import (
@@ -29,7 +29,7 @@ pytestmark = pytest.mark.unit
 
 CONV = "conv-1"
 THREAD = f"gmail_executor_{CONV}"
-CONFIG: dict[str, Any] = {"configurable": {"conversation_id": CONV}}
+CONFIG: RunnableConfig = {"configurable": {"conversation_id": CONV}}
 
 
 def _sub(

@@ -47,7 +47,6 @@ export interface BotMessageData extends BaseMessageData {
   // UI callback functions
   setOpenImage: React.Dispatch<React.SetStateAction<boolean>>;
   setImageData: Dispatch<React.SetStateAction<SetImageDataType>>;
-  onOpenMemoryModal?: () => void;
 
   // Retry callbacks
   onRetry?: () => void;

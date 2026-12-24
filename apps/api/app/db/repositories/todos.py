@@ -10,7 +10,7 @@ repair (replace_note_fields with touch=False). SQL builders live in todo_sql.py.
 
 from collections.abc import Collection, Mapping, Sequence
 from datetime import date, datetime, timedelta
-from typing import ClassVar, Literal
+from typing import ClassVar, Literal, override
 
 from pydantic import BaseModel, TypeAdapter
 from sqlalchemy import (
@@ -201,6 +201,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
 
     # ------------------------------------------------------------- row <-> document mapping
 
+    @override
     def _document_columns(self) -> list[ColumnElement[object]]:
         return [
             *super()._document_columns(),
@@ -219,6 +220,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
             ),
         ]
 
+    @override
     def _to_model(self, row: RowMapping) -> TodoDocument:
         fields: dict[str, object] = {
             name: row[name]
@@ -232,6 +234,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         fields[_INBOX_DESK] = _inbox_desk(row)
         return TodoDocument.model_validate(fields)
 
+    @override
     def _row_values(self, doc: TodoDocument) -> dict[str, object]:
         values = super()._row_values(doc)
         ref = doc.external_ref
@@ -241,6 +244,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
             values["external_ref_account"] = ref.account
         return values
 
+    @override
     def _insert_values(self, doc: TodoDocument) -> dict[str, object]:
         values = super()._insert_values(doc)
         if values.get(_ACTIVITY_AT) is None:
@@ -253,15 +257,18 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
             values["paused_at"] = func.now()
         return values
 
+    @override
     def _set_values(self, update: BaseModel) -> dict[str, object]:
         return _facts_in_step(super()._set_values(update))
 
+    @override
     def _update_statement(self, update: BaseModel, *where: ColumnElement[bool]) -> Update:
         return super()._update_statement(update, *where).values(activity_at=func.now())
 
     # ------------------------------------------------------------- write primitives
 
     @unit_of_work
+    @override
     async def create(self, doc: TodoDocument) -> TodoDocument:
         """Insert the todo, then its subtasks, watches and desk progress, in one unit."""
         desk = doc.inbox_desk
@@ -333,7 +340,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         stored = await self._find_one(Todo.id == todo_id)
         if stored is None:
             raise RepositoryError(f"todo {todo_id} vanished mid-write")
-        await self._after_write([stored], [])
+        await self._after_write([stored])
         return stored
 
     async def _lock(self, todo_id: str, user_id: str, *where: ColumnElement[bool]) -> bool:
@@ -361,7 +368,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         )
         stored = await self._one(statement)
         if stored is not None:
-            await self._after_write([stored], [])
+            await self._after_write([stored])
         return stored
 
     @unit_of_work
@@ -373,7 +380,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         references = _references_set_by(update)
         if subtasks is None and references is None:
             stored = await self._all(self._update_statement(update, *where))
-            await self._after_write(stored, [])
+            await self._after_write(stored)
             return stored
         values = {
             **_facts_in_step(self._dump(update, exclude_unset=True)),
@@ -393,9 +400,10 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
                 await self._rowcount(delete(Reference).where(Reference.todo_id == todo_id))
                 await self._append_references(todo_id, references)
         refreshed = await self._find(Todo.id.in_(ids)) if ids else []
-        await self._after_write(refreshed, [])
+        await self._after_write(refreshed)
         return refreshed
 
+    @override
     async def _update_one(
         self, update: BaseModel, *where: ColumnElement[bool]
     ) -> TodoDocument | None:
@@ -641,7 +649,9 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
     ) -> ThreadActivity:
         """Return how many of the user's todos about one kind of outside object opened and closed on each day."""
 
-        async def per_day_of(moment: SQLColumnExpression[datetime]) -> list[int]:
+        async def per_day_of(
+            moment: SQLColumnExpression[datetime] | SQLColumnExpression[datetime | None],
+        ) -> list[int]:
             # no mutate: a label name; rows are read by the label object
             day = day_of(moment, day_starts).label("day")  # pragma: no mutate
             # no mutate: a label name; rows are read by the label object
@@ -1131,7 +1141,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         """Refresh the cached copy after a refused compare-and-set: it may be what was stale."""
         current = await self._find_one(*owned(todo_id, user_id))
         if current is not None:
-            await self._after_write([current], [])
+            await self._after_write([current])
 
     @unit_of_work
     async def add_trigger_subscription(

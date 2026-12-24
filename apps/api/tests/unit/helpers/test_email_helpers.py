@@ -18,6 +18,7 @@ from app.helpers.email_helpers import (
 )
 from app.models.mail_models import GmailMessageSummary
 from app.utils.general_utils import transform_gmail_message
+from tests.helpers import present
 
 
 def _composio(**fields: object) -> GmailMessageSummary:
@@ -76,7 +77,7 @@ class TestBuildUserContext:
     ) -> None:
         result = _build_user_context(name, email)
         if should_contain_email:
-            assert email in result
+            assert present(email) in result
         else:
             assert result == f"The user's name is {name}."
 

@@ -1,1 +1,1 @@
-export { default as MarkdownRenderer } from "./components/interface/MarkdownRenderer";
+export { LazyMarkdownRenderer as MarkdownRenderer } from "./components/interface/LazyMarkdownRenderer";

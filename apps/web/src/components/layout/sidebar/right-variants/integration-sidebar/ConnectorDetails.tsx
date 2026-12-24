@@ -3,12 +3,12 @@
 import { Skeleton } from "@heroui/react";
 import { CheckmarkCircle02Icon } from "@icons";
 import type { ConnectorCardInfo } from "@shared/api/generated";
-
+import { surfaceVariants } from "@shared/cards/surface";
+import { connectedAsLabel } from "@shared/settings";
 import { TruncatedText } from "@/components/shared/TruncatedText";
 import { ConnectorKeyInfo } from "@/features/integrations/components/ConnectorKeyInfo";
 import { usePrimaryAccountName } from "@/features/integrations/hooks/usePrimaryAccountName";
 import { firstKeyMethod } from "@/features/integrations/utils/connectMethods";
-import { connectedAsLabel } from "@/utils/connectedAsLabel";
 
 interface ConnectorDetailsProps {
   integrationId: string;
@@ -21,7 +21,12 @@ function ConnectedAs({ integrationId }: { integrationId: string }) {
   if (isLoading) return <Skeleton className="mt-3 h-10 w-full rounded-2xl" />;
   if (!name) return null;
   return (
-    <div className="mt-3 flex items-center gap-2 rounded-2xl bg-zinc-800 p-3 text-sm text-zinc-300">
+    <div
+      className={surfaceVariants({
+        size: "sm",
+        className: "mt-3 flex items-center gap-2 text-sm text-ink-body",
+      })}
+    >
       <CheckmarkCircle02Icon className="size-4 shrink-0 text-success" />
       <TruncatedText>{connectedAsLabel(name)}</TruncatedText>
     </div>
@@ -36,7 +41,7 @@ export function ConnectorDetails({
 }: ConnectorDetailsProps) {
   if (isConnected) return <ConnectedAs integrationId={integrationId} />;
   return (
-    <div className="mt-3 rounded-2xl bg-zinc-800 p-3">
+    <div className={surfaceVariants({ size: "sm", className: "mt-3" })}>
       <ConnectorKeyInfo
         connector={connector}
         keyMethod={firstKeyMethod(connector)}

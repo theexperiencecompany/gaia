@@ -452,6 +452,8 @@ class WorkflowService:
         # every failure path, including an update that never touched triggers.
         old_trigger_ids: list[str] = []
         old_trigger_name: str = ""
+        # Unmutated: read only once a registration, which needs a name, has set it.
+        new_trigger_name: str = ""  # pragma: no mutate
         registered_trigger_ids: list[str] | None = None
         trigger_config_changed = False
 
@@ -578,6 +580,9 @@ class WorkflowService:
                     old_trigger_name = old_config.trigger_name or ""
                     old_trigger_ids = old_config.composio_trigger_ids or []
 
+                    # Unmutated: registering below refuses a missing name, so "" is never read.
+                    new_trigger_name = new_trigger_config.trigger_name or ""  # pragma: no mutate
+
                     # Register new triggers FIRST (old still active if this fails).
                     registered_trigger_ids = await WorkflowService._register_integration_triggers(
                         workflow_id=workflow_id,
@@ -617,7 +622,7 @@ class WorkflowService:
                     )
                     await TriggerService.unregister_triggers(
                         user_id,
-                        new_trigger_config.trigger_name or "",
+                        new_trigger_name,
                         created,
                         workflow_id,
                     )
@@ -1083,7 +1088,6 @@ class WorkflowService:
     @Cacheable(
         key_pattern=COMMUNITY_WORKFLOWS_CACHE_PREFIX + ":{limit}:{offset}:{user_id}",
         ttl=300,
-        model=PublicWorkflowsResponse,
     )
     async def get_community_workflows(
         limit: int = 20,
@@ -1127,7 +1131,7 @@ class WorkflowService:
             id=row.id,
             title=row.title,
             description=row.description,
-            slug=row.slug,
+            slug=row.public_slug,
             prompt=row.prompt,
             icon=row.icon,
             icon_color=row.icon_color,
@@ -1142,7 +1146,7 @@ class WorkflowService:
         )
 
     @staticmethod
-    @Cacheable(smart_hash=True, ttl=600, model=PublicWorkflowsResponse)
+    @Cacheable(smart_hash=True, ttl=600)
     async def get_explore_workflows(
         limit: int = 25,
         offset: int = 0,

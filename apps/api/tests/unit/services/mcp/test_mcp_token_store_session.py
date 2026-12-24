@@ -1,6 +1,6 @@
 """MCPTokenStore against a real AsyncSession, which expires its rows on commit like prod's."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
@@ -25,7 +25,7 @@ async def session_factory():
     async with credentials_engine() as engine:
 
         @asynccontextmanager
-        async def factory() -> AsyncIterator[AsyncSession]:
+        async def factory() -> AsyncGenerator[AsyncSession]:
             async with AsyncSession(engine) as session:
                 yield session
 

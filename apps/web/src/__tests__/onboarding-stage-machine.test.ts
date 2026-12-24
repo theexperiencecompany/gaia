@@ -1,5 +1,4 @@
-import { describe, expect, it } from "vitest";
-
+import { OPTION_STYLE } from "@shared/cards/option-style";
 import {
   FIELD_NAMES,
   needOptions,
@@ -7,17 +6,14 @@ import {
   OTHER_NEED_OPTION,
   professionOptions,
   questions,
-} from "@/features/onboarding/constants";
-import { OPTION_STYLE } from "@/features/onboarding/constants/optionStyle";
-import { canSubmitNeeds, getStage } from "@/features/onboarding/state/derive";
-import { initialState } from "@/features/onboarding/state/initial";
-import { getMessages } from "@/features/onboarding/state/messages";
-import { reducer } from "@/features/onboarding/state/reducer";
-import type {
-  Action,
-  OnboardingState,
-} from "@/features/onboarding/state/types";
-import type { Message } from "@/features/onboarding/types";
+} from "@shared/onboarding/questions";
+import { canSubmitNeeds, getStage } from "@shared/onboarding/state/derive";
+import { initialState } from "@shared/onboarding/state/initial";
+import { getMessages } from "@shared/onboarding/state/messages";
+import { reducer } from "@shared/onboarding/state/reducer";
+import type { Action, OnboardingState } from "@shared/onboarding/state/types";
+import type { Message } from "@shared/onboarding/types";
+import { describe, expect, it } from "vitest";
 
 function apply(state: OnboardingState, ...actions: Action[]): OnboardingState {
   return actions.reduce(reducer, state);

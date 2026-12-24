@@ -14,6 +14,7 @@ from app.agents.memory.profile_extractor import (
     extract_username_with_llm,
     validate_username,
 )
+from tests.helpers import last_await
 
 # ---------------------------------------------------------------------------
 # validate_username
@@ -162,6 +163,21 @@ class TestDeduplicateEmails:
         ]
         result = _deduplicate_emails(emails)
         assert len(result) == 1
+
+    def test_one_notice_sent_to_two_addresses_counts_once(self) -> None:
+        notice = "Your invoice is ready for"
+        emails = [
+            ProfileEmail(messageText=f"{notice} {'q' * 40}@mail.example.com"),
+            ProfileEmail(messageText=f"{notice} {'z' * 40}@other.example.org"),
+        ]
+        assert _deduplicate_emails(emails) == emails[:1]
+
+    def test_an_email_holding_only_an_address_is_left_out(self) -> None:
+        emails = [
+            ProfileEmail(messageText="ana@mail.example.com"),
+            ProfileEmail(messageText="Valid content here from a platform notification"),
+        ]
+        assert _deduplicate_emails(emails) == emails[1:]
 
     def test_keeps_different_emails(self) -> None:
         emails = [
@@ -322,7 +338,7 @@ class TestExtractUsernameWithLLM:
 
         await extract_username_with_llm("github", emails, user_id="u1")
 
-        prompt = mock_ainvoke_structured.await_args.args[1]
+        prompt = last_await(mock_ainvoke_structured).args[1]
         assert "Subject: PR merged\n" in prompt
         assert "Subject: [No Subject]\n" in prompt
 
@@ -341,7 +357,7 @@ class TestExtractUsernameWithLLM:
 
         await extract_username_with_llm("github", [repeated, dict(repeated)], user_id="u1")
 
-        prompt = mock_ainvoke_structured.await_args.args[1]
+        prompt = last_await(mock_ainvoke_structured).args[1]
         assert prompt.count("Subject: PR merged") == 1
 
     @patch("app.agents.memory.profile_extractor._write_debug_json", new_callable=AsyncMock)

@@ -2,13 +2,14 @@
 
 import { Input, Label, Link, Modal, TextField } from "@heroui/react";
 import { ArrowRight02Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
+import { toneVariants } from "@shared/cards/tone";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 import { FormError } from "@/components/shared/FormError";
 import { fieldVariants } from "@/components/shared/fieldVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { SecretInput } from "@/components/shared/SecretInput";
-import { toneVariants } from "@/components/shared/tone";
 import CopyButton from "@/components/ui/CopyButton";
 import { authApi, getLocalAuthError } from "@/features/auth/api/authApi";
 
@@ -25,7 +26,7 @@ interface LoginFormProps {
   safeReturnUrl?: string;
 }
 
-export function LoginForm({ safeReturnUrl }: LoginFormProps) {
+export function LoginForm({ safeReturnUrl }: Readonly<LoginFormProps>) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -131,22 +132,29 @@ export function LoginForm({ safeReturnUrl }: LoginFormProps) {
               </Modal.Header>
               <Modal.Body>
                 <div className="flex flex-col gap-3 pb-4">
-                  <p className="text-sm text-zinc-600 dark:text-zinc-300">
+                  <p className="text-sm text-ink-body">
                     If you are the admin and forgot your password, run this on
                     the host that runs GAIA:
                   </p>
                   <div className="relative">
-                    <pre className="overflow-x-auto rounded-xl bg-zinc-900 p-3 pr-11 text-xs text-zinc-100">
+                    <pre
+                      className={surfaceVariants({
+                        tone: "panel",
+                        size: "sm",
+                        pad: "none",
+                        className: "overflow-x-auto p-3 pr-11 text-xs text-ink",
+                      })}
+                    >
                       {RESET_CMD}
                     </pre>
                     <CopyButton
                       textToCopy={RESET_CMD}
                       variant="ghost"
                       size="sm"
-                      className="absolute top-2 right-2 text-zinc-400"
+                      className="absolute top-2 right-2"
                     />
                   </div>
-                  <p className="text-xs text-zinc-500">
+                  <p className="text-xs text-ink-faint">
                     It prints a new password for the admin account and signs out
                     every admin session. Sign in with it, then change it in
                     Settings. Your account and data stay as they are.

@@ -8,12 +8,13 @@ import type {
   EditionLeftOut,
   UncomposedItem,
 } from "@shared/api/generated";
+import { surfaceVariants } from "@shared/cards/surface";
 import { formatClockTime } from "@shared/utils";
 import Image from "next/image";
 import Link from "next/link";
 import { type ReactNode, useState } from "react";
 
-import { MarkdownRenderer } from "@/features/chat";
+import MarkdownRenderer from "@/features/chat/components/interface/MarkdownRenderer";
 import { cn } from "@/lib/utils";
 
 import {
@@ -21,6 +22,8 @@ import {
   EDITION_RENDER_WIDTH_PX,
   EDITION_TYPICAL_HEIGHT_PX,
 } from "../letterTokens";
+
+const NEW_TAB = { target: "_blank", rel: "noopener noreferrer" };
 
 /** An item as this view reads it: its words, its state and where it opens. */
 type EditionItem = Pick<BriefingItem, "text" | "kind"> &
@@ -79,10 +82,13 @@ function undrawnLines(payload: BriefingEditionPayload): string[] {
     .filter((line): line is string => line !== null);
 }
 
-function ItemRow({ text, href }: { text: string; href: string | null }) {
+function ItemRow({
+  text,
+  href,
+}: Readonly<{ text: string; href: string | null }>) {
   if (!href) {
     return (
-      <p className="truncate text-sm font-medium text-zinc-200" title={text}>
+      <p className="truncate text-sm font-medium text-ink" title={text}>
         {text}
       </p>
     );
@@ -91,7 +97,7 @@ function ItemRow({ text, href }: { text: string; href: string | null }) {
     <Link
       href={href}
       title={text}
-      className="block truncate text-sm font-medium text-zinc-200 hover:text-zinc-50"
+      className="block truncate text-sm font-medium text-ink hover:text-ink"
     >
       {text}
     </Link>
@@ -101,13 +107,13 @@ function ItemRow({ text, href }: { text: string; href: string | null }) {
 function ItemGroup({
   title,
   children,
-}: {
+}: Readonly<{
   title: string;
   children: ReactNode;
-}) {
+}>) {
   return (
-    <section className="rounded-2xl bg-zinc-900 p-3">
-      <p className="mb-2 truncate text-xs text-zinc-500" title={title}>
+    <section className={surfaceVariants({ tone: "panel", size: "sm" })}>
+      <p className="mb-2 truncate text-xs text-ink-faint" title={title}>
         {title}
       </p>
       <div className="space-y-2">{children}</div>
@@ -128,19 +134,17 @@ export function BriefingText({
   payload,
   uncomposed: pool = [],
   letterOnly = false,
-}: BriefingTextProps) {
+}: Readonly<BriefingTextProps>) {
   const calendar = payload.calendar ?? [];
   const uncomposed = letterOnly ? [] : pool;
   const undrawn = letterOnly ? [] : undrawnLines(payload);
   return (
-    <article className="w-full rounded-2xl bg-zinc-800 p-4">
-      <p className="mb-3 text-sm font-semibold text-zinc-100">
-        {payload.headline}
-      </p>
+    <article className={surfaceVariants({ className: "w-full" })}>
+      <p className="mb-3 text-sm font-semibold text-ink">{payload.headline}</p>
       {payload.message && (
         <MarkdownRenderer
           content={payload.message}
-          className="mb-4 text-sm leading-relaxed text-zinc-300"
+          className="mb-4 text-sm leading-relaxed text-ink-body"
           hideCodeToolbar
         />
       )}
@@ -150,9 +154,9 @@ export function BriefingText({
             {calendar.map((event) => (
               <p
                 key={`${event.start ?? "all-day"}-${event.title}`}
-                className="text-sm font-medium text-zinc-200"
+                className="text-sm font-medium text-ink"
               >
-                <span className="mr-2 text-xs text-zinc-500 tabular-nums">
+                <span className="mr-2 text-xs text-ink-faint tabular-nums">
                   {event.start ? formatClockTime(event.start) : "All day"}
                 </span>
                 {event.title}
@@ -174,7 +178,7 @@ export function BriefingText({
         {undrawn.length > 0 && (
           <ItemGroup title="More from GAIA">
             {undrawn.map((line) => (
-              <p key={line} className="text-sm text-zinc-300">
+              <p key={line} className="text-sm text-ink-body">
                 {line}
               </p>
             ))}
@@ -182,7 +186,7 @@ export function BriefingText({
         )}
         {uncomposed.length > 0 && (
           <ItemGroup title={ON_YOUR_RADAR_TITLE}>
-            <ul className="divide-y divide-white/5">
+            <ul className="divide-y divide-line">
               {uncomposed.map((item) => (
                 <PoolItemRow
                   key={`${item.app}-${item.todo_id ?? item.title}`}
@@ -203,35 +207,35 @@ function BelowEdition({
   id,
   title,
   children,
-}: {
+}: Readonly<{
   id: string;
   title: string;
   children: ReactNode;
-}) {
+}>) {
   return (
     <section
       aria-labelledby={id}
       className={cn("mx-auto w-full", BRIEF_PAGE_COLUMN_CLASS)}
     >
-      <h2 id={id} className="mb-1 text-sm font-medium text-zinc-300">
+      <h2 id={id} className="mb-1 text-sm font-medium text-ink-body">
         {title}
       </h2>
-      <ul className="divide-y divide-white/5">{children}</ul>
+      <ul className="divide-y divide-line">{children}</ul>
     </section>
   );
 }
 
 /** Where a left-out item came from and where it stands: its app, its state, then its own detail. */
-function PoolItemContext({ item }: { item: UncomposedItem }) {
+function PoolItemContext({ item }: Readonly<{ item: UncomposedItem }>) {
   const parts = [item.app, item.state_label, item.detail].filter(
     (part): part is string => Boolean(part),
   );
   return (
-    <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-zinc-500">
+    <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-ink-faint">
       {parts.map((part, index) => (
         <span key={part} className="flex items-center gap-2">
           {index > 0 && (
-            <span aria-hidden className="size-0.5 rounded-full bg-zinc-600" />
+            <span aria-hidden className="size-0.5 rounded-full bg-ink-ghost" />
           )}
           {part}
         </span>
@@ -244,26 +248,24 @@ function PoolItemContext({ item }: { item: UncomposedItem }) {
 function PoolItemRow({
   item,
   className,
-}: {
+}: Readonly<{
   item: UncomposedItem;
   className: string;
-}) {
+}>) {
   const href = poolItemHref(item);
   return (
     <li className={cn("flex flex-col gap-1", className)}>
       {href ? (
         <Link
           href={href}
-          {...(href.startsWith("/")
-            ? {}
-            : { target: "_blank", rel: "noopener noreferrer" })}
-          className="inline-flex w-fit items-center gap-1 text-sm text-zinc-100 hover:text-white"
+          {...(!href.startsWith("/") && NEW_TAB)}
+          className="inline-flex w-fit items-center gap-1 text-sm text-ink hover:text-ink-strong"
         >
           {item.title}
-          <ArrowUpRight01Icon aria-hidden className="size-3.5 text-zinc-500" />
+          <ArrowUpRight01Icon aria-hidden className="size-3.5 text-ink-faint" />
         </Link>
       ) : (
-        <p className="text-sm text-zinc-100">{item.title}</p>
+        <p className="text-sm text-ink">{item.title}</p>
       )}
       <PoolItemContext item={item} />
     </li>
@@ -278,23 +280,20 @@ const ON_YOUR_RADAR_NOTE =
  * The pool the composition left out, set apart from the brief as a quiet aside
  * so it reads as more to know about, not as part of the day's letter.
  */
-function OnYourRadar({ items }: { items: UncomposedItem[] }) {
+function OnYourRadar({ items }: Readonly<{ items: UncomposedItem[] }>) {
   return (
     <section
       aria-labelledby="brief-on-your-radar"
       className={cn(
-        "mx-auto w-full rounded-2xl bg-zinc-900 p-4",
+        surfaceVariants({ tone: "panel", className: "mx-auto w-full" }),
         BRIEF_PAGE_COLUMN_CLASS,
       )}
     >
       <header className="mb-4 px-1">
-        <h2
-          id="brief-on-your-radar"
-          className="text-base font-medium text-zinc-100"
-        >
+        <h2 id="brief-on-your-radar" className="text-base font-medium text-ink">
           {ON_YOUR_RADAR_TITLE}
         </h2>
-        <p className="mt-1 text-sm text-pretty text-zinc-500">
+        <p className="mt-1 text-sm text-pretty text-ink-faint">
           {ON_YOUR_RADAR_NOTE}
         </p>
       </header>
@@ -303,7 +302,7 @@ function OnYourRadar({ items }: { items: UncomposedItem[] }) {
           <PoolItemRow
             key={`${item.app}-${item.todo_id ?? item.title}`}
             item={item}
-            className="rounded-xl bg-zinc-800 px-3 py-2.5"
+            className={surfaceVariants({ tone: "raised", size: "sm" })}
           />
         ))}
       </ul>
@@ -320,19 +319,20 @@ export function BriefingEdition({
   payload,
   imageUrl,
   leftOut,
-}: BriefingEditionProps) {
+}: Readonly<BriefingEditionProps>) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   if (!imageUrl)
     return <BriefingText payload={payload} uncomposed={leftOut?.uncomposed} />;
   if (failedUrl === imageUrl)
     return (
       <div className="w-full space-y-4">
-        <p
-          role="status"
-          className="rounded-2xl bg-zinc-800 p-4 text-sm text-zinc-400"
+        <output
+          className={surfaceVariants({
+            className: "block text-sm text-ink-muted",
+          })}
         >
           This edition's picture didn't load, so here is the brief as text.
-        </p>
+        </output>
         <BriefingText payload={payload} uncomposed={leftOut?.uncomposed} />
       </div>
     );
@@ -353,7 +353,7 @@ export function BriefingEdition({
         onError={() => setFailedUrl(imageUrl)}
         // On a phone the image's own transparent margin stands in for StandalonePage's
         // px-4 gutter, so the paper gets the screen's width instead of losing 32px.
-        className="-mx-4 h-auto w-[calc(100%+2rem)] max-w-none sm:mx-auto sm:w-full sm:max-w-[572px]"
+        className="-mx-4 h-auto w-[calc(100%+2rem)] max-w-none sm:mx-auto sm:w-full sm:max-w-143"
       />
       {/* The edition is a picture of the letter; a screen reader reads the letter itself. */}
       <div className="sr-only">
@@ -364,14 +364,14 @@ export function BriefingEdition({
         pastRows.length > 0) && (
         <BelowEdition id="brief-more-from-gaia" title="More from GAIA">
           {undrawn.map((line) => (
-            <li key={line} className="py-3 text-sm text-zinc-300">
+            <li key={line} className="py-3 text-sm text-ink-body">
               {line}
             </li>
           ))}
           {pastRows.map((event) => (
             <li
               key={`${event.start ?? "all-day"}-${event.title}`}
-              className="py-3 text-sm text-zinc-300"
+              className="py-3 text-sm text-ink-body"
             >
               {event.start ? `${formatClockTime(event.start)} ` : ""}
               {event.title}

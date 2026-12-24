@@ -22,12 +22,16 @@ import subprocess
 import sys
 import tempfile
 import threading
-from typing import TypedDict
+from typing import TypedDict, cast
+
+# Started as a file (changes.sh), which leaves scripts/ci off sys.path.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from lib import only_checks
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-NX_JSON = REPO_ROOT / "nx.json"
 # The images build.yml publishes; no ci.yml job runs them, so they carry no ci metadata.
 IMAGE_TARGET = "docker:build"
+RELEASE_TAG_PREFIX = "release:"
 # A check that names no events runs on every one; off CI there is no event.
 LOCAL_EVENT = "local"
 # The nx-ci-status plugin (tools/nx-ci-status) writes each task's result where this names.
@@ -192,7 +196,7 @@ def _graph() -> dict[str, Node]:
     with tempfile.TemporaryDirectory() as scratch:
         graph = Path(scratch) / "graph.json"
         _nx("graph", f"--file={graph}")
-        nodes: dict[str, Node] = json.loads(graph.read_text())["graph"]["nodes"]
+        nodes = cast("dict[str, Node]", json.loads(graph.read_text())["graph"]["nodes"])
     return nodes
 
 
@@ -243,7 +247,7 @@ def explain(targets: list[str], range_args: list[str], stdin: str | None = None)
         _nx("affected", "-t", *targets, f"--explain={written}", *range_args, stdin=stdin)
         explained = json.loads(written.read_text())
     assert isinstance(explained, dict)
-    affected: Reasons = explained["affected"]
+    affected = cast("Reasons", explained["affected"])
     return affected
 
 
@@ -393,7 +397,9 @@ def _run_many(tasks: list[str], parallel: int, report: OnDone) -> bool:
                 errors="replace",
                 check=False,
             )  # fmt: skip
-            found: dict[str, TaskResult] = json.loads(part.read_text()) if part.is_file() else {}
+            found = cast(
+                "dict[str, TaskResult]", json.loads(part.read_text()) if part.is_file() else {}
+            )
             for task in (f"{p}:{t}" for p in projects for t in targets):
                 # A task nx never started has no result: its run's output is all there is.
                 unstarted: TaskResult = {
@@ -418,29 +424,17 @@ def job_tasks(selection: Selection, event: str, branch: str | None) -> dict[str,
 
 
 def release_groups(selection: Selection) -> list[str]:
-    """Name the nx.json release groups with an affected image, the images build.yml publishes."""
-    groups = json.loads(NX_JSON.read_text())["release"]["groups"]
-    built = {_project(task) for task in selection.tasks if _target(task) == "docker:build"}
-    if not built:
-        return []
-
-    def members(patterns: list[str]) -> set[str]:
-        return {project for pattern in patterns for project in _matching(pattern)}
-
-    return sorted(
-        name for name, group in groups.items() if built.intersection(members(group["projects"]))
-    )
-
-
-def _matching(pattern: str) -> list[str]:
-    """Resolve a release group's project pattern: a project name or `tag:<tag>`."""
+    """Name the release groups (a project's release:<group> tag) with an affected image, the ones build.yml publishes."""
     nodes = _graph()
-    if pattern.startswith("tag:"):
-        tag = pattern.removeprefix("tag:")
-        return [p for p, node in nodes.items() if tag in node["data"].get("tags", [])]
-    if pattern in nodes:
-        return [pattern]
-    raise ValueError(f"release group pattern {pattern!r} is neither a project nor tag:<tag>")
+    tags = {
+        tag
+        for task in selection.tasks
+        if _target(task) == IMAGE_TARGET
+        for tag in nodes[_project(task)]["data"].get("tags", [])
+    }
+    return sorted(
+        tag.removeprefix(RELEASE_TAG_PREFIX) for tag in tags if tag.startswith(RELEASE_TAG_PREFIX)
+    )
 
 
 def task_files(selection: Selection) -> dict[str, str | list[str]]:
@@ -480,10 +474,24 @@ def outputs(
     event: str,
     branch: str | None,
     tier: str = "",
+    passed_jobs: frozenset[str] = frozenset(),
+    only: list[str] | None = None,
 ) -> dict[str, str]:
-    """Build detect's outputs; a job reads each as the same name upper-cased, and ci:local sets them too."""
+    """Build detect's outputs; a job reads each as the same name upper-cased, and ci:local sets them too.
+
+    passed_jobs are the ones a manual run does not start again (verdict.py passed-jobs);
+    only names the checks to run when the run is limited to some (lib/only_checks.py).
+    """
     jobs = job_tasks(selection, event, branch)
     tasks = sorted(selection.tasks)
+    owner = {task: check.job for task, check in checks().items()}
+    if passed_jobs:
+        jobs = {job: listed for job, listed in jobs.items() if job not in passed_jobs}
+        tasks = [task for task in tasks if owner.get(task) not in passed_jobs]
+    if only:
+        named = only_checks.jobs(only, set(owner.values()))
+        jobs = {job: listed for job, listed in jobs.items() if job in named}
+        tasks = [task for task in tasks if owner.get(task) in named]
     if tier == RELEASE_TIER:
         jobs, tasks = {}, []
     if tier == VERIFIED_TIER:
@@ -552,6 +560,8 @@ def main() -> int:
         os.environ.get("CI_EVENT") or os.environ.get("GITHUB_EVENT_NAME", LOCAL_EVENT),
         os.environ.get("GITHUB_REF_NAME"),
         os.environ.get("CI_TIER", ""),
+        frozenset(json.loads(os.environ.get("PASSED_JOBS") or "[]")),
+        only_checks.requested(),
     )
     lines = "".join(f"{key}={value}\n" for key, value in published.items())
     sink = os.environ.get("GITHUB_OUTPUT")

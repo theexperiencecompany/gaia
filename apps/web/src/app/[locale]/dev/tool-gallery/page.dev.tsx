@@ -1,36 +1,36 @@
 "use client";
 
 import { TOOL_FIXTURES } from "@shared/chat";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import type { JSX } from "react";
+import ErrorBoundary from "@/components/shared/ErrorBoundary";
 
+// Email bodies are sanitized with the browser's DOM, so no card renders on the server.
+const GalleryToolCard = dynamic(() => import("./[tool]/GalleryToolCard"), {
+  ssr: false,
+});
+
+/** Every tool card on one page, in the width the chat gives it, to judge them against each other. */
 export default function ToolGalleryPage(): JSX.Element {
   return (
     <div className="flex-1 overflow-y-auto px-8 py-8">
-      <div className="mb-8">
-        <h1 className="text-2xl font-semibold text-zinc-100">
-          Tool Card Gallery
-        </h1>
-        <p className="mt-2 text-sm text-zinc-400">
-          Select a tool to preview it in isolation. Compare with mobile at{" "}
-          <code className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-xs text-zinc-300">
-            gaia://tool-gallery/[toolName]
-          </code>
-          .
-        </p>
-      </div>
-      <div className="grid w-full max-w-2xl grid-cols-2 gap-2">
-        {TOOL_FIXTURES.map((fixture) => (
-          <Link
-            key={fixture.toolName}
-            href={`/dev/tool-gallery/${fixture.toolName}`}
-            className="rounded-xl bg-zinc-900 px-4 py-3 transition-colors hover:bg-zinc-800"
-          >
-            <p className="text-sm font-medium text-zinc-200">{fixture.label}</p>
-            <p className="mt-0.5 font-mono text-[10px] text-zinc-500">
-              {fixture.toolName}
-            </p>
-          </Link>
+      <h1 className="mb-8 text-2xl font-semibold text-ink">
+        Tool Card Gallery
+      </h1>
+      <div className="flex w-full max-w-3xl flex-col gap-12">
+        {TOOL_FIXTURES.map((fixture, index) => (
+          <section key={fixture.toolName} id={fixture.toolName}>
+            <Link
+              href={`/dev/tool-gallery/${fixture.toolName}`}
+              className="mb-3 block text-sm text-ink-muted hover:text-ink"
+            >
+              {index + 1}. {fixture.label}
+            </Link>
+            <ErrorBoundary>
+              <GalleryToolCard fixture={fixture} />
+            </ErrorBoundary>
+          </section>
         ))}
       </div>
     </div>

@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock
 import pytest
 from tests.briefing_helpers import user_clock
 from tests.factories import make_user_id
-from tests.helpers import captured_wide_event, local_timezone
+from tests.helpers import captured_wide_event, last_await, local_timezone
 
 from app.models.brief_payload_models import BriefingEvent
 from app.models.calendar_models import (
@@ -98,7 +98,7 @@ class TestReadCalendar:
             ("2026-10-14", "09:00", "Standup", None),
             ("2026-10-14", "11:00", "Sequoia partner meeting", "Menlo Park"),
         ]
-        window = fetch.await_args.kwargs
+        window = last_await(fetch).kwargs
         assert window["time_min"] == "2026-10-13T18:30:00+00:00"
         assert window["time_max"] == "2026-10-14T18:30:00+00:00"
 
@@ -166,8 +166,8 @@ class TestReadCalendar:
             BriefingEvent(date="2026-10-14", start="09:00", title="Untitled event"),
         ]
         connected.assert_awaited_once_with(USER_ID)
-        assert fetch.await_args.args == (USER_ID,)
-        assert fetch.await_args.kwargs["fetch_all"] is True
+        assert last_await(fetch).args == (USER_ID,)
+        assert last_await(fetch).kwargs["fetch_all"] is True
 
     async def test_a_calendar_failure_the_read_cannot_name_still_fails_it(
         self, monkeypatch: pytest.MonkeyPatch, connected: AsyncMock
@@ -256,7 +256,7 @@ class TestReadCalendar:
 
         await _calendar(7, starts_in=1)
 
-        window = fetch.await_args.kwargs
+        window = last_await(fetch).kwargs
         assert window["time_min"] == "2026-10-14T18:30:00+00:00"
         assert window["time_max"] == "2026-10-21T18:30:00+00:00"
 

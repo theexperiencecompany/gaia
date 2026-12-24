@@ -4,10 +4,11 @@ import { Dropdown, DropdownMenu, DropdownPopover } from "@heroui/react";
 import { Share08Icon } from "@icons";
 import type { KeyboardEvent, MouseEvent } from "react";
 
+import { menuItems } from "@/components/card-kit/ActionMenu";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ShareLinkSettingsModal } from "@/features/short-links/components/ShareLinkSettingsModal";
-import { shareLinkMenuItems } from "@/features/short-links/components/shareLinkMenuItems";
 import { useShareLink } from "@/features/short-links/hooks/useShareLink";
+import { shareLinkActions } from "@/features/short-links/utils/shareLinkActions";
 import type { LinkTarget } from "@/types/features/shortLinkTypes";
 
 interface ShareLinkControlsProps {
@@ -28,7 +29,7 @@ function stopPropagation(event: MouseEvent | KeyboardEvent) {
 export function ShareLinkControls({
   target,
   iconOnly = false,
-}: ShareLinkControlsProps) {
+}: Readonly<ShareLinkControlsProps>) {
   const share = useShareLink(target);
 
   return (
@@ -51,7 +52,7 @@ export function ShareLinkControls({
         </GaiaButton>
         <DropdownPopover placement="bottom end" className="max-w-72">
           <DropdownMenu aria-label="Share">
-            {shareLinkMenuItems(share)}
+            {menuItems(shareLinkActions(share))}
           </DropdownMenu>
         </DropdownPopover>
       </Dropdown>

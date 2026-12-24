@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from unittest.mock import AsyncMock, patch
+from uuid import uuid4
 
 from fastapi import HTTPException
 import pytest
@@ -18,7 +19,6 @@ from app.models.calendar_models import EventDeleteRequest, EventUpdateRequest
 from app.services import calendar_service
 from tests.helpers import published_broadcasts
 
-USER = "calendar_push_user"
 GOOGLE_EVENT = {
     "id": "evt_1",
     "summary": "Standup",
@@ -28,43 +28,51 @@ GOOGLE_EVENT = {
 
 
 @pytest.fixture
+def user() -> str:
+    # Pub/Sub ignores the Redis db, so every xdist worker's pushes reach every subscriber.
+    return f"calendar_push_{uuid4().hex}"
+
+
+@pytest.fixture
 def google() -> Iterator[AsyncMock]:
     with patch.object(calendar_service, "proxy_request", new_callable=AsyncMock) as proxy:
         proxy.return_value = GOOGLE_EVENT
         yield proxy
 
 
-async def test_deleting_an_event_pushes_one_calendar_change(google, broadcast_channel) -> None:
-    await calendar_service.delete_calendar_event(EventDeleteRequest(event_id="evt_1"), USER)
+async def test_deleting_an_event_pushes_one_calendar_change(
+    google, broadcast_channel, user
+) -> None:
+    await calendar_service.delete_calendar_event(EventDeleteRequest(event_id="evt_1"), user)
 
-    assert await published_broadcasts(broadcast_channel, USER) == [
-        {"user_id": USER, "message": {"type": CALENDAR_CHANGED_EVENT}}
+    assert await published_broadcasts(broadcast_channel, user) == [
+        {"user_id": user, "message": {"type": CALENDAR_CHANGED_EVENT}}
     ]
 
 
-async def test_an_update_reads_then_writes_and_pushes_once(google, broadcast_channel) -> None:
+async def test_an_update_reads_then_writes_and_pushes_once(google, broadcast_channel, user) -> None:
     await calendar_service.update_calendar_event(
-        EventUpdateRequest(event_id="evt_1", summary="Retro"), USER
+        EventUpdateRequest(event_id="evt_1", summary="Retro"), user
     )
 
-    assert [request.args[0].method for request in google.await_args_list] == ["GET", "PUT"]
-    assert await published_broadcasts(broadcast_channel, USER) == [
-        {"user_id": USER, "message": {"type": CALENDAR_CHANGED_EVENT}}
+    assert [request.args[0].method for request in google.await_args_list] == ["GET", "PATCH"]
+    assert await published_broadcasts(broadcast_channel, user) == [
+        {"user_id": user, "message": {"type": CALENDAR_CHANGED_EVENT}}
     ]
 
 
-async def test_a_read_pushes_nothing(google, broadcast_channel) -> None:
+async def test_a_read_pushes_nothing(google, broadcast_channel, user) -> None:
     google.return_value = {"items": []}
 
-    await calendar_service.list_calendars(USER)
+    await calendar_service.list_calendars(user)
 
-    assert await published_broadcasts(broadcast_channel, USER) == []
+    assert await published_broadcasts(broadcast_channel, user) == []
 
 
-async def test_a_refused_write_pushes_nothing(google, broadcast_channel) -> None:
+async def test_a_refused_write_pushes_nothing(google, broadcast_channel, user) -> None:
     google.side_effect = HTTPException(status_code=500, detail="boom")
 
     with pytest.raises(HTTPException):
-        await calendar_service.delete_calendar_event(EventDeleteRequest(event_id="evt_1"), USER)
+        await calendar_service.delete_calendar_event(EventDeleteRequest(event_id="evt_1"), user)
 
-    assert await published_broadcasts(broadcast_channel, USER) == []
+    assert await published_broadcasts(broadcast_channel, user) == []

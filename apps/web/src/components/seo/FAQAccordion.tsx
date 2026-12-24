@@ -1,8 +1,8 @@
 "use client";
 
 import { Accordion } from "@heroui/react";
-import { accordionVariants } from "@/components/shared/accordionVariants";
-import { toneVariants } from "@/components/shared/tone";
+import { accordionVariants } from "@shared/cards/accordionVariants";
+import { toneVariants } from "@shared/cards/tone";
 
 const accordionStyles = accordionVariants();
 
@@ -11,7 +11,7 @@ interface FAQ {
   answer: string;
 }
 
-export default function FAQAccordion({ faqs }: { faqs: FAQ[] }) {
+export default function FAQAccordion({ faqs }: Readonly<{ faqs: FAQ[] }>) {
   const [firstFaq] = faqs;
   return (
     <Accordion

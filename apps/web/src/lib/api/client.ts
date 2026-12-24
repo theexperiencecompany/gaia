@@ -1,4 +1,5 @@
 import { getUserTimezone } from "@shared/api/timezone";
+import { trimTrailingSlashes } from "@shared/utils";
 import type { AxiosError, InternalAxiosRequestConfig } from "axios";
 import axios from "axios";
 import { analyticsRequestHeaders } from "@/lib/analytics-headers";
@@ -38,9 +39,8 @@ axios.defaults.timeout =
     : DEFAULT_API_TIMEOUT_MS;
 
 /** The configured base, without a trailing slash: `https://api.…/api/v1`. */
-export const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL.replace(
-  /\/+$/,
-  "",
+export const apiBaseUrl = trimTrailingSlashes(
+  process.env.NEXT_PUBLIC_API_BASE_URL,
 );
 
 /** The server root the generated `paths` hang off (see toApiOrigin). */
@@ -66,6 +66,12 @@ export const requestOriginHeaders = (
   background: boolean | undefined,
 ): Record<string, string> =>
   background ? { [REQUEST_ORIGIN_HEADER]: BACKGROUND_REQUEST_ORIGIN } : {};
+
+/** Whether no user action caused this request, so its refusal is not news to them. */
+export const isBackgroundRequest = (
+  config: InternalAxiosRequestConfig | undefined,
+): boolean =>
+  config?.headers.get(REQUEST_ORIGIN_HEADER) === BACKGROUND_REQUEST_ORIGIN;
 
 /**
  * Authenticated axios instance for API calls.

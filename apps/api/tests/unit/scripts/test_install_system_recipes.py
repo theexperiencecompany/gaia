@@ -17,7 +17,7 @@ REMINDER = "calendar:meeting_reminder"
 
 
 def _workflow(workflow_id: str, prompt: str) -> MagicMock:
-    workflow = MagicMock(id=workflow_id, user_id="u1", prompt=prompt, steps=[])
+    workflow = MagicMock(id=workflow_id, user_id="u1", owner_id="u1", prompt=prompt, steps=[])
     return workflow
 
 

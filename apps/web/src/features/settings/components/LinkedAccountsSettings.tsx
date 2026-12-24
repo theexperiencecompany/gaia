@@ -9,6 +9,7 @@ import {
   Label,
 } from "@heroui/react";
 import { MoreHorizontalIcon, Unlink04Icon } from "@icons";
+import { connectedAsLabel, LINKED_PLATFORM_DETAILS } from "@shared/settings";
 import Image from "next/image";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LoadError } from "@/components/shared/LoadError";
@@ -23,9 +24,7 @@ import { OpenPlatformChatButton } from "@/features/settings/components/OpenPlatf
 import { SettingsPage } from "@/features/settings/components/ui/SettingsPage";
 import { SettingsRow } from "@/features/settings/components/ui/SettingsRow";
 import { SettingsSection } from "@/features/settings/components/ui/SettingsSection";
-import { LINKED_PLATFORM_DETAILS } from "@/features/settings/constants";
 import { usePlatformLinks } from "@/features/settings/hooks/usePlatformLinks";
-import { connectedAsLabel } from "@/utils/connectedAsLabel";
 
 export default function LinkedAccountsSettings() {
   const {
@@ -93,12 +92,14 @@ export default function LinkedAccountsSettings() {
                       aria-label={`More for ${name}`}
                       isDisabled={isLoading || connectingPlatform != null}
                     >
-                      <MoreHorizontalIcon className="size-4 text-zinc-400" />
+                      <MoreHorizontalIcon className="size-4 text-ink-muted" />
                     </GaiaButton>
                     <DropdownPopover placement="bottom end">
                       <DropdownMenu
                         aria-label={`${name} actions`}
-                        onAction={() => void disconnect(platform)}
+                        onAction={() => {
+                          disconnect(platform);
+                        }}
                       >
                         <DropdownItem
                           id="disconnect"
@@ -139,11 +140,11 @@ export default function LinkedAccountsSettings() {
 
       <SettingsSection title="How it works">
         <div className="px-4 py-3.5">
-          <ul className="list-disc space-y-1.5 pl-4 text-sm text-zinc-400 marker:text-zinc-600">
+          <ul className="list-disc space-y-1.5 pl-4 text-sm text-ink-muted marker:text-ink-ghost">
             <li>Connect your account using the button above</li>
             <li>
               Use{" "}
-              <code className="rounded bg-zinc-800 px-1 py-0.5 text-xs text-zinc-300">
+              <code className="rounded bg-card px-1 py-0.5 text-xs text-ink-body">
                 /gaia
               </code>{" "}
               in Discord or Slack, or just message the Telegram, WhatsApp, or

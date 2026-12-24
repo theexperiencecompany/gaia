@@ -6,11 +6,11 @@ import {
   ListBox,
   Skeleton,
 } from "@heroui/react";
+import { toneVariants } from "@shared/cards/tone";
 import type React from "react";
 import { ComboBoxInput } from "@/components/shared/ComboBoxInput";
 import { fieldVariants } from "@/components/shared/fieldVariants";
 import { GaiaListBoxItem } from "@/components/shared/GaiaListBoxItem";
-import { toneVariants } from "@/components/shared/tone";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 import { useTriggerFilter } from "@/features/workflows/hooks/useTriggerFilter";
 import type { TriggerSchema } from "@/features/workflows/triggers/types/base";
@@ -62,7 +62,7 @@ function renderTriggerSections(
             })}
             <div className="flex flex-col">
               <span className="text-sm">{schema.name}</span>
-              <span className="text-xs text-zinc-500 group-data-[hover=true]:text-zinc-300">
+              <span className="text-xs text-ink-faint group-data-[hover=true]:text-ink-body">
                 {schema.description}
               </span>
             </div>
@@ -78,7 +78,7 @@ export function TriggerAutocomplete({
   triggerSchemas,
   isLoading,
   integrationStatusMap,
-}: TriggerAutocompleteProps) {
+}: Readonly<TriggerAutocompleteProps>) {
   const { filterValue, setFilterValue, selectedSchema, groupedTriggers } =
     useTriggerFilter(selectedTrigger, triggerSchemas);
   const normalizedSelectedKey = selectedSchema?.slug ?? selectedTrigger;
@@ -153,9 +153,7 @@ export function TriggerAutocomplete({
           <ListBox
             aria-label="Triggers"
             className={
-              Object.keys(groupedTriggers).length > 2
-                ? "min-h-[300px]"
-                : "h-fit"
+              Object.keys(groupedTriggers).length > 2 ? "min-h-75" : "h-fit"
             }
             renderEmptyState={() => (
               <EmptyState>No matching triggers found.</EmptyState>
@@ -167,7 +165,7 @@ export function TriggerAutocomplete({
       </ComboBox>
 
       {selectedSchema && (
-        <p className="px-1 text-xs text-zinc-500">
+        <p className="px-1 text-xs text-ink-faint">
           {selectedSchema.description}
         </p>
       )}

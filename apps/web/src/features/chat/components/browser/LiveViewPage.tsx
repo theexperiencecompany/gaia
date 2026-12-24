@@ -1,5 +1,6 @@
 "use client";
 
+import { HandoffDecision } from "@shared/cards/HandoffPrompt";
 import Image from "next/image";
 import { useState } from "react";
 import { browserApi, liveSocketUrl } from "@/features/browser/api/browserApi";
@@ -13,14 +14,13 @@ import {
 } from "@/features/browser/hooks/useLiveBrowser";
 import { useIsMobile } from "@/hooks/ui/useMobile";
 import type { BrowserHandoffDecision } from "@/types/features/browserTaskTypes";
-import { HandoffDecision } from "../bubbles/bot/HandoffPrompt";
 import { LiveKeyboard } from "../bubbles/bot/LiveKeyboard";
 import { LiveScreen } from "../bubbles/bot/LiveScreen";
 
 const STATUS_LABEL: Record<LiveStatus, { label: string; dot: string }> = {
-  connecting: { label: "Connecting…", dot: "bg-amber-500" },
-  live: { label: "Live, you're in control", dot: "bg-emerald-500" },
-  closed: { label: "Session ended", dot: "bg-red-500" },
+  connecting: { label: "Connecting…", dot: "bg-warning" },
+  live: { label: "Live, you're in control", dot: "bg-success" },
+  closed: { label: "Session ended", dot: "bg-danger" },
 };
 
 function hostOf(url: string | null): string | null {
@@ -46,7 +46,7 @@ interface LiveViewPageProps {
  * for a step GAIA handed over, so its page is the user's turn, answered from
  * the pill over the screen (I'm done / Stop task); a token link answers nothing.
  */
-export function LiveViewPage({ code, token }: LiveViewPageProps) {
+export function LiveViewPage({ code, token }: Readonly<LiveViewPageProps>) {
   const isMobile = useIsMobile();
   const live = useLiveBrowser(liveSocketUrl(code, token), true);
   const status = STATUS_LABEL[live.status];
@@ -71,7 +71,7 @@ export function LiveViewPage({ code, token }: LiveViewPageProps) {
         };
 
   return (
-    <div className="flex h-dvh flex-col bg-zinc-950 text-zinc-200">
+    <div className="flex h-dvh flex-col bg-sunken text-ink">
       <header className="flex flex-wrap items-center gap-x-3 gap-y-2.5 px-4 py-3">
         <Image
           src="/brand/gaia_wordmark_white.png"
@@ -81,7 +81,7 @@ export function LiveViewPage({ code, token }: LiveViewPageProps) {
           priority
           className="mr-auto h-6 w-auto"
         />
-        <div className="flex items-center gap-2 whitespace-nowrap text-[13px] text-zinc-400 sm:order-last">
+        <div className="flex items-center gap-2 whitespace-nowrap text-sm text-ink-muted sm:order-last">
           <span className={`size-2 rounded-full ${status.dot}`} />
           {status.label}
         </div>
@@ -89,7 +89,7 @@ export function LiveViewPage({ code, token }: LiveViewPageProps) {
         {keyboard && <div className="basis-full sm:basis-auto">{keyboard}</div>}
       </header>
       <main className="flex min-h-0 flex-1 items-start justify-center overflow-y-auto px-3.5 pb-3.5">
-        <div className="w-full max-w-6xl overflow-hidden rounded-xl bg-zinc-900">
+        <div className="w-full max-w-6xl overflow-hidden rounded-xl bg-inset">
           <LiveControl control={control}>
             <LiveScreen live={live} interactive />
           </LiveControl>

@@ -5,7 +5,7 @@ ToolCallRequest, a real AIMessage, a real HILApprovalRecord — so a change to
 any of those shapes breaks these tests instead of silently passing against a stub.
 """
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Generator, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from types import SimpleNamespace
@@ -193,7 +193,7 @@ def gate_seams(logged_work: AsyncMock) -> Iterator[GateSeams]:
         ) as gated,
         # The approval key resolves a proxied call's tool in the policy module, not through the gate.
         patch("app.services.hil.policy.resolve_tool", new=resolver_returning(tool)),
-        patch(f"{GATE_MODULE}.announce_approval", new=AsyncMock()) as announce,
+        patch(f"{GATE_MODULE}.announce_approval", autospec=True) as announce,
         patch(f"{GATE_MODULE}.get_hil_preferences", new=AsyncMock(side_effect=_prefs)) as prefs,
         patch(
             f"{GATE_MODULE}.judge_intent",
@@ -257,7 +257,7 @@ def account_gated_request(account: str = GATED_ACCOUNT) -> ToolCallRequest:
 
 
 @contextmanager
-def serve_jev(answer: dict[str, Any] | Exception) -> Iterator[AsyncMock]:
+def serve_jev(answer: dict[str, Any] | Exception) -> Generator[AsyncMock]:
     """Serve one Decisions answer (or raise it) with a key configured; yields the client."""
     response = MagicMock()
     response.json.return_value = answer

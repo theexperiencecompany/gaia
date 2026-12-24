@@ -9,7 +9,7 @@ input builds a new one.
 
 import asyncio
 from collections import defaultdict
-from collections.abc import AsyncIterator, Callable, Mapping
+from collections.abc import AsyncGenerator, Callable, Mapping
 from contextlib import asynccontextmanager
 import hashlib
 import io
@@ -76,7 +76,7 @@ from app.services.connectors.scripts.docker_entrypoint import encode_payload, pa
 from app.services.sandbox.local_sandbox import (
     LOCAL_SANDBOX_IMAGE,
     LocalSandboxError,
-    ensure_sandbox_image,
+    ensure_local_sandbox_image,
     ensure_sandbox_network,
     hardened_run_args,
     pump_stream,
@@ -136,7 +136,7 @@ class DockerConnectorRunner:
         return await _call(image, request, started)
 
     @asynccontextmanager
-    async def login(self, request: RunRequest) -> AsyncIterator["_DockerLogin"]:
+    async def login(self, request: RunRequest) -> AsyncGenerator["_DockerLogin"]:
         started = time.monotonic()
         image = await _ready_image(request, started)
         name = f"{CONNECTOR_DOCKER_CONTAINER_PREFIX}login-{uuid.uuid4().hex[:12]}"
@@ -179,7 +179,7 @@ class DockerConnectorRunner:
 async def _ready_image(request: RunRequest, started: float) -> str:
     """Return the call image with the install baked in, building it on first use."""
     try:
-        await ensure_sandbox_image()
+        await ensure_local_sandbox_image()
         await ensure_sandbox_network()
         await _sweep_once()
     except (LocalSandboxError, FileNotFoundError) as error:

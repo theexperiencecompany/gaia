@@ -5,13 +5,16 @@ import { CalendarIcon, Cancel01Icon } from "@icons";
 import { formatDay } from "@shared/utils";
 
 import { getBrowserTimezone } from "@/lib/timezone";
+import {
+  dateTimeLocalToISO,
+  isoToDateTimeLocal,
+} from "@/utils/date/dateTimeLocalUtils";
 import BaseFieldChip from "./BaseFieldChip";
 import FieldChipOption from "./FieldChipOption";
 
 interface DateFieldChipProps {
   value?: string; // ISO date string
   onChange: (date?: string, timezone?: string) => void;
-  className?: string;
   timezone?: string; // User's preferred timezone
 }
 
@@ -21,9 +24,8 @@ const formatDisplayDate = (dateString: string) =>
 export default function DateFieldChip({
   value,
   onChange,
-  className,
   timezone,
-}: DateFieldChipProps) {
+}: Readonly<DateFieldChipProps>) {
   // Use user's preferred timezone or fallback to browser timezone
   // Handle empty string as "auto-detect"
   const userTimezone =
@@ -36,8 +38,7 @@ export default function DateFieldChip({
   ) => {
     const inputValue = e.target.value;
     if (inputValue) {
-      const date = new Date(inputValue);
-      onChange(date.toISOString(), userTimezone);
+      onChange(dateTimeLocalToISO(inputValue), userTimezone);
       onClose?.();
     } else {
       onChange(undefined, undefined);
@@ -59,14 +60,13 @@ export default function DateFieldChip({
       placeholder="Due date"
       icon={<CalendarIcon width={18} height={18} />}
       variant={value ? "success" : "default"}
-      className={className}
     >
       {({ onClose }) => (
         <div className="p-1">
-          <div className="border-0 bg-zinc-900 p-3">
+          <div className="p-3">
             <Input
               type="date"
-              value={value ? value.split("T")[0] : ""}
+              value={value ? isoToDateTimeLocal(value).split("T")[0] : ""}
               onChange={(e) => handleDateInputChange(e, onClose)}
               variant="secondary"
               className="w-full"
@@ -77,28 +77,28 @@ export default function DateFieldChip({
           {/* Quick date options */}
           <FieldChipOption
             onSelect={() => handleQuickDate(0, onClose)}
-            className="gap-2 rounded-lg text-zinc-500"
+            className="gap-2 rounded-lg text-ink-faint"
           >
             <CalendarIcon width={18} height={18} />
             Today
           </FieldChipOption>
           <FieldChipOption
             onSelect={() => handleQuickDate(1, onClose)}
-            className="gap-2 rounded-lg text-zinc-500"
+            className="gap-2 rounded-lg text-ink-faint"
           >
             <CalendarIcon width={18} height={18} />
             Tomorrow
           </FieldChipOption>
           <FieldChipOption
             onSelect={() => handleQuickDate(3, onClose)}
-            className="gap-2 rounded-lg text-zinc-500"
+            className="gap-2 rounded-lg text-ink-faint"
           >
             <CalendarIcon width={18} height={18} />
             In 3 days
           </FieldChipOption>
           <FieldChipOption
             onSelect={() => handleQuickDate(7, onClose)}
-            className="gap-2 rounded-lg text-zinc-500"
+            className="gap-2 rounded-lg text-ink-faint"
           >
             <CalendarIcon width={18} height={18} />
             Next week
@@ -107,13 +107,13 @@ export default function DateFieldChip({
           {/* Clear date option */}
           {value && (
             <>
-              <div className="my-1 h-px bg-zinc-700" />
+              <div className="my-1 h-px bg-control" />
               <FieldChipOption
                 onSelect={() => {
                   onChange(undefined, undefined);
                   onClose();
                 }}
-                className="gap-2 rounded-lg text-red-400"
+                className="gap-2 rounded-lg text-danger"
               >
                 <Cancel01Icon width={18} height={18} />
                 Clear date
@@ -123,16 +123,11 @@ export default function DateFieldChip({
 
           {/* Hint */}
           <div className="mt-1 px-3 py-2">
-            <p className="text-xs text-zinc-500">
-              Type{" "}
-              <span className="rounded bg-zinc-800 px-1 font-mono">today</span>,{" "}
-              <span className="rounded bg-zinc-800 px-1 font-mono">
-                tomorrow
-              </span>
+            <p className="text-xs text-ink-faint">
+              Type <span className="rounded bg-card px-1 font-mono">today</span>
+              , <span className="rounded bg-card px-1 font-mono">tomorrow</span>
               , or{" "}
-              <span className="rounded bg-zinc-800 px-1 font-mono">
-                in 3 days
-              </span>{" "}
+              <span className="rounded bg-card px-1 font-mono">in 3 days</span>{" "}
               in title/description
             </p>
           </div>

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable
 from pathlib import Path
-from typing import ClassVar, Protocol
+from typing import ClassVar, Protocol, override
 
 from .cases import load_case_files
 from .cost import EvalCostTracker
@@ -33,14 +33,17 @@ class TransportSuite(Suite):
         del cfg
         self._transport = self.transport_type()
 
+    @override
     def load_cases(self, cfg: EvalConfig) -> list[Case]:
         del cfg
         return load_case_files(self.data_dir, self.name, self.extra)
 
+    @override
     def transport(
         self, case: Case, cfg: EvalConfig, tracker: EvalCostTracker, provider: ProviderConfig
     ) -> Awaitable[CaseRun]:
         return self._transport.run(case, cfg, tracker, provider)
 
+    @override
     def score(self, case: Case, run: CaseRun) -> dict[str, float]:
         return score_gates(case, run, self.extra)

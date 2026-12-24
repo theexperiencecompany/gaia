@@ -73,6 +73,8 @@ def install_hosts(packages: Sequence[InstallPackage]) -> tuple[str, ...]:
             case PackageManager.BINARY:
                 host = _binary_url_host(package)
                 hosts.update((host, *BINARY_REDIRECT_HOSTS.get(host, ())))
+            case PackageManager.SCRIPT:
+                pass
     return tuple(sorted(hosts))
 
 
@@ -128,7 +130,7 @@ def _npm_lines(package: InstallPackage) -> list[str]:
     root = f"{CONNECTOR_NPM_LOCK_ROOT}/{package.name.replace('/', '__')}"
     module = f"{root}/node_modules/{package.name}"
     lib_link = f"{CONNECTOR_NODE_PREFIX}/lib/node_modules/{package.name}"
-    lines = [
+    lines: list[str] = [
         f"mkdir -p {shlex.quote(root)}",
         *_heredoc(shlex.quote(f"{root}/{NPM_PACKAGE_JSON}"), lock.package_json),
         *_heredoc(shlex.quote(f"{root}/{NPM_PACKAGE_LOCK}"), lock.package_lock),

@@ -32,12 +32,12 @@ import asyncio
 from collections.abc import Awaitable, Callable
 import os
 from pathlib import Path
-import re
 import time
-from typing import Any, ClassVar
+from typing import Any, ClassVar, override
 import uuid
 
 import httpx
+from opik.evaluation.metrics.base_metric import BaseMetric
 
 from app.constants.todos import CANVAS_DONE_WHEN_SECTION
 from app.services.canvas_markdown import section_body
@@ -75,7 +75,6 @@ ACTIVE_REMINDER_STATUSES = frozenset({"scheduled", "executing"})
 DELIVERED_KIND = "delivered"
 # Executor work (research, planning) outlives the comms default of 75s.
 DELIVERY_WAIT_S = float(os.environ.get("EVALS_OWNERSHIP_DELIVERY_WAIT_S", "240"))
-_QUESTION = re.compile(r"[^?.!\n]*\?")
 
 Followup = dict[str, Any]
 #: end_state keys that count the case's new follow-ups matching a predicate.
@@ -158,7 +157,7 @@ def question_budget_gate(case: Case, run: CaseRun) -> float:
     if reply is None:
         return 0.0
     budget = _spec(case).get("questions") or {}
-    asked = len(_QUESTION.findall(reply))
+    asked = reply.count("?")
     return 1.0 if int(budget.get("min", 0)) <= asked <= int(budget.get("max", 0)) else 0.0
 
 
@@ -213,6 +212,7 @@ class OwnershipTransport(ChatTransport):
         super().__init__()
         self.user_prefix = "ownership"
 
+    @override
     async def run(
         self,
         case: Case,
@@ -444,12 +444,14 @@ class OwnershipSuite(Suite):
         self._cases: list[Case] | None = None
         self._transport = OwnershipTransport()
 
+    @override
     def load_cases(self, cfg: EvalConfig) -> list[Case]:
         del cfg
         if self._cases is None:
             self._cases = load_case_files(DATA_DIR, self.name, self.EXTRA_GATES)
         return self._cases
 
+    @override
     def transport(
         self,
         case: Case,
@@ -459,10 +461,12 @@ class OwnershipSuite(Suite):
     ) -> Awaitable[CaseRun]:
         return self._transport.run(case, cfg, tracker, provider)
 
+    @override
     def score(self, case: Case, run: CaseRun) -> dict[str, float]:
         return score_gates(case, run, self.EXTRA_GATES)
 
-    def finalize_scorers(self, cfg: EvalConfig) -> list[object]:
+    @override
+    def finalize_scorers(self, cfg: EvalConfig) -> list[BaseMetric]:
         return [
             DelegationGate(),
             CommunicateGate(),

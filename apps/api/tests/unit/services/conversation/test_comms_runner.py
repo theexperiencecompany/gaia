@@ -4,7 +4,7 @@ import asyncio
 from collections.abc import Awaitable, Callable, Iterator, Sequence
 from dataclasses import dataclass, replace
 import re
-from typing import Any, TypeVar, cast
+from typing import Any, TypeVar
 from unittest.mock import ANY, AsyncMock, MagicMock, call, patch
 from uuid import uuid4
 
@@ -83,6 +83,7 @@ from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySur
 from shared.py.analytics.context import AnalyticsContext
 from shared.py.conversation_wire import ReplyOutcome, ReplyToMessageData
 from tests.e2e._harness.graph_run import RecordingFakeModel, comms_graph, memory_engine_of
+from tests.helpers import last_await
 from tests.unit.services.conversation.log_helpers import (
     finished,
     fired,
@@ -217,22 +218,19 @@ def _config(
 ) -> AgentRunnableConfig:
     step_ref = {} if step is None else {"conversation_step": step}
     said_ref = {} if user_messages is None else {"user_messages": user_messages}
-    return cast(
-        AgentRunnableConfig,
-        {
-            "configurable": {
-                "conversation_id": conversation_id,
-                "user_id": USER,
-                "agent_name": "comms_agent",
-                "conversation_source": source.value,
-                **step_ref,
-                **said_ref,
-            },
-            "metadata": {"user_id": USER},
-            "recursion_limit": recursion_limit,
+    return {
+        "configurable": {
+            "conversation_id": conversation_id,
+            "user_id": USER,
             "agent_name": "comms_agent",
+            "conversation_source": source.value,
+            **step_ref,
+            **said_ref,
         },
-    )
+        "metadata": {"user_id": USER},
+        "recursion_limit": recursion_limit,
+        "agent_name": "comms_agent",
+    }
 
 
 #: What a scripted turn is attributed to: a user's web message.
@@ -797,8 +795,8 @@ async def test_frames_owed_at_the_end_of_the_stream_reach_the_step_before_finish
     owed = Streamed(payload=ResponseEvent(response="owed tail"))
     real_finish = CommsEventMapper.finish
 
-    async def finish_owing(mapper: CommsEventMapper) -> list[RunEvent]:
-        return [owed, *await real_finish(mapper)]
+    def finish_owing(mapper: CommsEventMapper) -> list[RunEvent]:
+        return [owed, *real_finish(mapper)]
 
     async with comms_graph([], model=gated("hello there")) as graph:
         with patched_graph(graph), patch.object(CommsEventMapper, "finish", finish_owing):
@@ -1191,8 +1189,8 @@ async def test_a_thread_past_its_budget_folds_its_oldest_turns_keeping_what_is_o
         left = await thread_of(graph, conversation_id)
     assert get_graph.await_args_list == [call(GraphName.COMMS)] * 3
     assert plan.thread == tuple(m.id for m in before)
-    assert archive.await_args.kwargs["user_id"] == USER
-    assert archive.await_args.kwargs["conversation_id"] == conversation_id
+    assert last_await(archive).kwargs["user_id"] == USER
+    assert last_await(archive).kwargs["conversation_id"] == conversation_id
     summary = left[0]
     assert "SUMMARY" in str(summary.content)
     assert summary.additional_kwargs["archive_path"] == "/workspace/archived.json"

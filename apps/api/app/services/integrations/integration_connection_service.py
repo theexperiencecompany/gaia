@@ -12,6 +12,7 @@ from app.config.oauth_config import (
     all_integrations,
     get_integration_by_id,
 )
+from app.config.settings import settings
 from app.constants.connectors import MANAGED_BY_CONNECTOR
 from app.constants.integrations import (
     MAX_ACCOUNTS_PER_INTEGRATION,
@@ -28,7 +29,7 @@ from app.models.connector_cards import (
 from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
 from app.models.integrations.composio import ComposioConnectLink
 from app.models.mcp_config import McpAuthChallenge, McpProbeResult
-from app.models.oauth_models import ManagedBy
+from app.models.oauth_models import ConnectStart, ManagedBy
 from app.schemas.integrations.responses import (
     ConnectIntegrationResponse,
     IntegrationConfigItem,
@@ -38,6 +39,7 @@ from app.schemas.integrations.responses import (
 from app.services.composio.auth_config_resolver import auth_config_id_for
 from app.services.composio.composio_service import get_composio_service
 from app.services.composio.error_detail import AuthConfigNotFoundError, composio_error_fields
+from app.services.connect_link_service import build_connect_link_url
 from app.services.connectors.connect import connect_connector, disconnect_connector
 from app.services.integrations.custom_crud import delete_custom_integration
 from app.services.integrations.hook_registry import emit_disconnected
@@ -111,6 +113,27 @@ def build_integrations_config() -> IntegrationsConfigResponse:
     return IntegrationsConfigResponse(integrations=integration_configs)
 
 
+async def _redirect_to_connect_link(
+    user_id: str, integration_id: str, integration_name: str, account_id: str | None = None
+) -> ConnectIntegrationResponse:
+    """Answer with a connect link: the browser that opens it starts the sign-in, so it may finish it."""
+    link = await build_connect_link_url(user_id, integration_id, account_id)
+    if link is None:
+        return ConnectIntegrationResponse(
+            status="error",
+            integration_id=integration_id,
+            name=integration_name,
+            error=connect_failure_copy(integration_name),
+        )
+    log.set(integration={"provider": integration_name, "status": "connect_link"})
+    return ConnectIntegrationResponse(
+        status="redirect",
+        integration_id=integration_id,
+        name=integration_name,
+        redirect_url=link,
+    )
+
+
 async def _redirect_to_oauth(
     mcp_client: MCPClient,
     integration_id: str,
@@ -152,6 +175,7 @@ class _McpConnectTarget:
     integration_name: str
     redirect_path: str
     is_platform: bool
+    through_link: bool = False
 
 
 async def _handle_auth_required(
@@ -176,6 +200,10 @@ async def _handle_auth_required(
             message="This integration requires an API key.",
         )
 
+    if target.through_link:
+        return await _redirect_to_connect_link(
+            target.user_id, target.integration_id, target.integration_name
+        )
     # WWW-Authenticate challenge lives under `oauth_challenge`, not top-level —
     # passing the whole result dropped `initial_scope` and re-fetched the PRM.
     return await _redirect_to_oauth(
@@ -250,12 +278,13 @@ async def _refuse_plain_http_credentials(
 
 
 class McpConnectOptions(TypedDict, total=False):
-    """Optional connect_mcp_integration() inputs; is_platform defaults to False."""
+    """Optional connect_mcp_integration() inputs; is_platform and through_link default to False."""
 
     server_url: str | None
     is_platform: bool
     probe_result: McpProbeResult | None
     bearer_token: str | None
+    through_link: bool
 
 
 async def connect_mcp_integration(
@@ -276,6 +305,7 @@ async def connect_mcp_integration(
         integration_name=integration_name,
         redirect_path=redirect_path,
         is_platform=options.get("is_platform", False),  # pragma: no mutate — only read as `not`
+        through_link=options.get("through_link", False),  # pragma: no mutate — only read as truthy
     )
     log.set(integration={"provider": integration_name, "action": "connect_mcp"})
     mcp_client = await get_mcp_client(user_id=user_id)
@@ -389,10 +419,10 @@ async def _connect_with_bearer_token(
 def _composio_connect_target(
     record: UserIntegrationDocument | None,
     integration_name: str,
-    reconnect_account_id: str | None,
+    reconnect_account_id: str,
 ) -> IntegrationAccount | str | None:
     """Return the expired account to sign back in, None for a new one, or why the connect is refused."""
-    if reconnect_account_id is None:
+    if not reconnect_account_id:
         if at_account_limit(record):
             return (
                 f"You can connect up to {MAX_ACCOUNTS_PER_INTEGRATION} {integration_name} "
@@ -413,7 +443,7 @@ async def connect_composio_integration(
     integration_name: str,
     provider: str,
     redirect_path: str,
-    reconnect_account_id: str | None = None,
+    start: ConnectStart | None = None,
 ) -> ConnectIntegrationResponse:
     """Start a Composio sign-in: a new account, or a fresh one for an expired account in place."""
     log.set(integration={"provider": provider, "action": "connect_composio"})
@@ -428,22 +458,28 @@ async def connect_composio_integration(
         )
     composio_service = get_composio_service()
 
+    start = start or ConnectStart()
     record = await get_account_record(user_id, integration_id)
-    target = _composio_connect_target(record, integration_name, reconnect_account_id)
+    target = _composio_connect_target(record, integration_name, start.replaces_account_id)
     if isinstance(target, str):
         return ConnectIntegrationResponse(
             status="error", integration_id=integration_id, name=integration_name, error=target
+        )
+    if start.through_link:
+        return await _redirect_to_connect_link(
+            user_id, integration_id, integration_name, target.id if target else None
         )
 
     state_token = await create_oauth_state(
         user_id=user_id,
         redirect_path=redirect_path,
         integration_id=integration_id,
+        start=start,
     )
 
     connect_link: ComposioConnectLink
-    if target is not None:
-        # Same Composio account, so its name, primary role and triggers survive.
+    if target is not None and not settings.CONNECT_STARTER_CHECK:
+        # Same Composio account, live again the moment it is signed in, before the callback.
         connect_link = await composio_service.reauthorize_account(
             target.connected_account_id, state_token
         )
@@ -500,7 +536,7 @@ async def _start_connect(
     redirect_path: str,
     bearer_token: str | None,
     connector_fields: Mapping[str, str] | None,
-    reconnect_account_id: str | None,
+    start: ConnectStart | None,
 ) -> ConnectIntegrationResponse:
     """Start the connect flow of the integration's kind."""
     integration_id = resolved.integration_id
@@ -514,6 +550,7 @@ async def _start_connect(
             server_url=resolved.mcp_config.server_url if resolved.mcp_config else None,
             is_platform=resolved.source == "platform",
             bearer_token=bearer_token,
+            through_link=start is not None and start.through_link,
         )
     if resolved.managed_by == "composio":
         provider = resolved.platform_integration.provider if resolved.platform_integration else None
@@ -525,7 +562,7 @@ async def _start_connect(
             integration_name=resolved.name,
             provider=provider,
             redirect_path=redirect_path,
-            reconnect_account_id=reconnect_account_id,
+            start=start,
         )
     if resolved.managed_by == MANAGED_BY_CONNECTOR:
         return await connect_connector(user_id, integration_id, connector_fields)
@@ -539,7 +576,7 @@ async def initiate_integration_connection(
     redirect_path: str = "/integrations",
     bearer_token: str | None = None,
     connector_fields: Mapping[str, str] | None = None,
-    reconnect_account_id: str | None = None,
+    start: ConnectStart | None = None,
 ) -> ConnectIntegrationResponse:
     """Start a resolved integration's connect flow; shared by POST /connect and /connect-link.
 
@@ -558,7 +595,7 @@ async def initiate_integration_connection(
             else "/integrations",
             bearer_token=bearer_token,
             connector_fields=connector_fields,
-            reconnect_account_id=reconnect_account_id,
+            start=start,
         )
     except AuthConfigNotFoundError as e:
         log.error(

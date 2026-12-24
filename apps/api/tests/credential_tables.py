@@ -1,8 +1,9 @@
 """The mcp_credentials table in memory, so a credential test runs the statements the code sends."""
 
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
+from datetime import UTC
+from typing import Any
 from unittest.mock import AsyncMock, patch
 
 from sqlalchemy import DateTime, Dialect, Table, event, select, update
@@ -18,23 +19,21 @@ _COLUMNS = [column.name for column in MCPCredential.__table__.columns]
 class _UtcDateTime(sqlite.DATETIME):
     """SQLite's datetime, read back in UTC: it stores no zone, where Postgres returns one."""
 
-    def result_processor(
-        self, dialect: Dialect, coltype: object
-    ) -> Callable[[str | None], datetime | None]:
-        parse = super().result_processor(dialect, coltype)
+    def result_processor(self, dialect: Dialect, coltype: object) -> Any:
+        parse: Any = super().result_processor(dialect, coltype)
         return lambda stored: None if stored is None else parse(stored).replace(tzinfo=UTC)
 
 
 @asynccontextmanager
-async def credentials_engine() -> AsyncIterator[AsyncEngine]:
+async def credentials_engine() -> AsyncGenerator[AsyncEngine]:
     """Yield an SQLite engine holding only mcp_credentials: other tables have Postgres-only types."""
     engine = create_async_engine("sqlite+aiosqlite://")
     engine.dialect.colspecs = {**engine.dialect.colspecs, DateTime: _UtcDateTime}
 
     @event.listens_for(engine.sync_engine, "connect")
-    def _add_postgres_functions(connection: object, _record: object) -> None:
+    def _add_postgres_functions(connection: Any, _record: object) -> None:
         # The table's CHECK calls it; SQLite has no such function.
-        connection.create_function(  # type: ignore[attr-defined]  # the driver's own connection
+        connection.create_function(
             "num_nonnulls", -1, lambda *values: sum(value is not None for value in values)
         )
 
@@ -62,11 +61,11 @@ class CredentialRows:
         return self
 
     @asynccontextmanager
-    async def serving(self) -> AsyncIterator["CredentialRows"]:
+    async def serving(self) -> AsyncGenerator["CredentialRows"]:
         async with credentials_engine() as engine:
 
             @asynccontextmanager
-            async def session() -> AsyncIterator[AsyncSession]:
+            async def session() -> AsyncGenerator[AsyncSession]:
                 async with AsyncSession(engine) as opened:
                     yield opened
 

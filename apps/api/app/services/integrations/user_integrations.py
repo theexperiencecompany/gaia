@@ -98,7 +98,7 @@ async def get_user_integrations(user_id: str) -> UserIntegrationsListResponse:
         stored = {doc.integration_id: doc for doc in await integration_repository.find_by_ids(ids)}
 
     # One query for all creators referenced by the user's custom integrations.
-    creator_ids = [doc.created_by for doc in stored.values() if doc.created_by]
+    creator_ids = [owner for doc in stored.values() if (owner := doc.created_by)]
     creators: dict[str, CreatorDoc] = {}
     for creator in await user_repository.find_by_ids(creator_ids):
         creators[creator.id] = CreatorDoc(name=creator.name, picture=creator.picture)

@@ -2,7 +2,6 @@
 
 import { Dropdown, Input, Label, Modal, TextField } from "@heroui/react";
 import {
-  ArrowDown01Icon,
   Delete02Icon,
   MessageNotificationIcon,
   MoreVerticalIcon,
@@ -18,11 +17,9 @@ import {
 } from "react";
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { chatApi } from "@/features/chat/api/chatApi";
+import { ChevronDown } from "@/components/shared/icons";
 import { useConfirmation } from "@/hooks/useConfirmation";
-import { useDeleteConversation } from "@/hooks/useDeleteConversation";
-import { db } from "@/lib/db/chatDb";
-import { useChatStore } from "@/stores/chatStore";
+import { conversationActions } from "@/services/syncService";
 
 export default function ChatOptionsDropdown({
   buttonHovered,
@@ -32,7 +29,7 @@ export default function ChatOptionsDropdown({
   isUnread = false,
   logo2 = false,
   btnChildren = undefined,
-}: {
+}: Readonly<{
   buttonHovered: boolean;
   chatId: string;
   chatName: string;
@@ -40,53 +37,24 @@ export default function ChatOptionsDropdown({
   isUnread?: boolean;
   logo2?: boolean;
   btnChildren?: ReactNode;
-}) {
-  const deleteConversation = useDeleteConversation();
+}>) {
   const { confirm, confirmationProps } = useConfirmation();
-  const [dangerStateHovered, setDangerStateHovered] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [newName, setNewName] = useState(chatName);
   const router = useRouter();
 
   const handleStarToggle = async () => {
-    const newStarredValue = starred === undefined ? true : !starred;
-
     try {
-      // Make the API call first
-      await chatApi.toggleStarConversation(chatId, newStarredValue);
-
-      // Update IndexedDB atomically - event will update Zustand store
-      await db.updateConversationFields(chatId, {
-        starred: newStarredValue,
-      });
+      await conversationActions.setStarred(chatId, !starred);
     } catch (error) {
       console.error("Failed to update star", error);
     }
   };
 
   const handleReadToggle = async () => {
-    const newIsUnread = !isUnread;
-
-    // Optimistic update - update store immediately for instant UI feedback
-    useChatStore
-      .getState()
-      .updateConversation(chatId, { isUnread: newIsUnread });
-
     try {
-      // Also update IndexedDB for persistence
-      await db.updateConversationFields(chatId, { isUnread: newIsUnread });
-
-      // API call in background
-      if (newIsUnread) {
-        chatApi.markAsUnread(chatId).catch(console.error);
-      } else {
-        chatApi.markAsRead(chatId).catch(console.error);
-      }
+      await conversationActions.setUnread(chatId, !isUnread);
     } catch (error) {
-      // Revert on error
-      useChatStore
-        .getState()
-        .updateConversation(chatId, { isUnread: isUnread });
       console.error("Failed to toggle read status", error);
     }
   };
@@ -99,14 +67,7 @@ export default function ChatOptionsDropdown({
   const handleEdit = async () => {
     if (!newName) return;
     try {
-      await chatApi.renameConversation(chatId, newName);
-
-      // Update IndexedDB atomically - event will update Zustand store
-      await db.updateConversationFields(chatId, {
-        title: newName,
-        description: newName,
-      });
-
+      await conversationActions.rename(chatId, newName);
       closeEditModal();
     } catch (error) {
       console.error("Failed to update chat name", error);
@@ -127,11 +88,11 @@ export default function ChatOptionsDropdown({
 
     try {
       router.push("/c");
-      await deleteConversation(chatId);
+      await conversationActions.remove(chatId);
     } catch (error) {
       console.error("Failed to delete chat", error);
     }
-  }, [router, chatId, deleteConversation, confirm]);
+  }, [router, chatId, confirm]);
 
   const openEditModal = () => {
     setNewName(chatName); // Reset to current chat name when opening edit modal
@@ -140,10 +101,10 @@ export default function ChatOptionsDropdown({
 
   return (
     <>
-      <Dropdown className={`group/${chatId} w-fit min-w-fit dark`}>
+      <Dropdown className={`group/${chatId} w-fit min-w-fit`}>
         <GaiaButton
           aria-label={btnChildren ? undefined : "Chat options"}
-          className={`ml-auto ${buttonHovered ? "backdrop-blur-lg" : ""}`}
+          className="ml-auto"
           isIconOnly={!btnChildren}
           variant={btnChildren ? "tertiary" : "ghost"}
           // size={btnChildren ? "md" : "sm"}
@@ -151,14 +112,14 @@ export default function ChatOptionsDropdown({
         >
           {btnChildren}
           {logo2 ? (
-            <ArrowDown01Icon width={25} />
+            <ChevronDown width={25} />
           ) : (
             <MoreVerticalIcon
               className={
                 "transition-all " +
                 (buttonHovered
                   ? "opacity-100"
-                  : "w-[20px] min-w-[20px] opacity-0")
+                  : "w-[20px] min-w-[20px] opacity-0 in-aria-expanded:opacity-100")
               }
               width={20}
             />
@@ -172,7 +133,7 @@ export default function ChatOptionsDropdown({
               onAction={handleStarToggle}
             >
               <div className="flex flex-row items-center justify-start gap-2">
-                <StarIcon color="white" width={18} height={18} />
+                <StarIcon width={18} height={18} />
                 {starred ? "Unstar" : "Star"}
               </div>
             </Dropdown.Item>
@@ -182,7 +143,7 @@ export default function ChatOptionsDropdown({
               onAction={openEditModal}
             >
               <div className="flex flex-row items-center justify-start gap-2">
-                <PencilEdit02Icon color="white" width={18} height={18} />
+                <PencilEdit02Icon width={18} height={18} />
                 Rename
               </div>
             </Dropdown.Item>
@@ -192,7 +153,7 @@ export default function ChatOptionsDropdown({
               onAction={handleReadToggle}
             >
               <div className="flex flex-row items-center justify-start gap-2">
-                <MessageNotificationIcon color="white" width={18} height={18} />
+                <MessageNotificationIcon width={18} height={18} />
                 {isUnread ? "Mark as read" : "Mark as unread"}
               </div>
             </Dropdown.Item>
@@ -200,16 +161,10 @@ export default function ChatOptionsDropdown({
               id="delete"
               variant="danger"
               textValue="Delete"
-              onMouseOut={() => setDangerStateHovered(false)}
-              onMouseOver={() => setDangerStateHovered(true)}
               onAction={handleDelete}
             >
               <div className="flex flex-row items-center justify-start gap-2">
-                <Delete02Icon
-                  color={dangerStateHovered ? "white" : "red"}
-                  width={18}
-                  height={18}
-                />
+                <Delete02Icon width={18} height={18} />
                 Delete
               </div>
             </Dropdown.Item>
@@ -218,7 +173,7 @@ export default function ChatOptionsDropdown({
       </Dropdown>
 
       <Modal isOpen={isEditModalOpen} onOpenChange={closeEditModal}>
-        <Modal.Backdrop className="dark">
+        <Modal.Backdrop>
           <Modal.Container>
             <Modal.Dialog>
               <Modal.CloseTrigger aria-label="Close" />
@@ -230,7 +185,7 @@ export default function ChatOptionsDropdown({
                   <Label>
                     <div className="space-x-1 text-xs">
                       <span>Previous Name:</span>
-                      <span className="text-red-500">{chatName}</span>
+                      <span className="text-danger">{chatName}</span>
                     </div>
                   </Label>
                   <Input
@@ -239,7 +194,7 @@ export default function ChatOptionsDropdown({
                     variant="secondary"
                     onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
                       if (e.nativeEvent.isComposing) return;
-                      if (e.key === "Enter") handleEdit();
+                      if (e.key === "Enter") void handleEdit();
                     }}
                   />
                 </TextField>

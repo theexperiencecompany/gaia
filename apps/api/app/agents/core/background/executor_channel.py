@@ -219,14 +219,14 @@ def _decode(raw: bytes | memoryview | str) -> InboxEntry | None:
     """
     try:
         text = decode_raw_item(raw)
-        payload: _StoredInboxEntry = json.loads(text)
+        payload: _StoredInboxEntry = cast("_StoredInboxEntry", json.loads(text))
         return InboxEntry(
             id=payload["id"],
             text=payload["text"],
             tag=AgentTag(payload.get("tag", AgentTag.USER_INTERJECTION)),
             continues=payload.get("continues"),
         )
-    except (json.JSONDecodeError, KeyError, TypeError, ValueError):
+    except (KeyError, TypeError, ValueError):
         log.warning(f"{LogTag.AGENT} Discarding unreadable executor inbox entry")
         return None
 

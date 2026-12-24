@@ -7,6 +7,7 @@ invitation to re-run work that may have half-landed.
 """
 
 import asyncio
+from dataclasses import replace
 from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -26,6 +27,7 @@ from app.constants.cache import EXECUTOR_TIME_SLOT_SECONDS
 from app.constants.executor import EXECUTOR_ERROR_PREP_FAILED
 from app.models.user_models import AuthenticatedUser
 from shared.py.analytics.catalog.agents import AgentRunFailed, AgentRunStarted
+from tests.helpers import last_await
 
 
 async def _run_with(
@@ -189,8 +191,8 @@ async def test_a_run_cancelled_mid_run_is_finalized_stopped_never_done() -> None
     ):
         await er.run_executor_background(run=run, task="do the thing", configurable={})
 
-    assert finalize.await_args.args == (run, "", "final", None)
-    assert finalize.await_args.kwargs == {"cut": er.RunCut.INTERRUPTED}
+    assert last_await(finalize).args == (run, "", "final", None)
+    assert last_await(finalize).kwargs == {"cut": er.RunCut.INTERRUPTED}
 
 
 @pytest.mark.unit
@@ -216,8 +218,8 @@ async def test_a_cancel_after_the_run_answered_keeps_its_answer() -> None:
     ):
         await er.run_executor_background(run=run, task="do the thing", configurable={})
 
-    assert finalize.await_args.args == (run, "the answer", "final", None)
-    assert finalize.await_args.kwargs == {"cut": None}
+    assert last_await(finalize).args == (run, "the answer", "final", None)
+    assert last_await(finalize).kwargs == {"cut": None}
 
 
 @pytest.mark.unit
@@ -244,7 +246,7 @@ async def test_a_run_its_owner_cut_at_its_time_slot_is_finalized_paused() -> Non
     ):
         await er.run_executor_background(run=run, task="do the thing", configurable={})
 
-    assert finalize.await_args.kwargs == {"cut": er.RunCut.PAUSED}
+    assert last_await(finalize).kwargs == {"cut": er.RunCut.PAUSED}
 
 
 @pytest.mark.unit
@@ -268,7 +270,7 @@ class TestTheRunsTimeSlot:
             patch(f"{er.__name__}.time.monotonic", return_value=1_000.0),
         ):
             result = await er._execute_executor("the task", {}, run)
-        return result, execute.await_args.kwargs["ctx"]
+        return result, last_await(execute).kwargs["ctx"]
 
     def _run(self, *, resumes: bool) -> ExecutorRun:
         return ExecutorRun(
@@ -285,8 +287,17 @@ class TestTheRunsTimeSlot:
         result, ctx = await self._drive(self._run(resumes=False), SubagentOutcome(text="done"))
 
         assert ctx.slot_ends_at == 1_000.0 + EXECUTOR_TIME_SLOT_SECONDS
+        assert ctx.slot_ends_with_process is True
         assert ctx.initial_state == {"messages": ["the task"]}
         assert (result.text, result.paused) == ("done", False)
+
+    async def test_a_run_its_owner_continues_is_not_paused_by_a_stopping_process(self) -> None:
+        """The owner's job is cancelled then too, so nothing would continue the pause."""
+        run = replace(self._run(resumes=False), owner_continues=True)
+
+        _, ctx = await self._drive(run, SubagentOutcome(text="done"))
+
+        assert ctx.slot_ends_with_process is False
 
     async def test_a_continuation_resumes_its_checkpoint_with_no_new_input(self) -> None:
         _, ctx = await self._drive(self._run(resumes=True), SubagentOutcome(text="done"))

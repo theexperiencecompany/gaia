@@ -74,7 +74,7 @@ from math import isfinite
 import os
 from pathlib import Path
 import sys
-from typing import TYPE_CHECKING, TextIO, TypedDict
+from typing import TYPE_CHECKING, TextIO, TypedDict, override
 
 from loguru import logger
 
@@ -266,6 +266,7 @@ THIRD_PARTY_LOG_LEVEL = os.getenv("LOG_LEVEL_THIRD_PARTY", "WARNING")
 # records are about our process, not about a library's internals.
 _OWNED_LOG_NAMESPACES = ("app", "gaia_shared", "uvicorn", "fastapi", "gunicorn", "livekit")
 
+_UVICORN_ACCESS_LOGGER = "uvicorn.access"
 _OTLP_TRACE_EXPORTER_LOGGER = "opentelemetry.exporter.otlp.proto.http.trace_exporter"
 
 ARQ_LOGGER_DISPLAY_NAME = "ARQ"
@@ -278,7 +279,7 @@ _LOGGER_DISPLAY_NAMES = {
     "arq.worker": ARQ_LOGGER_DISPLAY_NAME,
     "uvicorn": "UVICORN",
     "uvicorn.error": "UVICORN",
-    "uvicorn.access": "UVICORN",
+    _UVICORN_ACCESS_LOGGER: "UVICORN",
     "fastapi": "FASTAPI",
     "gunicorn": "GUNICOR",
     "livekit": "LIVEKIT",
@@ -598,7 +599,7 @@ def _json_file_sink_factory(log_dir: Path) -> Callable[[Message], None]:
         fh = _handles.get(key)
         if fh is None or fh.closed:
             # Close stale handles from previous days before opening a new one
-            for old_key in list(_handles):
+            for old_key in tuple(_handles):
                 if old_key != key:
                     old_fh = _handles.pop(old_key)
                     try:
@@ -653,6 +654,7 @@ class _InterceptHandler(logging.Handler):
     that escapes the sink.
     """
 
+    @override
     def emit(self, record: logging.LogRecord) -> None:
         level: str | int
         try:
@@ -784,8 +786,8 @@ def configure_loguru() -> Logger:
     # second, trace-less line per request that duplicates the canonical
     # http_request event and carries the raw query string the wide event drops.
     # Only take the logger over when uvicorn left it enabled.
-    if logging.getLogger("uvicorn.access").hasHandlers():
-        _route_through_root("uvicorn.access", LOG_CONFIG["level"])
+    if logging.getLogger(_UVICORN_ACCESS_LOGGER).hasHandlers():
+        _route_through_root(_UVICORN_ACCESS_LOGGER, LOG_CONFIG["level"])
 
     return logger
 

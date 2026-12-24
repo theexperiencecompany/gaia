@@ -1,10 +1,10 @@
 "use client";
 
 import { Chip } from "@heroui/react";
+import { toneVariants } from "@shared/cards/tone";
 import { useInView } from "motion/react";
 import * as m from "motion/react-m";
 import { useRef } from "react";
-import { toneVariants } from "@/components/shared/tone";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 
 const INTEGRATIONS = [
@@ -33,7 +33,7 @@ export default function IntegrationsDemo() {
   return (
     <div ref={ref} className="w-full">
       <m.div
-        className="rounded-full bg-[#00bbff]/20 border border-[#00bbff]/30 px-6 py-2 text-sm font-medium text-[#00bbff] mx-auto w-fit mb-4"
+        className="rounded-full bg-accent-soft border border-accent-soft px-6 py-2 text-sm font-medium text-accent mx-auto w-fit mb-4"
         initial={{ opacity: 0, scale: 0.9 }}
         animate={inView ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.9 }}
         transition={{ duration: 0.3, ease: "easeOut" }}
@@ -65,7 +65,7 @@ export default function IntegrationsDemo() {
                 size="sm"
                 variant="secondary"
                 className={toneVariants({
-                  tone: "dim",
+                  tone: "body",
                   className: "border-0 text-xs font-medium",
                 })}
               >

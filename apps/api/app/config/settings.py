@@ -36,8 +36,10 @@ from app.constants.browser import BROWSER_RUN_CAP_SECONDS
 from app.constants.email import BRIEF_SENDER, brief_sender
 from app.constants.execute import SANDBOX_EXECUTE_TOKEN_SECRET_MIN_CHARS
 from app.constants.files import S3AddressingStyle
+from app.constants.integrations import COMPOSIO_CALLBACK_PATH
 from app.constants.llm import DevLLMApi
 from app.constants.log_tags import LogTag
+from app.constants.platform_links import Platform, platform_callback_path
 from app.constants.search import (
     CRAWL4AI_DEFAULT_MAX_BROWSERS,
     CRAWL4AI_MIN_MAX_BROWSERS,
@@ -96,6 +98,9 @@ class Settings(BrowserHostSettings):
     # Answers every request 503 MAINTENANCE and closes every WebSocket with 1013 without
     # touching a database; flip with an env var and a restart (see MaintenanceMiddleware).
     MAINTENANCE_MODE: bool = False
+    # Only the person who started connecting an app may finish it. Off, the callback records
+    # who it would have turned away and lets everyone finish.
+    CONNECT_STARTER_CHECK: bool = False
     # False serves HTTP normally but starts no queue worker, cron, dead-letter tap or
     # boot-time job scheduling. Requests can still enqueue jobs, so a private copy that
     # must not act on user data needs its own Redis.
@@ -191,7 +196,6 @@ class Settings(BrowserHostSettings):
     # Sender of notification and brief email. Unset on a self-host, it is
     # brief@<FRONTEND_URL's host>: a domain its own Resend account must verify.
     EMAIL_FROM: str = BRIEF_SENDER
-    DUMMY_IP: str = "8.8.8.8"
     ENABLE_LAZY_LOADING: bool = True
     # Code mode — bash-injected `gaia.execute` client letting sandbox scripts
     # call GAIA tools back server-side. On by default; off mints no token
@@ -212,7 +216,7 @@ class Settings(BrowserHostSettings):
     @field_validator("HOST", "FRONTEND_URL", "WEB_INTERNAL_URL", "SHORTLINK_BASE_URL", mode="after")
     @classmethod
     def _strip_trailing_slash(cls, v: str) -> str:
-        return v.rstrip("/") if isinstance(v, str) else v
+        return v.rstrip("/")
 
     @property
     def deployment(self) -> DeploymentProfile:
@@ -341,6 +345,8 @@ class Settings(BrowserHostSettings):
     DEV_DEFAULT_MODEL: str | None = None
     # Integration id -> auth config id, as JSON, for a Composio project other than
     # production's, whose auth config ids the integration catalog hardcodes.
+    # Point a local run at a stand-in server so it never reaches Composio itself.
+    COMPOSIO_BASE_URL: str = "https://backend.composio.dev"
     COMPOSIO_AUTH_CONFIG_OVERRIDES: dict[str, str] = Field(default_factory=dict)
     # Integration id -> hosted MCP server id, as JSON, for the same project: the catalog
     # hardcodes production's server ids too (app/constants/mcp.py).
@@ -369,37 +375,37 @@ class Settings(BrowserHostSettings):
     # ----------------------------------------------
 
     # OAuth Callback URLs
-    @computed_field  # type: ignore[prop-decorator]  # pydantic’s computed_field over @property trips mypy’s prop-decorator check
+    @computed_field
     @property
     def WORKOS_REDIRECT_URI(self) -> str:
         """WorkOS OAuth callback URL."""
         return f"{self.HOST}/api/v1/oauth/workos/callback"
 
-    @computed_field  # type: ignore[prop-decorator]  # pydantic’s computed_field over @property trips mypy’s prop-decorator check
+    @computed_field
     @property
     def WORKOS_DESKTOP_REDIRECT_URI(self) -> str:
         """WorkOS OAuth callback URL for desktop app."""
         return f"{self.HOST}/api/v1/oauth/workos/desktop/callback"
 
-    @computed_field  # type: ignore[prop-decorator]  # pydantic’s computed_field over @property trips mypy’s prop-decorator check
+    @computed_field
     @property
     def WORKOS_MOBILE_REDIRECT_URI(self) -> str:
         """WorkOS OAuth callback URL for mobile app."""
         return f"{self.HOST}/api/v1/oauth/workos/mobile/callback"
 
-    @computed_field  # type: ignore[prop-decorator]  # pydantic’s computed_field over @property trips mypy’s prop-decorator check
+    @computed_field
     @property
     def COMPOSIO_REDIRECT_URI(self) -> str:
         """Composio OAuth callback URL."""
-        return f"{self.HOST}/api/v1/oauth/composio/callback"
+        return f"{self.HOST}{COMPOSIO_CALLBACK_PATH}"
 
-    @computed_field  # type: ignore[prop-decorator]  # pydantic’s computed_field over @property trips mypy’s prop-decorator check
+    @computed_field
     @property
     def DISCORD_OAUTH_REDIRECT_URI(self) -> str:
         """Discord OAuth callback URL."""
-        return f"{self.HOST}/api/v1/platform-auth/discord/callback"
+        return f"{self.HOST}{platform_callback_path(Platform.DISCORD)}"
 
-    @computed_field  # type: ignore[prop-decorator]  # pydantic’s computed_field over @property trips mypy’s prop-decorator check
+    @computed_field
     @property
     def SLACK_OAUTH_REDIRECT_URI(self) -> str:
         """Slack OAuth callback URL; development goes through the redirectmeto proxy to localhost."""
@@ -407,7 +413,7 @@ class Settings(BrowserHostSettings):
             return (
                 "https://redirectmeto.com/http://localhost:8000/api/v1/platform-auth/slack/callback"
             )
-        return f"{self.HOST}/api/v1/platform-auth/slack/callback"
+        return f"{self.HOST}{platform_callback_path(Platform.SLACK)}"
 
     # Code mode (sandbox scripts calling GAIA tools via /sandbox/execute).
     # Both unset = code mode ships dark: bash injects no execute token. The callback
@@ -563,6 +569,16 @@ class Settings(BrowserHostSettings):
     # ----------------------------------------------
     DODO_PAYMENTS_API_KEY: str | None = None
     DODO_PAYMENTS_BASE_URL: str | None = None
+    # The app's numeric Apple ID, from App Store Connect; unset, nothing Apple signed is accepted.
+    APPLE_APP_ID: int | None = None
+    # The In-App Purchase key App Store Connect issues, which asks Apple for the notifications GAIA
+    # missed. Needed once APPLE_APP_ID is set.
+    APPLE_IAP_KEY_ID: str | None = None
+    APPLE_IAP_ISSUER_ID: str | None = None
+    APPLE_IAP_PRIVATE_KEY: str | None = None
+    # The certificate (base64 DER) Xcode's local test store signs with. Development only: set, a
+    # purchase made in that store turns Pro on.
+    APPLE_LOCAL_STORE_CERTIFICATE: str | None = None
 
     # ----------------------------------------------
     # Monitoring & Analytics
@@ -822,6 +838,7 @@ class Settings(BrowserHostSettings):
             "GAIA_SIM_MODE": self.GAIA_SIM_MODE,
             "CONNECTOR_SIM_CA_PATH": bool(self.CONNECTOR_SIM_CA_PATH),
             "CONNECTOR_SIM_ADDRESS": bool(self.CONNECTOR_SIM_ADDRESS),
+            "APPLE_LOCAL_STORE_CERTIFICATE": bool(self.APPLE_LOCAL_STORE_CERTIFICATE),
         }
 
     model_config = SettingsConfigDict(
@@ -855,7 +872,7 @@ def get_settings() -> Settings:
     log.info(f"{LogTag.STARTUP} Starting settings initialization...")
     _ensure_infisical_loaded()
     try:
-        settings_obj = Settings()  # type: ignore[call-arg]  # pydantic-settings fills POSTGRES_URL/REDIS_URL from env; mypy sees only the init signature
+        settings_obj = Settings()
     except Exception as e:
         log.error(
             f"{LogTag.STARTUP} Error initializing settings",

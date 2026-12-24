@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from functools import partial
 from http import HTTPStatus
 import time
+from typing import override
 
 from fastapi import Request
 from pydantic import BaseModel, ConfigDict
@@ -76,6 +77,7 @@ class _CountedResponse(Response):
         self._response = response
         self._written = written
 
+    @override
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         size = 0
 
@@ -85,6 +87,8 @@ class _CountedResponse(Response):
             match message:
                 case {"type": "http.response.body", "body": bytes() | memoryview() as body}:
                     size += memoryview(body).nbytes
+                case _:
+                    pass
 
         try:
             await self._response(scope, receive, counting)  # pragma: no mutate — unread args
@@ -125,6 +129,7 @@ class LoggingMiddleware(BaseHTTPMiddleware):
         if user.impersonator:
             wide_log.set(user={"impersonated_by": user.impersonator.email})
 
+    @override
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         if request.url.path in self._SKIP_PATHS:
             return await call_next(request)

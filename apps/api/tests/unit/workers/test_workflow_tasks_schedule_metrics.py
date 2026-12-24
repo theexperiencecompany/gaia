@@ -37,6 +37,7 @@ def _late_seconds() -> float:
 async def _fire(trigger_type: str, run: AsyncMock) -> None:
     workflow = MagicMock()
     workflow.user_id = "6812f0b3c9a14e2b7d5a91cc"
+    workflow.owner_id = "6812f0b3c9a14e2b7d5a91cc"
     workflow.steps = []
     workflow.recurrence = None
     workflow.activated = True
@@ -52,7 +53,7 @@ async def _fire(trigger_type: str, run: AsyncMock) -> None:
         patch(f"{MODULE}.execute_workflow_as_chat", run),
         patch(f"{MODULE}.complete_execution", new_callable=AsyncMock),
         patch(f"{MODULE}._record_execution_failure", new_callable=AsyncMock),
-        patch(f"{MODULE}._record_timed_out_fire", new_callable=AsyncMock),
+        patch(f"{MODULE}._record_cut_off_fire", new_callable=AsyncMock),
         patch(f"{MODULE}.capture"),
     ):
         scheduler.get_task = AsyncMock(return_value=workflow)

@@ -17,7 +17,7 @@ token, so a leaked URL reaches that one session and nothing else.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from functools import partial
 from operator import attrgetter
@@ -68,6 +68,7 @@ from app.constants.browser import (
     LiveViewCloseCode,
 )
 from app.constants.log_tags import LogTag
+from app.schemas.errors import error_responses
 from shared.py.wide_events import log, log_context
 
 # WebSocket close codes in the application 4xxx range.
@@ -144,8 +145,9 @@ async def _within_deadline(request: Request, work: Callable[[], Awaitable[_T]]) 
     if header is None:
         return await work()
     budget = float(header) - _DEADLINE_MARGIN_SECONDS
+    scope = asyncio.timeout(budget)
     try:
-        async with asyncio.timeout(budget) as scope:
+        async with scope:
             return await work()
     except TimeoutError as exc:
         if scope.expired():
@@ -154,7 +156,7 @@ async def _within_deadline(request: Request, work: Callable[[], Awaitable[_T]]) 
 
 
 @asynccontextmanager
-async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
+async def _lifespan(_app: FastAPI) -> AsyncGenerator[None]:
     await _host.start()
     try:
         yield
@@ -213,7 +215,7 @@ async def _request_wide_event(
         return response
 
 
-@router.post("/sessions")
+@router.post("/sessions", responses=error_responses({429: "at_capacity"}))
 async def create_session(request: Request, payload: CreateSessionRequest) -> CreatedSession:
     """Create a context on the host for one session; 429 at capacity."""
     log.set(browser={"operation": "create"})
@@ -289,7 +291,9 @@ def _live_session(session_id: str) -> HostSession:
 LiveSession = Annotated[HostSession, Depends(_live_session)]
 
 
-@router.get("/sessions/{session_id}/refusals/{refusal_id}")
+@router.get(
+    "/sessions/{session_id}/refusals/{refusal_id}", responses=error_responses({409: "Conflict"})
+)
 async def read_refusal(session: LiveSession, refusal_id: str) -> RefusalInfo:
     """Return what the CDP gate stopped, from the host's own record; 409 when this session never held it."""
     log.set(browser={"session_id": session.session_id, "operation": "read_refusal"})
@@ -299,7 +303,11 @@ async def read_refusal(session: LiveSession, refusal_id: str) -> RefusalInfo:
     return refusal.info()
 
 
-@router.post("/sessions/{session_id}/refusals/{refusal_id}/permit", status_code=204)
+@router.post(
+    "/sessions/{session_id}/refusals/{refusal_id}/permit",
+    status_code=204,
+    responses=error_responses({409: "Conflict"}),
+)
 async def permit_refusal(session: LiveSession, refusal_id: str) -> None:
     """Let the one action a refusal stopped through once; 409 when it can never be permitted."""
     log.set(browser={"session_id": session.session_id, "operation": "permit"})
@@ -311,7 +319,11 @@ async def permit_refusal(session: LiveSession, refusal_id: str) -> None:
         ) from exc
 
 
-@router.post("/sessions/{session_id}/refusals/{refusal_id}/verdict", status_code=204)
+@router.post(
+    "/sessions/{session_id}/refusals/{refusal_id}/verdict",
+    status_code=204,
+    responses=error_responses({409: "Conflict"}),
+)
 async def judge_refusal(session: LiveSession, refusal_id: str, payload: RefusalVerdict) -> None:
     """Record that held page JavaScript takes a final step: it waits on the user's approval from now."""
     log.set(browser={"session_id": session.session_id, "operation": "judge"})
@@ -321,7 +333,7 @@ async def judge_refusal(session: LiveSession, refusal_id: str, payload: RefusalV
         raise HTTPException(status.HTTP_409_CONFLICT, detail=ConflictReason.NOT_JUDGEABLE) from exc
 
 
-@router.post("/sessions/{session_id}/type")
+@router.post("/sessions/{session_id}/type", responses=error_responses({409: "Conflict"}))
 async def type_secret(
     request: Request, session: LiveSession, payload: TypeSecretRequest
 ) -> TypedSecret:

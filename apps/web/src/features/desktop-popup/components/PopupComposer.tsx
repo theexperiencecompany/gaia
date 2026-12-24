@@ -2,10 +2,10 @@
 
 import { InputGroup, TextField } from "@heroui/react";
 import { Cancel01Icon } from "@icons";
+import { toneVariants } from "@shared/cards/tone";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { toneVariants } from "@/components/shared/tone";
 import { useChatRows } from "@/features/chat/hooks/useChatRows";
 import { sendMessage } from "@/features/chat/live/sendMessage";
 import { useElectron } from "@/hooks/useElectron";
@@ -98,7 +98,7 @@ export default function PopupComposer({
             className={inputVariants({
               placeholder: "muted",
               className: toneVariants({
-                tone: "strong",
+                tone: "ink",
                 className: "px-1.5 text-sm outline-none",
               }),
             })}
@@ -115,7 +115,7 @@ export default function PopupComposer({
               onPress={dismissPopup}
               aria-label="Close"
               tone="faint"
-              hoverTone="bright"
+              hoverTone="ink"
               className="h-6 min-h-6 w-6 max-w-6 min-w-6 shrink-0"
             >
               <Cancel01Icon className="size-3.5" />

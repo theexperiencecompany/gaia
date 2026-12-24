@@ -19,6 +19,7 @@ from app.models.hil_models import ApprovalDescription, ApprovalDetail
 from app.services.connectors.commands import CallPlan, subcommand_words
 from app.services.hil.phrasing import capitalise, humanise_key, is_hidden_key, whole
 from app.utils.general_utils import clip_text
+from app.utils.narrowing import is_json_object
 
 _METHOD_VERB = {
     "GET": "read",
@@ -140,7 +141,7 @@ def _body_facts(body: str) -> list[ApprovalDetail]:
         parsed: object = json.loads(body)
     except json.JSONDecodeError:
         return []
-    if not isinstance(parsed, dict):
+    if not is_json_object(parsed):
         return []
     facts = [
         fact

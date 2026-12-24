@@ -1,0 +1,45 @@
+import type { ReactNode } from "react";
+import { Modal, Platform, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useHold } from "@/lib/holds";
+import { colors } from "./theme";
+
+interface PageSheetProps {
+  isOpen: boolean;
+  onClose: () => void;
+  testID?: string;
+  children: ReactNode;
+}
+
+/** The system's page sheet, dragged down to close; Android gives it the whole screen, so it keeps clear of the status bar. */
+export function PageSheet({
+  isOpen,
+  onClose,
+  testID,
+  children,
+}: PageSheetProps) {
+  const insets = useSafeAreaInsets();
+  useHold(isOpen);
+  return (
+    <Modal
+      visible={isOpen}
+      animationType="slide"
+      presentationStyle="pageSheet"
+      onRequestClose={onClose}
+    >
+      <View
+        testID={testID}
+        style={[
+          styles.sheet,
+          Platform.OS === "android" && { paddingTop: insets.top },
+        ]}
+      >
+        {children}
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  sheet: { flex: 1, backgroundColor: colors.bgElevated },
+});

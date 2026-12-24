@@ -12,7 +12,7 @@ Covers:
 """
 
 import asyncio
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Generator
 from contextlib import contextmanager
 from dataclasses import replace
 import hashlib
@@ -25,6 +25,7 @@ import httpx
 from langchain_core.callbacks import (
     AsyncCallbackHandler,
     BaseCallbackHandler,
+    BaseCallbackManager,
     UsageMetadataCallbackHandler,
 )
 from langchain_core.language_models import BaseChatModel
@@ -147,6 +148,7 @@ from tests.helpers import (
     SilentAfterStream,
     create_fake_llm,
     emitted_log_records,
+    last_await,
     sse_response,
     workers_ai_over,
 )
@@ -157,7 +159,7 @@ from tests.helpers import (
 
 
 @contextmanager
-def _metered_for_real() -> Iterator[AsyncMock]:
+def _metered_for_real() -> Generator[AsyncMock]:
     """Meter through the real record_llm_call, its budget and ledger writes stubbed; yield a spy on it."""
     with (
         patch("app.services.llm_metering.record_model_call_usage", new=AsyncMock()),
@@ -183,7 +185,10 @@ def _no_retry_backoff(monkeypatch: pytest.MonkeyPatch) -> None:
 def _handlers(config: RunnableConfig | None) -> list[BaseCallbackHandler]:
     """Return the callback handlers a model attempt was handed, under the retry run's manager or as a list."""
     callbacks = (config or {}).get("callbacks") or []
-    return list(callbacks) if isinstance(callbacks, list) else list(callbacks.handlers)
+    return cast(
+        "list[BaseCallbackHandler]",
+        list(callbacks) if isinstance(callbacks, list) else list(callbacks.handlers),
+    )
 
 
 # The identity every auxiliary one-shot now states about itself. These tests are
@@ -996,7 +1001,7 @@ class TestAinvokeLlm:
 
     @staticmethod
     def _on(provider: str) -> RunnableConfig:
-        return cast(RunnableConfig, {"configurable": {"provider": provider}})
+        return {"configurable": {"provider": provider}}
 
     async def test_a_returned_call_counts_ok_for_its_lane_provider(self) -> None:
         labels = {"provider": "gemini", "outcome": "ok"}
@@ -1228,7 +1233,7 @@ class TestAinvokeLlm:
                 primary, [HumanMessage(content="hi")], config=config, label="memory_extraction"
             )
 
-        context = record.await_args.kwargs["context"]
+        context = last_await(record).kwargs["context"]
         assert context.agent_name == "memory_extraction"
         # Never the user's allowance: a memory save is work GAIA chose to do.
         assert context.background is True
@@ -1253,7 +1258,7 @@ class TestAinvokeLlm:
         ):
             await ainvoke_llm(primary, [HumanMessage(content="hi")], config=RunnableConfig())
 
-        assert record.await_args.kwargs["context"].duration_ms == 499
+        assert last_await(record).kwargs["context"].duration_ms == 499
 
     async def test_an_auxiliary_call_with_a_bare_config_attributes_nothing_it_lacks(self) -> None:
         """Most one-shots run outside any conversation; their ledger rows say so rather than inheriting whichever ids happened to be around."""
@@ -1262,7 +1267,7 @@ class TestAinvokeLlm:
         with patch(f"{_CLIENT}._record_auxiliary_usage", new_callable=AsyncMock) as record:
             await ainvoke_llm(primary, [HumanMessage(content="hi")], config=RunnableConfig())
 
-        context = record.await_args.kwargs["context"]
+        context = last_await(record).kwargs["context"]
         assert context.conversation_id is None
         assert context.thread_id is None
         assert context.workflow_id is None
@@ -1741,7 +1746,7 @@ class TestFallbackHandover:
 
         with (
             patch(f"{_CLIENT}.record_llm_call", new=AsyncMock(return_value=0.1)),
-            patch(f"{_CLIENT}.record_failed_llm_call", new=AsyncMock()),
+            patch(f"{_CLIENT}.record_failed_llm_call", autospec=True),
             emitted_log_records() as records,
             pytest.raises(BadRequestError),
         ):
@@ -1822,9 +1827,9 @@ class TestMemoryLaneProviderSelection:
         assert result.fact == "from-aux"
         # The handover is the whole call, not just the runnable: a dropped
         # argument here silently re-defaults it on the lane that actually runs.
-        assert mock_ainvoke.await_args.args == (mock_aux_runnable.return_value, "transcript")
+        assert last_await(mock_ainvoke).args == (mock_aux_runnable.return_value, "transcript")
         assert mock_aux_runnable.call_args.args == (_Extracted, config, options)
-        kwargs = dict(mock_ainvoke.await_args.kwargs)
+        kwargs = dict(last_await(mock_ainvoke).kwargs)
         fallback = kwargs.pop("fallback")
         assert kwargs == {
             "config": config,
@@ -1858,7 +1863,7 @@ class TestMemoryLaneProviderSelection:
         result = await ainvoke_structured_gemini(_Extracted, "transcript", label="memory:extract")
 
         assert result.fact == "from-aux"
-        assert mock_ainvoke.await_args.kwargs["fallback"] is None
+        assert last_await(mock_ainvoke).kwargs["fallback"] is None
 
     @patch("app.agents.llm.client.ainvoke_llm", new_callable=AsyncMock)
     @patch("app.agents.llm.client.resolve_model")
@@ -1888,8 +1893,8 @@ class TestMemoryLaneProviderSelection:
         # re-defaults it on the lane that actually runs.
         assert mock_memory_llm.call_args.kwargs["temperature"] == 0.4
         assert mock_memory_llm.return_value.with_structured_output.call_args.args[0] is _Extracted
-        assert mock_ainvoke.await_args.args == (structured, "transcript")
-        assert mock_ainvoke.await_args.kwargs == {
+        assert last_await(mock_ainvoke).args == (structured, "transcript")
+        assert last_await(mock_ainvoke).kwargs == {
             "config": config,
             "label": "memory:extract",
             "options": LLMInvokeOptions(timeout=9.0),
@@ -1922,8 +1927,8 @@ class TestMemoryLaneProviderSelection:
         mock_memory_llm.assert_not_called()
         # The handover is the whole call: a dropped argument silently
         # re-defaults it on the lane that actually runs.
-        assert mock_structured.await_args.args == (_Extracted, "transcript")
-        assert mock_structured.await_args.kwargs == {
+        assert last_await(mock_structured).args == (_Extracted, "transcript")
+        assert last_await(mock_structured).kwargs == {
             "label": "memory:extract",
             "config": config,
             "options": StructuredCallOptions(temperature=0.4, timeout=9.0),
@@ -2262,7 +2267,7 @@ class TestRecordAuxiliaryUsage:
                 *(t for t in asyncio.all_tasks() if t.get_name() == "llm_calls_ledger_insert")
             )
 
-        row = ledger.await_args.args[0]
+        row = last_await(ledger).args[0]
         completed = [
             c.kwargs
             for c in posthog.capture.call_args_list
@@ -2330,7 +2335,7 @@ class TestRecordAuxiliaryUsage:
             cb_cls.return_value.facts = ResponseFacts(generation_id="gen-wired")
             await ainvoke_llm(create_fake_llm(["ok"]), "hi", label="follow_up_actions")
 
-        assert rec.await_args.kwargs["facts"].generation_id == "gen-wired"
+        assert last_await(rec).kwargs["facts"].generation_id == "gen-wired"
 
     async def test_the_fallback_call_carries_the_generation_handler_too(self) -> None:
         """A fallback that drops the handler makes exactly the calls that changed provider unattributable; both invoke sites must attach it."""
@@ -2847,7 +2852,7 @@ class TestAinvokeStructured:
         ) as mock_invoke:
             await ainvoke_structured(self._Schema, "prompt", label="judge", config=config)
 
-        runnable = mock_invoke.await_args.args[0]
+        runnable = last_await(mock_invoke).args[0]
         assert isinstance(runnable, RunnableBinding)
         assert runnable.kwargs == {"session_id": "conv-1-aux"}
 
@@ -3354,19 +3359,16 @@ class TestFallbackRunsOnTheOtherProvider:
             raise ConnectionError("primary down")
 
         primary = RunnableLambda(_boom)
-        failed_lane_config: RunnableConfig = cast(
-            RunnableConfig,
-            {
-                "configurable": {
-                    "provider": "openrouter",
-                    "model": "dead-model",
-                    "model_kwargs": {"provider": {"only": ["dead-vendor"]}},
-                }
-            },
-        )
-        fallback_config: RunnableConfig = cast(
-            RunnableConfig, {"configurable": {"provider": "gemini", "model": "gemini-x"}}
-        )
+        failed_lane_config: RunnableConfig = {
+            "configurable": {
+                "provider": "openrouter",
+                "model": "dead-model",
+                "model_kwargs": {"provider": {"only": ["dead-vendor"]}},
+            }
+        }
+        fallback_config: RunnableConfig = {
+            "configurable": {"provider": "gemini", "model": "gemini-x"}
+        }
 
         result = await ainvoke_llm(
             primary,
@@ -3411,7 +3413,7 @@ class TestFallbackRunCarriesTheCallLabel:
             fallback=RunnableLambda(_record),
             options=LLMInvokeOptions(
                 max_attempts=1,
-                fallback_config=cast(RunnableConfig, {"configurable": {"provider": "gemini"}}),
+                fallback_config={"configurable": {"provider": "gemini"}},
             ),
             label="memory_extraction",
         )
@@ -3439,10 +3441,10 @@ class TestFallbackRunCarriesTheCallLabel:
             RunnableLambda(_primary),
             "hi",
             fallback=RunnableLambda(_fallback),
-            config=cast(RunnableConfig, {"configurable": {"user_id": USER_ID}}),
+            config={"configurable": {"user_id": USER_ID}},
             options=LLMInvokeOptions(
                 max_attempts=1,
-                fallback_config=cast(RunnableConfig, {"configurable": {"provider": "gemini"}}),
+                fallback_config={"configurable": {"provider": "gemini"}},
             ),
             label="memory_extraction",
         )
@@ -3766,7 +3768,7 @@ class TestTheInvokeTimeoutIsEnforced:
             await ainvoke_llm(
                 self._hanging_primary(),
                 [HumanMessage(content="hi")],
-                config=cast(RunnableConfig, {"configurable": {"provider": "gemini"}}),
+                config={"configurable": {"provider": "gemini"}},
                 options=LLMInvokeOptions(timeout=0.05, meter_auxiliary=False),
             )
 
@@ -4325,7 +4327,7 @@ class TestAuxiliaryCostSource:
             cb_cls.return_value.facts = ResponseFacts(cost=0.0123)
             await ainvoke_llm(create_fake_llm(["ok"]), "hi", label="follow_up_actions")
 
-        assert rec.await_args.kwargs["facts"].cost == 0.0123
+        assert last_await(rec).kwargs["facts"].cost == 0.0123
 
 
 class TestAuxiliaryGenerationIdAttribution:
@@ -4428,12 +4430,12 @@ class TestFailedCallsReachTheLedger:
         """One row per call, not per attempt — the retry wrapper is already exhausted by the time this seam sees the exception; the caller still sees the error."""
         primary = self._runnable(TimeoutError("provider never answered"))
 
-        with patch(f"{_CLIENT}.record_failed_llm_call", new_callable=AsyncMock) as failed:
+        with patch(f"{_CLIENT}.record_failed_llm_call", autospec=True) as failed:
             with pytest.raises(TimeoutError):
                 await ainvoke_llm(primary, [HumanMessage(content="hi")], label="memory:extraction")
 
-        failed.assert_awaited_once()
-        context = failed.await_args.kwargs["context"]
+        failed.assert_called_once()
+        context = failed.call_args.kwargs["context"]
         assert context.agent_name == "memory:extraction"
         # A failure is described like a success or the two cannot be compared.
         assert context.channel == "system"
@@ -4447,12 +4449,12 @@ class TestFailedCallsReachTheLedger:
             configurable={"user_id": USER_ID, "conversation_source": "telegram"}
         )
 
-        with patch(f"{_CLIENT}.record_failed_llm_call", new_callable=AsyncMock) as failed:
+        with patch(f"{_CLIENT}.record_failed_llm_call", autospec=True) as failed:
             with pytest.raises(TimeoutError):
                 await ainvoke_llm(primary, [HumanMessage(content="hi")], config=config)
 
-        assert failed.await_args.kwargs["model_name"] == "deepseek/deepseek-v4-flash"
-        assert failed.await_args.kwargs["context"].channel == "telegram"
+        assert failed.call_args.kwargs["model_name"] == "deepseek/deepseek-v4-flash"
+        assert failed.call_args.kwargs["context"].channel == "telegram"
 
     async def test_the_error_row_classifies_the_failure_and_times_it(self) -> None:
         """error_family is what an operator groups by, and latency tells a fast death from a hang; the clock is pinned to avoid noise-scale ambiguity."""
@@ -4461,36 +4463,36 @@ class TestFailedCallsReachTheLedger:
         config = RunnableConfig(configurable={"user_id": "u-7"})
 
         with (
-            patch(f"{_CLIENT}.record_failed_llm_call", new_callable=AsyncMock) as failed,
+            patch(f"{_CLIENT}.record_failed_llm_call", autospec=True) as failed,
             patch.object(time, "monotonic", lambda: next(clock, 100.4994)),
         ):
             with pytest.raises(TimeoutError):
                 await ainvoke_llm(primary, [HumanMessage(content="hi")], config=config)
 
-        assert isinstance(failed.await_args.kwargs["error"], TimeoutError)
+        assert isinstance(failed.call_args.kwargs["error"], TimeoutError)
         # Whose call failed — an error rate with no user cannot be triaged.
-        assert failed.await_args.kwargs["user_id"] == "u-7"
-        assert failed.await_args.kwargs["context"].duration_ms == 499
+        assert failed.call_args.kwargs["user_id"] == "u-7"
+        assert failed.call_args.kwargs["context"].duration_ms == 499
 
     async def test_a_failure_with_no_user_records_none_rather_than_a_string(self) -> None:
         """System lanes fail too. "None" would look like a real user id."""
         primary = self._runnable(TimeoutError("x"))
 
-        with patch(f"{_CLIENT}.record_failed_llm_call", new_callable=AsyncMock) as failed:
+        with patch(f"{_CLIENT}.record_failed_llm_call", autospec=True) as failed:
             with pytest.raises(TimeoutError):
                 await ainvoke_llm(primary, [HumanMessage(content="hi")])
 
-        assert failed.await_args.kwargs["user_id"] is None
+        assert failed.call_args.kwargs["user_id"] is None
 
     async def test_a_cancelled_turn_is_not_recorded_as_a_provider_failure(self) -> None:
         """The user closing the tab is not the provider failing; recording it would inflate the error rate with our own cancellations."""
         primary = self._runnable(asyncio.CancelledError())
 
-        with patch(f"{_CLIENT}.record_failed_llm_call", new_callable=AsyncMock) as failed:
+        with patch(f"{_CLIENT}.record_failed_llm_call", autospec=True) as failed:
             with pytest.raises(asyncio.CancelledError):
                 await ainvoke_llm(primary, [HumanMessage(content="hi")])
 
-        failed.assert_not_awaited()
+        failed.assert_not_called()
 
     async def test_a_call_the_fallback_rescued_books_no_error_row(self) -> None:
         """The fallback answering IS the call succeeding; an error row here would double-count a turn the user got a reply for."""
@@ -4499,12 +4501,12 @@ class TestFailedCallsReachTheLedger:
         fallback.ainvoke = AsyncMock(return_value=AIMessage(content="rescued"))
         fallback.bind = MagicMock(return_value=fallback)
 
-        with patch(f"{_CLIENT}.record_failed_llm_call", new_callable=AsyncMock) as failed:
+        with patch(f"{_CLIENT}.record_failed_llm_call", autospec=True) as failed:
             result = await ainvoke_llm(primary, [HumanMessage(content="hi")], fallback=fallback)
 
         assert isinstance(result, AIMessage)
         assert result.content == "rescued"
-        failed.assert_not_awaited()
+        failed.assert_not_called()
 
 
 class TestRequestedModel:
@@ -4680,7 +4682,7 @@ class TestWithUsageHandler:
 
     def test_a_live_manager_is_copied_and_extended(self) -> None:
         """Graph nodes forward a config whose callbacks is a live manager; mutating it in place would leak this call's handler into the graph run."""
-        manager = MagicMock()
+        manager = MagicMock(spec=BaseCallbackManager)
         copied = MagicMock()
         manager.copy.return_value = copied
         handler = UsageMetadataCallbackHandler()
@@ -4830,7 +4832,7 @@ class TestCallProvider:
 
     @staticmethod
     def _on(provider: str) -> RunnableConfig:
-        return cast(RunnableConfig, {"configurable": {"provider": provider}})
+        return {"configurable": {"provider": provider}}
 
     def test_the_lane_named_in_the_config_outranks_the_client(self) -> None:
         client = ChatOpenRouter(model="m", api_key=SecretStr("k"))
@@ -4889,3 +4891,21 @@ class TestInvokeContextCauseSeq:
         )
 
         assert context.cause_seq is None
+
+
+def test_openrouter_without_a_key_fails_naming_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(client_module.settings, "GAIA_SIM_MODE", False)
+    config = MagicMock(base_url=None, model="a-model", api_key=None)
+    monkeypatch.setattr(client_module, "_require_provider_config", MagicMock(return_value=config))
+
+    with pytest.raises(RuntimeError, match=r"^OPENROUTER_API_KEY is not set$"):
+        client_module.init_openrouter_llm().loader_func()
+
+
+def test_a_provider_with_no_chat_model_says_so() -> None:
+    with pytest.raises(RuntimeError, match=r"^this provider has no chat model$"):
+        client_module._named(None)
+
+
+def test_a_silent_metered_call_still_names_who_pays() -> None:
+    assert client_module.silent_metered_config("u-1")["configurable"] == {"user_id": "u-1"}

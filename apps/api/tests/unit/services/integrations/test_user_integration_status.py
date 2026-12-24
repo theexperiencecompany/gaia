@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from unittest.mock import AsyncMock, MagicMock, patch, sentinel
 
 import pytest
+from tests.helpers import last_await
 
 from app.constants.integrations import INTEGRATION_STATUS_UPDATE_EVENT, IntegrationStatus
 from app.constants.log_tags import LogTag
@@ -83,7 +84,7 @@ def _connection(
 @contextmanager
 def _connect_seams(
     get_pool: AsyncMock, enqueue: AsyncMock, *, report: AsyncMock | None = None
-) -> Iterator[AsyncMock]:
+) -> Generator[AsyncMock]:
     """Stub Redis, every hook's ARQ enqueue and the page push; the integration hooks run for real."""
     broadcast = AsyncMock()
     with (
@@ -151,14 +152,14 @@ class TestPublishConnected:
         ]
         assert fired.args[2:] == ([INTEGRATION_CONNECTED_TRIGGER], None, "user-1", connected)
 
-    async def test_a_reauth_of_a_live_connection_queues_only_the_scout_and_the_resume(
+    async def test_a_reauth_of_a_live_connection_queues_only_the_resume(
         self,
     ) -> None:
         enqueue = AsyncMock()
         with _connect_seams(AsyncMock(return_value=sentinel.pool), enqueue):
             await publish_connected(_connection("linear", newly_connected=False))
 
-        assert _queued_tasks(enqueue) == [LEARN_SCOUT_TASK, RESUME_PAUSED_WORK_TASK]
+        assert _queued_tasks(enqueue) == [RESUME_PAUSED_WORK_TASK]
 
     async def test_gmail_is_learned_like_any_other_app(self) -> None:
         enqueue = AsyncMock()
@@ -203,7 +204,7 @@ class TestConnectTransition:
             await update_user_integration_status("user-1", "linear", IntegrationStatus.CONNECTED)
 
         mark_connected.assert_awaited_once_with("user-1", "linear")
-        (connection,) = publish.await_args.args
+        (connection,) = last_await(publish).args
         assert (connection.newly_connected, connection.reconnected) == (True, True)
 
     async def test_a_status_other_than_connected_never_claims_a_connect(self) -> None:
@@ -246,6 +247,8 @@ class TestPausedWorkResumes:
         enqueue.assert_any_await(
             sentinel.pool, RESUME_PAUSED_WORK_TASK, "user-1", "posthog", None, True
         )
+        # Regression: a brief opening its MCP clients relearned every scout, daily.
+        assert LEARN_SCOUT_TASK not in _queued_tasks(enqueue)
 
     async def test_an_account_connect_queues_the_resume_for_that_account(self) -> None:
         enqueue = AsyncMock()

@@ -39,9 +39,7 @@ vi.mock("@/features/auth/hooks/useAuth", () => ({
   useAuth: () => ({ isAuthenticated: true, openLoginModal: vi.fn() }),
 }));
 
-const { useInlineIntegrationConnect } = await import(
-  "@/features/integrations/hooks/useInlineIntegrationConnect"
-);
+const { useInlineConnect } = await import("@shared/cards/useInlineConnect");
 const { useIntegrations } = await import(
   "@/features/integrations/hooks/useIntegrations"
 );
@@ -68,7 +66,7 @@ describe("a connect from the chat card", () => {
 
   it("shows a refused key in the card and raises no toast", async () => {
     harness.connect.mockRejectedValue(new Error(REFUSED));
-    const { result } = renderHook(() => useInlineIntegrationConnect("resend"), {
+    const { result } = renderHook(() => useInlineConnect("resend"), {
       wrapper: withQueryClient,
     });
 
@@ -88,7 +86,7 @@ describe("a connect from the chat card", () => {
       accountLabel: "heygaia.io",
       toolsCount: null,
     });
-    const { result } = renderHook(() => useInlineIntegrationConnect("resend"), {
+    const { result } = renderHook(() => useInlineConnect("resend"), {
       wrapper: withQueryClient,
     });
 

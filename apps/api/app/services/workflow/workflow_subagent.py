@@ -26,12 +26,12 @@ from langchain_core.messages import (
 )
 from langchain_core.runnables import RunnableConfig
 from langgraph.errors import GraphRecursionError
-from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import StreamWriter
 
 from app.agents.context.assemble import assemble_context
 from app.agents.context.section_context import SectionContext, SectionScope
 from app.agents.context.tiers import AgentTier
+from app.agents.core.graph_manager import CompiledAgentGraph
 from app.agents.core.held_replies import HeldReplies
 from app.agents.core.stream_utils import extract_tool_entries_from_update
 from app.agents.core.subagents.base_subagent import SubAgentFactory, SubAgentToolConfig
@@ -93,7 +93,7 @@ FALLBACK_CLARIFY_JSON = (
 )
 
 # Singleton for the workflow subagent graph
-_workflow_subagent_graph: CompiledStateGraph | None = None
+_workflow_subagent_graph: CompiledAgentGraph | None = None
 
 WORKFLOW_SUBAGENT_CATEGORY = "workflow_subagent"
 WORKFLOW_SUBAGENT_RISK = CategoryRisk(
@@ -115,7 +115,7 @@ def register_workflow_subagent_tools(tool_registry: ToolRegistry) -> None:
         )
 
 
-async def get_workflow_subagent() -> CompiledStateGraph:
+async def get_workflow_subagent() -> CompiledAgentGraph:
     """
     Get or create the workflow subagent graph (singleton).
 
@@ -307,7 +307,7 @@ class WorkflowSubagentRunner:
 
     @staticmethod
     async def _forced_finalize(
-        subagent_graph: CompiledStateGraph,
+        subagent_graph: CompiledAgentGraph,
         config: RunnableConfig,
         stream_writer: StreamWriter | None,
         emitted_tool_calls: set[str],
@@ -367,20 +367,19 @@ class WorkflowSubagentRunner:
             return
         if chunk and isinstance(chunk, AIMessageChunk):
             held.hold(chunk, metadata)
-        elif chunk and isinstance(chunk, ToolMessage):
-            if stream_writer:
-                stream_writer(
-                    {
-                        "tool_output": {
-                            "tool_call_id": chunk.tool_call_id,
-                            "output": chunk.text(),
-                        }
+        elif chunk and isinstance(chunk, ToolMessage) and stream_writer:
+            stream_writer(
+                {
+                    "tool_output": {
+                        "tool_call_id": chunk.tool_call_id,
+                        "output": chunk.text(),
                     }
-                )
+                }
+            )
 
     @staticmethod
     async def _stream_turn(
-        subagent_graph: CompiledStateGraph,
+        subagent_graph: CompiledAgentGraph,
         state: Mapping[str, object],
         config: RunnableConfig,
         stream_writer: StreamWriter | None,

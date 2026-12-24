@@ -2,9 +2,9 @@
 
 import { Modal } from "@heroui/react";
 import type { ConnectorCardInfo } from "@shared/api/generated";
+import { useConnectAttempt } from "@shared/cards/useConnectAttempt";
 import { useCallback } from "react";
 import { ConnectorConnect } from "@/features/integrations/components/ConnectorConnect";
-import { useConnectAttempt } from "@/features/integrations/hooks/useConnectAttempt";
 import type {
   ConnectMethod,
   KeyCredentials,
@@ -93,7 +93,7 @@ export const BearerTokenModal: React.FC<BearerTokenModalProps> = ({
               <Modal.Heading className="text-xl font-semibold">
                 Connect {integrationName}
               </Modal.Heading>
-              <p className="text-sm font-normal text-zinc-400">
+              <p className="text-sm font-normal text-ink-muted">
                 {connector
                   ? connector.capability
                   : "Paste the API key this server gave you."}

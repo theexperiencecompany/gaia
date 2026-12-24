@@ -2,9 +2,12 @@
 
 import { Modal, Spinner } from "@heroui/react";
 import { AlertCircleIcon } from "@icons";
+import { toneVariants } from "@shared/cards/tone";
 import type React from "react";
-import { modalVariants } from "@/components/shared/controlVariants";
-import { toneVariants } from "@/components/shared/tone";
+import {
+  hairlineVariants,
+  modalVariants,
+} from "@/components/shared/controlVariants";
 import { MarkdownRenderer } from "@/features/chat";
 
 interface MarkdownViewerModalProps {
@@ -38,8 +41,8 @@ function renderBody({
   if (hasError) {
     return (
       <div className="flex flex-col items-center gap-2 py-12 text-center">
-        <AlertCircleIcon width={28} height={28} className="text-red-400" />
-        <p className="text-sm text-zinc-400">{errorMessage}</p>
+        <AlertCircleIcon width={28} height={28} className="text-danger" />
+        <p className="text-sm text-ink-muted">{errorMessage}</p>
       </div>
     );
   }
@@ -47,7 +50,7 @@ function renderBody({
     return <MarkdownRenderer content={content} className="text-sm" />;
   }
   return (
-    <p className="py-8 text-center text-sm text-zinc-500">
+    <p className="py-8 text-center text-sm text-ink-faint">
       No content available.
     </p>
   );
@@ -74,14 +77,20 @@ const MarkdownViewerModal: React.FC<MarkdownViewerModalProps> = ({
           <Modal.Dialog
             className={modalVariants({
               size: "3xl",
-              className: "bg-zinc-900 border border-zinc-800",
+              surface: "inset",
+              className: hairlineVariants(),
             })}
           >
             <Modal.CloseTrigger aria-label="Close" />
-            <Modal.Header className="border-b border-zinc-800 pb-3">
+            <Modal.Header
+              className={hairlineVariants({
+                side: "bottom",
+                className: "pb-3",
+              })}
+            >
               <Modal.Heading
                 className={toneVariants({
-                  tone: "bright",
+                  tone: "ink",
                   className: "text-sm font-medium",
                 })}
               >

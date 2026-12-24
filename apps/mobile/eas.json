@@ -1,35 +1,34 @@
 {
   "cli": {
     "version": "25.3.0",
-    "appVersionSource": "remote"
+    "appVersionSource": "local"
   },
   "build": {
     "development": {
       "developmentClient": true,
       "distribution": "internal",
-      "env": {
-        "NODE_ENV": "development"
-      }
-    },
-    "preview": {
-      "distribution": "internal",
       "android": {
         "buildType": "apk"
       },
       "env": {
-        "NODE_ENV": "production",
+        "APP_VARIANT": "development"
+      }
+    },
+    "preview": {
+      "distribution": "internal",
+      "channel": "production",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
         "EXPO_PUBLIC_API_URL": "https://api.heygaia.io"
       }
     },
-    "production": {
-      "autoIncrement": true,
-      "env": {
-        "NODE_ENV": "production",
-        "EXPO_PUBLIC_API_URL": "https://api.heygaia.io"
+    "simulator": {
+      "extends": "preview",
+      "ios": {
+        "simulator": true
       }
     }
-  },
-  "submit": {
-    "production": {}
   }
 }

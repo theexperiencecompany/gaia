@@ -17,7 +17,7 @@ from langchain_core.tools import BaseTool
 from app.agents.middleware.accounting import LLMAccountingMiddleware
 from app.agents.middleware.browser_session_tools import BrowserSessionToolsMiddleware
 from app.agents.middleware.browser_stop import BrowserStopMiddleware
-from app.agents.middleware.compaction import WorkspaceCompactionMiddleware
+from app.agents.middleware.compaction import ToolRules, WorkspaceCompactionMiddleware
 from app.agents.middleware.empty_completion import EmptyCompletionRetryMiddleware
 from app.agents.middleware.hil_approval import HILApprovalMiddleware
 from app.agents.middleware.interrupted_lookups import InterruptedLookupsMiddleware
@@ -115,7 +115,7 @@ class LoopGuardOptions:
 def create_middleware_stack(
     *,
     agent_name: str = "agent",
-    chat_llm: LanguageModelLike,
+    chat_llm: LanguageModelLike | None,
     accounting: AccountingOptions = AccountingOptions(),
     subagent: SubagentStackOptions = SubagentStackOptions(),
     context: ContextOptions = ContextOptions(),
@@ -198,8 +198,9 @@ def create_middleware_stack(
             compaction_threshold=context.compaction_threshold,
             max_output_chars=context.max_output_chars,
             context_window=DEFAULT_MAX_TOKENS,
-            excluded_tools=context.compaction_excluded_tools,
-            max_output_records=RECORD_LIMITED_TOOLS,
+            tool_rules=ToolRules(
+                excluded=context.compaction_excluded_tools, max_records=RECORD_LIMITED_TOOLS
+            ),
             summary_llm=chat_llm,
         )
         middleware.append(compaction)
@@ -224,7 +225,7 @@ def create_middleware_stack(
 
 def create_executor_middleware(
     *,
-    chat_llm: LanguageModelLike,
+    chat_llm: LanguageModelLike | None,
     subagent: SubagentStackOptions | None = None,
 ) -> AgentMiddlewareStack:
     """Create middleware stack for the executor agent: SubagentMiddleware plus summarization/compaction.
@@ -280,7 +281,7 @@ def create_comms_middleware(
 
 
 def create_comms_history_fold(
-    chat_llm: LanguageModelLike,
+    chat_llm: LanguageModelLike | None,
 ) -> WorkspaceArchivingSummarizationMiddleware:
     """Return the summarizer that folds a settled comms thread past its budget, off any reply's path."""
     return WorkspaceArchivingSummarizationMiddleware(
@@ -293,7 +294,7 @@ def create_comms_history_fold(
 
 def create_subagent_middleware(
     *,
-    chat_llm: LanguageModelLike,
+    chat_llm: LanguageModelLike | None,
     agent_name: str = "provider_subagent",
     subagent: SubagentStackOptions = SubagentStackOptions(),
 ) -> AgentMiddlewareStack:
@@ -305,9 +306,8 @@ def create_subagent_middleware(
     below the executor.
     """
     # Only the executor spawns; whatever a caller passed, a subagent's stack
-    # never carries the spawn middleware (see the docstring). Annotated so the
-    # dataclasses.replace return type is explicit at the call site below.
-    child_subagent: SubagentStackOptions = replace(subagent, enabled=False)
+    # never carries the spawn middleware (see the docstring).
+    child_subagent = replace(subagent, enabled=False)
     return create_middleware_stack(
         agent_name=agent_name,
         chat_llm=chat_llm,

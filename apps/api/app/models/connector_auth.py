@@ -197,7 +197,7 @@ class KeyAuth(BaseModel):
         ]
 
     def used_values(self) -> set[str]:
-        return set().union(*(template_values(t) for t in self.templates()))
+        return {value for template in self.templates() for value in template_values(template)}
 
     @field_validator("token_url")
     @classmethod

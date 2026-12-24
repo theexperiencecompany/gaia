@@ -54,7 +54,7 @@ function TerminalOutput({
       {failed && (
         <p className="text-xs text-danger">
           The command failed.{" "}
-          <span className="text-zinc-500">(Exit {terminal.exit_code})</span>
+          <span className="text-ink-faint">(Exit {terminal.exit_code})</span>
         </p>
       )}
       <div className="relative">

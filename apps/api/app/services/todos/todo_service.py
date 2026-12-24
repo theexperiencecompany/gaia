@@ -1,6 +1,6 @@
 import asyncio
 from collections import Counter
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from http import HTTPStatus
@@ -272,7 +272,7 @@ async def _refuse_a_reopen_under_a_closed_parent(user_id: str, todo_ids: list[st
 @asynccontextmanager
 async def reopening_todos(
     user_id: str, todo_ids: list[str], *, reopening: bool, by: ActivityFacts
-) -> AsyncIterator[None]:
+) -> AsyncGenerator[None]:
     """Wrap the write that reopens the completed todos among todo_ids.
 
     Before it, a ref another open todo holds is refused and each reopened todo's ref is

@@ -5,11 +5,13 @@ Each runs the real script; the API half talks to the local fake GitHub.
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 import os
 import subprocess
 
 from github_fake import FakeGitHub, Reply, Request, run_runner
 import pytest
+import runner
 
 SHA = "a" * 40
 OTHER_SHA = "b" * 40
@@ -30,6 +32,31 @@ def test_the_memory_guard_caps_pytest_workers() -> None:
     assert values["PYTEST_XDIST_N"] == "1"
     assert values["PYTEST_XDIST"] == "1"
     assert "memory-capped" in proc.stderr
+
+
+def test_the_memory_guard_caps_checks_run_at_once() -> None:
+    """Regression: a 15-core laptop with 4 GB free ran six checks at once and swapped."""
+    proc = run_runner("parallel", "--nx", env=plain_env(CHECK_GB="100000"))
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout.strip() == "1"
+    assert "memory-capped" in proc.stderr
+
+
+VM_STAT = """Mach Virtual Memory Statistics: (page size of 16384 bytes)
+Pages free:                                     7544.
+Pages inactive:                               286464.
+Pages wired down:                             347572.
+Pages purgeable:                                1000.
+"Translation faults":                    25308918025.
+File-backed pages:                            213389.
+Anonymous pages:                              366562.
+Pages stored in compressor:                  1119276.
+Pages occupied by compressor:                 579074.
+"""
+
+
+def test_macos_used_memory_counts_wired_and_compressed_but_not_file_cache() -> None:
+    assert runner.macos_used_bytes(VM_STAT) == (366562 - 1000 + 347572 + 579074) * 16384
 
 
 # ── cancel-superseded ───────────────────────────────────────────────────────
@@ -219,7 +246,7 @@ def queue_reply(*live: str, state: str = "AWAITING_CHECKS") -> Reply:
 
 def queue_cancel(
     github: FakeGitHub,
-    runs: list[dict[str, object]],
+    runs: Sequence[Mapping[str, object]],
     queue: Reply,
 ) -> subprocess.CompletedProcess[str]:
     def listing(req: Request) -> Reply:
@@ -366,3 +393,47 @@ def test_a_superseded_deploy_no_runner_picked_up_is_cancelled(
     assert proc.returncode == 0, proc.stderr
     posts = [r.path for r in github.requests if r.method == "POST"]
     assert posts == ["/repos/theexperiencecompany/gaia/actions/runs/90/force-cancel"]
+
+
+# ── rescope ─────────────────────────────────────────────────────────────────
+
+ALREADY_RUNNING = Reply(403, {"message": "This workflow is already running"})
+
+
+def rescope(
+    github: FakeGitHub, listed: str, cancels: Reply, reruns: list[Reply]
+) -> subprocess.CompletedProcess[str]:
+    """Run rescope against a head run that is completed by the time it is read on its own."""
+    github.on(
+        "GET",
+        r"/actions/workflows/ci.yml/runs$",
+        Reply(200, {"workflow_runs": [{"id": 90, "status": listed}]}),
+    )
+    github.on("GET", r"/actions/runs/90$", Reply(200, {"id": 90, "status": "completed"}))
+    github.on("POST", r"/runs/90/force-cancel$", cancels)
+    github.on("POST", r"/runs/90/rerun$", *reruns)
+    return run_runner("rescope", "ci.yml", env=github.env(HEAD_SHA=SHA, POLL_SECS="0"))
+
+
+def test_a_run_that_ends_before_its_cancel_is_still_rerun_on_the_new_base(
+    github: FakeGitHub,
+) -> None:
+    ended = Reply(409, {"message": "Cannot cancel a workflow run that is completed."})
+    proc = rescope(github, "in_progress", ended, [Reply(201, {})])
+    assert proc.returncode == 0, proc.stderr
+    assert github.posts() == ["force-cancel", "rerun"]
+
+
+def test_a_run_another_retarget_already_rerun_is_restarted(github: FakeGitHub) -> None:
+    """That re-run may have read the older base, so it is stopped and re-run again."""
+    proc = rescope(github, "completed", Reply(202, {}), [ALREADY_RUNNING, Reply(201, {})])
+    assert proc.returncode == 0, proc.stderr
+    assert github.posts() == ["rerun", "force-cancel", "rerun"]
+
+
+def test_a_rerun_refused_for_another_reason_fails(github: FakeGitHub) -> None:
+    denied = Reply(403, {"message": "Resource not accessible by integration"})
+    proc = rescope(github, "completed", Reply(202, {}), [denied])
+    assert proc.returncode != 0
+    assert "Resource not accessible" in proc.stdout + proc.stderr
+    assert github.posts() == ["rerun"]

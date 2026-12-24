@@ -39,6 +39,7 @@ import {
   handleCardTap,
   hashLogIdentifier,
   type IncomingMedia,
+  type LivePhotos,
   type OutboundFile,
   type PlatformName,
   REACTION_OUTCOME,
@@ -46,6 +47,7 @@ import {
   recordBotFailure,
   redeemLinkCode,
   renderForPlatform,
+  retryTransientPlatformCall,
   type SentMessage,
   sanitizeErrorForLog,
   setPlatformConnected,
@@ -63,7 +65,11 @@ import {
 import { editHtml, sendHtml } from "./html";
 import { downloadTelegramFile, telegramIncomingMedia } from "./inbound-media";
 import { hasTelegramMention, stripTelegramMention } from "./mention";
-import { sendTelegramFile, sendTelegramPhotoUrl } from "./outbound-media";
+import {
+  sendTelegramFile,
+  sendTelegramPhotoUrl,
+  telegramLivePhotos,
+} from "./outbound-media";
 import { widgetQueryOf } from "./widgets/widget-api";
 
 /** Telegram clears the "typing…" chat action after ~5s; refresh on that cadence. */
@@ -84,6 +90,10 @@ export class TelegramAdapter extends BaseBotAdapter {
   private token!: string;
   private botUsername: string | undefined;
   private readonly adapterLogger = createBotLogger("telegram", "adapter");
+  protected override readonly livePhotos: LivePhotos = telegramLivePhotos(
+    () => this.bot.api,
+    this.adapterLogger,
+  );
 
   // ---------------------------------------------------------------------------
   // Lifecycle
@@ -104,7 +114,9 @@ export class TelegramAdapter extends BaseBotAdapter {
     this.bot.use(sequentialize((ctx: Context) => ctx.chat?.id.toString()));
     this.registerErrorHandler();
     // Cache the bot username upfront to avoid calling getMe() on every message
-    const botInfo = await this.bot.api.getMe();
+    const botInfo = await retryTransientPlatformCall(() =>
+      this.bot.api.getMe(),
+    );
     this.botUsername = botInfo.username;
   }
 

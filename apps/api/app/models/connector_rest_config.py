@@ -65,7 +65,7 @@ class RestConfig(BaseModel):
     def host_value(self) -> str | None:
         """Name the field the whole host comes from: the user's own host."""
         match = _WHOLE_HOST_RE.fullmatch(self._host)
-        return None if match is None else match.group(1)
+        return None if match is None else str(match[1])
 
     @property
     def account_value(self) -> str | None:

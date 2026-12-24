@@ -21,6 +21,12 @@ RUN corepack enable && corepack prepare pnpm@10.17.1 --activate
 COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
 COPY patches ./patches
 
+# The manifests alone, so a source change reuses the installed packages.
+COPY libs/shared/ts/package.json ./libs/shared/ts/
+COPY apps/bots/${BOT_NAME}/package.json ./apps/bots/${BOT_NAME}/
+RUN --mount=type=cache,id=gaia-pnpm-bots,target=/root/.local/share/pnpm/store \
+    pnpm install --frozen-lockfile --filter "@gaia/bot-${BOT_NAME}..."
+
 # Copy shared lib (bundled into output by tsup) and the target bot. The bot
 # identity JSON sits one level above libs/shared/ts and is imported by the
 # shared constants module, so it has to travel with the same copy.
@@ -28,13 +34,9 @@ COPY libs/shared/ts ./libs/shared/ts
 COPY libs/shared/bot-identity.json ./libs/shared/
 COPY apps/bots/${BOT_NAME} ./apps/bots/${BOT_NAME}
 
-# Install all dependencies for building
-RUN --mount=type=cache,id=gaia-pnpm-bots,target=/root/.local/share/pnpm/store \
-    pnpm install --frozen-lockfile
-
 # tsup bundles everything (including @gaia/shared and all npm deps) into a
 # single self-contained output — no node_modules needed at runtime.
-RUN pnpm --filter @gaia/bot-${BOT_NAME} build
+RUN pnpm --filter "@gaia/bot-${BOT_NAME}" build
 
 # Photon's iMessage gRPC transport calls import.meta.resolve() on its peer deps
 # at runtime, so those packages must exist on disk even though tsup already

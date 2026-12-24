@@ -1,5 +1,6 @@
 import { Spinner } from "@heroui/react";
 import { CheckmarkCircle02Icon } from "@icons";
+import { connectedAsLabel } from "@shared/settings";
 import type { ReactNode } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { TruncatedText } from "@/components/shared/TruncatedText";
@@ -8,7 +9,6 @@ import { ViewTerminalButton } from "@/features/integrations/components/Connector
 import { useCliLogin } from "@/features/integrations/hooks/useCliLogin";
 import type { CliLoginState } from "@/features/integrations/types";
 import { isLiveLogin } from "@/features/integrations/utils/connectMethods";
-import { connectedAsLabel } from "@/utils/connectedAsLabel";
 
 const TIMED_OUT = "The sign-in timed out before it was approved.";
 
@@ -21,7 +21,7 @@ interface StatusRowProps {
 /** A status on the left and its quiet action on the right, so neither needs a row of its own. */
 function StatusRow({ children, action }: StatusRowProps) {
   return (
-    <div className="flex w-full min-w-0 items-center justify-between gap-2 text-xs text-zinc-400">
+    <div className="flex w-full min-w-0 items-center justify-between gap-2 text-xs text-ink-muted">
       {children}
       {action}
     </div>
@@ -82,7 +82,7 @@ function CliLoginPhase({
           <GaiaButton variant="primary" onPress={cli.start}>
             Sign in with {integrationName}
           </GaiaButton>
-          <span className="text-xs text-zinc-500">
+          <span className="text-xs text-ink-faint">
             Signs in through {integrationName}'s own login
           </span>
         </div>
@@ -107,7 +107,7 @@ function CliLoginPhase({
     case "connected":
       return (
         <StatusRow action={terminalButton}>
-          <span className="flex min-w-0 items-center gap-2 text-zinc-300">
+          <span className="flex min-w-0 items-center gap-2 text-ink-body">
             <CheckmarkCircle02Icon className="size-4 shrink-0 text-success" />
             <TruncatedText>
               {connectedAsLabel(login.accountLabel)}

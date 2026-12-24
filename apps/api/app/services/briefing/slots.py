@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from itertools import zip_longest
 import re
+from typing import cast
 
 from app.agents.prompts import brief_check_prompts as says
 from app.constants.todos import TodoCompleter
@@ -151,7 +152,7 @@ _AT_TIME_RE = re.compile(
 _SENTENCE_END_RE = re.compile(r"(?<=[.!?])\s+|\n+")
 _SENTENCE_BREAK_RE = re.compile(rf"({_SENTENCE_END_RE.pattern})")
 # A meridiem the prose writes itself, as "[[fact:N.time]] PM" does after a time that holds one.
-_MERIDIEM_RE = re.compile(r"\s*([AaPp](?:\.[Mm]\.|[Mm]\b))")
+_MERIDIEM_RE = re.compile(r"\s{0,4}([AaPp](?:\.[Mm]\.|[Mm]\b))")
 # What a sentence wraps around a word it quotes from a title ("the Q3 interviews,").
 _WORD_EDGES = "()\"'.,;:!?"
 #: The forms a fact slot takes: its title, and each field.
@@ -515,7 +516,7 @@ def render_slots(text: str, values: SlotValues, links: Mapping[int, str]) -> str
         _fact(match.group(2), values)
         url = links.get(fact_id)
         if url is None or fact_id in linked:
-            return phrase
+            return cast("str", phrase)
         linked.add(fact_id)
         return f"[{phrase}]({url})"
 

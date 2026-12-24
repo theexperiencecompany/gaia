@@ -9,6 +9,7 @@ import {
   TextField,
 } from "@heroui/react";
 import { CheckmarkCircle02Icon, Delete02Icon, Link01Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useState } from "react";
 import { inputVariants } from "@/components/shared/controlVariants";
 import { fieldVariants } from "@/components/shared/fieldVariants";
@@ -28,7 +29,9 @@ interface ComposioToolkitDetailProps {
 }
 
 /** What enabling one toolkit takes, and the button that does it. */
-export function ComposioToolkitDetail({ slug }: ComposioToolkitDetailProps) {
+export function ComposioToolkitDetail({
+  slug,
+}: Readonly<ComposioToolkitDetailProps>) {
   const { data: detail, isLoading, error } = useComposioToolkit(slug);
   const [values, setValues] = useState<Record<string, string>>({});
 
@@ -42,7 +45,7 @@ export function ComposioToolkitDetail({ slug }: ComposioToolkitDetailProps) {
   }
   if (error || !detail) {
     return (
-      <p className="text-sm text-zinc-400">
+      <p className="text-sm text-ink-muted">
         Couldn&apos;t load this toolkit from Composio.
       </p>
     );
@@ -61,12 +64,18 @@ export function ComposioToolkitDetail({ slug }: ComposioToolkitDetailProps) {
     <div className="flex flex-col gap-4">
       <ToolkitHeader toolkit={toolkit} />
 
-      <p className="text-sm text-zinc-400">{toolkit.description}</p>
+      <p className="text-sm text-ink-muted">{toolkit.description}</p>
 
-      <div className="rounded-2xl bg-zinc-900 p-3 text-sm text-zinc-400">
+      <div
+        className={surfaceVariants({
+          tone: "panel",
+          size: "sm",
+          className: "text-sm text-ink-muted",
+        })}
+      >
         {authSetupNote(detail)}
         {toolkit.status !== "built_in" && detail.auth_scheme !== null && (
-          <span className="mt-2 block text-zinc-500">
+          <span className="mt-2 block text-ink-faint">
             Added from the Composio catalog, so it has no triggers; workflows
             can still use its tools.
           </span>
@@ -116,7 +125,9 @@ function authSetupNote(detail: ComposioToolkitDetailResponse): string {
   return `Composio has no shared app for ${name}. Create one with ${name} and paste its details below.`;
 }
 
-function ToolkitHeader({ toolkit }: { toolkit: ComposioCatalogEntry }) {
+function ToolkitHeader({
+  toolkit,
+}: Readonly<{ toolkit: ComposioCatalogEntry }>) {
   return (
     <div className="flex items-center gap-3">
       <IntegrationIcon
@@ -125,10 +136,10 @@ function ToolkitHeader({ toolkit }: { toolkit: ComposioCatalogEntry }) {
         size={40}
       />
       <div className="min-w-0">
-        <h3 className="truncate text-base font-medium text-zinc-100">
+        <h3 className="truncate text-base font-medium text-ink">
           {toolkit.name}
         </h3>
-        <p className="text-xs text-zinc-500">
+        <p className="text-xs text-ink-faint">
           {toolkit.tools_count} tools
           {toolkit.categories.length > 0 &&
             ` in ${toolkit.categories.join(", ")}`}
@@ -150,7 +161,7 @@ function ToolkitActions({
   toolkit,
   credentials,
   canSubmit,
-}: ToolkitActionsProps) {
+}: Readonly<ToolkitActionsProps>) {
   const { enable, disable } = useComposioToolkitActions();
   const { name } = toolkit;
 

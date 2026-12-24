@@ -161,7 +161,7 @@ def server(tmp_path: Path) -> Iterator[_Server]:
 
         do_GET = do_POST = do_DELETE = _answer
 
-        def log_message(self, *args: object) -> None:
+        def log_message(self, format: str, *args: object) -> None:  # noqa: A002 -- the base class names it
             del args
 
     httpd = ThreadingHTTPServer((_LOCALHOST, 0), Handler)

@@ -6,7 +6,7 @@ EXPLORER.code in explorer_render.py.
 """
 
 from enum import StrEnum
-from typing import TypedDict
+from typing import TypedDict, cast
 
 from barcode import Code128
 import pdf417gen
@@ -66,7 +66,7 @@ def _qr_rows(link: str) -> list[str]:
 def _pdf417_rows(link: str) -> list[str]:
     # pdf417gen is untyped: each row is a list of codeword bit patterns. Its defaults, six
     # data columns and security level 2, suit the Boarding Pass's stacked strip.
-    codes: list[list[int]] = pdf417gen.encode(link)
+    codes = cast("list[list[int]]", pdf417gen.encode(link))
     return ["".join(format(word, "b") for word in row) for row in codes]
 
 

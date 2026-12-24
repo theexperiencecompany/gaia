@@ -1,7 +1,5 @@
 // Comprehensive cron expression builder and parser
 
-import cronstrue from "cronstrue";
-
 export interface CronSchedule {
   type: "daily" | "weekly" | "monthly" | "yearly" | "custom";
   minute?: number;
@@ -58,8 +56,8 @@ export const parseCronExpression = (cron: string): CronSchedule => {
   ) {
     return {
       type: "daily",
-      minute: parseInt(minute, 10),
-      hour: parseInt(hour, 10),
+      minute: Number.parseInt(minute, 10),
+      hour: Number.parseInt(hour, 10),
     };
   }
 
@@ -73,9 +71,9 @@ export const parseCronExpression = (cron: string): CronSchedule => {
   ) {
     return {
       type: "weekly",
-      minute: parseInt(minute, 10),
-      hour: parseInt(hour, 10),
-      dayOfWeek: parseInt(dayOfWeek, 10),
+      minute: Number.parseInt(minute, 10),
+      hour: Number.parseInt(hour, 10),
+      dayOfWeek: Number.parseInt(dayOfWeek, 10),
     };
   }
 
@@ -89,9 +87,9 @@ export const parseCronExpression = (cron: string): CronSchedule => {
   ) {
     return {
       type: "monthly",
-      minute: parseInt(minute, 10),
-      hour: parseInt(hour, 10),
-      dayOfMonth: parseInt(dayOfMonth, 10),
+      minute: Number.parseInt(minute, 10),
+      hour: Number.parseInt(hour, 10),
+      dayOfMonth: Number.parseInt(dayOfMonth, 10),
     };
   }
 
@@ -105,29 +103,13 @@ export const parseCronExpression = (cron: string): CronSchedule => {
   ) {
     return {
       type: "yearly",
-      minute: parseInt(minute, 10),
-      hour: parseInt(hour, 10),
-      dayOfMonth: parseInt(dayOfMonth, 10),
-      month: parseInt(month, 10),
+      minute: Number.parseInt(minute, 10),
+      hour: Number.parseInt(hour, 10),
+      dayOfMonth: Number.parseInt(dayOfMonth, 10),
+      month: Number.parseInt(month, 10),
     };
   }
 
   // Everything else (step expressions, ranges, lists) is custom
   return { type: "custom", customExpression: cron };
-};
-
-// A plain-English description of a cron expression, or undefined when cronstrue
-// cannot read it. Description only: whether the schedule is acceptable is the
-// server's call (useCronValidation).
-export const describeCron = (cron: string): string | undefined => {
-  const expression = cron.trim();
-  if (!expression) return undefined;
-  try {
-    return cronstrue.toString(expression, {
-      throwExceptionOnParseError: true,
-      verbose: false,
-    });
-  } catch {
-    return undefined;
-  }
 };

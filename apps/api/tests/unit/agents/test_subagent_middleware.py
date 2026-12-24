@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
@@ -9,6 +10,7 @@ from langchain_core.tools import BaseTool
 import pytest
 
 from app.agents.core.subagents.subagent_runner import subagent_row_id
+from tests.helpers import last_await
 
 MODULE = "app.agents.middleware.subagent"
 ACTIVATION = "app.agents.core.subagents.integration_activation"
@@ -23,7 +25,7 @@ def _make_middleware(**kwargs):
     """Create SubagentMiddleware with default test wiring."""
     from app.agents.middleware.subagent import SubagentMiddleware, SubagentMiddlewareConfig
 
-    defaults = {
+    defaults: dict[str, Any] = {
         "llm": None,
         "available_tools": [],
         "tool_registry": None,
@@ -283,7 +285,7 @@ class TestSpawnSubagentTool:
                 integration_ids=["gmail", "googlecalendar"],
             )
 
-        assert build.await_args.kwargs["integration_ids"] == ["gmail", "googlecalendar"]
+        assert last_await(build).kwargs["integration_ids"] == ["gmail", "googlecalendar"]
 
     async def test_unexpected_failure_becomes_a_tool_error(self):
         mw = _ready_middleware()
@@ -593,7 +595,7 @@ class TestBuildDelegation:
             )
 
         load.assert_awaited_once()
-        assert load.await_args.args[:2] == ("gmail", parent)
+        assert last_await(load).args[:2] == ("gmail", parent)
         call_message, result = delegation.ctx.initial_state["messages"][-2:]
         assert isinstance(call_message, AIMessage) and isinstance(result, ToolMessage)
         # The spawn's own turn says nothing; it only calls the tool, as a model would.
@@ -748,7 +750,7 @@ class TestLargeResultsPointToSpawns:
     async def test_a_large_result_in_content_blocks_gets_the_hint_as_a_text_block(self):
         from app.agents.prompts import spawn_subagent_prompts
 
-        blocks = [{"type": "text", "text": "y" * 30_000}]
+        blocks: list[str | dict] = [{"type": "text", "text": "y" * 30_000}]
         wrapped = await self._wrap(ToolMessage(content=blocks, tool_call_id="c1"))
 
         assert wrapped.content[0] == blocks[0]

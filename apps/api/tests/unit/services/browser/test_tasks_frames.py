@@ -7,6 +7,8 @@ permanently broken thumbnail.
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from app.constants.browser import BrowserSessionStatus
@@ -15,7 +17,7 @@ from app.services.browser.tasks import _caption, _frames
 
 
 def _doc(**kw: object) -> BrowserTaskDocument:
-    base: dict[str, object] = {
+    base: dict[str, Any] = {
         "user_id": "u1",
         "conversation_id": "c1",
         "task": "find a keyboard",
@@ -26,7 +28,7 @@ def _doc(**kw: object) -> BrowserTaskDocument:
         "step_goals": ["Opening", "Typing", "Reading"],
     }
     base.update(kw)
-    return BrowserTaskDocument(**base)  # type: ignore[arg-type]  # unpacks a dict[str, object] kwargs bag into the typed BrowserTaskDocument fields
+    return BrowserTaskDocument(**base)
 
 
 @pytest.mark.unit

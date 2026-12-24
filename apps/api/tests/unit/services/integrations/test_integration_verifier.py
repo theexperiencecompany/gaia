@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from tests.helpers import last_await
 
 from app.constants.integrations import IntegrationStatus
 from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
@@ -77,7 +78,7 @@ class TestVerifyComposio:
     async def test_a_created_row_the_provider_confirms_becomes_connected(self, mock_repo):
         mock_repo.get_for_user = AsyncMock(return_value=_doc("gmail", IntegrationStatus.CREATED))
         service = MagicMock()
-        service.check_connection_status = AsyncMock(return_value={"gmail": True})
+        service.list_active_account_ids = AsyncMock(return_value={"gmail": {"ca_1"}})
 
         with (
             patch(
@@ -90,7 +91,7 @@ class TestVerifyComposio:
         assert result is IntegrationStatus.CONNECTED
         mock_repo.get_for_user.assert_awaited_once_with(USER_ID, "gmail")
         get_integration.assert_called_once_with("gmail")
-        service.check_connection_status.assert_awaited_once_with(["gmail"], USER_ID)
+        service.list_active_account_ids.assert_awaited_once_with(["gmail"], USER_ID)
         mock_repo.record_verification.assert_awaited_once_with(
             USER_ID,
             "gmail",
@@ -110,7 +111,7 @@ class TestVerifyComposio:
     async def test_a_created_row_the_provider_denies_stays_created(self, mock_repo):
         mock_repo.get_for_user = AsyncMock(return_value=_doc("gmail", IntegrationStatus.CREATED))
         service = MagicMock()
-        service.check_connection_status = AsyncMock(return_value={"gmail": False})
+        service.list_active_account_ids = AsyncMock(return_value={"gmail": set()})
 
         with (
             patch(f"{MODULE}.get_integration_by_id", return_value=_composio("gmail", "gmail")),
@@ -136,7 +137,7 @@ class TestVerifyComposio:
             )
         )
         service = MagicMock()
-        service.check_connection_status = AsyncMock(return_value={"gmail": True})
+        service.list_active_account_ids = AsyncMock(return_value={"gmail": {"ca_1"}})
 
         with (
             patch(f"{MODULE}.get_integration_by_id", return_value=_composio("gmail", "gmail")),
@@ -159,7 +160,7 @@ class TestVerifyComposio:
             return_value=_doc("gmail", IntegrationStatus.CREATED, primary_account_id=None)
         )
         service = MagicMock()
-        service.check_connection_status = AsyncMock(return_value={"gmail": True})
+        service.list_active_account_ids = AsyncMock(return_value={"gmail": {"ca_1"}})
 
         with (
             patch(f"{MODULE}.get_integration_by_id", return_value=_composio("gmail", "gmail")),
@@ -177,13 +178,13 @@ class TestVerifyComposio:
                 IntegrationStatus.CREATED,
                 accounts=[
                     IntegrationAccount(
-                        id="ca_2", connected_account_id="conn_2", label="other@example.com"
+                        id="ca_2", connected_account_id="ca_1", label="other@example.com"
                     )
                 ],
             )
         )
         service = MagicMock()
-        service.check_connection_status = AsyncMock(return_value={"gmail": True})
+        service.list_active_account_ids = AsyncMock(return_value={"gmail": {"ca_1"}})
 
         with (
             patch(f"{MODULE}.get_integration_by_id", return_value=_composio("gmail", "gmail")),
@@ -193,10 +194,11 @@ class TestVerifyComposio:
 
         assert result is IntegrationStatus.CREATED
 
-    async def test_a_provider_map_missing_the_toolkit_reads_as_not_live(self, mock_repo):
-        mock_repo.get_for_user = AsyncMock(return_value=_doc("gmail", IntegrationStatus.CREATED))
+    async def test_another_accounts_live_grant_does_not_promote(self, mock_repo):
+        """A sign-in nobody finished is live at the provider, but it is not the account GAIA acts as."""
+        mock_repo.get_for_user = AsyncMock(return_value=_doc("gmail", IntegrationStatus.EXPIRED))
         service = MagicMock()
-        service.check_connection_status = AsyncMock(return_value={})
+        service.list_active_account_ids = AsyncMock(return_value={"gmail": {"ca_unfinished"}})
 
         with (
             patch(f"{MODULE}.get_integration_by_id", return_value=_composio("gmail", "gmail")),
@@ -204,13 +206,13 @@ class TestVerifyComposio:
         ):
             result = await verify_user_integration(USER_ID, "gmail")
 
-        assert result is IntegrationStatus.CREATED
+        assert result is IntegrationStatus.EXPIRED
 
     async def test_a_connected_row_is_never_demoted_on_a_negative_read(self, mock_repo):
         """A Composio outage reads every provider False; demoting on it would mass-expire live grants."""
         mock_repo.get_for_user = AsyncMock(return_value=_doc("gmail", IntegrationStatus.CONNECTED))
         service = MagicMock()
-        service.check_connection_status = AsyncMock(return_value={"gmail": False})
+        service.list_active_account_ids = AsyncMock(return_value={"gmail": set()})
 
         with (
             patch(f"{MODULE}.get_integration_by_id", return_value=_composio("gmail", "gmail")),
@@ -355,7 +357,7 @@ class TestVerifyGuards:
         service = MagicMock()
         # The provider denies, so the stale snapshot alone would stay CREATED;
         # only the re-read can surface the callback's CONNECTED.
-        service.check_connection_status = AsyncMock(return_value={"gmail": False})
+        service.list_active_account_ids = AsyncMock(return_value={"gmail": set()})
 
         with (
             patch(f"{MODULE}.get_integration_by_id", return_value=_composio("gmail", "gmail")),
@@ -380,7 +382,7 @@ class TestVerifyGuards:
         mock_repo.get_for_user = AsyncMock(side_effect=[created, None])
         mock_repo.record_verification = AsyncMock(return_value=False)
         service = MagicMock()
-        service.check_connection_status = AsyncMock(return_value={"gmail": False})
+        service.list_active_account_ids = AsyncMock(return_value={"gmail": set()})
 
         with (
             patch(f"{MODULE}.get_integration_by_id", return_value=_composio("gmail", "gmail")),
@@ -402,7 +404,7 @@ class TestVerifyGuards:
             )
         )
         service = MagicMock()
-        service.check_connection_status = AsyncMock(return_value={"gmail": True})
+        service.list_active_account_ids = AsyncMock(return_value={"gmail": {"ca_1"}})
 
         with (
             patch(f"{MODULE}.get_integration_by_id", return_value=_composio("gmail", "gmail")),
@@ -432,7 +434,7 @@ class TestVerifyGuards:
             )
         )
         service = MagicMock()
-        service.check_connection_status = AsyncMock(return_value={"gmail": True})
+        service.list_active_account_ids = AsyncMock(return_value={"gmail": {"ca_1"}})
 
         with (
             patch(f"{MODULE}.get_integration_by_id", return_value=_composio("gmail", "gmail")),
@@ -531,7 +533,7 @@ class TestVerifyGuards:
             )
         )
         service = MagicMock()
-        service.check_connection_status = AsyncMock(return_value={"gmail": True})
+        service.list_active_account_ids = AsyncMock(return_value={"gmail": {"ca_1"}})
 
         with (
             patch(f"{MODULE}.get_integration_by_id", return_value=_composio("gmail", "gmail")),
@@ -595,7 +597,7 @@ class TestReconcile:
             ("other-user", "slack"),
             ("other-user", "gmail"),
         }
-        kwargs = mock_repo.list_unverified.await_args.kwargs
+        kwargs = last_await(mock_repo.list_unverified).kwargs
         assert kwargs["limit"] == 7
         assert before - timedelta(hours=1) <= kwargs["before"] <= after - timedelta(hours=1)
         assert kwargs["before"].tzinfo is UTC
@@ -626,7 +628,7 @@ class TestReconcile:
             after = datetime.now(UTC)
 
         assert verified == 0
-        kwargs = mock_repo.list_unverified.await_args.kwargs
+        kwargs = last_await(mock_repo.list_unverified).kwargs
         assert kwargs["limit"] == 500
         assert kwargs["exclude"] == []
         assert before - timedelta(hours=12) <= kwargs["before"] <= after - timedelta(hours=12)

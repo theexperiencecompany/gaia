@@ -19,6 +19,7 @@ import os
 from pathlib import Path
 import tempfile
 import time
+from typing import cast
 
 from pydantic import ValidationError
 import redis
@@ -55,6 +56,10 @@ from shared.py.analytics.catalog.connected_apps import (
     ConnectedAppAuthorized,
     ConnectedAppConsentDeclined,
     ConnectedAppRevoked,
+)
+from shared.py.analytics.catalog.notifications import (
+    NotificationPushDisabled,
+    NotificationPushEnabled,
 )
 from shared.py.analytics.catalog.onboarding import (
     OnboardingCompleted,
@@ -108,6 +113,7 @@ WORKER_POLL_INTERVAL_S = 1.0
 BROWSER = Attribution(actor=Actor.USER, trigger=Trigger.INTERACTIVE, surface=EntrySurface.WEB)
 WEBHOOK = Attribution(actor=Actor.AGENT, trigger=Trigger.WEBHOOK, surface=EntrySurface.WORKER)
 BOT = Attribution(actor=Actor.USER, trigger=Trigger.INTERACTIVE, surface=EntrySurface.BOT)
+PHONE = Attribution(actor=Actor.USER, trigger=Trigger.INTERACTIVE, surface=EntrySurface.MOBILE)
 # Which conversation a conversation_created belongs to: a user's turn, onboarding's, or a workflow run's.
 NOT_SYSTEM = ("is_system_generated", False)
 NO_SYSTEM_PURPOSE = ("system_purpose", None)
@@ -297,6 +303,20 @@ def build_journeys(transcript: Path) -> list[Journey]:
             ),
         ),
         Journey(
+            "phone notifications",
+            journeys.phone_notifications,
+            (
+                # Registered twice, as every open of the app does; only the first turns them on.
+                Expect(
+                    NotificationPushEnabled.event,
+                    PHONE,
+                    False,
+                    (("platform", journeys.PHONE.platform.value),),
+                ),
+                Expect(NotificationPushDisabled.event, PHONE, False),
+            ),
+        ),
+        Journey(
             "briefs off guard",
             journeys.briefs_off_guard,
             (
@@ -391,7 +411,7 @@ def _properties(raw: object) -> dict[str, object]:
     parsed = json.loads(raw) if isinstance(raw, str) else raw
     if not isinstance(parsed, dict):
         raise TypeError(f"event properties are not an object: {type(parsed)}")
-    return parsed
+    return cast("dict[str, object]", parsed)
 
 
 def fetch(read: PostHogReader, stack: journeys.Stack, since: datetime) -> list[Received]:

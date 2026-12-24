@@ -122,7 +122,7 @@ function isPrivateIpv6Literal(ip: string): boolean {
     }
   }
   // IPv4-mapped (::ffff:a.b.c.d) — classify the embedded IPv4 with the v4 table.
-  const mapped = ip.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i);
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
   if (mapped) {
     return isNonPublicIpv4Literal(mapped[1]);
   }
@@ -192,7 +192,9 @@ function assertPublicHttpsUrl(url: string): URL {
 /** Resolve-time SSRF guard for a single https hop (literal IPs + DNS). */
 export async function assertIsPublicHttpsUrl(url: string): Promise<void> {
   const parsed = assertPublicHttpsUrl(url);
-  const lookedUp = await lookup(parsed.hostname, { all: true, verbatim: true });
+  // A URL writes an IPv6 address in brackets; lookup takes it without them.
+  const host = parsed.hostname.replace(/^\[|\]$/g, "");
+  const lookedUp = await lookup(host, { all: true, verbatim: true });
   assertPublicResolvedAddresses(lookedUp);
 }
 

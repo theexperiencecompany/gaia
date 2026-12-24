@@ -1,14 +1,16 @@
 """The column factories and CHECK builders every table builds its shared columns from."""
 
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import Enum, StrEnum
-from typing import Literal, TypeVar
+from typing import Literal, TypeVar, cast
 
+from pgvector.sqlalchemy import HALFVEC, Vector
 from pydantic import BaseModel
 import pytest
-from sqlalchemy import CheckConstraint, Column, DefaultClause, MetaData, Table, Text
+from sqlalchemy import CheckConstraint, Column, DateTime, DefaultClause, MetaData, Table, Text
 from sqlalchemy.dialects import postgresql
+from sqlalchemy.dialects.postgresql import asyncpg
 from sqlalchemy.orm import MappedColumn
 from sqlalchemy.sql import ClauseElement
 
@@ -18,11 +20,14 @@ from app.db.tables.columns import (
     ClosedSet,
     EnumText,
     OnDelete,
+    array_of,
     canonical_email,
     closed_sets,
     created_at_column,
     each_one_of,
+    half_vector,
     iso_currency,
+    jsonb,
     literal_members,
     media_type,
     members,
@@ -34,6 +39,7 @@ from app.db.tables.columns import (
     system_owned_user_id_column,
     updated_at_column,
     user_id_column,
+    vector,
 )
 from app.models.field_types import CURRENCY_SHAPE, EMAIL_SHAPE, MEDIA_TYPE_SHAPE
 from shared.py.ids import OBJECT_ID_PATTERN
@@ -169,7 +175,7 @@ def test_a_users_row_owns_its_rows_and_takes_them_when_it_goes() -> None:
 
 
 def test_a_system_owned_owner_may_be_null_and_goes_with_its_user() -> None:
-    column = _column(system_owned_user_id_column())
+    column = _column(cast(MappedColumn[str | None], system_owned_user_id_column()))
     (key,) = column.foreign_keys
 
     assert column.nullable is True
@@ -185,10 +191,29 @@ def test_a_timestamp_column_is_zoned_required_and_stamped_by_the_database(
     column = _column(factory())
 
     assert column.nullable is False
-    assert isinstance(column.type, AwareDateTime) and column.type.impl.timezone is True
+    assert isinstance(column.type, AwareDateTime)
+    assert isinstance(column.type.impl, DateTime) and column.type.impl.timezone is True
     assert isinstance(column.server_default, DefaultClause)
     assert isinstance(column.server_default.arg, ClauseElement)
     assert str(column.server_default.arg.compile(dialect=DIALECT)) == "now()"
+
+
+def test_a_duration_added_to_a_timestamp_binds_as_an_interval() -> None:
+    """Regression: the nightly memory sweep bound its TTL as a timestamp and crashed."""
+    later = Column("created_at", AwareDateTime()) + timedelta(days=14)
+    bound = later.compile(dialect=asyncpg.dialect())
+
+    assert str(bound) == "created_at + $1::INTERVAL"
+    assert isinstance(later.type, AwareDateTime)
+
+
+def test_a_naive_datetime_compared_with_a_timestamp_is_still_refused() -> None:
+    compared = Column("created_at", AwareDateTime()) < datetime(2026, 12, 24)
+    bind = compared.right.type.dialect_impl(DIALECT).bind_processor(DIALECT)
+
+    assert bind is not None
+    with pytest.raises(ValueError, match="naive datetime"):
+        bind(datetime(2026, 12, 24))
 
 
 def test_an_enum_text_column_stores_the_value_and_loads_the_member() -> None:
@@ -204,3 +229,12 @@ def test_an_enum_text_column_stores_the_value_and_loads_the_member() -> None:
 def test_an_enum_text_column_refuses_a_value_outside_its_enum() -> None:
     with pytest.raises(ValueError, match="green"):
         EnumText(Colour).process_bind_param("green", DIALECT)
+
+
+def test_the_column_type_factories_build_their_postgres_types() -> None:
+    array = array_of(Text)
+
+    assert isinstance(jsonb(), postgresql.JSONB)
+    assert isinstance(array, postgresql.ARRAY) and isinstance(array.item_type, Text)
+    assert isinstance(vector(), Vector)
+    assert isinstance(half_vector(), HALFVEC)

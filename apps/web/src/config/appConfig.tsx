@@ -15,6 +15,7 @@ import {
   QuillWrite01Icon,
   UserGroupIcon,
 } from "@icons";
+import { TwitterIcon } from "@shared/cards/brand-icons";
 import { BOT_URLS } from "@shared/constants/bots";
 import Image from "next/image";
 import type { ComponentType, ReactElement } from "react";
@@ -23,7 +24,6 @@ import {
   Github,
   HeartHandIcon,
   LinkedinIcon,
-  TwitterIcon,
   WhatsappIcon,
 } from "@/components/shared/icons";
 import { SITE_URL } from "@/config/site";

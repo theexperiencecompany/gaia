@@ -15,7 +15,6 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 import json
-from typing import Any
 
 from langchain.agents.middleware.types import ToolCallRequest
 from langchain_core.messages import ToolMessage
@@ -122,13 +121,14 @@ from app.services.integrations.integration_accounts import get_account_record
 from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.user_instructions_service import get_all_instructions
 from app.utils.general_utils import clip_text
+from app.utils.narrowing import is_json_array
 from app.utils.timezone import Timezone
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.hil import HilDecisionSubmitted, HilStandingScope
 from shared.py.approvals import ApprovalOutcome
 from shared.py.wide_events import log
 
-Handler = Callable[[ToolCallRequest], Awaitable[ToolMessage | Command[Any]]]
+Handler = Callable[[ToolCallRequest], Awaitable[ToolMessage | Command[str]]]
 
 _INSTRUCTIONS_UNREADABLE_REASON = (
     "Your saved instructions could not be read, so this waits for you."
@@ -393,6 +393,11 @@ async def _user_asked_for_a_rule(
     return decision.outcome == "accept"
 
 
+def _user_turns(raw: object) -> list[str]:
+    """Return the user's turns, dropping whatever a malformed run config put among them."""
+    return [turn for turn in raw if isinstance(turn, str)] if is_json_array(raw) else []
+
+
 def read_gate_context(request: ToolCallRequest) -> GateContext | None:
     """Return the run's approval identity, or None when the user cannot be identified.
 
@@ -412,8 +417,7 @@ def read_gate_context(request: ToolCallRequest) -> GateContext | None:
     background = configurable.get("execution_mode") == "background"
     # Inherited unchanged from comms (see build_agent_config): inside the executor or a
     # subagent the local task is an agent-authored paraphrase, never the user's words.
-    raw = configurable.get("user_messages")
-    turns = [text for text in raw if isinstance(text, str)] if isinstance(raw, list) else []
+    turns = _user_turns(configurable.get("user_messages"))
     conversation = _conversation_of(configurable.get("recent_conversation"))
     # Background owner for the resume driver: stamped on any approval this run
     # registers so the verdict can wake the right unit of work. Live runs leave
@@ -509,6 +513,11 @@ async def _judge(
     judged = _judged_call(call, tool, summary, sent)
     own = await _own_addresses(context.user_id, integration, configurable)
     judged = replace(judged, grounded_targets=(*judged.grounded_targets, *own))
+    standing_rules = tuple(
+        text
+        for scope in (GLOBAL_INSTRUCTIONS_SCOPE, integration)
+        if scope and (text := instructions.get(scope))
+    )
     decision = await judge_intent(
         AutoContext(
             user_id=context.user_id,
@@ -522,11 +531,7 @@ async def _judge(
                 integration=integration,
                 active_todo_id=configurable.get("active_todo_id"),
             ),
-            standing_rules=tuple(
-                text
-                for scope in (GLOBAL_INSTRUCTIONS_SCOPE, integration)
-                if scope and (text := instructions.get(scope))
-            ),
+            standing_rules=standing_rules,
         ),
         user_messages=context.user_messages,
         judge=JevIntentJudge(),
@@ -859,7 +864,7 @@ async def ask_on_ledger(ask: Ask) -> str | ApprovalLedgerDocument:
             tool_call_id=ask.call.id,
             gated_tool_name=ask.call.name,
             integration_name=ask.integration_name,
-            args_preview=to_jsonable_python(ask.call.args),
+            args_preview=to_jsonable_python(ask.call.args),  # NOSONAR python:S8966
             auto_reason=ask.auto_reason,
             always_asks=asks_every_time(ask.call.name, ask.call.args, ask.connector),
         ),
@@ -878,7 +883,7 @@ async def ask_on_ledger(ask: Ask) -> str | ApprovalLedgerDocument:
     log.info(
         f"{LogTag.HIL} Ledger registered gated call", approval_id=ap_id, tool_name=ask.call.name
     )
-    await announce_approval(
+    announce_approval(
         GatedApproval(
             approval_id=ap_id,
             stream_id=ask.stream_id,

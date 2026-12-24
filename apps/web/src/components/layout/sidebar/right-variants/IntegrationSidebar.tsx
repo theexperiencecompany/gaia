@@ -2,6 +2,7 @@
 
 import { Skeleton } from "@heroui/react";
 import type { MyIntegrationItem } from "@shared/api/generated";
+import { surfaceVariants } from "@shared/cards/surface";
 import nextDynamic from "next/dynamic";
 import { useState } from "react";
 import { SidebarContent, SidebarHeader } from "@/components/ui/sidebar";
@@ -108,16 +109,21 @@ export const IntegrationSidebar: React.FC<IntegrationSidebarProps> = ({
             isForkedIntegration={isForkedIntegration}
           />
 
-          <h1 className="text-2xl font-semibold text-zinc-100">
+          <h1 className="text-2xl font-semibold text-ink">
             {integration.name}
           </h1>
 
-          <p className="text-sm leading-relaxed font-light text-zinc-400">
+          <p className="text-sm leading-relaxed font-light text-ink-muted">
             {integration.description}
           </p>
           <NoLongerPublishedNote integration={integration} />
           {integration.origin === "instance" && (
-            <p className="rounded-2xl bg-zinc-800 p-3 text-xs text-zinc-400">
+            <p
+              className={surfaceVariants({
+                size: "sm",
+                className: "text-xs text-ink-muted",
+              })}
+            >
               Added from the Composio catalog by this instance&apos;s admin.
               GAIA can use all of its tools, but it has no triggers, so
               workflows cannot start from its events.

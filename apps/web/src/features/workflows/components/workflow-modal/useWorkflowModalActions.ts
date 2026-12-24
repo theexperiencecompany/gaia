@@ -1,6 +1,7 @@
 "use client";
 
 import type { MyIntegrationItem } from "@shared/api/generated";
+import type { DraftApproval } from "@shared/cards/workflow-draft";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { Dispatch } from "react";
 import { useCallback, useMemo, useState } from "react";
@@ -16,7 +17,6 @@ import { useRouter } from "@/i18n/navigation";
 import { toast } from "@/lib/toast";
 import { useUpgradeModalStore } from "@/stores/upgradeModalStore";
 import type { PublicWorkflowStep } from "@/types/features/workflowTypes";
-
 import { workflowKeys } from "../../api/queryKeys";
 import { type Workflow, workflowApi } from "../../api/workflowApi";
 import { REGENERATION_REASONS } from "../../constants/regeneration";
@@ -32,7 +32,6 @@ import { draftedFromForm } from "../../utils/draftedWorkflow";
 import { gateEditFor } from "../../utils/gateEdit";
 import { mentionedIntegrationIds } from "../../utils/integrationMentions";
 import { missingIntegrationsMessage } from "../shared/workflowCardHelpers";
-import type { DraftApproval } from "./draftApproval";
 import type { WorkflowModalUiAction, WorkflowModalUiState } from "./modalState";
 import { useDraftApproval } from "./useDraftApproval";
 
@@ -622,7 +621,7 @@ export function useWorkflowModalActions({
   };
 
   // Handle workflow execution
-  const handleRunWorkflow = async () => {
+  const handleRunWorkflow = () => {
     if (mode !== "edit" || !existingWorkflow) return;
 
     // Check if workflow has steps before allowing execution
@@ -664,13 +663,13 @@ export function useWorkflowModalActions({
   const handleRegenerateWithReason = (reasonKey: string) => {
     const entry = REGENERATION_REASONS.find((r) => r.key === reasonKey);
     if (entry) {
-      handleRegenerateSteps(entry.reason, true); // Always force different tools
+      void handleRegenerateSteps(entry.reason, true); // Always force different tools
     }
   };
 
   // Handle initial step generation (for empty workflows)
   const handleInitialGeneration = () => {
-    handleRegenerateSteps("Generate workflow steps", false); // Don't force different tools for initial generation
+    void handleRegenerateSteps("Generate workflow steps", false); // Don't force different tools for initial generation
   };
 
   return {

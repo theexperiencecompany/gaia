@@ -37,12 +37,12 @@ export default function DemoChatHeader({
   activePage,
   onToggleSidebar,
   onNotificationsClick,
-}: DemoChatHeaderProps) {
+}: Readonly<DemoChatHeaderProps>) {
   const sidebarToggle = (
     <button
       type="button"
       onClick={onToggleSidebar}
-      className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-zinc-400 transition-colors hover:text-accent"
+      className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-ink-muted transition-colors hover:text-accent"
       aria-label="Toggle sidebar"
     >
       {sidebarOpen ? (
@@ -58,7 +58,7 @@ export default function DemoChatHeader({
       type="button"
       aria-label="Notifications"
       onClick={onNotificationsClick}
-      className="relative flex h-8 w-8 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:text-accent"
+      className="relative flex h-8 w-8 items-center justify-center rounded-lg text-ink-muted transition-colors hover:text-accent"
     >
       <NotificationIcon className="h-5 w-5" />
       <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-accent" />
@@ -71,7 +71,7 @@ export default function DemoChatHeader({
       <div className="flex h-11 shrink-0 items-center justify-between px-3">
         <div className="flex items-center gap-1">
           {sidebarToggle}
-          <div className="flex items-center gap-2 pl-0 text-zinc-400">
+          <div className="flex items-center gap-2 pl-0 text-ink-muted">
             <Icon className="h-5 w-5" />
             <span>{title}</span>
           </div>
@@ -94,7 +94,7 @@ export default function DemoChatHeader({
             key={label}
             type="button"
             aria-label={label}
-            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-zinc-400 transition-colors hover:text-accent"
+            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-ink-muted transition-colors hover:text-accent"
           >
             <Icon className="h-5 w-5" />
           </button>
