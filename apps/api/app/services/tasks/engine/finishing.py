@@ -110,8 +110,10 @@ async def finish(run: TaskRunDocument, result: RunResult, now: datetime) -> bool
     )
     if result.run_mode is not None:
         end = end.model_copy(update={"run_mode": result.run_mode})
-    closed = await task_run_repository.close(run.id, end)
-    if closed is None:
+    if result.is_waiting:
+        # Its calls stop where it asked, so no playbook is written from them.
+        end = end.model_copy(update={"task_hash": None})
+    if await task_run_repository.close(run.id, end) is None:
         return False
     if result.status == "skipped":
         await _undo_start(run, task, triggers, result, now)

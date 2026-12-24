@@ -451,6 +451,8 @@ class TaskRunDocument(_OwnedRow):
     run_mode: RunMode = RunMode.AGENT
     playbook_id: NonBlankStr | None = None
     playbook_reason: RunPathReason | None = None
+    #: The words of a repeating task it did whole, so its playbook is only written from such runs.
+    task_hash: str | None = None
 
     @model_validator(mode="after")
     def _agrees_with_its_status(self) -> "TaskRunDocument":
@@ -492,6 +494,7 @@ class TaskRunUpdate(BaseModel):
     run_mode: RunMode | None = None
     playbook_id: str | None = None
     playbook_reason: RunPathReason | None = None
+    task_hash: str | None = None
 
 
 class DueTrigger(BaseModel):

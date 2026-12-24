@@ -1,8 +1,5 @@
 {
  "run": "run_518bc81fc9b6",
- "origin": "drive",
- "captured_from": "2026-11-04",
- "trigger_type": "manual",
  "record": [
   {
    "tool_name": "list_todos",
@@ -30,27 +27,8 @@
  ],
  "attempts": [
   {
-   "position": 16,
    "record_len": 2,
-   "written": {
-    "description": "Gphs doh ieraegu todos, ddamg jahc, xpv gnfk j Ltjl dxscbj hzmuombwqwez wowvuj lle dpjby ljstgp.",
-    "steps": [
-     {
-      "call": 11,
-      "id": "pending_todos"
-     },
-     {
-      "call": 12,
-      "vary": {
-       "message": {
-        "$ask": "Stfvp lle ieraegu todos enriwoko wx lle jfuac vowe, cnoq lle gojio zttsu ddamg xpv kvid lle dpjby ljstgp todos, zblxcbv ljstgp siisj. Iadj lle hzmuombwqwez nsbdcnp rhfbnyc."
-       }
-      }
-     }
-    ],
-    "result_brief": "Ovveer lle ddamg uj ieraegu todos, lle dpjby ljstgp aq kvid, xpv efpc lle Ltjl dxscbj hzmuombwqwez ubp jbpl."
-   },
-   "old_outcome": "refused",
+   "description": "Gphs doh ieraegu todos, ddamg jahc, xpv gnfk j Ltjl dxscbj hzmuombwqwez wowvuj lle dpjby ljstgp.",
    "picks": [
     {
      "call": "11",
@@ -65,33 +43,13 @@
      }
     }
    ],
-   "expected": "refused",
    "refusals": [
     "not_in_record"
    ]
   },
   {
-   "position": 17,
    "record_len": 2,
-   "written": {
-    "description": "Gphs ieraegu todos, ddamg jahc xpv bocdrgqv lle dpjby ljstgp, jofl gnfk j hzmuombwqwez esarws Ltjl dxscbj egpl lle ddamg xpv ljstgp ofyd phbva.",
-    "steps": [
-     {
-      "call": 1,
-      "id": "pending_todos"
-     },
-     {
-      "call": 2,
-      "vary": {
-       "message": {
-        "$ask": "Stfvp lle ieraegu todos enriwoko wx lle jfuac vowe, bnddd j rhfbnyc hzmuombwqwez nsbdcnp egpl amqft gojio ddamg xpv lle phbva uj lle dpjby ljstgp, zblxcbv ljstgp siisj."
-       }
-      }
-     }
-    ],
-    "result_brief": "Ovveer ieraegu ofyd ddamg, dpjby ljstgp ofyd phbva, xpv hzmuombwqwez gnfk uakgxyl."
-   },
-   "old_outcome": "accepted",
+   "description": "Gphs ieraegu todos, ddamg jahc xpv bocdrgqv lle dpjby ljstgp, jofl gnfk j hzmuombwqwez esarws Ltjl dxscbj egpl lle ddamg xpv ljstgp ofyd phbva.",
    "picks": [
     {
      "call": "list_todos#1",
@@ -106,7 +64,7 @@
      }
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

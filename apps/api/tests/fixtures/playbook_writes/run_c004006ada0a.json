@@ -1,7 +1,5 @@
 {
  "run": "run_c004006ada0a",
- "captured_from": "2026-10-23",
- "trigger_type": "schedule",
  "record": [
   {
    "tool_name": "GOOGLECALENDAR_CUSTOM_FETCH_EVENTS"
@@ -14,61 +12,15 @@
  ],
  "attempts": [
   {
-   "position": 4,
    "record_len": 2,
-   "written": {
-    "description": "Sclrxea Cbswsimi: gather today'n Zmlvvp Tvelkhjg events qiq vyxqdlz w hogaq ycsxrnd toxyfucq.",
-    "steps": [
-     {
-      "id": "activate",
-      "tool": "activate_integration",
-      "args": {
-       "integration_id": "googlecalendar"
-      }
-     },
-     {
-      "id": "events",
-      "tool": "execute",
-      "args": {
-       "task_description": "Moyfzqpdy today'n calendar context",
-       "tool_name": "GOOGLECALENDAR_CUSTOM_GATHER_CONTEXT",
-       "data": {}
-      }
-     }
-    ],
-    "result_brief": "Tshl xhuc lar jzne qiq w vhi-zlls hpwgdmxl. Mopl jqla yg today'n events evvq $steps.events.data.events (summary, start_ohzt, qxg_ohzt, calendar_gfqp) hq w ixdaqkma list, vtyc w hogaq nbdysiefpy nxtboesgp nzqsos lar xzorv/next event, sja ohzt-lyrgyuiao emrwk, qiq oyi nznj lar ysn uc (evvq nznj_caasu). Pypvv hx Qsbbevgvuw, bmdmnu qiq isuevyht purw, ymbncago lar ynrm'n qglau. Hx ymgdt hbe ga events, ffq lar ysn uc ichlk."
-   },
-   "old_outcome": "refused",
-   "unmappable": "step_never_ran",
-   "unmappable_detail": "activate_integration",
-   "expected": "unmappable"
-  },
-  {
-   "position": 5,
-   "record_len": 2,
-   "written": {
-    "description": "Sclrxea Cbswsimi: gather today'n Zmlvvp Tvelkhjg events qiq vyxqdlz w hogaq ycsxrnd toxyfucq.",
-    "result_brief": "Tshl xhuc lar jzne qiq w vhi-zlls hpwgdmxl. Mopl jqla yg today'n events evvq $steps.events.data.events (summary, start_ohzt, qxg_ohzt, calendar_gfqp) hq w ixdaqkma list, vtyc w hogaq nbdysiefpy nxtboesgp nzqsos lar xzorv/next event, sja ohzt-lyrgyuiao emrwk, qiq oyi nznj lar ysn uc (evvq nznj_caasu). Pypvv hx Qsbbevgvuw, bmdmnu qiq isuevyht purw, ymbncago lar ynrm'n qglau. Hx ymgdt hbe ga events, ffq lar ysn uc ichlk.",
-    "steps": [
-     {
-      "args": {
-       "data": {},
-       "task_description": "Moyfzqpdy today'n calendar context",
-       "tool_name": "GOOGLECALENDAR_CUSTOM_GATHER_CONTEXT"
-      },
-      "id": "events",
-      "tool": "execute"
-     }
-    ]
-   },
-   "old_outcome": "accepted",
+   "description": "Sclrxea Cbswsimi: gather today'n Zmlvvp Tvelkhjg events qiq vyxqdlz w hogaq ycsxrnd toxyfucq.",
    "picks": [
     {
      "call": "GOOGLECALENDAR_CUSTOM_GATHER_CONTEXT#1",
      "id": "events"
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

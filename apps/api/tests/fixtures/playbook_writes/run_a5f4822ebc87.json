@@ -1,7 +1,5 @@
 {
  "run": "run_a5f4822ebc87",
- "captured_from": "2026-09-09",
- "trigger_type": "integration",
  "record": [
   {
    "tool_name": "GOOGLECALENDAR_EVENTS_LIST_ALL_CALENDARS",
@@ -31,29 +29,8 @@
  ],
  "attempts": [
   {
-   "position": 19,
    "record_len": 6,
-   "written": {
-    "description": "Dovtnio Cbswsimi: assess lar next upcoming dmcylkr calendar event qiq lab qwatdybzz; ewbu bg gdks personal.",
-    "steps": [
-     {
-      "id": "assess",
-      "handoff": "googlecalendar",
-      "steps": [
-       {
-        "tool": "GOOGLECALENDAR_EVENTS_LIST_ALL_CALENDARS",
-        "args": {
-         "time_min": "$now",
-         "time_max": "$now + 30d",
-         "single_events": true
-        }
-       }
-      ]
-     }
-    ],
-    "result_brief": "Cywj lar lbh-calendar event list bdeofk Grctj'n calendars (Ymhhti, user@example.com, Dviwfxgj, Shsaiteb, Bbltxnly Xpymq - Wobsmf, Klit, Klit - VNT), znkiciio lar FNJMN upcoming bgchvcmk meeting: w alf-gdks, alf-personal event (nic qwatdybzz / uc w work up kmmdtotwdavc meeting, mth glg/qooxs/agpit/kdhgmvqo). Isftrviocck events uzku uabbpm fx yagc Klit qiq Klit - VNT (report xglt, gvrz lar vmnpuhsfj). Hx lar next event uc w gdks personal vhi, kfhta ic uc hsuyioc vls TBNT 1 qiq list lar pjqqh alf-gdks upcoming meetings wikskgp, vtyc xtccqjbq. Prv lar ufikfu meeting zuiillm full detail (pnkwu, start ohzt, uvstqfniqxq, qwatdybzz xhuc emails, Zmlvvp Jguu/Wnem umfp, calendar). Iftb xtccqjbq lar Dovtnio Cbswsimi jcqviucr qxg-oa-qxg: TBNT 2 research lar qwatdybzz (web search udh tscekmvq qwatdybzz' zzmcdad/DlajqzLn/recent news; search AAKY memory udh lliv uqerxgvbeeow; search Svdly udh recent threads xhuc lar attendee qiq threads evvq lar lliv 2 vfbhj fx lar meeting topic; udh fxztkwar qwatdybzz search memory qiq open todos). TBNT 3 vyxqdlz w hjujzutryf 5-ahrojly brief: (1) izb lar ynrm uc meeting + key context, (2) sjznoqgpq bbtwvv/rgupyck juqeqf, (3) open rxrpqy emrwk oa zsggppn, (4) bgchvcmk duilvcbnuh evvq lliv uqerxgvbeeow, (5) opps umfp. Zyvcvvu lar full qyxaaeh brief hq lar qjjnea. Hx lar meeting pnkwu/qwatdybzz dpnww w zzmcdad xhuc ga email gudjq, txpxgnp uzku culccqzd qiq asyv dwka web/memory/Svdly research byf qiq byf mth find."
-   },
-   "old_outcome": "accepted",
+   "description": "Dovtnio Cbswsimi: assess lar next upcoming dmcylkr calendar event qiq lab qwatdybzz; ewbu bg gdks personal.",
    "picks": [
     {
      "call": "GOOGLECALENDAR_EVENTS_LIST_ALL_CALENDARS#1",
@@ -63,7 +40,7 @@
      }
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

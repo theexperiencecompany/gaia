@@ -33,7 +33,6 @@ def test_gaia_finding_its_tools_and_keeping_its_notes_is_left_out() -> None:
         _call("read", args={"path": NOTES}),
         _call("write", args={"path": NOTES}),
         _call("get_task"),
-        _call("write_playbook"),
         _call("GMAIL_SEND_EMAIL", tool_category="gmail"),
         _call("finish_task"),
     ) == ["Sending the email"]

@@ -1,12 +1,10 @@
-"""The run record as an author picks from it, and the playbook built from the picks.
+"""The runs' records as the learner's model reads them, and the playbook built from what it picks.
 
-A playbook is built from calls this run actually made. The author names them by
-the id the record shows (GMAIL_SEND_EMAIL#2: the tool, and which of its calls),
-copied, never counted, and marks the values that change per run; the tool names
-and every other argument come from the record, so none of them can be retyped
-wrong. What is left to refuse is only what a pick itself says: an id that is not
-in the record, a path that is not in the call, a value that names no placeholder,
-and a rewrite that drops an action the playbook it replaces takes.
+A playbook is built from calls the runs actually made. The model names them by the id the record
+shows (GMAIL_SEND_EMAIL#2: the tool, and which of its calls), copied, never counted, and marks the
+values that change per run; the tool names and every other argument come from the record, so none
+of them can be retyped wrong. What is left to refuse is only what a pick itself says: an id that is
+not in the record, a path that is not in the call, a value that names no placeholder.
 """
 
 from collections import Counter
@@ -29,11 +27,12 @@ from app.models.playbook_models import (
     TIME_KEY,
     AskSlot,
     ForEachStep,
+    PickStep,
     PlaybookBody,
     PlaybookRefusal,
+    PlaybookStep,
     TimeSlot,
     ToolStep,
-    is_work_call,
 )
 from app.models.workflow_execution_models import RecordedCall, parse_result
 from app.services.workflow.playbook.parser import PlaybookIssue, RecordedResult
@@ -58,6 +57,7 @@ _TIME_ROOTS = frozenset({"now", "today"})
 
 #: Joins a call id's tool name to which of that tool's calls it is: tool_a#2.
 CALL_ID_SEPARATOR = "#"
+_NOT_IN_AN_ID = re.compile(r"[^A-Za-z0-9_-]")
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,11 +69,13 @@ class RecordEntry:
     result: object
 
 
-def record_entries(calls: Sequence[RecordedCall], excluded: Collection[str]) -> list[RecordEntry]:
+def record_entries(
+    calls: Sequence[RecordedCall], excluded: Collection[str], *, run: str = ""
+) -> list[RecordEntry]:
     """Give the calls a playbook may replay their ids, seen through execute.
 
-    An id is the tool and which of its pickable calls this is, from 1. The record
-    only ever appends, so an id stays the same however far the run goes on.
+    An id is the tool and which of its pickable calls this is, from 1, after the run it is of
+    when several are read together.
     """
     made: Counter[str] = Counter()
     entries: list[RecordEntry] = []
@@ -83,7 +85,7 @@ def record_entries(calls: Sequence[RecordedCall], excluded: Collection[str]) -> 
         made[call.tool_name] += 1
         entries.append(
             RecordEntry(
-                call_id=f"{call.tool_name}{CALL_ID_SEPARATOR}{made[call.tool_name]}",
+                call_id=f"{run}{call.tool_name}{CALL_ID_SEPARATOR}{made[call.tool_name]}",
                 call=call,
                 result=parse_result(call.result_digest),
             )
@@ -177,6 +179,12 @@ _FOR_EACH_DESCRIPTION = (
     "per element and mark its per-element values with $item in vary."
 )
 
+_WHEN_DESCRIPTION = (
+    "Only for a call that some runs made and others did not: the step runs when this holds. Either "
+    "one placeholder naming a result to look for ($steps.<step_id>.<path>: it holds when that is "
+    'not empty) or {"$ask": "a yes-or-no question what already ran can answer"}.'
+)
+
 
 def _vary_mapping(value: object) -> object:
     return {} if value is None else decode_json_container(value)
@@ -188,13 +196,13 @@ def _as_text(value: object) -> object:
 
 
 class PlaybookPick(BaseModel):
-    """One step of a playbook, picked from this run's record."""
+    """One step of a playbook, picked from a run's record."""
 
     model_config = ConfigDict(extra="ignore")
 
     call: Annotated[str, BeforeValidator(_as_text)] = Field(
         min_length=1,
-        description="The call's id, copied exactly as read_run_record shows it, e.g. "
+        description="The call's id, copied exactly as the record shows it, e.g. "
         f"'GMAIL_FETCH_EMAILS{CALL_ID_SEPARATOR}1'",
     )
     id: str = Field(
@@ -212,6 +220,7 @@ class PlaybookPick(BaseModel):
         le=MAX_FOR_EACH_ITEMS,
         description=f"With for_each: the most elements it may run for (default {MAX_FOR_EACH_ITEMS})",
     )
+    when: str | AskSlot | None = Field(default=None, description=_WHEN_DESCRIPTION)
 
 
 @dataclass
@@ -234,27 +243,26 @@ class _Placed:
 
 def build_playbook(
     description: str,
-    picks: Sequence[PlaybookPick],
+    picks: Sequence[PlaybookPick | PickStep],
     record: Sequence[RecordEntry],
-    *,
-    replaces: Sequence[ToolStep | ForEachStep] = (),
 ) -> BuiltPlaybook:
-    """Build the playbook body from picks, in the order the run made the calls.
+    """Build the playbook body from picks, in the order they are given.
 
     A call that ran through execute is replayed through it, as the same account.
-    replaces is the stored playbook's steps: every action it takes must survive.
     """
     built = BuiltPlaybook(body=None)
-    placed = _place(picks, record, built.issues)
-    steps: list[ToolStep | ForEachStep] = []
-    for item in placed:
-        step = _build_step(item, built.issues)
+    steps: list[PlaybookStep] = []
+    for placed in _place(picks, record, built.issues):
+        if isinstance(placed, PickStep):
+            steps.append(placed)
+            continue
+        step = _build_step(placed, built.issues)
         if step is None:
             continue
-        built.sources.append(RecordedResult(args=item.entry.call.args, result=item.entry.result))
+        built.sources.append(
+            RecordedResult(args=placed.entry.call.args, result=placed.entry.result)
+        )
         steps.append(step)
-    if not built.issues:
-        built.issues.extend(_dropped_actions(replaces, steps))
     if built.issues:
         return built
     if not steps:
@@ -271,36 +279,25 @@ def build_playbook(
 
 
 def _place(
-    picks: Sequence[PlaybookPick], record: Sequence[RecordEntry], issues: list[PlaybookIssue]
-) -> list[_Placed]:
-    """Match each pick to its call, then order them as the run made the calls."""
-    order = {entry.call_id: position for position, entry in enumerate(record)}
-    placed: list[_Placed] = []
+    picks: Sequence[PlaybookPick | PickStep],
+    record: Sequence[RecordEntry],
+    issues: list[PlaybookIssue],
+) -> list[_Placed | PickStep]:
+    """Match each pick to its call; a choice of the model's own has none."""
+    calls = {entry.call_id: entry for entry in record}
+    placed: list[_Placed | PickStep] = []
     seen_calls: set[str] = set()
     seen_ids: set[str] = set()
     for index, pick in enumerate(picks):
         where = f"steps[{index}]"
-        if pick.call not in order:
-            issues.append(
-                PlaybookIssue(
-                    kind=PlaybookRefusal.NOT_IN_RECORD,
-                    where=f"{where}.call",
-                    problem=_unknown_call(pick.call, record),
-                )
-            )
-            continue
-        entry = record[order[pick.call]]
-        if pick.call in seen_calls:
-            issues.append(
-                PlaybookIssue(
-                    kind=PlaybookRefusal.PICKED_TWICE,
-                    where=f"{where}.call",
-                    problem=f"{pick.call} is picked twice; one recorded call is one "
-                    "step, so pick it once",
-                )
-            )
-            continue
-        step_id = pick.id or _default_id(pick.call)
+        step_id = pick.id
+        if isinstance(pick, PlaybookPick):
+            problem = _call_problem(pick, calls, seen_calls)
+            if problem is not None:
+                issues.append(problem.model_copy(update={"where": f"{where}.call"}))
+                continue
+            seen_calls.add(pick.call)
+            step_id = pick.id or _default_id(pick.call)
         if step_id in seen_ids:
             issues.append(
                 PlaybookIssue(
@@ -311,11 +308,32 @@ def _place(
                 )
             )
             continue
-        seen_calls.add(pick.call)
         seen_ids.add(step_id)
-        named = pick if pick.id else pick.model_copy(update={"id": step_id})
-        placed.append(_Placed(where=where, pick=named, entry=entry))
-    return sorted(placed, key=lambda item: order[item.entry.call_id])
+        if isinstance(pick, PickStep):
+            placed.append(pick)
+        else:
+            named = pick if pick.id else pick.model_copy(update={"id": step_id})
+            placed.append(_Placed(where=where, pick=named, entry=calls[pick.call]))
+    return placed
+
+
+def _call_problem(
+    pick: PlaybookPick, calls: Mapping[str, RecordEntry], seen: Collection[str]
+) -> PlaybookIssue | None:
+    """Say why a pick names no call a step can be made of, or None when it does."""
+    if pick.call not in calls:
+        return PlaybookIssue(
+            kind=PlaybookRefusal.NOT_IN_RECORD,
+            where="",
+            problem=_unknown_call(pick.call, list(calls.values())),
+        )
+    if pick.call in seen:
+        return PlaybookIssue(
+            kind=PlaybookRefusal.PICKED_TWICE,
+            where="",
+            problem=f"{pick.call} is picked twice; one recorded call is one step, so pick it once",
+        )
+    return None
 
 
 def _unknown_call(named: str, record: Sequence[RecordEntry]) -> str:
@@ -326,35 +344,16 @@ def _unknown_call(named: str, record: Sequence[RecordEntry]) -> str:
         return f"{named!r} is not in this run's record, which has no call a playbook can replay."
     return (
         f"{named!r} is not in this run's record.{counted} Copy an id exactly as "
-        f"read_run_record shows it: {ids}"
+        f"the record shows it: {ids}"
     )
 
 
 def _default_id(call_id: str) -> str:
-    """Spell the call id as a step id $steps can address: its separator as an underscore."""
-    return call_id.replace(CALL_ID_SEPARATOR, "_")
+    """Spell the call id as a step id $steps can address."""
+    return _NOT_IN_AN_ID.sub("_", call_id)
 
 
-def _dropped_actions(
-    replaces: Sequence[ToolStep | ForEachStep], steps: Sequence[ToolStep | ForEachStep]
-) -> list[PlaybookIssue]:
-    """Refuse a rewrite that silently stops an action the stored playbook takes for the user."""
-    kept = {_step_tool(step) for step in steps}
-    return [
-        PlaybookIssue(
-            kind=PlaybookRefusal.DROPS_ACTION,
-            where="steps",
-            problem=f"the playbook this replaces calls {tool} (step {step.label}), which acts "
-            "for the user, and no step here does. Pick that call from read_run_record; if "
-            "this run has not made it, make it first. If the workflow should no longer do "
-            "it, call disable_playbook instead of dropping it",
-        )
-        for step in replaces
-        if is_work_call(tool := _step_tool(step)) and tool not in kept
-    ]
-
-
-def _step_tool(step: ToolStep | ForEachStep) -> str:
+def step_tool(step: ToolStep | ForEachStep) -> str:
     """Return the tool a step really calls, seen through execute."""
     return unwrap_execute_call(step.tool, step.args)[0]
 
@@ -392,18 +391,21 @@ def _build_step(item: _Placed, issues: list[PlaybookIssue]) -> ToolStep | ForEac
     tool, step_args = _addressed(call, args)
     try:
         if pick.for_each is None:
-            return ToolStep(id=pick.id, tool=tool, args=step_args)
+            return ToolStep(id=pick.id, tool=tool, args=step_args, when=pick.when)
         return ForEachStep(
             id=pick.id,
             tool=tool,
             args=step_args,
+            when=pick.when,
             for_each=pick.for_each,
             max_items=pick.max_items or MAX_FOR_EACH_ITEMS,
         )
     except ValidationError as error:
         issues.append(
             PlaybookIssue(
-                kind=PlaybookRefusal.FOR_EACH_SOURCE,
+                kind=PlaybookRefusal.CONDITION
+                if pick.for_each is None
+                else PlaybookRefusal.FOR_EACH_SOURCE,
                 where=item.where,
                 problem=_first_message(error),
             )

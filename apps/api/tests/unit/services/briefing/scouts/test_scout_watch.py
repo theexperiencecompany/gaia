@@ -8,7 +8,7 @@ from langchain_core.tools import BaseTool
 import pytest
 
 from app.constants.scouts import SCOUT_SIGNAL_CEILING
-from app.models.playbook_models import ForEachStep, PlaybookBody, ToolStep
+from app.models.playbook_models import ForEachStep, PickStep, PlaybookBody, ToolStep
 from app.models.scout_models import (
     LearnQuestion,
     RecipeCall,
@@ -58,6 +58,7 @@ def replays(monkeypatch: pytest.MonkeyPatch) -> Replays:
         found.played.append(playbook)
         found.seen.append((_user, _uid, _integration, dict(_tools)))
         step = playbook.steps[-1]
+        assert not isinstance(step, PickStep)
         answer = found.by_tool[step.tool]
         if isinstance(answer, Exception):
             raise answer
@@ -103,7 +104,7 @@ async def test_the_account_fills_before_the_runner_sees_the_call(replays: Replay
     await watch(ADA, "u1", _frozen(call), {})
 
     [played] = replays.played
-    assert played.steps[0].args == {"q": "to:ada"}
+    assert played.steps[0].to_document()["args"] == {"q": "to:ada"}
 
 
 async def test_a_fanned_out_calls_records_are_read_from_every_element(

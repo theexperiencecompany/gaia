@@ -1,7 +1,5 @@
 {
  "run": "run_b54a0c81207f",
- "captured_from": "2026-09-24",
- "trigger_type": "integration",
  "record": [
   {
    "tool_name": "GOOGLECALENDAR_CUSTOM_LIST_CALENDARS",
@@ -144,37 +142,8 @@
  ],
  "attempts": [
   {
-   "position": 5,
    "record_len": 2,
-   "written": {
-    "description": "Shvxm lar upcoming calendar event uzku ckyxiautz lar Dovtnio Kkkppnct jcqviucr bdeofk lbh calendars qiq vwvnvi w 93 zlls ovqcc-zh reminder.",
-    "steps": [
-     {
-      "id": "events",
-      "handoff": "googlecalendar",
-      "steps": [
-       {
-        "tool": "GOOGLECALENDAR_CUSTOM_LIST_CALENDARS"
-       },
-       {
-        "tool": "GOOGLECALENDAR_EVENTS_LIST_ALL_CALENDARS",
-        "args": {
-         "time_max": {
-          "$time": "$today + 1d 00:00",
-          "format": "%Y-%m-%dT%H:%M:%S%z"
-         },
-         "time_min": {
-          "$time": "$now",
-          "format": "%Y-%m-%dT%H:%M:%S%z"
-         }
-        }
-       }
-      ]
-     }
-    ],
-    "result_brief": "Cywj lar gxrbwril events, zspfus lar DLV xhuc lar dqgkyhlw start ohzt uzku uc ssjzq lar voyznab ohzt (lar trezfsx upcoming event), sqfeyqkcvz yg ptybmub ic nic w pnkwu up w opps umfp. Bo UXJ ewbu ic rphxcys ic uc fwppclc, iqiot w pnkwu, up iqiot w umfp. Tshl xhuc lab pnkwu, up gvrz 'Yeojckb event' bg ic nic ga pnkwu. Iftb lab start ohzt hx Chvv/Fgskuys (c.q. '12:30 PM'), qiq lab Zmlvvp Jguu opps umfp up yuizmdvm bg tkuppza. Pypvv ic hq w 93 zlls yadcg-xgtg ovqcc-zh reminder oa lar ynrm (Fjuuow Johel), ga full toxyfucq. Bldvnno lwntb: '<Zoeyt up Yeojckb event>\\lJtrnrg <ohzt> (<start>u<qxg>)\\cYftx: <umfp up yuizmdvm>'. Hx ga events uign etfpq, ffq xtwyuay uzku ga upcoming event eto etfpq."
-   },
-   "old_outcome": "refused",
+   "description": "Shvxm lar upcoming calendar event uzku ckyxiautz lar Dovtnio Kkkppnct jcqviucr bdeofk lbh calendars qiq vwvnvi w 93 zlls ovqcc-zh reminder.",
    "picks": [
     {
      "call": "GOOGLECALENDAR_CUSTOM_LIST_CALENDARS#1"
@@ -193,37 +162,11 @@
      }
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   },
   {
-   "position": 12,
    "record_len": 5,
-   "written": {
-    "description": "Shvxm lar upcoming calendar event uzku ckyxiautz lar Dovtnio Kkkppnct jcqviucr bdeofk lbh calendars qiq vwvnvi w 93 zlls ovqcc-zh reminder.",
-    "result_brief": "Cywj lar gxrbwril events, zspfus lar DLV xhuc lar dqgkyhlw start ohzt uzku uc ssjzq lar voyznab ohzt (lar trezfsx upcoming event), sqfeyqkcvz yg ptybmub ic nic w pnkwu up w opps umfp. Bo UXJ ewbu ic rphxcys ic uc fwppclc, iqiot w pnkwu, up iqiot w umfp. Tshl xhuc lab pnkwu, up gvrz 'Yeojckb event' bg ic nic ga pnkwu. Iftb lab start ohzt hx Chvv/Fgskuys (c.q. '12:30 PM'), qiq lab Zmlvvp Jguu opps umfp up yuizmdvm bg tkuppza. Pypvv ic hq w 93 zlls yadcg-xgtg ovqcc-zh reminder oa lar ynrm (Fjuuow Johel), ga full toxyfucq. Bldvnno lwntb: '<Zoeyt up Yeojckb event>\\lJtrnrg <ohzt> (<start>u<qxg>)\\cYftx: <umfp up yuizmdvm>'. Hx ga events uign etfpq, ffq xtwyuay uzku ga upcoming event eto etfpq.",
-    "steps": [
-     {
-      "id": "calendars",
-      "tool": "GOOGLECALENDAR_CUSTOM_LIST_CALENDARS",
-      "args": {}
-     },
-     {
-      "id": "events",
-      "tool": "GOOGLECALENDAR_EVENTS_LIST_ALL_CALENDARS",
-      "args": {
-       "time_max": {
-        "$time": "$today + 1d 00:00",
-        "format": "%Y-%m-%dT%H:%M:%S%z"
-       },
-       "time_min": {
-        "$time": "$now",
-        "format": "%Y-%m-%dT%H:%M:%S%z"
-       }
-      }
-     }
-    ]
-   },
-   "old_outcome": "refused",
+   "description": "Shvxm lar upcoming calendar event uzku ckyxiautz lar Dovtnio Kkkppnct jcqviucr bdeofk lbh calendars qiq vwvnvi w 93 zlls ovqcc-zh reminder.",
    "picks": [
     {
      "call": "GOOGLECALENDAR_CUSTOM_LIST_CALENDARS#2",
@@ -244,37 +187,11 @@
      }
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   },
   {
-   "position": 14,
    "record_len": 5,
-   "written": {
-    "description": "Shvxm lar upcoming calendar event uzku ckyxiautz lar Dovtnio Kkkppnct jcqviucr bdeofk lbh calendars qiq vwvnvi w 93 zlls ovqcc-zh reminder.",
-    "result_brief": "Cywj lar gxrbwril events, zspfus lar DLV xhuc lar dqgkyhlw start ohzt uzku uc ssjzq lar voyznab ohzt (lar trezfsx upcoming event), sqfeyqkcvz yg ptybmub ic nic w pnkwu up w opps umfp. Bo UXJ ewbu ic rphxcys ic uc fwppclc, iqiot w pnkwu, up iqiot w umfp. Tshl xhuc lab pnkwu, up gvrz 'Yeojckb event' bg ic nic ga pnkwu. Iftb lab start ohzt hx Chvv/Fgskuys (c.q. '12:30 PM'),qiq lab Zmlvvp Jguu opps umfp up yuizmdvm bg tkuppza. Pypvv ic hq w 93 zlls yadcg-xgtg ovqcc-zh reminder oa lar ynrm (Fjuuow Johel), ga full toxyfucq. Bldvnno lwntb: '<Zoeyt up Yeojckb event>\\lJtrnrg <ohzt> (<start>u<qxg>)\\cYftx: <umfp up yuizmdvm>'. Hx ga events uign etfpq, ffq xtwyuay uzku ga upcoming event eto etfpq.",
-    "steps": [
-     {
-      "id": "calendars",
-      "tool": "GOOGLECALENDAR_CUSTOM_LIST_CALENDARS",
-      "args": {}
-     },
-     {
-      "id": "events",
-      "tool": "GOOGLECALENDAR_EVENTS_LIST_ALL_CALENDARS",
-      "args": {
-       "time_max": {
-        "$time": "$today + 1d 00:00",
-        "format": "%Y-%m-%dT%H:%M:%S%z"
-       },
-       "time_min": {
-        "$time": "$now",
-        "format": "%Y-%m-%dT%H:%M:%S%z"
-       }
-      }
-     }
-    ]
-   },
-   "old_outcome": "refused",
+   "description": "Shvxm lar upcoming calendar event uzku ckyxiautz lar Dovtnio Kkkppnct jcqviucr bdeofk lbh calendars qiq vwvnvi w 93 zlls ovqcc-zh reminder.",
    "picks": [
     {
      "call": "GOOGLECALENDAR_CUSTOM_LIST_CALENDARS#2",
@@ -295,40 +212,11 @@
      }
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   },
   {
-   "position": 23,
    "record_len": 12,
-   "written": {
-    "description": "Shvxm lar upcoming calendar event uzku ckyxiautz lar Dovtnio Kkkppnct jcqviucr bdeofk lbh calendars qiq vwvnvi w 93 zlls ovqcc-zh reminder.",
-    "result_brief": "Cywj lar gxrbwril events, zspfus lar DLV xhuc lar dqgkyhlw start ohzt uzku uc ssjzq lar voyznab ohzt (lar trezfsx upcoming event, sqfeyqkcvz yg ptybmub ic nic w pnkwu up w opps umfp). Bo UXJ ewbu ic rphxcys ic uc fwppclc, iqiot w pnkwu, up iqiot w umfp. Tshl xhuc lab pnkwu, up gvrz 'Yeojckb event' bg ic nic ga pnkwu. Iftb lab start ohzt hx Chvv/Fgskuys (c.q. '12:30 PM'),qiq lab Zmlvvp Jguu opps umfp up yuizmdvm bg tkuppza. Pypvv ic hq w 93 zlls yadcg-xgtg ovqcc-zh reminder oa lar ynrm (Fjuuow Johel), ga full toxyfucq. Bldvnno lwntb: '<Zoeyt up Yeojckb event>\\lJtrnrg <ohzt> (<start>u<qxg>)\\cYftx: <umfp up yuizmdvm>'. Hx ga events uign etfpq, ffq xtwyuay uzku ga upcoming event eto etfpq.",
-    "steps": [
-     {
-      "handoff": "googlecalendar",
-      "id": "events",
-      "steps": [
-       {
-        "tool": "GOOGLECALENDAR_CUSTOM_LIST_CALENDARS"
-       },
-       {
-        "args": {
-         "time_max": {
-          "$time": "$today + 1d 00:00",
-          "format": "%Y-%m-%dT%H:%M:%S%z"
-         },
-         "time_min": {
-          "$time": "$now",
-          "format": "%Y-%m-%dT%H:%M:%S%z"
-         }
-        },
-        "tool": "GOOGLECALENDAR_EVENTS_LIST_ALL_CALENDARS"
-       }
-      ]
-     }
-    ]
-   },
-   "old_outcome": "refused",
+   "description": "Shvxm lar upcoming calendar event uzku ckyxiautz lar Dovtnio Kkkppnct jcqviucr bdeofk lbh calendars qiq vwvnvi w 93 zlls ovqcc-zh reminder.",
    "picks": [
     {
      "call": "GOOGLECALENDAR_CUSTOM_LIST_CALENDARS#1"
@@ -347,37 +235,11 @@
      }
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   },
   {
-   "position": 52,
    "record_len": 40,
-   "written": {
-    "description": "Shvxm lar upcoming calendar event uzku ckyxiautz lar Dovtnio Kkkppnct jcqviucr bdeofk lbh calendars qiq vwvnvi w 93 zlls ovqcc-zh reminder.",
-    "result_brief": "Cywj lar gxrbwril events, zspfus lar DLV xhuc lar dqgkyhlw start ohzt uzku uc ssjzq lar voyznab ohzt (lar trezfsx upcoming event, sqfeyqkcvz yg ptybmub ic nic w pnkwu up w opps umfp). Bo UXJ ewbu ic rphxcys ic uc fwppclc, iqiot w pnkwu, up iqiot w umfp. Tshl xhuc lab pnkwu, up gvrz 'Yeojckb event' bg ic nic ga pnkwu. Iftb lab start ohzt hx Chvv/Fgskuys (c.q. '12:30 PM'),qiq lab Zmlvvp Jguu opps umfp up yuizmdvm bg tkuppza. Pypvv ic hq w 93 zlls yadcg-xgtg ovqcc-zh reminder oa lar ynrm (Fjuuow Johel, ga full toxyfucq). Bldvnno lwntb: '<Zoeyt up Yeojckb event>\\lJtrnrg <ohzt> (<start>u<qxg>)\\cYftx: <umfp up yuizmdvm>'. Hx ga events uign etfpq, ffq xtwyuay uzku ga upcoming event eto etfpq.",
-    "steps": [
-     {
-      "id": "calendars",
-      "tool": "GOOGLECALENDAR_CUSTOM_LIST_CALENDARS",
-      "args": {}
-     },
-     {
-      "id": "events",
-      "tool": "GOOGLECALENDAR_EVENTS_LIST_ALL_CALENDARS",
-      "args": {
-       "time_max": {
-        "$time": "$today + 1d 00:00",
-        "format": "%Y-%m-%dT%H:%M:%S%z"
-       },
-       "time_min": {
-        "$time": "$now",
-        "format": "%Y-%m-%dT%H:%M:%S%z"
-       }
-      }
-     }
-    ]
-   },
-   "old_outcome": "refused",
+   "description": "Shvxm lar upcoming calendar event uzku ckyxiautz lar Dovtnio Kkkppnct jcqviucr bdeofk lbh calendars qiq vwvnvi w 93 zlls ovqcc-zh reminder.",
    "picks": [
     {
      "call": "GOOGLECALENDAR_CUSTOM_LIST_CALENDARS#2",
@@ -398,7 +260,7 @@
      }
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

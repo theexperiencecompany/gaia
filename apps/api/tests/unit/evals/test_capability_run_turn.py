@@ -3,7 +3,7 @@
 from typing import Any, cast
 from unittest.mock import patch
 
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, AnyMessage
 import pytest
 from scripts.evals.suites import capability
 
@@ -30,9 +30,17 @@ async def test_a_turn_records_its_calls_in_stream_order_with_the_executors_raw_n
         stream_writer(_card("sub-1", "GMAIL_FETCH_MESSAGES", {"query": "x"}))
         stream_writer(_card("sub-1", "GMAIL_FETCH_MESSAGES", {"query": "x"}))
         stream_writer({"progress": "not a card"})
-        return SubagentOutcome(text="sent", run_messages=(AIMessage(content="", tool_calls=[raw]),))
+        return SubagentOutcome(text="sent")
 
-    with patch("app.agents.core.subagents.subagent_runner.execute_subagent_stream", fake_run):
+    async def its_thread(given: object) -> list[AnyMessage]:
+        assert given is ctx
+        return [AIMessage(content="", tool_calls=[raw])]
+
+    runner = "app.agents.core.subagents.subagent_runner"
+    with (
+        patch(f"{runner}.execute_subagent_stream", fake_run),
+        patch(f"{runner}.thread_messages", its_thread),
+    ):
         calls, text = await capability._run_turn(ctx)
 
     assert calls == [

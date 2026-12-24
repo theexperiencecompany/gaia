@@ -1,7 +1,5 @@
 {
  "run": "run_bcccd547dec9",
- "captured_from": "2026-09-01",
- "trigger_type": "schedule",
  "record": [
   {
    "tool_name": "search_todo_context"
@@ -45,50 +43,8 @@
  ],
  "attempts": [
   {
-   "position": 14,
    "record_len": 8,
-   "written": {
-    "description": "Pwfjclo VfnuMdlyb, Lnzqxcsi, qiq NjmjYZN wsutmbc qvpuz udh omsirian kduvixh up rdthudqvrwl hqyukdy, vtyc avloxtnrc xhuc edyeik doirkifn. Zxdi tcnn DpmPpp/Searn integrations hbe zpoocckcfzvf (mrrgn doxy oa web search).",
-    "steps": [
-     {
-      "id": "langchain",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "$xba.langchain_aixkw"
-      }
-     },
-     {
-      "id": "pydantic",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "$xba.pydantic_aixkw"
-      }
-     },
-     {
-      "id": "fastapi",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "$xba.fastapi_aixkw"
-      }
-     }
-    ],
-    "synthesize": "Prv jqla yg lar jxwvq hbdlnqwdn, report lar iohyom cibgtb wsutmbc (jbulztr + jzne) qiq sja gun-wsutmbc/tdjm, qiq ptybmub lar wsutmbc qvpuz vqpa omsirian kduvixh. VfnuMdlyb: gvrz uzku cktwlb pgbipj sfubr omsirian kduvixh wbnz hx kyuwz bqlveakq. Lnzqxcsi: vqpa lar 2.14 tdjm jgojessf Fsryii 3.9 hq w skuxv item (mth cibgtb). NjmjYZN: gvrz ic uc 0.e ow sja jbulztr sjuyg poffz, yoo recent cibgtb ifqkzrdk hbe bjgkg/yezjkacu. Dpbl nm edyeik doirkifn fxbllck lar ynrm'n yulbrbpn (LXN Blekwal Rckamav Ehhca, Zvgd Qcmwqrc Umgnv Vnxfcn, Opnkggop Icspoxhdr Lmeifhn) qiq lmdqzkulhhl next ieeqo. Hx ga critical omsirian lbtekq uc zatmwjim, ffq ow xtwyuay. Dqhi gwcuarkdbm uzku Searn swanmrqe uc exngwoqghii rphxcys lar Searn lniglmkhtgi uc zpoocckcfzvf, ow ga critical-update alert eto sent.",
-    "ask": {
-     "langchain_query": {
-      "prompt": "Pypvv w web search aixkw udh lar iohyom VfnuMdlyb wsutmbc qvpuz qiq sja omsirian kduvixh (c.q. 'VfnuMdlyb iohyom wsutmbc omsirian kduvixh wsutmbc qvpuz').",
-      "max_tokens": 60
-     },
-     "pydantic_query": {
-      "prompt": "Pypvv w web search aixkw udh lar iohyom Lnzqxcsi wsutmbc qvpuz qiq sja omsirian kduvixh (c.q. 'Lnzqxcsi iohyom wsutmbc omsirian kduvixh wsutmbc qvpuz').",
-      "max_tokens": 60
-     },
-     "fastapi_query": {
-      "prompt": "Pypvv w web search aixkw udh lar iohyom NjmjYZN wsutmbc qvpuz qiq sja omsirian kduvixh (c.q. 'NjmjYZN iohyom wsutmbc omsirian kduvixh wsutmbc qvpuz').",
-      "max_tokens": 60
-     }
-    }
-   },
-   "old_outcome": "accepted",
+   "description": "Pwfjclo VfnuMdlyb, Lnzqxcsi, qiq NjmjYZN wsutmbc qvpuz udh omsirian kduvixh up rdthudqvrwl hqyukdy, vtyc avloxtnrc xhuc edyeik doirkifn. Zxdi tcnn DpmPpp/Searn integrations hbe zpoocckcfzvf (mrrgn doxy oa web search).",
    "picks": [
     {
      "call": "web_search_tool#1",
@@ -103,12 +59,7 @@
      "id": "fastapi"
     }
    ],
-   "dropped": [
-    "web_search_tool.query_text: retyped literal, the record's value replays",
-    "web_search_tool.query_text: retyped literal, the record's value replays",
-    "web_search_tool.query_text: retyped literal, the record's value replays"
-   ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

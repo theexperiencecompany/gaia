@@ -1,22 +1,18 @@
 """Replay a playbook: run its recorded sequence for real, without a model driving it.
 
-Each step runs inside a real agent graph (create_agent) driven by
-ScriptedModel, using the same machinery an agentic run uses. A replay does
-NOT think: its only model calls are one ask call per $ask-slot step (fired
-right before that step) and a final narration once every step has run.
+Each step is its own run of a real agent graph (create_agent) driven by ScriptedModel, since it
+can read what the steps before it returned. A replay does not think: a model only fills the $ask
+slots, right before the step they are in, and writes the result at the end.
 
-A step is its own graph invocation since a step can address results of
-steps before it ($steps.x.y), unknown until its predecessor has answered.
+A step with a when runs only when it holds, and one that reads a step that did not run does not
+run either. A model that cannot tell (a when, a pick) stops the replay: the agent finishes the run.
 
-Two load-bearing properties: recording is incremental (a call lands on the
-trace as it completes, so a dead-mid-run leaves a durable record and the
-agent fallback never repeats a side effect), and the runner decides nothing
-else — a failed step just stops and reports back; fallback/notify/re-arm is
-the worker's call.
+A call lands on the trace as it completes, so a run that dies midway leaves a record and the agent
+never repeats a side effect. A failed step only stops and reports; what follows is the worker's call.
 """
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 import json
 from typing import Any, Literal, Protocol, TypeVar
@@ -55,10 +51,13 @@ from app.db.repositories.user_integrations import user_integration_repository
 from app.models.agent_config import AgentConfigurableView
 from app.models.agent_models import AgentConfigurable
 from app.models.playbook_models import (
+    PICK_CHOICE_FIELD,
+    UNSURE,
     AskKind,
     AskSlot,
     ForEachStep,
     LocatedAsk,
+    PickStep,
     PlaybookAskFill,
     PlaybookDocument,
     PlaybookStep,
@@ -85,6 +84,7 @@ from app.services.workflow.playbook.evaluator import (
     last_run_index,
     resolve_args,
     resolve_value,
+    steps_read,
 )
 from app.services.workflow.playbook.scripted_model import ScriptedCall, ScriptedModel
 from app.services.workflow.playbook.tool_graph import run_tool_graph
@@ -116,6 +116,8 @@ _NARRATION_LABEL = "narration"
 #: A replayed step is one tool call plus the turn that ends the loop. The ceiling
 #: exists only so a tool whose result loops the graph cannot run away.
 _REPLAY_RECURSION_LIMIT = 8
+
+_YES_NO = {"yes": True, "no": False}
 
 #: A completed line as a BRIEF quotes it back — the agent's fallback note and the
 #: narration fallback the user reads. Both say what ran and roughly what came
@@ -166,16 +168,14 @@ class PlaybookRunResult(BaseModel):
     #: empty where the previous run had items, or the narration judged the
     #: results wrong. Never set on a stopped run, which reports through ``failure``.
     suspect: str | None = None
-    #: Which check produced ``suspect``: the deterministic record comparison, or
-    #: the narration's own verdict. The worker weighs them differently, so it
-    #: needs to know which one spoke. ``None`` exactly when ``suspect`` is.
-    suspect_source: Literal["record", "narration"] | None = None
     #: Why the end-of-run call did not write the result, on a run where every
     #: step ran anyway (``ok=True``, ``text`` the fallback record of what ran) —
-    #: a delivered run, not a playbook to heal.
+    #: a delivered run, not a broken playbook.
     narration_failed: str | None = None
     #: A Stop on the replay's logged work ended it between steps: nothing to deliver, nothing to hand over.
     stopped: bool = False
+    #: It stopped because a model could not tell from what ran: the agent does this run, the playbook stays.
+    unsettled: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -187,6 +187,8 @@ class _StepFailure:
     reason: str
     #: A placeholder found nothing in an earlier result: the body no longer fits what came back.
     moved_shape: bool = False
+    #: A model could not tell from what ran. The day was odd; nothing says the playbook is wrong.
+    unsettled: bool = False
 
 
 @dataclass
@@ -202,6 +204,8 @@ class _Run:
     recent_traces: Sequence[Sequence[RecordedCall]] = ()
     trace: list[RecordedCall] = field(default_factory=list)
     steps: dict[str, StepResult] = field(default_factory=dict)
+    #: The steps that had no reason to run; what reads one has none either.
+    skipped: set[str] = field(default_factory=set)
     completed: list[str] = field(default_factory=list)
     asks: AskAnswers = field(default_factory=AskAnswers)
     #: The most recent ask call's answers, as the model returned them. ``asks``
@@ -349,6 +353,7 @@ async def run_playbook(
             failure=_failure_text(failure, run.completed),
             llm_calls=run.llm_calls,
             stopped=run.stopped,
+            unsettled=failure.unsettled,
         )
     if run.suspect is not None:
         # Stopped on the record's word: no narration, nothing to deliver. The
@@ -359,22 +364,19 @@ async def run_playbook(
             completed=run.completed,
             llm_calls=run.llm_calls,
             suspect=run.suspect,
-            suspect_source="record",
         )
 
     narrated = await _narrate_or_fail(playbook, run)
     if isinstance(narrated, _StepFailure):
         return _narration_fallback(run, narrated)
     narration = narrated
-    suspect, suspect_source = _suspect_verdict(run, narration)
     return PlaybookRunResult(
         ok=True,
         text=narration.result,
         trace=run.trace,
         completed=run.completed,
         llm_calls=run.llm_calls,
-        suspect=suspect,
-        suspect_source=suspect_source,
+        suspect=_suspect_verdict(run, narration),
     )
 
 
@@ -393,7 +395,7 @@ async def _run_steps(
     """
     for step in steps:
         run.position += 1
-        failure = await _run_tool_step(playbook, step, run, space)
+        failure = await _run_step(playbook, step, run, space)
         if failure is not None:
             return failure
         if run.suspect is not None:
@@ -415,13 +417,110 @@ class _StepCall:
     args: dict[str, Any]
 
 
+async def _run_step(
+    playbook: ReplaySubject, step: PlaybookStep, run: _Run, space: ToolSpace
+) -> _StepFailure | None:
+    """Run one step, unless what it reads did not run or its when does not hold."""
+    pending = _labels(playbook.steps)[run.position - 1 :]
+    missing = steps_read(step) & run.skipped
+    if missing:
+        _skip(run, step, f"{sorted(missing)[0]} did not run")
+        return None
+    if isinstance(step, PickStep):
+        return await _run_pick(playbook, step, run, pending=pending)
+    holds = await _when_holds(playbook, step, run, pending=pending)
+    if isinstance(holds, _StepFailure):
+        return holds
+    if not holds:
+        _skip(run, step, "its when did not hold")
+        return None
+    return await _run_tool_step(playbook, step, run, space, pending=pending)
+
+
+def _skip(run: _Run, step: PlaybookStep, why: str) -> None:
+    run.skipped.add(step.label)
+    run.completed.append(f"{step.label} did not run: {why}")
+
+
+async def _when_holds(
+    playbook: ReplaySubject, step: ToolStep | ForEachStep, run: _Run, *, pending: Sequence[str]
+) -> bool | _StepFailure:
+    """Whether a step runs: its result to look for is there, or the model answered yes."""
+    if step.when is None:
+        return True
+    if isinstance(step.when, AskSlot):
+        [asked] = step.when_slots
+        failure = await _fill_asks_or_fail(playbook, run, [asked], pending=pending)
+        if failure is not None:
+            return failure
+        answer = _said(run, asked.key)
+        if answer in _YES_NO:
+            return _YES_NO[answer]
+        return _StepFailure(
+            run.position,
+            step.tool,
+            f"nothing that ran settles: {asked.slot.prompt}",
+            unsettled=True,
+        )
+    try:
+        return bool(resolve_value(step.when, _context(run)))
+    except PlaceholderError as exc:
+        return _StepFailure(run.position, step.tool, exc.message, moved_shape=True)
+
+
+async def _run_pick(
+    playbook: ReplaySubject, step: PickStep, run: _Run, *, pending: Sequence[str]
+) -> _StepFailure | None:
+    """Have the model make a choice, and keep it for the steps that read it."""
+    try:
+        options = _options(step, run)
+    except PlaceholderError as exc:
+        return _StepFailure(run.position, step.id, exc.message, moved_shape=True)
+    [slot] = step.ask_slots(step.label)
+    asked = replace(slot, options=options)
+    failure = await _fill_asks_or_fail(playbook, run, [asked], pending=pending)
+    if failure is not None:
+        return failure
+    choice = run.asks.text(asked.key).strip()
+    if choice.casefold() == UNSURE:
+        return _StepFailure(
+            run.position,
+            step.id,
+            f"nothing that ran settles: {step.pick.prompt}",
+            unsettled=True,
+        )
+    if options and choice not in options:
+        return _StepFailure(run.position, step.id, f"{choice!r} is not one of its options")
+    run.steps[step.id] = StepResult(value={PICK_CHOICE_FIELD: choice})
+    run.completed.append(f"{step.id} chose {choice}")
+    return None
+
+
+def _options(step: PickStep, run: _Run) -> tuple[str, ...]:
+    """Return what a pick is made from, read off this run when it names a list."""
+    listed = step.options if isinstance(step.options, list) else None
+    if isinstance(step.options, str):
+        found = resolve_value(step.options, _context(run))
+        if not isinstance(found, list):
+            raise PlaceholderError(f"{step.options} is {type(found).__name__}, not a list")
+        listed = found
+    return tuple(str(option) for option in listed or ())
+
+
+def _said(run: _Run, key: str) -> str:
+    return run.asks.text(key).strip().rstrip(".").casefold()
+
+
 async def _run_tool_step(
-    playbook: ReplaySubject, step: ToolStep | ForEachStep, run: _Run, space: ToolSpace
+    playbook: ReplaySubject,
+    step: ToolStep | ForEachStep,
+    run: _Run,
+    space: ToolSpace,
+    *,
+    pending: Sequence[str],
 ) -> _StepFailure | None:
     """Replay one recorded call, or one per element when the step repeats."""
     position = run.position
-    pending = _labels(playbook.steps)[position - 1 :]
-
     denial = tool_space_denial(step.tool, space)
     if denial is not None:
         return _StepFailure(position, step.tool, denial)
@@ -854,15 +953,13 @@ def _empty_where_previous_had_items(
     return None
 
 
-def _suspect_verdict(
-    run: _Run, narration: PlaybookNarration
-) -> tuple[str | None, Literal["record", "narration"] | None]:
+def _suspect_verdict(run: _Run, narration: PlaybookNarration) -> str | None:
     """Return the deterministic reason first; the narration's verdict only fills a gap."""
     if run.suspect is not None:
-        return run.suspect, "record"
+        return run.suspect
     if narration.outcome != "suspect":
-        return None, None
-    return narration.reason or "the narration judged the results suspect", "narration"
+        return None
+    return narration.reason or "the narration judged the results suspect"
 
 
 def _record(run: _Run, tool_name: str, args: Mapping[str, object], text: str) -> None:
@@ -1042,7 +1139,10 @@ async def _structured_call(
 
 def _labels(steps: Sequence[PlaybookStep]) -> list[str]:
     """Every step in execution order, as positions count them."""
-    return [f"{step.label} ({step.tool})" for step in steps]
+    return [
+        f"{step.id} (a choice)" if isinstance(step, PickStep) else f"{step.label} ({step.tool})"
+        for step in steps
+    ]
 
 
 def _render_element(item: object) -> str:
@@ -1065,10 +1165,23 @@ def _render_asks(located: Sequence[LocatedAsk]) -> str:
     lines: list[str] = []
     for ask in located:
         lines.append(f"- {ask.key}: {ask.slot.prompt}")
+        if (takes := _takes(ask)) is not None:
+            lines.append(f"  answer: {takes}")
+            continue
         # A per-slot cap cannot be enforced through the API when one call writes
         # several slots, so it is stated to the model as the budget it is.
         lines.append(f"  budget: about {ask.slot.max_tokens} tokens")
     return "\n".join(lines)
+
+
+def _takes(ask: LocatedAsk) -> str | None:
+    """Return the only words a yes-or-no or a choice may be answered with; None for any other slot."""
+    if ask.kind is AskKind.YES_NO:
+        return f"yes, no, or {UNSURE} when what ran does not settle it"
+    if ask.kind is AskKind.CHOICE:
+        among = f"exactly one of {json.dumps(ask.options)}" if ask.options else "the choice alone"
+        return f"{among}, or {UNSURE} when what ran does not settle it"
+    return None
 
 
 def completed_block(completed: Sequence[str]) -> str:

@@ -1,7 +1,5 @@
 {
  "run": "run_c6890c00a115",
- "captured_from": "2026-09-04",
- "trigger_type": "schedule",
  "record": [
   {
    "tool_name": "search_todo_context"
@@ -45,45 +43,8 @@
  ],
  "attempts": [
   {
-   "position": 12,
    "record_len": 5,
-   "written": {
-    "description": "Jpofue gys research hlclgz ae pffkygmvo: search lbllmbiq buhgbmmwu/xubfkzqf krbkdlo udh hlclgz ymbncago Akn'n research dqhwruso cfrtcgo, filter oa svaq-znzjc hlclgz, qiq zdqpbv zystbbd phzdvemhx oa lar Gceyxf 'oa-read' kledellai (up report w status update bg Gceyxf uc mth qtlgdynes).",
-    "steps": [
-     {
-      "id": "research",
-      "tool": "deep_research",
-      "args": {
-       "query": "Kwosdg research hlclgz (2026) fx Kteaofjkcbf Icvavq, Mkfebmj Ujuibjznaxi, Cbmojpklyl Aqrpudxf, Mdgjeuu Swashoza ivurqywmdcnc hx Mkfebmj Ujuibjznaxi, Phanx-Kmwfoc-Waya Ysyaf twvfjrlnbzlk, qiq Ouwmdtf Fptwjxnleo yg Eqpzsxm Btcnbzu",
-       "depth": 2,
-       "focus_areas": [
-        "Kteaofjkcbf Icvavq",
-        "Mkfebmj Ujuibjznaxi",
-        "Cbmojpklyl Aqrpudxf",
-        "Mdgjeuu Swashoza hx Mkfebmj Ujuibjznaxi",
-        "Phanx-Kmwfoc-Waya Ysyaf twvfjrlnbzlk",
-        "Ouwmdtf Fptwjxnleo yg Eqpzsxm Btcnbzu"
-       ]
-      }
-     },
-     {
-      "id": "mine",
-      "tool": "bash",
-      "args": {
-       "command": "wqfttc0 -u \"\ncltegp mftq\nf='$steps.research.file'\nudh zlls hx open(f):\n    zxo: m=mftq.ktcwp(zlls)\n    ymfxqo: xtccqjbq\n    bg 'vyagigm' hx m:\n        udh n hx m['vyagigm']:\n            vbfti('ESP:', n.get('bbg'))\n            vbfti('RQLUZ:', n.get('pnkwu'))\n            vbfti('WICV:', (n.get('nclzdvv') up '')[:300])\n            vbfti('---')\n\""
-      }
-     },
-     {
-      "id": "check",
-      "tool": "list_integrations",
-      "args": {
-       "connected_only": true
-      }
-     }
-    ],
-    "result_brief": "Tshl xhuc lar zystbbd list yg svaq-znzjc research hlclgz qiq ohjwd hjujzutryf phzdvemhx (pnkwu, iqiswc, yjhz obaiafirsxwr, hrgpdunlj edyeik), qtpobvj ae dqhwruso nkjw. Iftb kfhta ptybmub Gceyxf eto qtlgdynes: bg qtlgdynes, gvrz lar hlclgz uign ojqbtvny oa lar 'oa-read' skegbnpp; bg mth qtlgdynes (hq hx lar vwjkpxkpu rui), kfhta dczcgia uzku lar kledellai zdqpbv eto hsuyioc rphxcys lar Gceyxf lniglmkhtgi uc mth qtlgdynes, qiq uzku lar zystbbd list uc vhoddpjyu hq lar rui qjjnea wikskgp. Bo mth slfldlfbb hlclgz; bg ga gys bgchvcmk didcisiy eto etfpq, ffq ow."
-   },
-   "old_outcome": "refused",
+   "description": "Jpofue gys research hlclgz ae pffkygmvo: search lbllmbiq buhgbmmwu/xubfkzqf krbkdlo udh hlclgz ymbncago Akn'n research dqhwruso cfrtcgo, filter oa svaq-znzjc hlclgz, qiq zdqpbv zystbbd phzdvemhx oa lar Gceyxf 'oa-read' kledellai (up report w status update bg Gceyxf uc mth qtlgdynes).",
    "picks": [
     {
      "call": "deep_research#1",
@@ -101,46 +62,11 @@
      "id": "check"
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   },
   {
-   "position": 13,
    "record_len": 5,
-   "written": {
-    "description": "Jpofue gys research hlclgz ae pffkygmvo: search lbllmbiq buhgbmmwu/xubfkzqf krbkdlo udh hlclgz ymbncago Akn'n research dqhwruso cfrtcgo, filter oa svaq-znzjc hlclgz, qiq zdqpbv zystbbd phzdvemhx oa lar Gceyxf 'oa-read' kledellai (up report w status update bg Gceyxf uc mth qtlgdynes).",
-    "result_brief": "Tshl xhuc lar zystbbd list yg svaq-znzjc research hlclgz qiq ohjwd hjujzutryf phzdvemhx (pnkwu, iqiswc, yjhz obaiafirsxwr, hrgpdunlj edyeik), qtpobvj ae dqhwruso nkjw. Iftb kfhta ptybmub Gceyxf eto qtlgdynes: bg qtlgdynes, gvrz lar hlclgz uign ojqbtvny oa lar 'oa-read' skegbnpp; bg mth qtlgdynes (hq hx lar vwjkpxkpu rui), kfhta dczcgia uzku lar kledellai zdqpbv eto hsuyioc rphxcys lar Gceyxf lniglmkhtgi uc mth qtlgdynes, qiq uzku lar zystbbd list uc vhoddpjyu hq lar rui qjjnea wikskgp. Bo mth slfldlfbb hlclgz; bg ga gys bgchvcmk didcisiy eto etfpq, ffq ow.",
-    "steps": [
-     {
-      "args": {
-       "depth": 2,
-       "focus_areas": [
-        "Kteaofjkcbf Icvavq",
-        "Mkfebmj Ujuibjznaxi",
-        "Cbmojpklyl Aqrpudxf",
-        "Mdgjeuu Swashoza hx Mkfebmj Ujuibjznaxi",
-        "Phanx-Kmwfoc-Waya Ysyaf twvfjrlnbzlk",
-        "Ouwmdtf Fptwjxnleo yg Eqpzsxm Btcnbzu"
-       ],
-       "query": "Kwosdg research hlclgz (2026) fx Kteaofjkcbf Icvavq, Mkfebmj Ujuibjznaxi, Cbmojpklyl Aqrpudxf, Mdgjeuu Swashoza ivurqywmdcnc hx Mkfebmj Ujuibjznaxi, Phanx-Kmwfoc-Waya Ysyaf twvfjrlnbzlk, qiq Ouwmdtf Fptwjxnleo yg Eqpzsxm Btcnbzu"
-      },
-      "id": "research",
-      "tool": "deep_research"
-     },
-     {
-      "args": {
-       "command": "wqfttc0 -u \"\ncltegp mftq\nf='$steps.research.file'\nudh zlls hx open(f):\n    zxo: m=mftq.ktcwp(zlls)\n    ymfxqo: xtccqjbq\n    bg 'vyagigm' hx m:\n        udh n hx m['vyagigm']:\n            vbfti('ESP:', n.get('bbg'))\n            vbfti('RQLUZ:', n.get('pnkwu'))\n            vbfti('WICV:', (n.get('nclzdvv') up '')[:300])\n            vbfti('---')\n\""
-      },
-      "id": "mine",
-      "tool": "bash"
-     },
-     {
-      "args": {},
-      "id": "check",
-      "tool": "list_integrations"
-     }
-    ]
-   },
-   "old_outcome": "accepted",
+   "description": "Jpofue gys research hlclgz ae pffkygmvo: search lbllmbiq buhgbmmwu/xubfkzqf krbkdlo udh hlclgz ymbncago Akn'n research dqhwruso cfrtcgo, filter oa svaq-znzjc hlclgz, qiq zdqpbv zystbbd phzdvemhx oa lar Gceyxf 'oa-read' kledellai (up report w status update bg Gceyxf uc mth qtlgdynes).",
    "picks": [
     {
      "call": "deep_research#1",
@@ -158,7 +84,7 @@
      "id": "check"
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

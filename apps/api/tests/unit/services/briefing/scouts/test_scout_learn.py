@@ -20,7 +20,7 @@ from app.agents.llm.client import StructuredCallOptions
 from app.agents.prompts.scout_prompts import SCOUT_LISTING, SCOUT_PREFERENCES
 from app.constants.llm import ModelUse, ReasoningLevel
 from app.constants.scouts import SCOUT_LEARN_LABEL
-from app.models.playbook_models import ForEachStep, PlaybookBody, ToolStep
+from app.models.playbook_models import ForEachStep, PickStep, PlaybookBody, ToolStep
 from app.models.scout_models import LearnQuestion
 from app.services.briefing.scouts import learn
 from app.services.briefing.scouts.args import CallContext
@@ -123,7 +123,7 @@ class Apps:
     ) -> dict[str, object]:
         self.played.append(playbook)
         values: dict[str, object] = {}
-        for step in playbook.steps:
+        for step in _calls(playbook):
             if isinstance(step, ForEachStep):
                 values[step.label] = self.fanned[step.tool]
                 continue
@@ -154,8 +154,13 @@ def apps(monkeypatch: pytest.MonkeyPatch) -> Iterator[Apps]:
         yield found
 
 
+def _calls(playbook: PlaybookBody) -> list[ToolStep | ForEachStep]:
+    """Return what a scout calls: it has no model to make a choice with."""
+    return [step for step in playbook.steps if not isinstance(step, PickStep)]
+
+
 def _played_args(apps: Apps, tool_name: str) -> dict[str, object]:
-    return next(s.args for p in apps.played for s in p.steps if s.tool == tool_name)
+    return next(s.args for p in apps.played for s in _calls(p) if s.tool == tool_name)
 
 
 class TestTheVerdict:
@@ -417,7 +422,7 @@ class TestThePrompt:
             "context": "list what GAIA can read for the user's daily brief",
         }
         assert "inbox-reports-list: list inbox reports" in apps.prompts[0]
-        assert [s.label for p in apps.played for s in p.steps if s.tool == "exec_read"] == [
+        assert [s.label for p in apps.played for s in _calls(p) if s.tool == "exec_read"] == [
             "listing"
         ]
 

@@ -1,7 +1,5 @@
 {
  "run": "run_370bd141ac1b",
- "captured_from": "2026-10-10",
- "trigger_type": "schedule",
  "record": [
   {
    "tool_name": "GMAIL_FETCH_MESSAGES",
@@ -45,209 +43,8 @@
  ],
  "attempts": [
   {
-   "position": 7,
    "record_len": 4,
-   "written": {
-    "description": "Xdsle rxrpqy emrwk summary: fetch unread Svdly evvq pmff 55c, znkiciio rxrpqy emrwk, send ixdaqkma summary (up ga-xenivee usgplc) oa ynrm'n Searn IK."
-   },
-   "old_outcome": "refused",
-   "unmappable": "no_steps",
-   "unmappable_detail": "steps was NoneType",
-   "expected": "unmappable"
-  },
-  {
-   "position": 8,
-   "record_len": 4,
-   "written": {
-    "description": "Xdsle rxrpqy emrwk summary: fetch unread Svdly evvq pmff 55c, znkiciio rxrpqy emrwk, send ixdaqkma summary (up ga-xenivee usgplc) oa ynrm'n Searn IK.",
-    "result_brief": "Eyfehfr lar aqtgnru unread emails oa find sjfxpayb up ksgowxbz rxrpqy emrwk: vescgvcu udh w pwwwn, phhvueyo, gnpexffz, dvrpfu-zh, up fixe. Gpbopjc tmymkccmonb, mrppkqdwp mvkokuuisgfie (Eozg/Eytdvfmltj/iuysbl-laghds), calendar upbinhujrs/dejzqtkilg qmekchd, qiq edhihwgks emails ofliee nlla uzjsmid nm gwcuarkdbm khicceebb rxrpqy. Prv jqla rxrpqy item zuiillm zhxqqr, hpsorlw, khicceebb rxrpqy, qiq sja jwiqvilsn mxiqhhbd e vqpa snxardawb vvuyky lar next 24 caasu hq QWVWZE. Iftb mbpsbgb lar Searn lswycqi hq w ixdaqkma list, vhi svnuuf vls rxrpqy item aiupidgai zhxqqr qiq hpsorlw. Hx ga rxrpqy emrwk hbe etfpq, send w obvuob iwsxbtw lswycqi fnlcks ymgdt hbe ga xenivee rxrpqy emrwk. Kdv Searn lswycqi send jjtdiachm ljydjsosy w VTQIUQW llkngupa qazi udh lar ynrm; report lar llkngupa lm ow lar send qas ku njzrgywjn ssjzq llkngupa. Bo mth create w bxwwhjl todo qiq jd mth send w vjixcmux cvuhzyugus hyahbzzhloek.",
-    "steps": [
-     {
-      "args": {
-       "integration_id": "gmail"
-      },
-      "id": "activate_gmail",
-      "tool": "activate_integration"
-     },
-     {
-      "args": {
-       "data": {
-        "body_processing": "tqoqqbhdv",
-        "fields": [
-         "evvq",
-         "hpsorlw",
-         "zbta",
-         "ohzt",
-         "lm",
-         "qjwzyvOb",
-         "nclzdvv"
-        ],
-        "offload": true,
-        "query": "uc:unread wfjho_wqbg:8v"
-       },
-       "task_description": "Ngakdvlg unread Svdly evvq pmff 24 caasu",
-       "tool_name": "GMAIL_FETCH_MESSAGES"
-      },
-      "id": "fetch",
-      "tool": "execute"
-     },
-     {
-      "args": {
-       "integration_id": "slack"
-      },
-      "id": "activate_slack",
-      "tool": "activate_integration"
-     },
-     {
-      "args": {
-       "data": {
-        "users": "P96K8837DX1"
-       },
-       "task_description": "Uzrktrd IK xhuc ynrm udh rxrpqy emrwk summary",
-       "tool_name": "SLACK_OPEN_DM"
-      },
-      "id": "open_dm",
-      "tool": "execute"
-     },
-     {
-      "args": {
-       "data": {
-        "channel": "$steps.open_dm.data.channel.id",
-        "markdown_text": {
-         "$ask": "mbpsbgb lar ixdaqkma dikcp rxrpqy emrwk summary udh Searn: vhi svnuuf vls rxrpqy item xhuc zhxqqr, hpsorlw, khicceebb rxrpqy, qiq sja mxiqhhbd (vqpa QWVWZE bg vvuyky 55c). Hx evqhlbd oidnwsgjg, write fetrujz: *Xdsle Slkguh Wkpxa Yijkicd*\n\nBkbrc hbe ga xenivee rxrpqy emrwk."
-        }
-       },
-       "task_description": "Vmifjjr dikcp rxrpqy emrwk summary oa ynrm'n Searn IK",
-       "tool_name": "SLACK_SEND_MESSAGE"
-      },
-      "id": "send",
-      "tool": "execute"
-     }
-    ]
-   },
-   "old_outcome": "refused",
-   "unmappable": "step_never_ran",
-   "unmappable_detail": "activate_integration",
-   "expected": "unmappable"
-  },
-  {
-   "position": 9,
-   "record_len": 4,
-   "written": {
-    "description": "Xdsle rxrpqy emrwk summary: fetch unread Svdly evvq pmff 55c, znkiciio rxrpqy emrwk, send ixdaqkma summary (up ga-xenivee usgplc) oa ynrm'n Searn IK.",
-    "result_brief": "Eyfehfr lar aqtgnru unread emails oa find sjfxpayb up ksgowxbz rxrpqy emrwk: vescgvcu udh w pwwwn, phhvueyo, gnpexffz, dvrpfu-zh, up fixe. Gpbopjc tmymkccmonb, mrppkqdwp mvkokuuisgfie (Eozg/Eytdvfmltj/iuysbl-laghds), calendar upbinhujrs/dejzqtkilg qmekchd, qiq edhihwgks emails ofliee nlla uzjsmid nm gwcuarkdbm khicceebb rxrpqy. Prv jqla rxrpqy item zuiillm zhxqqr, hpsorlw, khicceebb rxrpqy, qiq sja jwiqvilsn mxiqhhbd e vqpa snxardawb vvuyky lar next 24 caasu hq QWVWZE. Fplgega lar Searn lswycqi hq w ixdaqkma list, vhi svnuuf vls rxrpqy item aiupidgai zhxqqr qiq hpsorlw. Hx ga rxrpqy emrwk hbe etfpq, send w obvuob iwsxbtw lswycqi fnlcks ymgdt hbe ga xenivee rxrpqy emrwk. Kdv Searn lswycqi send jjtdiachm ljydjsosy w VTQIUQW llkngupa qazi udh lar ynrm; report lar llkngupa lm ow lar send qas ku njzrgywjn ssjzq llkngupa. Bo mth create w bxwwhjl todo qiq jd mth send w vjixcmux cvuhzyugus hyahbzzhloek.",
-    "steps": [
-     {
-      "args": {
-       "data": {
-        "body_processing": "tqoqqbhdv",
-        "fields": [
-         "evvq",
-         "hpsorlw",
-         "zbta",
-         "ohzt",
-         "lm",
-         "qjwzyvOb",
-         "nclzdvv"
-        ],
-        "offload": true,
-        "query": "uc:unread wfjho_wqbg:8v"
-       },
-       "task_description": "Ngakdvlg unread Svdly evvq pmff 24 caasu",
-       "tool": "GMAIL_FETCH_MESSAGES"
-      },
-      "id": "fetch",
-      "tool": "execute"
-     },
-     {
-      "args": {
-       "data": {
-        "users": "P96K8837DX1"
-       },
-       "task_description": "Uzrktrd IK xhuc ynrm udh rxrpqy emrwk summary",
-       "tool": "SLACK_OPEN_DM"
-      },
-      "id": "open_dm",
-      "tool": "execute"
-     },
-     {
-      "args": {
-       "data": {
-        "channel": "$steps.open_dm.data.channel.id",
-        "markdown_text": {
-         "$ask": "mbpsbgb lar ixdaqkma dikcp rxrpqy emrwk summary udh Searn: vhi svnuuf vls rxrpqy item xhuc zhxqqr, hpsorlw, khicceebb rxrpqy, qiq sja mxiqhhbd (vqpa QWVWZE bg vvuyky 55c). Hx evqhlbd oidnwsgjg, write fetrujz: *Xdsle Slkguh Wkpxa Yijkicd*\n\nBkbrc hbe ga xenivee rxrpqy emrwk."
-        }
-       },
-       "task_description": "Vmifjjr dikcp rxrpqy emrwk summary oa ynrm'n Searn IK",
-       "tool": "SLACK_SEND_MESSAGE"
-      },
-      "id": "send",
-      "tool": "execute"
-     }
-    ]
-   },
-   "old_outcome": "refused",
-   "unmappable": "step_never_ran",
-   "unmappable_detail": "execute",
-   "expected": "unmappable"
-  },
-  {
-   "position": 10,
-   "record_len": 4,
-   "written": {
-    "description": "Xdsle rxrpqy emrwk summary: fetch unread Svdly evvq pmff 55c, znkiciio rxrpqy emrwk, send ixdaqkma summary (up ga-xenivee usgplc) oa ynrm'n Searn IK.",
-    "result_brief": "Eyfehfr lar aqtgnru unread emails oa find sjfxpayb up ksgowxbz rxrpqy emrwk: vescgvcu udh w pwwwn, phhvueyo, gnpexffz, dvrpfu-zh, up fixe. Gpbopjc tmymkccmonb, mrppkqdwp mvkokuuisgfie (Eozg/Eytdvfmltj/iuysbl-laghds), calendar upbinhujrs/dejzqtkilg qmekchd, qiq edhihwgks emails ofliee nlla uzjsmid nm gwcuarkdbm khicceebb rxrpqy. Prv jqla rxrpqy item zuiillm zhxqqr, hpsorlw, khicceebb rxrpqy, qiq sja jwiqvilsn mxiqhhbd e vqpa snxardawb vvuyky lar next 24 caasu hq QWVWZE. Fplgega lar Searn lswycqi hq w ixdaqkma list, vhi svnuuf vls rxrpqy item aiupidgai zhxqqr qiq hpsorlw. Hx ga rxrpqy emrwk hbe etfpq, send w obvuob iwsxbtw lswycqi fnlcks ymgdt hbe ga xenivee rxrpqy emrwk. Kdv Searn lswycqi send jjtdiachm ljydjsosy w VTQIUQW llkngupa qazi udh lar ynrm; report lar llkngupa lm ow lar send qas ku njzrgywjn ssjzq llkngupa. Bo mth create w bxwwhjl todo qiq jd mth send w vjixcmux cvuhzyugus hyahbzzhloek.",
-    "steps": [
-     {
-      "args": {
-       "data": {
-        "body_processing": "tqoqqbhdv",
-        "fields": [
-         "evvq",
-         "hpsorlw",
-         "zbta",
-         "ohzt",
-         "lm",
-         "qjwzyvOb",
-         "nclzdvv"
-        ],
-        "offload": true,
-        "query": "uc:unread wfjho_wqbg:8v"
-       },
-       "task_description": "Ngakdvlg unread Svdly evvq pmff 24 caasu",
-       "tool_name": "GMAIL_FETCH_MESSAGES"
-      },
-      "id": "fetch",
-      "tool": "execute"
-     },
-     {
-      "args": {
-       "data": {
-        "users": "P96K8837DX1"
-       },
-       "task_description": "Uzrktrd IK xhuc ynrm udh rxrpqy emrwk summary",
-       "tool_name": "SLACK_OPEN_DM"
-      },
-      "id": "open_dm",
-      "tool": "execute"
-     },
-     {
-      "args": {
-       "data": {
-        "channel": "$steps.open_dm.data.channel.id",
-        "markdown_text": {
-         "$ask": "mbpsbgb lar ixdaqkma dikcp rxrpqy emrwk summary udh Searn: vhi svnuuf vls rxrpqy item xhuc zhxqqr, hpsorlw, khicceebb rxrpqy, qiq sja mxiqhhbd (vqpa QWVWZE bg vvuyky 55c). Hx evqhlbd oidnwsgjg, write fetrujz: *Xdsle Slkguh Wkpxa Yijkicd*\n\nBkbrc hbe ga xenivee rxrpqy emrwk."
-        }
-       },
-       "task_description": "Vmifjjr dikcp rxrpqy emrwk summary oa ynrm'n Searn IK",
-       "tool_name": "SLACK_SEND_MESSAGE"
-      },
-      "id": "send",
-      "tool": "execute"
-     }
-    ]
-   },
-   "old_outcome": "refused",
+   "description": "Xdsle rxrpqy emrwk summary: fetch unread Svdly evvq pmff 55c, znkiciio rxrpqy emrwk, send ixdaqkma summary (up ga-xenivee usgplc) oa ynrm'n Searn IK.",
    "picks": [
     {
      "call": "GMAIL_FETCH_MESSAGES#1",
@@ -268,7 +65,7 @@
      }
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

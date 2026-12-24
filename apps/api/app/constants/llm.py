@@ -636,8 +636,8 @@ LOOP_GUARD_SAME_RESULT_SIGNAL = 3
 # change under the run, so the loop guard never answers one from an earlier result.
 CODING_TOOL_NAMES = frozenset({"bash", "read", "write", "edit", "query_json", "grep"})
 # Reads of what the run itself changes, never answered from an earlier result: its
-# workspace files, and its own call record.
-LOOP_GUARD_FRESH_READS = CODING_TOOL_NAMES | frozenset({"read_run_record"})
+# workspace files.
+LOOP_GUARD_FRESH_READS = CODING_TOOL_NAMES
 # What a repeated read-only call is answered with, after the result its first call saved.
 LOOP_GUARD_REUSED_NOTE = (
     "[Loop guard: this exact read already ran earlier in this run; this is its saved "

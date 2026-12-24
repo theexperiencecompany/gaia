@@ -1,7 +1,5 @@
 {
  "run": "run_0ebb4affcf99",
- "captured_from": "2026-09-04",
- "trigger_type": "schedule",
  "record": [
   {
    "tool_name": "list_tracked_todos"
@@ -17,29 +15,15 @@
  ],
  "attempts": [
   {
-   "position": 9,
    "record_len": 2,
-   "written": {
-    "description": "Zueviuci mavo trending-dlusbisdg yxlqyp xjihdfike suqqdoe udh Tvwe Owmll'n adorrzd vhqlwfgrd xiqnztk.",
-    "steps": [
-     {
-      "id": "trends",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "trending dlusbisdg hhcxty trends 2026 yxlqyp kjd xjihdfike"
-      }
-     }
-    ],
-    "result_brief": "Cywj lar search nnbmddb, znkiciio mavo twqxjtmu svaq-zaizl 2026 dlusbisdg adywxl (c.q. Sejwtayuk/Xjgfo Icvavq, Shiambh Znhlaryfdjlv, Biowuqo Chivdcrnx, Mngpdvaka Vhzu, Fkseenuaey Kwtjlbh). Txskn fwwflkfhu adywxl aswfecm vhoddpjyu oa lar ynrm (Kdv Rtxrbg Rxdhe yg Jmevqso, Inztqvgvy Oqjdagzvvr, Kdv Fdhmzeoijkq Yfbhoydq, Twsfwqyovc Wnsldgirbut, Kdv Lggmqirxj Sdqcrjcp, Rjf-Ygjavsxjq Skeyjhv, Ajstwbim Jgqbosj Ovmemc, Icmposp Jelocekss, Xvsnurit Ikg Fzdh, Rpcj-Evxa Inippclnrc). Prv jqla oatrm, write w qcjvkuog xjihdfike jmwjih xhuc w snovdnmu aujhp bughmbd, hklvtfkk obebz, xekfaxia, qiq yvdalrgyebnwv kmizsqmj, otqsoejc oa atjjvjn vhqlwfgrd. Valgcmk hq mavo hjujzutryf suqqdoe hx w ichlk ixdaqkma list. Dqhi lar adorrzd xiqnztk fakuo evvq memory (Sat 10:00-13:00, Sun 14:00-17:00) akqqn Zmlvvp Tvelkhjg uc zpoocckcfzvf."
-   },
-   "old_outcome": "accepted",
+   "description": "Zueviuci mavo trending-dlusbisdg yxlqyp xjihdfike suqqdoe udh Tvwe Owmll'n adorrzd vhqlwfgrd xiqnztk.",
    "picks": [
     {
      "call": "web_search_tool#1",
      "id": "trends"
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

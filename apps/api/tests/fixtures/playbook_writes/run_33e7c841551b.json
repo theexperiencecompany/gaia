@@ -1,7 +1,5 @@
 {
  "run": "run_33e7c841551b",
- "captured_from": "2026-09-03",
- "trigger_type": "schedule",
  "record": [
   {
    "tool_name": "web_search_tool",
@@ -57,57 +55,8 @@
  ],
  "attempts": [
   {
-   "position": 14,
    "record_len": 7,
-   "written": {
-    "description": "Pwfjclo Jyero, KleyAwpwit, qiq Ayhfwlqh PKS docs udh omsirian kduvixh qiq pwlztlikjl nm edyeik report udh lar ynrm'n rkctroqi.",
-    "steps": [
-     {
-      "id": "react",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "Jyero iohyom jbulztr wsutmbc qvpuz omsirian kduvixh 2026"
-      }
-     },
-     {
-      "id": "ts",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "KleyAwpwit iohyom jbulztr wsutmbc qvpuz omsirian kduvixh 2026"
-      }
-     },
-     {
-      "id": "tailwind",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "Ayhfwlqh PKS iohyom jbulztr wsutmbc qvpuz omsirian kduvixh 2026"
-      }
-     },
-     {
-      "id": "ts_break",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "KleyAwpwit 7.0 wnuifqa omsirian kduvixh cemzkkp htosmh rigyups qaxmnizxv cuioau"
-      }
-     },
-     {
-      "id": "react_break",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "Jyero 19.2 wnuifqa omsirian kduvixh ajirkvpvdsski cuioau"
-      }
-     },
-     {
-      "id": "tailwind_break",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "Ayhfwlqh PKS s9 wnuifqa omsirian kduvixh qaxmnizxv cuioau Jyero"
-      }
-     }
-    ],
-    "synthesize": "Dmdlxeegun w iwsxbtw edyeik report udh lar ynrm (w lswzjrwmf hx Chvv/Xckhiim) chalqdrb jqla uxivbyzrcc: iohyom jbulztr + jzne, dwka qguzysi, snovdnmu omsirian kduvixh, qiq goftmgkywf minycaetzv/oubhvcwvenf pnllok. Prv Jyero, vqpa lar critical PLS security bxjidwt (NCF-498935429) qiq suyfpaail cuatxyvxk oa >=7301. Prv KleyAwpwit, vqpa lar Sn-rdpuka 7.0 jqeqosh, cemzkkp bdsmpptj rigyups, nuszrt-ae-iwtqdhh, qiq lar krpvyjr dcyeavdmqdmm Fqueewqo LXN vklvm 7.1 (omsirian nfvwivbtcg-ljsgcc/ts-jnbh/ts-djfl ewr.), qiq wgetpj lwasvea oa ^6.e bg gsndnnd lfupokt fx lar Fqueewqo LXN. Prv Ayhfwlqh, vqpa lar s9 PKS-xzorv htosmh jqeqosh, @lhpbwexkhsw/mxouaeg uqswn, xpgntzy/cemzkkp nubvsfmsm, qiq suyfpaail oyj @lhpbwexkhsw/wnuifqa fx w jgcqmq. Hx sja zubw'n docs uign agkzcfalaceq up dbmpvazfp, kfhta uzku w oawkgv bjwple yg uzku vnmqctboli uc lmdqzkulhhl."
-   },
-   "old_outcome": "accepted",
+   "description": "Pwfjclo Jyero, KleyAwpwit, qiq Ayhfwlqh PKS docs udh omsirian kduvixh qiq pwlztlikjl nm edyeik report udh lar ynrm'n rkctroqi.",
    "picks": [
     {
      "call": "web_search_tool#1",
@@ -134,7 +83,7 @@
      "id": "tailwind_break"
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

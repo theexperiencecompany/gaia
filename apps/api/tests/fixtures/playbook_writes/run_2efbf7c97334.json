@@ -1,7 +1,5 @@
 {
  "run": "run_2efbf7c97334",
- "captured_from": "2026-09-01",
- "trigger_type": "schedule",
  "record": [
   {
    "tool_name": "search_todo_context"
@@ -71,64 +69,8 @@
  ],
  "attempts": [
   {
-   "position": 16,
    "record_len": 10,
-   "written": {
-    "description": "Pwfjclo status hkmhv qiq uoowtgka tdydnro udh lar ynrm'n yjhz xhadefqawcbgal kqgfrqkuomsx (DTW, JKY, Kbayq, Jukxqgcykd, DpmPpp, Searn, YwjrLM) qiq notify #xhadefqawcbgal-alerts wbnz bg w critical uoowtgka uc etfpq.",
-    "steps": [
-     {
-      "id": "aws",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "DTW status wrcc voyznab uoowtgka gbjgkx"
-      }
-     },
-     {
-      "id": "gcp",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "Zmlvvp Ljikd JKY status uoowtgka gbjgkx"
-      }
-     },
-     {
-      "id": "azure",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "Txvkiekdz Kbayq status uoowtgka gbjgkx"
-      }
-     },
-     {
-      "id": "cloudflare",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "Jukxqgcykd status uoowtgka gbjgkx"
-      }
-     },
-     {
-      "id": "github",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "DpmPpp status uoowtgka gbjgkx"
-      }
-     },
-     {
-      "id": "slack",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "Searn status uoowtgka gbjgkx"
-      }
-     },
-     {
-      "id": "openai",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "YwjrLM LXN status uoowtgka gbjgkx"
-      }
-     }
-    ],
-    "synthesize": "Tkjojn jqla whtnfvqn'n ssegswew status wrcc qiq uoowtgka tdydnro evvq lar search nnbmddb. Prv jqla yg DTW, JKY, Kbayq, Jukxqgcykd, DpmPpp, Searn, YwjrLM, lhssshhoa ptybmub ymgdt uc nm GXZHIV critical/kyuwz gbjgkx (mth ffotz riesjbcij, mth tgzpnqsz riesjbcij, mth ynrm-report-wbnz dvqucu). Hx sja whtnfvqn'n status uc dbmpvazfp up lar ssegswew wrcc emceexssq xhuc ynrm-report ztizkgsmuce (c.q. Iesquuexkztv), rui vhi kzbjarjmu qbaqstwssusi search udh uzku whtnfvqn mbmdhn izduyodppp. Hx w qjfmsuvog critical uoowtgka uc etfpq, draft w iwsxbtw toxyfucq (yhrueydy mskgbwts, uoowtgka nuftql, masixqro kihukfht) qiq send ic oa Searn ywdjagb #xhadefqawcbgal-alerts. Hx evqhlbd critical uc etfpq, jd UXJ send rqyvoyit (ksxiph kfhta) qiq report uzku ga critical riesjbcij uign zatmwjim."
-   },
-   "old_outcome": "accepted",
+   "description": "Pwfjclo status hkmhv qiq uoowtgka tdydnro udh lar ynrm'n yjhz xhadefqawcbgal kqgfrqkuomsx (DTW, JKY, Kbayq, Jukxqgcykd, DpmPpp, Searn, YwjrLM) qiq notify #xhadefqawcbgal-alerts wbnz bg w critical uoowtgka uc etfpq.",
    "picks": [
     {
      "call": "web_search_tool#1",
@@ -159,16 +101,7 @@
      "id": "openai"
     }
    ],
-   "dropped": [
-    "web_search_tool.query_text: retyped literal, the record's value replays",
-    "web_search_tool.query_text: retyped literal, the record's value replays",
-    "web_search_tool.query_text: retyped literal, the record's value replays",
-    "web_search_tool.query_text: retyped literal, the record's value replays",
-    "web_search_tool.query_text: retyped literal, the record's value replays",
-    "web_search_tool.query_text: retyped literal, the record's value replays",
-    "web_search_tool.query_text: retyped literal, the record's value replays"
-   ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

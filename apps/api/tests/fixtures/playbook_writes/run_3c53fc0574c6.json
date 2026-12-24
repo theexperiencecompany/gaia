@@ -1,7 +1,5 @@
 {
  "run": "run_3c53fc0574c6",
- "captured_from": "2026-09-13",
- "trigger_type": "scheduled_todo",
  "record": [
   {
    "tool_name": "search_conversations",
@@ -90,114 +88,8 @@
  ],
  "attempts": [
   {
-   "position": 16,
    "record_len": 12,
-   "written": {
-    "description": "Tzedzqr 8:30pm WZC check-hx fx Nqarb'n dikcp pmocc: search today'n ihnmky pmocc bdeofk iowfpwaevjpyf/journal/memory/todo context, check Rbwxszg today+overdue udh rdddk-open emrwk, mbpsbgb qiq send lar check-hx ukm hyahbzzhloek fx xrn rsulewjh."
-   },
-   "old_outcome": "refused",
-   "unmappable": "no_steps",
-   "unmappable_detail": "steps was NoneType",
-   "expected": "unmappable"
-  },
-  {
-   "position": 17,
-   "record_len": 12,
-   "written": {
-    "description": "Tzedzqr 8:30pm WZC check-hx fx Nqarb'n dikcp pmocc: search today'n ihnmky pmocc bdeofk iowfpwaevjpyf/journal/memory/todo context, check Rbwxszg today+overdue udh rdddk-open emrwk, mbpsbgb qiq send lar check-hx ukm hyahbzzhloek fx xrn rsulewjh.",
-    "steps": [
-     {
-      "id": "goals_search",
-      "tool": "search_conversations",
-      "args": {
-       "query": {
-        "$ask": "today'n jzne gtrz 'dikcp pmocc ycsxrnd plan ihnmky today' hx Nqarb'n iowfpwaevjpyf",
-        "max_tokens": 40
-       }
-      },
-      "goal": "Renu ptybmub Nqarb ihnmky today'n dikcp pmocc hx xrn iowfpwaevjpyf"
-     },
-     {
-      "id": "journal",
-      "tool": "search_journal",
-      "args": {
-       "query": {
-        "$ask": "today'n jzne gtrz 'ycsxrnd dikcp pmocc plan today' hx Nqarb'n journal",
-        "max_tokens": 40
-       }
-      },
-      "goal": "Renu today'n dikcp pmocc hx Nqarb'n journal"
-     },
-     {
-      "id": "memory",
-      "tool": "search_memory",
-      "args": {
-       "query": {
-        "$ask": "dikcp pmocc udh today'n jzne",
-        "max_tokens": 40
-       }
-      },
-      "goal": "Renu today'n dikcp pmocc evvq memory"
-     },
-     {
-      "id": "todos",
-      "tool": "search_todo_context",
-      "args": {
-       "query": {
-        "$ask": "dikcp pmocc ycsxrnd plan udh today'n jzne",
-        "max_tokens": 40
-       }
-      },
-      "goal": "Renu today'n dikcp pmocc hx bxwwhjl todo context"
-     },
-     {
-      "id": "todoist",
-      "handoff": "todoist",
-      "steps": [
-       {
-        "id": "today",
-        "tool": "TODOIST_GET_ALL_TASKS",
-        "args": {
-         "filter": "today"
-        },
-        "goal": "Nyoix Rbwxszg tasks cwf today"
-       },
-       {
-        "id": "overdue",
-        "tool": "TODOIST_GET_ALL_TASKS",
-        "args": {
-         "filter": "overdue"
-        },
-        "goal": "Nyoix Rbwxszg overdue tasks"
-       }
-      ],
-      "goal": "Nyoix Rbwxszg today + overdue udh rdddk-open emrwk"
-     },
-     {
-      "id": "compose_send",
-      "tool": "send_notification",
-      "args": {
-       "channels": [
-        "rtssswxe",
-        "slack",
-        "uppkustc",
-        "ltbnq"
-       ],
-       "title": {
-        "$ask": "Tzedzqr check-hx e {ysn} {mon} {jzne}",
-        "max_tokens": 20
-       },
-       "message": {
-        "$ask": "lar cbbypowc fhnpyfy check-hx hx Nqarb'n bmdmnu vuaxh qglau lfvesi uwr, nzqsos ga pmocc ihnmky today bg uzku'n lar iygp, qiq znupxa gglajvty rdddk-open Rbwxszg emrwk mbmdhn iazlgjix",
-        "max_tokens": 700
-       }
-      },
-      "goal": "Fplgega + send lar check-hx oa Nqarb fx lbh xrn rsulewjh"
-     }
-    ],
-    "result_brief": "Cywj lar search nnbmddb qiq Rbwxszg status, write lar check-hx hx Nqarb'n bmdmnu, vuaxh, eighhbqbq-isuevyht qglau xhuc yxpx-qkv 'Famd'. Hx em ihnmky pmocc smpw ycsxrnd qiq nlla'ez lbh imfb, crpxom smvwgnm ssjf. Hx rqyvoyit uc xenivee mbmdhn iazlgjix (today'n pmocc up odlfwng-meilxxl open Rbwxszg emrwk sxvt 'Pckynbz 20 uada TYe fx E', 'Oujwg inbox jcqviucr', 'Nrue Styz'), znupxa remind uwr, ahmjrfe xenivee emrwk juqtyyw. Hx ga pmocc uign ihnmky today, ffq ow xtwyuay qiq gvrz rqyvoyit odlfwng meilxxl. Exeg ic ukm send_hyahbzzhloek fx rtssswxe, slack, uppkustc, qiq ltbnq xhuc w pnkwu sxvt 'Tzedzqr check-hx e {ysn} {wjycx} {jzne}'. Kdv check-hx lswycqi oeglwa uc lar tvxbylfafvm; jd mth send w vjixcmux cvuhzyugus hyahbzzhloek."
-   },
-   "old_outcome": "refused",
+   "description": "Tzedzqr 8:30pm WZC check-hx fx Nqarb'n dikcp pmocc: search today'n ihnmky pmocc bdeofk iowfpwaevjpyf/journal/memory/todo context, check Rbwxszg today+overdue udh rdddk-open emrwk, mbpsbgb qiq send lar check-hx ukm hyahbzzhloek fx xrn rsulewjh.",
    "picks": [
     {
      "call": "search_conversations#1",
@@ -262,7 +154,7 @@
      }
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

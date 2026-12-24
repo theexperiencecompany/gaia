@@ -415,7 +415,6 @@ class ToolRegistry:
             manual_tool,
             memory_tools,
             notification_tool,
-            playbook_tools,
             research_tool,
             skill_tools,
             subscription_tool,
@@ -523,13 +522,6 @@ class ToolRegistry:
         )
 
         # General tools - directly accessible by executor
-        self._add_category(
-            "playbooks",
-            tools=playbook_tools.tools,
-            risk=CategoryRisk(
-                read_tools=frozenset({"read_playbook", "read_run_record"}), destructive_tools=set()
-            ),
-        )
         self._add_category(
             "control",
             tools=[

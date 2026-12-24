@@ -324,22 +324,25 @@ class RunMode(StrEnum):
 
     REPLAY = "replay"
     AGENT = "agent"
-    HEAL = "heal"
     REPLAY_FALLBACK = "replay_fallback"
     SYSTEM = "system"
     #: Code did the job, with a model for the judging and writing.
     JOB = "job"
 
 
+#: The runs whose calls GAIA's agent chose, at least from where a replay stopped.
+DONE_BY_AGENT = frozenset({RunMode.AGENT, RunMode.REPLAY_FALLBACK})
+
+
 class RunPathReason(StrEnum):
-    """Why a run took its path: the playbook check's verdict, stored on the run and on its wide event."""
+    """Why a run took its path: which path its playbook allowed, stored on the run and on its wide event."""
 
     WAIT_MET = "wait_met"
     LOOKUP_FAILED = "lookup_failed"
     NO_PLAYBOOK = "no_playbook"
     STALE_WORKFLOW_HASH = "stale_workflow_hash"
-    HEAL_ATTEMPTS_EXHAUSTED = "heal_attempts_exhausted"
-    HEAL = "heal"
+    #: Its newest replay broke; the agent does the runs until it is written again.
+    PLAYBOOK_BROKEN = "playbook_broken"
     STOPPED_BY_USER = "stopped_by_user"
     WORKFLOW_HASH_MATCH = "workflow_hash_match"
     REPLAY_STOPPED = "replay_stopped"

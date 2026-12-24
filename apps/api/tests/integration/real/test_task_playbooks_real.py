@@ -6,13 +6,14 @@ import asyncio
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.messages import ToolMessage
 import pytest
 from sqlalchemy import insert
 
 from app.agents.core.background.executor_queue import build_lock_value
+from app.agents.tools.run_record import append_call
 from app.constants.cache import EXECUTOR_BUSY_PREFIX, EXECUTOR_BUSY_TTL
 from app.db.redis import redis_cache
 from app.db.repositories.conversations import conversation_repository
@@ -20,20 +21,26 @@ from app.db.repositories.playbooks import playbook_repository
 from app.db.repositories.task_triggers import task_trigger_repository
 from app.db.tables.tasks import TaskTriggerRow
 from app.models.playbook_models import (
+    AskSlot,
+    PlaybookAskAnswer,
+    PlaybookAskFill,
     PlaybookDocument,
-    PlaybookRunOutcome,
     PlaybookRunStatus,
     ToolStep,
 )
-from app.models.workflow_execution_models import RunEndReason, RunMode, RunPathReason
+from app.models.task_models import TaskRunDocument
+from app.models.workflow_execution_models import RecordedCall, RunEndReason, RunMode, RunPathReason
 from app.schemas.tasks import TaskUpdateRequest
 from app.services.conversation.work_log import record_user_stop
 from app.services.tasks import writing
 from app.services.tasks.engine.arriving import receive
+from app.services.tasks.engine.starting import run_now
 from app.services.workflow.playbook import runner
 from app.services.workflow.playbook.runner import PlaybookNarration
 from app.services.workflow.playbook.scripted_model import ScriptedCall
 from app.services.workflow.playbook.task_hash import task_hash
+from app.workers.tasks import task_run_tasks
+from app.workers.tasks.task_run_tasks import execute_task_run
 from tests.helpers import last_await
 from tests.integration.real import (
     test_conversation_runtime_real as runtime,
@@ -111,14 +118,32 @@ async def _playbook(gaia: Gaia, task: str) -> PlaybookDocument | None:
     return await playbook_repository.get_for_task(task, gaia.rig.user_id)
 
 
-async def test_a_repeating_task_is_asked_to_freeze_its_steps_and_a_one_off_is_not(
-    gaia: Gaia,
+async def _run_that_calls(gaia: Gaia, task: str, *tools_called: str) -> TaskRunDocument:
+    """Carry out a run whose agent makes these calls."""
+    run = await run_now(gaia.rig.user_id, task, datetime.now(UTC))
+    for name in tools_called:
+        await append_call(run.id, RecordedCall(tool_name=name, result_digest='{"ok": 1}'))
+    await execute_task_run({}, run.id)
+    await gaia.rig.settle()
+    return await gaia.stored(run.id)
+
+
+async def test_only_the_agents_good_runs_of_a_repeating_task_are_looked_at_for_a_playbook(
+    gaia: Gaia, tools: Tools
 ) -> None:
-    await gaia.run(await gaia.make(DAILY))
-    await gaia.run(await gaia.make())
-    asked, not_asked = gaia.briefs
-    assert "<playbook_check>" in asked
-    assert "<playbook_check>" not in not_asked
+    repeats, once = await gaia.make(DAILY), await gaia.make()
+    with patch.object(task_run_tasks, "enqueue_learning", AsyncMock()) as learns:
+        run = await _run_that_calls(gaia, repeats, "GMAIL_FETCH_EMAILS")
+        learns.assert_awaited_once_with(run.id)
+        assert run.task_hash == task_hash(TITLE, None)
+        # No run is ever told about playbooks.
+        assert "playbook" not in gaia.briefs[0]
+
+        await _run_that_calls(gaia, repeats)
+        await _run_that_calls(gaia, once, "GMAIL_FETCH_EMAILS")
+        await _freeze(gaia, repeats)
+        assert (await gaia.run(repeats)).run_mode is RunMode.REPLAY
+        assert learns.await_count == 1
 
 
 async def test_a_run_done_from_its_playbook_tells_the_user_without_waking_the_agent(
@@ -171,7 +196,7 @@ async def test_a_step_that_breaks_hands_over_with_what_was_already_done(
     gaia.sent.assert_awaited_once()
     kept = await _playbook(gaia, task)
     assert kept is not None
-    assert (kept.last_run_status, kept.heal_attempts) == (PlaybookRunStatus.FAILED, 1)
+    assert (kept.last_run_status, kept.breaks) == (PlaybookRunStatus.FAILED, 1)
 
 
 async def test_a_result_the_write_up_doubts_is_never_sent_as_it_is(
@@ -187,23 +212,45 @@ async def test_a_result_the_write_up_doubts_is_never_sent_as_it_is(
     assert last_await(gaia.sent).args[0].message != "Two invoices are unpaid"
 
 
-async def test_a_playbook_nobody_can_mend_is_dropped_in_the_end(gaia: Gaia, tools: Tools) -> None:
+async def test_a_broken_playbook_waits_for_another_and_the_third_to_break_is_the_last(
+    gaia: Gaia, tools: Tools
+) -> None:
     task = await gaia.make(DAILY)
+    tools.broken = {"NOTION_ADD_PAGE"}
+    for breaks in (1, 2):
+        await _freeze(gaia, task)
+        assert (await gaia.run(task)).run_mode is RunMode.REPLAY_FALLBACK
+        kept = await _playbook(gaia, task)
+        assert kept is not None and kept.breaks == breaks
+        # It is not tried again: the agent does the runs until there is another.
+        tools.asked.clear()
+        run = await gaia.run(task)
+        assert (run.run_mode, run.playbook_reason) == (
+            RunMode.AGENT,
+            RunPathReason.PLAYBOOK_BROKEN,
+        )
+        assert tools.asked == []
+        assert await _playbook(gaia, task) == kept
     await _freeze(gaia, task)
-    stored = await _playbook(gaia, task)
-    assert stored is not None
-    await playbook_repository.record_run_outcome(
-        task, gaia.rig.user_id, PlaybookRunOutcome(PlaybookRunStatus.FAILED, reason="down")
-    )
-    modes = []
-    for _ in range(6):
-        if await _playbook(gaia, task) is None:
-            break
-        modes.append((await gaia.run(task)).run_mode)
+    await gaia.run(task)
     assert await _playbook(gaia, task) is None
-    assert modes[0] is RunMode.HEAL
-    assert modes[-1] is RunMode.AGENT
-    assert tools.asked == []
+
+
+async def test_a_question_nothing_settles_costs_the_playbook_nothing(
+    gaia: Gaia, tools: Tools
+) -> None:
+    task = await gaia.make(DAILY)
+    look = ToolStep(id="fetch", tool="GMAIL_FETCH_EMAILS", args={})
+    asked = AskSlot.model_validate({"$ask": "Is one of them overdue?"})
+    await _freeze(gaia, task, look, ToolStep(id="note", tool="NOTION_ADD_PAGE", when=asked))
+    before = await _playbook(gaia, task)
+    unsure = PlaybookAskFill(asks=[PlaybookAskAnswer(name="note.$when", text="unsure")])
+    with patch.object(runner, "ainvoke_structured", AsyncMock(return_value=unsure)):
+        run = await gaia.run(task)
+    assert (run.run_mode, run.status) == (RunMode.REPLAY_FALLBACK, "success")
+    assert [name for name, _ in tools.asked] == ["GMAIL_FETCH_EMAILS"]
+    assert "Is one of them overdue?" in gaia.briefs[0]
+    assert await _playbook(gaia, task) == before
 
 
 async def test_stopping_a_replay_ends_the_run_and_nothing_is_sent_or_tried_again(

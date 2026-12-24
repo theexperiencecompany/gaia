@@ -50,6 +50,7 @@ from app.models.playbook_models import (
     AskSlot,
     ForEachStep,
     LocatedAsk,
+    PickStep,
     PlaybookAskAnswer,
     PlaybookAskFill,
     PlaybookDocument,
@@ -187,7 +188,7 @@ class _FakeRegistry:
         return "calendar" if tool_name == "list_events" else "mail"
 
 
-def _playbook(steps: Sequence[ToolStep | ForEachStep]) -> PlaybookDocument:
+def _playbook(steps: Sequence[PlaybookStep]) -> PlaybookDocument:
     return PlaybookDocument(
         description="Mail the day's agenda",
         steps=list(steps),
@@ -659,7 +660,6 @@ async def test_a_narration_that_raises_after_every_step_is_still_a_completed_run
     # No verdict was written, so there is none to report: the narration is what
     # judges a run, and it never spoke.
     assert result.suspect is None
-    assert result.suspect_source is None
     assert result.llm_calls == 0
     # The call still died, and the fleet still hears about it — the run being
     # deliverable is not the same as the model call being fine.
@@ -1275,6 +1275,118 @@ class TestNarrationSections:
         assert "- notes.items.1: Write the digest." in _ask_prompt(llm)
 
 
+# --- steps that depend on what ran ------------------------------------------
+
+
+EVENTS = '{"items": [{"id": "e1", "who": "Ravi"}, {"id": "e2", "who": "Dana"}], "none": []}'
+
+
+class TestStepsThatDepend:
+    """A when, a pick, and a step that reads one that did not run."""
+
+    async def _replay(
+        self, steps: list[PlaybookStep], answers: dict[str, str] | None = None
+    ) -> tuple[PlaybookRunResult, list[tuple[str, dict[str, Any]]], AsyncMock]:
+        recorder = _Recorder()
+        listed = ToolStep(id="events", tool="list_events", args={"calendar_id": "primary"})
+        result, llm = await _run(
+            _playbook([listed, *steps]),
+            _FakeRegistry(_tools(recorder, events_result=EVENTS)),
+            ask_fill=_ask_fill(answers) if answers else None,
+        )
+        return result, [call for call in recorder.calls if call[0] != "list_events"], llm
+
+    @staticmethod
+    def _mail(when: object, **args: object) -> ToolStep:
+        return ToolStep.model_validate(
+            {
+                "id": "mail",
+                "tool": "send_email",
+                "args": {"to": "a@b.example", **args},
+                "when": when,
+            }
+        )
+
+    @pytest.mark.parametrize(
+        ("when", "sent"),
+        [("$steps.events.items", 1), ("$steps.events.none", 0), ("$steps.events.items.1.who", 1)],
+    )
+    async def test_a_step_runs_when_the_result_it_names_is_there(
+        self, when: str, sent: int
+    ) -> None:
+        result, calls, llm = await self._replay([self._mail(when)])
+        assert result.ok is True, result.failure
+        assert len(calls) == sent
+        # Code reads the result itself: the only model call is the write-up.
+        assert llm.await_count == 1
+        said = "mail did not run: its when did not hold"
+        assert (said in _prompt_block(_result_prompt(llm), "ran")) is (sent == 0)
+
+    @pytest.mark.parametrize(("answer", "sent"), [("yes", 1), ("Yes.", 1), ("no", 0), (" No ", 0)])
+    async def test_a_question_is_answered_from_what_ran(self, answer: str, sent: int) -> None:
+        step = self._mail(_slot("Is somebody new on the list?"))
+        result, calls, llm = await self._replay([step], {"mail.$when": answer})
+        assert result.ok is True, result.failure
+        assert len(calls) == sent
+        asks = _prompt_block(_ask_prompt(llm), "asks")
+        assert "- mail.$when: Is somebody new on the list?" in asks
+        assert "answer: yes, no, or unsure when what ran does not settle it" in asks
+
+    @pytest.mark.parametrize("answer", ["unsure", "probably"])
+    async def test_a_model_that_cannot_tell_hands_the_run_to_the_agent(self, answer: str) -> None:
+        step = self._mail(_slot("Is somebody new on the list?"))
+        result, calls, _ = await self._replay([step], {"mail.$when": answer})
+        assert (result.ok, result.unsettled, calls) == (False, True, [])
+        assert "nothing that ran settles: Is somebody new on the list?" in str(result.failure)
+
+    async def test_what_reads_a_step_that_did_not_run_does_not_run_either(self) -> None:
+        notes = ToolStep(id="notes", tool="file_notes", args={"items": ["$steps.mail.id"]})
+        after = ToolStep(id="last", tool="file_notes", args={"items": ["done"]})
+        result, calls, llm = await self._replay([self._mail("$steps.events.none"), notes, after])
+        assert result.ok is True, result.failure
+        assert calls == [("file_notes", {"items": ["done"]})]
+        assert "notes did not run: mail did not run" in _result_prompt(llm)
+
+    @pytest.mark.parametrize("options", [["Ravi", "Dana"], None])
+    async def test_a_choice_is_kept_for_the_steps_after_it(self, options: list[str] | None) -> None:
+        pick = PickStep.model_validate(
+            {"id": "who", "pick": _slot("Whom to write to?"), "options": options}
+        )
+        step = self._mail(None, body="Hi $steps.who.choice")
+        result, calls, _ = await self._replay([pick, step], {"who.$pick": "Dana"})
+        assert result.ok is True, result.failure
+        assert calls == [("send_email", {"to": "a@b.example", "body": "Hi Dana"})]
+
+    @pytest.mark.parametrize(
+        ("answer", "because", "unsettled"),
+        [
+            ("unsure", "nothing that ran settles: Which event?", True),
+            ("e9", "'e9' is not one of its options", False),
+        ],
+    )
+    async def test_a_choice_must_be_one_of_what_ran(
+        self, answer: str, because: str, unsettled: bool
+    ) -> None:
+        pick = PickStep.model_validate(
+            {"id": "which", "pick": _slot("Which event?"), "options": "$steps.events.items"}
+        )
+        result, calls, llm = await self._replay(
+            [pick, self._mail(None, body="$steps.which.choice")], {"which.$pick": answer}
+        )
+        assert (result.ok, result.unsettled, calls) == (False, unsettled, [])
+        assert because in str(result.failure)
+        assert "exactly one of [" in _prompt_block(_ask_prompt(llm), "asks")
+
+    async def test_options_that_are_no_list_any_more_are_a_moved_shape(self) -> None:
+        pick = PickStep.model_validate(
+            {"id": "which", "pick": _slot("Which?"), "options": "$steps.events.items.0.id"}
+        )
+        result, _, llm = await self._replay([pick])
+        assert result.ok is False
+        assert "$steps.events.items.0.id is str, not a list" in str(result.failure)
+        llm.assert_not_awaited()
+
+
 # --- when each model call happens ------------------------------------------
 
 
@@ -1805,7 +1917,6 @@ class TestSuspectVerdict:
             result.suspect
             == "list_events returned no items where the last replay with results returned 3"
         )
-        assert result.suspect_source == "record"
         assert [name for name, _ in recorder.calls] == ["list_events"]
         assert result.text == ""
         assert llm.await_count == 0
@@ -1849,7 +1960,7 @@ class TestSuspectVerdict:
         )
 
         assert result.ok is True, result.failure
-        assert result.suspect_source == "record"
+        assert result.suspect is not None
         assert [call.tool_name for call in result.trace] == ["send_email", "list_events"]
         assert result.completed == [
             'mail (send_email {"to":"team@example.com","body":"Twelve today."}) -> sent',
@@ -1867,7 +1978,6 @@ class TestSuspectVerdict:
         result, _ = await _run(_playbook(AGENDA_STEPS), registry, narration=narration)
 
         assert result.suspect == "the narration judged the results suspect"
-        assert result.suspect_source == "narration"
 
     async def test_a_previous_agent_runs_call_is_not_what_the_replay_is_compared_with(self) -> None:
         """An authoring or heal run's full probe result says nothing about what the frozen replayed call should return."""
@@ -2022,9 +2132,8 @@ class TestSuspectVerdict:
         )
 
         assert result.suspect is not None
-        assert result.suspect_source == "record"
 
-    async def test_a_narration_verdict_names_the_narration_as_its_source(self) -> None:
+    async def test_a_narrations_doubt_is_told_in_its_words(self) -> None:
         recorder = _Recorder()
         registry = _FakeRegistry(_tools(recorder))
         narration = PlaybookNarration(
@@ -2034,9 +2143,8 @@ class TestSuspectVerdict:
         result, _ = await _run(_playbook(AGENDA_STEPS), registry, narration=narration)
 
         assert result.suspect == "the agenda came back empty"
-        assert result.suspect_source == "narration"
 
-    async def test_when_both_speak_the_source_is_the_record(self) -> None:
+    async def test_when_both_speak_the_record_is_what_is_told(self) -> None:
         recorder = _Recorder()
         registry = _FakeRegistry(_tools(recorder, events_result='{"items": []}'))
         narration = PlaybookNarration(
@@ -2050,9 +2158,9 @@ class TestSuspectVerdict:
             seams=_Seams(find_previous=_previous_run(self.PREVIOUS_HAD_THREE)),
         )
 
-        assert result.suspect_source == "record"
+        assert result.suspect is not None and "returned no items" in result.suspect
 
-    async def test_a_trusted_run_has_no_suspect_source(self) -> None:
+    async def test_a_trusted_run_has_nothing_to_doubt(self) -> None:
         recorder = _Recorder()
         registry = _FakeRegistry(_tools(recorder))
 
@@ -2063,7 +2171,6 @@ class TestSuspectVerdict:
         )
 
         assert result.suspect is None
-        assert result.suspect_source is None
 
     async def test_a_stopped_run_never_carries_a_suspect_reason(self) -> None:
         recorder = _Recorder()
@@ -2124,7 +2231,6 @@ class TestSuspectVerdict:
         assert result.ok is True, result.failure
         assert llm.await_count == 2
         assert result.suspect == "send_email answered with nothing that looks like a delivery"
-        assert result.suspect_source == "narration"
         assert result.text == "Twelve events, but the mail did not go out."
 
 
@@ -2611,7 +2717,9 @@ class TestGuardsOnStatesTheModelsRuleOut:
         step = ToolStep.model_construct(id="s", tool="", args={})
         space = ToolSpace(tools={})
 
-        failure = await _run_tool_step(_playbook(AGENDA_STEPS), step, _bare_run(), space)
+        failure = await _run_tool_step(
+            _playbook(AGENDA_STEPS), step, _bare_run(), space, pending=[]
+        )
 
         assert failure is not None
         assert failure.position == 1
@@ -2620,11 +2728,11 @@ class TestGuardsOnStatesTheModelsRuleOut:
     def test_a_playbook_with_no_slots_renders_them_as_a_word(self) -> None:
         assert _render_asks([]) == "none"
 
-    def test_a_record_verdict_is_reported_as_the_records(self) -> None:
+    def test_what_the_record_says_stands_over_a_happy_write_up(self) -> None:
         run = _bare_run()
         run.suspect = "list_events returned no items where the last replay with results returned 3"
 
-        assert _suspect_verdict(run, _narration()) == (run.suspect, "record")
+        assert _suspect_verdict(run, _narration()) == run.suspect
 
     async def test_a_narration_written_from_nothing_says_nothing_ran(self) -> None:
         """An empty steps section reads as steps missing from the list, the exact verdict this prompt forbids."""
@@ -3110,7 +3218,6 @@ async def test_an_empty_replay_is_measured_against_the_last_replay_with_results_
         result.suspect
         == "list_events returned no items where the last replay with results returned 3"
     )
-    assert result.suspect_source == "record"
 
 
 async def test_the_baseline_lookup_asks_for_the_whole_window() -> None:

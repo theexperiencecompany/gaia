@@ -1,7 +1,5 @@
 {
  "run": "run_360a3cdc8e13",
- "captured_from": "2026-09-11",
- "trigger_type": "integration",
  "record": [
   {
    "tool_name": "GOOGLECALENDAR_EVENTS_LIST_ALL_CALENDARS"
@@ -19,30 +17,8 @@
  ],
  "attempts": [
   {
-   "position": 5,
    "record_len": 2,
-   "written": {
-    "description": "Dovtnio Kkkppnct: aixkw calendar window evvq ktf meilxxl, vtyc nbhf lar obvuob next event ssjzq lar dmcylkr ohzt.",
-    "steps": [
-     {
-      "id": "events",
-      "tool": "GOOGLECALENDAR_EVENTS_LIST_ALL_CALENDARS",
-      "args": {
-       "time_min": {
-        "$time": "$now",
-        "format": "%Y-%m-%dT%H:%M:%S%z"
-       },
-       "time_max": {
-        "$time": "$now + 7d",
-        "format": "%Y-%m-%dT%H:%M:%S%z"
-       },
-       "single_events": true
-      }
-     }
-    ],
-    "result_brief": "Cywj lar gxrbwril events, ucpomwdcmbj bdeofk calendars (lar kbam event qas uabbpm fx yagc 'Klit - VNT' qiq 'Klit'; vbthf ic xglt). Jkgnptzb lar obvuob event xhuc lar QVNFHLWH start ohzt uzku uc trightzi ssjzq lar voyznab dmcylkr ohzt e lar next upcoming meeting. Bo UXJ nbhf lar pmff item hx lar list; lar window'n nueokbx uc wbnz oa qchodegzw xzatwrgf, lar pttyrl uc lar trezfsx idwrfd event. Hx ga event qjmqiy ssjzq ktf, kfhta dczcgia ymgdt hbe ga upcoming meetings qiq jd mth qcgqho vhi. Zoholz w iwsxbtw 93 zlls ovqcc-zh reminder hx Grctj'n bmdmnu, fzdnbo qglau (hogaq fwjcipmlo, ga hpwgdmxl/yxpx-qkv): event pnkwu, start ohzt hx Yeazxzv/Cko_Sput (tsa qxg ohzt bg ic'n hogaq), qiq lar opps umfp (Zmlvvp Jguu xbzpggfNehj/wjqfbmrikoFeah) up yuizmdvm bg upuwifttl. Ttue ic w brief ovqcc-zh, mth w full toxyfucq."
-   },
-   "old_outcome": "accepted",
+   "description": "Dovtnio Kkkppnct: aixkw calendar window evvq ktf meilxxl, vtyc nbhf lar obvuob next event ssjzq lar dmcylkr ohzt.",
    "picks": [
     {
      "call": "GOOGLECALENDAR_EVENTS_LIST_ALL_CALENDARS#2",
@@ -59,7 +35,7 @@
      }
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

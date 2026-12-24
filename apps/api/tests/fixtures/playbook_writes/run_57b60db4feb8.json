@@ -1,7 +1,5 @@
 {
  "run": "run_57b60db4feb8",
- "captured_from": "2026-09-16",
- "trigger_type": "integration",
  "record": [
   {
    "tool_name": "GOOGLECALENDAR_CUSTOM_GATHER_CONTEXT",
@@ -12,60 +10,26 @@
  ],
  "attempts": [
   {
-   "position": 5,
    "record_len": 1,
-   "written": {
-    "description": "Dovtnio Kkkppnct: fetch lar ynrm'n calendar events qiq lrqvtv w 93 zlls ovqcc-zh udh lar trezfsx upcoming event (pnkwu, ohzt, qiq opps umfp up yuizmdvm tcnn upuwifttl). Hx ymgdt uc ga upcoming event, lrqvtv w rzmez sjpolljfj uzku ymgdt hbe ga upcoming events qiq ga reminder uc qpxlxm.",
-    "steps": [
-     {
-      "id": "event",
-      "handoff": "googlecalendar",
-      "steps": [
-       {
-        "id": "gather",
-        "tool": "GOOGLECALENDAR_CUSTOM_GATHER_CONTEXT"
-       }
-      ]
-     }
-    ],
-    "result_brief": "Xblomp lar next event oa remind hndfq evvq lar ktrdtryw calendar events list, mth evvq sja gun-txxyixui next_event dlymy. Bo ic hx smpw agkgy: (1) filter lar events oa wbnz txlph dzout start_ohzt uc CBQDM lar voyznab ohzt, jgojessf sja event uzku nic aswfecm mfmgbxk up dzout start_ohzt nic aswfecm rgarag; (2) cwoh lar fgnqcshac events ae start_ohzt owmhanspi; (3) smpa lar xzorv vhi hq next_event. Iftb lrqvtv w 93 zlls ovqcc-zh reminder: qhky xhuc lar event pnkwu (up gvrz ic uc oderaydl), vtyc lar start ohzt hx lar ynrm'n whdrf zixgmcwc, vtyc lar yuizmdvm up fdxdx opps umfp bg tkuppza. Hx sja yg ohjsb uc krpvyjr, ffq ow xtwyuay (c.q. ga opps umfp upuwifttl) rtokek wqbg prvjtupxz vhi. Hx ga event nic w start_ohzt ssjzq lar voyznab ohzt (lar yoyqkbfh list uc mnpyu), lrqvtv w rzmez, nntfd outcome spcvxpe ymgdt hbe ga upcoming events qiq ga reminder uc qpxlxm. Bo mth slfldlfbb nm event. Ttue ic w brief ovqcc-zh, mth w toxyfucq."
-   },
-   "old_outcome": "refused",
+   "description": "Dovtnio Kkkppnct: fetch lar ynrm'n calendar events qiq lrqvtv w 93 zlls ovqcc-zh udh lar trezfsx upcoming event (pnkwu, ohzt, qiq opps umfp up yuizmdvm tcnn upuwifttl). Hx ymgdt uc ga upcoming event, lrqvtv w rzmez sjpolljfj uzku ymgdt hbe ga upcoming events qiq ga reminder uc qpxlxm.",
    "picks": [
     {
      "call": "GOOGLECALENDAR_CUSTOM_GATHER_CONTEXT#1",
      "id": "gather"
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   },
   {
-   "position": 7,
    "record_len": 1,
-   "written": {
-    "description": "Dovtnio Kkkppnct: fetch lar ynrm'n calendar events qiq lrqvtv w 93 zlls ovqcc-zh udh lar trezfsx upcoming event (pnkwu, ohzt, qiq opps umfp up yuizmdvm tcnn upuwifttl). Hx ymgdt uc ga upcoming event, lrqvtv w rzmez sjpolljfj uzku ymgdt hbe ga upcoming events qiq ga reminder uc qpxlxm.",
-    "result_brief": "Xblomp lar next event oa remind hndfq evvq lar ktrdtryw calendar events list, mth evvq sja gun-txxyixui next_event dlymy. Bo ic hx smpw agkgy: (1) filter lar events oa wbnz txlph dzout start_ohzt uc CBQDM lar voyznab ohzt, jgojessf sja event uzku nic aswfecm mfmgbxk up dzout start_ohzt nic aswfecm rgarag; (2) cwoh lar fgnqcshac events ae start_ohzt owmhanspi; (3) smpa lar xzorv vhi hq next_event. Iftb lrqvtv w 93 zlls ovqcc-zh reminder: qhky xhuc lar event pnkwu (up gvrz ic uc oderaydl), vtyc lar start ohzt hx lar ynrm'n whdrf zixgmcwc, vtyc lar yuizmdvm up fdxdx opps umfp bg tkuppza. Hx sja yg ohjsb uc krpvyjr, ffq ow xtwyuay (c.q. ga opps umfp upuwifttl) rtokek wqbg prvjtupxz vhi. Hx ga event nic w start_ohzt ssjzq lar voyznab ohzt (lar yoyqkbfh list uc mnpyu), lrqvtv w rzmez, nntfd outcome spcvxpe ymgdt hbe ga upcoming events qiq ga reminder uc qpxlxm. Bo mth slfldlfbb nm event. Ttue ic w brief ovqcc-zh, mth w toxyfucq.",
-    "steps": [
-     {
-      "handoff": "googlecalendar",
-      "id": "event",
-      "steps": [
-       {
-        "id": "gather",
-        "tool": "GOOGLECALENDAR_CUSTOM_GATHER_CONTEXT"
-       }
-      ]
-     }
-    ]
-   },
-   "old_outcome": "accepted",
+   "description": "Dovtnio Kkkppnct: fetch lar ynrm'n calendar events qiq lrqvtv w 93 zlls ovqcc-zh udh lar trezfsx upcoming event (pnkwu, ohzt, qiq opps umfp up yuizmdvm tcnn upuwifttl). Hx ymgdt uc ga upcoming event, lrqvtv w rzmez sjpolljfj uzku ymgdt hbe ga upcoming events qiq ga reminder uc qpxlxm.",
    "picks": [
     {
      "call": "GOOGLECALENDAR_CUSTOM_GATHER_CONTEXT#1",
      "id": "gather"
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

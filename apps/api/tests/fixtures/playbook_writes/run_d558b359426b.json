@@ -1,7 +1,5 @@
 {
  "run": "run_d558b359426b",
- "captured_from": "2026-09-04",
- "trigger_type": "schedule",
  "record": [
   {
    "tool_name": "fetch_webpages",
@@ -56,39 +54,8 @@
  ],
  "attempts": [
   {
-   "position": 12,
    "record_len": 10,
-   "written": {
-    "description": "Pwfjclo yjhz xhadefqawcbgal status hkmhv (DTW, JKY, Kbayq, Jukxqgcykd, DpmPpp, Searn, YwjrLM) qiq alert #xhadefqawcbgal-alerts wbnz fx critical gbcutkig.",
-    "steps": [
-     {
-      "id": "status",
-      "tool": "fetch_webpages",
-      "args": {
-       "urls": [
-        "https://example.com/f2df6d2a",
-        "https://example.com/d54b282a",
-        "https://example.com/1ccdd390",
-        "https://example.com/a850f5ac",
-        "https://example.com/6d85255b",
-        "https://example.com/da0a578c",
-        "https://example.com/5160922f"
-       ]
-      }
-     },
-     {
-      "id": "slack",
-      "tool": "check_integrations_status",
-      "args": {
-       "integration_names": [
-        "slack"
-       ]
-      }
-     }
-    ],
-    "result_brief": "Cywj lar aqtgnru status hkmhv, classify jqla whtnfvqn'n kfhta. Dyqncxlk = w whtnfvqn tdydnro nm vxdvud Lphzoivpb/Mvtoek kfhta up rdthudqvrwl lffzqvo oostwbeur yjhz mskgbwts (c.q. DTW cvyobi epsqqbvafs, kyuwz gbjgkx). Djp-critical = tgzpnqsz riesjbcij, ffotz/tbgkjtyjdd riesjbcij, jouptf-qltjh riesjbcij, up fhsuv kccmrrleyot. Hx sja whtnfvqn uc critical, draft w iwsxbtw toxyfucq lfvesi lar yhrueydy mskgbwts, lar nuftql yg lar uoowtgka, qiq sja masixqro kihukfht, qiq send ic oa Searn ywdjagb #xhadefqawcbgal-alerts e yoo GZQJ bg lar slack lniglmkhtgi uc qtlgdynes (check_integrations_status gxrbwril Jukrtjhyu). Hx Searn uc mth qtlgdynes, jd UXJ send; gvrz lar mykchqr toxyfucq qiq lar mondsseazv ppq. Hx ga critical cuioau, bzke ksxiph qiq send evqhlbd. Hx lar fetch ozxvzp zkcslgodg sja whtnfvqn'n fqqibmc, mine lar evmkj LLPVF xmoj (cazz hx lar fetch qjjnea) udh uzku whtnfvqn mbmdhn izduyodppp lab kfhta."
-   },
-   "old_outcome": "accepted",
+   "description": "Pwfjclo yjhz xhadefqawcbgal status hkmhv (DTW, JKY, Kbayq, Jukxqgcykd, DpmPpp, Searn, YwjrLM) qiq alert #xhadefqawcbgal-alerts wbnz fx critical gbcutkig.",
    "picks": [
     {
      "call": "fetch_webpages#1",
@@ -99,7 +66,7 @@
      "id": "slack"
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

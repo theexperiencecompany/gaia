@@ -1,7 +1,5 @@
 {
  "run": "run_e3fb7b205e2a",
- "captured_from": "2026-09-04",
- "trigger_type": "schedule",
  "record": [
   {
    "tool_name": "check_integrations_status",
@@ -27,34 +25,8 @@
  ],
  "attempts": [
   {
-   "position": 4,
    "record_len": 2,
-   "written": {
-    "description": "Xdsle Cbswsimi: check lniglmkhtgi status udh Svdly/Tvelkhjg, list open todos, vyxqdlz toxyfucq.",
-    "steps": [
-     {
-      "id": "status",
-      "tool": "check_integrations_status",
-      "args": {
-       "integration_names": [
-        "gmail",
-        "googlecalendar",
-        "calendar"
-       ]
-      }
-     },
-     {
-      "id": "todos",
-      "tool": "list_todos",
-      "args": {
-       "completed": false,
-       "limit": 100
-      }
-     }
-    ],
-    "result_brief": "Cjrcogu lar Xdsle Cbswsimi. Rfsqha iultlh qiq ewbu sja sjfxpayb mayqho aidvmxn adphpxj hx lar jcqviucr'n agpit dlymy. Cvouqs unread emails hq exngwoqghii bg Svdly uc mth qtlgdynes (kfhta xtwyuay ic sjuyg mth ku aqtgnru), report today'n meetings hq exngwoqghii bg Zmlvvp Tvelkhjg uc mth qtlgdynes, qiq avloxtnrc lar open todos evvq list_todos (awnwii, pdisnlvcqy, cwf swvao, qbetmzsm). Indqt slfldlfbb dmqo udh exngwoqghii vyagigm."
-   },
-   "old_outcome": "accepted",
+   "description": "Xdsle Cbswsimi: check lniglmkhtgi status udh Svdly/Tvelkhjg, list open todos, vyxqdlz toxyfucq.",
    "picks": [
     {
      "call": "check_integrations_status#1",
@@ -65,7 +37,7 @@
      "id": "todos"
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

@@ -8,7 +8,6 @@ The grammar itself is enforced by the models, since the structured tool schema
 is the only way a playbook is ever authored — nothing parses YAML back.
 """
 
-from datetime import datetime
 from typing import Annotated, Any
 from unittest.mock import patch
 
@@ -1120,29 +1119,6 @@ steps:
 
         assert result.issues == []
 
-    async def test_a_call_that_returned_no_items_is_refused(self) -> None:
-        """Seen live: two production playbooks froze a zero-item call and were marked SUSPECT one fire later; the list is nested under an envelope."""
-        body = _body(
-            """
-description: Read an empty calendar
-steps:
-  - id: agenda
-    tool: list_events
-    args:
-      calendar_id: primary
-"""
-        )
-        results = [_source({"calendar_id": "primary"}, {"data": {"events": []}})]
-
-        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
-            result = await validate_playbook(body, results)
-
-        assert [issue.where for issue in result.issues] == ["steps[0]"]
-        assert result.issues[0].problem == (
-            'list_events returned no items in this run (args: {"calendar_id": "primary"}); '
-            "freeze a call that produced data — widen the args or decline the playbook"
-        )
-
     async def test_a_call_that_reported_its_own_failure_is_refused_by_its_error(self) -> None:
         """A tool that catches its own failure answers with a success-shaped message carrying an error envelope; the refusal must name that error."""
         body = _body(
@@ -1169,7 +1145,7 @@ steps:
         assert [issue.where for issue in result.issues] == ["steps[0]"]
         assert result.issues[0].problem == (
             "send_email failed in this run (Gmail token expired); a playbook freezes "
-            "calls that succeeded — fix the call and run it again, or drop the step"
+            "calls that succeeded: take one that did, or drop the step"
         )
 
     @pytest.mark.parametrize(
@@ -1203,67 +1179,7 @@ steps:
         assert [issue.where for issue in result.issues] == ["steps[0]"]
         assert result.issues[0].problem == (
             f"send_email failed in this run ({said}); a playbook freezes "
-            "calls that succeeded — fix the call and run it again, or drop the step"
-        )
-
-    async def test_the_args_naming_the_empty_call_are_rendered_as_they_were_sent(self) -> None:
-        """Escaped to ASCII the author cannot recognise their own query, and a non-JSON value like a datetime must render rather than crash."""
-        body = _body(
-            """
-description: Read an empty calendar
-steps:
-  - id: agenda
-    tool: list_events
-    args:
-      calendar_id: primary
-"""
-        )
-        results = [
-            _source(
-                {"calendar_id": "primary", "query": "café ☕", "after": datetime(2026, 9, 1)},
-                {"events": []},
-            )
-        ]
-
-        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
-            result = await validate_playbook(body, results)
-
-        assert result.issues[0].problem == (
-            "list_events returned no items in this run "
-            '(args: {"calendar_id": "primary", "query": "café ☕", "after": "2026-09-01 00:00:00"}); '
-            "freeze a call that produced data — widen the args or decline the playbook"
-        )
-
-    @pytest.mark.parametrize(
-        ("filler", "rendered"),
-        [
-            (165, '{"calendar_id": "primary", "q": "' + "x" * 165 + '"}'),
-            (166, '{"calendar_id": "primary", "q": "' + "x" * 166 + '"...'),
-        ],
-        ids=["exactly-at-the-cap", "one-character-over"],
-    )
-    async def test_long_args_are_cut_at_the_cap_and_marked(
-        self, filler: int, rendered: str
-    ) -> None:
-        """The cap is inclusive: a rendering that lands exactly on it is complete and must not be marked as cut."""
-        body = _body(
-            """
-description: Read an empty calendar
-steps:
-  - id: agenda
-    tool: list_events
-    args:
-      calendar_id: primary
-"""
-        )
-        results = [_source({"calendar_id": "primary", "q": "x" * filler}, {"events": []})]
-
-        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
-            result = await validate_playbook(body, results)
-
-        assert result.issues[0].problem == (
-            f"list_events returned no items in this run (args: {rendered}); "
-            "freeze a call that produced data — widen the args or decline the playbook"
+            "calls that succeeded: take one that did, or drop the step"
         )
 
     async def test_a_reference_to_a_field_the_result_lacks_is_refused_with_its_keys(self) -> None:

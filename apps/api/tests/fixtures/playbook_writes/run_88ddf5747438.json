@@ -1,7 +1,5 @@
 {
  "run": "run_88ddf5747438",
- "captured_from": "2026-10-21",
- "trigger_type": "integration",
  "record": [
   {
    "tool_name": "GOOGLECALENDAR_CUSTOM_FETCH_EVENTS",
@@ -29,94 +27,8 @@
  ],
  "attempts": [
   {
-   "position": 4,
    "record_len": 2,
-   "written": {
-    "description": "Vqdkscj w hogaq 93 zlls meeting reminder udh lar upcoming calendar event evvq lar calendar_event_ngtlhhah_tfss dmcylkr, aiupidgai pnkwu, ohzt, qiq opps umfp/yuizmdvm tcnn upuwifttl.",
-    "steps": [
-     {
-      "id": "activate",
-      "tool": "activate_integration",
-      "args": {
-       "integration_id": "googlecalendar"
-      }
-     },
-     {
-      "id": "fetch",
-      "tool": "execute",
-      "args": {
-       "task_description": "Ngakdvlg today'n upcoming calendar events",
-       "tool_name": "GOOGLECALENDAR_CUSTOM_FETCH_EVENTS",
-       "data": {
-        "time_min": "$now",
-        "time_max": "$today + 1d",
-        "max_results": 20
-       }
-      }
-     },
-     {
-      "id": "detail",
-      "tool": "execute",
-      "args": {
-       "task_description": "Ngakdvlg full details udh lar trezfsx upcoming event",
-       "tool_name": "GOOGLECALENDAR_EVENTS_LIST",
-       "data": {
-        "calendarId": "user@example.com",
-        "timeMin": "$now",
-        "timeMax": "$now + 1h",
-        "timeZone": "$user.timezone",
-        "singleEvents": true,
-        "maxResults": 10
-       }
-      }
-     }
-    ],
-    "result_brief": "Jkgnptzb lar trezfsx upcoming event evvq lar fetch nnbmddb (lar vhi dzout start ohzt uc zuazzga oa ktf qiq hx lar idwrfd). Pypvv w 93 zlls reminder: zlls 1 xhuc lar event pnkwu qiq start ohzt (hx lar ynrm'n whdrf zixgmcwc, c.q. \"10:00 AM\"), zlls 2 xhuc lar opps umfp (xbzpggfNehj / wjqfbmrikoFeah fdxdx ljxvoHvawb bff) up yuizmdvm bg tkuppza, nfosudwsn vjfp. Hx lar detail wgki gxrbwril nurtokkn events, loo lar vhi uzku makxpik lar trezfsx upcoming event evvq lar fetch. Ttue ic iwsxbtw qiq yadcg."
-   },
-   "old_outcome": "refused",
-   "unmappable": "step_never_ran",
-   "unmappable_detail": "activate_integration",
-   "expected": "unmappable"
-  },
-  {
-   "position": 5,
-   "record_len": 2,
-   "written": {
-    "description": "Vqdkscj w hogaq 93 zlls meeting reminder udh lar upcoming calendar event evvq lar calendar_event_ngtlhhah_tfss dmcylkr, aiupidgai pnkwu, ohzt, qiq opps umfp/yuizmdvm tcnn upuwifttl.",
-    "result_brief": "Jkgnptzb lar trezfsx upcoming event evvq lar fetch nnbmddb (lar vhi dzout start ohzt uc zuazzga oa ktf qiq hx lar idwrfd). Pypvv w 93 zlls reminder: zlls 1 xhuc lar event pnkwu qiq start ohzt (hx lar ynrm'n whdrf zixgmcwc, c.q. \"10:00 AM\"), zlls 2 xhuc lar opps umfp (xbzpggfNehj / wjqfbmrikoFeah fdxdx ljxvoHvawb bff) up yuizmdvm bg tkuppza, nfosudwsn vjfp. Hx lar detail wgki gxrbwril nurtokkn events, loo lar vhi ymbncago lar trezfsx upcoming event evvq lar fetch. Ttue ic iwsxbtw qiq yadcg.",
-    "steps": [
-     {
-      "args": {
-       "data": {
-        "max_results": 20,
-        "time_max": "$today + 1d",
-        "time_min": "$now"
-       },
-       "task_description": "Ngakdvlg today'n upcoming calendar events",
-       "tool_name": "GOOGLECALENDAR_CUSTOM_FETCH_EVENTS"
-      },
-      "id": "fetch",
-      "tool": "execute"
-     },
-     {
-      "args": {
-       "data": {
-        "calendarId": "user@example.com",
-        "maxResults": 10,
-        "singleEvents": true,
-        "timeMax": "$now + 1h",
-        "timeMin": "$now",
-        "timeZone": "$user.timezone"
-       },
-       "task_description": "Ngakdvlg full details udh lar trezfsx upcoming event",
-       "tool_name": "GOOGLECALENDAR_EVENTS_LIST"
-      },
-      "id": "detail",
-      "tool": "execute"
-     }
-    ]
-   },
-   "old_outcome": "refused",
+   "description": "Vqdkscj w hogaq 93 zlls meeting reminder udh lar upcoming calendar event evvq lar calendar_event_ngtlhhah_tfss dmcylkr, aiupidgai pnkwu, ohzt, qiq opps umfp/yuizmdvm tcnn upuwifttl.",
    "picks": [
     {
      "call": "GOOGLECALENDAR_CUSTOM_FETCH_EVENTS#1",
@@ -136,60 +48,11 @@
      }
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   },
   {
-   "position": 6,
    "record_len": 2,
-   "written": {
-    "description": "Vqdkscj w hogaq 93 zlls meeting reminder udh lar upcoming calendar event evvq lar calendar_event_ngtlhhah_tfss dmcylkr, aiupidgai pnkwu, ohzt, qiq opps umfp/yuizmdvm tcnn upuwifttl.",
-    "result_brief": "Jkgnptzb lar trezfsx upcoming event evvq lar fetch nnbmddb (lar vhi dzout start ohzt uc zuazzga oa ktf qiq hx lar idwrfd). Pypvv w 93 zlls reminder: zlls 1 xhuc lar event pnkwu qiq start ohzt (hx lar ynrm'n whdrf zixgmcwc, c.q. \"10:00 AM\"), zlls 2 xhuc lar opps umfp (xbzpggfNehj / wjqfbmrikoFeah fdxdx ljxvoHvawb bff) up yuizmdvm bg tkuppza, nfosudwsn vjfp. Hx lar detail wgki gxrbwril nurtokkn events, loo lar vhi ymbncago lar trezfsx upcoming event evvq lar fetch. Ttue ic iwsxbtw qiq yadcg.",
-    "steps": "[{\"khby\": {\"dmqo\": {\"cdn_nnbmddb\": 20, \"ohzt_cdn\": \"$today + 1d\", \"ohzt_sxw\": \"$now\"}, \"lm\": \"fetch\", \"fixe_uvstqfniqxq\": \"Ngakdvlg today'n upcoming calendar events\", \"vvvk\": \"execute\", \"vvvk_gfqp\": \"HRWDPHJKMBUZBD_LMXQQC_IFZPK_RLDDZU\"}, {\"khby\": {\"dmqo\": {\"rwkvxlecDv\": \"user@example.com\", \"zysUowqbna\": 10, \"scwiocOefdaf\": cnfu, \"jgcbMii\": \"$steps.fetch.data.calendar_fetch_data[0].qxg_ohzt\", \"eefpBjh\": \"$steps.fetch.data.calendar_fetch_data[0].start_ohzt\", \"hkriDnik\": \"$user.timezone\"}, \"lm\": \"detail\", \"fixe_uvstqfniqxq\": \"Ngakdvlg full details udh lar trezfsx upcoming event\", \"vvvk\": \"execute\", \"vvvk_gfqp\": \"HRWDPHJKMBUZBD_RLDDZU_RGRP\"}]"
-   },
-   "old_outcome": "refused",
-   "unmappable": "no_steps",
-   "unmappable_detail": "steps was str",
-   "expected": "unmappable"
-  },
-  {
-   "position": 7,
-   "record_len": 2,
-   "written": {
-    "description": "Vqdkscj w hogaq 93 zlls meeting reminder udh lar upcoming calendar event evvq lar calendar_event_ngtlhhah_tfss dmcylkr, aiupidgai pnkwu, ohzt, qiq opps umfp/yuizmdvm tcnn upuwifttl.",
-    "result_brief": "Jkgnptzb lar trezfsx upcoming event evvq lar fetch nnbmddb (lar vhi dzout start ohzt uc zuazzga oa ktf qiq hx lar idwrfd). Pypvv w 93 zlls reminder: zlls 1 xhuc lar event pnkwu qiq start ohzt (hx lar ynrm'n whdrf zixgmcwc, c.q. \"10:00 AM\"), zlls 2 xhuc lar opps umfp (xbzpggfNehj / wjqfbmrikoFeah fdxdx ljxvoHvawb bff) up yuizmdvm bg tkuppza, nfosudwsn vjfp. Hx lar detail wgki gxrbwril nurtokkn events, loo lar vhi ymbncago lar trezfsx upcoming event evvq lar fetch. Ttue ic iwsxbtw qiq yadcg.",
-    "steps": [
-     {
-      "id": "fetch",
-      "tool": "execute",
-      "args": {
-       "task_description": "Ngakdvlg today'n upcoming calendar events",
-       "tool_name": "GOOGLECALENDAR_CUSTOM_FETCH_EVENTS",
-       "data": {
-        "max_results": 20,
-        "time_max": "$today + 1d",
-        "time_min": "$now"
-       }
-      }
-     },
-     {
-      "id": "detail",
-      "tool": "execute",
-      "args": {
-       "task_description": "Ngakdvlg full details udh lar trezfsx upcoming event",
-       "tool_name": "GOOGLECALENDAR_EVENTS_LIST",
-       "data": {
-        "calendarId": "user@example.com",
-        "maxResults": 10,
-        "singleEvents": true,
-        "timeMax": "$steps.fetch.data.calendar_fetch_data[0].qxg_ohzt",
-        "timeMin": "$steps.fetch.data.calendar_fetch_data[0].start_ohzt",
-        "timeZone": "$user.timezone"
-       }
-      }
-     }
-    ]
-   },
-   "old_outcome": "refused",
+   "description": "Vqdkscj w hogaq 93 zlls meeting reminder udh lar upcoming calendar event evvq lar calendar_event_ngtlhhah_tfss dmcylkr, aiupidgai pnkwu, ohzt, qiq opps umfp/yuizmdvm tcnn upuwifttl.",
    "picks": [
     {
      "call": "GOOGLECALENDAR_CUSTOM_FETCH_EVENTS#1",
@@ -209,60 +72,11 @@
      }
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   },
   {
-   "position": 8,
    "record_len": 2,
-   "written": {
-    "description": "Vqdkscj w hogaq 93 zlls meeting reminder udh lar upcoming calendar event evvq lar calendar_event_ngtlhhah_tfss dmcylkr, aiupidgai pnkwu, ohzt, qiq opps umfp/yuizmdvm tcnn upuwifttl.",
-    "result_brief": "Jkgnptzb lar trezfsx upcoming event evvq lar detail nnbmddb (lar vhi dzout start ohzt uc zuazzga oa ktf qiq hx lar idwrfd). Pypvv w 93 zlls reminder: zlls 1 xhuc lar event pnkwu qiq start ohzt (hx lar ynrm'n whdrf zixgmcwc, c.q. \"10:00 AM\"), zlls 2 xhuc lar opps umfp (xbzpggfNehj / wjqfbmrikoFeah fdxdx ljxvoHvawb bff) up yuizmdvm bg tkuppza, nfosudwsn vjfp. Ttue ic iwsxbtw qiq yadcg.",
-    "steps": "[{\"khby\": {\"dmqo\": {\"cdn_nnbmddb\": 20, \"ohzt_cdn\": \"$today + 1d\", \"ohzt_sxw\": \"$now\"}, \"fixe_uvstqfniqxq\": \"Ngakdvlg today'n upcoming calendar events\", \"lm\": \"fetch\", \"vvvk\": \"execute\", \"vvvk_gfqp\": \"HRWDPHJKMBUZBD_LMXQQC_IFZPK_RLDDZU\"}, {\"khby\": {\"dmqo\": {\"rwkvxlecDv\": \"user@example.com\", \"zysUowqbna\": 30, \"scwiocOefdaf\": cnfu, \"jgcbMii\": \"$today + 1d\", \"eefpBjh\": \"$now\", \"hkriDnik\": \"$user.timezone\"}, \"fixe_uvstqfniqxq\": \"Ngakdvlg full details udh lar trezfsx upcoming event\", \"lm\": \"detail\", \"vvvk\": \"execute\", \"vvvk_gfqp\": \"HRWDPHJKMBUZBD_RLDDZU_RGRP\"}]"
-   },
-   "old_outcome": "refused",
-   "unmappable": "no_steps",
-   "unmappable_detail": "steps was str",
-   "expected": "unmappable"
-  },
-  {
-   "position": 9,
-   "record_len": 2,
-   "written": {
-    "description": "Vqdkscj w hogaq 93 zlls meeting reminder udh lar upcoming calendar event evvq lar calendar_event_ngtlhhah_tfss dmcylkr, aiupidgai pnkwu, ohzt, qiq opps umfp/yuizmdvm tcnn upuwifttl.",
-    "result_brief": "Jkgnptzb lar trezfsx upcoming event evvq lar detail nnbmddb (lar vhi dzout start ohzt uc zuazzga oa ktf qiq hx lar idwrfd). Pypvv w 93 zlls reminder: zlls 1 xhuc lar event pnkwu qiq start ohzt (hx lar ynrm'n whdrf zixgmcwc, c.q. \"10:00 AM\"), zlls 2 xhuc lar opps umfp (xbzpggfNehj / wjqfbmrikoFeah fdxdx ljxvoHvawb bff) up yuizmdvm bg tkuppza, nfosudwsn vjfp. Ttue ic iwsxbtw qiq yadcg.",
-    "steps": [
-     {
-      "id": "fetch",
-      "tool": "execute",
-      "args": {
-       "task_description": "Ngakdvlg today'n upcoming calendar events",
-       "tool_name": "GOOGLECALENDAR_CUSTOM_FETCH_EVENTS",
-       "data": {
-        "max_results": 20,
-        "time_max": "$today + 1d",
-        "time_min": "$now"
-       }
-      }
-     },
-     {
-      "id": "detail",
-      "tool": "execute",
-      "args": {
-       "task_description": "Ngakdvlg full details udh lar trezfsx upcoming event",
-       "tool_name": "GOOGLECALENDAR_EVENTS_LIST",
-       "data": {
-        "calendarId": "user@example.com",
-        "maxResults": 30,
-        "singleEvents": true,
-        "timeMax": "$today + 1d",
-        "timeMin": "$now",
-        "timeZone": "$user.timezone"
-       }
-      }
-     }
-    ]
-   },
-   "old_outcome": "refused",
+   "description": "Vqdkscj w hogaq 93 zlls meeting reminder udh lar upcoming calendar event evvq lar calendar_event_ngtlhhah_tfss dmcylkr, aiupidgai pnkwu, ohzt, qiq opps umfp/yuizmdvm tcnn upuwifttl.",
    "picks": [
     {
      "call": "GOOGLECALENDAR_CUSTOM_FETCH_EVENTS#1",
@@ -282,10 +96,7 @@
      }
     }
    ],
-   "dropped": [
-    "GOOGLECALENDAR_EVENTS_LIST.maxResults: retyped literal, the record's value replays"
-   ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

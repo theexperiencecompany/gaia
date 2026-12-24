@@ -55,7 +55,6 @@ from app.agents.core.subagents.subagent_runner import (
 from app.agents.llm.lane import AgentRole
 from app.constants.agents import (
     NO_ANSWER_NOTICE,
-    PLAYBOOK_CHECK_TAG,
     RUN_STALLED_NOTICE,
     AgentTag,
     wrap_agent_payload,
@@ -472,59 +471,6 @@ class TestExecuteSubagentStream:
 
         output = stream_writer.call_args[0][0]["tool_output"]["output"]
         assert output == long_content
-
-    @pytest.mark.asyncio
-    async def test_run_messages_capture_the_agents_tool_calls_and_their_results(self):
-        """The outcome carries this run's tool-bearing messages: the agent's AIMessages plus their ToolMessages."""
-        ai = AIMessage(
-            content="",
-            tool_calls=[
-                {"name": "GMAIL_FETCH_MESSAGES", "args": {"max_messages": 5}, "id": "tc-1"}
-            ],
-        )
-        tool_msg = ToolMessage(content="ok", tool_call_id="tc-1")
-
-        async def _fake_astream(*args, **kwargs):
-            yield ("updates", {"agent": {"messages": [ai]}})
-            yield ("messages", (tool_msg, {}))
-
-        mock_graph = _graph_with_an_empty_thread()
-        mock_graph.astream = _fake_astream
-        ctx = _make_ctx(subagent_graph=mock_graph)
-
-        with (
-            patch("app.agents.core.subagents.subagent_runner.log"),
-            # The SSE tool-card formatting is not under test — and unpatched it
-            # reaches the real tool registry provider.
-            patch(
-                "app.agents.core.subagents.subagent_runner.extract_tool_entries_from_update",
-                new_callable=AsyncMock,
-                return_value=[],
-            ),
-        ):
-            result = await execute_subagent_stream(ctx)
-
-        assert result.run_messages == (ai, tool_msg)
-
-    @pytest.mark.asyncio
-    async def test_run_messages_skip_non_agent_node_updates(self):
-        """Pre-model hooks replay historical AIMessages; those must not leak stale tool calls into the record."""
-        stale = AIMessage(
-            content="",
-            tool_calls=[{"name": "OLD_TOOL", "args": {}, "id": "tc-old"}],
-        )
-
-        async def _fake_astream(*args, **kwargs):
-            yield ("updates", {"manage_system_prompts_node": {"messages": [stale]}})
-
-        mock_graph = _graph_with_an_empty_thread()
-        mock_graph.astream = _fake_astream
-        ctx = _make_ctx(subagent_graph=mock_graph)
-
-        with patch("app.agents.core.subagents.subagent_runner.log"):
-            result = await execute_subagent_stream(ctx)
-
-        assert result.run_messages == ()
 
     @pytest.mark.asyncio
     async def test_updates_emit_tool_data(self):
@@ -1283,37 +1229,6 @@ class TestPrepareExecutorExecution:
         ctx = mock_assemble.call_args.args[0]
         assert ctx.request_query == "can you book our usual table for Friday?"
         assert ctx.query == "book the usual table"
-
-    @pytest.mark.asyncio
-    @pytest.mark.parametrize(
-        ("task", "loaded"),
-        [
-            (
-                f"triage the inbox\n\n{PLAYBOOK_CHECK_TAG}\nDecide on the playbook.",
-                [
-                    "read_run_record",
-                    "read_playbook",
-                    "write_playbook",
-                    "decline_playbook",
-                    "disable_playbook",
-                ],
-            ),
-            (f"explain what {PLAYBOOK_CHECK_TAG} means", []),
-        ],
-        ids=["asked to decide", "only quotes the tag"],
-    )
-    async def test_a_run_asked_to_decide_on_a_playbook_opens_holding_its_tools(
-        self, task: str, loaded: list[str]
-    ):
-        build_config = AsyncMock(return_value={"configurable": {"thread_id": "executor_t1"}})
-        graph, config, system, context = self._prepare_patches(build_config)
-        with graph, config, system, context:
-            ctx, error = await prepare_executor_execution(
-                task=task, configurable={"user_id": "u1", "thread_id": "t1", "email": "t@t.com"}
-            )
-
-        assert error is None and ctx is not None and ctx.initial_state is not None
-        assert ctx.initial_state["selected_tool_ids"] == loaded
 
     @pytest.mark.asyncio
     async def test_the_dev_executor_model_comms_stashed_becomes_this_runs_dev_option(self):
@@ -3557,7 +3472,7 @@ class TestTheRunsTurns:
 
         assert (outcome.stalled, len(graph.calls)) == (False, 1)
 
-    async def test_a_paused_run_keeps_the_calls_it_announced_and_is_metered_paused(self) -> None:
+    async def test_a_paused_run_is_metered_paused(self) -> None:
         graph = _SegmentedGraph(([_turn("look"), _turn("never-reached")], False))
         with (
             patch("app.agents.core.subagents.subagent_runner.observe_subagent_run") as observe,
@@ -3567,8 +3482,6 @@ class TestTheRunsTurns:
 
         assert outcome.paused is True
         assert (outcome.turns, outcome.segments, outcome.spawns, outcome.checkins) == (1, 1, 0, 0)
-        announced = [m for m in outcome.run_messages if isinstance(m, AIMessage)]
-        assert [m.tool_calls[0]["name"] for m in announced] == ["look"]
         assert observe.call_args.kwargs == {"subagent_id": "test", "status": "paused"}
         assert 0 <= observe.call_args.args[0] < 60
 

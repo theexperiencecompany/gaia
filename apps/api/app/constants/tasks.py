@@ -237,6 +237,10 @@ TASK_RUN_PICKUP: Final = timedelta(hours=1)
 EXECUTE_TASK_RUN: Final = "execute_task_run"
 TASK_RUN_JOB_ID: Final = "task_run:{run_id}"
 
+#: The worker job that writes a task's playbook once a run has closed.
+LEARN_PLAYBOOK: Final = "learn_playbook"
+LEARN_PLAYBOOK_JOB_ID: Final = "learn_playbook:{run_id}"
+
 #: A run's step-by-step record; its summary stays for good.
 TASK_RUN_TRACE_RETENTION: Final = timedelta(days=90)
 #: A handled event's key, kept only to turn a repeat delivery away.

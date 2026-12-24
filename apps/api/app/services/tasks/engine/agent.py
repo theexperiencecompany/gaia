@@ -51,9 +51,7 @@ from app.services.tasks.engine.delivering import deliver
 from app.services.tasks.engine.prompt import brief_run, how_to_end
 from app.services.tasks.engine.shortcuts import (
     Replayed,
-    playbook_brief,
     replay,
-    settle_playbook,
     trusted_playbook,
 )
 from app.services.tasks.state import is_repeating, starts_again
@@ -99,12 +97,7 @@ async def do_with_agent(
         run,
         _Brief(
             words="\n\n".join(
-                part
-                for part in (
-                    await brief_run(task, run, events),
-                    await playbook_brief(task, already_ran),
-                )
-                if part
+                part for part in (await brief_run(task, run, events), already_ran) if part
             ),
             todo_run=named,
             chat_id=chat_id,
@@ -233,8 +226,6 @@ async def _run(
             conversation_id=brief.chat_id,
         )
     trace = await read_run_record(run.id)
-    if brief.is_repeating:
-        await settle_playbook(task, run, trace)
     return await _done(task, finished, trace, is_repeating=brief.is_repeating)
 
 

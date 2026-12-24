@@ -1,7 +1,5 @@
 {
  "run": "run_3ea3a5bafef9",
- "captured_from": "2026-10-08",
- "trigger_type": "integration",
  "record": [
   {
    "tool_name": "GOOGLECALENDAR_CUSTOM_FETCH_EVENTS"
@@ -19,74 +17,8 @@
  ],
  "attempts": [
   {
-   "position": 9,
    "record_len": 2,
-   "written": {
-    "description": "Dovtnio Kkkppnct: qqdq lar upcoming calendar event udh today qiq vwvnvi w iwsxbtw 93 zlls reminder xhuc pnkwu, ohzt, qiq opps umfp/yuizmdvm.",
-    "steps": [
-     {
-      "id": "activate",
-      "tool": "activate_integration",
-      "args": {
-       "integration_id": "googlecalendar"
-      }
-     },
-     {
-      "id": "events",
-      "tool": "execute",
-      "args": {
-       "task_description": "Kzhrwwq upcoming calendar events today",
-       "tool_name": "GOOGLECALENDAR_EVENTS_LIST_ALL_CALENDARS",
-       "data": {
-        "time_min": {
-         "$time": "$today 00:00",
-         "format": "%Y-%m-%dT%H:%M:%S-03:00"
-        },
-        "time_max": {
-         "$time": "$today + 1d 00:00",
-         "format": "%Y-%m-%dT%H:%M:%S-03:00"
-        },
-        "single_events": true
-       }
-      }
-     }
-    ],
-    "result_brief": "Cywj lar events gtcnsc bdeofk lbh calendars, znkiciio lar upcoming event uzku qjmqiy trezfsx (voyznab whdrf ohzt), fkipgbpgef lar wfkquvl Xdsle quazxsi tcnn tkuppza. Zoholz w 93 zlls reminder: zlls 1 = event pnkwu qiq start ohzt (CR:LW whdrf), zlls 2 = gbiizrzg up ohzt ljndz, zlls 3 = opps umfp (evvq wjqfbmrikoFeah/xbzpggfNehj) up yuizmdvm bg upuwifttl. Ttue ic iwsxbtw. Hx ga upcoming event vzunbh today, ffq ymgdt uc evqhlbd qszrkqrrp."
-   },
-   "old_outcome": "refused",
-   "unmappable": "step_never_ran",
-   "unmappable_detail": "activate_integration",
-   "expected": "unmappable"
-  },
-  {
-   "position": 10,
-   "record_len": 2,
-   "written": {
-    "description": "Dovtnio Kkkppnct: qqdq lar upcoming calendar event udh today qiq vwvnvi w iwsxbtw 93 zlls reminder xhuc pnkwu, ohzt, qiq opps umfp/yuizmdvm.",
-    "result_brief": "Cywj lar events gtcnsc bdeofk lbh calendars, znkiciio lar upcoming event uzku qjmqiy trezfsx (voyznab whdrf ohzt), fkipgbpgef lar wfkquvl Xdsle quazxsi tcnn tkuppza. Zoholz w 93 zlls reminder: zlls 1 = event pnkwu qiq start ohzt (CR:LW whdrf), zlls 2 = gbiizrzg up ohzt ljndz, zlls 3 = opps umfp (evvq wjqfbmrikoFeah/xbzpggfNehj) up yuizmdvm bg upuwifttl. Ttue ic iwsxbtw. Hx ga upcoming event vzunbh today, ffq ymgdt uc evqhlbd qszrkqrrp.",
-    "steps": [
-     {
-      "args": {
-       "data": {
-        "single_events": true,
-        "time_max": {
-         "$time": "$today + 1d 00:00",
-         "format": "%Y-%m-%dT%H:%M:%S-03:00"
-        },
-        "time_min": {
-         "$time": "$today 00:00",
-         "format": "%Y-%m-%dT%H:%M:%S-03:00"
-        }
-       },
-       "task_description": "Kzhrwwq lbh calendar events today",
-       "tool_name": "GOOGLECALENDAR_EVENTS_LIST_ALL_CALENDARS"
-      },
-      "id": "events",
-      "tool": "execute"
-     }
-    ]
-   },
-   "old_outcome": "accepted",
+   "description": "Dovtnio Kkkppnct: qqdq lar upcoming calendar event udh today qiq vwvnvi w iwsxbtw 93 zlls reminder xhuc pnkwu, ohzt, qiq opps umfp/yuizmdvm.",
    "picks": [
     {
      "call": "GOOGLECALENDAR_EVENTS_LIST_ALL_CALENDARS#1",
@@ -103,7 +35,7 @@
      }
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

@@ -1,8 +1,7 @@
-"""PlaybooksRepository on real Postgres: one playbook per task, its lifecycle written in SQL.
+"""PlaybooksRepository on real Postgres: one playbook per task, and how many of them broke in a row.
 
 The invariant the design rests on is one active playbook per task with no version history,
-so an overwrite leaves exactly one row behind and a user can never reach another user's. Each
-write's lifecycle arithmetic is checked against lifecycle.transition for every stored status.
+so an overwrite leaves exactly one row behind and a user can never reach another user's.
 """
 
 from __future__ import annotations
@@ -29,23 +28,11 @@ from app.models.playbook_models import (
     ToolStep,
 )
 from app.models.task_models import TaskDocument
-from app.services.workflow.playbook.lifecycle import (
-    PlaybookLifecycle,
-    Replayed,
-    Rewritten,
-    transition,
-)
 from app.utils.errors import EmptyUpdateError
 
 TASK_ID = "task_contract01"
 USER_ID = "6812f0b3c9a14e2b7d5a9e01"
 ATTACKER = "6812f0b3c9a14e2b7d5a9e02"
-_OUTCOMES = (
-    PlaybookRunOutcome(PlaybookRunStatus.SUCCESS),
-    PlaybookRunOutcome(PlaybookRunStatus.FAILED, reason="stopped"),
-    PlaybookRunOutcome(PlaybookRunStatus.SUSPECT, reason="empty"),
-    PlaybookRunOutcome(PlaybookRunStatus.SUSPECT, reason="opinion", counts_toward_streak=False),
-)
 
 pytestmark = pytest.mark.usefixtures("pg_engine")
 
@@ -84,20 +71,6 @@ async def _rows(engine: AsyncEngine) -> int:
         ).scalar_one()
     assert isinstance(count, int)
     return count
-
-
-async def _stored_in(
-    engine: AsyncEngine, status: PlaybookRunStatus, *, streak: int, attempts: int
-) -> None:
-    """Put the task's playbook in a lifecycle state behind the repository."""
-    async with engine.begin() as connection:
-        await connection.execute(
-            text(
-                "UPDATE playbooks SET last_run_status = :status, last_run_reason = 'old',"
-                " suspect_streak = :streak, heal_attempts = :attempts WHERE task_id = :id"
-            ),
-            {"status": status.value, "streak": streak, "attempts": attempts, "id": TASK_ID},
-        )
 
 
 class TestReadAndOwnership:
@@ -164,11 +137,7 @@ class TestUpsert:
     ) -> None:
         doc = make_doc()
         stored = await repo.upsert_for_task(doc)
-        assert (stored.playbook_id, stored.revision, stored.heal_attempts) == (
-            doc.playbook_id,
-            1,
-            0,
-        )
+        assert (stored.playbook_id, stored.revision, stored.breaks) == (doc.playbook_id, 1, 0)
         assert stored.last_run_status is PlaybookRunStatus.NOT_RUN
         assert await _rows(pg_engine) == 1
 
@@ -176,12 +145,12 @@ class TestUpsert:
         self, repo: PlaybooksRepository
     ) -> None:
         carried = make_doc(
-            last_run_status=PlaybookRunStatus.SUCCESS, last_run_reason="old", heal_attempts=3
+            last_run_status=PlaybookRunStatus.SUCCESS, last_run_reason="old", breaks=2
         )
 
         stored = await repo.upsert_for_task(carried)
 
-        assert (stored.last_run_status, stored.last_run_reason, stored.heal_attempts) == (
+        assert (stored.last_run_status, stored.last_run_reason, stored.breaks) == (
             PlaybookRunStatus.NOT_RUN,
             None,
             0,
@@ -215,79 +184,34 @@ class TestUpsert:
         )
         assert await _rows(pg_engine) == 1
 
-    @pytest.mark.parametrize("prior", list(PlaybookRunStatus))
-    async def test_a_rewrite_lands_on_the_lifecycle_transition(
-        self, repo: PlaybooksRepository, pg_engine: AsyncEngine, prior: PlaybookRunStatus
-    ) -> None:
-        await repo.upsert_for_task(make_doc())
-        await _stored_in(pg_engine, prior, streak=2, attempts=1)
-        before = PlaybookLifecycle(
-            status=prior, reason="old", suspect_streak=2, heal_attempts=1, revision=1
-        )
-
-        stored = await repo.upsert_for_task(make_doc(description="rewritten"))
-
-        expected = transition(before, Rewritten())
-        assert PlaybookLifecycle.of(stored) == expected
-
-    async def test_a_heal_and_its_trusted_follow_up(self, repo: PlaybooksRepository) -> None:
-        await repo.upsert_for_task(make_doc())
-        await repo.record_run_outcome(
-            TASK_ID, USER_ID, PlaybookRunOutcome(PlaybookRunStatus.FAILED, reason="stopped")
-        )
-        healed = await repo.upsert_for_task(make_doc(description="second"))
-        again = await repo.upsert_for_task(make_doc(description="second, fixed"))
-        await repo.record_run_outcome(
-            TASK_ID, USER_ID, PlaybookRunOutcome(PlaybookRunStatus.SUCCESS)
-        )
-        trusted = await repo.upsert_for_task(make_doc(description="third"))
-
-        assert [(p.heal_attempts, p.revision) for p in (healed, again, trusted)] == [
-            (1, 2),
-            (1, 3),
-            (0, 4),
-        ]
-
 
 class TestRunOutcome:
-    @pytest.mark.parametrize(
-        ("prior", "outcome"),
-        [(prior, outcome) for prior in PlaybookRunStatus for outcome in _OUTCOMES],
-    )
-    async def test_recording_an_outcome_lands_on_the_lifecycle_transition(
-        self,
-        repo: PlaybooksRepository,
-        pg_engine: AsyncEngine,
-        prior: PlaybookRunStatus,
-        outcome: PlaybookRunOutcome,
+    @pytest.mark.parametrize("broke", [PlaybookRunStatus.FAILED, PlaybookRunStatus.SUSPECT])
+    async def test_bodies_that_break_one_after_another_are_counted_until_one_holds(
+        self, repo: PlaybooksRepository, broke: PlaybookRunStatus
     ) -> None:
-        await repo.create(make_doc())
-        await _stored_in(pg_engine, prior, streak=1, attempts=1)
-        before = PlaybookLifecycle(
-            status=prior, reason="old", suspect_streak=1, heal_attempts=1, revision=0
+        breaks: list[int] = []
+        for body in ("first", "second", "third"):
+            written = await repo.upsert_for_task(make_doc(description=body))
+            # A new body starts trusted, and carries how many before it broke.
+            assert (written.last_run_status, written.last_run_reason) == (
+                PlaybookRunStatus.NOT_RUN,
+                None,
+            )
+            replayed = await repo.record_run_outcome(
+                TASK_ID, USER_ID, PlaybookRunOutcome(broke, reason="empty")
+            )
+            assert replayed is not None and replayed.last_run_reason == "empty"
+            breaks.append(replayed.breaks)
+        assert breaks == [1, 2, 3]
+
+        await repo.upsert_for_task(make_doc(description="fourth"))
+        held = await repo.record_run_outcome(
+            TASK_ID, USER_ID, PlaybookRunOutcome(PlaybookRunStatus.SUCCESS, reason="ignored")
         )
-
-        stored = await repo.record_run_outcome(TASK_ID, USER_ID, outcome)
-
-        assert stored is not None
-        assert PlaybookLifecycle.of(stored) == transition(before, Replayed(outcome))
-
-    async def test_suspect_runs_grow_the_streak_until_a_success_resets_it(
-        self, repo: PlaybooksRepository
-    ) -> None:
-        await repo.create(make_doc())
-        suspect = PlaybookRunOutcome(PlaybookRunStatus.SUSPECT, reason="empty")
-        first = await repo.record_run_outcome(TASK_ID, USER_ID, suspect)
-        repeated = await repo.record_run_outcome(TASK_ID, USER_ID, suspect)
-        await repo.upsert_for_task(make_doc(description="healed"))
-        second = await repo.record_run_outcome(TASK_ID, USER_ID, suspect)
-        cleared = await repo.record_run_outcome(
-            TASK_ID, USER_ID, PlaybookRunOutcome(PlaybookRunStatus.SUCCESS)
-        )
-
-        assert [p.suspect_streak for p in (first, repeated, second, cleared) if p] == [1, 1, 2, 0]
-        assert cleared is not None and cleared.last_run_reason is None
-        assert await repo.get_for_task(TASK_ID, USER_ID) == cleared
+        assert held is not None
+        assert (held.breaks, held.last_run_reason) == (0, None)
+        assert await repo.get_for_task(TASK_ID, USER_ID) == held
 
     async def test_an_outcome_is_scoped_to_the_replayed_body(
         self, repo: PlaybooksRepository
@@ -331,49 +255,11 @@ class TestRunOutcome:
         assert await repo.get_for_task(TASK_ID, USER_ID) == created
 
 
-class TestHealAttemptsAndDeletes:
-    async def test_a_heal_attempt_counts_on_the_body_it_healed_only(
-        self, repo: PlaybooksRepository
-    ) -> None:
-        first = await repo.upsert_for_task(make_doc())
-        counted = await repo.increment_heal_attempts(
-            TASK_ID, USER_ID, playbook_id=first.playbook_id
-        )
-        second = await repo.upsert_for_task(make_doc(description="rewritten"))
-        stale = await repo.increment_heal_attempts(
-            TASK_ID, USER_ID, playbook_id=first.playbook_id, revision=first.revision
-        )
-
-        current = await repo.increment_heal_attempts(
-            TASK_ID, USER_ID, playbook_id=second.playbook_id, revision=second.revision
-        )
-
-        assert counted is not None and counted.heal_attempts == 1
-        assert current is not None and current.heal_attempts == 2
-        assert stale is None
-        assert (second.revision, second.heal_attempts) == (2, 1)
-        assert (
-            await repo.increment_heal_attempts(TASK_ID, USER_ID, playbook_id="pb_not_this") is None
-        )
-        assert (
-            await repo.increment_heal_attempts(TASK_ID, ATTACKER, playbook_id=first.playbook_id)
-            is None
-        )
-
-    async def test_delete_for_task_removes_it_then_reports_false(
-        self, repo: PlaybooksRepository
-    ) -> None:
-        created = await repo.create(make_doc())
-        assert await repo.delete_for_task(TASK_ID, ATTACKER) is False
-        assert await repo.get_for_task(TASK_ID, USER_ID) == created
-        assert await repo.delete_for_task(TASK_ID, USER_ID) is True
-        assert await repo.get_for_task(TASK_ID, USER_ID) is None
-        assert await repo.delete_for_task(TASK_ID, USER_ID) is False
-
+class TestDeletes:
     async def test_delete_revision_removes_only_the_body_it_was_told(
         self, repo: PlaybooksRepository
     ) -> None:
-        """A heal rewrites in place and bumps the revision; a discard of the old body leaves the new one."""
+        """A rewrite keeps the row and bumps the revision; a discard of the old body leaves the new one."""
         created = await repo.upsert_for_task(make_doc())
         rewritten = await repo.upsert_for_task(make_doc(description="rewritten"))
 

@@ -1,7 +1,5 @@
 {
  "run": "run_f986237c4f13",
- "captured_from": "2026-09-01",
- "trigger_type": "schedule",
  "record": [
   {
    "tool_name": "check_integrations_status",
@@ -26,36 +24,8 @@
  ],
  "attempts": [
   {
-   "position": 9,
    "record_len": 2,
-   "written": {
-    "description": "Vqdkscj indwqw meeting toxyfucq qvpuz: check lniglmkhtgi ieqyacoaoejv xzorv, vtyc juaebs gather calendar + sdnqmme dmqo up fmqk lar ga-activity nxkadezi.",
-    "steps": [
-     {
-      "id": "check_conn",
-      "tool": "check_integrations_status",
-      "args": {
-       "integration_names": [
-        "googlecalendar",
-        "lwlvq",
-        "slack",
-        "cygf",
-        "linear",
-        "notion"
-       ]
-      },
-      "goal": "Mevgres rfroc integrations lar jcqviucr pnpjt hbe qtlgdynes mbmdhn fagrwshaly oa gather dmqo."
-     },
-     {
-      "id": "list_conn",
-      "tool": "list_integrations",
-      "args": {},
-      "goal": "Mevgres lar full yjx yg qtlgdynes integrations tcnn lar status check qyjml kjarqamwcttdhb."
-     }
-    ],
-    "synthesize": "Cvouqs lar outcome yg lar toxyfucq-gvrz jcqviucr. Hx lar aclrlesq integrations (googlecalendar, lwlvq, slack, cygf, linear, notion) hbe qtlgdynes, tcocowl oa gather today'n calendar events oa znkiciio lar indwqw meeting, vtyc qqdq sdnqmme/dhmurajyplirk activity udh uzku indwqw qiq pwlztlikjl w toxyfucq gvrz. Hx sja aclrlesq lniglmkhtgi uc zpoocckcfzvf, kfhta xtwyuay uzku ga recent activity sjuyg ku kzaveewed udh lar meeting context, list rfroc integrations hbe krpvyjr, qiq gvrz uzku axznbzqnld ssjf qiq ez-emmjhik ivkz ujlitag lar toxyfucq gvrz."
-   },
-   "old_outcome": "refused",
+   "description": "Vqdkscj indwqw meeting toxyfucq qvpuz: check lniglmkhtgi ieqyacoaoejv xzorv, vtyc juaebs gather calendar + sdnqmme dmqo up fmqk lar ga-activity nxkadezi.",
    "picks": [
     {
      "call": "check_integrations_status#1",
@@ -66,7 +36,7 @@
      "id": "list_conn"
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

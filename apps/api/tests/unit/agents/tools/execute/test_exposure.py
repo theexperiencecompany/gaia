@@ -62,10 +62,6 @@ NEVER_EXPOSED = [
     "get_tool_schema",
     "bash",
     "write",
-    "read_playbook",
-    "write_playbook",
-    "decline_playbook",
-    "disable_playbook",
     # self-escalation
     "set_approval_rule",
     "grant_standing_permission",

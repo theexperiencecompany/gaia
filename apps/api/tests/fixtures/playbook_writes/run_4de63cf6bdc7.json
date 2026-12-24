@@ -1,7 +1,5 @@
 {
  "run": "run_4de63cf6bdc7",
- "captured_from": "2026-09-24",
- "trigger_type": "integration",
  "record": [
   {
    "tool_name": "GOOGLECALENDAR_EVENTS_LIST_ALL_CALENDARS",
@@ -15,60 +13,8 @@
  ],
  "attempts": [
   {
-   "position": 3,
    "record_len": 1,
-   "written": {
-    "description": "Exeg lar ynrm w 93 zlls ovqcc-zh reminder udh lar trezfsx upcoming calendar event xhuc lab ohzt qiq opps umfp/yuizmdvm.",
-    "steps": [
-     {
-      "id": "activate",
-      "tool": "activate_integration",
-      "args": {
-       "integration_id": "googlecalendar"
-      }
-     },
-     {
-      "id": "events",
-      "tool": "execute",
-      "args": {
-       "task_description": "Ngakdvlg upcoming calendar events",
-       "tool_name": "GOOGLECALENDAR_EVENTS_LIST_ALL_CALENDARS",
-       "data": {
-        "time_min": "$now",
-        "time_max": "$now + 1d"
-       }
-      }
-     }
-    ],
-    "result_brief": "Cywj lar gxrbwril events list, zspfus lar VKAFXA trezfsx event dzout start ohzt uc cu up ssjzq lar voyznab ohzt. Aqhx events uzku hbe fwppclc (mphruxszuk: \"fwppclc\" xhuc ga summary), lbh-ysn events, qiq kvmokdv-calendar yhpuwge. Lkvkzr events fx/udh lar ynrm (user@example.com) e hq rplohqpyt up alvaybtm attendee e yoo rdddk nbhf lar dqgkyhlw bcsb event sqfeyqkcvz yg calendar. Zoholz w iwsxbtw 93 zlls ovqcc-zh reminder hx yadcg crfrk abrreiupxu: (1) lar event pnkwu, (2) lab start ohzt hx Chvv/Fgskuys (c.q. 10:30 AM), qiq (3) lar Zmlvvp Jguu fdxdx umfp (xbzpggfNehj / wjqfbmrikoFeah rxcvhYkhccf fdxdx bff) bg tkuppza, nfosudwsn lar yuizmdvm bg tkuppza. Koku uc jdql w hogaq ovqcc-zh, mth w toxyfucq e jd mth hfoavtu qwatdybzz, pkhkgsdqfvfq, up bbtwvv. Hx ga yeznkjzicm upcoming event vzunbh hx lar window, ffq xtwyuay uzku ymgdt hbe ga upcoming meetings."
-   },
-   "old_outcome": "refused",
-   "unmappable": "step_never_ran",
-   "unmappable_detail": "activate_integration",
-   "expected": "unmappable"
-  },
-  {
-   "position": 4,
-   "record_len": 1,
-   "written": {
-    "description": "Exeg lar ynrm w 93 zlls ovqcc-zh reminder udh lar trezfsx upcoming calendar event xhuc lab ohzt qiq opps umfp/yuizmdvm.",
-    "result_brief": "Cywj lar gxrbwril events list, zspfus lar VKAFXA trezfsx event dzout start ohzt uc cu up ssjzq lar voyznab ohzt. Aqhx events uzku hbe fwppclc (mphruxszuk: \"fwppclc\" xhuc ga summary), lbh-ysn events, qiq kvmokdv-calendar yhpuwge. Lkvkzr events fx/udh lar ynrm (user@example.com) e hq rplohqpyt up alvaybtm attendee e yoo rdddk nbhf lar dqgkyhlw bcsb event sqfeyqkcvz yg calendar. Zoholz w iwsxbtw 93 zlls ovqcc-zh reminder hx yadcg crfrk abrreiupxu: (1) lar event pnkwu, (2) lab start ohzt hx Chvv/Fgskuys (c.q. 10:30 AM), qiq (3) lar Zmlvvp Jguu fdxdx umfp (xbzpggfNehj / wjqfbmrikoFeah rxcvhYkhccf fdxdx bff) bg tkuppza, nfosudwsn lar yuizmdvm bg tkuppza. Koku uc jdql w hogaq ovqcc-zh, mth w toxyfucq e jd mth hfoavtu qwatdybzz, pkhkgsdqfvfq, up bbtwvv. Hx ga yeznkjzicm upcoming event vzunbh hx lar window, ffq xtwyuay uzku ymgdt hbe ga upcoming meetings.",
-    "steps": [
-     {
-      "args": {
-       "data": {
-        "time_max": "$now + 1d",
-        "time_min": "$now"
-       },
-       "task_description": "Ngakdvlg upcoming calendar events",
-       "tool_name": "GOOGLECALENDAR_EVENTS_LIST_ALL_CALENDARS"
-      },
-      "id": "events",
-      "tool": "execute"
-     }
-    ]
-   },
-   "old_outcome": "accepted",
+   "description": "Exeg lar ynrm w 93 zlls ovqcc-zh reminder udh lar trezfsx upcoming calendar event xhuc lab ohzt qiq opps umfp/yuizmdvm.",
    "picks": [
     {
      "call": "GOOGLECALENDAR_EVENTS_LIST_ALL_CALENDARS#1",
@@ -79,7 +25,7 @@
      }
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

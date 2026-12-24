@@ -17,7 +17,6 @@ from app.agents.tools.core.registry import (
 )
 from app.config.settings import settings
 from app.constants import hil as hil_constants
-from app.constants.agents import PLAYBOOK_TOOL_NAMES
 from app.models.execute_models import ToolEffect
 from shared.py.wide_events import log
 from tests.helpers import present
@@ -450,7 +449,6 @@ _EXPECTED_CATEGORY_METADATA: dict[str, tuple[str, bool, str | None, bool, bool]]
     "account": ("general", False, None, False, False),
     "tasks": ("general", False, None, False, False),
     "skills": ("skills", False, "skills", True, False),
-    "playbooks": ("general", False, None, False, False),
     "control": ("general", False, None, False, True),
     "support": ("general", False, None, False, False),
     "billing": ("general", False, None, False, False),
@@ -514,8 +512,6 @@ _EXPECTED_READ_TOOL_NAMES = {
     "list_tasks",
     "search_tasks",
     "list_installed_skills",
-    "read_playbook",
-    "read_run_record",
     "get_subscription_details",
     "read_manual",
     "get_journal",
@@ -568,7 +564,6 @@ def expected_category_tool_names() -> dict[str, set[str]]:
         manual_tool,
         memory_tools,
         notification_tool,
-        playbook_tools,
         research_tool,
         skill_tools,
         subscription_tool,
@@ -591,7 +586,6 @@ def expected_category_tool_names() -> dict[str, set[str]]:
         "account": {t.name for t in account_tools.tools},
         "tasks": {t.name for t in task_tools.tools},
         "skills": {t.name for t in skill_tools.tools},
-        "playbooks": {t.name for t in playbook_tools.tools},
         "control": {finish_task_tool.finish_task.name},
         "support": {support_tool.create_support_ticket.name},
         "billing": {t.name for t in subscription_tool.tools},
@@ -1045,10 +1039,6 @@ class TestInitializeCategories:
 
     #: One tool per category, so a dropped or renamed registration is caught.
     EXPECTED: ClassVar[dict[str, str]] = {
-        "write_playbook": "playbooks",
-        "read_playbook": "playbooks",
-        "decline_playbook": "playbooks",
-        "disable_playbook": "playbooks",
         "create_task": "tasks",
         "finish_task": "control",
     }
@@ -1057,21 +1047,6 @@ class TestInitializeCategories:
         for tool_name, category in self.EXPECTED.items():
             assert registry.get_category_of_tool(tool_name) == category, (
                 f"{tool_name} must stay in the {category!r} category"
-            )
-
-    def test_the_playbook_category_holds_exactly_the_playbook_tools(
-        self, registry: ToolRegistry
-    ) -> None:
-        names = {tool.name for tool in registry._categories["playbooks"].tools}
-
-        assert names == set(PLAYBOOK_TOOL_NAMES)
-        assert "read_run_record" in names
-
-    def test_playbook_tools_are_curated_as_non_destructive(self, registry: ToolRegistry) -> None:
-        """None sends a tool to the LLM risk classifier; an explicit empty set means curated non-destructive — writing a playbook has no side effect on user data, so it must be the latter."""
-        for tool in registry._categories["playbooks"].tools:
-            assert tool.destructive is False, (
-                f"{tool.name} must be curated non-destructive, not left to the classifier"
             )
 
 
@@ -1099,7 +1074,6 @@ class TestInitializedCategoryContract:
         "account": {},
         "tasks": {},
         "skills": {"space": "skills", "integration_name": "skills", "is_delegated": True},
-        "playbooks": {},
         "control": {"internal": True},
         "support": {},
         "billing": {},

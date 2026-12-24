@@ -1,28 +1,18 @@
-"""Playbook models — a task's settled tool-call sequence, written down.
+"""Playbook models: a task's settled tool-call sequence, written down.
 
-A playbook is authored by the agent at the end of a run it judges repeatable,
-and replayed by a script-driven subagent instead of being re-reasoned from
-scratch. The document is YAML the agent reads and edits; these models are the
-parsed form the runner executes.
+A playbook is written by code's own step after a few runs of a repeating task
+(playbook/learner.py), and replayed by a script-driven subagent instead of being
+reasoned out again. These models are the stored form and the form the runner executes.
 
-The grammar is deliberately two keys — ``description`` and ``steps``. It carries no BRANCHING: a run whose order depends on what it
-finds is not compilable and stays on the agent path, which is the correct
-outcome rather than a gap to fill with conditionals.
+The order of steps is fixed and known before the run. Three things may vary inside it: how many
+times one step repeats (for_each, capped by max_items), whether a step runs at all (when: a result
+that is there, or a yes or no a model answers), and a choice later steps read (a pick step). A
+model that cannot tell stops the replay, and the agent finishes that run.
 
-Bounded repetition is not branching, and ``for_each`` is where that line is
-drawn. A step may repeat over a list, capped by ``max_items``, with ``$item``
-addressing the element. The order of steps is still fixed and known before the
-run; only how many times one of them repeats varies. Without it the commonest
-task shape GAIA has — fetch the mail, then act on the ones that need it —
-was unfreezable, and declined as "the call order depends on what the fetch
-finds" when the order never changed at all.
-
-Text a model has to write at replay has no section of its own: it lives inline,
-as ``{"$ask": "what to write"}`` standing where the argument's value goes. That
-is not cosmetic. A slot declared in its own table can be declared and then
-referenced by nothing — five of the eight asks ever written in production were
-dead that way, filled by a model call and thrown away — and an inline slot is
-read by exactly the step it sits in, so a dead one cannot be written.
+Text a model has to write at replay has no section of its own: it lives inline, as
+{"$ask": "what to write"} standing where the argument's value goes. A slot declared in its own
+table can be referenced by nothing: five of the eight asks ever written in production were dead
+that way, filled by a model call and thrown away.
 """
 
 from collections.abc import Iterator, Mapping, Sequence
@@ -64,61 +54,34 @@ MAX_FOR_EACH_ITEMS = 25
 #: The key a ``for_each`` ask slot answers to, appended to the step's prefix.
 #: Distinct from every argument path because no argument is named this.
 FOR_EACH_ASK_PATH = "$for_each"
+#: The keys a when and a pick answer to, the same way.
+WHEN_ASK_PATH = "$when"
+PICK_ASK_PATH = "$pick"
+#: What a model answers a when or a pick with when what ran does not settle it.
+UNSURE = "unsure"
+#: Where a pick step keeps its choice: later steps read $steps.<id>.choice.
+PICK_CHOICE_FIELD = "choice"
 
 
 #: The one description every step id carries, wherever a step is spelled out.
 _STEP_ID_DESCRIPTION = "Referencable name, e.g. $steps.<id>.field"
 
 
-class DeclineKind(str, Enum):
-    """Why a run refused to freeze its sequence, as a value rather than prose.
-
-    The set is deliberately narrow. A free-text reason let a run decline because
-    the *arguments* differed between runs — the attendees of today's meeting, the
-    subject of today's mail — which the placeholder vocabulary already handles
-    and which the check brief already says is not a reason. Prose could spell
-    that; an enum cannot, because no member means it. The same goes for a run
-    whose only variation was how MANY times one call repeated: that is what a
-    ``for_each`` step is for, so it has no member either and the tool redirects.
-
-    The ``BLOCKED_*`` members are not really declines at all. They say the run
-    never got to do the work, so there was no sequence to judge — see
-    :data:`BLOCKED_DECLINE_KINDS`.
-    """
-
-    #: The task needs an integration the user has never connected. The run
-    #: could only check integration status and report the gap.
-    BLOCKED_MISSING_INTEGRATION = "blocked_missing_integration"
-    #: The integration is connected but its authorisation is dead (expired
-    #: token, revoked grant, persistent 403).
-    BLOCKED_AUTH_EXPIRED = "blocked_auth_expired"
-    #: The user's daily allowance was already spent, so no call ran.
-    BLOCKED_NO_BUDGET = "blocked_no_budget"
-    #: The genuine article: some call happens on one run and not on another, so
-    #: the ORDER itself differs. Requires naming that call.
-    ORDER_BRANCHES = "order_branches"
-    #: The run had to discover something mid-flight that a later run would have
-    #: to discover differently — an inferred set, a schema probe, a recovery.
-    UNSTABLE_DISCOVERY = "unstable_discovery"
-    #: The run found nothing to act on, so the calls that do the work never
-    #: happened and there is nothing to freeze yet. Not a verdict on the
-    #: sequence: the check is asked again on a day the work happens.
-    NO_WORK_TODAY = "no_work_today"
-
-
 class PlaybookRefusal(str, Enum):
-    """Why a write_playbook call was refused: the closed set its refusals are counted by."""
+    """What is wrong with a playbook as it was written: the closed set its problems are counted by."""
 
-    #: The arguments missed the tool's own schema before any pick was read.
-    MALFORMED = "malformed"
     NOT_IN_RECORD = "not_in_record"
     PICKED_TWICE = "picked_twice"
     DUPLICATE_ID = "duplicate_id"
     NO_STEPS = "no_steps"
-    #: A rewrite leaves out an action the stored playbook takes for the user.
+    #: It leaves out something most of the runs did for the user.
     DROPS_ACTION = "drops_action"
+    #: One of the runs it was written from could not have been done by it.
+    RUN_NOT_COVERED = "run_not_covered"
+    #: A when that is neither a result to look for nor a question.
+    CONDITION = "condition"
     FAILED_CALL = "failed_call"
-    #: The picked call returned nothing: a quiet day, which declines no_work_today.
+    #: The picked call returned nothing.
     EMPTY_RESULT = "empty_result"
     NO_SUCH_ARG = "no_such_arg"
     NO_PLACEHOLDER = "no_placeholder"
@@ -134,65 +97,12 @@ class PlaybookRefusal(str, Enum):
     ARG_SCHEMA = "arg_schema"
 
 
-#: Kinds saying the run never reached the work, so there was no sequence to judge.
-BLOCKED_DECLINE_KINDS = frozenset(
-    {
-        DeclineKind.BLOCKED_MISSING_INTEGRATION,
-        DeclineKind.BLOCKED_AUTH_EXPIRED,
-        DeclineKind.BLOCKED_NO_BUDGET,
-    }
-)
-
-#: A call that changes something, by its name: tools and Composio actions spell
-#: their verb first (create_todo, GMAIL_SEND_EMAIL). A heuristic, not a
-#: catalogue — a novel-verb doing-tool slips through; list_/get_/fetch_/search_ never do.
-WORK_CALL_VERBS = frozenset(
-    {
-        "create",
-        "add",
-        "send",
-        "update",
-        "delete",
-        "remove",
-        "complete",
-        "mark",
-        "schedule",
-        "reply",
-        "post",
-        "move",
-        "archive",
-        "set",
-        "write",
-        "upload",
-        "insert",
-        "cancel",
-    }
-)
-
-
-def is_work_call(tool_name: str) -> bool:
-    """Whether a tool call, by its name, changed something."""
-    parts = tool_name.lower().replace("-", "_").split("_")
-    return any(part in WORK_CALL_VERBS for part in parts)
-
-
-#: Blocked kinds that name integrations and can therefore pause the task.
-INTEGRATION_DECLINE_KINDS = frozenset(
-    {
-        DeclineKind.BLOCKED_MISSING_INTEGRATION,
-        DeclineKind.BLOCKED_AUTH_EXPIRED,
-    }
-)
-
-
 class PlaybookRunStatus(str, Enum):
-    """How the task's most recent run went for this playbook.
+    """How the newest replay of this body went.
 
-    Kept on the playbook rather than the execution record because it answers a
-    question about the playbook: is the frozen sequence still carrying the
-    task, or did it break and need re-authoring? ``NOT_RUN`` is a playbook
-    written but not yet replayed. ``SUSPECT`` is a replay that completed but
-    whose results the runner did not trust.
+    NOT_RUN is a body written but not yet replayed. SUSPECT is a replay that completed but whose
+    results the runner did not trust. A FAILED or SUSPECT body is never replayed again: the agent
+    does the runs until the learner writes another.
     """
 
     NOT_RUN = "not_run"
@@ -203,14 +113,10 @@ class PlaybookRunStatus(str, Enum):
 
 @dataclass(frozen=True)
 class PlaybookRunOutcome:
-    """How a replay went, as the worker records it: the status, why (for a
-    failed or suspect run) and whether a suspect counts toward deletion. The
-    narration's verdict is the model's opinion and does not count; only the
-    deterministic record check does."""
+    """How a replay went, as the worker records it: the status, and why for a failed or suspect one."""
 
     status: PlaybookRunStatus
     reason: str | None = None
-    counts_toward_streak: bool = True
 
 
 class AskSlot(BaseModel):
@@ -307,6 +213,10 @@ class AskKind(str, Enum):
 
     TEXT = "text"
     ITEMS = "items"
+    #: Answered yes or no, or unsure.
+    YES_NO = "yes_no"
+    #: Answered with one of the options when there are some, or unsure.
+    CHOICE = "choice"
 
 
 @dataclass(frozen=True, slots=True)
@@ -316,6 +226,8 @@ class LocatedAsk:
     key: str
     slot: AskSlot
     kind: AskKind
+    #: What a choice is made from; empty when anything may be named.
+    options: tuple[str, ...] = ()
 
 
 class PlaybookAskAnswer(BaseModel):
@@ -353,8 +265,8 @@ class PlaybookAskAnswer(BaseModel):
         return self
 
     @property
-    def kind(self) -> AskKind:
-        return AskKind.ITEMS if self.items is not None else AskKind.TEXT
+    def is_items(self) -> bool:
+        return self.items is not None
 
 
 class PlaybookAskFill(BaseModel):
@@ -371,6 +283,29 @@ class _CallStep(BaseModel):
     id: str = Field(default="", description=_STEP_ID_DESCRIPTION)
     tool: str = Field(min_length=1, description="Exact name of the tool this step calls")
     args: dict[str, Any] = Field(default_factory=dict, description="Args, may hold $placeholders")
+    #: The step runs only when this holds: a placeholder whose value is there, or a yes-or-no question.
+    when: str | AskSlot | None = None
+
+    @field_validator("when")
+    @classmethod
+    def _names_a_result(cls, value: str | AskSlot | None) -> str | AskSlot | None:
+        if value is None or isinstance(value, AskSlot):
+            return value
+        match = PLACEHOLDER_TOKEN.fullmatch(value)
+        if match is not None and match.group("root") in ("steps", "trigger", "last_run"):
+            return value
+        raise ValueError(
+            "when must be the whole value, either one placeholder naming a result to look for "
+            f"($steps.<step_id>.<field>) or a yes-or-no $ask, but it is {value!r}"
+        )
+
+    @property
+    def when_slots(self) -> list[LocatedAsk]:
+        """Return the question this step waits on, when a model has to answer one."""
+        if not isinstance(self.when, AskSlot):
+            return []
+        key = ask_slot_key(self.label, (WHEN_ASK_PATH,))
+        return [LocatedAsk(key=key, slot=self.when, kind=AskKind.YES_NO)]
 
     @property
     def label(self) -> str:
@@ -399,6 +334,12 @@ class _CallStep(BaseModel):
         if self.id:
             node["id"] = self.id
         node["tool"] = self.tool
+        if self.when is not None:
+            node["when"] = (
+                self.when.model_dump(exclude_defaults=True)
+                if isinstance(self.when, AskSlot)
+                else self.when
+            )
         if self.args:
             node["args"] = self.args
         return node
@@ -408,7 +349,7 @@ class ToolStep(_CallStep):
     """One tool call, replayed once."""
 
     def ask_slots(self, prefix: str) -> list[LocatedAsk]:
-        return self.arg_ask_slots(prefix)
+        return [*self.when_slots, *self.arg_ask_slots(prefix)]
 
     def to_document(self) -> dict[str, object]:
         """The step as the YAML the agent reads and edits."""
@@ -454,7 +395,7 @@ class ForEachStep(_CallStep):
     def ask_slots(self, prefix: str) -> list[LocatedAsk]:
         """The source slot first, then the arguments: the arguments are written
         once per element and cannot be addressed until the elements exist."""
-        located: list[LocatedAsk] = []
+        located: list[LocatedAsk] = self.when_slots
         if isinstance(self.for_each, AskSlot):
             located.append(LocatedAsk(key=self.source_key, slot=self.for_each, kind=AskKind.ITEMS))
         located.extend(self.arg_ask_slots(prefix))
@@ -471,36 +412,82 @@ class ForEachStep(_CallStep):
         return node
 
 
-def _step_shape(value: object) -> str:
-    """Which variant a value is, read off its shape: the one that carries ``for_each``.
+class PickStep(BaseModel):
+    """A choice a model makes from what ran, which later steps read as $steps.<id>.choice."""
 
-    No ``kind`` key is stored or rendered: the stored playbooks and
-    the YAML the agent reads carry none, and the shape says it anyway.
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(min_length=1, description=_STEP_ID_DESCRIPTION)
+    pick: AskSlot = Field(description="What to choose")
+    #: What it is chosen from: the values, or one placeholder naming a list of them.
+    options: list[str] | str | None = None
+
+    @field_validator("options")
+    @classmethod
+    def _names_a_list(cls, value: list[str] | str | None) -> list[str] | str | None:
+        if not isinstance(value, str) or PLACEHOLDER_TOKEN.fullmatch(value):
+            return value or None
+        raise ValueError(f"options must be a list or one placeholder naming one, not {value!r}")
+
+    @property
+    def label(self) -> str:
+        return self.id
+
+    @property
+    def key(self) -> str:
+        """Return the key the choice is written under."""
+        return ask_slot_key(self.id, (PICK_ASK_PATH,))
+
+    def ask_slots(self, prefix: str) -> list[LocatedAsk]:
+        """Return the one slot a pick step is; its options are known only as it runs."""
+        del prefix
+        return [LocatedAsk(key=self.key, slot=self.pick, kind=AskKind.CHOICE)]
+
+    def to_document(self) -> dict[str, object]:
+        node: dict[str, object] = {
+            "id": self.id,
+            "pick": self.pick.model_dump(exclude_defaults=True),
+        }
+        if self.options is not None:
+            node["options"] = self.options
+        return node
+
+
+def _step_shape(value: object) -> str:
+    """Which variant a value is, read off its shape: the one that carries pick or for_each.
+
+    No kind key is stored or rendered: the stored playbooks carry none, and the shape says it anyway.
     """
     if isinstance(value, ForEachStep):
         return "for_each"
-    if isinstance(value, ToolStep):
+    if isinstance(value, PickStep):
+        return "pick"
+    if isinstance(value, ToolStep) or not isinstance(value, Mapping):
         return "tool"
-    if isinstance(value, Mapping) and _ShapeProbe.model_validate(dict(value)).for_each is not None:
-        return "for_each"
-    return "tool"
+    shape = _ShapeProbe.model_validate(dict(value))
+    if shape.pick is not None:
+        return "pick"
+    return "for_each" if shape.for_each is not None else "tool"
 
 
 class _ShapeProbe(BaseModel):
-    """The key that tells a step's shape apart before it is parsed: a repeating call."""
+    """The keys that tell a step's shape apart before it is parsed."""
 
     model_config = ConfigDict(extra="ignore")
 
     for_each: object = None
+    pick: object = None
 
 
 PlaybookStep = Annotated[
-    Annotated[ToolStep, Tag("tool")] | Annotated[ForEachStep, Tag("for_each")],
+    Annotated[ToolStep, Tag("tool")]
+    | Annotated[ForEachStep, Tag("for_each")]
+    | Annotated[PickStep, Tag("pick")],
     Discriminator(_step_shape),
 ]
 
 
-def ask_slots(steps: Sequence[ToolStep | ForEachStep]) -> list[LocatedAsk]:
+def ask_slots(steps: Sequence[ToolStep | ForEachStep | PickStep]) -> list[LocatedAsk]:
     """Every ask slot in a playbook, in execution order.
 
     Keys are unique: step ids are unique (the validator refuses a repeat) and
@@ -545,7 +532,7 @@ def walk_time_slots(
 
 
 class PlaybookBody(BaseModel):
-    """The authored part of a playbook — what round-trips through YAML."""
+    """The written part of a playbook."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -556,10 +543,7 @@ class PlaybookBody(BaseModel):
 class PlaybookDocument(PlaybookBody, Document):
     """A playbook as stored.
 
-    Identity is the business key ``playbook_id``; one active playbook per
-    task. The structured body is the only stored form: the YAML the agent
-    reads back is rendered from it on demand, so there is no second copy to
-    drift out of sync with the steps that actually replay.
+    Identity is the business key playbook_id; one active playbook per task.
     """
 
     playbook_id: NonBlankStr = Field(default_factory=lambda: f"pb_{uuid.uuid4().hex[:12]}")
@@ -569,17 +553,13 @@ class PlaybookDocument(PlaybookBody, Document):
     #: user edited it, so the frozen sequence no longer matches what was asked and
     #: the playbook is dropped rather than replayed blind.
     task_hash: str
-    #: The run (its stream id) that wrote this body. A run is one decision: a
-    #: decline voiced after the write in the same run is not a second one.
+    #: The newest run it was written from; None for a recipe that shipped with the app.
     authored_run_id: str | None = None
     last_run_status: PlaybookRunStatus = PlaybookRunStatus.NOT_RUN
-    #: Why the last run failed or was not trusted; None after a success.
+    #: Why the last replay failed or was not trusted; None after a success.
     last_run_reason: str | None = None
-    #: Consecutive suspect replays; the worker disables the playbook past a limit.
-    suspect_streak: Int32 = 0
-    #: Heal runs spent on the current body. A rewrite resets it; the worker
-    #: deletes the playbook past ``PLAYBOOK_HEAL_ATTEMPT_LIMIT``.
-    heal_attempts: Int32 = 0
+    #: Bodies in a row that broke before one replayed cleanly; past a limit the task stays with the agent.
+    breaks: Int32 = 0
     #: Bumped on every write. ``playbook_id`` survives a rewrite, so this is what
     #: tells a replay's outcome that the body it ran is the body still stored.
     revision: Int32 = 0
@@ -603,6 +583,5 @@ class PlaybookUpdate(BaseModel):
     authored_run_id: str | None = None
     last_run_status: PlaybookRunStatus | None = None
     last_run_reason: str | None = None
-    suspect_streak: Int32 | None = None
-    heal_attempts: Int32 | None = None
+    breaks: Int32 | None = None
     updated_at: datetime | None = None

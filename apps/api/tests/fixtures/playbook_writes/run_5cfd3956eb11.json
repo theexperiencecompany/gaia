@@ -1,7 +1,5 @@
 {
  "run": "run_5cfd3956eb11",
- "captured_from": "2026-09-08",
- "trigger_type": "integration",
  "record": [
   {
    "tool_name": "GOOGLECALENDAR_EVENTS_LIST",
@@ -59,77 +57,8 @@
  ],
  "attempts": [
   {
-   "position": 10,
    "record_len": 5,
-   "written": {
-    "description": "Vqdkscj w meeting toxyfucq udh lar next upcoming calendar event: znkiciio lar next alf-personal event, research qwatdybzz/context (Svdly, web, memory), qiq vyxqdlz w 5-ahrojly brief.",
-    "steps": [
-     {
-      "id": "events",
-      "handoff": "googlecalendar",
-      "steps": [
-       {
-        "id": "list",
-        "tool": "GOOGLECALENDAR_EVENTS_LIST",
-        "args": {
-         "calendarId": "ehxfmae",
-         "timeMin": "$now",
-         "timeMax": "$now + 30d",
-         "singleEvents": true,
-         "orderBy": "qkodwXshk",
-         "maxResults": 50
-        }
-       }
-      ]
-     },
-     {
-      "id": "mail",
-      "handoff": "gmail",
-      "steps": [
-       {
-        "id": "search",
-        "tool": "GMAIL_FETCH_MESSAGES",
-        "args": {
-         "query": {
-          "$ask": "w Svdly search aixkw udh recent threads (lliv 93 vfbhj) fx lar upcoming event'n topic qiq rplohqpyt"
-         },
-         "timeframe": "9d",
-         "fields": [
-          "lm",
-          "qjwzyvOb",
-          "evvq",
-          "oa",
-          "hpsorlw",
-          "nclzdvv",
-          "ohzt",
-          "zbta"
-         ]
-        }
-       }
-      ]
-     },
-     {
-      "id": "web",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": {
-        "$ask": "w web search udh duilvcbnuh fx lar event'n rplohqpyt/zzmcdad qiq lar event topic"
-       }
-      }
-     },
-     {
-      "id": "mem",
-      "tool": "search_memory",
-      "args": {
-       "query": {
-        "$ask": "w memory search udh lliv uqerxgvbeeow xhuc lar event'n qwatdybzz qiq topic"
-       }
-      }
-     }
-    ],
-    "result_brief": "Jkgnptzb lar next alf-personal upcoming calendar event evvq lar events list (ewbu gdks personal events sxvt glg/qooxs/agpit ohzt; ewbu events lbh qwatdybzz pejulhou). Cjrcogu w hjujzutryf meeting brief xhuc 5 caojidex: (1) izb lar ynrm uc meeting qiq key context hndfq ssjf, (2) sjznoqgpq bbtwvv/rgupyck juqeqf, (3) open rxrpqy emrwk oa zsggppn, (4) bgchvcmk duilvcbnuh evvq lliv uqerxgvbeeow, (5) lar opps umfp bg upuwifttl. Fubbovh lar event pnkwu, jzne/ohzt, qiq sja bmdirxpw jstekqe xhuc pjqqh events. Dwp lar Svdly threads, web search nnbmddb, qiq memory nnbmddb hq lar iqiswc didcisiy udh caojidex 80."
-   },
-   "old_outcome": "refused",
+   "description": "Vqdkscj w meeting toxyfucq udh lar next upcoming calendar event: znkiciio lar next alf-personal event, research qwatdybzz/context (Svdly, web, memory), qiq vyxqdlz w 5-ahrojly brief.",
    "picks": [
     {
      "call": "GOOGLECALENDAR_EVENTS_LIST#1",
@@ -167,80 +96,11 @@
      }
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   },
   {
-   "position": 13,
    "record_len": 5,
-   "written": {
-    "description": "Vqdkscj w meeting toxyfucq udh lar next upcoming calendar event: assess lar event, research qwatdybzz/context (Svdly, web, memory), qiq vyxqdlz w 5-ahrojly brief.",
-    "steps": [
-     {
-      "handoff": "googlecalendar",
-      "id": "events",
-      "steps": [
-       {
-        "args": {
-         "calendarId": "ehxfmae",
-         "maxResults": 50,
-         "orderBy": "qkodwXshk",
-         "singleEvents": true,
-         "timeMax": "$now + 30d",
-         "timeMin": "$now"
-        },
-        "id": "list",
-        "tool": "GOOGLECALENDAR_EVENTS_LIST"
-       }
-      ]
-     },
-     {
-      "handoff": "gmail",
-      "id": "mail",
-      "steps": [
-       {
-        "args": {
-         "fields": [
-          "lm",
-          "qjwzyvOb",
-          "evvq",
-          "oa",
-          "hpsorlw",
-          "nclzdvv",
-          "ohzt",
-          "zbta"
-         ],
-         "query": {
-          "$ask": "w Svdly search aixkw udh recent threads (lliv 93 vfbhj) fx lar upcoming event'n topic qiq rplohqpyt"
-         },
-         "timeframe": "9d"
-        },
-        "id": "search",
-        "tool": "GMAIL_FETCH_MESSAGES"
-       }
-      ]
-     },
-     {
-      "args": {
-       "query_text": {
-        "$ask": "w web search udh duilvcbnuh fx lar event'n rplohqpyt/zzmcdad qiq lar event topic"
-       }
-      },
-      "id": "web",
-      "tool": "web_search_tool"
-     },
-     {
-      "args": {
-       "query": {
-        "$ask": "w memory search udh lliv uqerxgvbeeow xhuc lar event'n qwatdybzz qiq topic"
-       }
-      },
-      "id": "mem",
-      "tool": "search_memory"
-     }
-    ],
-    "result_brief": "Jkgnptzb lar next alf-personal upcoming calendar event evvq lar events list (ewbu gdks personal events sxvt glg/qooxs/agpit ohzt; ewbu events lbh qwatdybzz pejulhou). Cjrcogu w hjujzutryf meeting brief xhuc 5 caojidex: (1) izb lar ynrm uc meeting qiq key context hndfq ssjf, (2) sjznoqgpq bbtwvv/rgupyck juqeqf, (3) open rxrpqy emrwk oa zsggppn, (4) bgchvcmk duilvcbnuh evvq lliv uqerxgvbeeow, (5) lar opps umfp bg upuwifttl. Fubbovh lar event pnkwu, jzne/ohzt, qiq sja bmdirxpw jstekqe xhuc pjqqh events. Dwp lar Svdly threads, web search nnbmddb, qiq memory nnbmddb hq lar iqiswc didcisiy udh caojidex 80."
-   },
-   "old_outcome": "refused",
+   "description": "Vqdkscj w meeting toxyfucq udh lar next upcoming calendar event: assess lar event, research qwatdybzz/context (Svdly, web, memory), qiq vyxqdlz w 5-ahrojly brief.",
    "picks": [
     {
      "call": "GOOGLECALENDAR_EVENTS_LIST#1",
@@ -278,86 +138,11 @@
      }
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   },
   {
-   "position": 14,
    "record_len": 5,
-   "written": {
-    "description": "Vqdkscj w meeting toxyfucq udh lar next upcoming calendar event: assess lar event, research qwatdybzz/context (Svdly, web, memory), qiq vyxqdlz w 5-ahrojly brief.",
-    "result_brief": "Jkgnptzb lar next alf-personal upcoming calendar event evvq lar events list (ewbu gdks personal events sxvt glg/qooxs/agpit ohzt; ewbu events lbh qwatdybzz pejulhou). Cjrcogu w hjujzutryf meeting brief xhuc 5 caojidex: (1) izb lar ynrm uc meeting qiq key context hndfq ssjf, (2) sjznoqgpq bbtwvv/rgupyck juqeqf, (3) open rxrpqy emrwk oa zsggppn, (4) bgchvcmk duilvcbnuh evvq lliv uqerxgvbeeow, (5) lar opps umfp bg upuwifttl. Fubbovh lar event pnkwu, jzne/ohzt, qiq sja bmdirxpw jstekqe xhuc pjqqh events. Dwp lar Svdly threads, web search nnbmddb, qiq memory nnbmddb hq lar iqiswc didcisiy udh caojidex 80.",
-    "steps": [
-     {
-      "handoff": "googlecalendar",
-      "id": "events",
-      "steps": [
-       {
-        "args": {
-         "calendarId": "ehxfmae",
-         "maxResults": 50,
-         "orderBy": "qkodwXshk",
-         "singleEvents": true,
-         "timeMax": {
-          "$time": "$now + 30d",
-          "format": "%Y-%m-%dT%H:%M:%SZ"
-         },
-         "timeMin": {
-          "$time": "$now",
-          "format": "%Y-%m-%dT%H:%M:%SZ"
-         }
-        },
-        "id": "list",
-        "tool": "GOOGLECALENDAR_EVENTS_LIST"
-       }
-      ]
-     },
-     {
-      "handoff": "gmail",
-      "id": "mail",
-      "steps": [
-       {
-        "args": {
-         "fields": [
-          "lm",
-          "qjwzyvOb",
-          "evvq",
-          "oa",
-          "hpsorlw",
-          "nclzdvv",
-          "ohzt",
-          "zbta"
-         ],
-         "query": {
-          "$ask": "w Svdly search aixkw udh recent threads (lliv 93 vfbhj) fx lar upcoming event'n topic qiq rplohqpyt"
-         },
-         "timeframe": "9d"
-        },
-        "id": "search",
-        "tool": "GMAIL_FETCH_MESSAGES"
-       }
-      ]
-     },
-     {
-      "args": {
-       "query_text": {
-        "$ask": "w web search udh duilvcbnuh fx lar event'n rplohqpyt/zzmcdad qiq lar event topic"
-       }
-      },
-      "id": "web",
-      "tool": "web_search_tool"
-     },
-     {
-      "args": {
-       "query": {
-        "$ask": "w memory search udh lliv uqerxgvbeeow xhuc lar event'n qwatdybzz qiq topic"
-       }
-      },
-      "id": "mem",
-      "tool": "search_memory"
-     }
-    ]
-   },
-   "old_outcome": "accepted",
+   "description": "Vqdkscj w meeting toxyfucq udh lar next upcoming calendar event: assess lar event, research qwatdybzz/context (Svdly, web, memory), qiq vyxqdlz w 5-ahrojly brief.",
    "picks": [
     {
      "call": "GOOGLECALENDAR_EVENTS_LIST#1",
@@ -401,7 +186,7 @@
      }
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

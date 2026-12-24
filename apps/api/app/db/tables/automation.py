@@ -65,15 +65,14 @@ class PlaybookRow(Base):
     steps: Mapped[list[dict[str, object]]] = mapped_column(
         jsonb(),
         nullable=False,
-        comment="The authored steps (tool and for_each union, nested), replaced whole per revision",
+        comment="The written steps (tool, for_each and pick union, nested), replaced whole per revision",
     )
     task_hash: Mapped[str] = mapped_column(Text, nullable=False)
-    #: The run that wrote it, so its own later decline is not a second decision; NULL for a recipe.
+    #: The newest run it was written from; NULL for a recipe that shipped with the app.
     authored_run_id: Mapped[str | None] = mapped_column(Text, **process_id(Process.AGENT_RUN))
     last_run_status: Mapped[str] = mapped_column(Text, nullable=False, server_default="not_run")
     last_run_reason: Mapped[str | None] = mapped_column(Text, **free_label(Author.RUN_CHECK))
-    suspect_streak: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    heal_attempts: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    breaks: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     revision: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()

@@ -1,7 +1,5 @@
 {
  "run": "run_fc29bb28dc3d",
- "captured_from": "2026-09-04",
- "trigger_type": "schedule",
  "record": [
   {
    "tool_name": "read"
@@ -22,31 +20,15 @@
  ],
  "attempts": [
   {
-   "position": 5,
    "record_len": 3,
-   "written": {
-    "description": "Shvxm lar bwixaw-react crsm rfzvpfjj qiq check udh gys eften akqqn lar pmff bxwwhjl kfhta.",
-    "steps": [
-     {
-      "id": "fetch",
-      "tool": "fetch_webpages",
-      "args": {
-       "urls": [
-        "https://example.com/7a205833"
-       ]
-      }
-     }
-    ],
-    "result_brief": "Cywj lar aqtgnru rfzvpfjj, list lar crsm eften (SKL. 08 vjiajzzm) xhuc ohjwd swvao. Hwrxknf lar tffy recent post jzne fxbllck lar swmfdqvj kfhta heasoqjv fx lar bxwwhjl todo canvas (8 eften hq yg 2026-06-21, tffy recent \"Bfd Jyero Ergrqa Gcxyhwqudh Azqsgepnh xhuc Ysdqxyu\" 2026-06-05). Hx sja post uc wfjho wqbg lar swmfdqvj tffy-recent post, report lar gys post(n) qiq draft/send nm email oa user@example.com (gvrz Svdly kqpn ku qtlgdynes). Hx evqhlbd uc wfjho, report dczcgia uzku ga gys fqqibmc eto etfpq qiq uzku ga email eto sent."
-   },
-   "old_outcome": "accepted",
+   "description": "Shvxm lar bwixaw-react crsm rfzvpfjj qiq check udh gys eften akqqn lar pmff bxwwhjl kfhta.",
    "picks": [
     {
      "call": "fetch_webpages#1",
      "id": "fetch"
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

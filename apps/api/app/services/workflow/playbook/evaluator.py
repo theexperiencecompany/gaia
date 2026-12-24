@@ -27,15 +27,22 @@ from app.models.playbook_models import (
     ASK_KEY,
     TIME_KEY,
     AskKind,
+    ForEachStep,
     LocatedAsk,
+    PickStep,
     PlaybookAskFill,
+    PlaybookStep,
     TimeSlot,
     ask_slot_key,
     is_ask_slot,
     is_time_slot,
 )
 from app.models.workflow_execution_models import RECORD_CUT_MARKER, RecordedCall, parse_result
-from app.services.workflow.playbook.placeholders import OFFSET_UNITS, PLACEHOLDER_TOKEN
+from app.services.workflow.playbook.placeholders import (
+    OFFSET_UNITS,
+    PLACEHOLDER_TOKEN,
+    placeholder_tokens,
+)
 from app.services.workflow.playbook.time_layouts import render_iso, renders_in_utc
 from app.utils.errors import AppError
 from app.utils.narrowing import is_str_mapping
@@ -152,11 +159,12 @@ class AskAnswers:
                     why="the ask call answered a slot that was not listed",
                     fix="answer exactly the slots listed, keyed as they are listed",
                 )
-            if answer.kind is not kind:
+            if answer.is_items is not (kind is AskKind.ITEMS):
+                wanted, given = ("text", "items") if answer.is_items else ("items", "text")
                 raise PlaceholderError(
-                    message=f"{answer.name} was answered with {answer.kind.value}, not {kind.value}",
-                    why="a for_each source takes items and an argument slot takes text",
-                    fix=f"answer {answer.name} with {kind.value}",
+                    message=f"{answer.name} was answered with {given}, not {wanted}",
+                    why="a for_each source takes items and any other slot takes text",
+                    fix=f"answer {answer.name} with {wanted}",
                 )
             if kind is AskKind.ITEMS:
                 # ``kind`` is ITEMS only when items were given; an empty list is
@@ -204,6 +212,22 @@ class AskAnswers:
             for key, picked in self._items.items()
         )
         return "\n".join(lines)
+
+
+def steps_read(step: PlaybookStep) -> set[str]:
+    """Return the ids of the earlier steps whose results this one reads."""
+    if isinstance(step, PickStep):
+        values: list[object] = [step.options]
+    else:
+        values = [step.args, step.when]
+        if isinstance(step, ForEachStep):
+            values.append(step.for_each)
+    return {
+        match.group("path").removeprefix(".").partition(".")[0]
+        for value in values
+        for match in placeholder_tokens(value)
+        if match.group("root") == "steps"
+    }
 
 
 def fill_ask_slots(

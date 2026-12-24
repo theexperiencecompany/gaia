@@ -33,7 +33,6 @@ from app.agents.core.agent_utils import IntegrationMetadata, StreamWriterCallabl
 from app.agents.core.background.run_stop import stop_requested
 from app.agents.core.background.session import claim_tool_output, note_tool_output_owner
 from app.agents.core.background.subagent_channel import SubagentCancel
-from app.agents.core.delegation_window import asks_for_playbook
 from app.agents.core.graph_manager import (
     CompiledAgentGraph,
     GraphManager,
@@ -54,7 +53,6 @@ from app.config.langfuse import emit_finish_observation
 from app.constants.agents import (
     DONE_EVIDENCE_RULE,
     NO_ANSWER_NOTICE,
-    PLAYBOOK_TOOL_NAMES,
     RUN_STALLED_NOTICE,
     TIME_HORIZON_BRIEF,
     AgentTag,
@@ -145,16 +143,9 @@ class SubagentInitialState(TypedDict, total=False):
 
 @dataclass(frozen=True)
 class SubagentOutcome:
-    """One graph run's result: its text, or that the user stopped it.
-
-    run_messages are THIS run's tool-bearing messages captured off the
-    stream — the agent node's AIMessages (complete tool_calls) and the
-    ToolMessages answering them. Task handoffs render them into the call
-    record the executor transcribes playbook steps from (see call_record).
-    """
+    """One graph run's result: its text, or that the user stopped it."""
 
     text: str
-    run_messages: tuple[AnyMessage, ...] = ()
     stopped: bool = False
     #: False when the run ended without an answer; text then says nothing confirms the work.
     answered: bool = True
@@ -542,7 +533,6 @@ def _finalize_run(run: _StreamRun) -> SubagentOutcome:
         log.warning("subagent_ended_without_answer", subagent_name=run.ctx.agent_name)
         return SubagentOutcome(
             text=NO_ANSWER_NOTICE.format(name=f"The {run.ctx.agent_name} run"),
-            run_messages=tuple(run.run_messages),
             answered=False,
         )
 
@@ -569,7 +559,7 @@ def _finalize_run(run: _StreamRun) -> SubagentOutcome:
             "messages_count": len(initial_state.get("messages", [])),
         }
     )
-    return SubagentOutcome(text=final_message, run_messages=tuple(run.run_messages))
+    return SubagentOutcome(text=final_message)
 
 
 class _SegmentEnd(Enum):
@@ -668,7 +658,6 @@ async def execute_subagent_stream(
         observe_subagent_run(time.perf_counter() - run_start, subagent_id=label, status="paused")
         return SubagentOutcome(
             text="",
-            run_messages=tuple(run.run_messages),
             paused=True,
             turns=watch_stats.turns,
             segments=watch_stats.segments,
@@ -1175,7 +1164,7 @@ async def prepare_executor_execution(
         initial_state={
             "messages": messages,
             "todos": [],
-            "selected_tool_ids": list(PLAYBOOK_TOOL_NAMES) if asks_for_playbook(task) else [],
+            "selected_tool_ids": [],
             "opens_with": opens_with,
         },
         user_id=user_id,

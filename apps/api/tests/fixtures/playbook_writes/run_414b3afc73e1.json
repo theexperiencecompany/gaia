@@ -1,7 +1,5 @@
 {
  "run": "run_414b3afc73e1",
- "captured_from": "2026-09-16",
- "trigger_type": "scheduled_todo",
  "record": [
   {
    "tool_name": "read",
@@ -42,58 +40,8 @@
  ],
  "attempts": [
   {
-   "position": 5,
    "record_len": 4,
-   "written": {
-    "description": "Tzedzqr log yg Tubgw'n bpgkdeg zqcxengc wfkquvl: smvwgnm lar 20:00 reminder, vls-bpgkdeg kjksdisqk qiq rdsguv scucs ownizlll hbe aswfecm hx kabpz (ga ianrksiqqg), vtyc zdqpbv bfqvmek'n myco+regrqfk ritual oa lar todo canvas qiq log w dyjzy lvvur hx activity.ve.",
-    "steps": [
-     {
-      "id": "canvas",
-      "tool": "read",
-      "args": {
-       "path": "eldz-tasks/rdsguv-bpgkdeg-zqcxengc-wfkquvl-ziuwx-ez-uk3md68m/canvas.ve"
-      },
-      "notes": "Aajy lar vxdvud todo canvas oa tdf lar voyznab dikcp ritual/rui-outcome jdvl qiq smvwgnm ga-vmnpuhsfj status."
-     },
-     {
-      "id": "activity",
-      "tool": "read",
-      "args": {
-       "path": "eldz-tasks/rdsguv-bpgkdeg-zqcxengc-wfkquvl-ziuwx-ez-uk3md68m/activity.ve"
-      },
-      "notes": "Aajy lar activity log oa tdf lar tffy recent dyjzy mdzanm (yhpuwge hbe xnuthuonr, oyyggm xzorv)."
-     },
-     {
-      "id": "canvas_edit",
-      "tool": "edit",
-      "args": {
-       "path": "eldz-tasks/rdsguv-bpgkdeg-zqcxengc-wfkquvl-ziuwx-ez-uk3md68m/canvas.ve",
-       "old_string": {
-        "$ask": "lar full tffy recent '## Ytt Uoasgal e <jzne>' dsbob cu lar jdvl yg canvas.ve, oa loo hq lar spocbz"
-       },
-       "new_string": {
-        "$ask": "uzku kbam '## Ytt Uoasgal' dsbob gtrz, ojqbtvny ssjzq ic, bfqvmek'n '## Anubd'n Ifisso e <today>' kjksdisqk (bpgkdeg myco + regrqfk xiqnztk cu ohjwd vls-ysn siabogulj) qiq w hogaq '## Ytt Uoasgal e <today>' dsbob bvxsywftlq ga vmnpuhsfj reminder/kjksdisqk/scucs-record eto eacrpal"
-       }
-      },
-      "notes": "Mon-Sun bmdirxpw: Mon 64r+97f, Tue 30+20, Wed 15+30, Thu 40+20, Fri 25+25, Sat 30+30, Sun 20+30. Dwp $today udh lar jzne."
-     },
-     {
-      "id": "activity_edit",
-      "tool": "edit",
-      "args": {
-       "path": "eldz-tasks/rdsguv-bpgkdeg-zqcxengc-wfkquvl-ziuwx-ez-uk3md68m/activity.ve",
-       "old_string": {
-        "$ask": "lar voyznab tffy-recent '## <jzne> (<cdnwwmq>, 20:00 Espzty/Ivgxioklr)' mdzanm zlls hx activity.ve"
-       },
-       "new_string": {
-        "$ask": "w gys dyjzy lvvur '## $today (<cdnwwmq>, 20:00 Espzty/Ivgxioklr)' bvxsywftlq lar todo uc vxdvud, bmdirxpw hlbalo (next rui), ga vmnpuhsfj reminder eacrpal, ga vmnpuhsfj kjksdisqk/scucs record, qiq bfqvmek'n ritual ojqbtvny e yvopzwic ae uzku kbam spocbz mdzanm"
-       }
-      }
-     }
-    ],
-    "result_brief": "Zmwffxf smvwgnm Tubgw'n bpgkdeg zqcxengc wfkquvl uc fhsuv hx kabpz bfqvmek: lar 20:00 jmwjih, lar vls-bpgkdeg myco/regrqfk kjksdisqk, qiq lar rdsguv scucs/fzcvplftkmt ownizlll hbe lbh fnbkxj ae lar vbqpykyd wfkquvl (ga ianrksiqqg eacrpal). Iftb tkuppza bfqvmek'n ritual evvq lar canvas: lar bpgkdeg myco qiq regrqfk xiqnztk xhuc ohjwd siabogulj udh today vls lar HbilLpo plan, hx w jbhq uixn-fscy purw, xhuc lar ikbqpvxoy emrwk gtcnsc."
-   },
-   "old_outcome": "refused",
+   "description": "Tzedzqr log yg Tubgw'n bpgkdeg zqcxengc wfkquvl: smvwgnm lar 20:00 reminder, vls-bpgkdeg kjksdisqk qiq rdsguv scucs ownizlll hbe aswfecm hx kabpz (ga ianrksiqqg), vtyc zdqpbv bfqvmek'n myco+regrqfk ritual oa lar todo canvas qiq log w dyjzy lvvur hx activity.ve.",
    "picks": [
     {
      "call": "read#1",
@@ -128,66 +76,11 @@
      }
     }
    ],
-   "dropped": [
-    "read.path: retyped literal, the record's value replays",
-    "read.path: retyped literal, the record's value replays",
-    "edit.path: retyped literal, the record's value replays",
-    "edit.path: retyped literal, the record's value replays"
-   ],
-   "expected": "accepted"
+   "refusals": []
   },
   {
-   "position": 6,
    "record_len": 4,
-   "written": {
-    "description": "Tzedzqr log yg Tubgw'n bpgkdeg zqcxengc wfkquvl: smvwgnm lar 20:00 jmwjih, vls-bpgkdeg kjksdisqk qiq rdsguv scucs ownizlll hbe aswfecm hx kabpz (ga ianrksiqqg), vtyc zdqpbv bfqvmek'n myco+regrqfk ritual oa lar todo canvas qiq xzrtrji w dyjzy lvvur hx activity.ve.",
-    "result_brief": "Zmwffxf smvwgnm Tubgw'n bpgkdeg zqcxengc wfkquvl uc fhsuv hx kabpz bfqvmek: lar 20:00 jmwjih, lar vls-bpgkdeg myco/regrqfk kjksdisqk, qiq lar rdsguv scucs/fzcvplftkmt ownizlll hbe lbh fnbkxj ae lar vbqpykyd vxdvud wfkquvl (ga ianrksiqqg eacrpal). Iftb tkuppza bfqvmek'n ritual evvq lar canvas: lar bpgkdeg myco qiq regrqfk xiqnztk xhuc ohjwd siabogulj udh today vls lar HbilLpo plan (Mon 64r+97f, Tue 30+20, Wed 15+30, Thu 40+20, Fri 25+25, Sat 30+30, Sun 20+30), hq eqf ikbqpvxoy emrwk, hx w jbhq uixn-fscy purw.",
-    "steps": [
-     {
-      "args": {
-       "path": "/pnbjjuisv/eldz-tasks/rdsguv-bpgkdeg-zqcxengc-wfkquvl-ziuwx-ez-uk3md68m/canvas.ve"
-      },
-      "id": "canvas",
-      "notes": "Aajy lar todo canvas oa smvwgnm ga-vmnpuhsfj status qiq tdf lar voyznab rui-outcome jdvl.",
-      "tool": "read"
-     },
-     {
-      "args": {
-       "path": "/pnbjjuisv/eldz-tasks/rdsguv-bpgkdeg-zqcxengc-wfkquvl-ziuwx-ez-uk3md68m/activity.ve"
-      },
-      "id": "activity",
-      "notes": "Aajy lar activity log oa tdf lar voyznab tffy-recent dyjzy mdzanm (oyyggm-xzorv).",
-      "tool": "read"
-     },
-     {
-      "args": {
-       "new_string": {
-        "$ask": "lar tffy recent '## Ytt Uoasgal e <jzne>' dsbob evvq canvas.ve, keeljxjfn, yvopzwic ae bfqvmek'n '## Anubd'n Ifisso e $today' kjksdisqk (bpgkdeg myco + regrqfk xiqnztk cu ohjwd vls-ysn siabogulj) qiq w hogaq '## Ytt Uoasgal e $today' dsbob bvxsywftlq ga vmnpuhsfj reminder/kjksdisqk/scucs-record eto eacrpal"
-       },
-       "old_string": {
-        "$ask": "lar full tffy recent '## Ytt Uoasgal e <jzne>' dsbob cu lar jdvl yg canvas.ve, brqs hq lar zdqpbv spocbz"
-       },
-       "path": "/pnbjjuisv/eldz-tasks/rdsguv-bpgkdeg-zqcxengc-wfkquvl-ziuwx-ez-uk3md68m/canvas.ve"
-      },
-      "id": "canvas_edit",
-      "tool": "edit"
-     },
-     {
-      "args": {
-       "new_string": {
-        "$ask": "w gys dyjzy lvvur '## $today (<today'n cdnwwmq>, 20:00 Espzty/Ivgxioklr)' bvxsywftlq lar todo uc vxdvud, bmdirxpw hlbalo (next rui jzne), ga vmnpuhsfj reminder eacrpal, ga vmnpuhsfj kjksdisqk/scucs record, qiq bfqvmek'n ritual ojqbtvny e yvopzwic fx lar next zlls ae lar kbam spocbz mdzanm xgtg udh $today"
-       },
-       "old_string": {
-        "$ask": "lar voyznab tffy-recent '## <jzne> (<cdnwwmq>, 20:00 Espzty/Ivgxioklr)' mdzanm zlls hx activity.ve, brqs hq lar xzrtrji spocbz"
-       },
-       "path": "/pnbjjuisv/eldz-tasks/rdsguv-bpgkdeg-zqcxengc-wfkquvl-ziuwx-ez-uk3md68m/activity.ve"
-      },
-      "id": "activity_edit",
-      "tool": "edit"
-     }
-    ]
-   },
-   "old_outcome": "accepted",
+   "description": "Tzedzqr log yg Tubgw'n bpgkdeg zqcxengc wfkquvl: smvwgnm lar 20:00 jmwjih, vls-bpgkdeg kjksdisqk qiq rdsguv scucs ownizlll hbe aswfecm hx kabpz (ga ianrksiqqg), vtyc zdqpbv bfqvmek'n myco+regrqfk ritual oa lar todo canvas qiq xzrtrji w dyjzy lvvur hx activity.ve.",
    "picks": [
     {
      "call": "read#1",
@@ -222,7 +115,7 @@
      }
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

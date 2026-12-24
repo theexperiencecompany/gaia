@@ -3,31 +3,25 @@
 from collections.abc import Sequence
 from itertools import groupby
 
-from app.constants.agents import (
-    PLAYBOOK_TOOL_NAMES,
-    PLAYBOOK_UNPICKABLE_TOOLS,
-)
-from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
 from app.constants.general import FINISH_TASK_NAME
 from app.constants.tool_labels import humanize_tool_name
 from app.models.workflow_execution_models import RecordedCall
 from app.schemas.tasks import TaskRunCall
 
 #: GAIA finding its way (its tools, its plan, its own notes): nothing of it is about the task.
-_ITS_OWN_BUSINESS = (
-    frozenset(
-        {
-            FINISH_TASK_NAME,
-            "event_fields",
-            "get_task",
-            "get_tool_schema",
-            "plan_steps",
-            "read_manual",
-            "update_steps",
-        }
-    )
-    | frozenset(PLAYBOOK_TOOL_NAMES)
-    | (PLAYBOOK_UNPICKABLE_TOOLS - {ACTIVATE_INTEGRATION_TOOL_NAME, "spawn_subagent"})
+_ITS_OWN_BUSINESS = frozenset(
+    {
+        FINISH_TASK_NAME,
+        "call_executor",
+        "cancel_executor",
+        "event_fields",
+        "get_task",
+        "get_tool_schema",
+        "plan_steps",
+        "read_manual",
+        "retrieve_tools",
+        "update_steps",
+    }
 )
 _FILE_TOOLS = frozenset({"read", "write", "edit"})
 _NOTES_FOLDER = "/workspace/gaia-tasks/"

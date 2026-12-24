@@ -723,7 +723,7 @@ async def _run_turn(ctx: SubagentExecutionContext) -> tuple[list[dict[str, objec
     Calls are kept in the order their cards streamed. The executor's own calls are
     recorded by their raw name and args (a card shows an execute call as its real tool).
     """
-    from app.agents.core.subagents.subagent_runner import execute_subagent_stream
+    from app.agents.core.subagents.subagent_runner import execute_subagent_stream, thread_messages
 
     announced: list[tuple[str, dict[str, object]]] = []
     seen: set[str] = set()
@@ -738,7 +738,7 @@ async def _run_turn(ctx: SubagentExecutionContext) -> tuple[list[dict[str, objec
     outcome = await execute_subagent_stream(ctx, stream_writer=record)
     own = {
         str(call.get("id")): {"name": call.get("name"), "args": call.get("args") or {}}
-        for message in outcome.run_messages
+        for message in await thread_messages(ctx)
         for call in getattr(message, "tool_calls", None) or []
     }
     return [own.get(call_id, call) for call_id, call in announced], outcome.text

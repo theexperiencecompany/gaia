@@ -3,14 +3,26 @@
 from collections.abc import Collection, Sequence
 from datetime import datetime
 
-from sqlalchemy import Text, column, exists, func, inspect, lateral, select, true, update, values
+from sqlalchemy import (
+    ColumnElement,
+    Text,
+    column,
+    exists,
+    func,
+    inspect,
+    lateral,
+    select,
+    true,
+    update,
+    values,
+)
 
 from app.db.day_buckets import day_of, in_window, per_day
-from app.db.repositories.postgres_base import ASCENDING, DESCENDING, UserScopedPostgresRepository
+from app.db.repositories.postgres_base import DESCENDING, UserScopedPostgresRepository
 from app.db.tables.tasks import TaskRow, TaskRunRow
 from app.models.brief_pool_models import RunsPerDay
 from app.models.task_models import LatestRun, TaskRunDocument, TaskRunUpdate
-from app.models.workflow_execution_models import WorkflowExecutionStatus
+from app.models.workflow_execution_models import DONE_BY_AGENT, WorkflowExecutionStatus
 
 #: A run of something the user would call their own task: not a brief, the desk, or a mail thread.
 _IS_THE_USERS = exists().where(
@@ -18,6 +30,18 @@ _IS_THE_USERS = exists().where(
     TaskRow.system_key.is_(None),
     TaskRow.external_ref_source.is_(None),
 )
+
+
+def _done_by_agent(task_id: str, user_id: str, task_hash: str) -> list[ColumnElement[bool]]:
+    return [
+        TaskRunRow.task_id == task_id,
+        TaskRunRow.user_id == user_id,
+        TaskRunRow.task_hash == task_hash,
+        TaskRunRow.status == "success",
+        TaskRunRow.run_mode.in_([mode.value for mode in DONE_BY_AGENT]),
+        func.jsonb_array_length(TaskRunRow.trace) > 0,
+    ]
+
 
 #: The columns rows are read by.
 _RUN = inspect(TaskRunRow).columns
@@ -118,13 +142,19 @@ class TaskRunRepository(UserScopedPostgresRepository[TaskRunDocument, TaskRunUpd
             limit=limit,
         )
 
-    async def calling_since(self, tool_name: str, since: datetime) -> list[TaskRunDocument]:
-        """Return every user's runs since a moment that called a tool, oldest first."""
+    async def done_by_agent(
+        self, task_id: str, user_id: str, task_hash: str, *, limit: int
+    ) -> list[TaskRunDocument]:
+        """Return a task's newest runs the agent did well for the same words, their calls on record."""
         return await self._find(
-            TaskRunRow.started_at >= since,
-            TaskRunRow.trace.contains([{"tool_name": tool_name}]),
-            sort=[("started_at", ASCENDING)],
+            *_done_by_agent(task_id, user_id, task_hash),
+            sort=[("started_at", DESCENDING), ("id", DESCENDING)],
+            limit=limit,
         )
+
+    async def count_done_by_agent(self, task_id: str, user_id: str, task_hash: str) -> int:
+        """Count the runs done_by_agent reads from."""
+        return await self._count(*_done_by_agent(task_id, user_id, task_hash))
 
     async def live(self, task_id: str) -> TaskRunDocument | None:
         """Return the run a task is in the middle of."""

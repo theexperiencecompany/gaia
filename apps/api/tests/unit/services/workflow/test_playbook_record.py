@@ -24,10 +24,10 @@ from app.agents.tools.execute.unwrap import execute_call_note, unwrap_execute_ca
 from app.models.playbook_models import (
     MAX_FOR_EACH_ITEMS,
     ForEachStep,
+    PickStep,
     PlaybookBody,
     ToolStep,
     is_ask_slot,
-    is_work_call,
 )
 from app.models.workflow_execution_models import RecordedCall
 from app.services.workflow.playbook.evaluator import (
@@ -247,7 +247,7 @@ def _runs(draw: st.DrawFn) -> _Run:
         )
         picks.append({"call": call_id, "id": step_id, "vary": vary, **for_each})
         earlier.append((step_id or call_id.replace("#", "_"), listing))
-    return _Run(calls=calls, picks=draw(st.permutations(picks)))
+    return _Run(calls=calls, picks=picks)
 
 
 @st.composite
@@ -278,6 +278,7 @@ def _replayed(body: PlaybookBody, sources: Sequence[RecordedResult]) -> list[dic
     replayed: list[dict[str, object]] = []
     steps: dict[str, StepResult] = {}
     for step, source in zip(body.steps, sources, strict=True):
+        assert not isinstance(step, PickStep)
         name, args = unwrap_execute_call(step.tool, step.args)
         recorded_args = dict(source.args)
         written = {
@@ -390,46 +391,6 @@ def test_a_counted_or_guessed_call_never_builds_a_step(data: st.DataObject) -> N
     )
 
 
-def _real_tools(body: PlaybookBody) -> set[str]:
-    return {unwrap_execute_call(step.tool, step.args)[0] for step in body.steps}
-
-
-@given(st.data())
-def test_a_rewrite_never_silently_drops_an_action_the_playbook_took(data: st.DataObject) -> None:
-    run = data.draw(_runs())
-    stored = _build(run.calls, run.picks).body
-    assert stored is not None
-    kept = data.draw(st.lists(st.sampled_from(run.picks), unique_by=lambda pick: str(pick["call"])))
-
-    rewrite = build_playbook(
-        "d",
-        [PlaybookPick.model_validate(pick) for pick in kept],
-        record_entries(run.calls, EXCLUDED),
-        replaces=stored.steps,
-    )
-
-    actions = {tool for tool in _real_tools(stored) if is_work_call(tool)}
-    if rewrite.body is not None:
-        assert actions <= _real_tools(rewrite.body)
-    if not actions - {str(pick["call"]).split("#")[0] for pick in kept}:
-        assert not any("the playbook this replaces" in issue.problem for issue in rewrite.issues)
-
-
-@given(_runs())
-def test_a_rewrite_of_the_same_calls_is_accepted(run: _Run) -> None:
-    stored = _build(run.calls, run.picks).body
-    assert stored is not None
-
-    rewrite = build_playbook(
-        "d",
-        [PlaybookPick.model_validate(pick) for pick in run.picks],
-        record_entries(run.calls, EXCLUDED),
-        replaces=stored.steps,
-    )
-
-    assert rewrite.issues == []
-
-
 # --- what a pick can get wrong, each with the fix in the message -------------
 
 
@@ -438,9 +399,9 @@ def test_an_id_that_is_not_in_the_record_lists_the_ones_that_are() -> None:
 
     assert _problems(calls, [{"call": "tool_a#2"}, {"call": "retrieve_tools#1"}]) == [
         "steps[0].call: 'tool_a#2' is not in this run's record. Copy an id exactly as "
-        "read_run_record shows it: tool_a#1",
+        "the record shows it: tool_a#1",
         "steps[1].call: 'retrieve_tools#1' is not in this run's record. Copy an id exactly as "
-        "read_run_record shows it: tool_a#1",
+        "the record shows it: tool_a#1",
     ]
 
 
@@ -453,7 +414,7 @@ def test_a_position_the_author_counted_is_refused_with_the_ids_it_meant() -> Non
 
     assert _problems(calls, [{"call": 11}, {"call": "12"}]) == [
         f"steps[{index}].call: '{position}' is not in this run's record. A call is named by "
-        "its id, never by its position. Copy an id exactly as read_run_record shows it: "
+        "its id, never by its position. Copy an id exactly as the record shows it: "
         "list_todos#1, send_notification#1"
         for index, position in enumerate((11, 12))
     ]
@@ -675,15 +636,15 @@ def test_a_for_each_whose_values_are_written_per_element_is_accepted() -> None:
 # --- what a pick builds ------------------------------------------------------
 
 
-def test_steps_follow_the_order_the_run_made_the_calls_and_take_default_ids() -> None:
+def test_steps_keep_the_order_they_are_picked_in_and_take_default_ids() -> None:
     calls = [_call("tool_a", {"first": "x"}, LISTING), _call("tool_b", {"first": "y"}, LISTING)]
 
     built = _build(calls, [{"call": "tool_b#1"}, {"call": "tool_a#1", "id": "list"}])
 
     assert built.body is not None
     assert [step.to_document() for step in built.body.steps] == [
-        {"id": "list", "tool": "tool_a", "args": {"first": "x"}},
         {"id": "tool_b_1", "tool": "tool_b", "args": {"first": "y"}},
+        {"id": "list", "tool": "tool_a", "args": {"first": "x"}},
     ]
 
 
@@ -810,50 +771,6 @@ def test_an_id_holds_as_the_record_grows() -> None:
 # --- a rewrite keeps every action the playbook it replaces takes -------------
 
 
-def test_a_rewrite_that_drops_a_notification_is_refused_with_the_way_out() -> None:
-    """Regression: a heal rewrite without the replayed send_notification stopped notifying the user."""
-    calls = [
-        _call("web_search_tool", {"first": "x"}, LISTING),
-        _call("send_notification", {"first": "y"}, {"ok": True}, proxied=True),
-    ]
-    stored = _build(calls, [{"call": "web_search_tool#1"}, {"call": "send_notification#1"}]).body
-    assert stored is not None
-
-    rewrite = build_playbook(
-        "d",
-        [PlaybookPick(call="web_search_tool#1")],
-        record_entries(calls, EXCLUDED),
-        replaces=stored.steps,
-    )
-
-    assert rewrite.body is None
-    assert [f"{issue.where}: {issue.problem}" for issue in rewrite.issues] == [
-        "steps: the playbook this replaces calls send_notification (step "
-        "send_notification_1), which acts for the user, and no step here does. Pick that "
-        "call from read_run_record; if this run has not made it, make it first. If the "
-        "workflow should no longer do it, call disable_playbook instead of dropping it"
-    ]
-
-
-def test_a_rewrite_may_drop_a_read_and_change_how_an_action_runs() -> None:
-    calls = [
-        _call("web_search_tool", {"first": "x"}, LISTING),
-        _call("send_notification", {"first": "y"}, {"ok": True}),
-        _call("send_notification", {"first": "z"}, {"ok": True}, proxied=True),
-    ]
-    stored = _build(calls, [{"call": "web_search_tool#1"}, {"call": "send_notification#1"}]).body
-    assert stored is not None
-
-    rewrite = build_playbook(
-        "d",
-        [PlaybookPick(call="send_notification#2")],
-        record_entries(calls, EXCLUDED),
-        replaces=stored.steps,
-    )
-
-    assert rewrite.issues == []
-
-
 # --- every refusal is reported at once, each where the author wrote it --------
 
 
@@ -896,7 +813,7 @@ def test_every_id_the_record_has_is_listed() -> None:
 
     (problem,) = _problems(calls, [{"call": "tool_c#1"}])
 
-    assert problem.endswith("read_run_record shows it: tool_a#1, tool_b#1")
+    assert problem.endswith("the record shows it: tool_a#1, tool_b#1")
     assert "position" not in problem
 
 

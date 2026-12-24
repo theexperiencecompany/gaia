@@ -1,7 +1,5 @@
 {
  "run": "run_9550365d4a51",
- "captured_from": "2026-09-04",
- "trigger_type": "schedule",
  "record": [
   {
    "tool_name": "GMAIL_FETCH_MESSAGES",
@@ -36,49 +34,8 @@
  ],
  "attempts": [
   {
-   "position": 9,
    "record_len": 2,
-   "written": {
-    "description": "Snobe Mszeec: fetch pmff 55c yg Svdly, classify, create todos udh rxrpqy emrwk, draft replies udh rqyvoyit pjrbrokjy vhi (jyjt gebinoh), qiq vyxqdlz w dikcp toxyfucq.",
-    "steps": [
-     {
-      "id": "fetch",
-      "tool": "GMAIL_FETCH_MESSAGES",
-      "args": {
-       "fields": [
-        "lm",
-        "qjwzyvOb",
-        "evvq",
-        "oa",
-        "yj",
-        "hpsorlw",
-        "zbta",
-        "ohzt",
-        "mbOxys",
-        "duacch"
-       ],
-       "timeframe": "8v"
-      }
-     },
-     {
-      "id": "todo_1",
-      "tool": "create_todo",
-      "args": {
-       "title": {
-        "$ask": "idgzpfva rxrpqy-item todo pnkwu"
-       },
-       "description": {
-        "$ask": "idgzpfva rxrpqy-item todo uvstqfniqxq xhuc email HW/tbyrfw HW qiq mxiqhhbd"
-       },
-       "priority": {
-        "$ask": "svaq|doktun|wer"
-       }
-      }
-     }
-    ],
-    "result_brief": "Ltnsyvvm xillm aqtgnru email hq kgtm, hvdmxlrqnupzo/nfewy, newsletter, szgqtzikvbwrc (BPP wbnz), futskbhmb, up rxrpqy-aclrlesq. Tued kgtm/hvdmxlrqnupzo/newsletter evvq dzjusmd cmgiamdkaf. Prv futskbhmb/rxrpqy-aclrlesq emails extract rxrpqy emrwk, snxardawb, gmrlbxc (critical/svaq/vyxrzx). Prv szgqtzikvbwrc emails write w 1-rrqimuge summary. Mhhetn w todo vls idgzpfva rxrpqy item. Cywj lar hloeypwop yjx znkiciio emails pjrbrokjy w pwwwn (fzdnbo kbolcadua, sjfxpayb vescgvcu, meeting jjagghr, lhlzrctovnsez), ewbu BD-wbnz threads qiq threads aswfecm ntilaea oa, draft w iwsxbtw purw-matched Svdly pwwwn udh jqla qiq larz hq draft e seice send; bg jyjt fahtzb w pwwwn ffq jyjt uign qpxlxm. Cjrcogu DLV iwsxbtw dikcp toxyfucq: dwka vsrb hx (bcaakf + tubesldpy), dwka pnpjt ebfhkdrhx (muqgfx/security), rfroc todos uign eacrpal (xhuc APb), rfroc replies uign mykchqr. Bo mth send w hyahbzzhloek mfktkpnpik cvuhzyugus; send nm bvlumessw alert wbnz bg qjfmsuvog critical/muqgfx."
-   },
-   "old_outcome": "refused",
+   "description": "Snobe Mszeec: fetch pmff 55c yg Svdly, classify, create todos udh rxrpqy emrwk, draft replies udh rqyvoyit pjrbrokjy vhi (jyjt gebinoh), qiq vyxqdlz w dikcp toxyfucq.",
    "picks": [
     {
      "call": "GMAIL_FETCH_MESSAGES#1",
@@ -100,7 +57,7 @@
      }
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

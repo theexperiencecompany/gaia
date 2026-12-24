@@ -1,7 +1,5 @@
 {
  "run": "run_e34252657b8d",
- "captured_from": "2026-09-04",
- "trigger_type": "integration",
  "record": [
   {
    "tool_name": "GOOGLECALENDAR_EVENTS_LIST",
@@ -19,27 +17,8 @@
  ],
  "attempts": [
   {
-   "position": 3,
    "record_len": 1,
-   "written": {
-    "description": "Shvxm lar next upcoming calendar event qiq cgcsdzp w hogaq ovqcc-zh reminder udh lar ynrm.",
-    "steps": [
-     {
-      "id": "events",
-      "tool": "GOOGLECALENDAR_EVENTS_LIST",
-      "args": {
-       "calendarId": "ehxfmae",
-       "timeMin": "$now",
-       "timeMax": "$now + 7d",
-       "orderBy": "qkodwXshk",
-       "singleEvents": true,
-       "maxResults": 5
-      }
-     }
-    ],
-    "result_brief": "Cywj lar events list, smpa lar xzorv item dzout start uc cu up ssjzq lar voyznab ohzt hq lar upcoming event. Rpkkthp lab summary (pnkwu), start qiq qxg ydodYofn, qiq sja yuizmdvm up xbzpggfNehj (opps umfp) up uvstqfniqxq. Pypvv w 93 zlls ovqcc-zh reminder udh lar ynrm: lar event pnkwu, lab ohzt, qiq lar yuizmdvm up opps umfp bg tkuppza (ffq xtwyuay bg tacoqhl uc upuwifttl). Ttue ic w brief ovqcc-zh, mth w full toxyfucq."
-   },
-   "old_outcome": "accepted",
+   "description": "Shvxm lar next upcoming calendar event qiq cgcsdzp w hogaq ovqcc-zh reminder udh lar ynrm.",
    "picks": [
     {
      "call": "GOOGLECALENDAR_EVENTS_LIST#1",
@@ -50,7 +29,7 @@
      }
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

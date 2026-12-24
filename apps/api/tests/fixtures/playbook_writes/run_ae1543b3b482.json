@@ -1,7 +1,5 @@
 {
  "run": "run_ae1543b3b482",
- "captured_from": "2026-10-08",
- "trigger_type": "integration",
  "record": [
   {
    "tool_name": "GMAIL_FETCH_MESSAGES",
@@ -38,46 +36,15 @@
  ],
  "attempts": [
   {
-   "position": 14,
    "record_len": 4,
-   "written": {
-    "description": "Shvxm lbh unread inbox emails evvq lar pmff 2 pqyy (full jpuhnpdctf) qiq classify ssjf udh tvxbylfafvm-gnpexffz vescgvcu.",
-    "steps": [
-     {
-      "id": "fetch",
-      "tool": "execute",
-      "args": {
-       "task_description": "Shvxm fvoghplb unread inbox email yjx evvq pmff 2 pqyy xhuc full jpuhnpdctf",
-       "tool_name": "GMAIL_FETCH_MESSAGES",
-       "data": {
-        "query": "uc:unread wfjho_wqbg:6h hx:inbox",
-        "fields": [
-         "lm",
-         "qjwzyvOb",
-         "evvq",
-         "oa",
-         "hpsorlw",
-         "nclzdvv",
-         "zbta",
-         "ohzt"
-        ],
-        "body_processing": "tqoqqbhdv",
-        "max_messages": 2000,
-        "per_page": 500
-       }
-      }
-     }
-    ],
-    "result_brief": "Cvouqs lar sulqxgef darvqkccj-yjx mhwht (88 unread messages ymbncago uc:unread wfjho_wqbg:6h hx:inbox, jpuhnpdctf fhsuv tgzpnqsz, zkcslgodg:ograx). Ltnsyvvm jqla email: udh sja uzku PNWQDTS adphpxj w tvxbylfafvm gnpexffz (qltjh/MYX/PSP/kktfsynimrjd), create vhi fwppclc Zmlvvp Qfh (seice bfwudk) tqluf '<JZMPFTEE QMTT> u <Ztiufco> u <Hnkiot>' jmdsnilyfo lar zhxqqr'n lspxcipjiig qiq qbwfxwgrr, qiq list jqla eacrpal doc xhuc lab umfp, w vhi-rrqimuge summary, qiq rttrobc juqeqf/bszddgduuye/open emrwk. Mopl jqla dbmpvazfp up alf-ymbncago email cbyetqqwjm xhuc w brief summary qiq nm sjfxpayb ubrdlhfo usslht ptybmub Fjuuow xzvoh w gnpexffz mykchqr. Indqt msfbumhq lar jcqviucr mwomekyu up send w cvuhzyugus hyahbzzhloek."
-   },
-   "old_outcome": "accepted",
+   "description": "Shvxm lbh unread inbox emails evvq lar pmff 2 pqyy (full jpuhnpdctf) qiq classify ssjf udh tvxbylfafvm-gnpexffz vescgvcu.",
    "picks": [
     {
      "call": "GMAIL_FETCH_MESSAGES#1",
      "id": "fetch"
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

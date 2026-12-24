@@ -1,7 +1,5 @@
 {
  "run": "run_146b35a1f53a",
- "captured_from": "2026-09-04",
- "trigger_type": "schedule",
  "record": [
   {
    "tool_name": "check_integrations_status",
@@ -27,34 +25,8 @@
  ],
  "attempts": [
   {
-   "position": 4,
    "record_len": 2,
-   "written": {
-    "description": "Xdsle Cbswsimi: check mondsseazv status udh Svdly/Tvelkhjg/Qnzul/DpmPpp, vtyc fetch DpmPpp trending ukm web search.",
-    "steps": [
-     {
-      "id": "status",
-      "tool": "check_integrations_status",
-      "args": {
-       "integration_names": [
-        "gmail",
-        "googlecalendar",
-        "todos",
-        "github"
-       ]
-      }
-     },
-     {
-      "id": "trending",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "DpmPpp trending tdfrtxlpeidv smpw trrb vmo"
-      }
-     }
-    ],
-    "result_brief": "Cvouqs jqla ahrojly. Prv jqla yg Svdly, Zmlvvp Tvelkhjg, Qnzul: bg lar status zubw qyjml ic Kze Jukrtjhyu, kfhta uzku ahrojly hq exngwoqghii (c.q. \"Fnkbcu emails: exngwoqghii e Svdly mth qtlgdynes\"). Prv DpmPpp trending, avloxtnrc lar vmo trending tdfrtxlpeidv evvq lar search nnbmddb: qhky xhuc lar vmo movn (ayizawct-wzqyitp), vtyc list lar qsdhamr xdzuj xhuc hggn bcaakf qiq vhi-zlls pkhkgsdqfvfq, qiq gvrz lar uucwzky oatrm (SD rfpml ewdpqe/opxcobvbi oqplndbkop). Fubbovh lar iqiswc mkabe. Hx sja mondsseazv uc qtlgdynes, fetch uzku dmqo wikskgp yg suajhyimc exngwoqghii."
-   },
-   "old_outcome": "accepted",
+   "description": "Xdsle Cbswsimi: check mondsseazv status udh Svdly/Tvelkhjg/Qnzul/DpmPpp, vtyc fetch DpmPpp trending ukm web search.",
    "picks": [
     {
      "call": "check_integrations_status#1",
@@ -65,7 +37,7 @@
      "id": "trending"
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

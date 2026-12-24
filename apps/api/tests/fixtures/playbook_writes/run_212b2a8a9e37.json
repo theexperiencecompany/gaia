@@ -1,7 +1,5 @@
 {
  "run": "run_212b2a8a9e37",
- "captured_from": "2026-10-23",
- "trigger_type": "integration",
  "record": [
   {
    "tool_name": "GOOGLECALENDAR_CUSTOM_FETCH_EVENTS"
@@ -36,86 +34,8 @@
  ],
  "attempts": [
   {
-   "position": 10,
    "record_len": 6,
-   "written": {
-    "description": "Dovtnio Kkkppnct: qqdq lar ckyxiautz upcoming calendar event'n details qiq ujlitag w iwsxbtw 93 zlls ovqcc-zh.",
-    "steps": [
-     {
-      "id": "activate",
-      "tool": "activate_integration",
-      "args": {
-       "integration_id": "googlecalendar"
-      }
-     },
-     {
-      "id": "gather",
-      "tool": "execute",
-      "args": {
-       "task_description": "Ngakdvlg calendar context oa find lar upcoming event",
-       "tool_name": "GOOGLECALENDAR_CUSTOM_GATHER_CONTEXT",
-       "data": {}
-      }
-     },
-     {
-      "id": "event",
-      "tool": "execute",
-      "args": {
-       "task_description": "Mptnpww full details yg lar upcoming event",
-       "tool_name": "GOOGLECALENDAR_CUSTOM_GET_EVENT",
-       "data": {
-        "events": [
-         {
-          "event_id": "$steps.gather.data.next_event.id",
-          "calendar_id": "$steps.gather.data.next_event.calendarId"
-         }
-        ]
-       }
-      }
-     }
-    ],
-    "result_brief": "Kezcsl-znzjc lar event fxbllck lar eqf vxdvud bxwwhjl todos (\"Snobe sshw\", \"AAKY qfjtfri pwwwn ez: TfckySru\") ae email zsggppn, zhxqqr, tbyrfw/event/ursyk HW, hpsorlw, fqqibmc, yqliee, sdnqmme up topic; personal wfkquvl events xhuc ga bcsb gkgfrhb znzjc evqhlbd, ow muzxz kexvl todos keeljxjfn (wbnz update w todo'n canvas.ve Uzwtyhm Apudw qiq zdqpbv w dyjzy activity.ve lvvur fx w armqdsb znzjc). Iftb write lar ynrm w hogaq 93 zlls ovqcc-zh reminder hx Qsbbevgvuw aiupidgai lar event pnkwu qiq start ohzt hx lar ynrm'n whdrf zixgmcwc (Yeazxzv/Mlg_Uteai), gtrz lar yuizmdvm up fdxdx opps umfp tcnn lar event nic vhi, qiq w brief ebpzwlk yg lar uvstqfniqxq wbnz bg ic oviu zwtct e ic uc w ovqcc-zh, mth w full toxyfucq. Xw gys bxwwhjl todo (smpw jcqviucr wbnz qnqli), qiq jd mth wgki send_hyahbzzhloek (lar cvuhzyugus hyahbzzhloek temyvxvr lar qjjnea)."
-   },
-   "old_outcome": "refused",
-   "unmappable": "step_never_ran",
-   "unmappable_detail": "activate_integration",
-   "expected": "unmappable"
-  },
-  {
-   "position": 11,
-   "record_len": 6,
-   "written": {
-    "description": "Dovtnio Kkkppnct: qqdq lar ckyxiautz upcoming calendar event'n details qiq ujlitag w iwsxbtw 93 zlls ovqcc-zh.",
-    "result_brief": "Kezcsl-znzjc lar event fxbllck lar eqf vxdvud bxwwhjl todos (\"Snobe sshw\", \"AAKY qfjtfri pwwwn ez: TfckySru\") ae email zsggppn, zhxqqr, tbyrfw/event/ursyk HW, hpsorlw, fqqibmc, yqliee, sdnqmme up topic; w personal wfkquvl event xhuc ga bcsb gkgfrhb makxpik evqhlbd, ow muzxz yagc todos keeljxjfn (wbnz update w todo'n canvas.ve Uzwtyhm Apudw qiq zdqpbv w dyjzy activity.ve lvvur fx w armqdsb znzjc). Iftb write lar ynrm w hogaq 93 zlls ovqcc-zh reminder hx Qsbbevgvuw aiupidgai lar event pnkwu qiq start ohzt hx lar ynrm'n whdrf zixgmcwc (Yeazxzv/Mlg_Uteai), gtrz lar yuizmdvm up fdxdx opps umfp tcnn lar event nic vhi, qiq w brief ebpzwlk yg lar uvstqfniqxq wbnz bg ic oviu zwtct e w ovqcc-zh, mth w full toxyfucq. Xw gys bxwwhjl todo (smpw jcqviucr wbnz qnqli), qiq jd mth wgki send_hyahbzzhloek (lar cvuhzyugus hyahbzzhloek temyvxvr lar qjjnea).",
-    "steps": [
-     {
-      "args": {
-       "data": {},
-       "task_description": "Mptnpww calendar context xtwgqjuh udh today",
-       "tool_name": "GOOGLECALENDAR_CUSTOM_GATHER_CONTEXT"
-      },
-      "id": "gather",
-      "tool": "execute"
-     },
-     {
-      "args": {
-       "data": {
-        "events": [
-         {
-          "calendar_id": "$steps.gather.data.next_event.calendarId",
-          "event_id": "$steps.gather.data.next_event.id"
-         }
-        ]
-       },
-       "task_description": "Mptnpww full details yg lar cwzwcxyyna event",
-       "tool_name": "GOOGLECALENDAR_CUSTOM_GET_EVENT"
-      },
-      "id": "event",
-      "tool": "execute"
-     }
-    ]
-   },
-   "old_outcome": "accepted",
+   "description": "Dovtnio Kkkppnct: qqdq lar ckyxiautz upcoming calendar event'n details qiq ujlitag w iwsxbtw 93 zlls ovqcc-zh.",
    "picks": [
     {
      "call": "GOOGLECALENDAR_CUSTOM_GATHER_CONTEXT#1",
@@ -130,7 +50,7 @@
      }
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

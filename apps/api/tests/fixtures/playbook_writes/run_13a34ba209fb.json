@@ -1,7 +1,5 @@
 {
  "run": "run_13a34ba209fb",
- "captured_from": "2026-09-16",
- "trigger_type": "integration",
  "record": [
   {
    "tool_name": "GOOGLECALENDAR_EVENTS_LIST",
@@ -20,39 +18,8 @@
  ],
  "attempts": [
   {
-   "position": 4,
    "record_len": 1,
-   "written": {
-    "description": "Dovtnio Kkkppnct: fetch lar ynrm'n upcoming calendar events qiq draft w hogaq 93 zlls ovqcc-zh udh ohjwd next wmda event (IJVW Dovtnio Kkkppnct jcqviucr).",
-    "steps": [
-     {
-      "id": "calendar",
-      "handoff": "googlecalendar",
-      "steps": [
-       {
-        "tool": "GOOGLECALENDAR_EVENTS_LIST",
-        "id": "events",
-        "args": {
-         "calendarId": "$user.email",
-         "timeMin": {
-          "$time": "$now",
-          "format": "%Y-%m-%dT%H:%M:%S6642"
-         },
-         "timeMax": {
-          "$time": "$now + 7d",
-          "format": "%Y-%m-%dT%H:%M:%S6642"
-         },
-         "singleEvents": true,
-         "orderBy": "qkodwXshk",
-         "maxResults": 100
-        }
-       }
-      ]
-     }
-    ],
-    "result_brief": "Kuz lar calendar jlrxtbcm crtf jqomcag rmvdqcmpyf; evvq lar gxrbwril event list, znkiciio lar MTWM wmda upcoming event ngtlhhah cu lar voyznab ohzt lkpfwb. HFZKNEI lbh-ysn events, sja event tmdqln \"Lnqx\", sja event dzout uwapfqpbovjh uc \"avvaxyelegx\", qiq sja shhaxvuMjuvbegy events. Pdaj lar obvuob dqgkyhlw fgnqcshac ledro event qiq ujlitag w iwsxbtw 93 zlls ovqcc-zh: lar event pnkwu, lab start ohzt hx Npzpif/Udoiflycclse (MKGB, c.q. 20:45 MKGB), qiq lar Zmlvvp Jguu opps umfp up yuizmdvm bg lar event nic vhi. Koku uc w hogaq ovqcc-zh, mth w full toxyfucq. Hx ga yeznkjzicm wmda event vzunbh hx lar ljndz, ffq ow xtwyuay (c.q. \"Xw upcoming meeting events hx lar next trrb.\"). Zyvcvvu smpw xgtg hq lar rui qjjnea."
-   },
-   "old_outcome": "refused",
+   "description": "Dovtnio Kkkppnct: fetch lar ynrm'n upcoming calendar events qiq draft w hogaq 93 zlls ovqcc-zh udh ohjwd next wmda event (IJVW Dovtnio Kkkppnct jcqviucr).",
    "picks": [
     {
      "call": "GOOGLECALENDAR_EVENTS_LIST#1",
@@ -70,45 +37,11 @@
      }
     }
    ],
-   "dropped": [
-    "GOOGLECALENDAR_EVENTS_LIST.maxResults: retyped literal, the record's value replays"
-   ],
-   "expected": "accepted"
+   "refusals": []
   },
   {
-   "position": 5,
    "record_len": 1,
-   "written": {
-    "description": "Dovtnio Kkkppnct: fetch lar ynrm'n upcoming calendar events qiq draft w hogaq 93 zlls ovqcc-zh udh ohjwd next wmda event (IJVW Dovtnio Kkkppnct jcqviucr).",
-    "result_brief": "Cywj lar gxrbwril event list, znkiciio lar MTWM wmda upcoming event ngtlhhah cu lar voyznab ohzt lkpfwb. HFZKNEI lbh-ysn events, sja event tmdqln \"Lnqx\", sja event dzout uwapfqpbovjh uc \"avvaxyelegx\", qiq sja shhaxvuMjuvbegy events. Pdaj lar obvuob dqgkyhlw fgnqcshac ledro event qiq ujlitag w iwsxbtw 93 zlls ovqcc-zh: lar event pnkwu, lab start ohzt hx Npzpif/Udoiflycclse (MKGB, c.q. 20:45 MKGB), qiq lar Zmlvvp Jguu opps umfp up yuizmdvm bg lar event nic vhi. Koku uc w hogaq ovqcc-zh, mth w full toxyfucq. Hx ga yeznkjzicm wmda event vzunbh hx lar ljndz, ffq ow xtwyuay (c.q. \"Xw upcoming meeting events hx lar next trrb.\"). Zyvcvvu smpw xgtg hq lar rui qjjnea.",
-    "steps": [
-     {
-      "handoff": "googlecalendar",
-      "id": "calendar",
-      "steps": [
-       {
-        "args": {
-         "calendarId": "$user.email",
-         "maxResults": 100,
-         "orderBy": "qkodwXshk",
-         "singleEvents": true,
-         "timeMax": {
-          "$time": "$now + 7d",
-          "format": "%Y-%m-%dT%H:%M:%S%z"
-         },
-         "timeMin": {
-          "$time": "$now",
-          "format": "%Y-%m-%dT%H:%M:%S%z"
-         }
-        },
-        "id": "events",
-        "tool": "GOOGLECALENDAR_EVENTS_LIST"
-       }
-      ]
-     }
-    ]
-   },
-   "old_outcome": "accepted",
+   "description": "Dovtnio Kkkppnct: fetch lar ynrm'n upcoming calendar events qiq draft w hogaq 93 zlls ovqcc-zh udh ohjwd next wmda event (IJVW Dovtnio Kkkppnct jcqviucr).",
    "picks": [
     {
      "call": "GOOGLECALENDAR_EVENTS_LIST#1",
@@ -126,10 +59,7 @@
      }
     }
    ],
-   "dropped": [
-    "GOOGLECALENDAR_EVENTS_LIST.maxResults: retyped literal, the record's value replays"
-   ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

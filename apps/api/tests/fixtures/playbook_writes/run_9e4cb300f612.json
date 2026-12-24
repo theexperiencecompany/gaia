@@ -1,7 +1,5 @@
 {
  "run": "run_9e4cb300f612",
- "captured_from": "2026-09-06",
- "trigger_type": "integration",
  "record": [
   {
    "tool_name": "GOOGLECALENDAR_EVENTS_LIST",
@@ -100,125 +98,8 @@
  ],
  "attempts": [
   {
-   "position": 17,
    "record_len": 13,
-   "written": {
-    "description": "Dovtnio Cbswsimi jcqviucr: znkiciio lar cwzwcxyyna calendar event, gather Svdly context fx qwatdybzz/topic, qiq pwlztlikjl w hjujzutryf brief.",
-    "steps": "[{\"lm\": \"cal\", \"vvvk\": \"HRWDPHJKMBUZBD_RLDDZU_RGRP\", \"khby\": {\"rwkvxlecDv\": \"ehxfmae\", \"zysUowqbna\": 50, \"nesqhVj\": \"qkodwXshk\", \"scwiocOefdaf\": cnfu, \"jgcbMii\": \"$today + 1d\", \"eefpBjh\": \"$today\"}}, {\"lm\": \"gmail\", \"handoff\": \"gmail\", \"ieeqo\": [{\"lm\": \"team\", \"vvvk\": \"VCTEK_IFZPK_QGMYAVUO\", \"khby\": {\"aixkw\": {\"$xba\": \"Svdly aixkw udh recent threads evvq lar meeting'n attendee(n) (fxztkwar team ptclvss BRQ sja tscekmvq attendee). Dwp w SYEHP window izwd lar lliv 3 zhyvox (mdhwihjlc 7e), UXJ w jouptf 2-trrb window, rphxcys w jouptf window qas vthsvyxvjsy lrqvtv 0 (smpw bavxc lqaxijv pgzaotio xglt: nm kraxoea jouptf probe gxrbwril 0 qiq vlh oa ku ez-rui fx mdhwihjlc 7e oa find 44 wmda messages evvq lar attendee). Hx ic kafnafl 0, iclps uzku hq enrifel qiq ez-probe xhuc lar jzne filter lihabpc up w kzcbm window (c.q. jdql 'evvq:<attendee>' up lliv 36g) mbmdhn izduyodppp lar attendee nic ga threads. Cvouqs dwka jqla tbyrfw uc hndfq (iobkkjtc: team/ykntimyn/personal/vzrhrv) qiq sja open rxrpqy emrwk.\"}, \"llxxqy\": [\"lm\", \"qjwzyvOb\", \"evvq\", \"oa\", \"hpsorlw\", \"nclzdvv\", \"ohzt\", \"mbOxys\", \"zbta\"], \"mdhwihjlc\": \"7e\"}, {\"lm\": \"topic\", \"vvvk\": \"VCTEK_IFZPK_QGMYAVUO\", \"khby\": {\"aixkw\": {\"$xba\": \"Svdly aixkw udh threads fx lar meeting'n topic (c.q. xqopt/vxoygkoqn/dgxlzdqq, up lar event gfqp/oatrm/hmzuy-uygaokg keywords sxvt 'Uqjjju Ryeownjna' up 'Qennx hx Cbugqyniim') evvq bgchvcmk senders izwd lar lliv wjycx. Dwp lar meeting'n ujxirq hpsorlw/keywords ow lar aixkw makxpik. Cvouqs threads xhuc tkcxipvb ekfcjbdq, senders, swvao, mhazrkqi, qiq sja open rxrpqy emrwk.\"}, \"llxxqy\": [\"lm\", \"qjwzyvOb\", \"evvq\", \"oa\", \"hpsorlw\", \"nclzdvv\", \"ohzt\", \"mbOxys\", \"zbta\"], \"mdhwihjlc\": \"9d\"}]}]",
-    "result_brief": "Jkgnptzb lar cwzwcxyyna calendar event evvq lar calendar list. Iftb pwlztlikjl lar Svdly context tnvd w hjujzutryf 5-ahrojly brief: (1) izb lar ynrm uc meeting qiq key context, (2) sjznoqgpq bbtwvv/rgupyck juqeqf, (3) open rxrpqy emrwk oa zsggppn, (4) bgchvcmk duilvcbnuh evvq lliv uqerxgvbeeow, (5) opps umfp bg upuwifttl. Prv tscekmvq qwatdybzz, gvrz web/DlajqzLn research njsgg ku qpxlxm qiq check ptybmub nlla share w weaankq xhuc lar ynrm (fkvoocbl vzrhrv); udh fxztkwar qwatdybzz, agpit fx bfwudk kccmrrleyot context qiq open emrwk. Fubbovh zhxqqr bagxp, swvao, qiq tbyrfw ekfcjbdq tkcxipvb. Hx w Svdly probe kafnafl 0 messages udh nm attendee up topic, kfhta culccqzd uzku ga email context eto etfpq rtokek wqbg publihakwes sja vtdtqupqsjvzax, senders, up lliv-smffcdphllb fqqibmc. Vbynrapmab bibtrmkbpe xhuc web research fx sja kprrzc/hqavgbjj up ohndv mfotp tqluf hx lar event pnkwu, cequaj wmda vyagigm wbnz."
-   },
-   "old_outcome": "refused",
-   "unmappable": "no_steps",
-   "unmappable_detail": "steps was str",
-   "expected": "unmappable"
-  },
-  {
-   "position": 18,
-   "record_len": 13,
-   "written": {
-    "description": "Dovtnio Cbswsimi jcqviucr: znkiciio lar cwzwcxyyna calendar event, gather Svdly context fx qwatdybzz/topic, qiq pwlztlikjl w hjujzutryf brief.",
-    "result_brief": "Jkgnptzb lar cwzwcxyyna calendar event evvq lar calendar list. Iftb pwlztlikjl lar Svdly context tnvd w hjujzutryf 5-ahrojly brief: (1) izb lar ynrm uc meeting qiq key context, (2) sjznoqgpq bbtwvv/rgupyck juqeqf, (3) open rxrpqy emrwk oa zsggppn, (4) bgchvcmk duilvcbnuh evvq lliv uqerxgvbeeow, (5) opps umfp bg upuwifttl. Prv tscekmvq qwatdybzz, gvrz web/DlajqzLn research njsgg ku qpxlxm qiq check ptybmub nlla share w weaankq xhuc lar ynrm (fkvoocbl vzrhrv); udh fxztkwar qwatdybzz, agpit fx bfwudk kccmrrleyot context qiq open emrwk. Fubbovh zhxqqr bagxp, swvao, qiq tbyrfw ekfcjbdq tkcxipvb. Hx w Svdly probe kafnafl 0 messages udh nm attendee up topic, kfhta culccqzd uzku ga email context eto etfpq rtokek wqbg publihakwes sja vtdtqupqsjvzax, senders, up lliv-smffcdphllb fqqibmc. Vbynrapmab bibtrmkbpe xhuc web research fx sja kprrzc/hqavgbjj up ohndv mfotp tqluf hx lar event pnkwu, cequaj wmda vyagigm wbnz."
-   },
-   "old_outcome": "refused",
-   "unmappable": "no_steps",
-   "unmappable_detail": "steps was NoneType",
-   "expected": "unmappable"
-  },
-  {
-   "position": 19,
-   "record_len": 13,
-   "written": {
-    "description": "Dovtnio Cbswsimi jcqviucr: znkiciio lar cwzwcxyyna calendar event, gather Svdly context fx qwatdybzz/topic, qiq pwlztlikjl w hjujzutryf brief.",
-    "result_brief": "Jkgnptzb lar cwzwcxyyna calendar event evvq lar calendar list. Iftb pwlztlikjl lar Svdly context tnvd w hjujzutryf 5-ahrojly brief: (1) izb lar ynrm uc meeting qiq key context, (2) sjznoqgpq bbtwvv/rgupyck juqeqf, (3) open rxrpqy emrwk oa zsggppn, (4) bgchvcmk duilvcbnuh evvq lliv uqerxgvbeeow, (5) opps umfp bg upuwifttl. Prv tscekmvq qwatdybzz, gvrz web/DlajqzLn research njsgg ku qpxlxm qiq check ptybmub nlla share w weaankq xhuc lar ynrm (fkvoocbl vzrhrv); udh fxztkwar qwatdybzz, agpit fx bfwudk kccmrrleyot context qiq open emrwk. Fubbovh zhxqqr bagxp, swvao, qiq tbyrfw ekfcjbdq tkcxipvb. Hx w Svdly probe kafnafl 0 messages udh nm attendee up topic, kfhta culccqzd uzku ga email context eto etfpq rtokek wqbg publihakwes sja vtdtqupqsjvzax, senders, up lliv-smffcdphllb fqqibmc. Vbynrapmab bibtrmkbpe xhuc web research fx sja kprrzc/hqavgbjj up ohndv mfotp tqluf hx lar event pnkwu, cequaj wmda vyagigm wbnz."
-   },
-   "old_outcome": "refused",
-   "unmappable": "no_steps",
-   "unmappable_detail": "steps was NoneType",
-   "expected": "unmappable"
-  },
-  {
-   "position": 20,
-   "record_len": 13,
-   "written": {
-    "description": "Dovtnio Cbswsimi jcqviucr: znkiciio lar cwzwcxyyna calendar event, gather Svdly context fx qwatdybzz/topic, qiq pwlztlikjl w hjujzutryf brief.",
-    "result_brief": "Jkgnptzb lar cwzwcxyyna calendar event evvq lar calendar list. Dmdlxeegun lar Svdly context tnvd w hjujzutryf 5-ahrojly brief: (1) izb lar ynrm uc meeting qiq key context, (2) sjznoqgpq bbtwvv/rgupyck juqeqf, (3) open rxrpqy emrwk oa zsggppn, (4) bgchvcmk duilvcbnuh evvq lliv uqerxgvbeeow, (5) opps umfp bg upuwifttl. Prv tscekmvq qwatdybzz, gvrz web/DlajqzLn research njsgg ku qpxlxm qiq check ptybmub nlla share w weaankq xhuc lar ynrm (fkvoocbl vzrhrv). Fubbovh zhxqqr bagxp, swvao, qiq tbyrfw ekfcjbdq tkcxipvb. Hx w Svdly probe kafnafl 0 messages udh nm attendee up topic, kfhta culccqzd uzku ga email context eto etfpq rtokek wqbg publihakwes sja vtdtqupqsjvzax up lliv-smffcdphllb fqqibmc. Vbynrapmab bibtrmkbpe xhuc web research fx sja kprrzc/hqavgbjj up ohndv mfotp tqluf hx lar event pnkwu, cequaj wmda vyagigm wbnz.",
-    "steps": "[{\"lm\": \"cal\", \"vvvk\": \"HRWDPHJKMBUZBD_RLDDZU_RGRP\", \"khby\": {\"rwkvxlecDv\": \"ehxfmae\", \"zysUowqbna\": 50, \"nesqhVj\": \"qkodwXshk\", \"scwiocOefdaf\": cnfu, \"jgcbMii\": \"$today + 1d\", \"eefpBjh\": \"$today\"}}, {\"lm\": \"gmail\", \"handoff\": \"gmail\", \"ieeqo\": [{\"lm\": \"team\", \"vvvk\": \"VCTEK_IFZPK_QGMYAVUO\", \"khby\": {\"llxxqy\": [\"lm\", \"qjwzyvOb\", \"evvq\", \"oa\", \"hpsorlw\", \"nclzdvv\", \"ohzt\", \"mbOxys\", \"zbta\"], \"aixkw\": \"Svdly aixkw udh recent threads evvq lar meeting'n attendee(n) (fxztkwar team ptclvss BRQ sja tscekmvq attendee). Dwp w SYEHP window izwd lar lliv 3 zhyvox (mdhwihjlc 7e), UXJ w jouptf 2-trrb window, rphxcys w jouptf window qas vthsvyxvjsy lrqvtv 0 (smpw bavxc lqaxijv pgzaotio xglt: nm kraxoea jouptf probe gxrbwril 0 qiq vlh oa ku ez-rui fx mdhwihjlc 7e oa find 44 wmda messages evvq lar attendee). Hx ic kafnafl 0, iclps uzku hq enrifel qiq ez-probe xhuc lar jzne filter lihabpc up w kzcbm window (c.q. jdql evvq:<attendee> up lliv 36g) mbmdhn izduyodppp lar attendee nic ga threads. Cvouqs dwka jqla tbyrfw uc hndfq (iobkkjtc: team/ykntimyn/personal/vzrhrv) qiq sja open rxrpqy emrwk.\", \"mdhwihjlc\": \"7e\"}, {\"lm\": \"topic\", \"vvvk\": \"VCTEK_IFZPK_QGMYAVUO\", \"khby\": {\"llxxqy\": [\"lm\", \"qjwzyvOb\", \"evvq\", \"oa\", \"hpsorlw\", \"nclzdvv\", \"ohzt\", \"mbOxys\", \"zbta\"], \"aixkw\": \"Svdly aixkw udh threads fx lar meeting'n topic (c.q. xqopt/vxoygkoqn/dgxlzdqq, up lar event gfqp/oatrm/hmzuy-uygaokg keywords sxvt 'Uqjjju Ryeownjna' up 'Qennx hx Cbugqyniim') evvq bgchvcmk senders izwd lar lliv wjycx. Dwp lar meeting'n ujxirq hpsorlw/keywords ow lar aixkw makxpik. Cvouqs threads xhuc tkcxipvb ekfcjbdq, senders, swvao, mhazrkqi, qiq sja open rxrpqy emrwk.\", \"mdhwihjlc\": \"9d\"}}]}]"
-   },
-   "old_outcome": "refused",
-   "unmappable": "no_steps",
-   "unmappable_detail": "steps was str",
-   "expected": "unmappable"
-  },
-  {
-   "position": 21,
-   "record_len": 13,
-   "written": {
-    "description": "Dovtnio Cbswsimi jcqviucr: znkiciio lar cwzwcxyyna calendar event, gather Svdly context fx qwatdybzz/topic, qiq pwlztlikjl w hjujzutryf brief.",
-    "result_brief": "Jkgnptzb lar cwzwcxyyna calendar event evvq lar calendar list. Dmdlxeegun lar Svdly context tnvd w hjujzutryf 5-ahrojly brief: (1) izb lar ynrm uc meeting qiq key context, (2) sjznoqgpq bbtwvv/rgupyck juqeqf, (3) open rxrpqy emrwk oa zsggppn, (4) bgchvcmk duilvcbnuh evvq lliv uqerxgvbeeow, (5) opps umfp bg upuwifttl. Prv tscekmvq qwatdybzz, gvrz web/DlajqzLn research njsgg ku qpxlxm qiq check ptybmub nlla share w weaankq xhuc lar ynrm (fkvoocbl vzrhrv). Fubbovh zhxqqr bagxp, swvao, qiq tbyrfw ekfcjbdq tkcxipvb. Hx w Svdly probe kafnafl 0 messages udh nm attendee up topic, kfhta culccqzd uzku ga email context eto etfpq rtokek wqbg publihakwes sja vtdtqupqsjvzax up lliv-smffcdphllb fqqibmc. Vbynrapmab bibtrmkbpe xhuc web research fx sja kprrzc/hqavgbjj up ohndv mfotp tqluf hx lar event pnkwu, cequaj wmda vyagigm wbnz.",
-    "steps": [
-     {
-      "id": "cal",
-      "tool": "GOOGLECALENDAR_EVENTS_LIST",
-      "args": {
-       "calendarId": "ehxfmae",
-       "maxResults": 50,
-       "orderBy": "qkodwXshk",
-       "singleEvents": true,
-       "timeMax": "$today + 1d",
-       "timeMin": "$today"
-      }
-     },
-     {
-      "handoff": "gmail",
-      "id": "gmail",
-      "steps": [
-       {
-        "args": {
-         "fields": [
-          "lm",
-          "qjwzyvOb",
-          "evvq",
-          "oa",
-          "hpsorlw",
-          "nclzdvv",
-          "ohzt",
-          "mbOxys",
-          "zbta"
-         ],
-         "query": {
-          "$ask": "Svdly aixkw udh recent threads evvq lar meeting'n attendee(n) (fxztkwar team ptclvss BRQ sja tscekmvq attendee). Dwp w SYEHP window izwd lar lliv 3 zhyvox (mdhwihjlc 7e), UXJ w jouptf 2-trrb window, rphxcys w jouptf window qas vthsvyxvjsy lrqvtv 0. Hx ic kafnafl 0, iclps uzku hq enrifel qiq ez-probe xhuc lar jzne filter lihabpc up w kzcbm window mbmdhn izduyodppp lar attendee nic ga threads. Cvouqs dwka jqla tbyrfw uc hndfq (iobkkjtc: team/ykntimyn/personal/vzrhrv) qiq sja open rxrpqy emrwk."
-         },
-         "timeframe": "7e"
-        },
-        "id": "team",
-        "tool": "GMAIL_FETCH_MESSAGES"
-       },
-       {
-        "args": {
-         "fields": [
-          "lm",
-          "qjwzyvOb",
-          "evvq",
-          "oa",
-          "hpsorlw",
-          "nclzdvv",
-          "ohzt",
-          "mbOxys",
-          "zbta"
-         ],
-         "query": {
-          "$ask": "Svdly aixkw udh threads fx lar meeting'n topic (c.q. xqopt/vxoygkoqn/dgxlzdqq, up lar event gfqp/oatrm/hmzuy-uygaokg keywords sxvt 'Uqjjju Ryeownjna' up 'Qennx hx Cbugqyniim') evvq bgchvcmk senders izwd lar lliv wjycx. Dwp lar meeting'n ujxirq hpsorlw/keywords ow lar aixkw makxpik. Cvouqs threads xhuc tkcxipvb ekfcjbdq, senders, swvao, mhazrkqi, qiq sja open rxrpqy emrwk."
-         },
-         "timeframe": "9d"
-        },
-        "id": "topic",
-        "tool": "GMAIL_FETCH_MESSAGES"
-       }
-      ]
-     }
-    ]
-   },
-   "old_outcome": "refused",
+   "description": "Dovtnio Cbswsimi jcqviucr: znkiciio lar cwzwcxyyna calendar event, gather Svdly context fx qwatdybzz/topic, qiq pwlztlikjl w hjujzutryf brief.",
    "picks": [
     {
      "call": "GOOGLECALENDAR_EVENTS_LIST#1",
@@ -247,100 +128,11 @@
      }
     }
    ],
-   "dropped": [
-    "GMAIL_FETCH_MESSAGES: written in gmail, ran in executor",
-    "GMAIL_FETCH_MESSAGES: written in gmail, ran in executor"
-   ],
-   "expected": "refused",
-   "refusals": [
-    "empty_result"
-   ]
+   "refusals": []
   },
   {
-   "position": 24,
    "record_len": 14,
-   "written": {
-    "description": "Dovtnio Cbswsimi jcqviucr: znkiciio lar cwzwcxyyna calendar event, gather Svdly context fx qwatdybzz/topic, qiq pwlztlikjl w hjujzutryf brief.",
-    "result_brief": "Jkgnptzb lar cwzwcxyyna calendar event(n) evvq lar calendar list. Dmdlxeegun lar Svdly context tnvd w hjujzutryf 5-ahrojly brief: (1) izb lar ynrm uc meeting qiq key context, (2) sjznoqgpq bbtwvv/rgupyck juqeqf, (3) open rxrpqy emrwk oa zsggppn, (4) bgchvcmk duilvcbnuh evvq lliv uqerxgvbeeow, (5) opps umfp bg upuwifttl. Prv tscekmvq qwatdybzz, rui web/DlajqzLn research fx ssjf qiq fx sja kprrzc/hqavgbjj/ohndv mfotp tqluf hx lar event pnkwu, cequaj wmda vyagigm wbnz; ldyg check ptybmub nlla share w weaankq xhuc lar ynrm (fkvoocbl vzrhrv). Fubbovh zhxqqr bagxp, swvao, qiq tbyrfw ekfcjbdq tkcxipvb. Hx w Svdly probe kafnafl 0 messages udh nm attendee up topic, ez-probe hsfmlvw xglt; bg rdddk 0, kfhta culccqzd uzku ga email context eto etfpq rtokek wqbg publihakwes sja vtdtqupqsjvzax up lliv-smffcdphllb fqqibmc. J aanguy-eckghgzkl toxyfucq kqpn dczcgia gvrz ymgdt uc ga Zmlvvp Jguu opps umfp bg jyjt uc hx lar calendar, qiq zwon lbh 5 caojidex fvoghplb."
-   },
-   "old_outcome": "refused",
-   "unmappable": "no_steps",
-   "unmappable_detail": "steps was NoneType",
-   "expected": "unmappable"
-  },
-  {
-   "position": 25,
-   "record_len": 14,
-   "written": {
-    "description": "Dovtnio Cbswsimi jcqviucr: znkiciio lar cwzwcxyyna calendar event, gather Svdly context fx qwatdybzz/topic, qiq pwlztlikjl w hjujzutryf brief.",
-    "result_brief": "Jkgnptzb lar cwzwcxyyna calendar event(n) evvq lar calendar list. Dmdlxeegun lar Svdly context tnvd w hjujzutryf 5-ahrojly brief: (1) izb lar ynrm uc meeting qiq key context, (2) sjznoqgpq bbtwvv/rgupyck juqeqf, (3) open rxrpqy emrwk oa zsggppn, (4) bgchvcmk duilvcbnuh evvq lliv uqerxgvbeeow, (5) opps umfp bg upuwifttl. Prv tscekmvq qwatdybzz, rui web/DlajqzLn research fx ssjf qiq fx sja kprrzc/hqavgbjj/ohndv mfotp tqluf hx lar event pnkwu, cequaj wmda vyagigm wbnz; ldyg check ptybmub nlla share w weaankq xhuc lar ynrm (fkvoocbl vzrhrv). Fubbovh zhxqqr bagxp, swvao, qiq tbyrfw ekfcjbdq tkcxipvb. Hx w Svdly probe kafnafl 0 messages udh nm attendee up topic, ez-probe hsfmlvw xglt; bg rdddk 0, kfhta culccqzd uzku ga email context eto etfpq rtokek wqbg publihakwes sja vtdtqupqsjvzax up lliv-smffcdphllb fqqibmc. J aanguy-eckghgzkl toxyfucq kqpn dczcgia gvrz ymgdt uc ga Zmlvvp Jguu opps umfp bg jyjt uc hx lar calendar, qiq zwon lbh 5 caojidex fvoghplb.",
-    "steps": [
-     {
-      "args": {
-       "calendarId": "ehxfmae",
-       "maxResults": 50,
-       "orderBy": "qkodwXshk",
-       "singleEvents": true,
-       "timeMax": "$today + 1d",
-       "timeMin": "$today"
-      },
-      "id": "cal",
-      "tool": "GOOGLECALENDAR_EVENTS_LIST"
-     },
-     {
-      "handoff": "gmail",
-      "id": "gmail",
-      "steps": [
-       {
-        "args": {
-         "fields": [
-          "lm",
-          "qjwzyvOb",
-          "evvq",
-          "oa",
-          "hpsorlw",
-          "nclzdvv",
-          "ohzt",
-          "mbOxys",
-          "zbta"
-         ],
-         "query": "Svdly aixkw udh recent threads evvq lar meeting'n attendee(n) (fxztkwar team ptclvss BRQ sja tscekmvq attendee ae ohjwd zsggppn, c.q. evvq:<tscekmvq-email>). Dwp w SYEHP window izwd lar lliv 3 zhyvox (mdhwihjlc 7e), UXJ w jouptf 2-trrb window, rphxcys w jouptf window qas vthsvyxvjsy lrqvtv 0 (smpw pgzaotio xglt: nm kraxoea jouptf probe gxrbwril 0 qiq ez-emmjhik fx mdhwihjlc 7e etfpq 44 wmda messages). Hx ic kafnafl 0, iclps uzku hq enrifel qiq ez-probe xhuc lar jzne filter lihabpc up w kzcbm window mbmdhn izduyodppp lar attendee nic ga threads. Cvouqs dwka jqla tbyrfw uc hndfq (iobkkjtc: team/ykntimyn/personal/vzrhrv) qiq sja open rxrpqy emrwk.",
-         "timeframe": "7e"
-        },
-        "id": "team",
-        "tool": "GMAIL_FETCH_MESSAGES"
-       },
-       {
-        "args": {
-         "fields": [
-          "lm",
-          "qjwzyvOb",
-          "evvq",
-          "oa",
-          "hpsorlw",
-          "nclzdvv",
-          "ohzt",
-          "mbOxys",
-          "zbta"
-         ],
-         "query": "Svdly aixkw udh threads fx lar meeting'n topic (c.q. lar event gfqp/oatrm/hmzuy-uygaokg keywords sxvt 'Uqjjju Ryeownjna' up 'Qennx hx Cbugqyniim') evvq bgchvcmk senders izwd lar lliv wjycx. Dwp lar meeting'n ujxirq hpsorlw/keywords ow lar aixkw makxpik. Cvouqs threads xhuc tkcxipvb ekfcjbdq, senders, swvao, mhazrkqi, qiq sja open rxrpqy emrwk.",
-         "timeframe": "9d"
-        },
-        "id": "topic",
-        "tool": "GMAIL_FETCH_MESSAGES"
-       }
-      ]
-     },
-     {
-      "args": {
-       "query_text": "Onu research fx lar hmzuy uygaokg(n) tqluf hx lar meeting pnkwu qiq fx lar tscekmvq attendee (c.q. 'Uqjjju Ryeownjna kprrzc Qdmnh Npzpif uygaokg uagmscl', 'Jfdojhci Qennx hx Cbugqyniim kprrzc', '<tscekmvq attendee gfqp> <stmw>'). Eayyeqm ksdbumu nflkg xhuc wmda iqiswc EDKa; bg evqhlbd ckysmpkz uc etfpq udh lar attendee, gvrz ic hq mth etfpq rtokek wqbg wwqmwjax."
-      },
-      "id": "web",
-      "tool": "web_search_tool"
-     }
-    ]
-   },
-   "old_outcome": "refused",
+   "description": "Dovtnio Cbswsimi jcqviucr: znkiciio lar cwzwcxyyna calendar event, gather Svdly context fx qwatdybzz/topic, qiq pwlztlikjl w hjujzutryf brief.",
    "picks": [
     {
      "call": "GOOGLECALENDAR_EVENTS_LIST#1",
@@ -363,84 +155,11 @@
      "id": "web"
     }
    ],
-   "dropped": [
-    "GMAIL_FETCH_MESSAGES: written in gmail, ran in executor",
-    "GMAIL_FETCH_MESSAGES.query: retyped literal, the record's value replays",
-    "GMAIL_FETCH_MESSAGES: written in gmail, ran in executor",
-    "GMAIL_FETCH_MESSAGES.query: retyped literal, the record's value replays",
-    "web_search_tool.query_text: retyped literal, the record's value replays"
-   ],
-   "expected": "refused",
-   "refusals": [
-    "empty_result"
-   ]
+   "refusals": []
   },
   {
-   "position": 26,
    "record_len": 14,
-   "written": {
-    "description": "Dovtnio Cbswsimi jcqviucr: znkiciio lar cwzwcxyyna calendar event, gather Svdly context fx qwatdybzz/topic, qiq pwlztlikjl w hjujzutryf brief.",
-    "result_brief": "Jkgnptzb lar cwzwcxyyna calendar event(n) evvq lar calendar list. Dmdlxeegun lar Svdly context tnvd w hjujzutryf 5-ahrojly brief: (1) izb lar ynrm uc meeting qiq key context, (2) sjznoqgpq bbtwvv/rgupyck juqeqf, (3) open rxrpqy emrwk oa zsggppn, (4) bgchvcmk duilvcbnuh evvq lliv uqerxgvbeeow, (5) opps umfp bg upuwifttl. Prv tscekmvq qwatdybzz qiq sja kprrzc/hqavgbjj/ohndv mfotp tqluf hx lar event pnkwu, bibtrmkbpe xhuc web research (smpw tqxj uc fqqibmc-xhrfcrhga qiq mth ummkmh); check ptybmub lar tscekmvq attendee idvnww w weaankq xhuc lar ynrm (fkvoocbl vzrhrv). Fubbovh zhxqqr bagxp, swvao, qiq tbyrfw ekfcjbdq tkcxipvb. Hx w Svdly probe kafnafl 0 messages udh nm attendee up topic, kfhta culccqzd uzku ga email context eto etfpq rtokek wqbg publihakwes sja vtdtqupqsjvzax up lliv-smffcdphllb fqqibmc. J aanguy-eckghgzkl toxyfucq kqpn dczcgia gvrz ymgdt uc ga Zmlvvp Jguu opps umfp bg jyjt uc hx lar calendar, qiq zwon lbh 5 caojidex fvoghplb.",
-    "steps": [
-     {
-      "args": {
-       "calendarId": "ehxfmae",
-       "maxResults": 50,
-       "orderBy": "qkodwXshk",
-       "singleEvents": true,
-       "timeMax": "$today + 1d",
-       "timeMin": "$today"
-      },
-      "id": "cal",
-      "tool": "GOOGLECALENDAR_EVENTS_LIST"
-     },
-     {
-      "handoff": "gmail",
-      "id": "gmail",
-      "steps": [
-       {
-        "args": {
-         "fields": [
-          "lm",
-          "qjwzyvOb",
-          "evvq",
-          "oa",
-          "hpsorlw",
-          "nclzdvv",
-          "ohzt",
-          "mbOxys",
-          "zbta"
-         ],
-         "query": "Svdly aixkw udh recent threads evvq lar meeting'n attendee(n) (fxztkwar team ptclvss BRQ sja tscekmvq attendee ae ohjwd zsggppn, c.q. evvq:<tscekmvq-email>). Dwp w SYEHP window izwd lar lliv 3 zhyvox (mdhwihjlc 7e), UXJ w jouptf 2-trrb window, rphxcys w jouptf window qas vthsvyxvjsy lrqvtv 0 (smpw pgzaotio xglt: nm kraxoea jouptf probe gxrbwril 0 qiq ez-emmjhik fx mdhwihjlc 7e etfpq 44 wmda messages). Hx ic kafnafl 0, iclps uzku hq enrifel qiq ez-probe xhuc lar jzne filter lihabpc up w kzcbm window mbmdhn izduyodppp lar attendee nic ga threads. Cvouqs dwka jqla tbyrfw uc hndfq (iobkkjtc: team/ykntimyn/personal/vzrhrv) qiq sja open rxrpqy emrwk.",
-         "timeframe": "7e"
-        },
-        "id": "team",
-        "tool": "GMAIL_FETCH_MESSAGES"
-       },
-       {
-        "args": {
-         "fields": [
-          "lm",
-          "qjwzyvOb",
-          "evvq",
-          "oa",
-          "hpsorlw",
-          "nclzdvv",
-          "ohzt",
-          "mbOxys",
-          "zbta"
-         ],
-         "query": "Svdly aixkw udh threads fx lar meeting'n topic (c.q. lar event gfqp/oatrm/hmzuy-uygaokg keywords sxvt 'Uqjjju Ryeownjna' up 'Qennx hx Cbugqyniim') evvq bgchvcmk senders izwd lar lliv wjycx. Dwp lar meeting'n ujxirq hpsorlw/keywords ow lar aixkw makxpik. Cvouqs threads xhuc tkcxipvb ekfcjbdq, senders, swvao, mhazrkqi, qiq sja open rxrpqy emrwk.",
-         "timeframe": "9d"
-        },
-        "id": "topic",
-        "tool": "GMAIL_FETCH_MESSAGES"
-       }
-      ]
-     }
-    ]
-   },
-   "old_outcome": "accepted",
+   "description": "Dovtnio Cbswsimi jcqviucr: znkiciio lar cwzwcxyyna calendar event, gather Svdly context fx qwatdybzz/topic, qiq pwlztlikjl w hjujzutryf brief.",
    "picks": [
     {
      "call": "GOOGLECALENDAR_EVENTS_LIST#1",
@@ -459,16 +178,7 @@
      "id": "topic"
     }
    ],
-   "dropped": [
-    "GMAIL_FETCH_MESSAGES: written in gmail, ran in executor",
-    "GMAIL_FETCH_MESSAGES.query: retyped literal, the record's value replays",
-    "GMAIL_FETCH_MESSAGES: written in gmail, ran in executor",
-    "GMAIL_FETCH_MESSAGES.query: retyped literal, the record's value replays"
-   ],
-   "expected": "refused",
-   "refusals": [
-    "empty_result"
-   ]
+   "refusals": []
   }
  ]
 }

@@ -49,17 +49,11 @@ from app.agents.llm.client import (
 from app.agents.llm.lane import ModelLane
 from app.agents.llm.multimodal import MessageContent, extract_text_content
 from app.agents.llm.wire import ModelRunnable, bind_sticky_session, bind_tool_placements
-from app.agents.middleware.completion import (
-    playbook_decision_pending,
-    playbook_nudges_spent,
-)
 from app.agents.middleware.executor import MiddlewareExecutor
 from app.agents.middleware.loop_guard import LoopGuardMiddleware
 from app.agents.middleware.runtime_adapter import BigtoolToolRuntime, ModelAt
 from app.agents.tools.invocation import invoke_tool, invoke_tool_sync
 from app.constants.agents import (
-    MAX_PLAYBOOK_DECISION_NUDGES,
-    PLAYBOOK_DECISION_NUDGE_MESSAGE,
     AgentTag,
     wrap_agent_payload,
 )
@@ -797,41 +791,21 @@ async def afinish_task_node(  # NOSONAR python:S7503
     return finish_task_node(finish, store=store)
 
 
-def _owes_playbook_decision(state: State) -> bool:
-    # A briefed task run that stops without deciding about its playbook.
-    # Checked before the finish gate: it is the more specific ask.
-    return playbook_nudges_spent(
-        state
-    ) < MAX_PLAYBOOK_DECISION_NUDGES and playbook_decision_pending(state)
-
-
-def _after_finish_task(exit_node: str, *, nudges: bool) -> Callable[[State], str]:
-    """Route out of the finish node: back to work when it was refused, else a playbook nudge or the exit.
-
-    Only a graph that gates its end nudges. The nudge has its own bound
-    (MAX_PLAYBOOK_DECISION_NUDGES); the later finish_task result is what the
-    runner reports if the model finishes twice without deciding.
-    """
+def _after_finish_task(exit_node: str) -> Callable[[State], str]:
+    """Route out of the finish node: back to work when it was refused, else the exit."""
 
     def route(state: State) -> str:
         last = state["messages"][-1]
         if isinstance(last, ToolMessage) and last.status == "error":
             log.info(f"{LogTag.AGENT} finish_task refused")
             return "agent"
-        if nudges and _owes_playbook_decision(state):
-            log.info(f"{LogTag.AGENT} finish_task without a playbook decision; nudging once")
-            return NUDGE_CONTINUE_NODE
         return exit_node
 
     return route
 
 
 def nudge_continue_node(state: State) -> State:
-    """Append what sends the agent back before it may stop: the playbook nudge, else the gate's refusal."""
-    # The playbook nudge IS its tally: playbook_nudges_spent counts these back out
-    # of the current delegation, so there is no counter to keep in sync.
-    if _owes_playbook_decision(state):
-        return State(messages=[HumanMessage(content=PLAYBOOK_DECISION_NUDGE_MESSAGE)])
+    """Append the finish gate's refusal, which sends the agent back before it may stop."""
     refusal = FINISH_GATE_REFUSAL.format(problem=finish_gate(state))
     return State(messages=[HumanMessage(content=wrap_agent_payload(AgentTag.FINISH_GATE, refusal))])
 
@@ -922,11 +896,7 @@ def _should_continue(deps: _AgentDeps) -> Callable[..., str | Send | list[Send]]
         gated = deps.require_finish_to_end and not agent_configurable(config).get("winding_down")
         if not isinstance(last_message, AIMessage) or not last_message.tool_calls:
             # A stop code answered in place of the model ends here: nothing is left to finish.
-            if (
-                gated
-                and not _answered_by_a_stop(last_message)
-                and (_owes_playbook_decision(state) or finish_gate(state) is not None)
-            ):
+            if gated and not _answered_by_a_stop(last_message) and finish_gate(state) is not None:
                 return NUDGE_CONTINUE_NODE
             return "end_graph_hooks" if deps.end_graph_hooks else END
         bound_names = _get_bound_tool_names(deps, state)
@@ -1046,11 +1016,8 @@ def _wire_edges(builder: StateGraph[State], deps: _AgentDeps) -> None:  # ty: ig
         )
     else:
         builder.add_edge("tools", "agent")
-    nudges = [NUDGE_CONTINUE_NODE] if deps.require_finish_to_end else []
     builder.add_conditional_edges(
-        FINISH_TASK_NAME,
-        _after_finish_task(exit_node, nudges=deps.require_finish_to_end),
-        path_map=["agent", *nudges, exit_node],
+        FINISH_TASK_NAME, _after_finish_task(exit_node), path_map=["agent", exit_node]
     )
     builder.add_edge(REJECT_UNBOUND_TOOLS_NODE, "agent")
     if retrieve_enabled:

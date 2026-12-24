@@ -2920,7 +2920,7 @@ class TestWireEdgesPinning:
 
         _wire_edges(builder, deps)
 
-        assert _finish_path_map(builder) == ["agent", "nudge_continue", END]
+        assert _finish_path_map(builder) == ["agent", END]
 
     def test_the_finish_branch_exits_through_the_hooks_node_when_there_is_one(self) -> None:
         """The exit half of that path_map is the hooks node, not END, when end-graph hooks are configured — the run's last writes happen there."""
@@ -2931,7 +2931,7 @@ class TestWireEdgesPinning:
 
         _wire_edges(builder, deps)
 
-        assert _finish_path_map(builder) == ["agent", "nudge_continue", "end_graph_hooks"]
+        assert _finish_path_map(builder) == ["agent", "end_graph_hooks"]
 
     def test_without_hooks_an_accepted_finish_goes_straight_to_end(self) -> None:
         builder = MagicMock()

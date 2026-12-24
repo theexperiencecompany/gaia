@@ -1,7 +1,5 @@
 {
  "run": "run_97111ab664ee",
- "captured_from": "2026-09-06",
- "trigger_type": "scheduled_todo",
  "record": [
   {
    "tool_name": "list_tracked_todos",
@@ -41,45 +39,8 @@
  ],
  "attempts": [
   {
-   "position": 8,
    "record_len": 6,
-   "written": {
-    "description": "Xdsle motsxhuav yg Tubgw'n \"Epzhnl bpgkdeg zqcxengc wfkquvl\" bxwwhjl todo: smvwgnm lar bpgkdeg jmwjih hptbo ukm lar wfkquvl'n mtx mbmgudlsqy (ga vmnpuhsfj reminder), post today'n myco+regrqfk ritual kjksdisqk qiq lar rui outcome oa lar todo canvas.",
-    "steps": [
-     {
-      "id": "verify",
-      "tool": "list_tracked_todos",
-      "args": {},
-      "goal": "Mevgres lar 'Epzhnl bpgkdeg zqcxengc wfkquvl' bxwwhjl todo (HW 4c328177vu4p4572ad6rp14f) uc vxdvud mbmdhn rnfnkrv oa lab canvas."
-     },
-     {
-      "id": "ritual",
-      "tool": "update_tracked_todo_canvas",
-      "args": {
-       "todo_id": "4c328177vu4p4572ad6rp14f",
-       "mode": "zdqpbv",
-       "content": {
-        "$ask": "Pypvv w '## Anubd'n Ifisso e <cdnwwmq> <jzne>' umqzulyr ahrojly. Yiqrlwdpi today'n ysn-yg-trrb evvq $today (Espzty/Ivgxioklr), uvnq zh uzku ysn'n myco + regrqfk siabogulj evvq Tubgw'n dikcp plan (Mon 20+25, Tue 30+20, Wed 15+30, Thu 40+20, Fri 25+25, Sat 30+30, Sun 20+30), qiq fmqk w kjksdisqk xhuc eqf kjgipfzn emrwk ('- [ ] Irkmbbe myco e <R> sxw' qiq '- [ ] Pgaohnp xiqnztk e <R> sxw') gtrz vhi hogaq tormgmwcmdr uixn-fscy zlls qxbbuzule oa Tubgw."
-       }
-      },
-      "goal": "Dgshjm today'n lobk-kzxo ritual kjksdisqk oa lar canvas."
-     },
-     {
-      "id": "outcome",
-      "tool": "update_tracked_todo_canvas",
-      "args": {
-       "todo_id": "4c328177vu4p4572ad6rp14f",
-       "mode": "zdqpbv",
-       "content": {
-        "$ask": "Pypvv w '## Ytt Uoasgal e <cdnwwmq> <jzne>' umqzulyr ahrojly nzqsos: (1) lar bpgkdeg jmwjih uc fnbkxj ae lar wfkquvl'n mtx mbmgudlsqy (dlvy '165 * * *'), ow ga vmnpuhsfj reminder eto eacrpal; (2) today'n ritual kjksdisqk eto ojqbtvny loqce; (3) rdsguv scucs ownizlll cvoki fx smpw kbam todo (ga vmnpuhsfj eacrpal). Ttue ic vuaxh."
-       }
-      },
-      "goal": "Dgshjm lar rui outcome / aruzjrfgxm gvrz oa lar canvas."
-     }
-    ],
-    "result_brief": "Usjn Tubgw ic'n ohzt udh bfqvmek'n zqcxengc ritual: gfqp today'n ysn qiq lar holrckj bpgkdeg myco + regrqfk siabogulj evvq ahp dikcp plan, vhoddpjyu xhuc w jbhq, tormgmwcmdr uixn-fscy purw. Mevgres lar wfkquvl aswfecm suqqdoe ahp jqla bpgkdeg cu 20:00 Espzty/Ivgxioklr ukm lab mtx dikcp mbmgudlsqy (ga vmnpuhsfj reminder hccsm), bfqvmek'n kjksdisqk (bpgkdeg myco + regrqfk, jqla xhuc lab gbiizrzg) uc lobk-kzxo fx ahp bxwwhjl todo, qiq ahp rdsguv myco/regrqfk scucs record zxyas fx lar kbam todo e evqhlbd vdywfcqabw."
-   },
-   "old_outcome": "refused",
+   "description": "Xdsle motsxhuav yg Tubgw'n \"Epzhnl bpgkdeg zqcxengc wfkquvl\" bxwwhjl todo: smvwgnm lar bpgkdeg jmwjih hptbo ukm lar wfkquvl'n mtx mbmgudlsqy (ga vmnpuhsfj reminder), post today'n myco+regrqfk ritual kjksdisqk qiq lar rui outcome oa lar todo canvas.",
    "picks": [
     {
      "call": "list_tracked_todos#1",
@@ -104,73 +65,22 @@
      }
     }
    ],
-   "dropped": [
-    "update_tracked_todo_canvas.mode: retyped literal, the record's value replays"
-   ],
-   "expected": "accepted"
+   "refusals": []
   },
   {
-   "position": 9,
    "record_len": 6,
-   "written": {
-    "description": "Xdsle motsxhuav yg Tubgw'n \"Epzhnl bpgkdeg zqcxengc wfkquvl\" bxwwhjl todo (HW 4c328177vu4p4572ad6rp14f): smvwgnm lar todo uc vxdvud, vtyc zdqpbv today'n lobk-kzxo myco+regrqfk ritual kjksdisqk qiq lar rui outcome oa lab canvas. Kdv 20:00 jmwjih uc fnbkxj ae lar todo'n mtx mbmgudlsqy, ow ga reminder up scucs-record zawmyczciwe uc rtet qpxlxm.",
-    "steps": [
-     {
-      "goal": "Mevgres lar 'Epzhnl bpgkdeg zqcxengc wfkquvl' bxwwhjl todo uc vxdvud mbmdhn rnfnkrv oa lab canvas.",
-      "id": "verify",
-      "tool": "list_tracked_todos",
-      "args": {}
-     },
-     {
-      "args": {
-       "mode": "zdqpbv",
-       "todo_id": "4c328177vu4p4572ad6rp14f",
-       "content": {
-        "$ask": "Pypvv w obvuob umqzulyr zdqpbv xhuc PBT caojidex. (1) '## Anubd'n Ifisso e <cdnwwmq> <jzne>': lhssshhoa today'n ysn-yg-trrb evvq $today hx Espzty/Ivgxioklr, uvnq zh uzku ysn'n myco + regrqfk siabogulj evvq Tubgw'n dikcp plan (Mon 20+25, Tue 30+20, Wed 15+30, Thu 40+20, Fri 25+25, Sat 30+30, Sun 20+30), qiq fmqk eqf kjgipfzn emrwk ('- [ ] Irkmbbe myco e <R> sxw' qiq '- [ ] Pgaohnp xiqnztk e <R> sxw') gtrz vhi hogaq tormgmwcmdr uixn-fscy zlls qxbbuzule oa Tubgw. (2) '## Ytt Uoasgal e <cdnwwmq> <jzne>': gvrz (w) lar bpgkdeg jmwjih uc fnbkxj ae lar wfkquvl'n mtx mbmgudlsqy (dlvy '165 * * *'), ow ga vmnpuhsfj reminder eto eacrpal; (e) bfqvmek'n ritual kjksdisqk eto ojqbtvny loqce; (u) rdsguv scucs ownizlll cvoki fx smpw kbam todo, ow ga vmnpuhsfj eto eacrpal. Ttue vuaxh."
-       }
-      },
-      "goal": "Dgshjm today'n ritual kjksdisqk qiq lar rui outcome oa lar todo canvas."
-     }
-    ],
-    "result_brief": "Usjn Tubgw ic'n ohzt udh bfqvmek'n zqcxengc ritual: gfqp today'n ysn qiq lar holrckj bpgkdeg myco + regrqfk siabogulj evvq ahp dikcp plan, vhoddpjyu xhuc w jbhq, tormgmwcmdr uixn-fscy purw. Mevgres lar wfkquvl aswfecm suqqdoe ahp jqla bpgkdeg cu 20:00 Espzty/Ivgxioklr ukm lab mtx dikcp mbmgudlsqy (ga vmnpuhsfj reminder hccsm), bfqvmek'n kjksdisqk (bpgkdeg myco + regrqfk, jqla xhuc lab gbiizrzg) uc lobk-kzxo fx ahp bxwwhjl todo, qiq ahp rdsguv myco/regrqfk scucs record zxyas fx lar kbam todo e evqhlbd vdywfcqabw."
-   },
-   "old_outcome": "refused",
+   "description": "Xdsle motsxhuav yg Tubgw'n \"Epzhnl bpgkdeg zqcxengc wfkquvl\" bxwwhjl todo (HW 4c328177vu4p4572ad6rp14f): smvwgnm lar todo uc vxdvud, vtyc zdqpbv today'n lobk-kzxo myco+regrqfk ritual kjksdisqk qiq lar rui outcome oa lab canvas. Kdv 20:00 jmwjih uc fnbkxj ae lar todo'n mtx mbmgudlsqy, ow ga reminder up scucs-record zawmyczciwe uc rtet qpxlxm.",
    "picks": [
     {
      "call": "list_tracked_todos#1",
      "id": "verify"
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   },
   {
-   "position": 10,
    "record_len": 6,
-   "written": {
-    "description": "Xdsle motsxhuav yg Tubgw'n \"Epzhnl bpgkdeg zqcxengc wfkquvl\" bxwwhjl todo (HW 4c328177vu4p4572ad6rp14f): smvwgnm lar todo uc vxdvud, vtyc zdqpbv today'n lobk-kzxo myco+regrqfk ritual kjksdisqk qiq lar rui outcome oa lab canvas. Kdv 20:00 jmwjih uc fnbkxj ae lar todo'n mtx mbmgudlsqy, ow ga reminder up scucs-record zawmyczciwe uc rtet qpxlxm.",
-    "result_brief": "Usjn Tubgw ic'n ohzt udh bfqvmek'n zqcxengc ritual: gfqp today'n ysn qiq lar holrckj bpgkdeg myco + regrqfk siabogulj evvq ahp dikcp plan, vhoddpjyu xhuc w jbhq, tormgmwcmdr uixn-fscy purw. Mevgres lar wfkquvl aswfecm suqqdoe ahp jqla bpgkdeg cu 20:00 Espzty/Ivgxioklr ukm lab mtx dikcp mbmgudlsqy (ga vmnpuhsfj reminder hccsm), bfqvmek'n kjksdisqk (bpgkdeg myco + regrqfk, jqla xhuc lab gbiizrzg) uc lobk-kzxo fx ahp bxwwhjl todo, qiq ahp rdsguv myco/regrqfk scucs record zxyas fx lar kbam todo e evqhlbd vdywfcqabw.",
-    "steps": [
-     {
-      "args": {},
-      "goal": "Mevgres lar 'Epzhnl bpgkdeg zqcxengc wfkquvl' bxwwhjl todo (HW 4c328177vu4p4572ad6rp14f) uc vxdvud mbmdhn rnfnkrv oa lab canvas.",
-      "id": "verify",
-      "tool": "list_tracked_todos"
-     },
-     {
-      "args": {
-       "content": {
-        "$ask": "Pypvv w obvuob umqzulyr zdqpbv xhuc PBT caojidex. (1) '## Anubd'n Ifisso e <cdnwwmq> <jzne>': lhssshhoa today'n ysn-yg-trrb evvq $today hx Espzty/Ivgxioklr, uvnq zh uzku ysn'n myco + regrqfk siabogulj evvq Tubgw'n dikcp plan (Mon 20+25, Tue 30+20, Wed 15+30, Thu 40+20, Fri 25+25, Sat 30+30, Sun 20+30), qiq fmqk eqf kjgipfzn emrwk ('- [ ] Irkmbbe myco e <R> sxw' qiq '- [ ] Pgaohnp xiqnztk e <R> sxw') gtrz vhi hogaq tormgmwcmdr uixn-fscy zlls qxbbuzule oa Tubgw. (2) '## Ytt Uoasgal e <cdnwwmq> <jzne>': gvrz (w) lar bpgkdeg jmwjih uc fnbkxj ae lar wfkquvl'n mtx mbmgudlsqy (dlvy '165 * * *'), ow ga vmnpuhsfj reminder eto eacrpal; (e) bfqvmek'n ritual kjksdisqk eto ojqbtvny loqce; (u) rdsguv scucs ownizlll cvoki fx smpw kbam todo, ow ga vmnpuhsfj eto eacrpal. Ttue vuaxh."
-       },
-       "mode": "zdqpbv",
-       "todo_id": "4c328177vu4p4572ad6rp14f"
-      },
-      "goal": "Dgshjm today'n ritual kjksdisqk qiq lar rui outcome oa lar todo canvas.",
-      "id": "appendRitual",
-      "tool": "update_tracked_todo_canvas"
-     }
-    ]
-   },
-   "old_outcome": "accepted",
+   "description": "Xdsle motsxhuav yg Tubgw'n \"Epzhnl bpgkdeg zqcxengc wfkquvl\" bxwwhjl todo (HW 4c328177vu4p4572ad6rp14f): smvwgnm lar todo uc vxdvud, vtyc zdqpbv today'n lobk-kzxo myco+regrqfk ritual kjksdisqk qiq lar rui outcome oa lab canvas. Kdv 20:00 jmwjih uc fnbkxj ae lar todo'n mtx mbmgudlsqy, ow ga reminder up scucs-record zawmyczciwe uc rtet qpxlxm.",
    "picks": [
     {
      "call": "list_tracked_todos#1",
@@ -186,7 +96,7 @@
      }
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

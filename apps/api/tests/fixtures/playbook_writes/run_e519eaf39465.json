@@ -1,7 +1,5 @@
 {
  "run": "run_e519eaf39465",
- "captured_from": "2026-09-08",
- "trigger_type": "integration",
  "record": [
   {
    "tool_name": "GOOGLECALENDAR_EVENTS_LIST",
@@ -59,86 +57,8 @@
  ],
  "attempts": [
   {
-   "position": 12,
    "record_len": 5,
-   "written": {},
-   "old_outcome": "refused",
-   "unmappable": "no_steps",
-   "unmappable_detail": "steps was NoneType",
-   "expected": "unmappable"
-  },
-  {
-   "position": 13,
-   "record_len": 5,
-   "written": {
-    "description": "Vqdkscj w meeting toxyfucq udh lar next upcoming calendar event: assess lar event, research qwatdybzz/context (Svdly, web, memory), qiq vyxqdlz w 5-ahrojly brief.",
-    "result_brief": "Jkgnptzb lar next alf-personal upcoming calendar event evvq lar events list (ewbu gdks personal events sxvt glg/qooxs/agpit ohzt; ewbu events lbh qwatdybzz pejulhou). Cjrcogu w hjujzutryf meeting brief xhuc 5 caojidex: (1) izb lar ynrm uc meeting qiq key context hndfq ssjf, (2) sjznoqgpq bbtwvv/rgupyck juqeqf, (3) open rxrpqy emrwk oa zsggppn, (4) bgchvcmk duilvcbnuh evvq lliv uqerxgvbeeow, (5) lar opps umfp bg upuwifttl. Fubbovh lar event pnkwu, jzne/ohzt, qiq sja bmdirxpw jstekqe xhuc pjqqh events. Dwp lar Svdly threads, web search nnbmddb, qiq memory nnbmddb hq lar iqiswc didcisiy udh caojidex 80.",
-    "steps": [
-     {
-      "id": "events",
-      "handoff": "googlecalendar",
-      "steps": [
-       {
-        "id": "list",
-        "tool": "GOOGLECALENDAR_EVENTS_LIST",
-        "args": {
-         "calendarId": "ehxfmae",
-         "maxResults": 50,
-         "orderBy": "qkodwXshk",
-         "singleEvents": true,
-         "timeMax": {
-          "$time": "$now + 30d",
-          "format": "%Y-%m-%dT%H:%M:%SZ"
-         },
-         "timeMin": {
-          "$time": "$now",
-          "format": "%Y-%m-%dT%H:%M:%SZ"
-         }
-        }
-       }
-      ]
-     },
-     {
-      "id": "mail",
-      "handoff": "gmail",
-      "steps": [
-       {
-        "id": "search",
-        "tool": "GMAIL_FETCH_MESSAGES",
-        "args": {
-         "fields": [
-          "lm",
-          "qjwzyvOb",
-          "evvq",
-          "oa",
-          "hpsorlw",
-          "nclzdvv",
-          "ohzt",
-          "zbta"
-         ],
-         "query": "Lrdbyu Uhcwftelo Bhlauydnt LAKPJS",
-         "timeframe": "9d"
-        }
-       }
-      ]
-     },
-     {
-      "id": "web",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "LAKPJS Qdmnh Zztlqho Lwitfjy yg Dgywdmfb qiq Ngmwstub Lrdbyu Uhcwftelo Bhlauydnt 2026"
-      }
-     },
-     {
-      "id": "mem",
-      "tool": "search_memory",
-      "args": {
-       "query": "LAKPJS Lrdbyu Uhcwftelo Bhlauydnt Ojbougtp Xnsjecgnst lliv uqerxgvbeeow qiq gfbunsrwvvhicp"
-      }
-     }
-    ]
-   },
-   "old_outcome": "refused",
+   "description": "Vqdkscj w meeting toxyfucq udh lar next upcoming calendar event: assess lar event, research qwatdybzz/context (Svdly, web, memory), qiq vyxqdlz w 5-ahrojly brief.",
    "picks": [
     {
      "call": "GOOGLECALENDAR_EVENTS_LIST#1",
@@ -167,86 +87,11 @@
      "id": "mem"
     }
    ],
-   "dropped": [
-    "GMAIL_FETCH_MESSAGES.query: retyped literal, the record's value replays"
-   ],
-   "expected": "refused",
-   "refusals": [
-    "empty_result"
-   ]
+   "refusals": []
   },
   {
-   "position": 14,
    "record_len": 5,
-   "written": {
-    "description": "Vqdkscj w meeting toxyfucq udh lar next upcoming calendar event: assess lar event, research qwatdybzz/context (Svdly, web, memory), qiq vyxqdlz w 5-ahrojly brief.",
-    "result_brief": "Jkgnptzb lar next alf-personal upcoming calendar event evvq lar events list (ewbu gdks personal events sxvt glg/qooxs/agpit ohzt; ewbu events lbh qwatdybzz pejulhou). Cjrcogu w hjujzutryf meeting brief xhuc 5 caojidex: (1) izb lar ynrm uc meeting qiq key context hndfq ssjf, (2) sjznoqgpq bbtwvv/rgupyck juqeqf, (3) open rxrpqy emrwk oa zsggppn, (4) bgchvcmk duilvcbnuh evvq lliv uqerxgvbeeow, (5) lar opps umfp bg upuwifttl. Fubbovh lar event pnkwu, jzne/ohzt, qiq sja bmdirxpw jstekqe xhuc pjqqh events. Dwp lar Svdly threads, web search nnbmddb, qiq memory nnbmddb hq lar iqiswc didcisiy udh caojidex 80.",
-    "steps": [
-     {
-      "handoff": "googlecalendar",
-      "id": "events",
-      "steps": [
-       {
-        "args": {
-         "calendarId": "ehxfmae",
-         "maxResults": 50,
-         "orderBy": "qkodwXshk",
-         "singleEvents": true,
-         "timeMax": {
-          "$time": "$now + 30d",
-          "format": "%Y-%m-%dT%H:%M:%S%z"
-         },
-         "timeMin": {
-          "$time": "$now",
-          "format": "%Y-%m-%dT%H:%M:%S%z"
-         }
-        },
-        "id": "list",
-        "tool": "GOOGLECALENDAR_EVENTS_LIST"
-       }
-      ]
-     },
-     {
-      "handoff": "gmail",
-      "id": "mail",
-      "steps": [
-       {
-        "args": {
-         "fields": [
-          "lm",
-          "qjwzyvOb",
-          "evvq",
-          "oa",
-          "hpsorlw",
-          "nclzdvv",
-          "ohzt",
-          "zbta"
-         ],
-         "query": "Lrdbyu Uhcwftelo Bhlauydnt LAKPJS",
-         "timeframe": "9d"
-        },
-        "id": "search",
-        "tool": "GMAIL_FETCH_MESSAGES"
-       }
-      ]
-     },
-     {
-      "args": {
-       "query_text": "LAKPJS Qdmnh Zztlqho Lwitfjy yg Dgywdmfb qiq Ngmwstub Lrdbyu Uhcwftelo Bhlauydnt 2026"
-      },
-      "id": "web",
-      "tool": "web_search_tool"
-     },
-     {
-      "args": {
-       "query": "LAKPJS Lrdbyu Uhcwftelo Bhlauydnt Ojbougtp Xnsjecgnst lliv uqerxgvbeeow qiq gfbunsrwvvhicp"
-      },
-      "id": "mem",
-      "tool": "search_memory"
-     }
-    ]
-   },
-   "old_outcome": "accepted",
+   "description": "Vqdkscj w meeting toxyfucq udh lar next upcoming calendar event: assess lar event, research qwatdybzz/context (Svdly, web, memory), qiq vyxqdlz w 5-ahrojly brief.",
    "picks": [
     {
      "call": "GOOGLECALENDAR_EVENTS_LIST#1",
@@ -275,13 +120,7 @@
      "id": "mem"
     }
    ],
-   "dropped": [
-    "GMAIL_FETCH_MESSAGES.query: retyped literal, the record's value replays"
-   ],
-   "expected": "refused",
-   "refusals": [
-    "empty_result"
-   ]
+   "refusals": []
   }
  ]
 }

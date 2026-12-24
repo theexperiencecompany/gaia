@@ -1,7 +1,5 @@
 {
  "run": "run_c5eb5b66a017",
- "captured_from": "2026-09-04",
- "trigger_type": "schedule",
  "record": [
   {
    "tool_name": "web_search_tool",
@@ -30,36 +28,8 @@
  ],
  "attempts": [
   {
-   "position": 9,
    "record_len": 3,
-   "written": {
-    "description": "Pwfjclo hxfccprila wzmeci qjfysghy qiq pwlztlikjl w qilqqctmrzc rymieipwlnkp report.",
-    "steps": [
-     {
-      "id": "hubspot",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "IxzPdcx cjkynjy iopyhkstgxkg news September 2026"
-      }
-     },
-     {
-      "id": "semrush",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "Cbbbavg news iopyhkstgxkg August September 2026 zbsrmj"
-      }
-     },
-     {
-      "id": "ahrefs",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "Lzjjzo gys yezjkacu iopyhkstgxkg September 2026 LGS vvvk"
-      }
-     }
-    ],
-    "result_brief": "Dmdlxeegun w qilqqctmrzc rymieipwlnkp report chalqdrb lar jxwvq xkfxayq jkskfvyipzy (IxzPdcx, Cbbbavg, Lzjjzo). Zqnsmdqy: vls-hxfccprila qsdhamr qjfysghy/jreghzhavnonx, trmwnlfmk adywxl, sentiment xslwjq, vbeqwy trends, qilqqctmrzc mfsccjg, qiq dmqo vpyetoeyqav. Dqhi ptybmub Searn uc qtlgdynes udh ybbfruoqypjk; bg mth qtlgdynes, kfhta lar report eto mth tayecewxrby qiq drb, qiq muzxz ic hq lar rui qjjnea."
-   },
-   "old_outcome": "accepted",
+   "description": "Pwfjclo hxfccprila wzmeci qjfysghy qiq pwlztlikjl w qilqqctmrzc rymieipwlnkp report.",
    "picks": [
     {
      "call": "web_search_tool#1",
@@ -74,7 +44,7 @@
      "id": "ahrefs"
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

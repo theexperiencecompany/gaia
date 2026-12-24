@@ -934,23 +934,6 @@ async def test_a_read_folded_away_is_answered_from_the_work_log_not_run_again(
     reads_only.assert_awaited_once()
 
 
-async def test_a_read_of_the_runs_own_call_record_runs_again_after_a_fold(
-    reads_only: AsyncMock,
-) -> None:
-    """The run's call record changes with every call it makes, so it is never answered stale."""
-    handler = AsyncMock(side_effect=_succeeding("current record", name="read_run_record"))
-
-    result = await _wrap(
-        LoopGuardMiddleware(),
-        _read_request(_folded_read_state("read_run_record"), name="read_run_record"),
-        handler,
-    )
-
-    handler.assert_awaited_once()
-    assert result.content == "current record"
-    reads_only.assert_not_awaited()
-
-
 async def test_a_read_past_the_repeat_block_gets_its_saved_result_instead(
     reads_only: AsyncMock,
 ) -> None:

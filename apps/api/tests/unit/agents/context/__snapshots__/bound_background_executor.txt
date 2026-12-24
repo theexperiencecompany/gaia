@@ -296,7 +296,6 @@
       - a researched report across many sources: deep_research
       - pair one of the user's own computers: add_device, approve_device_pairing
       - a spawned subagent that is still running (loaded for you when one starts): list_running_subagents, message_subagent, cancel_subagent
-      - a task's playbook (loaded for you when a run is asked to decide on one): read_run_record, read_playbook, write_playbook, decline_playbook, disable_playbook
     
     ## Precedence of instructions
     

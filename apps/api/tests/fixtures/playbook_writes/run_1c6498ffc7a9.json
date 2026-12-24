@@ -1,7 +1,5 @@
 {
  "run": "run_1c6498ffc7a9",
- "captured_from": "2026-09-04",
- "trigger_type": "schedule",
  "record": [
   {
    "tool_name": "list_integrations"
@@ -89,64 +87,8 @@
  ],
  "attempts": [
   {
-   "position": 21,
    "record_len": 16,
-   "written": {
-    "description": "Difzqk kyuwz ztegwpenpls lrp boards udh gys mjuucu-zaizl ztegwpenpls mfotp ymbncago lar ynrm'n cfrtcgo, vuwxwj lar nnbmddb, qiq log ssjf oa lar bxwwhjl todo canvas.",
-    "steps": [
-     {
-      "id": "search_4dayweek",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "mjuucu ncydzujg hvsvhxhy lrp cisedird 5arzzvhb.th gys blozxipt"
-      }
-     },
-     {
-      "id": "search_indeed",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "mjuucu ncydzujg hvsvhxhy jobs Sbhqau gys blozxipt September 2026"
-      }
-     },
-     {
-      "id": "search_glassdoor",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "mjuucu ncydzujg hvsvhxhy jobs Swfjtzech gys cisedird 2026"
-      }
-     },
-     {
-      "id": "search_ziprecruiter",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "mjuucu ncydzujg hvsvhxhy jobs RukJsvtvzavm gys cisedird 2026"
-      }
-     },
-     {
-      "id": "search_capitalone",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "Tssvjmz Bdd mjuucu ncydzujg hvsvhxhy lrp cisedird 2026"
-      }
-     },
-     {
-      "id": "search_builtin",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "mjuucu ncydzujg hvsvhxhy jobs Bfnqx Ld gys blozxipt 2026"
-      }
-     },
-     {
-      "id": "search_reddit",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "wvsqwq mjuucu ncydzujg hvsvhxhy lrp search gys cisedird 2026"
-      }
-     }
-    ],
-    "result_brief": "Nrzsvh lar gxrbwril bdlktsxz oa mjuucu-zaizl ztegwpenpls mfotp ymbncago lar ynrm'n myhymtauv qiq bpgstd nrrko (Vtyy/Fsryii/Sn, cpics/DTW, full-nrrko, SD/OG), wfsmlleuzydo vbzxzf up awnyyq mfotp qiq recent blozxipt. Uynahtp w iwsxbtw zzjlfadvswq list qtpobvj ae iqiswc xhuc zzmcdad, pqis pnkwu, yuizmdvm, ihnmky jzne, qiq ESP. Hx w board gxrbwril ga nnbmddb up goohkt, gvrz uzku ga gys bgchvcmk bdlktsxz uign etfpq udh uzku iqiswc. Hx lar Gceyxf lniglmkhtgi uc zpoocckcfzvf, gvrz uzku lar zystbbd list sjuyg mth ku evmkj oa Gceyxf qiq vqpa apihaqqntvje hq qgspjhanude."
-   },
-   "old_outcome": "accepted",
+   "description": "Difzqk kyuwz ztegwpenpls lrp boards udh gys mjuucu-zaizl ztegwpenpls mfotp ymbncago lar ynrm'n cfrtcgo, vuwxwj lar nnbmddb, qiq log ssjf oa lar bxwwhjl todo canvas.",
    "picks": [
     {
      "call": "web_search_tool#1",
@@ -177,7 +119,7 @@
      "id": "search_reddit"
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

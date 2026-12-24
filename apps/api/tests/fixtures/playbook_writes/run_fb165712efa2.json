@@ -1,7 +1,5 @@
 {
  "run": "run_fb165712efa2",
- "captured_from": "2026-09-01",
- "trigger_type": "schedule",
  "record": [
   {
    "tool_name": "search_todo_context"
@@ -63,57 +61,8 @@
  ],
  "attempts": [
   {
-   "position": 17,
    "record_len": 9,
-   "written": {
-    "description": "Pwfjclo Jyero, KleyAwpwit, qiq Ayhfwlqh PKS ssegswew docs/wsutmbc qvpuz udh omsirian kduvixh qiq kyuwz ifqkzrdk, vtyc assess ajirkvpvdsski edyeik qiq ujlitag nm goftmgkywf report.",
-    "steps": [
-     {
-      "id": "react_release",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "Jyero iohyom jbulztr wsutmbc qvpuz omsirian kduvixh 2026"
-      }
-     },
-     {
-      "id": "ts_release",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "KleyAwpwit iohyom jbulztr wsutmbc qvpuz omsirian kduvixh 2026"
-      }
-     },
-     {
-      "id": "tw_release",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "Ayhfwlqh PKS iohyom jbulztr wsutmbc qvpuz omsirian kduvixh 2026"
-      }
-     },
-     {
-      "id": "ts_compat",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "KleyAwpwit 6.0 wnuifqa omsirian kduvixh nuszrt wsll NWQ qaxmnizxv cuioau"
-      }
-     },
-     {
-      "id": "react_compat",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "Jyero 19.2 wnuifqa omsirian kduvixh ajirkvpvdsski cuioau"
-      }
-     },
-     {
-      "id": "tw_compat",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "Ayhfwlqh PKS s9 wnuifqa omsirian kduvixh qaxmnizxv cuioau Jyero"
-      }
-     }
-    ],
-    "synthesize": "Uynahtp w iwsxbtw edyeik report udh lar ynrm (w lswzjrwmf fx Jyero + KleyAwpwit + Ayhfwlqh PKS). Prv jqla uxivbyzrcc: kfhta lar iohyom jbulztr qiq wsutmbc jzne, list sja omsirian kduvixh / kyuwz ifqkzrdk / rdthudqvrwl hqyukdy, qiq osig snovdnmu goftmgkywf minycaetzv up oubhvcwvenf pnllok. Zjuoiqntm lar tffy muqgfx emrwk (c.q. security UHUy, nuszrt-wsll aygnn, kyuwz igpmzkbx). Hx sja uxivbyzrcc'n docs up wsutmbc qvpuz uign agkzcfalaceq up dbmpvazfp, gwcuarkdbm suyfpaail w oawkgv bjwple yg uzku vnmqctboli. Ttue ic kexxgte qiq snovdnmu, cequaj jbulztr xpjhobq qiq swvao tkcxipvb evvq lar search nnbmddb."
-   },
-   "old_outcome": "accepted",
+   "description": "Pwfjclo Jyero, KleyAwpwit, qiq Ayhfwlqh PKS ssegswew docs/wsutmbc qvpuz udh omsirian kduvixh qiq kyuwz ifqkzrdk, vtyc assess ajirkvpvdsski edyeik qiq ujlitag nm goftmgkywf report.",
    "picks": [
     {
      "call": "web_search_tool#1",
@@ -140,7 +89,7 @@
      "id": "tw_compat"
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

@@ -21,7 +21,7 @@ from typing import Final
 
 from app.constants.browser import BROWSER_SESSION_TOOLS
 from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
-from app.constants.general import ASK_USER_TOOL_NAME
+from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
 
 
 class AgentTag(StrEnum):
@@ -30,7 +30,6 @@ class AgentTag(StrEnum):
     PLATFORM_DELIVERY = "platform_delivery"
     DELIVERY_INSTRUCTIONS = "delivery_instructions"
     SUBAGENT_RESULT = "subagent_result"
-    SUBAGENT_CALL_RECORD = "subagent_call_record"
     LAST_RUN = "last_run"
     PLAYBOOK_FALLBACK = "playbook_fallback"
     #: The user speaking to an executor run that is already in flight.
@@ -87,26 +86,23 @@ def leading_agent_tag(text: str) -> AgentTag | None:
 # A replay's stream id, which is also the task id its logged work carries, so a Stop can name it.
 PLAYBOOK_REPLAY_STREAM_ID_PREFIX = "playbook_"
 #: Calls a playbook never replays: delegation, whose children are in the run
-#: record themselves, and tool discovery and binding, which do no work.
+#: record themselves, a run's own plan and its end, and finding tools, which do no work.
 PLAYBOOK_UNPICKABLE_TOOLS = frozenset(
     {
         "call_executor",
         "cancel_executor",
         "spawn_subagent",
         "retrieve_tools",
+        "get_tool_schema",
+        "read_manual",
+        "plan_steps",
+        "update_steps",
         ACTIVATE_INTEGRATION_TOOL_NAME,
+        ASK_USER_TOOL_NAME,
+        FINISH_TASK_NAME,
     }
 )
 
-#: What reads a task run's record and decides on its playbook. Bookkeeping about a run,
-#: never the run itself: left out of the record the next run reads, or the model copies them.
-PLAYBOOK_TOOL_NAMES: Final = (
-    "read_run_record",
-    "read_playbook",
-    "write_playbook",
-    "decline_playbook",
-    "disable_playbook",
-)
 #: What the executor steers its running background subagents with.
 SUBAGENT_STEERING_TOOL_NAMES: Final = (
     "list_running_subagents",
@@ -114,13 +110,12 @@ SUBAGENT_STEERING_TOOL_NAMES: Final = (
     "cancel_subagent",
 )
 
-#: Executor tools a spawn never gets: subagent steering, the briefed run's playbook decision,
-#: global instructions (a spawn mines untrusted output) and the executor's own browser.
+#: Executor tools a spawn never gets: subagent steering, global instructions (a spawn
+#: mines untrusted output) and the executor's own browser.
 #: activate_integration stays: a spawn loads the integration its own slice needs.
 EXECUTOR_SPAWN_EXCLUDED_TOOLS = frozenset(
     {
         *SUBAGENT_STEERING_TOOL_NAMES,
-        *PLAYBOOK_TOOL_NAMES,
         "update_user_instructions",
         *BROWSER_SESSION_TOOLS,
         # Only the executor's run can wait on the user; a spawn reports back to it.
@@ -133,13 +128,14 @@ EXECUTOR_SPAWN_EXCLUDED_TOOLS = frozenset(
 #: any further reading of that size.
 LARGE_TOOL_RESULT_CHARS = 25_000
 
-# After this many consecutive suspect replays the worker disables the playbook.
-PLAYBOOK_SUSPECT_STREAK_LIMIT = 2
-
-# A playbook whose last replay was not trusted gets this many heal runs. A heal
-# that lapses, declines, or has its rewrite refused still counts; past the limit
-# the worker deletes the playbook rather than briefing every later fire to heal it.
-PLAYBOOK_HEAL_ATTEMPT_LIMIT = 2
+#: How many of a task's newest runs its playbook is written from.
+PLAYBOOK_LEARN_FROM_RUNS = 3
+#: After how many good runs of the same words one is written when there is none.
+PLAYBOOK_LEARN_AT = frozenset({3, 6, 12, 24})
+#: After this many playbooks in a row broke, the task stays with the agent.
+PLAYBOOK_BREAKS_LIMIT = 3
+PLAYBOOK_LEARN_ATTEMPTS = 3
+PLAYBOOK_LEARN_LABEL = "playbook_learn"
 
 #: What separates a tool's result from a note a middleware appends to it in
 #: band for the model (the loop guard's repeat warning). The record reads the
@@ -150,10 +146,9 @@ TOOL_RESULT_NOTE_SEPARATOR = "\n\n"
 #: not, so it is bookkeeping like the envelope's successful flag, never data.
 TOOL_RESULT_FETCHED_AT_KEY = "fetched_at"
 
-#: How many recent executions a replay searches for the last replay of a tool
-#: that returned data, when judging an empty result. Reaches past every heal
-#: run (which replays nothing) for every suspect the streak allows.
-PLAYBOOK_SUSPECT_BASELINE_WINDOW = PLAYBOOK_SUSPECT_STREAK_LIMIT * (1 + PLAYBOOK_HEAL_ATTEMPT_LIMIT)
+#: How many recent runs a replay searches for the last replay of a tool that
+#: returned data, when judging an empty result.
+PLAYBOOK_SUSPECT_BASELINE_WINDOW = 6
 
 #: Closes every executor brief's definition of done. A memory of the same task
 #: once stood in for the run: "log me in" came back "already done" with no browser.
@@ -241,25 +236,3 @@ def stalled_report(payload: str) -> str | None:
         return None
     report = payload.partition(_STALLED_REPORT_FOLLOWS)[2]
     return report.rpartition(f"</{AgentTag.RUN_STALLED}>")[0].strip()
-
-
-#: The tag both playbook briefs open with. The executor's graph loop reads it
-#: off the task turn to know the run owes a decision, so the briefs and the
-#: gate cannot drift apart on a string.
-PLAYBOOK_CHECK_TAG = "<playbook_check>"
-
-#: The tools that settle the decision a briefed run owes. ``read_playbook`` is
-#: not one: reading the sequence is how a heal run starts, not how it ends.
-PLAYBOOK_DECISION_TOOL_NAMES = frozenset({"write_playbook", "decline_playbook", "disable_playbook"})
-
-#: A briefed run that stops in plain text without a decision gets this back
-#: once, instead of ending. Bounded by MAX_PLAYBOOK_DECISION_NUDGES so a model
-#: that ignores it cannot loop. Seen live: 2 of 6 heal runs ended without one.
-PLAYBOOK_DECISION_NUDGE_MESSAGE = (
-    "[System: this run was asked to end by calling exactly one of write_playbook, "
-    "decline_playbook or disable_playbook, and it has not. Make that call now, "
-    "against the calls you actually made. Your result above is already recorded: "
-    "after the call, reply with one short line and do not repeat it. A refused "
-    "write_playbook is not a decision: fix it or decline.]"
-)
-MAX_PLAYBOOK_DECISION_NUDGES = 1

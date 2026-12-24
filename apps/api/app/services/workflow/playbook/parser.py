@@ -26,9 +26,11 @@ from app.agents.core.subagents.call_record import is_error_envelope
 from app.agents.tools.core.registry import get_tool_registry
 from app.models.integrations.composio_hooks import JsonSchemaNode
 from app.models.playbook_models import (
+    PICK_CHOICE_FIELD,
     TIME_KEY,
     AskSlot,
     ForEachStep,
+    PickStep,
     PlaybookBody,
     PlaybookRefusal,
     PlaybookStep,
@@ -38,7 +40,6 @@ from app.models.playbook_models import (
     walk_ask_slots,
     walk_time_slots,
 )
-from app.models.workflow_execution_models import carries_no_data
 from app.services.workflow.playbook.evaluator import (
     NO_ITEM,
     STEP_FILE_FIELD,
@@ -129,18 +130,16 @@ async def validate_playbook(
     sources: Sequence[RecordedResult] | None = None,
     *,
     space: ToolSpace | None = None,
-    empty_is_data: bool = False,
 ) -> PlaybookValidation:
     """Check a parsed playbook against the tools it would actually reach.
 
     Fatal always: unknown tool, bad arg, or forward step reference. space defaults to
     the executor's registry. sources[i] is the recorded call the i-th step was built
-    from; with them, a failed call, a bad $steps shape and, unless empty_is_data (a
-    watch whose quiet day is a real answer), an empty call are refused.
+    from; with them, a failed call and a bad $steps shape are refused.
     """
     if space is None:
         space = ToolSpace(tools=(await get_tool_registry()).get_tool_dict())
-    walk = _Walk(sources=None if sources is None else iter(sources), empty_is_data=empty_is_data)
+    walk = _Walk(sources=None if sources is None else iter(sources))
     _check_steps(body.steps, "steps", space, walk)
     if walk.sources is not None and next(walk.sources, None) is not None:
         raise ValueError(f"{len(sources or ())} sources for {walk.taken} tool steps")
@@ -162,8 +161,6 @@ class _Walk:
     #: the step. A ``$steps`` reference is checked against this, so it can only
     #: ever read a step that ran before it — the same rule the replay enforces.
     step_results: dict[str, StepResult] = field(default_factory=dict)
-    #: Whether a frozen call that returned nothing is still worth freezing.
-    empty_is_data: bool = False
 
 
 def _check_steps(
@@ -178,7 +175,11 @@ def _check_steps(
     """
     for index, step in enumerate(steps):
         here = f"{path}[{index}]"
-        _check_tool_step(step, here, space, walk)
+        if isinstance(step, PickStep):
+            _check_pick(step, here, walk)
+        else:
+            _check_when(step, here, walk)
+            _check_tool_step(step, here, space, walk)
         if step.id:
             # The runner keys its record on the id, so a second step with the
             # same id would overwrite the first's result for every later $steps.
@@ -193,6 +194,29 @@ def _check_steps(
                     )
                 )
             walk.declared_steps.add(step.id)
+
+
+def _check_pick(step: PickStep, path: str, walk: _Walk) -> None:
+    """Check a choice's options name an earlier step's list, and let later steps read the choice."""
+    if isinstance(step.options, str):
+        for token in placeholder_tokens(step.options):
+            _check_placeholder(token, f"{path}.options", walk, in_for_each=False)
+    walk.step_results[step.id] = StepResult(value={PICK_CHOICE_FIELD: ""})
+
+
+def _check_when(step: ToolStep | ForEachStep, path: str, walk: _Walk) -> None:
+    """Check a when reads a step before it; a question needs an id to be answered under."""
+    if isinstance(step.when, str):
+        for token in placeholder_tokens(step.when):
+            _check_placeholder(token, f"{path}.when", walk, in_for_each=False)
+    elif step.when is not None and not step.id:
+        walk.issues.append(
+            PlaybookIssue(
+                kind=PlaybookRefusal.CONDITION,
+                where=f"{path}.when",
+                problem=f"a step with a question in when needs an id; give this {step.tool} step one",
+            )
+        )
 
 
 def _check_tool_step(
@@ -278,41 +302,16 @@ def _check_source(
     call = _take_source(walk, path)
     if step.id:
         walk.step_results[step.id] = StepResult(value=call.result)
-    refusal = _result_refusal(tool_name, call, path, empty_is_data=walk.empty_is_data)
-    if refusal is not None:
-        walk.issues.append(refusal)
-    return call
-
-
-def _result_refusal(
-    tool_name: str, call: RecordedResult, where: str, *, empty_is_data: bool
-) -> PlaybookIssue | None:
-    """Why the call this step froze is not worth freezing, or None.
-
-    The error envelope is tested first: a tool that reports its own failure
-    often does so with an empty list beside it, and "returned no items" would
-    name the symptom while the message says the cause.
-    """
     if is_error_envelope(call.result):
-        return PlaybookIssue(
-            kind=PlaybookRefusal.FAILED_CALL,
-            where=where,
-            problem=f"{tool_name} failed in this run ({_envelope_error(call.result)}); a "
-            "playbook freezes calls that succeeded — fix the call and run it again, or drop "
-            "the step",
+        walk.issues.append(
+            PlaybookIssue(
+                kind=PlaybookRefusal.FAILED_CALL,
+                where=path,
+                problem=f"{tool_name} failed in this run ({_envelope_error(call.result)}); a "
+                "playbook freezes calls that succeeded: take one that did, or drop the step",
+            )
         )
-    # Not a list length: a write tool answers with the record it just made, and
-    # that record's own empty attributes are not the call returning nothing.
-    # See carries_no_data.
-    if not empty_is_data and carries_no_data(call.result):
-        return PlaybookIssue(
-            kind=PlaybookRefusal.EMPTY_RESULT,
-            where=where,
-            problem=f"{tool_name} returned no items in this run (args: "
-            f"{rendered_args(call.args)}); freeze a call that produced data — widen the args "
-            "or decline the playbook",
-        )
-    return None
+    return call
 
 
 class _ToolFailure(BaseModel):
@@ -332,16 +331,6 @@ def _envelope_error(result: object) -> str:
         if reported:
             return str(reported)[:_ARGS_IN_MESSAGE_MAX_CHARS]
     return "the call reported success: false"
-
-
-def rendered_args(args: Mapping[str, object]) -> str:
-    """Return a call's args as a message quotes them, cut short past their budget."""
-    # ensure_ascii=False and ensure_ascii=None are byte-identical to json (it
-    # only tests truthiness), so that mutation is provably equivalent and exempt.
-    rendered = json.dumps(dict(args), default=str, ensure_ascii=False)  # pragma: no mutate
-    if len(rendered) <= _ARGS_IN_MESSAGE_MAX_CHARS:
-        return rendered
-    return rendered[:_ARGS_IN_MESSAGE_MAX_CHARS] + "..."
 
 
 #: What ``_check_step_reference`` hands back when there was nothing to resolve

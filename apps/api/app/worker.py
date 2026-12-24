@@ -34,6 +34,7 @@ from app.constants.tasks import (
     CONTINUE_TASK_RUN,
     EXECUTE_TASK_RUN,
     HEAR_APP_EVENT,
+    LEARN_PLAYBOOK,
     RESUME_PAUSED_WORK_TASK,
 )
 from app.constants.user_activity import REACTIVATE_USER_MAX_TRIES, REACTIVATE_USER_TASK
@@ -88,7 +89,12 @@ from app.workers.tasks.purge_tasks import purge_expired_rows
 from app.workers.tasks.scout_tasks import forget_scout_task, learn_scout_task
 from app.workers.tasks.support_email_tasks import send_support_team_email, send_support_user_email
 from app.workers.tasks.task_clock_tasks import task_clock_crons
-from app.workers.tasks.task_run_tasks import continue_task_run, execute_task_run, hear_app_event
+from app.workers.tasks.task_run_tasks import (
+    continue_task_run,
+    execute_task_run,
+    hear_app_event,
+    learn_playbook,
+)
 from app.workers.tasks.tell_tasks import tell_user_job
 from app.workers.tasks.user_tasks import reactivate_user_task
 from app.workers.tasks.wait_tasks import resume_waiter
@@ -131,6 +137,7 @@ _prune_checkpoint_versions = arq_task(prune_checkpoint_versions)
 # Named from the constant its per-occurrence job ids are built from.
 _execute_task_run = func(arq_task(execute_task_run), name=EXECUTE_TASK_RUN)
 _hear_app_event = func(arq_task(hear_app_event), name=HEAR_APP_EVENT)
+_learn_playbook = func(arq_task(learn_playbook), name=LEARN_PLAYBOOK)
 _continue_task_run = func(arq_task(continue_task_run), name=CONTINUE_TASK_RUN)
 _provision_inbox_desk = func(arq_task(provision_inbox_desk_task), name=PROVISION_INBOX_DESK_TASK)
 _provision_app_learner = func(arq_task(provision_app_learner_task), name=PROVISION_APP_LEARNER_TASK)
@@ -212,6 +219,7 @@ TASK_FUNCTIONS: list[WorkerFunction] = [
     _prune_checkpoint_versions,
     _execute_task_run,
     _continue_task_run,
+    _learn_playbook,
     _hear_app_event,
     _continue_executor_run,
     _tell_user,

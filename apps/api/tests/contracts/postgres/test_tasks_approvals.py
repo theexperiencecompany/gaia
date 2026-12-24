@@ -19,11 +19,12 @@ from tests.contracts.postgres.task_world import DAY, HOUR, ME, MINUTE, World
 from app.constants.tasks import RunCause
 from app.db.repositories.approval_ledger import approval_ledger_repository, new_approval_id
 from app.db.repositories.task_events import task_event_repository
+from app.db.repositories.task_runs import task_run_repository
 from app.models.agent_models import AgentConfigurableView
 from app.models.conversation_log_models import ApprovalDecided
 from app.models.hil_models import ApprovalLedgerDocument, ApprovalProposal
 from app.models.outbox_models import TaskAsksWithdrawal
-from app.models.task_models import RunResult, TaskAnswer
+from app.models.task_models import RunResult, TaskAnswer, TaskRunUpdate
 from app.services.conversation.work_log import DecisionTaken
 from app.services.conversation_service import get_or_create_task_conversation
 from app.services.hil import ledger_decide
@@ -31,6 +32,7 @@ from app.services.hil.errors import UnknownResumeOwnerError
 from app.services.hil.resume import resume_task_after_approval
 from app.services.question_service import ask_question, open_question_of, resume_with_answer
 from app.services.tasks import reading
+from app.services.tasks.engine.starting import run_now
 from shared.py.approvals import ApprovalDecider, ApprovalOutcome, ApprovalStatus
 
 WAITING = RunResult(status="success", summary="Waiting for your approval", is_waiting=True)
@@ -155,6 +157,21 @@ async def _one_off(world: World) -> str:
     task = await world.make({"kind": "at", "run_at": (world.now + MINUTE).isoformat()})
     world.now += 2 * MINUTE
     return task
+
+
+@pytest.mark.parametrize(("result", "words"), [(WAITING, None), (None, "its words")])
+async def test_a_run_that_stopped_to_ask_does_not_show_how_the_task_is_done(
+    world: World, result: RunResult | None, words: str | None
+) -> None:
+    task = await world.make(DAILY)
+    run = await run_now(ME, task, world.now)
+    await task_run_repository.update(
+        run.id, user_id=ME, update=TaskRunUpdate(task_hash="its words")
+    )
+    await world.play(task, *([result] if result else []))
+    stored = await task_run_repository.get(run.id, user_id=ME)
+    assert stored is not None and stored.status == "success"
+    assert stored.task_hash == words
 
 
 async def test_a_yes_goes_on_with_exactly_what_was_approved(world: World) -> None:

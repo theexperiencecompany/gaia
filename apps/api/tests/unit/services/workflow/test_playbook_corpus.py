@@ -1,176 +1,113 @@
-"""Every write_playbook attempt prod made since 2026-09-01, replayed through the pick flow.
+"""Picks over real runs' records, built and checked into playbooks the way the learner does it.
 
-The fixtures are real attempts (anonymised by scripts/playbook_corpus), each
-re-expressed as picks over its own run's record. The gate: an attempt the pick
-flow can express is accepted, or refused only for something the author
-explicitly asked for that no server could reinterpret (AUTHOR_CHOICE_REFUSALS).
-Drive runs carry picks a real model sent on a local stack, refusals included.
-An attempt that cannot be said as picks carries why, and the why is checked
-against its record. A change that turns any accepted attempt into a refusal
-fails here; re-capture with python -m scripts.playbook_corpus to move the line.
+Each case is a set of picks made over one prod or local run between September and November 2026
+(anonymised), with the refusals it gets. A change that refuses a set of picks that held fails here.
 """
 
 import asyncio
-import json
+from collections import defaultdict
+from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
-import re
-from typing import cast
+from unittest.mock import AsyncMock, patch
 
+from langchain_core.tools import BaseTool, StructuredTool
+from pydantic import BaseModel, ConfigDict
 import pytest
-from scripts.playbook_corpus.__main__ import _tally_key
-from scripts.playbook_corpus.fixture import (
-    AUTHOR_CHOICE_REFUSALS,
-    CORPUS_DIR,
-    CorpusAttempt,
-    CorpusRun,
-    OldOutcome,
-    Origin,
-    Verdict,
-)
-from scripts.playbook_corpus.replay import entries, replay
-from scripts.playbook_corpus.translate import Unmappable
 
+from app.agents.tools.execute.execute_tool import execute
+from app.constants.agents import PLAYBOOK_UNPICKABLE_TOOLS
+from app.constants.execute import EXECUTE_TOOL_NAME
 from app.models.playbook_models import PlaybookRefusal
+from app.models.workflow_execution_models import RecordedCall
+from app.services.workflow.playbook import parser
+from app.services.workflow.playbook.parser import PlaybookIssue, validate_playbook
+from app.services.workflow.playbook.record import (
+    PlaybookPick,
+    RecordEntry,
+    build_playbook,
+    record_entries,
+)
+
+CORPUS_DIR = Path(__file__).resolve().parents[3] / "fixtures" / "playbook_writes"
+
+
+class CorpusPicks(BaseModel):
+    """One set of picks over the first record_len calls of its run."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    record_len: int
+    description: str
+    picks: list[PlaybookPick]
+    refusals: list[PlaybookRefusal]
+
+
+class CorpusRun(BaseModel):
+    """One run's pickable calls in order, and the picks made over them."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    run: str
+    record: list[RecordedCall]
+    attempts: list[CorpusPicks]
+
 
 CORPUS = [
     CorpusRun.model_validate_json(path.read_text()) for path in sorted(CORPUS_DIR.glob("*.json"))
 ]
-ATTEMPTS = [(run, attempt) for run in CORPUS for attempt in run.attempts]
-EXPRESSIBLE = [(run, attempt) for run, attempt in ATTEMPTS if attempt.picks is not None]
-PROD = [(run, attempt) for run, attempt in ATTEMPTS if run.origin is Origin.PROD]
-#: What a person's data looks like once it has slipped past the anonymiser.
-LEAKS = {
-    "phone": re.compile(r"\+\d{1,3}[ .-]\(?\d{3}|\+\d{10,14}|\d{3}\)?[ .-]{1,2}\d{3}[ .-]\d{4}"),
-    "ip": re.compile(r"(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?![\d.])"),
-    "non-ascii letter": re.compile(r"[^\W\d_](?<![A-Za-z])"),
-}
+CASES = [
+    pytest.param(run, picks, id=f"{run.run}@{n}")
+    for run in CORPUS
+    for n, picks in enumerate(run.attempts)
+]
 
 
-def _strings(node: object) -> list[str]:
-    """Every key and string in a fixture, nested JSON text (a result digest) decoded too."""
-    if isinstance(node, dict):
-        return [text for key, item in node.items() for text in [cast(str, key), *_strings(item)]]
-    if isinstance(node, list):
-        return [text for item in node for text in _strings(item)]
-    if not isinstance(node, str):
-        return []
-    if node[:1] in ("{", "["):
-        try:
-            return [node, *_strings(json.loads(node))]
-        except ValueError:
-            return [node]
-    return [node]
+@dataclass(frozen=True, slots=True)
+class _Registry:
+    tools: dict[str, BaseTool]
+
+    def get_tool_dict(self) -> dict[str, BaseTool]:
+        return self.tools
 
 
-def _leaks(path: Path) -> list[str]:
-    return [
-        f"{path.name}: {kind} {match.group(0)!r}"
-        for text in _strings(json.loads(path.read_text()))
-        for kind, pattern in LEAKS.items()
-        for match in pattern.finditer(text)
-    ]
+def _as_recorded(record: Sequence[RecordEntry]) -> dict[str, BaseTool]:
+    """Return one tool per recorded name, taking exactly the args it was called with."""
+    args: defaultdict[str, set[str]] = defaultdict(set)
+    for entry in record:
+        args[entry.call.tool_name] |= set(entry.call.args)
+    tools: dict[str, BaseTool] = {name: _tool(name, names) for name, names in args.items()}
+    tools[EXECUTE_TOOL_NAME] = execute
+    return tools
 
 
-def test_no_fixture_holds_a_phone_number_an_ip_or_unscrubbed_text() -> None:
-    leaks = [leak for path in sorted(CORPUS_DIR.glob("*.json")) for leak in _leaks(path)]
+def _tool(name: str, arg_names: set[str]) -> BaseTool:
+    async def run(**_: object) -> str:
+        raise RuntimeError(f"{name} is a corpus stand-in and never runs")
 
-    assert leaks == []
-
-
-def _id(case: tuple[CorpusRun, CorpusAttempt]) -> str:
-    run, attempt = case
-    return f"{run.run}@{attempt.position}"
-
-
-def _verdict(run: CorpusRun, attempt: CorpusAttempt) -> tuple[Verdict, list[PlaybookRefusal]]:
-    assert attempt.picks is not None
-    outcome = asyncio.run(
-        replay(
-            str(attempt.written.get("description") or ""),
-            attempt.picks,
-            entries(run.record, attempt.record_len),
-            run.replaces,
-        )
-    )
-    return (Verdict.REFUSED if outcome.issues else Verdict.ACCEPTED), outcome.refusals
-
-
-def test_the_corpus_holds_every_prod_attempt_since_september() -> None:
-    # 774 calls in prod traces from 2026-09-01 to 2026-11-03 (read-only count).
-    assert len(PROD) == 774
-    assert len([case for case in PROD if case[1].picks is not None]) > 200
-
-
-@pytest.mark.parametrize("case", EXPRESSIBLE, ids=[_id(case) for case in EXPRESSIBLE])
-def test_an_expressible_attempt_gets_its_recorded_verdict(
-    case: tuple[CorpusRun, CorpusAttempt],
-) -> None:
-    run, attempt = case
-
-    verdict, refusals = _verdict(run, attempt)
-
-    assert (verdict, refusals) == (attempt.expected, attempt.refusals)
-
-
-def test_no_prod_attempt_is_refused_for_anything_but_the_authors_own_choice() -> None:
-    refused = {
-        _id((run, attempt)): attempt.refusals
-        for run, attempt in PROD
-        if attempt.expected is Verdict.REFUSED
-    }
-    not_chosen = {
-        case: kinds for case, kinds in refused.items() if not set(kinds) <= AUTHOR_CHOICE_REFUSALS
-    }
-
-    assert not_chosen == {}
-
-
-def test_a_time_layout_refusal_is_tallied_as_the_authors_choice() -> None:
-    """It names the {"$time", "format"} slot to write, so the author sent the wrong layout."""
-    attempt = CorpusAttempt(
-        position=0,
-        record_len=1,
-        written={},
-        old_outcome=OldOutcome.REFUSED,
-        expected=Verdict.REFUSED,
-        refusals=[PlaybookRefusal.TIME_LAYOUT],
+    schema = {"type": "object", "properties": {arg: {} for arg in sorted(arg_names)}}
+    return StructuredTool.from_function(
+        coroutine=run, name=name, description=f"{name}, as recorded.", args_schema=schema
     )
 
-    assert _tally_key(attempt) == "refused:time_layout"
+
+async def _issues(run: CorpusRun, chosen: CorpusPicks) -> list[PlaybookIssue]:
+    record = record_entries(run.record[: chosen.record_len], PLAYBOOK_UNPICKABLE_TOOLS)
+    built = build_playbook(chosen.description, chosen.picks, record)
+    if built.body is None:
+        return built.issues
+    registry = _Registry(_as_recorded(record))
+    with patch.object(parser, "get_tool_registry", AsyncMock(return_value=registry)):
+        return (await validate_playbook(built.body, built.sources)).issues
 
 
-def test_every_unexpressible_attempt_says_why() -> None:
-    silent = [
-        _id((run, attempt))
-        for run, attempt in ATTEMPTS
-        if attempt.picks is None and (attempt.unmappable is None or not attempt.unmappable_detail)
-    ]
-
-    assert silent == []
-
-
-@pytest.mark.parametrize(
-    "case",
-    [case for case in ATTEMPTS if case[1].unmappable is Unmappable.STEP_NEVER_RAN],
-    ids=_id,
-)
-def test_a_step_that_never_ran_is_absent_from_the_record_the_author_saw(
-    case: tuple[CorpusRun, CorpusAttempt],
+@pytest.mark.parametrize(("run", "chosen"), CASES)
+def test_picks_over_a_real_run_get_the_verdict_they_got(
+    run: CorpusRun, chosen: CorpusPicks
 ) -> None:
-    run, attempt = case
-    tool = attempt.unmappable_detail.split(";")[0]
-
-    ran = {entry.call.tool_name for entry in entries(run.record, attempt.record_len)}
-
-    assert tool not in ran
+    refused = {issue.kind for issue in asyncio.run(_issues(run, chosen))}
+    assert refused == set(chosen.refusals)
 
 
-@pytest.mark.parametrize(
-    "case",
-    [case for case in ATTEMPTS if case[1].unmappable is Unmappable.EMPTY_RECORD],
-    ids=_id,
-)
-def test_an_empty_record_holds_no_pickable_call(case: tuple[CorpusRun, CorpusAttempt]) -> None:
-    run, attempt = case
-
-    assert entries(run.record, attempt.record_len) == []
+def test_the_corpus_is_there() -> None:
+    assert len(CASES) == 225

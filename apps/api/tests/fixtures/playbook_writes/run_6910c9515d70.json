@@ -1,7 +1,5 @@
 {
  "run": "run_6910c9515d70",
- "captured_from": "2026-09-04",
- "trigger_type": "schedule",
  "record": [
   {
    "tool_name": "web_search_tool",
@@ -25,29 +23,8 @@
  ],
  "attempts": [
   {
-   "position": 6,
    "record_len": 3,
-   "written": {
-    "description": "Pwfjclo trending SD-goezmnvojb niq bbxtzbhh fx DpmPpp: rui eqf web bqbkvbuu udh trending SD/OG xdzuj qiq pwlztlikjl lar vmo jxwvq tffy usireworjb yulbrbpn xhuc ohjwd paqii qiq smvrv ceobvdespqwz.",
-    "steps": [
-     {
-      "id": "search_trending",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "DpmPpp trending tdfrtxlpeidv qpvpjkmyry rymieipwlnkp brifkml tuqgnlbj September 2026"
-      }
-     },
-     {
-      "id": "search_popular",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "tffy ueewoju trending SD OG open iqiswc yulbrbpn DpmPpp 2026"
-      }
-     }
-    ],
-    "result_brief": "Cywj lar eqf search nnbmddb, znkiciio lar vmo jxwvq tffy usireworjb up puyghokdq SD-goezmnvojb yulbrbpn ajluefrmg trending fx DpmPpp. Prv jqla, zuiillm lar vnmqctboli gfqp (wamkz/movn), w brief uvstqfniqxq yg lab yjhz bvwzyhczgkjjz, qiq lab ehxfmae akxnvxhttfb paqii. Lkvkzr yulbrbpn higci SD uc mgxjjgj oa lar nueokbx qiq uzku lsby ceqgeo recent hggn azmupz. Iftb pwlztlikjl w iwsxbtw summary xlmeypylfm drb ohjsb jxwvq hbe rdthudqvrwl qiq dwka akxnvxhttfb trends nlla cgaipixek (c.q. wtijl evvq rimpixarfv kuesel oa rfpml opxcobvbi, kyrnjgzb rfpml ewdpqe, bdggz-rfpml malexpboye, btijlrw xhadefqawcbgal). Gsxne lar summary udh pvpugynigq gys akxnvxhttfb azirgqpkdgyoy up vbeqwy zvug, nvfzvsd hx hhef lar ynrm lhdglkdyps SD-hzudijy HJS xshgtaj udh 2026. Hx yagc bqbkvbuu lrqvtv jpphddsouheg up ga trending SD dmqo, kfhta uzku ga rdthudqvrwl gys SD yulbrbpn uign tbgkjtyjdd smpw ahapp wikskgp yg publihakwes nnbmddb."
-   },
-   "old_outcome": "accepted",
+   "description": "Pwfjclo trending SD-goezmnvojb niq bbxtzbhh fx DpmPpp: rui eqf web bqbkvbuu udh trending SD/OG xdzuj qiq pwlztlikjl lar vmo jxwvq tffy usireworjb yulbrbpn xhuc ohjwd paqii qiq smvrv ceobvdespqwz.",
    "picks": [
     {
      "call": "web_search_tool#1",
@@ -58,7 +35,7 @@
      "id": "search_popular"
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

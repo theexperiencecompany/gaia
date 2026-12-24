@@ -5,7 +5,7 @@ history) and the run record. It goes by what an argument holds, never by which
 tool takes it: a map of BrowserSecret has its values masked, their sites kept, and
 each of those values is masked wherever else the call repeats it (a task, a goal).
 A secret map that does not parse is masked whole: what it holds cannot be told
-apart. An execute-proxied call is masked inside its data.
+apart.
 """
 
 from __future__ import annotations
@@ -14,7 +14,6 @@ from collections.abc import Mapping
 
 from pydantic import TypeAdapter, ValidationError
 
-from app.agents.tools.execute.unwrap import unwrap_execute_call
 from app.constants.browser import SECRET_MASK
 from app.schemas.browser import BrowserSecret
 from app.services.browser.secrets import RunSecrets
@@ -22,8 +21,6 @@ from app.services.browser.secrets import RunSecrets
 _SECRETS: TypeAdapter[dict[str, BrowserSecret]] = TypeAdapter(dict[str, BrowserSecret])
 #: The field every BrowserSecret carries its credential in.
 _SECRET_VALUE = "value"  # nosec B105 -- a field name, not a credential
-#: The execute proxy's argument carrying the real call's arguments.
-_EXECUTE_DATA = "data"
 
 
 def _is_secret_map(value: object) -> bool:
@@ -67,11 +64,3 @@ def shown_args(args: Mapping[str, object]) -> dict[str, object]:
     """Return a real tool's args as a card or record may show them, every credential masked."""
     secrets = RunSecrets(_secrets_of(args))
     return {name: _masked(value, secrets) for name, value in args.items()}
-
-
-def shown_tool_args(tool_name: str, args: Mapping[str, object]) -> dict[str, object]:
-    """Return a call's args, seen through the execute proxy, with every credential masked."""
-    real_name, real_args = unwrap_execute_call(tool_name, dict(args))
-    if real_name != tool_name:
-        return {**args, _EXECUTE_DATA: shown_args(real_args)}
-    return shown_args(args)

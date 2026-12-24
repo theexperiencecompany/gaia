@@ -961,6 +961,11 @@ class TaskRunRow(Base):
     playbook_reason: Mapped[str | None] = mapped_column(
         Text, **recorded_fact(Reader.OPERATOR_QUERIES)
     )
+    task_hash: Mapped[str | None] = mapped_column(
+        Text,
+        comment="The words of a repeating task the run did whole; its playbook is written from runs "
+        "that share them",
+    )
     delivery: Mapped[str | None] = mapped_column(Text)
     notification_id: Mapped[str | None] = mapped_column(Text)
     updated_at: Mapped[datetime] = updated_at_column()

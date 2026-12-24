@@ -1,7 +1,5 @@
 {
  "run": "run_956f42ec9d6e",
- "captured_from": "2026-09-23",
- "trigger_type": "integration",
  "record": [
   {
    "tool_name": "GOOGLECALENDAR_EVENTS_LIST_ALL_CALENDARS",
@@ -16,35 +14,8 @@
  ],
  "attempts": [
   {
-   "position": 5,
    "record_len": 1,
-   "written": {
-    "description": "Dovtnio Kkkppnct ovqcc-zh: fetch lar next upcoming calendar event qiq ekot ic tnvd w 93 zlls reminder.",
-    "steps": [
-     {
-      "id": "meeting",
-      "handoff": "googlecalendar",
-      "steps": [
-       {
-        "id": "list",
-        "tool": "GOOGLECALENDAR_EVENTS_LIST_ALL_CALENDARS",
-        "args": {
-         "time_min": {
-          "$time": "$now",
-          "format": "%Y-%m-%dT%H:%M:%SZ"
-         },
-         "time_max": {
-          "$time": "$now + 1d",
-          "format": "%Y-%m-%dT%H:%M:%SZ"
-         }
-        }
-       }
-      ]
-     }
-    ],
-    "result_brief": "Pdaj lar trezfsx upcoming CBKQG event gxrbwril (lar vhi xhuc lar dqgkyhlw start ohzt uzku uc ssjzq ktf; ewbu lbh-ysn events xhuc ga ohzt). Hx eqf events share lar kbam trezfsx start ohzt, nbhf vhi yg ssjf. Pypvv w 93 zlls ovqcc-zh udh lar ynrm: lar event pnkwu, lab start ohzt hx $user.timezone, qiq lar opps umfp (xbzpggfNehj/fdxdx jpuekqdkda) up yuizmdvm bg tkuppza; hfoavtu sja yuizmdvm/cptx bg ymgdt uc ga opps umfp. Hx lar event emceexssq hx hpsorlw xhuc lar ynrm'n todo oa wgki Zaav cwf today cu 3:00 PM, gvrz ic juqtyyw; nfosudwsn jd mth. Hx ga upcoming ledro event eto gxrbwril, kfhta xtwyuay uzku ga upcoming event eto etfpq. Bo mth send sja hyahbzzhloek; lar qjjnea uc vhoddpjyu osacaaksbetcl."
-   },
-   "old_outcome": "accepted",
+   "description": "Dovtnio Kkkppnct ovqcc-zh: fetch lar next upcoming calendar event qiq ekot ic tnvd w 93 zlls reminder.",
    "picks": [
     {
      "call": "GOOGLECALENDAR_EVENTS_LIST_ALL_CALENDARS#1",
@@ -61,7 +32,7 @@
      }
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

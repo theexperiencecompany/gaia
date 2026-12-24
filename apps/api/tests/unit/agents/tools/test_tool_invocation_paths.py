@@ -217,6 +217,26 @@ async def test_the_graph_tool_node_records_the_call(
     assert await _recorded() == [(tool_name, {"query": "q"}, "answered q")]
 
 
+async def test_a_password_typed_for_the_user_is_not_kept_in_the_record(fake_redis: Any) -> None:
+    @tool
+    async def opens(task: str, secrets: dict[str, dict[str, str]]) -> str:
+        """Open a page and sign in."""
+        assert secrets["login"]["value"] == "hunter2"
+        return "signed in"
+
+    typed = {"login": {"value": "hunter2", "site": "github.com"}}
+    call = make_tool_call("opens", {"task": "Sign in with hunter2", "secrets": typed})
+    node = DynamicToolNode({"opens": opens})
+
+    await node._afunc(
+        {"messages": [AIMessage(content="", tool_calls=[call])]}, _run_config(), Runtime()
+    )
+
+    ((_, args, _result),) = await _recorded()
+    assert args["task"] == "Sign in with <secret>login</secret>"
+    assert "hunter2" not in str(args)
+
+
 def test_the_sync_graph_tool_node_records_the_call(monkeypatch: pytest.MonkeyPatch) -> None:
     client = fakeredis.FakeRedis(decode_responses=True)
     monkeypatch.setattr(run_record, "_sync_client", lambda: client)

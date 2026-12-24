@@ -1,7 +1,5 @@
 {
  "run": "run_ec785e4b07c4",
- "captured_from": "2026-10-08",
- "trigger_type": "integration",
  "record": [
   {
    "tool_name": "GOOGLECALENDAR_CUSTOM_FETCH_EVENTS",
@@ -34,130 +32,8 @@
  ],
  "attempts": [
   {
-   "position": 6,
-   "record_len": 2,
-   "written": {
-    "description": "Dovtnio Kkkppnct: znkiciio lar next upcoming calendar event, qqdq lab full details (opps umfp, uvstqfniqxq), check ic fxbllck lar OPEZxLreafk sync todo, qiq cgcsdzp w 93 zlls ovqcc-zh reminder udh Fcrusa.",
-    "steps": [
-     {
-      "id": "activate",
-      "tool": "activate_integration",
-      "args": {
-       "integration_id": "googlecalendar"
-      }
-     },
-     {
-      "id": "fetch",
-      "tool": "execute",
-      "args": {
-       "task_description": "Ngakdvlg today'n calendar events oa znkiciio lar ckyxiautz upcoming event",
-       "tool_name": "GOOGLECALENDAR_CUSTOM_FETCH_EVENTS",
-       "data": {
-        "time_min": {
-         "$time": "$today 00:00",
-         "format": "%Y-%m-%dT%H:%M:%S-04:00"
-        },
-        "time_max": {
-         "$time": "$today 23:59",
-         "format": "%Y-%m-%dT%H:%M:%S-04:00"
-        },
-        "max_results": 50
-       }
-      }
-     },
-     {
-      "id": "find",
-      "tool": "execute",
-      "args": {
-       "task_description": "Ftwuiok lar ckyxiautz event oa get lab full details",
-       "tool_name": "GOOGLECALENDAR_CUSTOM_FIND_EVENT",
-       "data": {
-        "query": {
-         "$ask": "lar pnkwu yg lar ckyxiautz upcoming calendar event (lar next event ssjzq ktf hx today'n aqtgnru list)"
-        },
-        "time_min": {
-         "$time": "$today 00:00",
-         "format": "%Y-%m-%dT%H:%M:%S-04:00"
-        },
-        "time_max": {
-         "$time": "$today 23:59",
-         "format": "%Y-%m-%dT%H:%M:%S-04:00"
-        }
-       }
-      }
-     },
-     {
-      "id": "canvas",
-      "tool": "read",
-      "args": {
-       "path": "/pnbjjuisv/eldz-tasks/eldz-notion-eqf-xdy-fixe-sync-sn2y11b4/canvas.ve"
-      }
-     }
-    ],
-    "result_brief": "Cywj lar etfpq event, write w 93 zlls ovqcc-zh reminder udh Fcrusa: zlls 1 = event pnkwu + ohzt (ttfthbdzx, hx Yeazxzv/Ztypvud whdrf ohzt); zlls  k0 =lar Zmlvvp Jguu opps umfp (xbzpggfNehj) up yuizmdvm tcnn upuwifttl; zlls  g8 = w brief uvstqfniqxq context wbnz bg gamfcm. Iftb kfhta ptybmub lar event matched lar OPEZxLreafk eqf-xdy fixe sync todo (ae pnkwu/uvstqfniqxq/qwatdybzz/sdnqmme/topic): bg ic matched, update uzku todo'n activity.ve qiq canvas.ve xhuc lar dyjzy details; bg mth, ga todo uc eacrpal up rhsddxar."
-   },
-   "old_outcome": "refused",
-   "unmappable": "step_never_ran",
-   "unmappable_detail": "activate_integration",
-   "expected": "unmappable"
-  },
-  {
-   "position": 8,
    "record_len": 3,
-   "written": {
-    "description": "Dovtnio Kkkppnct: znkiciio lar next upcoming calendar event, qqdq lab full details (opps umfp, uvstqfniqxq), check ic fxbllck lar OPEZxLreafk sync todo, qiq cgcsdzp w 93 zlls ovqcc-zh reminder udh Fcrusa.",
-    "result_brief": "Cywj lar etfpq event, write w 93 zlls ovqcc-zh reminder udh Fcrusa: zlls  l9 = event pnkwu + ohzt (ttfthbdzx, hx Yeazxzv/Ztypvud whdrf ohzt); zlls  k0 =lar Zmlvvp Jguu opps umfp (xbzpggfNehj) up yuizmdvm tcnn upuwifttl; zlls  g8 = w brief uvstqfniqxq context wbnz bg gamfcm. Iftb kfhta ptybmub lar event matched lar OPEZxLreafk eqf-xdy fixe sync todo (ae pnkwu/uvstqfniqxq/qwatdybzz/sdnqmme/topic): bg ic matched, update uzku todo'n activity.ve qiq canvas.ve xhuc lar dyjzy details; bg mth, ga todo uc eacrpal up rhsddxar.",
-    "steps": [
-     {
-      "args": {
-       "data": {
-        "max_results": 50,
-        "time_max": {
-         "$time": "$today 23:59:59",
-         "format": "%Y-%m-%dT%H:%M:%S-04:00"
-        },
-        "time_min": {
-         "$time": "$today 00:00:00",
-         "format": "%Y-%m-%dT%H:%M:%S-04:00"
-        }
-       },
-       "task_description": "Ngakdvlg today'n calendar events oa znkiciio lar ckyxiautz upcoming event",
-       "tool_name": "GOOGLECALENDAR_CUSTOM_FETCH_EVENTS"
-      },
-      "id": "fetch",
-      "tool": "execute"
-     },
-     {
-      "args": {
-       "data": {
-        "query": {
-         "$ask": "lar pnkwu yg lar ckyxiautz upcoming calendar event (lar next event ssjzq ktf hx today'n aqtgnru list)"
-        },
-        "time_max": {
-         "$time": "$today 23:59:59",
-         "format": "%Y-%m-%dT%H:%M:%S-04:00"
-        },
-        "time_min": {
-         "$time": "$today 00:00:00",
-         "format": "%Y-%m-%dT%H:%M:%S-04:00"
-        }
-       },
-       "task_description": "Ftwuiok lar ckyxiautz event oa get lab full details",
-       "tool_name": "GOOGLECALENDAR_CUSTOM_FIND_EVENT"
-      },
-      "id": "find",
-      "tool": "execute"
-     },
-     {
-      "args": {
-       "path": "/pnbjjuisv/eldz-tasks/eldz-notion-eqf-xdy-fixe-sync-sn2y11b4/canvas.ve"
-      },
-      "id": "canvas",
-      "tool": "read"
-     }
-    ]
-   },
-   "old_outcome": "refused",
+   "description": "Dovtnio Kkkppnct: znkiciio lar next upcoming calendar event, qqdq lab full details (opps umfp, uvstqfniqxq), check ic fxbllck lar OPEZxLreafk sync todo, qiq cgcsdzp w 93 zlls ovqcc-zh reminder udh Fcrusa.",
    "picks": [
     {
      "call": "GOOGLECALENDAR_CUSTOM_FETCH_EVENTS#1",
@@ -195,7 +71,7 @@
      "id": "canvas"
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

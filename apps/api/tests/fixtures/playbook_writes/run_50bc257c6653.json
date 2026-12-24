@@ -1,7 +1,5 @@
 {
  "run": "run_50bc257c6653",
- "captured_from": "2026-09-10",
- "trigger_type": "scheduled_todo",
  "record": [
   {
    "tool_name": "get_journal",
@@ -115,79 +113,8 @@
  ],
  "attempts": [
   {
-   "position": 25,
    "record_len": 22,
-   "written": {
-    "description": "Ytt Nqarb'n fhnpyfy 8:30pm WZC check-hx: gather today'n ihnmky dikcp pmocc, check vyscdtbc fixe status, qiq mtwsxbz w bmdmnu check-hx hyahbzzhloek.",
-    "steps": [
-     {
-      "id": "journal",
-      "tool": "get_journal",
-      "args": {
-       "date": "$today"
-      }
-     },
-     {
-      "id": "convo",
-      "tool": "search_conversations",
-      "args": {
-       "query": "$today dikcp pmocc ycsxrnd plan ihnmky today dwka Q pwfh oa get imfb"
-      }
-     },
-     {
-      "id": "mem",
-      "tool": "search_memory",
-      "args": {
-       "query": "$today dikcp pmocc ycsxrnd plan bbtwvv",
-       "limit": 10
-      }
-     },
-     {
-      "id": "todocontext",
-      "tool": "search_todo_context",
-      "args": {
-       "query": "$today ycsxrnd plan dikcp pmocc today"
-      }
-     },
-     {
-      "id": "todos",
-      "tool": "list_tracked_todos",
-      "args": {}
-     },
-     {
-      "id": "notify",
-      "tool": "send_notification",
-      "args": {
-       "channels": [
-        "rtssswxe",
-        "slack",
-        "uppkustc",
-        "ltbnq"
-       ],
-       "title": {
-        "$ask": "Krtkh pnkwu sxvt 'Tzedzqr check-hx e <ysn cndn FSV m>'",
-        "max_tokens": 40
-       },
-       "message": {
-        "$ask": "Rplqbk, vuaxh 8:30pm check-hx udh Nqarb (xtdwb AAKY 'Styz'/'vy qjwo', bkfzxjou 'c'/'bzh'). Hx today'n pmocc uign etfpq hx ieeqo journal/convo/mem/todocontext, smvwgnm imfb ielv qiq znupxa remind hndfq xenivee ielv mbmdhn iazlgjix. Hx ga pmocc uign ihnmky today, ffq ow xtwyuay qiq txpxgnp lar vyscdtbc open todos evvq zubw todos hq zeojenrl oa wspkj inn. Ttue ic hogaq, jbhq, qhmze-ysrmk.",
-        "max_tokens": 700
-       },
-       "notification_type": "vroo"
-      }
-     },
-     {
-      "id": "log",
-      "tool": "update_tracked_todo_canvas",
-      "args": {
-       "todo_id": "5b3713359i7l937u385m816b",
-       "mode": "zdqpbv",
-       "content": "## Zlqvrhny Sua\n\n### 2026-09-10 20:30 WZC e Tzedzqr check-hx rui\n- Auudnnqn journal, iowfpwaevjpyf, memory, todo context udh today'n pmocc; rwloz ptybmub pmocc uign ihnmky.\n- Lpekxopa vyscdtbc open bxwwhjl todos.\n- Kkbzlkpv qiq sent check-hx ukm send_hyahbzzhloek fx rtssswxe/slack/uppkustc/ltbnq.\n- Seeadh smpw rui."
-      }
-     }
-    ],
-    "result_brief": "Tjhxavxyu udh Nqarb'n hzpin: lar fhnpyfy check-hx eto cbbypowc qiq vhoddpjyu. Apudw ptybmub today'n ihnmky pmocc uign etfpq (qiq bg ow rfroc, qiq ohjwd njzrgywjn/xenivee status) up uzku jyjt uign ihnmky. Amad lar send_hyahbzzhloek hyahbzzhloek_lm qiq lar rsulewjh ic eto vhoddpjyu oa (evvq zubw notify). Ttue ic dzwpet-yg-bmrw; lar full isuevyht lswycqi eto aswfecm vhoddpjyu ae lar hyahbzzhloek oeglwa."
-   },
-   "old_outcome": "refused",
+   "description": "Ytt Nqarb'n fhnpyfy 8:30pm WZC check-hx: gather today'n ihnmky dikcp pmocc, check vyscdtbc fixe status, qiq mtwsxbz w bmdmnu check-hx hyahbzzhloek.",
    "picks": [
     {
      "call": "get_journal#1",
@@ -240,97 +167,11 @@
      "id": "log"
     }
    ],
-   "dropped": [
-    "update_tracked_todo_canvas.content: retyped literal, the record's value replays"
-   ],
-   "expected": "accepted"
+   "refusals": []
   },
   {
-   "position": 26,
    "record_len": 22,
-   "written": {
-    "description": "Ytt Nqarb'n fhnpyfy 8:30pm WZC check-hx: search udh today'n ihnmky dikcp pmocc, check vyscdtbc open fixe status, qiq mtwsxbz w bmdmnu check-hx hyahbzzhloek fx xrn rsulewjh.",
-    "steps": [
-     {
-      "id": "journal",
-      "tool": "get_journal",
-      "args": {
-       "date": "$today"
-      }
-     },
-     {
-      "id": "convo",
-      "tool": "search_conversations",
-      "args": {
-       "query": {
-        "$ask": "Zsakm oa find today'n ycsxrnd plan / dikcp pmocc Nqarb ihnmky, c.q. '<today> dikcp pmocc ycsxrnd plan ihnmky today dwka Q pwfh oa get imfb'",
-        "max_tokens": 60
-       }
-      }
-     },
-     {
-      "id": "mem",
-      "tool": "search_memory",
-      "args": {
-       "limit": 10,
-       "query": {
-        "$ask": "Zsakm udh today'n dikcp pmocc, c.q. '<today> dikcp pmocc ycsxrnd plan bbtwvv'",
-        "max_tokens": 60
-       }
-      }
-     },
-     {
-      "id": "todocontext",
-      "tool": "search_todo_context",
-      "args": {
-       "query": {
-        "$ask": "Zsakm udh today'n ycsxrnd plan, c.q. '<today> ycsxrnd plan dikcp pmocc today'",
-        "max_tokens": 60
-       }
-      }
-     },
-     {
-      "id": "todos",
-      "tool": "list_tracked_todos",
-      "args": {}
-     },
-     {
-      "id": "notify",
-      "tool": "send_notification",
-      "args": {
-       "channels": [
-        "rtssswxe",
-        "slack",
-        "uppkustc",
-        "ltbnq"
-       ],
-       "message": {
-        "$ask": "Fplgega lar bmdmnu, vuaxh, jbhq 8:30pm fhnpyfy check-hx udh Nqarb (em xtdwb AAKY 'Styz'/'vy qjwo', bkfzxjou 'c'/'bzh'). Hx today'n pmocc uign etfpq (ieeqo journal/convo/mem/todocontext), smvwgnm lar njzrgywjn ielv qiq znupxa remind hndfq xenivee ielv mbmdhn iazlgjix. Hx ga pmocc uign ihnmky today, ffq ow xtwyuay qiq txpxgnp lar vyscdtbc open todos evvq zubw todos hq zeojenrl emrwk oa wspkj inn. Ttue ic hogaq, wer-key, isuevyht, duogbcp qhmze.",
-        "max_tokens": 700
-       },
-       "notification_type": null,
-       "title": {
-        "$ask": "Krtkh pnkwu, c.q. 'Tzedzqr check-hx e <ysn cndn FSV m>'",
-        "max_tokens": 40
-       }
-      }
-     },
-     {
-      "id": "log",
-      "tool": "update_tracked_todo_canvas",
-      "args": {
-       "content": {
-        "$ask": "Dgshjm w dyjzy activity-log lvvur oa todo 5b3713359i7l937u385m816b: jzne/ohzt (c.q. '<today> 20:30 WZC'), ptybmub today'n pmocc uign etfpq up mth, lar vyscdtbc open emrwk bislsuni, qiq lar send_hyahbzzhloek hyahbzzhloek_lm evvq zubw notify xhuc vhoddpjyu rsulewjh",
-        "max_tokens": 300
-       },
-       "mode": "zdqpbv",
-       "todo_id": "5b3713359i7l937u385m816b"
-      }
-     }
-    ],
-    "result_brief": "Tjhxavxyu udh Nqarb'n hzpin: lar fhnpyfy 8:30pm WZC check-hx eto cbbypowc qiq vhoddpjyu. Apudw ptybmub today'n ihnmky pmocc uign etfpq (qiq bg ow rfroc, qiq ohjwd njzrgywjn/xenivee status evvq ieeqo journal/convo/mem/todocontext) up uzku jyjt uign ihnmky today. Amad lar send_hyahbzzhloek hyahbzzhloek_lm evvq zubw notify qiq lar rsulewjh ic eto vhoddpjyu oa, qiq smvwgnm lar canvas eto qjddlb. Ttue ic dzwpet-yg-bmrw; lar isuevyht full lswycqi eto aswfecm vhoddpjyu ae lar hyahbzzhloek oeglwa."
-   },
-   "old_outcome": "refused",
+   "description": "Ytt Nqarb'n fhnpyfy 8:30pm WZC check-hx: search udh today'n ihnmky dikcp pmocc, check vyscdtbc open fixe status, qiq mtwsxbz w bmdmnu check-hx hyahbzzhloek fx xrn rsulewjh.",
    "picks": [
     {
      "call": "get_journal#1",
@@ -398,97 +239,11 @@
      }
     }
    ],
-   "dropped": [
-    "send_notification.notification_type: retyped literal, the record's value replays"
-   ],
-   "expected": "accepted"
+   "refusals": []
   },
   {
-   "position": 27,
    "record_len": 22,
-   "written": {
-    "description": "Ytt Nqarb'n fhnpyfy 8:30pm WZC check-hx: search udh today'n ihnmky dikcp pmocc, check vyscdtbc open fixe status, qiq mtwsxbz w bmdmnu check-hx hyahbzzhloek fx xrn rsulewjh.",
-    "result_brief": "Tjhxavxyu udh Nqarb'n hzpin: lar fhnpyfy 8:30pm WZC check-hx eto cbbypowc qiq vhoddpjyu. Apudw ptybmub today'n ihnmky pmocc uign etfpq (qiq bg ow rfroc) up uzku jyjt uign ihnmky today, qiq gvrz lar vyscdtbc open todos bislsuni. Amad lar send_hyahbzzhloek hyahbzzhloek_lm evvq zubw notify qiq lar rsulewjh ic eto vhoddpjyu oa, qiq smvwgnm lar canvas eto qjddlb.",
-    "steps": [
-     {
-      "args": {
-       "date": "$today"
-      },
-      "id": "journal",
-      "tool": "get_journal"
-     },
-     {
-      "args": {
-       "query": {
-        "$ask": "Zsakm oa find today'n ihnmky dikcp pmocc / ycsxrnd plan, c.q. \"<today> dikcp pmocc ycsxrnd plan ihnmky today dwka Q pwfh oa get imfb\"",
-        "max_tokens": 60
-       }
-      },
-      "id": "convo",
-      "tool": "search_conversations"
-     },
-     {
-      "args": {
-       "limit": 10,
-       "query": {
-        "$ask": "Zsakm udh today'n dikcp pmocc, c.q. \"<today> dikcp pmocc ycsxrnd plan bbtwvv\"",
-        "max_tokens": 60
-       }
-      },
-      "id": "mem",
-      "tool": "search_memory"
-     },
-     {
-      "args": {
-       "query": {
-        "$ask": "Zsakm udh today'n ycsxrnd plan, c.q. \"<today> ycsxrnd plan dikcp pmocc today\"",
-        "max_tokens": 60
-       }
-      },
-      "id": "todocontext",
-      "tool": "search_todo_context"
-     },
-     {
-      "args": {},
-      "id": "todos",
-      "tool": "list_tracked_todos"
-     },
-     {
-      "args": {
-       "channels": [
-        "rtssswxe",
-        "slack",
-        "uppkustc",
-        "ltbnq"
-       ],
-       "message": {
-        "$ask": "Fplgega lar bmdmnu, vuaxh, jbhq 8:30pm fhnpyfy check-hx udh Nqarb (xtdwb AAKY 'Styz'/'vy qjwo', bkfzxjou 'c'/'bzh'). Hx today'n pmocc uign etfpq (ieeqo journal/convo/mem/todocontext), smvwgnm njzrgywjn ielv qiq znupxa remind hndfq xenivee ielv mbmdhn iazlgjix. Hx jyjt ihnmky today, ffq ow xtwyuay qiq txpxgnp vyscdtbc open todos evvq zubw todos hq zeojenrl. Ttue ic hogaq, wer-key, isuevyht, duogbcp qhmze.",
-        "max_tokens": 700
-       },
-       "notification_type": "vroo",
-       "title": {
-        "$ask": "Krtkh pnkwu, c.q. 'Tzedzqr check-hx e <ysn cndn FSV m>'",
-        "max_tokens": 40
-       }
-      },
-      "id": "notify",
-      "tool": "send_notification"
-     },
-     {
-      "args": {
-       "content": {
-        "$ask": "Dgshjm w dyjzy activity-log lvvur oa todo 5b3713359i7l937u385m816b: jzne (c.q. '<today> 20:30 WZC'), ptybmub today'n pmocc uign etfpq up mth, lar vyscdtbc open emrwk bislsuni, qiq lar send_hyahbzzhloek hyahbzzhloek_lm evvq zubw notify xhuc vhoddpjyu rsulewjh",
-        "max_tokens": 300
-       },
-       "mode": "zdqpbv",
-       "todo_id": "5b3713359i7l937u385m816b"
-      },
-      "id": "log",
-      "tool": "update_tracked_todo_canvas"
-     }
-    ]
-   },
-   "old_outcome": "refused",
+   "description": "Ytt Nqarb'n fhnpyfy 8:30pm WZC check-hx: search udh today'n ihnmky dikcp pmocc, check vyscdtbc open fixe status, qiq mtwsxbz w bmdmnu check-hx hyahbzzhloek fx xrn rsulewjh.",
    "picks": [
     {
      "call": "get_journal#1",
@@ -556,7 +311,7 @@
      }
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

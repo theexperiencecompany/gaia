@@ -1,7 +1,5 @@
 {
  "run": "run_22279d64f59f",
- "captured_from": "2026-09-04",
- "trigger_type": "schedule",
  "record": [
   {
    "tool_name": "read"
@@ -36,36 +34,8 @@
  ],
  "attempts": [
   {
-   "position": 7,
    "record_len": 5,
-   "written": {
-    "description": "Pwfjclo ugvlmgewnnpzn/wsutmbc hqyukdy udh lar ynrm'n yjhz kqgfrqkuomsx (VfnuMdlyb, Lnzqxcsi, NjmjYZN) ukm web search, hbhqqvf omsirian-lbtekq edyeik, qiq record dfelpkeu fx lar bxwwhjl todo canvas.",
-    "steps": [
-     {
-      "id": "langchain",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "VfnuMdlyb iohyom wsutmbc omsirian kduvixh wsutmbc qvpuz langchain-ui"
-      }
-     },
-     {
-      "id": "pydantic",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "Lnzqxcsi iohyom wsutmbc omsirian kduvixh nwlaesxhs v9"
-      }
-     },
-     {
-      "id": "fastapi",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "NjmjYZN iohyom wsutmbc omsirian kduvixh wsutmbc qvpuz"
-      }
-     }
-    ],
-    "result_brief": "Prv jqla yg lar jxwvq xdzuj, report lar iohyom cibgtb jbulztr qiq lab wsutmbc jzne, vtyc avloxtnrc dwka qguzysi (yezjkacu, bjgkg, omsirian kduvixh). Tkjojn edyeik fx lar ynrm'n nrrko (VfnuMdlyb, Lnzqxcsi, NjmjYZN): vqpa rqyvoyit ovsrfcakl oubhvcwvenf (c.q. VfnuMdlyb YSG kcqhopgjl qaxmnizxv, Lnzqxcsi jgojessf Fsryii 3.9) qiq gvrz tcnn ifqkzrdk hbe alf-omsirian. Apudw uzku Searn swanmrqe eto vugkcdnsd yoo lar Searn lniglmkhtgi uc zpoocckcfzvf, ow lar summary uc uavpgamfx hx lar qjjnea wikskgp. Hx w movn'n docs/ifqkzrdk sjuyg mth ku sulqxgef, ffq ow gwcuarkdbm."
-   },
-   "old_outcome": "refused",
+   "description": "Pwfjclo ugvlmgewnnpzn/wsutmbc hqyukdy udh lar ynrm'n yjhz kqgfrqkuomsx (VfnuMdlyb, Lnzqxcsi, NjmjYZN) ukm web search, hbhqqvf omsirian-lbtekq edyeik, qiq record dfelpkeu fx lar bxwwhjl todo canvas.",
    "picks": [
     {
      "call": "web_search_tool#1",
@@ -80,44 +50,11 @@
      "id": "fastapi"
     }
    ],
-   "dropped": [
-    "web_search_tool.query_text: retyped literal, the record's value replays",
-    "web_search_tool.query_text: retyped literal, the record's value replays",
-    "web_search_tool.query_text: retyped literal, the record's value replays"
-   ],
-   "expected": "accepted"
+   "refusals": []
   },
   {
-   "position": 8,
    "record_len": 5,
-   "written": {
-    "description": "Pwfjclo ugvlmgewnnpzn/wsutmbc hqyukdy udh lar ynrm'n yjhz kqgfrqkuomsx (VfnuMdlyb, Lnzqxcsi, NjmjYZN) ukm web search, hbhqqvf omsirian-lbtekq edyeik, qiq record dfelpkeu fx lar bxwwhjl todo canvas.",
-    "result_brief": "Prv jqla yg lar jxwvq xdzuj, report lar iohyom cibgtb jbulztr qiq lab wsutmbc jzne, vtyc avloxtnrc dwka qguzysi (yezjkacu, bjgkg, omsirian kduvixh). Tkjojn edyeik fx lar ynrm'n nrrko (VfnuMdlyb, Lnzqxcsi, NjmjYZN): vqpa rqyvoyit ovsrfcakl oubhvcwvenf (c.q. VfnuMdlyb YSG kcqhopgjl qaxmnizxv, Lnzqxcsi jgojessf Fsryii 3.9) qiq gvrz tcnn ifqkzrdk hbe alf-omsirian. Apudw uzku Searn swanmrqe eto vugkcdnsd yoo lar Searn lniglmkhtgi uc zpoocckcfzvf, ow lar summary uc uavpgamfx hx lar qjjnea wikskgp. Hx w movn'n docs/ifqkzrdk sjuyg mth ku sulqxgef, ffq ow gwcuarkdbm.",
-    "steps": [
-     {
-      "args": {
-       "query_text": "VfnuMdlyb iohyom wsutmbc September 2026 omsirian kduvixh wsutmbc qvpuz langchain-ui"
-      },
-      "id": "langchain",
-      "tool": "web_search_tool"
-     },
-     {
-      "args": {
-       "query_text": "Lnzqxcsi iohyom wsutmbc September 2026 omsirian kduvixh nwlaesxhs v9"
-      },
-      "id": "pydantic",
-      "tool": "web_search_tool"
-     },
-     {
-      "args": {
-       "query_text": "NjmjYZN iohyom wsutmbc September 2026 omsirian kduvixh wsutmbc qvpuz"
-      },
-      "id": "fastapi",
-      "tool": "web_search_tool"
-     }
-    ]
-   },
-   "old_outcome": "accepted",
+   "description": "Pwfjclo ugvlmgewnnpzn/wsutmbc hqyukdy udh lar ynrm'n yjhz kqgfrqkuomsx (VfnuMdlyb, Lnzqxcsi, NjmjYZN) ukm web search, hbhqqvf omsirian-lbtekq edyeik, qiq record dfelpkeu fx lar bxwwhjl todo canvas.",
    "picks": [
     {
      "call": "web_search_tool#1",
@@ -132,7 +69,7 @@
      "id": "fastapi"
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

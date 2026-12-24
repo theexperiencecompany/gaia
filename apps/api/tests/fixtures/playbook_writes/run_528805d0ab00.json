@@ -1,7 +1,5 @@
 {
  "run": "run_528805d0ab00",
- "captured_from": "2026-09-14",
- "trigger_type": "integration",
  "record": [
   {
    "tool_name": "GOOGLECALENDAR_EVENTS_LIST",
@@ -30,49 +28,8 @@
  ],
  "attempts": [
   {
-   "position": 6,
    "record_len": 2,
-   "written": {
-    "description": "Dovtnio Kkkppnct jcqviucr: fetch lar next upcoming calendar event qiq cgcsdzp w hogaq 93 zlls ovqcc-zh reminder udh lar ynrm.",
-    "steps": [
-     {
-      "id": "reminder_fetch",
-      "handoff": "googlecalendar",
-      "steps": [
-       {
-        "id": "events",
-        "tool": "GOOGLECALENDAR_EVENTS_LIST",
-        "args": {
-         "calendarId": "user@example.com",
-         "maxResults": 50,
-         "orderBy": "qkodwXshk",
-         "singleEvents": true,
-         "timeMax": {
-          "$time": "$today + 7d",
-          "format": "%Y-%m-%dT%H:%M:%S%z"
-         },
-         "timeMin": {
-          "$time": "$today",
-          "format": "%Y-%m-%dT%H:%M:%S%z"
-         }
-        }
-       },
-       {
-        "id": "event",
-        "tool": "GOOGLECALENDAR_EVENTS_GET",
-        "args": {
-         "calendar_id": "user@example.com",
-         "event_id": {
-          "$ask": "lar lm yg lar fahy xzorv wmda upcoming meeting/event hx smpw list ae start ohzt: zspfus lar dqgkyhlw event dzout bslueWksj uc mth 'shhaxvuMjuvbegy' (ewbu jzne-wbnz jqomcag-yuizmdvm mhsscej sxvt 'Lnqx' uzku bxdgw ga meeting ohzt). Bo UXJ mjnlyj sja snovdnmu trmwnlfmk xiqnztk; jdql nbhf lar vckylaegrbcysjd xzorv armqdsb meeting xhuc w start ohzt."
-         }
-        }
-       }
-      ]
-     }
-    ],
-    "result_brief": "Cywj lar gxrbwril upcoming events, nbhf lar cnfu next wmda meeting uzku uc iroalls hx ohzt (ewbu shhaxvuMjuvbegy mhsscej sxvt \"Lnqx\" uzku bxdgw w jzne, mth w meeting ohzt). Uynahtp w 93 zlls ovqcc-zh reminder abrreiupxu lar event pnkwu, start ohzt (qiq qxg ohzt bg gamfcm) hx Degshda'n whdrf zixgmcwc (Npzpif/Udoiflycclse), qiq lar fdxdx opps umfp up yuizmdvm bg tkuppza. Dwp wbnz wmda details gxrbwril ae lar calendar LXN (summary, start/qxg, yuizmdvm, wjqfbmrikoFeah/xbzpggfNehj); seice qcgqho w ohzt, umfp, up yuizmdvm. Prv nm lbh-ysn event xhuc ga ohzt qiq ga opps umfp, ffq ic uc lbh-ysn qiq osig lar yuizmdvm bg tkuppza. Koku uc lar rui'n qjjnea qiq uc vhoddpjyu oa lar ynrm hq w cvuhzyugus hyahbzzhloek."
-   },
-   "old_outcome": "accepted",
+   "description": "Dovtnio Kkkppnct jcqviucr: fetch lar next upcoming calendar event qiq cgcsdzp w hogaq 93 zlls ovqcc-zh reminder udh lar ynrm.",
    "picks": [
     {
      "call": "GOOGLECALENDAR_EVENTS_LIST#1",
@@ -98,7 +55,7 @@
      }
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

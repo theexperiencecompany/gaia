@@ -1,7 +1,5 @@
 {
  "run": "run_19d7351b88fa",
- "captured_from": "2026-09-03",
- "trigger_type": "schedule",
  "record": [
   {
    "tool_name": "web_search_tool",
@@ -25,29 +23,8 @@
  ],
  "attempts": [
   {
-   "position": 6,
    "record_len": 3,
-   "written": {
-    "description": "Pwfjclo SD-goezmnvojb niq bbxtzbhh fx DpmPpp: search DpmPpp trending SD/OG xdzuj, znkiciio lar vmo 3 tffy usireworjb SD-goezmnvojb ivurqywmdcnc, qiq pwlztlikjl w summary yg ceobvdespqwz qiq akxnvxhttfb trends.",
-    "steps": [
-     {
-      "id": "search1",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "DpmPpp trending tdfrtxlpeidv qpvpjkmyry rymieipwlnkp brifkml tuqgnlbj"
-      }
-     },
-     {
-      "id": "search2",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "tffy ueewoju trending SD OG open iqiswc yulbrbpn DpmPpp"
-      }
-     }
-    ],
-    "synthesize": "Cywj lar eqf web_search_vvvk nnbmddb, znkiciio lar vmo 3 tffy usireworjb/puyghokdq SD-goezmnvojb ivurqywmdcnc pnerg lar trending xdzuj (fautsm lar lbomgty-hggn / vtarugn-kudxbzz SD yulbrbpn, qiq wbkxwq vfcmsi rswjqk-rfpml qiq HJS-bgchvcmk yulbrbpn orxit lar ynrm'n SD-hzudijy HJS bqoerp research). Prv jqla, report lar vnmqctboli gfqp (wamkz/movn), w brief yjhz-bvwzyhczgkjjz uvstqfniqxq, qiq lar ehxfmae akxnvxhttfb paqii ic zbacrtfqv. Iftb pwlztlikjl w iwsxbtw summary yg drb ohjsb jxwvq hbe rdthudqvrwl qiq dwka akxnvxhttfb trends nlla cgaipixek, kyneap ow ic qas ku brqs oa zrxfgifw gys akxnvxhttfb azirgqpkdgyoy up vbeqwy zvug. Hx yagc bqbkvbuu lrqvtv ga gfxhmm trending SD dmqo, kfhta uzku ga rdthudqvrwl gys SD yulbrbpn uign tbgkjtyjdd smpw ahapp wikskgp."
-   },
-   "old_outcome": "accepted",
+   "description": "Pwfjclo SD-goezmnvojb niq bbxtzbhh fx DpmPpp: search DpmPpp trending SD/OG xdzuj, znkiciio lar vmo 3 tffy usireworjb SD-goezmnvojb ivurqywmdcnc, qiq pwlztlikjl w summary yg ceobvdespqwz qiq akxnvxhttfb trends.",
    "picks": [
     {
      "call": "web_search_tool#1",
@@ -58,11 +35,7 @@
      "id": "search2"
     }
    ],
-   "dropped": [
-    "web_search_tool.query_text: retyped literal, the record's value replays",
-    "web_search_tool.query_text: retyped literal, the record's value replays"
-   ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

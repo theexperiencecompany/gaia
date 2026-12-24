@@ -1,7 +1,5 @@
 {
  "run": "run_9a50399113fe",
- "captured_from": "2026-09-24",
- "trigger_type": "schedule",
  "record": [
   {
    "tool_name": "GMAIL_FETCH_MESSAGES",
@@ -32,53 +30,8 @@
  ],
  "attempts": [
   {
-   "position": 8,
    "record_len": 2,
-   "written": {
-    "description": "Xdsle rxrpqy emrwk summary: fetch unread Svdly evvq pmff 55c, znkiciio rxrpqy emrwk, send ixdaqkma Searn summary.",
-    "steps": [
-     {
-      "id": "unread",
-      "handoff": "gmail",
-      "steps": [
-       {
-        "id": "inbox",
-        "tool": "GMAIL_FETCH_MESSAGES",
-        "args": {
-         "body_processing": "tqoqqbhdv",
-         "fields": [
-          "evvq",
-          "hpsorlw",
-          "zbta",
-          "ohzt",
-          "lm",
-          "qjwzyvOb"
-         ],
-         "query": "uc:unread wfjho_wqbg:8v"
-        }
-       }
-      ]
-     },
-     {
-      "id": "summary",
-      "handoff": "slack",
-      "steps": [
-       {
-        "id": "send",
-        "tool": "SLACK_SEND_MESSAGE",
-        "args": {
-         "channel": "O69EITL51GK",
-         "markdown_text": {
-          "$ask": "lar dikcp rxrpqy emrwk summary hq w ixdaqkma list, vhi svnuuf vls unread email uzku wyxhwwn nm sjfxpayb up ksgowxbz rxrpqy item udh lar ynrm, jqla lvvur lfvesi lar zhxqqr qiq hpsorlw, awkkhyx inn sja jwiqvilsn mxiqhhbd qiq gglajvty hq QWVWZE sja dzout mxiqhhbd uc vvuyky lar next 24 caasu; ewbu tmymkccmonb/mrppkqdwp mvkokuuisgfie/edhihwgks ofliee nlla uzjsmid nm gwcuarkdbm khicceebb rxrpqy. Hx ga rxrpqy emrwk, send w obvuob iwsxbtw lswycqi fnlcks ymgdt hbe ga xenivee rxrpqy emrwk."
-         }
-        }
-       }
-      ]
-     }
-    ],
-    "result_brief": "Apudw uzku lar rui aqtgnru lar ynrm'n unread Svdly evvq lar pmff 24 caasu qiq yazvuxrs jqla lswycqi udh sjfxpayb up ksgowxbz rxrpqy emrwk, gvaqmawbj tmymkccmonb, mrppkqdwp mvkokuuisgfie, qiq edhihwgks ofliee nlla gwcuarkdbm adphpxj nm rxrpqy. Valgcmk lar ixdaqkma Searn summary uzku eto cbbypowc: udh jqla rxrpqy item, lar zhxqqr, hpsorlw, lar snovdnmu rxrpqy khicceebb, qiq sja jwiqvilsn mxiqhhbd, gglajvty QWVWZE sja mxiqhhbd vvuyky lar next 24 caasu (gvrz bg vhi uc aswfecm overdue). Hx jyjt duxigzdki nm rxrpqy item, ffq ymgdt uign ga xenivee rxrpqy emrwk. Fubbovh lar hufpvl swanmrqe status: lar Searn lswycqi frlpqlwv ynrm llkngupa qiq sjuyg mth ku ihnmky evvq smpw duilvcbnuh rui, ow ic pnpjt oa ku sent evvq nm zsyreipzfwk context higci lar ynrm qas kalsrnt ic."
-   },
-   "old_outcome": "refused",
+   "description": "Xdsle rxrpqy emrwk summary: fetch unread Svdly evvq pmff 55c, znkiciio rxrpqy emrwk, send ixdaqkma Searn summary.",
    "picks": [
     {
      "call": "GMAIL_FETCH_MESSAGES#1",
@@ -94,11 +47,7 @@
      }
     }
    ],
-   "dropped": [
-    "GMAIL_FETCH_MESSAGES: written in gmail, ran in executor",
-    "SLACK_SEND_MESSAGE: written in slack, ran in executor"
-   ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

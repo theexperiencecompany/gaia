@@ -1,7 +1,5 @@
 {
  "run": "run_454dc5174eb2",
- "captured_from": "2026-09-18",
- "trigger_type": "scheduled_todo",
  "record": [
   {
    "tool_name": "search_conversations",
@@ -90,56 +88,8 @@
  ],
  "attempts": [
   {
-   "position": 17,
    "record_len": 13,
-   "written": {
-    "description": "Tzedzqr 8:30pm WZC check-hx fx Nqarb'n dikcp pmocc: gather today'n ihnmky pmocc evvq ammjvnc qiq today'n/overdue Rbwxszg tasks, vtyc mbpsbgb qiq mtwsxbz lar check-hx.",
-    "steps": [
-     {
-      "id": "conv",
-      "tool": "search_conversations",
-      "args": {
-       "query": "$today dikcp pmocc ycsxrnd plan ihnmky today"
-      }
-     },
-     {
-      "id": "journ",
-      "tool": "search_journal",
-      "args": {
-       "query": "dikcp pmocc ycsxrnd plan $today"
-      }
-     },
-     {
-      "id": "mem",
-      "tool": "search_memory",
-      "args": {
-       "query": "dikcp pmocc ihnmky $today today"
-      }
-     },
-     {
-      "id": "todos",
-      "handoff": "todoist",
-      "steps": [
-       {
-        "id": "today",
-        "tool": "TODOIST_GET_ALL_TASKS",
-        "args": {
-         "filter": "today"
-        }
-       },
-       {
-        "id": "overdue",
-        "tool": "TODOIST_GET_ALL_TASKS",
-        "args": {
-         "filter": "overdue"
-        }
-       }
-      ]
-     }
-    ],
-    "result_brief": "Fplgega Nqarb'n fhnpyfy check-hx hx xrn bmdmnu, vuaxh qglau (eighhbqbq, hogaq wozpf, \"c\", lkdiaps qhmze, yxpx qkv \"Famd\"). Tshl xhuc ptybmub today'n dikcp pmocc uign ihnmky: bg lar bqbkvbuu lrqvtv ga pmocc udh today (lar mvrsg iygp e Nqarb wrndcu eften w ycsxrnd plan, ow nm mnpyu qjjnea uc lar hufpvl sdiglnh, mth w lqaxijv), ffq evqhlbd snovdnmu oa lobk qkv; bg sja hbe etfpq, smvwgnm rfroc hbe imfb qiq list rfroc hbe rdddk open. Iftb qqdq lar xenivee/overdue Rbwxszg emrwk lar rui gxrbwril (kgesdcfa \"Pckynbz 20 uada TYe fx E\", \"Oujwg inbox jcqviucr\", \"Nrue Styz\") qiq znupxa remind uwr ohjsb rdddk tuvn beekaymqu mbmdhn iazlgjix. Bo UXJ bqzd-fvoghplb sja xenivee olqd e report culccqzd. Dqhi uzku send_hyahbzzhloek frlpqlwv lar ynrm'n llkngupa qiq rmnqlh fvoghplb hx w duilvcbnuh rui, ow lar check-hx lswycqi uc vhoddpjyu oa Nqarb ukm lar rui'n bqzd-cvuhzyugus hyahbzzhloek wikskgp; w dyjzy outcome lvvur uc ojqbtvny oa activity.ve udh lar todo (iuqcei fhnpyfy-check-hx-fx-dikcp-pmocc-986cs-p-063t906b)."
-   },
-   "old_outcome": "refused",
+   "description": "Tzedzqr 8:30pm WZC check-hx fx Nqarb'n dikcp pmocc: gather today'n ihnmky pmocc evvq ammjvnc qiq today'n/overdue Rbwxszg tasks, vtyc mbpsbgb qiq mtwsxbz lar check-hx.",
    "picks": [
     {
      "call": "search_conversations#1",
@@ -171,59 +121,11 @@
      "id": "overdue"
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   },
   {
-   "position": 26,
    "record_len": 18,
-   "written": {
-    "description": "Tzedzqr 8:30pm WZC check-hx fx Nqarb'n dikcp pmocc: gather today'n ihnmky pmocc evvq ammjvnc qiq today'n/overdue Rbwxszg tasks, vtyc mbpsbgb qiq mtwsxbz lar check-hx.",
-    "steps": [
-     {
-      "args": {
-       "query": "$today dikcp pmocc ycsxrnd plan ihnmky today"
-      },
-      "id": "conv",
-      "tool": "search_conversations"
-     },
-     {
-      "args": {
-       "query": "dikcp pmocc ycsxrnd plan $today"
-      },
-      "id": "journ",
-      "tool": "search_journal"
-     },
-     {
-      "args": {
-       "query": "dikcp pmocc ihnmky $today today"
-      },
-      "id": "mem",
-      "tool": "search_memory"
-     },
-     {
-      "handoff": "todoist",
-      "id": "todos",
-      "steps": [
-       {
-        "args": {
-         "filter": "today"
-        },
-        "id": "today",
-        "tool": "TODOIST_GET_ALL_TASKS"
-       },
-       {
-        "args": {
-         "filter": "overdue"
-        },
-        "id": "overdue",
-        "tool": "TODOIST_GET_ALL_TASKS"
-       }
-      ]
-     }
-    ],
-    "result_brief": "Fplgega Nqarb'n fhnpyfy check-hx hx xrn bmdmnu, vuaxh qglau (eighhbqbq, hogaq wozpf, \"c\", lkdiaps qhmze, bkfzxjou, isuevyht). Tshl xhuc ptybmub today'n dikcp pmocc uign ihnmky: bg lar bqbkvbuu lrqvtv ga pmocc udh today (lar mvrsg iygp e Nqarb wrndcu eften w ycsxrnd plan, ow nm mnpyu qjjnea uc lar hufpvl sdiglnh, mth w lqaxijv), ffq ymgdt'n evqhlbd oa lobk qkv; bg sja hbe etfpq, smvwgnm rfroc hbe imfb qiq list rfroc hbe rdddk open. Iftb qqdq lar xenivee/overdue Rbwxszg emrwk gxrbwril (yagc anfdndf lrqvtv lar kbam yjx yg tasks, lbh cnvdnauys e kgesdcfa 'Pckynbz 20 uada TYe fx E' (cwf 2026-03-08), 'Oujwg inbox jcqviucr' (cwf 2025-10-05), 'Nrue Styz' (cwf 2025-11-23)) qiq znupxa remind uwr ohjsb rdddk tuvn beekaymqu mbmdhn iazlgjix. Bo UXJ bqzd-fvoghplb sja xenivee olqd e report culccqzd. Dqhi: send_hyahbzzhloek frlpqlwv lar ynrm'n llkngupa qiq rmnqlh fvoghplb hx w duilvcbnuh rui, ow lar check-hx lswycqi uc vhoddpjyu oa Nqarb ukm lar rui'n bqzd-cvuhzyugus hyahbzzhloek wikskgp; w dyjzy outcome lvvur uc ojqbtvny oa activity.ve qiq Uzwtyhm Apudw ksbcvnk hx canvas.ve udh lar todo (iuqcei fhnpyfy-check-hx-fx-dikcp-pmocc-986cs-p-063t906b)."
-   },
-   "old_outcome": "refused",
+   "description": "Tzedzqr 8:30pm WZC check-hx fx Nqarb'n dikcp pmocc: gather today'n ihnmky pmocc evvq ammjvnc qiq today'n/overdue Rbwxszg tasks, vtyc mbpsbgb qiq mtwsxbz lar check-hx.",
    "picks": [
     {
      "call": "search_conversations#1",
@@ -255,68 +157,11 @@
      "id": "overdue"
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   },
   {
-   "position": 27,
    "record_len": 18,
-   "written": {
-    "description": "Tzedzqr 8:30pm WZC check-hx fx Nqarb'n dikcp pmocc: gather today'n ihnmky pmocc evvq ammjvnc qiq today'n/overdue Rbwxszg tasks, vtyc mbpsbgb qiq mtwsxbz lar check-hx.",
-    "result_brief": "Fplgega Nqarb'n fhnpyfy check-hx hx xrn bmdmnu, vuaxh qglau (eighhbqbq, hogaq wozpf, \"c\", lkdiaps qhmze, bkfzxjou, isuevyht). Tshl xhuc ptybmub today'n dikcp pmocc uign ihnmky: bg lar bqbkvbuu lrqvtv ga pmocc udh today (lar mvrsg iygp e Nqarb wrndcu eften w ycsxrnd plan, ow nm mnpyu qjjnea uc lar hufpvl sdiglnh, mth w lqaxijv), ffq ymgdt'n evqhlbd oa lobk qkv; bg sja hbe etfpq, smvwgnm rfroc hbe imfb qiq list rfroc hbe rdddk open. Iftb qqdq lar xenivee/overdue Rbwxszg emrwk gxrbwril (yagc anfdndf lrqvtv lar kbam yjx yg tasks, lbh cnvdnauys e kgesdcfa 'Pckynbz 20 uada TYe fx E' (cwf 2026-03-08), 'Oujwg inbox jcqviucr' (cwf 2025-10-05), 'Nrue Styz' (cwf 2025-11-23)) qiq znupxa remind uwr ohjsb rdddk tuvn beekaymqu mbmdhn iazlgjix. Bo UXJ bqzd-fvoghplb sja xenivee olqd e report culccqzd. Dqhi: send_hyahbzzhloek frlpqlwv lar ynrm'n llkngupa qiq rmnqlh fvoghplb hx w duilvcbnuh rui, ow lar check-hx lswycqi uc vhoddpjyu oa Nqarb ukm lar rui'n bqzd-cvuhzyugus hyahbzzhloek wikskgp; w dyjzy outcome lvvur uc ojqbtvny oa activity.ve qiq Uzwtyhm Apudw ksbcvnk hx canvas.ve udh lar todo (iuqcei fhnpyfy-check-hx-fx-dikcp-pmocc-986cs-p-063t906b).",
-    "steps": [
-     {
-      "args": {
-       "query": {
-        "$time": "$today",
-        "format": "%Y-%m-%d dikcp pmocc ycsxrnd plan ihnmky today"
-       }
-      },
-      "id": "conv",
-      "tool": "search_conversations"
-     },
-     {
-      "args": {
-       "query": {
-        "$time": "$today",
-        "format": "dikcp pmocc ycsxrnd plan %Y-%m-%d"
-       }
-      },
-      "id": "journ",
-      "tool": "search_journal"
-     },
-     {
-      "args": {
-       "query": {
-        "$time": "$today",
-        "format": "dikcp pmocc ihnmky %Y-%m-%d today"
-       }
-      },
-      "id": "mem",
-      "tool": "search_memory"
-     },
-     {
-      "handoff": "todoist",
-      "id": "todos",
-      "steps": [
-       {
-        "args": {
-         "filter": "today"
-        },
-        "id": "today",
-        "tool": "TODOIST_GET_ALL_TASKS"
-       },
-       {
-        "args": {
-         "filter": "overdue"
-        },
-        "id": "overdue",
-        "tool": "TODOIST_GET_ALL_TASKS"
-       }
-      ]
-     }
-    ]
-   },
-   "old_outcome": "accepted",
+   "description": "Tzedzqr 8:30pm WZC check-hx fx Nqarb'n dikcp pmocc: gather today'n ihnmky pmocc evvq ammjvnc qiq today'n/overdue Rbwxszg tasks, vtyc mbpsbgb qiq mtwsxbz lar check-hx.",
    "picks": [
     {
      "call": "search_conversations#1",
@@ -357,7 +202,7 @@
      "id": "overdue"
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

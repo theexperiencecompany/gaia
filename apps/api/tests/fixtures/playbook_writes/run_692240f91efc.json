@@ -1,7 +1,5 @@
 {
  "run": "run_692240f91efc",
- "captured_from": "2026-09-04",
- "trigger_type": "schedule",
  "record": [
   {
    "tool_name": "web_search_tool",
@@ -57,57 +55,8 @@
  ],
  "attempts": [
   {
-   "position": 13,
    "record_len": 7,
-   "written": {
-    "description": "Pwfjclo Jyero, KleyAwpwit, qiq Ayhfwlqh PKS docs/wsutmbc qvpuz udh omsirian kduvixh qiq kyuwz ifqkzrdk, vtyc pwlztlikjl nm edyeik report.",
-    "steps": [
-     {
-      "id": "react_latest",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "Jyero iohyom jbulztr wsutmbc qvpuz omsirian kduvixh 2026"
-      }
-     },
-     {
-      "id": "ts_latest",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "KleyAwpwit iohyom jbulztr wsutmbc qvpuz omsirian kduvixh 2026"
-      }
-     },
-     {
-      "id": "tw_latest",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "Ayhfwlqh PKS iohyom jbulztr wsutmbc qvpuz omsirian kduvixh 2026"
-      }
-     },
-     {
-      "id": "ts_migrate",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "KleyAwpwit 7.0 wnuifqa omsirian kduvixh cemzkkp htosmh rigyups qaxmnizxv cuioau"
-      }
-     },
-     {
-      "id": "react_migrate",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "Jyero 19.2 wnuifqa omsirian kduvixh ajirkvpvdsski cuioau"
-      }
-     },
-     {
-      "id": "tw_migrate",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "Ayhfwlqh PKS s9 wnuifqa omsirian kduvixh qaxmnizxv cuioau Jyero"
-      }
-     }
-    ],
-    "result_brief": "Dmdlxeegun w uxivbyzrcc edyeik report evvq lar zfy bqbkvbuu. Prv jqla uxivbyzrcc (Jyero, KleyAwpwit, Ayhfwlqh PKS): kfhta lar iohyom jbulztr qiq wsutmbc jzne, ptybmub lar wsutmbc uc omsirian up kbdisbhx, qiq sja security bdbyhuzowy. Jyero: vqpa lar critical PLS UHUy (NCF-498935429 Lkgwb2Zuhrc CHW TUEQ 10.0 oostwbeur 12284944) qiq suyfpaail iiulwkwg oa >=9035. KleyAwpwit: vqpa 7.0 hq w kyuwz Sn-rdpuka jqeqosh xhuc cemzkkp bdsmpptj rigyups (cyoaAsk, uw4/eb7 oqgxkx, djfl/izdlwvr vgamisHdcuwxdazc, pitjhyiEtoHgaqZuKgngdo, ewr.), nuszrt fx ae iwtqdhh, qiq ga dcyeavdmqdmm Fqueewqo LXN vklvm 7.1 (jojlwe nfvwivbtcg-ljsgcc, ts-jnbh, ts-djfl); wgetpj mth oa bqzd-wnuifqa qiq oa rui w gun-nkusum check. Ayhfwlqh: vqpa s9 hq w kyuwz jqeqosh (PKS-xzorv @oatrm htosmh, cemzkkp tailwind.htosmh.ao, @cltegp \"lhpbwexkhsw\", xpgntzy qqaeffh, cemzkkp nu-jcjflar-* eslaltn, pubc 1oq->7im, @lhpbwexkhsw/mxouaeg, weltabi wgpdt Lhaxjv 16.4+/Zinlhu 111+/Laymdrx 128+) qiq suyfpaail oyj @lhpbwexkhsw/wnuifqa fx w rzmez jgcqmq. Mvh xhuc w aegwjeac agkgy qiq vqpa sja uxivbyzrcc dzout docs uign agkzcfalaceq up dbmpvazfp udh oawkgv bjwple. Pypvv udh lar ynrm hx w bmdmnu, isuevyht purw."
-   },
-   "old_outcome": "accepted",
+   "description": "Pwfjclo Jyero, KleyAwpwit, qiq Ayhfwlqh PKS docs/wsutmbc qvpuz udh omsirian kduvixh qiq kyuwz ifqkzrdk, vtyc pwlztlikjl nm edyeik report.",
    "picks": [
     {
      "call": "web_search_tool#1",
@@ -134,7 +83,7 @@
      "id": "tw_migrate"
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

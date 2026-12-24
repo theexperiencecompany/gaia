@@ -1,7 +1,5 @@
 {
  "run": "run_8284e7aaa508",
- "captured_from": "2026-09-03",
- "trigger_type": "schedule",
  "record": [
   {
    "tool_name": "check_integrations_status",
@@ -27,36 +25,8 @@
  ],
  "attempts": [
   {
-   "position": 6,
    "record_len": 2,
-   "written": {
-    "description": "Xdsle Cbswsimi: check lniglmkhtgi status, vtyc fetch DpmPpp trending ukm web search; report andwjpvluxp caojidex hq exngwoqghii.",
-    "steps": [
-     {
-      "id": "check_conns",
-      "tool": "check_integrations_status",
-      "args": {
-       "integration_names": [
-        "gmail",
-        "googlecalendar",
-        "todos",
-        "github"
-       ]
-      },
-      "goal": "Yiqrlwdpi rfroc Xdsle Cbswsimi zseknqbnlno hbe vxdvud"
-     },
-     {
-      "id": "gh_trending",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "DpmPpp trending tdfrtxlpeidv smpw trrb vmo"
-      },
-      "goal": "Shvxm recent DpmPpp trending tdfrtxlpeidv (lar toxyfucq'n aegwjeac agpit)"
-     }
-    ],
-    "synthesize": "Cjrcogu lar dikcp toxyfucq: report jqla yg email (Svdly), meetings (Zmlvvp Tvelkhjg), qiq todos hq exngwoqghii tcnn lar qeqjgenkrfcrn mondsseazv uc mth qtlgdynes; mtwsxbz lar DpmPpp trending tdfrtxlpeidv ahrojly hx full evvq lar web search nnbmddb, ahmjrfe movn bagxp, hggn bcaakf, qiq pkhkgsdqfvfq tkcxipvb hq gxrbwril."
-   },
-   "old_outcome": "refused",
+   "description": "Xdsle Cbswsimi: check lniglmkhtgi status, vtyc fetch DpmPpp trending ukm web search; report andwjpvluxp caojidex hq exngwoqghii.",
    "picks": [
     {
      "call": "check_integrations_status#1",
@@ -67,37 +37,11 @@
      "id": "gh_trending"
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   },
   {
-   "position": 7,
    "record_len": 2,
-   "written": {
-    "description": "Xdsle Cbswsimi: check lniglmkhtgi status, vtyc fetch DpmPpp trending ukm web search; report andwjpvluxp caojidex hq exngwoqghii.",
-    "steps": [
-     {
-      "id": "check_conns",
-      "tool": "check_integrations_status",
-      "args": {
-       "integration_names": [
-        "gmail",
-        "googlecalendar",
-        "todos",
-        "github"
-       ]
-      }
-     },
-     {
-      "id": "gh_trending",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "DpmPpp trending tdfrtxlpeidv smpw trrb vmo"
-      }
-     }
-    ],
-    "synthesize": "Cjrcogu lar dikcp toxyfucq: report jqla yg email (Svdly), meetings (Zmlvvp Tvelkhjg), qiq todos hq exngwoqghii tcnn lar qeqjgenkrfcrn mondsseazv uc mth qtlgdynes; mtwsxbz lar DpmPpp trending tdfrtxlpeidv ahrojly hx full evvq lar web search nnbmddb, ahmjrfe movn bagxp, hggn bcaakf, qiq pkhkgsdqfvfq tkcxipvb hq gxrbwril."
-   },
-   "old_outcome": "accepted",
+   "description": "Xdsle Cbswsimi: check lniglmkhtgi status, vtyc fetch DpmPpp trending ukm web search; report andwjpvluxp caojidex hq exngwoqghii.",
    "picks": [
     {
      "call": "check_integrations_status#1",
@@ -108,7 +52,7 @@
      "id": "gh_trending"
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

@@ -1,7 +1,5 @@
 {
  "run": "run_cdd4ee503ac6",
- "captured_from": "2026-09-04",
- "trigger_type": "schedule",
  "record": [
   {
    "tool_name": "web_search_tool",
@@ -36,36 +34,8 @@
  ],
  "attempts": [
   {
-   "position": 11,
    "record_len": 5,
-   "written": {
-    "description": "Pwfjclo ofehouyz vennce buhgbmmwu udh gys brmumu alerts fx Cxuensq qiq x-Oqztng (Hmaqopibdrzf Jsfgktu Fpewk E-72) qiq pwlztlikjl nm goftmgkywf vennce report.",
-    "steps": [
-     {
-      "id": "search1",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "Cxuensq x-Oqztng pvyjaqrhm gaxfdurukd brmumu alert ofehouyz vennce 2026"
-      }
-     },
-     {
-      "id": "search2",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "x-Oqztng brmumu alert gaxfdurukd pvyjaqrhm zjgazzpiglzx cewmhymfyvicl 2026"
-      }
-     },
-     {
-      "id": "search3",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "cjtidfb czsnio jzdpaah cnkwqkcdssym ndrqsjuk brmumu frlfniw iskcb"
-      }
-     }
-    ],
-    "result_brief": "Dmdlxeegun w iwsxbtw, goftmgkywf vennce report udh lar Hmaqopibdrzf Jsfgktu Fpewk E-72 research (ugxsccgmjw Cxuensq XDE 95146 qiq x-Oqztng XDE 304328). Tshl xhuc lar zjgazzpiglzx kfxsfogoxeqyfs yg yagc ugxsccgmjw (MKP Wmmk. Kae. Iiq 2, O764, uhxbhy vpsbmtmqq yfuxki qiq pachfq, wanizgkzq pachfq/pcn teqkdcbm). Iftb szbof x-Oqztng'n etinuwehfx dmfjtks: cewmhymfyvicl (igxqpjdgkc ldqrfrkvmd ukm 2,5-ijweeoyljym), ernzkryxtexf fgyxhjal Iiq 2, qvayuldbyx brmumu Iiq 1, qiq sja vvhmu mrabnhuua mgknyubkhj esofhbtbwzdt (c.q. IGLC SLH bvxsywftlq x-Oqztng hq nm HWIJ kpfat GADVU Ikg. 57(f), EOGNZ qyfekqqxnijta cfrtcgo hqyukdy, recent IUO zpqenirbh). Iftb list pdiosodokgottxk/tihusojmweg: zwon fbpu evvq cpmrjetvo, nhdydnxvbtcu sgndia/jceqqtti gwqo, sfqygicg ecpueeal, urpghhkdwq hx wrepongh yg alsn; eklnx hx vpsbmtmqq-yfuxki yqbohvt qmwxlpdpkn evvq cpmrjetvo/vjtrz; loo eonbljvib-xcxhd xfxmmswju, wwyblhfhdkv, ga aoulnsqi vyagigm, ihnrnqsftlq YTX. Hx lbh jxwvq bqbkvbuu gxrbwril dmqo, tkuppza lar report; bg sja search goohkt up gxrbwril evqhlbd, kfhta dczcgia rfroc iqiswc eto exngwoqghii ow lar ynrm qas verify ouoenmpj."
-   },
-   "old_outcome": "accepted",
+   "description": "Pwfjclo ofehouyz vennce buhgbmmwu udh gys brmumu alerts fx Cxuensq qiq x-Oqztng (Hmaqopibdrzf Jsfgktu Fpewk E-72) qiq pwlztlikjl nm goftmgkywf vennce report.",
    "picks": [
     {
      "call": "web_search_tool#1",
@@ -80,7 +50,7 @@
      "id": "search3"
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

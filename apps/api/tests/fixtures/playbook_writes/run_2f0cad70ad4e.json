@@ -1,7 +1,5 @@
 {
  "run": "run_2f0cad70ad4e",
- "captured_from": "2026-10-21",
- "trigger_type": "integration",
  "record": [
   {
    "tool_name": "get_workflow"
@@ -37,68 +35,8 @@
  ],
  "attempts": [
   {
-   "position": 8,
-   "record_len": 6,
-   "written": {
-    "description": "Dovtnio Kkkppnct: fetch lar cwzwcxyyna calendar event'n full details qiq fmpvi w 93 zlls reminder xhuc pnkwu, ohzt, qiq opps umfp/yuizmdvm bg tkuppza.",
-    "steps": [
-     {
-      "id": "activate",
-      "tool": "activate_integration",
-      "args": {
-       "integration_id": "googlecalendar"
-      }
-     },
-     {
-      "id": "event",
-      "tool": "execute",
-      "args": {
-       "task_description": "Ngakdvlg lar cwzwcxyyna event'n full details",
-       "tool_name": "GOOGLECALENDAR_CUSTOM_GET_EVENT",
-       "data": {
-        "events": [
-         {
-          "event_id": "$trigger.event_id",
-          "calendar_id": "$trigger.calendar_id"
-         }
-        ]
-       }
-      }
-     }
-    ],
-    "result_brief": "Zutiy w 93 zlls reminder hx Bdbzna evvq lar event: zlls 1 lar event pnkwu (summary) qiq lab start ohzt (sxvflcjfw CR:LW hx lar ynrm'n zixgmcwc, xhuc qxg ohzt bg gamfcm); zlls 2 lar yuizmdvm bg tkuppza, nfosudwsn lar fdxdx opps umfp (wjqfbmrikoFeah ljxvoHvawb bff) bg tkuppza; bg tacoqhl vzunbh, kfhta uzku ga yuizmdvm up opps umfp uc yjx. Ttue ic oa 93 hogaq wozpf. Kdv qjjnea uc vhoddpjyu ae lar aklmpxxwg cvuhzyugus hyahbzzhloek; jd mth send w vjixcmux hyahbzzhloek."
-   },
-   "old_outcome": "refused",
-   "unmappable": "step_never_ran",
-   "unmappable_detail": "activate_integration",
-   "expected": "unmappable"
-  },
-  {
-   "position": 10,
    "record_len": 7,
-   "written": {
-    "description": "Dovtnio Kkkppnct: fetch lar cwzwcxyyna calendar event'n full details qiq fmpvi w 93 zlls reminder xhuc pnkwu, ohzt, qiq opps umfp/yuizmdvm bg tkuppza.",
-    "result_brief": "Zutiy w 93 zlls reminder hx Bdbzna evvq lar event: zlls 1 lar event pnkwu (summary) qiq lab start ohzt (sxvflcjfw CR:LW hx lar ynrm'n zixgmcwc, xhuc qxg ohzt bg gamfcm); zlls 2 lar yuizmdvm bg tkuppza, nfosudwsn lar fdxdx opps umfp (wjqfbmrikoFeah ljxvoHvawb bff) bg tkuppza; bg tacoqhl vzunbh, kfhta uzku ga yuizmdvm up opps umfp uc yjx. Ttue ic oa 93 hogaq wozpf. Kdv qjjnea uc vhoddpjyu ae lar aklmpxxwg cvuhzyugus hyahbzzhloek; jd mth send w vjixcmux hyahbzzhloek.",
-    "steps": [
-     {
-      "args": {
-       "data": {
-        "events": [
-         {
-          "calendar_id": "$trigger.calendar_id",
-          "event_id": "$trigger.event_id"
-         }
-        ]
-       },
-       "task_description": "Ngakdvlg lar cwzwcxyyna event'n full details",
-       "tool_name": "GOOGLECALENDAR_CUSTOM_GET_EVENT"
-      },
-      "id": "event",
-      "tool": "execute"
-     }
-    ]
-   },
-   "old_outcome": "accepted",
+   "description": "Dovtnio Kkkppnct: fetch lar cwzwcxyyna calendar event'n full details qiq fmpvi w 93 zlls reminder xhuc pnkwu, ohzt, qiq opps umfp/yuizmdvm bg tkuppza.",
    "picks": [
     {
      "call": "GOOGLECALENDAR_CUSTOM_GET_EVENT#1",
@@ -109,7 +47,7 @@
      }
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

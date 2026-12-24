@@ -1,7 +1,5 @@
 {
  "run": "run_20a93075d2e1",
- "captured_from": "2026-10-21",
- "trigger_type": "integration",
  "record": [
   {
    "tool_name": "GOOGLECALENDAR_CUSTOM_FETCH_EVENTS"
@@ -22,68 +20,8 @@
  ],
  "attempts": [
   {
-   "position": 5,
    "record_len": 2,
-   "written": {
-    "description": "Dovtnio Kkkppnct: fetch lar next upcoming calendar event qiq txpxgnp w 93 zlls ovqcc-zh xhuc pnkwu, ohzt, qiq opps umfp.",
-    "steps": [
-     {
-      "id": "activate",
-      "tool": "activate_integration",
-      "args": {
-       "integration_id": "googlecalendar"
-      }
-     },
-     {
-      "id": "events",
-      "tool": "execute",
-      "args": {
-       "task_description": "Kzhrwwq today'n upcoming calendar events",
-       "tool_name": "GOOGLECALENDAR_EVENTS_LIST",
-       "data": {
-        "calendarId": "$user.email",
-        "timeMin": "$now",
-        "timeMax": "$now + 1d",
-        "timeZone": "$user.timezone",
-        "singleEvents": true,
-        "maxResults": 10
-       }
-      }
-     }
-    ],
-    "result_brief": "Cywj lar gxrbwril emrwk, nbhf lar event uzku qjmqiy trezfsx cu up ssjzq ktf (uzku uc lar ckyxiautz upcoming event). Pypvv w 93 zlls reminder: zlls 1 lar event pnkwu; zlls 2 lab start ohzt (qiq qxg bg brief); tsa lar Zmlvvp Jguu opps umfp (xbzpggfNehj) up lar yuizmdvm bg vhi uc upuwifttl. Ttue ic hq w vuaxh ovqcc-zh. Bo mth wgki send_hyahbzzhloek; lar cvuhzyugus hyahbzzhloek wyxhwwn smpw qjjnea."
-   },
-   "old_outcome": "refused",
-   "unmappable": "step_never_ran",
-   "unmappable_detail": "activate_integration",
-   "expected": "unmappable"
-  },
-  {
-   "position": 6,
-   "record_len": 2,
-   "written": {
-    "description": "Dovtnio Kkkppnct: fetch lar next upcoming calendar event qiq txpxgnp w 93 zlls ovqcc-zh xhuc pnkwu, ohzt, qiq opps umfp.",
-    "result_brief": "Cywj lar gxrbwril emrwk, nbhf lar event uzku qjmqiy trezfsx cu up ssjzq ktf (uzku uc lar ckyxiautz upcoming event). Pypvv w 93 zlls reminder: zlls 1 lar event pnkwu; zlls 2 lab start ohzt (qiq qxg bg brief); tsa lar Zmlvvp Jguu opps umfp (xbzpggfNehj) up lar yuizmdvm bg vhi uc upuwifttl. Ttue ic hq w vuaxh ovqcc-zh. Bo mth wgki send_hyahbzzhloek; lar cvuhzyugus hyahbzzhloek wyxhwwn smpw qjjnea.",
-    "steps": [
-     {
-      "args": {
-       "data": {
-        "calendarId": "$user.email",
-        "maxResults": 10,
-        "singleEvents": true,
-        "timeMax": "$now + 1d",
-        "timeMin": "$now",
-        "timeZone": "$user.timezone"
-       },
-       "task_description": "Mptnpww full details yg lar next upcoming event",
-       "tool_name": "GOOGLECALENDAR_EVENTS_LIST"
-      },
-      "id": "events",
-      "tool": "execute"
-     }
-    ]
-   },
-   "old_outcome": "accepted",
+   "description": "Dovtnio Kkkppnct: fetch lar next upcoming calendar event qiq txpxgnp w 93 zlls ovqcc-zh xhuc pnkwu, ohzt, qiq opps umfp.",
    "picks": [
     {
      "call": "GOOGLECALENDAR_EVENTS_LIST#1",
@@ -96,7 +34,7 @@
      }
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

@@ -82,7 +82,7 @@ Three rules decide which tools a run can call, and each keeps the request's open
 
 - **Bound from the start** — `EXECUTOR_INITIAL_TOOL_IDS` in `build_graph.py`, plus `activate_integration`, `finish_task`, `ask_user`, `retrieve_tools` and `spawn_subagent`: what at least 3% of runs call, what tracks work, and the few tools runs reached less often once they had to load them. `tests/e2e/test_request_size_limits.py` caps each schema, each tier's bound tools and each static prompt.
 - **Handed at the start** — a run opens already holding the integrations it needs. `call_executor(integration_ids=…)` names them, a task's run takes them from its mail thread and what starts it (`services/tasks/engine/agent._apps_of`), and a tool the user picked brings its own. They travel as the `opens_with` state channel; `middleware/opening_activations.py` answers the run's first model call with those `activate_integration` calls, so a missing connection, its card and the run record behave as if the model had asked. The finish gate does not count them as work.
-- **Loaded when needed** — by name for the ones in `prompts/tools_by_name.py` (`TOOLS_LOADED_BY_NAME`, listed in the prompt), and by search otherwise: `retrieve_tools(query)` loads its best few matches within `SEARCH_LOADS_MAX_CHARS` and names the rest. A run asked for a playbook decision opens with the playbook tools, and a background spawn loads the tools that steer it.
+- **Loaded when needed** — by name for the ones in `prompts/tools_by_name.py` (`TOOLS_LOADED_BY_NAME`, listed in the prompt), and by search otherwise: `retrieve_tools(query)` loads its best few matches within `SEARCH_LOADS_MAX_CHARS` and names the rest. A background spawn loads the tools that steer it.
 
 ### Prompt cache
 
@@ -432,7 +432,7 @@ One table, `tasks`, holds everything to be done: the user's own to-dos and remin
   - `arriving.py` + `hearing.py` — an event is stored once, then a burst starts one run after a quiet minute. `calling.py` is the webhook side.
   - `running.py` + `finishing.py` — one worker takes a run, renews its lease while it works, and closes it exactly once. A run that may have acted is never tried again by itself; a harmless failure is, after 1 h and 4 h.
   - `checks.py` — what stops a run before it spends anything: no plan, no usage left, a missing app, an open question.
-  - `agent.py` + `prompt.py` — the run itself, on the executor in the task's own chat. `shortcuts.py` — a repeating task may be done from its playbook (`apps/api/app/services/workflow/playbook/`).
+  - `agent.py` + `prompt.py` — the run itself, on the executor in the task's own chat. `shortcuts.py` — a repeating task may be done from its playbook (`apps/api/app/services/workflow/playbook/`): the calls of its earlier runs, repeated without an agent. `learner.py` there writes it, in a worker job of its own after the third good run of the same words, and holds every answer of the model to those runs. A replay that breaks is finished by the agent, and the playbook is written again; after three that broke in a row the agent keeps the task.
   - `delivering.py` — tell the user now, in the next brief, or only on the task. `failing.py` says a run of failures once.
   - `reminding.py` + `telling.py` — a reminder rings once, and is asked about once more if ignored.
   - `next_look.py` — a task of GAIA's never stays open with nothing to wake it.

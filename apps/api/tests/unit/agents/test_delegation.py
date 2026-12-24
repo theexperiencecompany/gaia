@@ -14,7 +14,6 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import fakeredis.aioredis
-from langchain_core.messages import AIMessage, ToolMessage
 import pytest
 
 from app.agents.core.agent_utils import IntegrationMetadata
@@ -26,7 +25,6 @@ from app.agents.core.subagents.delegation import (
     SUBAGENT_STREAM_ID_PREFIX,
     Delegation,
     SubagentDisplay,
-    _drive,
     delegate,
     runs_in_background,
 )
@@ -240,26 +238,6 @@ class TestABlockingRun:
         assert not await _thread_held()
         assert _events(h.writer) == ["subagent_start", "subagent_end"]
 
-    async def test_a_workflow_parents_blocking_run_returns_its_call_record(
-        self, redis: Any
-    ) -> None:
-        outcome = SubagentOutcome(
-            text="sent",
-            run_messages=(
-                AIMessage(
-                    content="",
-                    tool_calls=[{"name": "GMAIL_SEND", "args": {"to": "a@b.c"}, "id": "t1"}],
-                ),
-                ToolMessage(content="ok", tool_call_id="t1"),
-            ),
-        )
-        parent: AgentConfigurable = {**LIVE, "task_run_id": "wf-1"}
-        with _blocking([outcome]):
-            result = await delegate(_delegation(parent), background=False)
-
-        assert result.startswith("sent\n\n")
-        assert 'GMAIL_SEND({"to":"a@b.c"})' in result
-
     async def test_a_failed_run_frees_its_thread_and_closes_its_row(self, redis: Any) -> None:
         crash = RuntimeError("graph exploded")
         with _blocking([crash, crash]) as h, pytest.raises(RuntimeError):
@@ -272,10 +250,7 @@ class TestABlockingRun:
         delegation = replace(
             _delegation(), integration_metadata=IntegrationMetadata(integration_id="gmail")
         )
-        with (
-            _blocking([RuntimeError("provider dropped"), SubagentOutcome(text="done")]) as h,
-            patch(f"{MODULE}.thread_messages", AsyncMock(return_value=[])),
-        ):
+        with _blocking([RuntimeError("provider dropped"), SubagentOutcome(text="done")]) as h:
             result = await delegate(delegation, background=False)
 
         assert result == "done"
@@ -635,28 +610,6 @@ class TestWhatTheExecutorIsTold:
         assert seen[0] is not None
         assert await RunningSubagents(CONVERSATION).get("row-1") is None
 
-    async def test_a_workflow_parents_background_run_lands_its_call_record(
-        self, redis: Any, client_edges: SimpleNamespace
-    ) -> None:
-        outcome = SubagentOutcome(
-            text="sent",
-            run_messages=(
-                AIMessage(
-                    content="",
-                    tool_calls=[{"name": "GMAIL_SEND", "args": {"to": "a@b.c"}, "id": "t1"}],
-                ),
-                ToolMessage(content="ok", tool_call_id="t1"),
-            ),
-        )
-        parent: AgentConfigurable = {**LIVE, "task_run_id": "wf-1"}
-        with patch(f"{MODULE}.execute_subagent_stream", new=AsyncMock(return_value=outcome)):
-            await delegate(_delegation(parent), background=True)
-            await _drain()
-
-        (landed,) = _landings(client_edges.deliver)
-        assert landed.startswith(_landing("sent"))
-        assert 'GMAIL_SEND({"to":"a@b.c"})' in landed
-
 
 class TestABackgroundRunsBoundary:
     async def test_its_wide_event_names_the_run_and_carries_the_dispatchers_trace(
@@ -854,24 +807,3 @@ class TestABackgroundRunsStreamLifecycle:
             await _drain()
 
         assert seen["stream_id"] == seen["own"]
-
-
-async def test_a_resumed_runs_call_record_holds_every_call_on_its_thread() -> None:
-    """The crashed attempt's calls never reach the resumed stream; its thread holds them all."""
-    delegation = _delegation()
-    thread = [
-        AIMessage(content="", tool_calls=[{"name": "GMAIL_SEND", "args": {}, "id": "c1"}]),
-        ToolMessage(content="sent", tool_call_id="c1", name="GMAIL_SEND"),
-    ]
-    resumed = SubagentOutcome(text="done", run_messages=())
-    with (
-        patch(
-            f"{MODULE}.execute_subagent_stream", AsyncMock(side_effect=[RuntimeError("x"), resumed])
-        ),
-        patch(f"{MODULE}.thread_messages", AsyncMock(return_value=thread)) as read,
-    ):
-        outcome = await _drive(delegation, delegation.ctx, MagicMock())
-
-    assert outcome.run_messages == tuple(thread)
-    assert outcome.text == "done"
-    read.assert_awaited_once_with(delegation.ctx)

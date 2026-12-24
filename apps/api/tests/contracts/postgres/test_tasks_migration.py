@@ -855,3 +855,79 @@ async def test_writes_are_logged_for_mongo_only_on_the_side_that_can_go_back_to_
     async with db.begin() as connection:
         todo = await _todo(connection, 1)
     assert (todo, "todos") in await _rows(db, "SELECT id, table_name FROM row_changes")
+
+
+async def test_a_run_loses_what_it_said_of_its_playbook_and_keeps_what_it_did(
+    db: AsyncEngine,
+) -> None:
+    """0033 there and back: calls that decided on a playbook are no part of how a task is done."""
+    did = [{"tool_name": "GMAIL_FETCH_EMAILS"}, {"tool_name": "NOTION_ADD_PAGE"}]
+    wrote = {"tool_name": "write_playbook"}
+    runs = {
+        "r1": ("heal", "heal", [did[0], {"tool_name": "read_playbook"}, did[1], wrote]),
+        "r2": ("agent", "no_playbook", [wrote]),
+        "r3": ("agent", "heal_attempts_exhausted", did),
+    }
+    step = {"tool": "GMAIL_FETCH_EMAILS"}
+    playbooks = {
+        "t1": step,
+        "t2": {**step, "when": "$last_run.GMAIL_FETCH_EMAILS.id"},
+        "t3": {"id": "who", "pick": {"$ask": "Whom?"}},
+    }
+    await _upgrade(db, "0032_no_sources_file")
+    async with db.begin() as connection:
+        for task in playbooks:
+            await _put(
+                connection, "tasks", {"id": task, "user_id": LA, "title": task, "assignee": "gaia"}
+            )
+        for run, (mode, reason, trace) in runs.items():
+            values = {
+                "id": run,
+                "user_id": LA,
+                "task_id": "t1",
+                "cause": "schedule",
+                "status": "success",
+                "started_at": MADE,
+                "completed_at": MADE,
+                "run_mode": mode,
+                "playbook_reason": reason,
+                "trace": trace,
+            }
+            await _put(connection, "task_runs", values)
+
+    await _upgrade(db)
+
+    after = await _rows(
+        db, "SELECT id, run_mode, playbook_reason, trace FROM task_runs ORDER BY id"
+    )
+    assert after == [
+        ("r1", "agent", "playbook_broken", did),
+        ("r2", "agent", "no_playbook", []),
+        ("r3", "agent", "playbook_broken", did),
+    ]
+    async with db.begin() as connection:
+        for task, body in playbooks.items():
+            values = {
+                "playbook_id": f"pb_{task}",
+                "task_id": task,
+                "user_id": LA,
+                "task_hash": "h",
+                "description": "d",
+                "steps": [body],
+                "created_at": MADE,
+                "updated_at": MADE,
+            }
+            await _put(connection, "playbooks", values)
+        await connection.run_sync(_back, "0032_no_sources_file")
+    # What the release before cannot read is gone; its runs keep a reason it knows.
+    assert await _rows(db, "SELECT task_id, heal_attempts FROM playbooks") == [("t1", 0)]
+    assert await _rows(db, "SELECT DISTINCT playbook_reason FROM task_runs ORDER BY 1") == [
+        ("heal",),
+        ("no_playbook",),
+    ]
+
+
+def _back(connection: Connection, revision: str) -> None:
+    config = alembic_config()
+    config.attributes[CONNECTION_ATTRIBUTE] = connection
+    command.downgrade(config, revision)

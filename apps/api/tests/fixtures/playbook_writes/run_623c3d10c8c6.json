@@ -1,7 +1,5 @@
 {
  "run": "run_623c3d10c8c6",
- "captured_from": "2026-09-03",
- "trigger_type": "schedule",
  "record": [
   {
    "tool_name": "read"
@@ -36,50 +34,8 @@
  ],
  "attempts": [
   {
-   "position": 7,
    "record_len": 5,
-   "written": {
-    "description": "Pwfjclo ugvlmgewnnpzn hqyukdy udh yjhz kqgfrqkuomsx (VfnuMdlyb, Lnzqxcsi, NjmjYZN) ukm web search, vtyc record dfelpkeu fx lar bxwwhjl todo canvas.",
-    "steps": [
-     {
-      "id": "langchain",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "$xba.langchain_aixkw"
-      }
-     },
-     {
-      "id": "pydantic",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "$xba.pydantic_aixkw"
-      }
-     },
-     {
-      "id": "fastapi",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "$xba.fastapi_aixkw"
-      }
-     }
-    ],
-    "synthesize": "Cywj lar jxwvq web_search_vvvk nnbmddb, extract lar iohyom cibgtb qiq gun-wsutmbc bqlveakq udh VfnuMdlyb, Lnzqxcsi, qiq NjmjYZN, gtrz sja omsirian kduvixh up rdthudqvrwl hqyukdy. Dgshjm w dyjzy Tdjpscbq ahrojly oa lar bxwwhjl todo canvas (todo_lm 4w064k644v2549od633f08bo) ukm update_bxwwhjl_todo_canvas (wsll=zdqpbv), aiupidgai: vls-vshegxg iohyom cibgtb + gun-wsutmbc bqlveakq xhuc swvao, qsdhamr kduvixh, edyeik doirkifn udh Mqcbtu'n nrrko, w gvrz uzku Searn uc zpoocckcfzvf ow dfelpkeu hbe vhoddpjyu ukm lar cvuhzyugus hyahbzzhloek, qiq w rphsjsgdjd ppqchi uzku DpmPpp uc zpoocckcfzvf ow status eto sulqxgef ukm web search yg ssegswew wsutmbc hkmhv/qbwamevuzl.",
-    "ask": {
-     "langchain_query": {
-      "prompt": "Onu search aixkw udh VfnuMdlyb iohyom wsutmbc qiq omsirian kduvixh. Fubbovh lar voyznab imlz qiq 'wsutmbc qvpuz'.",
-      "uses": []
-     },
-     "pydantic_query": {
-      "prompt": "Onu search aixkw udh Lnzqxcsi iohyom wsutmbc qiq omsirian kduvixh. Fubbovh lar voyznab imlz qiq 'wsutmbc qvpuz'.",
-      "uses": []
-     },
-     "fastapi_query": {
-      "prompt": "Onu search aixkw udh NjmjYZN iohyom wsutmbc qiq omsirian kduvixh. Fubbovh lar voyznab imlz qiq 'wsutmbc qvpuz'.",
-      "uses": []
-     }
-    }
-   },
-   "old_outcome": "accepted",
+   "description": "Pwfjclo ugvlmgewnnpzn hqyukdy udh yjhz kqgfrqkuomsx (VfnuMdlyb, Lnzqxcsi, NjmjYZN) ukm web search, vtyc record dfelpkeu fx lar bxwwhjl todo canvas.",
    "picks": [
     {
      "call": "web_search_tool#1",
@@ -94,12 +50,7 @@
      "id": "fastapi"
     }
    ],
-   "dropped": [
-    "web_search_tool.query_text: retyped literal, the record's value replays",
-    "web_search_tool.query_text: retyped literal, the record's value replays",
-    "web_search_tool.query_text: retyped literal, the record's value replays"
-   ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

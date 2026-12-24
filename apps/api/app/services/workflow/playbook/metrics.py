@@ -1,48 +1,42 @@
-"""Prometheus counters for playbook decisions and replays, the signal the playbook alerts read.
+"""Prometheus counters for playbooks written and replayed, the signal the playbook alerts read.
 
-Every label is a closed set: the decision tool, its outcome, and a reason that is
-a PlaybookRefusal or a DeclineKind value. Every series an alert reads is created
-at zero when the worker starts serving metrics, so the first refusal after a
-restart is an increase from 0 rather than a new series increase() cannot see.
+Every label is a closed set. Every series an alert reads is created at zero when the worker starts
+serving metrics, so the first failure after a restart is an increase from 0 rather than a new
+series increase() cannot see.
 """
 
 from __future__ import annotations
 
-from enum import Enum
+from enum import StrEnum
 from typing import Final
 
 from prometheus_client import Counter
 
-from app.models.playbook_models import DeclineKind, PlaybookRefusal, PlaybookRunStatus
+from app.models.playbook_models import PlaybookRefusal, PlaybookRunStatus
 from app.utils.prometheus_registry import register_once
 
 
-class PlaybookDecisionTool(str, Enum):
-    """The playbook tool a decision was made with."""
+class PlaybookLearning(StrEnum):
+    """What came of one answer, or one try, at writing a playbook."""
 
-    WRITE = "write"
-    DECLINE = "decline"
-    DISABLE = "disable"
-
-
-class PlaybookDecisionOutcome(str, Enum):
-    """Whether the decision stood: written, recorded, or refused with a reason."""
-
-    ACCEPTED = "accepted"
+    WRITTEN = "written"
+    #: The runs went about it differently each time, so there is nothing to repeat.
+    NOT_WORTH_IT = "not_worth_it"
+    #: One answer did not hold and was sent back.
     REFUSED = "refused"
-    #: The tool raised before it could decide: a bug, never the author's doing.
-    ERROR = "error"
+    #: No answer held; the task stays with the agent until it has more runs.
+    GAVE_UP = "gave_up"
 
 
-#: The reason label on a decision that needs none (a write that stood, a disable).
+#: The reason label on an outcome that needs none.
 NO_REASON: Final = "none"
 
-PLAYBOOK_DECISION_TOTAL = register_once(
-    "gaia_playbook_decision_total",
+PLAYBOOK_LEARN_TOTAL = register_once(
+    "gaia_playbook_learn_total",
     lambda: Counter(
-        name="gaia_playbook_decision_total",
-        documentation="Playbook write/decline/disable decisions by outcome and reason",
-        labelnames=("tool", "outcome", "reason"),
+        name="gaia_playbook_learn_total",
+        documentation="Playbooks written from a task's runs, by what came of it",
+        labelnames=("outcome", "reason"),
     ),
 )
 
@@ -63,25 +57,10 @@ REPLAY_STATUSES: Final = (
 )
 
 
-def record_write(outcome: PlaybookDecisionOutcome, refusal: PlaybookRefusal | None = None) -> None:
-    """Count one write_playbook call; a refusal is labelled by its first problem's kind."""
+def record_learning(outcome: PlaybookLearning, refusal: PlaybookRefusal | None = None) -> None:
+    """Count what came of writing a playbook; a refusal is labelled by its first problem's kind."""
     reason = refusal.value if refusal is not None else NO_REASON
-    PLAYBOOK_DECISION_TOTAL.labels(PlaybookDecisionTool.WRITE.value, outcome.value, reason).inc()
-
-
-def record_decline(kind: DeclineKind, *, refused: bool) -> None:
-    """Count one decline_playbook call by its kind, and whether it was refused."""
-    outcome = PlaybookDecisionOutcome.REFUSED if refused else PlaybookDecisionOutcome.ACCEPTED
-    PLAYBOOK_DECISION_TOTAL.labels(
-        PlaybookDecisionTool.DECLINE.value, outcome.value, kind.value
-    ).inc()
-
-
-def record_disable(outcome: PlaybookDecisionOutcome) -> None:
-    """Count one disable_playbook call."""
-    PLAYBOOK_DECISION_TOTAL.labels(
-        PlaybookDecisionTool.DISABLE.value, outcome.value, NO_REASON
-    ).inc()
+    PLAYBOOK_LEARN_TOTAL.labels(outcome.value, reason).inc()
 
 
 def record_replay(status: PlaybookRunStatus) -> None:
@@ -91,11 +70,6 @@ def record_replay(status: PlaybookRunStatus) -> None:
 
 def create_alerted_series() -> None:
     """Create every series a playbook alert reads, at zero, so its first increment is visible."""
-    for outcome in (PlaybookDecisionOutcome.ACCEPTED, PlaybookDecisionOutcome.ERROR):
-        PLAYBOOK_DECISION_TOTAL.labels(PlaybookDecisionTool.WRITE.value, outcome.value, NO_REASON)
-    for refusal in PlaybookRefusal:
-        PLAYBOOK_DECISION_TOTAL.labels(
-            PlaybookDecisionTool.WRITE.value, PlaybookDecisionOutcome.REFUSED.value, refusal.value
-        )
+    PLAYBOOK_LEARN_TOTAL.labels(PlaybookLearning.GAVE_UP.value, NO_REASON)
     for status in REPLAY_STATUSES:
         PLAYBOOK_REPLAY_TOTAL.labels(status.value)

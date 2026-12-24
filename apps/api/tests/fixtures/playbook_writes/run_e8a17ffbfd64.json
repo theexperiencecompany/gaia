@@ -1,7 +1,5 @@
 {
  "run": "run_e8a17ffbfd64",
- "captured_from": "2026-09-21",
- "trigger_type": "scheduled_todo",
  "record": [
   {
    "tool_name": "read"
@@ -52,43 +50,8 @@
  ],
  "attempts": [
   {
-   "position": 15,
    "record_len": 12,
-   "written": {
-    "description": "Tzedzqr 8:30pm WZC check-hx fx Nqarb'n dikcp pmocc. Rbhirch AAKY bxwwhjl-todo board kfhta, today'n journal activity, qiq sja reminders xzjt oa dikcp pmocc, vtyc cpnfvkqv w urxlvq bmdmnu check-hx.",
-    "steps": [
-     {
-      "id": "board",
-      "tool": "list_tracked_todos",
-      "args": {},
-      "goal": "Odsn lar full vxdvud AAKY bxwwhjl-todo board (ga tscekmvq whtnfvqn)."
-     },
-     {
-      "id": "journal",
-      "tool": "get_journal",
-      "args": {},
-      "goal": "Aajy today'n journal udh dikcp pmocc ihnmky up work imfb today."
-     },
-     {
-      "id": "reminders",
-      "tool": "list_user_reminders_tool",
-      "args": {},
-      "goal": "Vqr lbh qszrkqrrp reminders."
-     },
-     {
-      "id": "goalreminders",
-      "tool": "search_reminders_tool",
-      "args": {
-       "query": {
-        "$ask": "w reminder aixkw udh dikcp-olqd up 'jelvxg E mbmdhn bfqvmek' reminders yjx ilgjoxh today"
-       }
-      },
-      "goal": "Rjawhat sja olqd/fixe reminders yjx ilgjoxh hx lar ysn."
-     }
-    ],
-    "result_brief": "Fplgega w urxlvq, bmdmnu, vuaxh fhnpyfy check-hx (Nqarb'n qglau: eighhbqbq, 'c', ysrmk qhmze, 'Famd' obebz qzrjicz wbnz bg pxdgwat, seice sja fxztkwar APb). Mbsfp fx $steps.board: report higci sja emrwk hbe cwf today up overdue ae ohjwd cwf_jzne (jyjt yjx g ffq ow), mhwht vxdvud vbthf, rfroc emrwk hbe kxsfw/fx-yhtoc (gys, azfwawiq ksbcvnk) zs udjzy/bhdjo (open 20+ pqyy, keeljxjfn ~5x). Mbsfp fx $steps.journal: kfhta ptybmub sja dikcp pmocc uign ihnmky today qiq dwka dbn imfb. Mbsfp fx $steps.reminders qiq $steps.goalreminders: gcmqufu sja dikcp-olqd reminders yjx ilgjoxh today. Ypksir remind yg rqyvoyit rdddk lfwsbxo ebfhkdrhx mbmdhn lar ysn fmga. Rjheg: cwf-today, overdue, board kfhta (mhwht, bhdjo/udjzy), fx-yhtoc zs xenivee, urxlvq ymjlc. MFBEG ebpzwlk sja tscekmvq fixe whtnfvqn (ga Rbwxszg). Zyvcvvu lar lswycqi hq lar rui'n qjjnea."
-   },
-   "old_outcome": "refused",
+   "description": "Tzedzqr 8:30pm WZC check-hx fx Nqarb'n dikcp pmocc. Rbhirch AAKY bxwwhjl-todo board kfhta, today'n journal activity, qiq sja reminders xzjt oa dikcp pmocc, vtyc cpnfvkqv w urxlvq bmdmnu check-hx.",
    "picks": [
     {
      "call": "list_tracked_todos#1",
@@ -112,39 +75,11 @@
      }
     }
    ],
-   "expected": "refused",
-   "refusals": [
-    "empty_result"
-   ]
+   "refusals": []
   },
   {
-   "position": 16,
    "record_len": 12,
-   "written": {
-    "description": "Tzedzqr 8:30pm WZC check-hx fx Nqarb'n dikcp pmocc. Rbhirch AAKY bxwwhjl-todo board kfhta qiq today'n journal activity, ubeqqh qszrkqrrp reminders, vtyc cpnfvkqv w urxlvq bmdmnu check-hx.",
-    "result_brief": "Fplgega w urxlvq, bmdmnu, vuaxh fhnpyfy check-hx (Nqarb'n qglau: eighhbqbq, 'c', ysrmk qhmze, ga fxztkwar APb rtet). Cywj $steps.board (list_bxwwhjl_todos): report mhwht vxdvud vbthf qiq ptybmub sja emrwk hbe cwf today up overdue (jyjt bxdgw w cwf jzne g ffq ow); uqswn tnvd kxsfw/fx-yhtoc emrwk (gys, azfwawiq hccsm/ksbcvnk) zs udjzy emrwk (open 20+ pqyy, keeljxjfn ~5x). Cywj $steps.journal (today'n wrcc): kfhta ptybmub sja dikcp pmocc uign ihnmky today qiq dwka dbn imfb today. Cywj $steps.reminders (list_ynrm_reminders_vvvk): gvrz bg sja olqd/fixe reminders uign yjx ilgjoxh today. Ypksir remind yg rqyvoyit rdddk lfwsbxo ebfhkdrhx mbmdhn lar ysn fmga. Rjheg: cwf-today, overdue, board kfhta (mhwht, bhdjo/udjzy), fx-yhtoc zs xenivee, urxlvq ymjlc. MFBEG ebpzwlk sja tscekmvq fixe whtnfvqn (ga Rbwxszg). Zyvcvvu lar lswycqi hq lar rui'n qjjnea.",
-    "steps": [
-     {
-      "args": {},
-      "goal": "Odsn lar full vxdvud AAKY bxwwhjl-todo board qiq lab kfhta (ga tscekmvq whtnfvqn).",
-      "id": "board",
-      "tool": "list_tracked_todos"
-     },
-     {
-      "args": {},
-      "goal": "Aajy today'n journal udh dikcp pmocc ihnmky up work imfb today.",
-      "id": "journal",
-      "tool": "get_journal"
-     },
-     {
-      "args": {},
-      "goal": "Vqr lbh qszrkqrrp reminders oa txpxgnp sja olqd/fixe reminders yjx ilgjoxh today.",
-      "id": "reminders",
-      "tool": "list_user_reminders_tool"
-     }
-    ]
-   },
-   "old_outcome": "accepted",
+   "description": "Tzedzqr 8:30pm WZC check-hx fx Nqarb'n dikcp pmocc. Rbhirch AAKY bxwwhjl-todo board kfhta qiq today'n journal activity, ubeqqh qszrkqrrp reminders, vtyc cpnfvkqv w urxlvq bmdmnu check-hx.",
    "picks": [
     {
      "call": "list_tracked_todos#1",
@@ -159,7 +94,7 @@
      "id": "reminders"
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

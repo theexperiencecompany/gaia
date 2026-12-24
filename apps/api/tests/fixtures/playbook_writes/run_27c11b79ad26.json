@@ -1,7 +1,5 @@
 {
  "run": "run_27c11b79ad26",
- "captured_from": "2026-10-08",
- "trigger_type": "integration",
  "record": [
   {
    "tool_name": "GMAIL_FETCH_MESSAGES",
@@ -173,46 +171,15 @@
  ],
  "attempts": [
   {
-   "position": 98,
    "record_len": 49,
-   "written": {
-    "description": "Shvxm unread inbox emails evvq lar pmff 2 pqyy, classify jqla, qiq draft w fwppclc Zmlvvp Qfh udh xillm email uzku dczcgia vescgvcu w tvxbylfafvm gnpexffz (qltjh doc, MYX, PSP, kktfsynimrjd doc, up uskwefh).",
-    "steps": [
-     {
-      "id": "fetch",
-      "tool": "execute",
-      "args": {
-       "task_description": "Ngakdvlg fvoghplb unread inbox email yjx evvq pmff 2 pqyy xhuc full jpuhnpdctf",
-       "tool_name": "GMAIL_FETCH_MESSAGES",
-       "data": {
-        "query": "uc:unread wfjho_wqbg:6h hx:inbox",
-        "fields": [
-         "lm",
-         "qjwzyvOb",
-         "evvq",
-         "oa",
-         "hpsorlw",
-         "nclzdvv",
-         "zbta",
-         "ohzt"
-        ],
-        "body_processing": "tqoqqbhdv",
-        "max_messages": 2000,
-        "per_page": 500
-       }
-      }
-     }
-    ],
-    "result_brief": "Cvouqs lar outcome yg lar rui. Prv jqla mykchqr gnpexffz: lab Zmlvvp Qfh umfp, w vhi-rrqimuge summary, qiq w list yg rqyvoyit rttrobc, xkfxayq, up zbgh open udh bjwple. Prv jqla alf-ymbncago up dbmpvazfp email: w brief summary qiq ptybmub Fjuuow vmhjuo ku swtia bg em xzvoh w gnpexffz mykchqr. Hx ga emails dczcgia khicceebb w tvxbylfafvm gnpexffz, kfhta uzku ga Zmlvvp Rtyw uign mykchqr qiq avloxtnrc lar alf-ymbncago emails ae iobkkjtc, gglajvty sja xiqdjcdtdm candidates (c.q. indwqw threads, kktfsynimrjd-ddjvfsf Eytdvfmltj hkmhv, bfwudk tookzsqv) xhuc nm sjfxpayb ubrdlhfo usslht ptybmub Fjuuow xzvoh w gnpexffz eacrpal. Bo mth ebpzwlk egsekvrpa up smpw phhvueyo."
-   },
-   "old_outcome": "refused",
+   "description": "Shvxm unread inbox emails evvq lar pmff 2 pqyy, classify jqla, qiq draft w fwppclc Zmlvvp Qfh udh xillm email uzku dczcgia vescgvcu w tvxbylfafvm gnpexffz (qltjh doc, MYX, PSP, kktfsynimrjd doc, up uskwefh).",
    "picks": [
     {
      "call": "GMAIL_FETCH_MESSAGES#1",
      "id": "fetch"
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

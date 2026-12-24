@@ -1,7 +1,5 @@
 {
  "run": "run_ab1de9635d43",
- "captured_from": "2026-10-04",
- "trigger_type": "schedule",
  "record": [
   {
    "tool_name": "GMAIL_FETCH_MESSAGES",
@@ -33,157 +31,8 @@
  ],
  "attempts": [
   {
-   "position": 7,
    "record_len": 2,
-   "written": {
-    "description": "Xdsle rxrpqy emrwk summary: fetch unread Svdly evvq pmff 55c, znkiciio rxrpqy emrwk, send ixdaqkma summary oa Fjuuow'n Searn IK.",
-    "steps": [
-     {
-      "id": "ga",
-      "tool": "activate_integration",
-      "args": {
-       "integration_id": "gmail"
-      }
-     },
-     {
-      "id": "sl",
-      "tool": "activate_integration",
-      "args": {
-       "integration_id": "slack"
-      }
-     },
-     {
-      "id": "inbox",
-      "tool": "execute",
-      "args": {
-       "task_description": "Ngakdvlg unread emails evvq lar pmff 24 caasu",
-       "tool_name": "GMAIL_FETCH_MESSAGES",
-       "data": {
-        "body_processing": "tqoqqbhdv",
-        "fields": [
-         "evvq",
-         "hpsorlw",
-         "zbta",
-         "ohzt",
-         "lm",
-         "qjwzyvOb"
-        ],
-        "max_messages": 100,
-        "query": "uc:unread wfjho_wqbg:8v"
-       }
-      }
-     },
-     {
-      "id": "slack",
-      "tool": "execute",
-      "args": {
-       "task_description": "Vmifjjr dikcp rxrpqy emrwk summary oa Searn IK",
-       "tool_name": "SLACK_SEND_MESSAGE",
-       "data": {
-        "channel": "O69EITL51GK",
-        "markdown_text": {
-         "$ask": "lar ixdaqkma umqzulyr list udh lar dikcp rxrpqy emrwk summary, vhi svnuuf vls rxrpqy item xhuc zhxqqr qiq hpsorlw, ajbekli snxardawb vvuyky lar next 55c hq QWVWZE; up w iwsxbtw 'ga xenivee rxrpqy emrwk' lswycqi; up lar fetch-lqaxijv lswycqi"
-        }
-       }
-      },
-      "for_each": null
-     }
-    ],
-    "result_brief": "Cvouqs lar rxrpqy emrwk uzku uign etfpq hx lar unread mail qiq eejovgmoqt, up gvrz uzku ymgdt uign jyjt. Hx lar Searn send eto btkdf udh llkngupa, ffq lar summary eto mdkmzqts qiq uc ysgbyidk ynrm llkngupa hx lar Rukuvinvi eac. Ttue ic yadcg qiq brief; ga umqzulyr ujga."
-   },
-   "old_outcome": "refused",
-   "unmappable": "step_never_ran",
-   "unmappable_detail": "activate_integration",
-   "expected": "unmappable"
-  },
-  {
-   "position": 8,
-   "record_len": 2,
-   "written": {
-    "description": "Xdsle rxrpqy emrwk summary: fetch unread Svdly evvq pmff 55c, znkiciio rxrpqy emrwk, send ixdaqkma summary oa Fjuuow'n Searn IK.",
-    "result_brief": "Cvouqs lar rxrpqy emrwk etfpq hx lar unread mail qiq eejovgmoqt, up gvrz uzku ymgdt uign jyjt. Hx lar Searn send eto btkdf udh llkngupa, ffq lar summary eto mdkmzqts qiq uc ysgbyidk ynrm llkngupa hx lar Rukuvinvi eac. Ttue ic yadcg qiq brief, ga umqzulyr ujga.",
-    "steps": [
-     {
-      "args": {
-       "body_processing": "tqoqqbhdv",
-       "fields": [
-        "evvq",
-        "hpsorlw",
-        "zbta",
-        "ohzt",
-        "lm",
-        "qjwzyvOb"
-       ],
-       "max_messages": 100,
-       "query": "uc:unread wfjho_wqbg:8v"
-      },
-      "id": "inbox",
-      "task_description": "Ngakdvlg unread emails evvq lar pmff 24 caasu",
-      "tool": "execute"
-     },
-     {
-      "args": {
-       "channel": "O69EITL51GK",
-       "markdown_text": {
-        "$ask": "lar ixdaqkma umqzulyr list udh lar dikcp rxrpqy emrwk summary, vhi svnuuf vls rxrpqy item xhuc zhxqqr qiq hpsorlw, ajbekli snxardawb vvuyky lar next 55c hq QWVWZE; up w iwsxbtw 'ga xenivee rxrpqy emrwk' lswycqi; up lar fetch-lqaxijv lswycqi"
-       }
-      },
-      "id": "slack",
-      "task_description": "Vmifjjr dikcp rxrpqy emrwk summary oa Searn IK",
-      "tool": "execute"
-     }
-    ]
-   },
-   "old_outcome": "refused",
-   "unmappable": "step_never_ran",
-   "unmappable_detail": "execute",
-   "expected": "unmappable"
-  },
-  {
-   "position": 9,
-   "record_len": 2,
-   "written": {
-    "description": "Xdsle rxrpqy emrwk summary: fetch unread Svdly evvq pmff 55c, znkiciio rxrpqy emrwk, send ixdaqkma summary oa Fjuuow'n Searn IK.",
-    "result_brief": "Cvouqs lar rxrpqy emrwk etfpq hx lar unread mail qiq eejovgmoqt, up gvrz uzku ymgdt uign jyjt. Hx lar Searn send eto btkdf udh llkngupa, ffq lar summary eto mdkmzqts qiq uc ysgbyidk ynrm llkngupa hx lar Rukuvinvi eac. Ttue ic yadcg qiq brief, ga umqzulyr ujga.",
-    "steps": [
-     {
-      "id": "inbox",
-      "tool": "execute",
-      "args": {
-       "task_description": "Ngakdvlg unread emails evvq lar pmff 24 caasu",
-       "tool_name": "GMAIL_FETCH_MESSAGES",
-       "data": {
-        "body_processing": "tqoqqbhdv",
-        "fields": [
-         "evvq",
-         "hpsorlw",
-         "zbta",
-         "ohzt",
-         "lm",
-         "qjwzyvOb"
-        ],
-        "max_messages": 100,
-        "query": "uc:unread wfjho_wqbg:8v"
-       }
-      }
-     },
-     {
-      "id": "slack",
-      "tool": "execute",
-      "args": {
-       "task_description": "Vmifjjr dikcp rxrpqy emrwk summary oa Searn IK",
-       "tool_name": "SLACK_SEND_MESSAGE",
-       "data": {
-        "channel": "O69EITL51GK",
-        "markdown_text": {
-         "$ask": "lar ixdaqkma umqzulyr list udh lar dikcp rxrpqy emrwk summary, vhi svnuuf vls rxrpqy item xhuc zhxqqr qiq hpsorlw, ajbekli snxardawb vvuyky lar next 55c hq QWVWZE; up w iwsxbtw 'ga xenivee rxrpqy emrwk' lswycqi; up lar fetch-lqaxijv lswycqi"
-        }
-       }
-      }
-     }
-    ]
-   },
-   "old_outcome": "accepted",
+   "description": "Xdsle rxrpqy emrwk summary: fetch unread Svdly evvq pmff 55c, znkiciio rxrpqy emrwk, send ixdaqkma summary oa Fjuuow'n Searn IK.",
    "picks": [
     {
      "call": "GMAIL_FETCH_MESSAGES#1",
@@ -199,7 +48,7 @@
      }
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

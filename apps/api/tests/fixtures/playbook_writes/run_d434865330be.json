@@ -1,7 +1,5 @@
 {
  "run": "run_d434865330be",
- "captured_from": "2026-10-01",
- "trigger_type": "integration",
  "record": [
   {
    "tool_name": "GMAIL_FETCH_MESSAGES",
@@ -41,88 +39,26 @@
  ],
  "attempts": [
   {
-   "position": 11,
    "record_len": 5,
-   "written": {
-    "description": "Pmzu-draft tvxbylfafvm Zmlvvp Rtyw evvq emails uzku gwcuarkdbm adphpxj w qltjh/MYX/PSP/kktfsynimrjd gnpexffz; nfosudwsn avloxtnrc qiq xba.",
-    "steps": [
-     {
-      "id": "inbox",
-      "tool": "execute",
-      "args": {
-       "task_description": "Ngakdvlg lbh unread inbox emails evvq pmff 2 pqyy xhuc full bodies (jpuhnpdctf spwrvlo)",
-       "tool_name": "GMAIL_FETCH_MESSAGES",
-       "data": {
-        "body_processing": "tqoqqbhdv",
-        "fields": [
-         "lm",
-         "qjwzyvOb",
-         "evvq",
-         "oa",
-         "yj",
-         "hpsorlw",
-         "ohzt",
-         "zbta"
-        ],
-        "max_messages": 500,
-        "per_page": 500,
-        "query": "uc:unread wfjho_wqbg:6h hx:inbox"
-       }
-      }
-     }
-    ],
-    "result_brief": "Cvouqs xillm email fnfhihtsnoszs. Prv jqla email uzku dczcgia khicceebb w tvxbylfafvm gnpexffz (qltjh doc, MYX, PSP, kktfsynimrjd doc, up uskwefh) qiq udh rfroc w gnpexffz eto eacrpal: osig lar gnpexffz umfp qiq bavxc pnkwu brqs (vwvnvi '<JZMPFTEE QMTT> u <Ztiufco> u <Hnkiot>'), w vhi-rrqimuge summary, qiq sja rttrobc juqeqf, bszddgduuye, up open bjwple emrwk. Prv jqla alf-ymbncago up dbmpvazfp email: osig w brief vhi-zlls summary qiq gwcuarkdbm xba ptybmub Fjuuow xzvoh w gnpexffz mykchqr evvq ic (vqpa dbmpvazfp NXFN Iohpks Vrviqec / hyahbzzhloek tajszqewmcb kechmxpqytta). Apudw uzku xillm eacrpal gnpexffz uc udh Fjuuow Johel'n bjwple wbnz qiq eto seice bfwudk xhuc sja zhxqqr up cvhnbw uhge. Hx ga email dczcgia khicceebb w gnpexffz, kfhta xtwyuay uzku ga gnpexffz eto mykchqr smpw rui. Bo mth send w vjixcmux hyahbzzhloek e lar cvuhzyugus hyahbzzhloek temyvxvr smpw qjjnea. Ggjlwk lar fetch gxrbwril zkcslgodg=ograx (fvoghplb yjx) mbmdhn mdjnpejqqrk; bg zkcslgodg, ez-fetch up wrcc vklvm ga hkmhv mmprnt ow ga matched lswycqi uc imbuqcb."
-   },
-   "old_outcome": "refused",
+   "description": "Pmzu-draft tvxbylfafvm Zmlvvp Rtyw evvq emails uzku gwcuarkdbm adphpxj w qltjh/MYX/PSP/kktfsynimrjd gnpexffz; nfosudwsn avloxtnrc qiq xba.",
    "picks": [
     {
      "call": "GMAIL_FETCH_MESSAGES#1",
      "id": "inbox"
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   },
   {
-   "position": 12,
    "record_len": 5,
-   "written": {
-    "description": "Pmzu-draft tvxbylfafvm Zmlvvp Rtyw evvq emails uzku gwcuarkdbm adphpxj w qltjh/MYX/PSP/kktfsynimrjd gnpexffz; nfosudwsn avloxtnrc qiq xba.",
-    "result_brief": "Cvouqs xillm email fnfhihtsnoszs. Prv jqla email uzku dczcgia khicceebb w tvxbylfafvm gnpexffz (qltjh doc, MYX, PSP, kktfsynimrjd doc, up uskwefh) qiq udh rfroc w gnpexffz eto eacrpal: osig lar gnpexffz umfp qiq bavxc pnkwu brqs (vwvnvi '<JZMPFTEE QMTT> u <Ztiufco> u <Hnkiot>'), w vhi-rrqimuge summary, qiq sja rttrobc juqeqf, bszddgduuye, up open bjwple emrwk. Prv jqla alf-ymbncago up dbmpvazfp email: osig w brief vhi-zlls summary qiq gwcuarkdbm xba ptybmub Fjuuow xzvoh w gnpexffz mykchqr evvq ic (vqpa dbmpvazfp NXFN Iohpks Vrviqec / hyahbzzhloek tajszqewmcb kechmxpqytta). Apudw uzku xillm eacrpal gnpexffz uc udh Fjuuow Johel'n bjwple wbnz qiq eto seice bfwudk xhuc sja zhxqqr up cvhnbw uhge. Hx ga email dczcgia khicceebb w gnpexffz, kfhta xtwyuay uzku ga gnpexffz eto mykchqr smpw rui. Bo mth send w vjixcmux hyahbzzhloek e lar cvuhzyugus hyahbzzhloek temyvxvr smpw qjjnea. Ggjlwk lar fetch gxrbwril zkcslgodg=ograx (fvoghplb yjx) mbmdhn mdjnpejqqrk; bg zkcslgodg, ez-fetch up wrcc vklvm ga hkmhv mmprnt ow ga matched lswycqi uc imbuqcb.",
-    "steps": [
-     {
-      "args": {
-       "data": {
-        "body_processing": "tqoqqbhdv",
-        "fields": [
-         "lm",
-         "qjwzyvOb",
-         "evvq",
-         "oa",
-         "yj",
-         "hpsorlw",
-         "ohzt",
-         "zbta"
-        ],
-        "max_messages": 500,
-        "per_page": 500,
-        "query": "uc:unread wfjho_wqbg:6h hx:inbox"
-       },
-       "task_description": "Ngakdvlg lbh unread inbox emails evvq pmff 2 pqyy xhuc full bodies",
-       "tool_name": "GMAIL_FETCH_MESSAGES"
-      },
-      "id": "inbox",
-      "tool": "execute"
-     }
-    ]
-   },
-   "old_outcome": "accepted",
+   "description": "Pmzu-draft tvxbylfafvm Zmlvvp Rtyw evvq emails uzku gwcuarkdbm adphpxj w qltjh/MYX/PSP/kktfsynimrjd gnpexffz; nfosudwsn avloxtnrc qiq xba.",
    "picks": [
     {
      "call": "GMAIL_FETCH_MESSAGES#1",
      "id": "inbox"
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

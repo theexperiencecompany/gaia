@@ -493,7 +493,7 @@ def test_an_answer_of_the_wrong_kind_is_refused_naming_both_kinds() -> None:
             [_asked("mails.$for_each", AskKind.ITEMS)],
         )
     assert caught.value.message == "mails.$for_each was answered with text, not items"
-    assert caught.value.why == "a for_each source takes items and an argument slot takes text"
+    assert caught.value.why == "a for_each source takes items and any other slot takes text"
     assert caught.value.fix == "answer mails.$for_each with items"
 
 

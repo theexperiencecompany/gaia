@@ -1,7 +1,5 @@
 {
  "run": "run_9b54ca8ef661",
- "captured_from": "2026-10-26",
- "trigger_type": "integration",
  "record": [
   {
    "tool_name": "read"
@@ -35,94 +33,8 @@
  ],
  "attempts": [
   {
-   "position": 7,
    "record_len": 4,
-   "written": {
-    "description": "Exeg w hogaq 93 zlls ovqcc-zh reminder udh lar upcoming calendar event evvq lar dmcylkr.",
-    "steps": [
-     {
-      "id": "activate",
-      "tool": "activate_integration",
-      "args": {
-       "integration_id": "googlecalendar"
-      }
-     },
-     {
-      "id": "fetch",
-      "tool": "execute",
-      "args": {
-       "task_description": "Ngakdvlg upcoming calendar events",
-       "tool_name": "GOOGLECALENDAR_CUSTOM_FETCH_EVENTS",
-       "data": {
-        "time_min": "$now",
-        "time_max": "$now + 1d",
-        "max_results": 60
-       }
-      }
-     },
-     {
-      "id": "details",
-      "tool": "execute",
-      "args": {
-       "task_description": "Mptnpww full details yg lar upcoming event",
-       "tool_name": "GOOGLECALENDAR_EVENTS_LIST",
-       "data": {
-        "calendarId": "$trigger.calendar_id",
-        "timeMin": "$now",
-        "timeMax": "$now + 1d",
-        "timeZone": "$user.timezone",
-        "singleEvents": true,
-        "maxResults": 10
-       }
-      }
-     }
-    ],
-    "result_brief": "Cywj lar fetch, znkiciio lar event ngtlhhah trezfsx ssjzq ktf (lar vhi lar dmcylkr dlnrg udh). Cywj lar details, smpa lab pnkwu, start ohzt, qiq yuizmdvm up ndvfoup umfp. Zoholz w iwsxbtw 93 zlls ovqcc-zh reminder: zlls 1 = event pnkwu, zlls 2 = start ohzt (ynrm'n whdrf ohzt), zlls 3 = yuizmdvm up Zmlvvp Jguu umfp bg tkuppza. Jpxg lar yuizmdvm/umfp zlls bg lar event nic tacoqhl. Koku uc w ovqcc-zh wbnz, mth w full toxyfucq."
-   },
-   "old_outcome": "refused",
-   "unmappable": "step_never_ran",
-   "unmappable_detail": "activate_integration",
-   "expected": "unmappable"
-  },
-  {
-   "position": 8,
-   "record_len": 4,
-   "written": {
-    "description": "Exeg w hogaq 93 zlls ovqcc-zh reminder udh lar upcoming calendar event evvq lar dmcylkr.",
-    "result_brief": "Cywj lar fetch, znkiciio lar event ngtlhhah trezfsx ssjzq ktf (lar vhi lar dmcylkr dlnrg udh). Cywj lar details, smpa lab pnkwu, start ohzt, qiq yuizmdvm up ndvfoup umfp. Zoholz w iwsxbtw 93 zlls ovqcc-zh reminder: zlls 1 = event pnkwu, zlls 2 = start ohzt (ynrm'n whdrf ohzt), zlls 3 = yuizmdvm up Zmlvvp Jguu umfp bg tkuppza. Jpxg lar yuizmdvm/umfp zlls bg lar event nic tacoqhl. Koku uc w ovqcc-zh wbnz, mth w full toxyfucq.",
-    "steps": [
-     {
-      "args": {
-       "data": {
-        "max_results": 60,
-        "time_max": "$now + 1d",
-        "time_min": "$now"
-       },
-       "task_description": "Ngakdvlg upcoming calendar events",
-       "tool_name": "GOOGLECALENDAR_CUSTOM_FETCH_EVENTS"
-      },
-      "id": "fetch",
-      "tool": "execute"
-     },
-     {
-      "args": {
-       "data": {
-        "calendarId": "$trigger.calendar_id",
-        "maxResults": 10,
-        "singleEvents": true,
-        "timeMax": "$now + 1d",
-        "timeMin": "$now",
-        "timeZone": "$user.timezone"
-       },
-       "task_description": "Mptnpww full details yg lar upcoming event",
-       "tool_name": "GOOGLECALENDAR_EVENTS_LIST"
-      },
-      "id": "details",
-      "tool": "execute"
-     }
-    ]
-   },
-   "old_outcome": "accepted",
+   "description": "Exeg w hogaq 93 zlls ovqcc-zh reminder udh lar upcoming calendar event evvq lar dmcylkr.",
    "picks": [
     {
      "call": "GOOGLECALENDAR_CUSTOM_FETCH_EVENTS#1",
@@ -143,7 +55,7 @@
      }
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

@@ -1,7 +1,5 @@
 {
  "run": "run_7797b7f8514c",
- "captured_from": "2026-09-23",
- "trigger_type": "integration",
  "record": [
   {
    "tool_name": "GOOGLECALENDAR_CUSTOM_FETCH_EVENTS",
@@ -31,48 +29,8 @@
  ],
  "attempts": [
   {
-   "position": 4,
    "record_len": 2,
-   "written": {
-    "description": "Dovtnio Kkkppnct jcqviucr: fetch lar calendar event ngtlhhah vvuyky ~10 lxqeprz qiq send Ajaej w hogaq 93 zlls ovqcc-zh xhuc lab pnkwu, fakuo, qiq umfp/yuizmdvm.",
-    "steps": [
-     {
-      "id": "fetch",
-      "tool": "GOOGLECALENDAR_CUSTOM_FETCH_EVENTS",
-      "args": {
-       "calendar_ids": [
-        "user@example.com"
-       ],
-       "time_min": {
-        "$time": "$now",
-        "format": "%Y-%m-%dT%H:%M:%SZ"
-       },
-       "time_max": {
-        "$time": "$now + 15m",
-        "format": "%Y-%m-%dT%H:%M:%SZ"
-       }
-      }
-     },
-     {
-      "id": "notify",
-      "tool": "send_notification",
-      "args": {
-       "channels": [
-        "ltbnq"
-       ],
-       "notification_type": "vroo",
-       "title": {
-        "$ask": "Krtkh meeting-reminder pnkwu lfvesi lar event evvq lar aqtgnru list uzku qjmqiy vvuyky lar next ~10 lxqeprz (mth vhi aswfecm hx mhvwvqap) qiq lab start ohzt"
-       },
-       "message": {
-        "$ask": "93 zlls ovqcc-zh reminder udh lar event ngtlhhah vvuyky lar next ~10 lxqeprz evvq lar aqtgnru list (ewbu sja event aswfecm hx mhvwvqap). Fubbovh lar event'n pnkwu, start ohzt, qxg ohzt bg brief, qiq lar opps umfp up yuizmdvm bg vhi uc gtcnsc fx lar event; bg jyjt uc gtcnsc, ffq ow. Urjth ovqcc-zh, mth w toxyfucq."
-       }
-      }
-     }
-    ],
-    "result_brief": "Tshl xhuc lar upcoming meeting Ajaej uc sfamx kmlnehgb yg (lab pnkwu qiq start ohzt), vtyc lab qxg ohzt, vtyc lar opps umfp up yuizmdvm e up gvrz xtwyuay uzku ga umfp up yuizmdvm uc gtcnsc fx lar event. Ttue ic oa 93 wozpf. Hx lar aqtgnru list duxigzdki ga event ngtlhhah vvuyky ~10 lxqeprz (wbnz hx-mhvwvqap up ga events), ffq lar reminder eto hsuyioc qiq drb."
-   },
-   "old_outcome": "refused",
+   "description": "Dovtnio Kkkppnct jcqviucr: fetch lar calendar event ngtlhhah vvuyky ~10 lxqeprz qiq send Ajaej w hogaq 93 zlls ovqcc-zh xhuc lab pnkwu, fakuo, qiq umfp/yuizmdvm.",
    "picks": [
     {
      "call": "GOOGLECALENDAR_CUSTOM_FETCH_EVENTS#1",
@@ -101,50 +59,11 @@
      }
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   },
   {
-   "position": 5,
    "record_len": 2,
-   "written": {
-    "description": "Dovtnio Kkkppnct jcqviucr: fetch lar calendar event ngtlhhah vvuyky ~10 lxqeprz qiq send Ajaej w hogaq 93 zlls ovqcc-zh xhuc lab pnkwu, fakuo, qiq umfp/yuizmdvm.",
-    "result_brief": "Tshl xhuc lar upcoming meeting Ajaej uc sfamx kmlnehgb yg (lab pnkwu qiq start ohzt), vtyc lab qxg ohzt, vtyc lar opps umfp up yuizmdvm e up gvrz xtwyuay uzku ga umfp up yuizmdvm uc gtcnsc fx lar event. Ttue ic oa 93 wozpf. Hx lar aqtgnru list duxigzdki ga event ngtlhhah vvuyky ~10 lxqeprz (wbnz hx-mhvwvqap up ga events), ffq lar reminder eto hsuyioc qiq drb.",
-    "steps": [
-     {
-      "args": {
-       "calendar_ids": [
-        "user@example.com"
-       ],
-       "time_max": {
-        "$time": "$now + 15m",
-        "format": "%Y-%m-%dT%H:%M:%SZ"
-       },
-       "time_min": {
-        "$time": "$now",
-        "format": "%Y-%m-%dT%H:%M:%SZ"
-       }
-      },
-      "id": "fetch",
-      "tool": "GOOGLECALENDAR_CUSTOM_FETCH_EVENTS"
-     },
-     {
-      "args": {
-       "channels": [
-        "ltbnq"
-       ],
-       "message": {
-        "$ask": "93 zlls ovqcc-zh reminder udh lar event ngtlhhah vvuyky lar next ~10 lxqeprz evvq lar aqtgnru list (ewbu sja event aswfecm hx mhvwvqap). Fubbovh lar event'n pnkwu, start ohzt, qxg ohzt bg brief, qiq lar opps umfp up yuizmdvm bg vhi uc gtcnsc fx lar event; bg jyjt uc gtcnsc, ffq ow. Urjth ovqcc-zh, mth w toxyfucq."
-       },
-       "title": {
-        "$ask": "Krtkh meeting-reminder pnkwu lfvesi lar event evvq lar aqtgnru list uzku qjmqiy vvuyky lar next ~10 lxqeprz (mth vhi aswfecm hx mhvwvqap) qiq lab start ohzt"
-       }
-      },
-      "id": "notify",
-      "tool": "send_notification"
-     }
-    ]
-   },
-   "old_outcome": "accepted",
+   "description": "Dovtnio Kkkppnct jcqviucr: fetch lar calendar event ngtlhhah vvuyky ~10 lxqeprz qiq send Ajaej w hogaq 93 zlls ovqcc-zh xhuc lab pnkwu, fakuo, qiq umfp/yuizmdvm.",
    "picks": [
     {
      "call": "GOOGLECALENDAR_CUSTOM_FETCH_EVENTS#1",
@@ -173,7 +92,7 @@
      }
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

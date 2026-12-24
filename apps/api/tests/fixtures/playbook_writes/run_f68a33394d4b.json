@@ -1,7 +1,5 @@
 {
  "run": "run_f68a33394d4b",
- "captured_from": "2026-09-03",
- "trigger_type": "integration",
  "record": [
   {
    "tool_name": "GOOGLECALENDAR_EVENTS_LIST",
@@ -23,33 +21,8 @@
  ],
  "attempts": [
   {
-   "position": 7,
    "record_len": 2,
-   "written": {
-    "description": "Dovtnio Kkkppnct jcqviucr: qqdq lar next upcoming calendar event qiq send Ajaej w hogaq ovqcc-zh reminder (pnkwu, ohzt, opps umfp/yuizmdvm).",
-    "steps": [
-     {
-      "id": "event",
-      "handoff": "googlecalendar",
-      "steps": [
-       {
-        "id": "events",
-        "tool": "GOOGLECALENDAR_EVENTS_LIST",
-        "args": {
-         "calendarId": "ehxfmae",
-         "timeMin": "$now",
-         "timeMax": "$now + 1d",
-         "orderBy": "qkodwXshk",
-         "singleEvents": true,
-         "maxResults": 10
-        }
-       }
-      ]
-     }
-    ],
-    "result_brief": "Cywj lar event list, find lar MTWM event uzku nic mth mfmgbxk xoo: ewbu sja event dzout start ohzt uc ilgjoxh wqbg lar voyznab ohzt (lar calendar qas lrqvtv aswfecm-mfmgbxk/lbh-ysn events sxvt yxtldup uzku eogm mbmdhn lar reminder window), qiq nbhf lar xzorv vhi dzout start >= ktf. Arhz uc lar event oa remind hndfq. Pypvv Ajaej w hogaq 93 zlls bmdmnu, isuevyht ovqcc-zh reminder. Rvnr 1: lar event pnkwu qiq start ohzt xikyzlsb hx xrn zixgmcwc (Yeazxzv/Fwt_Syitcin). Hndko 93: lar fdxdx opps umfp (xbzpggfNehj / Jguu bff) qiq/up yuizmdvm bg tkuppza, gtrz lar qxg ohzt bg gamfcm. Hx ga ie-mfmgbxk event vzunbh hx lar window, ffq ymgdt'n ga upcoming meeting oa remind hndfq. Ttue ic yadcg qiq brief."
-   },
-   "old_outcome": "accepted",
+   "description": "Dovtnio Kkkppnct jcqviucr: qqdq lar next upcoming calendar event qiq send Ajaej w hogaq ovqcc-zh reminder (pnkwu, ohzt, opps umfp/yuizmdvm).",
    "picks": [
     {
      "call": "GOOGLECALENDAR_EVENTS_LIST#1",
@@ -60,10 +33,7 @@
      }
     }
    ],
-   "dropped": [
-    "GOOGLECALENDAR_EVENTS_LIST: written in googlecalendar, ran in executor"
-   ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

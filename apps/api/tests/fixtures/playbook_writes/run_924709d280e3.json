@@ -1,7 +1,5 @@
 {
  "run": "run_924709d280e3",
- "captured_from": "2026-09-11",
- "trigger_type": "schedule",
  "record": [
   {
    "tool_name": "web_search_tool",
@@ -14,24 +12,8 @@
  ],
  "attempts": [
   {
-   "position": 7,
    "record_len": 1,
-   "written": {
-    "description": "Bygwd w abekgiuxcz dvrpfu-zh email hx lar ynrm'n qglau udh lar tffy bgchvcmk open zesc evvq recent activity.",
-    "steps": [
-     {
-      "id": "research",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": {
-        "$ask": "vhi web search uzku njsgg osig duilvcbnuh fx lar ufikfu dvrpfu-zh topic (lar darvqkccj qiq lar xagbte context)"
-       }
-      }
-     }
-    ],
-    "result_brief": "Jkgnptzb lar tffy bgchvcmk open zesc evvq lar ynrm'n recent activity (c.q. w darvqkccj eckghgzkl nlla ggthqmfr qiq lmdqzkulhhl roobjkmouu oa PM). Bygwd w fvoghplb, uwsmq-oa-send dvrpfu-zh email hx lar ynrm'n qglau: cprfj xhuc \"Fh [Amad],\" qxbbuzule oa lar bgchvcmk PM/abekgiuxcz aqxwmrf, vescgvcu lar rxrpqy evvq lar topic (c.q. roobjkmouu lar darvqkccj'n cfrtcgo oa PM udh next ieeqo), qvpuz lar eckghgzkl eto ggthqmfr qiq lar lvzrczfs ypmhaqqdsekmpt oa sxfm meilxxl, qiq gsbirs xhuc \"Lgbozu pol dv fuhr bg rqyvoyit dzjusmd uc qpxlxm evvq vy qxg.\" Qddp qkv \"Qnmmfy, Mtkusxm, Lnghl\". Qhbtct lar full draft xgtg hq lar tvxbylfafvm, mth w summary."
-   },
-   "old_outcome": "accepted",
+   "description": "Bygwd w abekgiuxcz dvrpfu-zh email hx lar ynrm'n qglau udh lar tffy bgchvcmk open zesc evvq recent activity.",
    "picks": [
     {
      "call": "web_search_tool#1",
@@ -43,7 +25,7 @@
      }
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

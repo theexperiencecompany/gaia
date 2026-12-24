@@ -17,8 +17,6 @@ import pytest
 
 from app.agents.prompts.task_run_prompts import TASK_REARM_BRIEF
 from app.constants.agents import (
-    PLAYBOOK_CHECK_TAG,
-    PLAYBOOK_DECISION_NUDGE_MESSAGE,
     TASK_WAKES_AGAIN_TAG,
     AgentTag,
     leading_agent_tag,
@@ -461,33 +459,6 @@ class TestFinishGateWiring:
 
         assert self._refusals(result) == []
         assert result["messages"][-1].content == "Here you go."
-
-    @pytest.mark.asyncio
-    async def test_finishing_a_briefed_run_without_deciding_is_nudged_once(self):
-        """Seen live: a briefed run finished via finish_task with no playbook decision, since the gate only watched plain-text stops."""
-        graph = self._compile_executor(
-            BindableToolsFakeModel(responses=[self._finish(), self._finish()])
-        )
-        brief = f"run the task\n\n{TASK_WAKES_AGAIN_TAG}\n\n{PLAYBOOK_CHECK_TAG}\n..."
-
-        result = await graph.ainvoke(
-            {"messages": [HumanMessage(content=brief)]},
-            config={"configurable": {"thread_id": "gate-finish-1"}},
-        )
-
-        nudges = [
-            m.content
-            for m in result["messages"]
-            if isinstance(m, HumanMessage) and m.content == PLAYBOOK_DECISION_NUDGE_MESSAGE
-        ]
-        finishes = [
-            m
-            for m in result["messages"]
-            if isinstance(m, ToolMessage) and m.name == FINISH_TASK_NAME
-        ]
-        assert nudges == [PLAYBOOK_DECISION_NUDGE_MESSAGE]
-        assert len(finishes) == 2
-        assert isinstance(result["messages"][-1], ToolMessage)
 
     @pytest.mark.asyncio
     async def test_finishing_an_unbriefed_run_ends_at_once(self):

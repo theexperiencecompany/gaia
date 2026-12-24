@@ -7,7 +7,7 @@ The executor's prompt lists them from this table, and build_graph binds none.
 
 from typing import Final, NamedTuple
 
-from app.constants.agents import PLAYBOOK_TOOL_NAMES, SUBAGENT_STEERING_TOOL_NAMES
+from app.constants.agents import SUBAGENT_STEERING_TOOL_NAMES
 
 
 class ToolGroup(NamedTuple):
@@ -40,10 +40,6 @@ TOOLS_LOADED_BY_NAME: Final[tuple[ToolGroup, ...]] = (
     ToolGroup(
         "a spawned subagent that is still running (loaded for you when one starts)",
         SUBAGENT_STEERING_TOOL_NAMES,
-    ),
-    ToolGroup(
-        "a task's playbook (loaded for you when a run is asked to decide on one)",
-        PLAYBOOK_TOOL_NAMES,
     ),
 )
 

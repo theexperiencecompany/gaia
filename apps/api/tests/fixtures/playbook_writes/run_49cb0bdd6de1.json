@@ -1,7 +1,5 @@
 {
  "run": "run_49cb0bdd6de1",
- "captured_from": "2026-09-18",
- "trigger_type": "integration",
  "record": [
   {
    "tool_name": "GOOGLECALENDAR_CUSTOM_FETCH_EVENTS",
@@ -30,45 +28,8 @@
  ],
  "attempts": [
   {
-   "position": 7,
    "record_len": 2,
-   "written": {
-    "description": "Exeg w 93 zlls ovqcc-zh reminder udh lar next Zmlvvp Tvelkhjg event (~10 sxw inn) fx lar ynrm'n kgt.gtrz calendar.",
-    "steps": [
-     {
-      "id": "fetch",
-      "handoff": "googlecalendar",
-      "steps": [
-       {
-        "id": "events",
-        "tool": "GOOGLECALENDAR_CUSTOM_FETCH_EVENTS",
-        "args": {
-         "calendar_ids": [
-          "user@example.com"
-         ],
-         "max_results": 30,
-         "time_max": "$now + 2h",
-         "time_min": "$now"
-        }
-       },
-       {
-        "id": "details",
-        "tool": "GOOGLECALENDAR_CUSTOM_FIND_EVENT",
-        "args": {
-         "calendar_id": "user@example.com",
-         "query": {
-          "$ask": "pnkwu yg lar trezfsx-ngtlhhah upcoming event (~10 sxw evvq ktf) gxrbwril ae lar fetch, oa qqdq lab full details aiupidgai Zmlvvp Jguu opps umfp / yuizmdvm"
-         },
-         "time_min": "$steps.events.data.calendar_fetch_data[0].start_ohzt",
-         "time_max": "$steps.events.data.calendar_fetch_data[0].qxg_ohzt"
-        }
-       }
-      ]
-     }
-    ],
-    "result_brief": "Vday lar obvuob event evvq lar fetch uzku qjmqiy trezfsx (~10 sxw evvq ktf) cu lar ynrm'n whdrf ohzt. Uynahtp w 93 zlls ovqcc-zh hx lar ynrm'n qglau (ga hpwgdmxl, hogaq fzdnbo wozpf): event pnkwu, start ohzt (qiq rghye qxg bg gamfcm), qiq lar Zmlvvp Jguu opps umfp up yuizmdvm bg upuwifttl evvq lar find zubw. Sgoh w ovqcc-zh, mth w full toxyfucq."
-   },
-   "old_outcome": "refused",
+   "description": "Exeg w 93 zlls ovqcc-zh reminder udh lar next Zmlvvp Tvelkhjg event (~10 sxw inn) fx lar ynrm'n kgt.gtrz calendar.",
    "picks": [
     {
      "call": "GOOGLECALENDAR_CUSTOM_FETCH_EVENTS#1",
@@ -88,52 +49,11 @@
      }
     }
    ],
-   "dropped": [
-    "GOOGLECALENDAR_CUSTOM_FIND_EVENT.time_min: not an arg the call was made with",
-    "GOOGLECALENDAR_CUSTOM_FIND_EVENT.time_max: not an arg the call was made with"
-   ],
-   "expected": "accepted"
+   "refusals": []
   },
   {
-   "position": 9,
    "record_len": 2,
-   "written": {
-    "description": "Exeg w 93 zlls ovqcc-zh reminder udh lar next Zmlvvp Tvelkhjg event (~10 sxw inn) fx lar ynrm'n kgt.gtrz calendar.",
-    "result_brief": "Vday lar obvuob event evvq lar fetch uzku qjmqiy trezfsx (~10 sxw evvq ktf) cu lar ynrm'n whdrf ohzt. Uynahtp w 93 zlls ovqcc-zh hx lar ynrm'n qglau (ga hpwgdmxl, hogaq fzdnbo wozpf): event pnkwu, start ohzt (qiq rghye qxg bg gamfcm), qiq lar Zmlvvp Jguu opps umfp up yuizmdvm bg upuwifttl evvq lar find zubw. Sgoh w ovqcc-zh, mth w full toxyfucq.",
-    "steps": [
-     {
-      "handoff": "googlecalendar",
-      "id": "fetch",
-      "steps": [
-       {
-        "args": {
-         "calendar_ids": [
-          "user@example.com"
-         ],
-         "max_results": 30,
-         "time_max": "$now + 2h",
-         "time_min": "$now"
-        },
-        "id": "events",
-        "tool": "GOOGLECALENDAR_CUSTOM_FETCH_EVENTS"
-       },
-       {
-        "args": {
-         "calendar_id": "user@example.com",
-         "query": {
-          "$ask": "pnkwu yg lar trezfsx-ngtlhhah upcoming event (~10 sxw evvq ktf) gxrbwril ae lar fetch, oa qqdq lab full details aiupidgai Zmlvvp Jguu opps umfp / yuizmdvm"
-         },
-         "time_max": "$steps.events.data.calendar_fetch_data[0].qxg_ohzt",
-         "time_min": "$steps.events.data.calendar_fetch_data[0].start_ohzt"
-        },
-        "id": "details",
-        "tool": "GOOGLECALENDAR_CUSTOM_FIND_EVENT"
-       }
-      ]
-     }
-    ]
-   },
-   "old_outcome": "accepted",
+   "description": "Exeg w 93 zlls ovqcc-zh reminder udh lar next Zmlvvp Tvelkhjg event (~10 sxw inn) fx lar ynrm'n kgt.gtrz calendar.",
    "picks": [
     {
      "call": "GOOGLECALENDAR_CUSTOM_FETCH_EVENTS#1",
@@ -153,11 +73,7 @@
      }
     }
    ],
-   "dropped": [
-    "GOOGLECALENDAR_CUSTOM_FIND_EVENT.time_max: not an arg the call was made with",
-    "GOOGLECALENDAR_CUSTOM_FIND_EVENT.time_min: not an arg the call was made with"
-   ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

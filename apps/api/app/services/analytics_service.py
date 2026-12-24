@@ -10,6 +10,7 @@ from typing import TypeAlias, cast
 
 from posthog import Posthog
 
+from app.constants.agents import PLAYBOOK_LEARN_LABEL
 from app.constants.analytics import (
     AGENT_RUN_CANCELLED_REASON,
     ANALYTICS_DAY_TIMEZONE,
@@ -89,6 +90,7 @@ class AIFeature(StrEnum):
         (
             "playbook_ask_fill",
             "playbook_narration",
+            PLAYBOOK_LEARN_LABEL,
             "task_reminder_follow_up",
             "task_watch_pick",
             "task_offer",

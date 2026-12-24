@@ -150,7 +150,7 @@ DESKTOP_RELEASE_STALE_KEY = "desktop:release:stale"
 DESKTOP_REQUEST_TTL_GRACE_SECONDS = 15
 
 # Every tool call one run made, in order, keyed by the run's stream id. Outlives
-# the longest run (a parked approval) so the trace and a playbook write read it whole.
+# the longest run (a parked approval) so its trace is read whole.
 RUN_RECORD_PREFIX = "run_record:"
 RUN_RECORD_TTL = ONE_DAY_TTL * 2
 # The integrations a run already showed a connect card for; calls to them are refused.

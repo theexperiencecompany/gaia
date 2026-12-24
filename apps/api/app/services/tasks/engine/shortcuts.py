@@ -1,12 +1,14 @@
 """How a repeating task's run is done: from its playbook when that still holds, else by GAIA's agent.
 
-A playbook is the calls an earlier run made, frozen so later runs repeat them without reasoning
+A playbook is the calls earlier runs made, written down so later runs repeat them without reasoning
 the work out. It only saves work: whatever goes wrong with it, the agent does the run instead,
-told what already happened so nothing is done twice.
+told what already happened so nothing is done twice. It is written after runs, never during one
+(app/services/workflow/playbook/learner.py).
 """
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Literal
 from uuid import uuid4
 
 from app.agents.core.background.executor_queue import (
@@ -48,14 +50,8 @@ from app.services.conversation.work_log import (
     record_work_finished,
 )
 from app.services.workflow.playbook.cards import build_playbook_tool_data
-from app.services.workflow.playbook.check import distrust_fresh_playbook, playbook_check_brief
 from app.services.workflow.playbook.evaluator import PlaybookUser
-from app.services.workflow.playbook.lifecycle import (
-    DiscardReason,
-    PlaybookLifecycle,
-    discard_reason,
-    needs_heal,
-)
+from app.services.workflow.playbook.lifecycle import is_broken, is_given_up
 from app.services.workflow.playbook.metrics import record_replay
 from app.services.workflow.playbook.runner import (
     PlaybookRunResult,
@@ -68,12 +64,6 @@ from app.utils.auth_utils import require_owner
 from app.utils.timezone import Timezone
 from shared.py.conversation_wire import ReplyOutcome
 from shared.py.wide_events import log
-
-_WHY_DROPPED = {
-    DiscardReason.STALE_WORKFLOW_HASH: RunPathReason.STALE_WORKFLOW_HASH,
-    DiscardReason.HEAL_ATTEMPTS_EXHAUSTED: RunPathReason.HEAL_ATTEMPTS_EXHAUSTED,
-    DiscardReason.SUSPECT_STREAK_EXHAUSTED: RunPathReason.REPLAY_SUSPECT,
-}
 
 
 @dataclass(frozen=True)
@@ -90,24 +80,22 @@ async def trusted_playbook(
 ) -> PlaybookDocument | None:
     """Return the playbook that may do this run, noting on the run why when none may.
 
-    One written for other words, or out of chances, is dropped, so the next run writes a new one.
+    One written for other words is dropped; one whose newest replay broke waits to be written again.
     """
+    words = task_hash(task.title, task.body)
+    await task_run_repository.update(
+        run.id, user_id=run.user_id, update=TaskRunUpdate(task_hash=words)
+    )
     playbook = await playbook_repository.get_for_task(task.id, task.user_id)
     if playbook is None:
         await _note(run, RunMode.AGENT, RunPathReason.NO_PLAYBOOK)
         return None
-    lifecycle = PlaybookLifecycle.of(playbook)
-    dropped = (
-        DiscardReason.STALE_WORKFLOW_HASH
-        if playbook.task_hash != task_hash(task.title, task.body)
-        else discard_reason(lifecycle)
-    )
-    if dropped is not None:
-        await _drop(playbook, dropped)
-        await _note(run, RunMode.AGENT, _WHY_DROPPED[dropped])
+    if playbook.task_hash != words:
+        await _drop(playbook, "other_words")
+        await _note(run, RunMode.AGENT, RunPathReason.STALE_WORKFLOW_HASH)
         return None
-    if needs_heal(lifecycle):
-        await _note(run, RunMode.HEAL, RunPathReason.HEAL, playbook)
+    if is_broken(playbook):
+        await _note(run, RunMode.AGENT, RunPathReason.PLAYBOOK_BROKEN, playbook)
         return None
     if len(events) > 1:
         # Its calls are about one event; several at once need someone to read them.
@@ -149,28 +137,6 @@ async def replay(
     # The agent finishes this run knowing what was already done, and its record opens with it.
     await seed_run_record(run.id, result.trace)
     return _what_already_ran(result)
-
-
-async def playbook_brief(task: TaskDocument, already_ran: str | None) -> str:
-    """Return what the agent is told about writing or mending the task's playbook."""
-    return await playbook_check_brief(task.id, task.user_id, fallback_note=already_ran)
-
-
-@unit_of_work
-async def settle_playbook(
-    task: TaskDocument, run: TaskRunDocument, trace: Sequence[RecordedCall]
-) -> None:
-    """After the agent's run: count a mending that changed nothing, and distrust one frozen on nothing."""
-    stored = await task_run_repository.get(run.id, user_id=run.user_id)
-    playbook = await playbook_repository.get_for_task(task.id, task.user_id)
-    if stored is None or playbook is None:
-        return
-    is_mending = stored.run_mode in (RunMode.HEAL, RunMode.REPLAY_FALLBACK)
-    if is_mending and playbook.authored_run_id != run.id:
-        await playbook_repository.increment_heal_attempts(
-            task.id, task.user_id, playbook_id=playbook.playbook_id, revision=playbook.revision
-        )
-    await distrust_fresh_playbook(task.id, task.user_id, trace, healing=is_mending)
 
 
 async def _replay_in_chat(
@@ -246,6 +212,9 @@ async def _judge(
     playbook: PlaybookDocument, run: TaskRunDocument, result: PlaybookRunResult
 ) -> bool:
     """Record how a replay went on its playbook and on the run; return whether to deliver it."""
+    if result.unsettled:
+        await _note(run, RunMode.REPLAY_FALLBACK, RunPathReason.REPLAY_STOPPED, playbook)
+        return False
     status = PlaybookRunStatus.SUCCESS
     if not result.ok:
         status = PlaybookRunStatus.FAILED
@@ -255,12 +224,7 @@ async def _judge(
     updated = await playbook_repository.record_run_outcome(
         playbook.task_id,
         playbook.user_id,
-        PlaybookRunOutcome(
-            status,
-            reason=result.failure or result.suspect,
-            # The narration's doubt is an opinion: the agent takes over, the playbook keeps its chances.
-            counts_toward_streak=result.suspect_source != "narration",
-        ),
+        PlaybookRunOutcome(status, reason=result.failure or result.suspect),
         playbook_id=playbook.playbook_id,
         revision=playbook.revision,
     )
@@ -269,12 +233,12 @@ async def _judge(
         return True
     why = RunPathReason.REPLAY_STOPPED if not result.ok else RunPathReason.REPLAY_SUSPECT
     await _note(run, RunMode.REPLAY_FALLBACK, why, playbook)
-    if updated is not None and (spent := discard_reason(PlaybookLifecycle.of(updated))):
-        await _drop(updated, spent)
+    if updated is not None and is_given_up(updated):
+        await _drop(updated, "given_up")
     return False
 
 
-async def _drop(playbook: PlaybookDocument, why: DiscardReason) -> None:
+async def _drop(playbook: PlaybookDocument, why: Literal["other_words", "given_up"]) -> None:
     """Drop this very body of a playbook; one written again meanwhile stays."""
     removed = await playbook_repository.delete_revision(
         playbook.task_id,
@@ -282,7 +246,7 @@ async def _drop(playbook: PlaybookDocument, why: DiscardReason) -> None:
         playbook_id=playbook.playbook_id,
         revision=playbook.revision,
     )
-    log.set_ns("playbook", dropped=removed, dropped_because=why.value)
+    log.set_ns("playbook", dropped=removed, dropped_because=why)
 
 
 async def _note(

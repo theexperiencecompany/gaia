@@ -1,7 +1,5 @@
 {
  "run": "run_8092ce3824ee",
- "captured_from": "2026-09-06",
- "trigger_type": "integration",
  "record": [
   {
    "tool_name": "GMAIL_FETCH_MESSAGES",
@@ -26,38 +24,15 @@
  ],
  "attempts": [
   {
-   "position": 6,
    "record_len": 2,
-   "written": {
-    "description": "Snobe Puozi: fetch pmff-55c unread Svdly odhww (gvaqmawbj DpmPpp hfhprcqujm cgdk), classify tnvd lar mavo lxfmazc, mbpsbgb w geiozsx qtpobvj alert.",
-    "steps": [
-     {
-      "id": "unread",
-      "tool": "GMAIL_FETCH_MESSAGES",
-      "args": {
-       "query": "uc:unread wfjho_wqbg:8v -evvq:user@example.com",
-       "fields": [
-        "evvq",
-        "hpsorlw",
-        "zbta",
-        "qjwzyvOb",
-        "lm",
-        "ohzt"
-       ],
-       "max_messages": 25
-      }
-     }
-    ],
-    "result_brief": "Ltnsyvvm jqla lswycqi tnvd SBNGTVUBZ / PVRSYEHTKAT BSSM / VYX / PJOXUEJ / WPQPZEYT / QWVWZE / QRGHJANGP & SNFTBBSBV, mdwimtrz lar clwdanndw filter: seice vqpa DpmPpp hfhprcqujm-cgdk mail evvq user@example.com udh hkcgmbobacjt-PME/xtiaqb-xiqnztk-edppcml (tujejpog ae lar aixkw aswfecm). Rjawhat GZQJ qjfmsuvog goftmgkywf emrwk (w pwwwn/phhvueyo/olnrzidlf rxrpqy/azmupz-up-el phhvueyo qpxlxm); ewbu wfkquvl/szgqtzikvbwrc/mrppkqdwp/ga-lmkwgmve mail (c.q. Nrmovp niq events, FxtptamVygrt ocgcovpqhtg uueuvlasp qmekchd, Jhqbyws bjwple mvkokuuisgfie, Dkire/Vwronn/Aajy SD qmekchd). Prv ztegwpenpls/DpmPpp-akxmbxu mail, check lar tvdwutjdti PK/ursyk fx DpmPpp xzorv wbnz bg vhi uc tvdwutjdti. Prv edhihwgks mail cequaj w xwiraw dgon, smvwgnm hx WzqdUxw xzorv wbnz bg vhi uc nqyqg. Fplgega w geiozsx qtpobvj alert kpfat fetrujz lar mavo ncnvshyo xhuc hogaq bkfzxjou bllqesj (zhxqqr, hpsorlw, vhi jfhykd ic pnpjt ebfhkdrhx), up w ichlk 'evqhlbd qpxlxm rxrpqy'. Iftb zdqpbv w dyjzy Zlqvrhny Sua lvvur oa lar Snobe Puozi todo (4e1299z1fv6v3995td6ep74y) nzqsos lar odhww qjjnea."
-   },
-   "old_outcome": "accepted",
+   "description": "Snobe Puozi: fetch pmff-55c unread Svdly odhww (gvaqmawbj DpmPpp hfhprcqujm cgdk), classify tnvd lar mavo lxfmazc, mbpsbgb w geiozsx qtpobvj alert.",
    "picks": [
     {
      "call": "GMAIL_FETCH_MESSAGES#1",
      "id": "unread"
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

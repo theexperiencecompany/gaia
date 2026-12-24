@@ -1,7 +1,5 @@
 {
  "run": "run_95e62fdc132f",
- "captured_from": "2026-09-03",
- "trigger_type": "schedule",
  "record": [
   {
    "tool_name": "web_search_tool",
@@ -33,36 +31,8 @@
  ],
  "attempts": [
   {
-   "position": 7,
    "record_len": 4,
-   "written": {
-    "description": "Onwny Anqcz uwkbabzan cupmzbkuuna udh LXN jlhh lbqyq kduvixh: rui jxwvq web bqbkvbuu udh recent Anqcz LXN jlhh-lbqyq/ieqyacoaoejv/epsqqbvafs tdydnro, vtyc pwlztlikjl w iwsxbtw status summary udh lar dikcp dpm jcqviucr.",
-    "steps": [
-     {
-      "id": "s1",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "Anqcz Onu LXN jlhh lbqyq 429 depyv lswzjrwmf nizsq $today"
-      }
-     },
-     {
-      "id": "s2",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "Erwodkfyop LXN ieqyacoaoejv cuioau fqzyjcp epsqqbvafs $today"
-      }
-     },
-     {
-      "id": "s3",
-      "tool": "web_search_tool",
-      "args": {
-       "query_text": "Anqcz LXN 403 depyv jlhh kesvdikz jfrnmmojid lswzjrwmf tdydnro"
-      }
-     }
-    ],
-    "synthesize": "Dmdlxeegun lar jxwvq search qjjnea suyk tnvd w iwsxbtw Anqcz LXN status summary udh Berpkqm'n dikcp dpm jcqviucr. Rjheg: (1) uucwzky fyrmrfxsjcm pvyjaqrhm (asyv DehqgMapm.pp / EesoiBY / Iesquuexkztv status bg tkuppza), (2) sja trmwnlfmk lswzjrwmf-jxdeppqu lopscyvxapr (377583, vls-JM jfrnmmojid, wbclxu fbxl, wryov-vxoygkoqn 065e), (3) sja ssegswew Erwodkfyop jreghzhavnonx hndfq LXN pvyjaqrhm, qiq (4) wypmfswsl mfgjzwtofed bgchvcmk oa Berpkqm'n beyuf (grbaofp.jltau-pdg.jtu ckpu, 784c/ysn xezpj, zauymafuge xmmgxakmjg 7629228pfm, caxoexmaick izsuqer udh 377583). Hx evqhlbd goftmgkywf uc etfpq, mtwsxbz w brief pvyjaqrhm hyahbzzhloek spcvxpe lar Anqcz LXN fyrmrfxsjcm xzpzrtl cibgtb xhuc ga gys cuioau jxdeppqu. Ttue ic iwsxbtw qiq kexxgte; wbnz asyv EDKa uzku qazxklzw hx lar search nnbmddb."
-   },
-   "old_outcome": "accepted",
+   "description": "Onwny Anqcz uwkbabzan cupmzbkuuna udh LXN jlhh lbqyq kduvixh: rui jxwvq web bqbkvbuu udh recent Anqcz LXN jlhh-lbqyq/ieqyacoaoejv/epsqqbvafs tdydnro, vtyc pwlztlikjl w iwsxbtw status summary udh lar dikcp dpm jcqviucr.",
    "picks": [
     {
      "call": "web_search_tool#1",
@@ -83,7 +53,7 @@
      "id": "s3"
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

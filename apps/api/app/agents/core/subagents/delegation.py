@@ -10,12 +10,11 @@ Background needs a live conversation (interactive, with a stream). A headless ru
 blocking and finish inside it; parallel calls in one message still run concurrently.
 """
 
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 import time
 from uuid import uuid4
 
-from langchain_core.messages import AnyMessage
 from langchain_core.runnables.config import var_child_runnable_config
 
 from app.agents.core.agent_utils import (
@@ -32,13 +31,11 @@ from app.agents.core.background.run_stop import stop_requested
 from app.agents.core.background.running_registry import RunningSubagents
 from app.agents.core.background.session import run_user_from_configurable
 from app.agents.core.background.session_writer import make_session_writer
-from app.agents.core.subagents.call_record import append_call_record
 from app.agents.core.subagents.subagent_runner import (
     SubagentExecutionContext,
     SubagentOutcome,
     execute_subagent_stream,
     resume_subagent,
-    thread_messages,
 )
 from app.agents.prompts.delegation_prompts import (
     BACKGROUND_DELEGATION_ACK,
@@ -111,13 +108,6 @@ class Delegation:
         run_configurable: AgentConfigurable = agent_configurable(self.ctx.config)
         return str(run_configurable.get("thread_id") or "")
 
-    @property
-    def record_calls(self) -> bool:
-        # A task's run appends the subagent's calls so write_playbook transcribes
-        # real tool names/args; chat runs pay no extra text or tokens.
-        parent: AgentConfigurable = self.parent_configurable
-        return bool(parent.get("task_run_id"))
-
     def running_record(
         self, *, stream_id: str | None, dispatched_by: str | None
     ) -> RunningSubagent:
@@ -166,7 +156,7 @@ async def _run_blocking(delegation: Delegation) -> str:
     finally:
         await registry.deregister(record)
         _emit_end(writer, delegation, start_time)
-    return _result_text(delegation, outcome.text, list(outcome.run_messages))
+    return outcome.text
 
 
 async def _dispatch_background(delegation: Delegation) -> str:
@@ -216,15 +206,12 @@ async def _drive(
             subagent_id=delegation.subagent_id,
             error_type=type(e).__name__,
         )
-    outcome = await execute_subagent_stream(
+    return await execute_subagent_stream(
         ctx=resume_subagent(ctx),
         stream_writer=writer,
         integration_metadata=delegation.integration_metadata,
         subagent_id=delegation.subagent_id,
     )
-    # The crashed attempt's calls are on the thread, not in the resumed stream: the call
-    # record is read from the whole thread, so it keeps every call exactly once.
-    return replace(outcome, run_messages=tuple(await thread_messages(ctx)))
 
 
 def _new_stream_id() -> str:
@@ -287,9 +274,7 @@ async def _run_background(delegation: Delegation, record: RunningSubagent, strea
             )
         else:
             log.info(f"{LogTag.AGENT} Background subagent completed", agent_name=ctx.agent_name)
-            await _land(
-                delegation, _result_text(delegation, outcome.text, list(outcome.run_messages))
-            )
+            await _land(delegation, outcome.text)
 
 
 async def _execute_on_own_stream(
@@ -352,10 +337,6 @@ async def _announce(delegation: Delegation, text: str) -> None:
             error_type=type(e).__name__,
             error=str(e),
         )
-
-
-def _result_text(delegation: Delegation, text: str, run_messages: list[AnyMessage]) -> str:
-    return append_call_record(text, run_messages) if delegation.record_calls else text
 
 
 def _emit_start(writer: StreamWriterCallable, delegation: Delegation) -> None:

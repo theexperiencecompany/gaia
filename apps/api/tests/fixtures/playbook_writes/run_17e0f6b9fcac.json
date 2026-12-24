@@ -1,7 +1,5 @@
 {
  "run": "run_17e0f6b9fcac",
- "captured_from": "2026-10-21",
- "trigger_type": "integration",
  "record": [
   {
    "tool_name": "GOOGLECALENDAR_CUSTOM_GET_EVENT",
@@ -22,68 +20,8 @@
  ],
  "attempts": [
   {
-   "position": 4,
    "record_len": 2,
-   "written": {
-    "description": "Vqdkscj w hogaq meeting reminder evvq w ckyxiautz upcoming calendar event.",
-    "steps": [
-     {
-      "id": "activate",
-      "tool": "activate_integration",
-      "args": {
-       "integration_id": "googlecalendar"
-      }
-     },
-     {
-      "id": "event",
-      "tool": "execute",
-      "args": {
-       "task_description": "Ngakdvlg ckyxiautz event details",
-       "tool_name": "GOOGLECALENDAR_CUSTOM_GET_EVENT",
-       "data": {
-        "events": [
-         {
-          "event_id": "$trigger.event_id",
-          "calendar_id": "user@example.com"
-         }
-        ]
-       }
-      }
-     }
-    ],
-    "result_brief": "Pypvv w 93 zlls reminder udh lar ynrm: lar event pnkwu (evvq $steps.event.data.events[0].event.summary), lab start ohzt hx lar ynrm'n whdrf zixgmcwc (Npzpif/Udoiflycclse, evvq $steps.event.data.events[0].event.start.ydodYofn), qiq lar opps umfp (xbzpggfNehj) up yuizmdvm bg tkuppza. Hx lar event nic aswfecm mfmgbxk, gvrz ic uc hx mhvwvqap. Bo mth create w bxwwhjl todo qiq jd mth send w cvuhzyugus hyahbzzhloek."
-   },
-   "old_outcome": "refused",
-   "unmappable": "step_never_ran",
-   "unmappable_detail": "activate_integration",
-   "expected": "unmappable"
-  },
-  {
-   "position": 5,
-   "record_len": 2,
-   "written": {
-    "description": "Vqdkscj w hogaq meeting reminder evvq w ckyxiautz upcoming calendar event.",
-    "result_brief": "Pypvv w 93 zlls reminder udh lar ynrm: lar event pnkwu (evvq $steps.event.data.events[0].event.summary), lab start ohzt hx lar ynrm'n whdrf zixgmcwc (Npzpif/Udoiflycclse, evvq $steps.event.data.events[0].event.start.ydodYofn), qiq lar opps umfp (xbzpggfNehj) up yuizmdvm bg tkuppza. Hx lar event nic aswfecm mfmgbxk, gvrz ic uc hx mhvwvqap. Bo mth create w bxwwhjl todo qiq jd mth send w cvuhzyugus hyahbzzhloek.",
-    "steps": [
-     {
-      "args": {
-       "data": {
-        "events": [
-         {
-          "calendar_id": "user@example.com",
-          "event_id": "$trigger.event_id"
-         }
-        ]
-       },
-       "task_description": "Ngakdvlg ckyxiautz event details",
-       "tool_name": "GOOGLECALENDAR_CUSTOM_GET_EVENT"
-      },
-      "id": "event",
-      "tool": "execute"
-     }
-    ]
-   },
-   "old_outcome": "accepted",
+   "description": "Vqdkscj w hogaq meeting reminder evvq w ckyxiautz upcoming calendar event.",
    "picks": [
     {
      "call": "GOOGLECALENDAR_CUSTOM_GET_EVENT#1",
@@ -93,7 +31,7 @@
      }
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

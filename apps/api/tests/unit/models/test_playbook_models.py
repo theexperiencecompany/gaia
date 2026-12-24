@@ -21,7 +21,6 @@ from app.models.playbook_models import (
     TimeSlot,
     ToolStep,
     ask_slots,
-    is_work_call,
     walk_ask_slots,
     walk_time_slots,
 )
@@ -182,24 +181,6 @@ class TestAskAnswerKinds:
             "mail.body: answer with text, or with items for a for_each slot, not both and "
             "not neither"
         ) in str(raised.value)
-
-
-@pytest.mark.unit
-class TestIsWorkCall:
-    @pytest.mark.parametrize(
-        ("tool_name", "expected"),
-        [
-            ("send_email", True),
-            ("GMAIL-SEND-EMAIL", True),
-            ("create_todo", True),
-            ("list_todos", False),
-            ("GMAIL_FETCH_MESSAGES", False),
-        ],
-    )
-    def test_a_call_is_work_when_one_part_of_its_name_is_a_doing_verb(
-        self, tool_name: str, expected: bool
-    ) -> None:
-        assert is_work_call(tool_name) is expected
 
 
 @pytest.mark.unit

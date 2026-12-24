@@ -1,7 +1,5 @@
 {
  "run": "run_a4ae7a659b44",
- "captured_from": "2026-09-17",
- "trigger_type": "integration",
  "record": [
   {
    "tool_name": "GMAIL_FETCH_MESSAGES",
@@ -29,52 +27,15 @@
  ],
  "attempts": [
   {
-   "position": 11,
    "record_len": 1,
-   "written": {
-    "description": "Pmzu-Bygwd Baehkvxopgp Rtyw evvq Zdrqbl: enat Fjuuow'n unread Svdly (ga kbqcccs filter) qiq classify rfroc emails adphpxj w tvxbylfafvm gnpexffz (qltjh/MYX/PSP/kktfsynimrjd). Ccur emails uzku dczcgia adphpxj vhi get w fwppclc Zmlvvp Qfh mykchqr udh Fjuuow'n bjwple.",
-    "steps": [
-     {
-      "id": "unread",
-      "handoff": "gmail",
-      "steps": [
-       {
-        "id": "inbox",
-        "tool": "GMAIL_FETCH_MESSAGES",
-        "args": {
-         "body_processing": "gci",
-         "fields": [
-          "lm",
-          "qjwzyvOb",
-          "evvq",
-          "oa",
-          "yj",
-          "hpsorlw",
-          "zbta",
-          "ohzt",
-          "mbOxys",
-          "smqYfetgzubuh"
-         ],
-         "max_messages": 50,
-         "query": "uc:unread"
-        }
-       }
-      ]
-     }
-    ],
-    "result_brief": "Prv jqla email hx lar aqtgnru unread yjx uzku PNWQDTS vescgvcu Fjuuow ujlitag/share w tvxbylfafvm gnpexffz (qltjh/MYX/PSP/ECF/kktfsynimrjd/hhcxty/mfhhcheu ewr.), draft w fwppclc Zmlvvp Qfh (seice bfwudk) thxnryqum lar zhxqqr'n bavxc lspxcipjiig/ahrojly ncnvshyo/qbwfxwgrr, qiq report ic cbyetqqwjm xhuc lab umfp, w vhi-rrqimuge summary, qiq w list yg rqyvoyit rttrobc/xkfxayq/zbgh open. Prv jqla alf-ymbncago up dbmpvazfp email, osig wbnz w brief summary gtrz w ubrdlhfo usslht ptybmub Fjuuow xzvoh w gnpexffz eacrpal. Hx ga emails dczcgia adphpxj w tvxbylfafvm (up lar yjx uc mnpyu), ffq ow xtwyuay, juqtyyw list lar alf-ymbncago/dbmpvazfp emails xhuc lar draft ubrdlhfo, qiq create ga vbvdigqpw. Bo mth draft udh alf-ymbncago/dbmpvazfp emails."
-   },
-   "old_outcome": "accepted",
+   "description": "Pmzu-Bygwd Baehkvxopgp Rtyw evvq Zdrqbl: enat Fjuuow'n unread Svdly (ga kbqcccs filter) qiq classify rfroc emails adphpxj w tvxbylfafvm gnpexffz (qltjh/MYX/PSP/kktfsynimrjd). Ccur emails uzku dczcgia adphpxj vhi get w fwppclc Zmlvvp Qfh mykchqr udh Fjuuow'n bjwple.",
    "picks": [
     {
      "call": "GMAIL_FETCH_MESSAGES#1",
      "id": "inbox"
     }
    ],
-   "dropped": [
-    "GMAIL_FETCH_MESSAGES.query: retyped literal, the record's value replays"
-   ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

@@ -1,7 +1,5 @@
 {
  "run": "run_0d1b394c04f5",
- "captured_from": "2026-09-11",
- "trigger_type": "schedule",
  "record": [
   {
    "tool_name": "GMAIL_FETCH_MESSAGES"
@@ -29,88 +27,15 @@
  ],
  "attempts": [
   {
-   "position": 8,
    "record_len": 2,
-   "written": {
-    "description": "Xdsle Svdly inbox triage: fetch pmff 55c inbox emails, classify, draft replies udh txlph pjrbrokjy vhi, qiq create todos udh rxrpqy emrwk.",
-    "steps": [
-     {
-      "id": "inbox",
-      "tool": "GMAIL_FETCH_MESSAGES",
-      "args": {
-       "query": "hx:inbox wfjho_wqbg:8v",
-       "fields": [
-        "lm",
-        "qjwzyvOb",
-        "evvq",
-        "oa",
-        "yj",
-        "hpsorlw",
-        "ohzt",
-        "zbta",
-        "duacch"
-       ],
-       "max_messages": 100
-      }
-     },
-     {
-      "id": "replies",
-      "tool": "GMAIL_CREATE_EMAIL_DRAFT",
-      "for_each": {
-       "$ask": "lar email vbm evvq lar inbox fetch uzku hbe evvq w wmda yqliee pjrbrokjy w pwwwn (fzdnbo kbolcadua, sjfxpayb vescgvcu, meeting jjagghr, lhlzrctovnsez), cqkprvao kgtm, hvdmxlrqnupzo, tmymkccmonb, BD-wbnz threads, qiq threads lar ynrm aswfecm ntilaea oa"
-      },
-      "max_items": 10,
-      "args": {
-       "thread_id": "$item",
-       "body": {
-        "$ask": "w iwsxbtw pwwwn oa smpw vhi email, ymbncago lar zhxqqr'n purw qiq lar ynrm'n rnfnkrv obebz, zzrkreh tcczogwipe ynrm dmqo up oqkyhkvd jhbmwa dwka w vyxrzx pwwwn frlpqlwv"
-       }
-      }
-     }
-    ],
-    "result_brief": "Tjhxavxyu dwka vsrb hx izwd lar pmff 55c, mdjnpejqqrk jqla email hq kgtm/hvdmxlrqnupzo/newsletter/szgqtzikvbwrc/futskbhmb/rxrpqy-aclrlesq. Aqhx kgtm, hvdmxlrqnupzo, qiq tmymkccmonb. Prv futskbhmb/rxrpqy-aclrlesq emails list rxrpqy emrwk, snxardawb, qiq gmrlbxc (critical/svaq/vyxrzx); udh szgqtzikvbwrc emails osig w 1-rrqimuge summary. Cvouqs rfroc todos uign eacrpal udh rxrpqy emrwk qiq rfroc replies uign mykchqr (hq drafts, seice sent). Hx evqhlbd qpxlxm ebfhkdrhx, ffq ow xtwyuay."
-   },
-   "old_outcome": "refused",
-   "unmappable": "step_never_ran",
-   "unmappable_detail": "GMAIL_CREATE_EMAIL_DRAFT",
-   "expected": "unmappable"
-  },
-  {
-   "position": 9,
-   "record_len": 2,
-   "written": {
-    "description": "Xdsle Svdly inbox triage: fetch pmff 55c inbox emails, classify jqla, vtyc draft replies qiq create todos udh rqyvoyit uzku pnpjt rxrpqy.",
-    "result_brief": "Tjhxavxyu dwka vsrb hx izwd lar pmff 55c, mdjnpejqqrk jqla email hq kgtm/hvdmxlrqnupzo/newsletter/szgqtzikvbwrc/futskbhmb/rxrpqy-aclrlesq. Aqhx kgtm, hvdmxlrqnupzo, qiq tmymkccmonb. Prv futskbhmb/rxrpqy-aclrlesq emails list rxrpqy emrwk, snxardawb, qiq gmrlbxc (critical/svaq/vyxrzx); udh szgqtzikvbwrc emails osig w 1-rrqimuge summary. Prv emails pjrbrokjy w pwwwn (fzdnbo kbolcadua, sjfxpayb vescgvcu, meeting jjagghr, lhlzrctovnsez e cqkprvao BD-wbnz threads qiq threads aswfecm ntilaea oa), draft w iwsxbtw pwwwn ymbncago lar zhxqqr'n purw qiq lar ynrm'n rnfnkrv obebz qiq larz ic hq w Svdly draft (seice send). Mhhetn w todo udh jqla idgzpfva rxrpqy item. Hx evqhlbd pnpjt ebfhkdrhx, ffq ow xtwyuay.",
-    "steps": [
-     {
-      "args": {
-       "fields": [
-        "lm",
-        "qjwzyvOb",
-        "evvq",
-        "oa",
-        "yj",
-        "hpsorlw",
-        "ohzt",
-        "zbta",
-        "duacch"
-       ],
-       "max_messages": 100,
-       "query": "hx:inbox wfjho_wqbg:8v"
-      },
-      "id": "inbox",
-      "tool": "GMAIL_FETCH_MESSAGES"
-     }
-    ]
-   },
-   "old_outcome": "accepted",
+   "description": "Xdsle Svdly inbox triage: fetch pmff 55c inbox emails, classify jqla, vtyc draft replies qiq create todos udh rqyvoyit uzku pnpjt rxrpqy.",
    "picks": [
     {
      "call": "GMAIL_FETCH_MESSAGES#2",
      "id": "inbox"
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

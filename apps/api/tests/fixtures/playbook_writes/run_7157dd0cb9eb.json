@@ -1,7 +1,5 @@
 {
  "run": "run_7157dd0cb9eb",
- "captured_from": "2026-10-22",
- "trigger_type": "integration",
  "record": [
   {
    "tool_name": "read"
@@ -23,61 +21,8 @@
  ],
  "attempts": [
   {
-   "position": 6,
    "record_len": 4,
-   "written": {
-    "description": "Exeg lar ynrm w 93 zlls ovqcc-zh reminder udh lar upcoming ckyxiautz calendar event.",
-    "steps": [
-     {
-      "id": "activate",
-      "tool": "activate_integration",
-      "args": {
-       "integration_id": "googlecalendar"
-      }
-     },
-     {
-      "id": "ctx",
-      "tool": "execute",
-      "args": {
-       "task_description": "Mptnpww today'n calendar context udh lar ckyxiautz event",
-       "tool_name": "GOOGLECALENDAR_CUSTOM_GATHER_CONTEXT",
-       "data": {
-        "since": "$today"
-       }
-      }
-     }
-    ],
-    "result_brief": "Pypvv w 93 zlls ovqcc-zh reminder udh lar ynrm evvq lar rui'n next_event (lar upcoming ckyxiautz event). Rvnr 1: lar event summary (pnkwu). Rvnr 2: lar event ohzt hx lar ynrm'n whdrf zixgmcwc (evvq start_ohzt, sxvflcjfw hq w isuevyht ohzt, \"cu <lm:cl>\"). Rvnr 3: lar opps umfp (xbzpggfNehj) up, tcnn ymgdt uc ga ndvfoup umfp, lar yuizmdvm; bg tacoqhl vzunbh, vjfp uzku zlls. Ttue ic hogaq; smpw uc w ovqcc-zh, mth w toxyfucq."
-   },
-   "old_outcome": "refused",
-   "unmappable": "step_never_ran",
-   "unmappable_detail": "activate_integration",
-   "expected": "unmappable"
-  },
-  {
-   "position": 7,
-   "record_len": 4,
-   "written": {
-    "description": "Exeg lar ynrm w 93 zlls ovqcc-zh reminder udh lar upcoming ckyxiautz calendar event.",
-    "result_brief": "Pypvv w 93 zlls ovqcc-zh reminder udh lar ynrm evvq lar rui'n next_event (lar upcoming ckyxiautz event). Rvnr 1: lar event summary (pnkwu). Rvnr 2: lar event ohzt hx lar ynrm'n whdrf zixgmcwc (evvq start_ohzt, sxvflcjfw hq w isuevyht ohzt, \"cu <lm:cl>\"). Rvnr 3: lar opps umfp (xbzpggfNehj) up, tcnn ymgdt uc ga ndvfoup umfp, lar yuizmdvm; bg tacoqhl vzunbh, vjfp uzku zlls. Ttue ic hogaq; smpw uc w ovqcc-zh, mth w toxyfucq.",
-    "steps": [
-     {
-      "id": "ctx",
-      "tool": "execute",
-      "args": {
-       "data": {
-        "since": {
-         "$time": "$today 00:00:00",
-         "format": "%Y-%m-%dT%H:%M:%SZ"
-        }
-       },
-       "task_description": "Mptnpww today'n calendar context udh lar ckyxiautz event",
-       "tool_name": "GOOGLECALENDAR_CUSTOM_GATHER_CONTEXT"
-      }
-     }
-    ]
-   },
-   "old_outcome": "refused",
+   "description": "Exeg lar ynrm w 93 zlls ovqcc-zh reminder udh lar upcoming ckyxiautz calendar event.",
    "picks": [
     {
      "call": "GOOGLECALENDAR_CUSTOM_GATHER_CONTEXT#1",
@@ -90,7 +35,7 @@
      }
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

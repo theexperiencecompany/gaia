@@ -7,7 +7,7 @@ from langchain_core.messages import ToolCall
 
 from app.agents.core.agent_utils import format_tool_call_entry
 from app.models.conversation_frame_models import StreamPayload, ToolDataEvent, ToolOutputEvent
-from app.models.playbook_models import PlaybookDocument, PlaybookStep
+from app.models.playbook_models import PickStep, PlaybookDocument, PlaybookStep
 from app.models.stream_events import ToolOutputPayload
 from app.models.workflow_execution_models import RecordedCall
 from app.services.conversation.tool_cards import fold_cards
@@ -15,8 +15,8 @@ from shared.py.conversation_wire import ToolDataEntry
 
 
 def _playbook_plan(steps: Sequence[PlaybookStep]) -> list[str]:
-    """Render the frozen steps as tool names for the Run playbook card; the full shape belongs in read_playbook."""
-    return [step.tool for step in steps]
+    """Name the steps on the Run playbook card: each by its tool, a choice by what it is called."""
+    return [step.id if isinstance(step, PickStep) else step.tool for step in steps]
 
 
 async def build_playbook_tool_data(

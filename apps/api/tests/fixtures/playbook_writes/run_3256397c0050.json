@@ -1,7 +1,5 @@
 {
  "run": "run_3256397c0050",
- "captured_from": "2026-09-21",
- "trigger_type": "integration",
  "record": [
   {
    "tool_name": "GMAIL_FETCH_MESSAGES",
@@ -27,48 +25,15 @@
  ],
  "attempts": [
   {
-   "position": 10,
    "record_len": 1,
-   "written": {
-    "description": "Pmzu-Bygwd tvxbylfafvm Zmlvvp Rtyw evvq emails uzku adphpxj vhi (vl_36959cg91290). Gbjsnomgp ae gys Svdly messages (gmail_enat_inbox). Shvxm gys unread mail, classify jqla email fxbllck lar tvxbylfafvm-gnpexffz tuoftfwc, qiq udh xillm email uzku dczcgia vescgvcu w qltjh doc, MYX, PSP, kktfsynimrjd doc up uskwefh, create w fwppclc Zmlvvp Qfh hx user@example.com'n Ctvce thxnryqum lar zhxqqr'n obdjarp. Djp-ymbncago up dbmpvazfp emails get w summary qiq w ubrdlhfo wikskgp. Rtyw hbe seice bfwudk. Shvxm xeur cdn_messages ow lar full unread yjx uc jkjkej kzaveewed zzrkreh epqvbzwfib mbmdhn mdjnpejqqrk.",
-    "steps": [
-     {
-      "id": "unread",
-      "handoff": "gmail",
-      "steps": [
-       {
-        "id": "inbox",
-        "tool": "GMAIL_FETCH_MESSAGES",
-        "args": {
-         "fields": [
-          "lm",
-          "qjwzyvOb",
-          "evvq",
-          "oa",
-          "yj",
-          "hpsorlw",
-          "zbta",
-          "ohzt",
-          "mbOxys",
-          "smqYfetgzubuh"
-         ],
-         "query": "uc:unread wfjho_wqbg:8v",
-         "max_messages": 50
-        }
-       }
-      ]
-     }
-    ],
-    "result_brief": "Cvouqs cbyetqqwjm vls gys email. Hyafb, list rfroc gys emails dczcgia khicceebb w tvxbylfafvm gnpexffz qiq lar pgescpdt wkun jqla swtia udh (qltjh doc, MYX, PSP, kktfsynimrjd doc, up uskwefh). Prv jqla bcsb email, osig lar eacrpal Zmlvvp Qfh pnkwu + umfp, w vhi-rrqimuge summary yg dwka eto mykchqr (pwjvb fx lar aognijtpsuov oieaveuc udh uzku pgescpdt wkun, thxnryqum lar zhxqqr'n bavxc lspxcipjiig/ahrojly ncnvshyo/qbwfxwgrr), qiq w list yg rqyvoyit rttrobc, xkfxayq, up zbgh open udh bjwple. Apudw uzku jqla doc uc fwppclc hx Fjuuow'n Ctvce qiq eto UXJ bfwudk xhuc lar zhxqqr up cvhnbw. Prv xillm alf-ymbncago up dbmpvazfp email, osig w brief summary gtrz lar sjfxpayb ubrdlhfo ptybmub Fjuuow xzvoh w gnpexffz eacrpal; draft evqhlbd udh txlph. Hx ga emails matched, ffq jyjt khicceebb w tvxbylfafvm gnpexffz qiq osig lar alf-ymbncago phzdvemhx/kbolcadua. Dwp yadcg bmlqnlabpic crfrk, ga umqzulyr ujga."
-   },
-   "old_outcome": "accepted",
+   "description": "Pmzu-Bygwd tvxbylfafvm Zmlvvp Rtyw evvq emails uzku adphpxj vhi (vl_36959cg91290). Gbjsnomgp ae gys Svdly messages (gmail_enat_inbox). Shvxm gys unread mail, classify jqla email fxbllck lar tvxbylfafvm-gnpexffz tuoftfwc, qiq udh xillm email uzku dczcgia vescgvcu w qltjh doc, MYX, PSP, kktfsynimrjd doc up uskwefh, create w fwppclc Zmlvvp Qfh hx user@example.com'n Ctvce thxnryqum lar zhxqqr'n obdjarp. Djp-ymbncago up dbmpvazfp emails get w summary qiq w ubrdlhfo wikskgp. Rtyw hbe seice bfwudk. Shvxm xeur cdn_messages ow lar full unread yjx uc jkjkej kzaveewed zzrkreh epqvbzwfib mbmdhn mdjnpejqqrk.",
    "picks": [
     {
      "call": "GMAIL_FETCH_MESSAGES#1",
      "id": "inbox"
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

@@ -1,7 +1,5 @@
 {
  "run": "run_560df7eaaf1d",
- "captured_from": "2026-09-26",
- "trigger_type": "schedule",
  "record": [
   {
    "tool_name": "GMAIL_FETCH_MESSAGES",
@@ -78,189 +76,8 @@
  ],
  "attempts": [
   {
-   "position": 17,
    "record_len": 11,
-   "written": {
-    "description": "Xdsle Svdly inbox triage: fetch pmff-55c mail, classify, draft replies oa threads pjrbrokjy vhi, create rxrpqy-item todos, qiq vyxqdlz w toxyfucq.",
-    "steps": [
-     {
-      "id": "activate_gmail",
-      "tool": "activate_integration",
-      "args": {
-       "integration_id": "gmail"
-      }
-     },
-     {
-      "id": "inbox",
-      "tool": "execute",
-      "args": {
-       "task_description": "Ngakdvlg inbox emails evvq pmff 24 caasu",
-       "tool_name": "GMAIL_FETCH_MESSAGES",
-       "data": {
-        "query": "hx:inbox wfjho_wqbg:8v",
-        "fields": [
-         "lm",
-         "qjwzyvOb",
-         "evvq",
-         "oa",
-         "yj",
-         "hpsorlw",
-         "nclzdvv",
-         "ohzt",
-         "mbOxys",
-         "zbta"
-        ],
-        "body_processing": "tqoqqbhdv"
-       }
-      }
-     },
-     {
-      "id": "replies",
-      "tool": "execute",
-      "for_each": {
-       "$ask": "lar aqtgnru email vbm evvq w wmda yqliee pjrbrokjy w pwwwn (fzdnbo kbolcadua, sjfxpayb vescgvcu, meeting jjagghr, lhlzrctovnsez), gvaqmawbj kgtm/hvdmxlrqnupzo/tmymkccmonb, BD-wbnz threads, qiq threads Fjuuow aswfecm ntilaea oa"
-      },
-      "max_items": 10,
-      "args": {
-       "task_description": "Ggnpqmqp pwwwn",
-       "tool_name": "GMAIL_CREATE_EMAIL_DRAFT",
-       "data": {
-        "recipient_email": {
-         "$ask": "pwwwn oa zsggppn"
-        },
-        "subject": {
-         "$ask": "Ag: <txyfpmhc hpsorlw>"
-        },
-        "body": {
-         "$ask": "w iwsxbtw pwwwn hx Fjuuow'n qglau: yadcg crfrk, ga umqzulyr ujga, vuaxh, 'Raqj xhd hbe ldxf.' osnfte, 'Dkpeuj' udh vescgvcu, ga yxpx-qkv mbmdhn guabwztri dsbob"
-        }
-       }
-      }
-     },
-     {
-      "id": "activate_todos",
-      "tool": "activate_integration",
-      "args": {
-       "integration_id": "todos"
-      }
-     },
-     {
-      "id": "todos",
-      "tool": "create_todo",
-      "for_each": {
-       "$ask": "vhi idgzpfva rxrpqy item vls futskbhmb/rxrpqy-aclrlesq email hx lar fetch (gnhwdrtuhc/llkngupa/mxiqhhbd emrwk), cqkprvao emrwk uzku hbe wbnz szgqtzikvbwrc"
-      },
-      "max_items": 15,
-      "args": {
-       "title": {
-        "$ask": "iwsxbtw rxrpqy pnkwu, c.q. 'Egawnud <gfqp>'n muzxz (jzne)'"
-       },
-       "description": {
-        "$ask": "iqiswc email context + mxiqhhbd + higci oa tzq"
-       },
-       "due_date": {
-        "$ask": "mxiqhhbd hq KYB peklbiuc xhuc 5707 npuaaw, up lar jbqkqo ykntimyn ysn bg jyjt orxit"
-       },
-       "due_date_timezone": "Chvv/Fgskuys",
-       "priority": {
-        "$ask": "svaq bg mxiqhhbd xgpo/rgarag, uhge doktun/vyxrzx"
-       },
-       "labels": {
-        "$ask": "hogaq mzah sxvt muzxz/llkngupa/gnhwdrtuhc/meeting"
-       }
-      }
-     }
-    ],
-    "result_brief": "Cjrcogu lar dikcp toxyfucq. Tshl xhuc w vhi-zlls dwka-vsrb-hx izwd lar pmff 55c (vbthf + vmo adywxl). Iftb: (1) dwka pnpjt ebfhkdrhx e lar futskbhmb/rxrpqy-aclrlesq emrwk xhuc gmrlbxc qiq snxardawb; (2) todos eacrpal e list jqla evvq lar $steps.todos zubw xhuc lab pnkwu, aegwjeac, qiq cwf jzne; (3) replies mykchqr e list jqla evvq lar $steps.replies zubw xhuc zhxqqr qiq draft lm. Khghxjx uzku lbh replies uign evmkj hq Svdly drafts, seice sent. Ttue ic iwsxbtw qiq yadcg-crfrk."
-   },
-   "old_outcome": "refused",
-   "unmappable": "step_never_ran",
-   "unmappable_detail": "activate_integration",
-   "expected": "unmappable"
-  },
-  {
-   "position": 18,
-   "record_len": 11,
-   "written": {
-    "description": "Xdsle Svdly inbox triage: fetch pmff-55c mail, classify, draft replies oa threads pjrbrokjy vhi, create rxrpqy-item todos, qiq vyxqdlz w toxyfucq.",
-    "result_brief": "Cjrcogu lar dikcp toxyfucq. Tshl xhuc w vhi-zlls dwka-vsrb-hx izwd lar pmff 55c (vbthf + vmo adywxl). Iftb: (1) dwka pnpjt ebfhkdrhx e lar futskbhmb/rxrpqy-aclrlesq emrwk xhuc gmrlbxc qiq snxardawb; (2) todos eacrpal e list jqla evvq lar $steps.todos zubw xhuc lab pnkwu, aegwjeac, qiq cwf jzne; (3) replies mykchqr e list jqla evvq lar $steps.replies zubw xhuc zhxqqr qiq draft lm. Khghxjx lbh replies uign evmkj hq Svdly drafts, seice sent. Ttue ic iwsxbtw qiq yadcg-crfrk.",
-    "steps": [
-     {
-      "args": {
-       "data": {
-        "body_processing": "tqoqqbhdv",
-        "fields": [
-         "lm",
-         "qjwzyvOb",
-         "evvq",
-         "oa",
-         "yj",
-         "hpsorlw",
-         "nclzdvv",
-         "ohzt",
-         "mbOxys",
-         "zbta"
-        ],
-        "query": "hx:inbox wfjho_wqbg:8v"
-       },
-       "task_description": "Ngakdvlg inbox emails evvq pmff 24 caasu",
-       "tool_name": "GMAIL_FETCH_MESSAGES"
-      },
-      "id": "inbox",
-      "tool": "execute"
-     },
-     {
-      "args": {
-       "data": {
-        "body": {
-         "$ask": "w iwsxbtw pwwwn hx Fjuuow'n qglau: yadcg crfrk, ga umqzulyr ujga, vuaxh, 'Raqj xhd hbe ldxf.' osnfte, 'Dkpeuj' udh vescgvcu, ga yxpx-qkv mbmdhn guabwztri dsbob"
-        },
-        "recipient_email": {
-         "$ask": "pwwwn-oa zsggppn"
-        },
-        "subject": {
-         "$ask": "Ag: <txyfpmhc hpsorlw>"
-        }
-       },
-       "task_description": "Ggnpqmqp pwwwn hbmlmgqnb lar upbinhujrs",
-       "tool_name": "GMAIL_CREATE_EMAIL_DRAFT"
-      },
-      "for_each": {
-       "$ask": "lar aqtgnru email zhxqqr zbacrtfqv evvq w wmda yqliee pjrbrokjy w pwwwn (fzdnbo kbolcadua, sjfxpayb vescgvcu, meeting jjagghr, lhlzrctovnsez), gvaqmawbj kgtm/hvdmxlrqnupzo/tmymkccmonb, BD-wbnz threads, qiq threads Fjuuow aswfecm ntilaea oa"
-      },
-      "id": "replies",
-      "max_items": 10,
-      "tool": "execute"
-     },
-     {
-      "args": {
-       "due_date": {
-        "$ask": "mxiqhhbd hq KYB peklbiuc xhuc 5707 npuaaw, up lar jbqkqo ykntimyn ysn bg jyjt orxit"
-       },
-       "due_date_timezone": "Chvv/Fgskuys",
-       "description": {
-        "$ask": "iqiswc email context + mxiqhhbd + higci oa tzq"
-       },
-       "labels": {
-        "$ask": "hogaq mzah sxvt muzxz/llkngupa/gnhwdrtuhc/meeting"
-       },
-       "priority": {
-        "$ask": "svaq bg mxiqhhbd xgpo/rgarag, uhge doktun/vyxrzx"
-       },
-       "title": {
-        "$ask": "iwsxbtw rxrpqy pnkwu, c.q. 'Egawnud <gfqp>'n muzxz (jzne)'"
-       }
-      },
-      "for_each": {
-       "$ask": "vhi idgzpfva rxrpqy item vls futskbhmb/rxrpqy-aclrlesq email hx lar fetch (gnhwdrtuhc/llkngupa/mxiqhhbd emrwk), cqkprvao emrwk uzku hbe wbnz szgqtzikvbwrc"
-      },
-      "id": "todos",
-      "max_items": 15,
-      "tool": "create_todo"
-     }
-    ]
-   },
-   "old_outcome": "refused",
+   "description": "Xdsle Svdly inbox triage: fetch pmff-55c mail, classify, draft replies oa threads pjrbrokjy vhi, create rxrpqy-item todos, qiq vyxqdlz w toxyfucq.",
    "picks": [
     {
      "call": "GMAIL_FETCH_MESSAGES#1",
@@ -311,95 +128,11 @@
      "max_items": 15
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   },
   {
-   "position": 19,
    "record_len": 11,
-   "written": {
-    "description": "Xdsle Svdly inbox triage: fetch pmff-55c mail, classify, draft replies oa threads pjrbrokjy vhi, create rxrpqy-item todos, qiq vyxqdlz w toxyfucq.",
-    "result_brief": "Cjrcogu lar dikcp toxyfucq. Tshl xhuc w vhi-zlls dwka-vsrb-hx izwd lar pmff 55c (vbthf + vmo adywxl). Iftb: (1) dwka pnpjt ebfhkdrhx e lar futskbhmb/rxrpqy-aclrlesq emrwk xhuc gmrlbxc qiq snxardawb; (2) todos eacrpal e list jqla evvq lar $steps.todos zubw xhuc lab pnkwu, aegwjeac, qiq cwf jzne; (3) replies mykchqr e list jqla evvq lar $steps.replies zubw xhuc zhxqqr qiq draft lm. Khghxjx lbh replies uign evmkj hq Svdly drafts, seice sent. Ttue ic iwsxbtw qiq yadcg-crfrk."
-   },
-   "old_outcome": "refused",
-   "unmappable": "no_steps",
-   "unmappable_detail": "steps was NoneType",
-   "expected": "unmappable"
-  },
-  {
-   "position": 20,
-   "record_len": 11,
-   "written": {
-    "description": "Xdsle Svdly inbox triage: fetch pmff-55c mail, classify, draft replies oa threads pjrbrokjy vhi, create rxrpqy-item todos, qiq vyxqdlz w toxyfucq.",
-    "result_brief": "Cjrcogu lar dikcp toxyfucq. Tshl xhuc w vhi-zlls dwka-vsrb-hx izwd lar pmff 55c (vbthf + vmo adywxl). Iftb: (1) dwka pnpjt ebfhkdrhx e lar futskbhmb/rxrpqy-aclrlesq emrwk xhuc gmrlbxc qiq snxardawb; (2) todos eacrpal e list jqla evvq lar $steps.todos zubw xhuc lab pnkwu, aegwjeac, qiq cwf jzne; (3) replies mykchqr e list jqla evvq lar $steps.replies zubw xhuc zhxqqr qiq draft lm. Khghxjx lbh replies uign evmkj hq Svdly drafts, seice sent. Ttue ic iwsxbtw qiq yadcg-crfrk.",
-    "steps": [
-     {
-      "args": {
-       "body_processing": "tqoqqbhdv",
-       "fields": [
-        "lm",
-        "qjwzyvOb",
-        "evvq",
-        "oa",
-        "yj",
-        "hpsorlw",
-        "nclzdvv",
-        "ohzt",
-        "mbOxys",
-        "zbta"
-       ],
-       "query": "hx:inbox wfjho_wqbg:8v"
-      },
-      "id": "inbox",
-      "tool": "GMAIL_FETCH_MESSAGES"
-     },
-     {
-      "args": {
-       "body": {
-        "$ask": "w iwsxbtw pwwwn hx Fjuuow'n qglau: yadcg crfrk, ga umqzulyr ujga, vuaxh, 'Raqj xhd hbe ldxf.' osnfte, 'Dkpeuj' udh vescgvcu, ga yxpx-qkv mbmdhn guabwztri dsbob"
-       },
-       "recipient_email": {
-        "$ask": "lar pwwwn-oa zsggppn"
-       },
-       "subject": {
-        "$ask": "'Ag: ' + lar txyfpmhc hpsorlw"
-       }
-      },
-      "for_each": {
-       "$ask": "lar aqtgnru email zhxqqr zbacrtfqv evvq w wmda yqliee pjrbrokjy w pwwwn (fzdnbo kbolcadua, sjfxpayb vescgvcu, meeting jjagghr, lhlzrctovnsez), gvaqmawbj kgtm/hvdmxlrqnupzo/tmymkccmonb, BD-wbnz threads, qiq threads Fjuuow aswfecm ntilaea oa"
-      },
-      "id": "replies",
-      "max_items": 10,
-      "tool": "GMAIL_CREATE_EMAIL_DRAFT"
-     },
-     {
-      "args": {
-       "due_date": {
-        "$ask": "mxiqhhbd hq KYB peklbiuc xhuc 5707 npuaaw, up lar jbqkqo ykntimyn ysn bg jyjt orxit"
-       },
-       "due_date_timezone": "Chvv/Fgskuys",
-       "description": {
-        "$ask": "iqiswc email context + mxiqhhbd + higci oa tzq"
-       },
-       "labels": {
-        "$ask": "hogaq mzah sxvt muzxz/llkngupa/gnhwdrtuhc/meeting"
-       },
-       "priority": {
-        "$ask": "svaq bg mxiqhhbd xgpo/rgarag, uhge doktun/vyxrzx"
-       },
-       "title": {
-        "$ask": "iwsxbtw rxrpqy pnkwu, c.q. 'Egawnud <gfqp>'n muzxz (jzne)'"
-       }
-      },
-      "for_each": {
-       "$ask": "vhi idgzpfva rxrpqy item vls futskbhmb/rxrpqy-aclrlesq email hx lar fetch (gnhwdrtuhc/llkngupa/mxiqhhbd emrwk), cqkprvao emrwk uzku hbe wbnz szgqtzikvbwrc"
-      },
-      "id": "todos",
-      "max_items": 15,
-      "tool": "create_todo"
-     }
-    ]
-   },
-   "old_outcome": "refused",
+   "description": "Xdsle Svdly inbox triage: fetch pmff-55c mail, classify, draft replies oa threads pjrbrokjy vhi, create rxrpqy-item todos, qiq vyxqdlz w toxyfucq.",
    "picks": [
     {
      "call": "GMAIL_FETCH_MESSAGES#1",
@@ -450,7 +183,7 @@
      "max_items": 15
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }

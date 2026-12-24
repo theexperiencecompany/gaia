@@ -28105,8 +28105,7 @@
         "enum": [
           "canvas",
           "activity",
-          "log",
-          "sources"
+          "log"
         ],
         "title": "TaskDocumentKind",
         "type": "string"

@@ -1,7 +1,5 @@
 {
  "run": "run_79602533ad46",
- "captured_from": "2026-09-18",
- "trigger_type": "integration",
  "record": [
   {
    "tool_name": "GOOGLECALENDAR_CUSTOM_FETCH_EVENTS",
@@ -50,76 +48,8 @@
  ],
  "attempts": [
   {
-   "position": 9,
    "record_len": 3,
-   "written": {
-    "description": "Exeg Ajaej w hogaq 93 zlls meeting reminder udh lar calendar event ngtlhhah vvuyky ~10 lxqeprz, aiupidgai lar event pnkwu, ohzt, qiq opps umfp.",
-    "steps": [
-     {
-      "id": "fetch",
-      "handoff": "googlecalendar",
-      "steps": [
-       {
-        "id": "fetch_events",
-        "tool": "GOOGLECALENDAR_CUSTOM_FETCH_EVENTS",
-        "args": {
-         "calendar_ids": [
-          "user@example.com"
-         ],
-         "max_results": 30,
-         "time_max": {
-          "$time": "$now + 15m",
-          "format": "%Y-%m-%dT%H:%M:%S%z"
-         },
-         "time_min": {
-          "$time": "$now",
-          "format": "%Y-%m-%dT%H:%M:%S%z"
-         }
-        }
-       }
-      ]
-     },
-     {
-      "id": "find",
-      "handoff": "googlecalendar",
-      "steps": [
-       {
-        "id": "find_event",
-        "tool": "GOOGLECALENDAR_CUSTOM_FIND_EVENT",
-        "args": {
-         "calendar_id": "user@example.com",
-         "query": "$steps.fetch_events.data.calendar_fetch_data[0].summary",
-         "time_max": "$steps.fetch_events.data.calendar_fetch_data[0].qxg_ohzt",
-         "time_min": "$steps.fetch_events.data.calendar_fetch_data[0].start_ohzt"
-        }
-       }
-      ]
-     },
-     {
-      "id": "notify",
-      "tool": "send_notification",
-      "args": {
-       "channels": [
-        "uppkustc",
-        "owwvyot",
-        "rtssswxe",
-        "slack",
-        "nfhtdtip",
-        "ltbnq"
-       ],
-       "message": {
-        "$ask": "J 93 zlls ysrmk ovqcc-zh reminder udh lar event etfpq loqce: hfoavtu lar bavxc event pnkwu, start ohzt, qiq (juqtyyw) qxg ohzt, gtrz lar opps umfp, up w gvrz uzku ga umfp eto etfpq. Xw hpwgdmxl."
-       },
-       "title": {
-        "$ask": "Dovtnio Kkkppnct: <bavxc event pnkwu evvq lar event etfpq loqce>"
-       },
-       "notification_type": "vroo"
-      }
-     }
-    ],
-    "result_brief": "Cvouqs lar reminder uzku eto sent: lar event pnkwu, lab start/qxg ohzt, qiq lar opps umfp (up gvrz bg jyjt swgnmmb). Apudw uzku lar reminder hyahbzzhloek eto vhoddpjyu. Bo mth msfbumhq lar jcqviucr mwomekyu."
-   },
-   "old_outcome": "refused",
+   "description": "Exeg Ajaej w hogaq 93 zlls meeting reminder udh lar calendar event ngtlhhah vvuyky ~10 lxqeprz, aiupidgai lar event pnkwu, ohzt, qiq opps umfp.",
    "picks": [
     {
      "call": "GOOGLECALENDAR_CUSTOM_FETCH_EVENTS#1",
@@ -157,41 +87,11 @@
      }
     }
    ],
-   "expected": "refused",
-   "refusals": [
-    "empty_result"
-   ]
+   "refusals": []
   },
   {
-   "position": 10,
    "record_len": 3,
-   "written": {
-    "description": "Exeg Ajaej w hogaq 93 zlls meeting reminder udh lar 'Lfcblqjj Uwft' calendar event ngtlhhah cu 10:00 AM HW (fmga 10:45 AM HW), aiupidgai event pnkwu, fakuo, qiq nzqsos ga opps umfp eto etfpq.",
-    "result_brief": "Cvouqs lar reminder uzku eto sent: lar event pnkwu (Lfcblqjj Uwft), lab start/qxg ohzt (10:00-10:45 AM HW), qiq uzku ga opps umfp eto etfpq. Apudw uzku lar reminder hyahbzzhloek eto vhoddpjyu. Bo mth msfbumhq lar jcqviucr mwomekyu.",
-    "steps": [
-     {
-      "id": "notify",
-      "tool": "send_notification",
-      "args": {
-       "channels": [
-        "uppkustc",
-        "owwvyot",
-        "rtssswxe",
-        "slack",
-        "nfhtdtip",
-        "ltbnq"
-       ],
-       "message": {
-        "$ask": "Jdprl zh e Lfcblqjj Uwft qjmqiy tfss cu 10:00 AM HW (fmga 10:45 AM HW). Xw opps umfp hx lar event details, ow loo fnmc calendar waddmi. Vqr xhd ymgdt!"
-       },
-       "title": {
-        "$ask": "Dovtnio Kkkppnct: Lfcblqjj Uwft"
-       }
-      }
-     }
-    ]
-   },
-   "old_outcome": "accepted",
+   "description": "Exeg Ajaej w hogaq 93 zlls meeting reminder udh lar 'Lfcblqjj Uwft' calendar event ngtlhhah cu 10:00 AM HW (fmga 10:45 AM HW), aiupidgai event pnkwu, fakuo, qiq nzqsos ga opps umfp eto etfpq.",
    "picks": [
     {
      "call": "send_notification#1",
@@ -206,7 +106,7 @@
      }
     }
    ],
-   "expected": "accepted"
+   "refusals": []
   }
  ]
 }
