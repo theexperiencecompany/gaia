@@ -390,7 +390,10 @@ export class HarnessAdapter extends BaseBotAdapter {
     message: string,
     attachments: BotFileData[] = [],
   ): Promise<void> {
-    const surface = this.conversationSurface(channelId);
+    const surface = this.conversationSurface(
+      channelId,
+      channelId === userId ? null : userId,
+    );
     return this.postAndFollow(
       {
         message,
@@ -419,14 +422,18 @@ export class HarnessAdapter extends BaseBotAdapter {
     platform_user_id: userId,
     channel_id: channelId,
   }: ActiveBotConversation): Promise<ConversationSurface> {
-    return this.conversationSurface(channelId ?? userId);
+    const chat = channelId ?? userId;
+    return this.conversationSurface(chat, chat === userId ? null : userId);
   }
 
   /**
    * The emulated chat a conversation follows into. Without edit support
    * (WhatsApp, iMessage) an "edit" is a new message.
    */
-  private conversationSurface(channelId: string): ConversationSurface {
+  private conversationSurface(
+    channelId: string,
+    askerId: string | null,
+  ): ConversationSurface {
     const record = (text: string, replyTo: string | null): string => {
       this.refuseDuringOutage("send");
       const id = this.transcript.newMessageId("m");
@@ -460,7 +467,9 @@ export class HarnessAdapter extends BaseBotAdapter {
           resolve();
         }),
     });
+    const mention = askerId ? this.emulation.mention?.(askerId) : undefined;
     return {
+      ...(mention ? { replyPrefix: mention } : {}),
       send: (text, replyTo) => Promise.resolve(bubble(record(text, replyTo))),
       reopen: (id) => ({
         ...bubble(id),

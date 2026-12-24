@@ -48,6 +48,7 @@ import {
   type SentMessage,
   SLACK_CARD_ACTION_PATTERN,
   setPlatformConnected,
+  slackMention,
   withWideEvent,
 } from "@gaia/shared/bots";
 import {
@@ -70,9 +71,6 @@ import {
 const SLACK_TYPING_REACTION = "eyes";
 /** The Web API's error when the bot already has that reaction on the message. */
 const SLACK_ALREADY_REACTED = "already_reacted";
-
-/** How Slack mrkdwn names a user, which notifies them. */
-const slackMention = (userId: string): string => `<@${userId}> `;
 
 /** The error code a Slack Web API call answered with (`data.error`), if it answered one. */
 function slackErrorCode(err: unknown): string | undefined {
