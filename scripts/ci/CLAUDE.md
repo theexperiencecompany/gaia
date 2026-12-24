@@ -78,7 +78,8 @@ the founder has approved the growth in so many words.
 (what a tool printed, read back as findings at file:line — pytest, vitest,
 Playwright, ty, tsc, ruff, biome, the lints, workflow annotations — behind
 `verdict.py check` and `collect`), `test_slices.py` (the slice definitions and
-each run's packing of the pooled ones), `github.py` (the one
+each run's packing of the pooled ones), `only_checks.py` (the checks a run is limited
+to, ci.yml's `only`), `github.py` (the one
 GitHub REST client `runner.py`, `verdict.py` and `test_impact.py` call the API
 through — retries, timeouts, and a raised `GitHubError` instead of an empty
 answer; a caller with a safe fallback catches it at the call site), `log.sh` (the log
