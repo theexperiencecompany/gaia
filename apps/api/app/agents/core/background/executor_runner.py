@@ -618,9 +618,9 @@ async def _settle_executor_run(
     finally:
         await _log_work_finished(run, outcome, cut=cut)
 
-    end_status = (
-        "error" if result_type == "error" else ("cancelled" if was_cancelled else "success")
-    )
+    end_status = "cancelled" if was_cancelled else "success"
+    if result_type == "error":
+        end_status = "error"
     queued = run.queued
     if run.t_dispatch_perf is not None:
         e2e_s = time.perf_counter() - run.t_dispatch_perf
