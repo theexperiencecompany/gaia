@@ -73,7 +73,11 @@ const PRIORITY_BY_WORD: Record<string, Priority> = {
   low: Priority.LOW,
 };
 
-function applyPriority(cleaned: string, result: QuickAddResult): string {
+/** Read the first priority token into result and return the text without it. */
+export function applyPriority(
+  cleaned: string,
+  result: Pick<QuickAddResult, "priority">,
+): string {
   const priorityNumMatch = /\bp([123])\b/i.exec(cleaned);
   if (priorityNumMatch) {
     result.priority = PRIORITY_BY_WORD[priorityNumMatch[1]];

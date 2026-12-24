@@ -84,15 +84,17 @@ const formOf = (event: GoogleCalendarEvent): EventForm => {
   const start = event.start?.dateTime || event.start?.date;
   const end = event.end?.dateTime;
   const dayAfterEnd = event.end?.date;
+
+  let endDate = "";
+  if (dayAfterEnd)
+    endDate = getEndOfDay(subDays(fromDateTimeLocalString(dayAfterEnd), 1));
+  else if (end) endDate = isoToDateTimeLocal(end);
+
   return {
     summary: event.summary || "",
     description: event.description || "",
     startDate: start ? isoToDateTimeLocal(start) : "",
-    endDate: dayAfterEnd
-      ? getEndOfDay(subDays(fromDateTimeLocalString(dayAfterEnd), 1))
-      : end
-        ? isoToDateTimeLocal(end)
-        : "",
+    endDate,
     isAllDay: !!event.start?.date,
   };
 };
