@@ -16,7 +16,7 @@ from app.services.briefing.fact_pool.series import SeriesName, categorical_serie
 
 _ID_WORD = re.compile(r"[a-z0-9]+")
 # A unit the app counts in hundredths of another ("USD cents"): said in the whole unit.
-_HUNDREDTHS = re.compile(r"^(?P<unit>.+?)\s+cents$", re.IGNORECASE)
+_HUNDREDTHS = re.compile(r"^(?P<unit>.*\S)\s+cents$", re.IGNORECASE)
 _CENTS_PER_UNIT = 100
 _MONEY_DECIMALS = 2
 

@@ -34,9 +34,6 @@ from app.services.payments.subscription_events import (
 from app.services.payments.webhook_delivery import HandledDelivery, process_delivery, reply_for
 from shared.py.wide_events import log
 
-INVALID_PAYMENT_DATA = "Invalid payment data"
-
-
 WebhookHandler = Callable[[DodoWebhookEvent], Awaitable[PaymentDeliveryResult]]
 
 # The subscription events GAIA acts on, and what each one reports.
@@ -83,6 +80,14 @@ def _charge(payment: DodoPaymentData) -> Charge:
         currency=payment.currency,
         revenue=payment_revenue_properties(payment),
     )
+
+
+def _payment_data(event: DodoWebhookEvent) -> DodoPaymentData:
+    """Return the payment an event is about; a payment event without one is malformed."""
+    payment = event.get_payment_data()
+    if not payment:
+        raise ValueError(f"{event.type} carried no payment")
+    return payment
 
 
 class PaymentWebhookService:
@@ -222,9 +227,7 @@ class PaymentWebhookService:
     @unit_of_work
     async def _handle_payment_succeeded(self, event: DodoWebhookEvent) -> PaymentDeliveryResult:
         """Handle successful payment - just log, subscription activation handles the rest."""
-        payment_data = event.get_payment_data()
-        if not payment_data:
-            raise ValueError(INVALID_PAYMENT_DATA)
+        payment_data = _payment_data(event)
 
         log.info(f"{LogTag.PAYMENT} Payment succeeded", payment_id=payment_data.payment_id)
 
@@ -240,9 +243,7 @@ class PaymentWebhookService:
 
     @unit_of_work
     async def _handle_payment_failed(self, event: DodoWebhookEvent) -> PaymentDeliveryResult:
-        payment_data = event.get_payment_data()
-        if not payment_data:
-            raise ValueError(INVALID_PAYMENT_DATA)
+        payment_data = _payment_data(event)
 
         log.warning(f"{LogTag.PAYMENT} Payment failed", payment_id=payment_data.payment_id)
 
@@ -258,9 +259,7 @@ class PaymentWebhookService:
 
     async def _handle_payment_processing(self, event: DodoWebhookEvent) -> PaymentDeliveryResult:
         """Handle payment processing status."""
-        payment_data = event.get_payment_data()
-        if not payment_data:
-            raise ValueError(INVALID_PAYMENT_DATA)
+        payment_data = _payment_data(event)
 
         return PaymentDeliveryResult(
             event_type=event.type,
@@ -271,9 +270,7 @@ class PaymentWebhookService:
         )
 
     async def _handle_payment_cancelled(self, event: DodoWebhookEvent) -> PaymentDeliveryResult:
-        payment_data = event.get_payment_data()
-        if not payment_data:
-            raise ValueError(INVALID_PAYMENT_DATA)
+        payment_data = _payment_data(event)
 
         return PaymentDeliveryResult(
             event_type=event.type,

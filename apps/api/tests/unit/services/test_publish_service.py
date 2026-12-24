@@ -132,7 +132,7 @@ class TestPublishCustomIntegration:
             await publish_custom_integration(INTEGRATION_ID, USER_ID)
 
         assert exc_info.value.status_code == 404
-        assert "not found" in exc_info.value.message
+        assert exc_info.value.message == "Integration not found"
 
     async def test_403_when_not_creator(self, mock_deps):
         mock_deps.repo.get.return_value = _integration(created_by="someone-else")

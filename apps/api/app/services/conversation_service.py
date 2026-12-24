@@ -123,8 +123,6 @@ async def create_conversation_service(
     connected_app_grant_id: str | None = None,
 ) -> CreateConversationResponse:
     user_id = user.user_id
-    if not user_id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=NOT_AUTHENTICATED)
 
     created_at = datetime.now(UTC)
     document = ConversationDocument(
@@ -471,8 +469,6 @@ async def mark_conversation_as_read(
 ) -> ConversationActionResponse:
     """Mark a conversation as read, and take it off the count on the user's app icon."""
     user_id = user.user_id
-    if not user_id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=NOT_AUTHENTICATED)
     if await conversation_repository.mark_read(conversation_id, user_id=user_id):
         await refresh_badge(user_id)
     return ConversationActionResponse(
@@ -485,8 +481,6 @@ async def mark_conversation_as_unread(
     conversation_id: str, user: AuthenticatedUser
 ) -> ConversationActionResponse:
     user_id = user.user_id
-    if not user_id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=NOT_AUTHENTICATED)
 
     updated = await conversation_repository.mark_unread(conversation_id, user_id=user_id)
     if not updated:
@@ -506,8 +500,6 @@ async def batch_sync_conversations(
 ) -> BatchSyncResponse:
     """Return only conversations updated since the client's last-seen timestamp."""
     user_id = user.user_id
-    if not user_id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=NOT_AUTHENTICATED)
 
     if not request.conversations:
         return BatchSyncResponse()

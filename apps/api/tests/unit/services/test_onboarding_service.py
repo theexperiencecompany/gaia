@@ -986,6 +986,7 @@ class TestResetOnboarding:
             await reset_onboarding(sample_user_id)
 
         assert exc_info.value.status_code == 404
+        assert exc_info.value.detail == "User not found"
 
 
 @pytest.fixture

@@ -8,20 +8,18 @@ from collections.abc import Callable
 from datetime import UTC, date, datetime
 from unittest.mock import AsyncMock, patch
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI
 from httpx import AsyncClient
 import pytest
 import time_machine
 
 from app.api.v1.dependencies.oauth_dependencies import get_current_user
-from app.api.v1.endpoints.memory import _require_user_id
 from app.constants.general import MAX_PAGE_NUMBER
 from app.models.memory_models import (
     MemoryEpisodesResponse,
     MemoryListResponse,
     MemorySearchResult,
 )
-from app.models.user_models import AuthenticatedUser
 from app.utils.log_identifiers import user_text_shape
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.memory import MemoryCleared, MemoryItemDeleted
@@ -43,19 +41,6 @@ def _noop_analytics():
     """
     with patch(ANALYTICS_PATCH):
         yield
-
-
-class TestRequireUserId:
-    """_require_user_id: extract the user id or fail the request."""
-
-    def test_returns_user_id_when_present(self) -> None:
-        assert _require_user_id(AuthenticatedUser(user_id="u-1")) == "u-1"
-
-    def test_missing_user_id_raises_400(self) -> None:
-        with pytest.raises(HTTPException) as exc_info:
-            _require_user_id(AuthenticatedUser(user_id=""))
-        assert exc_info.value.status_code == 400
-        assert exc_info.value.detail == "User ID not found"
 
 
 class TestListMemories:

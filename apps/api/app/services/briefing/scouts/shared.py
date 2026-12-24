@@ -27,8 +27,10 @@ _NAME_KEY = re.compile(
 )
 #: A literal that is an entity id by its shape: one token of 8+ characters mixing letters and
 #: digits (Slack C0123ABCD, a uuid, an ObjectId), or a bare number of 6+ digits (an issue id), or an email.
-_ID_SHAPE = re.compile(
-    r"^(?=[A-Za-z0-9_-]*[A-Za-z])(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{8,}$|^\d{6,}$|^[^@\s]+@[^@\s]+\.[^@\s]+$"
+_ID_SHAPES = (
+    re.compile(r"(?=[\w-]*[A-Za-z])(?=[\w-]*\d)[\w-]{8,}", re.ASCII),
+    re.compile(r"\d{6,}"),
+    re.compile(r"[^@\s]+@[^@\s.]+(?:\.[^@\s.]+)+"),
 )
 #: A key and its string value in a result an app returned as text rather than JSON.
 _TEXT_PAIR = re.compile(r'"(?P<key>[A-Za-z_]+)"\s*:\s*"(?P<value>[^"]+)"')
@@ -42,6 +44,10 @@ _NO_PLACEHOLDER = "\x00"
 _SCOUT_PLACEHOLDER = re.compile(
     r"\$(?:account\.\w+|each\.[\w.-]+|since|now|in_7_days)(?:_(?:date|unix|ms))?", re.ASCII
 )
+
+
+def _looks_like_id(token: str) -> bool:
+    return any(shape.fullmatch(token) for shape in _ID_SHAPES)
 
 
 def _literals(value: object) -> Iterator[str]:
@@ -110,7 +116,7 @@ def _mentions(literal: str, own: set[str]) -> bool:
 def _carries(steps: Sequence[ToolStep | ForEachStep], own: set[str]) -> bool:
     """Whether any step arg is an entity id by shape or mentions one of the learner's own values."""
     return any(
-        _mentions(literal, own) or any(_ID_SHAPE.match(token) for token in _TOKEN.findall(literal))
+        _mentions(literal, own) or any(map(_looks_like_id, _TOKEN.findall(literal)))
         for step in steps
         for value in step.args.values()
         for literal in _literals(value)
@@ -121,7 +127,7 @@ def _names_a_person(steps: Sequence[ToolStep | ForEachStep], names: set[str]) ->
     """Whether a step id spells a word of someone's name or an id: a shape-only step id is generic."""
     people = {word for name in names for word in map(str.casefold, _WORD.findall(name))}
     return any(
-        _ID_SHAPE.match(word) or word.casefold() in people
+        _looks_like_id(word) or word.casefold() in people
         for step in steps
         for word in _WORD.findall(step.id)
     )

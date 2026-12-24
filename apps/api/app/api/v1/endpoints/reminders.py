@@ -79,12 +79,6 @@ async def create_reminder_endpoint(
     """
     try:
         user_id = user.user_id
-        if not user_id:
-            raise HTTPException(
-                status_code=http_status.HTTP_401_UNAUTHORIZED,
-                detail=USER_NOT_AUTHENTICATED,
-            )
-
         log.set(
             user={"id": user_id},
             reminder=ReminderContext(operation="create"),
@@ -145,12 +139,6 @@ async def get_reminder_endpoint(
     """
     try:
         user_id = user.user_id
-        if not user_id:
-            raise HTTPException(
-                status_code=http_status.HTTP_401_UNAUTHORIZED,
-                detail=USER_NOT_AUTHENTICATED,
-            )
-
         log.set(
             user={"id": user_id},
             reminder=ReminderContext(operation="get", id=reminder_id),
@@ -206,12 +194,6 @@ async def update_reminder_endpoint(
     """
     try:
         user_id = user.user_id
-        if not user_id:
-            raise HTTPException(
-                status_code=http_status.HTTP_401_UNAUTHORIZED,
-                detail=USER_NOT_AUTHENTICATED,
-            )
-
         log.set(
             user={"id": user_id},
             reminder=ReminderContext(operation="update", id=reminder_id),
@@ -274,12 +256,6 @@ async def cancel_reminder_endpoint(
     """
     try:
         user_id = user.user_id
-        if not user_id:
-            raise HTTPException(
-                status_code=http_status.HTTP_401_UNAUTHORIZED,
-                detail=USER_NOT_AUTHENTICATED,
-            )
-
         log.set(
             user={"id": user_id},
             reminder=ReminderContext(operation="delete", id=reminder_id),
@@ -332,12 +308,6 @@ async def list_reminders_endpoint(
     """
     user_id = user.user_id
     try:
-        if not user_id:
-            raise HTTPException(
-                status_code=http_status.HTTP_401_UNAUTHORIZED,
-                detail=USER_NOT_AUTHENTICATED,
-            )
-
         log.set(
             user={"id": user_id},
             reminder=ReminderContext(operation="list"),
@@ -411,12 +381,6 @@ async def pause_reminder_endpoint(
     """
     try:
         user_id = user.user_id
-        if not user_id:
-            raise HTTPException(
-                status_code=http_status.HTTP_401_UNAUTHORIZED,
-                detail=USER_NOT_AUTHENTICATED,
-            )
-
         log.set(user={"id": user_id}, reminder={"id": reminder_id})
 
         success = await reminder_scheduler.pause(reminder_id, user_id=user_id)
@@ -470,12 +434,6 @@ async def resume_reminder_endpoint(
     """
     try:
         user_id = user.user_id
-        if not user_id:
-            raise HTTPException(
-                status_code=http_status.HTTP_401_UNAUTHORIZED,
-                detail=USER_NOT_AUTHENTICATED,
-            )
-
         log.set(user={"id": user_id}, reminder={"id": reminder_id})
 
         # Check if reminder exists and user owns it

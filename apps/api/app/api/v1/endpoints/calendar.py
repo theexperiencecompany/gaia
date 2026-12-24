@@ -92,22 +92,14 @@ async def query_events(
     Query events from selected calendars using POST to avoid URL length limits.
     """
     try:
+        # The request model already refused any date that is not YYYY-MM-DD.
         time_min = None
         time_max = None
         if request.start_date:
-            try:
-                start_dt = datetime.strptime(request.start_date, "%Y-%m-%d").replace(tzinfo=UTC)
-                time_min = start_dt.isoformat()
-            except ValueError as e:
-                raise HTTPException(status_code=400, detail=INVALID_START_DATE) from e
-
+            time_min = datetime.fromisoformat(request.start_date).replace(tzinfo=UTC).isoformat()
         if request.end_date:
-            try:
-                end_dt = datetime.strptime(request.end_date, "%Y-%m-%d").replace(tzinfo=UTC)
-                end_dt = end_dt + timedelta(days=1)
-                time_max = end_dt.isoformat()
-            except ValueError as e:
-                raise HTTPException(status_code=400, detail=INVALID_END_DATE) from e
+            last_day = datetime.fromisoformat(request.end_date).replace(tzinfo=UTC)
+            time_max = (last_day + timedelta(days=1)).isoformat()
 
         time_range_days = None
         if time_min and time_max:

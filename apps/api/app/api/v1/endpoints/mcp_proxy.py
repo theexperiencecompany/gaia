@@ -59,8 +59,6 @@ async def proxy_mcp_tool_call(
 ) -> MCPProxyToolCallResponse:
     """Proxy a tools/call request from an MCP App iframe to the MCP server."""
     user_id = user.user_id
-    if not user_id:
-        raise HTTPException(status_code=400, detail=USER_ID_NOT_FOUND)
     log.set(
         user={"id": user_id},
         operation="mcp_proxy_tool_call",
@@ -114,8 +112,6 @@ async def proxy_mcp_resources_list(
 ) -> MCPProxyResourcesListResponse:
     """Proxy a resources/list request from an MCP App iframe to the MCP server."""
     user_id = user.user_id
-    if not user_id:
-        raise HTTPException(status_code=400, detail=USER_ID_NOT_FOUND)
     log.set(user={"id": user_id}, operation="mcp_proxy_resources_list")
 
     try:
@@ -162,8 +158,6 @@ async def proxy_mcp_resource_templates_list(
 ) -> MCPProxyResourceTemplatesListResponse:
     """Proxy a resources/templates/list request from an MCP App iframe."""
     user_id = user.user_id
-    if not user_id:
-        raise HTTPException(status_code=400, detail=USER_ID_NOT_FOUND)
     log.set(user={"id": user_id}, operation="mcp_proxy_resource_templates_list")
 
     try:
@@ -212,8 +206,6 @@ async def proxy_mcp_resource_read(
 ) -> MCPProxyResourceReadResponse:
     """Proxy a resources/read request from an MCP App iframe to the MCP server."""
     user_id = user.user_id
-    if not user_id:
-        raise HTTPException(status_code=400, detail=USER_ID_NOT_FOUND)
     log.set(
         user={"id": user_id},
         operation="mcp_proxy_resource_read",
@@ -264,8 +256,6 @@ async def proxy_mcp_prompts_list(
 ) -> MCPProxyPromptsListResponse:
     """Proxy a prompts/list request from an MCP App iframe to the MCP server."""
     user_id = user.user_id
-    if not user_id:
-        raise HTTPException(status_code=400, detail=USER_ID_NOT_FOUND)
     log.set(user={"id": user_id}, operation="mcp_proxy_prompts_list")
 
     try:

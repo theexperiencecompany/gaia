@@ -148,9 +148,6 @@ async def get_notifications(
     """Get user's notifications with pagination."""
     user_id = current_user.user_id
 
-    if not user_id:
-        raise HTTPException(status_code=401, detail=USER_NOT_AUTHENTICATED)
-
     log.set(
         user={"id": user_id},
         operation="list",
@@ -201,8 +198,6 @@ async def get_channel_preferences(
 ) -> ChannelPreferences:
     """Get user's notification channel preferences."""
     user_id = current_user.user_id
-    if not user_id:
-        raise HTTPException(status_code=401, detail=USER_NOT_AUTHENTICATED)
 
     log.set(user={"id": user_id})
 
@@ -235,8 +230,6 @@ async def update_channel_preferences(
 ) -> ChannelPreferences:
     """Update user's notification channel preferences."""
     user_id = current_user.user_id
-    if not user_id:
-        raise HTTPException(status_code=401, detail=USER_NOT_AUTHENTICATED)
 
     log.set(
         user={"id": user_id},
@@ -293,8 +286,6 @@ async def execute_action(
     produced (``ActionResult.data``), which is open by design.
     """
     user_id = current_user.user_id
-    if not user_id:
-        raise HTTPException(status_code=401, detail=USER_NOT_AUTHENTICATED)
 
     log.set(
         user={"id": user_id},
@@ -353,8 +344,6 @@ async def mark_as_read(
     different shapes under the same key.
     """
     user_id = current_user.user_id
-    if not user_id:
-        raise HTTPException(status_code=401, detail=USER_NOT_AUTHENTICATED)
 
     log.set(
         user={"id": user_id},
@@ -405,8 +394,6 @@ async def bulk_actions(
 ) -> NotificationResponse[BulkActionSummary]:
     """Perform bulk actions on multiple notifications."""
     user_id = current_user.user_id
-    if not user_id:
-        raise HTTPException(status_code=401, detail=USER_NOT_AUTHENTICATED)
 
     notification_ids = request.notification_ids or []
     log.set(
@@ -474,8 +461,6 @@ async def mark_all_read(
     beyond the first page a paginated client has fetched.
     """
     user_id = current_user.user_id
-    if not user_id:
-        raise HTTPException(status_code=401, detail=USER_NOT_AUTHENTICATED)
 
     log.set(
         user={"id": user_id},
@@ -524,9 +509,6 @@ async def register_device_token(
 ) -> PushTokenResponse:
     """Register a device token for push notifications."""
     user_id = current_user.user_id
-
-    if not user_id:
-        raise HTTPException(status_code=401, detail=USER_NOT_AUTHENTICATED)
 
     log.set(
         user={"id": user_id},
@@ -591,9 +573,6 @@ async def unregister_device_token(
     """Unregister a device token."""
     user_id = current_user.user_id
 
-    if not user_id:
-        raise HTTPException(status_code=401, detail=USER_NOT_AUTHENTICATED)
-
     log.set(user={"id": user_id})
 
     try:
@@ -633,8 +612,6 @@ async def get_notification(
 ) -> NotificationResponse[NotificationView]:
     """Get a specific notification."""
     user_id = current_user.user_id
-    if not user_id:
-        raise HTTPException(status_code=401, detail=USER_NOT_AUTHENTICATED)
 
     log.set(
         user={"id": user_id},

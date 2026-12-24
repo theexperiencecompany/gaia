@@ -53,15 +53,7 @@ from shared.py.analytics.catalog.memory import (
 )
 from shared.py.wide_events import MemoryContext, UserContext, log
 
-router = APIRouter(responses=error_responses({400: "User ID not found"}))
-
-
-def _require_user_id(user: AuthenticatedUser) -> str:
-    """Extract the authenticated user's ID or fail the request."""
-    user_id: str | None = user.user_id
-    if not user_id:
-        raise HTTPException(status_code=400, detail="User ID not found")
-    return user_id
+router = APIRouter()
 
 
 @router.get("")
@@ -78,7 +70,7 @@ async def list_memories(
     ``category`` is an EXACT folder match so tree expansion shows only that
     folder's own memories.
     """
-    user_id = _require_user_id(user)
+    user_id = user.user_id
     log.set(
         user=UserContext(id=user_id),
         memory=MemoryContext(operation="list", page=page, page_size=page_size, category=category),
@@ -103,7 +95,7 @@ async def search_memories(
     Powers the settings "All" tab search box so a query finds matching
     memories anywhere, not just on the currently loaded page.
     """
-    user_id = _require_user_id(user)
+    user_id = user.user_id
     log.set(
         user=UserContext(id=user_id),
         memory=MemoryContext(operation="recall", query=user_text_shape(q)),
@@ -122,7 +114,7 @@ async def get_memory_overview(
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> MemoryOverviewResponse:
     """Headline counts and core-document previews for the settings UI."""
-    user_id = _require_user_id(user)
+    user_id = user.user_id
     log.set(user=UserContext(id=user_id), memory=MemoryContext(operation="overview"))
 
     result = await memory_engine.get_overview(user_id)
@@ -142,7 +134,7 @@ async def get_memory_tree(
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> MemoryTreeResponse:
     """The memory folder tree with per-folder counts (memories lazy-load)."""
-    user_id = _require_user_id(user)
+    user_id = user.user_id
     log.set(user=UserContext(id=user_id), memory=MemoryContext(operation="tree"))
 
     result = await memory_engine.get_tree(user_id)
@@ -162,7 +154,7 @@ async def get_memory_graph(
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> MemoryGraphResponse:
     """The entity graph: nodes, labeled edges, and their provenance memories."""
-    user_id = _require_user_id(user)
+    user_id = user.user_id
     log.set(user=UserContext(id=user_id), memory=MemoryContext(operation="graph"))
 
     result = await memory_engine.get_graph(user_id)
@@ -190,7 +182,7 @@ async def get_memory_episodes(
     end: Annotated[date | None, Query(description="Range end (inclusive)")] = None,
 ) -> MemoryEpisodesResponse:
     """Journal pages for a date range (defaults to the last 14 days)."""
-    user_id = _require_user_id(user)
+    user_id = user.user_id
 
     resolved_end = end or Timezone.parse_strict(user.timezone).now().date()
     resolved_start = start or resolved_end - timedelta(days=MEMORY_EPISODES_DEFAULT_DAYS - 1)
@@ -222,7 +214,7 @@ async def get_memory_documents(
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> MemoryDocumentsResponse:
     """All of the user's core memory documents."""
-    user_id = _require_user_id(user)
+    user_id = user.user_id
     log.set(user=UserContext(id=user_id), memory=MemoryContext(operation="get_documents"))
 
     result = await memory_engine.get_documents(user_id)
@@ -239,7 +231,7 @@ async def update_memory_document(
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> MemoryDocument:
     """Rewrite one core document (full replace; bumps its version)."""
-    user_id = _require_user_id(user)
+    user_id = user.user_id
     log.set(
         user=UserContext(id=user_id),
         memory=MemoryContext(
@@ -263,7 +255,7 @@ async def create_memory(
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> CreateMemoryResponse:
     """Store one explicit memory (auto-categorized when no folder is given)."""
-    user_id = _require_user_id(user)
+    user_id = user.user_id
     log.set(
         user=UserContext(id=user_id),
         memory=MemoryContext(
@@ -314,7 +306,7 @@ async def get_memory_history(
 
     Lets the UI expand a v2+ row to show the older versions it replaced.
     """
-    user_id = _require_user_id(user)
+    user_id = user.user_id
     log.set(
         user=UserContext(id=user_id), memory=MemoryContext(operation="history", memory_id=memory_id)
     )
@@ -342,7 +334,7 @@ async def update_memory(
     memory_id: Annotated[str, Path(pattern=UUID_PATH_PATTERN)],
 ) -> MemoryEntry:
     """Correct a memory: chains a new version, returns the new chain head."""
-    user_id = _require_user_id(user)
+    user_id = user.user_id
     log.set(
         user=UserContext(id=user_id),
         memory=MemoryContext(operation="update", memory_id=memory_id),
@@ -367,7 +359,7 @@ async def delete_memory(
     memory_id: Annotated[str, Path(pattern=UUID_PATH_PATTERN)],
 ) -> DeleteMemoryResponse:
     """Soft-delete one memory (hidden from recall, kept for lineage history)."""
-    user_id = _require_user_id(user)
+    user_id = user.user_id
     log.set(
         user=UserContext(id=user_id),
         memory=MemoryContext(operation="delete", memory_id=memory_id),
@@ -389,7 +381,7 @@ async def clear_all_memories(
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> DeleteMemoryResponse:
     """Hard-wipe the user's entire memory (memories, graph, journal, documents)."""
-    user_id = _require_user_id(user)
+    user_id = user.user_id
     log.set(user=UserContext(id=user_id), memory=MemoryContext(operation="delete_all"))
 
     deleted = await memory_engine.delete_all(user_id)

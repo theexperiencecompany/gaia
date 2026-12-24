@@ -33162,15 +33162,6 @@ export interface operations {
                     "application/json": components["schemas"]["MemoryListResponse"];
                 };
             };
-            /** @description User ID not found */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -33222,15 +33213,6 @@ export interface operations {
                     "application/json": components["schemas"]["CreateMemoryResponse"];
                 };
             };
-            /** @description User ID not found */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -33276,15 +33258,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeleteMemoryResponse"];
-                };
-            };
-            /** @description User ID not found */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -33334,15 +33307,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeleteMemoryResponse"];
-                };
-            };
-            /** @description User ID not found */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Memory not found */
@@ -33407,15 +33371,6 @@ export interface operations {
                     "application/json": components["schemas"]["MemoryEntry"];
                 };
             };
-            /** @description User ID not found */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
             /** @description Memory not found or already superseded */
             404: {
                 headers: {
@@ -33474,15 +33429,6 @@ export interface operations {
                     "application/json": components["schemas"]["MemorySearchResult"];
                 };
             };
-            /** @description User ID not found */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -33528,15 +33474,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MemoryDocumentsResponse"];
-                };
-            };
-            /** @description User ID not found */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -33590,15 +33527,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MemoryDocument"];
-                };
-            };
-            /** @description User ID not found */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -33709,15 +33637,6 @@ export interface operations {
                     "application/json": components["schemas"]["MemoryGraphResponse"];
                 };
             };
-            /** @description User ID not found */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -33763,15 +33682,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MemoryOverviewResponse"];
-                };
-            };
-            /** @description User ID not found */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -33826,15 +33736,6 @@ export interface operations {
                     "application/json": components["schemas"]["MemorySearchResult"];
                 };
             };
-            /** @description User ID not found */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -33880,15 +33781,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MemoryTreeResponse"];
-                };
-            };
-            /** @description User ID not found */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Unprocessable Entity */

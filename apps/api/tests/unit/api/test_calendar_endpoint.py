@@ -102,6 +102,21 @@ class TestGetCalendarList:
 # ---------------------------------------------------------------------------
 
 
+class TestInvalidDates:
+    """Every route that reads a date range refuses a date it cannot parse, and says which one."""
+
+    @pytest.mark.parametrize("field", ["start_date", "end_date"])
+    @pytest.mark.parametrize("path", ["events", "primary/events"])
+    async def test_an_unreadable_date_is_a_400_naming_it(
+        self, client: AsyncClient, path: str, field: str
+    ) -> None:
+        with patch(INTEGRATION_PATCH, new_callable=AsyncMock, return_value=True):
+            resp = await client.get(f"{API}/calendar/{path}", params={field: "24-12-2026"})
+
+        assert resp.status_code == 400
+        assert f"Invalid {field} format. Use YYYY-MM-DD" in resp.text
+
+
 class TestQueryEvents:
     """POST /api/v1/calendar/events/query."""
 
