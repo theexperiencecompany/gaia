@@ -1,5 +1,7 @@
 """A person deleting their own account, and taking that back while the 14 days last."""
 
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, Request
 
 from app.api.v1.dependencies.oauth_dependencies import get_account_holder
@@ -13,6 +15,7 @@ from app.schemas.account_deletion import (
     AccountDeletionStatus,
     DeleteAccountRequest,
 )
+from app.schemas.errors import error_responses
 from app.services.account_deletion.ends import deletion_ends
 from app.services.account_deletion.lifecycle import (
     deletion_available,
@@ -27,7 +30,7 @@ router = APIRouter(prefix="/deletion")
 # evlog-map-disable-next-line audit -- read-only: whether this account may be deleted
 @router.get("")
 async def get_account_deletion(
-    user: AuthenticatedUser = Depends(get_account_holder),
+    user: Annotated[AuthenticatedUser, Depends(get_account_holder)],
 ) -> AccountDeletionStatus:
     """Whether the caller may delete their account, and when it is erased if they already did."""
     log.set(user={"id": user.user_id}, operation="account_deletion_status")
@@ -39,11 +42,19 @@ async def get_account_deletion(
     )
 
 
-@router.post("")
+@router.post(
+    "",
+    responses=error_responses(
+        {
+            404: "Account deletion is switched off for this user",
+            409: "The administrator's account can't be deleted",
+        }
+    ),
+)
 async def delete_account(
     _body: DeleteAccountRequest,
     request: Request,
-    user: AuthenticatedUser = Depends(get_account_holder),
+    user: Annotated[AuthenticatedUser, Depends(get_account_holder)],
 ) -> AccountDeletionStarted:
     """Lock the caller's account and erase it in 14 days; asking again answers the same date."""
     log.set(user={"id": user.user_id}, operation="delete_account")
@@ -55,8 +66,14 @@ async def delete_account(
     return AccountDeletionStarted(erase_after=erase_after)
 
 
-@router.delete("", status_code=204)
-async def restore_deleted_account(user: AuthenticatedUser = Depends(get_account_holder)) -> None:
+@router.delete(
+    "",
+    status_code=204,
+    responses=error_responses({409: "Erasing has started, so it is too late to restore"}),
+)
+async def restore_deleted_account(
+    user: Annotated[AuthenticatedUser, Depends(get_account_holder)],
+) -> None:
     """Take the deletion back and unlock the account; 409 once erasing has started."""
     log.set(user={"id": user.user_id}, operation="restore_account")
     await restore_account(user.user_id)

@@ -11,7 +11,7 @@ To add a new trigger:
 """
 
 import re
-from typing import Annotated, Final, Literal, Union, get_args
+from typing import Annotated, Final, Literal, get_args
 
 from pydantic import BaseModel, Discriminator, Field, StringConstraints
 
@@ -346,33 +346,31 @@ class AsanaTaskTriggerConfig(BaseTriggerConfigData):
 # =============================================================================
 
 TriggerConfigData = Annotated[
-    Union[
-        CalendarEventCreatedConfig,
-        CalendarEventStartingSoonConfig,
-        GmailNewMessageConfig,
-        GmailEmailSentConfig,
-        GmailPollInboxConfig,
-        GitHubCommitEventConfig,
-        GitHubPrEventConfig,
-        GitHubStarAddedConfig,
-        GitHubIssueAddedConfig,
-        GoogleDocsNewDocumentConfig,
-        GoogleDocsDocumentDeletedConfig,
-        GoogleDocsDocumentUpdatedConfig,
-        GoogleSheetsNewRowConfig,
-        GoogleSheetsNewSheetConfig,
-        LinearIssueCreatedConfig,
-        LinearIssueUpdatedConfig,
-        LinearCommentAddedConfig,
-        NotionNewPageInDbConfig,
-        NotionPageUpdatedConfig,
-        NotionAllPageEventsConfig,
-        NotionPageContentUpdatedConfig,
-        SlackNewMessageConfig,
-        SlackChannelCreatedConfig,
-        TodoistNewTaskCreatedConfig,
-        AsanaTaskTriggerConfig,
-    ],
+    CalendarEventCreatedConfig
+    | CalendarEventStartingSoonConfig
+    | GmailNewMessageConfig
+    | GmailEmailSentConfig
+    | GmailPollInboxConfig
+    | GitHubCommitEventConfig
+    | GitHubPrEventConfig
+    | GitHubStarAddedConfig
+    | GitHubIssueAddedConfig
+    | GoogleDocsNewDocumentConfig
+    | GoogleDocsDocumentDeletedConfig
+    | GoogleDocsDocumentUpdatedConfig
+    | GoogleSheetsNewRowConfig
+    | GoogleSheetsNewSheetConfig
+    | LinearIssueCreatedConfig
+    | LinearIssueUpdatedConfig
+    | LinearCommentAddedConfig
+    | NotionNewPageInDbConfig
+    | NotionPageUpdatedConfig
+    | NotionAllPageEventsConfig
+    | NotionPageContentUpdatedConfig
+    | SlackNewMessageConfig
+    | SlackChannelCreatedConfig
+    | TodoistNewTaskCreatedConfig
+    | AsanaTaskTriggerConfig,
     Discriminator("trigger_name"),
 ]
 

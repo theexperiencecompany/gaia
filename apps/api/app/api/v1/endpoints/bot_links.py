@@ -62,10 +62,10 @@ router = APIRouter()
 
 @router.post(
     "/create-link-token",
-    response_model=CreateLinkTokenResponse,
     status_code=200,
     summary="Create Platform Link Token",
     description="Generate a secure, time-limited token for platform account linking.",
+    responses=error_responses({403: "Forbidden"}),
 )
 async def create_link_token(
     request: Request, body: CreateLinkTokenRequest
@@ -356,10 +356,10 @@ async def _persist_first_contact(
 
 @router.get(
     "/link-token-info/{token}",
-    response_model=LinkTokenInfoResponse,
     status_code=200,
     summary="Get Link Token Display Info",
     description="Return non-sensitive display metadata for a pending link token.",
+    responses=error_responses({404: "Token not found or expired"}),
 )
 async def get_link_token_info(token: str) -> LinkTokenInfoResponse:
     """Return display metadata from a link token for the confirmation page.
