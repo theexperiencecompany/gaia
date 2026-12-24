@@ -8,13 +8,19 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
-from tests.contracts.postgres.task_world import DAY, ME, MINUTE, World
+from tests.contracts.postgres.task_world import DAY, HOUR, ME, MINUTE, World
 
 from app.constants.task_work import TaskCompleter, WaitingOn
+from app.constants.tasks import TriggerStatus
+from app.constants.waits import WaiterKind
 from app.db.repositories.task_triggers import task_trigger_repository
 from app.db.repositories.tasks import task_repository
+from app.models.agent_config import AgentConfigurableView
 from app.models.scheduler_models import DeactivationReason
 from app.models.task_models import TaskDocument
+from app.services.question_service import ask_question, open_question_of
+from app.services.tasks import talking
+from app.services.tasks.engine.asking import stop_asking
 from app.services.tasks.engine.closing import close
 from app.services.tasks.engine.pausing import pause_for
 
@@ -209,3 +215,49 @@ async def test_any_other_parent_is_left_alone(
     await close(await _read(hotel), TaskCompleter.GAIA, NOW)
 
     assert await _looks(trip) == []
+
+
+async def test_the_look_gaia_already_took_is_planned_anew(world: World) -> None:
+    trip = await world.make(title="Plan the trip")
+    first = await world.make(title="Find a hotel", parent_id=trip)
+    second = await world.make(title="Book the train", parent_id=trip)
+    await _wait(world, trip, WaitingOn.SUBTASKS)
+    await close(await _read(first), TaskCompleter.GAIA, NOW)
+    async with world.db.begin() as connection:
+        await connection.execute(
+            text(
+                "UPDATE task_triggers SET status = 'ended', next_fire_at = NULL WHERE task_id = :id"
+            ),
+            {"id": trip},
+        )
+
+    await close(await _read(second), TaskCompleter.GAIA, NOW + HOUR)
+
+    [look] = (await task_trigger_repository.for_tasks(ME, [trip]))[trip]
+    assert (look.status, look.next_fire_at) == (TriggerStatus.ACTIVE, SOON + HOUR)
+
+
+async def test_only_its_own_question_is_closed_and_its_cards_are_owed_by_its_own_user(
+    world: World,
+) -> None:
+    task, other = await world.make(), await world.make()
+    for asker in (task, other):
+        run = AgentConfigurableView(
+            execution_mode="background",
+            task_run_id="run",
+            active_task_id=asker,
+            conversation_id=await talking.open_chat(ME, asker),
+            user_id=ME,
+        )
+        await ask_question(run, ME, "Which one?", about="the seat")
+
+    await stop_asking(await _read(task), "once")
+
+    left = [await open_question_of(ME, WaiterKind.TASK, asker) for asker in (task, other)]
+    assert [question is None for question in left] == [True, False]
+    async with world.db.connect() as connection:
+        rows = await connection.execute(
+            text("SELECT user_id, payload FROM outbox WHERE effect = 'task_asks'")
+        )
+        [(owner, owed)] = rows.all()
+    assert (owner, owed["user_id"], owed["task_id"]) == (ME, ME, task)

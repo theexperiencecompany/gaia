@@ -12,7 +12,7 @@ from collections.abc import Iterator
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, TypedDict
-from unittest.mock import ANY, AsyncMock, MagicMock, patch
+from unittest.mock import ANY, AsyncMock, MagicMock, call, patch
 
 import pytest
 from tests._harness.context_sources import knowledge, memory
@@ -30,6 +30,7 @@ from app.agents.context.fetchers import (
     _split_off_section,
     build_agenda_and_activity_block,
     build_background_banner,
+    build_bound_task_banner,
     build_connected_integrations_manifest,
     build_core_memory_block,
     build_fast_recall_block,
@@ -1555,3 +1556,19 @@ class TestOpenItemsBlock:
 
         assert text == ""
         assert [error["msg"] for error in event["errors"]] == ["open_items_fetch_failed"]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("user_id", "task_id", "banner"),
+    [("user1", "t-1", "About: Rent"), ("user1", None, ""), (None, "t-1", "")],
+)
+async def test_the_task_a_chat_is_about_is_named_only_when_there_is_one_and_a_user(
+    user_id: str | None, task_id: str | None, banner: str
+) -> None:
+    named = AsyncMock(return_value="About: Rent")
+    with patch("app.agents.context.fetchers.bound_task_banner", named):
+        said = await build_bound_task_banner(ctx(user_id=user_id, active_task_id=task_id))
+
+    assert said == banner
+    assert named.await_args_list == ([call("user1", "t-1")] if banner else [])

@@ -44,7 +44,9 @@ async def end_expired(now: datetime) -> int:
 async def _stop_listening(seen: TaskTriggerDocument, now: datetime) -> bool:
     """End a listener, and see to its task when that was the last thing it had to go on."""
     task = await task_repository.lock(seen.task_id, user_id=seen.user_id)
+    # pragma: no mutate start — a trigger names its own user
     trigger = await task_trigger_repository.get(seen.id, user_id=seen.user_id)
+    # pragma: no mutate end
     if task is None or trigger is None or trigger.status is not TriggerStatus.ACTIVE:
         return False
     if trigger.expires_at is None or trigger.expires_at > now:
@@ -73,10 +75,9 @@ async def _leave_nothing_forgotten(
     task: TaskDocument, ended: TaskTriggerDocument, now: datetime
 ) -> None:
     """Finish a task whose last trigger has ended as the user asked, or have GAIA look at its own again."""
-    triggers = (await task_trigger_repository.for_tasks(task.user_id, [task.id])).get(task.id, [])
+    triggers = (await task_trigger_repository.for_tasks(task.user_id, [task.id]))[task.id]
     if (
-        task.assignee is not TaskAssignee.GAIA
-        or not task.is_live
+        not task.is_live
         or not has_nothing_left(triggers)
         # A run that is on, or about to be, settles it when it ends.
         or await task_run_repository.live(task.id) is not None

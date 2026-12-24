@@ -23,15 +23,19 @@ from shared.py.analytics.catalog.hil import HilResumed
 from shared.py.approvals import ApprovalOutcome
 
 
+def _task_of(row: ApprovalLedgerDocument) -> str:
+    if row.owner_run_type != "task" or not row.owner_id:
+        raise UnknownResumeOwnerError(row.approval_id, row.owner_run_type)
+    return row.owner_id
+
+
 async def resume_task_after_approval(
     row: ApprovalLedgerDocument, decision: ApprovalDecided
 ) -> None:
     """Keep the ticket for the run that goes on where the parked one stopped."""
-    if row.owner_run_type != "task" or not row.owner_id:
-        raise UnknownResumeOwnerError(row.approval_id, row.owner_run_type)
     kept = await task_event_repository.answer(
         row.user_id,
-        row.owner_id,
+        _task_of(row),
         f"approval:{row.approval_id}",
         TaskAnswer(
             note=approval_ticket(row, decision),
@@ -49,7 +53,7 @@ async def tell_task_no(row: ApprovalLedgerDocument, outcome: ApprovalOutcome) ->
 
     A plain no to a task that comes round again by itself needs no run: it was not done, and that is all.
     """
-    task_id = row.owner_id or ""
+    task_id = _task_of(row)
     if outcome is ApprovalOutcome.DENIED and row.feedback is None:
         triggers = await task_trigger_repository.for_tasks(row.user_id, [task_id])
         if starts_again(triggers.get(task_id, [])):

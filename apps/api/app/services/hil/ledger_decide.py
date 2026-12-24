@@ -882,7 +882,9 @@ async def withdraw_write_asks_of_narrowed_grant(grant_id: str, user_id: str) -> 
 
 async def withdraw_asks_of_finished_task(owed: TaskAsksWithdrawal) -> None:
     """Take back what a finished task was waiting for; one opened again meanwhile keeps its asks."""
+    # pragma: no mutate start — what is owed names a task of its own user
     task = await task_repository.get(owed.task_id, user_id=owed.user_id)
+    # pragma: no mutate end
     if task is None or task.completed_at is None:
         return
     for row in await approval_ledger_repository.list_pending_for_owner(

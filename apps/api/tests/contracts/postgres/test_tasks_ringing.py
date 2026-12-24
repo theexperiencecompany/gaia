@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncGenerator, Awaitable, Callable, Iterator
-from contextlib import asynccontextmanager
+from collections.abc import Iterator
 from datetime import UTC, date, datetime, time, timedelta
 from unittest.mock import AsyncMock, patch
 
@@ -11,7 +10,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
-from tests.contracts.postgres.task_world import DAY, HOUR, ME, MINUTE, World
+from tests.contracts.postgres.task_world import DAY, HOUR, ME, MINUTE, World, changed_meanwhile
 from tests.helpers import captured_wide_event, ensure_postgres_conversation
 import time_machine
 
@@ -64,20 +63,6 @@ async def _owed(world: World) -> list[tuple[str, str, bool]]:
             )
         )
         return [(str(user), str(task), bool(late)) for user, task, late in rows]
-
-
-@asynccontextmanager
-async def _meanwhile(finder: str, change: Callable[[], Awaitable[None]]) -> AsyncGenerator[None]:
-    """Have something change between a look's list of what is due and its handling of it."""
-    read = getattr(task_repository, finder)
-
-    async def _then_changed(*args: object, **kwargs: object) -> list[TaskDocument]:
-        found: list[TaskDocument] = await read(*args, **kwargs)
-        await change()
-        return found
-
-    with patch.object(task_repository, finder, _then_changed):
-        yield
 
 
 async def _look(now: datetime) -> int:
@@ -160,7 +145,7 @@ async def test_one_that_changed_since_the_look_began_does_not_ring(
             case _:
                 await _set(task, reminded_at=NINE, reminder_count=1)
 
-    async with _meanwhile("due_to_ring", _change):
+    async with changed_meanwhile(task_repository, "due_to_ring", _change):
         assert await _look(NINE) == 0
     assert await _owed(world) == []
 
@@ -185,7 +170,7 @@ async def test_one_answered_since_the_look_began_is_not_followed_up(
             case _:
                 await _set(task, reminder_count=2)
 
-    async with _meanwhile("ignored_since", _change):
+    async with changed_meanwhile(task_repository, "ignored_since", _change):
         assert await _look(IGNORED) == 0
     assert [late for _, _, late in await _owed(world)] == [False]
 

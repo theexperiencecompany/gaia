@@ -15,16 +15,19 @@ from tests.helpers import at, present, unchecked
 from app.constants.brief_slots import BRIEF_QUEUE, SCOUT_QUEUE
 from app.constants.briefing import DAILY_BRIEFING_TASK_KEY, WEEKLY_DIGEST_TASK_KEY
 from app.constants.scouts import REFRESH_SCOUTS_TASK, SCOUT_REFRESH_LEAD
+from app.db.repositories.task_triggers import task_trigger_repository
 from app.db.repositories.tasks import task_repository
 from app.models.scheduler_models import DeactivationReason
-from app.models.task_models import RunResult
+from app.models.task_models import RunResult, TaskTriggerDocument
 from app.models.workflow_execution_models import RunEndReason
 from app.services.system_workflows import registry
-from app.services.system_workflows.behaviour import SystemWorkflowBehaviour
+from app.services.system_workflows.behaviour import RunAhead, SystemWorkflowBehaviour
+from app.services.system_workflows.registry import RUNS_AHEAD
 from app.services.system_workflows.runs import SYSTEM_RUNS
 from app.services.tasks.engine import pipelines
 from app.services.tasks.engine.pausing import pause_for
 from app.services.tasks.engine.pipelines import do_the_work, start_ahead
+from app.utils.occurrence import occurrence_stamp
 from app.utils.redis_utils import RedisPoolManager
 
 DAILY = {"kind": "schedule", "cron": "0 9 * * *"}
@@ -63,6 +66,10 @@ async def _owed(world: World, effect: str) -> list[dict[str, object]]:
         return [dict(row[0]) for row in rows]
 
 
+async def _due_briefs(world: World) -> list[TaskTriggerDocument]:
+    return [await world.trigger(await _brief(world))]
+
+
 async def _bad_news(world: World) -> list[dict[str, object]]:
     return [at(owed, "tell", "facts", 0) for owed in await _owed(world, "tell")]
 
@@ -87,6 +94,20 @@ async def test_a_brief_runs_its_pipeline_and_not_the_agent(world: World) -> None
     )
 
 
+async def test_a_users_task_is_done_by_the_agent_with_its_run_and_what_started_it(
+    world: World,
+) -> None:
+    task = await task_repository.get(await world.make(), user_id=ME)
+    assert task is not None
+    done = AsyncMock(return_value=OK)
+
+    with patch.object(pipelines, "do_with_agent", done):
+        result = await do_the_work(task, unchecked("the run"), unchecked(["an email"]))
+
+    assert result is OK
+    done.assert_awaited_once_with(task, "the run", ["an email"])
+
+
 async def test_a_brief_waits_in_its_own_line_and_a_users_task_in_the_shared_one(
     world: World,
 ) -> None:
@@ -105,7 +126,7 @@ async def test_the_work_before_a_brief_is_queued_for_a_quarter_hour_before_it(wo
     queued = AsyncMock()
     with (
         patch.object(pipelines, "enqueue_worker_job", queued),
-        patch.object(RedisPoolManager, "get_pool", AsyncMock()),
+        patch.object(RedisPoolManager, "get_pool", AsyncMock()) as pool,
     ):
         assert await start_ahead(due - SCOUT_REFRESH_LEAD - 2 * HOUR) == 0
         assert await start_ahead(due - SCOUT_REFRESH_LEAD - 30 * MINUTE) == 1
@@ -113,9 +134,38 @@ async def test_the_work_before_a_brief_is_queued_for_a_quarter_hour_before_it(wo
         await world.change(task, is_paused=True)
         assert await start_ahead(due - SCOUT_REFRESH_LEAD - 30 * MINUTE) == 0
     [call] = queued.await_args_list
-    assert call.args[1:3] == (REFRESH_SCOUTS_TASK, ME)
+    trigger, stamp = (await world.trigger(task)).id, occurrence_stamp(due)
+    assert call.args == (pool.return_value, REFRESH_SCOUTS_TASK, ME, trigger, stamp)
+    assert call.kwargs["_job_id"] == f"{REFRESH_SCOUTS_TASK}:{trigger}:{stamp}"
     assert call.kwargs["_queue_name"] == SCOUT_QUEUE
     assert call.kwargs["_defer_until"] == due - SCOUT_REFRESH_LEAD
+
+
+async def test_a_look_counts_what_it_queued_and_not_what_was_queued_before(world: World) -> None:
+    [first] = await _due_briefs(world)
+    second = first.model_copy(update={"id": "another", "user_id": "someone"})
+    with (
+        patch.object(
+            task_trigger_repository, "due_between", AsyncMock(return_value=[first, second])
+        ),
+        patch.object(RedisPoolManager, "get_pool", AsyncMock()),
+        patch.object(pipelines, "enqueue_worker_job", AsyncMock()) as queued,
+        patch.dict(RUNS_AHEAD, clear=True) as ahead,
+    ):
+        ahead[DAILY_BRIEFING_TASK_KEY] = RunAhead("refresh", "queue", HOUR)
+        assert await start_ahead(world.now) == 2
+        queued.side_effect = [None, AsyncMock()]
+        assert await start_ahead(world.now) == 1
+
+
+async def test_a_brief_due_at_no_time_fails_by_its_triggers_id(world: World) -> None:
+    [due] = await _due_briefs(world)
+    broken = due.model_copy(update={"next_fire_at": None})
+    with (
+        patch.object(task_trigger_repository, "due_between", AsyncMock(return_value=[broken])),
+        pytest.raises(ValueError, match=f"^trigger {due.id} came back as due with no time$"),
+    ):
+        await start_ahead(world.now)
 
 
 @pytest.mark.parametrize(

@@ -157,9 +157,7 @@ async def move(task: TaskDocument, later_at: datetime | None) -> None:
         task.user_id,
         task.id,
         TaskUpdateRequest(
-            due=DueInput(
-                on=local.date(), time=local.time().replace(second=0, microsecond=0), timezone=zone
-            )
+            due=DueInput(on=local.date(), time=local.time().replace(second=0, microsecond=0))
         ),
         zone,
     )

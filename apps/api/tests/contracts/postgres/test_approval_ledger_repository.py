@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import NotRequired, Protocol, TypedDict, Unpack
 from unittest.mock import AsyncMock
@@ -13,7 +13,7 @@ import pytest
 from sqlalchemy import text, update
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
-from tests.helpers import ensure_postgres_conversation
+from tests.helpers import ensure_postgres_conversation, ensure_postgres_task
 import time_machine
 
 from app.constants.hil import CONNECTED_APP_OWNER, LedgerOwner
@@ -23,6 +23,7 @@ from app.db.repositories.errors import AlreadyExistsError, RepositoryError
 from app.db.tables.conversations import ApprovalLedgerRow
 from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.hil_models import ApprovalProposal
+from app.services.conversation_service import get_or_create_task_conversation
 from shared.py.approvals import ActionResult, ApprovalOutcome
 from shared.py.ids import new_object_id
 
@@ -696,6 +697,52 @@ class TestListCap:
             await _register(conversation_id, user_id, fingerprint)
 
         assert len(await ledger.list_pending_for_user(user_id)) == 2
+
+
+class TestWhatATaskWaitsOn:
+    @pytest.fixture
+    async def of_task(self, pg_engine: AsyncEngine) -> Callable[[str, str], Awaitable[str]]:
+        """Return a maker of a task of the user's with a chat of its own; it returns the chat's id."""
+
+        async def make(owner: str, task_id: str) -> str:
+            await ensure_postgres_task(pg_engine, owner, task_id)
+            return await get_or_create_task_conversation(owner, task_id, "Task")
+
+        return make
+
+    async def test_each_task_waits_on_the_oldest_card_in_its_chat(
+        self,
+        user_id: str,
+        conversation_id: str,
+        make_user: MakeUser,
+        of_task: Callable[[str, str], Awaitable[str]],
+    ) -> None:
+        rent, trip, stranger = new_object_id(), new_object_id(), new_object_id()
+        other = await make_user(new_object_id())
+        about_rent, about_trip = await of_task(user_id, rent), await of_task(user_id, trip)
+        first = await _register(about_rent, user_id, "first")
+        await _register(about_rent, user_id, "second")
+        booked = await _register(about_trip, user_id, "book")
+        await _register(conversation_id, user_id, "in a plain chat")
+        await _register(await of_task(other, stranger), other, "someone else's")
+
+        waits = await ledger.pending_by_task(user_id)
+        assert {task: row.approval_id for task, row in waits.items()} == {rent: first, trip: booked}
+
+        assert await ledger.settle(booked, ApprovalOutcome.DENIED)
+        assert set(await ledger.pending_by_task(user_id)) == {rent}
+
+    async def test_no_more_cards_are_read_than_a_page_needs(
+        self,
+        user_id: str,
+        of_task: Callable[[str, str], Awaitable[str]],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setattr(ledger_module, "_LIST_LIMIT", 1)
+        for task_id in (first := new_object_id(), new_object_id()):
+            await _register(await of_task(user_id, task_id), user_id, task_id)
+
+        assert set(await ledger.pending_by_task(user_id)) == {first}
 
 
 class TestAddressedToABotChat:
