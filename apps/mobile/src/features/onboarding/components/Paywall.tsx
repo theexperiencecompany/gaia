@@ -11,12 +11,15 @@ import { webUrl } from "@/lib/constants";
 import { haptics } from "@/ui/haptics";
 import { MainButton } from "@/ui/MainButton";
 import { fonts, themedStyles } from "@/ui/theme";
+import type { Pitch } from "../pitch";
 import { REACTIONS } from "../reactions";
 import { useStage } from "../stage";
 import { WORDS } from "../words";
 import { StepFrame } from "./StepFrame";
 
 const { paywall } = WORDS;
+/** Closer on a short phone, where everything still has to be on one screen. */
+const PROOF_BELOW = 26;
 
 interface PlanBoxProps {
   offer: PlanOffer;
@@ -85,13 +88,14 @@ function Proof() {
 }
 
 interface PaywallProps {
+  pitch: Pitch;
   titleTop: number;
   scale: number;
   store: PlanStore;
 }
 
-/** Hiring GAIA: one sentence, two plans, and what it takes to change your mind. */
-export function Paywall({ titleTop, scale, store }: PaywallProps) {
+/** Hiring GAIA: the job they handed it first, two plans, and what it takes to change your mind. */
+export function Paywall({ pitch, titleTop, scale, store }: PaywallProps) {
   const styles = useStyles();
   const { react } = useStage();
   const [picked, setPicked] = useState<PlanLength>("yearly");
@@ -139,7 +143,8 @@ export function Paywall({ titleTop, scale, store }: PaywallProps) {
       <FloatingApps scale={scale} />
       <StepFrame
         titleTop={titleTop}
-        title={paywall.headline}
+        title={pitch.headline}
+        line={pitch.line}
         isHeadline
         footer={
           <>
@@ -172,6 +177,9 @@ export function Paywall({ titleTop, scale, store }: PaywallProps) {
         }
       >
         <Text style={styles.name}>{paywall.name}</Text>
+        <Text testID="plan-includes" style={styles.includes}>
+          {pitch.includes}
+        </Text>
         <View
           accessibilityRole="radiogroup"
           accessibilityLabel={paywall.name}
@@ -193,7 +201,9 @@ export function Paywall({ titleTop, scale, store }: PaywallProps) {
             />
           ))}
         </View>
-        <Proof />
+        <View style={{ marginTop: PROOF_BELOW * scale }}>
+          <Proof />
+        </View>
       </StepFrame>
     </>
   );
@@ -201,13 +211,22 @@ export function Paywall({ titleTop, scale, store }: PaywallProps) {
 
 const useStyles = themedStyles((colors) => ({
   name: {
-    color: colors.textSecondary,
+    color: colors.text,
     fontFamily: fonts.medium,
     fontSize: 14,
     lineHeight: 18,
     textAlign: "center",
   },
-  // The saving stands out above its box, and must stay clear of the name.
+  includes: {
+    marginTop: 2,
+    paddingHorizontal: 16,
+    color: colors.textSecondary,
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    lineHeight: 17,
+    textAlign: "center",
+  },
+  // The saving stands out above its box, and must stay clear of the words.
   plans: { flexDirection: "row", gap: 10, marginTop: 16, marginHorizontal: 4 },
   plan: {
     flex: 1,
@@ -253,7 +272,7 @@ const useStyles = themedStyles((colors) => ({
     fontFamily: fonts.regular,
     fontSize: 13,
   },
-  proof: { flexDirection: "row", justifyContent: "center", marginTop: 26 },
+  proof: { flexDirection: "row", justifyContent: "center" },
   fact: { width: 142, alignItems: "center" },
   nextFact: { borderLeftWidth: 1, borderLeftColor: colors.hairline },
   number: {

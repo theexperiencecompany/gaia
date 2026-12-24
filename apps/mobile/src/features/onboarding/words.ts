@@ -1,3 +1,5 @@
+import type { OnboardingNeed } from "@gaia/shared/onboarding/questions";
+
 /** Everything onboarding says on the phone, so any line is changed in one place. A title fits on one line. */
 export const WORDS = {
   hello: {
@@ -53,8 +55,39 @@ export const WORDS = {
     retry: "Try again",
   },
   paywall: {
-    /** The one line to change or test. */
-    headline: "Your day, handled by your own assistant",
+    /** Answers what they picked first under "What's on your plate?". One line, six words at most. */
+    headlines: {
+      inbox: "Your inbox, handled",
+      calendar: "Never walk in cold again",
+      mornings: "Start every morning ahead",
+      reminders: "Nothing slips again",
+      grunt_work: "Grunt work, off your plate",
+      tools: "All your tools, one assistant",
+      founder_team_updates: "No more chasing updates",
+      founder_competitors: "Your competitors, always watched",
+      executive_reports: "Every report, already read",
+      executive_decisions: "Decisions, ready to make",
+      sales_leads: "No lead goes cold",
+      sales_call_research: "Every call, already researched",
+      product_feedback: "All your feedback, one place",
+      product_specs: "First drafts, already written",
+      marketing_content: "Your content, ahead for once",
+      marketing_reports: "Reports, already done",
+      engineering_prs: "Know which PRs need you",
+      engineering_notifications: "Only what needs you",
+      finance_numbers: "No more chasing numbers",
+      finance_reports: "That weekly report, done",
+      creative_revisions: "Client changes, all in order",
+      creative_deadlines: "No deadline sneaks up",
+      student_assignments: "Assignments, under control",
+      student_exams: "Ready for every exam",
+    } satisfies Record<OnboardingNeed, string>,
+    /** For a job in their own words, or none. */
+    anyHeadline: "The work you hate, done",
+    andMore: "And anything else you hand me.",
+    anything: "Hand me anything. I'll get it done.",
+    examples:
+      "Research, bookings, spreadsheets, emails, that job you hate every week.",
     /** What the two lengths are of. */
     name: "GAIA Pro",
     monthly: "Monthly",

@@ -8,6 +8,7 @@ import { useAsking } from "../hooks/useAsking";
 import type { Dressing } from "../hooks/useDressing";
 import type { useOnboardingFlow } from "../hooks/useOnboardingFlow";
 import type { OnboardingPorts } from "../onboarding-ports";
+import { pitchFor } from "../pitch";
 import { REACTIONS } from "../reactions";
 import { useStage } from "../stage";
 import { WORDS } from "../words";
@@ -54,7 +55,12 @@ function PlanStep({
   }
   if (ports.plan.state === "none" && ports.planStore)
     return (
-      <Paywall titleTop={titleTop} scale={scale} store={ports.planStore} />
+      <Paywall
+        pitch={pitchFor(state.selectedNeeds)}
+        titleTop={titleTop}
+        scale={scale}
+        store={ports.planStore}
+      />
     );
   if (ports.plan.state === "none")
     return (
