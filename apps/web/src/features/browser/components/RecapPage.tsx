@@ -69,7 +69,7 @@ export function RecapPage({ code }: Readonly<{ code: string }>) {
   return (
     <div className="flex min-h-dvh flex-col bg-sunken text-ink">
       <header className="flex items-center gap-3 px-4 py-3">
-        <GaiaWordmark width={82} height={24} priority className="h-6 w-auto" />
+        <GaiaWordmark width={82} height={24} />
         <span className="text-sm text-ink-faint">Browser recap</span>
       </header>
       <main className="flex flex-1 items-start justify-center px-3.5 pb-6">
