@@ -29,6 +29,7 @@ function open() {
     CREATE TABLE IF NOT EXISTS conversations (id TEXT PRIMARY KEY, record TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS screens (conversation_id TEXT PRIMARY KEY, screen TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS drafts (conversation_id TEXT PRIMARY KEY, text TEXT NOT NULL, since INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS owner (only_row INTEGER PRIMARY KEY CHECK (only_row = 1), person TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS clears (count INTEGER NOT NULL);
     INSERT INTO clears (count) SELECT 0 WHERE NOT EXISTS (SELECT 1 FROM clears);
   `);
@@ -121,10 +122,21 @@ export const chatDb = {
         )
       : db.runSync("DELETE FROM drafts WHERE conversation_id = ?", key),
 
+  /** Whose all of this is; null when nobody has signed in, or only on an older version. */
+  owner: (): string | null =>
+    db.getFirstSync<{ person: string }>("SELECT person FROM owner")?.person ??
+    null,
+
+  setOwner: (person: string) =>
+    db.runSync(
+      "INSERT OR REPLACE INTO owner (only_row, person) VALUES (1, ?)",
+      person,
+    ),
+
   clear: () => {
     clears += 1;
     db.execSync(
-      `UPDATE clears SET count = ${clears}; DELETE FROM conversations; DELETE FROM screens; DELETE FROM drafts;`,
+      `UPDATE clears SET count = ${clears}; DELETE FROM conversations; DELETE FROM screens; DELETE FROM drafts; DELETE FROM owner;`,
     );
   },
 };
