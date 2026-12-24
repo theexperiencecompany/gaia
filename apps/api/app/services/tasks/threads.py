@@ -102,7 +102,9 @@ async def _open_again(
     await writing.wait_until(task.user_id, task.id, step)
     opened = await task_repository.get(task.id, user_id=task.user_id)
     if opened is None:
+        # pragma: no mutate start — unreachable: this transaction holds the row it just wrote
         raise LookupError(f"task {task.id} vanished while it was opened again")
+        # pragma: no mutate end
     return opened
 
 

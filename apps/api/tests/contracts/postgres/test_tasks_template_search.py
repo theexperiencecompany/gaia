@@ -61,6 +61,14 @@ async def test_no_more_are_offered_than_a_reply_can_carry() -> None:
     assert len(found["templates"]) == 5
 
 
+async def test_a_word_is_never_found_across_the_end_of_the_title() -> None:
+    await _publish("Check in", "Box office news")
+
+    found = await search_task_templates.ainvoke({"query": "inbox"})
+
+    assert found["templates"] == []
+
+
 async def test_when_nothing_fits_there_is_still_the_page_of_all_of_them() -> None:
     await _publish("Morning mail", "Sum up my inbox")
 
