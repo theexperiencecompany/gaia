@@ -303,7 +303,7 @@ class TestSplitStorageStateByHost:
 async def _saved(profiles: _Profiles, domain: str) -> StorageState:
     record = await profiles.get_for_domain("u1", domain)
     assert record is not None
-    return sp._decrypt_state(record.storage_state_blob)
+    return sp.decrypt_state(record.storage_state_blob)
 
 
 _TOKEN_ORIGIN: OriginState = {
@@ -408,7 +408,7 @@ def test_a_malformed_key_fails_loud_naming_the_setting_and_the_expected_shape(
 async def test_states_that_leave_out_cookies_or_origins_still_merge(profiles: _Profiles) -> None:
     without_origins: Any = {"cookies": []}
     without_cookies: Any = {"origins": [_TOKEN_ORIGIN]}
-    profiles.blobs[("u1", "example.com")] = sp._encrypt_state(without_origins)
+    profiles.blobs[("u1", "example.com")] = sp.encrypt_state(without_origins)
     await save_storage_state("u1", "example.com", without_cookies)
     assert await _saved(profiles, "example.com") == {"cookies": [], "origins": [_TOKEN_ORIGIN]}
 

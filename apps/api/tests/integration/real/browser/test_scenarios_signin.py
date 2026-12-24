@@ -421,6 +421,25 @@ async def test_a_captcha_is_handed_to_the_user(play: Play, stack: BrowserStack) 
         )
         assert await load_record(reply.conversation_id) is None
 
+    # Another day's browser: the site is not asked to prove the user human twice.
+    await play.ask(
+        "What does the fixture site's verification page say now?",
+        captcha,
+        [
+            ExecutorCall(
+                "browser_open",
+                {"goal": "Opened the page", "task": "Read the page", "url": captcha},
+            ),
+            cell("Reading the page", READ, "print(js('document.cookie'))"),
+            ExecutorCall("browser_close", {"summary": "Read the page."}),
+            "It says you are already through.",
+        ],
+    )
+    await play.heard("already through", reply.conversation_id)
+    if play.driven:
+        shown = play.shown_to_executor(2)
+        assert any(CAPTCHA_PASSED in result for result in shown), shown
+
 
 @scenario(
     "reply to a paused browser",

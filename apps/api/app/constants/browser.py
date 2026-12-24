@@ -171,6 +171,12 @@ BROWSER_IMPORT_TOKEN_KEY_PREFIX = "browser:import:"  # nosec B105 -- Redis key p
 BROWSER_IMPORT_TOKEN_TTL_SECONDS = 600
 BROWSER_IMPORT_TOKEN_ENTROPY_BYTES = 32
 
+# What Cloudflare and AWS WAF give a browser that passed their check. Only these two: the
+# cookies of other checks (datadome, _abck) mark a refused visitor just as they do a passed one.
+BROWSER_CLEARANCE_COOKIES = frozenset({"cf_clearance", "aws-waf-token"})
+BROWSER_CLEARANCE_KEY_PREFIX = "browser:clearance:"
+BROWSER_CLEARANCE_TTL_SECONDS = 30 * 24 * 3600
+
 # Saved-site session data (browser_profiles) auto-expires this long after last use.
 # The retention sweep (app/db/retention.py) reclaims it; every use refreshes the clock.
 BROWSER_PROFILE_TTL_DAYS = 90

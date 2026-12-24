@@ -52,11 +52,13 @@ def _origin_count(state: StorageState) -> int:
     return len(state.get("origins", []))
 
 
-def _encrypt_state(state: StorageState) -> str:
+def encrypt_state(state: StorageState) -> str:
+    """Encrypt a browser state for storage."""
     return _get_cipher().encrypt(json.dumps(state).encode()).decode()
 
 
-def _decrypt_state(blob: str) -> StorageState:
+def decrypt_state(blob: str) -> StorageState:
+    """Decrypt what encrypt_state made; InvalidToken when the key has changed since."""
     decrypted = cast("StorageState", json.loads(_get_cipher().decrypt(blob.encode()).decode()))
     return decrypted
 
@@ -107,7 +109,7 @@ async def load_storage_state(user_id: str, domain: str | None) -> StorageState |
     if record is None:
         return None
     try:
-        state: StorageState = _decrypt_state(record.storage_state_blob)
+        state: StorageState = decrypt_state(record.storage_state_blob)
     except (InvalidToken, ValueError) as exc:
         # A key rotation or a restored DB leaves a blob nobody can read again;
         # that is "nothing to seed with", exactly what this function already
@@ -159,7 +161,7 @@ async def save_storage_state(
     saved = await browser_profile_repository.get_for_domain(user_id, domain)
     if saved is not None:
         try:
-            saved_state: StorageState = _decrypt_state(saved.storage_state_blob)
+            saved_state: StorageState = decrypt_state(saved.storage_state_blob)
             saved_origins = saved_state.get("origins", [])
         except (InvalidToken, ValueError):
             # Unreadable under the current key: nothing in it can be kept.
@@ -168,7 +170,7 @@ async def save_storage_state(
             cookies=state.get("cookies", []),
             origins=_merge_origins(saved_origins, state.get("origins", [])),
         )
-    blob = _encrypt_state(state)
+    blob = encrypt_state(state)
     await browser_profile_repository.upsert_storage_state_blob(user_id, domain, blob, provenance)
     log.info(
         f"{LogTag.BROWSER} Saved browser login",
