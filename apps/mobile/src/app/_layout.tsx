@@ -21,6 +21,7 @@ import { HeroUINativeProviderRaw } from "heroui-native/provider-raw";
 import { useEffect } from "react";
 import { AppState } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Toaster } from "sonner-native";
 import { ActionSheetHost } from "@/components/card-kit/show-actions";
@@ -39,7 +40,12 @@ const HEROUI = { devInfo: { stylingPrinciples: false } };
 export default function RootLayout() {
   const theme = useThemeName();
   const colors = useColors();
-  const navigatorTheme = theme === "light" ? DefaultTheme : DarkTheme;
+  const base = theme === "light" ? DefaultTheme : DarkTheme;
+  /** Without one, the navigator shows its own background behind screens that fade into each other. */
+  const navigatorTheme = {
+    ...base,
+    colors: { ...base.colors, background: colors.bg },
+  };
   const [fontsLoaded] = useFonts({
     Inter_400Regular,
     Inter_500Medium,
@@ -96,54 +102,54 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>
-      <SafeAreaProvider>
-        <QueryClientProvider client={queryClient}>
-          <HeroUINativeProviderRaw config={HEROUI}>
-            {/* Without a background, the navigator shows its own behind screens that fade. */}
-            <ThemeProvider
-              value={{
-                ...navigatorTheme,
-                colors: { ...navigatorTheme.colors, background: colors.bg },
-              }}
-            >
-              <Stack
-                screenOptions={{
-                  headerShown: false,
-                  contentStyle: { backgroundColor: colors.bg },
-                  animation: "fade",
-                  animationDuration: 220,
-                }}
-              >
-                <Stack.Screen name="index" />
-                <Stack.Screen name="login" />
-                <Stack.Screen
-                  name="onboarding"
-                  options={{ gestureEnabled: false }}
-                />
-                <Stack.Screen name="auth/qr" />
-                <Stack.Screen name="auth/scan" />
-                <Stack.Screen name="auth/callback" />
-                <Stack.Screen
-                  name="settings"
-                  options={{ animation: "default" }}
-                />
-                <Stack.Screen
-                  name="image"
-                  options={{ presentation: "fullScreenModal" }}
-                />
-                <Stack.Screen
-                  name="artifact"
-                  options={{ presentation: "modal" }}
-                />
-                <Stack.Screen name="file" options={{ presentation: "modal" }} />
-              </Stack>
-            </ThemeProvider>
-            <StatusBar style={theme === "light" ? "dark" : "light"} />
-            <ActionSheetHost />
-            <Toaster theme={theme} position="top-center" />
-          </HeroUINativeProviderRaw>
-        </QueryClientProvider>
-      </SafeAreaProvider>
+      {/* Preloading raises a hidden keyboard at launch, which our own listeners would hear. */}
+      <KeyboardProvider preload={false}>
+        <SafeAreaProvider>
+          <QueryClientProvider client={queryClient}>
+            <HeroUINativeProviderRaw config={HEROUI}>
+              <ThemeProvider value={navigatorTheme}>
+                <Stack
+                  screenOptions={{
+                    headerShown: false,
+                    contentStyle: { backgroundColor: colors.bg },
+                    animation: "fade",
+                    animationDuration: 220,
+                  }}
+                >
+                  <Stack.Screen name="index" />
+                  <Stack.Screen name="login" />
+                  <Stack.Screen
+                    name="onboarding"
+                    options={{ gestureEnabled: false }}
+                  />
+                  <Stack.Screen name="auth/qr" />
+                  <Stack.Screen name="auth/scan" />
+                  <Stack.Screen name="auth/callback" />
+                  <Stack.Screen
+                    name="settings"
+                    options={{ animation: "default" }}
+                  />
+                  <Stack.Screen
+                    name="image"
+                    options={{ presentation: "fullScreenModal" }}
+                  />
+                  <Stack.Screen
+                    name="artifact"
+                    options={{ presentation: "modal" }}
+                  />
+                  <Stack.Screen
+                    name="file"
+                    options={{ presentation: "modal" }}
+                  />
+                </Stack>
+              </ThemeProvider>
+              <StatusBar style={theme === "light" ? "dark" : "light"} />
+              <ActionSheetHost />
+              <Toaster theme={theme} position="top-center" />
+            </HeroUINativeProviderRaw>
+          </QueryClientProvider>
+        </SafeAreaProvider>
+      </KeyboardProvider>
     </GestureHandlerRootView>
   );
 }
