@@ -895,7 +895,7 @@ async def test_a_run_loses_what_it_said_of_its_playbook_and_keeps_what_it_did(
         "t2": {**step, "when": "$last_run.GMAIL_FETCH_EMAILS.id"},
         "t3": {"id": "who", "pick": {"$ask": "Whom?"}},
     }
-    await _upgrade(db, "0033_no_sources_file")
+    await _upgrade(db, "0041_no_sources_file")
     async with db.begin() as connection:
         for task in playbooks:
             await _put(
@@ -939,7 +939,7 @@ async def test_a_run_loses_what_it_said_of_its_playbook_and_keeps_what_it_did(
                 "updated_at": MADE,
             }
             await _put(connection, "playbooks", values)
-        await connection.run_sync(_back, "0033_no_sources_file")
+        await connection.run_sync(_back, "0041_no_sources_file")
     # What the release before cannot read is gone; its runs keep a reason it knows.
     assert await _rows(db, "SELECT task_id, heal_attempts FROM playbooks") == [("t1", 0)]
     assert await _rows(db, "SELECT DISTINCT playbook_reason FROM task_runs ORDER BY 1") == [
