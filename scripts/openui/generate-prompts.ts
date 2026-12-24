@@ -49,10 +49,8 @@ function write(path: string, prompt: string): void {
   console.log(`Wrote ${prompt.length} chars to ${path}`);
 }
 
-/** What a card, a tab or an accordion section can hold, named once instead of listed in each signature. */
-const CONTENT_UNION = /\((?:[A-Z]\w+ \| ){9,}[A-Z]\w+\)/g;
-const CONTENT_NOTE =
-  "`Content` in a signature is any component except a layout's own item (TabItem, StepsItem, Col, Series and the like).";
+/** The long list of what a card, a tab or an accordion section can hold, spelled out in each signature. */
+const CONTENT_UNION = /\(((?:[A-Z]\w+ \| ){9,}[A-Z]\w+)\)/g;
 /** The validation rules every form input takes, named once for the same reason. */
 const INPUT_RULES = /\{required\?: boolean, email\?: boolean[^}]*\}/g;
 /** Two-way binding: the state a `$variable` holds is a part of the language comms is not taught. */
@@ -76,10 +74,29 @@ function runnable(text: string): string {
     .replace(/;$/, "");
 }
 
+/** The components every such list has: named once, as Content. */
+function sharedContent(spec: PromptSpec): string[] {
+  const unions = Object.values(spec.components).flatMap(({ signature }) =>
+    [...signature.matchAll(CONTENT_UNION)].map((match) =>
+      match[1].split(" | "),
+    ),
+  );
+  const [first = []] = unions;
+  return first.filter((name) => unions.every((union) => union.includes(name)));
+}
+
+/** A list as Content, plus whatever else this one takes. */
+function asContent(union: string, shared: string[]): string {
+  const more = union.split(" | ").filter((name) => !shared.includes(name));
+  return more.length > 0 ? `(${["Content", ...more].join(" | ")})` : "Content";
+}
+
 /** react-ui's spec with only what a chat reply can run, each repeated type spelled once. */
 function staticSpec(spec: PromptSpec): PromptSpec {
+  const shared = sharedContent(spec);
   return {
     ...spec,
+    additionalRules: [`\`Content\` is one of: ${shared.join(", ")}`],
     components: Object.fromEntries(
       Object.entries(spec.components)
         .filter(([name]) => !STATEFUL_COMPONENTS.has(name))
@@ -89,7 +106,9 @@ function staticSpec(spec: PromptSpec): PromptSpec {
             description:
               component.description && runnable(component.description),
             signature: component.signature
-              .replace(CONTENT_UNION, "Content")
+              .replace(CONTENT_UNION, (_, union: string) =>
+                asContent(union, shared),
+              )
               .replace(INPUT_RULES, "Rules")
               .replace(BINDING, "$1"),
           },
@@ -132,7 +151,6 @@ function commsSpec(): PromptSpec {
       ...(gaiaSpec.componentGroups ?? []),
     ],
     examples: openuiExamples.slice(0, 3),
-    additionalRules: [CONTENT_NOTE],
     // comms writes OpenUI inside :::openui fences mixed with prose, framed by
     // OPENUI_SURFACE_POLICY (Python); react-ui's "your ENTIRE response" preamble would contradict it.
     preamble: "",
