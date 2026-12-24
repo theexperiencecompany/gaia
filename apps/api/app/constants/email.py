@@ -6,9 +6,16 @@ Constants for email processing and display.
 
 from datetime import timedelta
 from enum import StrEnum
-from typing import Literal
+import re
+from typing import Final, Literal
 
 from app.constants.log_tags import LogTag
+
+#: An address inside running text. The lookbehind starts a match only where a run begins: without
+#: it, a long unbroken run (inline base64) costs the square of its length.
+EMAIL_ADDRESS: Final[re.Pattern[str]] = re.compile(
+    r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"
+)
 
 # Per-message fields the Gmail fetch tools can project to: exactly the message view's wire keys.
 MessageFieldLiteral = Literal[

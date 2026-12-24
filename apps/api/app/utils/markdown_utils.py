@@ -8,7 +8,7 @@ from app.constants.log_tags import LogTag
 from shared.py.wide_events import log
 
 # A ```json fenced block (or a bare one) in a model's reply.
-_JSON_FENCE = re.compile(r"```(?:json)?\s*\n?(.*?)\n?```", re.DOTALL)
+_JSON_FENCE = re.compile(r"```(?:json)?(.*?)```", re.DOTALL)
 
 
 def json_blocks(raw: str) -> list[str]:
