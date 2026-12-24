@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, type TextInput, View } from "react-native";
 import { toast } from "sonner-native";
 import { PlusSignIcon, StopIcon, ToolsIcon } from "@/components/icons";
 import { pickFiles, pickPhotos, takePhoto } from "@/features/chat/attachments";
-import { useDraftStore } from "@/features/chat/draft-store";
+import { useDraftStore, useWritten } from "@/features/chat/draft-store";
 import { haptics } from "@/ui/haptics";
 import { MessageBox, SendButton } from "@/ui/MessageBox";
 import { messageBoxButton } from "@/ui/message-box-button";
@@ -50,10 +50,8 @@ export function Composer({
   busy,
   inputRef,
 }: ComposerProps) {
-  const replyTo = useDraftStore((state) => state.replyTo);
+  const { replyTo, attachments, tool } = useWritten();
   const setReplyTo = useDraftStore((state) => state.setReplyTo);
-  const attachments = useDraftStore((state) => state.attachments);
-  const tool = useDraftStore((state) => state.tool);
   const setTool = useDraftStore((state) => state.setTool);
   const [isPickingTool, setIsPickingTool] = useState(false);
   const hasContent =
