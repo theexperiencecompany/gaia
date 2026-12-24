@@ -167,7 +167,6 @@ async def bot_send_message(request: Request, body: BotChatRequest) -> BotMessage
 
 @router.post(
     "/reset-session",
-    response_model=ResetSessionResponse,
     status_code=200,
     summary="Reset Bot Session",
     description="Start a new conversation, archiving the current one.",
@@ -217,7 +216,6 @@ async def stop_session(request: Request, body: BotSessionRequest) -> Conversatio
 
 @router.get(
     "/auth-status/{platform}/{platform_user_id}",
-    response_model=BotAuthStatusResponse,
     status_code=200,
     summary="Check Auth Status",
     description="Check if a platform user is linked to a GAIA account.",
@@ -263,7 +261,6 @@ async def list_linked_users(request: Request, platform: str) -> LinkedUsersRespo
 
 @router.get(
     "/settings/{platform}/{platform_user_id}",
-    response_model=BotSettingsResponse,
     status_code=200,
     summary="Get User Settings",
     description="Get user account settings, connected integrations, and selected model.",
@@ -331,7 +328,6 @@ async def get_settings(
 
 @router.post(
     "/unlink",
-    response_model=UnlinkAccountResponse,
     status_code=200,
     summary="Unlink Platform Account",
     description="Disconnect a platform account from the linked GAIA user.",

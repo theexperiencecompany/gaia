@@ -6,6 +6,7 @@ Connection/disconnection is handled by the unified /integrations endpoints.
 """
 
 from dataclasses import dataclass
+from typing import Annotated
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -20,6 +21,7 @@ from app.helpers.mcp_helpers import (
 )
 from app.models.mcp_config import McpProbeResult
 from app.models.user_models import AuthenticatedUser
+from app.schemas.errors import error_responses
 from app.schemas.mcp import MCPConnectionTestResponse
 from app.services.analytics_service import capture
 from app.services.integrations.integration_resolver import (
@@ -57,10 +59,14 @@ router = APIRouter()
 _INTEGRATIONS_PATH = "/integrations"
 
 
-@router.post("/test/{integration_id}", response_model_exclude_none=True)
+@router.post(
+    "/test/{integration_id}",
+    response_model_exclude_none=True,
+    responses=error_responses({400: "User ID not found", 404: "Integration not found"}),
+)
 async def test_mcp_connection(
     integration_id: str,
-    user: AuthenticatedUser = Depends(get_current_user),  # noqa: PT028 -- contract
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> MCPConnectionTestResponse:
     """
     Test connection to an MCP server.
@@ -179,11 +185,11 @@ class _McpCallback:
 @router.get("/oauth/callback", response_class=RedirectResponse)
 async def mcp_oauth_callback(
     request: Request,
-    state: str = Query(...),
-    code: str | None = Query(None),  # Optional - may be missing if error
-    error: str | None = Query(None),  # OAuth error code
-    error_description: str | None = Query(None),  # OAuth error description
-    user: AuthenticatedUser | None = Depends(get_optional_user),
+    state: Annotated[str, Query()],
+    user: Annotated[AuthenticatedUser | None, Depends(get_optional_user)],
+    code: Annotated[str | None, Query()] = None,  # Optional - may be missing if error
+    error: Annotated[str | None, Query()] = None,  # OAuth error code
+    error_description: Annotated[str | None, Query()] = None,  # OAuth error description
 ) -> RedirectResponse:
     """Handle OAuth callback from MCP server, for the user its state was minted for.
 

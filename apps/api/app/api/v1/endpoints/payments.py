@@ -4,7 +4,7 @@ Single service approach - simple and maintainable.
 """
 
 import json
-from typing import cast
+from typing import Annotated, cast
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 
@@ -29,6 +29,7 @@ from app.models.webhook_models import (
     DodoWebhookPayload,
     WebhookProcessingStatus,
 )
+from app.schemas.errors import error_responses
 from app.services.analytics_service import capture
 from app.services.payments.discount_codes import get_discount_codes
 from app.services.payments.payment_service import payment_service
@@ -44,7 +45,7 @@ from shared.py.wide_events import log
 router = APIRouter()
 
 
-@router.get("/plans", response_model=list[PlanResponse])
+@router.get("/plans", responses=error_responses({500: "Failed to get plans"}))
 @limiter.route("30/minute")
 # evlog-map-disable-next-line audit -- read-only plan catalog lookup, no state change to audit
 async def get_plans_endpoint(request: Request, active_only: bool = True) -> list[PlanResponse]:  # noqa: ARG001 -- slowapi's limit requires request in the handler signature
@@ -66,19 +67,19 @@ async def get_plans_endpoint(request: Request, active_only: bool = True) -> list
 # evlog-map-disable-next-line audit -- read-only settings lookup, no state change to audit
 async def get_discount_codes_endpoint(
     request: Request,  # noqa: ARG001 -- framework contract
-    user_id: str = Depends(get_user_id),
+    user_id: Annotated[str, Depends(get_user_id)],
 ) -> DiscountCodesResponse:
     """Get the discount codes the clients advertise."""
     log.set(user={"id": user_id}, payment={"operation": "get_discount_codes"})
     return get_discount_codes()
 
 
-@router.post("/subscriptions")
+@router.post("/subscriptions", responses=error_responses({500: "Failed to create subscription"}))
 @limiter.route("5/minute")
 async def create_subscription_endpoint(
     request: Request,  # noqa: ARG001 -- framework contract
     subscription_data: CreateSubscriptionRequest,
-    user_id: str = Depends(get_user_id),
+    user_id: Annotated[str, Depends(get_user_id)],
 ) -> CreateSubscriptionResponse:
     """Create a new subscription and return payment link."""
     log.set(
@@ -131,7 +132,7 @@ async def create_subscription_endpoint(
 async def create_checkout_session_endpoint(
     request: Request,  # noqa: ARG001 -- framework contract
     payload: CreateCheckoutSessionRequest,
-    user_id: str = Depends(get_user_id),
+    user_id: Annotated[str, Depends(get_user_id)],
 ) -> CreateSubscriptionResponse:
     """Mint the Dodo checkout session the embedded overlay opens.
 
@@ -168,11 +169,13 @@ async def create_checkout_session_endpoint(
     return pro_checkout.checkout
 
 
-@router.post("/subscriptions/cancel", response_model=UserSubscriptionStatus)
+@router.post(
+    "/subscriptions/cancel", responses=error_responses({500: "Failed to cancel subscription"})
+)
 @limiter.route("5/minute")
 async def cancel_subscription_endpoint(
     request: Request,  # noqa: ARG001 -- framework contract
-    user_id: str = Depends(get_user_id),
+    user_id: Annotated[str, Depends(get_user_id)],
 ) -> UserSubscriptionStatus:
     """Cancel the user's subscription at the end of the current billing period."""
     log.set(
@@ -208,12 +211,12 @@ async def cancel_subscription_endpoint(
         raise HTTPException(status_code=500, detail="Failed to cancel subscription") from e
 
 
-@router.post("/verify-payment", response_model=PaymentVerificationResponse)
+@router.post("/verify-payment", responses=error_responses({500: "Failed to verify payment"}))
 @limiter.route("20/minute")
 async def verify_payment_endpoint(
     request: Request,  # noqa: ARG001 -- framework contract
+    user_id: Annotated[str, Depends(get_user_id)],
     body: VerifyPaymentRequest = VerifyPaymentRequest(),
-    user_id: str = Depends(get_user_id),
 ) -> PaymentVerificationResponse:
     """Verify if user's payment has been completed."""
     log.set(
@@ -236,12 +239,14 @@ async def verify_payment_endpoint(
         raise HTTPException(status_code=500, detail="Failed to verify payment") from e
 
 
-@router.get("/subscription-status", response_model=UserSubscriptionStatus)
+@router.get(
+    "/subscription-status", responses=error_responses({500: "Failed to get subscription status"})
+)
 @limiter.route("60/minute")
 # evlog-map-disable-next-line audit -- read-only subscription status lookup, no state change to audit
 async def get_subscription_status_endpoint(
     request: Request,  # noqa: ARG001 -- framework contract
-    user_id: str = Depends(get_user_id),
+    user_id: Annotated[str, Depends(get_user_id)],
 ) -> UserSubscriptionStatus:
     """Get user's current subscription status."""
     log.set(
@@ -260,11 +265,11 @@ async def get_subscription_status_endpoint(
         raise HTTPException(status_code=500, detail="Failed to get subscription status") from e
 
 
-@router.post("/customer-portal", response_model=CustomerPortalLink)
+@router.post("/customer-portal", responses=error_responses({500: "Failed to open billing portal"}))
 @limiter.route("10/minute")
 async def create_customer_portal_endpoint(
     request: Request,  # noqa: ARG001 -- framework contract
-    user_id: str = Depends(get_user_id),
+    user_id: Annotated[str, Depends(get_user_id)],
 ) -> CustomerPortalLink:
     """Mint a Dodo customer-portal session (invoices, payment method, cancel, reactivation)."""
     log.set(user={"id": user_id}, payment={"operation": "customer_portal"})
@@ -284,12 +289,12 @@ async def create_customer_portal_endpoint(
     return link
 
 
-@router.get("/payment-history", response_model=list[PaymentHistoryEntry])
+@router.get("/payment-history", responses=error_responses({500: "Failed to read payment history"}))
 @limiter.route("60/minute")
 # evlog-map-disable-next-line audit -- read-only charge history lookup, no state change to audit
 async def get_payment_history_endpoint(
     request: Request,  # noqa: ARG001 -- framework contract
-    user_id: str = Depends(get_user_id),
+    user_id: Annotated[str, Depends(get_user_id)],
     limit: int = PAYMENT_HISTORY_LIMIT,
 ) -> list[PaymentHistoryEntry]:
     """This user's charges, newest first (Dodo is the ledger)."""
@@ -308,12 +313,16 @@ async def get_payment_history_endpoint(
         raise HTTPException(status_code=500, detail="Failed to read payment history") from e
 
 
-@router.get("/invoices/{payment_id}", response_class=Response)
+@router.get(
+    "/invoices/{payment_id}",
+    response_class=Response,
+    responses=error_responses({500: "Failed to download invoice"}),
+)
 @limiter.route("20/minute")
 async def download_invoice_endpoint(
     request: Request,  # noqa: ARG001 -- framework contract
     payment_id: str,
-    user_id: str = Depends(get_user_id),
+    user_id: Annotated[str, Depends(get_user_id)],
 ) -> Response:
     """Download one of this user's invoice PDFs."""
     log.set(
@@ -345,12 +354,23 @@ async def download_invoice_endpoint(
     )
 
 
-@router.post("/webhooks/dodo")
+@router.post(
+    "/webhooks/dodo",
+    responses=error_responses(
+        {
+            400: "Invalid JSON payload",
+            401: "Invalid webhook signature",
+            409: "Conflict",
+            500: "Webhook processing failed",
+            503: "Service Unavailable",
+        }
+    ),
+)
 async def handle_dodo_webhook(
     request: Request,
-    webhook_id: str = Header(..., alias="webhook-id"),
-    webhook_timestamp: str = Header(..., alias="webhook-timestamp"),
-    webhook_signature: str = Header(..., alias="webhook-signature"),
+    webhook_id: Annotated[str, Header(alias="webhook-id")],
+    webhook_timestamp: Annotated[str, Header(alias="webhook-timestamp")],
+    webhook_signature: Annotated[str, Header(alias="webhook-signature")],
 ) -> DodoWebhookAckResponse:
     """Handle incoming webhooks from Dodo Payments with signature verification."""
     # Set before signature verification so a rejected webhook — the event worth
