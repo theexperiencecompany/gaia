@@ -1,0 +1,31 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  // Sends GAIA's email through Cloudflare Email Sending. Secrets (wrangler secret put):
+  // EMAIL_WORKER_TOKEN, the API's value of the same name, and SLACK_WEBHOOK_URL.
+  "name": "gaia-email",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-02-24",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "email-worker.heygaia.io", "custom_domain": true }],
+  // The Worker can send only as these, whatever a request asks for.
+  "send_email": [
+    {
+      "name": "EMAIL",
+      "allowed_sender_addresses": [
+        "aryan@heygaia.io",
+        "brief@heygaia.io",
+        "support@heygaia.io"
+      ]
+    }
+  ],
+  "workflows": [
+    {
+      "name": "gaia-email-delivery",
+      "binding": "DELIVERIES",
+      "class_name": "EmailDelivery"
+    }
+  ],
+  "observability": { "logs": { "enabled": true } }
+}

@@ -367,6 +367,17 @@ def test_selfhost_sends_brief_email_from_the_instances_own_domain(monkeypatch) -
     assert settings_obj.EMAIL_FROM == "GAIA <brief@gaia.example.org>"
 
 
+@pytest.mark.parametrize("missing", ["EMAIL_WORKER_URL", "EMAIL_WORKER_TOKEN"])
+def test_cloudflare_email_without_its_worker_refuses_to_boot(missing: str) -> None:
+    worker = {"EMAIL_WORKER_URL": "https://worker.example.org", "EMAIL_WORKER_TOKEN": "t"}
+
+    assert _prod_settings(EMAIL_PROVIDER="cloudflare", **worker)
+    with pytest.raises(ValidationError) as refused:
+        _prod_settings(EMAIL_PROVIDER="cloudflare", **(worker | {missing: ""}))
+
+    assert "needs EMAIL_WORKER_URL and EMAIL_WORKER_TOKEN" in str(refused.value)
+
+
 def test_a_selfhost_frontend_url_with_no_host_refuses_to_boot(monkeypatch) -> None:
     monkeypatch.delenv("EMAIL_FROM", raising=False)
 

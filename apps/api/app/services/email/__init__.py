@@ -12,11 +12,12 @@ from app.services.email.senders import (
     send_support_to_user_email,
     send_welcome_email,
 )
-from app.services.email.service import render_email_template, send_email
+from app.services.email.service import can_email_users, render_email_template, send_email
 
 __all__ = [
     "EmailMessage",
     "add_marketing_contact",
+    "can_email_users",
     "render_email_template",
     "send_badge_earned_email",
     "send_email",

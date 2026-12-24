@@ -52,7 +52,7 @@ def waiting_job(started: str) -> dict:
 
 # A deploy that is not needed is listed as completed under its caller's name.
 WEB_SKIPPED = job("deploy-web", "completed", ago(0))
-LINKS_SKIPPED = job("deploy-usercontent-worker", "completed", ago(0))
+LINKS_SKIPPED = job("deploy-workers", "completed", ago(0))
 ALL_STARTED = [job(BACKEND, "in_progress", ago(0)), WEB_SKIPPED, LINKS_SKIPPED]
 
 

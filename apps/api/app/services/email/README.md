@@ -7,47 +7,41 @@ All transactional email GAIA sends (welcome, support, subscription, re-engagemen
 ```
 app/services/email/
 ├── models.py        EmailMessage — provider-agnostic message shape
-├── service.py       send_email() + render_email_template() (Jinja2, app/templates/)
+├── service.py       send_email(), can_email_users(), render_email_template() (Jinja2, app/templates/)
 ├── senders.py       Domain senders — one function per email GAIA sends
 └── providers/
-    ├── base.py              EmailProvider protocol + optional MarketingContactsProvider capability
-    ├── resend_provider.py   Resend adapter (current default)
-    └── __init__.py          Registry + get_email_provider() factory
+    ├── base.py                  EmailProvider and MarketingContactsProvider protocols
+    ├── resend_provider.py       Resend adapter (default; also keeps the marketing audience)
+    ├── cloudflare_provider.py   Cloudflare adapter: posts to the Worker in apps/email-worker
+    └── __init__.py              get_email_provider(), get_marketing_contacts()
 ```
 
-Call sites never touch a provider SDK. They call a domain sender (or `send_email()` with an `EmailMessage`), and the provider is resolved from `settings.EMAIL_PROVIDER` — swapping providers is a config change, not a code change at call sites.
+Call sites never touch a provider SDK. They call a domain sender (or `send_email()` with an `EmailMessage`), and `EMAIL_PROVIDER` picks the adapter.
 
 ```
-senders.py ──> service.send_email(EmailMessage) ──> get_email_provider() ──> ResendEmailProvider
+send_email(EmailMessage) ──> get_email_provider() ──┬─> ResendEmailProvider ──> Resend
+                                                    └─> CloudflareEmailProvider ──> gaia-email Worker
+                                                          one Workflow per email ──> email-sdk ──> Cloudflare
 ```
 
-Sender identities (`FOUNDER_SENDER`, `SUPPORT_SENDER`) and brand URLs live in `app/constants/email.py`.
+Sender identities (`FOUNDER_SENDER`, `SUPPORT_SENDER`) and brand URLs live in `app/constants/email.py`. The Worker's `wrangler.jsonc` lists the addresses it may send as, so a new sender identity is added there too.
+
+## What the Worker owns
+
+Once it answers 202 the email is stored, and the API is done.
+
+- **Repeats.** The delivery's id is a hash of the idempotency key, kept 3 days. Cloudflare Email Sending has no idempotency of its own.
+- **Retries.** A rate limit, a spent daily limit, unfinished setup or an internal error is retried from 30 seconds up to an hour apart, for just over 24 hours.
+- **Stops.** Any other refusal, or a send whose outcome was lost, ends the delivery and posts to Slack with the command that sends it again. An unknown outcome is never resent by itself: that could mail someone twice.
 
 ## Adding or replacing a provider
 
-1. Create `providers/<name>_provider.py` with a class implementing the `EmailProvider` protocol:
+1. Create `providers/<name>_provider.py` with a class implementing `EmailProvider`. It must be fully async (wrap sync SDKs in `asyncio.to_thread`), raise on failure, honour `idempotency_key` for 24 hours, and keep provider types inside its module.
+2. Add it to `EmailProviderName` (`app/constants/email.py`) and `_PROVIDER_FACTORIES` (`providers/__init__.py`).
+3. Add its credentials to `app/config/settings.py` as optional fields.
+4. Set `EMAIL_PROVIDER=<name>`.
 
-   ```python
-   class SesEmailProvider:
-       async def send(
-           self, message: EmailMessage
-       ) -> None: ...  # map EmailMessage fields to the provider API; raise on failure
-   ```
-
-   Rules: the adapter must be fully async (wrap sync SDKs in `asyncio.to_thread`), must raise on failure (never swallow — retry/fallback policy belongs to callers), and must not leak provider types outside its module.
-
-2. Register it in `providers/__init__.py`:
-
-   ```python
-   _PROVIDER_FACTORIES: dict[str, Callable[[], EmailProvider]] = {
-       "resend": ResendEmailProvider,
-       "ses": SesEmailProvider,
-   }
-   ```
-
-3. Add any credentials to `app/config/settings.py` as optional fields, to `app/config/capability_requirements.py` if a deployment capability requires them, and to `app/config/settings_validator.py`.
-
-4. Set `EMAIL_PROVIDER=<name>` in the environment. Done — every sender now routes through the new adapter.
+A provider that email-sdk supports needs no Python at all: add its adapter in `apps/email-worker/src/mailer.ts`.
 
 ## Adding a new email type
 
@@ -58,11 +52,6 @@ Sender identities (`FOUNDER_SENDER`, `SUPPORT_SENDER`) and brand URLs live in `a
 ## Error semantics
 
 - `send_email()` raises on failure. Each domain sender decides its own policy (e.g. signup emails are caught at the call site so signup never fails on email errors; support notifications are per-recipient best-effort).
-- `add_marketing_contact()` never raises — audience membership is best-effort. It only acts when the configured provider implements the optional `MarketingContactsProvider` protocol (Resend does); otherwise it logs and skips.
+- `send_email()` drops recipients on reserved top-level domains (`.local`, `.test`): nobody can receive there, and each bounce costs the sending domain its reputation.
+- `add_marketing_contact()` records a failure and re-raises. The audience lives in Resend whichever provider sends; without `RESEND_AUDIENCE_ID` it logs and skips.
 - Senders contain no business policy beyond composing the email — e.g. the inactive-user throttle (7/14-day rules) lives with its caller in `app/workers/tasks/user_tasks.py`.
-
-## Future extensions (designed for, not built)
-
-The single `send_email()` choke point is where cross-cutting concerns belong when they become needed: multi-provider failover/rotation, quota-aware routing, a shared suppression list, or queueing sends through ARQ for retry. None of these require touching senders or call sites.
-
-**Going multi-provider:** a router satisfies the same `EmailProvider` protocol as a real adapter, so the upgrade is a composite entirely inside this package — `EMAIL_PROVIDER` becomes a priority list (e.g. `resend,ses`), and `get_email_provider()` returns a router wrapping the listed adapters with the chosen policy (failover on error, quota spillover via Redis counters, or per-category routing — the router sees the full `EmailMessage`). Blast radius: the factory function only. Before enabling it, deal with the operational half: DKIM verification per provider, per-provider bounce/complaint webhooks feeding a shared suppression list, and a GAIA-owned unsubscribe endpoint — provider-hosted suppression state does not follow you across providers.

@@ -1,18 +1,24 @@
 """Interfaces email provider adapters implement."""
 
-from typing import Protocol, runtime_checkable
+from typing import Protocol
 
 from app.services.email.models import EmailMessage
 
 
 class EmailProvider(Protocol):
+    async def is_configured(self) -> bool:
+        """Whether this deployment holds what the provider needs to send."""
+        ...
+
     async def send(self, message: EmailMessage) -> None:
-        """Deliver one message. Raises on failure — retry/swallow policy belongs to callers."""
+        """Hand over one message; a repeat of its idempotency key within 24 hours sends nothing.
+
+        Raises on failure: whether to retry or give up belongs to callers.
+        """
         ...
 
 
-@runtime_checkable
 class MarketingContactsProvider(Protocol):
-    """Optional capability: providers that also manage a marketing audience."""
+    """Keeps the marketing audience, whichever provider sends the email."""
 
     async def add_contact(self, user_email: str, user_name: str | None = None) -> None: ...

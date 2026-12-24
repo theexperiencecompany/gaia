@@ -17,8 +17,7 @@ from app.constants.log_tags import LogTag
 from app.constants.notifications import SUBSCRIPTION_SETTINGS_PATH
 from app.models.support_models import SupportEmailNotification, SupportRequestType
 from app.services.email.models import EmailMessage
-from app.services.email.providers import get_email_provider
-from app.services.email.providers.base import MarketingContactsProvider
+from app.services.email.providers import get_marketing_contacts
 from app.services.email.service import render_email_template, send_email
 from app.services.notification.unsubscribe import build_unsubscribe_headers, build_unsubscribe_url
 from shared.py.wide_events import log
@@ -214,7 +213,7 @@ async def send_welcome_email(
 async def add_marketing_contact(
     user_email: str, user_name: str | None = None, *, user_id: str
 ) -> None:
-    """Add a new user to the marketing audience, if the provider supports one.
+    """Add a new user to the marketing audience, if the deployment keeps one.
 
     Records the failure and re-raises, like every other sender here. Swallowing
     it made the caller's own except branch unreachable, so the worker job logged
@@ -222,14 +221,11 @@ async def add_marketing_contact(
     it — the user never entered the nurture sequence and nothing said so.
     """
     try:
-        provider = get_email_provider()
-        if not isinstance(provider, MarketingContactsProvider):
-            log.info(
-                f"{LogTag.MAIL} Email provider has no marketing audience; skipping contact",
-                user={"id": user_id},
-            )
+        contacts = get_marketing_contacts()
+        if contacts is None:
+            log.info(f"{LogTag.MAIL} No marketing audience; skipping contact", user={"id": user_id})
             return
-        await provider.add_contact(user_email, user_name)
+        await contacts.add_contact(user_email, user_name)
         log.info(f"{LogTag.MAIL} Contact added to marketing audience", user={"id": user_id})
     except Exception as e:
         log.error(

@@ -461,6 +461,14 @@ const config: KnipConfig = {
       ignoreDependencies: ["@types/node"],
     },
 
+    // ── Email Worker (outbound email through Cloudflare) ────────────
+    "apps/email-worker": {
+      entry: ["src/index.ts"],
+      // Tests are not live references (see apps/bots note), so what only they use is named here.
+      project: ["src/**/*.ts"],
+      ignoreDependencies: ["@types/node", "esbuild", "miniflare"],
+    },
+
     // ── CLI Package ──────────────────────────────────────────────────
     "packages/cli": {
       // scripts/: generators run from package.json (bake:logo), not imported.

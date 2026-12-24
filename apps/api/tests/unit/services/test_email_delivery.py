@@ -17,7 +17,7 @@ from app.constants.log_tags import LogTag
 from app.models.support_models import SupportEmailNotification, SupportRequestType
 from app.services.email.models import EmailMessage
 from app.services.email.providers.resend_provider import ResendEmailProvider
-from app.services.email.service import render_email_template, send_email
+from app.services.email.service import can_email_users, render_email_template, send_email
 from app.services.providers.provider_credentials_service import ProviderConfig
 from tests.helpers import InMemoryCredentialStore, captured_wide_event, last_await
 
@@ -85,6 +85,16 @@ class TestResendCredential:
             )
 
         assert resend.api_key == "re-stored"  # pragma: allowlist secret
+
+    async def test_a_key_saved_in_settings_alone_makes_email_ready(
+        self, selfhost_credential_store: InMemoryCredentialStore
+    ) -> None:
+        selfhost_credential_store.save("resend", api_key="re-stored")  # pragma: allowlist secret
+        assert await ResendEmailProvider().is_configured() is True
+
+    @pytest.mark.usefixtures("selfhost_credential_store")
+    async def test_email_is_not_ready_without_a_key(self) -> None:
+        assert await ResendEmailProvider().is_configured() is False
 
     @pytest.mark.usefixtures("selfhost_credential_store")
     async def test_no_key_anywhere_refuses_to_send_naming_both_fixes(self) -> None:
@@ -220,6 +230,36 @@ class TestServiceDelegation:
                 await send_email(
                     EmailMessage(sender="s", to=["a@example.com"], subject="t", html="h")
                 )
+
+    @pytest.mark.parametrize("address", ["user@gaia.local", "a@example.test", "root@localhost"])
+    async def test_a_test_address_is_never_mailed(self, address: str) -> None:
+        """Regression: 173 emails to eval users bounced off the production domain in December 2026."""
+        provider = AsyncMock()
+        with patch(f"{SERVICE_MOD}.get_email_provider", return_value=provider):
+            await send_email(EmailMessage(sender="s", to=[address], subject="t", html="h"))
+
+        provider.send.assert_not_awaited()
+
+    async def test_a_test_address_does_not_cost_the_real_recipient_their_email(self) -> None:
+        provider = AsyncMock()
+        to = ["user@gaia.local", "real@local.com"]
+        with patch(f"{SERVICE_MOD}.get_email_provider", return_value=provider):
+            await send_email(EmailMessage(sender="s", to=to, subject="t", html="h"))
+
+        assert provider.send.await_args.args[0].to == ["real@local.com"]
+
+    @pytest.mark.parametrize(
+        ("ready", "secret", "expected"),
+        [(True, "s", True), (False, "s", False), (True, None, False), (True, "", False)],
+    )
+    async def test_users_are_mailed_only_with_a_ready_provider_and_a_signing_secret(
+        self, ready: bool, secret: str | None, expected: bool, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(settings, "EMAIL_UNSUBSCRIBE_SECRET", secret)
+        provider = AsyncMock()
+        provider.is_configured.return_value = ready
+        with patch(f"{SERVICE_MOD}.get_email_provider", return_value=provider):
+            assert await can_email_users() is expected
 
     def test_renders_real_template(self):
         html = render_email_template(

@@ -2035,17 +2035,21 @@ jobs:
       actions: write # IndexNow reads earlier runs' deploy jobs; post-deploy-seo dispatches seo-crawl.yml
     secrets: inherit # pragma: allowlist secret
 
-  # ── Master only: ship the usercontent Worker (*.heygaia.link) ──────────
-  # Its build (a wrangler dry-run bundle) ran in ts-build-test behind the same
-  # gate. Off until vars.USERCONTENT_WORKER_DEPLOY is 'true': the heygaia.link
-  # zone, its wildcard DNS record and the INTERNAL_API_TOKEN and LINK_CONTENT_EDGE_TOKEN
-  # Worker secrets must exist first, or the deploy reds master. After turning it on, dispatch ci.yml on
-  # master once (a dispatch runs every task) to ship the first version.
-  deploy-usercontent-worker:
+  # ── Master only: ship the small Workers ─────────────────────────────────
+  # usercontent-worker (*.heygaia.link) and email-worker (outbound email). Their
+  # builds (wrangler dry-run bundles) ran in ts-build-test behind the same gate.
+  # Each stays off until its variable is 'true', because its Worker secrets must
+  # exist first, or the deploy reds master:
+  # USERCONTENT_WORKER_DEPLOY: the heygaia.link zone, its wildcard DNS record,
+  # INTERNAL_API_TOKEN and LINK_CONTENT_EDGE_TOKEN.
+  # EMAIL_WORKER_DEPLOY: EMAIL_WORKER_TOKEN and SLACK_WEBHOOK_URL.
+  # After turning one on, dispatch ci.yml on master once (a dispatch runs every
+  # task) to ship the first version.
+  deploy-workers:
     needs: [detect, quality-gate]
-    if: ${{ always() && vars.USERCONTENT_WORKER_DEPLOY == 'true' && github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && needs.quality-gate.result == 'success' && contains(fromJSON(needs.detect.outputs.tasks), 'usercontent-worker:build') }}
+    if: ${{ always() && github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && needs.quality-gate.result == 'success' && ((vars.USERCONTENT_WORKER_DEPLOY == 'true' && contains(fromJSON(needs.detect.outputs.tasks), 'usercontent-worker:build')) || (vars.EMAIL_WORKER_DEPLOY == 'true' && contains(fromJSON(needs.detect.outputs.tasks), 'email-worker:build'))) }}
     concurrency:
-      group: deploy-usercontent-worker
+      group: deploy-workers
       cancel-in-progress: false
       queue: max
     runs-on: ubuntu-24.04
@@ -2061,16 +2065,24 @@ jobs:
         id: freshness
         env:
           GH_TOKEN: ${{ github.token }}
-          FRESHNESS_WHAT: Link pages deploy
+          FRESHNESS_WHAT: Workers deploy
         run: bash scripts/ci/deploy.sh freshness
       - uses: ./.github/actions/setup-node-pnpm
       - name: Deploy to Cloudflare Workers (gaia-usercontent)
-        if: steps.freshness.outputs.stale != 'true'
+        if: steps.freshness.outputs.stale != 'true' && vars.USERCONTENT_WORKER_DEPLOY == 'true' && contains(fromJSON(needs.detect.outputs.tasks), 'usercontent-worker:build')
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           pnpm --filter ./apps/usercontent-worker exec wrangler deploy --config wrangler.jsonc \
+            --tag "${GITHUB_SHA::7}" --message "GitHub Actions: ${GITHUB_ACTOR} run ${GITHUB_RUN_ID}"
+      - name: Deploy to Cloudflare Workers (gaia-email)
+        if: steps.freshness.outputs.stale != 'true' && vars.EMAIL_WORKER_DEPLOY == 'true' && contains(fromJSON(needs.detect.outputs.tasks), 'email-worker:build')
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          pnpm --filter ./apps/email-worker exec wrangler deploy --config wrangler.jsonc \
             --tag "${GITHUB_SHA::7}" --message "GitHub Actions: ${GITHUB_ACTOR} run ${GITHUB_RUN_ID}"
 
   # ── Master only: free a deploy GitHub never lets start ───────────────────
@@ -2118,7 +2130,7 @@ jobs:
   # superseded run skipped its deploys, and not marking only widens the next
   # run's base, never loses a change.
   mark-shipped:
-    needs: [quality-gate, build-images, trigger-build, web-build, deploy-web, deploy-usercontent-worker]
+    needs: [quality-gate, build-images, trigger-build, web-build, deploy-web, deploy-workers]
     if: ${{ always() && github.ref == 'refs/heads/master' && github.event_name == 'push' && needs.quality-gate.result == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5

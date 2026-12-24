@@ -973,7 +973,7 @@ cmd_unwedge() {
   # The jobs that write production, by the names the jobs API gives them; a deploy
   # that is not needed is listed as skipped under its caller's name.
   local backend='^trigger-build / trigger-deploy( / deploy)?$' web='^deploy-web( / deploy-production)?$'
-  local links='^deploy-usercontent-worker$' run_ids run_id started
+  local links='^deploy-workers$' run_ids run_id started
 
   trap 'echo "reaped=${UNWEDGE_REAPED}" >> "$GITHUB_OUTPUT"' EXIT
 

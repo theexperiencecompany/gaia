@@ -1,0 +1,24 @@
+{
+  "name": "@gaia/email-worker",
+  "description": "Cloudflare Worker that sends GAIA's email: one durable, deduplicated Workflow per message",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "lint": "biome check ."
+  },
+  "dependencies": {
+    "@opencoredev/email-sdk": "^3.1.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20260708.1",
+    "@types/node": "^24.13.3",
+    "esbuild": "^0.25.12",
+    "miniflare": "^4.20260708.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.5",
+    "wrangler": "^4.110.0"
+  }
+}

@@ -32,6 +32,10 @@ class ResendEmailProvider:
             )
         resend.api_key = api_key
 
+    async def is_configured(self) -> bool:
+        config: ProviderConfig | None = await resolve_resend_config(CredentialProviderName.RESEND)
+        return bool(config and config.api_key)
+
     async def send(self, message: EmailMessage) -> None:
         """Deliver one message via Resend."""
         await self._apply_api_key()

@@ -1,0 +1,11 @@
+{
+  "sender": "GAIA <brief@heygaia.io>",
+  "to": ["reader@example.com"],
+  "subject": "Daily brief, Fri Dec 25: two things need you",
+  "html": "<p>Good morning</p>",
+  "reply_to": "aryan@heygaia.io",
+  "headers": {
+    "List-Unsubscribe": "<https://api.heygaia.io/api/v1/notifications/unsubscribe?token=t>",
+    "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"
+  }
+}

@@ -397,8 +397,8 @@ class TestDeliverSkips:
 
         assert status.skipped is True
         assert status.status == NotificationStatus.FAILED
-        assert (
-            status.error_message == "email: RESEND_API_KEY/EMAIL_UNSUBSCRIBE_SECRET not configured"
+        assert status.error_message == (
+            "email: provider or EMAIL_UNSUBSCRIBE_SECRET not configured"
         )
         assert not route.called
 
@@ -422,8 +422,8 @@ class TestDeliverSkips:
         status = await _adapter().deliver(_content(), _USER_ID)
 
         assert status.skipped is True
-        assert (
-            status.error_message == "email: RESEND_API_KEY/EMAIL_UNSUBSCRIBE_SECRET not configured"
+        assert status.error_message == (
+            "email: provider or EMAIL_UNSUBSCRIBE_SECRET not configured"
         )
         assert not route.called
 

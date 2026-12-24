@@ -4,7 +4,6 @@ from datetime import UTC, datetime, timedelta
 
 from arq import Retry
 
-from app.config.settings import settings
 from app.constants.log_tags import LogTag
 from app.constants.notifications import NotificationChannel
 from app.constants.user_activity import REACTIVATE_USER_RETRY_DELAY, ActivityStatus
@@ -47,9 +46,12 @@ def _should_send_inactive_email(user: UserDocument, now: datetime) -> bool:
 async def check_inactive_users(ctx: ArqJobContext) -> str:  # noqa: ARG001 -- contract
     """Nudge idle users back by email; a dormant user is past nudging and gets none."""
     # Deferred import: email delivery stack kept off worker-task module load path until the check runs
-    from app.services.email import send_inactive_user_email  # noqa: PLC0415 -- deferred
+    from app.services.email import (  # noqa: PLC0415 -- deferred
+        can_email_users,
+        send_inactive_user_email,
+    )
 
-    if not settings.RESEND_API_KEY or not settings.EMAIL_UNSUBSCRIBE_SECRET:
+    if not await can_email_users():
         # The boundary emits one canonical event per run; the skip reason rides
         # on it instead of a standalone line.
         log.set(outcome="skipped", reason="email delivery not configured")
