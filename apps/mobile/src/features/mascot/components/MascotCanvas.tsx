@@ -11,6 +11,8 @@ import {
 } from "@rive-app/react-native";
 import { useEffect, useMemo, useState } from "react";
 import { StyleSheet } from "react-native";
+import { type SharedValue, useAnimatedReaction } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { MascotStage } from "../../../../modules/mascot";
 import { useMascotFile } from "../hooks/useMascotFile";
 import {
@@ -34,6 +36,8 @@ export interface MascotCanvasProps {
   look: MascotLook;
   activity: MascotActivity;
   gaze?: Gaze;
+  /** Its eyes moved by an animation, frame by frame; then `gaze` is not looked at. */
+  eyes?: SharedValue<Gaze>;
   /** The ball's width in points. */
   size: number;
   /** Whether a finger on the ball reaches it: it looks, squeezes and spins. */
@@ -53,6 +57,7 @@ function Figure({
   look,
   activity,
   gaze,
+  eyes,
   size,
   isTouchable,
   onReady,
@@ -71,6 +76,13 @@ function Figure({
   useEffect(() => player.setActivity(activity), [player, activity]);
   const { x, y } = gaze ?? { x: 0, y: 0 };
   useEffect(() => player.lookTowards(x, y), [player, x, y]);
+  const { lookTowards } = player;
+  useAnimatedReaction(
+    () => eyes?.get(),
+    (now, before) => {
+      if (now && now !== before) scheduleOnRN(lookTowards, now.x, now.y);
+    },
+  );
 
   const onView = (view: RiveViewRef) => {
     view

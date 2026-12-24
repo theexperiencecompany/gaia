@@ -18,7 +18,7 @@ describe("QR login from web chat", () => {
     await device.clearKeychain();
     await app.clearState();
     await app.open();
-    await expect(screen.getByTestId("login-wordmark")).toBeVisible();
+    await expect(screen.getByTestId("apple-sign-in-button")).toBeVisible();
 
     const code = await createQrCode(request, account);
     await device.openLink(qrDeepLink(code));
@@ -54,7 +54,7 @@ describe("QR login from web chat", () => {
     await device.clearKeychain();
     await app.clearState();
     await app.open();
-    await expect(screen.getByTestId("login-wordmark")).toBeVisible();
+    await expect(screen.getByTestId("apple-sign-in-button")).toBeVisible();
 
     await device.openLink(qrDeepLink("any-code", "https://gaia.example.com"));
     await screen
@@ -77,7 +77,7 @@ describe("QR login from web chat", () => {
     await device.clearKeychain();
     await app.clearState();
     await app.open();
-    await expect(screen.getByTestId("login-wordmark")).toBeVisible();
+    await expect(screen.getByTestId("apple-sign-in-button")).toBeVisible();
 
     const link = qrDeepLink(await createQrCode(request, account));
     const openLink = async () => {
@@ -89,7 +89,7 @@ describe("QR login from web chat", () => {
     };
     await openLink();
     await screen.getByTestId("qr-login-screen-back").tap();
-    await expect(screen.getByTestId("login-wordmark")).toBeVisible();
+    await expect(screen.getByTestId("apple-sign-in-button")).toBeVisible();
 
     await openLink();
     await screen.getByTestId("qr-login-screen-confirm").tap();
@@ -105,7 +105,7 @@ describe("QR login from web chat", () => {
     await device.clearKeychain();
     await app.clearState();
     await app.open();
-    await expect(screen.getByTestId("login-wordmark")).toBeVisible();
+    await expect(screen.getByTestId("apple-sign-in-button")).toBeVisible();
 
     await device.openLink(qrDeepLink("not-a-real-code"));
     await screen
@@ -118,6 +118,6 @@ describe("QR login from web chat", () => {
     );
 
     await screen.getByTestId("qr-login-screen-back").tap();
-    await expect(screen.getByTestId("login-wordmark")).toBeVisible();
+    await expect(screen.getByTestId("apple-sign-in-button")).toBeVisible();
   });
 });
