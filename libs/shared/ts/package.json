@@ -64,7 +64,7 @@
     "cronstrue": "^3.24.0",
     "date-fns": "^4.4.0",
     "dotenv": "^16.6.1",
-    "hono": "^4.13.16",
+    "hono": "^4.13.27",
     "p-retry": "^8.0.1",
     "posthog-node": "^5.51.4",
     "prom-client": "^15.1.3",

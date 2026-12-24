@@ -119,6 +119,7 @@ export type ServerEventName =
   | "reminder:deleted"
   | "reminder:paused"
   | "reminder:resumed"
+  | "reminder:snoozed"
   | "reminder:updated"
   | "search:performed"
   | "session:artifact_pinned"
@@ -1350,6 +1351,11 @@ export interface EventProperties {
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
   };
   "reminder:resumed": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+  };
+  "reminder:snoozed": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
