@@ -45,11 +45,45 @@ def test_the_peak_is_the_commands_own_and_not_pytests() -> None:
     assert len(ballast) and peak_mb < LIMIT_MB / 2
 
 
-def test_checking_one_file_does_not_load_the_whole_repo() -> None:
-    run, peak_mb = peak_of([str(BIOME), "check", "--config-path=biome.json", CHECKED])
+#: Runs a command and prints its peak memory. Linux counts what the parent held when it started a
+#: program as that program's own, so the parent has to be this small process and not pytest.
+PEAK_OF = """
+import resource, subprocess, sys
+code = subprocess.run(sys.argv[1:]).returncode
+print("peak", resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss)
+sys.exit(code)
+"""
 
-    assert run.returncode == 0, run.stdout
-    assert "Checked 1 file" in run.stdout, run.stdout
+
+def _peak_mb(*command: str | Path) -> tuple[float, str]:
+    """Run command from the repo root; return its peak memory and what it printed."""
+    process = subprocess.run(
+        [sys.executable, "-c", PEAK_OF, *command],
+        cwd=ROOT,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        check=False,
+    )
+    assert process.returncode == 0, process.stdout
+    output, _, peak = process.stdout.rpartition("peak ")
+    return int(peak) / MAXRSS_PER_MB, output
+
+
+def test_the_test_runners_own_memory_is_not_counted() -> None:
+    """Regression: the check read 440 MB for biome on a runner whose pytest held that much."""
+    held = bytearray(LIMIT_MB * 2 * 1024 * 1024)
+    held[::4096] = b"x" * len(held[::4096])
+
+    peak_mb, _ = _peak_mb(sys.executable, "-c", "")
+
+    assert peak_mb < LIMIT_MB
+
+
+def test_checking_one_file_does_not_load_the_whole_repo() -> None:
+    peak_mb, output = _peak_mb(BIOME, "check", "--config-path=biome.json", CHECKED)
+
+    assert "Checked 1 file" in output, output
     assert peak_mb < LIMIT_MB, (
         f"biome took {peak_mb:.0f} MB to check one file (limit {LIMIT_MB} MB). A rule that "
         "scans the whole repo belongs in `quality:circular` (package.json), not in biome.json."
