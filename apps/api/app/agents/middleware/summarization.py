@@ -53,8 +53,9 @@ from app.agents.llm.multimodal import extract_text_content
 from app.agents.llm.wire import ModelRunnable
 from app.agents.middleware.runtime_adapter import BigtoolRuntime, GaiaAgentState, ModelAt
 from app.agents.tools.step_tools import format_work_list
+from app.constants.llm_ledger import FOLD_LABEL
 from app.constants.log_tags import LogTag
-from app.constants.summarization import FOLD_LABEL, SUMMARY_INPUT_BUDGET_FRACTION
+from app.constants.summarization import SUMMARY_INPUT_BUDGET_FRACTION
 from app.models.agent_models import AgentConfigurable, agent_configurable
 from app.services.storage import JuiceFSUnavailable, write_session_file
 from shared.py.wide_events import log
