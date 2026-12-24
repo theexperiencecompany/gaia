@@ -342,6 +342,10 @@ def test_pip_failing_with_nothing_to_show_is_an_error(tmp_path: Path) -> None:
     assert proc.returncode == 2
 
 
+# uv export has no such flags; --no-emit-workspace below leaves our own packages out.
+SYNC_ONLY_FLAGS = ("--inexact", "--no-install-workspace")
+
+
 def _requirement_names(export: str) -> set[str]:
     return {line.split("==")[0] for line in export.splitlines() if "==" in line}
 
@@ -389,7 +393,7 @@ def test_pip_audits_every_package_an_image_installs(tmp_path: Path, dockerfile: 
             [
                 "uv",
                 "export",
-                *[arg for arg in sync.split() if arg != "--inexact"],
+                *[arg for arg in sync.split() if arg not in SYNC_ONLY_FLAGS],
                 "--no-emit-workspace",
             ],
             cwd=repo_root,
