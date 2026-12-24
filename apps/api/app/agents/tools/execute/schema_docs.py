@@ -43,5 +43,6 @@ def _returns_lines(info: ToolContract, budget: int) -> list[str]:
         return [_UNDOCUMENTED_RETURNS]
     lines = [f"Returns: {render_compact_type_budgeted(returns, budget)}"]
     if info.provider_output_schema is None:
-        lines.append(f"(shape observed from {info.observed_call_count} real calls)")
+        # Never how many: the number moves with every call, and this text sits in cached prefixes.
+        lines.append("(shape observed from real calls)")
     return lines
