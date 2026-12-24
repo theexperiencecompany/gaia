@@ -198,6 +198,8 @@ async def test_an_answer_they_type_lasts_through_an_approval_and_ends_with_its_r
             # The next day's run, which nobody answered anything.
             writes,
             _ended("It waits for a yes."),
+            # Asked for a playbook, as a task's second run is.
+            _ended("It waits for a yes."),
         ]
     )
     async with open_stack(executor=executor, comms=["Done."] * 6):
