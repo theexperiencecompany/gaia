@@ -42,12 +42,9 @@ export function buildReceiptDetails(
 
   const activePlan = subscriptionStatus?.current_plan;
   const subscription = subscriptionStatus?.subscription;
+  const shownPlan = activePlan ?? previewPlan;
   return {
-    planName: activePlan
-      ? displayPlanName(activePlan)
-      : previewPlan
-        ? displayPlanName(previewPlan)
-        : undefined,
+    planName: shownPlan ? displayPlanName(shownPlan) : undefined,
     amount:
       subscription?.recurring_pre_tax_amount ?? activePlan?.amount ?? null,
     currency: subscription?.currency ?? activePlan?.currency ?? undefined,
