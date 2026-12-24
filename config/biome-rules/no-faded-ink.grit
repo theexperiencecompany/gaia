@@ -3,9 +3,9 @@ language js(typescript, jsx)
 
 // Faded text drops below readable on one of the two themes.
 or {
-  JsxString() as $value where { $value <: r"(?:[\s\S]*[^\w-])?text-(?:ink(?:-[a-z]+)?|foreground|muted|accent|success|warning|danger|tag-[a-z]+)/[\s\S]*" },
-  JsStringLiteralExpression() as $value where { $value <: r"(?:[\s\S]*[^\w-])?text-(?:ink(?:-[a-z]+)?|foreground|muted|accent|success|warning|danger|tag-[a-z]+)/[\s\S]*" },
-  JsTemplateChunkElement() as $value where { $value <: r"(?:[\s\S]*[^\w-])?text-(?:ink(?:-[a-z]+)?|foreground|muted|accent|success|warning|danger|tag-[a-z]+)/[\s\S]*" }
+  JsxString() as $value where { $value <: r"(?:[\s\S]*[^A-Za-z0-9_-])?text-(?:ink(?:-[a-z]+)?|foreground|muted|accent|success|warning|danger|tag-[a-z]+)/[\s\S]*" },
+  JsStringLiteralExpression() as $value where { $value <: r"(?:[\s\S]*[^A-Za-z0-9_-])?text-(?:ink(?:-[a-z]+)?|foreground|muted|accent|success|warning|danger|tag-[a-z]+)/[\s\S]*" },
+  JsTemplateChunkElement() as $value where { $value <: r"(?:[\s\S]*[^A-Za-z0-9_-])?text-(?:ink(?:-[a-z]+)?|foreground|muted|accent|success|warning|danger|tag-[a-z]+)/[\s\S]*" }
 } where {
   register_diagnostic(
     span = $value,
