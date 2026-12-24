@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 from datetime import date, datetime, time, tzinfo
 
+from app.constants.tasks import TaskAssignee
 from app.db.vector.task_vectors import TaskMatch
 from app.models.task_models import TaskNote
 from app.schemas.tasks import TaskDetailResponse, TaskResponse, TaskTriggerResponse
@@ -71,12 +72,16 @@ def show_row(task: TaskResponse, timezone: str) -> Shown:
             {name: getattr(task.latest_run, name) for name in _RUN},
             zone,
         )
-    shown["folder"] = folder_of(task.id, task.title)
+    if task.assignee is TaskAssignee.GAIA:
+        shown["folder"] = folder_of(task.id, task.title)
     return shown
 
 
 def show_task(task: TaskDetailResponse, timezone: str) -> Shown:
-    """Show a task with everything in it but GAIA's own notes, which are files."""
+    """Show a task with everything in it but GAIA's own notes, which are files.
+
+    The user's own has none, unless GAIA did it once: its note is its details.
+    """
     shown = show_row(task, timezone)
     if task.body:
         shown["details"] = task.body
@@ -90,7 +95,9 @@ def show_task(task: TaskDetailResponse, timezone: str) -> Shown:
         shown["asking_the_user"] = task.ask.prompt
     if task.delivery is not None:
         shown["tells_the_user"] = task.delivery.value
-    shown["notes"] = [_file(note) for note in task.notes]
+    if task.notes or task.assignee is TaskAssignee.GAIA:
+        shown["notes"] = [_file(note) for note in task.notes]
+        shown["folder"] = folder_of(task.id, task.title)
     return shown
 
 
