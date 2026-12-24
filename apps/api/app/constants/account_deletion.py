@@ -28,13 +28,6 @@ USAGE_TREND_WINDOW = timedelta(days=14)
 CUSTOM_APP = "custom"
 
 
-class DeletionSurface(StrEnum):
-    """Where a person asked for their account to be deleted."""
-
-    WEB = "web"
-    PHONE = "phone"
-
-
 class SummaryRegion(StrEnum):
     """The area of an IANA timezone, never its city."""
 
