@@ -101,7 +101,7 @@ class TaskDocument(_OwnedRow):
     seen_run_id: NonBlankStr | None = None
     origin: TaskOrigin | None = None
     #: The last log entry of its source chat when GAIA first wrote the title; None while it is the user's or code's.
-    worded_through_seq: int | None = None
+    worded_through_seq: Int32 | None = None
     system_key: str | None = None
     source_conversation_id: NonBlankStr | None = None
     external_ref_source: ExternalRefSource | None = None
@@ -238,7 +238,7 @@ class TaskUpdate(BaseModel):
     parent_id: str | None = None
     suggestion: str | None = None
     seen_run_id: str | None = None
-    worded_through_seq: int | None = None
+    worded_through_seq: Int32 | None = None
 
 
 class WatchPick(BaseModel):
