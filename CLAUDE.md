@@ -2,6 +2,8 @@
 
 GAIA is a proactive personal AI assistant — full-stack Nx monorepo with a Next.js frontend, FastAPI/LangGraph backend, React Native mobile app, Electron desktop app, and Discord/Slack/Telegram bots.
 
+**Before writing words a user will see, or designing a screen that explains GAIA, read the `about-gaia` skill. Before any email to a user, read `writing-gaia-emails`.** Both come from the private repo `theexperiencecompany/gaia-skills`. If they aren't in your skill list and you have access, run `gh repo clone theexperiencecompany/gaia-skills ~/Projects/gaia-skills && ~/Projects/gaia-skills/install.sh`; without access, read `docs/GAIA.md` and `docs/manifesto.mdx`. Never copy text from the private repo into this one: this repo is public.
+
 ## Engineering Discipline
 
 - Use best practices and write clean, idiomatic code every time. No shortcuts, no half-measures.
