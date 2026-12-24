@@ -23,6 +23,7 @@ import {
   useLiveConversation,
   useOpenConversation,
 } from "@/features/chat/live-store";
+import { useOfferOnOpen } from "@/features/notifications/useOfferOnOpen";
 import { useFollowTimezone } from "@/features/settings/hooks/useFollowTimezone";
 import { useSessionStore } from "@/lib/session";
 import type { TextInputRef } from "@/ui/SearchField";
@@ -56,6 +57,7 @@ export function ChatScreen() {
 
   useOpenConversation(activeId);
   const { view, sends } = useLiveConversation(activeId);
+  useOfferOnOpen(session !== null && !drawerOpen && !opened.isLoading);
 
   const loading = sendingLoadingRow(view, sends);
   // One playful line per thinking phase, not a new one per frame.

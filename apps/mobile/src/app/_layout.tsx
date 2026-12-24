@@ -28,6 +28,7 @@ import { restoreSession, verifySession } from "@/features/auth/auth-store";
 import { settleSignOuts } from "@/features/auth/owed-sign-outs";
 import { usePurchaseUpdates } from "@/features/billing/purchases";
 import { useSellsPro } from "@/features/billing/usePlanOptions";
+import { NotificationHost } from "@/features/notifications/components/NotificationHost";
 import { SelfUpdate } from "@/features/updates/SelfUpdate";
 import { noteTouch } from "@/features/updates/self-updater";
 import { queryClient } from "@/lib/query-client";
@@ -148,6 +149,7 @@ export default function RootLayout() {
             </ThemeProvider>
             <PurchaseUpdates />
             <StatusBar style="light" />
+            <NotificationHost />
             <ActionSheetHost />
             <Toaster theme="dark" position="top-center" />
             <SelfUpdate />
