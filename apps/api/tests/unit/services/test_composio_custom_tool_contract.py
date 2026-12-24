@@ -187,8 +187,22 @@ REVIEWED: list[tuple[ComposioConfig, list[str]]] = [
 ]
 
 
-class TestAskFirstNamesExist:
-    """A tool renamed by its app leaves its old name on the ask-first list, and its new name runs unasked."""
+#: Every app whose tools GAIA has some of open from the first step: its config, and their names.
+OPENS_WITH: list[tuple[ComposioConfig, list[str]]] = [
+    (each.composio_config, each.subagent_config.auto_bind_tools)
+    for each in OAUTH_INTEGRATIONS
+    if each.composio_config is not None
+    and each.subagent_config is not None
+    and each.subagent_config.auto_bind_tools is not None
+]
+
+
+class TestNamedToolsExist:
+    """A tool renamed by its app leaves its old name in our lists, where it silently does nothing.
+
+    On the ask-first list the new name then runs unasked; among those an app opens with, the app
+    starts without the tool and has to search for it.
+    """
 
     @pytest.fixture(scope="class")
     def pinned(self) -> dict[str, PinnedToolkit]:
@@ -212,6 +226,20 @@ class TestAskFirstNamesExist:
         )
         ours, _ = registered
         assert [name for name in asks_first if name not in {*catalogue["tools"], *ours}] == []
+
+    @pytest.mark.parametrize(
+        ("config", "opens_with"), OPENS_WITH, ids=lambda v: getattr(v, "toolkit", "")
+    )
+    def test_every_tool_an_app_opens_with_exists_at_the_pinned_version(
+        self,
+        config: ComposioConfig,
+        opens_with: list[str],
+        pinned: dict[str, PinnedToolkit],
+        registered: tuple[dict, CustomToolsRegistry],
+    ) -> None:
+        ours, _ = registered
+        there = {*pinned[config.toolkit.upper()]["tools"], *ours}
+        assert [name for name in opens_with if name not in there] == []
 
 
 class TestReadsAreDeclared:
