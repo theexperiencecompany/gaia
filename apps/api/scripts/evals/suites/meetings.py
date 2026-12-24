@@ -163,6 +163,7 @@ async def _wake(prep: TaskDocument) -> list[str]:
     from app.workers.tasks.task_run_tasks import execute_task_run, hear_app_event
 
     world = fake_meetings.current()
+    [listening] = (await task_trigger_repository.for_tasks(prep.user_id, [prep.id]))[prep.id]
     await hear_app_event(
         {},
         AppEvent(
@@ -170,13 +171,13 @@ async def _wake(prep: TaskDocument) -> list[str]:
             payload=world.told(),
             key=f"{world.event_id}:{world.told_starts.isoformat()}",
             user_id=prep.user_id,
+            provider_trigger_id=listening.provider_trigger_ids[0],
             is_timed=True,
         ),
     )
-    triggers = await task_trigger_repository.for_tasks(prep.user_id, [prep.id])
-    planned = [t.next_fire_at for t in triggers.get(prep.id, []) if t.next_fire_at is not None]
+    [heard] = (await task_trigger_repository.for_tasks(prep.user_id, [prep.id]))[prep.id]
     # Events that come close together wait a moment for each other; nobody waits here.
-    due = min(planned, default=datetime.now(UTC))
+    due = heard.next_fire_at or datetime.now(UTC)
     outcomes: list[str] = []
     for _ in range(_RUNS_MAX):
         await start_due(due)
