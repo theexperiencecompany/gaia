@@ -25,7 +25,7 @@ from app.constants.account_deletion import (
     SummaryRegion,
     UsageTrend,
 )
-from app.models.account_deletion_models import (
+from app.models.deleted_account_models import (
     AccountUsage,
     DeletedAccountSummary,
     SharedAnswers,

@@ -28,7 +28,6 @@ from app.models.conversation_log_models import WaitMet
 from app.models.trigger_subscription_models import TriggerOrigin
 from app.models.user_models import AuthenticatedUser
 from app.models.wait_models import WaitDocument, WaitMetPayload
-from app.services.account_deletion.lock import is_being_deleted
 from app.services.analytics_service import capture
 from app.services.conversation.log import accept
 from app.services.conversation.runtime import runtime_ports
@@ -112,9 +111,6 @@ async def resume_waiter(ctx: ArqJobContext, user_id: str, wait_id: str) -> str:
     The wait is dropped only once the resume went through. A failed try keeps the lease and
     retries; the last one releases it for the next report of the condition.
     """
-    if await is_being_deleted(user_id):
-        # Left open: after a restore the next report of the condition picks it up.
-        return f"resume_waiter {wait_id}: its owner's account is being deleted"
     job_id = ctx["job_id"]
     wait = await wait_repository.claim(wait_id, user_id=user_id, job_id=job_id)
     if wait is None:

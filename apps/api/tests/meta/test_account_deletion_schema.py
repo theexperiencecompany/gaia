@@ -5,8 +5,8 @@ from __future__ import annotations
 from sqlalchemy import Boolean, Date
 
 from app.db.tables import metadata
-from app.db.tables.account_deletions import DeletedAccountSummaryRow
 from app.db.tables.columns import closed_sets
+from app.db.tables.deleted_accounts import DeletedAccountSummaryRow
 
 #: The rows that outlive the account on purpose, their owner cleared: the payment webhook claims, and
 #: what other people use (a published integration, an instance's toolkit, a workflow template).
