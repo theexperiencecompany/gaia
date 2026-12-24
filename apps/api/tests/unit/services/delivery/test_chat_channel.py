@@ -303,7 +303,9 @@ class TestResolveProactiveTarget:
         with patch.object(user_repository, "get", AsyncMock(return_value=_two_linked_user())):
             assert await resolve_proactive_target(USER_ID) == Phone()
 
-        phone.assert_awaited_once_with(USER_ID, datetime.now(UTC) - timedelta(days=30))
+        phone.assert_awaited_once_with(
+            USER_ID, datetime.now(UTC) - timedelta(days=30), platform=None
+        )
 
     async def test_passing_over_the_phone_finds_the_first_chat_app(self, phone: AsyncMock) -> None:
         phone.return_value = ["ExponentPushToken[a]"]

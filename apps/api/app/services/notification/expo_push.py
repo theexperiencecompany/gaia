@@ -5,7 +5,7 @@ receipt, ready about 15 minutes later, says whether it reached Apple or Google, 
 where an uninstalled app usually shows up.
 """
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping, Sequence
 
 import httpx
 
@@ -108,16 +108,13 @@ async def fetch_receipts(tickets: dict[str, str]) -> dict[str, ExpoReceipt]:
 
 async def settle_receipts(tickets: dict[str, str], receipts: dict[str, ExpoReceipt]) -> bool:
     """Retire the phones Apple or Google say are gone, and report every other refusal; True when any phone took it."""
-    return await _settle((tickets[ticket_id], receipt) for ticket_id, receipt in receipts.items())
+    return await _settle([(tickets[ticket_id], receipt) for ticket_id, receipt in receipts.items()])
 
 
-async def _settle(answers: Iterable[tuple[str, ExpoTicket | ExpoReceipt]]) -> bool:
+async def _settle(answers: Sequence[tuple[str, ExpoTicket | ExpoReceipt]]) -> bool:
     gone: list[str] = []
-    taken = False
-    for token, answer in answers:
-        if answer.status != "error":
-            taken = True
-            continue
+    refused = [(token, answer) for token, answer in answers if answer.status == "error"]
+    for token, answer in refused:
         code = answer.details.error if answer.details else None
         if code == EXPO_DEVICE_GONE_ERROR:
             gone.append(token)
@@ -127,4 +124,4 @@ async def _settle(answers: Iterable[tuple[str, ExpoTicket | ExpoReceipt]]) -> bo
             )
     if gone:
         await device_token_repository.deactivate(gone)
-    return taken
+    return len(refused) < len(answers)

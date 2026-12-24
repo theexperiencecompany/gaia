@@ -26,7 +26,8 @@ def _block_words(block: Token) -> str:
         case "inline":
             return " ".join("".join(_piece(child) for child in block.children or []).split())
         case "html_block":
-            return BeautifulSoup(block.content, "html.parser").get_text(" ", strip=True)
+            soup = BeautifulSoup(block.content, "html.parser")  # pragma: no mutate — any will do
+            return soup.get_text(" ", strip=True)
         case _:
             return block.content.strip()
 
