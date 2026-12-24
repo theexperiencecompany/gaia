@@ -18,6 +18,7 @@ from starlette.websockets import WebSocketState
 from app.browser_host import screencast, typing_fields
 from app.browser_host.cdp_mux import CdpCommandError, CdpConnectionClosed, CDPTimeoutError
 from app.browser_host.host import HostSession
+from app.browser_host.viewer_input import PendingInput, TextMessage
 from app.constants.browser import (
     BROWSER_FIT_MAX_PX,
     BROWSER_FIT_MIN_PX,
@@ -1262,13 +1263,9 @@ async def test_a_page_given_back_to_gaia_is_no_longer_held_and_shows_its_scrollb
     await run.finish()
 
 
-@pytest.mark.parametrize(
-    ("user_held", "taken_back", "lands"),
-    # Nothing to take back from a viewer who only watched GAIA's own browser.
-    [(True, True, False), (True, False, True), (False, False, True)],
-)
+@pytest.mark.parametrize("taken_back", [True, False])
 async def test_input_a_viewer_left_queued_is_dropped_only_once_gaia_has_the_browser_back(
-    monkeypatch: pytest.MonkeyPatch, user_held: bool, taken_back: bool, lands: bool
+    monkeypatch: pytest.MonkeyPatch, taken_back: bool
 ) -> None:
     """A busy page's backlog could land on the page after the hand-off settled and GAIA resumed."""
     run = _Run()
@@ -1282,8 +1279,7 @@ async def test_input_a_viewer_left_queued_is_dropped_only_once_gaia_has_the_brow
         return reply
 
     monkeypatch.setattr(run.mux, "send_raw", _busy)
-    if user_held:
-        await run.session.fit.give_to_user()
+    await run.session.fit.give_to_user()
     await run.start()
     run.viewer.say(type="mouse", event="mousePressed", x=5, y=6)
     run.viewer.say(type="text", text="late")
@@ -1296,4 +1292,16 @@ async def test_input_a_viewer_left_queued_is_dropped_only_once_gaia_has_the_brow
     page_free.set()
     await run.finish()
 
-    assert ("Input.insertText" in run.mux.methods) is lands
+    assert ("Input.insertText" in run.mux.methods) is not taken_back
+
+
+async def test_input_left_by_a_viewer_who_never_held_the_browser_still_lands() -> None:
+    run = _Run()
+    stream = screencast._Stream(target_id="t1", page_session="s1")
+    pending = PendingInput()
+    pending.add(TextMessage(type="text", text="kept"))
+    pending.leave()
+
+    await screencast._apply_input(run.session, stream, screencast._Viewer(None), pending)
+
+    assert ("Input.insertText", {"text": "kept"}, "s1") in run.mux.calls
