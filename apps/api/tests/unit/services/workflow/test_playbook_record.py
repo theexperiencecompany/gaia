@@ -502,6 +502,7 @@ def test_a_call_that_failed_cannot_be_frozen() -> None:
     ]
 
 
+@pytest.mark.regression
 @pytest.mark.parametrize("picked", [{}, {"vary": {"first": "$user.email"}}])
 def test_a_call_whose_record_hides_an_argument_cannot_be_frozen(
     picked: dict[str, object],

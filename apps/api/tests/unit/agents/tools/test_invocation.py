@@ -86,6 +86,7 @@ async def test_a_finished_call_is_recorded_with_its_args_and_result(fake_redis: 
     assert await fake_redis.ttl(f"{RUN_RECORD_PREFIX}{STREAM_ID}") == RUN_RECORD_TTL
 
 
+@pytest.mark.regression
 @pytest.mark.parametrize("through_execute", [False, True])
 async def test_the_record_shows_a_calls_args_as_its_card_does(
     fake_redis: Any, through_execute: bool
