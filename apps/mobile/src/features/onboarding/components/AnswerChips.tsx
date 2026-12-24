@@ -1,5 +1,5 @@
 import { nativeClasses } from "@gaia/shared/cards/native-classes";
-import { OPTION_STYLE } from "@gaia/shared/cards/option-style";
+import { OPTION_STYLE, type OptionHue } from "@gaia/shared/cards/option-style";
 import type { OptionValue } from "@gaia/shared/onboarding/options.types";
 import { useRef } from "react";
 import {
@@ -24,6 +24,20 @@ import { ThreadRow } from "./ThreadRow";
 const PADDING_ABOVE = 12;
 /** Where the message will be, from the top of the answers: UserBubble sits 8 under the question. */
 const BUBBLE = { height: 40, top: 8 - PADDING_ABOVE };
+
+/** The strong colour under white words: the resting look, soft with deep words, is the web's too. */
+export const PICKED: Record<OptionHue, string> = {
+  red: "bg-picked-red text-on-dark",
+  orange: "bg-picked-orange text-on-dark",
+  yellow: "bg-picked-yellow text-on-dark",
+  green: "bg-picked-green text-on-dark",
+  teal: "bg-picked-teal text-on-dark",
+  blue: "bg-picked-blue text-on-dark",
+  indigo: "bg-picked-indigo text-on-dark",
+  violet: "bg-picked-violet text-on-dark",
+  fuchsia: "bg-picked-fuchsia text-on-dark",
+  pink: "bg-picked-pink text-on-dark",
+};
 
 export interface AnswerOption {
   value: OptionValue;
@@ -54,7 +68,7 @@ function Chip({
 }: ChipProps) {
   const motion = useMotion();
   const { icon: Icon, tint } = OPTION_STYLE[value];
-  const { box, text } = nativeClasses(isPicked ? tint.active : tint.idle);
+  const { box, text } = nativeClasses(isPicked ? PICKED[tint.hue] : tint.idle);
   const { color } = useResolveClassNames(text);
   return (
     <Animated.View

@@ -156,7 +156,6 @@
         "!src/app/login.tsx",
         "!src/app/image.tsx",
         "!src/app/auth/scan.tsx",
-        "!src/app/dev/**",
         "!src/components/card-kit/email-body.tsx",
         "!src/components/card-kit/file-card.tsx",
         "!src/components/card-kit/raised-button.tsx",

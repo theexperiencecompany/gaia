@@ -477,7 +477,6 @@
         "!apps/mobile/src/app/login.tsx",
         "!apps/mobile/src/app/image.tsx",
         "!apps/mobile/src/app/auth/scan.tsx",
-        "!apps/mobile/src/app/dev/**",
         "!apps/mobile/src/components/card-kit/email-body.tsx",
         "!apps/mobile/src/components/card-kit/file-card.tsx",
         "!apps/mobile/src/components/card-kit/raised-button.tsx",

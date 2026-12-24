@@ -31,7 +31,7 @@ function Preview({ state }: { state: PlanState }) {
   return (
     <QueryClientProvider client={client}>
       <View
-        className="flex-1 bg-[#111111]"
+        className="flex-1 bg-page"
         style={
           state.screen === "notice"
             ? { justifyContent: "flex-end", padding: 16, paddingBottom: 48 }
@@ -52,7 +52,7 @@ export default function PlanStates() {
   const chosen = state ? STATES[state] : undefined;
   if (chosen) return <Preview key={state} state={chosen} />;
   return (
-    <SafeAreaView className="flex-1 bg-[#111111]">
+    <SafeAreaView className="flex-1 bg-page">
       <ScrollView contentContainerStyle={{ padding: 16 }}>
         <SettingsGroup>
           {Object.entries(STATES).map(([name, { label }]) => (

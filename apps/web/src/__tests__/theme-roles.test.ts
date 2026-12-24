@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { contrastRatio } from "@shared/utils/contrast";
 import { describe, expect, it } from "vitest";
-import { contrastRatio } from "@/lib/theme/contrast";
 
 const css = readFileSync(
   path.resolve(__dirname, "../../../../libs/shared/ts/src/styles/colors.css"),
