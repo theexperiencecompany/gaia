@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { api } from "@/lib/api/typed";
+import { fetchUrlMetadata } from "@/lib/urlMetadata";
 
 type UrlMetadata = URLResponse;
 
@@ -73,16 +74,18 @@ const processBatch = async () => {
   try {
     // Authenticated: email previews resolve against the user's own contacts.
     // Fired by rendering a message's links, not by anything the user did.
-    const response = await api.post("/api/v1/fetch-url-metadata", {
-      body: { urls },
-      silent: true,
-      background: true,
-    });
+    const previews = await fetchUrlMetadata(urls, (batch) =>
+      api.post("/api/v1/fetch-url-metadata", {
+        body: { urls: batch },
+        silent: true,
+        background: true,
+      }),
+    );
 
     // Resolve individual promises with their data
     urls.forEach((url) => {
       const resolver = resolvers.get(url);
-      const metadata = response.results[url];
+      const metadata = previews[url];
 
       if (resolver) {
         if (metadata) {
