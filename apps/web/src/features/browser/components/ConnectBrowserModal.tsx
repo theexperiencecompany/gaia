@@ -38,11 +38,11 @@ function Surface({
   label,
   children,
   glass = false,
-}: {
+}: Readonly<{
   label?: string;
   children: ReactNode;
   glass?: boolean;
-}) {
+}>) {
   return (
     <section
       className={`flex flex-col gap-3 rounded-2xl p-4 ${glass ? "bg-zinc-800/40" : "bg-zinc-800"}`}
@@ -54,7 +54,7 @@ function Surface({
 }
 
 /** One line, never wrapped: a long code scrolls sideways rather than breaking. */
-function CommandBlock({ command }: { command: string }) {
+function CommandBlock({ command }: Readonly<{ command: string }>) {
   return (
     <div className="flex items-center gap-2 rounded-xl bg-zinc-900 py-2 pr-2 pl-3">
       <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap text-accent text-xs">
@@ -69,11 +69,11 @@ function CodeStatus({
   text,
   action,
   onAction,
-}: {
+}: Readonly<{
   text: string;
   action: string;
   onAction: () => void;
-}) {
+}>) {
   return (
     <div className="flex items-center justify-between gap-3 rounded-xl bg-zinc-900 p-3 text-sm text-zinc-400">
       <span>{text}</span>
@@ -93,7 +93,7 @@ function CommandPanel({
   isExpired,
   error,
   onMint,
-}: {
+}: Readonly<{
   command: string | null;
   runner: ConnectRunner;
   secondsLeft: number;
@@ -101,7 +101,7 @@ function CommandPanel({
   isExpired: boolean;
   error: Error | null;
   onMint: () => void;
-}) {
+}>) {
   if (isMinting || (!command && !error && !isExpired)) {
     return <Skeleton className="h-10 w-full rounded-xl" />;
   }
@@ -150,7 +150,7 @@ function FactsList() {
  * Rendered inside `<ModalContent>`, so it unmounts when the modal closes: a
  * fresh code is minted on every open and nothing needs resetting.
  */
-function ConnectBrowserBody({ onClose }: { onClose: () => void }) {
+function ConnectBrowserBody({ onClose }: Readonly<{ onClose: () => void }>) {
   const { token, secondsLeft, isExpired, isMinting, error, mint } =
     useImportToken();
   const [runner, setRunner] = useState<ConnectRunner>("curl");
@@ -227,7 +227,7 @@ interface ConnectBrowserModalProps {
 export function ConnectBrowserModal({
   isOpen,
   onClose,
-}: ConnectBrowserModalProps) {
+}: Readonly<ConnectBrowserModalProps>) {
   return (
     <Modal isOpen={isOpen} onOpenChange={(open) => !open && onClose()}>
       <Modal.Backdrop>

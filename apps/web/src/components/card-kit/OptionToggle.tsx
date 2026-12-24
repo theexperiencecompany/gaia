@@ -28,7 +28,7 @@ export function OptionToggle({
   onChange,
   className,
   children,
-}: OptionToggleProps) {
+}: Readonly<OptionToggleProps>) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>

@@ -35,11 +35,11 @@ function DemoBaseCard({
   title,
   icon,
   children,
-}: {
+}: Readonly<{
   title: string;
   icon: React.ReactNode;
   children: React.ReactNode;
-}) {
+}>) {
   return (
     <div className="flex h-full w-full flex-col rounded-3xl">
       <div className="flex flex-shrink-0 items-center justify-between px-4 py-3">

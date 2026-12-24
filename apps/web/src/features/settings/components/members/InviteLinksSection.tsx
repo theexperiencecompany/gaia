@@ -39,7 +39,7 @@ export function InviteLinksSection({
   isCreating,
   onRevoke,
   revokingInviteId,
-}: InviteLinksSectionProps) {
+}: Readonly<InviteLinksSectionProps>) {
   const [newLink, setNewLink] = useState<string | null>(null);
   const linkField = useRef<HTMLInputElement>(null);
 

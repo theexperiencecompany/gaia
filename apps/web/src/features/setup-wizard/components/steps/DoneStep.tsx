@@ -37,7 +37,7 @@ interface DoneStepProps {
   catalog: ProviderCatalog;
 }
 
-export function DoneStep({ status, catalog }: DoneStepProps) {
+export function DoneStep({ status, catalog }: Readonly<DoneStepProps>) {
   const configured = (keys: readonly CredentialProvider[]) =>
     keys
       .filter((key) => isProviderConfigured(status, key))

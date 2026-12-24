@@ -37,7 +37,7 @@ export function SignupForm({
   onCreated,
   invite,
   redirectTo = "/setup",
-}: SignupFormProps) {
+}: Readonly<SignupFormProps>) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");

@@ -14,7 +14,10 @@ interface WizardStepperProps {
   totalSteps: number;
 }
 
-export function WizardStepper({ currentStep, totalSteps }: WizardStepperProps) {
+export function WizardStepper({
+  currentStep,
+  totalSteps,
+}: Readonly<WizardStepperProps>) {
   return (
     <nav aria-label="Setup progress">
       <ol className="mx-auto flex w-full max-w-xl items-center gap-2 px-4 py-5">

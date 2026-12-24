@@ -50,7 +50,7 @@ export function IntegrationDetailClient({
   docsGuides,
   directoryHref,
   toolsCard,
-}: IntegrationDetailClientProps) {
+}: Readonly<IntegrationDetailClientProps>) {
   const add = useAddIntegration(integration);
 
   // Prepare breadcrumbs matching use-case page format

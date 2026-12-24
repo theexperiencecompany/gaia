@@ -546,6 +546,8 @@ class TestWrites:
         await repo.create(_integration(public, "Published", created_by=owner, is_public=True))
         await repo.create(_integration(shared, "Shared", created_by=owner))
         await repo.create(_integration(theirs, "Theirs", created_by=other))
+        platform = _iid("pl")
+        await repo.create(_integration(platform, "Built in", created_by=owner, source="platform"))
         for holder, held in ((owner, private), (owner, shared), (other, shared)):
             await user_integration_repository.create(
                 UserIntegrationDocument(user_id=holder, integration_id=held)
@@ -555,6 +557,7 @@ class TestWrites:
 
         kept = {iid for iid in (private, public, shared, theirs) if await repo.get(iid)}
         assert kept == {public, shared, theirs}
+        assert await repo.get(platform) is not None
 
 
 class TestCreatorJoin:

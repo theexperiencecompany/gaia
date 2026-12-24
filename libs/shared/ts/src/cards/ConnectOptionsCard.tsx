@@ -15,7 +15,7 @@ interface ConnectOptionsCardProps {
  */
 export function ConnectOptionsCard({
   connect_options,
-}: ConnectOptionsCardProps) {
+}: Readonly<ConnectOptionsCardProps>) {
   const openPath = useOpenPath();
   const { getIntegrationIconUrl } = useIntegrationLookup();
   if (!connect_options?.options?.length) return null;

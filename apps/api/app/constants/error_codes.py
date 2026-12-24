@@ -75,3 +75,5 @@ ACCOUNT_BEING_DELETED = "ACCOUNT_BEING_DELETED"
 ACCOUNT_ERASURE_STARTED = "account_erasure_started"
 # 404 — account deletion is switched off for this user.
 ACCOUNT_DELETION_UNAVAILABLE = "account_deletion_unavailable"
+# The reminder to snooze never fired for this user, or its notification is no longer kept.
+REMINDER_NOT_FIRED = "reminder_not_fired"

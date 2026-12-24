@@ -1,5 +1,11 @@
 """Reminder scheduling constants."""
 
+from datetime import timedelta
+from typing import Final
+
+#: How long Snooze puts off a reminder that fired.
+REMINDER_SNOOZE: Final = timedelta(hours=1)
+
 # What the agent is told when the reminder it asked for was already set, so it
 # tells the user that instead of claiming a second one.
 REMINDER_ALREADY_EXISTS_RESULT = (

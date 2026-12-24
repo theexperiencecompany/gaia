@@ -12,7 +12,7 @@ interface ExperimentalFeatureRowProps {
 
 export function ExperimentalFeatureRow({
   feature,
-}: ExperimentalFeatureRowProps) {
+}: Readonly<ExperimentalFeatureRowProps>) {
   const { setEnabled, isSaving } = useFeatureToggle();
 
   return (

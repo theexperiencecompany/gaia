@@ -14,7 +14,7 @@ function linkPath(slug: string): string {
 }
 
 /** Sign out of the account that may not open the link, then sign in again and come back to it. */
-function SwitchAccountButton({ slug }: { slug: string }) {
+function SwitchAccountButton({ slug }: Readonly<{ slug: string }>) {
   const { logout } = useLogout();
   return (
     <GaiaButton variant="default-soft" onPress={() => logout(linkPath(slug))}>
@@ -23,7 +23,7 @@ function SwitchAccountButton({ slug }: { slug: string }) {
   );
 }
 
-function Message({ state }: { state: LinkUnavailableState }) {
+function Message({ state }: Readonly<{ state: LinkUnavailableState }>) {
   if (state.denial === "link_sign_in_required") {
     return (
       <>
@@ -71,7 +71,9 @@ function Message({ state }: { state: LinkUnavailableState }) {
 }
 
 /** What a heygaia.link opens to when it doesn't open: dead, or not for this viewer. Never says what it pointed at. */
-export function LinkUnavailable({ state }: { state: LinkUnavailableState }) {
+export function LinkUnavailable({
+  state,
+}: Readonly<{ state: LinkUnavailableState }>) {
   return (
     <StandalonePage>
       <section className="flex flex-col items-center gap-3 py-24 text-center">

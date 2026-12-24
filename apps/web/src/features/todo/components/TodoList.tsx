@@ -27,7 +27,7 @@ export default function TodoList({
   onPrefetchWorkflow,
   scrollElement,
   timezone,
-}: TodoListProps) {
+}: Readonly<TodoListProps>) {
   const sortedTodos = useMemo(() => {
     return [...todos].sort((a, b) => Number(a.completed) - Number(b.completed));
   }, [todos]);

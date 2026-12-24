@@ -32,7 +32,7 @@ interface WorkflowDeliveryFieldProps {
 export default function WorkflowDeliveryField({
   control,
   isDisabled = false,
-}: WorkflowDeliveryFieldProps) {
+}: Readonly<WorkflowDeliveryFieldProps>) {
   const { data: schedule } = useQuery(briefingScheduleQuery());
   const noDailyBrief = !!schedule && !schedule.has_daily_brief;
   // Without a daily brief, the reason line below the control speaks for "brief".

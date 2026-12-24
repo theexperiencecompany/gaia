@@ -45,7 +45,7 @@ function formatTime(time: string | null): string {
  * Relative time label for one email row. Locale-dependent formatting runs
  * after mount so the server-rendered markup matches (no hydration mismatch).
  */
-function EmailTime({ time }: { time: string | null }) {
+function EmailTime({ time }: Readonly<{ time: string | null }>) {
   const [label, setLabel] = useState("");
 
   useEffect(() => {
@@ -61,7 +61,7 @@ export function EmailListCard({
   maxHeight = "max-h-[300px]",
   isCollapsible = true,
   footer,
-}: EmailListProps) {
+}: Readonly<EmailListProps>) {
   const appendToInput = useAppendToInput();
 
   const handleEmailClick = (email: EmailFetchData) => {

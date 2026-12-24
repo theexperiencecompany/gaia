@@ -54,7 +54,7 @@ export function FileCard({
   onPress,
   onRemove,
   actions,
-}: FileCardProps) {
+}: Readonly<FileCardProps>) {
   const [isHovered, setIsHovered] = useState(false);
   const extension = getFileTypeExtension(mimeType, name);
   const sizeLabel =

@@ -15,10 +15,10 @@ export interface Choice<T extends string> {
 export function ChoiceSelect<T extends string>({
   options,
   onChange,
-}: {
+}: Readonly<{
   options: readonly Choice<T>[];
   onChange: (value: T) => void;
-}): React.ReactElement {
+}>): React.ReactElement {
   return (
     <Select
       options={[...options]}

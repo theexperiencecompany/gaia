@@ -28,21 +28,14 @@ from harness.mutants import Mutant
 from harness.selection import areas_to_check
 from harness.tlc import PASSED, SetupError, Verdict, check_model, require_java
 from harness.traces import Behaviour, leaf_behaviours
-from tla_py import tlc_jar
-from tla_py.tlc_jar import TlcJarError, find_jar
+from tla_py.release_cache import ReleaseError
+from tla_py.tlc_jar import find_jar
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 API = ROOT / "apps" / "api"
 sys.path.append(str(HERE.parent))
 from changed_files import changed_for
-
-#: tla-py's own copy of the jar it pins: TLA+ replaced the file at the address 0.4.0 downloads from.
-#: Remove with the bump to the first tla-python that downloads from here itself (0.6.0).
-TLC_COPY_URL = (
-    "https://github.com/theexperiencecompany/tla-py/releases/download/"
-    "tla2tools-7c00e6c/tla2tools.jar"
-)
 
 NOT_AREAS = frozenset({"harness", "awaiting_founder", "__pycache__"})
 #: TLC jobs at once: each is one JVM; more than the runner's cores only queues them.
@@ -87,9 +80,8 @@ def main() -> None:
         areas = [area for area in areas if area in options.area]
     try:
         require_java()
-        tlc_jar.TLC_URL = TLC_COPY_URL
         jar = find_jar()
-    except (SetupError, TlcJarError) as error:
+    except (SetupError, ReleaseError) as error:
         print(f"verification-python-protocols can't run: {error}")
         sys.exit(1)
 
