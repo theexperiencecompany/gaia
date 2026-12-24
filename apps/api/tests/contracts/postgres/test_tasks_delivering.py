@@ -236,7 +236,7 @@ async def test_a_write_up_reads_the_tasks_rules_its_facts_and_its_last_runs(worl
         f"## {CANVAS_KEY_DETAILS_SECTION}\n{facts}\n",
     )
     other = await _task(world)
-    await _ran(other, 1, summary="Another task's")
+    await _ran(other, 1, id="run-of-another", summary="Another task's")
     past = [
         await _ran(task, number, summary=None if number == 2 else f"Told {number}")
         for number in range(1, TASK_RUN_HISTORY + 3)
