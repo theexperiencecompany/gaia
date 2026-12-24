@@ -2,6 +2,7 @@ import { ApiError, REQUEST_ID_HEADER } from "@gaia/shared/api/apiError";
 import { getUserTimezone } from "@gaia/shared/api/timezone";
 import { File } from "expo-file-system";
 import { apiUrl, CLIENT_TYPE_HEADERS, CLOUD_API_ORIGIN } from "./constants";
+import { hold } from "./holds";
 import { currentSession, isSamePerson } from "./session";
 import { endRefusedSession } from "./session-storage";
 
@@ -120,6 +121,19 @@ export async function apiRequest<T = unknown>(
 }
 
 async function send<T>(path: string, options: ApiRequestOptions): Promise<T> {
+  // A change cut off half way may or may not have reached the server.
+  const letGo = options.method && options.method !== "GET" ? hold() : null;
+  try {
+    return await request<T>(path, options);
+  } finally {
+    letGo?.();
+  }
+}
+
+async function request<T>(
+  path: string,
+  options: ApiRequestOptions,
+): Promise<T> {
   const { method = "GET", body, signal, credentials, timeoutMs } = options;
   const origin = options.origin ?? getApiOrigin();
   const headers = buildAuthHeaders(credentials);
