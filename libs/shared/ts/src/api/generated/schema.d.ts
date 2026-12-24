@@ -22074,7 +22074,7 @@ export interface components {
          * @description Response model for user subscription status.
          */
         UserSubscriptionStatus: {
-            /** @description A second seller this person is paying at the same time */
+            /** @description A second seller that will also charge this person again */
             also_paying: components["schemas"]["Seller"] | null;
             /**
              * Can Downgrade

@@ -34671,7 +34671,7 @@
                 "type": "null"
               }
             ],
-            "description": "A second seller this person is paying at the same time"
+            "description": "A second seller that will also charge this person again"
           },
           "can_downgrade": {
             "default": true,
