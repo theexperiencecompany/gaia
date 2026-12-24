@@ -302,6 +302,8 @@ _migrate_job() {
   chmod 600 "$_MIGRATE_ENV_FILE"
   jq -r '.ContainerSpec.Env // [] | .[]' <<< "$template" > "$_MIGRATE_ENV_FILE"
   args+=(--env-file "$_MIGRATE_ENV_FILE")
+  # A job cannot mount JuiceFS and reads no files: trying cost every deploy 57 s.
+  args+=(--env JUICEFS_MOUNT=off)
   while IFS= read -r secret; do
     [[ -z "$secret" ]] || args+=(--secret "$secret")
   done < <(jq -r '.ContainerSpec.Secrets // [] | .[] | "source=\(.SecretName),target=\(.File.Name)"' <<< "$template")

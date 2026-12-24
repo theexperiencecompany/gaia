@@ -17400,31 +17400,26 @@
         "type": "object"
       },
       "MemoryForgetCard": {
-        "description": "A memory forgotten, and why.",
+        "description": "What the user had GAIA forget.",
         "properties": {
+          "about": {
+            "title": "About",
+            "type": "string"
+          },
           "action": {
             "const": "forget",
             "default": "forget",
             "title": "Action",
             "type": "string"
           },
-          "memory_id": {
-            "title": "Memory Id",
-            "type": "string"
-          },
           "message": {
             "title": "Message",
-            "type": "string"
-          },
-          "reason": {
-            "title": "Reason",
             "type": "string"
           }
         },
         "required": [
           "action",
-          "memory_id",
-          "reason",
+          "about",
           "message"
         ],
         "title": "MemoryForgetCard",

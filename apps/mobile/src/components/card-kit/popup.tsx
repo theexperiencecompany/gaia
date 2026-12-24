@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from "react";
 import { Modal, Pressable } from "react-native";
+import { useHold } from "@/lib/holds";
 import { Button } from "./button";
 import { Box } from "./elements";
 
@@ -12,6 +13,7 @@ interface PopupProps {
 export function Popup({ label, children }: PopupProps) {
   const [isOpen, setIsOpen] = useState(false);
   const close = () => setIsOpen(false);
+  useHold(isOpen);
   return (
     <>
       <Button

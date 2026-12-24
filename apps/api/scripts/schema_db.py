@@ -33,6 +33,7 @@ sys.path.insert(0, str(API_DIR))
 
 import tests.offline_env  # noqa: F401 -- must run before any app import
 
+from app.constants.db import RETIRED_TABLES
 from app.db.role_timeouts import LOGIN_ROLE, RoleSettings, role_timeout_statements, role_timeouts
 from app.db.schema_migrations import validate_constraints
 from app.db.tables.connected_apps import (
@@ -62,6 +63,7 @@ NATIVE_TABLES = frozenset(
         "memories",
         "memory_entities",
         "memory_entity_links",
+        "memory_evidence",
         "memory_graph_edges",
         "memory_episodes",
         "memory_documents",
@@ -71,8 +73,10 @@ NATIVE_TABLES = frozenset(
         "memory_episode_entries",
         # Chat-set brief rules, added after the move to Postgres.
         "brief_app_preferences",
+        "memory_chats",
+        "memory_forgotten_exchanges",
+        "memory_passages",
         "mobile_devices",
-        "memory_conversation_chunks",
         "todo_embeddings",
         "canvas_embeddings",
         "document_embeddings",
@@ -80,6 +84,8 @@ NATIVE_TABLES = frozenset(
         "public_integration_embeddings",
     }
 )
+#: Alembic's own table, and the ones waiting to be dropped: no rule of ours applies to them.
+UNRULED_TABLES = RETIRED_TABLES | {"alembic_version"}
 ROLLBACK_TRIGGER = "rollback_log_change"
 TOUCH_TRIGGER = "touch_updated_at"
 
@@ -362,8 +368,7 @@ def pg_index_health(conn: psycopg.Connection[TupleRow]) -> list[str]:
     for path in sorted(PG_INDEX_HEALTH.glob("*.sql")):
         query = path.read_text().replace(":schema_name_param::text", "'public'::text")
         for row in conn.execute(query.encode()).fetchall():
-            # Alembic owns alembic_version, so no rule of ours applies to it.
-            if row[0] == "alembic_version":
+            if row[0] in UNRULED_TABLES:
                 continue
             finding = f"{path.stem}: {' | '.join(str(field) for field in row)}"
             if not any(
@@ -457,6 +462,8 @@ def violations(conn: psycopg.Connection[TupleRow]) -> list[str]:
         for table in sorted(NATIVE_TABLES - {table for table, _, _ in tables})
     ]
     for table, triggers, has_updated_at in tables:
+        if table in UNRULED_TABLES:
+            continue
         present = set(triggers or ())
         if has_updated_at and TOUCH_TRIGGER not in present:
             problems.append(f"{table}: updated_at without the {TOUCH_TRIGGER} trigger")

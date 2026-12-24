@@ -13,6 +13,7 @@ import {
   useConversationListStore,
   useLiveConversationStore,
 } from "./chat-stores";
+import { dropDrafts } from "./draft-store";
 
 const FRESH_FOR_MS = 15_000;
 /** As many chats as one sync compares, so the first sync finds nothing it has not listed. */
@@ -34,6 +35,8 @@ const storage: ConversationStorage = {
       list().removeConversation(id);
       useLiveConversationStore.getState().discard(id);
     }
+    // Only here is a chat gone for good: the list drops one before the server agreed.
+    dropDrafts(ids);
   },
 };
 

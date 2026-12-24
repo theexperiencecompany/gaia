@@ -14506,20 +14506,18 @@ export interface components {
         };
         /**
          * MemoryForgetCard
-         * @description A memory forgotten, and why.
+         * @description What the user had GAIA forget.
          */
         MemoryForgetCard: {
+            /** About */
+            about: string;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             action: "forget";
-            /** Memory Id */
-            memory_id: string;
             /** Message */
             message: string;
-            /** Reason */
-            reason: string;
         };
         /**
          * MemoryGraphEdge

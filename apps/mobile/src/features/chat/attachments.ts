@@ -10,6 +10,7 @@ import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import { toast } from "sonner-native";
 import { ApiError } from "@/lib/api";
+import { holdWhile } from "@/lib/holds";
 import { chatApi } from "./chat-api";
 import { useDraftStore } from "./draft-store";
 
@@ -111,11 +112,13 @@ const PHOTO_OPTIONS = {
 export async function pickPhotos(): Promise<void> {
   attach(
     fromPhotos(
-      await ImagePicker.launchImageLibraryAsync({
-        ...PHOTO_OPTIONS,
-        allowsMultipleSelection: true,
-        selectionLimit: Math.max(1, openSlots()),
-      }),
+      await holdWhile(
+        ImagePicker.launchImageLibraryAsync({
+          ...PHOTO_OPTIONS,
+          allowsMultipleSelection: true,
+          selectionLimit: Math.max(1, openSlots()),
+        }),
+      ),
     ),
   );
 }
@@ -126,14 +129,18 @@ export async function takePhoto(): Promise<void> {
     toast.error("Allow the camera in Settings to take a photo.");
     return;
   }
-  attach(fromPhotos(await ImagePicker.launchCameraAsync(PHOTO_OPTIONS)));
+  attach(
+    fromPhotos(await holdWhile(ImagePicker.launchCameraAsync(PHOTO_OPTIONS))),
+  );
 }
 
 export async function pickFiles(): Promise<void> {
-  const { assets } = await DocumentPicker.getDocumentAsync({
-    type: ALLOWED_FILE_TYPES,
-    multiple: true,
-  });
+  const { assets } = await holdWhile(
+    DocumentPicker.getDocumentAsync({
+      type: ALLOWED_FILE_TYPES,
+      multiple: true,
+    }),
+  );
   attach(
     (assets ?? []).map(({ uri, name, mimeType, size }) => ({
       uri,
