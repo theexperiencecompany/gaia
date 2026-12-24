@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import { ProseParagraphs } from "@/components/seo/ProseParagraphs";
 import type { ComboSectionProps } from "./ComboSections";
 
@@ -6,7 +7,7 @@ export function ComboIntro({ data }: Pick<ComboSectionProps, "data">) {
     <section className="mb-16">
       <ProseParagraphs
         text={data.intro}
-        className="text-lg leading-relaxed text-zinc-300"
+        className="text-lg leading-relaxed text-ink-body"
       />
     </section>
   );
@@ -15,10 +16,10 @@ export function ComboIntro({ data }: Pick<ComboSectionProps, "data">) {
 export function ComboUseCases({ data, t }: ComboSectionProps) {
   return (
     <section className="mb-16">
-      <h2 className="mb-2 text-3xl font-semibold text-white">
+      <h2 className="mb-2 text-3xl font-semibold text-ink-strong">
         {data.useCases.length} {t("automate.things_you_can_automate")}
       </h2>
-      <p className="mb-8 text-zinc-400">
+      <p className="mb-8 text-ink-muted">
         {t("automate.everything_gaia_can_do", {
           toolA: data.toolA,
           toolB: data.toolB,
@@ -28,17 +29,19 @@ export function ComboUseCases({ data, t }: ComboSectionProps) {
         {data.useCases.map((useCase, index) => (
           <div
             key={useCase.title}
-            className="rounded-2xl bg-zinc-800 p-5 transition-colors hover:bg-zinc-700/50"
+            className={surfaceVariants({
+              className: "transition-colors hover:bg-card-hover",
+            })}
           >
             <div className="mb-3 flex items-start gap-3">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent/20 text-sm font-semibold text-accent">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent-soft text-sm font-semibold text-accent">
                 {index + 1}
               </span>
-              <h3 className="text-base font-semibold text-white">
+              <h3 className="text-base font-semibold text-ink-strong">
                 {useCase.title}
               </h3>
             </div>
-            <p className="text-sm leading-relaxed text-zinc-400">
+            <p className="text-sm leading-relaxed text-ink-muted">
               {useCase.description}
             </p>
           </div>

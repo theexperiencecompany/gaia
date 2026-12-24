@@ -170,11 +170,11 @@ export function GitHubSettings({
                       id={item.value}
                       textValue={item.label}
                       isDisabled={item.isLoader}
-                      className={item.isLoader ? "h-unit-8" : ""}
+                      className={item.isLoader ? "h-8" : ""}
                     >
                       {item.isLoader ? (
                         <div className="flex justify-center w-full">
-                          <span className="text-xs text-zinc-500">
+                          <span className="text-xs text-ink-faint">
                             {item.label}
                           </span>
                         </div>
@@ -187,7 +187,7 @@ export function GitHubSettings({
               </Select.Popover>
             </Select>
             <div className="flex justify-between items-center">
-              <span className="text-xs text-zinc-500">
+              <span className="text-xs text-ink-faint">
                 {repoOptions.length} loaded
               </span>
               <button

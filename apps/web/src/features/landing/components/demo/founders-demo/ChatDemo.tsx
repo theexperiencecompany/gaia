@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import { useInView } from "motion/react";
 import * as m from "motion/react-m";
 import { useEffect, useRef, useState } from "react";
@@ -20,7 +21,7 @@ function LandingUserBubble({
       <div className="imessage-bubble imessage-from-me select-none text-sm">
         {content}
       </div>
-      {!compact && <div className="w-[35px] shrink-0" />}
+      {!compact && <div className="w-8.75 shrink-0" />}
     </div>
   );
 }
@@ -31,8 +32,8 @@ function ThinkingIndicator({ compact }: Readonly<{ compact?: boolean }>) {
       <div
         className={
           compact
-            ? "relative z-[1] flex h-[35px] items-center"
-            : "relative z-[1] flex h-[35px] w-[35px] items-center justify-center"
+            ? "relative z-1 flex h-8.75 items-center"
+            : "relative z-1 flex h-8.75 w-8.75 items-center justify-center"
         }
       >
         <MiniWaveSpinner />
@@ -98,7 +99,11 @@ export default function ChatDemo({
   return (
     <div
       ref={ref}
-      className="flex h-full flex-col overflow-hidden rounded-3xl bg-zinc-900 p-3 sm:p-5 text-left"
+      className={surfaceVariants({
+        tone: "panel",
+        size: "sm",
+        className: "flex h-full flex-col overflow-hidden sm:p-5 text-left",
+      })}
       style={{ minHeight }}
     >
       <div
@@ -122,7 +127,7 @@ export default function ChatDemo({
                 <ThinkingIndicator compact={compact} />
               )}
               {msg.role === "tools" && msg.tools && (
-                <div className={compact ? "mb-2" : "mb-2 pl-[47px]"}>
+                <div className={compact ? "mb-2" : "mb-2 pl-11.75"}>
                   <DemoToolCalls
                     tools={msg.tools}
                     expanded={expandedIds.has(msg.id)}
@@ -136,7 +141,7 @@ export default function ChatDemo({
                 </SimpleChatBubbleBot>
               )}
               {msg.role === "card" && (
-                <div className={compact ? "mb-3" : "mb-3 pl-[47px]"}>
+                <div className={compact ? "mb-3" : "mb-3 pl-11.75"}>
                   {msg.cardContent}
                 </div>
               )}

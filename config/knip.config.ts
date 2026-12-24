@@ -136,6 +136,8 @@ const config: KnipConfig = {
     // /dev/openui-samples page (page.dev.tsx, ignored above), so knip can't
     // see the import. Kept for the dev gallery.
     "apps/web/src/features/chat/components/dev/OpenUIPlayground.tsx",
+    // The palette tweaker: only /dev/theme mounts it.
+    "apps/web/src/features/theme-tweaker/ThemeTweaker.tsx",
     "apps/web/src/config/openui/examples/index.ts",
 
     // The artifact playground and its sample programs, consumed only by the
@@ -165,6 +167,7 @@ const config: KnipConfig = {
 
     // Hand-run migration and review scripts, not imported by app code.
     "tools/heroui-migration/**",
+    "tools/web-review/**",
   ],
 
   // Binaries provided by monorepo root, mise, Nx, or pnpm scripts (not in each

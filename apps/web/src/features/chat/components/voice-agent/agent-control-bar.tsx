@@ -139,7 +139,7 @@ export function AgentControlBar({
             isDisabled={preConnectCapture}
             onPress={handleMicPress}
             variant="tertiary"
-            tone="white"
+            tone="strong"
             className="h-12 w-14 transition-colors"
           >
             <MicStateIcon className="h-6 w-6" />
@@ -157,7 +157,7 @@ export function AgentControlBar({
             <Dropdown.Popover placement="top end">
               <Menu
                 aria-label="Audio input devices"
-                className="max-w-[300px]"
+                className="max-w-75"
                 selectionMode="single"
                 disallowEmptySelection
                 selectedKeys={activeDeviceId ? [activeDeviceId] : []}

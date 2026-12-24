@@ -76,7 +76,7 @@ export function SlackSettings({
   // For channel_created, no config needed - just show a simple confirmation
   if (triggerName === "slack_channel_created") {
     return (
-      <p className="text-sm text-zinc-500">
+      <p className="text-sm text-ink-faint">
         This trigger will fire when a new channel is created. No additional
         configuration needed.
       </p>

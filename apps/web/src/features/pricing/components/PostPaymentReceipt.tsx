@@ -6,7 +6,7 @@ import {
   isWellFormedCurrency,
   toMajorUnits,
 } from "@shared/utils/money";
-import Image from "next/image";
+import { GaiaWordmark } from "@/components/shared/GaiaWordmark";
 import { ReceiptPrinter } from "@/features/pricing/components/ReceiptPrinter";
 import type { ReceiptPrinterStage } from "@/features/pricing/components/receipt-printer.types";
 
@@ -115,12 +115,11 @@ export function PostPaymentReceipt({
           <ReceiptPrinter.Header>
             {/* The machine is always the dark charcoal unit, so the white
                 lockup sits top-left in both themes. */}
-            <Image
+            <GaiaWordmark
               alt="GAIA"
               className="block"
               height={30}
               priority
-              src="/images/logos/text_w_logo_white.webp"
               style={{ height: 20, width: "auto" }}
               width={100}
             />
@@ -129,17 +128,17 @@ export function PostPaymentReceipt({
           <ReceiptPrinter.Screen>
             <div className="space-y-4">
               <div>
-                <p className="text-sm font-semibold leading-snug text-zinc-100">
+                <p className="text-sm font-semibold leading-snug text-ink">
                   {displayName}
                 </p>
-                <p className="text-xs text-zinc-400">
+                <p className="text-xs text-ink-muted">
                   {billingPeriodLabel(billingPeriod)}
                 </p>
               </div>
               {price && (
                 <div className="flex items-baseline justify-between">
-                  <span className="text-sm text-zinc-300">Total</span>
-                  <strong className="text-base tracking-tight text-zinc-50">
+                  <span className="text-sm text-ink-body">Total</span>
+                  <strong className="text-base tracking-tight text-ink">
                     {price}
                   </strong>
                 </div>
@@ -152,7 +151,7 @@ export function PostPaymentReceipt({
         <ReceiptPrinter.Output>
           <ReceiptPrinter.Paper>
             <div className="flex items-baseline justify-between gap-4 text-xs">
-              <span className="font-semibold tracking-[0.2em]">RECEIPT</span>
+              <span className="font-semibold tracking-caps">RECEIPT</span>
               {purchased && <span className="opacity-60">{purchased}</span>}
             </div>
             {customerEmail && (
@@ -160,7 +159,7 @@ export function PostPaymentReceipt({
                 {customerEmail}
               </p>
             )}
-            <hr className="my-3 border-dashed border-zinc-300" />
+            <hr className="my-3 border-dashed border-ink-muted" />
             <dl className="space-y-2">
               <div className="flex justify-between gap-4 text-xs">
                 <dt className="min-w-0">
@@ -173,7 +172,7 @@ export function PostPaymentReceipt({
                 <dd className="shrink-0 text-right font-medium">{price}</dd>
               </div>
             </dl>
-            <hr className="my-3 border-dashed border-zinc-300" />
+            <hr className="my-3 border-dashed border-ink-muted" />
             <dl className="space-y-2">
               <div className="flex justify-between gap-4">
                 <dt className="pt-0.5 text-sm">Total</dt>
@@ -206,18 +205,18 @@ export function PostPaymentReceipt({
                 </div>
               )}
             </dl>
-            <hr className="my-3 border-dashed border-zinc-300" />
+            <hr className="my-3 border-dashed border-ink-muted" />
             <p className="text-xs leading-relaxed opacity-70">
               You're in. Everything's unlocked, welcome aboard!
             </p>
             {subscriptionRef && (
               <div
                 aria-hidden="true"
-                className="mt-5 flex h-12 items-stretch justify-center gap-[2px]"
+                className="mt-5 flex h-12 items-stretch justify-center gap-0.5"
               >
                 {bars.map((bar) => (
                   <span
-                    className="bg-zinc-950"
+                    className="bg-sunken"
                     key={bar.barKey}
                     style={{ width: bar.width }}
                   />

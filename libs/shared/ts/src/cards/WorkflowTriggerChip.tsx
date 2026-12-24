@@ -20,7 +20,7 @@ function triggerLook(trigger: TriggerConfig) {
         label: cron ? (describeCron(cron) ?? cron) : "Scheduled",
         icon: Clock01Icon,
         color: "accent" as const,
-        fill: "bg-accent/15",
+        fill: "bg-accent-soft",
       };
     case "integration":
       return {
@@ -34,7 +34,7 @@ function triggerLook(trigger: TriggerConfig) {
         label: trigger.type === "manual" ? "Manual" : "Unknown",
         icon: FlashIcon,
         color: "default" as const,
-        fill: "bg-zinc-700/50",
+        fill: "bg-control",
       };
   }
 }

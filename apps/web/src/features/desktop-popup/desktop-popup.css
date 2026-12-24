@@ -39,9 +39,7 @@
  * here, containment slices them off. The feed is short — skip-render
  * optimizations buy nothing, so disable them.
  */
-.compact-chat [style*="content-visibility"],
-.compact-chat .cv-auto,
-.compact-chat .cv-chat-message {
+.compact-chat [style*="content-visibility"] {
   contain-intrinsic-size: none !important;
   content-visibility: visible !important;
 }

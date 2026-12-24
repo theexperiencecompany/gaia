@@ -90,7 +90,7 @@ const HEROUI_PACKAGES = /^@heroui\/([\w-]+)/;
 const V3_PACKAGES = new Set(["react", "styles"]);
 
 const TEXT_NON_COLOR =
-  /^text-(xs|sm|base|lg|[2-9]?xl|left|center|right|justify|start|end|wrap|nowrap|balance|pretty|ellipsis|clip|\[\d[^\]]*\]|\[length:[^\]]*\])$/;
+  /^text-([23]?xs|sm|base|lg|[2-9]?xl|left|center|right|justify|start|end|wrap|nowrap|balance|pretty|ellipsis|clip|\[\d[^\]]*\]|\[length:[^\]]*\])$/;
 const BORDER_NON_COLOR =
   /^border(-[xytrblse])?(-(\d+|\[\d[^\]]*\]|\[length:[^\]]*\]|solid|dashed|dotted|double|none|hidden|collapse|separate|spacing.*))?$/;
 const PADDING = /^p[xytrblse]?-/;

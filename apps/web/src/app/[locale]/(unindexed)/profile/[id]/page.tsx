@@ -78,10 +78,10 @@ export default function ProfilePage() {
 
   let profileCard: ReactNode;
   if (isLoading) {
-    profileCard = <Skeleton className="h-[500px] w-[350px] rounded-2xl" />;
+    profileCard = <Skeleton className="h-125 w-87.5 rounded-2xl" />;
   } else if (displayData) {
     profileCard = (
-      <Suspense fallback={<Skeleton className="h-[500px] w-[350px]" />}>
+      <Suspense fallback={<Skeleton className="h-125 w-87.5" />}>
         <HoloCard
           data={displayData}
           height={600}
@@ -92,14 +92,14 @@ export default function ProfilePage() {
     );
   } else {
     profileCard = (
-      <div className="text-center text-zinc-400">
+      <div className="text-center text-ink-muted">
         <p>Card not found</p>
       </div>
     );
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-black">
+    <div className="flex min-h-screen flex-col items-center justify-center bg-background">
       <h1 className="sr-only">
         {holoCardData?.name
           ? `${holoCardData.name} - GAIA Profile`

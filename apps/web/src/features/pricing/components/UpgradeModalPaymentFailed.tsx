@@ -23,9 +23,9 @@ export function UpgradeModalPaymentFailed({
         <h2 className="font-serif text-4xl font-normal tracking-tight text-balance">
           {copy.heading}
         </h2>
-        <p className="text-sm font-light text-zinc-400">{copy.body}</p>
+        <p className="text-sm font-light text-ink-muted">{copy.body}</p>
       </div>
-      <RaisedButton className="w-full" color="#00bbff" onClick={onFix}>
+      <RaisedButton className="w-full" tone="accent" onClick={onFix}>
         {copy.subscribeCta}
       </RaisedButton>
       <div className="mt-3 flex justify-center">

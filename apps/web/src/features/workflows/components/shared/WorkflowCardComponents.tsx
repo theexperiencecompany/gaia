@@ -10,10 +10,7 @@ import {
 } from "@icons";
 import Image, { type ImageProps } from "next/image";
 import { useState } from "react";
-import {
-  chipVariants,
-  overlayVariants,
-} from "@/components/shared/controlVariants";
+import { overlayVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ChevronDown } from "@/components/shared/icons";
 import { shapeVariants } from "@/components/shared/shape";
@@ -107,7 +104,10 @@ export function TriggerDisplay({
 
   return (
     <div
-      className={cn("flex items-center gap-1 text-xs text-zinc-500", className)}
+      className={cn(
+        "flex items-center gap-1 text-xs text-ink-faint",
+        className,
+      )}
     >
       <div className="w-4">
         <TriggerIcon
@@ -159,12 +159,7 @@ export function SystemWorkflowChip({
   return (
     <Tooltip delay={300} closeDelay={0}>
       <Tooltip.Trigger>
-        <Chip
-          color="accent"
-          variant="soft"
-          size={size}
-          className={chipVariants({ hue: "brand" })}
-        >
+        <Chip color="accent" variant="soft" size={size}>
           <Image src="/brand/gaia_logo.svg" alt="GAIA" width={14} height={14} />
           <Chip.Label>System</Chip.Label>
         </Chip>
@@ -172,7 +167,6 @@ export function SystemWorkflowChip({
       <Tooltip.Content
         placement="top"
         className={overlayVariants({
-          surface: "raised",
           className: "text-xs max-w-48 text-center",
         })}
       >
@@ -217,10 +211,10 @@ export function CreatorAvatar({
               loading={loading}
             />
           ) : (
-            <UserCircle02Icon className="h-4 w-4 text-zinc-400" />
+            <UserCircle02Icon className="h-4 w-4 text-ink-muted" />
           )}
         </div>
-        <span className="truncate text-xs text-zinc-400">{displayName}</span>
+        <span className="truncate text-xs text-ink-muted">{displayName}</span>
       </div>
     );
   }
@@ -238,7 +232,7 @@ export function CreatorAvatar({
             loading={loading}
           />
         ) : (
-          <UserCircle02Icon className="h-7 w-7 text-zinc-400" />
+          <UserCircle02Icon className="h-7 w-7 text-ink-muted" />
         )}
       </div>
     </div>
@@ -299,7 +293,6 @@ export function MissingIntegrationsWarning({
       <Tooltip.Content
         placement="top"
         className={overlayVariants({
-          surface: "raised",
           className: "text-xs max-w-56 text-center",
         })}
       >
@@ -331,7 +324,7 @@ export function MissingIntegrationsAlert({
   if (!missingIntegrations.length) return null;
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-yellow-500/10 px-4 py-3 text-sm text-yellow-300">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-warning-soft px-4 py-3 text-sm text-warning">
       <span className="flex items-center gap-2">
         <Alert01Icon width={16} height={16} className="shrink-0" />
         <span>{missingIntegrationsMessage(missingIntegrations)}</span>

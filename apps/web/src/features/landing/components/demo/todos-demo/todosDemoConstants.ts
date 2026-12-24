@@ -7,7 +7,7 @@ export type {
 } from "./todosDemoConstants.types";
 
 export const DEMO_PROJECTS: DemoProject[] = [
-  { id: "inbox", name: "Inbox", color: "#71717a" },
+  { id: "inbox", name: "Inbox", color: "var(--color-ink-faint)" },
   { id: "gaia", name: "GAIA", color: "#00bbff" },
   { id: "personal", name: "Personal", color: "#10b981" },
   { id: "marketing", name: "Marketing", color: "#f59e0b" },

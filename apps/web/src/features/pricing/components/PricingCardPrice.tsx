@@ -45,7 +45,7 @@ export function PricingCardPrice({
     <div className="px-6 pb-5">
       <div className={PRICE_HEADLINE_ROW_CLASS}>
         {offerPerMonthDollars !== null && (
-          <span className="text-2xl font-normal text-zinc-500 line-through">
+          <span className="text-2xl font-normal text-ink-faint line-through">
             {formatWholeMajor(perMonthDollars, currency)}
           </span>
         )}
@@ -64,20 +64,20 @@ export function PricingCardPrice({
             offerPerMonthDollars !== null ? " text-success" : ""
           }`}
         />
-        <span className="text-base font-normal text-zinc-400">/ month</span>
+        <span className="text-base font-normal text-ink-muted">/ month</span>
       </div>
       {/* Sub-line — morphs on the billing toggle to keep card heights aligned */}
       <div className="mt-1.5 flex min-h-6 items-center gap-2">
         <TextMorph
           as="span"
-          className="text-sm font-normal text-zinc-400"
+          className="text-sm font-normal text-ink-muted"
           ease={{ stiffness: 200, damping: 20 }}
         >
           {priceSubLine}
         </TextMorph>
         {!!yearlyTotalDollars && (
           <>
-            <span aria-hidden className="size-1 rounded-full bg-zinc-600" />
+            <span aria-hidden className="size-1 rounded-full bg-ink-ghost" />
             <YearlyTotal
               yearlyTotalDollars={yearlyTotalDollars}
               offerYearlyTotalDollars={offer?.yearlyTotalDollars ?? null}
@@ -111,13 +111,13 @@ function YearlyTotal({
 }: Readonly<YearlyTotalProps>) {
   if (offerYearlyTotalDollars === null)
     return (
-      <span className="text-sm font-normal text-zinc-400">
+      <span className="text-sm font-normal text-ink-muted">
         {formatWholeMajor(yearlyTotalDollars, currency)}
       </span>
     );
   return (
     <span className="flex items-center gap-1.5 text-sm font-normal">
-      <span className="text-zinc-500 line-through">
+      <span className="text-ink-faint line-through">
         {formatWholeMajor(yearlyTotalDollars, currency)}
       </span>
       <span className="text-success">
