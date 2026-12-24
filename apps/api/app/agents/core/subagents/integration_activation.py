@@ -487,8 +487,11 @@ def still_active(messages: Sequence[AnyMessage], integration_id: str) -> bool:
     )
 
 
-def _guide_in(history: Sequence[AnyMessage], integration_id: str) -> bool:
-    return any(m.additional_kwargs.get(APP_GUIDE_MARKER) == integration_id for m in history)
+def _holds(history: Sequence[AnyMessage], guide: SystemMessage) -> bool:
+    """Whether history opens on this very guide; one from before a tool changed does not count."""
+    return any(
+        APP_GUIDE_MARKER in m.additional_kwargs and m.content == guide.content for m in history
+    )
 
 
 def _opens_the_thread(history: Sequence[AnyMessage]) -> bool:
@@ -577,11 +580,11 @@ async def load_integration(
 
     # The guide of an MCP server the user connected holds that user's tools, so it stays in the reply.
     shared_target = _registry_backed(target)
-    guided = _guide_in(history, target.id)
-    guide = None
-    if shared_target is not None and not guided and _opens_the_thread(history):
-        guide = await _app_guide(shared_target, activated)
-        guided = True
+    guide = await _app_guide(shared_target, activated) if shared_target is not None else None
+    held = guide is not None and _holds(history, guide)
+    if held or not _opens_the_thread(history):
+        guide = None
+    guided = held or guide is not None
 
     several_accounts = await _has_several_accounts(target.id, user_id)
     context = await _activation_context(target, user_id, several_accounts, guided=guided)
@@ -645,9 +648,10 @@ async def preload_integrations(
 
     Written as a call and its result, the spawn reads them exactly as if it had
     activated them itself, and a later activate_integration of the same one sees
-    them and answers that it is already active.
+    them and answers that it is already active. In one order whatever order they were named in,
+    so two spawns given the same apps open on the same guides.
     """
-    unique = list(dict.fromkeys(integration_ids))
+    unique = sorted(set(integration_ids))
     loads = await asyncio.gather(*(load_integration(i, configurable, []) for i in unique))
     messages: list[AnyMessage] = []
     bind: list[str] = []
