@@ -1,7 +1,7 @@
 """Add deleted_account_summaries: the one anonymous row kept of each erased account.
 
-Revision ID: 0025_deleted_account_summaries
-Revises: 0024_mobile_devices
+Revision ID: 0029_deleted_account_summaries
+Revises: 0026_seller_overlap_effect
 Create Date: 2026-12-24
 """
 
@@ -11,8 +11,8 @@ from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
-revision: str = "0025_deleted_account_summaries"
-down_revision: str | Sequence[str] | None = "0024_mobile_devices"
+revision: str = "0029_deleted_account_summaries"
+down_revision: str | Sequence[str] | None = "0026_seller_overlap_effect"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -59,7 +59,7 @@ def upgrade() -> None:
     sa.CheckConstraint("region IN ('africa', 'america', 'antarctica', 'arctic', 'asia', 'atlantic', 'australia', 'europe', 'indian', 'other', 'pacific')", name=op.f('deleted_account_summaries_region_check')),
     sa.CheckConstraint("reminders_range IN ('0', '1-10', '1000+', '101-1000', '11-100')", name=op.f('deleted_account_summaries_reminders_range_check')),
     sa.CheckConstraint("surfaces <@ ARRAY['background', 'desktop', 'discord', 'imessage', 'mcp', 'mobile', 'slack', 'telegram', 'voice', 'web', 'whatsapp', 'workflow_system']::text[]", name=op.f('deleted_account_summaries_surfaces_check')),
-    sa.CheckConstraint("total_paid_range IN ('0', '1-25', '101-300', '26-100', '300+', 'other_currency')", name=op.f('deleted_account_summaries_total_paid_range_check')),
+    sa.CheckConstraint("total_paid_range IN ('0', '1-25', '101-300', '26-100', '300+', 'other_currency', 'through_apple')", name=op.f('deleted_account_summaries_total_paid_range_check')),
     sa.CheckConstraint("usage_trend IN ('declining', 'growing', 'quiet', 'steady')", name=op.f('deleted_account_summaries_usage_trend_check')),
     sa.CheckConstraint("workflows_range IN ('0', '1-10', '1000+', '101-1000', '11-100')", name=op.f('deleted_account_summaries_workflows_range_check')),
     sa.CheckConstraint('extract(day FROM joined_month) = 1', name=op.f('deleted_account_summaries_joined_month_first_day_check')),

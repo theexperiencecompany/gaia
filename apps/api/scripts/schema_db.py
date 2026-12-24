@@ -177,6 +177,13 @@ PG_INDEX_HEALTH_EXEMPT: dict[str, str] = {
     "unique_indexes_with_nullable_columns: short_links | ix_short_links_user_id_target_todo_id": (
         "The partial index's rows set target_todo_id: one live link per todo"
     ),
+    "unique_indexes_with_nullable_columns: subscriptions | "
+    "subscriptions_apple_original_transaction_id_key": (
+        "NULL is a subscription Dodo sold, and many of them must not collide; the one_seller CHECK sets one id"
+    ),
+    "unique_indexes_with_nullable_columns: subscriptions | subscriptions_dodo_subscription_id_key": (
+        "NULL is a subscription Apple sold, and many of them must not collide; the one_seller CHECK sets one id"
+    ),
     "unique_indexes_with_nullable_columns: todos | ix_todos_user_id_external_ref_open": (
         "The partial index's rows have an external_ref_id, and the external_ref_whole CHECK sets the source too"
     ),
