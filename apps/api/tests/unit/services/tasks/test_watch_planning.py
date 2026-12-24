@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from app.agents.prompts.watch_prompts import WATCH_PAGE_FOUND, WATCH_PAGE_NAMED
 from app.agents.tools.execute.dispatch import ToolExecutionResult
 from app.constants.tasks import WatchRung, WatchTemplate
 from app.schemas.tasks import WatchReadRequest, WatchReadResponse
@@ -107,13 +108,47 @@ async def test_what_only_a_browser_shows_is_read_as_a_browser_shows_it(web: Web)
         (200, "<h1>Are you a robot?</h1>", "it asks visitors to prove they are human"),
     ],
 )
-async def test_a_page_that_will_not_open_says_why_and_asks_no_model(
+async def test_a_page_that_will_not_open_says_why_and_is_not_shown_to_the_model(
     web: Web, status: int, body: str, why: str
 ) -> None:
     web.put(SHOP, body, status)
     read = await _read()
     assert (read.watch, read.trouble) == (None, f"GAIA couldn't open shop.example: {why}")
-    assert web.model.asked == []
+    assert web.model.count("task_watch_setup") == 0
+
+
+@pytest.mark.parametrize(
+    ("elsewhere", "where"),
+    [
+        ({"urls": [OTHER]}, f". It can be watched at {OTHER}"),
+        (
+            {"search": "desk sale", "is_everywhere": True},
+            ". It can be watched by searching the web, without an address",
+        ),
+        ({"reply_from": "Sam", "reply_by": "2027-01-05T18:00:00+05:30"}, ""),
+        ({"question": "Which desk?"}, ""),
+    ],
+    ids=["another page", "a search", "only gaia itself", "a question"],
+)
+async def test_when_the_page_they_gave_will_not_do_another_place_is_named_and_left_to_them(
+    web: Web, elsewhere: dict[str, object], where: str
+) -> None:
+    web.put(SHOP, "", 403)
+    web.put(OTHER, DESK.format("$120"))
+    web.finds["desk sale"] = {"https://news.example/1": "Desks"}
+    web.model.says["task_watch_plan"] = elsewhere
+    read = await _read()
+    assert read.watch is None
+    assert read.trouble == f"GAIA couldn't open shop.example: it turned me away{where}"
+
+
+async def test_the_model_is_told_whether_the_user_or_gaia_chose_the_page(web: Web) -> None:
+    await _read()
+    web.model.says["task_watch_plan"] = {"urls": [SHOP]}
+    await _read(None)
+    named, found = (prompt for label, prompt in web.model.asked if label == "task_watch_setup")
+    assert WATCH_PAGE_NAMED in named
+    assert WATCH_PAGE_FOUND in found
 
 
 async def test_what_cannot_be_guessed_is_asked(web: Web) -> None:
@@ -136,7 +171,7 @@ async def test_an_address_that_is_none_is_a_no(web: Web, url: str) -> None:
     assert read.watch is None
     assert read.trouble is not None
     assert read.trouble.startswith("GAIA couldn't open ")
-    assert web.model.asked == []
+    assert web.model.count("task_watch_setup") == 0
 
 
 @pytest.mark.parametrize(

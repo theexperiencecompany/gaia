@@ -87,6 +87,8 @@ _NAMED_IN: Final = ("id", "class", "itemprop", "data-testid", "data-test", "data
 _TRACKING = re.compile(
     r"^(utm_|fbclid|gclid|ref|src|cid|sid|session|_|position|algo|spm|scm|tracking)", re.IGNORECASE
 )
+#: A decimal that ends right where the next tag begins.
+_CUT_DECIMAL = re.compile(r"\d[.,]\d{2,}$")
 _SEPARATES: Final = " |·•,/\n\t\r"
 _META = re.compile(r"price|avail|stock|og:title|currency")
 _LD_TYPE: Final = "application/ld+json"
@@ -309,7 +311,9 @@ class _Text:
 
     def add(self, tag: HtmlElement) -> None:
         words = _inline_words(tag)
-        if words:
+        if self._pieces and _is_rest_of(self._pieces[-1], tag):
+            self._pieces[-1] += words
+        elif words:
             self._owner = self._tag if self._pieces else tag
             self._pieces.append(words)
             self._own_link = self._own_link or self._reader.link_in(tag)
@@ -326,9 +330,19 @@ def _inline_words(tag: HtmlElement) -> str:
         return ""
     pieces = [tag.text or ""]
     for child in tag:
-        pieces += [_inline_words(child), child.tail or ""]
+        if _is_rest_of(pieces[-1], child):
+            pieces[-1] += _inline_words(child)
+        else:
+            pieces.append(_inline_words(child))
+        pieces.append(child.tail or "")
     words = tidy(" ".join(pieces))
     return f"~{words}~" if words and tag.tag in _CROSSED_OUT else words
+
+
+def _is_rest_of(number: str, tag: HtmlElement) -> bool:
+    """Whether a tag holds only the last digits of a rate, drawn smaller: 92.87 and then 2069."""
+    is_whole = len(tag) == 0 and str(tag.text or "").isdigit()
+    return is_whole and _CUT_DECIMAL.search(number) is not None
 
 
 def _are_links_apart(tag: HtmlElement) -> bool:

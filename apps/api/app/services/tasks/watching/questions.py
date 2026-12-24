@@ -13,6 +13,8 @@ from app.agents.prompts.watch_prompts import (
     WATCH_LIST_PROMPT,
     WATCH_LOOK_PROMPT,
     WATCH_NEWS_PROMPT,
+    WATCH_PAGE_FOUND,
+    WATCH_PAGE_NAMED,
     WATCH_PLAN_PROMPT,
     WATCH_SETUP_PROMPT,
 )
@@ -119,14 +121,17 @@ async def plan_for(user_id: str, sentence: str, now: datetime) -> Plan:
     return await _ask(user_id, Plan, prompt, "task_watch_plan")
 
 
-async def what_to_watch(user_id: str, sentence: str, page: Page, now: datetime) -> SetUp:
-    """Ask what on a page to watch for a sentence."""
+async def what_to_watch(
+    user_id: str, sentence: str, page: Page, now: datetime, *, is_named: bool
+) -> SetUp:
+    """Ask what on a page to watch for a sentence; is_named when the user gave the page."""
     shown = lines_worth_showing(page, sentence, limit=_SETUP_CHARS)
     prompt = WATCH_SETUP_PROMPT.format(
         now=_said(now),
         sentence=sentence,
         title=page.title,
         url=page.url,
+        whose=WATCH_PAGE_NAMED if is_named else WATCH_PAGE_FOUND,
         fence=untrusted_fence(),
         lines=_numbered(page, shown),
         lists=_lettered(lists_on(page)),

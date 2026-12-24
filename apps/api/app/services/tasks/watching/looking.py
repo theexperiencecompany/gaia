@@ -24,8 +24,13 @@ from app.services.tasks.watching.lists import (
     lists_on,
     title_key,
 )
-from app.services.tasks.watching.numbers import currency_in, is_same_number, numbers_in
-from app.services.tasks.watching.page import Page
+from app.services.tasks.watching.numbers import (
+    currency_in,
+    currency_of,
+    is_same_number,
+    numbers_in,
+)
+from app.services.tasks.watching.page import Page, is_field
 from app.services.tasks.watching.seen import Seen
 from app.services.tasks.watching.spots import (
     LIKELY,
@@ -44,6 +49,8 @@ from app.services.tasks.watching.spots import (
 
 #: The most lines a watch reads one value from: what the page shows, and what it says in its data.
 SPOTS_MAX: Final = 4
+#: How many numbers of a new line are held against the limit.
+_NUMBERS_JUDGED: Final = 4
 _CROSSED_OUT = re.compile(r"~[^~]*~")
 #: Lines new elsewhere are asked about at once; when they keep meaning nothing, less and less often.
 _FIRST_GAP: Final = timedelta(hours=1)
@@ -192,14 +199,12 @@ def passes(condition: WatchCondition, number: float | None) -> bool:
     return number > condition.value if is_above else number < condition.value
 
 
-def currency_at(page: Page, at: int) -> str | None:
-    """Return the currency of a line: its own, or the one the page's data names beside it."""
-    line = page.lines[at]
-    if (own := currency_in(line.text)) is not None or not line.is_data:
+def currency_at(spot: WatchSpot) -> str | None:
+    """Return the currency of a watched number: its own, or the one the page's data names beside it."""
+    own = currency_of(spot.text, spot.number)
+    if own is not None or not is_field(spot.path):
         return own
-    return next(
-        (sign for x in Company(page).before(at) if len(x) < 5 and (sign := currency_in(x))), None
-    )
+    return next((sign for x in spot.before if len(x) < 5 and (sign := currency_in(x))), None)
 
 
 def has_number(text: str, value: str | None) -> bool:
@@ -356,6 +361,9 @@ class _ValueLook(_Looking):
         """Read a value whose every spot is where it was."""
         main, at = sure[0]
         text = self.page.lines[at].text
+        says_as_before = all(_is_same_text(s.text, self.page.lines[line].text) for s, line in sure)
+        if says_as_before and self.memory.is_true:
+            return self._proven(shown_value(text), is_true=True)
         if self._is_number:
             numbers = [number_of(spot, self.page.lines[line].text) for spot, line in sure]
             first = numbers[0]
@@ -364,14 +372,13 @@ class _ValueLook(_Looking):
             if passes(self.condition, first):
                 self._keep([line for _, line in sure], main.number)
                 return self._happened(Finding(shown_value(text)))
-        elif any(not _is_same_text(spot.text, self.page.lines[line].text) for spot, line in sure):
+        elif not says_as_before:
             return await self._changed(sure, found)
         finding, waiting = await self._news(text, [line for _, line in sure])
         self._keep([line for _, line in sure], main.number)
         if finding is not None:
             return self._happened(finding)
-        is_true = not self._is_number and self.memory.is_true
-        return self._proven(shown_value(text), is_true=is_true, waiting=waiting)
+        return self._proven(shown_value(text), waiting=waiting)
 
     async def _changed(self, sure: list[tuple[WatchSpot, int]], found: "_Finds") -> Look:
         """Decide what a status that reads another way means."""
@@ -438,11 +445,12 @@ class _ValueLook(_Looking):
         if is_mixed:
             says = [at for at in named if self._passing(lines[at].text) is not None]
         if not says:
-            return self._unproven(BlindReason.PAGE_CHANGED, sight.why)
+            return self._seen_in_words(sight, named)
         at = says[0]
         passing = self._passing(lines[at].text) if is_mixed else None
         number = number_at(lines[at].text, sight.value) if passing is None else passing
-        currency, unit = currency_at(self.page, at), currency_in(self.condition.unit or "")
+        currency = currency_at(spot_at(Company(self.page), at, number))
+        unit = currency_in(self.condition.unit or "")
         if unit is not None and currency not in (None, unit):
             why = f"it shows the price in {currency} now, not in {unit}"
             return self._unproven(BlindReason.PAGE_CHANGED, why)
@@ -453,6 +461,15 @@ class _ValueLook(_Looking):
         if not happened:
             return self._proven(text)
         return self._happened(Finding(text, doubt=sight.why if is_mixed else None))
+
+    def _seen_in_words(self, sight: questions.Sight, named: list[int]) -> Look:
+        """Tell what is said without a number, like "free" or "no open issues", with a doubt: code can't compare it."""
+        says = [at for at in named if not numbers_in(self.page.lines[at].text)]
+        quoted = numbers_in(sight.value or "")
+        if sight.happened == "no" or not says or (quoted and quoted[0]):
+            return self._unproven(BlindReason.PAGE_CHANGED, sight.why)
+        self._keep(says, 0)
+        return self._happened(Finding(shown_value(self.page.lines[says[0]].text), doubt=sight.why))
 
     def _passing(self, text: str) -> int | None:
         """Return which number of a line passes the limit; None when none does."""
@@ -479,10 +496,13 @@ class _ValueLook(_Looking):
         """Whether a new line could be the event: for a price, only one with a number past the limit."""
         if not self._is_number:
             return True
-        unit, currency = self.condition.unit, currency_in(text)
-        if unit and currency_in(unit) not in (None, currency):
-            return False
-        return any(number > 0 and passes(self.condition, number) for number in numbers_in(text)[:4])
+        unit = currency_in(self.condition.unit or "")
+        return any(
+            number > 0
+            and passes(self.condition, number)
+            and (unit is None or currency_of(text, at) == unit)
+            for at, number in enumerate(numbers_in(text)[:_NUMBERS_JUDGED])
+        )
 
 
 _Finds = list[tuple[WatchSpot, Found | None]]

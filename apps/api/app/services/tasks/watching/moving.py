@@ -12,7 +12,7 @@ from app.services.tasks.watching.lists import title_key
 from app.services.tasks.watching.looking import Proven, Watched, has_known_entries, look
 from app.services.tasks.watching.numbers import numbers_in
 from app.services.tasks.watching.page import Page
-from app.services.tasks.watching.planning import read_sentence
+from app.services.tasks.watching.planning import read_at, read_sentence
 
 #: Lost for this long, a thing is looked for; then a day later, and after that less and less often.
 _LOST_FOR: Final = timedelta(hours=1)
@@ -34,8 +34,13 @@ def is_time_to_seek(watch: TaskWatch, memory: WatchMemory, now: datetime) -> boo
 async def found_again(watched: Watched, now: datetime) -> tuple[Proven, WatchSource] | None:
     """Look for a lost thing from scratch: at the address the user gave, or anywhere when GAIA had found it itself."""
     watch, old = watched.watch, watched.watch.source
-    asked = WatchReadRequest(sentence=watch.sentence, url=None if old.is_found else old.url)
-    made = (await read_sentence(watched.user_id, asked, "UTC")).watch
+    if old.url is None:
+        return None
+    if old.is_found:
+        asked = WatchReadRequest(sentence=watch.sentence)
+        made = (await read_sentence(watched.user_id, asked, "UTC")).watch
+    else:
+        made = (await read_at(watched.user_id, watch.sentence, old.url, now)).watch
     if made is None or made.template is not watch.template or made.source.pick is None:
         return None
     page = await fetch(watched.user_id, made.source)

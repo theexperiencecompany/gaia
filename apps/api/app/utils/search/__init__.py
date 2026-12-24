@@ -20,7 +20,7 @@ from app.models.web_search_models import (
     WebSearchResult,
 )
 from app.utils.search.engine import SearchEngine
-from app.utils.search.providers import DuckDuckGoProvider, SearxngProvider
+from app.utils.search.providers import default_providers
 
 __all__ = [
     "ResearchSearchResult",
@@ -64,5 +64,5 @@ async def search_for_research(query: str, count: int = 5) -> ResearchSearchResul
 
 async def search_for_watch(query: str, count: int) -> list[SearchResultItem]:
     """Search again for something that is watched for: never cached, and only on what costs nothing."""
-    engine = SearchEngine([SearxngProvider(), DuckDuckGoProvider()])
-    return (await engine.search(query, count)).results
+    free = [provider for provider in default_providers() if not provider.monthly_free_limit]
+    return (await SearchEngine(free).search(query, count)).results

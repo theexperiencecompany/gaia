@@ -6,7 +6,13 @@ import pytest
 
 from app.services.tasks.watching import documents
 from app.services.tasks.watching.documents import TooLongError, json_page, read_page
-from app.services.tasks.watching.numbers import currency_in, numbers_in, shape, whole_prices
+from app.services.tasks.watching.numbers import (
+    currency_in,
+    currency_of,
+    numbers_in,
+    shape,
+    whole_prices,
+)
 from app.services.tasks.watching.page import Page
 
 URL = "https://shop.example/desk"
@@ -65,6 +71,30 @@ def test_every_number_of_a_line_is_read_in_order() -> None:
 )
 def test_a_currency_has_one_name_however_it_is_written(text: str, currency: str | None) -> None:
     assert currency_in(text) == currency
+
+
+@pytest.mark.parametrize(
+    ("text", "which", "currency"),
+    [
+        ("1.00 USD = 92.87 INR", 0, "$"),
+        ("1.00 USD = 92.87 INR", 1, "₹"),
+        ("$20 (about €18)", 1, "€"),
+        ("Price in USD: 20", 0, "$"),
+        ("$1 off, was €20, now 18", 2, None),
+        ("20", 0, None),
+        ("Free", 0, None),
+    ],
+)
+def test_a_number_is_in_the_currency_written_against_it(
+    text: str, which: int, currency: str | None
+) -> None:
+    assert currency_of(text, which) == currency
+
+
+def test_the_last_digits_of_a_rate_drawn_smaller_belong_to_it() -> None:
+    page = _html("<p>1.00 USD = <b>92.87<span>2069</span></b> INR</p><div>1.08<i>51</i> USD</div>")
+    assert _texts(page) == ["1.00 USD = 92.872069 INR", "1.0851 USD"]
+    assert _texts(_html("<p>$89.99<b>20% off</b></p>")) == ["$89.99 20% off"]
 
 
 def test_a_price_drawn_in_pieces_is_one_price() -> None:
