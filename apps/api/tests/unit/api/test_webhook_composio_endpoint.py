@@ -563,7 +563,6 @@ class TestDeliveryGuards:
         redis.client.set.assert_awaited_once_with("webhook:composio:mark-1", "1", ex=3600)
 
     @pytest.mark.usefixtures("_accepted_delivery")
-    @pytest.mark.regression
     async def test_a_delivery_that_could_not_be_queued_is_done_when_composio_sends_it_again(
         self, unauthed_client: AsyncClient
     ) -> None:
@@ -789,7 +788,6 @@ class TestBackgroundTriggerProcessing:
             data={"payload": 1},
         )
 
-    @pytest.mark.regression
     async def test_a_stopping_worker_leaves_the_event_to_be_run_again(self) -> None:
         """Regression: an event Composio got a 200 for was lost when a deploy cut its work off."""
         handler = MagicMock(process_event=AsyncMock(side_effect=asyncio.CancelledError))
