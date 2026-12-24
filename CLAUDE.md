@@ -2,6 +2,8 @@
 
 GAIA is a proactive personal AI assistant — full-stack Nx monorepo with a Next.js frontend, FastAPI/LangGraph backend, React Native mobile app, Electron desktop app, and Discord/Slack/Telegram bots.
 
+**Before writing words a user will see, or designing a screen that explains GAIA, read the `about-gaia` skill** (`.agents/skills/about-gaia/`): what GAIA is, who it's for, the vision, and how to describe it without shrinking it to email and calendar.
+
 ## Engineering Discipline
 
 - Use best practices and write clean, idiomatic code every time. No shortcuts, no half-measures.
