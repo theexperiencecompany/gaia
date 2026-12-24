@@ -142,6 +142,31 @@ jobs:
           pnpm --filter ./apps/web exec wrangler deploy --config wrangler.jsonc \
             --tag "${GITHUB_SHA::7}" --message "GitHub Actions: ${GITHUB_ACTOR} run ${GITHUB_RUN_ID}"
 
+      # The build was booted before the merge (web-build.yml); this is the real site, with the real
+      # assets, cache and routes. Nothing rolls back: the pages of an older version are cached under
+      # its own build, so a fix forward is as quick. A red run ships again with the next green one.
+      - name: Read the live website as a visitor
+        if: steps.freshness.outputs.stale != 'true'
+        id: smoke
+        env:
+          PROD_ORIGIN: https://api.heygaia.io
+          PROD_WEB_ORIGIN: https://heygaia.io
+        run: bash scripts/ci/deploy.sh web-smoke
+
+      - name: Notify - the live website fails its check
+        if: failure() && steps.smoke.outcome == 'failure'
+        continue-on-error: true
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+          STATE: deploy_failed
+          SUBJECT: website ${{ github.sha }} is live ${{ steps.smoke.outputs.verdict == 'fail' && 'but fails visitors' || '; its check could not decide' }}
+          IMPACT: ${{ steps.smoke.outputs.verdict == 'fail' && 'broken pages for visitors now.' || 'unknown for visitors.' }}
+          CAUSE: ${{ steps.smoke.outputs.summary || 'the check crashed before writing a verdict' }}
+          ACTION: open the site; if it is broken, revert the change through the merge queue.
+          CLEARS_WHEN: a website deploy whose check passes
+        run: bash scripts/ci/deploy.sh notify
+
       - name: Report deploy duration
         if: always() && steps.t0.outcome == 'success'
         run: |
@@ -162,7 +187,7 @@ jobs:
           echo "This run is behind master tip; HEAD, or the next green run that touches web, deploys the superset. No prod write, no rollback needed." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Fail visibly on deploy error
-        if: failure() && steps.freshness.outcome == 'success' && steps.freshness.outputs.stale != 'true'
+        if: failure() && steps.freshness.outcome == 'success' && steps.freshness.outputs.stale != 'true' && steps.smoke.outcome != 'failure'
         run: |
           echo "::error title=Cloudflare deploy failed::wrangler deploy failed — check CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID and worker logs"
           echo "### ❌ Production deploy failed" >> "$GITHUB_STEP_SUMMARY"

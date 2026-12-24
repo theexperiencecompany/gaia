@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Read production as an anonymous visitor after a backend deploy and decide whether it holds.
+"""Read production as an anonymous visitor after a deploy and decide whether it holds.
 
-The targets are prod-smoke-targets.toml. Each is retried; a fail-gated target wrong on every
+The targets are prod-smoke-targets.toml after a backend deploy, web-smoke-targets.toml after a web one. Each is retried; a fail-gated target wrong on every
 attempt fails the deploy job (verdict fail), anything that recovers or only a warn-gated
 target breaks warns (verdict warn). A burst of the reads a web build starts with checks the
 anonymous rate limit. No target reachable at all is the runner's problem, not the release's:
@@ -14,17 +14,20 @@ from __future__ import annotations
 import argparse
 import ast
 from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from enum import StrEnum
 import http.client
 import json
 import os
 from pathlib import Path
+import re
 import sys
 import time
 import tomllib
 from typing import override
 import urllib.error
+import urllib.parse
 import urllib.request
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -47,6 +50,11 @@ BURST_SHARE = 4
 BODY_HEAD_BYTES = 200
 NEXT_ERROR_MARKER = b"__next_error__"
 TOO_MANY_REQUESTS = 429
+#: Cloudflare sets it on an answer of its own (a bot challenge), which says nothing about the page.
+CHALLENGE_HEADER = "cf-mitigated"
+#: Scripts read at once: a page names about 40.
+SCRIPT_READS = 16
+PAGE_SCRIPT = re.compile(r'<script[^>]+src="(/_next/static/[^"?]+\.js)')
 OK = 200
 
 
@@ -100,6 +108,8 @@ class Target:
     json_nonempty: str | None = None
     html: str | None = None
     slugs_from: str | None = None
+    #: Also load every script the page names: a page whose code is gone looks fine and does nothing.
+    scripts: bool = False
 
     @classmethod
     def parse(cls, raw: dict[str, object]) -> Target:
@@ -124,6 +134,7 @@ class Target:
             json_nonempty=_optional_str(raw.get("json_nonempty")),
             html=_optional_str(raw.get("html")),
             slugs_from=_optional_str(raw.get("slugs_from")),
+            scripts=raw.get("scripts") is True,
         )
 
 
@@ -177,7 +188,9 @@ class Outcome:
 
     @property
     def unreachable(self) -> bool:
-        return bool(self.replies) and all(reply.status is None for reply in self.replies)
+        return bool(self.replies) and all(
+            reply.status is None or CHALLENGE_HEADER in reply.headers for reply in self.replies
+        )
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -262,12 +275,28 @@ class Pacing:
     timeout: float = REQUEST_TIMEOUT_SECONDS
 
 
+def scripts_problem(url: str, page: Reply, timeout: float) -> str | None:
+    """Why a page's own code does not load, or None."""
+    paths = list(dict.fromkeys(PAGE_SCRIPT.findall(page.body.decode("utf-8", "replace"))))
+    if not paths:
+        return "page names no script of its own"
+    urls = [urllib.parse.urljoin(url, path) for path in paths]
+    with ThreadPoolExecutor(SCRIPT_READS) as pool:
+        replies = list(pool.map(lambda script: fetch(script, timeout), urls))
+    for path, reply in zip(paths, replies, strict=True):
+        if reply.status != OK or "javascript" not in reply.headers.get("content-type", ""):
+            return f"its script {path} answered {reply.status or reply.error}"
+    return None
+
+
 def check_target(target: Target, url: str, pacing: Pacing) -> Outcome:
     """Read url until it passes or the attempts run out; a 429 waits its Retry-After instead."""
     outcome = Outcome(target, url)
     for attempt in range(pacing.attempts):
         reply = fetch(url, pacing.timeout)
         problem = problem_of(target, reply)
+        if problem is None and target.scripts:
+            problem = scripts_problem(url, reply, pacing.timeout)
         outcome.replies.append(reply)
         outcome.problems.append(problem)
         if problem is None or attempt == pacing.attempts - 1:
@@ -419,6 +448,8 @@ class Origins:
 
     api: str
     web: str
+    #: A query no visitor has sent, so a page comes from the version just deployed, not a cache.
+    fresh: str = ""
 
     def __post_init__(self) -> None:
         for origin in (self.api, self.web):
@@ -428,7 +459,8 @@ class Origins:
     def url(self, target: Target, slug: str) -> str:
         base = self.api if target.base is Base.API else self.web
         path = target.path.replace("{slug}", slug).replace("{url_slug}", slug.replace("_", "-"))
-        return base.rstrip("/") + path
+        query = f"?smoke={self.fresh}" if self.fresh and target.base is Base.WEB else ""
+        return base.rstrip("/") + path + query
 
 
 def run(
@@ -495,6 +527,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--api", required=True, help="the API's public origin")
     parser.add_argument("--web", required=True, help="the web app's public origin")
+    parser.add_argument("--fresh", default="", help="a value that makes each page's URL new")
     parser.add_argument("--targets", type=Path, default=TARGETS_FILE)
     parser.add_argument("--limits-file", type=Path, default=LIMITS_FILE)
     parser.add_argument("--retry-delay", type=float, default=RETRY_DELAY_SECONDS)
@@ -504,7 +537,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     burst_size = anonymous_ceiling(args.limits_file) // BURST_SHARE
     pacing = Pacing(retry_delay=args.retry_delay, timeout=args.timeout)
     verdict, report = run(
-        load_targets(args.targets), Origins(args.api, args.web), burst_size, pacing
+        load_targets(args.targets), Origins(args.api, args.web, args.fresh), burst_size, pacing
     )
     publish(verdict, report)
     print(f"smoke: verdict {verdict} — {VERDICT_MEANING[verdict]}")

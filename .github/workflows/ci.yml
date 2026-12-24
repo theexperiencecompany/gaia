@@ -978,6 +978,8 @@ jobs:
     needs: [detect]
     if: ${{ !cancelled() && contains(fromJSON(needs.detect.outputs.jobs), 'web-build') }}
     uses: ./.github/workflows/web-build.yml
+    with:
+      queue_verified: ${{ needs.detect.outputs.tier == 'verified' }}
     permissions:
       contents: read
       deployments: write
