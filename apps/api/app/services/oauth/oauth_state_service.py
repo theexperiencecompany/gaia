@@ -9,15 +9,17 @@ Provides secure state token management for OAuth flows to prevent:
 Uses Redis for temporary state storage with automatic expiration.
 """
 
+import hashlib
 import secrets
 from typing import TypedDict, cast
 
 from pydantic import TypeAdapter, ValidationError
 
+from app.constants.auth import MOBILE_CONNECT_DEEP_LINK, MOBILE_CONNECT_RETURN_PATH
 from app.constants.cache import STATE_KEY_PREFIX, STATE_TOKEN_TTL
 from app.constants.log_tags import LogTag
 from app.db.redis import redis_cache
-from app.models.oauth_models import OAuthStateData
+from app.models.oauth_models import ConnectStart, OAuthStateData
 from shared.py.wide_events import OAuthContext, log
 
 _OAUTH_STATE_ADAPTER = TypeAdapter(OAuthStateData)
@@ -30,9 +32,28 @@ class _StoredOAuthState(TypedDict, total=False):
     redirect_path: str
     integration_id: str
     connected_account_id: str
+    started_from: str
+    browser_proof: str
+    replaces_account_id: str
 
 
-async def create_oauth_state(user_id: str, redirect_path: str, integration_id: str) -> str:
+#: What a state reads as when the connect that minted it had none.
+_ABSENT = {
+    "connected_account_id": "",
+    "started_from": "",
+    "browser_proof": "",
+    "replaces_account_id": "",
+}
+
+
+def browser_proof(nonce: str) -> str:
+    """Return the digest of a connect link's cookie, the form the state keeps it in."""
+    return hashlib.sha256(nonce.encode()).hexdigest()
+
+
+async def create_oauth_state(
+    user_id: str, redirect_path: str, integration_id: str, start: ConnectStart | None = None
+) -> str:
     """Create a secure state token for OAuth flow, stored in Redis with expiration.
 
     Uses a 32-byte cryptographically secure random token and validates the
@@ -66,6 +87,11 @@ async def create_oauth_state(user_id: str, redirect_path: str, integration_id: s
         "redirect_path": redirect_path,
         "integration_id": integration_id,
     }
+    if start is not None:
+        state_data["started_from"] = start.entry.value
+        state_data["replaces_account_id"] = start.replaces_account_id
+        if start.browser_nonce:
+            state_data["browser_proof"] = browser_proof(start.browser_nonce)
 
     await redis_client.hset(state_key, mapping=state_data)
     await redis_client.expire(state_key, STATE_TOKEN_TTL)
@@ -113,10 +139,7 @@ async def validate_and_consume_oauth_state(
             return None
 
         try:
-            # Only a Composio connect attaches an account, so its absence is an empty id.
-            result: OAuthStateData = _OAUTH_STATE_ADAPTER.validate_python(
-                {"connected_account_id": "", **state_data}
-            )
+            result: OAuthStateData = _OAUTH_STATE_ADAPTER.validate_python({**_ABSENT, **state_data})
         except ValidationError:
             log.warning(f"{LogTag.OAUTH} Incomplete OAuth state data for token")
             return None
@@ -138,6 +161,13 @@ async def validate_and_consume_oauth_state(
             error_type=type(e).__name__,
         )
         return None
+
+
+def connect_return_url(frontend_url: str, redirect_path: str) -> str:
+    """Return where a connect callback sends the browser: the web page at redirect_path, or the phone app."""
+    if redirect_path == MOBILE_CONNECT_RETURN_PATH:
+        return MOBILE_CONNECT_DEEP_LINK
+    return f"{frontend_url}{redirect_path}"
 
 
 def is_safe_redirect_path(path: str) -> bool:

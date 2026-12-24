@@ -1,6 +1,7 @@
 import type { UpdateIntegrationAccountRequest } from "@shared/api/generated";
 import { integrationPagePath } from "@/features/integrations/constants/connect";
 import { api } from "@/lib/api/typed";
+import { getElectronAPI } from "@/lib/electron/api";
 import { sanitizeRedirectUrl } from "@/lib/url-safety";
 import type {
   AddIntegrationOutcome,
@@ -9,6 +10,22 @@ import type {
   CreateCustomIntegrationRequest,
   IntegrationConnectOptions,
 } from "../types";
+
+/** The desktop app signs in through the person's own browser, on a GAIA link that browser may finish. */
+const signInPlace = () => (getElectronAPI() ? "desktop" : "web");
+
+/** Go to an app's sign-in: this tab leaves for it, while the desktop app stays and opens a browser. */
+function leaveForSignIn(redirectUrl: string): "redirecting" | "opened" {
+  const safeUrl = sanitizeRedirectUrl(redirectUrl);
+  if (!safeUrl) throw new Error("Invalid redirect URL received from server");
+  const desktop = getElectronAPI();
+  if (desktop) {
+    desktop.openExternal(safeUrl);
+    return "opened";
+  }
+  window.location.href = safeUrl;
+  return "redirecting";
+}
 
 export const integrationsApi = {
   /**
@@ -70,6 +87,7 @@ export const integrationsApi = {
         path: { integration_id: integrationId.toLowerCase() },
         body: {
           redirect_path: redirectPath,
+          return_to: signInPlace(),
           bearer_token: bearerToken,
           account_id: accountId,
         },
@@ -77,12 +95,7 @@ export const integrationsApi = {
     );
 
     if (response.status === "redirect" && response.redirectUrl) {
-      const safeUrl = sanitizeRedirectUrl(response.redirectUrl);
-      if (!safeUrl) {
-        throw new Error("Invalid redirect URL received from server");
-      }
-      window.location.href = safeUrl;
-      return { ...response, status: "redirecting" };
+      return { ...response, status: leaveForSignIn(response.redirectUrl) };
     }
 
     if (response.status === "error") {
@@ -217,17 +230,16 @@ export const integrationsApi = {
       "/api/v1/integrations/public/{integration_id}/add",
       {
         path: { integration_id: integrationId },
-        body: { redirect_path: redirectPath, bearer_token: bearerToken },
+        body: {
+          redirect_path: redirectPath,
+          return_to: signInPlace(),
+          bearer_token: bearerToken,
+        },
       },
     );
 
     if (response.status === "redirect" && response.redirectUrl) {
-      const safeUrl = sanitizeRedirectUrl(response.redirectUrl);
-      if (!safeUrl) {
-        throw new Error("Invalid redirect URL received from server");
-      }
-      window.location.href = safeUrl;
-      return { ...response, status: "redirecting" };
+      return { ...response, status: leaveForSignIn(response.redirectUrl) };
     }
 
     // Return bearer_required as a special status instead of throwing

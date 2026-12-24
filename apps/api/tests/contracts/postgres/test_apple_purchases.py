@@ -735,14 +735,14 @@ async def test_several_seats_bought_at_once_give_one_account_pro_and_are_reporte
     """Whoever paid is not left without Pro; the seats nobody can use are for a person to sort out."""
     user_id = await make_user(new_object_id())
     with patch.object(purchases, "log") as logged:
-        await _notify(apple, user_id, "SUBSCRIBED", 1, quantity=5)
+        await _notify(apple, user_id, "SUBSCRIBED", 1, quantity=2)
         await _notify(apple, user_id, "DID_CHANGE_RENEWAL_STATUS", 2)
 
     seats = "SELECT user_id, status, quantity FROM subscriptions"
-    assert await _rows(pg_engine, seats) == [(user_id, "active", 5)]
+    assert await _rows(pg_engine, seats) == [(user_id, "active", 2)]
     [reported] = logged.error.call_args_list
     assert reported.kwargs == {
         "subscription_id": "2000000001",
-        "quantity": 5,
+        "quantity": 2,
         "user_id": user_id,
     }
