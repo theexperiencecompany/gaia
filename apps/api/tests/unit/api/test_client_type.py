@@ -3,7 +3,12 @@
 import pytest
 from starlette.requests import Request
 
-from app.api.v1.middleware.client_type import CLIENT_TYPE_HEADER, request_client_source
+from app.api.v1.middleware.client_type import (
+    CLIENT_TYPE_HEADER,
+    request_client_source,
+    request_connect_entry,
+)
+from app.constants.integrations import ConnectEntry
 from app.models.chat_models import ConversationSource
 
 
@@ -41,3 +46,16 @@ class TestRequestClientSource:
     def test_anything_else_is_the_web_app(self, client_type: str | None) -> None:
         """Only the two apps may declare themselves: a forged bot or system source would reroute delivery."""
         assert request_client_source(_request(client_type)) is ConversationSource.WEB
+
+    @pytest.mark.parametrize(
+        ("client_type", "entry"),
+        [
+            ("mobile", ConnectEntry.PHONE),
+            ("desktop", ConnectEntry.DESKTOP),
+            (None, ConnectEntry.WEB),
+        ],
+    )
+    def test_a_sign_in_is_started_from_the_client_that_asked(
+        self, client_type: str | None, entry: ConnectEntry
+    ) -> None:
+        assert request_connect_entry(_request(client_type)) is entry

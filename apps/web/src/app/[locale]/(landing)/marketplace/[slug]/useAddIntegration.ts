@@ -4,7 +4,10 @@ import { useMemo, useState } from "react";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { integrationsApi } from "@/features/integrations/api/integrationsApi";
 import { invalidateIntegrationCaches } from "@/features/integrations/api/queryKeys";
-import { integrationPagePath } from "@/features/integrations/constants/connect";
+import {
+  finishInBrowserMessage,
+  integrationPagePath,
+} from "@/features/integrations/constants/connect";
 import { useBearerTokenModal } from "@/features/integrations/hooks/useBearerTokenModal";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import type { PublicIntegrationResponse } from "@/features/integrations/types";
@@ -72,6 +75,14 @@ export function useAddIntegration(integration: PublicIntegrationResponse) {
 
       if (result.status === "redirecting") {
         toast.loading("Redirecting to authorize...", { id: loadingToast });
+        return;
+      }
+
+      if (result.status === "opened") {
+        toast.info(finishInBrowserMessage(integration.name), {
+          id: loadingToast,
+        });
+        setIsAdding(false);
         return;
       }
 
