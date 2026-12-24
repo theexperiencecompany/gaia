@@ -6,6 +6,7 @@ import asyncio
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
+from zoneinfo import ZoneInfo
 
 import pytest
 from sqlalchemy import insert, text
@@ -51,7 +52,11 @@ KOLKATA = "Asia/Kolkata"
 NOW = datetime.now(UTC).replace(microsecond=0)
 MINUTE = timedelta(minutes=1)
 HOUR = timedelta(hours=1)
-DAILY = {"kind": "schedule", "cron": "0 9 * * *"}
+#: Half a day from now on her clock: a test that looks an hour ahead must not find it due.
+DAILY = {
+    "kind": "schedule",
+    "cron": f"0 {(NOW + 12 * HOUR).astimezone(ZoneInfo(KOLKATA)).hour} * * *",
+}
 OK = RunResult(status="success", summary="Done")
 HARMLESS = RunResult(status="failed", end_reason=RunEndReason.AGENT_ERROR, changed_something=False)
 
