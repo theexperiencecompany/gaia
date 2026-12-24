@@ -43,22 +43,22 @@ export function ConnectLinkOtherAccount({
   return (
     <>
       <ConnectLinkLogos preview={preview} />
-      <h1 className="mb-2 text-balance text-xl font-semibold text-white">
+      <h1 className="mb-2 text-balance text-xl font-semibold text-ink-strong">
         This link is for another GAIA account
       </h1>
-      <p className="mb-4 text-pretty wrap-break-word text-sm text-zinc-300">
+      <p className="mb-4 text-pretty wrap-break-word text-sm text-ink-body">
         It connects {preview.integration_name} to{" "}
         {account ? (
-          <span className="font-medium text-white">{account}</span>
+          <span className="font-medium text-ink-strong">{account}</span>
         ) : (
           "a different account"
         )}
         .
         <br />
         You&apos;re signed in as{" "}
-        <span className="font-medium text-white">{signedInAs}</span>.
+        <span className="font-medium text-ink-strong">{signedInAs}</span>.
       </p>
-      <p className="mb-6 text-balance wrap-break-word text-sm text-zinc-500">
+      <p className="mb-6 text-balance wrap-break-word text-sm text-ink-muted">
         {account
           ? `If you don't know ${account}, don't connect.`
           : "If you didn't ask for this link, don't connect."}
@@ -68,7 +68,7 @@ export function ConnectLinkOtherAccount({
         <RaisedButton
           type="button"
           size="lg"
-          color="#00bbff"
+          tone="accent"
           className="w-full font-medium"
           onClick={() => router.push("/")}
         >
