@@ -1002,7 +1002,7 @@ class TestRequireOwner:
         assert refused.value.status_code == HTTPStatus.FORBIDDEN
         assert refused.value.to_dict() == {
             "message": "The owner is not a GAIA user",
-            "why": "only a user may own a todo or workflow or have an agent act for them; "
+            "why": "only a user may own a task or have an agent act for them; "
             "the template owner owns templates and never acts",
             "code": "owner_not_a_user",
             "owner_id": NOT_A_USER_ID,

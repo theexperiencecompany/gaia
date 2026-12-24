@@ -43,6 +43,7 @@ from shared.py.analytics.context import current_analytics_context
 NOW = datetime(2027, 1, 4, 3, 30, tzinfo=UTC)
 MAIL = "gmail_new_message"
 OF_THREAD = {"field_name": "thread_id", "operator": "equals", "value": "t-1"}
+ONLY_IF = {"kind": "authored", "condition": "It has an invoice", "author": "user", "enabled": True}
 
 
 @pytest.fixture
@@ -108,11 +109,12 @@ async def _told(world: World) -> list[dict[str, object]]:
 async def test_an_event_is_judged_by_what_the_task_says_and_the_threads_it_follows(
     world: World, seams: Seams
 ) -> None:
-    trigger = await _listener(world, conditions=[OF_THREAD])
+    trigger = await _listener(world, conditions=[OF_THREAD], gate=ONLY_IF)
     event = _mail()
 
     assert await offer(trigger, event, NOW)
 
+    assert trigger.gate is not None
     seams.gate.assert_awaited_once_with(
         trigger.gate,
         GatedJob(
@@ -347,7 +349,7 @@ async def test_one_deleted_while_its_event_was_judged_is_not_finished(
     ],
 )
 async def test_only_mail_of_its_own_thread_keeps_a_followed_thread_another_week(
-    world: World, trigger_name: str, thread: str, lives_on: bool
+    world: World, seams: Seams, trigger_name: str, thread: str, lives_on: bool
 ) -> None:
     task = await making.make_task(
         ME,
@@ -362,4 +364,6 @@ async def test_only_mail_of_its_own_thread_keeps_a_followed_thread_another_week(
         trigger, replace(_mail(payload={"thread_id": thread}), trigger_name=trigger_name), NOW
     )
 
+    # Mail on its own thread is a conversation, whether or not a condition names the thread.
+    assert last_await(seams.gate).args[1].tracked_threads == frozenset({"t-1"})
     assert (await _task(task.id)).expires_at == (NOW + timedelta(days=7) if lives_on else None)

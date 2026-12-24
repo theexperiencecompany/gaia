@@ -21,6 +21,7 @@ from tests.contracts.postgres.mail_world import (
     decision,
 )
 from tests.contracts.postgres.task_world import ME
+from tests.helpers import ensure_postgres_conversation
 from tests.integration_account_factories import make_integration_account, make_integration_record
 
 from app.agents.core.background.todo_run import FinishedTodoRun, TodoRunRequest
@@ -60,7 +61,7 @@ from app.models.task_models import (
 )
 from app.models.wait_models import WaitDocument
 from app.models.workflow_models import TriggerType
-from app.schemas.tasks import DueInput, TaskCreateRequest
+from app.schemas.tasks import DueInput, TaskCreateRequest, TaskUpdateRequest
 from app.services.canvas_markdown import CANVAS_TEMPLATE, section_body
 from app.services.conversation_service import get_or_create_task_conversation
 from app.services.delivery.chat_channel import ChatChannel
@@ -888,6 +889,40 @@ async def test_a_thread_that_comes_back_keeps_its_task_and_its_draft(
     assert (opened.task.id, opened.came_back, opened.task.completed_at) == (task, True, None)
     assert (await _kept(task)) == MailThread(last_message_id=back, draft=draft)
     assert opened.task.flags == []
+
+
+@pytest.mark.parametrize("body", ["He wants a call first", None], ids=["new words", "no words"])
+async def test_a_thread_that_is_back_says_what_gaia_now_says_of_it_and_keeps_the_rest(
+    db: AsyncEngine, gmail: Mailbox, monkeypatch: pytest.MonkeyPatch, body: str | None
+) -> None:
+    monkeypatch.setattr(threads, "_messages_in", lambda _ref: [])
+    gmail.receive(THREAD, NOW)
+    begun = REQUEST.model_copy(update={"body": "Get his price"})
+    first = (await threads.open_thread(ME, REF, begun, KOLKATA, TaskExtras())).task
+    trip = await writing.create_task(ME, REQUEST.model_copy(update={"title": "Trip"}), KOLKATA)
+    await writing.update_task(ME, first.id, TaskUpdateRequest(is_done=True), KOLKATA)
+    await ensure_postgres_conversation(db, "chat-b", ME)
+    asked = {
+        "title": "Rahul, call",
+        "body": body,
+        "priority": "high",
+        "delivery": "silent",
+        "reads_only_from_apps": True,
+        "parent_id": trip.id,
+    }
+    request = TaskCreateRequest.model_validate({"assignee": "gaia", **asked})
+    extras = TaskExtras(source_conversation_id="chat-b", flags=[TaskFlag.NEEDS_REPLY])
+
+    back = (await threads.open_thread(ME, REF, request, KOLKATA, extras)).task
+
+    assert (back.id, back.completed_at) == (first.id, None)
+    assert back.model_dump(mode="json", include=set(asked)) == {
+        **asked,
+        "body": body or "Get his price",
+    }
+    assert back.flags == [TaskFlag.NEEDS_REPLY]
+    # GAIA wrote its title in that chat, so only what they typed there counts as asked for.
+    assert (back.source_conversation_id, back.worded_through_seq) == ("chat-b", 0)
 
 
 async def test_a_look_the_user_asked_for_tells_them_with_no_news(

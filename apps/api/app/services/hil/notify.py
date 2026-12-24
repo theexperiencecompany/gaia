@@ -2,8 +2,8 @@
 
 The approval's entry in the conversation log is its record: open clients render
 it off the events stream and a bot's conversation follower asks about it. One asked
-in a chat of GAIA's own apps wakes the phone. One asked in GAIA's own work (a task's
-or a task's chat) has no follower, so it goes to the one place that work's results
+in a chat of GAIA's own apps wakes the phone. One asked in GAIA's own work (a run in
+its task's chat) has no follower, so it goes to the one place that work's results
 go to: the phone, or a chat app where a reply answers it (open_items.py). GAIA writes each message
 from the facts (tell.py); one tell keyed by what waits, so a replayed gate tells once.
 

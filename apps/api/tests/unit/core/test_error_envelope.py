@@ -413,7 +413,7 @@ def test_an_owner_who_is_not_a_user_is_a_403_that_names_the_id_only_to_the_logs(
     assert (error.status_code, error.public) == (403, {})
     assert error.to_dict() == {
         "message": "The owner is not a GAIA user",
-        "why": "only a user may own a todo or workflow or have an agent act for them; "
+        "why": "only a user may own a task or have an agent act for them; "
         "the template owner owns templates and never acts",
         "code": "owner_not_a_user",
         "owner_id": "system",
