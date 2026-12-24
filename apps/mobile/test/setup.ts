@@ -27,6 +27,9 @@ vi.mock("react-native-worklets", () => ({
   scheduleOnUI: () => undefined,
   scheduleOnRN: (run: () => void) => run(),
 }));
+vi.mock("react-native-keyboard-controller", () => ({
+  useKeyboardHandler: () => undefined,
+}));
 vi.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 59, bottom: 34, left: 0, right: 0 }),
 }));

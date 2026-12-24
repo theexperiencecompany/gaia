@@ -28,10 +28,6 @@ export const useAnimatedStyle = () => ({});
 export const useAnimatedReaction = () => undefined;
 export const useAnimatedRef = () => useRef(null);
 export const useScrollOffset = () => useSharedValue(0);
-export const useAnimatedKeyboard = () => ({
-  height: useSharedValue(0),
-  state: useSharedValue(0),
-});
 export const useReducedMotion = () => false;
 export const withSpring = arrive;
 export const withTiming = arrive;
@@ -43,7 +39,6 @@ export const scrollTo = () => undefined;
 export const interpolate = () => 1;
 export const interpolateColor = () => "#000000";
 export const Easing = { bezier: () => undefined };
-export const KeyboardState = { OPEN: 2 };
 export const LayoutAnimationConfig = ({ children }: { children: ReactNode }) =>
   children;
 /** An animated view is never flattened away. */

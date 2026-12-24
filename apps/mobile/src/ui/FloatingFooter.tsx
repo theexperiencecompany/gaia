@@ -1,9 +1,8 @@
-import { Children, type ReactNode, useEffect } from "react";
-import { Keyboard, Platform, StyleSheet, View } from "react-native";
+import { Children, type ReactNode } from "react";
+import { StyleSheet, View } from "react-native";
+import { useKeyboardHandler } from "react-native-keyboard-controller";
 import Animated, {
-  KeyboardState,
   type SharedValue,
-  useAnimatedKeyboard,
   useAnimatedStyle,
   useDerivedValue,
   useSharedValue,
@@ -24,33 +23,22 @@ export interface FooterSpace {
   rest: number;
 }
 
-/**
- * Follows the keyboard on every frame. The call is deprecated for
- * react-native-keyboard-controller, which needs a new native build: swap it in with the next one.
- */
+/** Follows the keyboard itself on every frame, also under a finger that pulls it down. */
 export function useFooterSpace(): FooterSpace {
   const rest = Math.max(useSafeAreaInsets().bottom, FOOTER_GAP_BELOW);
-  const keyboard = useAnimatedKeyboard();
   const height = useSharedValue(0);
-  const announced = useSharedValue(0);
-  useEffect(() => {
-    if (Platform.OS !== "ios") return;
-    const listener = Keyboard.addListener(
-      "keyboardWillShow",
-      ({ endCoordinates }) => announced.set(endCoordinates.height),
-    );
-    return () => listener.remove();
-  }, [announced]);
-  const lift = useDerivedValue(() => {
-    const measured = keyboard.height.get();
-    // Once it is up, Reanimated measures one of the keyboard's views, which can be shorter than
-    // what iOS says it covers.
-    const covered =
-      keyboard.state.get() === KeyboardState.OPEN
-        ? Math.max(measured, announced.get())
-        : measured;
-    return Math.max(0, covered + FOOTER_GAP_BELOW - rest);
-  });
+  const covered = useSharedValue(0);
+  const follow = (keyboard: { height: number }) => {
+    "worklet";
+    covered.set(keyboard.height);
+  };
+  // Not onStart: on iOS it already has the height the keyboard is going to.
+  useKeyboardHandler({ onMove: follow, onInteractive: follow, onEnd: follow }, [
+    covered,
+  ]);
+  const lift = useDerivedValue(() =>
+    Math.max(0, covered.get() + FOOTER_GAP_BELOW - rest),
+  );
   return { height, lift, rest };
 }
 

@@ -21,6 +21,7 @@ import { HeroUINativeProviderRaw } from "heroui-native/provider-raw";
 import { useEffect } from "react";
 import { AppState } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Toaster } from "sonner-native";
 import { ActionSheetHost } from "@/components/card-kit/show-actions";
@@ -98,49 +99,55 @@ export default function RootLayout() {
       style={{ flex: 1, backgroundColor: colors.bg }}
       onStartShouldSetResponderCapture={noteTouch}
     >
-      <SafeAreaProvider>
-        <QueryClientProvider client={queryClient}>
-          <HeroUINativeProviderRaw config={HEROUI}>
-            <ThemeProvider value={THEME}>
-              <Stack
-                screenOptions={{
-                  headerShown: false,
-                  contentStyle: { backgroundColor: colors.bg },
-                  animation: "fade",
-                  animationDuration: 220,
-                }}
-              >
-                <Stack.Screen name="index" />
-                <Stack.Screen name="login" />
-                <Stack.Screen
-                  name="onboarding"
-                  options={{ gestureEnabled: false }}
-                />
-                <Stack.Screen name="auth/qr" />
-                <Stack.Screen name="auth/scan" />
-                <Stack.Screen name="auth/callback" />
-                <Stack.Screen
-                  name="settings"
-                  options={{ animation: "default" }}
-                />
-                <Stack.Screen
-                  name="image"
-                  options={{ presentation: "fullScreenModal" }}
-                />
-                <Stack.Screen
-                  name="artifact"
-                  options={{ presentation: "modal" }}
-                />
-                <Stack.Screen name="file" options={{ presentation: "modal" }} />
-              </Stack>
-            </ThemeProvider>
-            <StatusBar style="light" />
-            <ActionSheetHost />
-            <Toaster theme="dark" position="top-center" />
-            <SelfUpdate />
-          </HeroUINativeProviderRaw>
-        </QueryClientProvider>
-      </SafeAreaProvider>
+      {/* Preloading raises a hidden keyboard at launch, which our own listeners would hear. */}
+      <KeyboardProvider preload={false}>
+        <SafeAreaProvider>
+          <QueryClientProvider client={queryClient}>
+            <HeroUINativeProviderRaw config={HEROUI}>
+              <ThemeProvider value={THEME}>
+                <Stack
+                  screenOptions={{
+                    headerShown: false,
+                    contentStyle: { backgroundColor: colors.bg },
+                    animation: "fade",
+                    animationDuration: 220,
+                  }}
+                >
+                  <Stack.Screen name="index" />
+                  <Stack.Screen name="login" />
+                  <Stack.Screen
+                    name="onboarding"
+                    options={{ gestureEnabled: false }}
+                  />
+                  <Stack.Screen name="auth/qr" />
+                  <Stack.Screen name="auth/scan" />
+                  <Stack.Screen name="auth/callback" />
+                  <Stack.Screen
+                    name="settings"
+                    options={{ animation: "default" }}
+                  />
+                  <Stack.Screen
+                    name="image"
+                    options={{ presentation: "fullScreenModal" }}
+                  />
+                  <Stack.Screen
+                    name="artifact"
+                    options={{ presentation: "modal" }}
+                  />
+                  <Stack.Screen
+                    name="file"
+                    options={{ presentation: "modal" }}
+                  />
+                </Stack>
+              </ThemeProvider>
+              <StatusBar style="light" />
+              <ActionSheetHost />
+              <Toaster theme="dark" position="top-center" />
+              <SelfUpdate />
+            </HeroUINativeProviderRaw>
+          </QueryClientProvider>
+        </SafeAreaProvider>
+      </KeyboardProvider>
     </GestureHandlerRootView>
   );
 }
