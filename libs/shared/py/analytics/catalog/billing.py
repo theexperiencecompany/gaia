@@ -56,20 +56,23 @@ PaywallSource = Literal[
     "desktop_popup_mirror",
 ]
 
+#: Who charged for it.
+SellerName = Literal["dodo", "apple"]
+
 CheckoutFailureReason = Literal["declined", "confirmation_timeout", "verification_error"]
 
 
 class PaymentCheckoutStarted(ServerEvent):
-    """A user started a Dodo checkout, by redirect or the embedded overlay."""
+    """A user started to buy Pro: a Dodo checkout, by redirect or overlay, or Apple's sheet."""
 
     event: ClassVar[str] = "payment:checkout_started"
     budget_per_user_day: ClassVar[int] = 20
 
-    checkout_flow: Literal["redirect", "overlay"]
+    checkout_flow: Literal["redirect", "overlay", "app_store"]
     quantity: int | None = None
     source: Identifier | None = None
     billing_cycle: Identifier | None = None
-    # The Dodo product id of the plan being bought; replaces the client's pricing:plan_selected.
+    # The seller's product id of the plan being bought; replaces the client's pricing:plan_selected.
     plan_id: Identifier | None = None
 
 
@@ -90,11 +93,12 @@ class PaymentCheckoutAbandoned(WebEvent):
 
 
 class PaymentSucceeded(ServerEvent):
-    """Dodo reported a successful payment for a GAIA user."""
+    """A seller reported a successful payment for a GAIA user."""
 
     event: ClassVar[str] = "payment:succeeded"
     budget_per_user_day: ClassVar[int] = 10
 
+    seller: SellerName
     payment_id: Identifier
     currency: CurrencyCode
     amount: float | None = None
@@ -111,6 +115,7 @@ class PaymentFailed(ServerEvent):
     event: ClassVar[str] = "payment:failed"
     budget_per_user_day: ClassVar[int] = 10
 
+    seller: SellerName
     payment_id: Identifier
     currency: CurrencyCode
     amount: float | None = None
@@ -134,6 +139,7 @@ class SubscriptionActivated(ServerEvent):
     event: ClassVar[str] = "subscription:activated"
     budget_per_user_day: ClassVar[int] = 10
 
+    seller: SellerName
     subscription_id: Identifier
     plan_name: Literal["Pro"]
     currency: CurrencyCode
@@ -154,6 +160,7 @@ class SubscriptionRenewed(ServerEvent):
     event: ClassVar[str] = "subscription:renewed"
     budget_per_user_day: ClassVar[int] = 10
 
+    seller: SellerName
     subscription_id: Identifier
     product_id: Identifier
     billing_interval: Identifier
@@ -169,6 +176,7 @@ class SubscriptionCancelled(ServerEvent):
     event: ClassVar[str] = "subscription:cancelled"
     budget_per_user_day: ClassVar[int] = 10
 
+    seller: SellerName
     subscription_id: Identifier
     product_id: Identifier
     billing_interval: Identifier
@@ -180,6 +188,7 @@ class SubscriptionExpired(ServerEvent):
     event: ClassVar[str] = "subscription:expired"
     budget_per_user_day: ClassVar[int] = 50
 
+    seller: SellerName
     subscription_id: Identifier
     product_id: Identifier
     billing_interval: Identifier
@@ -191,6 +200,7 @@ class SubscriptionLapsed(ServerEvent):
     event: ClassVar[str] = "subscription:lapsed"
     budget_per_user_day: ClassVar[int] = 50
 
+    seller: SellerName
     subscription_id: Identifier
     status: Literal["failed", "on_hold"]
     product_id: Identifier

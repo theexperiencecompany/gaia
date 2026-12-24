@@ -16,9 +16,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
-from tests.contracts.postgres.conftest import MakeUser
+from tests.contracts.postgres.conftest import MakeUser, await_lock_wait
 from tests.contracts.postgres.test_payment_webhook_claim import _delivery
 
+from app.constants.db import OUTBOX_ORDERING_LOCK_CLASS
 from app.constants.outbox import (
     OUTBOX_BATCH_SIZE,
     OUTBOX_MAX_ATTEMPTS,
@@ -240,7 +241,7 @@ def after_commit_effects() -> Iterator[None]:
     with (
         patch.object(subscription_events, "_after_activation", AsyncMock()),
         patch.object(subscription_events, "_after_transition", AsyncMock()),
-        patch("app.services.payments.payment_webhook_service.schedule_account_sync", MagicMock()),
+        patch("app.services.payments.webhook_delivery.schedule_account_sync", MagicMock()),
     ):
         yield
 
@@ -263,6 +264,7 @@ async def test_billing_writes_its_outbox_rows_with_the_change_and_the_drain_runs
     assert owed == [
         ("inbox_desk_provision", None, user_id),
         ("paid_person_sync", None, user_id),
+        ("seller_overlap", None, user_id),
         ("subscription_welcome_email", None, user_id),
         ("subscription_workflow_sync", SubscriptionWorkflowSync.PAUSE.value, user_id),
         ("subscription_workflow_sync", SubscriptionWorkflowSync.RESUME.value, user_id),
@@ -288,7 +290,7 @@ async def test_billing_writes_its_outbox_rows_with_the_change_and_the_drain_runs
 
     # The three automation moves share the user's ordering key: one per drain, in write order.
     done = OutboxOutcome.DONE
-    assert drained == [{done: 4}, {done: 1}, {done: 1}, {}]
+    assert drained == [{done: 5}, {done: 1}, {done: 1}, {}]
     assert [name for name, _, _ in moved.mock_calls] == [
         SubscriptionWorkflowSync.RESUME.value,
         SubscriptionWorkflowSync.RESUME_PAUSED.value,
@@ -341,6 +343,7 @@ async def test_a_billing_change_that_loses_a_deadlock_is_re_run_whole_and_owes_e
     )
     assert owed == [
         ("inbox_desk_provision", None),
+        ("seller_overlap", None),
         ("subscription_welcome_email", None),
         ("subscription_workflow_sync", SubscriptionWorkflowSync.RESUME.value),
         ("subscription_workflow_sync", SubscriptionWorkflowSync.RESUME_PAUSED.value),
@@ -380,6 +383,48 @@ async def test_a_later_row_of_one_ordering_key_waits_for_the_earlier_one_across_
         assert await drain_outbox() == {OutboxOutcome.DONE: 1}
 
     assert ran == [pause, pause, resume]
+
+
+def _move(user_id: str, sync: SubscriptionWorkflowSync) -> list[Owed]:
+    move = SubscriptionAutomationSync(user_id=user_id, sync=sync)
+    return [Owed(payload=move, key=f"{user_id}:{sync.value}")]
+
+
+@pytest.mark.regression
+async def test_a_later_row_of_one_ordering_key_cannot_commit_before_the_earlier_one(
+    pg_engine: AsyncEngine, make_user: MakeUser
+) -> None:
+    """A pause ran while the resume before it was still committing, and switched a payer off."""
+    user_id, bystander = await make_user(new_object_id()), await make_user(new_object_id())
+    written, release = asyncio.Event(), asyncio.Event()
+
+    @unit_of_work
+    async def resume_then_hold() -> None:
+        await outbox_repository.add(
+            _move(user_id, SubscriptionWorkflowSync.RESUME), user_id=user_id
+        )
+        written.set()
+        await release.wait()
+
+    earlier = asyncio.create_task(resume_then_hold())
+    await written.wait()
+    later = asyncio.create_task(
+        outbox_repository.add(_move(user_id, SubscriptionWorkflowSync.PAUSE), user_id=user_id)
+    )
+    await await_lock_wait(pg_engine)
+    waited_on = (
+        "SELECT DISTINCT classid::int FROM pg_locks WHERE locktype = 'advisory' AND NOT granted"
+    )
+    assert await _rows(pg_engine, waited_on) == [(OUTBOX_ORDERING_LOCK_CLASS,)]
+    await outbox_repository.add(_move(bystander, SubscriptionWorkflowSync.PAUSE), user_id=bystander)
+    assert await _rows(pg_engine, "SELECT user_id FROM outbox") == [(bystander,)]
+
+    release.set()
+    await asyncio.gather(earlier, later)
+
+    in_order = "SELECT user_id, payload->>'sync' FROM outbox ORDER BY seq"
+    moves = [sync for owner, sync in await _rows(pg_engine, in_order) if owner == user_id]
+    assert moves == ["resume", "pause"]
 
 
 class _Stamped(OutboxPayload):

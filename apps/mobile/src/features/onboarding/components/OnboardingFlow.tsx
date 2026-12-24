@@ -124,6 +124,7 @@ function Closing({ flow, ports, planCheck }: ClosingProps) {
   if (stage === "payment" && ports.plan.state === "none")
     return (
       <PaymentStep
+        firstName={ports.firstName}
         planCheck={planCheck}
         onSignOut={ports.onSignOut}
         onContactSupport={ports.onContactSupport}

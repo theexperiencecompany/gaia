@@ -1,11 +1,14 @@
-import type { FileData, ReplyToMessageData } from "@gaia/shared/api/generated";
+import { ApiError } from "@gaia/shared/api/apiError";
 import {
   createConversationDelivery,
   createConversationFollower,
 } from "@gaia/shared/conversation/live";
+import { SUBSCRIPTION_REQUIRED_CODE } from "@gaia/shared/types/subscription";
 import { randomUUID } from "expo-crypto";
 import { useEffect, useState } from "react";
 import { AppState } from "react-native";
+import { subscriptionStatusQuery } from "@/features/settings/settings-api";
+import { queryClient } from "@/lib/query-client";
 import { onPersonChange } from "@/lib/session";
 import {
   ConversationEventsRefusedError,
@@ -20,7 +23,7 @@ import {
   useLiveConversationStore,
 } from "./chat-stores";
 import { conversationSync } from "./conversation-sync";
-import type { ChosenTool } from "./draft-store";
+import { type TakenDraft, useDraftStore } from "./draft-store";
 
 /** The live state of one conversation; the empty view for one not opened. */
 export const useLiveConversation = (conversationId: string | null) =>
@@ -100,11 +103,25 @@ function abandonConversation(conversationId: string): void {
   useConversationListStore.getState().removeConversation(conversationId);
 }
 
-interface OutgoingMessage {
-  text: string;
-  replyTo: ReplyToMessageData | null;
-  files: readonly FileData[];
-  tool: ChosenTool | null;
+/** Whether GAIA refused a message because its sender has no Pro. */
+const needsPro = (error: unknown): boolean =>
+  error instanceof ApiError && error.code === SUBSCRIPTION_REQUIRED_CODE;
+
+/** Take a refused message off the chat and give it back to the composer, so nothing written is lost. */
+function returnToComposer(
+  conversationId: string,
+  messageId: string,
+  { isNewChat, message }: { isNewChat: boolean; message: TakenDraft },
+): void {
+  if (isNewChat) abandonConversation(conversationId);
+  else {
+    useLiveConversationStore.getState().withdrawSend(conversationId, messageId);
+    chatPersistence.persist(conversationId, { immediately: true });
+  }
+  useDraftStore.getState().giveBack(message);
+  void queryClient.invalidateQueries({
+    queryKey: subscriptionStatusQuery.queryKey,
+  });
 }
 
 /**
@@ -113,14 +130,17 @@ interface OutgoingMessage {
  */
 export function sendMessage(
   conversationId: string | null,
-  { text, replyTo, files, tool }: OutgoingMessage,
+  message: TakenDraft,
 ): void {
+  const { text, replyTo, attachments, tool } = message;
+  const files = attachments.flatMap(({ uploaded }) => uploaded ?? []);
+  const messageId = randomUUID();
   const { conversationId: target, delivered } = delivery.send(
     conversationId,
     () => ({
       body: {
-        message_id: randomUUID(),
-        text: text.trim(),
+        message_id: messageId,
+        text,
         reply_to: replyTo?.id ?? null,
         reply_to_message: replyTo,
         file_ids: files.map(({ fileId }) => fileId),
@@ -135,7 +155,14 @@ export function sendMessage(
   );
   delivered.then(
     () => conversationSync.syncPushed([target]),
-    (error: unknown) => console.warn("[chat] send failed:", error),
+    (error: unknown) => {
+      if (needsPro(error))
+        returnToComposer(target, messageId, {
+          isNewChat: conversationId === null,
+          message,
+        });
+      else console.warn("[chat] send failed:", error);
+    },
   );
 }
 

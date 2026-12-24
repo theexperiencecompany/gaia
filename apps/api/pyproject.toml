@@ -201,6 +201,7 @@ backend = [
   "composio>=0.13.1",
   "composio-langchain>=0.13.1",
   "composio-client>=1.39.0",
+  "app-store-server-library>=4.0.0",
   "dodopayments>=1.49.0",
   "standardwebhooks>=1.0.0",
   "mcp-use>=1.5.1",

@@ -5,6 +5,7 @@ import {
 } from "@gaia/shared/conversation/live";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { ApiError } from "@/lib/api";
 import { chatApi } from "./chat-api";
 import { chatDb } from "./chat-db";
 import {
@@ -56,6 +57,8 @@ export const conversationActions = createConversationActions({
   remove: chatApi.remove,
 });
 
+const HTTP_PAYMENT_REQUIRED = 402;
+
 /** The chat list: its pages as they are scrolled to, and what changed since, while it is on screen. */
 export function useConversationListSync() {
   const pages = useInfiniteQuery({
@@ -91,6 +94,9 @@ export function useConversationListSync() {
   return {
     isLoading: pages.isLoading,
     hasFailed: pages.isError,
+    isRefused:
+      pages.error instanceof ApiError &&
+      pages.error.status === HTTP_PAYMENT_REQUIRED,
     isRefreshing,
     refresh,
     loadMore,

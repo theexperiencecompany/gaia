@@ -14,7 +14,7 @@ const BUTTON_FILLS = {
   "success-soft": "bg-success-soft text-success",
   "warning-soft": "bg-warning-soft text-warning",
   ghost: "text-ink",
-  text: "h-auto min-w-0 px-2 py-1 text-ink",
+  text: "min-h-0 min-w-0 px-2 py-1 text-ink",
   outline: "border border-line-strong text-ink",
   "default-soft": "bg-tint text-ink",
   "accent-soft": "bg-accent-soft text-accent",
@@ -22,9 +22,10 @@ const BUTTON_FILLS = {
   scrim: "bg-scrim/50 text-on-dark",
 } as const;
 
+/** A label grows with the text size; a fixed height would cut it in half. */
 const BUTTON_SIZES = {
-  sm: { label: "h-8 min-w-16 px-3 text-xs", icon: "size-8" },
-  md: { label: "h-10 min-w-20 px-4 text-sm", icon: "size-10" },
+  sm: { label: "min-h-8 min-w-16 px-3 py-1 text-xs", icon: "size-8" },
+  md: { label: "min-h-10 min-w-20 px-4 py-1.5 text-sm", icon: "size-10" },
 } as const;
 
 const SHAPES = {
@@ -34,7 +35,7 @@ const SHAPES = {
   pill: "rounded-full",
 } as const;
 
-const INSETS = { default: "", tight: "px-2", none: "h-auto p-0" } as const;
+const INSETS = { default: "", tight: "px-2", none: "min-h-0 p-0" } as const;
 
 interface ButtonLook {
   variant?: keyof typeof BUTTON_FILLS;

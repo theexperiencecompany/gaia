@@ -4043,6 +4043,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payments/apple/prepare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Prepare Apple Purchase Endpoint
+         * @description Return what the phone needs to open Apple's sheet; 409 when the user already pays.
+         */
+        post: operations["payments_prepare_apple_purchase_endpoint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/apple/transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record Apple Purchase Endpoint
+         * @description Take a purchase from the phone that made or restored it.
+         */
+        post: operations["payments_record_apple_purchase_endpoint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payments/checkout-session": {
         parameters: {
             query?: never;
@@ -4240,6 +4280,26 @@ export interface paths {
          * @description Verify if user's payment has been completed.
          */
         post: operations["payments_verify_payment_endpoint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/webhooks/apple": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Handle Apple Webhook
+         * @description Handle an App Store server notification; Apple's signature is what authenticates it.
+         */
+        post: operations["payments_handle_apple_webhook"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6846,6 +6906,33 @@ export interface components {
             success_message?: string | null;
         };
         /**
+         * ApplePurchaseOutcome
+         * @description What a purchase did for the signed-in user.
+         * @enum {string}
+         */
+        ApplePurchaseOutcome: "active" | "not_active" | "belongs_to_other_account";
+        /**
+         * ApplePurchaseResponse
+         * @description Whether a purchase unlocked Pro for the signed-in user, and who has it if not.
+         */
+        ApplePurchaseResponse: {
+            /**
+             * Other Account
+             * @description Masked email of the account that has it
+             */
+            other_account: string | null;
+            /** @description What the purchase did for this user */
+            outcome: components["schemas"]["ApplePurchaseOutcome"];
+        };
+        /**
+         * AppleWebhookPayload
+         * @description The body Apple posts: one signed payload.
+         */
+        AppleWebhookPayload: {
+            /** Signedpayload */
+            signedPayload: string;
+        };
+        /**
          * ApprovalDecider
          * @description Who approved or denied: the user, or auto mode's intent judge.
          * @enum {string}
@@ -9314,7 +9401,7 @@ export interface components {
          *     surface adds a member on both sides in the same change.
          * @enum {string}
          */
-        CheckoutSource: "paywall_modal" | "pricing_card" | "payment_retry" | "checkout_resume" | "onboarding";
+        CheckoutSource: "paywall_modal" | "pricing_card" | "payment_retry" | "checkout_resume" | "onboarding" | "mobile_onboarding" | "mobile_settings" | "mobile_paywall" | "mobile_limit_card";
         /**
          * CliInstallCommands
          * @description The GAIA CLI's install command per package manager.
@@ -11233,24 +11320,6 @@ export interface components {
          * @enum {string}
          */
         DisplayState: "idle" | "thinking" | "working" | "awaiting_approval";
-        /**
-         * DodoWebhookAckResponse
-         * @description Acknowledgement returned to Dodo once a webhook has been accepted.
-         */
-        DodoWebhookAckResponse: {
-            /** Event Type */
-            event_type: string;
-            /** Message */
-            message: string;
-            /** Processing Status */
-            processing_status: string;
-            /**
-             * Status
-             * @default success
-             * @constant
-             */
-            status?: "success";
-        };
         /**
          * DormantTodosNotification
          * @description The digest of the user's todos left idle.
@@ -15998,6 +16067,24 @@ export interface components {
             subscription_id?: string | null;
         };
         /**
+         * PaymentWebhookAckResponse
+         * @description Acknowledgement returned to a seller once a webhook has been accepted.
+         */
+        PaymentWebhookAckResponse: {
+            /** Event Type */
+            event_type: string;
+            /** Message */
+            message: string;
+            /** Processing Status */
+            processing_status: string;
+            /**
+             * Status
+             * @default success
+             * @constant
+             */
+            status?: "success";
+        };
+        /**
          * PendingApprovalRef
          * @description A live approval parked against this todo — the UI's jump link to the
          *     conversation holding the card. Oldest live row wins; terminal rows never
@@ -16255,6 +16342,11 @@ export interface components {
              */
             amount: number;
             /**
+             * Apple Product Id
+             * @description App Store product, or null where it is not sold in the app
+             */
+            apple_product_id: string | null;
+            /**
              * Created At
              * Format: date-time
              * @description Creation timestamp
@@ -16458,6 +16550,33 @@ export interface components {
              * @description How many city stamps can be collected.
              */
             total: number;
+        };
+        /**
+         * PrepareApplePurchaseRequest
+         * @description What the user chose before Apple's sheet opens.
+         */
+        PrepareApplePurchaseRequest: {
+            /** @description Billing cycle to buy */
+            billing_cycle: components["schemas"]["PlanDuration"];
+            /** @description Where in the app the purchase was started */
+            source: components["schemas"]["CheckoutSource"];
+        };
+        /**
+         * PreparedApplePurchase
+         * @description What the phone hands Apple to buy Pro for this user.
+         */
+        PreparedApplePurchase: {
+            /**
+             * Account Token
+             * Format: uuid
+             * @description Names the buyer to Apple; pass it unchanged
+             */
+            account_token: string;
+            /**
+             * Product Id
+             * @description App Store product to buy
+             */
+            product_id: string;
         };
         /**
          * Priority
@@ -17421,6 +17540,17 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+        };
+        /**
+         * RecordApplePurchaseRequest
+         * @description A purchase as the phone holds it.
+         */
+        RecordApplePurchaseRequest: {
+            /**
+             * Signed Transaction
+             * @description The transaction Apple signed (JWS)
+             */
+            signed_transaction: string;
         };
         /**
          * RecordTarget
@@ -18601,6 +18731,12 @@ export interface components {
             refresh_token: string;
         };
         /**
+         * Seller
+         * @description Who charges for a subscription.
+         * @enum {string}
+         */
+        Seller: "dodo" | "apple";
+        /**
          * SendDraftResponse
          * @description Response for ``POST /gmail/drafts/{draft_id}/send``.
          */
@@ -19406,11 +19542,13 @@ export interface components {
          * SubscriptionDocument
          * @description A subscription as stored in the subscriptions table.
          *
-         *     Global (webhook updates key on dodo_subscription_id with no user in scope); user_id is a
-         *     plain field. id is the row id the status endpoint has always returned. Every field Dodo
+         *     Global (webhook updates key on the seller's id with no user in scope); user_id is a
+         *     plain field. id is the row id the status endpoint has always returned. Every field a seller
          *     hands the reducer that GAIA keeps is declared here, since a table stores no undeclared field.
          */
         SubscriptionDocument: {
+            /** Apple Original Transaction Id */
+            apple_original_transaction_id?: string | null;
             /**
              * Cancel At Next Billing Date
              * @default false
@@ -19430,22 +19568,33 @@ export interface components {
             /** Discount Id */
             discount_id?: string | null;
             /** Dodo Subscription Id */
-            dodo_subscription_id: string;
+            dodo_subscription_id?: string | null;
+            /** Grace Until */
+            grace_until?: string | null;
             /**
              * Id
              * @default
              */
             id?: string;
+            /**
+             * Is Test Purchase
+             * @default false
+             */
+            is_test_purchase?: boolean;
             /** Last Event At */
             last_event_at?: string | null;
             /** Next Billing Date */
             next_billing_date?: string | null;
+            /** Next Product Id */
+            next_product_id?: string | null;
             /** Payment Frequency Count */
             payment_frequency_count?: number | null;
             /** Payment Frequency Interval */
             payment_frequency_interval?: string | null;
             /** Previous Billing Date */
             previous_billing_date?: string | null;
+            /** Price Amount */
+            price_amount?: number | null;
             /** Product Id */
             product_id?: string | null;
             /** Quantity */
@@ -19462,6 +19611,24 @@ export interface components {
             updated_at?: string | null;
             /** User Id */
             user_id: string;
+        };
+        /**
+         * SubscriptionPrice
+         * @description What this person pays each period, in their own currency.
+         */
+        SubscriptionPrice: {
+            /**
+             * Amount
+             * @description Price in the currency's minor unit
+             */
+            amount: number;
+            /** @description How often it is charged */
+            billing_cycle: components["schemas"]["PlanDuration"];
+            /**
+             * Currency
+             * @description ISO 4217 currency code
+             */
+            currency: string;
         };
         /**
          * SubscriptionResolution
@@ -21834,6 +22001,8 @@ export interface components {
          * @description Response model for user subscription status.
          */
         UserSubscriptionStatus: {
+            /** @description A second seller this person is paying at the same time */
+            also_paying: components["schemas"]["Seller"] | null;
             /**
              * Can Downgrade
              * @description Whether user can downgrade
@@ -21872,8 +22041,14 @@ export interface components {
             is_subscribed: boolean;
             /** @description Newest subscription in any status; the recovery surface for on_hold/failed users, whose active ``subscription`` stays null */
             latest_subscription: components["schemas"]["SubscriptionDocument"] | null;
+            /** @description The cycle a pending plan change moves to at the renewal */
+            next_billing_cycle: components["schemas"]["PlanDuration"] | null;
             /** @description Legacy field - check current_plan */
             plan_type: components["schemas"]["PlanType"] | null;
+            /** @description What this person pays, which can differ from the catalogue */
+            price: components["schemas"]["SubscriptionPrice"] | null;
+            /** @description Who charges for the current or latest subscription */
+            seller: components["schemas"]["Seller"] | null;
             /** @description Legacy field - check subscription */
             status: components["schemas"]["SubscriptionStatus"] | null;
             /** @description Current subscription */
@@ -23015,6 +23190,9 @@ export type AddIntegrationResponse = components['schemas']['AddIntegrationRespon
 export type AddUserIntegrationRequest = components['schemas']['AddUserIntegrationRequest'];
 export type AddUserIntegrationResponse = components['schemas']['AddUserIntegrationResponse'];
 export type ApiCallConfig = components['schemas']['ApiCallConfig'];
+export type ApplePurchaseOutcome = components['schemas']['ApplePurchaseOutcome'];
+export type ApplePurchaseResponse = components['schemas']['ApplePurchaseResponse'];
+export type AppleWebhookPayload = components['schemas']['AppleWebhookPayload'];
 export type ApprovalDecider = components['schemas']['ApprovalDecider'];
 export type ApprovalDecisionRequest = components['schemas']['ApprovalDecisionRequest'];
 export type ApprovalDecisionResponse = components['schemas']['ApprovalDecisionResponse'];
@@ -23273,7 +23451,6 @@ export type DiscoverSkillsResponse = components['schemas']['DiscoverSkillsRespon
 export type DispatchError = components['schemas']['DispatchError'];
 export type DispatchErrorKind = components['schemas']['DispatchErrorKind'];
 export type DisplayState = components['schemas']['DisplayState'];
-export type DodoWebhookAckResponse = components['schemas']['DodoWebhookAckResponse'];
 export type DormantTodosNotification = components['schemas']['DormantTodosNotification'];
 export type DraftedWorkflow = components['schemas']['DraftedWorkflow'];
 export type EditionChoice = components['schemas']['EditionChoice'];
@@ -23543,6 +23720,7 @@ export type PaginationMeta = components['schemas']['PaginationMeta'];
 export type PartialReply = components['schemas']['PartialReply'];
 export type PaymentHistoryEntry = components['schemas']['PaymentHistoryEntry'];
 export type PaymentVerificationResponse = components['schemas']['PaymentVerificationResponse'];
+export type PaymentWebhookAckResponse = components['schemas']['PaymentWebhookAckResponse'];
 export type PendingApprovalRef = components['schemas']['PendingApprovalRef'];
 export type PeopleSearchDataCard = components['schemas']['PeopleSearchDataCard'];
 export type PermissionScope = components['schemas']['PermissionScope'];
@@ -23570,6 +23748,8 @@ export type PollPairingRequest = components['schemas']['PollPairingRequest'];
 export type PollPairingResponse = components['schemas']['PollPairingResponse'];
 export type Postmark = components['schemas']['Postmark'];
 export type PostmarksResponse = components['schemas']['PostmarksResponse'];
+export type PrepareApplePurchaseRequest = components['schemas']['PrepareApplePurchaseRequest'];
+export type PreparedApplePurchase = components['schemas']['PreparedApplePurchase'];
 export type Priority = components['schemas']['Priority'];
 export type ProactiveMessageClass = components['schemas']['ProactiveMessageClass'];
 export type ProgressBlock = components['schemas']['ProgressBlock'];
@@ -23621,6 +23801,7 @@ export type ReadIssue = components['schemas']['ReadIssue'];
 export type ReadReason = components['schemas']['ReadReason'];
 export type RecentlyCompletedBucket = components['schemas']['RecentlyCompletedBucket'];
 export type ReconnectAccount = components['schemas']['ReconnectAccount'];
+export type RecordApplePurchaseRequest = components['schemas']['RecordApplePurchaseRequest'];
 export type RecordTarget = components['schemas']['RecordTarget'];
 export type RecurrenceData = components['schemas']['RecurrenceData'];
 export type RecurrenceRule = components['schemas']['RecurrenceRule'];
@@ -23693,6 +23874,7 @@ export type SelectedWorkflowDataOutput = components['schemas']['SelectedWorkflow
 export type SelfHostGap = components['schemas']['SelfHostGap'];
 export type SelfPairRequest = components['schemas']['SelfPairRequest'];
 export type SelfPairResponse = components['schemas']['SelfPairResponse'];
+export type Seller = components['schemas']['Seller'];
 export type SendDraftResponse = components['schemas']['SendDraftResponse'];
 export type SendEmailForm = components['schemas']['SendEmailForm'];
 export type SendEmailWithAttachmentsResponse = components['schemas']['SendEmailWithAttachmentsResponse'];
@@ -23740,6 +23922,7 @@ export type SubagentGroupCardData = components['schemas']['SubagentGroupCardData
 export type SubscriptionAction = components['schemas']['SubscriptionAction'];
 export type SubscriptionCondition = components['schemas']['SubscriptionCondition'];
 export type SubscriptionDocument = components['schemas']['SubscriptionDocument'];
+export type SubscriptionPrice = components['schemas']['SubscriptionPrice'];
 export type SubscriptionResolution = components['schemas']['SubscriptionResolution'];
 export type SubscriptionStatus = components['schemas']['SubscriptionStatus'];
 export type SubtaskCreateRequest = components['schemas']['SubtaskCreateRequest'];
@@ -35095,6 +35278,108 @@ export interface operations {
             };
         };
     };
+    payments_prepare_apple_purchase_endpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrepareApplePurchaseRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreparedApplePurchase"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    payments_record_apple_purchase_endpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordApplePurchaseRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplePurchaseResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     payments_create_checkout_session_endpoint: {
         parameters: {
             query?: never;
@@ -35581,6 +35866,57 @@ export interface operations {
             };
         };
     };
+    payments_handle_apple_webhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppleWebhookPayload"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentWebhookAckResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     payments_handle_dodo_webhook: {
         parameters: {
             query?: never;
@@ -35618,7 +35954,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DodoWebhookAckResponse"];
+                    "application/json": components["schemas"]["PaymentWebhookAckResponse"];
                 };
             };
             /** @description Unprocessable Entity */

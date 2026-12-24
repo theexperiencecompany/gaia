@@ -416,6 +416,24 @@ wheels = [
 ]
 
 [[package]]
+name = "app-store-server-library"
+version = "4.0.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "asn1" },
+    { name = "attrs" },
+    { name = "cattrs" },
+    { name = "cryptography" },
+    { name = "pyjwt" },
+    { name = "pyopenssl" },
+    { name = "requests" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/12/79/ae147d201430d14850e408926200369340e31297e6e328e36a7afbd03a40/app_store_server_library-4.0.0.tar.gz", hash = "sha256:f601b8045613f5cfd4ccd887b5fa4772632fef04a2f2b132e60d66d3c0b09777", size = 150766, upload-time = "2026-12-18T20:17:59.904Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/38/70/bbfab4b3051f3fd868503b7f0e5e4e3bbfab33898e2cd17f2655908ce3ea/app_store_server_library-4.0.0-py3-none-any.whl", hash = "sha256:f552e73541641bd922193154f1fec074a0b8ed417bb7ea2de52d8423776ba331", size = 197309, upload-time = "2026-12-18T20:17:57.876Z" },
+]
+
+[[package]]
 name = "arq"
 version = "0.26.3"
 source = { registry = "https://pypi.org/simple" }
@@ -426,6 +444,18 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/4f/65/5add7049297a449d1453e26a8d5924f0d5440b3876edc9e80d5dc621f16d/arq-0.26.3.tar.gz", hash = "sha256:362063ea3c726562fb69c723d5b8ee80827fdefda782a8547da5be3d380ac4b1", size = 291111, upload-time = "2025-01-06T22:44:49.771Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/85/b3/a24a183c628da633b7cafd1759b14aaf47958de82ba6bcae9f1c2898781d/arq-0.26.3-py3-none-any.whl", hash = "sha256:9f4b78149a58c9dc4b88454861a254b7c4e7a159f2c973c89b548288b77e9005", size = 25968, upload-time = "2025-01-06T22:44:45.771Z" },
+]
+
+[[package]]
+name = "asn1"
+version = "3.3.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "enum-compat" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/41/cd/771b167a69ca15d19a551c9b941fea40c41b3788f2fa0fe2d472a3f596de/asn1-3.3.0.tar.gz", hash = "sha256:0493484b714418c75ffa3810883c3ce2570d6210cea9ce98e3e616b1b99bc494", size = 51739, upload-time = "2026-05-15T14:20:20.232Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ed/fa/f14b74ccfbc55167077545d66e31ce0cb53022914f491fcb3d578ad17757/asn1-3.3.0-py2.py3-none-any.whl", hash = "sha256:091c675274fa79535efdd3efd55deff1c3e5dc16e9026a0a683eb5e3bf37cc96", size = 17899, upload-time = "2026-05-15T14:20:18.317Z" },
 ]
 
 [[package]]
@@ -1659,6 +1689,15 @@ wheels = [
 ]
 
 [[package]]
+name = "enum-compat"
+version = "0.0.3"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/41/46/8ed2368976d934652d8f33f1fdd86f5580fab45e890c90a848e83097a093/enum-compat-0.0.3.tar.gz", hash = "sha256:3677daabed56a6f724451d585662253d8fb4e5569845aafa8bb0da36b1a8751e", size = 1389, upload-time = "2019-10-14T18:48:35.264Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/55/ae/467bc4509246283bb59746e21a1a2f5a8aecbef56b1fa6eaca78cd438c8b/enum_compat-0.0.3-py3-none-any.whl", hash = "sha256:88091b617c7fc3bbbceae50db5958023c48dc40b50520005aa3bf27f8f7ea157", size = 1322, upload-time = "2019-10-14T18:48:37.663Z" },
+]
+
+[[package]]
 name = "eval-type-backport"
 version = "0.3.1"
 source = { registry = "https://pypi.org/simple" }
@@ -2259,6 +2298,7 @@ backend = [
     { name = "aio-pika" },
     { name = "alembic" },
     { name = "anyio" },
+    { name = "app-store-server-library" },
     { name = "arq" },
     { name = "asyncpg" },
     { name = "authlib" },
@@ -2469,6 +2509,7 @@ backend = [
     { name = "aio-pika", specifier = ">=9.5.5" },
     { name = "alembic", specifier = ">=1.20.1" },
     { name = "anyio", specifier = ">=4.14.2" },
+    { name = "app-store-server-library", specifier = ">=4.0.0" },
     { name = "arq", specifier = ">=0.26.0" },
     { name = "asyncpg", specifier = ">=0.30.0" },
     { name = "authlib", specifier = ">=1.9.1" },

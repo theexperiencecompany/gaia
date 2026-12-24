@@ -67,6 +67,12 @@ export {
   PROMPT_ACTION_LABEL,
 } from "./integrationStatus";
 export { formatJsonLikeString, normalizeValue } from "./jsonFormatters";
+export {
+  currencyExponent,
+  formatMoney,
+  formatWholeOrCents,
+  toMajorUnits,
+} from "./money";
 export type {
   OpenUIActionEventLike,
   OpenUIActionHandlers,

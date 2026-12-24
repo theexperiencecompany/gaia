@@ -18,6 +18,14 @@ export interface ChosenTool {
   category: string;
 }
 
+/** A message as it left the composer. */
+export interface TakenDraft {
+  text: string;
+  replyTo: ReplyToMessageData | null;
+  attachments: readonly Attachment[];
+  tool: ChosenTool | null;
+}
+
 interface DraftState {
   tool: ChosenTool | null;
   setTool: (tool: ChosenTool | null) => void;
@@ -31,10 +39,14 @@ interface DraftState {
   setDraft: (draft: string) => void;
   setReplyTo: (replyTo: ReplyToMessageData | null) => void;
   append: (text: string) => void;
+  /** Take the message out of the composer to send it. */
+  take: () => TakenDraft;
+  /** Put back a message GAIA refused, ahead of anything written since. */
+  giveBack: (refused: TakenDraft) => void;
 }
 
 /** The message being written, outside the chat screen so a card can add to it. */
-export const useDraftStore = create<DraftState>((set) => ({
+export const useDraftStore = create<DraftState>((set, get) => ({
   draft: "",
   replyTo: null,
   tool: null,
@@ -46,6 +58,18 @@ export const useDraftStore = create<DraftState>((set) => ({
   setDraft: (draft) => set({ draft }),
   append: (text) =>
     set(({ draft }) => ({ draft: draft ? `${draft} ${text}` : text })),
+  take: () => {
+    const { draft, replyTo, attachments, tool } = get();
+    set({ draft: "", replyTo: null, attachments: [], tool: null });
+    return { text: draft.trim(), replyTo, attachments, tool };
+  },
+  giveBack: ({ text, replyTo, attachments, tool }) =>
+    set((now) => ({
+      draft: [text, now.draft].filter(Boolean).join("\n"),
+      replyTo: now.replyTo ?? replyTo,
+      attachments: [...attachments, ...now.attachments],
+      tool: now.tool ?? tool,
+    })),
 }));
 
 export const useAppendToInput = () => useDraftStore((state) => state.append);

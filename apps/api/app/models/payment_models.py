@@ -4,8 +4,9 @@ Payment and subscription related models for Dodo Payments integration.
 
 from datetime import UTC, datetime
 from enum import Enum, StrEnum
+from typing import Self
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.constants.payments import ClaimedStatus
 from app.models.document_models import Document, StoredDocument, UserScopedDocument
@@ -13,6 +14,13 @@ from app.models.field_types import CurrencyCode, Int32, Int64, NonBlankStr
 from app.models.webhook_models import WebhookProcessingStatus
 from app.schemas.common import ResponseModel
 from shared.py.analytics.catalog.properties import Identifier
+
+
+class Seller(StrEnum):
+    """Who charges for a subscription."""
+
+    DODO = "dodo"
+    APPLE = "apple"
 
 
 class PlanType(str, Enum):
@@ -65,6 +73,10 @@ class CheckoutSource(StrEnum):
     PAYMENT_RETRY = "payment_retry"
     CHECKOUT_RESUME = "checkout_resume"
     ONBOARDING = "onboarding"
+    MOBILE_ONBOARDING = "mobile_onboarding"
+    MOBILE_SETTINGS = "mobile_settings"
+    MOBILE_PAYWALL = "mobile_paywall"
+    MOBILE_LIMIT_CARD = "mobile_limit_card"
 
     @property
     def return_path(self) -> str:
@@ -137,6 +149,9 @@ class PlanResponse(ResponseModel):
     max_users: int | None = Field(None, description="Maximum users")
     features: list[str] = Field(default_factory=list, description="Features")
     is_active: bool = Field(..., description="Active status")
+    apple_product_id: str | None = Field(
+        default=None, description="App Store product, or null where it is not sold in the app"
+    )
     created_at: datetime = Field(..., description="Creation timestamp")
     updated_at: datetime = Field(..., description="Update timestamp")
 
@@ -170,6 +185,14 @@ class ProCheckout(BaseModel):
     checkout: CreateSubscriptionResponse
 
 
+class SubscriptionPrice(ResponseModel):
+    """What this person pays each period, in their own currency."""
+
+    amount: int = Field(..., description="Price in the currency's minor unit")
+    currency: str = Field(..., description="ISO 4217 currency code")
+    billing_cycle: PlanDuration = Field(..., description="How often it is charged")
+
+
 class UserSubscriptionStatus(ResponseModel):
     """Response model for user subscription status."""
 
@@ -194,6 +217,19 @@ class UserSubscriptionStatus(ResponseModel):
         default=None,
         description="Newest subscription in any status; the recovery surface for "
         "on_hold/failed users, whose active ``subscription`` stays null",
+    )
+
+    seller: Seller | None = Field(
+        default=None, description="Who charges for the current or latest subscription"
+    )
+    price: SubscriptionPrice | None = Field(
+        default=None, description="What this person pays, which can differ from the catalogue"
+    )
+    next_billing_cycle: PlanDuration | None = Field(
+        default=None, description="The cycle a pending plan change moves to at the renewal"
+    )
+    also_paying: Seller | None = Field(
+        default=None, description="A second seller this person is paying at the same time"
     )
 
     has_subscription: bool | None = Field(
@@ -249,12 +285,14 @@ class PlanUpdate(BaseModel):
 class SubscriptionDocument(StoredDocument):
     """A subscription as stored in the subscriptions table.
 
-    Global (webhook updates key on dodo_subscription_id with no user in scope); user_id is a
-    plain field. id is the row id the status endpoint has always returned. Every field Dodo
+    Global (webhook updates key on the seller's id with no user in scope); user_id is a
+    plain field. id is the row id the status endpoint has always returned. Every field a seller
     hands the reducer that GAIA keeps is declared here, since a table stores no undeclared field.
     """
 
-    dodo_subscription_id: NonBlankStr
+    #: Exactly one of the two is set, and says who sold it.
+    dodo_subscription_id: NonBlankStr | None = None
+    apple_original_transaction_id: NonBlankStr | None = None
     user_id: str
     customer_id: str | None = None
     product_id: str | None = None
@@ -275,10 +313,33 @@ class SubscriptionDocument(StoredDocument):
     #: refuses anything older, so a redelivery that arrives late cannot undo a
     #: newer state (``app/services/payments/subscription_events.py``).
     last_event_at: datetime | None = None
+    #: What the next period is on, when a plan change waits for the renewal.
+    next_product_id: str | None = None
+    #: What the buyer pays each period, in minor units, tax included where the seller includes it.
+    price_amount: Int32 | None = None
+    #: A failed renewal keeps Pro until then.
+    grace_until: datetime | None = None
+    is_test_purchase: bool = False
     #: The Dodo discount the subscription was bought or renewed with.
     discount_id: str | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime | None = None
+
+    @model_validator(mode="after")
+    def _has_one_seller(self) -> Self:
+        if (self.dodo_subscription_id is None) == (self.apple_original_transaction_id is None):
+            raise ValueError("a subscription is sold by exactly one of Dodo and Apple")
+        return self
+
+    @property
+    def seller(self) -> Seller:
+        """Who charges for it."""
+        return Seller.DODO if self.dodo_subscription_id else Seller.APPLE
+
+    @property
+    def seller_id(self) -> str:
+        """The seller's own id for it; the table's CHECK keeps exactly one."""
+        return self.dodo_subscription_id or self.apple_original_transaction_id or ""
 
 
 class SubscriptionUpdate(BaseModel):
@@ -296,6 +357,7 @@ class SubscriptionUpdate(BaseModel):
 
     model_config = ConfigDict(extra="forbid", validate_assignment=True)
 
+    user_id: str | None = None
     status: SubscriptionStatus | None = None
     customer_id: str | None = None
     product_id: str | None = None
@@ -307,6 +369,11 @@ class SubscriptionUpdate(BaseModel):
     cancel_at_next_billing_date: bool | None = None
     last_event_at: datetime | None = None
     discount_id: str | None = None
+    next_product_id: str | None = None
+    price_amount: Int32 | None = None
+    payment_frequency_interval: str | None = None
+    subscription_period_interval: str | None = None
+    grace_until: datetime | None = None
 
 
 class CheckoutSessionDocument(UserScopedDocument):
@@ -415,8 +482,10 @@ class SubscriptionDetails(BaseModel):
     plan_type: PlanType
     is_subscribed: bool
     status: SubscriptionStatus | None = None
+    #: Who charges for it; None without an active subscription.
+    seller: Seller | None = None
     plan_name: str | None = None
-    #: Plan price in the currency's minor unit, matching Dodo's wire format.
+    #: What a period costs, in the currency's minor unit.
     amount: int | None = None
     currency: str | None = None
     billing_cycle: PlanDuration | None = None

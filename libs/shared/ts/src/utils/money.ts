@@ -14,18 +14,16 @@ const WELL_FORMED_CURRENCY = /^[A-Za-z]{3}$/;
  *  `Intl.NumberFormat` is the expensive part, and prices re-render. */
 const MONEY_FORMATTERS = new Map<string, Intl.NumberFormat>();
 
-function moneyFormatter(
-  code: string,
-  trailingZeroDisplay: "auto" | "stripIfInteger" = "auto",
-): Intl.NumberFormat {
-  const key = `${code}:${trailingZeroDisplay}`;
+function moneyFormatter(code: string, isWhole = false): Intl.NumberFormat {
+  const key = `${code}:${isWhole}`;
   const cached = MONEY_FORMATTERS.get(key);
   if (cached) return cached;
   const formatter = new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: code,
     currencyDisplay: "narrowSymbol",
-    trailingZeroDisplay,
+    // Not trailingZeroDisplay: the phone's engine does not know it.
+    ...(isWhole && { minimumFractionDigits: 0, maximumFractionDigits: 0 }),
   });
   MONEY_FORMATTERS.set(key, formatter);
   return formatter;
@@ -63,7 +61,6 @@ export function formatWholeOrCents(
   currency: string,
 ): string {
   if (amountMinor === 0) return "Free";
-  return moneyFormatter(currency, "stripIfInteger").format(
-    toMajorUnits(amountMinor, currency),
-  );
+  const amount = toMajorUnits(amountMinor, currency);
+  return moneyFormatter(currency, Number.isInteger(amount)).format(amount);
 }

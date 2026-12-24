@@ -20,6 +20,7 @@ const ROLES = {
   surface: "--color-tint",
   surfaceStrong: "--color-tint-strong",
   hairline: "--color-hairline",
+  hairlineStrong: "--color-line-strong",
   text: "--color-ink-strong",
   textSecondary: "--color-ink-muted",
   textMuted: "--color-ink-faint",
@@ -27,6 +28,8 @@ const ROLES = {
   /** The accent as words, which light deepens to be readable. */
   accentText: "--text-color-accent",
   onAccent: "--color-accent-foreground",
+  /** The accent behind a whole card. */
+  accentWash: "--color-accent-wash",
   accentBorder: "--color-accent-line",
   /** The accent at rest: a step still being answered. */
   accentTrack: "--color-accent-track",

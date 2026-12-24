@@ -27,6 +27,8 @@ import { Toaster } from "sonner-native";
 import { ActionSheetHost } from "@/components/card-kit/show-actions";
 import { restoreSession, verifySession } from "@/features/auth/auth-store";
 import { settleSignOuts } from "@/features/auth/owed-sign-outs";
+import { usePurchaseUpdates } from "@/features/billing/purchases";
+import { useSellsPro } from "@/features/billing/usePlanOptions";
 import { queryClient } from "@/lib/query-client";
 import { useSessionStore } from "@/lib/session";
 // Applies the saved theme as it loads, before anything draws.
@@ -36,6 +38,12 @@ import { useColors, useThemeName } from "@/ui/theme";
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
 const HEROUI = { devInfo: { stylingPrinciples: false } };
+
+/** Mounted inside the query client, which decides whether this server sells anything. */
+function PurchaseUpdates() {
+  usePurchaseUpdates(useSellsPro());
+  return null;
+}
 
 export default function RootLayout() {
   const theme = useThemeName();
@@ -141,8 +149,13 @@ export default function RootLayout() {
                     name="file"
                     options={{ presentation: "modal" }}
                   />
+                  <Stack.Screen
+                    name="plans"
+                    options={{ presentation: "modal" }}
+                  />
                 </Stack>
               </ThemeProvider>
+              <PurchaseUpdates />
               <StatusBar style={theme === "light" ? "dark" : "light"} />
               <ActionSheetHost />
               <Toaster theme={theme} position="top-center" />

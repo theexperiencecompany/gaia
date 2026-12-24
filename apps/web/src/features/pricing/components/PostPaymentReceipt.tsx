@@ -1,14 +1,14 @@
 "use client";
 
 import { FIXED_LOCALE, formatDate } from "@shared/utils";
-import { GaiaWordmark } from "@/components/shared/GaiaWordmark";
-import { ReceiptPrinter } from "@/features/pricing/components/ReceiptPrinter";
-import type { ReceiptPrinterStage } from "@/features/pricing/components/receipt-printer.types";
 import {
   formatMoney,
   isWellFormedCurrency,
   toMajorUnits,
-} from "@/features/pricing/utils/money";
+} from "@shared/utils/money";
+import { GaiaWordmark } from "@/components/shared/GaiaWordmark";
+import { ReceiptPrinter } from "@/features/pricing/components/ReceiptPrinter";
+import type { ReceiptPrinterStage } from "@/features/pricing/components/receipt-printer.types";
 
 type PostPaymentReceiptProps = {
   /** Current printer stage, driven by useReceiptPrinterStage. */
