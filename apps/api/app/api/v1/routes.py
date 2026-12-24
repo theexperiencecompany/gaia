@@ -72,9 +72,6 @@ from app.api.v1.endpoints import (
 from app.api.v1.endpoints.integrations import router as integrations_router
 from app.config.settings import settings
 
-SETUP_PREFIX = "/setup"
-
-
 router = APIRouter()
 
 router.include_router(voice.router, tags=["Voice"])
@@ -105,10 +102,10 @@ if settings.deployment.local_auth:
     router.include_router(auth_local.router, prefix="/auth", tags=["Auth"])
     router.include_router(members.router, prefix="/members", tags=["Members"])
 if settings.deployment.runtime_credentials:
-    router.include_router(setup.router, prefix=SETUP_PREFIX, tags=["Setup"])
-    router.include_router(setup_composio.router, prefix=SETUP_PREFIX, tags=["Setup"])
+    router.include_router(setup.router, prefix="/setup", tags=["Setup"])
+    router.include_router(setup_composio.router, prefix="/setup", tags=["Setup"])
 if settings.deployment.instance_toolkits:
-    router.include_router(setup_composio_toolkits.router, prefix=SETUP_PREFIX, tags=["Setup"])
+    router.include_router(setup_composio_toolkits.router, prefix="/setup", tags=["Setup"])
 router.include_router(integrations_router, prefix="/integrations", tags=["Integrations"])
 router.include_router(mcp.router, prefix="/mcp", tags=["MCP"])
 router.include_router(mcp_proxy.router, prefix="/mcp", tags=["MCP"])
