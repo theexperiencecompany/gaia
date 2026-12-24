@@ -25,10 +25,8 @@ export default function InvestorMetricsCard() {
             <p className="text-[10px] text-zinc-500">{m.label}</p>
             <p className="text-sm font-medium text-white">{m.value}</p>
             <p className="mt-0.5 text-[10px] text-emerald-400">
-              {m.positive
-                ? m.label === "Churn"
-                  ? `\u2193${m.change}`
-                  : m.change
+              {m.positive && m.label === "Churn"
+                ? `\u2193${m.change}`
                 : m.change}
             </p>
           </div>

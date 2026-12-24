@@ -96,9 +96,10 @@ beforeAll(() => {
     [path.join(process.cwd(), "scripts/wrap-edge-worker.mjs")],
     { cwd: workDir },
   );
-  const files = readdirSync(openNext).sort((a, b) =>
-    a === "worker.js" ? -1 : b === "worker.js" ? 1 : 0,
-  );
+  const files = [
+    "worker.js",
+    ...readdirSync(openNext).filter((file) => file !== "worker.js"),
+  ];
   for (const mode of ["enforce", "report-only"]) {
     workers[mode] = new Miniflare({
       compatibilityDate: "2026-02-24",

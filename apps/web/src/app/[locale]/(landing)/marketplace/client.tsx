@@ -2,7 +2,14 @@
 
 import { Pagination } from "@heroui/react";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { integrationsApi } from "@/features/integrations/api/integrationsApi";
 import { IntegrationsFilters } from "@/features/integrations/components/IntegrationsFilters";
 import {
@@ -153,6 +160,86 @@ export function IntegrationsPageClient() {
   const displayLoading = showSkeletons;
   const displayTotal = filteredNativeIntegrations.length + total;
 
+  let results: ReactNode;
+  if (displayLoading) {
+    results = (
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+        <PublicIntegrationCardSkeletonGrid count={6} />
+      </div>
+    );
+  } else if (
+    filteredNativeIntegrations.length === 0 &&
+    integrations.length === 0
+  ) {
+    results = (
+      <div className="py-20 text-center">
+        <p className="text-zinc-400">No integrations found</p>
+        <p className="mt-2 text-sm text-zinc-500">
+          Try adjusting your search or filters
+        </p>
+      </div>
+    );
+  } else {
+    results = (
+      <>
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+          {/* Native integrations are not paginated by the community endpoint,
+                  so show them once on the first page instead of re-pinning them
+                  on top of every page. */}
+          {currentPage === 1 &&
+            filteredNativeIntegrations.map((integration) => (
+              <PublicIntegrationCard
+                key={integration.integrationId}
+                integration={integration}
+              />
+            ))}
+          {integrations.map((integration) => (
+            <PublicIntegrationCard
+              key={integration.integrationId}
+              integration={integration}
+            />
+          ))}
+        </div>
+
+        {/* Pagination — community only */}
+        {totalPages > 1 && (
+          <div className="mt-12 flex justify-center">
+            <Pagination>
+              <Pagination.Content>
+                <Pagination.Item>
+                  <Pagination.Previous
+                    isDisabled={currentPage <= 1}
+                    onPress={() => handlePageChange(currentPage - 1)}
+                  >
+                    <Pagination.PreviousIcon />
+                  </Pagination.Previous>
+                </Pagination.Item>
+                {pageNumbers.map((pageNumber) => (
+                  <Pagination.Item key={pageNumber}>
+                    <Pagination.Link
+                      isActive={currentPage === pageNumber}
+                      onPress={() => handlePageChange(pageNumber)}
+                    >
+                      {pageNumber}
+                    </Pagination.Link>
+                  </Pagination.Item>
+                ))}
+                <Pagination.Item>
+                  <Pagination.Next
+                    isDisabled={currentPage >= totalPages}
+                    onPress={() => handlePageChange(currentPage + 1)}
+                  >
+                    <Pagination.NextIcon />
+                  </Pagination.Next>
+                </Pagination.Item>
+              </Pagination.Content>
+            </Pagination>
+          </div>
+        )}
+      </>
+    );
+  }
+
   return (
     <>
       <IntegrationsFilters
@@ -170,76 +257,7 @@ export function IntegrationsPageClient() {
         </p>
       )}
 
-      {displayLoading ? (
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-          <PublicIntegrationCardSkeletonGrid count={6} />
-        </div>
-      ) : filteredNativeIntegrations.length === 0 &&
-        integrations.length === 0 ? (
-        <div className="py-20 text-center">
-          <p className="text-zinc-400">No integrations found</p>
-          <p className="mt-2 text-sm text-zinc-500">
-            Try adjusting your search or filters
-          </p>
-        </div>
-      ) : (
-        <>
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {/* Native integrations are not paginated by the community endpoint,
-                  so show them once on the first page instead of re-pinning them
-                  on top of every page. */}
-            {currentPage === 1 &&
-              filteredNativeIntegrations.map((integration) => (
-                <PublicIntegrationCard
-                  key={integration.integrationId}
-                  integration={integration}
-                />
-              ))}
-            {integrations.map((integration) => (
-              <PublicIntegrationCard
-                key={integration.integrationId}
-                integration={integration}
-              />
-            ))}
-          </div>
-
-          {/* Pagination — community only */}
-          {totalPages > 1 && (
-            <div className="mt-12 flex justify-center">
-              <Pagination>
-                <Pagination.Content>
-                  <Pagination.Item>
-                    <Pagination.Previous
-                      isDisabled={currentPage <= 1}
-                      onPress={() => handlePageChange(currentPage - 1)}
-                    >
-                      <Pagination.PreviousIcon />
-                    </Pagination.Previous>
-                  </Pagination.Item>
-                  {pageNumbers.map((pageNumber) => (
-                    <Pagination.Item key={pageNumber}>
-                      <Pagination.Link
-                        isActive={currentPage === pageNumber}
-                        onPress={() => handlePageChange(pageNumber)}
-                      >
-                        {pageNumber}
-                      </Pagination.Link>
-                    </Pagination.Item>
-                  ))}
-                  <Pagination.Item>
-                    <Pagination.Next
-                      isDisabled={currentPage >= totalPages}
-                      onPress={() => handlePageChange(currentPage + 1)}
-                    >
-                      <Pagination.NextIcon />
-                    </Pagination.Next>
-                  </Pagination.Item>
-                </Pagination.Content>
-              </Pagination>
-            </div>
-          )}
-        </>
-      )}
+      {results}
     </>
   );
 }
