@@ -77,6 +77,7 @@ NATIVE_TABLES = frozenset(
         "memory_forgotten_exchanges",
         "memory_passages",
         "mobile_devices",
+        "user_why_left",
         "todo_embeddings",
         "canvas_embeddings",
         "document_embeddings",

@@ -36,6 +36,7 @@ from app.constants.connected_apps import (
 )
 from app.constants.error_codes import NOT_AUTHENTICATED
 from app.constants.log_tags import LogTag
+from app.constants.nurture import WHY_LEFT_PATH
 from app.core.lazy_loader import providers
 from app.core.request_context import set_authenticated_user
 from app.db.repositories.mobile_devices import mobile_devices_repository
@@ -269,6 +270,9 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
             # One-click email unsubscribe — opened from mail clients with no
             # session; the HMAC-signed token authenticates the user itself.
             "/api/v1/notifications/unsubscribe",
+            # "What stopped you?" answers: opened from a mail client with no session;
+            # the link's random token can only record that one answer.
+            f"{WHY_LEFT_PATH}/",
             # Code mode's sandbox callbacks — the E2B script has no session; both
             # routes authenticate via the run's HMAC token (execute_token.py).
             *SANDBOX_CALLBACK_PATHS,

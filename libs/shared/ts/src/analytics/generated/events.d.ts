@@ -98,6 +98,7 @@ export type ServerEventName =
   | "notification:read"
   | "notification:unsubscribed"
   | "nurture:email_sent"
+  | "nurture:reason_given"
   | "onboarding:completed"
   | "onboarding:phase_completed"
   | "onboarding:reset"
@@ -1178,6 +1179,12 @@ export interface EventProperties {
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
     "step": string;
     "day_offset": number;
+  };
+  "nurture:reason_given": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "reason": "too_expensive" | "unsure_what_it_does" | "payment_failed" | "just_looking";
   };
   "onboarding:checkout_retried": {
     "reason": "declined" | "confirmation_timeout";

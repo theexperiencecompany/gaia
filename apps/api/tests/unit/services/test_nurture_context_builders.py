@@ -9,8 +9,9 @@ integration they already have is dead copy.
 from unittest.mock import AsyncMock, patch
 
 from app.constants.integrations import GMAIL_INTEGRATION_ID, GOOGLE_CALENDAR_INTEGRATION_ID
-from app.models.user_models import UserDocument
+from app.models.user_models import OnboardingNeed, UserDocument
 from app.services.nurture.context_builders import CONTEXT_BUILDERS, google_connection_status
+from app.services.nurture.need_lines import NEED_LINES
 
 
 def _user(user_id: str = "a24a7f55f278dd49fb1f99c5", **overrides) -> UserDocument:
@@ -81,6 +82,21 @@ class TestGoogleConnectionStatus:
 
 
 def test_context_builders_map_exposes_every_builder() -> None:
-    assert set(CONTEXT_BUILDERS) == {"google_connection_status"}
+    assert set(CONTEXT_BUILDERS) == {
+        "google_connection_status",
+        "picked_need",
+        "questions_left",
+        "why_left_links",
+    }
     for builder in CONTEXT_BUILDERS.values():
         assert callable(builder)
+
+
+def test_every_need_has_a_subject_that_agrees_and_a_line_to_try() -> None:
+    assert set(NEED_LINES) == set(OnboardingNeed)
+    for need, line in NEED_LINES.items():
+        assert line.subject.startswith("your ") and line.subject.endswith(" still waiting"), need
+        noun, verb = line.waiting.split()[-2:]
+        plural = noun.endswith("s") and noun not in {"progress", "business"}
+        assert verb == ("are" if plural else "is"), need
+        assert line.try_it.startswith("Give it ") and line.try_it.endswith(" you'll know."), need

@@ -263,12 +263,8 @@ class OnboardingPreferences(BaseModel):
         return None if v == "" else v
 
 
-class OnboardingAnswers(BaseModel):
-    """The wizard's answers — Q1 (profession), Q2 (needs) and Q3 (where they heard of GAIA).
-
-    The name is derived from the email server-side, so it is not submitted;
-    nothing else is generated at onboarding, so nothing else is collected.
-    """
+class OnboardingDraft(BaseModel):
+    """The answers given so far, saved as each question is confirmed."""
 
     profession: str = Field(
         ..., min_length=1, max_length=PROFESSION_MAX_LENGTH, description="User's profession"
@@ -283,20 +279,6 @@ class OnboardingAnswers(BaseModel):
         max_length=OTHER_NEED_MAX_LENGTH,
         description="What the user typed under 'Something else' in Q2, verbatim",
     )
-    language: str | None = Field(
-        default=None,
-        description='The web locale the wizard ran in, reduced to a primary subtag ("de", "pt")',
-    )
-    heard_from: HeardFrom | None = Field(
-        default=None,
-        description="Where the user says they first heard about GAIA (onboarding Q3)",
-    )
-
-    @field_validator("language", mode="before")
-    @classmethod
-    def validate_language(cls, v: object) -> object:
-        """Keep only the primary subtag of a browser locale."""
-        return clean_language(v) if isinstance(v, str) else v
 
     @field_validator("needs", mode="before")
     @classmethod
@@ -319,6 +301,29 @@ class OnboardingAnswers(BaseModel):
     def validate_other_need(cls, v: str | None) -> str | None:
         """Tidy what the user typed; nothing left reads as no answer."""
         return clean_other_need(v)
+
+
+class OnboardingAnswers(OnboardingDraft):
+    """The wizard's answers — Q1 (profession), Q2 (needs) and Q3 (where they heard of GAIA).
+
+    The name is derived from the email server-side, so it is not submitted;
+    nothing else is generated at onboarding, so nothing else is collected.
+    """
+
+    language: str | None = Field(
+        default=None,
+        description='The web locale the wizard ran in, reduced to a primary subtag ("de", "pt")',
+    )
+    heard_from: HeardFrom | None = Field(
+        default=None,
+        description="Where the user says they first heard about GAIA (onboarding Q3)",
+    )
+
+    @field_validator("language", mode="before")
+    @classmethod
+    def validate_language(cls, v: object) -> object:
+        """Keep only the primary subtag of a browser locale."""
+        return clean_language(v) if isinstance(v, str) else v
 
     @model_validator(mode="after")
     def require_an_answer_to_q2(self) -> "OnboardingAnswers":

@@ -11,6 +11,7 @@ __all__ = [
     "FirstStepsStepClicked",
     "HeardFrom",
     "NurtureEmailSent",
+    "NurtureReasonGiven",
     "OnboardingCheckoutRetried",
     "OnboardingCompleted",
     "OnboardingPhaseCompleted",
@@ -23,6 +24,7 @@ __all__ = [
     "OnboardingWritingStyleExampleRegenerated",
     "OnboardingWritingStyleSaved",
     "ReportedOnboardingStep",
+    "WhyLeftReason",
 ]
 
 
@@ -186,3 +188,21 @@ class NurtureEmailSent(ServerEvent):
 
     step: Identifier
     day_offset: int
+
+
+class WhyLeftReason(StrEnum):
+    """The one-tap answers to "What stopped you?"."""
+
+    TOO_EXPENSIVE = "too_expensive"
+    UNSURE_WHAT_IT_DOES = "unsure_what_it_does"
+    PAYMENT_FAILED = "payment_failed"
+    JUST_LOOKING = "just_looking"
+
+
+class NurtureReasonGiven(ServerEvent):
+    """A user who left at the price said why; recorded once per person."""
+
+    event: ClassVar[str] = "nurture:reason_given"
+    budget_per_user_day: ClassVar[int] = 1
+
+    reason: WhyLeftReason

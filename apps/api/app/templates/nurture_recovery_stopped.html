@@ -1,0 +1,11 @@
+{% extends "_base_email.html" %}
+{% block content %}
+Hey{% if first_name %} {{ first_name }}{% endif %},<br /><br />
+You stopped {{ questions_left }} short. Your answers are saved.
+{% endblock %}
+{% block signature %}
+<p style="font-weight: 300; font-size: 14px; line-height: 24px">
+  Something broke? Just reply and tell me.<br /><br />
+  Aryan
+</p>
+{% endblock %}

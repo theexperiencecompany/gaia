@@ -1,0 +1,11 @@
+{% extends "_base_email.html" %}
+{% from "_email_button.html" import button %}
+{% block content %}
+Hey{% if first_name %} {{ first_name }}{% endif %},<br /><br />
+One question and I'll stop emailing you.<br /><br />
+What stopped you?
+{% endblock %}
+{% block signature %}
+{% for label, url in answers %}{{ button(url, label) }}{% endfor %}
+<p style="font-weight: 300; font-size: 14px; line-height: 24px">Aryan</p>
+{% endblock %}

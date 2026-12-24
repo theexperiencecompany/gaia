@@ -1,7 +1,10 @@
 from datetime import datetime
 from enum import StrEnum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.models.document_models import OwnedDocument
+from shared.py.analytics.catalog.onboarding import WhyLeftReason
 
 
 class NurtureStepStatus(StrEnum):
@@ -24,3 +27,19 @@ class NurtureState(BaseModel):
 
     completed_steps: list[str] = Field(default_factory=list)
     history: list[NurtureHistoryEntry] = Field(default_factory=list)
+
+
+class WhyLeftDocument(OwnedDocument):
+    """A user's answer link for "What stopped you?", and the answer once given."""
+
+    token: str
+    reason: WhyLeftReason | None = None
+    created_at: datetime | None = None
+
+
+class WhyLeftUpdate(BaseModel):
+    """The one write after the link is minted: the answer."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reason: WhyLeftReason | None = None

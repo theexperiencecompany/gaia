@@ -3,7 +3,8 @@
 Driven hourly by the ARQ cron so each user is evaluated at 9am in their own
 timezone. Per-user state lives on the user document under nurture:
 completed_steps guarantees a step sends at most once ever, history
-enforces the frequency caps.
+enforces the frequency caps. Access and payments are read as each user is
+evaluated, so a payment stops the never-paid emails at the next run.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -15,6 +16,7 @@ from app.constants.log_tags import LogTag
 from app.constants.notifications import NotificationChannel
 from app.constants.nurture import (
     NURTURE_BACKFILL_GRACE_DAYS,
+    NURTURE_EMAIL_IDEMPOTENCY_KEY_TEMPLATE,
     NURTURE_MAX_EMAILS_PER_WEEK,
     NURTURE_MIN_DAYS_BETWEEN_EMAILS,
     NURTURE_PAGE_SIZE,
@@ -32,19 +34,27 @@ from app.services.analytics_service import capture
 from app.services.email import EmailMessage, render_email_template, send_email
 from app.services.notification.channel_preferences import normalize_channel_preferences
 from app.services.notification.unsubscribe import build_unsubscribe_headers, build_unsubscribe_url
+from app.services.nurture.audience import nurture_audience
 from app.services.nurture.context_builders import CONTEXT_BUILDERS
-from app.services.nurture.predicates import SKIP_PREDICATES
+from app.services.nurture.predicates import REQUIREMENTS, SKIP_PREDICATES
 from app.services.providers.provider_credentials_service import (
     ProviderConfig,
     resolve as resolve_resend_config,
 )
-from app.utils.timezone import as_utc, is_within_local_daytime
+from app.utils.timezone import Timezone, as_utc, is_within_local_daytime
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.onboarding import NurtureEmailSent
 from shared.py.wide_events import log
 
 
-def _within_frequency_caps(history: list[NurtureHistoryEntry], now: datetime) -> bool:
+def _local_days_between(earlier: datetime, later: datetime, zone: Timezone) -> int:
+    """Count the calendar days from earlier to later where the user is: next morning is one."""
+    return (zone.localize(later).date() - zone.localize(earlier).date()).days
+
+
+def _within_frequency_caps(
+    history: list[NurtureHistoryEntry], now: datetime, zone: Timezone
+) -> bool:
     sent_times = [
         sent_at
         for entry in history
@@ -55,7 +65,7 @@ def _within_frequency_caps(history: list[NurtureHistoryEntry], now: datetime) ->
     recent_week = [t for t in sent_times if now - t <= timedelta(days=7)]
     if len(recent_week) >= NURTURE_MAX_EMAILS_PER_WEEK:
         return False
-    return now - max(sent_times) >= timedelta(days=NURTURE_MIN_DAYS_BETWEEN_EMAILS)
+    return _local_days_between(max(sent_times), now, zone) >= NURTURE_MIN_DAYS_BETWEEN_EMAILS
 
 
 async def _record_step(
@@ -82,7 +92,7 @@ async def _send_step(user: UserDocument, step: NurtureStep) -> None:
         context["cta_url"] = f"{settings.FRONTEND_URL}{step.cta_path}?{utm}"
         context["cta_label"] = step.cta_label
 
-    # Last so a builder can override base keys (e.g. cta_label).
+    # Last so a builder can override base keys (cta_label) and the subject.
     if step.context_builder:
         context.update(await CONTEXT_BUILDERS[step.context_builder](user))
 
@@ -90,24 +100,46 @@ async def _send_step(user: UserDocument, step: NurtureStep) -> None:
         EmailMessage(
             sender=FOUNDER_SENDER,
             to=[user.email],
-            subject=step.subject,
+            subject=str(context.get("subject", step.subject)),
             html=render_email_template(step.template, **context),
             reply_to=CONTACT_EMAIL,
             headers=build_unsubscribe_headers(user.id),
+            idempotency_key=NURTURE_EMAIL_IDEMPOTENCY_KEY_TEMPLATE.format(
+                user_id=user.id, step=step.key
+            ),
         )
     )
 
 
+def _days_elapsed(
+    step: NurtureStep,
+    created_at: datetime,
+    history: list[NurtureHistoryEntry],
+    now: datetime,
+    zone: Timezone,
+) -> int | None:
+    """Days since what the step is timed from; None while the step it follows has not been sent."""
+    if step.follows is None:
+        return _local_days_between(created_at, now, zone)
+    for entry in history:
+        if (
+            entry.step == step.follows
+            and entry.status == NurtureStepStatus.SENT
+            and (sent_at := as_utc(entry.at))
+        ):
+            return _local_days_between(sent_at, now, zone)
+    return None
+
+
 def _step_pending(
-    step: NurtureStep, days_since_signup: int, completed: set[str], onboarded: bool
+    step: NurtureStep, days_elapsed: int | None, completed: set[str], onboarded: bool
 ) -> bool:
-    """Whether a step is still eligible to send, before its skip predicate runs."""
-    if not step.enabled or step.key in completed:
+    """Whether a step is still eligible to send, before anything about the user is read."""
+    if not step.enabled or step.key in completed or days_elapsed is None:
         return False
-    in_window = (
-        step.day_offset <= days_since_signup <= step.day_offset + NURTURE_BACKFILL_GRACE_DAYS
-    )
-    if not in_window:
+    if step.unless_sent in completed:
+        return False
+    if not step.day_offset <= days_elapsed <= step.day_offset + NURTURE_BACKFILL_GRACE_DAYS:
         return False
     # Held, not skipped: the step stays pending and sends if onboarding
     # completes while its window is still open.
@@ -115,12 +147,29 @@ def _step_pending(
 
 
 async def _select_step(
-    user: UserDocument, days_since_signup: int, completed: set[str], now: datetime
+    user: UserDocument, created_at: datetime, now: datetime, zone: Timezone
 ) -> NurtureStep | None:
-    """First pending step whose skip predicate doesn't fire; predicate hits are recorded as skipped."""
+    """First step due for this user; skip-predicate hits are recorded as skipped."""
+    state = user.nurture or NurtureState()
+    completed = set(state.completed_steps)
     onboarded = bool(user.onboarding and user.onboarding.completed)
-    for step in NURTURE_STEPS:
-        if not _step_pending(step, days_since_signup, completed, onboarded):
+    pending = [
+        step
+        for step in NURTURE_STEPS
+        if _step_pending(
+            step,
+            _days_elapsed(step, created_at, state.history, now, zone),
+            completed,
+            onboarded,
+        )
+    ]
+    if not pending:
+        return None
+    audience = await nurture_audience(user.id)
+    for step in pending:
+        if step.audience != audience:
+            continue
+        if step.requires and not await REQUIREMENTS[step.requires](user):
             continue
         if step.skip_predicate and await SKIP_PREDICATES[step.skip_predicate](user):
             await _record_step(user.id, step.key, now, status=NurtureStepStatus.SKIPPED)
@@ -145,12 +194,12 @@ async def _process_user(user: UserDocument, now: datetime) -> bool:
     if not created_at:
         return False
 
+    zone = Timezone.parse_strict(user.timezone)
     state = user.nurture or NurtureState()
-    if not _within_frequency_caps(state.history, now):
+    if not _within_frequency_caps(state.history, now, zone):
         return False
 
-    completed = set(state.completed_steps)
-    step = await _select_step(user, (now - created_at).days, completed, now)
+    step = await _select_step(user, created_at, now, zone)
     if step is None:
         return False
 

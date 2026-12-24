@@ -2,6 +2,7 @@
   Shared skeleton for lifecycle emails (founder-note style).
   Context: cta_url/cta_label render the button; unsubscribe_url renders the footer.
 -#}
+{% from "_email_button.html" import button %}
 <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
 <html dir="ltr" lang="en">
   <head>
@@ -58,52 +59,8 @@
                       >
                         {% block content required %}{% endblock %}
                       </p>
-                      {% if cta_url %}
-                      <table
-                        align="center"
-                        width="100%"
-                        border="0"
-                        cellpadding="0"
-                        cellspacing="0"
-                        role="presentation"
-                        style="margin-top: 1.5rem; margin-bottom: 1.5rem"
-                      >
-                        <tbody>
-                          <tr>
-                            <td>
-                              <a
-                                href="{{ cta_url }}"
-                                style="
-                                  line-height: 100%;
-                                  text-decoration: none;
-                                  display: inline-block;
-                                  max-width: 100%;
-                                  mso-padding-alt: 0px;
-                                  background-color: #00bbff;
-                                  color: #ffffff;
-                                  padding: 8px 16px;
-                                  border-radius: 4px;
-                                  font-weight: normal;
-                                  font-size: 14px;
-                                "
-                                target="_blank"
-                              >
-                                <span
-                                  style="
-                                    max-width: 100%;
-                                    display: inline-block;
-                                    line-height: 120%;
-                                    mso-padding-alt: 0px;
-                                    mso-text-raise: 6px;
-                                  "
-                                  >{{ cta_label }}</span
-                                >
-                              </a>
-                            </td>
-                          </tr>
-                        </tbody>
-                      </table>
-                      {% endif %}
+                      {% if cta_url %}{{ button(cta_url, cta_label) }}{% endif %}
+                      {% block signature %}{% endblock %}
                       {% if unsubscribe_url %}
                       <p
                         style="

@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, patch
 from arq import Retry
 import pytest
 
+from app.constants.nurture import NurtureAudience
 from app.constants.user_activity import REACTIVATE_USER_RETRY_DELAY, ActivityStatus
 from app.models.user_models import UserDocument
 from app.workers.task_envelope import RETRY_BACKOFF_BASE
@@ -21,6 +22,7 @@ _FIND = "app.workers.tasks.user_tasks.user_repository.find_by_activity_status"
 _RECORD = "app.workers.tasks.user_tasks.user_repository.record_inactive_email"
 _REACTIVATE = "app.workers.tasks.user_tasks.reactivate_user"
 _LOG = "app.workers.tasks.user_tasks.log"
+_AUDIENCE = "app.workers.tasks.user_tasks.nurture_audience"
 
 
 def _make_db_user(
@@ -133,9 +135,29 @@ class TestShouldSendInactiveEmail:
 class TestCheckInactiveUsers:
     """Tests for check_inactive_users ARQ task."""
 
+    @pytest.fixture(autouse=True)
+    def audience(self) -> Iterator[AsyncMock]:
+        with patch(_AUDIENCE, new=AsyncMock(return_value=NurtureAudience.HAS_ACCESS)) as mock:
+            yield mock
+
     @pytest.fixture
     def ctx(self) -> dict:
         return {}
+
+    async def test_who_never_paid_is_not_told_they_are_missed(self, ctx, audience: AsyncMock):
+        audience.return_value = NurtureAudience.NEVER_PAID
+        with (
+            patch(_FIND, new_callable=AsyncMock, return_value=[_make_db_user()]),
+            patch(_RECORD, new_callable=AsyncMock) as record,
+            patch(
+                "app.services.email.send_inactive_user_email", new_callable=AsyncMock
+            ) as mock_email,
+            patch(_LOG),
+        ):
+            await check_inactive_users(ctx)
+
+        mock_email.assert_not_awaited()
+        record.assert_not_awaited()
 
     async def test_no_inactive_users_sends_no_emails(self, ctx):
         with (

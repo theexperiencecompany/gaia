@@ -1,0 +1,9 @@
+{% extends "_base_email.html" %}
+{% block content %}
+Hey{% if first_name %} {{ first_name }}{% endif %},<br /><br />
+You got to the price and left. Fair enough, I do that too.<br /><br />
+Everything you set up is still there. {{ try_line }}
+{% endblock %}
+{% block signature %}
+<p style="font-weight: 300; font-size: 14px; line-height: 24px">Aryan</p>
+{% endblock %}
