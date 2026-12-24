@@ -187,12 +187,16 @@ def _rules_of_a_new_mail(decision: MailDecision, facts: MailFacts) -> dict[str, 
 def _all_that_was_said(facts: MailFacts) -> str:
     """Return every word a look was given, for finding an address in."""
     said = (written_out(facts.messages), *facts.instructions, *facts.answers, facts.notes)
+    # pragma: no mutate start — an address never runs over a line break, so what joins them says nothing
     return "\n".join((*said, facts.about_user)).casefold()
+    # pragma: no mutate end
 
 
 def _ends_on_an_announcement(text: str, signs_as: str | None) -> bool:
     """Whether a line like "Here is what you asked for:" is followed by nothing but a sign-off."""
+    # pragma: no mutate start — no line of a mail is the word a mutant puts for a missing name
     names = {name.casefold() for name in (signs_as or "").split()}
+    # pragma: no mutate end
     lines = [line.strip() for line in text.splitlines() if line.strip()]
 
     def _signs_off(line: str) -> bool:

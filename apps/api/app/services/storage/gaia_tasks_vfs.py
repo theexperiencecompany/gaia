@@ -212,7 +212,7 @@ def _write_changed_docs(
             raise ValueError(f"task {doc['id']} is stale on disk but its files were not loaded")
         if folder.is_dir():
             remove_tree(folder)
-        folder.mkdir(parents=True)
+        folder.mkdir()
         for name, body in files.items():
             write_readonly_body(folder / name, body)
         write_readonly_body(folder / META_FILENAME, meta_body(doc["meta"]))

@@ -31188,11 +31188,6 @@
             "title": "Input Schema",
             "type": "object"
           },
-          "observed_call_count": {
-            "default": 0,
-            "title": "Observed Call Count",
-            "type": "integer"
-          },
           "observed_output_schema": {
             "anyOf": [
               {

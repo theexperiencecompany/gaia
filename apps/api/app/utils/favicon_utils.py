@@ -63,7 +63,7 @@ BROWSER_UA = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 )
-_BROWSER_HEADERS = {"User-Agent": BROWSER_UA}
+BROWSER_HEADERS = {"User-Agent": BROWSER_UA}
 
 # Google Favicon Service - fast and reliable
 GOOGLE_FAVICON_URL = "https://www.google.com/s2/favicons?domain={domain}&sz=256"
@@ -120,7 +120,7 @@ async def _fetch_smithery_icon(server_url: str) -> str | None:
         async with mcp_http_client() as client:
             response = await client.get(
                 SMITHERY_REGISTRY_URL.format(qualified_name=qualified_name),
-                headers=_BROWSER_HEADERS,
+                headers=BROWSER_HEADERS,
                 timeout=HTTP_TIMEOUT,
                 follow_redirects=True,
             )
@@ -215,7 +215,7 @@ async def _validate_favicon_url(url: str) -> bool:
     try:
         async with mcp_http_client() as client:
             response = await client.head(
-                url, headers=_BROWSER_HEADERS, timeout=HTTP_TIMEOUT, follow_redirects=True
+                url, headers=BROWSER_HEADERS, timeout=HTTP_TIMEOUT, follow_redirects=True
             )
             if response.status_code != 200:
                 return False
@@ -233,7 +233,7 @@ async def _try_html_link_parsing(url: str) -> str | None:
     try:
         async with mcp_http_client() as client:
             response = await client.get(
-                url, headers=_BROWSER_HEADERS, timeout=HTTP_TIMEOUT, follow_redirects=True
+                url, headers=BROWSER_HEADERS, timeout=HTTP_TIMEOUT, follow_redirects=True
             )
             if response.status_code != 200:
                 return None

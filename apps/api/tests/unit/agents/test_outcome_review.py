@@ -206,6 +206,12 @@ class TestReviewOutcome:
 
         assert review.problem is not None
 
+    def test_a_task_for_the_user_wakes_nobody(self) -> None:
+        mine = {"title": "visa", "who": "user", "starts": [{"every": "weekly"}]}
+        review = review_outcome([_task(), *_call("create_task", mine, "c1"), *_finish("schedule")])
+
+        assert review.problem is not None
+
     def test_schedule_through_the_execute_proxy_is_seen(self) -> None:
         review = review_outcome(
             [
@@ -551,6 +557,26 @@ class TestARunOfATaskEndsWithARecord:
 
         assert review.problem is not None and why in review.problem
         assert review.record is None
+
+    def test_everything_wrong_with_it_is_named_and_nothing_it_held_is_repeated(self) -> None:
+        wrong = {"log": "", "now_true": {"rent": 5}, "details": {"rent": 5}}
+
+        review = review_outcome([_briefed(TASK_REARM_BRIEF), *READ, *_finish("done", wrong)])
+
+        assert review.problem == (
+            "the record cannot be read: log: String should have at least 1 character; "
+            "now_true: Input should be a valid string; "
+            "details.rent: Input should be a valid string"
+        )
+
+    def test_done_and_to_be_looked_at_again_is_refused_in_these_words(self) -> None:
+        both = {**RECORD, "done": "live", "check_again": "3d"}
+
+        review = review_outcome([_briefed(TASK_REARM_BRIEF), *READ, *_finish("done", both)])
+
+        assert review.problem == (
+            "the record says both done and check_again: a finished task is not looked at again"
+        )
 
     def test_a_run_of_no_task_has_none_to_give(self) -> None:
         review = review_outcome([_task(), *READ, *_finish("done", RECORD)])

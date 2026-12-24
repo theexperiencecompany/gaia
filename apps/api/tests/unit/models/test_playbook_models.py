@@ -16,6 +16,7 @@ from app.models.playbook_models import (
     DEFAULT_ASK_MAX_TOKENS,
     AskSlot,
     ForEachStep,
+    PickStep,
     PlaybookAskAnswer,
     PlaybookStep,
     TimeSlot,
@@ -197,3 +198,43 @@ class TestWalkTimeSlots:
 
         assert list(walk_time_slots(prompt_naming_a_time)) == []
         assert list(walk_time_slots(["text", 3, {"plain": "value"}])) == []
+
+
+class TestWhatAStepWaitsOn:
+    """A step runs only when one whole value is there, or when a yes-or-no question says so."""
+
+    @pytest.mark.parametrize(
+        "when",
+        ["$steps.mail.id", "$trigger.trigger_data.urgent", "$last_run.GMAIL_FETCH_EMAILS.id"],
+    )
+    def test_any_result_a_step_can_read_may_be_waited_on(self, when: str) -> None:
+        assert ToolStep(tool="NOTE", when=when).when == when
+
+    @pytest.mark.parametrize("when", ["$now.date", "if $steps.mail.id", "urgent", ""])
+    def test_anything_else_is_refused_with_how_to_say_it(self, when: str) -> None:
+        with pytest.raises(ValidationError) as refused:
+            ToolStep(tool="NOTE", when=when)
+        [error] = refused.value.errors()
+        assert error["msg"] == (
+            "Value error, when must be the whole value, either one placeholder naming a result to "
+            f"look for ($steps.<step_id>.<field>) or a yes-or-no $ask, but it is {when!r}"
+        )
+
+    def test_a_question_is_stored_as_it_was_asked(self) -> None:
+        step = ToolStep.model_validate({"tool": "NOTE", "when": {"$ask": "Is it urgent?"}})
+        assert step.to_document()["when"] == {"$ask": "Is it urgent?"}
+
+
+class TestWhatAChoiceIsMadeFrom:
+    @pytest.mark.parametrize("options", ["everyone", "the $steps.mail.senders", "$"])
+    def test_words_that_name_no_list_are_refused(self, options: str) -> None:
+        with pytest.raises(ValidationError) as refused:
+            PickStep.model_validate({"id": "who", "pick": {"$ask": "Whom?"}, "options": options})
+        [error] = refused.value.errors()
+        assert error["msg"] == (
+            f"Value error, options must be a list or one placeholder naming one, not {options!r}"
+        )
+
+    def test_a_choice_is_stored_as_it_was_written(self) -> None:
+        said = {"id": "who", "pick": {"$ask": "Whom?"}, "options": "$steps.mail.senders"}
+        assert PickStep.model_validate(said).to_document() == said

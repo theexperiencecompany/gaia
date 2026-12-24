@@ -261,7 +261,10 @@ async def create_task(
     evidence: Annotated[
         MaybeText, "Where proof of that shows up: an app, a thread, a page, the user's word"
     ] = None,
-    notes: Annotated[MaybeText, "For gaia: what to remember already (ids, state)"] = None,
+    notes: Annotated[
+        MaybeText,
+        "On the user's own too: a note they asked to keep on it, or what to remember already (ids, state)",
+    ] = None,
     email_thread: Annotated[
         MaybeText,
         "The Gmail thread id when it is about one: it starts on every message there. A second task "
@@ -326,7 +329,7 @@ async def create_task(
         waiting_for=step.waiting_for if step else None,
         expires_at=read_time(worth_until, "worth_until", zone) if worth_until else None,
         notes={TaskDocumentKind.CANVAS: first_canvas(title, notes, done_when or [], evidence)}
-        if is_gaias
+        if is_gaias or notes or done_when or evidence
         else {},
     )
     await refuse_a_missing_brief(user_id, request.delivery)
@@ -425,12 +428,10 @@ async def _apply(user_id: str, task_id: str, zone: str, edit: _Edit) -> None:
 
 @unit_of_work
 async def _keep_notes(task: TaskDocument, zone: str, edit: _Edit) -> None:
-    if task.assignee is not TaskAssignee.GAIA:
-        raise rule_broken(
-            "Only a task GAIA does has notes and rules; for the user's own, use details"
-        )
     now = datetime.now(UTC)
     if edit.add_rule or edit.drop_rule:
+        if task.assignee is not TaskAssignee.GAIA:
+            raise rule_broken("Only a task GAIA does has Standing rules; keep a note in record")
         await change_rules(task, zone, now, add=edit.add_rule, drop=edit.drop_rule)
     if edit.record is not None:
         await keep_record(task, edit.record, now)
