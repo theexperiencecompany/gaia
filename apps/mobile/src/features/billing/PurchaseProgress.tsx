@@ -1,3 +1,4 @@
+import type { UserSubscriptionStatus } from "@gaia/shared/api/generated";
 import type { PurchasePhase } from "@gaia/shared/billing";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
@@ -13,6 +14,9 @@ import { colors, fonts } from "@/ui/theme";
 import { OfferSheet, TITLE_GROWTH } from "./OfferSheet";
 import { sayOtherAccount } from "./other-account";
 import { purchaseDesk } from "./purchases";
+import { usePlan } from "./usePlan";
+
+type Seller = NonNullable<UserSubscriptionStatus["seller"]>;
 
 type ShownPhase = Exclude<
   PurchasePhase,
@@ -45,6 +49,18 @@ const WORDS: Record<
   },
 };
 
+/** Where someone who already pays bought it. */
+const BOUGHT: Record<Seller, string> = {
+  dodo: "You bought it on the web, so there's nothing to buy here.",
+  apple: "You bought it with Apple, so there's nothing to buy again.",
+};
+
+/** The one place to go on to from an answer that leaves something open. */
+const LINKS = {
+  "other-account": { label: "Get help", to: "/settings/help" },
+  "already-pro": { label: "See your plan", to: "/settings/plan" },
+} as const;
+
 interface PurchaseProgressProps {
   phase: ShownPhase;
   onDone: () => void;
@@ -54,13 +70,21 @@ interface PurchaseProgressProps {
 export function PurchaseProgress({ phase, onDone }: PurchaseProgressProps) {
   const router = useRouter();
   const motion = useMotion();
-  const { title, body } =
+  const { status } = usePlan();
+  const words =
     phase.name === "other-account"
       ? {
           title: "Bought on another account",
           body: sayOtherAccount(phase.account),
         }
       : WORDS[phase.name];
+  const seller = phase.name === "already-pro" ? status?.seller : null;
+  const { title } = words;
+  const body = seller ? BOUGHT[seller] : words.body;
+  const link =
+    phase.name === "other-account" || phase.name === "already-pro"
+      ? LINKS[phase.name]
+      : null;
   useEffect(() => {
     if (phase.name === "done") haptics.success();
     AccessibilityInfo.announceForAccessibility(`${title}. ${body}`);
@@ -113,13 +137,13 @@ export function PurchaseProgress({ phase, onDone }: PurchaseProgressProps) {
             <ThinkingDots />
           </View>
         ) : null}
-        {phase.name === "other-account" ? (
+        {link ? (
           <Text
             accessibilityRole="link"
             style={styles.link}
-            onPress={() => router.push("/settings/help")}
+            onPress={() => router.push(link.to)}
           >
-            Get help
+            {link.label}
           </Text>
         ) : null}
       </Animated.View>
