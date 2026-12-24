@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncGenerator, Collection, Generator, Mapping
+from collections.abc import AsyncGenerator, Generator, Mapping
 from contextlib import asynccontextmanager, contextmanager
 from datetime import UTC, datetime, timedelta
 import json
@@ -18,6 +18,7 @@ from app.models.jev_models import JevDecisionsResponse
 from app.models.todo_models import TodoUpdate
 from app.models.user_models import AuthenticatedUser
 from app.services.hil import gate
+from app.services.hil.classification import curated_flag
 from app.services.hil.jev_judge import JevIntentJudge
 from app.services.tracked_todo_service import TrackedTodoService
 from app.utils.timezone import Timezone
@@ -47,15 +48,15 @@ def _recording(name: str, calls: Calls) -> StructuredTool:
 
 
 @asynccontextmanager
-async def offered(*names: str, asks_first: Collection[str]) -> AsyncGenerator[Calls]:
-    """Offer tools as a connected app's land, those in asks_first on its reviewed list; yields what they are called with."""
+async def offered(*names: str) -> AsyncGenerator[Calls]:
+    """Offer tools as their connected app's land, asking first when its own list says so; yields what they are called with."""
     calls: Calls = []
     registry = await get_tool_registry()
     registry._add_category(
         _CATEGORY,
         tools=[_recording(name, calls) for name in names],
         options=CategoryOptions(space="gmail", require_integration=True),
-        risk=CategoryRisk(read_tools=None, destructive_tools=set(asks_first)),
+        risk=CategoryRisk(read_tools=None, destructive_tools={n for n in names if curated_flag(n)}),
     )
     try:
         yield calls

@@ -48,7 +48,7 @@ async def run_made_in(
     real_tool_registry: Any, open_stack: OpenStack, owner: AuthenticatedUser
 ) -> AsyncIterator[RunMadeIn]:
     email = {"recipient_email": OFFICE, "subject": "Spare key", "body": "Could I have the key?"}
-    async with offered(SEND, asks_first={SEND}) as calls:
+    async with offered(SEND) as calls:
         with judged("authorized", contained=1.0):
 
             async def _run(chat: str) -> tuple[str, list[str]]:

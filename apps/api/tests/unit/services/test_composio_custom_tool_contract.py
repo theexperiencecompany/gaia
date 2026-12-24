@@ -14,7 +14,9 @@ from __future__ import annotations
 
 import importlib
 import inspect
-from typing import cast
+import json
+from pathlib import Path
+from typing import TypedDict, cast
 
 from composio import Composio
 from langchain_core.tools import BaseTool
@@ -26,8 +28,10 @@ from app.agents.tools.execute.effect import (
     writes_to_an_app,
 )
 from app.agents.tools.execute.resolver import ResolvedTool
+from app.config.oauth_config import OAUTH_INTEGRATIONS
 from app.constants.hil import COMPOSIO_CUSTOM_READ_TOOLS
 from app.models.execute_models import ToolEffect
+from app.models.mcp_config import ComposioConfig
 from app.services.composio.custom_tools.registry import CustomToolsRegistry
 from app.services.composio.langchain_composio_service import ComposioClient, LangchainProvider
 
@@ -166,6 +170,48 @@ class TestRegistryAgreesWithReality:
         registry.initialize(registry._composio)
 
         assert len(tools) == before
+
+
+class PinnedToolkit(TypedDict):
+    """What one app has at the version we pin it to."""
+
+    version: str
+    tools: list[str]
+
+
+#: Every app with a reviewed ask-first list: its name, its config, and the list.
+REVIEWED: list[tuple[ComposioConfig, list[str]]] = [
+    (each.composio_config, each.destructive_tools)
+    for each in OAUTH_INTEGRATIONS
+    if each.composio_config is not None and each.destructive_tools is not None
+]
+
+
+class TestAskFirstNamesExist:
+    """A tool renamed by its app leaves its old name on the ask-first list, and its new name runs unasked."""
+
+    @pytest.fixture(scope="class")
+    def pinned(self) -> dict[str, PinnedToolkit]:
+        fixture = Path(__file__).parents[2] / "fixtures" / "composio_catalogue.json"
+        return cast("dict[str, PinnedToolkit]", json.loads(fixture.read_text()))
+
+    @pytest.mark.parametrize(
+        ("config", "asks_first"), REVIEWED, ids=lambda v: getattr(v, "toolkit", "")
+    )
+    def test_every_listed_tool_exists_at_the_pinned_version(
+        self,
+        config: ComposioConfig,
+        asks_first: list[str],
+        pinned: dict[str, PinnedToolkit],
+        registered: tuple[dict, CustomToolsRegistry],
+    ) -> None:
+        catalogue = pinned[config.toolkit.upper()]
+        assert catalogue["version"] == config.toolkit_version, (
+            "the pinned version changed: run scripts/sync_composio_tools.py, then review the "
+            "app's ask-first list against the tools it added or renamed"
+        )
+        ours, _ = registered
+        assert [name for name in asks_first if name not in {*catalogue["tools"], *ours}] == []
 
 
 class TestReadsAreDeclared:

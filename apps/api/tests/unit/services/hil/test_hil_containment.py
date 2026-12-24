@@ -18,10 +18,13 @@ MINE = {"summary": "Dentist", "start_datetime": "2027-01-08T10:00:00"}
     [
         ("send_notification", {"title": "Done", "message": "Your report is ready"}),
         ("GMAIL_MOVE_TO_TRASH", {"message_id": "m1"}),
+        ("GMAIL_MOVE_THREAD_TO_TRASH", {"thread_id": "t1"}),
         ("GMAIL_ARCHIVE_EMAIL", {"message_ids": ["m1"]}),
+        ("GMAIL_MODIFY_THREAD_LABELS", {"thread_id": "t1", "add_label_ids": ["Label_1"]}),
         ("GMAIL_BATCH_MODIFY_MESSAGES", {"message_ids": ["m1"], "add_label_ids": ["Label_1"]}),
         (EVENT, {"events": [MINE]}),
         (EVENT, {"events": [{**MINE, "attendees": [], "calendar_id": "primary"}]}),
+        ("GOOGLECALENDAR_CREATE_EVENT", MINE),
         # Reviewed, and on no ask-first list.
         ("GMAIL_CREATE_EMAIL_DRAFT", {"recipient_email": "a@b.example"}),
         ("GMAIL_ADD_LABEL_TO_EMAIL", {"message_id": "m1"}),
@@ -43,6 +46,21 @@ def test_a_call_the_user_can_undo_with_nobody_else_reached_may(
         ("GOOGLEDRIVE_CREATE_PERMISSION", {"file_id": "f1"}),
         ("LINKEDIN_CREATE_COMMENT_ON_POST", {"text": "Nice"}),
         ("GOOGLECALENDAR_CUSTOM_DELETE_EVENT", {"events": [{"event_id": "e1"}]}),
+        # A silent change still reaches the calendars of guests the call does not name.
+        ("GOOGLECALENDAR_CUSTOM_PATCH_EVENT", {"event_id": "e1", "send_updates": "none"}),
+        # The same act under another name: a post, a delete past the trash, access, an outside address, any query.
+        ("GOOGLECALENDAR_CREATE_EVENT", {**MINE, "attendees": [{"email": "ravi@finserv.example"}]}),
+        ("GOOGLECALENDAR_CREATE_EVENT", {**MINE, "calendar_id": "team@group.calendar.example"}),
+        ("GOOGLECALENDAR_CREATE_EVENT", {**MINE, "eventType": "outOfOffice"}),
+        ("GOOGLECALENDAR_QUICK_ADD", {"text": "Dentist tomorrow"}),
+        ("LINKEDIN_CUSTOM_ADD_COMMENT", {"text": "Nice"}),
+        ("TWITTER_SEND_A_NEW_MESSAGE_TO_A_DM_CONVERSATION", {"text": "Hi"}),
+        ("GOOGLEDOCS_CUSTOM_DELETE_DOC", {"document_id": "d1"}),
+        ("HUBSPOT_GDPR_DELETE", {"objectId": "7"}),
+        ("GOOGLECALENDAR_ACL_INSERT", {"calendar_id": "primary"}),
+        ("TRELLO_ADD_TOKENS_WEBHOOKS_BY_TOKEN", {"callbackURL": "https://a.example"}),
+        ("GMAIL_UPDATE_VACATION_SETTINGS", {"enable_auto_reply": True}),
+        ("GITHUB_RUN_GRAPH_QL_QUERY", {"query": "mutation {}"}),
         # Nobody reviewed it, and one of GAIA's own is not on the list by its name alone.
         ("exec", {"command": "call query-run"}),
         ("execute_workflow", {"workflow_id": "wf_1"}),
