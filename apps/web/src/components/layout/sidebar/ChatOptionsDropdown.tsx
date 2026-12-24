@@ -29,7 +29,7 @@ export default function ChatOptionsDropdown({
   isUnread = false,
   logo2 = false,
   btnChildren = undefined,
-}: {
+}: Readonly<{
   buttonHovered: boolean;
   chatId: string;
   chatName: string;
@@ -37,7 +37,7 @@ export default function ChatOptionsDropdown({
   isUnread?: boolean;
   logo2?: boolean;
   btnChildren?: ReactNode;
-}) {
+}>) {
   const { confirm, confirmationProps } = useConfirmation();
   const [dangerStateHovered, setDangerStateHovered] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);

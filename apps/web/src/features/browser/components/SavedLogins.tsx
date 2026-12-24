@@ -61,11 +61,11 @@ function ProvenanceFact({
   icon: Icon,
   heading,
   value,
-}: {
+}: Readonly<{
   icon: ComponentType<{ className?: string }>;
   heading: string;
   value: string;
-}) {
+}>) {
   return (
     <div className="flex items-center gap-3">
       <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-zinc-800">
@@ -80,7 +80,7 @@ function ProvenanceFact({
 }
 
 /** "Imported" chip that reveals where/when the login was imported on hover. */
-function ImportedBadge({ login }: { login: SavedBrowserLogin }) {
+function ImportedBadge({ login }: Readonly<{ login: SavedBrowserLogin }>) {
   const [open, setOpen] = useState(false);
   const BrowserLogo = browserIcon(login.source_browser);
 
@@ -147,11 +147,11 @@ function LoginRow({
   login,
   onForget,
   isForgetting,
-}: {
+}: Readonly<{
   login: SavedBrowserLogin;
   onForget: (domain: string) => void;
   isForgetting: boolean;
-}) {
+}>) {
   const [faviconFailed, setFaviconFailed] = useState(false);
   const exp = expiresIn(login.expires_at);
 

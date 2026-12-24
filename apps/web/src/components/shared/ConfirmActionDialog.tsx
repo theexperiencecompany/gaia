@@ -28,7 +28,7 @@ interface ConfirmActionDialogProps {
 export function ConfirmActionDialog({
   action,
   onOpenChange,
-}: ConfirmActionDialogProps) {
+}: Readonly<ConfirmActionDialogProps>) {
   const { logout } = useLogout();
   const router = useRouter();
 

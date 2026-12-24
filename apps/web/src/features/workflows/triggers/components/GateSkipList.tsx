@@ -11,7 +11,7 @@ import {
 } from "../../constants/gates";
 
 /** The events the rule kept from running the job, newest first; one opens to say why. */
-export function GateSkipList({ skips }: { skips: GateSkipRecord[] }) {
+export function GateSkipList({ skips }: Readonly<{ skips: GateSkipRecord[] }>) {
   const [openKey, setOpenKey] = useState<string | null>(null);
 
   return (

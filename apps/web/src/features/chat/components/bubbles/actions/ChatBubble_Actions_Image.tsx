@@ -16,7 +16,7 @@ export default function ChatBubble_Actions_Image({
   fullWidth = false,
   setOpenImage,
   image_data,
-}: ChatBubbleActionsImageProps) {
+}: Readonly<ChatBubbleActionsImageProps>) {
   const downloadFromSrc = async () => {
     try {
       // Get current date and time for filename

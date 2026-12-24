@@ -44,7 +44,11 @@ interface PlatformsProps {
 
 const PLATFORM_REVEAL_KEY = "platform";
 
-export function Platforms({ state, dispatch, onConfirmed }: PlatformsProps) {
+export function Platforms({
+  state,
+  dispatch,
+  onConfirmed,
+}: Readonly<PlatformsProps>) {
   const gaiaDone = usePaceDone(PLATFORM_REVEAL_KEY);
   const [hoveredPlatform, setHoveredPlatform] =
     useState<PlatformPreviewPlatform | null>(null);

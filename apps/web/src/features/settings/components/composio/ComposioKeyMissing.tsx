@@ -8,7 +8,9 @@ import {
 } from "@/features/settings/api/composioSetupApi";
 
 /** The catalog's state before this instance has a Composio key: what the key unlocks and where to add it. */
-export function ComposioKeyMissing({ onNavigate }: { onNavigate: () => void }) {
+export function ComposioKeyMissing({
+  onNavigate,
+}: Readonly<{ onNavigate: () => void }>) {
   return (
     <div className="flex flex-col items-center gap-3 rounded-2xl bg-zinc-900 px-6 py-12 text-center">
       <span className="flex size-10 items-center justify-center rounded-xl bg-accent/20 text-accent">

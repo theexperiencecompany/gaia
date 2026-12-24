@@ -24,7 +24,7 @@ export function BlogCard({
   variant = "large",
   titleAs,
   priority = false,
-}: BlogCardProps) {
+}: Readonly<BlogCardProps>) {
   const isLarge = variant === "large";
   const Title = titleAs;
   const image = blog.image ? getImageDimensions(blog.image) : null;

@@ -48,7 +48,7 @@ export default function WorkflowTriggerSection({
   savedGate,
   onGateChange,
   isPreview = false,
-}: WorkflowTriggerSectionProps) {
+}: Readonly<WorkflowTriggerSectionProps>) {
   const handleTabChange = (tabKey: "manual" | "schedule" | "trigger") => {
     onActiveTabChange(tabKey);
 

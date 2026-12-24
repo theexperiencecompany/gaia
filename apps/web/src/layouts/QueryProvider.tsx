@@ -23,7 +23,9 @@ const PERSISTED_QUERY_KEYS = [
   "upcoming-events",
 ];
 
-export default function QueryProvider({ children }: { children: ReactNode }) {
+export default function QueryProvider({
+  children,
+}: Readonly<{ children: ReactNode }>) {
   const [queryClient] = useState(getQueryClient);
 
   // Setup indexedDB for storage of cached queries. Created once so the

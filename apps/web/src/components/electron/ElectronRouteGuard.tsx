@@ -19,7 +19,9 @@ interface ElectronRouteGuardProps {
  * IMPORTANT: We wait for user data to load before making redirect decisions
  * to avoid the double-redirect cascade ("/" -> "/login" -> "/c")
  */
-export function ElectronRouteGuard({ children }: ElectronRouteGuardProps) {
+export function ElectronRouteGuard({
+  children,
+}: Readonly<ElectronRouteGuardProps>) {
   const { isElectron, signalReady } = useElectron();
   const pathname = usePathname();
   const user = useCurrentUser();

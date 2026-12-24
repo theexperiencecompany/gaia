@@ -16,10 +16,10 @@ const WALLPAPERS: Record<TimeOfDay, string> = {
 export default function HeroImage({
   timeOfDay,
   parallaxSpeed = 0.3,
-}: {
+}: Readonly<{
   timeOfDay: TimeOfDay;
   parallaxSpeed?: number;
-}) {
+}>) {
   const containerRef = useRef<HTMLDivElement>(null);
   const transformRef = useRef<HTMLDivElement>(null);
   const rafRef = useRef<number | null>(null);

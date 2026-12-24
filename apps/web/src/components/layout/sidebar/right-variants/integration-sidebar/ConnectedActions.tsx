@@ -43,7 +43,7 @@ export function ConnectedActions({
   disconnect = null,
   publish = null,
   onShare,
-}: ConnectedActionsProps) {
+}: Readonly<ConnectedActionsProps>) {
   const { isOwnIntegration } = useIntegrationOwnership(integration);
   const publicSlug = integration.isPublic ? integration.slug : null;
 

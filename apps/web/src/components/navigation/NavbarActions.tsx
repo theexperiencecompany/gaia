@@ -22,7 +22,7 @@ export function NavbarActions({
   isAuthenticated,
   stars,
   isStarsLoading,
-}: NavbarActionsProps) {
+}: Readonly<NavbarActionsProps>) {
   const starsTiming = {
     duration: isStarsLoading ? 120 : 900,
     easing: isStarsLoading ? "linear" : "cubic-bezier(.2,.8,.2,1)",

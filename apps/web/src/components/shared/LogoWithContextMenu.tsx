@@ -86,7 +86,7 @@ export function LogoWithContextMenu({
   imageClassName = "object-contain",
   width = 100,
   height = 30,
-}: LogoWithContextMenuProps) {
+}: Readonly<LogoWithContextMenuProps>) {
   const [isOpen, setIsOpen] = useState(false);
 
   const downloadImageAsPng = useCallback(
