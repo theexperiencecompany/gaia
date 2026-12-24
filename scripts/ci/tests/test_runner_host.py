@@ -11,6 +11,7 @@ import subprocess
 
 from github_fake import FakeGitHub, Reply, Request, run_runner
 import pytest
+import runner
 
 SHA = "a" * 40
 OTHER_SHA = "b" * 40
@@ -31,6 +32,31 @@ def test_the_memory_guard_caps_pytest_workers() -> None:
     assert values["PYTEST_XDIST_N"] == "1"
     assert values["PYTEST_XDIST"] == "1"
     assert "memory-capped" in proc.stderr
+
+
+def test_the_memory_guard_caps_checks_run_at_once() -> None:
+    """Regression: a 15-core laptop with 4 GB free ran six checks at once and swapped."""
+    proc = run_runner("parallel", "--nx", env=plain_env(CHECK_GB="100000"))
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout.strip() == "1"
+    assert "memory-capped" in proc.stderr
+
+
+VM_STAT = """Mach Virtual Memory Statistics: (page size of 16384 bytes)
+Pages free:                                     7544.
+Pages inactive:                               286464.
+Pages wired down:                             347572.
+Pages purgeable:                                1000.
+"Translation faults":                    25308918025.
+File-backed pages:                            213389.
+Anonymous pages:                              366562.
+Pages stored in compressor:                  1119276.
+Pages occupied by compressor:                 579074.
+"""
+
+
+def test_macos_used_memory_counts_wired_and_compressed_but_not_file_cache() -> None:
+    assert runner.macos_used_bytes(VM_STAT) == (366562 - 1000 + 347572 + 579074) * 16384
 
 
 # ── cancel-superseded ───────────────────────────────────────────────────────

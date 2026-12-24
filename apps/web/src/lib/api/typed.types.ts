@@ -1,21 +1,18 @@
 /** The types the path-typed client (typed.ts) is written in, and the ones its callers name. */
 import type { paths } from "@shared/api/generated";
-import type {
-  Client,
-  ClientPathsWithMethod,
-  FetchResponse,
-} from "openapi-fetch";
+import type { FetchResponse } from "openapi-fetch";
+import type { PathsWithMethod } from "openapi-typescript-helpers";
 
 import type { ApiOptions } from "./outcome";
 
 export type Method = "get" | "post" | "put" | "patch" | "delete";
 type MediaType = `${string}/${string}`;
 
-type ApiClient = Client<paths>;
-
-/** The paths that declare `M`, as openapi-fetch itself computes them. */
-export type PathsWith<M extends Method> = ClientPathsWithMethod<ApiClient, M> &
-  keyof paths;
+/**
+ * The paths that declare `M`. Read off the schema, never off `Client<paths>`: openapi-fetch's
+ * ClientPathsWithMethod compares the whole client, 780,000 types and 0.4 GB here.
+ */
+export type PathsWith<M extends Method> = PathsWithMethod<paths, M>;
 
 /** The 2xx body openapi-fetch resolves for the route; `undefined` for a 204. */
 export type Data<P extends keyof paths, M extends Method> = Extract<
