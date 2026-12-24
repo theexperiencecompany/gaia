@@ -25,7 +25,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from httpx import AsyncClient
 import pytest
 
-from app.models.payment_models import ProcessedWebhookUpdate, SubscriptionDocument
+from app.models.payment_models import ProcessedWebhookUpdate, Seller, SubscriptionDocument
 from app.models.webhook_models import DodoWebhookPayload
 from app.services.payments.payment_webhook_service import payment_webhook_service
 
@@ -216,8 +216,8 @@ class _FakeSubscriptionRepository:
     def __init__(self) -> None:
         self.created: list[SubscriptionDocument] = []
 
-    async def get_by_dodo_id(
-        self, dodo_id: str, *, lock: bool = False
+    async def get_by_seller_id(
+        self, seller: Seller, dodo_id: str, *, lock: bool = False
     ) -> SubscriptionDocument | None:
         return next((sub for sub in self.created if sub.dodo_subscription_id == dodo_id), None)
 
@@ -271,7 +271,7 @@ class TestDodoWebhookReplay:
 
         with (
             patch(
-                "app.services.payments.payment_webhook_service.processed_webhook_repository",
+                "app.services.payments.webhook_delivery.processed_webhook_repository",
                 processed_repo,
             ),
             patch(
@@ -318,7 +318,7 @@ class TestDodoWebhookReplay:
 
         with (
             patch(
-                "app.services.payments.payment_webhook_service.processed_webhook_repository",
+                "app.services.payments.webhook_delivery.processed_webhook_repository",
                 processed_repo,
             ),
             patch(
