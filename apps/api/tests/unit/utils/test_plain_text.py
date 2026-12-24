@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.utils.plain_text import cut_at_word, plain_text
+from app.utils.plain_text import cut_at_word, plain_text, spoken_text
 
 
 @pytest.mark.parametrize(
@@ -39,3 +39,9 @@ def test_formatting_goes_and_the_words_stay(markdown: str, words: str) -> None:
 )
 def test_a_long_text_ends_at_a_whole_word(text: str, limit: int, cut: str) -> None:
     assert cut_at_word(text, limit) == cut
+
+
+def test_each_bubble_of_a_message_starts_its_own_line() -> None:
+    message = "Paid the **rent**.<NEW_MESSAGE_BREAK>Anything else?"
+
+    assert spoken_text(message) == "Paid the rent.\nAnything else?"

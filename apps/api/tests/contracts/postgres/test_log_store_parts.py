@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from unittest.mock import AsyncMock
 
 import pytest
 from sqlalchemy import CheckConstraint, text
@@ -23,7 +24,7 @@ from tests.unit.services.conversation.log_helpers import (
 from tests.unit.services.conversation.runtime_doubles import FakeClock
 from tests.unit.services.conversation.test_conversation_log_contract import UID
 
-from app.constants.chat import CONVERSATION_APPEND_JITTER_SECONDS
+from app.constants.chat import CONVERSATION_APPEND_JITTER_SECONDS, ConversationSource
 from app.constants.conversation import (
     HINT_KEY_PREFIX,
     HINT_TTL_SECONDS,
@@ -389,51 +390,97 @@ async def test_a_notice_marks_the_conversation_unread(
     assert await _unread(pg_engine, conversation)
 
 
+async def _read(engine: AsyncEngine, conversation: str) -> None:
+    await _execute(
+        engine,
+        "UPDATE conversations SET is_unread = false WHERE conversation_id = :c",
+        c=conversation,
+    )
+
+
+@pytest.fixture
+def rung(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    """Record the rings an append schedules, in place of the job queue."""
+    ring = AsyncMock()
+    monkeypatch.setattr(log_store_append, "ring_for_reply", ring)
+    return ring
+
+
+PHONE = ConversationSource.MOBILE
+
+
 @pytest.mark.parametrize(
-    ("asked_first", "unread"),
+    ("reply", "answers_phone"),
     [
-        pytest.param(user("m1"), False, id="the-users-message"),
-        pytest.param(todo_woke("t1"), False, id="a-todos-wake"),
-        pytest.param(notice("m1"), True, id="news-the-user-did-not-ask-for"),
+        pytest.param((user("m1"), ReplyOutcome.ANSWERED), None, id="asked-on-the-web"),
+        pytest.param((user("m1"), ReplyOutcome.FAILED), None, id="asked-on-the-web-and-failed"),
+        pytest.param((todo_woke("t1"), ReplyOutcome.ANSWERED), None, id="a-todos-wake"),
+        pytest.param((notice("m1"), ReplyOutcome.ANSWERED), False, id="news-nobody-asked-for"),
+        pytest.param((notice("m1"), ReplyOutcome.FAILED), None, id="failed-news-nobody-asked-for"),
+        pytest.param((user("m1", surface=PHONE), ReplyOutcome.ANSWERED), True, id="asked-by-phone"),
+        pytest.param((user("m1", surface=PHONE), ReplyOutcome.FAILED), True, id="phone-and-failed"),
+        pytest.param(
+            (user("m1", surface=PHONE), ReplyOutcome.STOPPED), None, id="phone-and-stopped"
+        ),
     ],
 )
-async def test_an_answer_is_unread_only_when_it_answers_nothing_the_user_asked_here(
+async def test_a_reply_is_unread_and_rings_when_nobody_may_be_there_to_see_it(
     store: ConversationLogStore,
     conversation: str,
     pg_engine: AsyncEngine,
-    asked_first: Entry,
-    unread: bool,
+    rung: AsyncMock,
+    reply: tuple[Entry, ReplyOutcome],
+    answers_phone: bool | None,
 ) -> None:
+    asked_first, outcome = reply
     # The earlier message is the user's too, so only the answered entries may decide.
     for entry in (user("m0"), asked_first, opened("o1")):
         await store.append(conversation, UID, entry)
+    await _read(pg_engine, conversation)
+    end = settled("s1", [asked_first.id], through=2, outcome=outcome)
+
+    await store.append(conversation, UID, end)
+    # A producer's retry stores nothing, so it rings nothing.
+    await store.append(conversation, UID, end)
+
+    assert await _unread(pg_engine, conversation) is (answers_phone is not None)
+    if answers_phone is None:
+        rung.assert_not_awaited()
+    else:
+        rung.assert_awaited_once_with(conversation, UID, end, answers_phone=answers_phone)
+
+
+@pytest.mark.parametrize(
+    ("source", "unread"),
+    [
+        (ConversationSource.WEB, True),
+        (ConversationSource.MOBILE, True),
+        (ConversationSource.TELEGRAM, False),
+        (ConversationSource.BACKGROUND, False),
+    ],
+)
+async def test_an_approval_marks_a_chat_of_the_apps_own_unread(
+    store: ConversationLogStore,
+    conversation: str,
+    pg_engine: AsyncEngine,
+    rung: AsyncMock,
+    source: ConversationSource,
+    unread: bool,
+) -> None:
     await _execute(
         pg_engine,
-        "UPDATE conversations SET is_unread = false WHERE conversation_id = :c",
+        "UPDATE conversations SET source = :s WHERE conversation_id = :c",
+        s=source.value,
         c=conversation,
     )
+    for entry in (user("m1"), started("w1", "t1", 1)):
+        await store.append(conversation, UID, entry)
 
-    await store.append(conversation, UID, settled("s1", [asked_first.id], through=2))
+    await store.append(conversation, UID, asked("a1", "t1", "ap1"))
 
     assert await _unread(pg_engine, conversation) is unread
-
-
-async def test_a_failed_reply_never_marks_unread(
-    store: ConversationLogStore, conversation: str, pg_engine: AsyncEngine
-) -> None:
-    for entry in (notice("n1"), opened("o1")):
-        await store.append(conversation, UID, entry)
-    await _execute(
-        pg_engine,
-        "UPDATE conversations SET is_unread = false WHERE conversation_id = :c",
-        c=conversation,
-    )
-
-    await store.append(
-        conversation, UID, settled("s1", ["n1"], through=1, outcome=ReplyOutcome.FAILED)
-    )
-
-    assert not await _unread(pg_engine, conversation)
+    # Its own message rings the phone, once the approval is still waiting.
+    rung.assert_not_awaited()
 
 
 # ---- the head read and the reads ----
