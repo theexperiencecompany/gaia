@@ -16,11 +16,20 @@ from app.models.integrations.linear import (
     LinearIssueSummary,
     LinearVariables,
 )
+from app.models.linear_models import LinearPriorityName
 from app.services.composio.proxy_client import ProxyRequest, proxy_request_sync
 from shared.py.wide_events import log
 
 LINEAR_GRAPHQL_ENDPOINT = "https://api.linear.app/graphql"
 LINEAR_TOOLKIT = "LINEAR"
+
+_PRIORITY_INTS: dict[LinearPriorityName, int] = {
+    "urgent": 1,
+    "high": 2,
+    "medium": 3,
+    "low": 4,
+    "none": 0,
+}
 
 DataT = TypeVar("DataT", bound=BaseModel)
 
@@ -116,16 +125,9 @@ def fuzzy_match(
     return [item[0] for item in scored[:limit]]
 
 
-def priority_to_int(priority: str) -> int:
-    """Convert priority string to Linear priority int (0=none, 1=urgent, 4=low)."""
-    mapping = {
-        "urgent": 1,
-        "high": 2,
-        "medium": 3,
-        "low": 4,
-        "none": 0,
-    }
-    return mapping.get(priority.lower(), 0)
+def priority_to_int(priority: LinearPriorityName) -> int:
+    """Convert a priority name to Linear's int (0=none, 1=urgent, 4=low)."""
+    return _PRIORITY_INTS[priority]
 
 
 def priority_to_str(priority: int) -> str:
@@ -276,8 +278,8 @@ query MyIssues($assigneeId: ID!, $includeCompleted: Boolean!, $first: Int!) {
 """
 
 QUERY_SEARCH_ISSUES = """
-query SearchIssues($query: String!, $first: Int!) {
-    searchIssues(term: $query, first: $first) {
+query SearchIssues($query: String!, $first: Int!, $filter: IssueFilter) {
+    searchIssues(term: $query, first: $first, filter: $filter) {
         nodes {
             id
             identifier

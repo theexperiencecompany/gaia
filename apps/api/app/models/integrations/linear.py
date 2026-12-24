@@ -32,9 +32,36 @@ class LinearMyIssuesVariables(LinearVariables):
     first: int
 
 
+class LinearEq(LinearVariables):
+    eq: str | int
+
+
+class LinearGte(LinearVariables):
+    gte: str
+
+
+class LinearIdFilter(LinearVariables):
+    id: LinearEq
+
+
+class LinearStateFilter(LinearVariables):
+    type: LinearEq
+
+
+class LinearIssueFilter(LinearVariables):
+    """IssueFilter; a condition never assigned is left out."""
+
+    team: LinearIdFilter | None = None
+    state: LinearStateFilter | None = None
+    assignee: LinearIdFilter | None = None
+    priority: LinearEq | None = None
+    created_at: LinearGte | None = None
+
+
 class LinearSearchIssuesVariables(LinearVariables):
     query: str
     first: int
+    filter: LinearIssueFilter | None = None
 
 
 class LinearIssueIdVariables(LinearVariables):

@@ -20,7 +20,10 @@ from app.models.common_models import GatherContextInput
 from app.models.integrations.composio import CustomToolAuthCredentials
 from app.models.integrations.linear import (
     LinearCyclesData,
+    LinearEq,
     LinearFirstVariables,
+    LinearGte,
+    LinearIdFilter,
     LinearIssue,
     LinearIssueBatchUpdateData,
     LinearIssueBatchUpdateVariables,
@@ -28,6 +31,7 @@ from app.models.integrations.linear import (
     LinearIssueCreateInput,
     LinearIssueCreateVariables,
     LinearIssueData,
+    LinearIssueFilter,
     LinearIssueHistory,
     LinearIssueHistoryData,
     LinearIssueHistoryVariables,
@@ -45,6 +49,7 @@ from app.models.integrations.linear import (
     LinearProjectsData,
     LinearSearchIssuesData,
     LinearSearchIssuesVariables,
+    LinearStateFilter,
     LinearStatesData,
     LinearTeamIdVariables,
     LinearTeamsData,
@@ -319,34 +324,35 @@ def _run_get_my_tasks(request: GetMyTasksInput, user_id: str) -> dict[str, objec
     }
 
 
+def _search_filter(request: SearchIssuesInput) -> LinearIssueFilter:
+    """Return the IssueFilter for the request: Linear narrows the hits before it cuts the page."""
+    conditions = LinearIssueFilter()
+    if request.team_id:
+        conditions.team = LinearIdFilter(id=LinearEq(eq=request.team_id))
+    if request.state_filter:
+        conditions.state = LinearStateFilter(type=LinearEq(eq=request.state_filter))
+    if request.assignee_id:
+        conditions.assignee = LinearIdFilter(id=LinearEq(eq=request.assignee_id))
+    if request.priority_filter:
+        conditions.priority = LinearEq(eq=priority_to_int(request.priority_filter))
+    if request.created_after:
+        conditions.created_at = LinearGte(gte=request.created_after)
+    return conditions
+
+
 def _run_search_issues(request: SearchIssuesInput, user_id: str) -> dict[str, object]:
+    variables = LinearSearchIssuesVariables(query=request.query, first=request.limit)
+    conditions = _search_filter(request)
+    if conditions.model_fields_set:
+        variables.filter = conditions
     issues = graphql_request(
         QUERY_SEARCH_ISSUES,
-        LinearSearchIssuesVariables(
-            query=request.query,
-            first=min(request.limit * 2, 100),  # pragma: no mutate -- limit is capped at 50
-        ),
+        variables,
         user_id,
         LinearSearchIssuesData,
     ).search_issues.nodes
 
-    filtered: list[LinearIssueSummary] = []
-    for issue in issues:
-        if request.team_id and issue.team.id != request.team_id:
-            continue
-        if request.state_filter and issue.state.type.lower() != request.state_filter:
-            continue
-        if request.assignee_id:
-            if issue.assignee is None or issue.assignee.id != request.assignee_id:
-                continue
-        if request.priority_filter:
-            if issue.priority != priority_to_int(request.priority_filter):
-                continue
-        if request.created_after and (issue.created_at or "") < request.created_after:
-            continue
-        filtered.append(issue)
-
-    formatted = [format_issue_summary(i) for i in filtered[: request.limit]]
+    formatted = [format_issue_summary(i) for i in issues]
 
     return {
         "query": request.query,
