@@ -36,7 +36,7 @@ export function PreferenceRow({ preference, icon }: PreferenceRowProps) {
     if (hasFailed) return null;
     if (!isKnown) return <Skeleton className="h-4 w-20 rounded-full" />;
     return (
-      <Text className="text-zinc-400">
+      <Text className="text-ink-muted">
         {chosen?.label ?? (value ? "Your own" : "Not set")}
       </Text>
     );

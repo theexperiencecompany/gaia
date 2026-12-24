@@ -44,7 +44,7 @@ const Slot = ({ children }: { children: ReactNode }) => (
 
 const Glyph = ({ icon: Icon }: { icon: GaiaIconComponent }) => (
   <Slot>
-    <Icon size={22} className="text-zinc-300" />
+    <Icon size={22} className="text-ink-body" />
   </Slot>
 );
 
@@ -94,7 +94,7 @@ function PlanRow() {
       }
       trailing={
         plan ? (
-          <Text className="text-zinc-400">{plan.summary}</Text>
+          <Text className="text-ink-muted">{plan.summary}</Text>
         ) : isError ? null : (
           <Skeleton className="h-4 w-20 rounded-full" />
         )
@@ -120,7 +120,7 @@ function GaiaRows() {
             <MascotStill look={mascot} size={PICTURE} />
           </Slot>
         }
-        trailing={<Text className="text-zinc-400">{mascot.name}</Text>}
+        trailing={<Text className="text-ink-muted">{mascot.name}</Text>}
         pushes
         onPress={() => router.push("/wardrobe")}
       />
@@ -212,13 +212,13 @@ export default function SettingsRoute() {
       <SettingsGroup title="Connections">
         <PageRow
           label="Integrations"
-          detail="Gmail, Notion and other apps GAIA works in"
+          detail="Apps GAIA works in, like Gmail"
           icon={PuzzleIcon}
           opens="/integrations"
         />
         <PageRow
           label="Chat apps"
-          detail="Talk to GAIA on WhatsApp, Telegram and more"
+          detail="WhatsApp, Telegram and more"
           icon={BubbleChatIcon}
           opens="/settings/chat-apps"
         />
@@ -238,7 +238,7 @@ export default function SettingsRoute() {
             opens="/settings/help"
           />
         </SettingsGroup>
-        <Text className="text-center text-xs text-zinc-500">
+        <Text className="text-center text-xs text-ink-faint">
           Version {Constants.expoConfig?.version}
         </Text>
       </View>

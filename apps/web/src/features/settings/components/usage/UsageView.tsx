@@ -7,11 +7,14 @@ import { USAGE_WARN_THRESHOLD } from "@shared/constants/usage";
 import {
   allowanceWindow,
   heroStatus,
+  monthEngagement,
+  monthTrend,
   type Period,
   toolUsageRows,
+  usagePace,
 } from "@shared/settings";
 import type { FeatureUsage, UsageActivity, UsageSummary } from "@shared/types";
-import { formatCompactNumber, formatDateUTC } from "@shared/utils";
+import { formatCompactNumber } from "@shared/utils";
 import { useMemo, useState } from "react";
 import { Press } from "@/components/card-kit/press";
 import { overlayVariants } from "@/components/shared/controlVariants";
@@ -33,28 +36,6 @@ import { USAGE_TAB_CLASSES } from "./usageTabs";
 // the settings page. The shared promise means every chart here triggers a
 // single chunk load.
 
-/** The same day one month earlier, clamped to that month's length: the allowance
- * month runs billing day to billing day, so a Mar 31 reset opened on Feb 28. */
-function oneMonthBefore(end: Date): number {
-  const year =
-    end.getUTCMonth() === 0 ? end.getUTCFullYear() - 1 : end.getUTCFullYear();
-  const month = (end.getUTCMonth() + 11) % 12;
-  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-  return Date.UTC(year, month, Math.min(end.getUTCDate(), lastDay));
-}
-
-/** Fraction (0-1) of the current window already elapsed — the "you should be
- * here by now" mark. Simple: elapsed / total, from the window's reset time. */
-function elapsedFraction(resetIso: string, period: Period): number {
-  const end = new Date(resetIso);
-  const start =
-    period === "day" ? end.getTime() - 86_400_000 : oneMonthBefore(end);
-  return Math.min(
-    1,
-    Math.max(0, (Date.now() - start) / (end.getTime() - start)),
-  );
-}
-
 type PeriodData = NonNullable<FeatureUsage["periods"]["day"]>;
 
 // ---------------------------------------------------------------------------
@@ -73,7 +54,6 @@ export function UsageView({
   onUpgrade,
 }: Readonly<UsageViewProps>) {
   const isPro = summary.plan_type === "pro";
-  const primary = summary.primary_feature;
   const [period, setPeriod] = useState<Period>("day");
 
   return (
@@ -82,13 +62,8 @@ export function UsageView({
         <UpgradeBanner reason={upgradeReason(summary)} onUpgrade={onUpgrade} />
       )}
       <Hero summary={summary} isPro={isPro} />
-      <Stats
-        summary={summary}
-        history={history}
-        primary={primary}
-        streak={activity?.streak}
-      />
-      <Trend history={history} summary={summary} primary={primary} />
+      <Stats summary={summary} history={history} streak={activity?.streak} />
+      <Trend history={history} summary={summary} />
       <div className="flex items-stretch gap-4">
         {activity && <DayByDay activity={activity} />}
         {activity && <ActivityBadge tier={activity.tier} activity={activity} />}
@@ -114,16 +89,14 @@ function heroGauge(
   resetIso: string | undefined,
   win: Period,
 ): HeroGaugeState {
-  const elapsed = resetIso ? elapsedFraction(resetIso, win) : 0;
-  const pace = elapsed * 100;
-  const projected = elapsed > 0.05 ? percent / elapsed : percent;
+  const { pace, showPace, willExceed } = usagePace(percent, resetIso, win);
   // The pace tick marks where usage "should" be at an even burn rate. Recharts
   // maps 0→230°/100→-50° in the 100x100 viewBox (innerRadius 70%, outerRadius 100%).
   const theta = ((230 - pace * 2.8) * Math.PI) / 180;
   return {
     used: Math.min(100, Math.round(percent)),
-    showPace: !!resetIso && pace > 2 && pace < 98,
-    willExceed: !!resetIso && percent < 100 && projected >= 100,
+    showPace,
+    willExceed,
     cos: Math.cos(theta),
     sin: Math.sin(theta),
   };
@@ -249,52 +222,19 @@ function Hero({
 function Stats({
   summary,
   history,
-  primary,
   streak = 0,
 }: Readonly<{
   summary: UsageSummary;
   history: UsageHistoryEntry[];
-  /** The feature key whose activity drives the engagement metrics. */
-  primary: string;
   /** Current consecutive-active-days streak (from the activity rollup). */
   streak?: number;
 }>) {
   const ceiling = summary.budget?.per_request_token_ceiling;
 
-  // Engagement metrics for the current month, derived from the daily history.
-  // Chat is cost-priced (no daily count allowance), so this averages plain
-  // message activity per day rather than a share of any count limit.
-  const { dailyAvg, activeDays, elapsedDays } = useMemo(() => {
-    // Days elapsed this month (today included) is a calendar fact, never zero,
-    // and the denominator both metrics use — compute it before any early return
-    // or a fresh user reads "0 of 0 days"; only the derived counts may collapse to zero.
-    const elapsedDays = new Date().getUTCDate();
-    const empty = { dailyAvg: 0, activeDays: 0, elapsedDays };
-    const resetIso = summary.features[primary]?.periods.month?.reset_time;
-    if (!history.length || !resetIso) return empty;
-    const window = currentMonthWindow(resetIso);
-    const byDom = new Map<number, number>();
-    for (const e of history) {
-      const d = new Date(e.date);
-      if (!isInWindow(d, window)) continue;
-      // Only set when the snapshot actually carries a day period — an entry
-      // without one must not clobber a real earlier value with 0.
-      const day = e.features[primary]?.periods?.day;
-      if (day?.used !== undefined) byDom.set(d.getUTCDate(), day.used);
-    }
-    if (!byDom.size) return empty;
-    let total = 0;
-    let activeDays = 0;
-    for (const used of byDom.values()) {
-      total += used;
-      if (used > 0) activeDays += 1;
-    }
-    return {
-      dailyAvg: Math.round(total / Math.max(1, elapsedDays)),
-      activeDays,
-      elapsedDays,
-    };
-  }, [history, summary, primary]);
+  const { dailyAvg, activeDays, elapsedDays } = useMemo(
+    () => monthEngagement(history, summary),
+    [history, summary],
+  );
 
   return (
     <div className="grid grid-cols-3 gap-3">
@@ -393,99 +333,6 @@ function Meter({
 
 // --- Trend: calm 30-day bar chart (flat, breaks the card rhythm) -----------
 
-interface MonthWindow {
-  curMonth: number;
-  curYear: number;
-  daysInMonth: number;
-  name: string;
-}
-
-/** Resolve the month a reset timestamp closes (reset = first of NEXT month). */
-function currentMonthWindow(resetIso: string): MonthWindow {
-  const end = new Date(resetIso);
-  const curMonth = (end.getUTCMonth() + 11) % 12;
-  const curYear =
-    curMonth === 11 ? end.getUTCFullYear() - 1 : end.getUTCFullYear();
-  const daysInMonth = new Date(
-    Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), 0),
-  ).getUTCDate();
-  return {
-    curMonth,
-    curYear,
-    daysInMonth,
-    name: formatDateUTC(new Date(Date.UTC(curYear, curMonth, 1)), "month"),
-  };
-}
-
-/** True when a snapshot instant falls inside the resolved month window. */
-function isInWindow(date: Date, window: MonthWindow): boolean {
-  return (
-    date.getUTCMonth() === window.curMonth &&
-    date.getUTCFullYear() === window.curYear
-  );
-}
-
-/** Latest cumulative month counter per calendar day. Snapshots are HOURLY, so
- * summing per-entry values would overcount an active day by up to 24x —
- * ascending order means the last entry per day is the day's final count. */
-function cumulativeByDay(
-  history: UsageHistoryEntry[],
-  window: MonthWindow,
-  primary: string,
-): Map<number, number> {
-  const byDom = new Map<number, number>();
-  for (const e of history) {
-    const d = new Date(e.date);
-    if (!isInWindow(d, window)) continue;
-    const used = e.features[primary]?.periods?.month?.used;
-    if (used !== undefined) byDom.set(d.getUTCDate(), used);
-  }
-  return byDom;
-}
-
-/** Chart rows + projection. Simple average pace (total / days elapsed); the
- * projection CONTINUES from today's cumulative — never restarts from zero.
- * Plots raw message counts: chat has no meaningful monthly count cap (free's
- * is a large abuse backstop, pro has none), so a "% of allowance" trend would
- * be meaningless. The run-out projection stays inert unless a real, reachable
- * cap is passed. */
-function buildTrendSeries(
-  byDom: Map<number, number>,
-  daysInMonth: number,
-  limit: number,
-) {
-  const rows: AreaPoint[] = [...byDom.entries()]
-    .sort((a, b) => a[0] - b[0])
-    .map(([dom, used]) => ({ dom, actual: used, projected: null }));
-  const cap = limit;
-  const last = rows.at(-1);
-  const cum = last?.actual ?? 0;
-  const lastDom = last?.dom ?? 0;
-  const perDay = cum / Math.max(1, lastDom);
-  if (last) last.projected = cum; // bridge the two series visually
-  let runOutDom: number | null = null;
-  for (let dom = lastDom + 1; dom <= daysInMonth; dom++) {
-    const proj = Math.round((cum + perDay * (dom - lastDom)) * 10) / 10;
-    rows.push({ dom, actual: null, projected: proj });
-    if (runOutDom === null && limit > 0 && proj >= cap) runOutDom = dom;
-  }
-  // Only anchor the y-scale to the cap when it's actually in reach this month
-  // (free). For plans with a far-off cap (pro), scale to the data so the curve
-  // isn't a flat line pinned to the bottom.
-  const projectedEnd = cum + perDay * (daysInMonth - lastDom);
-  const showLimit = limit > 0 && projectedEnd >= cap * 0.5;
-  const yMax = showLimit
-    ? Math.round(cap * 1.18)
-    : Math.max(10, Math.round(Math.max(cum, projectedEnd) * 1.12));
-  return {
-    rows,
-    runOutDom,
-    daysLeft: runOutDom === null ? 0 : runOutDom - lastDom,
-    showLimit,
-    yMax,
-  };
-}
-
 function TrendTooltip({
   active,
   payload,
@@ -529,66 +376,30 @@ function TrendTooltip({
   );
 }
 
-interface AreaPoint {
-  dom: number;
-  actual: number | null;
-  projected: number | null;
-}
-
 function Trend({
   history,
   summary,
-  primary,
 }: Readonly<{
   history: UsageHistoryEntry[];
   summary: UsageSummary;
-  /** The feature key whose cumulative monthly activity is plotted. */
-  primary: string;
 }>) {
   const R = useRecharts();
-  const month = summary.features[primary]?.periods.month;
-  const limit = month?.limit ?? 0;
-  const resetIso = month?.reset_time;
-  const liveMonthUsed = month?.used;
+  const trend = useMemo(() => monthTrend(history, summary), [history, summary]);
 
-  const { rows, monthName, runOutDom, daysLeft, showLimit, yMax } =
-    useMemo(() => {
-      const empty = {
-        rows: [] as AreaPoint[],
-        monthName: "",
-        runOutDom: null as number | null,
-        daysLeft: 0,
-        showLimit: false,
-        yMax: 10,
-      };
-      if (!resetIso) return empty;
-      const window = currentMonthWindow(resetIso);
-      const byDom = cumulativeByDay(history, window, primary);
-      // Today's point comes from the LIVE month counter (matching the hero gauge)
-      // so the two never disagree about "now". The series must never DECREASE —
-      // if the counter reads lower than history (eviction/reset), keep the historical max instead of an impossible cliff.
-      if (liveMonthUsed !== undefined) {
-        const historicalMax = Math.max(0, ...byDom.values());
-        byDom.set(
-          new Date().getUTCDate(),
-          Math.max(liveMonthUsed, historicalMax),
-        );
-      }
-      // One point is enough: an inactive-this-month user gets an honest flat
-      // line at their live counter (usually 0) instead of a missing section.
-      if (byDom.size < 1) return { ...empty, monthName: window.name };
-      return {
-        ...buildTrendSeries(byDom, window.daysInMonth, limit),
-        monthName: window.name,
-      };
-    }, [history, resetIso, limit, primary, liveMonthUsed]);
+  if (!trend) return null;
 
-  if (!rows.length) return null;
-
-  // A month with zero usage has nothing to plot and nothing to project —
-  // "at this pace you'll land at 0" is noise. Keep the card (a vanishing
-  // section reads as a bug) with a quiet empty state instead.
-  const isEmpty = rows.every((r) => !r.actual && !r.projected);
+  // A month with nothing used keeps its card (a vanishing section reads as a
+  // bug) with a quiet empty state instead of a chart.
+  const {
+    rows,
+    monthName,
+    runOutDom,
+    daysLeft,
+    limit,
+    showLimit,
+    yMax,
+    isEmpty,
+  } = trend;
 
   return (
     <section className={cn(CARD, "p-5")}>
