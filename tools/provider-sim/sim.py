@@ -1,11 +1,12 @@
 """Request, response and routing types shared by the simulator server and its provider fixtures."""
 
 import base64
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 import re
 
-Json = dict[str, "Json"] | list["Json"] | str | int | float | bool | None
+# Read-only containers, so a literal of any narrower value type is one.
+Json = Mapping[str, "Json"] | Sequence["Json"] | str | int | float | bool | None
 
 
 @dataclass(frozen=True)
@@ -42,7 +43,7 @@ class Response:
     raw: str | None = None
 
 
-Handler = Callable[[Request], Response] | Response | dict[str, Json] | list[Json]
+Handler = Callable[[Request], Response] | Response
 
 
 # Whether a request signs in with the one valid key.
@@ -85,11 +86,7 @@ class Route:
         return self.method in (req.method, "*") and re.fullmatch(self.pattern, req.path) is not None
 
     def respond(self, req: Request) -> Response:
-        if callable(self.handler):
-            return self.handler(req)
-        if isinstance(self.handler, Response):
-            return self.handler
-        return ok(self.handler)
+        return self.handler if isinstance(self.handler, Response) else self.handler(req)
 
 
 @dataclass(frozen=True)

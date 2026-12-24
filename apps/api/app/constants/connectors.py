@@ -26,6 +26,9 @@ CLI_LOGIN_MIN_TIMEOUT_SECONDS: Final = 60
 CLI_LOGIN_MAX_TIMEOUT_SECONDS: Final = 900
 # How long a finished login's state stays readable, so the card can show how it ended.
 CLI_LOGIN_RESULT_TTL_SECONDS: Final = 300
+# A sign-in's driver says it is alive this often; one silent for the TTL died with its process.
+CLI_LOGIN_HEARTBEAT_SECONDS: Final = 10
+CLI_LOGIN_HEARTBEAT_TTL_SECONDS: Final = 45
 CLI_LOGIN_CACHE_PREFIX: Final = "connector_login"
 # The worker job that sends a chat user their way to connect a connector.
 CONNECTOR_CHAT_CONNECT_TASK: Final = "connector_chat_connect"
@@ -37,6 +40,8 @@ CLI_LOGIN_ASIDE_TIMEOUT_SECONDS: Final = 60
 LOGIN_TTY_COLUMNS: Final = 500
 # The tail of a sign-in's output the terminal view keeps.
 LOGIN_TERMINAL_MAX_CHARS: Final = 16 * 1024
+# How much of a sign-in's output may wait for the driver's next read; the rest is dropped.
+LOGIN_UNREAD_MAX_CHARS: Final = 1024 * 1024
 # A run of key-shaped characters this long inside a config file is scrubbed on its own.
 FILE_SECRET_MIN_CHARS: Final = 24
 

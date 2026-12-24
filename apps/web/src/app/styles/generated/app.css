@@ -106,6 +106,7 @@
 @source "../../../services/syncService.ts";
 @source "../../../stores/chatStore.ts";
 @source "../../../stores/composerStore.ts";
+@source "../../../stores/keyConnectStore.ts";
 @source "../../../stores/layoutStore.ts";
 @source "../../../stores/loginModalStore.ts";
 @source "../../../stores/maintenanceStore.ts";
@@ -793,6 +794,7 @@
 @source "../../../features/integrations/components/IntegrationSection.tsx";
 @source "../../../features/integrations/components/IntegrationsList.tsx";
 @source "../../../features/integrations/components/IntegrationsSearchInput.tsx";
+@source "../../../features/integrations/components/KeyConnectModal.tsx";
 @source "../../../features/integrations/components/LazyMentionEditor.tsx";
 @source "../../../features/integrations/components/MCPIntegrationModal.tsx";
 @source "../../../features/integrations/components/MentionChip.tsx";
@@ -806,7 +808,6 @@
 @source "../../../features/integrations/constants/categories.ts";
 @source "../../../features/integrations/constants/connect.ts";
 @source "../../../features/integrations/constants/readIssue.ts";
-@source "../../../features/integrations/hooks/useBearerTokenModal.ts";
 @source "../../../features/integrations/hooks/useCliLogin.ts";
 @source "../../../features/integrations/hooks/useConnectLinkPreview.ts";
 @source "../../../features/integrations/hooks/useIntegrationAccounts.ts";

@@ -17,7 +17,7 @@ import shlex
 import time
 
 from e2b import AsyncSandbox, AuthenticationException, CommandExitException, SandboxException
-from e2b.sandbox.filesystem.filesystem import FileType, WriteEntry
+from e2b.sandbox.filesystem.filesystem import EntryInfo, FileType, WriteEntry
 from e2b.sandbox.network import ALL_TRAFFIC
 from e2b.sandbox.sandbox_api import SandboxNetworkOpts
 from e2b.sandbox_async.commands.command_handle import AsyncCommandHandle
@@ -46,9 +46,9 @@ from app.services.connectors.runner import (
     RunResult,
     call_finished,
     capture_or_log,
+    check_capture_sizes,
     failed_before_call,
     install_timed_out,
-    kept_capture,
     run_result,
     runner_path,
 )
@@ -160,7 +160,7 @@ async def _installed(
         await _stop_strays(sandbox, baseline, started)
         snapshot = await sandbox.create_snapshot()
     finally:
-        await sandbox.kill()
+        await _kill_or_log(sandbox)
     return await install_cache.store(install.cache_key, snapshot.snapshot_id, access)
 
 
@@ -214,7 +214,15 @@ async def _prepared(request: RunRequest, started: float) -> AsyncGenerator[Async
             )
         ) from error
     finally:
+        await _kill_or_log(sandbox)
+
+
+async def _kill_or_log(sandbox: AsyncSandbox) -> None:
+    """Kill a sandbox on the way out, without masking the call's own result; its timeout ends a missed one."""
+    try:
         await sandbox.kill()
+    except (SandboxException, AuthenticationException) as error:
+        log.error(f"{LogTag.SANDBOX} connector sandbox not killed", error=str(error))
 
 
 async def _process_ids(sandbox: AsyncSandbox) -> str:
@@ -318,7 +326,8 @@ async def _call(sandbox: AsyncSandbox, request: RunRequest, started: float) -> R
         deadline_seconds=request.timeout_seconds,
     )
     captured = None
-    if not call.timed_out and request.capture_paths:
+    # A call killed at its deadline may already have rotated its login: keep the new one.
+    if request.capture_paths:
         captured = await capture_or_log(
             capture(sandbox, request.capture_paths), (SandboxException, AuthenticationException)
         )
@@ -327,7 +336,8 @@ async def _call(sandbox: AsyncSandbox, request: RunRequest, started: float) -> R
 
 async def capture(sandbox: AsyncSandbox, paths: tuple[str, ...]) -> CapturedFiles:
     """Read each ~/ file, or every file under each ~/ dir, the CLI wrote; a symlink is never followed."""
-    found: list[tuple[str, bytes]] = []
+    # By path: two capture paths may overlap.
+    entries: dict[str, EntryInfo] = {}
     for path in paths:
         absolute = runner_path(path)
         if not await sandbox.files.exists(absolute, user=_CALL_USER):
@@ -336,19 +346,19 @@ async def capture(sandbox: AsyncSandbox, paths: tuple[str, ...]) -> CapturedFile
         if info.symlink_target is not None:
             continue
         if info.type is FileType.FILE:
-            entries = [absolute]
+            entries[absolute] = info
         elif info.type is FileType.DIR:
             listed = await sandbox.files.list(absolute, depth=_CAPTURE_DEPTH, user=_CALL_USER)
             # E2B reports a link by its target's type: only its symlink_target tells it apart.
-            entries = [
-                e.path for e in listed if e.type is FileType.FILE and e.symlink_target is None
-            ]
-        else:
-            continue
-        for entry in entries:
-            content = await sandbox.files.read(entry, format="bytes", user=_CALL_USER)
-            found.append((f"~/{posixpath.relpath(entry, SANDBOX_USER_HOME)}", bytes(content)))
-    return kept_capture(found)
+            entries.update(
+                {e.path: e for e in listed if e.type is FileType.FILE and e.symlink_target is None}
+            )
+    check_capture_sizes([entry.size for entry in entries.values()])
+    captured: CapturedFiles = {}
+    for absolute in entries:
+        content = await sandbox.files.read(absolute, format="bytes", user=_CALL_USER)
+        captured[f"~/{posixpath.relpath(absolute, SANDBOX_USER_HOME)}"] = bytes(content)
+    return captured
 
 
 class _LoginCommand:
@@ -412,18 +422,15 @@ class _E2BLogin:
     def exit_code(self) -> int | None:
         return self._current.exit_code
 
-    async def run_aside(self, argv: tuple[str, ...]) -> tuple[int, str]:
-        try:
-            done = await self._sandbox.commands.run(
-                shlex.join(argv),
-                envs=self._env,
-                user=_CALL_USER,
-                cwd=CONNECTOR_CALL_WORKDIR,
-                timeout=CLI_LOGIN_ASIDE_TIMEOUT_SECONDS,
-            )
-        except CommandExitException as error:
-            return error.exit_code, error.stdout + error.stderr
-        return done.exit_code, done.stdout + done.stderr
+    async def run_aside(self, argv: tuple[str, ...]) -> tuple[int | None, str]:
+        done = await _run_command(
+            self._sandbox,
+            shlex.join(argv),
+            user=_CALL_USER,
+            envs=self._env,
+            deadline_seconds=CLI_LOGIN_ASIDE_TIMEOUT_SECONDS,
+        )
+        return done.exit_code, done.stdout.text + done.stderr.text
 
     async def capture(self, paths: tuple[str, ...]) -> CapturedFiles:
         return await capture(self._sandbox, paths)

@@ -104,12 +104,12 @@ async def test_activating_an_unconnected_catalog_connector_shows_the_connect_car
     with (
         patch(f"{ACTIVATION}.check_user_has_integration", AsyncMock(return_value=False)),
         patch(f"{ACTIVATION}.connection_approves", AsyncMock(return_value=False)),
-        patch(f"{ACTIVATION}.request_integration_connection", card),
+        patch(f"{ACTIVATION}.ask_to_connect", card),
     ):
         reply = await _activate_connector(target, USER_ID)
 
     assert reply == "connect card shown"
-    assert last_await(card).args == ("resend-api", "Resend API", USER_ID)
+    assert last_await(card).args == (USER_ID, "resend-api", "Resend API")
 
 
 async def test_defining_a_connector_for_a_shipped_provider_points_at_the_catalog() -> None:

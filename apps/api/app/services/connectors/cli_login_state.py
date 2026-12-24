@@ -6,21 +6,33 @@ A sign-in whose driver died reads as timed out past its deadline.
 """
 
 from datetime import UTC, datetime
+import uuid
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+from redis.exceptions import RedisError
 
-from app.constants.connectors import CLI_LOGIN_CACHE_PREFIX, CLI_LOGIN_RESULT_TTL_SECONDS
+from app.constants.connectors import (
+    CLI_LOGIN_CACHE_PREFIX,
+    CLI_LOGIN_HEARTBEAT_TTL_SECONDS,
+    CLI_LOGIN_RESULT_TTL_SECONDS,
+)
+from app.constants.log_tags import LogTag
 from app.db.redis import redis_cache
 from app.models.connector_login import (
     CLI_LOGIN_STATE,
     CliLoginCancelled,
     CliLoginCompleting,
+    CliLoginFailed,
+    CliLoginFailure,
     CliLoginStarting,
     CliLoginState,
     CliLoginTimedOut,
     CliLoginWaiting,
     login_is_live,
 )
+from shared.py.wide_events import log
+
+LOGIN_INTERRUPTED = "GAIA restarted during the sign-in. Try again."
 
 
 class LoginUnavailableError(ValueError):
@@ -34,6 +46,8 @@ class PendingLogin(BaseModel):
     name: str
     session_id: str
     attempts: int = 0
+    # Which ask for the sign-in this is: a user who asks again is sent the link again.
+    ask: str = Field(default_factory=lambda: uuid.uuid4().hex)
 
 
 def _state_key(user_id: str, connector_id: str) -> str:
@@ -42,6 +56,10 @@ def _state_key(user_id: str, connector_id: str) -> str:
 
 def _code_key(session_id: str) -> str:
     return f"{CLI_LOGIN_CACHE_PREFIX}:code:{session_id}"
+
+
+def _driver_key(session_id: str) -> str:
+    return f"{CLI_LOGIN_CACHE_PREFIX}:driver:{session_id}"
 
 
 def _pending_key(conversation_id: str) -> str:
@@ -53,9 +71,9 @@ def _seconds_left(state: CliLoginState) -> int:
 
 
 async def load_login(user_id: str, connector_id: str) -> CliLoginState | None:
-    """Return the sign-in's state as last written, live or not."""
-    raw = await redis_cache.get(_state_key(user_id, connector_id))
-    return None if raw is None else CLI_LOGIN_STATE.validate_python(raw)
+    """Return the sign-in's state as last written, live or not; a Redis failure raises, never reads as none."""
+    raw = await redis_cache.client.get(_state_key(user_id, connector_id))
+    return None if raw is None else CLI_LOGIN_STATE.validate_json(raw)
 
 
 async def save_login(user_id: str, connector_id: str, state: CliLoginState) -> None:
@@ -67,16 +85,42 @@ async def save_login(user_id: str, connector_id: str, state: CliLoginState) -> N
         raise RuntimeError("Redis refused the CLI login state")
 
 
+async def beat(session_id: str) -> None:
+    """Say the sign-in's driver is alive for the next CLI_LOGIN_HEARTBEAT_TTL_SECONDS."""
+    await redis_cache.client.setex(_driver_key(session_id), CLI_LOGIN_HEARTBEAT_TTL_SECONDS, "1")
+
+
 async def login_status(user_id: str, connector_id: str) -> CliLoginState | None:
-    """Return where the user's sign-in is; one still live past its deadline lost its driver."""
+    """Return where the user's sign-in is; one whose driver died, or is past its deadline, has ended."""
     state = await load_login(user_id, connector_id)
-    if isinstance(state, CliLoginStarting | CliLoginWaiting | CliLoginCompleting) and not (
-        login_is_live(state)
-    ):
+    if not isinstance(state, CliLoginStarting | CliLoginWaiting | CliLoginCompleting):
+        return state
+    if not login_is_live(state):
         return CliLoginTimedOut(
             session_id=state.session_id, expires_at=state.expires_at, terminal=state.terminal
         )
+    if not await redis_cache.client.exists(_driver_key(state.session_id)):
+        return CliLoginFailed(
+            session_id=state.session_id,
+            expires_at=state.expires_at,
+            terminal=state.terminal,
+            error=LOGIN_INTERRUPTED,
+            failure=CliLoginFailure.INTERRUPTED,
+        )
     return state
+
+
+async def forget_login(user_id: str, connector_id: str) -> None:
+    """Drop how the last sign-in ended once its connection is gone; one still under way stays.
+
+    It expires on its own in minutes, so a Redis failure never undoes the disconnect it follows.
+    """
+    try:
+        state = await load_login(user_id, connector_id)
+        if state is not None and not login_is_live(state):
+            await redis_cache.client.delete(_state_key(user_id, connector_id))
+    except RedisError as error:
+        log.warning(f"{LogTag.INTEGRATION} ended CLI login not forgotten", error=str(error))
 
 
 async def submit_code(user_id: str, connector_id: str, session_id: str, code: str) -> None:

@@ -1,5 +1,10 @@
 """Prove a drafted connector's verify call needs its key, by running it once with a made-up one."""
 
+from collections.abc import Sequence
+import re
+
+from pydantic import BaseModel, ConfigDict, ValidationError
+
 from app.constants.log_tags import LogTag
 from app.models.connector_auth import (
     CredentialField,
@@ -12,7 +17,7 @@ from app.models.connector_credentials import (
     ConnectorCredential,
     KeyCredential,
 )
-from app.models.connector_models import ConnectorSpec
+from app.models.connector_models import ConnectorKind, ConnectorSpec
 from app.services.connectors.commands import InvalidConnectorCallError, plan_call
 from app.services.connectors.runner import ConnectorRunner
 from app.services.connectors.selection import ConnectorRunnerUnavailableError
@@ -24,6 +29,7 @@ BAD_KEY = "gaia_conformance_bad_key_0123456789abcdef"
 _DETAIL_CHARS = 300
 _MADE_UP_KEY = "a made-up key"
 _NO_SIGN_IN = "no sign-in"
+_GRAPHQL_CHANGE_RE = re.compile(r"\b(mutation|subscription)\b", re.IGNORECASE)
 
 
 def _key_method(spec: ConnectorSpec) -> KeyAuth:
@@ -114,6 +120,27 @@ def _verdict(result: ConnectorCallResult, tried: str) -> str | None:
     return None
 
 
+class _GraphQLBody(BaseModel):
+    """A GraphQL request over HTTP, with nothing beside what one may hold."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    query: str
+    variables: object = None
+    operationName: object = None
+
+
+def _queries_graphql(args: Sequence[str]) -> bool:
+    """Say whether a REST call posts a GraphQL query and nothing else: such an API reads only over POST."""
+    if len(args) != 4 or args[0].upper() != "POST" or args[2] != "--json":
+        return False
+    try:
+        body = _GraphQLBody.model_validate_json(args[3])
+    except ValidationError:
+        return False
+    return _GRAPHQL_CHANGE_RE.search(body.query) is None
+
+
 async def verify_problem(spec: ConnectorSpec, user_id: str | None = None) -> str | None:
     """Run the verify call once with a made-up key (or no sign-in); return what the drafter must fix, or None.
 
@@ -121,9 +148,15 @@ async def verify_problem(spec: ConnectorSpec, user_id: str | None = None) -> str
     The run is the drafting user's: it takes one of their runner slots and its seconds.
     """
     try:
-        plan_call(spec, spec.verify.args)
+        plan = plan_call(spec, spec.verify.args)
     except InvalidConnectorCallError as error:
         return f"verify.args is not a valid call: {error}."
+    # It runs with the real key as the user connects, before anything asks them.
+    if plan.writes and spec.kind is not ConnectorKind.SDK and not _queries_graphql(plan.args):
+        return (
+            "verify.args must only read, since it runs without asking: use a call that reads the "
+            "user's own account (a GET, or a command in risk.read_commands)."
+        )
     credential: ConnectorCredential
     if spec.key is not None:
         credential, tried = bad_credential(spec, BAD_KEY), _MADE_UP_KEY

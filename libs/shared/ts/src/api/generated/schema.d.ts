@@ -6861,6 +6861,11 @@ export interface components {
          * @description Response for adding a public integration to user's workspace.
          */
         AddIntegrationResponse: {
+            /**
+             * Credentialrefused
+             * @default false
+             */
+            credentialRefused: boolean;
             /** Error */
             error: string | null;
             /** Integrationid */
@@ -9614,7 +9619,7 @@ export interface components {
          * @description Why a sign-in failed: the CLI quit, GAIA couldn't run or keep it, or the provider refused it.
          * @enum {string}
          */
-        CliLoginFailure: "exited" | "install" | "runner" | "limit" | "capture_limit" | "nothing_captured" | "refused" | "crashed";
+        CliLoginFailure: "exited" | "install" | "runner" | "limit" | "capture_limit" | "nothing_captured" | "refused" | "crashed" | "interrupted";
         /**
          * CliLoginMethodCard
          * @description A CLI login as the card names it: the command GAIA runs for the user.
@@ -10110,6 +10115,11 @@ export interface components {
         ConnectIntegrationResponse: {
             /** Accountlabel */
             accountLabel: string | null;
+            /**
+             * Credentialrefused
+             * @default false
+             */
+            credentialRefused: boolean;
             /** Error */
             error: string | null;
             /** Integrationid */
@@ -17403,9 +17413,10 @@ export interface components {
             cloneCount?: number;
             /**
              * Connectmethods
-             * @description The ways to connect, best first: the one token of a bearer MCP server, none otherwise.
+             * @description The ways to connect, best first, for a connector and a bearer MCP server alike.
              */
             readonly connectMethods: (components["schemas"]["KeyMethodCard"] | components["schemas"]["CliLoginMethodCard"])[];
+            connector?: components["schemas"]["ConnectorCardInfo"] | null;
             content?: components["schemas"]["IntegrationContent"] | null;
             creator?: components["schemas"]["CommunityIntegrationCreator"] | null;
             /** Description */

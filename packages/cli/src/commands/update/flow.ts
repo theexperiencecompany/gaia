@@ -225,6 +225,9 @@ export async function applyGitUpdate(
   report.onStage("pull");
   await git(repoPath, ["pull", "--ff-only"]);
   await moveLegacySelfhostSettings(repoPath, detectSetupMode(repoPath));
+  // The pulled code may require a secret an older `gaia up` never wrote.
+  ensureApiMachineSecrets(repoPath);
+  ensureWebServerSecrets(repoPath);
   report.onStage("upgrade");
   await runUpgradeSteps(
     upgradeInstall(repoPath, { build: true }),

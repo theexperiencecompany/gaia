@@ -66,9 +66,9 @@ export const IntegrationInstructionsEditor = ({
         </IconTile>
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-ink">Custom instructions</p>
-          <TruncatedText className="text-xs text-ink-faint">
-            {subtitle}
-          </TruncatedText>
+          <div className="text-xs text-ink-faint">
+            <TruncatedText>{subtitle}</TruncatedText>
+          </div>
         </div>
         <ChevronRight className="size-4 shrink-0 text-ink-faint transition-transform group-hover:translate-x-0.5" />
       </Press>

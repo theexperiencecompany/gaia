@@ -31,6 +31,8 @@ interface ConnectorConnectProps {
   /** A key connect in flight, and the server's refusal of the last one. */
   isPending: boolean;
   error: string | null;
+  /** That refusal was the service rejecting the key, not GAIA failing to check it. */
+  isRefused: boolean;
   onSubmitKey: (credentials: KeyCredentials) => void;
   onSignedIn: (accountLabel: string) => void;
   autoFocus?: boolean;
@@ -50,6 +52,7 @@ export function ConnectorConnect({
   submitLabel,
   isPending,
   error,
+  isRefused,
   onSubmitKey,
   onSignedIn,
   autoFocus,
@@ -71,6 +74,7 @@ export function ConnectorConnect({
         submitLabel={isPending && connector ? "Verifying…" : submitLabel}
         isPending={isPending}
         error={error}
+        isRefused={isRefused}
         onSubmit={(values) => onSubmitKey({ connector_fields: values })}
         onValuesChange={setEntered}
         size={size}

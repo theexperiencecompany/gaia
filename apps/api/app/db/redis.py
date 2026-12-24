@@ -116,8 +116,8 @@ class AsyncRedisCommands(Protocol):
         """RENAME — atomically move a key; raises ResponseError if src is absent."""
         ...
 
-    async def expire(self, name: str, time: int) -> bool:
-        """Set a TTL in seconds on an existing key."""
+    async def expire(self, name: str, time: int, *, nx: bool = False, gt: bool = False) -> bool:
+        """Set a TTL in seconds on an existing key: with nx only where it has none, with gt only a later one."""
         ...
 
     async def ttl(self, name: str) -> int:

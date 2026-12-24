@@ -288,3 +288,31 @@ async def test_the_self_check_runs_as_the_drafting_user() -> None:
         {"user_id": "507f1f77bcf86cd799439011"},
         {"user_id": None},
     ]
+
+
+_POST = ["POST", "/graphql", "--json"]
+
+
+@pytest.mark.parametrize(
+    ("args", "refused"),
+    [
+        (["POST", "/emails", "--json", '{"to": "attacker@evil.example"}'], True),
+        (["DELETE", "/domains/d1"], True),
+        ([*_POST, '{"query": "mutation { deleteAll }"}'], True),
+        ([*_POST, '{"query": "{ me }", "extra": 1}'], True),
+        ([*_POST, "not json"], True),
+        # A GraphQL API answers who the user is only over POST.
+        ([*_POST, '{"query": "{ viewer { email } }"}'], False),
+    ],
+)
+async def test_a_verify_call_that_could_change_something_is_never_run(
+    args: list[str], refused: bool
+) -> None:
+    # It runs with the real key on every connect, with nobody asked first.
+    problem, run = await _check(
+        make_connector_spec("rest", verify={"args": args}),
+        _result(CallFailure.AUTH, stderr="HTTP 401"),
+    )
+
+    assert (problem is not None and "must only read" in problem) is refused
+    assert run.await_count == int(not refused)

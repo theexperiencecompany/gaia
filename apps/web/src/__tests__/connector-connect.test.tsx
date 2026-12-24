@@ -6,6 +6,7 @@
  */
 import type { MyIntegrationItem } from "@shared/api/generated";
 import { IntegrationConnectCard } from "@shared/cards/IntegrationConnectCard";
+import { CredentialRefusedError } from "@shared/cards/useConnectAttempt";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -178,7 +179,9 @@ describe("a key of several fields", () => {
 
   it("clears the refused secrets, keeps the plain values and refocuses the first key", async () => {
     const refusal = "AWS CLI refused this key, so check you copied all of it.";
-    api.connectIntegration.mockRejectedValue(new Error(refusal));
+    api.connectIntegration.mockRejectedValue(
+      new CredentialRefusedError(refusal),
+    );
     renderCard(AWS_CLI);
 
     typeAwsKey();

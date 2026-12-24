@@ -2,7 +2,7 @@
 /**
  * A connect the user makes refreshes the integration and tool caches from its
  * own success path, so it never depends on the status broadcast's socket being
- * up. Fidelity: the API and the bearer modal are stubbed; each site's success
+ * up. Fidelity: the API and the key form are stubbed; each site's success
  * handler runs for real and the helper is observed, not the refetch it starts.
  */
 import type {
@@ -24,16 +24,13 @@ import type { PublicIntegrationResponse } from "@/features/integrations/types";
 
 const harness = vi.hoisted(() => ({
   invalidateIntegrationCaches: vi.fn(),
-  bearerOptions: [] as Array<{
+  forms: [] as Array<{
     connect: (
       id: string,
-      credentials: { bearer_token?: string; connector_fields?: object },
+      credentials: { connector_fields?: object },
     ) => Promise<unknown>;
-    onConnected: (connected: {
-      integrationId: string;
-      integrationName: string;
-      accountLabel: string | null;
-    }) => void;
+    onConnected: (accountLabel: string | null) => void;
+    integration: { name: string };
   }>,
 }));
 
@@ -59,24 +56,11 @@ vi.mock("@/features/integrations/api/integrationsApi", () => ({
   },
 }));
 
-vi.mock("@/features/integrations/hooks/useBearerTokenModal", () => ({
-  useBearerTokenModal: (options: (typeof harness.bearerOptions)[number]) => {
-    harness.bearerOptions.push(options);
-    return {
-      isOpen: false,
-      integrationId: "",
-      integrationName: "",
-      connector: null,
-      open: vi.fn(),
-      close: vi.fn(),
-      submit: vi.fn(),
-      signedIn: vi.fn(),
-    };
-  },
-}));
-
 vi.mock("@/features/integrations/components/BearerTokenModal", () => ({
-  BearerTokenModal: () => null,
+  BearerTokenModal: (props: (typeof harness.forms)[number]) => {
+    harness.forms.push(props);
+    return null;
+  },
 }));
 
 vi.mock("@/lib/toast", () => ({
@@ -100,27 +84,11 @@ vi.mock("next/navigation", async (importActual) => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 
-vi.mock("@/hooks/layout/useHeader", () => ({
-  useHeader: () => ({ setHeader: vi.fn() }),
-}));
-vi.mock("@/hooks/ui/usePlatform", () => ({
-  usePlatform: () => ({ isMac: false }),
-}));
-vi.mock("@/features/integrations/hooks/useIntegrationDeepLink", () => ({
-  useIntegrationDeepLink: vi.fn(),
-}));
-vi.mock("@/features/integrations/components/IntegrationsList", () => ({
-  IntegrationsList: () => null,
-}));
-vi.mock("@/features/integrations/components/IntegrationsSearchInput", () => ({
-  IntegrationsSearchInput: () => null,
-}));
-vi.mock("@/features/support/components/ContactSupportModal", () => ({
-  default: () => null,
-}));
-
-const { default: IntegrationsPage } = await import(
-  "@/app/[locale]/(main)/integrations/page"
+const { integrationsApi } = await import(
+  "@/features/integrations/api/integrationsApi"
+);
+const { integrationKeys } = await import(
+  "@/features/integrations/api/queryKeys"
 );
 const { useIntegrations } = await import(
   "@/features/integrations/hooks/useIntegrations"
@@ -128,8 +96,8 @@ const { useIntegrations } = await import(
 const { useAddIntegration } = await import(
   "@/app/[locale]/(landing)/marketplace/[slug]/useAddIntegration"
 );
-const { IntegrationActions } = await import(
-  "@/components/layout/sidebar/right-variants/integration-sidebar/IntegrationActions"
+const { KeyConnectModal } = await import(
+  "@/features/integrations/components/KeyConnectModal"
 );
 const { IntegrationListCard } = await import(
   "@shared/cards/IntegrationListCard"
@@ -143,12 +111,20 @@ function withQueryClient({ children }: { children: ReactNode }) {
   );
 }
 
-const lastBearerOptions = () => harness.bearerOptions.at(-1);
+/** An integration that connects with a key, as the list holds it. */
+const keyed = {
+  id: "resend",
+  name: "Resend",
+  status: "not_connected",
+  connectionState: "disconnected",
+  connectMethods: [{ kind: "key", fields: [], tokenUrl: null }],
+} as unknown as MyIntegrationItem;
 
 describe("a connect the user makes refreshes the integration caches", () => {
   beforeEach(() => {
     harness.invalidateIntegrationCaches.mockClear();
-    harness.bearerOptions.length = 0;
+    vi.mocked(integrationsApi.connectIntegration).mockClear();
+    harness.forms.length = 0;
   });
 
   it("connectIntegration, when the response says connected", async () => {
@@ -161,64 +137,46 @@ describe("a connect the user makes refreshes the integration caches", () => {
     expect(harness.invalidateIntegrationCaches).toHaveBeenCalledTimes(1);
   });
 
-  it("the marketplace bearer modal's success", () => {
-    renderHook(
+  it("the marketplace key form's success", () => {
+    const { result } = renderHook(
       () =>
         useAddIntegration({
           integrationId: "deepwiki",
           name: "DeepWiki",
           source: "custom",
-        } as PublicIntegrationResponse),
+          connectMethods: [],
+        } as unknown as PublicIntegrationResponse),
       { wrapper: withQueryClient },
     );
 
-    act(() =>
-      lastBearerOptions()?.onConnected({
-        integrationId: "deepwiki",
-        integrationName: "DeepWiki",
-        accountLabel: null,
-      }),
-    );
+    act(() => result.current.keyForm.onConnected());
 
     expect(harness.invalidateIntegrationCaches).toHaveBeenCalledTimes(1);
   });
 
-  it("the integrations page's bearer modal success", () => {
-    render(<IntegrationsPage />, { wrapper: withQueryClient });
-
-    act(() =>
-      lastBearerOptions()?.onConnected({
-        integrationId: "deepwiki",
-        integrationName: "DeepWiki",
-        accountLabel: null,
-      }),
+  it("any Connect button on an integration that takes a key: it opens the form instead of failing", async () => {
+    const client = new QueryClient();
+    client.setQueryData(integrationKeys.me, {
+      integrations: [keyed],
+      total: 1,
+    });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
     );
+    render(<KeyConnectModal />, { wrapper });
+    const { result } = renderHook(() => useIntegrations(), { wrapper });
+    expect(harness.forms).toEqual([]);
 
-    expect(harness.invalidateIntegrationCaches).toHaveBeenCalledTimes(1);
-  });
+    await act(() => result.current.connectIntegration("resend"));
 
-  it("the integration sidebar's bearer modal success", async () => {
-    render(
-      <IntegrationActions
-        integration={
-          {
-            id: "deepwiki",
-            name: "DeepWiki",
-            status: "created",
-          } as MyIntegrationItem
-        }
-        isConnected={false}
-        onConnect={vi.fn()}
-      />,
-      { wrapper: withQueryClient },
-    );
+    expect(integrationsApi.connectIntegration).not.toHaveBeenCalled();
+    const form = harness.forms.at(-1);
+    expect(form?.integration.name).toBe("Resend");
 
     await act(() =>
-      lastBearerOptions()?.connect("deepwiki", {
-        connector_fields: { api_key: "dw_key" },
-      }),
+      form?.connect("resend", { connector_fields: { api_key: "re_1" } }),
     );
-
+    expect(integrationsApi.connectIntegration).toHaveBeenCalledTimes(1);
     expect(harness.invalidateIntegrationCaches).toHaveBeenCalledTimes(1);
   });
 

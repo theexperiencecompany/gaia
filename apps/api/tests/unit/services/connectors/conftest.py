@@ -29,7 +29,7 @@ class FakeDocker:
     """Answer docker commands by args prefix; run a container's body as a real python process.
 
     A call container runs call_body and an install container runs install_body, each with the
-    stdin docker would hand it. rm -f of a running call container kills it, as docker does.
+    stdin docker would hand it. kill or rm -f of a running call container ends it, as docker does.
     """
 
     call_body: str = "pass"
@@ -77,9 +77,9 @@ class FakeDocker:
         args = argv[1:]
         spawned = Spawned(args, stdin)
         self.spawned.append(spawned)
-        removed = args[:2] == ["rm", "-f"] and self._answer_for(args)[0] == 0
-        if removed and args[2] in self._running:
-            container = self._running.pop(args[2])
+        ends_it = args[:2] == ["rm", "-f"] or args[0] == "kill"
+        if ends_it and self._answer_for(args)[0] == 0 and args[-1] in self._running:
+            container = self._running.pop(args[-1])
             if container.returncode is None:
                 container.kill()
         is_call = spawned in self.containers("call")
@@ -118,7 +118,7 @@ async def fake_docker(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[FakeDock
     docker = FakeDocker()
     monkeypatch.setattr(local_sandbox, "spawn_process", docker.spawn)
     monkeypatch.setattr(docker_runner, "spawn_process", docker.spawn)
-    monkeypatch.setattr(docker_runner, "_swept", asyncio.Event())
+    monkeypatch.setattr(docker_runner, "_sweeper", docker_runner._Sweeper())
     monkeypatch.setattr(docker_runner, "_build_locks", {})
     monkeypatch.setattr(docker_egress, "time", SimpleNamespace(time=lambda: FROZEN_NOW))
     monkeypatch.setattr(

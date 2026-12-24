@@ -125,6 +125,14 @@ async def _docker(*args: str) -> None:
         raise LocalSandboxError(f"docker {args[0]} {args[1]} failed: {stderr.strip()}")
 
 
+async def _teardown(*args: str) -> None:
+    """Remove a finished call's proxy or network, without turning its result into a failure; the sweep catches a miss."""
+    try:
+        await _docker(*args)
+    except LocalSandboxError as error:
+        log.error(f"{LogTag.SANDBOX} connector egress not removed", error=str(error))
+
+
 def expiry_labels(role: str, lifetime_seconds: int) -> list[str]:
     """Return the labels that name a connector resource's role and when a sweep may remove it.
 
@@ -189,9 +197,9 @@ async def egress_proxy(
             await _docker("network", "connect", network, proxy)
             yield EgressProxy(network=network, env=_proxy_env(proxy))
         finally:
-            await _docker("rm", "--force", proxy)
+            await _teardown("rm", "--force", proxy)
     finally:
-        await _docker("network", "rm", network)
+        await _teardown("network", "rm", network)
 
 
 async def _expired(kind: str) -> list[str]:

@@ -38,14 +38,18 @@ export const useConnectorAccount = (_id: string, _readsAccount: boolean) => ({
 export function useAddCommunityIntegration({
   id,
   name,
+  slug,
 }: SuggestedIntegrationCard) {
   const { addIntegration } = useIntegrations();
+  const { openMarketplace } = useIntegrationPages();
   const [isAdding, setIsAdding] = useState(false);
   const add = async () => {
     setIsAdding(true);
     try {
-      const { status } = await addIntegration(id);
-      if (status === "connected") toast.success(`${name} connected`);
+      const { status, needsKey } = await addIntegration(id);
+      // Its own page takes the key.
+      if (needsKey) openMarketplace(slug);
+      else if (status === "connected") toast.success(`${name} connected`);
       else if (status !== "dismissed") toast.error(`Couldn't connect ${name}`);
     } catch {
       toast.error(`Couldn't add ${name}, please try again`);

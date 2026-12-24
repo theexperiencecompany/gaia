@@ -159,10 +159,9 @@ class TestSignInLink:
         with patch(f"{MODULE}.login_status", _states(_waiting(), _connected())):
             await relay
         assert log.texts == [LINK, CONNECTED]
-        assert list(log.notices) == [
-            f"connector-login:{SESSION_ID}:link",
-            f"connector-login:{SESSION_ID}:connected",
-        ]
+        link, connected = log.notices
+        assert link.startswith(f"connector-login:{SESSION_ID}:link:")
+        assert connected == f"connector-login:{SESSION_ID}:connected"
 
     async def test_a_sign_in_that_needs_no_code_does_not_ask_for_one(self, log: _Log) -> None:
         no_code = _waiting().model_copy(update={"needs_code": False, "user_code": None})
@@ -250,21 +249,52 @@ class TestCodePastedBack:
         assert await take_login_reply(CONVERSATION_ID, USER_ID, "again") is None
 
 
+def _login(attempts: int = 0) -> PendingLogin:
+    return PendingLogin(
+        connector_id=CONNECTOR_ID, name="Fly.io", session_id=SESSION_ID, attempts=attempts
+    )
+
+
+class TestReplies:
+    async def test_a_word_sent_while_a_code_is_checked_is_answered_not_submitted(
+        self, log: _Log
+    ) -> None:
+        await _waiting_for_a_code(log)
+        with (
+            patch(f"{MODULE}.login_status", _states(_completing())),
+            patch(f"{MODULE}.submit_code", AsyncMock()) as submit,
+        ):
+            seq = await take_login_reply(CONVERSATION_ID, USER_ID, "done?")
+
+        assert seq is not None
+        submit.assert_not_awaited()
+        assert log.texts[-1] == "Still checking the last Fly.io code. I'll tell you when it's done."
+
+    async def test_asking_for_the_sign_in_again_sends_its_link_again(self, log: _Log) -> None:
+        for _ in range(2):
+            with patch(f"{MODULE}.login_status", _states(_waiting(), _connected())):
+                await chat_connect._relay(
+                    USER_ID, CONVERSATION_ID, CONNECTOR_ID, "Fly.io", SESSION_ID
+                )
+
+        assert log.texts == [LINK, CONNECTED, LINK]
+
+
 class TestNoticeText:
     def test_a_timed_out_and_a_cancelled_sign_in_each_say_so_under_their_own_step(self) -> None:
         timed_out = CliLoginTimedOut(session_id=SESSION_ID, expires_at=_expires())
         cancelled = CliLoginCancelled(session_id=SESSION_ID, expires_at=_expires())
-        assert chat_connect._step("Fly.io", timed_out, 0) == (
+        assert chat_connect._step(timed_out, _login()) == (
             "timed_out",
             "The Fly.io sign-in timed out. Ask me to connect again.",
         )
-        assert chat_connect._step("Fly.io", cancelled, 0) == (
+        assert chat_connect._step(cancelled, _login()) == (
             "cancelled",
             "The Fly.io sign-in was cancelled.",
         )
 
     def test_a_state_with_nothing_to_tell_is_silent(self) -> None:
-        assert chat_connect._step("Fly.io", _completing(), 0) is None
+        assert chat_connect._step(_completing(), _login()) is None
 
     def test_a_refusal_with_no_reason_still_asks_for_the_code_again(self) -> None:
         refused = _waiting(code_error="").model_copy(update={"code_error": ""})

@@ -7,7 +7,7 @@ A runner also hosts a CLI's own login, live, so the user can approve it.
 """
 
 import asyncio
-from collections.abc import Awaitable, Iterable, Mapping
+from collections.abc import Awaitable, Collection, Mapping
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -18,6 +18,7 @@ from app.constants.connectors import (
     CONNECTOR_INSTALL_TIMEOUT_SECONDS,
     CONNECTOR_RAW_OUTPUT_MAX_BYTES,
     CONNECTOR_RUNNER_SLACK_SECONDS,
+    LOGIN_UNREAD_MAX_CHARS,
     MAX_CAPTURE_BYTES,
     MAX_CAPTURE_FILES,
 )
@@ -129,8 +130,11 @@ class LoginSession(Protocol):
         """Start the login's next command, with stdin open, once the current one has exited."""
         ...
 
-    async def run_aside(self, argv: tuple[str, ...]) -> tuple[int, str]:
-        """Run a command to its end beside the current one; return its exit code and output."""
+    async def run_aside(self, argv: tuple[str, ...]) -> tuple[int | None, str]:
+        """Run a command to its end beside the current one; return its exit code and output.
+
+        The exit code is None when it was killed at CLI_LOGIN_ASIDE_TIMEOUT_SECONDS.
+        """
         ...
 
     async def capture(self, paths: tuple[str, ...]) -> CapturedFiles:
@@ -154,17 +158,17 @@ class ConnectorRunner(Protocol):
 class CaptureLimitError(ValueError):
     """Raised when a CLI wrote more than GAIA keeps of a login."""
 
+    @classmethod
+    def too_large(cls) -> "CaptureLimitError":
+        return cls(f"the login wrote more than {MAX_CAPTURE_BYTES // 1024} KB")
 
-def kept_capture(files: Iterable[tuple[str, bytes]]) -> CapturedFiles:
-    """Keep what a runner read back, refusing more than MAX_CAPTURE_FILES files or MAX_CAPTURE_BYTES."""
-    kept: CapturedFiles = {}
-    for path, content in files:
-        kept[path] = content
-        if len(kept) > MAX_CAPTURE_FILES:
-            raise CaptureLimitError(f"the login wrote more than {MAX_CAPTURE_FILES} files")
-        if sum(len(c) for c in kept.values()) > MAX_CAPTURE_BYTES:
-            raise CaptureLimitError(f"the login wrote more than {MAX_CAPTURE_BYTES // 1024} KB")
-    return kept
+
+def check_capture_sizes(sizes: Collection[int]) -> None:
+    """Refuse a login of more than MAX_CAPTURE_FILES files or MAX_CAPTURE_BYTES, before reading any of it."""
+    if len(sizes) > MAX_CAPTURE_FILES:
+        raise CaptureLimitError(f"the login wrote more than {MAX_CAPTURE_FILES} files")
+    if sum(sizes) > MAX_CAPTURE_BYTES:
+        raise CaptureLimitError.too_large()
 
 
 def home_relative(path: str) -> str:
@@ -184,13 +188,18 @@ def runner_path(path: str) -> str:
 
 
 class LoginOutput:
-    """A login's output as it arrives, queued for LoginProcess.read; None marks the exit."""
+    """A login's output as it arrives, queued for LoginProcess.read; None marks the exit.
+
+    What a flooding CLI prints past LOGIN_UNREAD_MAX_CHARS before the next read is dropped.
+    """
 
     def __init__(self) -> None:
         self._queue: asyncio.Queue[str | None] = asyncio.Queue()
+        self._unread_chars = 0
 
     def add(self, text: str) -> None:
-        if text:
+        if text and self._unread_chars < LOGIN_UNREAD_MAX_CHARS:
+            self._unread_chars += len(text)
             self._queue.put_nowait(text)
 
     def close(self) -> None:
@@ -204,6 +213,7 @@ class LoginOutput:
         parts: list[str] = []
         while item is not None:
             parts.append(item)
+            self._unread_chars -= len(item)
             if self._queue.empty():
                 return "".join(parts)
             item = self._queue.get_nowait()
@@ -279,11 +289,15 @@ def install_timed_out(deadline_seconds: int, started: float) -> RunResult:
 
 
 def call_timed_out(
-    stdout: CappedOutput, stderr: CappedOutput, timeout_seconds: int, started: float
+    stdout: CappedOutput,
+    stderr: CappedOutput,
+    timeout_seconds: int,
+    started: float,
+    captured: CapturedFiles | None = None,
 ) -> RunResult:
     """Build the result of a call stopped at its deadline, which stderr says."""
     stderr.add(f"\nthe call did not finish within {timeout_seconds}s")
-    return run_result(RunOutcome.TIMEOUT, None, stdout, stderr, started)
+    return run_result(RunOutcome.TIMEOUT, None, stdout, stderr, started, captured)
 
 
 def call_finished(
@@ -296,7 +310,7 @@ def call_finished(
 ) -> RunResult:
     """Build a call's result; a None exit_code is a call killed at its deadline."""
     if exit_code is None:
-        return call_timed_out(stdout, stderr, request.timeout_seconds, started)
+        return call_timed_out(stdout, stderr, request.timeout_seconds, started, captured)
     outcome = RunOutcome.OK if exit_code == 0 else RunOutcome.EXIT_NONZERO
     return run_result(outcome, exit_code, stdout, stderr, started, captured)
 

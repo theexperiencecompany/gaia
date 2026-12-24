@@ -2,13 +2,9 @@
 
 import { RemoveCircleIcon, Unlink04Icon } from "@icons";
 import type { MyIntegrationItem } from "@shared/api/generated";
-import { connectedAsLabel } from "@shared/settings";
 import { useState } from "react";
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
-import { BearerTokenModal } from "@/features/integrations/components/BearerTokenModal";
-import { useBearerTokenModal } from "@/features/integrations/hooks/useBearerTokenModal";
 import { useIntegrationOwnership } from "@/features/integrations/hooks/useIntegrationOwnership";
-import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import { marketplacePath } from "@/features/integrations/lib/marketplaceSlug";
 import type { ConnectIntegrationOutcome } from "@/features/integrations/types";
 import { copyText } from "@/lib/clipboard";
@@ -70,11 +66,14 @@ function getDisconnectDialogCopy(
 function getDeleteDialogCopy(
   name: string,
   isForkedIntegration: boolean,
+  noLongerPublished: boolean,
 ): DialogCopy {
   return isForkedIntegration
     ? {
         title: "Remove Integration",
-        message: `Are you sure you want to remove ${name} from your GAIA? You can add it again from the marketplace.`,
+        message: noLongerPublished
+          ? `Remove ${name} from your GAIA? Its creator no longer publishes it, so you can't add it again.`
+          : `Are you sure you want to remove ${name} from your GAIA? You can add it again from the marketplace.`,
         confirmText: "Remove",
       }
     : {
@@ -138,12 +137,6 @@ async function runPublishToggle(
   await toggle();
 }
 
-// Bearer-auth integrations collect their token through a modal instead of
-// connecting directly.
-function usesBearerAuth(integration: MyIntegrationItem): boolean {
-  return integration.authType === "bearer" && Boolean(integration.requiresAuth);
-}
-
 function getDisconnectIcon(isCustom: boolean) {
   return isCustom ? (
     <RemoveCircleIcon width={18} height={18} className="outline-0!" />
@@ -164,7 +157,7 @@ interface IntegrationActionsProps {
 
 /**
  * The connect / disconnect / publish / delete actions for an integration,
- * including the confirmation dialogs and the bearer-token modal. Owns all the
+ * including the confirmation dialogs. Owns all the
  * action state so the sidebar shell stays presentational; the button layouts
  * live in NotConnectedActions / ConnectedActions.
  */
@@ -181,8 +174,9 @@ export function IntegrationActions({
     useIntegrationOwnership(integration);
 
   const connectionState = integration.connectionState;
+  const hasExpired = connectionState === "expired";
   // Only an integration in the user's workspace can be removed while not connected.
-  const inWorkspace = integration.status === "created";
+  const inWorkspace = integration.status === "created" || hasExpired;
   const isCustom = integration.source === "custom";
   const { disconnectRemoves } = integration;
 
@@ -193,18 +187,6 @@ export function IntegrationActions({
   const [isDeleting, setIsDeleting] = useState(false);
   const [isConnecting, setIsConnecting] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
-
-  const { connectIntegrationWithoutToast } = useIntegrations();
-  const bearer = useBearerTokenModal({
-    connect: connectIntegrationWithoutToast,
-    onConnected: ({ accountLabel }) => {
-      toast.success(
-        accountLabel
-          ? connectedAsLabel(accountLabel)
-          : `Connected to ${integration.name}`,
-      );
-    },
-  });
 
   // Show delete/remove button for non-connected custom integrations.
   const showDeleteButton = !isConnected && isCustom && !!onDelete;
@@ -219,15 +201,20 @@ export function IntegrationActions({
   ].filter(Boolean).length;
   const useIconOnly = buttonCount >= 3;
 
+  const noLongerPublished = integration.noLongerPublished ?? false;
   // A not-yet-connected (created) integration is "removed", not "disconnected".
   const disconnectCopy = getDisconnectDialogCopy(
     integration.name,
     disconnectRemoves,
     isOwnIntegration,
-    isConnected,
-    integration.noLongerPublished ?? false,
+    isConnected || hasExpired,
+    noLongerPublished,
   );
-  const deleteCopy = getDeleteDialogCopy(integration.name, isForkedIntegration);
+  const deleteCopy = getDeleteDialogCopy(
+    integration.name,
+    isForkedIntegration,
+    noLongerPublished,
+  );
   const publishCopy = getPublishDialogCopy(
     integration.name,
     integration.isPublic,
@@ -237,12 +224,6 @@ export function IntegrationActions({
 
   const handleConnect = async () => {
     if (isConnected || isConnecting) return;
-
-    // For bearer-auth integrations, show modal instead of direct connect.
-    if (usesBearerAuth(integration)) {
-      bearer.open(integration);
-      return;
-    }
 
     setIsConnecting(true);
     try {
@@ -392,17 +373,6 @@ export function IntegrationActions({
         isLoading={isPublishing}
         onConfirm={confirmPublish}
         onCancel={() => setShowPublishDialog(false)}
-      />
-
-      <BearerTokenModal
-        isOpen={bearer.isOpen}
-        onClose={bearer.close}
-        integrationId={bearer.integrationId}
-        integrationName={bearer.integrationName}
-        methods={bearer.methods}
-        connector={bearer.connector}
-        onSubmit={bearer.submit}
-        onSignedIn={bearer.signedIn}
       />
     </>
   );

@@ -107,21 +107,21 @@ const IntegrationItem: React.FC<{
 
         {size !== "small" ? (
           <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <TruncatedText className="text-sm font-medium">
-              {integration.name}
-            </TruncatedText>
+            <div className="text-sm font-medium">
+              <TruncatedText>{integration.name}</TruncatedText>
+            </div>
             {integration.noLongerPublished ? (
               <NoLongerPublishedNote integration={integration} />
             ) : (
-              <TruncatedText className="text-xs font-light text-ink-muted">
-                {integration.description}
-              </TruncatedText>
+              <div className="text-xs font-light text-ink-muted">
+                <TruncatedText>{integration.description}</TruncatedText>
+              </div>
             )}
           </div>
         ) : (
-          <TruncatedText className="flex-1 text-left text-sm font-medium">
-            {integration.name}
-          </TruncatedText>
+          <div className="min-w-0 flex-1 text-left text-sm font-medium">
+            <TruncatedText>{integration.name}</TruncatedText>
+          </div>
         )}
       </Press>
 

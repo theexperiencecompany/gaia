@@ -5071,7 +5071,8 @@
                   "capture_limit",
                   "nothing_captured",
                   "refused",
-                  "crashed"
+                  "crashed",
+                  "interrupted"
                 ],
                 "type": "string"
               },

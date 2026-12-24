@@ -80,6 +80,7 @@ from app.models.mcp_config import (
 )
 from app.models.oauth_models import MCPAuthType, MCPCredentialStatus
 from app.services.mcp import (
+    credential_cipher,
     mcp_client,
     mcp_oauth,
     mcp_token_store,
@@ -1952,9 +1953,15 @@ UNMARKED_KINDS = [
 ]
 
 
+@pytest.fixture
+def next_release(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Seal every column, as the release after this one does once no older replica reads them."""
+    monkeypatch.setattr(credential_cipher, "READ_BY_PREVIOUS_RELEASE", frozenset())
+
+
 @pytest.mark.usefixtures("credential_key")
 class TestDCRRegistrationStore:
-    async def test_a_stored_client_secret_is_sealed_to_its_cell(self):
+    async def test_a_stored_client_secret_is_sealed_to_its_cell(self, next_release: None):
         store = DCRRegistrationStore(USER_ID)
         async with CredentialRows().serving() as db:
             await store.store(
@@ -1999,7 +2006,7 @@ class TestDCRRegistrationStore:
         mine = _row(client_registration=stored)
         with pytest.raises(CredentialUnreadableError):
             async with CredentialRows(mine).serving():
-                await DCRRegistrationStore(USER_ID).get(INTEGRATION_ID, AUTHORIZE)
+                await DCRRegistrationStore(USER_ID).get(INTEGRATION_ID, CredentialPurpose.REFRESH)
 
         assert (mine.client_registration, mine.status) == (stored, MCPCredentialStatus.CONNECTED)
 
@@ -2021,7 +2028,9 @@ class TestDCRRegistrationStore:
         assert mine.client_registration == _REGISTRATION
         assert mine.status == MCPCredentialStatus.CONNECTED
 
-    async def test_the_next_token_save_seals_a_registration_stored_before_sealing(self):
+    async def test_the_next_token_save_seals_a_registration_stored_before_sealing(
+        self, next_release: None
+    ):
         existing = _row(client_registration=_REGISTRATION)
         async with CredentialRows(existing).serving():
             await MCPTokenStore(user_id=USER_ID).store_oauth_tokens(INTEGRATION_ID, "at", "rt")

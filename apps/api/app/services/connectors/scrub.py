@@ -14,8 +14,11 @@ _KEY_SHAPED_RUN = re.compile(rf"[A-Za-z0-9_+=-]{{{KEY_SHAPED_RUN_MIN_CHARS},}}")
 
 
 def _split_tolerant(variant: str) -> str:
-    """Return a pattern matching the variant even with line breaks or spaces between its characters."""
-    return r"\s*".join(re.escape(char) for char in variant)
+    """Return a pattern matching the variant even with line breaks or spaces between its characters.
+
+    The variant's own whitespace is dropped and each gap is possessive, so no output can make it backtrack.
+    """
+    return r"\s*+".join(re.escape(char) for char in variant if not char.isspace())
 
 
 def secret_pattern(secrets: Iterable[str]) -> re.Pattern[str] | None:
@@ -23,7 +26,9 @@ def secret_pattern(secrets: Iterable[str]) -> re.Pattern[str] | None:
 
     Reverse order puts each variant before its own prefixes, so a match is never cut short.
     """
-    variants = {variant for secret in secrets if secret for variant in secret_variants(secret)}
+    variants = {
+        variant for secret in secrets if secret.strip() for variant in secret_variants(secret)
+    }
     if not variants:
         return None
     ordered = sorted(variants, reverse=True)

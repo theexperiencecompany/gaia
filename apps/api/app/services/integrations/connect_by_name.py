@@ -43,6 +43,7 @@ from app.services.integrations.custom_crud import (
 from app.services.integrations.integration_search import match_integration
 from app.services.integrations.my_integrations import get_my_integrations_snapshot
 from app.services.mcp.mcp_client import MCPClient, get_mcp_client
+from app.services.oauth.oauth_service import check_integration_status
 from app.utils.errors import AppError
 
 _PROBED_AUTH_TYPES = ("none", "oauth", "bearer")
@@ -112,9 +113,7 @@ async def _connect_added_custom_server(
             integration_name=name,
             message=f"{name} connects a single account; it cannot have several.",
         )
-    if mode is ConnectMode.CONNECT and await user_integration_repository.is_connected(
-        user_id, integration_id
-    ):
+    if mode is ConnectMode.CONNECT and await check_integration_status(integration_id, user_id):
         return ConnectOutcome(
             kind=ConnectKind.ALREADY_CONNECTED,
             integration_id=integration_id,

@@ -224,6 +224,7 @@ def _error_body(integration_id: str, name: str, error: str) -> dict:
         "redirectUrl": None,
         "error": error,
         "accountLabel": None,
+        "credentialRefused": False,
     }
 
 
@@ -258,6 +259,7 @@ class TestConnectIntegration:
             "redirectUrl": None,
             "error": None,
             "accountLabel": None,
+            "credentialRefused": False,
         }
         mock_connect.assert_awaited_once_with(
             user_id=_VALID_UID,
@@ -404,6 +406,7 @@ class TestConnectIntegration:
             "redirectUrl": "https://oauth.example.com",
             "error": None,
             "accountLabel": None,
+            "credentialRefused": False,
         }
         mock_connect.assert_awaited_once_with(
             user_id=_VALID_UID,

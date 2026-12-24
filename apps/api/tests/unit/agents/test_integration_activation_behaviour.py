@@ -269,12 +269,12 @@ class TestConnectAndActivateOwnership:
                 new=AsyncMock(return_value=(MagicMock(), make_connector_spec("rest"))),
             ),
             patch(f"{_MOD}.connection_approves", new=AsyncMock(return_value=False)),
-            patch(f"{_MOD}.request_integration_connection", new=prompt),
+            patch(f"{_MOD}.ask_to_connect", new=prompt),
         ):
             result = await _connect_and_activate(_WEATHER, "user1")
 
         assert result == "connect weather"
-        prompt.assert_awaited_once_with("weather-abc", "Weather", "user1")
+        prompt.assert_awaited_once_with("user1", "weather-abc", "Weather")
 
     async def test_a_connector_that_is_gone_is_unknown(self) -> None:
         with (

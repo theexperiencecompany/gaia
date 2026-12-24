@@ -144,7 +144,7 @@ def _resolve_context(kwargs: Mapping[str, object]) -> UserRateLimitContext | Non
     return context
 
 
-def _limit_hit_exception(
+def limit_hit_exception(
     user_id: str,
     actual_feature_key: str,
     user_plan: PlanType,
@@ -189,12 +189,8 @@ def _limit_hit_exception(
     )
 
 
-async def enforce_tool_limit(user_id: str, actual_feature_key: str, amount: int = 1) -> None:
-    """Check a tool's feature limit for user_id and count amount against it.
-
-    Raises LangChainRateLimitError, after streaming the limit card, when a window is spent.
-    amount 0 only checks, for a feature charged once the work is done.
-    """
+async def _enforce_feature_limit(user_id: str, actual_feature_key: str) -> None:
+    """Run one rate-limit check for user_id on actual_feature_key."""
     try:
         user_plan = await payment_service.get_cached_plan_type(user_id)
 
@@ -204,11 +200,10 @@ async def enforce_tool_limit(user_id: str, actual_feature_key: str, amount: int 
                 user_id=user_id,
                 feature_key=actual_feature_key,
                 user_plan=user_plan,
-                amount=amount,
             )
         except RateLimitExceededException as e:
             # Convert to agent-friendly exception
-            raise _limit_hit_exception(user_id, actual_feature_key, user_plan, e) from e
+            raise limit_hit_exception(user_id, actual_feature_key, user_plan, e) from e
 
         # Store rate limit context for response metadata
         rate_limit_context.set(
@@ -293,7 +288,7 @@ def with_rate_limiting(
             if context and user_id:
                 # Skip rate limiting for system operations if configured
                 if not (bypass_for_system and context["initiator"] == "backend"):
-                    await enforce_tool_limit(user_id, actual_feature_key)
+                    await _enforce_feature_limit(user_id, actual_feature_key)
             else:
                 log.warning(
                     f"{LogTag.API} No user context, skipping rate limiting",

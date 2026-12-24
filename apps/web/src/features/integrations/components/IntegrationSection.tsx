@@ -68,9 +68,9 @@ const IntegrationRow: React.FC<{
             {integration.noLongerPublished ? (
               <NoLongerPublishedNote integration={integration} />
             ) : (
-              <TruncatedText className="text-sm font-light text-ink-muted">
-                {integration.description}
-              </TruncatedText>
+              <div className="min-w-0 text-sm font-light text-ink-muted">
+                <TruncatedText>{integration.description}</TruncatedText>
+              </div>
             )}
             {disconnectedAgo && (
               <span className="shrink-0 text-xs text-ink-faint">

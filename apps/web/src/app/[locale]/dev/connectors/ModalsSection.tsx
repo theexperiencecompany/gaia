@@ -11,38 +11,31 @@ import {
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { BearerTokenModal } from "@/features/integrations/components/BearerTokenModal";
 import { MCPIntegrationModal } from "@/features/integrations/components/MCPIntegrationModal";
-import { useBearerTokenModal } from "@/features/integrations/hooks/useBearerTokenModal";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import { toast } from "@/lib/toast";
 import { GalleryCell, GallerySection } from "./GalleryCell";
 
-/** The key modal wired as IntegrationActions wires it. */
+/** The key modal as KeyConnectModal wires it, one per cell. */
 function KeyModalLauncher({ integration }: { integration: MyIntegrationItem }) {
   const { connectIntegrationWithoutToast } = useIntegrations();
-  const bearer = useBearerTokenModal({
-    connect: connectIntegrationWithoutToast,
-    onConnected: ({ integrationName, accountLabel }) => {
-      toast.success(
-        accountLabel
-          ? connectedAsLabel(accountLabel)
-          : `Connected to ${integrationName}`,
-      );
-    },
-  });
+  const [isOpen, setIsOpen] = useState(false);
   return (
     <>
-      <GaiaButton variant="secondary" onPress={() => bearer.open(integration)}>
+      <GaiaButton variant="secondary" onPress={() => setIsOpen(true)}>
         Connect {integration.name}
       </GaiaButton>
       <BearerTokenModal
-        isOpen={bearer.isOpen}
-        onClose={bearer.close}
-        integrationId={bearer.integrationId}
-        integrationName={bearer.integrationName}
-        methods={bearer.methods}
-        connector={bearer.connector}
-        onSubmit={bearer.submit}
-        onSignedIn={bearer.signedIn}
+        isOpen={isOpen}
+        onClose={() => setIsOpen(false)}
+        integration={integration}
+        connect={connectIntegrationWithoutToast}
+        onConnected={(accountLabel) => {
+          toast.success(
+            accountLabel
+              ? connectedAsLabel(accountLabel)
+              : `Connected to ${integration.name}`,
+          );
+        }}
       />
     </>
   );

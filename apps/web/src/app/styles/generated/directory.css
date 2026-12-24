@@ -74,6 +74,7 @@
 @source "../../../lib/urlMetadata.ts";
 @source "../../../lib/utils.ts";
 @source "../../../stores/composerStore.ts";
+@source "../../../stores/keyConnectStore.ts";
 @source "../../../stores/loginModalStore.ts";
 @source "../../../stores/uiStore.ts";
 @source "../../../utils/formatters.ts";
@@ -305,7 +306,6 @@
 @source "../../../features/integrations/constants/categories.ts";
 @source "../../../features/integrations/constants/connect.ts";
 @source "../../../features/integrations/data/combosData.ts";
-@source "../../../features/integrations/hooks/useBearerTokenModal.ts";
 @source "../../../features/integrations/hooks/useCliLogin.ts";
 @source "../../../features/integrations/hooks/useIntegrationLookup.ts";
 @source "../../../features/integrations/hooks/useIntegrations.ts";

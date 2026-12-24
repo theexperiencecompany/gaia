@@ -55,13 +55,14 @@ def _wrong_code_text(state: CliLoginWaiting) -> str:
     return f"That code didn't work{why}. Send it again, or reply {CANCEL_REPLY}."
 
 
-def _step(name: str, state: CliLoginState, attempts: int) -> tuple[str, str] | None:
+def _step(state: CliLoginState, login: PendingLogin) -> tuple[str, str] | None:
     """Return a sign-in state's notice as (step, text); None while it has nothing to tell."""
+    name = login.name
     match state:
         case CliLoginWaiting(code_error=None):
-            return "link", _waiting_text(name, state)
+            return f"link:{login.ask}", _waiting_text(name, state)
         case CliLoginWaiting():
-            return f"wrong:{attempts}", _wrong_code_text(state)
+            return f"wrong:{login.attempts}", _wrong_code_text(state)
         case CliLoginConnected(account_label=label):
             return "connected", f"{name} is connected as {label}."
         case CliLoginFailed(error=error):
@@ -87,7 +88,8 @@ async def _tell_state(
         await hold_pending(conversation_id, pending, state)
     elif not login_is_live(state):
         await drop_pending(conversation_id)
-    step = _step(seed.name, state, pending.attempts if pending else 0)
+    attempts = pending.attempts if pending else 0
+    step = _step(state, seed.model_copy(update={"attempts": attempts}))
     if step is None:
         return None
     step_name, text = step
@@ -187,6 +189,14 @@ async def take_login_reply(conversation_id: str, user_id: str, text: str) -> int
     [reply] = words
     if reply.casefold() == CANCEL_REPLY:
         await cancel_login(user_id, pending.connector_id)
+    elif not isinstance(before, CliLoginWaiting):
+        # The CLI takes no code while it checks the last one.
+        return await log_notice(
+            conversation_id,
+            user_id,
+            f"connector-login:{pending.session_id}:busy:{uuid.uuid4().hex}",
+            f"Still checking the last {pending.name} code. I'll tell you when it's done.",
+        )
     else:
         pending = pending.model_copy(update={"attempts": pending.attempts + 1})
         await hold_pending(conversation_id, pending, before)

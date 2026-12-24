@@ -8,7 +8,6 @@ must have ended by, so a crashed process frees its slots on its own.
 
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from datetime import datetime
 import math
 import time
 import uuid
@@ -66,7 +65,10 @@ class ConnectorLimitError(RuntimeError):
 class ConnectorRuntimeSpentError(ConnectorLimitError):
     """Raised when the plan's runner time for the current window is already used up."""
 
-    def __init__(self, reset_time: datetime | None) -> None:
+    def __init__(self, hit: RateLimitExceededException, plan: PlanType) -> None:
+        self.hit = hit
+        self.plan = plan
+        reset_time = hit.reset_time
         resets = f" It resets at {reset_time.isoformat()}." if reset_time else ""
         super().__init__(f"This plan's connector sandbox time is used up for now.{resets}")
 
@@ -107,11 +109,15 @@ async def runner_slot(user_id: str, plan: PlanType, lifetime_seconds: int) -> As
         capture_limit_hit(UserId(user_id), CONNECTOR_CONCURRENT_RUNNERS_FEATURE, plan)
         log.warning(f"{LogTag.INTEGRATION} Connector run refused: too many at once", limit=limit)
         raise ConnectorBusyError(limit)
-    await redis_cache.client.expire(key, lifetime_seconds)
+    # The hash lives as long as its longest run: set where it has no expiry yet, else only ever later.
+    await redis_cache.client.expire(key, lifetime_seconds, nx=True)
+    await redis_cache.client.expire(key, lifetime_seconds, gt=True)
     try:
         yield
     finally:
-        await redis_cache.client.hdel(key, slot)
+        # A run past its lifetime lost its slot, which another run may hold now.
+        if await redis_cache.client.hget(key, slot) == ends_at:
+            await redis_cache.client.hdel(key, slot)
 
 
 async def _claim(key: str, slots: list[str], ends_at: str) -> str | None:
@@ -138,7 +144,7 @@ async def _ensure_runner_time_left(user_id: str, plan: PlanType) -> None:
             user_id=user_id, feature_key=CONNECTOR_RUNNER_SECONDS_FEATURE, user_plan=plan, amount=0
         )
     except RateLimitExceededException as error:
-        raise ConnectorRuntimeSpentError(error.reset_time) from error
+        raise ConnectorRuntimeSpentError(error, plan) from error
 
 
 async def metered_run(

@@ -6,6 +6,7 @@
  */
 import type { MyIntegrationItem } from "@shared/api/generated";
 import { IntegrationConnectCard } from "@shared/cards/IntegrationConnectCard";
+import { CredentialRefusedError } from "@shared/cards/useConnectAttempt";
 import type { IntegrationConnectionData } from "@shared/types";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
@@ -178,7 +179,9 @@ describe("IntegrationConnectionPrompt: inline token entry", () => {
   });
 
   it("shows the error inline and clears the refused token for a new paste", async () => {
-    api.connectIntegration.mockRejectedValueOnce(new Error("bad token"));
+    api.connectIntegration.mockRejectedValueOnce(
+      new CredentialRefusedError("bad token"),
+    );
     renderCard([bearer], prompt(bearer));
 
     fireEvent.change(tokenInput(), { target: { value: "wrong" } });
@@ -189,6 +192,28 @@ describe("IntegrationConnectionPrompt: inline token entry", () => {
     expect(document.activeElement).toBe(tokenInput());
     expect(screen.getByRole("button", { name: "Connect" })).toBeDefined();
     expect(screen.queryByRole("button", { name: /retry/i })).toBeNull();
+  });
+
+  it("keeps what was pasted when GAIA could not check it, so a retry is one click", async () => {
+    api.connectIntegration.mockRejectedValueOnce(
+      new Error("TokenMCP took too long to answer"),
+    );
+    renderCard([bearer], prompt(bearer));
+
+    fireEvent.change(tokenInput(), { target: { value: "sk-right" } });
+    fireEvent.click(screen.getByRole("button", { name: /connect/i }));
+
+    await screen.findByText("TokenMCP took too long to answer");
+    expect(tokenInput().value).toBe("sk-right");
+  });
+
+  it("stops looking and says so when the integration is not in the list", async () => {
+    renderCard([], prompt({ id: "gone" }, { integration_name: "Gone" }));
+
+    await screen.findByText("Couldn't find it in your integrations.");
+    const reads = api.getMyIntegrations.mock.calls.length;
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(api.getMyIntegrations.mock.calls.length).toBe(reads);
   });
 
   it("uses the direct/OAuth path (no token input) for a non-bearer server", async () => {

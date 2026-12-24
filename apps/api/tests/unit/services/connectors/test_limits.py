@@ -441,7 +441,9 @@ async def test_a_spent_runner_time_window_refuses_both_calls_and_logins_before_a
         user_plan=PlanType.FREE,
         amount=0,
     )
-    seams.assert_called_once_with(UserId(USER_ID), "connector_runner_seconds", PlanType.FREE)
+    # The limiter counts the hit itself, so nothing here counts it a second time.
+    seams.assert_not_called()
+    assert (refused.value.hit.reset_time, refused.value.plan) == (reset, PlanType.FREE)
     assert runner.started is False and runner.held_during_run is None
     assert await _held() == {}
     record.assert_not_awaited()

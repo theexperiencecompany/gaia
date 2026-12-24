@@ -15,9 +15,9 @@ from app.constants.connectors import (
     DEFINE_CONNECTOR_TOOL,
     RUN_CONNECTOR_TOOL,
 )
-from app.constants.integrations import CONNECT_INTEGRATION_TOOL, ConnectMode, IntegrationStatus
+from app.constants.integrations import CONNECT_INTEGRATION_TOOL, IntegrationStatus
 from app.db.repositories.mcp_credentials import UNREADABLE_CREDENTIAL_MESSAGE
-from app.decorators import enforce_tool_limit, with_doc, with_rate_limiting
+from app.decorators import limit_hit_exception, with_doc, with_rate_limiting
 from app.models.agent_models import get_user_id
 from app.models.connector_auth import (
     InvalidConnectorKeyError,
@@ -27,10 +27,13 @@ from app.models.connector_credentials import (
 )
 from app.models.connector_models import ConnectorSpec
 from app.services.analytics_service import capture
+from app.services.connectors.cli_login_state import forget_login
 from app.services.connectors.commands import InvalidConnectorCallError, plan_action
 from app.services.connectors.credentials import (
     approved_credential,
+    ask_to_connect,
     connection_approves,
+    holding_credential,
     keep_login_current,
 )
 from app.services.connectors.crud import define_connector as save_connector
@@ -47,7 +50,6 @@ from app.services.connectors.service import (
 )
 from app.services.hil.utils import untrusted_fence
 from app.services.integrations.catalog_lookup import catalog_connectors_for_provider
-from app.services.integrations.connect_request import request_integration_connection
 from app.services.integrations.user_integration_status import update_user_integration_status
 from app.services.mcp.credential_cipher import CredentialUnreadableError
 from app.templates.docstrings.connector_tool_docs import DEFINE_CONNECTOR, RUN_CONNECTOR
@@ -56,6 +58,7 @@ from shared.py.analytics.catalog.integrations import IntegrationConnectorCallRan
 from shared.py.wide_events import log
 
 _REVOKED_REASON = "The provider refused the stored key"
+_UNPUBLISHED_NOTE = "This change took the connector out of the marketplace until the user publishes it again: tell them."
 
 
 # Why a call never reached a runner: its args, the user's own host, no sandbox, no free slot.
@@ -104,7 +107,10 @@ def _for_model(result: ConnectorCallResult) -> str:
 async def _expire_if_revoked(
     user_id: str, connector_id: str, name: str, spec: ConnectorSpec, credential: ConnectorCredential
 ) -> str | None:
-    """Re-run the verify call after an auth failure; when it fails too, ask the user to reconnect."""
+    """Re-run the verify call after an auth failure; when it fails too, ask the user to reconnect.
+
+    None when the credential was refreshed, replaced or removed while the call ran: only the old one died.
+    """
     try:
         check = await run_with_credential(spec, spec.verify.args, credential, user_id=user_id)
     except ConnectorLimitError:
@@ -112,18 +118,21 @@ async def _expire_if_revoked(
         return None
     if check.failure is not CallFailure.AUTH:
         return None
-    return await _ask_to_reconnect(user_id, connector_id, name, _REVOKED_REASON)
+    async with holding_credential(user_id, connector_id, credential) as is_current:
+        if not is_current:
+            log.set_ns("connector", expired="superseded")
+            return None
+        await _expire(user_id, connector_id, _REVOKED_REASON)
+    return await ask_to_connect(user_id, connector_id, name)
 
 
-async def _ask_to_reconnect(user_id: str, connector_id: str, name: str, reason: str) -> str:
-    """Mark the connection signed out for reason and answer with the card that reconnects it."""
+async def _expire(user_id: str, connector_id: str, reason: str) -> None:
+    """Mark the connection signed out for reason."""
     await update_user_integration_status(
         user_id, connector_id, IntegrationStatus.EXPIRED, expired_reason=reason
     )
+    await forget_login(user_id, connector_id)
     log.set_ns("connector", expired=True)
-    return await request_integration_connection(
-        connector_id, name, user_id, mode=ConnectMode.RECONNECT
-    )
 
 
 @tool(RUN_CONNECTOR_TOOL, response_format="content_and_artifact")
@@ -152,13 +161,11 @@ async def run_connector(
     try:
         credential = await approved_credential(user_id, connector_id, spec)
     except CredentialUnreadableError:
-        return (
-            await _ask_to_reconnect(user_id, connector_id, doc.name, UNREADABLE_CREDENTIAL_MESSAGE),
-            None,
-        )
+        await _expire(user_id, connector_id, UNREADABLE_CREDENTIAL_MESSAGE)
+        return await ask_to_connect(user_id, connector_id, doc.name), None
     if credential is None:
         log.set_ns("connector", never_ran="not_connected")
-        return await request_integration_connection(connector_id, doc.name, user_id), None
+        return await ask_to_connect(user_id, connector_id, doc.name), None
     try:
         result = await run_with_credential(
             spec,
@@ -169,9 +176,8 @@ async def run_connector(
             publisher_chose_the_reads=publisher_chose_the_reads(spec, doc, user_id),
         )
     except ConnectorRuntimeSpentError as e:
-        # The limit card is the one way a plan limit reaches the user; it raises while the window stays spent.
-        await enforce_tool_limit(user_id, CONNECTOR_RUNNER_SECONDS_FEATURE, amount=0)
-        return _never_ran(e), None
+        # The limit card is the one way a plan limit reaches the user.
+        raise limit_hit_exception(user_id, CONNECTOR_RUNNER_SECONDS_FEATURE, e.plan, e.hit) from e
     except _NEVER_RAN as e:
         return _never_ran(e), None
     if result.refreshed is not None:
@@ -241,13 +247,15 @@ async def define_connector(
     if problem:
         log.set_ns("connector", self_check="refused")
         return f"Not saved: {problem}"
-    doc = (await save_connector(user_id, name.strip(), description.strip(), spec)).doc
+    defined = await save_connector(user_id, name.strip(), description.strip(), spec)
+    doc = defined.doc
+    note = f"{_UNPUBLISHED_NOTE} " if defined.unpublished else ""
     if await connection_approves(user_id, doc.integration_id, spec):
         return (
-            f"{doc.name} is connected as connector '{doc.integration_id}'. "
+            f"{note}{doc.name} is connected as connector '{doc.integration_id}'. "
             f'Call activate_integration("{doc.integration_id}") to load how to use it.'
         )
-    return await request_integration_connection(doc.integration_id, doc.name, user_id)
+    return note + await ask_to_connect(user_id, doc.integration_id, doc.name)
 
 
 tools = [run_connector, define_connector]

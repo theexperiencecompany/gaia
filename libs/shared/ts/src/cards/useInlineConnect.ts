@@ -1,25 +1,30 @@
 import { useConnectIntegration } from "@card-kit/app";
 import { useCallback, useState } from "react";
-import type { ConnectIntegrationRequest } from "../api/generated";
-import { connectOutcomeMessage, useConnectAttempt } from "./useConnectAttempt";
+import type {
+  ConnectIntegrationRequest,
+  ConnectIntegrationResponse,
+} from "../api/generated";
+import {
+  CredentialRefusedError,
+  connectOutcomeMessage,
+  useConnectAttempt,
+} from "./useConnectAttempt";
 
 /** How a connect ended, on whichever app ran it. */
-interface ConnectResult {
+type ConnectResult = Pick<
+  ConnectIntegrationResponse,
+  "toolsCount" | "accountLabel" | "message" | "credentialRefused"
+> & {
   /**
    * Web leaves for the service's sign-in; the desktop app opens it in a browser and stays;
    * the phone shows it over the chat, where it can be closed.
    */
   status:
-    | "connected"
+    | ConnectIntegrationResponse["status"]
     | "redirecting"
-    | "redirect"
     | "opened"
-    | "dismissed"
-    | "error";
-  toolsCount: number | null;
-  accountLabel: string | null;
-  message: string | null;
-}
+    | "dismissed";
+};
 
 /** What a key connect sends: an MCP server's one token, or a connector's fields by name. */
 export type KeyCredentials = Pick<
@@ -37,7 +42,7 @@ type ConnectPhase = "idle" | "connecting" | "connected" | "failed";
  */
 export function useInlineConnect(integrationId: string, accountId?: string) {
   const connectIntegration = useConnectIntegration();
-  const { pending, error, start, settle, fail } = useConnectAttempt();
+  const { pending, error, refused, start, settle, fail } = useConnectAttempt();
   const [connected, setConnected] = useState(false);
   const [toolsCount, setToolsCount] = useState<number | null>(null);
   const [accountLabel, setAccountLabel] = useState<string | null>(null);
@@ -64,7 +69,12 @@ export function useInlineConnect(integrationId: string, accountId?: string) {
         ) {
           settle();
         } else {
-          fail(connectOutcomeMessage(result));
+          const message = connectOutcomeMessage(result);
+          fail(
+            result.credentialRefused
+              ? new CredentialRefusedError(message)
+              : message,
+          );
         }
       } catch (e) {
         fail(e);
@@ -88,5 +98,13 @@ export function useInlineConnect(integrationId: string, accountId?: string) {
   else if (pending) phase = "connecting";
   else if (error) phase = "failed";
 
-  return { phase, toolsCount, accountLabel, error, connect, signedIn };
+  return {
+    phase,
+    toolsCount,
+    accountLabel,
+    error,
+    refused,
+    connect,
+    signedIn,
+  };
 }

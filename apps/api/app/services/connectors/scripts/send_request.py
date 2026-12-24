@@ -45,7 +45,7 @@ class SentRequest(TypedDict):
 
 
 def main(env: Mapping[str, str]) -> int:
-    request = cast(SentRequest, json.loads(env[REQUEST_ENV]))
+    request: SentRequest = cast(SentRequest, json.loads(env[REQUEST_ENV]))
     host, port = request["host"], request["port"]
     if proxy_url := env.get(PROXY_ENV):
         proxy = urlsplit(proxy_url)

@@ -35,6 +35,8 @@ class CliLoginFailure(StrEnum):
     NOTHING_CAPTURED = "nothing_captured"
     REFUSED = "refused"
     CRASHED = "crashed"
+    # The process running it stopped: a deploy, a restart or a kill.
+    INTERRUPTED = "interrupted"
 
 
 _LIVE_PHASES = frozenset({CliLoginPhase.STARTING, CliLoginPhase.WAITING, CliLoginPhase.COMPLETING})

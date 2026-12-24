@@ -11,6 +11,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { resolveRecordedInstall } from "../../lib/answers.js";
 import { GAIA_CONFIG_DIR, readConfig } from "../../lib/config.js";
+import { removeConnectorImages } from "../../lib/docker.js";
 import { readDockerComposePortOverrides } from "../../lib/env-writer.js";
 import { isSelfhostOrUnconfigured } from "../../lib/install-root.js";
 import { localNameLabel, removeLocalName } from "../../lib/local-name.js";
@@ -154,14 +155,16 @@ function uninstallTasks(
       id: "containers",
       label: `Removing ${what}`,
       doneLabel: `Removed ${what}`,
-      run: () =>
-        stopServices(
+      run: async () => {
+        await stopServices(
           installDir,
           (status) => updateStep(store, "containers", { detail: status }),
           readDockerComposePortOverrides(installDir),
           { remove: { volumes: deleteData } },
           stopPhaseReporter(store, "containers"),
-        ),
+        );
+        await removeConnectorImages();
+      },
     });
   }
   if (localName) {

@@ -1,7 +1,7 @@
 """A CLI login run for the user: its link reaches the card, the user's code reaches the CLI, and it ends cleanly."""
 
 import asyncio
-from collections.abc import AsyncGenerator, Callable, Coroutine
+from collections.abc import AsyncGenerator, Awaitable, Callable, Coroutine
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -12,6 +12,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import fakeredis.aioredis
 import pytest
+from redis.exceptions import RedisError
 import time_machine
 
 from app.api.v1.middleware.tiered_rate_limiter import RateLimitExceededException
@@ -1309,3 +1310,145 @@ async def test_a_login_started_after_the_runner_time_is_spent_fails_on_the_card_
     assert state.error == "This plan's connector sandbox time is used up for now."
     assert runner.requests == []
     assert h.ended().failure == "limit"
+
+
+_SUPABASE_PROMPT = "Go to https://supabase.com/dashboard/cli/login\nEnter your verification code: "
+
+
+async def _supabase_waiting(session: _Session) -> CliLoginWaiting:
+    await start_login(USER_ID, CONNECTOR_ID)
+    waiting = await _until(_waiting)
+    assert isinstance(waiting, CliLoginWaiting)
+    await submit_code(USER_ID, CONNECTOR_ID, waiting.session_id, "WRONG")
+    await _until(lambda s: isinstance(s, CliLoginCompleting))
+    assert session.writes == ["WRONG\n"]
+    return waiting
+
+
+async def test_a_cli_that_asks_for_the_code_again_puts_the_card_back_to_waiting(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    session = _Session([_Command([_SUPABASE_PROMPT], waits=True)])
+    spec = _with_login(code_from_browser={"via": "stdin"})
+    async with _harness(spec, _Runner(session)) as h:
+        waiting = await _supabase_waiting(session)
+        session.output_more("cannot verify that code\nEnter your verification code: ")
+        refused = await _until(lambda s: isinstance(s, CliLoginWaiting) and bool(s.code_error))
+        assert isinstance(refused, CliLoginWaiting)
+        assert refused.code_error == "cannot verify that code"
+
+        await submit_code(USER_ID, CONNECTOR_ID, waiting.session_id, "RIGHT")
+        await _until(lambda s: isinstance(s, CliLoginCompleting))
+        session.approved.set()
+        await h.finished()
+
+    assert session.writes == ["WRONG\n", "RIGHT\n"]
+    assert isinstance(await login_status(USER_ID, CONNECTOR_ID), CliLoginConnected)
+
+
+async def test_a_cli_that_answers_a_code_then_goes_quiet_is_waiting_for_another(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    session = _Session([_Command([_SUPABASE_PROMPT], waits=True)])
+    spec = _with_login(code_from_browser={"via": "stdin"})
+    async with _harness(spec, _Runner(session)) as h:
+        await _supabase_waiting(session)
+        # The terminal's echo of the code alone is no answer.
+        session.output_more("WRONG\n")
+        with patch(f"{MODULE}._REASK_QUIET_SECONDS", 0.0):
+            await _until(lambda _: session.drained())
+            await asyncio.sleep(0.05)
+            assert isinstance(await login_status(USER_ID, CONNECTOR_ID), CliLoginCompleting)
+            session.output_more("Retry (1/2)\n")
+            await _until(lambda s: isinstance(s, CliLoginWaiting) and s.code_error == "Retry (1/2)")
+        session.approved.set()
+        await h.finished()
+
+
+async def test_a_shutdown_ends_the_sign_in_at_once_so_the_user_can_start_again(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    session = _Session([_Command([_GH_OUTPUT], waits=True)])
+    async with _harness(_gh(), _Runner(session)) as h:
+        first = await start_login(USER_ID, CONNECTOR_ID)
+        await _until(_waiting)
+        h.tasks[0].cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await h.tasks[0]
+        ended = await login_status(USER_ID, CONNECTOR_ID)
+        assert isinstance(ended, CliLoginFailed)
+        assert (ended.error, ended.failure) == (
+            "GAIA restarted during the sign-in. Try again.",
+            CliLoginFailure.INTERRUPTED,
+        )
+        assert (h.ended().outcome, h.ended().failure) == ("failed", "interrupted")
+
+        again = await start_login(USER_ID, CONNECTOR_ID)
+        assert again.session_id != first.session_id
+        h.tasks.pop(0)
+        session.approved.set()
+        await h.finished()
+
+
+async def test_a_sign_in_whose_process_was_killed_reads_as_ended_and_blocks_no_new_one(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    dead = CliLoginStarting(session_id="dead", expires_at=datetime.now(UTC) + timedelta(minutes=9))
+    await cli_login_state.save_login(USER_ID, CONNECTOR_ID, dead)
+
+    ended = await login_status(USER_ID, CONNECTOR_ID)
+    assert isinstance(ended, CliLoginFailed) and ended.failure is CliLoginFailure.INTERRUPTED
+    session = _Session([_Command([_GH_OUTPUT])])
+    async with _harness(_gh(), _Runner(session)) as h:
+        assert (await start_login(USER_ID, CONNECTOR_ID)).session_id != "dead"
+        await h.finished()
+
+
+async def test_a_failed_read_of_the_state_does_not_end_the_sign_in(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    session = _Session([_Command([_GH_OUTPUT], waits=True)])
+    async with _harness(_gh(), _Runner(session)) as h:
+        await start_login(USER_ID, CONNECTOR_ID)
+        await _until(_waiting)
+        with patch(f"{MODULE}.load_login", AsyncMock(side_effect=RedisError("blip"))) as load:
+            await asyncio.sleep(0.05)
+            assert load.await_count > 0
+        session.approved.set()
+        await h.finished()
+
+    assert isinstance(await login_status(USER_ID, CONNECTOR_ID), CliLoginConnected)
+
+
+async def test_a_cancel_during_the_final_check_keeps_nothing(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    session = _Session([_Command([_GH_OUTPUT])])
+    async with _harness(_gh(), _Runner(session)) as h:
+
+        async def verify(*_: object, before_storing: Callable[[], Awaitable[None]]) -> None:
+            await cancel_login(USER_ID, CONNECTOR_ID)
+            await before_storing()
+            pytest.fail("a cancelled sign-in is never stored")
+
+        h.verify.side_effect = verify
+        await start_login(USER_ID, CONNECTOR_ID)
+        await h.finished()
+
+    assert isinstance(await login_status(USER_ID, CONNECTOR_ID), CliLoginCancelled)
+    assert h.ended().outcome == "cancelled"
+
+
+async def test_only_an_ended_sign_in_is_forgotten(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    expires = datetime.now(UTC) + timedelta(minutes=9)
+    live = CliLoginStarting(session_id="s", expires_at=expires)
+    await cli_login_state.save_login(USER_ID, CONNECTOR_ID, live)
+    await cli_login_state.forget_login(USER_ID, CONNECTOR_ID)
+    assert await cli_login_state.load_login(USER_ID, CONNECTOR_ID) == live
+
+    ended = CliLoginConnected(session_id="s", expires_at=expires, account_label="octocat")
+    await cli_login_state.save_login(USER_ID, CONNECTOR_ID, ended)
+    await cli_login_state.forget_login(USER_ID, CONNECTOR_ID)
+    assert await cli_login_state.load_login(USER_ID, CONNECTOR_ID) is None

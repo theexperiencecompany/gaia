@@ -102,6 +102,7 @@
 @source "../../../lib/utils.ts";
 @source "../../../stores/chatStore.ts";
 @source "../../../stores/composerStore.ts";
+@source "../../../stores/keyConnectStore.ts";
 @source "../../../stores/layoutStore.ts";
 @source "../../../stores/loginModalStore.ts";
 @source "../../../stores/todoStore.ts";

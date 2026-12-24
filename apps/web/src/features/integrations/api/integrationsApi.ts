@@ -1,7 +1,9 @@
 import type {
   CliLoginCodeRequest,
+  ConnectIntegrationResponse,
   UpdateIntegrationAccountRequest,
 } from "@shared/api/generated";
+import { CredentialRefusedError } from "@shared/cards/useConnectAttempt";
 import { integrationPagePath } from "@/features/integrations/constants/connect";
 import { api } from "@/lib/api/typed";
 import { getElectronAPI } from "@/lib/electron/api";
@@ -16,6 +18,20 @@ import type {
 
 /** The desktop app signs in through the person's own browser, on a GAIA link that browser may finish. */
 const signInPlace = () => (getElectronAPI() ? "desktop" : "web");
+
+/** The error a failed connect throws; a form clears only a key the service itself refused. */
+function connectError(
+  {
+    error,
+    credentialRefused,
+  }: Pick<ConnectIntegrationResponse, "error" | "credentialRefused">,
+  fallback: string,
+): Error {
+  const message = error || fallback;
+  return credentialRefused
+    ? new CredentialRefusedError(message)
+    : new Error(message);
+}
 
 /** Go to an app's sign-in: this tab leaves for it, while the desktop app stays and opens a browser. */
 function leaveForSignIn(redirectUrl: string): "redirecting" | "opened" {
@@ -77,6 +93,7 @@ export const integrationsApi = {
         toolsCount: null,
         accountLabel: null,
         error: null,
+        credentialRefused: false,
       };
 
     const url = new URL(window.location.href);
@@ -102,7 +119,7 @@ export const integrationsApi = {
     }
 
     if (response.status === "error") {
-      throw new Error(response.error || "Failed to connect integration");
+      throw connectError(response, "Failed to connect integration");
     }
 
     return response;
@@ -253,6 +270,7 @@ export const integrationsApi = {
         redirectUrl: null,
         toolsCount: null,
         error: null,
+        credentialRefused: false,
       };
     }
 
@@ -280,7 +298,7 @@ export const integrationsApi = {
     }
 
     if (response.status === "error") {
-      throw new Error(response.error || "Failed to add integration");
+      throw connectError(response, "Failed to add integration");
     }
 
     return response;

@@ -3,7 +3,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import { integrationsApi } from "@/features/integrations/api/integrationsApi";
-import { invalidateIntegrationCaches } from "@/features/integrations/api/queryKeys";
+import {
+  integrationKeys,
+  invalidateIntegrationCaches,
+} from "@/features/integrations/api/queryKeys";
 import {
   finishInBrowserMessage,
   integrationPagePath,
@@ -22,11 +25,11 @@ export { useIntegrations };
 export const useConnectIntegration = () =>
   useIntegrations().connectIntegrationWithoutToast;
 
-/** Read the user's integrations again. */
+/** Read the user's integrations again; settles once the new list is in. */
 export function useRefreshIntegrations() {
   const queryClient = useQueryClient();
   return useCallback(
-    () => invalidateIntegrationCaches(queryClient),
+    () => queryClient.invalidateQueries({ queryKey: integrationKeys.all }),
     [queryClient],
   );
 }
@@ -55,6 +58,7 @@ export function useAddCommunityIntegration(
   suggestion: SuggestedIntegrationCard,
 ) {
   const queryClient = useQueryClient();
+  const { openMarketplace } = useIntegrationPages();
   const [isAdding, setIsAdding] = useState(false);
 
   const add = async () => {
@@ -71,6 +75,10 @@ export function useAddCommunityIntegration(
         toast.dismiss(toastId);
       } else if (result.status === "opened") {
         toast.info(finishInBrowserMessage(suggestion.name), { id: toastId });
+      } else if (result.status === "bearer_required") {
+        // Its own page takes the key.
+        toast.dismiss(toastId);
+        openMarketplace(suggestion.slug);
       } else {
         toast.error(`Failed to connect ${suggestion.name}`, { id: toastId });
       }

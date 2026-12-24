@@ -211,6 +211,11 @@
       "AddIntegrationResponse": {
         "description": "Response for adding a public integration to user's workspace.",
         "properties": {
+          "credentialRefused": {
+            "default": false,
+            "title": "Credentialrefused",
+            "type": "boolean"
+          },
           "error": {
             "anyOf": [
               {
@@ -274,7 +279,8 @@
           "message",
           "redirectUrl",
           "toolsCount",
-          "error"
+          "error",
+          "credentialRefused"
         ],
         "title": "AddIntegrationResponse",
         "type": "object"
@@ -6658,7 +6664,8 @@
           "capture_limit",
           "nothing_captured",
           "refused",
-          "crashed"
+          "crashed",
+          "interrupted"
         ],
         "title": "CliLoginFailure",
         "type": "string"
@@ -7497,6 +7504,11 @@
             ],
             "title": "Accountlabel"
           },
+          "credentialRefused": {
+            "default": false,
+            "title": "Credentialrefused",
+            "type": "boolean"
+          },
           "error": {
             "anyOf": [
               {
@@ -7567,7 +7579,8 @@
           "toolsCount",
           "redirectUrl",
           "error",
-          "accountLabel"
+          "accountLabel",
+          "credentialRefused"
         ],
         "title": "ConnectIntegrationResponse",
         "type": "object"
@@ -23558,7 +23571,7 @@
             "type": "integer"
           },
           "connectMethods": {
-            "description": "The ways to connect, best first: the one token of a bearer MCP server, none otherwise.",
+            "description": "The ways to connect, best first, for a connector and a bearer MCP server alike.",
             "items": {
               "discriminator": {
                 "mapping": {
@@ -23579,6 +23592,16 @@
             "readOnly": true,
             "title": "Connectmethods",
             "type": "array"
+          },
+          "connector": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConnectorCardInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "content": {
             "anyOf": [

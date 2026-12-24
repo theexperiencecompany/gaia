@@ -48,7 +48,7 @@ def encode_payload(env: Mapping[str, str], files: Iterable[PayloadFile]) -> str:
 
 def apply_payload(raw: str) -> None:
     """Write the payload's files and put its env into this process's environment."""
-    payload = cast(Payload, json.loads(raw))
+    payload: Payload = cast(Payload, json.loads(raw))
     for entry in payload["files"]:
         _write_private(entry)
     os.environ.update(payload["env"])

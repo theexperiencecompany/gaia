@@ -17,6 +17,7 @@ from pathlib import Path
 import ssl
 import sys
 import threading
+from typing import override
 from urllib.parse import urlsplit
 
 from sim import Json, Request, Response, ok
@@ -49,9 +50,9 @@ class _Handler(BaseHTTPRequestHandler):
         stubbed = self.answers is not None
         call = f"{req.method} {req.path}"
         matched = route is not None
-        if stubbed and call in self.answers:
+        if self.answers is not None and call in self.answers:
             response = ok(self.answers[call])
-        elif route is not None:
+        elif service is not None and route is not None:
             allowed = authed or route.public or stubbed
             response = route.respond(req) if allowed else service.refusal
         elif stubbed:
@@ -89,7 +90,8 @@ class _Handler(BaseHTTPRequestHandler):
 
     do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = do_HEAD = _serve
 
-    def log_message(self, *_: object) -> None:
+    @override
+    def log_message(self, format: str, *args: object) -> None:
         return
 
 

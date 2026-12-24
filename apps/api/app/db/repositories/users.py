@@ -993,6 +993,19 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
             await self._upsert_tool_override(user_id, tool_name, ask)
         await self._refresh(user_id)
 
+    @unit_of_work
+    async def drop_hil_allows(self, user_id: str, key_prefix: str) -> None:
+        """Drop every "always allow" kept under a key starting with key_prefix; an "always ask" stays."""
+        await self._lock_user(user_id)
+        await self._rowcount(
+            delete(UserHilToolOverrideRow).where(
+                UserHilToolOverrideRow.user_id == user_id,
+                UserHilToolOverrideRow.tool_name.startswith(key_prefix, autoescape=True),
+                UserHilToolOverrideRow.ask.is_(False),
+            )
+        )
+        await self._refresh(user_id)
+
     # ---------------------------------------------------------- settings writes
 
     async def set_quiet_hours(self, user_id: str, hours: QuietHours) -> UserDocument | None:

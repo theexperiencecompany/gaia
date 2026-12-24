@@ -1,45 +1,53 @@
 "use client";
 
 import { Modal } from "@heroui/react";
-import type { ConnectorCardInfo } from "@shared/api/generated";
-import { useConnectAttempt } from "@shared/cards/useConnectAttempt";
+import type { PublicIntegrationDetailResponse } from "@shared/api/generated";
+import {
+  connectOutcomeMessage,
+  useConnectAttempt,
+} from "@shared/cards/useConnectAttempt";
 import { useCallback } from "react";
 import { ConnectorConnect } from "@/features/integrations/components/ConnectorConnect";
 import type {
-  ConnectMethod,
+  AddIntegrationOutcome,
+  ConnectIntegrationOutcome,
   KeyCredentials,
 } from "@/features/integrations/types";
+
+/** What the modal connects: its ways in, and for a connector the hosts its credential can reach. */
+interface KeyConnectTarget
+  extends Pick<
+    PublicIntegrationDetailResponse,
+    "name" | "connectMethods" | "connector"
+  > {
+  id: string;
+}
 
 interface BearerTokenModalProps {
   isOpen: boolean;
   onClose: () => void;
-  integrationId: string;
-  integrationName: string;
-  /** The ways to connect, best first, as the server lists them. */
-  methods: ConnectMethod[];
-  /** Set for a connector: the hosts its credential can reach. */
-  connector?: ConnectorCardInfo | null;
-  onSubmit: (
+  integration: KeyConnectTarget;
+  /** Sends the key: the signed-in app connects, the marketplace adds and connects. */
+  connect: (
     integrationId: string,
     credentials: KeyCredentials,
-  ) => Promise<void>;
-  /** A connector's CLI sign-in the server finished; the modal then closes. */
-  onSignedIn: (accountLabel: string) => void;
+  ) => Promise<ConnectIntegrationOutcome | AddIntegrationOutcome>;
+  /** The integration connected, by a key or a CLI sign-in; the modal then closes. */
+  onConnected: (accountLabel: string | null) => void;
 }
 
 export const BearerTokenModal: React.FC<BearerTokenModalProps> = ({
   isOpen,
   onClose,
-  integrationId,
-  integrationName,
-  methods,
-  connector,
-  onSubmit,
-  onSignedIn,
+  integration,
+  connect,
+  onConnected,
 }) => {
+  const { id, name, connectMethods, connector } = integration;
   const {
     pending: isLoading,
     error,
+    refused,
     start,
     settle,
     fail,
@@ -56,22 +64,27 @@ export const BearerTokenModal: React.FC<BearerTokenModalProps> = ({
     async (credentials: KeyCredentials) => {
       start();
       try {
-        await onSubmit(integrationId, credentials);
+        const result = await connect(id, credentials);
+        if (result.status !== "connected") {
+          fail(connectOutcomeMessage(result));
+          return;
+        }
         settle();
+        onConnected("accountLabel" in result ? result.accountLabel : null);
         onClose();
       } catch (e) {
         fail(e);
       }
     },
-    [integrationId, onSubmit, onClose, start, settle, fail],
+    [id, connect, onConnected, onClose, start, settle, fail],
   );
 
   const handleSignedIn = useCallback(
     (accountLabel: string) => {
-      onSignedIn(accountLabel);
+      onConnected(accountLabel);
       onClose();
     },
-    [onSignedIn, onClose],
+    [onConnected, onClose],
   );
 
   return (
@@ -91,7 +104,7 @@ export const BearerTokenModal: React.FC<BearerTokenModalProps> = ({
             <Modal.CloseTrigger aria-label="Close" />
             <Modal.Header className="flex flex-col gap-1">
               <Modal.Heading className="text-xl font-semibold">
-                Connect {integrationName}
+                Connect {name}
               </Modal.Heading>
               <p className="text-sm font-normal text-ink-muted">
                 {connector
@@ -102,14 +115,16 @@ export const BearerTokenModal: React.FC<BearerTokenModalProps> = ({
 
             <Modal.Body>
               <ConnectorConnect
-                integrationId={integrationId}
-                integrationName={integrationName}
-                methods={methods}
+                key={id}
+                integrationId={id}
+                integrationName={name}
+                methods={connectMethods}
                 connector={connector ?? null}
                 size="md"
                 submitLabel="Connect"
                 isPending={isLoading}
                 error={error}
+                isRefused={refused}
                 onSubmitKey={handleSubmit}
                 onSignedIn={handleSignedIn}
                 autoFocus

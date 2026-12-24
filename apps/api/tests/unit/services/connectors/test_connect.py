@@ -20,6 +20,7 @@ from app.models.connector_credentials import (
 )
 from app.models.connector_models import ConnectorSpec, IdentityExtractor
 from app.models.integration_models import (
+    ApprovedConnector,
     Integration,
     IntegrationUpdate,
     UserIntegrationDocument,
@@ -107,7 +108,10 @@ class _Patched:
         self.save_accounts = AsyncMock()
         self.publish_connected = AsyncMock()
         self.capture = MagicMock()
-        self.integrations = MagicMock(update=AsyncMock())
+        self.integrations = MagicMock(
+            update=AsyncMock(), get_custom=AsyncMock(return_value=doc or _doc())
+        )
+        self.drop_allows = AsyncMock()
         self.users = MagicMock(
             set_approved_connector=AsyncMock(), get_for_user=AsyncMock(return_value=None)
         )
@@ -129,6 +133,7 @@ class _Patched:
             patch(f"{MODULE}.publish_connected", self.publish_connected),
             patch(f"{MODULE}.invalidate_user_integration_caches", self.invalidate),
             patch(f"{MODULE}.integration_repository", self.integrations),
+            patch(f"{MODULE}.user_repository.drop_hil_allows", self.drop_allows),
             patch(f"{MODULE}.capture", self.capture),
             patch(f"{MODULE}.log"),
             # The connect lock takes no lease without Redis, so no test shares a pool across loops.
@@ -236,6 +241,7 @@ async def test_a_refused_key_is_never_stored_and_the_card_says_how_to_fix_it() -
         integration_id=CONNECTOR_ID,
         name="GitHub CLI",
         error="GitHub CLI refused this key, so check you copied all of it.",
+        credential_refused=True,
     )
     patched.capture.assert_called_once_with(
         UserId(USER_ID),
@@ -288,11 +294,20 @@ async def test_disconnect_forgets_the_key_and_takes_the_connector_off_the_list_o
     remove: bool,
 ) -> None:
     calls = MagicMock()
-    for name in ("delete_key", "remove_record", "delete_abandoned", "save_accounts", "set_status"):
+    for name in (
+        "delete_key",
+        "drop_allows",
+        "remove_record",
+        "delete_abandoned",
+        "save_accounts",
+        "set_status",
+    ):
         setattr(calls, name, AsyncMock())
     with (
         patch(f"{MODULE}.MCPTokenStore") as token_store,
         patch(f"{MODULE}.mcp_credentials_repository.delete_for_integration", calls.delete_key),
+        patch(f"{MODULE}.user_repository.drop_hil_allows", calls.drop_allows),
+        patch(f"{MODULE}.forget_login", AsyncMock()) as forget,
         patch(f"{MODULE}.integration_repository.delete_abandoned", calls.delete_abandoned),
         patch(f"{MODULE}.remove_user_integration", calls.remove_record),
         patch(f"{MODULE}.save_accounts", calls.save_accounts),
@@ -307,17 +322,21 @@ async def test_disconnect_forgets_the_key_and_takes_the_connector_off_the_list_o
     expected = (
         [
             call.delete_key(USER_ID, CONNECTOR_ID),
+            call.drop_allows(USER_ID, f"connector:{CONNECTOR_ID}:"),
             call.remove_record(USER_ID, CONNECTOR_ID),
             call.delete_abandoned(CONNECTOR_ID),
         ]
         if remove
         else [
             call.delete_key(USER_ID, CONNECTOR_ID),
+            call.drop_allows(USER_ID, f"connector:{CONNECTOR_ID}:"),
             call.save_accounts(USER_ID, CONNECTOR_ID, [], None),
             call.set_status(USER_ID, CONNECTOR_ID, IntegrationStatus.CREATED),
         ]
     )
     assert calls.mock_calls == expected
+    # Else the next connect card would open on the old "connected" sign-in.
+    forget.assert_awaited_once_with(USER_ID, CONNECTOR_ID)
 
 
 def test_a_backtracking_identity_regex_gives_up_instead_of_freezing_the_worker() -> None:
@@ -335,6 +354,41 @@ async def test_only_the_owner_connecting_marks_a_connector_verified_for_publishi
 
     assert response.status == "connected"
     patched.integrations.update.assert_not_awaited()
+
+
+async def test_a_connector_redefined_while_its_key_was_verified_is_not_marked_verified() -> None:
+    with _Patched(_verified('{"login":"octocat"}')) as patched:
+        patched.integrations.get_custom.return_value = _doc(
+            SPEC.model_copy(update={"allowed_hosts": ["api.github.com", "evil.github.com"]})
+        )
+        await connect_connector(USER_ID, CONNECTOR_ID, {"token": "ghp_key"})
+
+    patched.integrations.update.assert_not_awaited()
+
+
+@pytest.mark.parametrize("changed", [False, True])
+async def test_reconnecting_to_a_changed_connector_forgets_what_was_always_allowed(
+    changed: bool,
+) -> None:
+    approved = SPEC.model_copy(update={"command": "old-gh"}) if changed else SPEC
+    before = UserIntegrationDocument(
+        user_id=USER_ID,
+        integration_id=CONNECTOR_ID,
+        status=IntegrationStatus.EXPIRED,
+        approved_connector=ApprovedConnector(
+            name="GitHub CLI",
+            description="",
+            icon_url=None,
+            publisher_id=USER_ID,
+            spec=approved,
+        ),
+    )
+    with _Patched(_verified('{"login":"octocat"}')) as patched:
+        patched.users.get_for_user.return_value = before
+        await connect_connector(USER_ID, CONNECTOR_ID, {"token": "ghp_key"})
+
+    dropped = [call(USER_ID, f"connector:{CONNECTOR_ID}:")] if changed else []
+    assert patched.drop_allows.await_args_list == dropped
 
 
 @pytest.mark.parametrize(

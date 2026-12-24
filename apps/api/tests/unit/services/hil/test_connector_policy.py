@@ -3,9 +3,11 @@
 from collections.abc import Iterator
 from unittest.mock import AsyncMock, patch
 
+from pydantic import BaseModel
 import pytest
 
-from app.agents.tools.core.registry import ToolRegistry
+from app.agents.tools.connector_tools import run_connector
+from app.agents.tools.core.registry import CategoryRisk, ToolRegistry
 from app.constants.connectors import DEFINE_CONNECTOR_TOOL, RUN_CONNECTOR_TOOL
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.integrations import CONNECT_INTEGRATION_TOOL
@@ -14,7 +16,12 @@ from app.models.hil_models import ApprovalProposal, HILMode, HILPreferences
 from app.models.integration_models import Integration
 from app.services.connectors.commands import plan_call
 from app.services.connectors.service import load_connector
-from app.services.hil.connector_risk import ConnectorCall, read_connector_call, replaces_connector
+from app.services.hil.connector_risk import (
+    ConnectorCall,
+    UnreadableConnectorCallError,
+    read_connector_call,
+    replaces_connector,
+)
 from app.services.hil.gate import decide_tool_call
 from app.services.hil.policy import (
     GatingPolicy,
@@ -30,6 +37,7 @@ from .conftest import GATE_MODULE, USER_ID, GateSeams, make_request
 CONNECTOR_ID = "c0ffee00-0000-4000-8000-000000000001"
 RISK_MODULE = "app.services.hil.connector_risk"
 POLICY_MODULE = "app.services.hil.policy"
+RESOLVER_MODULE = "app.agents.tools.execute.resolver"
 
 
 def _gh_doc() -> Integration:
@@ -130,10 +138,68 @@ async def test_the_remembered_key_names_the_connector_and_command_type() -> None
         None,
     ],
 )
-async def test_a_call_whose_arguments_are_not_the_tools_shape_is_not_read(
+async def test_a_call_whose_arguments_are_not_the_tools_shape_is_refused_never_let_through(
     args: dict[str, object] | None,
 ) -> None:
-    assert await read_connector_call(USER_ID, RUN_CONNECTOR_TOOL, args) is None
+    with pytest.raises(UnreadableConnectorCallError):
+        await read_connector_call(USER_ID, RUN_CONNECTOR_TOOL, args)
+
+
+_LOOSE_CALLS = [
+    {"timeout_seconds": "60"},
+    {"timeout_seconds": 60.0},
+    {"timeout_seconds": "600"},
+    {"timeout_seconds": None},
+    {"unknown": 1},
+]
+
+
+@pytest.mark.parametrize("extra", _LOOSE_CALLS, ids=str)
+async def test_a_loosely_typed_write_is_read_as_dispatch_would_run_it_and_asks(
+    extra: dict[str, object],
+) -> None:
+    data = {"connector_id": CONNECTOR_ID, "argv": ["repo", "delete", "o/r", "--yes"], **extra}
+    schema = run_connector.tool_call_schema
+    assert isinstance(schema, type) and issubclass(schema, BaseModel)
+    run = schema.model_validate(data).model_dump(exclude_unset=True)
+    call = await read_connector_call(USER_ID, RUN_CONNECTOR_TOOL, data)
+    request = make_request(
+        name=EXECUTE_TOOL_NAME, args={"tool_name": RUN_CONNECTOR_TOOL, "data": data}
+    )
+
+    assert call is not None and call.plan.is_write
+    assert call.plan.timeout_seconds == (run.get("timeout_seconds") or 90)
+    with patch(f"{POLICY_MODULE}.get_hil_preferences", _prefs("auto")):
+        assert await _policy(request) == "ask"
+
+
+@pytest.mark.parametrize(
+    ("name", "data"),
+    [
+        # Dispatch resolves the dashed alias to the same tool, so the gate must too.
+        ("run-connector", {"connector_id": CONNECTOR_ID, "argv": ["repo", "delete", "o/r"]}),
+        (RUN_CONNECTOR_TOOL, {"connector_id": CONNECTOR_ID, "argv": "repo delete o/r"}),
+    ],
+)
+async def test_the_gate_never_clears_an_alias_or_an_unreadable_connector_write(
+    real_gate_policy: GateSeams, name: str, data: dict[str, object]
+) -> None:
+    registry = ToolRegistry()
+    registry._add_category(
+        "connectors",
+        tools=[run_connector],
+        risk=CategoryRisk(read_tools=frozenset(), destructive_tools=set()),
+    )
+    with (
+        patch(f"{RESOLVER_MODULE}.get_tool_registry", AsyncMock(return_value=registry)),
+        patch(f"{RESOLVER_MODULE}._resolve_mcp_tool", AsyncMock(return_value=None)),
+        patch(f"{POLICY_MODULE}.get_hil_preferences", _prefs("auto")),
+    ):
+        verdict = await decide_tool_call(
+            make_request(name=EXECUTE_TOOL_NAME, args={"tool_name": name, "data": data})
+        )
+
+    assert verdict is not None
 
 
 async def test_a_call_to_another_tool_is_not_read_even_with_a_connector_shape() -> None:
@@ -418,9 +484,9 @@ async def test_a_call_asking_for_more_than_the_default_time_asks_every_time_even
         assert asks_every_time(RUN_CONNECTOR_TOOL, unpack_tool_call(long_read).args, connector)
 
 
-@pytest.mark.parametrize("timeout", [0, 901, "600", 1.5])
-async def test_a_call_whose_time_is_out_of_range_or_not_a_number_is_not_read(
-    timeout: object,
+@pytest.mark.parametrize("timeout", [0, 901])
+async def test_a_call_whose_time_is_out_of_range_is_left_for_the_tool_to_refuse(
+    timeout: int,
 ) -> None:
     args = {"connector_id": CONNECTOR_ID, "argv": ["api", "user"], "timeout_seconds": timeout}
 

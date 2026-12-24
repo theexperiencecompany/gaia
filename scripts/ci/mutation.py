@@ -190,7 +190,7 @@ MUTMUT_HELPERS_GLOB = "scripts/test/mutmut_*.py"
 # app build when cold sessions start together) off the test's own budget.
 MUTANT_TEST_TIMEOUT = 120
 PLUGIN_FENCE = (
-    '-m "not composio and not model_onboarding and not connector_runners and not schemathesis" '
+    '-m "not composio and not model_onboarding and not connector_runners and not connector_e2e and not schemathesis" '
     "--strict-markers "
     "-p no:opik -p no:langsmith_plugin -p no:schemathesis"
 )

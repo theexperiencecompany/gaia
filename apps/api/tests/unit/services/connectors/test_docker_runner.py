@@ -210,16 +210,20 @@ async def test_a_run_prepares_docker_sweeps_and_wraps_the_call_in_its_egress(
     ]
 
 
-async def test_what_a_crashed_process_left_is_swept_once_per_process(
-    fake_docker: FakeDocker,
+async def test_leftovers_and_unused_images_are_swept_again_only_once_the_interval_passed(
+    fake_docker: FakeDocker, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     runner = DockerConnectorRunner()
 
     await runner.run(_request())
     await runner.run(_request())
+    swept_at_first = len(fake_docker.ran("image", "ls", "gaia-connector-used"))
+    monkeypatch.setattr(docker_runner._sweeper, "_due_at", 0.0)
+    await runner.run(_request())
 
-    assert len(fake_docker.ran("image", "ls", "gaia-connector-used")) == 1
-    assert len(fake_docker.containers("call")) == 2
+    # A server stays up for weeks: swept once per process, its unused images would never go.
+    assert (swept_at_first, len(fake_docker.ran("image", "ls", "gaia-connector-used"))) == (1, 2)
+    assert len(fake_docker.containers("call")) == 3
 
 
 async def test_a_failed_prune_makes_docker_unavailable_and_is_retried_next_run(
@@ -256,6 +260,12 @@ async def test_no_docker_binary_makes_the_runner_unavailable(
         RunOutcome.RUNNER_UNAVAILABLE,
         "local docker is unavailable: docker is not on PATH",
     )
+
+
+# A registry's name can resolve to the LAN or the cloud's metadata address: never dialed.
+_REGISTRY_RULES = EgressRules(
+    ("pypi.org",), plain_http=True, denied_ranges=CONNECTOR_NON_PUBLIC_RANGES
+)
 
 
 async def test_a_missing_image_is_built_once_behind_the_install_proxy_with_no_secret(
@@ -295,10 +305,7 @@ async def test_a_missing_image_is_built_once_behind_the_install_proxy_with_no_se
     )
     assert install.stdin == (exports + _image_script((_PIP,))).encode()
     install_proxy = _only(fake_docker.ran("run", "--detach", "--name", f"{name}-proxy"))
-    assert (
-        f"SQUID_CONF={squid_config(EgressRules(('pypi.org',), plain_http=True))}"
-        in install_proxy.args
-    )
+    assert f"SQUID_CONF={squid_config(_REGISTRY_RULES)}" in install_proxy.args
     after_install = fake_docker.commands()[fake_docker.commands().index(install.args) + 1 :]
     assert after_install[2:5] == [
         ["cp", "-", f"{name}:/"],
@@ -468,6 +475,7 @@ async def test_a_container_docker_cannot_remove_makes_the_runner_unavailable(
     fake_docker: FakeDocker,
 ) -> None:
     fake_docker.call_body = _FOREVER
+    fake_docker.answer("kill", rc=1, stderr="daemon gone\n")
     fake_docker.answer("rm", "-f", rc=1, stderr="daemon gone\n")
 
     result = await DockerConnectorRunner().run(_request(timeout_seconds=0))
@@ -544,23 +552,54 @@ async def test_a_call_reads_back_its_capture_paths_from_its_own_container(
     assert result.captured == _LOGIN_FILES
 
 
-@pytest.mark.parametrize(("timeout_seconds", "capture_paths"), [(0, ("~/.config/gh",)), (30, ())])
-async def test_a_call_reads_nothing_back_when_it_timed_out_or_asked_for_nothing(
-    fake_docker: FakeDocker,
-    monkeypatch: pytest.MonkeyPatch,
-    timeout_seconds: int,
-    capture_paths: tuple[str, ...],
+async def test_a_call_that_asked_for_nothing_reads_nothing_back(
+    fake_docker: FakeDocker, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     capture = AsyncMock(return_value=_LOGIN_FILES)
     monkeypatch.setattr(docker_runner, "capture", capture)
-    fake_docker.call_body = _FOREVER if timeout_seconds == 0 else "pass"
 
-    result = await DockerConnectorRunner().run(
-        _request(timeout_seconds=timeout_seconds, capture_paths=capture_paths)
-    )
+    result = await DockerConnectorRunner().run(_request(capture_paths=()))
 
     capture.assert_not_awaited()
     assert result.captured is None
+
+
+async def test_a_timed_out_call_is_stopped_then_its_login_read_back_before_it_is_removed(
+    fake_docker: FakeDocker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The CLI may have rotated its refresh token before the deadline: the old one is dead.
+    seen: list[list[str]] = []
+
+    async def capture(name: str, paths: tuple[str, ...]) -> dict[str, bytes]:
+        del name, paths
+        seen.extend(fake_docker.commands())
+        return _LOGIN_FILES
+
+    monkeypatch.setattr(docker_runner, "capture", capture)
+    fake_docker.call_body = _FOREVER
+
+    result = await DockerConnectorRunner().run(
+        _request(timeout_seconds=0, capture_paths=("~/.config/gh",))
+    )
+
+    name = _name_after(_only(fake_docker.containers("call")))
+    assert (result.outcome, result.captured) == (RunOutcome.TIMEOUT, _LOGIN_FILES)
+    assert ["kill", name] in seen
+    assert ["rm", "-f", name] not in seen
+    assert ["rm", "-f", name] in fake_docker.commands()
+
+
+async def test_a_proxy_that_cannot_be_removed_leaves_the_calls_own_result_standing(
+    fake_docker: FakeDocker,
+) -> None:
+    # Reported as never run, the agent would make the same write again.
+    fake_docker.call_body = "print('sent')"
+    fake_docker.answer("rm", "--force", rc=1, stderr="daemon busy")
+    fake_docker.answer("network", "rm", rc=1, stderr="has active endpoints")
+
+    result = await DockerConnectorRunner().run(_request())
+
+    assert (result.outcome, result.stdout) == (RunOutcome.OK, "sent\n")
 
 
 _LOGIN_NAME = "gaia-connector-login-0123456789ab"

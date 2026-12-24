@@ -72,7 +72,7 @@ Redis and RabbitMQ are not backed up. They rebuild on their own.
 
   Each run's files share one UTC stamp, like `2026-08-27T09-30-00Z`, so a second backup never overwrites the first. A run that fails part-way leaves no files.
 
-  `gaia restore` puts `apps/api/.env` back first and restarts GAIA. That file holds `INSTANCE_SECRET`. With explicit `--postgres`, pass the same run's `--env` file, or the restore warns and keeps the current secret.
+  `gaia restore` puts `apps/api/.env` back first and restarts GAIA. That file holds `INSTANCE_SECRET` and `MCP_ENCRYPTION_KEY`, which decrypt your saved keys and app sign-ins. With explicit `--postgres`, pass the same run's `--env` file, or the restore warns and keeps the current secret.
 </Accordion>
 
 <Accordion title="Backing up without the CLI">
@@ -123,7 +123,7 @@ This moves you to the GAIA release your CLI ships. Your data, `.env` files and `
   curl -fsSL https://github.com/theexperiencecompany/gaia/releases/download/cli-v$V/gaia-selfhost-$V.tar.gz | tar -xz
   ```
 
-  Delete any file the old `gaia-selfhost.json` listed that the new one doesn't. Set `GAIA_VERSION=v0.7.0` in `packages/cli/selfhost/.env`, then from `infra/docker/`:
+  Delete any file the old `gaia-selfhost.json` listed that the new one doesn't. Set `GAIA_VERSION=v0.7.0` in `packages/cli/selfhost/.env`. A release can need a secret your `apps/api/.env` doesn't have yet: compare it with the list in the [manual install](/self-hosting/manual-docker-install) and add what is missing. A release with connectors needs `MCP_ENCRYPTION_KEY` (`openssl rand -base64 32`); keep the one you have if it is already set. Then from `infra/docker/`:
 
   ```bash
   docker compose -f docker-compose.selfhost.yml pull

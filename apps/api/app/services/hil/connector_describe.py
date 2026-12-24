@@ -18,7 +18,6 @@ from app.models.connector_models import ConnectorKind
 from app.models.hil_models import ApprovalDescription, ApprovalDetail
 from app.services.connectors.commands import CallPlan, subcommand_words
 from app.services.hil.phrasing import capitalise, humanise_key, is_hidden_key, whole
-from app.utils.general_utils import clip_text
 from app.utils.narrowing import is_json_object
 
 _METHOD_VERB = {
@@ -44,7 +43,6 @@ _COMMAND_LABEL = "Command"
 _SCRIPT_LABEL = "Script"
 _SCRIPT_PHRASE = "run a script"
 _COMMAND_PHRASE = "run a command"
-_COMMAND_CHARS = 400
 _TIME_LABEL = "Time limit"
 _SECONDS_PER_MINUTE = 60
 
@@ -71,7 +69,7 @@ def describe_connector_call(plan: CallPlan, connector: str) -> ApprovalDescripti
         details.append(
             ApprovalDetail(
                 label=reading.exact_label,
-                value=clip_text(reading.exact, _COMMAND_CHARS),
+                value=reading.exact,
                 expandable=True,
                 code=True,
             )

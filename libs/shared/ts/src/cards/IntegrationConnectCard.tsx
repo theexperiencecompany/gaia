@@ -15,7 +15,7 @@ import {
   useRefreshIntegrations,
 } from "@card-kit/app";
 import { AlertCircleIcon } from "@icons";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import type { MyIntegrationItem } from "../api/generated";
 import { connectedAsLabel } from "../settings/platformLinks";
 import type { IntegrationConnectionData } from "../types";
@@ -64,6 +64,8 @@ interface InlineConnectActionProps {
   state: ConnectionPromptState;
   /** The last attempt's failure; null at rest. */
   error: string | null;
+  /** That failure was the service refusing the key. */
+  refused: boolean;
   connecting: boolean;
   connect: (credentials?: KeyCredentials) => void;
   signedIn: (accountLabel: string) => void;
@@ -73,16 +75,14 @@ function InlineConnectAction({
   integration,
   state,
   error,
+  refused,
   connecting,
   connect,
   signedIn,
 }: Readonly<InlineConnectActionProps>) {
   // A connector, or an MCP server behind a bearer token, takes its credential in-card;
   // the value is POSTed straight to the API and never enters chat or the LLM.
-  const takesCredential =
-    Boolean(integration.connector) ||
-    (integration.authType === "bearer" && integration.requiresAuth);
-  if (takesCredential) {
+  if (integration.connectMethods.length > 0) {
     return (
       <ConnectorConnect
         integrationId={integration.id}
@@ -93,6 +93,7 @@ function InlineConnectAction({
         submitLabel={PROMPT_ACTION_LABEL[state]}
         isPending={connecting}
         error={error}
+        isRefused={refused}
         onSubmitKey={connect}
         onSignedIn={signedIn}
       />
@@ -129,7 +130,7 @@ function ConnectPanel({
   connectedAccounts,
   reconnectAccountId,
 }: Readonly<ConnectPanelProps>) {
-  const { phase, toolsCount, accountLabel, error, connect, signedIn } =
+  const { phase, toolsCount, accountLabel, error, refused, connect, signedIn } =
     useInlineConnect(integration.id, reconnectAccountId);
 
   const state = connectionPromptState(
@@ -205,6 +206,7 @@ function ConnectPanel({
             integration={integration}
             state={state}
             error={error}
+            refused={refused}
             connecting={phase === "connecting"}
             connect={connect}
             signedIn={signedIn}
@@ -228,12 +230,14 @@ export function IntegrationConnectCard({
   } = integration_connection_required;
   const refresh = useRefreshIntegrations();
   const { integrations, isPending } = useIntegrations();
+  const [hasLookedAgain, setHasLookedAgain] = useState(false);
   const integration = integrations.find((i) => i.id === integration_id);
   // A connector the agent defined this turn is newer than the loaded list.
   const missing = !isPending && !integration;
   useEffect(() => {
-    if (missing) refresh();
-  }, [missing, refresh]);
+    if (!missing || hasLookedAgain) return;
+    void refresh().finally(() => setHasLookedAgain(true));
+  }, [missing, hasLookedAgain, refresh]);
 
   return integration ? (
     <ConnectPanel
@@ -251,10 +255,17 @@ export function IntegrationConnectCard({
         className: "flex w-full max-w-md items-center gap-3 text-ink-strong",
       })}
     >
-      <Spinner size="sm" />
-      <TruncatedText className="text-sm font-medium">
-        {integration_name ?? "Integration"}
-      </TruncatedText>
+      {missing && hasLookedAgain ? null : <Spinner size="sm" />}
+      <Box className="flex min-w-0 flex-col gap-1">
+        <TruncatedText className="text-sm font-medium">
+          {integration_name ?? "Integration"}
+        </TruncatedText>
+        {missing && hasLookedAgain && (
+          <Text className="text-xs text-ink-muted">
+            Couldn't find it in your integrations.
+          </Text>
+        )}
+      </Box>
     </Box>
   );
 }

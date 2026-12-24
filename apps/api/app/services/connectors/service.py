@@ -60,8 +60,8 @@ _AUTH_FAILURE_RE = re.compile(
     r"|bad credentials|invalid (auth |access )?(api[ _-]?)?(key|token)|AuthenticationError"
     r"|invalid credentials|\bunauthorized\b|must be authenticated|token provided .{0,60}is not valid"
     r"|only supports using a secret or restricted key|api key not valid|authentication error"
-    r"|token in (the )?\S+ (env var|environment variable) is invalid"
-    r"|\w*(token|key)\w* (env var|environment variable) is invalid"
+    r"|token in (the )?\S{1,100} (env var|environment variable) is invalid"
+    r"|(token|key)\w{0,64} (env var|environment variable) is invalid"
     r"|(token|key) (is |has )?(invalid|expired|been revoked|revoked)"
     r"|authentication (failed|required)|not logged in|unauthenticated|incorrect api key"
     r"|InvalidClientTokenId|security token included in the request is invalid"
@@ -175,9 +175,12 @@ def classify_failure(result: RunResult) -> CallFailure | None:
         case RunOutcome.RUNNER_UNAVAILABLE:
             return CallFailure.RUNNER
         case RunOutcome.EXIT_NONZERO:
-            if _AUTH_FAILURE_RE.search(result.stderr) or _AUTH_FAILURE_RE.search(
-                result.stdout[:CONNECTOR_STDOUT_HEAD_BYTES]
-            ):
+            # Only what the model could also read: a refusal is said in the first or last lines.
+            stderr = truncate_head_tail(
+                result.stderr, CONNECTOR_STDERR_HEAD_BYTES, CONNECTOR_STDERR_TAIL_BYTES
+            )
+            stdout = result.stdout[:CONNECTOR_STDOUT_HEAD_BYTES]
+            if _AUTH_FAILURE_RE.search(stderr) or _AUTH_FAILURE_RE.search(stdout):
                 return CallFailure.AUTH
             return CallFailure.EXIT
 

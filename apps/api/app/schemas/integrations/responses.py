@@ -174,7 +174,7 @@ class MyIntegrationItem(CamelModel):
     # When the stored status was last confirmed against the provider.
     last_verified_at: datetime | None = None
 
-    @computed_field  # type: ignore[prop-decorator]  # pydantic's documented computed_field-on-property form
+    @computed_field
     @property
     def connection_state(self) -> IntegrationConnectionState:
         """The state every surface renders; a connector added but never connected is not a pending sign-in."""
@@ -188,13 +188,13 @@ class MyIntegrationItem(CamelModel):
             case _:
                 return IntegrationConnectionState.DISCONNECTED
 
-    @computed_field  # type: ignore[prop-decorator]  # pydantic's documented computed_field-on-property form
+    @computed_field
     @property
     def connect_methods(self) -> list[MethodCard]:
         """The ways to connect, best first, for a connector and a bearer MCP server alike."""
         return connect_methods(self.connector, self.auth_type)
 
-    @computed_field  # type: ignore[prop-decorator]  # pydantic's documented computed_field-on-property form
+    @computed_field
     @property
     def disconnect_removes(self) -> bool:
         """Whether disconnecting also removes it: a custom MCP goes, a connector stays to reconnect.
@@ -281,6 +281,8 @@ class ConnectIntegrationResponse(ResponseModel, CamelModel):
     error: str | None = None
     # Who the key signed in as, when a connector's verify call named the account.
     account_label: str | None = None
+    # The service itself refused the key, so the form clears it; any other error keeps what was typed.
+    credential_refused: bool = False
 
 
 class ConnectHandbackResponse(ResponseModel, CamelModel):
@@ -367,15 +369,17 @@ class PublicIntegrationDetailResponse(CamelModel):
     # Source type (platform or custom)
     source: Literal["platform", "custom"] | None = None
     auth_type: Literal["none", "oauth", "bearer"] | None = None
+    # What a connector's connect card shows; None for anything else.
+    connector: ConnectorCardInfo | None = None
 
     # Rich content — only present for native (platform) integrations
     content: IntegrationContent | None = None
 
-    @computed_field  # type: ignore[prop-decorator]  # pydantic's documented computed_field-on-property form
+    @computed_field
     @property
     def connect_methods(self) -> list[MethodCard]:
-        """The ways to connect, best first: the one token of a bearer MCP server, none otherwise."""
-        return connect_methods(None, self.auth_type)
+        """The ways to connect, best first, for a connector and a bearer MCP server alike."""
+        return connect_methods(self.connector, self.auth_type)
 
 
 class AddIntegrationResponse(ResponseModel, CamelModel):
@@ -388,6 +392,8 @@ class AddIntegrationResponse(ResponseModel, CamelModel):
     redirect_url: str | None = None
     tools_count: int | None = None
     error: str | None = None
+    # As ConnectIntegrationResponse.credential_refused.
+    credential_refused: bool = False
 
 
 class SearchIntegrationItem(CamelModel):

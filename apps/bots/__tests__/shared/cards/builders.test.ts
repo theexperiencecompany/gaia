@@ -98,6 +98,19 @@ describe("integration_connection_required card", () => {
     ]);
   });
 
+  it("says a refused key expired and asks for a new one", () => {
+    const card = connectCard({
+      integration_name: "Resend",
+      needs_api_key: true,
+      expired: true,
+    });
+    expect(card.title).toBe("Add a new Resend API key");
+    expect(card.status).toEqual({
+      label: "Connection expired",
+      tone: "warning",
+    });
+  });
+
   it("posts nothing when the sign-in sends its own link in the chat", () => {
     expect(
       toolCardsFor({

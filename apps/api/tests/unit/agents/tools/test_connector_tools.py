@@ -66,6 +66,8 @@ GH_LOGIN = make_connector_spec("cli_login")
 _HOSTS = "~/.config/gh/hosts.yml"
 # What a test adds to the tool call beside the connector and its argv (patch.dict it).
 _EXTRA_ARGS: dict[str, object] = {}
+# The credential a reconnect stored while the call ran (patch.dict it).
+_REPLACED_MEANWHILE: dict[str, ConnectorCredential] = {}
 # A call opens the key to run with it; a login write-back reopens it to refresh.
 _READ_PURPOSES = {CredentialPurpose.RUN, CredentialPurpose.REFRESH}
 
@@ -164,6 +166,8 @@ async def _call(
         if unreadable is not None:
             raise unreadable
         mine = (store.user_id, integration_id) == (USER_ID, CONNECTOR_ID)
+        if mine and purpose is CredentialPurpose.REFRESH and _REPLACED_MEANWHILE:
+            return _REPLACED_MEANWHILE[CONNECTOR_ID]
         return held if mine and purpose in _READ_PURPOSES else None
 
     with (
@@ -180,8 +184,9 @@ async def _call(
             side_effect=_recording_store(called),
         ),
         patch(f"{MODULE}.run_with_credential", called.run),
-        patch(f"{MODULE}.request_integration_connection", called.card),
+        patch(f"{CREDENTIALS}.request_integration_connection", called.card),
         patch(f"{MODULE}.update_user_integration_status", called.expire),
+        patch(f"{MODULE}.forget_login", AsyncMock()),
         patch(f"{MODULE}.capture", called.capture),
         patch(f"{MODULE}.log"),
         patch(f"{CREDENTIALS}.log"),
@@ -265,7 +270,10 @@ async def test_a_connector_whose_spec_changed_since_the_user_connected_asks_agai
 
     assert called.out == "connect card shown"
     called.run.assert_not_awaited()
-    called.card.assert_awaited_once_with(CONNECTOR_ID, "Resend", USER_ID)
+    # Already in use: a first connect could offer another Resend surface instead.
+    called.card.assert_awaited_once_with(
+        CONNECTOR_ID, "Resend", USER_ID, mode=ConnectMode.RECONNECT
+    )
 
 
 async def test_another_users_connection_never_lends_its_key() -> None:
@@ -409,6 +417,17 @@ async def test_a_key_refused_again_by_the_verify_call_expires_and_asks_to_reconn
     )
 
 
+async def test_a_key_replaced_while_the_call_ran_is_not_expired_by_the_old_ones_refusal() -> None:
+    with patch.dict(_REPLACED_MEANWHILE, {CONNECTOR_ID: key_of(RESEND, "re_new")}):
+        called = await _call(
+            RESEND, RESEND_KEY, _failed(CallFailure.AUTH), _failed(CallFailure.AUTH)
+        )
+
+    called.expire.assert_not_awaited()
+    called.card.assert_not_awaited()
+    assert json.loads(called.out)["failure"] == "auth"
+
+
 async def test_the_chat_gets_the_command_output_and_exit_code_the_model_was_told() -> None:
     called = await _call(RESEND, RESEND_KEY, _failed(CallFailure.EXIT))
 
@@ -437,9 +456,9 @@ class _Defined:
     request: AsyncMock
 
 
-async def _define(problem: str | None) -> _Defined:
+async def _define(problem: str | None, *, unpublished: bool = False) -> _Defined:
     doc = make_connector_doc(CONNECTOR_ID, USER_ID, RESEND)
-    save = AsyncMock(return_value=MagicMock(doc=doc))
+    save = AsyncMock(return_value=MagicMock(doc=doc, unpublished=unpublished))
     verify = AsyncMock(return_value=problem)
     approves = AsyncMock(return_value=False)
     request = AsyncMock(return_value="card shown")
@@ -448,7 +467,7 @@ async def _define(problem: str | None) -> _Defined:
         patch(f"{MODULE}.catalog_connectors_for_provider", return_value=[]),
         patch(f"{MODULE}.save_connector", save),
         patch(f"{MODULE}.connection_approves", approves),
-        patch(f"{MODULE}.request_integration_connection", request),
+        patch(f"{MODULE}.ask_to_connect", request),
         patch(f"{MODULE}.log"),
     ):
         answer = await define_connector.ainvoke(
@@ -529,7 +548,16 @@ async def test_a_draft_that_passes_its_self_check_is_saved_and_offered_to_the_us
     assert defined.answer == "card shown"
     defined.save.assert_awaited_once_with(USER_ID, "Resend", "Email. Send mail.", RESEND)
     defined.approves.assert_awaited_once_with(USER_ID, CONNECTOR_ID, RESEND)
-    defined.request.assert_awaited_once_with(CONNECTOR_ID, "Connector", USER_ID)
+    defined.request.assert_awaited_once_with(USER_ID, CONNECTOR_ID, "Connector")
+
+
+async def test_a_change_that_unpublished_the_connector_is_told_to_the_user() -> None:
+    defined = await _define(None, unpublished=True)
+
+    assert defined.answer == (
+        "This change took the connector out of the marketplace until the user publishes it again: "
+        "tell them. card shown"
+    )
 
 
 async def test_the_time_a_call_asks_for_reaches_the_runner() -> None:
@@ -562,7 +590,7 @@ async def test_a_call_past_the_users_concurrent_runs_says_so_and_counts_no_run()
 
 async def test_a_call_is_counted_against_the_plans_calls() -> None:
     counted = AsyncMock()
-    with patch("app.decorators.rate_limiting.enforce_tool_limit", counted):
+    with patch("app.decorators.rate_limiting._enforce_feature_limit", counted):
         await _call(RESEND, RESEND_KEY, _ran("{}"))
 
     counted.assert_awaited_once_with(USER_ID, "connector_calls")
@@ -572,13 +600,10 @@ async def test_a_call_refused_for_spent_runner_time_streams_the_plan_limit_card(
     reset = datetime(2026, 12, 2, tzinfo=UTC)
     writer = MagicMock()
 
-    async def window(**kwargs: object) -> dict[str, object]:
-        if kwargs["feature_key"] == "connector_runner_seconds":
-            raise RateLimitExceededException("connector_runner_seconds", reset_time=reset)
-        return {}
-
+    hit = RateLimitExceededException("connector_runner_seconds", reset_time=reset)
+    checked = AsyncMock(return_value={})
     with (
-        patch("app.decorators.rate_limiting.tiered_limiter.check_and_increment", window),
+        patch("app.decorators.rate_limiting.tiered_limiter.check_and_increment", checked),
         patch(
             "app.decorators.rate_limiting.payment_service.get_cached_plan_type",
             AsyncMock(return_value=PlanType.FREE),
@@ -586,8 +611,10 @@ async def test_a_call_refused_for_spent_runner_time_streams_the_plan_limit_card(
         patch("app.decorators.rate_limiting.current_stream_writer", return_value=writer),
         pytest.raises(LangChainRateLimitError) as refused,
     ):
-        await _call(RESEND, RESEND_KEY, ConnectorRuntimeSpentError(reset))
+        await _call(RESEND, RESEND_KEY, ConnectorRuntimeSpentError(hit, PlanType.FREE))
 
+    # The limiter counted the hit when it refused; asking it again would count it twice.
+    assert [call.kwargs["feature_key"] for call in checked.await_args_list] == ["connector_calls"]
     assert refused.value.feature == "connector_runner_seconds"
     [(chunk,)] = [call.args for call in writer.call_args_list]
     card = chunk["tool_data"]
@@ -595,20 +622,6 @@ async def test_a_call_refused_for_spent_runner_time_streams_the_plan_limit_card(
     assert card["data"]["feature"] == "connector_runner_seconds"
     assert card["data"]["reset_time"] == reset.isoformat()
     assert card["data"]["current_plan"] == "free"
-
-
-async def test_a_window_that_reopened_before_the_card_check_still_says_the_call_did_not_run() -> (
-    None
-):
-    checked = AsyncMock()
-    with patch(f"{MODULE}.enforce_tool_limit", checked):
-        called = await _call(RESEND, RESEND_KEY, ConnectorRuntimeSpentError(None))
-
-    checked.assert_awaited_once_with(USER_ID, "connector_runner_seconds", amount=0)
-    assert called.out == (
-        "Not run: This plan's connector sandbox time is used up for now. Tell the user."
-    )
-    assert called.artifact is None
 
 
 async def test_a_long_calls_event_says_it_ran_long_and_on_which_runner() -> None:
@@ -659,7 +672,7 @@ async def test_a_call_whose_args_cannot_form_a_call_is_named_invalid() -> None:
 
 async def test_defining_a_connector_is_counted_against_the_plans_definitions() -> None:
     counted = AsyncMock()
-    with patch("app.decorators.rate_limiting.enforce_tool_limit", counted):
+    with patch("app.decorators.rate_limiting._enforce_feature_limit", counted):
         await _define(None)
 
     counted.assert_awaited_once_with(USER_ID, "define_connector")
@@ -668,7 +681,7 @@ async def test_defining_a_connector_is_counted_against_the_plans_definitions() -
 async def test_a_spent_definition_limit_refuses_the_draft() -> None:
     spent = LangChainRateLimitError(feature="define_connector")
     with (
-        patch("app.decorators.rate_limiting.enforce_tool_limit", AsyncMock(side_effect=spent)),
+        patch("app.decorators.rate_limiting._enforce_feature_limit", AsyncMock(side_effect=spent)),
         pytest.raises(LangChainRateLimitError) as refused,
     ):
         await _define(None)

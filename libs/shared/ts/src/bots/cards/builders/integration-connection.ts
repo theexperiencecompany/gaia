@@ -42,8 +42,8 @@ function connectAction(
 }
 
 function connectionStatus(data: BotIntegrationConnectionData): CardStatus {
-  if (data.needs_api_key) return { label: "API key needed", tone: "warning" };
   if (data.expired) return { label: "Connection expired", tone: "warning" };
+  if (data.needs_api_key) return { label: "API key needed", tone: "warning" };
   return { label: "Not connected", tone: "info" };
 }
 
@@ -60,7 +60,7 @@ export function buildIntegrationConnectionCards(
   // No live status on a bot: the payload's own flags decide the verb. The
   // headline is the fix itself ("Reconnect PostHog"); the body says why.
   const fix = data.needs_api_key
-    ? `Add your ${name.replace(/ API$/, "")} API key`
+    ? `Add ${data.expired ? "a new" : "your"} ${name.replace(/ API$/, "")} API key`
     : `${PROMPT_ACTION_LABEL[connectionPromptState(data, undefined)]} ${name}`;
   const card: Card = {
     title: fix,

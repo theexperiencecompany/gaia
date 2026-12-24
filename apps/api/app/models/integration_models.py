@@ -411,12 +411,26 @@ class UserIntegrationDocument(OwnedDocument):
     approved_connector: ApprovedConnector | None = None
 
     def approves_connector(self, spec: ConnectorSpec, *, shipped: bool) -> bool:
-        """Say whether this connection is live and its connect covers spec.
+        """Say whether this connection is live and its connect covers spec."""
+        return self.status == IntegrationStatus.CONNECTED and self.covers_connector(
+            spec, shipped=shipped
+        )
+
+    @property
+    def is_connector_to_reconnect(self) -> bool:
+        """Whether this is a connector the user connected and has not disconnected since."""
+        return self.approved_connector is not None and self.status in (
+            IntegrationStatus.CONNECTED,
+            IntegrationStatus.EXPIRED,
+        )
+
+    def covers_connector(self, spec: ConnectorSpec, *, shipped: bool) -> bool:
+        """Say whether the user's last connect covers spec, live or not.
 
         A connector someone else can edit is covered as the exact spec approved; one GAIA ships, as
         long as the credential still goes to the same places.
         """
-        if self.status != IntegrationStatus.CONNECTED or self.approved_connector is None:
+        if self.approved_connector is None:
             return False
         approved = self.approved_connector.spec
         if shipped:

@@ -19,6 +19,7 @@ from app.helpers.integration_helpers import (
     parse_integration_slug,
 )
 from app.helpers.slug_helpers import generate_integration_slug
+from app.models.connector_cards import ConnectorCardInfo
 from app.models.oauth_models import ConnectStart
 from app.models.workflow_models import (
     PublicWorkflowCard,
@@ -90,6 +91,9 @@ async def get_public_integration(
                 published_at=None,
                 source="platform",
                 auth_type=native.auth_type,
+                connector=ConnectorCardInfo.from_spec(native.connector_config, from_catalog=True)
+                if native.connector_config
+                else None,
                 content=native.content,
             )
 
@@ -218,6 +222,7 @@ async def add_public_integration(
             tools_count=connect_result.tools_count,
             error=connect_result.error,
             message=connect_result.message or "Integration added successfully",
+            credential_refused=connect_result.credential_refused,
         )
 
     except HTTPException:

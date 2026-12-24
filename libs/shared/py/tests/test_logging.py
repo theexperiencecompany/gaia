@@ -195,7 +195,7 @@ class TestConfigureFileLogging:
     @pytest.mark.regression
     def test_an_error_file_never_writes_a_failing_frames_locals(self, tmp_path: Path):
         real = logging_mod.logger
-        real_add: Callable[..., int] = real.add
+        real_add = cast("Callable[..., int]", real.add)
         added: list[int] = []
 
         def add(*args: object, **kwargs: object) -> int:

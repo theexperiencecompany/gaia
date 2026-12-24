@@ -67,6 +67,24 @@ export function getDockerSocketGid(): number {
   return fs.statSync(DOCKER_SOCKET_PATH).gid;
 }
 
+/**
+ * Remove the images connector calls ran in: the API builds them itself, so
+ * `docker compose down --rmi all` never sees them. The label is the API's
+ * CONNECTOR_DOCKER_LABEL (apps/api/app/constants/connectors.py).
+ */
+export async function removeConnectorImages(): Promise<void> {
+  const { stdout } = await execa("docker", [
+    "image",
+    "ls",
+    "--quiet",
+    "--filter",
+    "label=gaia.connector",
+  ]);
+  // One image carries several tags, each its own row.
+  const ids = [...new Set(stdout.split("\n").filter(Boolean))];
+  if (ids.length > 0) await execa("docker", ["image", "rm", "--force", ...ids]);
+}
+
 /** One container of a Docker Compose project, as reported by `docker ps`. */
 export interface ComposeContainerInfo {
   /** Compose service name (label `com.docker.compose.service`). */

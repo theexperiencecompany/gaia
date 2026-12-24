@@ -98,15 +98,20 @@ def test_a_choice_to_be_asked_every_time_is_listed_as_asking() -> None:
 
 def test_a_choice_covering_several_actions_or_none_shows_what_it_covers() -> None:
     spec = _spec(
-        "rest", ("Pause a campaign", "POST /campaigns/{id}/pause"), ("Start one", "POST /campaigns")
+        "rest",
+        ("Pause one", "POST /campaigns/{id}/pause"),
+        ("Resume one", "POST /campaigns/{key}/pause"),
     )
 
     entries = _build(
-        spec, {"connector:c1:POST /campaigns": False, "connector:c1:DELETE /tags": False}
+        spec, {"connector:c1:POST /campaigns/{id}/pause": False, "connector:c1:DELETE /tags": False}
     )
 
-    assert [e.name for e in entries if e.group == ALLOWED] == ["POST /campaigns", "DELETE /tags"]
-    assert {"Pause a campaign", "Start one"} <= {e.name for e in entries if e.group == ASKS}
+    assert [e.name for e in entries if e.group == ALLOWED] == [
+        "POST /campaigns/{id}/pause",
+        "DELETE /tags",
+    ]
+    assert {"Pause one", "Resume one"} <= {e.name for e in entries if e.group == ASKS}
 
 
 def test_another_connectors_choices_are_not_listed() -> None:

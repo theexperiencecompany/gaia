@@ -44,6 +44,18 @@ class CredentialColumn(StrEnum):
     CLIENT_REGISTRATION = "client_registration"
 
 
+# Written as the release before v2 wrote them, for one release: during a deploy, or after a rollback,
+# its replicas read these columns too, and a v2 value would sign the user's MCP servers out.
+# A registration was plaintext then. Emptied in the release after this one.
+READ_BY_PREVIOUS_RELEASE = frozenset(
+    {
+        CredentialColumn.ACCESS_TOKEN,
+        CredentialColumn.REFRESH_TOKEN,
+        CredentialColumn.CLIENT_REGISTRATION,
+    }
+)
+
+
 class CredentialPurpose(StrEnum):
     """Why a stored secret is opened, as its audit record names it."""
 
@@ -155,6 +167,12 @@ class KeyRing:
         return cls(current_id=current_id, secrets=keys)
 
     def seal(self, cell: CredentialCell, plaintext: str) -> str:
+        """Seal under the current key; a column the previous release reads keeps that release's format."""
+        # The previous release knows only the primary key, so a rotated ring has left it behind.
+        if cell.column in READ_BY_PREVIOUS_RELEASE and self.current_id == PRIMARY_KEY_ID:
+            if cell.column is CredentialColumn.CLIENT_REGISTRATION:
+                return plaintext
+            return self._fernet().encrypt(plaintext.encode()).decode()
         nonce = secrets.token_bytes(_NONCE_BYTES)
         sealed = _derived(self.secrets[self.current_id]).encrypt(
             nonce, plaintext.encode(), cell.associated_data(self.current_id)
@@ -185,12 +203,14 @@ class KeyRing:
             raise CredentialUnreadableError(cell, UnreadableReason.REJECTED) from None
         return Opened(plaintext=plaintext.decode(), format=SealFormat.SEALED, key_id=key_id)
 
+    def _fernet(self) -> Fernet:
+        return Fernet(urlsafe_b64encode(self.secrets[PRIMARY_KEY_ID]))
+
     def _open_fernet(self, cell: CredentialCell, stored: str) -> Opened:
         if PRIMARY_KEY_ID not in self.secrets:
             raise CredentialUnreadableError(cell, UnreadableReason.UNKNOWN_KEY)
-        fernet = Fernet(urlsafe_b64encode(self.secrets[PRIMARY_KEY_ID]))
         try:
-            plaintext = fernet.decrypt(stored.encode())
+            plaintext = self._fernet().decrypt(stored.encode())
         except InvalidToken:
             raise CredentialUnreadableError(cell, UnreadableReason.REJECTED) from None
         return Opened(plaintext=plaintext.decode(), format=SealFormat.FERNET, key_id=PRIMARY_KEY_ID)

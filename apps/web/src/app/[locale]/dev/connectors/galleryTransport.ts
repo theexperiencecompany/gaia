@@ -123,6 +123,7 @@ function connectReply(id: string, body: unknown): FixtureReply {
     status: problem ? "error" : "connected",
     accountLabel: problem ? null : (ACCOUNT_NAMES[id] ?? null),
     error: problem,
+    credentialRefused: problem === FIXTURE_REFUSED,
   };
   return respond(reply);
 }

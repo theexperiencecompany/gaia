@@ -74,7 +74,7 @@ async def test_the_image_is_built_ahead_only_where_local_sandboxes_run(
     ensure = AsyncMock()
     with (
         _selfhost_no_key(local_code_sandbox=opted_in),
-        patch.object(lifecycle, "_resolved_e2b_api_key", AsyncMock(return_value=e2b_key)),
+        patch.object(lifecycle, "resolved_e2b_api_key", AsyncMock(return_value=e2b_key)),
         patch.object(lifecycle, "ensure_local_sandbox_image", ensure),
     ):
         await lifecycle.warm_local_sandbox_image()

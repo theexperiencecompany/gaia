@@ -12,10 +12,8 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
 }));
 
-vi.mock("./ToolRenderers", () => ({
-  getTypedData: (card: TimelineToolCard) => card.data,
-}));
-vi.mock("@shared/cards/renderers", () => ({
+vi.mock("@shared/cards/renderers", async (importActual) => ({
+  ...(await importActual<typeof import("@shared/cards/renderers")>()),
   renderToolCard: (toolName: string) => <div data-testid={toolName} />,
 }));
 

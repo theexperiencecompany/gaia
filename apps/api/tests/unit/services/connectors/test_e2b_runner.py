@@ -514,7 +514,7 @@ async def test_a_call_reads_back_only_the_capture_paths_it_asked_for(
     assert all(isinstance(sandbox, _Sandbox) for sandbox, _ in read_back)
 
 
-async def test_a_timed_out_call_reads_nothing_back(
+async def test_a_timed_out_calls_login_is_still_read_back(
     monkeypatch: pytest.MonkeyPatch, events: list[tuple[str, Any]]
 ) -> None:
     _patch(monkeypatch, events, _Script(exit_codes=[0, 0], hang=True))
@@ -530,7 +530,11 @@ async def test_a_timed_out_call_reads_nothing_back(
         _request(install=(), timeout_seconds=0, capture_paths=("~/.config/gh",))
     )
 
-    assert (result.outcome, result.captured, read_back) == (RunOutcome.TIMEOUT, None, [])
+    assert (result.outcome, result.captured, read_back) == (
+        RunOutcome.TIMEOUT,
+        _LOGIN_FILES,
+        [("~/.config/gh",)],
+    )
 
 
 @pytest.mark.parametrize(

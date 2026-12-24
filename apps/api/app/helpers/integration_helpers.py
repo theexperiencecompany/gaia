@@ -3,9 +3,11 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 import re
+from typing import Literal
 from urllib.parse import urlsplit, urlunsplit
 
 from app.helpers.slug_helpers import generate_integration_slug
+from app.models.connector_cards import ConnectorCardInfo
 from app.models.integration_models import IntegrationWithCreator
 from app.schemas.integrations.responses import (
     CommunityIntegrationCreator,
@@ -137,7 +139,13 @@ def format_public_integration_response(
 ) -> PublicIntegrationDetailResponse:
     """Format an integration (with joined creator) into its public detail response."""
     mcp_config = None
+    auth_type: Literal["none", "oauth", "bearer"] | None = None
+    connector = None
+    if integration.connector_config:
+        auth_type = "bearer"
+        connector = ConnectorCardInfo.from_spec(integration.connector_config, from_catalog=False)
     if integration.mcp_config:
+        auth_type = integration.mcp_config.auth_type
         mcp_config = MCPConfigDetail(
             server_url=integration.mcp_config.server_url,
             requires_auth=integration.mcp_config.requires_auth,
@@ -169,5 +177,7 @@ def format_public_integration_response(
         tool_count=len(integration.tools),
         published_at=integration.published_at,
         source="custom",  # stored integrations are always custom
+        auth_type=auth_type,
+        connector=connector,
         content=integration.content,  # LLM-generated; None until published/backfilled
     )

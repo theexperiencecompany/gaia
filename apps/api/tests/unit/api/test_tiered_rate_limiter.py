@@ -832,7 +832,6 @@ class TestChargedByAmount:
         with (
             patch(f"{MODULE}.spawn_logged_task", side_effect=_noop_logged_task),
             patch(f"{MODULE}.capture_limit_hit"),
-            patch(f"{MODULE}.schedule_limit_upsell"),
         ):
             before = await self.limiter.check_and_increment(
                 USER_ID, _SECONDS, PlanType.FREE, amount=0

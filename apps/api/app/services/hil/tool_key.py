@@ -61,7 +61,12 @@ def mcp_tool_key(mcp_tool: MCPToolIdentity) -> str:
 
 def connector_command_key(command: ConnectorCommand) -> str:
     """Return the key a connector command type's remembered approval is stored under."""
-    return f"{CONNECTOR_HIL_KEY_PREFIX}{command.connector_id}:{command.command_type}"
+    return f"{connector_key_prefix(command.connector_id)}{command.command_type}"
+
+
+def connector_key_prefix(connector_id: str) -> str:
+    """Return what every remembered approval of one connector's commands starts with."""
+    return f"{CONNECTOR_HIL_KEY_PREFIX}{connector_id}:"
 
 
 def hil_tool_key(tool_name: str, mcp_tool: MCPToolIdentity | None) -> str:

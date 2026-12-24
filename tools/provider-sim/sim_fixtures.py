@@ -73,7 +73,7 @@ def _basic_password(req: Request, key: str) -> bool:
     return pair is not None and pair[1] == key
 
 
-def _refusal(status: int, body: object) -> Response:
+def _refusal(status: int, body: Json) -> Response:
     return Response(status=status, body=body)
 
 

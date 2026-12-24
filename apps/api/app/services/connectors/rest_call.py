@@ -11,7 +11,7 @@ import argparse
 import asyncio
 import base64
 import codecs
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
 import json
@@ -40,6 +40,7 @@ from app.services.connectors.scripts.send_request import (
     REQUEST_ENV,
     SentRequest,
 )
+from app.utils.narrowing import is_json_object
 from app.utils.url_safety import resolve_endpoint_addresses
 
 EXIT_USAGE = 2
@@ -61,8 +62,14 @@ RESERVED_HEADERS = frozenset(
         "content-length",
         "transfer-encoding",
         "accept-encoding",
+        # Turn a GET the gate read as safe into another method on the server.
+        "x-http-method-override",
+        "x-http-method",
+        "x-method-override",
     }
 )
+# The query and form field Rails, Laravel and WordPress read another method from.
+_METHOD_OVERRIDE_FIELD = "_method"
 # What httpx decodes; some providers compress every reply, whatever the request accepts.
 _READABLE_ENCODINGS = frozenset({"", "identity", "gzip", "deflate"})
 _SCHEME = "https"
@@ -102,7 +109,8 @@ class _Parser(argparse.ArgumentParser):
 
 def build_request(argv: Sequence[str], auth: RestAuth) -> PreparedRequest:
     """Parse METHOD PATH [--query K=V]... [--json BODY | --form K=V...] [--header K:V]... into one request."""
-    parser = _Parser(add_help=False)  # pragma: no mutate — None is as falsy as False
+    # An abbreviated flag (--jso) would send a body the approval card never showed.
+    parser = _Parser(add_help=False, allow_abbrev=False)
     parser.add_argument("method")
     parser.add_argument("path")
     parser.add_argument("--query", action="append", default=[])
@@ -122,6 +130,7 @@ def build_request(argv: Sequence[str], auth: RestAuth) -> PreparedRequest:
     _check_relative_to_base(args.path, base_path, auth.base_url.rstrip("/"))
 
     query = [_split_pair(item, "=", "--query") for item in args.query]
+    _refuse_method_override(dict(query), "--query")
     if taken := {key for key, _ in query} & set(auth.query):
         raise RestUsageError(f"--query may not set the auth parameter {sorted(taken)[0]}")
     query += list(auth.query.items())
@@ -160,14 +169,23 @@ def _body(json_body: str | None, form: list[str] | None) -> tuple[bytes | None, 
     """Return the body to send and the content type it has unless the call names its own."""
     if json_body is not None:
         try:
-            json.loads(json_body)
+            parsed: object = json.loads(json_body)
         except json.JSONDecodeError as error:
             raise RestUsageError(f"--json is not valid JSON: {error}") from error
+        if is_json_object(parsed):
+            _refuse_method_override(parsed, "--json")
         return json_body.encode(), "application/json"
     if form is not None:
         fields = [_split_pair(item, "=", "--form") for item in form]
+        _refuse_method_override(dict(fields), "--form")
         return urlencode(fields).encode(), "application/x-www-form-urlencoded"
     return None, None
+
+
+def _refuse_method_override(names: Iterable[str], flag: str) -> None:
+    """Refuse the field some frameworks read another method from: the user approved the one shown."""
+    if any(name.lower() == _METHOD_OVERRIDE_FIELD for name in names):
+        raise RestUsageError(f"{flag} may not set {_METHOD_OVERRIDE_FIELD}: use the method itself")
 
 
 def _check_relative_to_base(path: str, base_path: str, base_url: str) -> None:

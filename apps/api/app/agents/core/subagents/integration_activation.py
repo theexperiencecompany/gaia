@@ -60,7 +60,7 @@ from app.constants.mcp import (
 from app.db.repositories.integrations import integration_repository
 from app.models.agent_models import AgentConfigurable, agent_configurable
 from app.models.subagent_models import Subagent
-from app.services.connectors.credentials import connection_approves
+from app.services.connectors.credentials import ask_to_connect, connection_approves
 from app.services.connectors.service import ConnectorNotFoundError, load_connector
 from app.services.connectors.usage import render_connector_usage
 from app.services.integrations.catalog_lookup import catalog_connectors_named
@@ -423,7 +423,7 @@ async def _activate_connector(target: ConnectorTarget, user_id: str | None) -> A
     except ConnectorNotFoundError:
         return f"Unknown integration '{target.id}'."
     if not await connection_approves(user_id, target.id, spec):
-        return await request_integration_connection(target.id, target.name, user_id)
+        return await ask_to_connect(user_id, target.id, target.name)
     preload = [RUN_CONNECTOR_TOOL]
     docs = await _render_preload(target.id, user_id, preload)
     return ActivatedTools(total=len(preload), bind=[], preload=preload, docs=docs)

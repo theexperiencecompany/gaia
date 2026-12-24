@@ -331,6 +331,7 @@ class IntegrationConnectorLoginEnded(ServerEvent):
             "nothing_captured",
             "refused",
             "crashed",
+            "interrupted",
         ]
         | None
     ) = None

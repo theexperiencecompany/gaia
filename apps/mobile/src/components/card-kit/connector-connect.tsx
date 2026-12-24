@@ -17,6 +17,8 @@ interface ConnectorConnectProps {
   submitLabel: string;
   isPending: boolean;
   error: string | null;
+  /** The service rejected the key: its secrets clear, plain values stay. */
+  isRefused: boolean;
   onSubmitKey: (credentials: KeyCredentials) => void;
   onSignedIn: (accountLabel: string) => void;
 }
@@ -37,11 +39,24 @@ export function ConnectorConnect({
   submitLabel,
   isPending,
   error,
+  isRefused,
   onSubmitKey,
 }: ConnectorConnectProps) {
   const [values, setValues] = useState<Record<string, string>>({});
   const { openIntegration } = useIntegrationPages();
   const method = typedKey(methods);
+  const [clearedRefusal, setClearedRefusal] = useState(false);
+  if (isRefused !== clearedRefusal) {
+    setClearedRefusal(isRefused);
+    if (isRefused && method?.kind === "key") {
+      const plain = method.fields.filter((field) => field.input === "text");
+      setValues(
+        Object.fromEntries(
+          plain.map(({ name }) => [name, values[name] ?? ""] as const),
+        ),
+      );
+    }
+  }
 
   if (method?.kind !== "key") {
     return (

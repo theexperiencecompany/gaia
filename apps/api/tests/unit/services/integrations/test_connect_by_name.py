@@ -91,7 +91,6 @@ def seams() -> Iterator[SimpleNamespace]:
     repo = MagicMock()
     repo.find_custom_by_server_url = AsyncMock(return_value=None)
     user_repo = MagicMock()
-    user_repo.is_connected = AsyncMock(return_value=False)
     user_repo.exists = AsyncMock(return_value=False)
     with (
         patch(f"{MODULE}.get_my_integrations_snapshot", new=AsyncMock()) as snapshot,
@@ -101,6 +100,7 @@ def seams() -> Iterator[SimpleNamespace]:
         patch(f"{MODULE}.get_mcp_client", AsyncMock(return_value=mcp_client)) as get_client,
         patch(f"{MODULE}.integration_repository", repo),
         patch(f"{MODULE}.user_integration_repository", user_repo),
+        patch(f"{MODULE}.check_integration_status", AsyncMock(return_value=False)) as is_connected,
         patch(f"{MODULE}.create_and_connect_custom_integration", new=AsyncMock()) as create_connect,
         patch(f"{MODULE}.create_custom_integration", new=AsyncMock()) as create,
     ):
@@ -115,6 +115,7 @@ def seams() -> Iterator[SimpleNamespace]:
             get_client=get_client,
             repo=repo,
             user_repo=user_repo,
+            is_connected=is_connected,
             create_connect=create_connect,
             create=create,
         )
@@ -317,7 +318,7 @@ async def test_a_custom_server_the_user_added_needs_a_sign_in_when_signed_out(
     assert outcome.integration_name == "Dodo Payments"
     assert outcome.mode is ConnectMode.CONNECT
     seams.snapshot.assert_awaited_once_with(USER_ID)
-    seams.user_repo.is_connected.assert_awaited_once_with(USER_ID, "int-dodo")
+    seams.is_connected.assert_awaited_once_with("int-dodo", USER_ID)
     seams.step.assert_not_awaited()
     _assert_nothing_written(seams)
 
@@ -332,7 +333,7 @@ async def test_a_custom_server_is_found_by_its_id_too(seams: SimpleNamespace) ->
 
 async def test_a_connected_custom_server_is_reported_with_no_card(seams: SimpleNamespace) -> None:
     _user_added(seams, _custom_item())
-    seams.user_repo.is_connected.return_value = True
+    seams.is_connected.return_value = True
 
     outcome = await connect_by_name(USER_ID, "Dodo Payments")
 
@@ -344,13 +345,13 @@ async def test_a_reconnect_on_a_connected_custom_server_still_gets_a_fresh_sign_
     seams: SimpleNamespace,
 ) -> None:
     _user_added(seams, _custom_item())
-    seams.user_repo.is_connected.return_value = True
+    seams.is_connected.return_value = True
 
     outcome = await connect_by_name(USER_ID, "Dodo Payments", mode=ConnectMode.RECONNECT)
 
     assert outcome.kind is ConnectKind.NEEDS_CONNECTION
     assert outcome.mode is ConnectMode.RECONNECT
-    seams.user_repo.is_connected.assert_not_awaited()
+    seams.is_connected.assert_not_awaited()
 
 
 async def test_a_custom_server_holds_one_account(seams: SimpleNamespace) -> None:
@@ -574,14 +575,14 @@ async def test_a_server_already_added_at_that_url_is_reused_not_duplicated(
     seams: SimpleNamespace,
 ) -> None:
     seams.repo.find_custom_by_server_url.return_value = _integration("int-dup", "Zephyr")
-    seams.user_repo.is_connected.return_value = True
+    seams.is_connected.return_value = True
 
     outcome = await connect_by_name(USER_ID, "My Zephyr", "https://MCP.sentry.dev/mcp/")
 
     assert outcome.kind is ConnectKind.ALREADY_CONNECTED
     assert outcome.integration_id == "int-dup"
     seams.repo.find_custom_by_server_url.assert_awaited_once_with(URL, USER_ID)
-    seams.user_repo.is_connected.assert_awaited_once_with(USER_ID, "int-dup")
+    seams.is_connected.assert_awaited_once_with("int-dup", USER_ID)
     seams.mcp_client.probe_connection.assert_not_awaited()
     _assert_nothing_written(seams)
 

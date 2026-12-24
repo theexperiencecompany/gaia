@@ -30,6 +30,8 @@ class DefinedConnector:
     doc: Integration
     created: bool
     reach_changed: bool
+    # It was in the marketplace and this change took it out until its owner publishes it again.
+    unpublished: bool = False
 
 
 @unit_of_work
@@ -57,14 +59,18 @@ async def _update_existing(
         connector_verified_at=None if reach_changed else existing.connector_verified_at,
     )
     updated = await _store_spec(existing.integration_id, update, spec)
-    if reach_changed and existing.is_public:
-        # Publishing vouched for the old reach; the new one has to pass its checks again.
+    reworded = (name, description) != (existing.name, existing.description)
+    unpublished = existing.is_public and (reach_changed or reworded)
+    if unpublished:
+        # Publishing vouched for the old reach and words; the new ones have to pass its checks again.
         await unpublish_custom_integration(existing.integration_id, user_id)
     await invalidate_integration_users_caches(existing.integration_id)
     log.set_ns(
         "connector", id=existing.integration_id, action="update", reach_changed=reach_changed
     )
-    return DefinedConnector(doc=updated, created=False, reach_changed=reach_changed)
+    return DefinedConnector(
+        doc=updated, created=False, reach_changed=reach_changed, unpublished=unpublished
+    )
 
 
 async def define_connector(

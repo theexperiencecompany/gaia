@@ -8,6 +8,7 @@ import { useAuth } from "@/features/auth/hooks/useAuth";
 import { track } from "@/lib/analytics";
 import { apiErrorMessage } from "@/lib/api/errorMessage";
 import { toast } from "@/lib/toast";
+import { useKeyConnectStore } from "@/stores/keyConnectStore";
 import { integrationsApi } from "../api/integrationsApi";
 import { integrationQueries } from "../api/queries";
 import { integrationKeys, invalidateIntegrationCaches } from "../api/queryKeys";
@@ -57,6 +58,7 @@ export interface UseIntegrationsReturn {
   ) => IntegrationStatus | undefined;
 
   // Actions
+  /** Connects from any button: one that takes a key or a CLI sign-in opens its form instead. */
   connectIntegration: (
     integrationId: string,
     options?: IntegrationConnectOptions,
@@ -120,6 +122,8 @@ export const useIntegrations = (): UseIntegrationsReturn => {
     [],
   );
 
+  const openKeyConnect = useKeyConnectStore((s) => s.open);
+
   // A connect with no toast; the caller shows its own progress and outcome.
   const connectIntegrationWithoutToast = useCallback(
     async (
@@ -150,6 +154,25 @@ export const useIntegrations = (): UseIntegrationsReturn => {
       const integration = integrationsRef.current.find(
         (i) => i.id.toLowerCase() === integrationId.toLowerCase(),
       );
+      if (
+        integration &&
+        integration.connectMethods.length > 0 &&
+        !options?.connector_fields
+      ) {
+        // It connects with a key or a sign-in only its form can take.
+        openKeyConnect(integration);
+        return {
+          status: "opened",
+          integrationId: integration.id,
+          name: integration.name,
+          message: null,
+          redirectUrl: null,
+          toolsCount: null,
+          accountLabel: null,
+          error: null,
+          credentialRefused: false,
+        };
+      }
       const integrationName = integration?.name || "Integration";
       const toastId = toast.loading(`Connecting to ${integrationName}...`);
 
@@ -179,7 +202,7 @@ export const useIntegrations = (): UseIntegrationsReturn => {
         throw error;
       }
     },
-    [connectIntegrationWithoutToast],
+    [connectIntegrationWithoutToast, openKeyConnect],
   );
 
   // Disconnect integration

@@ -47,13 +47,13 @@ export function IntegrationAccountRow({
       })}
     >
       <div className="flex min-w-0 flex-1 flex-col">
-        <TruncatedText className="text-sm text-ink">
-          {account.displayName}
-        </TruncatedText>
+        <div className="text-sm text-ink">
+          <TruncatedText>{account.displayName}</TruncatedText>
+        </div>
         {account.nickname && (
-          <TruncatedText className="text-xs text-ink-faint">
-            {account.label}
-          </TruncatedText>
+          <div className="text-xs text-ink-faint">
+            <TruncatedText>{account.label}</TruncatedText>
+          </div>
         )}
       </div>
       {account.isPrimary && (

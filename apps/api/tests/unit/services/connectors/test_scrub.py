@@ -3,6 +3,7 @@
 import base64
 import json
 import textwrap
+import time
 from urllib.parse import quote
 
 from app.constants.connectors import CONNECTOR_REDACTION
@@ -125,3 +126,16 @@ def test_every_kept_string_survives_while_the_text_between_them_is_redacted() ->
     out = redact_key_shaped(f"{first} {leaked} {second}", keep=[first, second])
 
     assert out == f"{first} {CONNECTOR_REDACTION} {second}"
+
+
+def test_a_secret_or_an_output_full_of_spaces_cannot_make_the_scrubber_backtrack() -> None:
+    pattern = secret_pattern([f"a{' ' * 40}b"])
+
+    started = time.perf_counter()
+    assert scrub(f"a{' ' * 20_000}", pattern) == f"a{' ' * 20_000}"
+    assert time.perf_counter() - started < 1
+    assert scrub(f"x a{' ' * 40}b y", pattern) == f"x {CONNECTOR_REDACTION} y"
+
+
+def test_a_secret_of_only_spaces_redacts_nothing() -> None:
+    assert secret_pattern(["  "]) is None

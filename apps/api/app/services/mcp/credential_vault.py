@@ -26,6 +26,12 @@ def _key_ring() -> KeyRing:
     )
 
 
+def check_key_ring() -> None:
+    """Refuse a malformed key, or a current key id that names none, at boot rather than on a user's connect."""
+    if settings.MCP_ENCRYPTION_KEY or settings.MCP_ENCRYPTION_KEYS:
+        _key_ring()
+
+
 class SealedRow(Protocol):
     """A stored credential's sealed columns, as the ORM row and the repository document both hold them."""
 

@@ -62,8 +62,8 @@ class DCRRegistrationStore:
     ) -> DCRClientRegistration | None:
         """Return the stored client; a damaged one is dropped so the next connect registers anew.
 
-        A registration unreadable for any other reason (key setup, binding) raises and leaves the
-        row alone: the value may be fine under the right configuration.
+        One unreadable for any other reason (key setup, binding) may be fine under the right
+        configuration: a user signing in again gets None and registers anew, any other read raises.
         """
         cred = await mcp_credentials_repository.get_for_integration(self.user_id, integration_id)
         if cred is None or not cred.client_registration:
@@ -79,6 +79,8 @@ class DCRRegistrationStore:
             )
         except CredentialUnreadableError as e:
             if not is_damaged(e):
+                if purpose is CredentialPurpose.AUTHORIZE:
+                    return None
                 raise
         await self._drop_damaged(integration_id, stored)
         return None

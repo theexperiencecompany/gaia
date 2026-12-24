@@ -22,6 +22,7 @@ import uuid
 
 from app.config.settings import settings
 from app.constants.connectors import (
+    CLI_LOGIN_ASIDE_TIMEOUT_SECONDS,
     CONNECTOR_DOCKER_CONTAINER_PREFIX,
     CONNECTOR_DOCKER_CPUS,
     CONNECTOR_DOCKER_EXPIRES_LABEL,
@@ -36,6 +37,7 @@ from app.constants.connectors import (
     CONNECTOR_NON_PUBLIC_RANGES,
     CONNECTOR_SIM_CA_ENV,
     CONNECTOR_SIM_CA_MOUNT,
+    MAX_CAPTURE_BYTES,
 )
 from app.constants.log_tags import LogTag
 from app.constants.sandbox import SANDBOX_USER_HOME
@@ -55,6 +57,7 @@ from app.services.connectors.runner import (
     CONNECTOR_CALL_WORKDIR,
     CappedOutput,
     CapturedFiles,
+    CaptureLimitError,
     LoginOutput,
     RunnerKind,
     RunnerNotReadyError,
@@ -64,10 +67,10 @@ from app.services.connectors.runner import (
     call_finished,
     capped,
     capture_or_log,
+    check_capture_sizes,
     failed_before_call,
     home_relative,
     install_timed_out,
-    kept_capture,
     run_result,
     runner_path,
 )
@@ -113,10 +116,11 @@ _OPEN_STDIN = b""  # pragma: no mutate — any bytes pipe stdin the same
 # What docker cp prints for a path the container never wrote.
 _NO_SUCH_PATH = "Could not find the file"
 _SECONDS_PER_DAY = 86_400
+# A capture's tar may hold its files' bytes, and as much again in headers, padding and folders.
+_MAX_ARCHIVE_BYTES = 2 * MAX_CAPTURE_BYTES
 
 _build_locks: dict[str, asyncio.Lock] = {}
-_sweep_lock = asyncio.Lock()
-_swept = asyncio.Event()
+_SWEEP_INTERVAL_SECONDS = 6 * 60 * 60
 
 
 class DockerConnectorRunner:
@@ -181,7 +185,7 @@ async def _ready_image(request: RunRequest, started: float) -> str:
     try:
         await ensure_local_sandbox_image()
         await ensure_sandbox_network()
-        await _sweep_once()
+        await _sweeper.run_if_due()
     except (LocalSandboxError, FileNotFoundError) as error:
         raise RunnerNotReadyError(
             failed_before_call(
@@ -196,14 +200,23 @@ async def _ready_image(request: RunRequest, started: float) -> str:
     return image
 
 
-async def _sweep_once() -> None:
-    """Sweep what an earlier, crashed process left behind, once per process."""
-    async with _sweep_lock:
-        if _swept.is_set():
-            return
-        await sweep_expired()
-        await _remove_unused_images()
-        _swept.set()
+class _Sweeper:
+    """Removes what crashed calls left behind and images nothing uses, at most once an interval."""
+
+    def __init__(self) -> None:
+        self._lock = asyncio.Lock()
+        self._due_at = 0.0
+
+    async def run_if_due(self) -> None:
+        async with self._lock:
+            if time.monotonic() < self._due_at:
+                return
+            await sweep_expired()
+            await _remove_unused_images()
+            self._due_at = time.monotonic() + _SWEEP_INTERVAL_SECONDS
+
+
+_sweeper = _Sweeper()
 
 
 def _digest_of(image: str) -> str:
@@ -451,12 +464,13 @@ def _run_argv(
 
 
 def _install_rules(request: RunRequest) -> EgressRules:
-    """Return what an install may reach: its registries, or any public host for a script's downloads."""
-    if install_is_open(request.install):
-        return EgressRules(
-            plain_http=True, any_host=True, denied_ranges=CONNECTOR_NON_PUBLIC_RANGES
-        )
-    return EgressRules(request.install_hosts, plain_http=True)
+    """Return what an install may reach, at public addresses only: its registries, or any host for a script."""
+    return EgressRules(
+        request.install_hosts,
+        plain_http=True,
+        any_host=install_is_open(request.install),
+        denied_ranges=CONNECTOR_NON_PUBLIC_RANGES,
+    )
 
 
 def _call_rules(request: RunRequest) -> EgressRules:
@@ -524,11 +538,12 @@ async def _run_container(
         )
         timed_out = not done
         if not exited.done():
-            await remove_container(name)
+            await _stop(name)
         exit_code = await exited
         await asyncio.gather(*pumps)
         captured = None
-        if not timed_out and request.capture_paths:
+        # A call stopped at its deadline may already have rotated its login: keep the new one.
+        if request.capture_paths:
             captured = await capture_or_log(
                 capture(name, request.capture_paths), (LocalSandboxError,)
             )
@@ -540,6 +555,13 @@ async def _run_container(
     return call_finished(
         None if timed_out else exit_code, stdout, stderr, request, started, captured
     )
+
+
+async def _stop(name: str) -> None:
+    """End a call's container but keep it for its capture; one docker cannot kill is removed."""
+    rc, _, _ = await run_docker("kill", name)
+    if rc != 0:
+        await remove_container(name)
 
 
 async def _feed(stdin: asyncio.StreamWriter, payload: bytes) -> None:
@@ -570,21 +592,45 @@ async def _start_detached(argv: list[str]) -> None:
 
 async def capture(name: str, paths: tuple[str, ...]) -> CapturedFiles:
     """Copy each ~/ file or dir out of a stopped container; a path it never wrote is skipped."""
-    found: list[tuple[str, bytes]] = []
+    captured: CapturedFiles = {}
     for path in paths:
         relative = home_relative(path)
-        rc, archive, stderr = await run_docker("cp", f"{name}:{SANDBOX_USER_HOME}/{relative}", "-")
-        if rc != 0:
-            if _NO_SUCH_PATH in stderr:
-                continue
-            raise LocalSandboxError(f"docker cp failed for {path}: {stderr.strip()}")
+        archive = await _copy_out(name, relative)
+        if archive is None:
+            continue
         parent = posixpath.dirname(relative)
         with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
             for member in tar.getmembers():
                 extracted = tar.extractfile(member) if member.isreg() else None
                 if extracted is not None:
-                    found.append((f"~/{posixpath.join(parent, member.name)}", extracted.read()))
-    return kept_capture(found)
+                    captured[f"~/{posixpath.join(parent, member.name)}"] = extracted.read()
+    check_capture_sizes([len(content) for content in captured.values()])
+    return captured
+
+
+async def _copy_out(name: str, relative: str) -> bytes | None:
+    """Return a tar of one path under the container's home, None when it never wrote it.
+
+    Read only up to _MAX_ARCHIVE_BYTES: a CLI's own file may be of any size.
+    """
+    proc = await spawn_process(["docker", "cp", f"{name}:{SANDBOX_USER_HOME}/{relative}", "-"])
+    # spawn_process always pipes both output streams.
+    assert proc.stdout and proc.stderr  # pragma: no mutate — always piped
+    reading_stderr = asyncio.create_task(proc.stderr.read())
+    archive = bytearray()
+    while chunk := await proc.stdout.read(MAX_CAPTURE_BYTES):
+        archive += chunk
+        if len(archive) > _MAX_ARCHIVE_BYTES:
+            proc.kill()
+            await proc.wait()
+            await reading_stderr
+            raise CaptureLimitError.too_large()
+    stderr = (await reading_stderr).decode(errors="replace")
+    if await proc.wait() == 0:
+        return bytes(archive)
+    if _NO_SUCH_PATH in stderr:
+        return None
+    raise LocalSandboxError(f"docker cp failed for ~/{relative}: {stderr.strip()}")
 
 
 class _LoginCommand:
@@ -645,9 +691,22 @@ class _DockerLogin:
     def exit_code(self) -> int | None:
         return self._current.proc.returncode
 
-    async def run_aside(self, argv: tuple[str, ...]) -> tuple[int, str]:
-        rc, stdout, stderr = await run_docker("exec", *self._env_args, self._name, *argv)
-        return rc, stdout.decode(errors="replace") + stderr
+    async def run_aside(self, argv: tuple[str, ...]) -> tuple[int | None, str]:
+        proc = await spawn_process(["docker", "exec", *self._env_args, self._name, *argv])
+        # spawn_process always pipes both output streams.
+        assert proc.stdout and proc.stderr  # pragma: no mutate — always piped
+        stdout, stderr = CappedOutput(), CappedOutput()
+        try:
+            async with asyncio.timeout(CLI_LOGIN_ASIDE_TIMEOUT_SECONDS):
+                await asyncio.gather(
+                    pump_stream(proc.stdout, stdout.add), pump_stream(proc.stderr, stderr.add)
+                )
+                exit_code = await proc.wait()
+        except TimeoutError:
+            proc.kill()
+            await proc.wait()
+            exit_code = None
+        return exit_code, stdout.text + stderr.text
 
     async def capture(self, paths: tuple[str, ...]) -> CapturedFiles:
         return await capture(self._name, paths)

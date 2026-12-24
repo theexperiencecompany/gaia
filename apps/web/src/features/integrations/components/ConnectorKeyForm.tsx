@@ -11,8 +11,10 @@ interface ConnectorKeyFormProps {
   fields: CredentialField[];
   submitLabel: string;
   isPending: boolean;
-  /** The server's refusal, shown under the fields; the refused secrets clear, plain values stay. */
+  /** Why the last try failed, shown under the fields. */
   error: string | null;
+  /** The service rejected the key: its secrets clear, plain values stay. Any other failure keeps both. */
+  isRefused: boolean;
   onSubmit: (values: Record<string, string>) => void;
   /** Told what is typed so far, for a card that shows where the credential will go. */
   onValuesChange?: (values: Record<string, string>) => void;
@@ -30,6 +32,7 @@ export function ConnectorKeyForm({
   submitLabel,
   isPending,
   error,
+  isRefused,
   onSubmit,
   onValuesChange,
   size,
@@ -39,7 +42,7 @@ export function ConnectorKeyForm({
   const firstField = useRef<HTMLElement | null>(null);
   const wasPending = useRef(false);
   useEffect(() => {
-    if (wasPending.current && !isPending && error) {
+    if (wasPending.current && !isPending && isRefused) {
       setValues((current) =>
         Object.fromEntries(
           Object.entries(current).filter(
@@ -50,7 +53,7 @@ export function ConnectorKeyForm({
       firstField.current?.focus();
     }
     wasPending.current = isPending;
-  }, [isPending, error, fields]);
+  }, [isPending, isRefused, fields]);
 
   const isComplete = fields.every((field) => values[field.name]?.trim());
   const isInline = size === "sm" && fields.length === 1;
@@ -60,7 +63,6 @@ export function ConnectorKeyForm({
       variant="primary"
       isPending={isPending}
       isDisabled={!isComplete}
-      className={isInline ? undefined : STACKED_BUTTON_PLACEMENT[size]}
     >
       {submitLabel}
     </GaiaButton>
@@ -89,7 +91,7 @@ export function ConnectorKeyForm({
               setValues(next);
               onValuesChange?.(next);
             }}
-            isInvalid={!!error}
+            isInvalid={isRefused}
             isDisabled={isPending}
             size={size}
             isLabelHidden={isInline}
@@ -110,7 +112,9 @@ export function ConnectorKeyForm({
           {error}
         </p>
       )}
-      {!isInline && button}
+      {!isInline && (
+        <div className={STACKED_BUTTON_PLACEMENT[size]}>{button}</div>
+      )}
     </Form>
   );
 }

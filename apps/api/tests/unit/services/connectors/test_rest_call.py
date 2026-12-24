@@ -797,3 +797,25 @@ def test_the_connection_goes_to_the_resolved_address_under_the_hosts_name(
     ]
     assert {request.extensions["sni_hostname"] for request in dialed} == {"api.example.org"}
     assert ran.stderr == "request failed: refused\n"
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        ["--query", "_method=DELETE"],
+        ["--header", "X-HTTP-Method-Override: DELETE"],
+        ["--header", "x-method-override: DELETE"],
+        ["--form", "_method=DELETE"],
+        ["--json", '{"_method": "DELETE"}'],
+        # Abbreviated, a body would go out that the approval card never showed.
+        ["--jso", "{}"],
+    ],
+)
+def test_a_call_cannot_ask_the_server_for_a_method_the_user_was_not_shown(
+    options: list[str],
+) -> None:
+    auth = bind(_RESEND, KeyCredential(values={"api_key": _SECRET})).rest
+    assert auth is not None
+
+    with pytest.raises(RestUsageError):
+        build_request(["GET", "/posts/1", *options], auth)

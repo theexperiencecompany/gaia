@@ -18,7 +18,8 @@ from app.services.mcp.credential_cipher import (
 KEY_1 = Fernet.generate_key().decode()
 KEY_2 = Fernet.generate_key().decode()
 SECRET = "ghp_live-token-0123456789abcdef"
-CELL = CredentialCell("user-a", "github", CredentialColumn.ACCESS_TOKEN)
+CELL = CredentialCell("user-a", "github", CredentialColumn.CREDENTIAL)
+TOKEN_CELL = CredentialCell("user-a", "github", CredentialColumn.ACCESS_TOKEN)
 
 
 def _ring(current_id: int = 1, others: dict[int, str] | None = None) -> KeyRing:
@@ -54,7 +55,31 @@ def test_a_value_sealed_by_an_earlier_release_still_opens() -> None:
     key = "q83vEjRWeJq83vEjRWeJq83vEjRWeJq83vEjRWeJq80="  # pragma: allowlist secret
     stored = "v2.1.AF50QJ39pma_9w68ALDUL9zwrHPa_t4v0D57ZBknkmL6OskdUJTkOSCgGvCkC4fahbo_r-X9XmwDW0E="
 
-    assert KeyRing.from_settings(key, {}, 1).open(CELL, stored).plaintext == SECRET
+    assert KeyRing.from_settings(key, {}, 1).open(TOKEN_CELL, stored).plaintext == SECRET
+
+
+@pytest.mark.parametrize("column", [CredentialColumn.ACCESS_TOKEN, CredentialColumn.REFRESH_TOKEN])
+def test_a_token_is_written_as_the_previous_release_reads_it(column: CredentialColumn) -> None:
+    # Its replicas serve beside this release during a deploy, and again after a rollback.
+    ring = _ring()
+    cell = CredentialCell("user-a", "github", column)
+    stored = ring.seal(cell, SECRET)
+
+    assert Fernet(KEY_1.encode()).decrypt(stored.encode()).decode() == SECRET
+    assert ring.open(cell, stored).plaintext == SECRET
+
+
+def test_a_registration_is_written_as_the_previous_release_reads_it() -> None:
+    cell = CredentialCell("user-a", "github", CredentialColumn.CLIENT_REGISTRATION)
+
+    assert _ring().seal(cell, '{"client_id": "cid"}') == '{"client_id": "cid"}'
+
+
+def test_a_rotated_ring_seals_every_column_under_its_new_key() -> None:
+    ring = _ring(2, {2: KEY_2})
+
+    for column in CredentialColumn:
+        assert ring.seal(CredentialCell("u", "i", column), SECRET).startswith("v2.2.")
 
 
 def test_two_seals_of_one_value_differ() -> None:
@@ -66,12 +91,11 @@ def test_two_seals_of_one_value_differ() -> None:
 @pytest.mark.parametrize(
     "elsewhere",
     [
-        CredentialCell("user-b", "github", CredentialColumn.ACCESS_TOKEN),
-        CredentialCell("user-a", "gitlab", CredentialColumn.ACCESS_TOKEN),
-        CredentialCell("user-a", "github", CredentialColumn.REFRESH_TOKEN),
-        CredentialCell("user-a", "github", CredentialColumn.CREDENTIAL),
+        CredentialCell("user-b", "github", CredentialColumn.CREDENTIAL),
+        CredentialCell("user-a", "gitlab", CredentialColumn.CREDENTIAL),
+        TOKEN_CELL,
     ],
-    ids=["another user", "another integration", "another column", "the connector column"],
+    ids=["another user", "another integration", "another column"],
 )
 def test_a_value_copied_to_another_cell_does_not_open(elsewhere: CredentialCell) -> None:
     ring = _ring()

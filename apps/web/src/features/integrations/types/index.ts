@@ -21,7 +21,7 @@ export type {
 
 export type { IntegrationStatusRecord as IntegrationStatus } from "@shared/types";
 
-/** Where a sign-in went: this tab is leaving for it, or the desktop app opened a browser. */
+/** Where a connect went: this tab is leaving for it, or a browser (desktop app) or its key form opened. */
 type SignInStarted = "redirecting" | "opened";
 
 /** `addIntegration`'s result: the API's answer plus the two client-side states. */

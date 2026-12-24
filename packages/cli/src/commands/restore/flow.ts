@@ -86,7 +86,7 @@ export function resolveRestoreFiles(
 export function restoreWarnings(files: ResolvedRestoreFiles): string[] {
   if (!files.postgresFile || files.apiEnvFile) return [];
   return [
-    "Restoring PostgreSQL without the backup's apps/api/.env: the stored provider credentials decrypt only under the INSTANCE_SECRET they were saved with. " +
+    "Restoring PostgreSQL without the backup's apps/api/.env: the stored provider credentials and the MCP and connector sign-ins decrypt only under the INSTANCE_SECRET and MCP_ENCRYPTION_KEY they were saved with. " +
       "If this install's apps/api/.env is not the one the dump was taken with, they will not decrypt. Pass the backup's api-env-<stamp>.env with --env, or restore with --from <dir>.",
   ];
 }

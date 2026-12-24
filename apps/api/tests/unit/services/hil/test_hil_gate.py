@@ -277,6 +277,7 @@ class TestAnAppsReadOnlyRun:
                 f"{MODULE}.resolve_tool",
                 AsyncMock(return_value=ResolvedTool(browser.name, browser, False)),
             ),
+            patch(f"{MODULE}.canonical_tool_name", AsyncMock(return_value=browser.name)),
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="allow")),
         ):
             result = await run_through_gate(self._request("browser-open"), handler)

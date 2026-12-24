@@ -26,7 +26,7 @@ from pydantic_core import to_jsonable_python
 from app.agents.tools.core.registry import get_tool_registry
 from app.agents.tools.execute.dispatch import _validate_args
 from app.agents.tools.execute.effect import effect_refusal, run_effect, writes_to_an_app
-from app.agents.tools.execute.resolver import resolve_tool
+from app.agents.tools.execute.resolver import canonical_tool_name, resolve_tool
 from app.agents.tools.tool_integration import tool_integration_id
 from app.config.oauth_config import get_integration_by_tool_slug
 from app.constants.browser import BROWSER_TOOLS
@@ -66,7 +66,11 @@ from app.services.hil.bridge import (
     announce_approval,
 )
 from app.services.hil.connector_describe import describe_connector_call
-from app.services.hil.connector_risk import ConnectorCall, read_connector_call
+from app.services.hil.connector_risk import (
+    ConnectorCall,
+    UnreadableConnectorCallError,
+    read_connector_call,
+)
 from app.services.hil.describe import describe_call
 from app.services.hil.draft_send import (
     SentDraft,
@@ -212,6 +216,17 @@ async def decide_tool_call(request: ToolCallRequest) -> ToolMessage | None:
     refused = await _read_only_refusal(request, call, configurable)
     if refused is not None:
         return refused
+    try:
+        # Dispatch runs a dashed name as its registry tool, so every rule below reads that tool's name.
+        call = replace(call, name=await canonical_tool_name(configurable.get("user_id"), call.name))
+    except Exception as e:  # an approval gate must fail closed
+        log.error(
+            f"{LogTag.HIL} Gate could not resolve the tool's name; denying",
+            name=call.name,
+            error=str(e),
+            error_type=type(e).__name__,
+        )
+        return _gate_error_message(call)
     if call.name in HIL_EXEMPT_TOOLS:
         return None
 
@@ -255,6 +270,11 @@ async def _policy_verdict(
     try:
         connector = await read_connector_call(context.user_id, call.name, call.args)
         policy = await resolve_policy(request, context.user_id, call.name, connector)
+    except UnreadableConnectorCallError:
+        # The model gets the schema's own correction; nothing the gate cannot read ever runs.
+        return await _invalid_args_message(request, context.user_id, call) or _gate_error_message(
+            call
+        )
     except Exception as e:  # an approval gate must fail closed
         log.error(
             f"{LogTag.HIL} Gate policy check failed; denying",

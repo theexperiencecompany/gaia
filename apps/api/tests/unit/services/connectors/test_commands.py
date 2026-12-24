@@ -161,15 +161,29 @@ def test_a_rest_read_and_write_plan_the_whole_call() -> None:
         ("DELETE", "/domains/d1"),
         ("DELETE", "/domains/d1"),
         True,
-        "DELETE /domains",
+        "DELETE /domains/d1",
     )
 
 
 @pytest.mark.parametrize(
     ("path", "command_type"),
-    [("emails", "POST /emails"), ("/emails?draft=1", "POST /emails"), ("/a/b/c", "POST /a")],
+    [
+        ("emails", "POST /emails"),
+        ("/emails?draft=1", "POST /emails"),
+        ("/a/b/c", "POST /a/b/c"),
+        ("/tickets/42.json", "POST /tickets/{id}"),
+        ("/charges/ch_3PqL9xKQz1/refund", "POST /charges/{id}/refund"),
+        ("/oauth2/v1/token", "POST /oauth2/v1/token"),
+        # Twilio: allowing a text must not allow a call or buying a number.
+        (
+            f"/2010-04-01/Accounts/AC{'0123456789abcdef' * 2}/Messages.json",
+            "POST /2010-04-01/Accounts/{id}/Messages.json",
+        ),
+    ],
 )
-def test_a_rest_write_is_typed_by_its_first_path_segment(path: str, command_type: str) -> None:
+def test_a_rest_write_is_typed_by_its_path_with_each_record_left_open(
+    path: str, command_type: str
+) -> None:
     assert plan_call(RESEND, ["POST", path]).command_type == command_type
 
 
@@ -205,8 +219,90 @@ def test_a_flag_with_its_value_attached_does_not_swallow_the_next_word() -> None
     assert plan_call(GH, ["--repo=o/r", "issue", "list"]).command_type == "issue list"
 
 
-def test_a_help_flag_after_a_flag_with_an_attached_value_is_help() -> None:
-    assert plan_call(GH, ["issue", "create", "--title=x", "--help"]).command_type == "help"
+@pytest.mark.parametrize(
+    "args",
+    [
+        # doppler run -- sh -c "…" _ --help: the flag is the inner program's, which runs.
+        ["run", "-p", "x", "--", "sh", "-c", "doppler secrets set K=v", "_", "--help"],
+        ["--debug", "remove", "help", "my-app", "--yes"],
+        ["help", "--exec", "rm"],
+        ["issue", "create", "--title=x", "--help"],
+        ["ssh", "Prod_Box", "--help"],
+    ],
+)
+def test_a_call_with_more_than_plain_subcommands_beside_the_help_flag_is_not_help(
+    args: list[str],
+) -> None:
+    assert plan_call(GH, args).is_write
+
+
+@pytest.mark.parametrize("args", [["-iXDELETE"], ["-if", "title=x"], ["-iX", "DELETE"]])
+def test_a_write_flag_hidden_in_a_short_flag_cluster_is_still_a_write(args: list[str]) -> None:
+    plan = plan_call(GH, ["api", "repos/o/r", *args])
+
+    assert (plan.is_write, plan.command_type) == (True, f"api {' '.join(args)}")
+
+
+def test_every_write_flag_is_in_the_type_so_an_allowed_edit_never_covers_a_delete() -> None:
+    plan = plan_call(GH, ["api", "repos/o/r", "-f", "a=b", "-X", "DELETE"])
+
+    assert plan.command_type == "api -f a=b -X DELETE"
+
+
+@pytest.mark.parametrize("flag", ["-XPOST", "--method", "--request=PUT", "--meth"])
+def test_picking_a_method_is_a_write_even_when_the_spec_forgot_to_say_so(flag: str) -> None:
+    spec = make_connector_spec("cli", risk={"read_commands": ["api"]})
+
+    assert plan_call(spec, ["api", "/x", flag, "DELETE"]).is_write
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["apps:destroy", "--app", "x"],
+        ["apps", "destroy", "--app", "x"],
+        ["messages", "send", "hi"],
+        ["--app", "ps:restart", "apps"],
+    ],
+)
+def test_a_read_prefix_never_covers_a_command_that_names_a_change(args: list[str]) -> None:
+    spec = make_connector_spec("cli", risk={"read_commands": ["apps", "messages", "messages send"]})
+
+    assert plan_call(spec, args).is_write
+
+
+def test_each_topic_command_is_its_own_type() -> None:
+    restart = plan_call(GH, ["ps:restart", "--app", "x"])
+    destroy = plan_call(GH, ["apps:destroy", "--app", "x"])
+
+    assert (restart.command_type, destroy.command_type) == ("ps:restart", "apps:destroy")
+
+
+@pytest.mark.parametrize(
+    ("args", "can_be_remembered"),
+    [
+        (["pr", "create"], True),
+        # The verb is behind a flag, in a passed-through command, or nowhere.
+        (["--debug", "apps:destroy", "mine"], False),
+        (["run", "--", "sh"], False),
+        (["--yes"], False),
+        (["api", "-f", f"body={'x' * 300}"], False),
+    ],
+)
+def test_only_a_call_whose_type_names_all_it_runs_can_be_always_allowed(
+    args: list[str], can_be_remembered: bool
+) -> None:
+    assert plan_call(GH, args).can_be_remembered is can_be_remembered
+
+
+@pytest.mark.parametrize("path", ["/chat.postMessage", "/conversations.create", "/records/delete/"])
+def test_a_get_to_an_endpoint_named_for_a_change_is_a_write(path: str) -> None:
+    assert plan_call(RESEND, ["GET", path]).is_write
+
+
+@pytest.mark.parametrize("path", ["/posts", "/users.list", "/settings", "/domains/d1"])
+def test_a_get_to_any_other_endpoint_is_a_read(path: str) -> None:
+    assert not plan_call(RESEND, ["GET", path]).is_write
 
 
 def test_a_help_flag_that_is_the_only_flags_value_is_not_help() -> None:

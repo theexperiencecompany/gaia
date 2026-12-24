@@ -1,6 +1,6 @@
 """Connect a connector: prove the user's credential with the spec's verify call, then store it."""
 
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from datetime import UTC, datetime
 import json
 
@@ -12,6 +12,7 @@ from app.constants.log_tags import LogTag
 from app.db.repositories.integrations import integration_repository
 from app.db.repositories.mcp_credentials import mcp_credentials_repository
 from app.db.repositories.user_integrations import user_integration_repository
+from app.db.repositories.users import user_repository
 from app.db.unit_of_work import unit_of_work
 from app.models.connector_auth import (
     AuthKind,
@@ -30,6 +31,7 @@ from app.models.integration_models import (
 )
 from app.schemas.integrations.responses import ConnectIntegrationResponse
 from app.services.analytics_service import capture
+from app.services.connectors.cli_login_state import forget_login
 from app.services.connectors.limits import ConnectorLimitError
 from app.services.connectors.selection import ConnectorRunnerUnavailableError
 from app.services.connectors.service import (
@@ -38,6 +40,8 @@ from app.services.connectors.service import (
     load_connector,
     run_with_credential,
 )
+from app.services.hil.tool_key import connector_key_prefix
+from app.services.integrations.catalog_lookup import is_shipped
 from app.services.integrations.hooks import IntegrationConnection
 from app.services.integrations.integration_accounts import save_accounts
 from app.services.integrations.integration_resolver import ResolvedIntegration
@@ -114,10 +118,16 @@ def failure_copy(name: str, failure: CallFailure, kind: AuthKind, secret_fields:
             return f"{name} didn't let GAIA check this {noun}. Make sure it can read."
 
 
-def connect_error(connector_id: str, name: str, message: str) -> ConnectIntegrationResponse:
+def connect_error(
+    connector_id: str, name: str, message: str, *, credential_refused: bool = False
+) -> ConnectIntegrationResponse:
     """Answer a connect that failed with the copy the card shows."""
     return ConnectIntegrationResponse(
-        status="error", integration_id=connector_id, name=name, error=message
+        status="error",
+        integration_id=connector_id,
+        name=name,
+        error=message,
+        credential_refused=credential_refused,
     )
 
 
@@ -140,9 +150,17 @@ async def connect_connector(
 
 
 async def verify_and_store(
-    user_id: str, doc: ResolvedIntegration, spec: ConnectorSpec, credential: ConnectorCredential
+    user_id: str,
+    doc: ResolvedIntegration,
+    spec: ConnectorSpec,
+    credential: ConnectorCredential,
+    *,
+    before_storing: Callable[[], Awaitable[None]] | None = None,
 ) -> ConnectIntegrationResponse:
-    """Prove the credential with the verify call; on success store it, name the account and resume."""
+    """Prove the credential with the verify call; on success store it, name the account and resume.
+
+    before_storing runs under the connection's lock and may raise to keep nothing.
+    """
     connector_id = doc.integration_id
     log.set_ns("connector", id=connector_id, action="connect", kind=spec.kind, auth=credential.kind)
     try:
@@ -176,9 +194,11 @@ async def verify_and_store(
                 if isinstance(credential, KeyCredential)
                 else 1,  # pragma: no mutate — only a key's copy reads the count
             ),
+            credential_refused=result.failure is CallFailure.AUTH,
         )
     identity = extract_identity(spec.verify.identity, result.stdout) or _UNNAMED_ACCOUNT
     before = await user_integration_repository.get_for_user(user_id, connector_id)
+    respecified = before is not None and not before.covers_connector(spec, shipped=is_shipped(spec))
     account_id = new_account_id()
     account = IntegrationAccount(
         id=account_id,
@@ -189,7 +209,11 @@ async def verify_and_store(
     )
     # The lock a disconnect and a login write-back hold too: a connect never lands over either.
     async with MCPTokenStore(user_id).grant_lock(connector_id).hold():
-        await _record_connection(user_id, doc, spec, result.refreshed or credential, account)
+        if before_storing is not None:
+            await before_storing()
+        await _record_connection(
+            user_id, doc, spec, result.refreshed or credential, account, respecified=respecified
+        )
     await invalidate_user_integration_caches(user_id)
     await publish_connected(
         IntegrationConnection(
@@ -227,8 +251,13 @@ async def _record_connection(
     spec: ConnectorSpec,
     credential: ConnectorCredential,
     account: IntegrationAccount,
+    *,
+    respecified: bool,
 ) -> None:
     """Store the credential, the approved spec, the account and (for its owner) the verification together."""
+    if respecified:
+        # An "always allow" was for the connector as it was: the same command may do more now.
+        await user_repository.drop_hil_allows(user_id, connector_key_prefix(doc.integration_id))
     await ConnectorCredentialStore(user_id).store(doc.integration_id, credential)
     await user_integration_repository.set_approved_connector(
         user_id,
@@ -242,11 +271,21 @@ async def _record_connection(
         ),
     )
     await save_accounts(user_id, doc.integration_id, [account], account.id)
-    # Only the owner's credential vouches for the spec they would publish.
-    if doc.created_by == user_id:
+    # Only the owner's credential vouches for the spec they would publish, and only as it was verified.
+    if doc.created_by == user_id and await _still_stored(doc.integration_id, spec):
         await integration_repository.update(
             doc.integration_id, IntegrationUpdate(connector_verified_at=datetime.now(UTC))
         )
+
+
+async def _still_stored(integration_id: str, spec: ConnectorSpec) -> bool:
+    """Say whether the owner's connector still is spec: they may have redefined it while it was verified."""
+    stored = await integration_repository.get_custom(integration_id)
+    return (
+        stored is not None
+        and stored.connector_config is not None
+        and stored.connector_config.trust_fingerprint() == spec.trust_fingerprint()
+    )
 
 
 async def disconnect_connector(user_id: str, connector_id: str, *, remove: bool) -> None:
@@ -254,6 +293,7 @@ async def disconnect_connector(user_id: str, connector_id: str, *, remove: bool)
     # Held past the commit: a login write-back between the two would restore the credential.
     async with MCPTokenStore(user_id).grant_lock(connector_id).hold():
         await _forget_connection(user_id, connector_id, remove=remove)
+    await forget_login(user_id, connector_id)
     log.set_ns("connector", id=connector_id, action="disconnect")
 
 
@@ -261,6 +301,7 @@ async def disconnect_connector(user_id: str, connector_id: str, *, remove: bool)
 async def _forget_connection(user_id: str, connector_id: str, *, remove: bool) -> None:
     """Delete the credential and the account or record it belongs to, in one transaction."""
     await mcp_credentials_repository.delete_for_integration(user_id, connector_id)
+    await user_repository.drop_hil_allows(user_id, connector_key_prefix(connector_id))
     if remove:
         await remove_user_integration(user_id, connector_id)
         await integration_repository.delete_abandoned(connector_id)

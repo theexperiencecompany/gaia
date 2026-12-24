@@ -3,12 +3,11 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, ValidationError
 
 from app.constants.connectors import (
     DEFINE_CONNECTOR_TOOL,
     RUN_CONNECTOR_TOOL,
-    SDK_SCRIPT_COMMAND_TYPE,
 )
 from app.db.repositories.integrations import integration_repository
 from app.models.connector_models import ConnectorSpec
@@ -22,17 +21,21 @@ from app.services.hil.tool_key import ConnectorCommand, connector_command_key
 
 
 class _RunConnectorArgs(BaseModel):
-    """A run_connector call's arguments as the tool takes them; anything else is unrunnable."""
+    """A run_connector call's arguments, coerced exactly as the tool's own schema coerces them."""
 
-    connector_id: str = Field(strict=True)
-    argv: list[str] = Field(strict=True)
-    timeout_seconds: int | None = Field(default=None, strict=True)
+    connector_id: str
+    argv: list[str]
+    timeout_seconds: int | None = None
 
 
 class _DefineConnectorArgs(BaseModel):
     """The spec of a define_connector call, validated as the tool validates it."""
 
     spec: ConnectorSpec
+
+
+class UnreadableConnectorCallError(ValueError):
+    """Raised for run_connector arguments the gate cannot read: it must refuse them, never let them through."""
 
 
 @dataclass(frozen=True)
@@ -43,21 +46,24 @@ class ConnectorCall:
     plan: CallPlan
     # What one "always allow" covers: this connector and this command type.
     key: str
-    # A script cannot be classified and a long call is the user's to allow each time, so no
-    # remembered approval may cover either.
+    # A call whose type hides part of what runs (a script, a passed-through command) and a long
+    # call are the user's to allow each time, so no remembered approval may cover either.
     always_asks: bool
 
 
 async def read_connector_call(
     user_id: str, tool_name: str, args: Mapping[str, object] | None
 ) -> ConnectorCall | None:
-    """Read a run_connector call against its connector's spec; None for any other tool or an unrunnable call."""
+    """Read a run_connector call against its connector's spec; None for any other tool or a call the tool refuses.
+
+    Raises UnreadableConnectorCallError when the arguments do not fit the tool's schema.
+    """
     if tool_name != RUN_CONNECTOR_TOOL:
         return None
     try:
         call = _RunConnectorArgs.model_validate(args)
-    except ValidationError:
-        return None
+    except ValidationError as error:
+        raise UnreadableConnectorCallError(str(error)) from error
     connector_id = call.connector_id
     try:
         connector, spec = await load_connector(user_id, connector_id)
@@ -74,7 +80,7 @@ async def read_connector_call(
         connector_name=connector.name,
         plan=plan,
         key=connector_command_key(ConnectorCommand(connector_id, plan.command_type)),
-        always_asks=plan.command_type == SDK_SCRIPT_COMMAND_TYPE or plan.runs_long,
+        always_asks=(plan.is_write and not plan.can_be_remembered) or plan.runs_long,
     )
 
 
