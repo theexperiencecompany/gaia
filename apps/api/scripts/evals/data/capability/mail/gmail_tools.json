@@ -1,0 +1,557 @@
+{
+  "GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID": {
+    "description": "Fetches a Gmail message by its message ID in the requested format and returns formatted message details. Available fields depend on the format.",
+    "args": {
+      "properties": {
+        "format": {
+          "default": "full",
+          "description": "Format for message content. 'minimal': lightest (ID, thread ID, labels only). 'metadata': headers and message metadata without body content - ideal for summarization, analysis, or when you only need subject/sender/timestamp (recommended for most use cases). 'full': complete MIME structure with 50+ headers, nested parts, and base64url-encoded body data - heavy payload, only use when you need the complete raw MIME structure for parsing attachments or body content. 'raw': entire RFC 2822 formatted message as base64url string. Please provide a value of type string.",
+          "type": "string"
+        },
+        "message_id": {
+          "description": "The Gmail API message ID (hexadecimal string, typically 15-16 characters like '19b11732c1b578fd'). Must be obtained from Gmail API responses (e.g., List Messages, Search Messages). Do NOT use email subjects, dates, sender names, or custom identifiers. Do NOT use `threadId` (use GMAIL_FETCH_MESSAGE_BY_THREAD_ID for threads), the Message-ID email header, or any fabricated value — only IDs from Gmail API list/search responses. Please provide a value of type string. This parameter is required.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "message_id"
+      ],
+      "type": "object"
+    }
+  },
+  "GMAIL_CREATE_EMAIL_DRAFT": {
+    "description": "Creates a Gmail draft with optional recipients, subject, plain or HTML body, attachments, and threading. When a requested thread cannot be fetched, the draft is created without threading; a provided subject is used instead of the thread subject.",
+    "args": {
+      "$defs": {
+        "GeneratedModel": {
+          "properties": {
+            "workspace_path": {
+              "default": null,
+              "description": "Path to a file in the current session workspace (relative to /workspace).",
+              "type": "string"
+            },
+            "url": {
+              "default": null,
+              "description": "A fetchable URL to the file, e.g. a Google Drive download link.",
+              "type": "string"
+            },
+            "name": {
+              "default": null,
+              "description": "Optional filename to use for the attachment.",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "properties": {
+        "cc": {
+          "default": [],
+          "description": "Carbon Copy (CC) recipients' email addresses. Each must be a valid email address (e.g., 'user@example.com') or display name format (e.g., 'John Doe <user@example.com>'). Plain names without email addresses are NOT valid. Optional for drafts (recipients can be added later before sending).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "bcc": {
+          "default": [],
+          "description": "Blind Carbon Copy (BCC) recipients' email addresses. Each must be a valid email address (e.g., 'user@example.com') or display name format (e.g., 'Bob Jones <user@example.com>'). Plain names without email addresses are NOT valid. Optional for drafts (recipients can be added later before sending).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "body": {
+          "default": null,
+          "description": "Email body content (plain text or HTML); `is_html` must be True if HTML. Optional - drafts can be created without a body and edited later before sending. Can also be provided as 'message_body'. Please provide a value of type string.",
+          "type": "string"
+        },
+        "subject": {
+          "description": "Email subject line. Required: write a clear, specific subject that summarizes the email. Never leave it blank. Please provide a value of type string. This parameter is required.",
+          "type": "string"
+        },
+        "thread_id": {
+          "default": null,
+          "description": "ID of an existing Gmail thread to reply to; omit for new thread. If the thread ID is invalid or inaccessible, the draft will be created as a new thread instead of failing. Please provide a value of type string.",
+          "type": "string"
+        },
+        "recipient_email": {
+          "default": null,
+          "description": "Primary recipient's email address. Must be a valid email address (e.g., 'user@example.com') or display name format (e.g., 'John Doe <user@example.com>'). A plain name without an email address (e.g., 'John Doe') is NOT valid - the '@' symbol and domain are required. Optional for drafts (recipients can be added later before sending). Use extra_recipients if you want to send to multiple recipients. Please provide a value of type string.",
+          "type": "string"
+        },
+        "extra_recipients": {
+          "default": [],
+          "description": "Additional 'To' recipients' email addresses (not Cc or Bcc). Each must be a valid email address (e.g., 'user@example.com'), display name format (e.g., 'Jane Doe <user@example.com>'), or 'me' for the authenticated user. Plain names without email addresses are NOT valid. Should only be used if recipient_email is also provided.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "include_signature": {
+          "default": true,
+          "description": "Append the sender's Gmail signature (the 'Send mail as' signature configured in Gmail settings) to the message body, ahead of any quoted or forwarded content. Skipped when the body already ends with that signature, when no signature is configured, or when the connection lacks permission to read Gmail settings. Set to false to send the body exactly as provided. Please provide a value of type boolean.",
+          "type": "boolean"
+        },
+        "attachments": {
+          "default": null,
+          "description": "Files to attach. Each item references ONE file by EITHER 'workspace_path' (a file in the current session workspace, e.g. one the user uploaded or an agent saved there) OR 'url' (a fetchable link). To attach a Google Drive file, first call GOOGLEDRIVE_DOWNLOAD_FILE and pass the download URL it returns as 'url'. Total message size must stay under 25 MB.",
+          "items": {
+            "$ref": "#/$defs/GeneratedModel"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "subject"
+      ],
+      "type": "object"
+    }
+  },
+  "GMAIL_UPDATE_DRAFT": {
+    "description": "Updates a Gmail draft by ID by replacing its message. The tool reads the existing draft to preserve omitted recipients, subject and body where applicable, but existing attachments are not preserved unless supplied again.",
+    "args": {
+      "$defs": {
+        "GeneratedModel": {
+          "properties": {
+            "workspace_path": {
+              "default": null,
+              "description": "Path to a file in the current session workspace (relative to /workspace).",
+              "type": "string"
+            },
+            "url": {
+              "default": null,
+              "description": "A fetchable URL to the file, e.g. a Google Drive download link.",
+              "type": "string"
+            },
+            "name": {
+              "default": null,
+              "description": "Optional filename to use for the attachment.",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "properties": {
+        "cc": {
+          "default": [],
+          "description": "Carbon Copy (CC) recipients' email addresses. Each must be a valid email address or display name format.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "bcc": {
+          "default": [],
+          "description": "Blind Carbon Copy (BCC) recipients' email addresses. Each must be a valid email address or display name format.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "body": {
+          "default": null,
+          "description": "Email body content (plain text or HTML); is_html must be True if HTML. If not provided, previous body is preserved. Can also be provided as 'message_body'. Please provide a value of type string.",
+          "type": "string"
+        },
+        "is_html": {
+          "default": false,
+          "description": "Set to True if body is already formatted HTML. When False, plain text newlines are auto-converted to <br/> tags. Please provide a value of type boolean.",
+          "type": "boolean"
+        },
+        "subject": {
+          "default": null,
+          "description": "Email subject line. If not provided, previous subject is preserved. Please provide a value of type string.",
+          "type": "string"
+        },
+        "draft_id": {
+          "description": "The ID of the draft to update. Must be a valid draft ID from GMAIL_LIST_DRAFTS or GMAIL_CREATE_EMAIL_DRAFT. Please provide a value of type string. This parameter is required.",
+          "type": "string"
+        },
+        "thread_id": {
+          "default": null,
+          "description": "ID of an existing Gmail thread. If provided, the draft will be part of this thread. Please provide a value of type string.",
+          "type": "string"
+        },
+        "recipient_email": {
+          "default": null,
+          "description": "Primary recipient's email address. Must be a valid email address (e.g., 'user@example.com') or display name format (e.g., 'John Doe <user@example.com>'). Optional - if not provided, previous recipients are preserved. Please provide a value of type string.",
+          "type": "string"
+        },
+        "extra_recipients": {
+          "default": [],
+          "description": "Additional 'To' recipients' email addresses. Each must be a valid email address or display name format. Should only be used if recipient_email is also provided.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "include_signature": {
+          "default": true,
+          "description": "Append the sender's Gmail signature (the 'Send mail as' signature configured in Gmail settings) to the message body, ahead of any quoted or forwarded content. Skipped when the body already ends with that signature, when no signature is configured, or when the connection lacks permission to read Gmail settings. Set to false to send the body exactly as provided. Please provide a value of type boolean.",
+          "type": "boolean"
+        },
+        "attachments": {
+          "default": null,
+          "description": "Files to attach. Each item references ONE file by EITHER 'workspace_path' (a file in the current session workspace, e.g. one the user uploaded or an agent saved there) OR 'url' (a fetchable link). To attach a Google Drive file, first call GOOGLEDRIVE_DOWNLOAD_FILE and pass the download URL it returns as 'url'. Total message size must stay under 25 MB.",
+          "items": {
+            "$ref": "#/$defs/GeneratedModel"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "draft_id"
+      ],
+      "type": "object"
+    }
+  },
+  "GMAIL_GET_DRAFT": {
+    "description": "Retrieves a single Gmail draft by its ID. Use this to fetch and inspect draft content before sending via GMAIL_SEND_DRAFT. The format parameter controls the level of detail returned.",
+    "args": {
+      "properties": {
+        "format": {
+          "default": "full",
+          "description": "Format for the draft message: 'minimal' (ID/labels only), 'full' (complete data with parsed payload), 'raw' (base64url-encoded RFC 2822 format), 'metadata' (ID/labels/headers only). Please provide a value of type string.",
+          "type": "string"
+        },
+        "draft_id": {
+          "description": "The ID of the draft to retrieve. Draft IDs are typically alphanumeric strings (e.g., 'r99885592323229922'). Use GMAIL_LIST_DRAFTS to retrieve valid draft IDs. Please provide a value of type string. This parameter is required.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "draft_id"
+      ],
+      "type": "object"
+    }
+  },
+  "GMAIL_LIST_DRAFTS": {
+    "description": "Retrieves a paginated list of email drafts from a user's Gmail account. Use verbose=true to get full draft details including subject, body, sender, and timestamp. Draft ordering is non-guaranteed; iterate using page_token until it is absent to retrieve all drafts. Newly created drafts may not appear immediately. Rapid calls may trigger 403 userRateLimitExceeded or 429 errors; apply exponential backoff (1s, 2s, 4s) before retrying.",
+    "args": {
+      "properties": {
+        "verbose": {
+          "default": false,
+          "description": "If true, fetches full draft details including subject, sender, recipient, body, and timestamp. If false, returns only draft IDs (faster). Increases response payload size; tune max_results accordingly. Use verbose=true before destructive operations to confirm draft identity by subject, recipient, and timestamp. Please provide a value of type boolean.",
+          "type": "boolean"
+        },
+        "page_token": {
+          "default": "",
+          "description": "Token from a previous response to retrieve a specific page of drafts. Ordering is non-guaranteed; continue paginating until page_token is absent in the response to retrieve all drafts. Please provide a value of type string.",
+          "type": "string"
+        },
+        "max_results": {
+          "default": 1,
+          "description": "Maximum number of drafts to return per page. Please provide a value of type integer.",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "GMAIL_SEND_EMAIL": {
+    "description": "Sends an email immediately through Gmail to specified To, Cc, or Bcc recipients, with a subject or body and optional attachments. Supports plain text or HTML and may append the configured Gmail signature; attachments are limited to 20 MiB in total before encoding.\n\nIMPORTANT WORKFLOW: Unless the user explicitly requests immediate sending, prefer creating a draft first using GMAIL_CREATE_EMAIL_DRAFT for user review. If a draft was already created in the current conversation, use GMAIL_SEND_DRAFT with the draft_id instead of this tool.",
+    "args": {
+      "$defs": {
+        "GeneratedModel": {
+          "properties": {
+            "workspace_path": {
+              "default": null,
+              "description": "Path to a file in the current session workspace (relative to /workspace).",
+              "type": "string"
+            },
+            "url": {
+              "default": null,
+              "description": "A fetchable URL to the file, e.g. a Google Drive download link.",
+              "type": "string"
+            },
+            "name": {
+              "default": null,
+              "description": "Optional filename to use for the attachment.",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "properties": {
+        "cc": {
+          "default": [],
+          "description": "Carbon Copy (CC) recipients' email addresses. At least one of 'to'/'recipient_email', 'cc', or 'bcc' must be provided.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "bcc": {
+          "default": [],
+          "description": "Blind Carbon Copy (BCC) recipients' email addresses. At least one of 'to'/'recipient_email', 'cc', or 'bcc' must be provided.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "body": {
+          "default": null,
+          "description": "Email content (plain text or HTML). Either subject or body must be provided for the email to be sent. If HTML, `is_html` must be `True`. Please provide a value of type string.",
+          "type": "string"
+        },
+        "subject": {
+          "description": "Email subject line. Required: write a clear, specific subject that summarizes the email. Never leave it blank. Please provide a value of type string. This parameter is required.",
+          "type": "string"
+        },
+        "from_email": {
+          "default": null,
+          "description": "Sender email address for the 'From' header. Provide the connected account's primary email address or a verified alias configured in Gmail's 'Send mail as' settings. When omitted, the action attempts to resolve the primary email address from the authenticated Gmail profile. Please provide a value of type string.",
+          "type": "string"
+        },
+        "recipient_email": {
+          "default": null,
+          "description": "Primary recipient's email address. You can also use 'to' as an alias for this parameter. At least one of 'to'/'recipient_email', 'cc', or 'bcc' must be provided. Use extra_recipients if you want to send to multiple recipients. Use the special value 'me' to send to your own authenticated email address. Must be a full user@domain address; 'me' is not valid here and will fail. Please provide a value of type string.",
+          "type": "string"
+        },
+        "extra_recipients": {
+          "default": [],
+          "description": "Additional 'To' recipients' email addresses (not Cc or Bcc). Should only be used if recipient_email is also provided.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "include_signature": {
+          "default": true,
+          "description": "Append the sender's Gmail signature (the 'Send mail as' signature configured in Gmail settings) to the message body, ahead of any quoted or forwarded content. Skipped when the body already ends with that signature, when no signature is configured, or when the connection lacks permission to read Gmail settings. Set to false to send the body exactly as provided. Please provide a value of type boolean.",
+          "type": "boolean"
+        },
+        "attachments": {
+          "default": null,
+          "description": "Files to attach. Each item references ONE file by EITHER 'workspace_path' (a file in the current session workspace, e.g. one the user uploaded or an agent saved there) OR 'url' (a fetchable link). To attach a Google Drive file, first call GOOGLEDRIVE_DOWNLOAD_FILE and pass the download URL it returns as 'url'. Total message size must stay under 25 MB.",
+          "items": {
+            "$ref": "#/$defs/GeneratedModel"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "subject"
+      ],
+      "type": "object"
+    }
+  },
+  "GMAIL_REPLY_TO_THREAD": {
+    "description": "Sends a reply to a Gmail thread using its original subject and quoting the last returned message. Requires a thread ID and at least one recipient, and supports optional file attachments.",
+    "args": {
+      "$defs": {
+        "GeneratedModel": {
+          "properties": {
+            "workspace_path": {
+              "default": null,
+              "description": "Path to a file in the current session workspace (relative to /workspace).",
+              "type": "string"
+            },
+            "url": {
+              "default": null,
+              "description": "A fetchable URL to the file, e.g. a Google Drive download link.",
+              "type": "string"
+            },
+            "name": {
+              "default": null,
+              "description": "Optional filename to use for the attachment.",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "properties": {
+        "cc": {
+          "default": [],
+          "description": "Carbon Copy (CC) recipients' email addresses in format 'user@domain.com'. Each address must include both username and domain separated by '@'. At least one of cc, bcc, or recipient_email must be provided.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "bcc": {
+          "default": [],
+          "description": "Blind Carbon Copy (BCC) recipients' email addresses in format 'user@domain.com'. Each address must include both username and domain separated by '@'. At least one of cc, bcc, or recipient_email must be provided.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "thread_id": {
+          "description": "Identifier of the Gmail thread for the reply. Must be a valid hexadecimal string, typically 15-16 characters long (e.g., '169eefc8138e68ca'). Prefixes like 'msg-f:' or 'thread-f:' are automatically stripped. Note: Format validation only checks the ID structure; the thread must also exist and be accessible in your Gmail account. Use GMAIL_LIST_THREADS or GMAIL_FETCH_EMAILS to retrieve valid thread IDs. Must be a threadId, not a messageId; passing a messageId can cause the reply to fail or start an unintended new thread. Please provide a value of type string. This parameter is required.",
+          "type": "string"
+        },
+        "message_body": {
+          "default": "",
+          "description": "Content of the reply message, either plain text or HTML. Please provide a value of type string.",
+          "type": "string"
+        },
+        "recipient_email": {
+          "default": null,
+          "description": "Primary recipient's email address in format 'user@domain.com'. Must include both username and domain separated by '@'. Required if cc and bcc is not provided, else can be optional. Use extra_recipients if you want to send to multiple recipients. Please provide a value of type string.",
+          "type": "string"
+        },
+        "extra_recipients": {
+          "default": [],
+          "description": "Additional 'To' recipients' email addresses in format 'user@domain.com' (not Cc or Bcc). Each address must include both username and domain separated by '@'. Should only be used if recipient_email is also provided.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "include_signature": {
+          "default": true,
+          "description": "Append the sender's Gmail signature (the 'Send mail as' signature configured in Gmail settings) to the message body, ahead of any quoted or forwarded content. Skipped when the body already ends with that signature, when no signature is configured, or when the connection lacks permission to read Gmail settings. Set to false to send the body exactly as provided. Please provide a value of type boolean.",
+          "type": "boolean"
+        },
+        "attachments": {
+          "default": null,
+          "description": "Files to attach. Each item references ONE file by EITHER 'workspace_path' (a file in the current session workspace, e.g. one the user uploaded or an agent saved there) OR 'url' (a fetchable link). To attach a Google Drive file, first call GOOGLEDRIVE_DOWNLOAD_FILE and pass the download URL it returns as 'url'. Total message size must stay under 25 MB.",
+          "items": {
+            "$ref": "#/$defs/GeneratedModel"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "thread_id"
+      ],
+      "type": "object"
+    }
+  },
+  "GMAIL_SEND_DRAFT": {
+    "description": "Sends an existing Gmail draft immediately to the recipients already in its To, Cc, and Bcc headers. The draft's recipients and content cannot be changed by this action; confirm them before sending.",
+    "args": {
+      "properties": {
+        "draft_id": {
+          "description": "The ID of the draft to send. Draft IDs are typically alphanumeric strings (e.g., 'r99885592323229922'). Important: Do not confuse draft_id with message_id - they are different identifiers. Use GMAIL_LIST_DRAFTS to retrieve valid draft IDs, or GMAIL_CREATE_EMAIL_DRAFT to create a new draft and get its ID. IMPORTANT: The draft MUST already have recipients (To, Cc, or Bcc) set - this action cannot add or override recipients. If the draft has no recipients, first create a new draft with recipients using GMAIL_CREATE_EMAIL_DRAFT, or use GMAIL_SEND_EMAIL to send a new email directly. Please provide a value of type string. This parameter is required.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "draft_id"
+      ],
+      "type": "object"
+    }
+  },
+  "GMAIL_DELETE_DRAFT": {
+    "description": "Permanently deletes a specific Gmail draft using its ID with no recovery possible; verify the correct `draft_id` and obtain explicit user confirmation before calling. Ensure the draft exists and the user has necessary permissions for the given `user_id`.",
+    "args": {
+      "properties": {
+        "draft_id": {
+          "description": "Immutable ID of the draft to delete. Must be obtained from GMAIL_LIST_DRAFTS or GMAIL_CREATE_EMAIL_DRAFT actions. Draft IDs typically have an 'r' prefix (e.g., 'r-1234567890' or 'r1234567890'). Draft IDs differ from message IDs used in GMAIL_BATCH_DELETE_MESSAGES — do not interchange. When multiple similar drafts exist, confirm the exact ID via GMAIL_LIST_DRAFTS before deleting. Please provide a value of type string. This parameter is required.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "draft_id"
+      ],
+      "type": "object"
+    }
+  },
+  "GMAIL_ADD_LABEL_TO_EMAIL": {
+    "description": "Adds and/or removes specified Gmail labels for a message; ensure `message_id` and all `label_ids` are valid (use 'listLabels' for custom label IDs).",
+    "args": {
+      "properties": {
+        "message_id": {
+          "description": "Immutable ID of the message to modify. Gmail message IDs are hexadecimal strings (e.g., '1a2b3c4d5e6f7890'). IMPORTANT: Do NOT use UUIDs (32-character strings like '093ca4662b214d5eba8f4ceeaad63433'), thread IDs, or internal system IDs - these will cause 'Invalid id value' errors. Obtain valid message IDs from: (1) 'GMAIL_FETCH_EMAILS' response 'messageId' field, (2) 'GMAIL_FETCH_MESSAGE_BY_THREAD_ID' response, or (3) 'GMAIL_LIST_THREADS' and then fetching thread messages. Please provide a value of type string. This parameter is required.",
+          "type": "string"
+        },
+        "add_label_ids": {
+          "default": [],
+          "description": "Label IDs to add (IDs, not display names). System labels: INBOX, SPAM, TRASH, UNREAD, STARRED, IMPORTANT, CATEGORY_PERSONAL, CATEGORY_SOCIAL, CATEGORY_PROMOTIONS, CATEGORY_UPDATES, CATEGORY_FORUMS. Use full CATEGORY_ prefix (e.g., 'CATEGORY_UPDATES' not 'UPDATES'). Custom labels: call 'listLabels' first to get the ID (format: 'Label_<number>'). Do NOT use the label display name; the API requires the ID. SENT, DRAFT, CHAT are immutable and cannot be added or removed. A label cannot appear in both add_label_ids and remove_label_ids.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "remove_label_ids": {
+          "default": [],
+          "description": "Label IDs to remove (IDs, not display names). System labels: INBOX, SPAM, TRASH, UNREAD, STARRED, IMPORTANT, CATEGORY_PERSONAL, CATEGORY_SOCIAL, CATEGORY_PROMOTIONS, CATEGORY_UPDATES, CATEGORY_FORUMS. Use full CATEGORY_ prefix (e.g., 'CATEGORY_UPDATES' not 'UPDATES'). Custom labels: call 'listLabels' first to get the ID (format: 'Label_<number>'). SENT, DRAFT, CHAT are immutable and cannot be removed. Common operations: to mark as read, remove 'UNREAD'; to archive, remove 'INBOX'. A label cannot appear in both add_label_ids and remove_label_ids.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "message_id"
+      ],
+      "type": "object"
+    }
+  },
+  "GMAIL_REMOVE_LABEL": {
+    "description": "Permanently deletes an existing user-created Gmail label by ID and removes it from messages and threads where it is applied. This action is deprecated.",
+    "args": {
+      "properties": {
+        "label_id": {
+          "description": "ID of the user-created label to be permanently deleted; must exist and not be a system label. Please provide a value of type string. This parameter is required.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label_id"
+      ],
+      "type": "object"
+    }
+  },
+  "GMAIL_LIST_LABELS": {
+    "description": "Retrieves all system and user-created labels for a Gmail account in a single unpaginated response. Primary use: obtain internal label IDs (e.g., 'Label_123') required by other Gmail tools — display names cannot be used as label identifiers and cause silent failures or errors. System labels (INBOX, UNREAD, SPAM, TRASH, etc.) are case-sensitive and must be used exactly as returned; INBOX, SPAM, and TRASH are read-only and cannot be added/removed via label modification tools. The Gmail search 'label:' operator accepts display names, but label_ids parameters in tools like GMAIL_FETCH_EMAILS require internal IDs from this tool — mixing conventions yields zero results silently. Do not hardcode label IDs across sessions; refresh via this tool on conflict errors.",
+    "args": {
+      "properties": {
+        "include_details": {
+          "default": false,
+          "description": "If true, fetches detailed info for each label including message/thread counts (messagesTotal, messagesUnread, threadsTotal, threadsUnread). This requires additional API calls and may be slower for accounts with many labels. If false (default), returns basic label info (id, name, type) which is faster. Counts are eventually consistent and may lag real-time mailbox state by a few seconds. Please provide a value of type boolean.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "GMAIL_CREATE_LABEL": {
+    "description": "Creates a Gmail label and returns its label ID. For nested labels, it may create missing parent labels; on a name conflict it attempts to return the existing matching label.",
+    "args": {
+      "properties": {
+        "label_name": {
+          "description": "REQUIRED. The name for the new label. Must be unique within the account, non-blank, maximum length 225 characters, cannot contain commas (','), not only whitespace, and must not be a reserved system label. Reserved English system labels include: Inbox, Starred, Important, Sent, Draft, Drafts, Spam, Trash, etc. Forward slashes ('/') are allowed and used to create hierarchical nested labels (e.g., 'Work/Projects', 'Personal/Finance'). When creating nested labels, any missing parent labels will be automatically created (similar to 'mkdir -p'). Periods ('.') are allowed and commonly used for numbering schemes (e.g., '1. Action Items', '2. Projects'). Note: 'name' is also accepted as an alias for this field. If a label with this name already exists, returns a 409 conflict; use GMAIL_LIST_LABELS to check existing labels and reuse the existing labelId, or use GMAIL_PATCH_LABEL to update it. Please provide a value of type string. This parameter is required.",
+          "type": "string"
+        },
+        "text_color": {
+          "default": null,
+          "description": "Text color for the label. Gmail only accepts colors from a predefined palette of 102 specific hex values. Common color names like 'YELLOW', 'RED', 'BLUE', 'GREEN', 'ORANGE', 'PURPLE', 'PINK' are automatically mapped to the closest Gmail palette color. Provide either a common color name, a Gmail palette color name (e.g., 'BLACK', 'ROYAL_BLUE'), or exact hex value (e.g., '#000000', '#4a86e8'). If only text_color is provided without background_color, a complementary background color (white or black) will be auto-selected for optimal contrast. Full palette: https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.labels#Color Must be supplied together with background_color — providing only one will cause a 400 error. The auto-selected complementary color behavior does not apply; both colors are required. Please provide a value of type string.",
+          "type": "string"
+        },
+        "background_color": {
+          "default": null,
+          "description": "Background color for the label. Gmail only accepts colors from a predefined palette of 102 specific hex values. Common color names like 'YELLOW', 'RED', 'BLUE', 'GREEN', 'ORANGE', 'PURPLE', 'PINK' are automatically mapped to the closest Gmail palette color. Provide either a common color name, a Gmail palette color name (e.g., 'ROYAL_BLUE', 'CARIBBEAN_GREEN'), or exact hex value (e.g., '#4a86e8', '#43d692'). If only background_color is provided without text_color, a complementary text color (white or black) will be auto-selected for optimal contrast. Full palette: https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.labels#Color Must be supplied together with text_color — providing only one will cause a 400 error. The auto-selected complementary color behavior does not apply; both colors are required. Please provide a value of type string.",
+          "type": "string"
+        },
+        "label_list_visibility": {
+          "default": "labelShow",
+          "description": "Controls how the label is displayed in the label list in the Gmail sidebar. Valid values: 'labelShow' (always show), 'labelShowIfUnread' (show only if unread messages), 'labelHide' (hide from list). Please provide a value of type string.",
+          "type": "string"
+        },
+        "message_list_visibility": {
+          "default": "show",
+          "description": "Controls how messages with this label are displayed in the message list. Valid values: 'show' or 'hide'. Note: These values are different from label_list_visibility - do NOT use 'labelShow' or 'labelHide' here. Please provide a value of type string.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label_name"
+      ],
+      "type": "object"
+    }
+  },
+  "GMAIL_GET_PROFILE": {
+    "description": "Retrieves Gmail profile information (email address, aggregate messagesTotal/threadsTotal, historyId) for a user. messagesTotal counts individual emails; threadsTotal counts conversations; neither is per-label — use GMAIL_FETCH_EMAILS with label filters for label-specific counts. The returned historyId seeds incremental sync via GMAIL_LIST_HISTORY; if historyIdTooOld is returned, rescan with GMAIL_FETCH_EMAILS before resuming. Response may be wrapped under a top-level data field; unwrap before reading fields. A successful call confirms mailbox connectivity but not full mailbox access if granted scopes are narrow. Use the returned email address to dynamically identify the authenticated account rather than hard-coding it.",
+    "args": {
+      "properties": {},
+      "type": "object"
+    }
+  }
+}
