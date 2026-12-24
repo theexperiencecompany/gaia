@@ -43,6 +43,8 @@ export interface ConversationFollowPorts {
 export interface ConversationFollower {
   /** Follow a conversation while anything holds it open; the returned release closes it. */
   open: (conversationId: string) => () => void;
+  /** Whether anything holds the conversation open now. */
+  isOpen: (conversationId: string) => boolean;
   /** Reconnect now instead of after the backoff: a send has just landed in this conversation. */
   wake: (conversationId: string) => void;
 }
