@@ -74,3 +74,18 @@ async def test_a_connect_that_did_not_finish_captures_nothing(
     )
 
     capture.assert_not_called()
+
+
+async def test_a_new_integration_is_created_with_its_servers_icon() -> None:
+    request = CreateCustomIntegrationRequest(name="Mine", server_url="https://mcp.example.com")
+    mcp_client = MagicMock(probe_connection=AsyncMock(return_value={"error": "refused"}))
+    icon = AsyncMock(side_effect=lambda url: f"{url}/icon.png")
+    created = AsyncMock(return_value=_integration())
+    with (
+        patch(f"{MODULE}.fetch_favicon_from_url", icon),
+        patch(f"{MODULE}.create_custom_integration", created),
+        patch(f"{MODULE}._reread", AsyncMock(return_value=_integration())),
+    ):
+        await create_and_connect_custom_integration(USER_ID, request, mcp_client)
+
+    created.assert_awaited_once_with(USER_ID, request, "https://mcp.example.com/icon.png")
