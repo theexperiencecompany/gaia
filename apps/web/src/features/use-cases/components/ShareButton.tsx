@@ -16,7 +16,7 @@ interface ShareButtonProps {
 export default function ShareButton({
   id,
   basePath = "/use-cases",
-}: ShareButtonProps) {
+}: Readonly<ShareButtonProps>) {
   const [copied, setCopied] = useState(false);
   const shareUrl = `${siteConfig.url}${basePath}/${id}`;
 

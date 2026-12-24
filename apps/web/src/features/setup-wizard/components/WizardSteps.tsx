@@ -60,7 +60,7 @@ export function WizardSteps({
   onStepIndexChange,
   status,
   catalog,
-}: WizardStepsProps) {
+}: Readonly<WizardStepsProps>) {
   // The step whose Continue was pressed before its objective was met.
   const [blockedStepId, setBlockedStepId] = useState<string | null>(null);
 

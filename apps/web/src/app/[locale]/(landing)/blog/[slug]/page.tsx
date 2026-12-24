@@ -65,7 +65,7 @@ export async function generateMetadata({
   }
 }
 
-export default async function BlogPostPage({ params }: PageProps) {
+export default async function BlogPostPage({ params }: Readonly<PageProps>) {
   const { slug } = await params;
 
   // Fetch blog post and all posts in parallel - they are independent

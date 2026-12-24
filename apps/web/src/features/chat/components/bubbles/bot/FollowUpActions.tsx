@@ -12,7 +12,7 @@ interface FollowUpActionsProps {
 export default function FollowUpActions({
   actions,
   loading,
-}: FollowUpActionsProps) {
+}: Readonly<FollowUpActionsProps>) {
   const appendToInput = useAppendToInput();
   const voiceSession = useVoiceSession();
 

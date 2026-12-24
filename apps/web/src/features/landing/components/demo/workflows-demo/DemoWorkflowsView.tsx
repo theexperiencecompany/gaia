@@ -10,6 +10,7 @@ import {
 } from "@icons";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
+import { iconTilt } from "@/utils/iconTilt";
 import {
   DEMO_COMMUNITY_WORKFLOWS,
   DEMO_USER_WORKFLOWS,
@@ -19,11 +20,11 @@ function DemoWorkflowIcons({
   steps,
   iconSize = 25,
   maxIcons = 3,
-}: {
+}: Readonly<{
   steps: Array<{ category: string }>;
   iconSize?: number;
   maxIcons?: number;
-}) {
+}>) {
   const categories = [...new Set(steps.map((s) => s.category))];
   const displayIcons = categories.slice(0, maxIcons);
 
@@ -34,12 +35,7 @@ function DemoWorkflowIcons({
           key={category}
           className="relative flex min-w-8 items-center justify-center"
           style={{
-            rotate:
-              displayIcons.length > 1
-                ? index % 2 === 0
-                  ? "8deg"
-                  : "-8deg"
-                : "0deg",
+            rotate: iconTilt(index, displayIcons.length),
             zIndex: index,
           }}
         >
@@ -75,7 +71,7 @@ function DemoWorkflowCard({
   triggerLabel,
   variant = "user",
   creatorName,
-}: {
+}: Readonly<{
   title: string;
   description: string;
   steps: Array<{ category: string; title?: string }>;
@@ -84,7 +80,7 @@ function DemoWorkflowCard({
   triggerLabel?: string;
   variant?: "user" | "community";
   creatorName?: string;
-}) {
+}>) {
   return (
     <div className="group relative z-1 flex h-full min-h-fit w-full flex-col gap-2 rounded-3xl bg-zinc-800/50 p-4 transition-all select-none cursor-pointer hover:bg-zinc-700/50">
       <div className="flex items-start justify-between">

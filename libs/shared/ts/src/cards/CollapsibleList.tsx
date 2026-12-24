@@ -19,7 +19,7 @@ export function CollapsibleList({
   label,
   isCollapsible = true,
   defaultExpanded = true,
-}: CollapsibleListProps) {
+}: Readonly<CollapsibleListProps>) {
   const [isExpanded, setIsExpanded] = useState(defaultExpanded);
 
   const getCountLabel = () => {

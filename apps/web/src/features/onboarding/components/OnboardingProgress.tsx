@@ -8,7 +8,7 @@
 import { Dropdown, Header, Modal } from "@heroui/react";
 import { Logout02Icon, RedoIcon, UserCircleIcon } from "@icons";
 import * as m from "motion/react-m";
-import { memo, useState } from "react";
+import { memo, type ReactNode, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { useIsMobile } from "@/hooks/ui/useMobile";
 
@@ -33,9 +33,18 @@ function OnboardingProgressImpl({
   isRestarting,
   email,
   onLogout,
-}: OnboardingProgressProps) {
+}: Readonly<OnboardingProgressProps>) {
   const isMobile = useIsMobile();
   const [confirmOpen, setConfirmOpen] = useState(false);
+  let accountLabel: ReactNode;
+  if (isMobile) {
+    accountLabel = !isRestarting && <UserCircleIcon size={16} />;
+  } else if (isRestarting) {
+    accountLabel = "Restarting…";
+  } else {
+    accountLabel = email ?? "Account";
+  }
+
   return (
     <nav
       aria-label="Onboarding progress"
@@ -52,13 +61,7 @@ function OnboardingProgressImpl({
             role="progressbar"
             aria-valuemin={0}
             aria-valuemax={100}
-            aria-valuenow={
-              isCompleted
-                ? 100
-                : isCurrent && scaleXValue !== undefined
-                  ? Math.round(scaleXValue * 100)
-                  : 0
-            }
+            aria-valuenow={scaleXValue * 100}
             aria-label={`Step ${index + 1} of ${totalSteps}`}
             className="relative h-0.5 flex-1 overflow-hidden rounded-full bg-zinc-800"
             initial={{ opacity: 0, scaleX: 0.8 }}
@@ -94,11 +97,7 @@ function OnboardingProgressImpl({
           aria-label="Account"
         >
           {!isRestarting && !isMobile && <UserCircleIcon size={14} />}
-          {isMobile
-            ? !isRestarting && <UserCircleIcon size={16} />
-            : isRestarting
-              ? "Restarting…"
-              : (email ?? "Account")}
+          {accountLabel}
         </GaiaButton>
         <Dropdown.Popover placement={isMobile ? "bottom end" : "top end"}>
           <Dropdown.Menu aria-label="Account">

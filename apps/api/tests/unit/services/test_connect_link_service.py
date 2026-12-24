@@ -15,7 +15,7 @@ import pytest
 from app.config.settings import settings
 from app.constants.auth import CONNECT_LINK_TTL_MINUTES
 from app.db.repositories.users import user_repository
-from app.models.user_models import UserDocument
+from app.models.user_models import AuthenticatedUser, UserDocument
 from app.schemas.integrations.responses import ConnectLinkPreviewResponse
 import app.services.connect_link_service as svc
 from app.services.connect_link_service import (
@@ -180,19 +180,32 @@ def _lookups(resolved: ResolvedIntegration | None, owner: UserDocument | None) -
 
 
 class TestConnectLinkPreview:
-    async def test_names_the_integration_and_masks_the_owners_email_without_spending(
-        self, fake_store: dict[str, object]
+    @pytest.mark.parametrize(
+        ("visitor", "signed_in_as"),
+        [
+            (None, None),
+            (AuthenticatedUser(user_id=_OWNER, email="aryan@heygaia.io"), None),
+            (AuthenticatedUser(user_id="someone-else", email="b@example.com"), "b@example.com"),
+        ],
+        ids=["signed_out", "the_owner", "another_account"],
+    )
+    async def test_names_the_integration_the_masked_owner_and_a_visitor_it_is_not_for(
+        self,
+        fake_store: dict[str, object],
+        visitor: AuthenticatedUser | None,
+        signed_in_as: str | None,
     ) -> None:
         code = _code_from_url(await build_connect_link_url(_OWNER, "dodo"))
         owner = UserDocument(email="aryan@heygaia.io", name="Aryan")
         with _lookups(_resolved("https://dodo.example/icon.png"), owner):
-            preview = await preview_connect_code(code)
+            preview = await preview_connect_code(code, visitor)
 
         assert preview == ConnectLinkPreviewResponse(
             integration_id="dodo",
             integration_name="Dodo Payments",
             icon_url="https://dodo.example/icon.png",
             account_email="ar***@heygaia.io",
+            signed_in_as=signed_in_as,
         )
         assert await resolve_and_consume_connect_code(code) is not None
 
@@ -201,12 +214,23 @@ class TestConnectLinkPreview:
     ) -> None:
         code = _code_from_url(await build_connect_link_url(_OWNER, "dodo"))
         with _lookups(None, UserDocument(email="a@b.co")):
-            assert await preview_connect_code(code) is None
+            assert await preview_connect_code(code, None) is None
 
     async def test_a_deleted_owner_has_no_preview(self, fake_store: dict[str, object]) -> None:
         code = _code_from_url(await build_connect_link_url(_OWNER, "dodo"))
         with _lookups(_resolved(None), None):
-            assert await preview_connect_code(code) is None
+            assert await preview_connect_code(code, None) is None
 
     async def test_an_unknown_code_has_no_preview(self, fake_store: dict[str, object]) -> None:
-        assert await preview_connect_code("nope") is None
+        assert await preview_connect_code("nope", None) is None
+
+    async def test_a_chat_app_is_named_without_looking_for_an_integration(
+        self, fake_store: dict[str, object]
+    ) -> None:
+        code = _code_from_url(await build_connect_link_url(_OWNER, "slack", chat_app=True))
+        with _lookups(None, UserDocument(email="aryan@heygaia.io")):
+            preview = await preview_connect_code(code, None)
+
+        assert preview is not None
+        assert (preview.integration_id, preview.integration_name) == ("slack", "Slack")
+        assert preview.icon_url is None

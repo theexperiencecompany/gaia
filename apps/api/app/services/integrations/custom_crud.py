@@ -321,7 +321,7 @@ async def create_and_connect_custom_integration(
     )
     if request.bearer_token or request.requires_auth:
         await assert_may_carry_credentials(request.server_url)
-    icon_url = await _fetch_icon_safely(request.server_url)
+    icon_url = await fetch_favicon_from_url(request.server_url)
     integration = await create_custom_integration(user_id, request, icon_url)
     connected, result = await _connect_created(user_id, request, integration, mcp_client)
     if result.status == IntegrationStatus.CONNECTED:
@@ -365,14 +365,6 @@ async def _connect_created(
 
     # No auth required - try direct connection
     return await _connect_without_auth(integration, mcp_client)
-
-
-async def _fetch_icon_safely(server_url: str) -> str | None:
-    """Fetch favicon with error handling."""
-    try:
-        return await fetch_favicon_from_url(server_url)
-    except Exception:
-        return None
 
 
 async def _probe_connection_safely(mcp_client: MCPClient, server_url: str) -> McpProbeResult:

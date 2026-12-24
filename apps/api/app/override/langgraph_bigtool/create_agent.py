@@ -79,6 +79,7 @@ from app.override.langgraph_bigtool.agent_config import (
     HookConfig,
     RetrieveToolsResponse,
     ToolRetrievalConfig,
+    TurnEnding,
 )
 from app.override.langgraph_bigtool.dynamic_tool_node import DynamicToolNode
 from app.override.langgraph_bigtool.hooks import (
@@ -145,7 +146,7 @@ class _AgentDeps:
     pre_model_hooks: list[HookType] | None
     end_graph_hooks: list[HookType] | None
     require_finish_to_end: bool
-    turn_ending: Callable[[AIMessage, RunnableConfig], object | None] | None
+    turn_ending: TurnEnding | None
 
 
 def _fallback_config(config: RunnableConfig, lane: "ModelLane") -> RunnableConfig:
@@ -805,19 +806,22 @@ def _owes_playbook_decision(state: State) -> bool:
     ) < MAX_PLAYBOOK_DECISION_NUDGES and playbook_decision_pending(state)
 
 
-def _after_finish_task(exit_node: str, *, nudges: bool) -> Callable[[State], str]:
+def _after_finish_task(
+    exit_node: str, *, nudges: bool, turn_ending: TurnEnding | None
+) -> Callable[[State, RunnableConfig], str]:
     """Route out of the finish node: back to work when it was refused, else a playbook nudge or the exit.
 
-    Only a graph that gates its end nudges. The nudge has its own bound
-    (MAX_PLAYBOOK_DECISION_NUDGES); the later finish_task result is what the
-    runner reports if the model finishes twice without deciding.
+    One refused beside a question leaves the ending to the question, or the run would report done
+    over what it still asks. Only a graph that gates its end nudges, MAX_PLAYBOOK_DECISION_NUDGES times.
     """
 
-    def route(state: State) -> str:
+    def route(state: State, config: RunnableConfig) -> str:
         last = state["messages"][-1]
         if isinstance(last, ToolMessage) and last.status == "error":
             log.info(f"{LogTag.AGENT} finish_task refused")
-            return "agent"
+            step = _last_tool_calling_message(state)
+            asks = turn_ending is not None and step is not None and turn_ending(step, config)
+            return exit_node if asks else "agent"
         if nudges and _owes_playbook_decision(state):
             log.info(f"{LogTag.AGENT} finish_task without a playbook decision; nudging once")
             return NUDGE_CONTINUE_NODE
@@ -980,9 +984,7 @@ def _answered_by_a_stop(message: AnyMessage) -> bool:
     )
 
 
-def _after_tools(
-    turn_ending: Callable[[AIMessage, RunnableConfig], object | None], exit_node: str
-) -> Callable[[State, RunnableConfig], str]:
+def _after_tools(turn_ending: TurnEnding, exit_node: str) -> Callable[[State, RunnableConfig], str]:
     """Route out of the tools node: end the turn after calls that end it, else back to the model.
 
     A turn-ending call that failed goes back to the model like any failed call, to correct it.
@@ -1049,7 +1051,9 @@ def _wire_edges(builder: StateGraph[State], deps: _AgentDeps) -> None:  # ty: ig
     nudges = [NUDGE_CONTINUE_NODE] if deps.require_finish_to_end else []
     builder.add_conditional_edges(
         FINISH_TASK_NAME,
-        _after_finish_task(exit_node, nudges=deps.require_finish_to_end),
+        _after_finish_task(
+            exit_node, nudges=deps.require_finish_to_end, turn_ending=deps.turn_ending
+        ),
         path_map=["agent", *nudges, exit_node],
     )
     builder.add_edge(REJECT_UNBOUND_TOOLS_NODE, "agent")

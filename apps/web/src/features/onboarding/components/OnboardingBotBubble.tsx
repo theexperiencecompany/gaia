@@ -18,7 +18,7 @@ interface OnboardingBotBubbleProps {
 export function OnboardingBotBubble({
   lines,
   partChoreography,
-}: OnboardingBotBubbleProps) {
+}: Readonly<OnboardingBotBubbleProps>) {
   // On a phone the chat bubble's 80% cap wastes the little width there is;
   // the onboarding column is already narrow, so let a long line use all of it, drop
   // the avatar lane (and the logo that sits in it) and tighten the right pad.

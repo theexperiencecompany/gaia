@@ -33,7 +33,7 @@ export function LetterOffer({
   copied,
   onCopyCode,
   onClaim,
-}: LetterOfferProps) {
+}: Readonly<LetterOfferProps>) {
   // Only said once the live prices are known, so the months are never a guess.
   const monthsFree =
     useAnnualSavings({ offerPercent: DISCOUNT_PERCENT })?.monthsFree ?? 0;

@@ -1,4 +1,5 @@
 import asyncio
+from typing import Annotated
 from urllib.parse import urlencode
 
 from fastapi import (
@@ -22,7 +23,7 @@ from app.config.workos import get_workos_client, with_shared_signing_keys
 from app.constants.auth import WOS_SESSION_COOKIE
 from app.constants.log_tags import LogTag
 from app.db.repositories.users import user_repository
-from app.models.chat_channel_models import ChannelPriorityList
+from app.models.chat_channel_models import ChannelPriorityList, ChatChannelOrder
 from app.models.quiet_hours_models import QuietHours
 from app.models.user_models import (
     AuthenticatedUser,
@@ -35,10 +36,11 @@ from app.models.user_models import (
     UpdateTimezoneResponse,
     UserUpdateResponse,
 )
+from app.schemas.errors import error_responses
 from app.services.account_fs import schedule_account_sync
 from app.services.analytics_service import capture
 from app.services.delivery.chat_channel import (
-    get_chat_channel_priority,
+    read_channel_order,
     set_chat_channel_priority,
 )
 from app.services.mobile_device_service import sign_out_phone
@@ -72,8 +74,8 @@ _AUTH_PATH_FLAGS = ("impersonated", "bot_authenticated", "dev_bypass")
 # evlog-map-disable-next-line audit -- read-only profile lookup, no state change to audit
 @router.get("/me", response_model_exclude_none=True)
 async def get_me(
-    user: AuthenticatedUser = Depends(get_current_user),
-    home_timezone: str = Depends(get_user_timezone_from_preferences),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    home_timezone: Annotated[str, Depends(get_user_timezone_from_preferences)],
 ) -> AuthenticatedUserResponse:
     """Return the signed-in user; the app's session load also stores the browser's zone when none is saved."""
     onboarding_status = await get_user_onboarding_status(user.user_id)
@@ -109,11 +111,11 @@ async def get_me(
     return response
 
 
-@router.patch("/me", response_model=UserUpdateResponse)
+@router.patch("/me", responses=error_responses({400: "Bad Request"}))
 async def update_me(
-    name: str | None = Form(None),
-    picture: UploadFile | None = File(None),
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    name: Annotated[str | None, Form()] = None,
+    picture: Annotated[UploadFile | None, File()] = None,
 ) -> UserUpdateResponse:
     """
     Update the current user's profile information.
@@ -169,10 +171,12 @@ async def update_me(
     return updated_user
 
 
-@router.patch("/name", response_model=UserUpdateResponse)
+@router.patch(
+    "/name", responses=error_responses({400: "Invalid user ID", 500: "Failed to update name"})
+)
 async def update_user_name(
-    name: str = Form(...),
-    user: AuthenticatedUser = Depends(get_current_user),
+    name: Annotated[str, Form()],
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> UserUpdateResponse:
     """
     Update the user's name. This is the consolidated endpoint for name updates.
@@ -202,14 +206,18 @@ async def update_user_name(
         raise HTTPException(status_code=500, detail="Failed to update name") from e
 
 
-@router.patch("/timezone", response_model=UpdateTimezoneResponse)
+@router.patch(
+    "/timezone", responses=error_responses({400: "Bad Request", 500: "Failed to update timezone"})
+)
 async def update_user_timezone(
-    user_timezone: str = Form(
-        ...,
-        description="User's timezone (e.g., 'America/New_York', 'Asia/Kolkata')",
-        alias="timezone",
-    ),
-    user_id: str = Depends(get_user_id),
+    user_timezone: Annotated[
+        str,
+        Form(
+            description="User's timezone (e.g., 'America/New_York', 'Asia/Kolkata')",
+            alias="timezone",
+        ),
+    ],
+    user_id: Annotated[str, Depends(get_user_id)],
 ) -> UpdateTimezoneResponse:
     """
     Update user's timezone setting.
@@ -252,7 +260,12 @@ async def update_user_timezone(
         raise HTTPException(status_code=500, detail="Failed to update timezone") from e
 
 
-@router.get("/holo-card/{card_id}")
+@router.get(
+    "/holo-card/{card_id}",
+    responses=error_responses(
+        {400: "Invalid card ID", 404: "Card not found", 500: "Failed to fetch holo card data"}
+    ),
+)
 # evlog-map-disable-next-line audit -- read-only public card lookup, no state change to audit
 async def get_public_holo_card(card_id: str) -> PublicHoloCardResponse:
     """
@@ -302,11 +315,20 @@ async def get_public_holo_card(card_id: str) -> PublicHoloCardResponse:
         raise HTTPException(status_code=500, detail="Failed to fetch holo card data") from e
 
 
-@router.patch("/holo-card/colors")
+@router.patch(
+    "/holo-card/colors",
+    responses=error_responses(
+        {
+            400: "Opacity must be between 0 and 100",
+            404: "User not found",
+            500: "Failed to update holo card colors",
+        }
+    ),
+)
 async def update_holo_card_colors(
-    overlay_color: str = Form(..., description="Overlay color or gradient"),
-    overlay_opacity: int = Form(..., description="Overlay opacity (0-100)"),
-    user_id: str = Depends(get_user_id),
+    overlay_color: Annotated[str, Form(description="Overlay color or gradient")],
+    overlay_opacity: Annotated[int, Form(description="Overlay opacity (0-100)")],
+    user_id: Annotated[str, Depends(get_user_id)],
 ) -> UpdateHoloCardColorsResponse:
     """
     Update holo card overlay color and opacity.
@@ -358,11 +380,11 @@ async def update_holo_card_colors(
         raise HTTPException(status_code=500, detail="Failed to update holo card colors") from e
 
 
-@router.post("/logout")
+@router.post("/logout", responses=error_responses({401: "Unauthorized", 500: "Logout failed"}))
 async def logout(
     request: Request,
     response: Response,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
     return_url: str | None = None,
 ) -> LogoutResponse:
     """Log the user out and return where the browser goes next.
@@ -455,43 +477,41 @@ async def logout(
 # evlog-map-disable-next-line audit -- read-only preference lookup, no state change to audit
 @router.get("/chat-channel-priority")
 async def read_chat_channel_priority(
-    user_id: str = Depends(get_user_id),
-) -> ChannelPriorityList:
-    """The order GAIA picks the one platform it texts on."""
+    user_id: Annotated[str, Depends(get_user_id)],
+) -> ChatChannelOrder:
+    """The order GAIA picks the one place it reaches the user on."""
     log.set(user={"id": user_id}, operation="read_chat_channel_priority")
-    # Validated, not cast: the stored strings are checked against the ChatChannel
-    # set the same way a request body is.
-    return ChannelPriorityList.model_validate(
-        {"priority": await get_chat_channel_priority(user_id)}
-    )
+    return await read_channel_order(user_id)
 
 
 @router.patch("/chat-channel-priority")
 async def update_chat_channel_priority(
     body: ChannelPriorityList,
-    user_id: str = Depends(get_user_id),
-) -> ChannelPriorityList:
-    """Reorder where GAIA texts first.
+    user_id: Annotated[str, Depends(get_user_id)],
+) -> ChatChannelOrder:
+    """Reorder where GAIA reaches the user first.
 
-    The stored list is the validated one (duplicates collapsed), and it is echoed
+    The stored list is the validated one (duplicates collapsed), and it is read
     back so the UI shows what was saved rather than what was sent.
     """
     log.set(user={"id": user_id}, operation="update_chat_channel_priority")
     await set_chat_channel_priority(user_id, body.priority)
     log.audit("chat channel priority updated", actor=user_id, priority=body.priority)
-    return body
+    return await read_channel_order(user_id)
 
 
 # evlog-map-disable-next-line audit -- read-only preference lookup, no state change to audit
 @router.get("/quiet-hours")
-async def read_quiet_hours(user_id: str = Depends(get_user_id)) -> QuietHours:
+async def read_quiet_hours(user_id: Annotated[str, Depends(get_user_id)]) -> QuietHours:
     """The local hours in which GAIA holds what can wait for the morning."""
     log.set(user={"id": user_id}, operation="read_quiet_hours")
     return await get_quiet_hours(user_id)
 
 
 @router.patch("/quiet-hours")
-async def update_quiet_hours(body: QuietHours, user_id: str = Depends(get_user_id)) -> QuietHours:
+async def update_quiet_hours(
+    body: QuietHours, user_id: Annotated[str, Depends(get_user_id)]
+) -> QuietHours:
     """Store the user's quiet hours and echo what was saved."""
     log.set(user={"id": user_id}, operation="update_quiet_hours")
     saved = await set_quiet_hours(user_id, body)

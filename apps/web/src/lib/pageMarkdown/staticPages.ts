@@ -5,7 +5,7 @@
  */
 
 import { CLI_INSTALL_COMMANDS } from "@shared/cli/command-manifest";
-
+import { formatWholeOrCents } from "@shared/utils/money";
 import type { BestHubConfig } from "@/components/seo/bestAssistantHubConfig";
 import { loadBestHubData } from "@/components/seo/bestAssistantHubData";
 import {
@@ -64,7 +64,6 @@ import {
 } from "@/features/landing/data/openSourceContent";
 import { getAllPersonas } from "@/features/personas/data/personasData";
 import { getPlansServer } from "@/features/pricing/lib/serverPricingApi";
-import { formatWholeOrCents } from "@/features/pricing/utils/money";
 import { SUPPORT_REQUEST_TYPE_LABELS } from "@/features/support/constants/supportConstants";
 import {
   getAllCommunityWorkflowsServer,

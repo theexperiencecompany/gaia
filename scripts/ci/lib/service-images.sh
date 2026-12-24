@@ -24,4 +24,4 @@ RABBITMQ_IMAGE="rabbitmq:3.13.7-alpine@sha256:d7af1c87c5f1eda13fcfca06db452bf3ae
 SEMGREP_IMAGE="ghcr.io/theexperiencecompany/semgrep:1.145.0@sha256:42582a5627de333e94b8276026575925597faba24f38550bf0f3b4437c6c0ef0"
 SEMGREP_MIRROR_SOURCE="semgrep/semgrep:1.145.0@sha256:b68f9b68483955b85042dac7b4533757779625a02dcf91e470da4c2df1b430be"
 # Aqua's own GHCR copy (the Docker Hub image's digest), so the scan never waits on Docker Hub.
-TRIVY_IMAGE="ghcr.io/aquasecurity/trivy:0.70.0@sha256:be1190afcb28352bfddc4ddeb71470835d16462af68d310f9f4bca710961a41e"
+TRIVY_IMAGE="ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36"

@@ -339,7 +339,13 @@ async def user_owns_regular_file(user_id: str, workspace_rel_path: str) -> bool:
             base, rel = _host_base_and_rel(user_id, workspace_rel_path)
             target = base / rel
             return target.is_file() and not target.is_symlink()
-        except Exception:
+        except (JuiceFSUnavailable, OSError) as e:
+            log.warning(
+                f"{LogTag.STORAGE} could not check for the user's own file; serving the system copy",
+                user_id=user_id,
+                error=str(e),
+                error_type=type(e).__name__,
+            )
             return False
 
     return await asyncio.to_thread(_check)

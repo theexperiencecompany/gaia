@@ -1,0 +1,6 @@
+import { create } from "zustand";
+
+/** Where the app is. expo-router's part, without the native screens it draws. */
+export const useRoute = create<{ path: string; go: (path: string) => void }>(
+  (set) => ({ path: "/", go: (path) => set({ path }) }),
+);

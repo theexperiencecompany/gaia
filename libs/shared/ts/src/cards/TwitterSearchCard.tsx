@@ -29,7 +29,7 @@ const formatDate = (dateStr?: string) => {
  * Twitter Card Component - Displays a tweet with author info and engagement metrics.
  * Styled to closely match the real Twitter/X interface.
  */
-function TwitterCard({ tweet }: { tweet: TwitterSearchTweet }) {
+function TwitterCard({ tweet }: Readonly<{ tweet: TwitterSearchTweet }>) {
   const author = tweet.author || { username: "unknown", name: "Unknown" };
   // A tweet whose author the API could not resolve carries only a name and handle.
   const profile = "verified" in author ? author : undefined;
@@ -102,9 +102,9 @@ function TwitterCard({ tweet }: { tweet: TwitterSearchTweet }) {
  */
 export function TwitterSearchCard({
   twitter_search_data,
-}: {
+}: Readonly<{
   twitter_search_data: TwitterSearchData;
-}) {
+}>) {
   const { tweets } = twitter_search_data;
 
   if (!tweets || tweets.length === 0) {
