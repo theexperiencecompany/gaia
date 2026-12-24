@@ -7,7 +7,7 @@ from collections.abc import Iterator
 import io
 from pathlib import Path
 import threading
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from fastapi import HTTPException
 import httpx
@@ -509,6 +509,14 @@ class TestDeletingAnOwnersBlobs:
         await delete_owner_blobs("owner-1", [url])
 
         cloudinary_sdk.destroy.assert_not_called()
+
+
+async def test_hosted_link_content_of_the_owner_goes_too(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "LINK_CONTENT_BUCKET", "links")
+    link_content = AsyncMock()
+    with patch("app.services.blob_store._r2_link_content_store", return_value=link_content):
+        await delete_owner_blobs("owner-1", [])
+    link_content.delete_owner.assert_awaited_once_with("owner-1")
 
 
 async def test_selfhost_deletes_the_owners_directory_and_no_other(

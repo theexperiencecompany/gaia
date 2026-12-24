@@ -13,8 +13,10 @@ from app.constants.providers import CredentialProviderName
 from app.db.repositories.account_deletions import account_deletion_repository
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.device_tokens import device_token_repository
+from app.db.repositories.subscriptions import subscription_repository
 from app.db.repositories.users import user_repository
 from app.models.outbox_models import AccountDeletionTask, AccountDeletionWork
+from app.models.payment_models import SubscriptionStatus
 from app.models.user_models import AccountDeletionState, UserDocument
 from app.services.account_deletion.ends import connected_apps, deletion_ends
 from app.services.account_deletion.erase import unlink_chat_accounts
@@ -23,7 +25,8 @@ from app.services.email import send_account_deletion_email
 from app.services.integrations.integration_connection_service import disconnect_integration
 from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.mcp.mcp_client import get_mcp_client
-from app.services.payments.dodo_cancel import cancel_all_for_deletion
+from app.services.payments.dodo_cancel import end_dodo_subscription
+from app.services.payments.payment_service import payment_service
 from app.services.providers.provider_credentials_service import resolve as resolve_provider
 from app.utils.user_display import display_first_name
 from shared.py.wide_events import log
@@ -32,7 +35,18 @@ _Task = Callable[[UserDocument, AccountDeletionWork], Awaitable[None]]
 
 
 async def _end_subscription(user: UserDocument, _work: AccountDeletionWork) -> None:
-    await cancel_all_for_deletion(user.id)
+    """Stop every renewal, keeping the days already paid for; one on hold has none, so it ends now."""
+    failures: list[Exception] = []
+    for subscription in await subscription_repository.list_for_user(user.id):
+        try:
+            if subscription.status is SubscriptionStatus.ACTIVE:
+                await payment_service.stop_renewal(subscription)
+            elif subscription.status is SubscriptionStatus.ON_HOLD:
+                await end_dodo_subscription(subscription)
+        except Exception as error:  # the others must still stop; raised below
+            failures.append(error)
+    if failures:
+        raise ExceptionGroup("Dodo could still charge for a subscription", failures)
 
 
 async def _disconnect(user_id: str, integration_id: str) -> None:

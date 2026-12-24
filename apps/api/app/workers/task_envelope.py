@@ -100,12 +100,13 @@ def arq_task(
                     deadline = asyncio.timeout(timeout_seconds)
                     try:
                         async with deadline:
+                            call = signature.bind(ctx, *args, **kwargs)
                             if owner_at is not None:
-                                owner = signature.bind(ctx, *args, **kwargs).args[owner_at]
+                                owner = call.args[owner_at]
                                 if isinstance(owner, str) and await is_being_deleted(owner):
                                     log.set(skipped=True, user={"id": owner})
                                     return OWNER_LEAVING_RESULT
-                            return await func(ctx, *args, **kwargs)
+                            return await func(*call.args, **call.kwargs)
                     except TimeoutError:
                         # A TimeoutError the task raised itself is its own failure.
                         if deadline.expired():

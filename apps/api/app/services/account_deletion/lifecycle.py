@@ -70,7 +70,7 @@ async def _open_deletion(user_id: str, surface: DeletionSurface, plan: PlanType)
         erase_after=now + timedelta(days=ACCOUNT_DELETION_GRACE_DAYS),
         surface=surface,
         plan=plan,
-        ended_subscription=await has_dodo_subscription(user_id),
+        had_subscription=await has_dodo_subscription(user_id),
         connected_apps=[app.integration_id for app in await connected_apps(user_id)],
     )
     if not await account_deletion_repository.open(deletion):

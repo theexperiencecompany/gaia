@@ -125,7 +125,12 @@ async def test_switched_off_it_is_neither_offered_nor_possible(
     assert (await client.get(URL)).json() == {
         "available": False,
         "grace_days": 14,
-        "ends": {"subscription": True, "apps": False, "apple_subscription": False},
+        "ends": {
+            "subscription": True,
+            "pro_until": None,
+            "apps": False,
+            "apple_subscription": False,
+        },
         "erase_after": None,
     }
     response = await client.post(URL, json=CONFIRMED)

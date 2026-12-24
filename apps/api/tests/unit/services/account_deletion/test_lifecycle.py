@@ -84,7 +84,7 @@ async def test_asking_records_what_the_account_had_and_owes_every_task(
         erase_after=ERASED,
         surface=DeletionSurface.PHONE,
         plan=PlanType.PRO,
-        ended_subscription=True,
+        had_subscription=True,
         connected_apps=["gmail"],
     )
     assert seams.outbox.add.await_args == call(

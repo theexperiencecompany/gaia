@@ -42,27 +42,37 @@ export const accountDeletionOptions = (
   api: Pick<AccountDeletionApi, "fetch">,
 ) => ({ queryKey: settingsKeys.accountDeletion, queryFn: api.fetch });
 
-/** What deleting ends for this person for good; null when that is nothing. */
-function lostOnDeleting({ subscription, apps }: DeletionEnds): string | null {
-  if (subscription && apps)
-    return "Your subscription ends now, even if you've paid for more days. Your apps are disconnected too. Restoring doesn't bring these back.";
-  if (subscription)
-    return "Your subscription ends now, even if you've paid for more days. Restoring doesn't bring it back.";
+const longDate = (date: string, locale?: string): string =>
+  formatDate(date, "long", { locale });
+
+/** What deleting ends for this person, and what restoring does about it. */
+function endedNow(
+  { subscription, pro_until, apps }: DeletionEnds,
+  locale?: string,
+): string[] {
+  const facts: string[] = [];
+  if (pro_until)
+    facts.push(
+      `Your subscription won't renew. If you restore your account, you keep Pro until ${longDate(pro_until, locale)}.`,
+    );
+  else if (subscription)
+    facts.push("Your subscription ends now. Restoring doesn't bring it back.");
   if (apps)
-    return "Your apps are disconnected now. Restoring doesn't reconnect them.";
-  return null;
+    facts.push(
+      "Your apps are disconnected now. Restoring doesn't reconnect them.",
+    );
+  return facts;
 }
 
 /** What happens on deleting, one plain fact a line, before the person confirms. */
-export function deletionFacts({
-  grace_days,
-  ends,
-}: Pick<AccountDeletionStatus, "grace_days" | "ends">): string[] {
-  const lost = lostOnDeleting(ends);
+export function deletionFacts(
+  { grace_days, ends }: Pick<AccountDeletionStatus, "grace_days" | "ends">,
+  locale?: string,
+): string[] {
   return [
     `Your account locks now. In ${grace_days} days, everything in it is erased for good.`,
     "Until then, you can sign in and restore it.",
-    ...(lost ? [lost] : []),
+    ...endedNow(ends, locale),
     ...appleNote(ends),
   ];
 }
@@ -72,20 +82,25 @@ export const lockedAccountMessage = (
   eraseAfter: string,
   locale?: string,
 ): string =>
-  `Everything in it will be erased on ${formatDate(eraseAfter, "long", { locale })}. Restore it before then to keep your chats and schedules.`;
+  `Everything in it will be erased on ${longDate(eraseAfter, locale)}. Restore it before then to keep your chats and schedules.`;
 
-/** What this person has to set up again after restoring, and what Apple still charges for. */
-export function restoreFacts({
-  ends,
-}: Pick<AccountDeletionStatus, "ends">): string[] {
+/** What restoring brings back, what it doesn't, and what Apple still charges for. */
+export function restoreFacts(
+  { ends }: Pick<AccountDeletionStatus, "ends">,
+  locale?: string,
+): string[] {
   const again = [
-    ...(ends.subscription ? ["subscribe again"] : []),
+    ...(ends.subscription && !ends.pro_until ? ["subscribe again"] : []),
     ...(ends.apps ? ["reconnect your apps"] : []),
-  ];
-  return [
-    ...(again.length > 0
-      ? [`After restoring it, you'll need to ${again.join(" and ")}.`]
+  ].join(" and ");
+  const then = [
+    ...(ends.pro_until
+      ? [`have Pro until ${longDate(ends.pro_until, locale)}`]
       : []),
+    ...(again ? [`need to ${again}`] : []),
+  ].join(" and ");
+  return [
+    ...(then ? [`After restoring it, you'll ${then}.`] : []),
     ...appleNote(ends),
   ];
 }

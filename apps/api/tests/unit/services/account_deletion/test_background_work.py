@@ -27,6 +27,7 @@ from app.workers.tasks import (
     workflow_tasks,
 )
 from tests.factories import make_todo
+from tests.helpers import WideEventRecorder
 
 UID = "507f1f77bcf86cd799439011"
 LEAVING = UserDocument(
@@ -151,7 +152,11 @@ async def test_a_job_runs_for_everyone_else_and_when_it_only_cleans_up(
     account_owner.assert_awaited_once_with(UID)
 
     account_owner.return_value = LEAVING
-    assert await arq_task(job)({}, "n", user_id=UID) == OWNER_LEAVING_RESULT
+    recorder = WideEventRecorder()
+    with patch("shared.py.wide_events._loguru", recorder):
+        assert await arq_task(job)({}, "n", user_id=UID) == OWNER_LEAVING_RESULT
+    event = recorder.event("job")
+    assert (event["skipped"], event["user"]) == (True, {"id": UID})
     assert await arq_task(job, runs_for_leaving_owner=True)({}, "n", UID) == "ran"
     assert ran.await_count == 3
 
@@ -191,9 +196,6 @@ async def test_no_message_is_written_or_posted() -> None:
     held = MagicMock(user_id=UID)
     with (
         patch.object(tell_tasks, "write_and_send", AsyncMock()) as write,
-        patch.object(
-            proactive_delivery_tasks.user_repository, "get", AsyncMock(return_value=LEAVING)
-        ),
         patch.object(proactive_delivery_tasks, "post_to_platform_chat", AsyncMock()) as post,
     ):
         assert await tell_tasks.tell_user_job({}, tell) == "skipped:t1 (account being deleted)"

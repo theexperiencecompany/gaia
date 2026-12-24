@@ -159,8 +159,8 @@ async def test_days_are_counted_ever_and_in_the_two_fortnights_before_leaving(
         person,
         before,
         earlier,  # the earlier window's first moment
-        earlier + timedelta(hours=1),
         earlier + timedelta(days=1),
+        earlier + timedelta(days=1, hours=1),
         recent,  # the recent window's first moment, so never the earlier one's
         LEFT - timedelta(hours=2),
         LEFT - timedelta(hours=1),  # one day, however many messages
