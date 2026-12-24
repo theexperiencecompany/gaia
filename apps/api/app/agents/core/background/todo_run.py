@@ -61,9 +61,10 @@ from app.helpers.agent_helpers import (
     AgentTurn,
     build_agent_config,
 )
-from app.models.agent_config import AgentConfigurable, AgentConfigurableView, ConversationLine
+from app.models.agent_config import AgentConfigurable, AgentConfigurableView
 from app.models.agent_models import agent_user_context
 from app.models.conversation_log_models import LoggedEntry, TodoRun, TodoWoke, WorkOutcome
+from app.models.typed_answer import TypedAnswer
 from app.models.user_models import AuthenticatedUser
 from app.services.checkpoint_thread_reset import reset_conversation_threads
 from app.services.conversation.log import accept
@@ -111,7 +112,7 @@ class PausedTodoRun(BaseModel):
     #: The run's request id: every slot spends one per-request token ceiling.
     root_request_id: str | None
     #: What the user answered the run; a job queued before this was kept has none.
-    answered: str | None = None
+    answered: TypedAnswer | None = None
 
 
 @dataclass(frozen=True)
@@ -133,7 +134,7 @@ class TodoRunRequest:
     #: The paused run this request continues, on its thread and under its work.
     continues: PausedTodoRun | None = None
     #: What they typed to answer this run's question, theirs for as long as this run goes on.
-    answered: str | None = None
+    answered: TypedAnswer | None = None
     #: The todo only reads from the user's apps, so its whole run tree does.
     apps_read_only: bool = False
 
@@ -371,7 +372,7 @@ async def _todo_run_configurable(request: TodoRunRequest, stream_id: str) -> Age
     """Build the root configurable the executor inherits, as a comms turn would have."""
     user = request.user
     user_preferences, writing_style = onboarding_preferences(user.onboarding)
-    answered = [request.answered] if request.answered else []
+    their_words = request.their_words.with_answer(request.answered)
     config = await build_agent_config(
         identity=AgentIdentity(
             conversation_id=request.conversation_id,
@@ -385,11 +386,8 @@ async def _todo_run_configurable(request: TodoRunRequest, stream_id: str) -> Age
             apps_read_only=request.apps_read_only,
             # These authorize gated calls the way a live turn's words would; the brief is
             # generated and never does.
-            user_messages=[*request.their_words.typed, *answered],
-            recent_conversation=[
-                *request.their_words.chat,
-                *(ConversationLine(speaker="user", text=text) for text in answered),
-            ],
+            user_messages=list(their_words.typed),
+            recent_conversation=list(their_words.chat),
             answered=request.answered,
             # Memory recall's query: the generated brief runs 8-20k chars, and recalling on it
             # cost a median 5.2s in prod (an 8K-context reranker) against ~0.6s on a title.

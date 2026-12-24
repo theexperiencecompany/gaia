@@ -319,10 +319,10 @@ class ApprovalLedgerRow(Base):
     owner_agent: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
     owner_run_type: Mapped[str | None] = mapped_column(Text)
     owner_id: Mapped[str | None] = mapped_column(Text, **process_id(Process.AGENT_RUN))
-    answered: Mapped[str | None] = mapped_column(
-        Text,
-        comment="What the user had typed to answer the todo run that asked; the run it resumes goes"
-        " on with it",
+    answered: Mapped[dict[str, object] | None] = mapped_column(
+        jsonb(),
+        comment="The question the background run had asked and what the user typed to it; the run it"
+        " resumes goes on with it",
     )
     proposing_run_id: Mapped[str | None] = mapped_column(Text, **process_id(Process.AGENT_RUN))
     approved_draft_digest: Mapped[str | None] = mapped_column(Text)
