@@ -8,6 +8,7 @@ from langchain.agents.middleware.types import ModelRequest, ModelResponse
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
 import pytest
 
+from app.agents.core.background.executor_channel import InboxEntry, as_interjection
 from app.agents.core.subagents.integration_activation import ActivationRecord
 from app.agents.middleware.opening_activations import OpeningActivationsMiddleware
 from app.constants.agents import AgentTag, wrap_agent_payload
@@ -80,6 +81,17 @@ async def test_an_app_an_earlier_request_loaded_is_not_loaded_again() -> None:
                 HumanMessage(wrap_agent_payload(AgentTag.FINISH_GATE, "keep going")),
             ],
             id="a notice mid-run is no new request",
+        ),
+        pytest.param(
+            ["gmail"],
+            [
+                TASK,
+                AIMessage("", tool_calls=[]),
+                as_interjection(
+                    InboxEntry(id="e1", text="skip Gmail", tag=AgentTag.USER_INTERJECTION)
+                ),
+            ],
+            id="nor is what the user adds while it runs",
         ),
     ],
 )
