@@ -172,7 +172,7 @@ html {
   --gaia-field-subtle: var(--color-tint);
   --gaia-field-subtle-hover: var(--color-input);
   --gaia-overlay-raised: light-dark(#e3e0da, #27272a);
-  --gaia-overlay-secondary: light-dark(#e3e0da, #1a1a1a);
+  --gaia-overlay-secondary: var(--color-sidebar);
   --gaia-overlay-input: light-dark(#ffffff, #27272a);
   /* v2 backdrop="opaque": bg-overlay/50 */
   --gaia-overlay-scrim: light-dark(rgb(50 48 44 / 0.3), rgb(0 0 0 / 0.5));

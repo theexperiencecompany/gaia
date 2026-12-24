@@ -18,7 +18,10 @@ import { useDeployment } from "@/features/settings/hooks/useSetupStatus";
 import { useModalForm } from "@/hooks/ui/useModalForm";
 import { useModalKeyboardSubmit } from "@/hooks/ui/useModalKeyboardSubmit";
 import { usePlatform } from "@/hooks/ui/usePlatform";
+import { getElectronAPI } from "@/lib/electron/api";
 import { toast } from "@/lib/toast";
+import { integrationsApi } from "../api/integrationsApi";
+import { finishInBrowserMessage } from "../constants/connect";
 import { useIntegrations } from "../hooks/useIntegrations";
 
 const SERVER_URL_REGEX = /^https?:\/\/.+/;
@@ -105,9 +108,11 @@ export const MCPIntegrationModal: React.FC<MCPIntegrationModalProps> = ({
             `Connected to ${result.name} with ${connection.toolsCount || 0} tools!`,
           );
         } else if (connection?.status === "requires_oauth") {
-          toast.info("Authorization required - redirecting...");
-          // Redirect to OAuth URL
-          if (connection.oauthUrl && typeof window !== "undefined") {
+          if (getElectronAPI()) {
+            await integrationsApi.connectIntegration(result.integrationId);
+            toast.info(finishInBrowserMessage(result.name));
+          } else if (connection.oauthUrl) {
+            toast.info("Authorization required - redirecting...");
             window.location.href = connection.oauthUrl;
           }
         } else if (connection?.status === "failed") {

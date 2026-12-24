@@ -7,11 +7,11 @@ import {
 } from "@gaia/shared/utils";
 import { useState } from "react";
 import { Linking, View } from "react-native";
-import { toast } from "sonner-native";
 import { Text } from "@/components/card-kit/elements";
 import { Spinner } from "@/components/card-kit/loading";
 import { InternetIcon } from "@/components/icons";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
+import { useConnectApp } from "@/features/integrations/hooks/useConnectApp";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import { SettingsGroup } from "@/features/settings/components/SettingsGroup";
 import { SettingsRow } from "@/features/settings/components/SettingsRow";
@@ -36,7 +36,7 @@ const stateOrder = (item: MyIntegrationItem) =>
   INTEGRATION_STATE_ORDER[integrationConnectionState(item.status)];
 
 function AppRow({ app }: { app: MyIntegrationItem }) {
-  const { connectIntegration } = useIntegrations();
+  const connectApp = useConnectApp();
   const [isConnecting, setIsConnecting] = useState(false);
   const state = integrationConnectionState(app.status);
   const isConnected = state === "connected";
@@ -55,16 +55,7 @@ function AppRow({ app }: { app: MyIntegrationItem }) {
       return;
     }
     setIsConnecting(true);
-    try {
-      const { status } = await connectIntegration(app.id);
-      if (status === "connected") toast.success(`Connected to ${app.name}`);
-      else if (status === "error") toast.error(`Couldn't connect ${app.name}`);
-    } catch (error) {
-      toast.error(
-        `Couldn't connect ${app.name}`,
-        error instanceof Error ? { description: error.message } : undefined,
-      );
-    }
+    await connectApp(app);
     setIsConnecting(false);
   };
 

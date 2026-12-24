@@ -155,7 +155,7 @@ export function NestedMenuTooltip({
           "--gaia-flyout-origin-y": `${current.originY}px`,
         } as CSSProperties
       }
-      className="gaia-flyout fixed z-top min-w-40 overflow-x-hidden overflow-y-auto overscroll-contain rounded-xl bg-menu"
+      className="gaia-flyout fixed z-top min-w-40 overflow-x-hidden overflow-y-auto overscroll-contain rounded-xl bg-sidebar"
       onMouseEnter={() => onOpenChange(true)}
       onMouseLeave={() => onOpenChange(false)}
     >
