@@ -1,12 +1,15 @@
 """What Apple signed is read into GAIA's terms, and nothing else is believed."""
 
+from base64 import b64encode
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 from uuid import UUID
 
 from cryptography import x509
+from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.hashes import SHA256
+from cryptography.hazmat.primitives.serialization import Encoding
 import jwt
 import pytest
 
@@ -236,6 +239,26 @@ class TestApplesLocalTestStore:
             trusted_apple(),
             local_store(kind) as store,
             pytest.raises(AppleSignatureError),
+        ):
+            read_purchase(store.sign(transaction(environment="Xcode")), DURING)
+
+    def test_a_certificate_of_another_kind_is_named_as_the_mistake(self) -> None:
+        key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        name = x509.Name([])
+        now = datetime.now(UTC)
+        rsa_certificate = (
+            x509.CertificateBuilder(name, name, key.public_key(), 1, now, now + timedelta(days=1))
+            .sign(key, SHA256())
+            .public_bytes(Encoding.DER)
+        )
+        named = b64encode(rsa_certificate).decode()
+        with (
+            local_store() as store,
+            patch.object(signed_data.settings, "APPLE_LOCAL_STORE_CERTIFICATE", named),
+            pytest.raises(
+                ValueError,
+                match="^APPLE_LOCAL_STORE_CERTIFICATE does not hold an elliptic curve key$",
+            ),
         ):
             read_purchase(store.sign(transaction(environment="Xcode")), DURING)
 

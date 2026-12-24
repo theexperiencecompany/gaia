@@ -692,6 +692,9 @@ def test_only_development_routes_slack_through_the_localhost_proxy(
         )
 
     assert redirect == settings_obj.SLACK_OAUTH_REDIRECT_URI
+    assert settings_obj.DISCORD_OAUTH_REDIRECT_URI.endswith(
+        "/api/v1/platform-auth/discord/callback"
+    )
 
 
 def test_boot_judges_the_configuration_against_its_own_deployment(monkeypatch) -> None:

@@ -1,8 +1,8 @@
+import type { PhoneIdentity } from "@gaia/shared/api/generated";
 import Constants from "expo-constants";
 import * as Crypto from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
-import type { QrDevicePayload } from "@/features/auth/auth-api";
 
 const DEVICE_ID_KEY = "gaia.mobile.device-id.v1";
 
@@ -18,8 +18,8 @@ async function deviceId(): Promise<string> {
   }
 }
 
-/** The phone's identity sent with a QR claim so Settings → Link mobile can list it. */
-export async function getDeviceInfo(): Promise<QrDevicePayload> {
+/** The phone's identity, sent as it signs in so Settings can list it. */
+export async function getDeviceInfo(): Promise<PhoneIdentity> {
   const isAndroid = Platform.OS === "android";
   const model = isAndroid
     ? null

@@ -219,6 +219,7 @@ def test_allowlist_snapshot(gated_app: FastAPI) -> None:
         "/api/v1/mcp/oauth/callback",
         "/api/v1/mobile-auth/devices",
         "/api/v1/mobile-auth/devices/device_id",
+        "/api/v1/mobile-auth/link",
         "/api/v1/mobile-auth/qr",
         "/api/v1/mobile-auth/qr/claim",
         "/api/v1/notifications/unregister-device",
