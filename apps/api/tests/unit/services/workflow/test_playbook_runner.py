@@ -441,7 +441,7 @@ async def test_a_ledger_gated_call_stops_the_replay_pending_without_invoking_the
         patch(f"{GATE}.approval_ledger_repository", ledger),
         patch(f"{GATE}.new_approval_id", return_value="ap_ledger01"),
         patch(f"{GATE}.integration_name_of", AsyncMock(return_value=None)),
-        patch(f"{GATE}.announce_approval", AsyncMock()) as publish,
+        patch(f"{GATE}.announce_approval", autospec=True) as publish,
     ):
         result, _ = await _run(_playbook(AGENDA_STEPS), registry, policy="ask")
 
@@ -450,7 +450,7 @@ async def test_a_ledger_gated_call_stops_the_replay_pending_without_invoking_the
     assert "refused by the approval gate: PENDING ap_ledger01" in (result.failure or "")
     assert last_await(ledger.register).args[0].tool_name == "list_events"
     # A background replay has no live watcher to hold the card for.
-    assert last_await(publish).kwargs["background"] is True
+    assert publish.call_args.kwargs["background"] is True
     assert result.trace == []
 
 

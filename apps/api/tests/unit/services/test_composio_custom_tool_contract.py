@@ -16,11 +16,13 @@ import importlib
 import inspect
 import json
 from pathlib import Path
-from typing import TypedDict, cast
+import re
+from typing import cast
 
 from composio import Composio
 from langchain_core.tools import BaseTool
 import pytest
+from scripts.sync_composio_tools import PinnedToolkit, pinned_toolkit
 
 from app.agents.tools.execute.effect import (
     declared_effect,
@@ -172,19 +174,24 @@ class TestRegistryAgreesWithReality:
         assert len(tools) == before
 
 
-class PinnedToolkit(TypedDict):
-    """What one app has at the version we pin it to."""
-
-    version: str
-    tools: list[str]
-
-
 #: Every app with a reviewed ask-first list: its name, its config, and the list.
 REVIEWED: list[tuple[ComposioConfig, list[str]]] = [
     (each.composio_config, each.destructive_tools)
     for each in OAUTH_INTEGRATIONS
     if each.composio_config is not None and each.destructive_tools is not None
 ]
+
+
+#: Words that name a listed kind of act wherever an app uses them, reads and undoings aside.
+SAYS_IT_ASKS = re.compile(
+    r"_(SEND|FORWARD|PUBLISH|INVITE|SHARE|TRANSFER|PAY|WATCH|MERGE|PURGE|GDPR|PERMANENTLY)(_|$)"
+    r"|_DELETE_(AN?_)?(REPOSITORY|ORGANIZATION|TEAM|SPACE|WORKSPACE|CHANNEL|BOARD|CALENDAR|DRIVE)$"
+)
+SAYS_IT_DOES_NOT = re.compile(
+    r"_(GET|LIST|CHECK|SEARCH|FETCH|STOP|DRAFT|STATUS|SETTINGS|REMOVE|REVOKE)(_|$)"
+)
+#: Named like one of them, and none: a link only the user gets, and the bytes of their own upload.
+NAMED_LIKE_ONE = {"CALENDLY_CREATE_SHARE", "NOTION_SEND_FILE_UPLOAD"}
 
 
 class TestAskFirstNamesExist:
@@ -212,6 +219,32 @@ class TestAskFirstNamesExist:
         )
         ours, _ = registered
         assert [name for name in asks_first if name not in {*catalogue["tools"], *ours}] == []
+        assert catalogue["unreviewed"] == [], (
+            "new tools count as safe until somebody lists them: put each on the app's ask-first "
+            "list or leave it off, then empty unreviewed"
+        )
+
+    @pytest.mark.parametrize(
+        ("config", "asks_first"), REVIEWED, ids=lambda v: getattr(v, "toolkit", "")
+    )
+    def test_a_tool_whose_name_says_it_reaches_people_or_deletes_is_listed(
+        self, config: ComposioConfig, asks_first: list[str], pinned: dict[str, PinnedToolkit]
+    ) -> None:
+        said = {
+            tool
+            for tool in pinned[config.toolkit.upper()]["tools"]
+            if SAYS_IT_ASKS.search(tool) and not SAYS_IT_DOES_NOT.search(tool)
+        }
+        assert said - {*asks_first} - NAMED_LIKE_ONE == set()
+
+    def test_a_tool_an_app_gains_waits_for_a_review_until_somebody_clears_it(self) -> None:
+        reviewed: PinnedToolkit = {"version": "1", "tools": ["A", "B"], "unreviewed": []}
+
+        gained = pinned_toolkit(reviewed, "2", ["B", "C"])
+        assert gained == {"version": "2", "tools": ["B", "C"], "unreviewed": ["C"]}
+        # Running the script again is no review.
+        assert pinned_toolkit(gained, "3", ["B", "C", "D"])["unreviewed"] == ["C", "D"]
+        assert pinned_toolkit(None, "1", ["A"])["unreviewed"] == ["A"]
 
 
 class TestReadsAreDeclared:

@@ -2,6 +2,7 @@ import type {
   AuthenticatedUserResponse,
   BriefingScheduleState,
   ChannelPreferences,
+  ChatChannelOrder,
   DisconnectPlatformResponse,
   GetPlatformLinksResponse,
   InitiatePlatformConnectResponse,
@@ -35,6 +36,10 @@ export const preferencesApi: PreferencesApi = {
   fetchChannels: () => api.get<ChannelPreferences>(CHANNELS_PATH),
   updateChannel: (channel, enabled) =>
     api.put<ChannelPreferences>(CHANNELS_PATH, { [channel]: enabled }),
+  fetchChatChannelPriority: () =>
+    api.get<ChatChannelOrder>("/user/chat-channel-priority"),
+  updateChatChannelPriority: (priority) =>
+    api.patch<ChatChannelOrder>("/user/chat-channel-priority", { priority }),
   fetchQuietHours: () => api.get<QuietHours>("/user/quiet-hours"),
   updateQuietHours: (hours) =>
     api.patch<QuietHours>("/user/quiet-hours", hours),
@@ -67,9 +72,6 @@ export const subscriptionStatusQuery = {
   queryFn: () =>
     api.get<UserSubscriptionStatus>("/payments/subscription-status"),
 };
-
-export const planName = ({ current_plan, plan_type }: UserSubscriptionStatus) =>
-  current_plan?.name || (plan_type === "pro" ? "GAIA Pro" : "GAIA Free");
 
 export const profileApi = {
   updateName: (name: string) =>
@@ -106,7 +108,8 @@ export const activityQuery = {
 
 export const accountQuery = {
   queryKey: ["user", "me"],
-  queryFn: () => api.get<AuthenticatedUserResponse>("/user/me"),
+  queryFn: () =>
+    api.get<AuthenticatedUserResponse>("/user/me", { timeoutMs: 10_000 }),
 };
 
 export const linkedPhonesQuery = {

@@ -26,7 +26,7 @@ export function SlackDemoBase({
   phase3Time,
   phase3Response,
   eagerFirstLogo = false,
-}: SlackDemoBaseProps) {
+}: Readonly<SlackDemoBaseProps>) {
   const ref = useRef<HTMLDivElement>(null);
   const inView = useInView(ref, { once: true, amount: 0.3 });
   const [phase, setPhase] = useState(1);
@@ -48,11 +48,11 @@ export function SlackDemoBase({
   return (
     <div
       ref={ref}
-      className="flex flex-col overflow-hidden rounded-3xl bg-zinc-900 text-left max-h-140"
+      className="flex flex-col overflow-hidden rounded-3xl bg-panel text-left max-h-140"
     >
-      <div className="flex shrink-0 items-center gap-1.5 border-b border-zinc-800 px-5 py-3">
-        <span className="text-sm font-semibold text-zinc-500">#</span>
-        <span className="text-sm font-semibold text-zinc-200">{channel}</span>
+      <div className="flex shrink-0 items-center gap-1.5 border-b border-line px-5 py-3">
+        <span className="text-sm font-semibold text-ink-faint">#</span>
+        <span className="text-sm font-semibold text-ink">{channel}</span>
       </div>
 
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5 no-scrollbar">
@@ -75,11 +75,11 @@ export function SlackDemoBase({
             </div>
             <div className="min-w-0 flex-1">
               <div className="mb-1.5 flex items-baseline gap-2">
-                <span className="text-sm font-bold text-zinc-100">GAIA</span>
-                <span className="rounded-sm bg-accent/15 px-1.5 py-0.5 text-[10px] font-medium text-accent">
+                <span className="text-sm font-bold text-ink">GAIA</span>
+                <span className="rounded-sm bg-accent-soft px-1.5 py-0.5 text-3xs font-medium text-accent">
                   App
                 </span>
-                <span className="text-[11px] text-zinc-600">{phase1Time}</span>
+                <span className="text-2xs text-ink-ghost">{phase1Time}</span>
               </div>
               {phase1Content}
             </div>
@@ -104,10 +104,10 @@ export function SlackDemoBase({
             </div>
             <div>
               <div className="mb-1 flex items-baseline gap-2">
-                <span className="text-sm font-bold text-zinc-100">You</span>
-                <span className="text-[11px] text-zinc-600">{phase2Time}</span>
+                <span className="text-sm font-bold text-ink">You</span>
+                <span className="text-2xs text-ink-ghost">{phase2Time}</span>
               </div>
-              <p className="text-sm text-zinc-300">
+              <p className="text-sm text-ink-body">
                 <span className="font-semibold text-accent">@GAIA</span>{" "}
                 {phase2Question}
               </p>
@@ -133,13 +133,13 @@ export function SlackDemoBase({
             </div>
             <div>
               <div className="mb-1 flex items-baseline gap-2">
-                <span className="text-sm font-bold text-zinc-100">GAIA</span>
-                <span className="rounded-sm bg-accent/15 px-1.5 py-0.5 text-[10px] font-medium text-accent">
+                <span className="text-sm font-bold text-ink">GAIA</span>
+                <span className="rounded-sm bg-accent-soft px-1.5 py-0.5 text-3xs font-medium text-accent">
                   App
                 </span>
-                <span className="text-[11px] text-zinc-600">{phase3Time}</span>
+                <span className="text-2xs text-ink-ghost">{phase3Time}</span>
               </div>
-              <p className="text-sm text-zinc-300">{phase3Response}</p>
+              <p className="text-sm text-ink-body">{phase3Response}</p>
             </div>
           </m.div>
         )}

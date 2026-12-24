@@ -3,10 +3,10 @@ import { SlackDemoBase } from "../SlackDemoBase";
 
 const phase1Content = (
   <>
-    <p className="mb-3 text-sm text-zinc-300">
+    <p className="mb-3 text-sm text-ink-body">
       Good morning. Here&apos;s today&apos;s standup:
     </p>
-    <div className="w-fit outline-1 outline-zinc-800 rounded-2xl">
+    <div className="w-fit outline-1 outline-line rounded-2xl">
       <DemoFinalCard type="workflow" />
     </div>
   </>

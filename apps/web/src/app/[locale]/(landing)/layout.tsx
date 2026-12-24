@@ -7,9 +7,9 @@ import { generateOrganizationSchema, generateWebSiteSchema } from "@/lib/seo";
 /** The public site: every page declares the GAIA Organization and WebSite its schemas refer to by @id. */
 export default function LocaleLandingLayout({
   children,
-}: {
+}: Readonly<{
   children: ReactNode;
-}) {
+}>) {
   return (
     <>
       <LandingLayoutShell selfhost={isSelfhostWeb()}>

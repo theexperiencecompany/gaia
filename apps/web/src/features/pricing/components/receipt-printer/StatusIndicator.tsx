@@ -27,11 +27,11 @@ export function StatusIndicator({
   animate,
   move,
   stage,
-}: {
+}: Readonly<{
   animate: boolean;
   move: boolean;
   stage: ReceiptPrinterStage;
-}) {
+}>) {
   const motionProps = fadeScaleMotion(animate, move);
 
   return (
@@ -43,15 +43,15 @@ export function StatusIndicator({
         {stage === "complete" ? (
           <m.span
             {...motionProps}
-            className="col-start-1 row-start-1 grid place-items-center text-emerald-400"
+            className="col-start-1 row-start-1 grid place-items-center text-success"
             key="complete"
           >
-            <CheckmarkCircle02Icon className="size-[18px]" />
+            <CheckmarkCircle02Icon className="size-4.5" />
           </m.span>
         ) : (
           <m.span
             {...motionProps}
-            className="col-start-1 row-start-1 grid place-items-center text-zinc-500"
+            className="col-start-1 row-start-1 grid place-items-center text-ink-faint"
             key="working"
           >
             <Spinner size="sm" />

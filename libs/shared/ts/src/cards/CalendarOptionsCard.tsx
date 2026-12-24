@@ -7,6 +7,7 @@ import {
 } from "../tool-utils/calendar-date-utils";
 import { EventCard } from "./CalendarEventCard";
 import { DEFAULT_EVENT_COLOR, groupByDay } from "./calendar-events";
+import { surfaceVariants } from "./surface";
 
 interface CalendarOptionsCardProps {
   calendar_options: CalendarOptions[];
@@ -27,23 +28,27 @@ function eventTimeDisplay(option: CalendarOptions): string {
  */
 export function CalendarOptionsCard({
   calendar_options,
-}: CalendarOptionsCardProps) {
+}: Readonly<CalendarOptionsCardProps>) {
   const events = calendar_options.filter((option) => option.summary);
   if (events.length === 0) return null;
 
   return (
-    <Box className="w-full max-w-md rounded-3xl bg-zinc-800 p-4 text-white">
-      <ScrollShadow className="mt-2 max-h-[400px] space-y-3">
+    <Box
+      className={surfaceVariants({
+        className: "w-full max-w-md text-ink-strong",
+      })}
+    >
+      <ScrollShadow className="mt-2 max-h-100 space-y-3">
         {groupByDay(events, (option) =>
           bucketDate(option.start ?? new Date().toISOString()),
         ).map(([dateString, dayEvents]) => (
           <Box key={dateString} className="space-y-3">
             <Box className="relative flex items-center">
-              <Box className="flex-1 border-t border-zinc-700" />
-              <Text className="px-3 text-xs text-zinc-500">
+              <Box className="flex-1 border-t border-line-strong" />
+              <Text className="px-3 text-xs text-ink-faint">
                 {formatDateWithRelative(dateString)}
               </Text>
-              <Box className="flex-1 border-t border-zinc-700" />
+              <Box className="flex-1 border-t border-line-strong" />
             </Box>
 
             <Box className="space-y-2">
@@ -53,15 +58,15 @@ export function CalendarOptionsCard({
                   eventColor={option.background_color || DEFAULT_EVENT_COLOR}
                   variant="display"
                 >
-                  <Box className="text-base leading-tight text-white">
+                  <Box className="text-base leading-tight text-ink-strong">
                     {option.summary}
                   </Box>
                   {option.description && (
-                    <Box className="mt-1 text-xs text-zinc-400">
+                    <Box className="mt-1 text-xs text-ink-muted">
                       {option.description}
                     </Box>
                   )}
-                  <Box className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-zinc-400">
+                  <Box className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-ink-muted">
                     <Text>{eventTimeDisplay(option)}</Text>
                     {option.calendar_name && (
                       <Text>{option.calendar_name}</Text>

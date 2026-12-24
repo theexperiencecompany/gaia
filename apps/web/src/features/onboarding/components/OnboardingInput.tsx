@@ -19,6 +19,7 @@ import {
   Tooltip,
 } from "@heroui/react";
 import { SparklesIcon } from "@icons";
+import { OPTION_STYLE } from "@shared/cards/option-style";
 import type { OptionValue } from "@shared/onboarding/options.types";
 import {
   heardFromOptions,
@@ -41,7 +42,6 @@ import { memo } from "react";
 import { inputVariants } from "@/components/shared/controlVariants";
 import { shapeVariants } from "@/components/shared/shape";
 import { EASE_OUT_QUART } from "../constants/motion";
-import { OPTION_STYLE } from "../constants/optionStyle";
 import { OnboardingCTAButton } from "./OnboardingCTAButton";
 
 interface ProfessionModeProps {
@@ -95,7 +95,7 @@ function ProfessionInput({
   draftChoice,
   onSelectProfession,
   onContinue,
-}: ProfessionModeProps) {
+}: Readonly<ProfessionModeProps>) {
   // "Other" is a chip and a text field: the chip opens the field, and whatever
   // is typed becomes the draft, so a job the list does not have is still
   // their own words rather than a compromise chip.
@@ -138,7 +138,7 @@ function HeardFromInput({
   draftChoice,
   onSelect,
   onContinue,
-}: HeardFromModeProps) {
+}: Readonly<HeardFromModeProps>) {
   return (
     <div className={REPLY_WRAPPER_CLASS}>
       <OptionChips
@@ -165,7 +165,7 @@ function NeedsInput({
   onToggleOtherNeed,
   onOtherNeedChange,
   onContinue,
-}: NeedsModeProps) {
+}: Readonly<NeedsModeProps>) {
   const selected = new Set<string>(selectedNeeds);
   const picksLeft = NEEDS_MAX_SELECTION - selected.size - (otherOpen ? 1 : 0);
   const rolePhrase = profession ? ROLE_PHRASES[profession] : undefined;
@@ -192,7 +192,7 @@ function NeedsInput({
         onSelect={handleSelect}
       />
       <p
-        className={`w-full text-right text-xs ${picksLeft > 0 ? "text-zinc-300" : "text-zinc-500"}`}
+        className={`w-full text-right text-xs ${picksLeft > 0 ? "text-ink-body" : "text-ink-faint"}`}
       >
         {needsHint(picksLeft)}
       </p>
@@ -237,7 +237,7 @@ function OwnWordsInput({
   value,
   onValueChange,
   onSubmit,
-}: OwnWordsInputProps) {
+}: Readonly<OwnWordsInputProps>) {
   // `maxLength` stops the keystroke silently, so the only way a user learns
   // the cap exists is if we say so — quietly near the end, plainly at it.
   const remaining = maxLength - value.length;
@@ -300,7 +300,7 @@ function OptionChips({
   isDisabled,
   personalisedNote,
   onSelect,
-}: OptionChipsProps) {
+}: Readonly<OptionChipsProps>) {
   return (
     // <fieldset> is the semantic grouping element; `min-w-0` defeats its UA
     // `min-inline-size: min-content`, which would otherwise stop the pills wrapping.

@@ -10,7 +10,7 @@ interface ArtifactProgramProps {
 }
 
 /** An artifact's program drawn at the size a chat card shows it. */
-export function ArtifactProgram(props: ArtifactProgramProps) {
+export function ArtifactProgram(props: Readonly<ArtifactProgramProps>) {
   return <LazyArtifactRenderer {...props} density="card" />;
 }
 

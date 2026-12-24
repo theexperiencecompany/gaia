@@ -351,7 +351,7 @@ async def _run_sandbox_command(
         raise
 
 
-async def _prepare_invocation(
+def _prepare_invocation(
     *, config: RunnableConfig, request: _BashRequest, scoped_tools: Mapping[str, BaseTool] | None
 ) -> _BashInvocation | str:
     """Validate the request and resolve identity; or the plain error string for the tool."""
@@ -452,7 +452,7 @@ async def _run_bash(
     """Run one bash tool call: validate, resolve identity, execute in the sandbox."""
     log.set(tool={"name": "bash", "action": "execute"})
 
-    run = await _prepare_invocation(config=config, request=request, scoped_tools=scoped_tools)
+    run = _prepare_invocation(config=config, request=request, scoped_tools=scoped_tools)
     if isinstance(run, str):
         return _BashResult(run, failed=True)
 
@@ -489,7 +489,13 @@ async def _publish_artifacts(
     links: dict[str, str] = {}
     try:
         res = await sbx.commands.run(enumerate_cmd, timeout=ARTIFACT_ENUMERATE_TIMEOUT_SECONDS)
-    except Exception:
+    except Exception as e:
+        log.warning(
+            f"{LogTag.SANDBOX} could not list the files a command wrote; none are shown",
+            user_id=user_id,
+            error=str(e),
+            error_type=type(e).__name__,
+        )
         return links
 
     # What follows the last NUL is never a field; a partial trailing record means find was cut short.

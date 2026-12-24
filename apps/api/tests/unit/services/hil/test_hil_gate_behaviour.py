@@ -98,7 +98,7 @@ class TestLedgerPathResolvesForTheRunsUser:
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
-            patch(f"{MODULE}.announce_approval", new=AsyncMock()) as publish,
+            patch(f"{MODULE}.announce_approval", autospec=True) as publish,
         ):
             result = await gate.decide_tool_call(_execute_request())
 
@@ -107,7 +107,7 @@ class TestLedgerPathResolvesForTheRunsUser:
         proposal: ApprovalProposal = ledger.register.await_args.args[0]
         assert proposal.tool_key == SERVER_KEY
         assert proposal.summary == SUMMARY
-        card = last_await(publish).args[0]
+        card = publish.call_args.args[0]
         assert card.integration_name == INTEGRATION_NAME
         assert card.summary == SUMMARY
 

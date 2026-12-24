@@ -16,7 +16,7 @@ interface BashProgramTileProps {
 export function BashProgramTile({
   program,
   iconProgram,
-}: BashProgramTileProps) {
+}: Readonly<BashProgramTileProps>) {
   const icon = bashProgramIcon(iconProgram, program);
   const brand = icon?.brand ?? DEFAULT_BRAND;
   return (

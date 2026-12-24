@@ -87,7 +87,7 @@ const fakeApi = async (config: {
   }
   if (config.url.endsWith("/platform-links")) return ok({ platform_links: {} });
   if (config.url.endsWith("/user/chat-channel-priority")) {
-    return ok({ priority: [] });
+    return ok({ priority: [], phone_reachable: false });
   }
   if (!config.url.endsWith(SCHEDULE_PATH)) {
     throw new Error(`unexpected request ${config.method} ${config.url}`);

@@ -488,6 +488,6 @@ let instance: BridgeHost | null = null;
 /** The process-wide BridgeHost singleton. A getter (not a module-level const) so
  * construction stays lazy and the host exists only once the bridge is used. */
 export function getBridgeHost(): BridgeHost {
-  if (!instance) instance = new BridgeHost();
+  instance ??= new BridgeHost();
   return instance;
 }

@@ -595,7 +595,7 @@ class BulkMoveRequest(BulkOperationRequest):
 
 class BulkOperationResponse(BaseModel):
     success: list[str] = Field(default_factory=list)
-    # Todo ids, like ``success``: tracked todos whose completion failed in a bulk complete.
+    # Ids, like ``success``: tracked todos whose completion failed in a bulk complete.
     failed: list[str] = Field(default_factory=list)
     total: int
     message: str
@@ -722,6 +722,8 @@ class TodoDocument(UserScopedDocument):
     # The chat that created this tracked todo, captured at creation. None for todos
     # created outside a chat (onboarding/REST).
     source_conversation_id: str | None = None
+    #: That chat's last log entry when it was made: what the user typed up to there asked for it.
+    worded_through_seq: Int32 | None = None
     # Set only at insert, never updated: the unique index keys on it while the todo is open.
     external_ref: ExternalRef | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
@@ -793,6 +795,7 @@ class TodoUpdate(BaseModel):
     observations_content: str | None = None
     log_content: str | None = None
     source_conversation_id: str | None = None
+    worded_through_seq: Int32 | None = None
 
 
 class ProjectDocument(UserScopedDocument):

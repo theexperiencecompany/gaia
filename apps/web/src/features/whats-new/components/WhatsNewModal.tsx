@@ -2,7 +2,13 @@
 
 import { Modal, Spinner } from "@heroui/react";
 import { ArrowLeft02Icon, ArrowRight02Icon, ArrowUpRight01Icon } from "@icons";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { modalVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
@@ -77,6 +83,38 @@ export function WhatsNewModal() {
   const showControls = !isLoading && releases.length > 0;
   const release = releases[selectedIndex];
 
+  let releaseBody: ReactNode;
+  if (isLoading) {
+    releaseBody = (
+      <div className="flex h-40 items-center justify-center">
+        <Spinner size="sm" color="accent" />
+      </div>
+    );
+  } else if (releases.length === 0) {
+    releaseBody = (
+      <p className="py-8 text-center text-sm text-ink-faint">
+        No releases found.
+      </p>
+    );
+  } else {
+    releaseBody = (
+      <div
+        ref={scrollRef}
+        className="overflow-y-auto"
+        style={{ maxHeight: "70vh" }}
+      >
+        {release && (
+          <WhatsNewSlide release={release} isFirst={selectedIndex === 0} />
+        )}
+        <WhatsNewRecentReleases
+          releases={releases}
+          currentIndex={selectedIndex}
+          onSelect={selectRelease}
+        />
+      </div>
+    );
+  }
+
   return (
     <Modal isOpen={isModalOpen} onOpenChange={closeModal}>
       <Modal.Backdrop variant="blur">
@@ -85,35 +123,7 @@ export function WhatsNewModal() {
             <Modal.CloseTrigger aria-label="Close" />
             <Modal.Header>What&apos;s new in GAIA</Modal.Header>
 
-            <Modal.Body>
-              {isLoading ? (
-                <div className="flex h-40 items-center justify-center">
-                  <Spinner size="sm" color="accent" />
-                </div>
-              ) : releases.length === 0 ? (
-                <p className="py-8 text-center text-sm text-zinc-500">
-                  No releases found.
-                </p>
-              ) : (
-                <div
-                  ref={scrollRef}
-                  className="overflow-y-auto"
-                  style={{ maxHeight: "70vh" }}
-                >
-                  {release && (
-                    <WhatsNewSlide
-                      release={release}
-                      isFirst={selectedIndex === 0}
-                    />
-                  )}
-                  <WhatsNewRecentReleases
-                    releases={releases}
-                    currentIndex={selectedIndex}
-                    onSelect={selectRelease}
-                  />
-                </div>
-              )}
-            </Modal.Body>
+            <Modal.Body>{releaseBody}</Modal.Body>
 
             {showControls && (
               <Modal.Footer className="flex items-center justify-between">
@@ -137,7 +147,7 @@ export function WhatsNewModal() {
                     isIconOnly
                     variant="tertiary"
                     tone="muted"
-                    hoverTone="white"
+                    hoverTone="strong"
                     size="sm"
                     isDisabled={!canScrollPrev}
                     onPress={scrollPrev}
@@ -150,7 +160,7 @@ export function WhatsNewModal() {
                     isIconOnly
                     variant="tertiary"
                     tone="muted"
-                    hoverTone="white"
+                    hoverTone="strong"
                     size="sm"
                     isDisabled={!canScrollNext}
                     onPress={scrollNext}

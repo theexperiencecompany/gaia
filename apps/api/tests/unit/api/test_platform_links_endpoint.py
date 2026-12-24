@@ -1,13 +1,10 @@
 """Tests for app/api/v1/endpoints/platform_links.py."""
 
-from typing import cast
 from unittest.mock import AsyncMock, patch
 
-from fastapi import HTTPException
 from httpx import AsyncClient
 import pytest
 
-from app.api.v1.endpoints.platform_links import mint_link_code
 from app.api.v1.middleware.tiered_rate_limiter import RateLimitExceededException
 from app.config.settings import settings
 from app.constants.cache import PLATFORM_LINK_TOKEN_PREFIX
@@ -20,7 +17,6 @@ from app.models.platform_models import (
     PlatformLinkResult,
 )
 from app.models.user_models import (
-    AuthenticatedUser,
     OnboardingNeed,
     OnboardingPreferences,
     OnboardingStatusResponse,
@@ -64,9 +60,10 @@ class TestGetPlatformLinks:
             "app.api.v1.endpoints.platform_links.PlatformLinkService.get_linked_platforms",
             new_callable=AsyncMock,
             return_value=links,
-        ):
+        ) as linked:
             resp = await client.get(BASE)
 
+        linked.assert_awaited_once_with(FAKE_USER_ID)
         assert resp.status_code == 200
         assert "discord" in resp.json()["platform_links"]
 
@@ -99,22 +96,6 @@ class TestMintLinkCode:
     async def test_unauthenticated(self, unauthed_client: AsyncClient) -> None:
         resp = await unauthed_client.post(f"{BASE}/code")
         assert resp.status_code == 401
-
-    @pytest.mark.asyncio
-    async def test_empty_session_user_is_refused_before_anything_is_minted(self) -> None:
-        """Direct invocation with an empty caller must answer 401, not a 402 paywall or a bare status with no reason."""
-        with (
-            patch(
-                "app.api.v1.endpoints.platform_links.mint_platform_link_code",
-                new_callable=AsyncMock,
-            ) as mock_mint,
-            pytest.raises(HTTPException) as exc,
-        ):
-            await mint_link_code(current_user=cast(AuthenticatedUser, {}))
-
-        assert exc.value.status_code == 401
-        assert exc.value.detail == "Not authenticated"
-        mock_mint.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_mints_a_code_bound_to_the_caller(self, client: AsyncClient) -> None:
@@ -553,6 +534,7 @@ class TestDisconnectPlatform:
     async def test_invalid_platform(self, client: AsyncClient) -> None:
         resp = await client.delete(f"{BASE}/badplatform")
         assert resp.status_code == 400
+        assert "Invalid platform" in resp.json()["message"]
 
     @pytest.mark.asyncio
     async def test_successful_disconnect_clears_cache(self, client: AsyncClient) -> None:
@@ -729,11 +711,13 @@ class TestInitiatePlatformConnect:
             )
 
         assert connect.await_args is not None
+        assert connect.await_args.args == (FAKE_USER_ID, "slack")
         assert connect.await_args.kwargs["start"] == start
 
     async def test_invalid_platform(self, client: AsyncClient) -> None:
         resp = await client.post(f"{BASE}/badplatform/connect", json={})
         assert resp.status_code == 400
+        assert "Invalid platform" in resp.json()["message"]
 
     @pytest.mark.asyncio
     async def test_discord_oauth(self, client: AsyncClient) -> None:

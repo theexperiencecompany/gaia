@@ -13,10 +13,12 @@ from app.constants.email import PRO_SUBSCRIPTION_EMAIL_IDEMPOTENCY_KEY_TEMPLATE
 from app.constants.outbox import OutboxEffect
 from app.db.repositories.users import user_repository
 from app.models.outbox_models import (
+    AppleEndedEmail,
     InboxDeskProvision,
     OutboxPayload,
     PaidPersonSync,
     ProviderAccountRevoke,
+    SellerOverlap,
     SubscriptionAutomationSync,
     SubscriptionWelcomeEmail,
     SupportEmails,
@@ -24,6 +26,7 @@ from app.models.outbox_models import (
 from app.services.composio.composio_service import get_composio_service
 from app.services.email import send_pro_subscription_email
 from app.services.email.support_delivery import enqueue_support_emails
+from app.services.payments.seller_overlap import settle_seller_overlap, tell_apple_ended
 from app.services.payments.subscription_events import sync_paid_person_properties
 from app.services.todos.inbox_desk import queue_inbox_desk_provision
 from app.services.workflow.subscription_pause import SYNC_ACTIONS
@@ -45,7 +48,7 @@ async def _send_welcome_email(payload: SubscriptionWelcomeEmail) -> None:
         user_email=user.email,
         user_id=payload.user_id,
         idempotency_key=PRO_SUBSCRIPTION_EMAIL_IDEMPOTENCY_KEY_TEMPLATE.format(
-            subscription_id=payload.dodo_subscription_id
+            subscription_id=payload.subscription_id
         ),
     )
 
@@ -80,6 +83,8 @@ EFFECTS: dict[OutboxEffect, RunEffect] = dict(
         _effect(SubscriptionAutomationSync, _sync_workflows),
         _effect(InboxDeskProvision, _queue_inbox_desk),
         _effect(PaidPersonSync, sync_paid_person_properties),
+        _effect(SellerOverlap, settle_seller_overlap),
+        _effect(AppleEndedEmail, tell_apple_ended),
         _effect(SupportEmails, enqueue_support_emails),
         _effect(ProviderAccountRevoke, _revoke_provider_account),
     )

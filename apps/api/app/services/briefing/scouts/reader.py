@@ -59,7 +59,7 @@ _PARAGRAPH_BREAK = re.compile(r"\n\s*\n")
 _MIN_PROSE_UNITS = 2
 #: A markup tag's name, its attributes; tags inside an element's body are dropped from its text.
 _OPEN_TAG = re.compile(r"<([A-Za-z][\w-]*)[\s>]")
-_ATTRIBUTE = re.compile(r'([\w-]+)="([^"]*)"')
+_ATTRIBUTE = re.compile(r'(?<![\w-])([\w-]+)="([^"]*)"')
 _TAGS = re.compile(r"<[^>]+>")
 _KEY_WORD = re.compile(r"[A-Za-z0-9]+")
 #: "12 / 50" (a count of a limit) and "34%" in text are figures.

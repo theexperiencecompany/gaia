@@ -14,7 +14,6 @@ from app.constants.hil import (
     HIL_JUDGE_MAX_ASSISTANT_CHARS,
     HIL_JUDGE_MAX_CONVERSATION_LINES,
     HIL_JUDGE_MAX_EARLIER_USER_CHARS,
-    HIL_JUDGE_MAX_TURN_CHARS,
     HIL_JUDGE_MAX_USER_TURNS,
 )
 from app.constants.llm import (
@@ -197,36 +196,6 @@ def recent_conversation(history: list[MessageDict], current: list[str]) -> list[
     return [*reversed(kept), *window]
 
 
-def background_authorization(
-    turns: list[str],
-    *,
-    execution_mode: str,
-    workflow_title: str = "",
-    workflow_description: str = "",
-) -> list[str]:
-    """Append a background run's schedule text as standing authorization.
-
-    A scheduled workflow is a standing directive, so its human-written
-    display fields (title, description ONLY) authorize like a live turn's words —
-    the judge grounds calls against them verbatim. Step lists and execution
-    prompts may be LLM-generated and never authorize; interactive runs pass through.
-    """
-    if execution_mode != "background":
-        return turns
-    extra: list[str] = []
-    title = workflow_title.strip()
-    description = workflow_description.strip()
-    if title or description:
-        extra.append(
-            "Scheduled workflow"
-            + (f": {title}" if title else "")
-            + (f". {description}" if description else "")
-        )
-    if not extra:
-        return turns
-    return turns + [clip_text(text, HIL_JUDGE_MAX_TURN_CHARS) for text in extra]
-
-
 # Replaces 22 flat keyword-only parameters, bundled into five groups: AgentIdentity
 # (who/where), AgentLane (model lane), AgentThread (parent inheritance), AgentTurn
 # (what this turn is about), AgentTracing (spans/tokens) — each optional but identity.
@@ -310,6 +279,9 @@ class AgentTurn:
 
     apps_read_only: bool = False
     """The run may only read from the user's apps; child runs inherit it, and none clears it."""
+
+    answered: str | None = None
+    """What the user typed to answer this run's question; child runs inherit it."""
 
     user_messages: list[str] | None = None
     """The user's own recent turns, verbatim, oldest first (see
@@ -584,6 +556,8 @@ async def build_agent_config(
 
     if turn.apps_read_only or inherited.apps_read_only:
         configurable["apps_read_only"] = True
+    if answered := turn.answered or inherited.answered:
+        configurable["answered"] = answered
 
     # A workflow fire stamps its workflow on the comms configurable; the executor
     # and its spawned subagents inherit it whole, the way root_request_id is.

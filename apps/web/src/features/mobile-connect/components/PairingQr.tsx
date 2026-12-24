@@ -10,14 +10,14 @@ interface PairingQrProps {
 }
 
 /** A dotted QR with GAIA's mark in the middle, or a spinner until there is a value. */
-export function PairingQr({ value, label }: PairingQrProps) {
+export function PairingQr({ value, label }: Readonly<PairingQrProps>) {
   return (
     <div
       role="img"
       aria-label={label}
       data-testid="connect-phone-qr"
       data-value={value ?? undefined}
-      className="flex size-64 items-center justify-center rounded-3xl bg-white"
+      className="flex size-64 items-center justify-center rounded-3xl bg-sheet"
     >
       {value ? (
         <QRCode

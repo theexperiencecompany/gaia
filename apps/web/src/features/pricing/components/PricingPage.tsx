@@ -25,7 +25,7 @@ interface PricingPageProps {
 
 export default function PricingPage({
   initialPlans = EMPTY_PLANS,
-}: PricingPageProps) {
+}: Readonly<PricingPageProps>) {
   const [isYearly, setIsYearly] = useState(false);
 
   useEffect(() => {
@@ -36,30 +36,36 @@ export default function PricingPage({
 
   return (
     <div className="relative flex min-h-screen w-full flex-col items-center justify-center pt-24 sm:pt-[30vh] lg:pt-[35vh]">
-      <div className="absolute inset-0 top-0 z-0 h-[90vh] w-full">
-        <Image
-          src={wallpapers.pricing.webp}
-          alt="GAIA Pricing page Wallpaper"
-          sizes="100vw"
-          priority
-          width={PRICING_WALLPAPER.width}
-          height={PRICING_WALLPAPER.height}
-          className="absolute inset-0 aspect-video h-full w-full object-cover object-bottom opacity-80"
-        />
-        {/* Above the photo but below the fade, so the grain stops where the
+      <div className="absolute inset-0 top-0 z-0 h-[90vh] w-full light:max-sm:h-[62vh]">
+        {/* The photo is dark in both themes; the fade below it belongs to the page. */}
+        <div className="absolute inset-0 bg-void">
+          <Image
+            src={wallpapers.pricing.webp}
+            alt="GAIA Pricing page Wallpaper"
+            sizes="100vw"
+            priority
+            width={PRICING_WALLPAPER.width}
+            height={PRICING_WALLPAPER.height}
+            className="absolute inset-0 aspect-video h-full w-full object-cover object-bottom opacity-55"
+          />
+          {/* Above the photo but below the fade, so the grain stops where the
             wallpaper does instead of speckling the solid background. Heavier
             than the shared default — this wallpaper is bright and soft-focus,
             so it swallows grain the darker blog artwork shows readily. */}
-        <GrainOverlay className="opacity-[0.34]" />
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[40vh] bg-linear-to-t from-background via-background to-transparent" />
+          <GrainOverlay variant="strong" />
+        </div>
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[40vh] bg-linear-to-t from-background via-page-fade to-transparent light:h-[9vh]" />
       </div>
 
       <div className="relative z-1 flex w-full flex-col items-center gap-2 px-4 sm:px-6 lg:px-8">
-        <div className="flex w-full flex-col items-center justify-center gap-3 text-white">
+        <div
+          data-photo-hero
+          className="on-media flex w-full flex-col items-center justify-center gap-3 text-on-dark"
+        >
           <h1 className="font-serif text-3xl sm:text-5xl lg:text-7xl font-normal text-center">
             <ProDailyPriceHeading afterPrice="a day to never do busywork again." />
           </h1>
-          <span className="max-w-2xl text-center text-base sm:text-xl font-light text-zinc-100">
+          <span className="max-w-2xl text-center text-base sm:text-xl font-light text-ink">
             The cheapest hire you'll ever make, whether you're running a company
             or just trying to get through your week.
           </span>
@@ -80,7 +86,7 @@ export default function PricingPage({
 
         <ComparisonGrid />
 
-        <div className="relative mb-10 w-full max-w-7xl overflow-hidden rounded-4xl bg-zinc-900/50 px-8 backdrop-blur-sm">
+        <div className="relative mb-10 w-full max-w-7xl overflow-hidden rounded-4xl bg-pane px-8 backdrop-blur-sm">
           <FAQAccordion />
         </div>
       </div>

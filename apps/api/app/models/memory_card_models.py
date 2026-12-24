@@ -73,11 +73,10 @@ class MemoryUpdateCard(ResponseModel):
 
 
 class MemoryForgetCard(ResponseModel):
-    """A memory forgotten, and why."""
+    """What the user had GAIA forget."""
 
     action: Literal["forget"] = "forget"
-    memory_id: str
-    reason: str
+    about: str
     message: str
 
 

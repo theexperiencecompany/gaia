@@ -78,7 +78,7 @@ const LETTERS: LetterDef[] = [
   },
 ];
 
-const SPACE: "space" = "space";
+const SPACE = "space" as const;
 
 const LETTERS_LAST_NAME: LetterDef[] = [
   // R (uppercase)
@@ -206,7 +206,11 @@ const DRAW_START_S = 0.65;
 const DRAW_PER_LETTER_S = 0.6;
 const DRAW_STAGGER_S = 0.09;
 
-export function Signature({ active, scale = 1.6, className }: SignatureProps) {
+export function Signature({
+  active,
+  scale = 1.6,
+  className,
+}: Readonly<SignatureProps>) {
   const containerRef = useRef<HTMLDivElement>(null);
   const reduceMotion = useReducedMotion();
   // Paths start hidden (offset = dasharray) and flip to 0 inside an rAF, so
@@ -230,12 +234,12 @@ export function Signature({ active, scale = 1.6, className }: SignatureProps) {
       className={className}
     >
       <div
-        className="flex h-[51px] origin-[0_50%] scale-[var(--sig-scale)] items-center justify-start"
+        className="flex h-12.75 origin-[0_50%] scale-(--sig-scale) items-center justify-start"
         style={{ "--sig-scale": scale } as CSSProperties}
       >
         {ALL_ITEMS.map(({ key, item }) => {
           if (item === "space") {
-            return <div key={key} className="h-[51px] w-3" />;
+            return <div key={key} className="h-12.75 w-3" />;
           }
 
           const currentIndex = letterIndex;

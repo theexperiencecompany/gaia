@@ -17,9 +17,9 @@ import GlobalInterceptor from "@/hooks/providers/GlobalInterceptor";
  */
 export default function LandingProvidersLayout({
   children,
-}: {
+}: Readonly<{
   children: ReactNode;
-}) {
+}>) {
   return (
     <SessionHintGateProvider value>
       {/** biome-ignore lint/complexity/noUselessFragments: needs empty component */}

@@ -17,7 +17,8 @@ export function workflowIconElement(
   return (
     <def.Icon
       size={size}
-      style={iconColor ? { color: iconColor } : undefined}
+      className={iconColor ? "text-picked" : undefined}
+      style={{ "--picked": iconColor ?? undefined }}
     />
   );
 }

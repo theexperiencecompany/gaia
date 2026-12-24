@@ -316,7 +316,9 @@ class ChatTurnStatus(StrEnum):
 
 
 def _bool_label(value: bool | str) -> str:
-    return value if isinstance(value, str) else ("true" if value else "false")
+    if isinstance(value, str):
+        return value
+    return "true" if value else "false"
 
 
 def _observe(histogram: Histogram, amount: float, **labels: str) -> None:

@@ -13,6 +13,7 @@ from typing import Literal
 from app.agents.prompts.wait_prompts import question_answered_brief
 from app.constants.todos import EXECUTE_TRACKED_TODO_TASK
 from app.constants.waits import (
+    ANSWERED_CONTEXT_KEY,
     QUESTION_ANSWERED_TRIGGER,
     WAIT_MET_CONTEXT_KEY,
     WaitCondition,
@@ -153,8 +154,11 @@ async def resume_with_answer(question: WaitDocument, answer: str, via: ClosedBy)
             await enqueue_worker_job(pool, EXECUTE_TRACKED_TODO_TASK, question.waiter_id, origin)
         case WaiterKind.WORKFLOW:
             brief = question_answered_brief(question.subject_name, answer)
+            in_their_words = {ANSWERED_CONTEXT_KEY: answer} if via == "reply" else {}
             if not await WorkflowQueueService.queue_workflow_execution(
-                question.waiter_id, question.user_id, context={WAIT_MET_CONTEXT_KEY: brief}
+                question.waiter_id,
+                question.user_id,
+                context={WAIT_MET_CONTEXT_KEY: brief, **in_their_words},
             ):
                 raise QuestionNotResumedError(question.waiter_id)
         case WaiterKind.CHAT:

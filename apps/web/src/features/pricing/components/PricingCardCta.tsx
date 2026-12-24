@@ -1,10 +1,8 @@
 "use client";
 
 import { RaisedButton } from "@/components/ui/raised-button";
-
-import type { CheckoutSource } from "../api/pricingApi";
 import { usePricingCardCta } from "../hooks/usePricingCardCta";
-import type { PlanViewerState } from "../types";
+import type { PlanViewerState, WebCheckoutSource } from "../types";
 import { CheckoutConfirming } from "./CheckoutConfirming";
 
 interface PricingCardCtaProps {
@@ -12,7 +10,7 @@ interface PricingCardCtaProps {
   durationIsMonth: boolean;
   planId?: string;
   planViewerState: PlanViewerState;
-  checkoutSource?: CheckoutSource;
+  checkoutSource?: WebCheckoutSource;
 }
 
 export function PricingCardCta({
@@ -21,7 +19,7 @@ export function PricingCardCta({
   planId,
   planViewerState,
   checkoutSource,
-}: PricingCardCtaProps) {
+}: Readonly<PricingCardCtaProps>) {
   const {
     buttonText,
     isCtaDisabled,
@@ -40,8 +38,8 @@ export function PricingCardCta({
   return (
     <div className="px-6 pb-4">
       {paymentError && (
-        <div className="mb-3 rounded-xl bg-red-500/10 p-3">
-          <p className="text-sm text-red-400">{paymentError}</p>
+        <div className="mb-3 rounded-xl bg-danger-soft p-3">
+          <p className="text-sm text-danger">{paymentError}</p>
         </div>
       )}
       <PaidPlanCta
@@ -69,13 +67,12 @@ function PaidPlanCta({
   isCheckoutLate,
   isConfirmingPayment,
   onGetStarted,
-}: PaidPlanCtaProps) {
+}: Readonly<PaidPlanCtaProps>) {
   if (isConfirmingPayment)
     return <CheckoutConfirming isLate={isCheckoutLate} />;
   return (
     <RaisedButton
       className="w-full"
-      color="#00bbff"
       onClick={onGetStarted}
       disabled={isCtaDisabled}
     >

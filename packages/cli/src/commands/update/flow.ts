@@ -173,7 +173,7 @@ export async function applyReleaseUpdate(
   );
   await moveLegacySelfhostSettings(
     plan.repoPath,
-    await detectSetupMode(plan.repoPath),
+    detectSetupMode(plan.repoPath),
   );
   pinReleaseImages(plan.repoPath, plan.toVersion);
   // The release's compose may read a secret an older `gaia up` never wrote.
@@ -220,7 +220,7 @@ export async function applyGitUpdate(
 ): Promise<number> {
   report.onStage("pull");
   await git(repoPath, ["pull", "--ff-only"]);
-  await moveLegacySelfhostSettings(repoPath, await detectSetupMode(repoPath));
+  await moveLegacySelfhostSettings(repoPath, detectSetupMode(repoPath));
   report.onStage("upgrade");
   await runUpgradeSteps(
     upgradeInstall(repoPath, { build: true }),

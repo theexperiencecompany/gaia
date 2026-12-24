@@ -36,7 +36,7 @@ COPY apps/bots/${BOT_NAME} ./apps/bots/${BOT_NAME}
 
 # tsup bundles everything (including @gaia/shared and all npm deps) into a
 # single self-contained output — no node_modules needed at runtime.
-RUN pnpm --filter @gaia/bot-${BOT_NAME} build
+RUN pnpm --filter "@gaia/bot-${BOT_NAME}" build
 
 # Photon's iMessage gRPC transport calls import.meta.resolve() on its peer deps
 # at runtime, so those packages must exist on disk even though tsup already

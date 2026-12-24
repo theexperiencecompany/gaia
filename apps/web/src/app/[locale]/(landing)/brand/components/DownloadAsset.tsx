@@ -27,7 +27,7 @@ function downloadAsset(path: string, format: string) {
   link.download = path.split("/").pop() || `download${format}`;
   document.body.appendChild(link);
   link.click();
-  document.body.removeChild(link);
+  link.remove();
 }
 
 export function DownloadAsset({
@@ -37,13 +37,13 @@ export function DownloadAsset({
   imageAlt,
   backgroundColor = "light",
   loading = "lazy",
-}: DownloadAssetProps) {
+}: Readonly<DownloadAssetProps>) {
   const [isHovered, setIsHovered] = useState(false);
 
   const bgClass =
     backgroundColor === "dark"
-      ? "bg-foreground-950 outline-1 outline-zinc-700"
-      : "bg-white";
+      ? "bg-void outline-1 outline-line-strong"
+      : "bg-sheet";
 
   return (
     <div

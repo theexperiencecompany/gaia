@@ -23,11 +23,7 @@ export function getImageDimensions(src: string): ImageDimensions {
   if (!src) return FALLBACK;
 
   const path = src.split(/[?#]/, 1)[0];
-  const marker = path.includes("/images/")
-    ? "/images/"
-    : path.includes("/brand/")
-      ? "/brand/"
-      : null;
+  const marker = ["/images/", "/brand/"].find((dir) => path.includes(dir));
   if (!marker) return FALLBACK;
 
   const localPath = path.slice(path.indexOf(marker));

@@ -3,7 +3,9 @@ import {
   describe,
   expect,
   qrDeepLink,
+  signIn,
   test,
+  unreadChats,
 } from "./support/fixtures";
 
 describe("Sending a chat message", () => {
@@ -55,5 +57,43 @@ describe("Sending a chat message", () => {
     await expect(
       screen.getByText("Sample conversation 1", { exact: false }),
     ).toBeVisible();
+  });
+
+  // Unread is what rings the phone, so a reply must be unread while nobody sees it and read once somebody does.
+  test("a reply that lands while the app is closed is unread until its chat is opened", async ({
+    account,
+    app,
+    device,
+    request,
+    screen,
+  }) => {
+    await device.setAppearance("dark");
+    await device.clearKeychain();
+    await app.clearState();
+    await app.open();
+    await expect(screen.getByTestId("login-wordmark")).toBeVisible();
+    await signIn(device, screen, await createQrCode(request, account));
+    expect(await unreadChats(request, account)).toEqual([]);
+
+    const input = screen.getByTestId("composer-input");
+    await input.tap();
+    // Held back, so the reply lands after the app is closed.
+    await input.fill("[[wait:8000]][[say:Your flight is on time.]]");
+    await screen.getByTestId("composer-send-button").tap();
+    await expect(input).toHaveValue("");
+    await device.closeApp();
+
+    await expect
+      .poll(async () => (await unreadChats(request, account)).length, {
+        timeout: 30_000,
+      })
+      .toBe(1);
+    const [title] = await unreadChats(request, account);
+
+    await app.open();
+    await screen.getByTestId("chat-menu-button").tap();
+    await screen.getByText(title, { exact: false }).first().tap();
+    await expect(screen.getByText("Your flight is on time.")).toBeVisible();
+    await expect.poll(() => unreadChats(request, account)).toEqual([]);
   });
 });

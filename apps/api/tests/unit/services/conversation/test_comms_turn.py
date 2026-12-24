@@ -46,6 +46,7 @@ from app.override.langgraph_bigtool.dynamic_tool_node import DynamicToolNode
 from app.services.conversation.comms_turn import build_comms_turn
 from app.services.conversation.reply_analytics import UNPROMPTED, spoken_context
 from app.services.delivery.chat_channel import ChatChannel, InApp
+from app.services.hil.their_words import TheirWords
 from app.utils.errors import ConversationNotFoundError
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.context import (
@@ -69,6 +70,14 @@ from tests.unit.services.conversation.runtime_doubles import CONVERSATION, USER
 
 MODULE = "app.services.conversation.comms_turn"
 PRESENCE_NOTE = "app.agents.context.presence_note"
+
+WORKFLOW_WORDS = TheirWords(
+    ("Brief me every morning",),
+    (
+        {"speaker": "assistant", "text": "What should it cover?"},
+        {"speaker": "user", "text": "Brief me every morning"},
+    ),
+)
 
 PRESENCE: PresenceSnapshot = {"captured_at": 100, "last_seen": {"web": 90}}
 
@@ -100,6 +109,7 @@ class Seams:
     log: MagicMock
     owner: AsyncMock
     target: AsyncMock
+    workflow_words: AsyncMock
 
 
 @pytest.fixture
@@ -134,6 +144,7 @@ def seams() -> Iterator[Seams]:
             f"{MODULE}.resolve_proactive_target",
             AsyncMock(return_value=InApp()),
         ) as target,
+        patch(f"{MODULE}.words_for_workflow", AsyncMock(return_value=WORKFLOW_WORDS)) as words,
     ):
         conversations.get_todo_id = AsyncMock(return_value=None)
         conversations.connected_app_grant_id = AsyncMock(return_value=None)
@@ -153,6 +164,7 @@ def seams() -> Iterator[Seams]:
             log,
             owner,
             target,
+            words,
         )
 
 
@@ -190,11 +202,15 @@ async def test_a_workflow_fire_never_borrows_the_chats_words_or_replies(seams: S
         logged(3, settled("s1", ["u0"], 1)),
     ]
 
-    await build_comms_turn(CLAIM, _batch(4, [fired("f1")]))
+    fire = fired("f1")
+    await build_comms_turn(CLAIM, _batch(4, [fire]))
 
+    seams.workflow_words.assert_awaited_once_with(fire.run.workflow.id, USER)
     agent_turn = last_await(seams.agent_config).kwargs["turn"]
-    assert "text u0" not in agent_turn.user_messages
-    assert agent_turn.recent_conversation == []
+    assert agent_turn.user_messages == list(WORKFLOW_WORDS.typed)
+    # The chat it was made in, never the one its runs report in.
+    assert agent_turn.recent_conversation == list(WORKFLOW_WORDS.chat)
+    assert agent_turn.answered is None
     seams.log.read_after.assert_not_awaited()
 
 
@@ -302,6 +318,7 @@ async def test_a_workflow_fire_runs_in_the_background_on_its_own_record(seams: S
                     "quiet_hours": QuietHoursBypass(reason="the service is down"),
                     "playbook_fallback": "the agent",
                     "approval_ticket": "APPROVAL_READY ap_1: the user approved it.",
+                    "answered": "the blue one",
                 }
             )
         }
@@ -320,8 +337,8 @@ async def test_a_workflow_fire_runs_in_the_background_on_its_own_record(seams: S
     agent_turn = last_await(seams.agent_config).kwargs["turn"]
     assert agent_turn.workflow_id == "wf_1"
     assert agent_turn.user_request == query
-    assert any("Morning brief" in line for line in agent_turn.user_messages)
-    assert any("Brief me" in line for line in agent_turn.user_messages)
+    assert agent_turn.user_messages == [*WORKFLOW_WORDS.typed, "the blue one"]
+    assert agent_turn.answered == "the blue one"
     configurable = turn.config["configurable"]
     assert configurable["stream_id"] == "ex_7"
     assert configurable["workflow_id"] == "wf_1"
