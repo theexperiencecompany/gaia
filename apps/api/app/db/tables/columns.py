@@ -15,6 +15,7 @@ from pgvector.sqlalchemy import Vector
 from pydantic import BaseModel
 from sqlalchemy import (
     CheckConstraint,
+    Computed,
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
@@ -238,6 +239,18 @@ def owned_reference(
         [f"{parent}.{parent_key}", f"{parent}.{OWNER}"],
         ondelete=action,
         use_alter=use_alter,
+    )
+
+
+def only_of_kind(
+    kind: StrEnum, *, key: str, parent: str
+) -> tuple[MappedColumn[str], ForeignKeyConstraint]:
+    """Hold a side table to the parent rows of one kind: a constant kind column, and the key matching it."""
+    column: MappedColumn[str] = mapped_column(
+        Text, Computed(f"'{kind.value}'", persisted=True), nullable=False
+    )
+    return column, ForeignKeyConstraint(
+        [key, "kind"], [f"{parent}.id", f"{parent}.kind"], ondelete="CASCADE"
     )
 
 

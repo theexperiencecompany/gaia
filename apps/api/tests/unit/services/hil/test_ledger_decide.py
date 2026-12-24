@@ -40,6 +40,7 @@ from app.models.execute_models import (
     ToolEffect,
 )
 from app.models.hil_models import ApprovalLedgerDocument
+from app.models.outbox_models import TaskAsksWithdrawal
 from app.models.user_models import AuthenticatedUser
 from app.override.langgraph_bigtool.utils import State
 from app.schemas.hil_schemas import (
@@ -2934,6 +2935,29 @@ class TestAnAppsAsksWhenItsGrantChanges:
             ("ap_send", "app-access-narrowed"),
             ("ap_gone", "app-access-narrowed"),
         ]
+
+
+@pytest.mark.unit
+class TestAFinishedTasksAsks:
+    @pytest.mark.parametrize("is_done", [True, False], ids=["finished", "opened again since"])
+    async def test_they_are_taken_back_as_the_tasks_end_unless_it_is_open_again(
+        self, seams: LedgerSeams, is_done: bool
+    ) -> None:
+        ask = _doc(owner_run_type="task", owner_id="task-1")
+        seams.rows[ask.approval_id] = ask
+        seams.repo.list_pending_for_owner = AsyncMock(return_value=[ask])
+        task = Mock(completed_at=datetime.now(UTC) if is_done else None)
+
+        with patch.object(ledger_decide.task_repository, "get", AsyncMock(return_value=task)):
+            await ledger_decide.withdraw_asks_of_finished_task(
+                TaskAsksWithdrawal(user_id=USER_ID, task_id="task-1")
+            )
+
+        assert _withdrawn(seams) == ({"ap_1": ApprovalOutcome.WITHDRAWN} if is_done else {})
+        events = [c.args[1] for c in seams.capture.call_args_list]
+        assert [e.revoker for e in events if isinstance(e, HilRevoked)] == (
+            ["task-over"] if is_done else []
+        )
 
 
 @pytest.mark.unit

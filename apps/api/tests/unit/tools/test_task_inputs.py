@@ -22,6 +22,7 @@ pytestmark = pytest.mark.unit
         ("20m", DueInput(on=date(2026, 3, 9), time=time(23, 51))),
         (" 40m ", DueInput(on=date(2026, 3, 10), time=time(0, 11))),
         ("2h", DueInput(on=date(2026, 3, 10), time=time(1, 31))),
+        ("0m", DueInput(on=date(2026, 3, 9), time=time(23, 31))),
         ("3d", DueInput(on=date(2026, 3, 12), time=time(23, 31))),
     ],
 )

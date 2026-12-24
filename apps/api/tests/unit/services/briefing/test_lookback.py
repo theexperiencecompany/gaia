@@ -86,7 +86,9 @@ class TestFormatLookbackBlock:
         monkeypatch.setattr(
             task_repository,
             "titles",
-            AsyncMock(side_effect=lambda _user, ids: {i: f"Task {i}" for i in ids}),
+            AsyncMock(
+                side_effect=lambda user, ids: {i: f"Task {i}" for i in ids if user == USER_ID}
+            ),
         )
         return read
 
@@ -130,6 +132,7 @@ class TestFormatLookbackBlock:
             "- Task sync [failed]"
         )
         assert last_await(runs).args == (USER_ID, since)
+        assert last_await(runs).kwargs == {"limit": 20}
 
     async def test_a_first_look_back_with_nothing_done_says_both_plainly(
         self, runs: AsyncMock

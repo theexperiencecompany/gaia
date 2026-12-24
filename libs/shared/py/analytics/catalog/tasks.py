@@ -131,7 +131,7 @@ class TaskResultDelivered(ServerEvent):
 
 
 class TaskReminderRang(ServerEvent):
-    """A reminder reached the user, or its one follow-up did; destination is where it was routed."""
+    """A reminder rang and reached the user; destination is where it was routed."""
 
     event: ClassVar[str] = "task:reminder_rang"
     previous_names: ClassVar[tuple[str, ...]] = ("reminder:completed",)
