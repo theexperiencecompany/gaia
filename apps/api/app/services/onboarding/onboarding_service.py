@@ -19,6 +19,7 @@ from app.models.user_models import (
     OnboardingStatusResponse,
     OnboardingSubdocument,
     OnboardingUser,
+    OwnOnboardingStatus,
     UserDocument,
 )
 from app.services.analytics_service import capture, identify_user
@@ -216,7 +217,7 @@ async def _seed_first_conversation(
         return None
 
 
-async def get_user_onboarding_status(user_id: str) -> OnboardingStatusResponse:
+async def get_user_onboarding_status(user_id: str) -> OwnOnboardingStatus:
     """Get user's onboarding status and preferences."""
     try:
         user = await user_repository.get(user_id)
@@ -224,7 +225,10 @@ async def get_user_onboarding_status(user_id: str) -> OnboardingStatusResponse:
         if user is None:
             raise HTTPException(status_code=404, detail="User not found")
 
-        return _onboarding_status(user)
+        return OwnOnboardingStatus(
+            **dict(_onboarding_status(user)),
+            has_used_gaia=await conversation_repository.has_used_gaia(user_id),
+        )
 
     except HTTPException:
         raise

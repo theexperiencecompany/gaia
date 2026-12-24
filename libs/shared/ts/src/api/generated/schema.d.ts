@@ -15928,6 +15928,27 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * OwnOnboardingStatus
+         * @description GET /onboarding/status: the same, and whether the user has ever used GAIA.
+         */
+        OwnOnboardingStatus: {
+            /** Completed */
+            completed: boolean;
+            /** Completed At */
+            completed_at: string | null;
+            /** First Message Conversation Id */
+            first_message_conversation_id: string | null;
+            /** Getting Started Conversation Id */
+            getting_started_conversation_id?: string | null;
+            /** Has Used Gaia */
+            has_used_gaia: boolean;
+            /** Phase */
+            phase: string | null;
+            preferences: components["schemas"]["OnboardingPreferences"];
+            /** Steps Reached */
+            steps_reached?: components["schemas"]["OnboardingStep"][];
+        };
+        /**
          * PaginatedNotificationsResponse
          * @description Response model for paginated notifications
          */
@@ -23662,6 +23683,7 @@ export type OpenWeatherCurrentCondition = components['schemas']['OpenWeatherCurr
 export type OpenWeatherMain = components['schemas']['OpenWeatherMain'];
 export type OpenWeatherSys = components['schemas']['OpenWeatherSys'];
 export type OpenWeatherWind = components['schemas']['OpenWeatherWind'];
+export type OwnOnboardingStatus = components['schemas']['OwnOnboardingStatus'];
 export type PaginatedNotificationsResponse = components['schemas']['PaginatedNotificationsResponse'];
 export type PaginationMeta = components['schemas']['PaginationMeta'];
 export type PartialReply = components['schemas']['PartialReply'];
@@ -35081,7 +35103,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OnboardingStatusResponse"];
+                    "application/json": components["schemas"]["OwnOnboardingStatus"];
                 };
             };
             /** @description Unprocessable Entity */

@@ -13,7 +13,7 @@ import {
   useFonts,
 } from "@expo-google-fonts/inter";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { Stack } from "expo-router";
+import { DarkTheme, Stack, ThemeProvider } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
@@ -42,6 +42,12 @@ function PurchaseUpdates() {
   usePurchaseUpdates(useSellsPro());
   return null;
 }
+
+/** Without one, the navigator is white behind screens that fade into each other. */
+const THEME = {
+  ...DarkTheme,
+  colors: { ...DarkTheme.colors, background: colors.bg },
+};
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
@@ -98,38 +104,43 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <QueryClientProvider client={queryClient}>
           <HeroUINativeProviderRaw config={HEROUI}>
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                contentStyle: { backgroundColor: colors.bg },
-                animation: "fade",
-                animationDuration: 220,
-              }}
-            >
-              <Stack.Screen name="index" />
-              <Stack.Screen name="login" />
-              <Stack.Screen
-                name="onboarding"
-                options={{ gestureEnabled: false }}
-              />
-              <Stack.Screen name="auth/qr" />
-              <Stack.Screen name="auth/scan" />
-              <Stack.Screen name="auth/callback" />
-              <Stack.Screen
-                name="settings"
-                options={{ animation: "default" }}
-              />
-              <Stack.Screen
-                name="image"
-                options={{ presentation: "fullScreenModal" }}
-              />
-              <Stack.Screen
-                name="artifact"
-                options={{ presentation: "modal" }}
-              />
-              <Stack.Screen name="file" options={{ presentation: "modal" }} />
-              <Stack.Screen name="plans" options={{ presentation: "modal" }} />
-            </Stack>
+            <ThemeProvider value={THEME}>
+              <Stack
+                screenOptions={{
+                  headerShown: false,
+                  contentStyle: { backgroundColor: colors.bg },
+                  animation: "fade",
+                  animationDuration: 220,
+                }}
+              >
+                <Stack.Screen name="index" />
+                <Stack.Screen name="login" />
+                <Stack.Screen
+                  name="onboarding"
+                  options={{ gestureEnabled: false }}
+                />
+                <Stack.Screen name="auth/qr" />
+                <Stack.Screen name="auth/scan" />
+                <Stack.Screen name="auth/callback" />
+                <Stack.Screen
+                  name="settings"
+                  options={{ animation: "default" }}
+                />
+                <Stack.Screen
+                  name="image"
+                  options={{ presentation: "fullScreenModal" }}
+                />
+                <Stack.Screen
+                  name="artifact"
+                  options={{ presentation: "modal" }}
+                />
+                <Stack.Screen name="file" options={{ presentation: "modal" }} />
+                <Stack.Screen
+                  name="plans"
+                  options={{ presentation: "modal" }}
+                />
+              </Stack>
+            </ThemeProvider>
             <PurchaseUpdates />
             <StatusBar style="light" />
             <ActionSheetHost />

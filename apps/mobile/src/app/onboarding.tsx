@@ -82,7 +82,12 @@ export default function OnboardingRoute() {
   const user = useSessionStore(({ session }) => session?.user);
   const status = useSessionStore((state) => state.status);
   const home = useSignedInHome();
-  const { data: account } = useQuery({ ...accountQuery, enabled: !!user });
+  const { data: account } = useQuery({
+    ...accountQuery,
+    enabled: !!user,
+    // There is nothing to show without it, so a bad connection is waited out.
+    retry: true,
+  });
   if (status === "loading") return <BootScreen />;
   if (!user) return <Redirect href="/login" />;
   if (home === "chat") return <Redirect href="/" />;

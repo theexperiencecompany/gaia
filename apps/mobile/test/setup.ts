@@ -1,6 +1,12 @@
 import { cleanup } from "@testing-library/react";
+import { createElement, useEffect } from "react";
 import { afterEach, vi } from "vitest";
+import { phoneModules } from "./phone";
+import { useRoute } from "./router";
 import { keyboard } from "./stubs/keyboard";
+
+const { go } = useRoute.getState();
+const router = { replace: go, push: go, back: () => undefined };
 
 // React Native measures rows against the thread; here every row is somewhere, 100 tall.
 Object.assign(HTMLElement.prototype, {
@@ -34,7 +40,6 @@ vi.mock("react-native-gesture-handler", () => {
 vi.mock("react-native-svg", () => ({ default: () => null, Path: () => null }));
 vi.mock("expo-linear-gradient", () => ({ LinearGradient: () => null }));
 vi.mock("expo-image", () => ({ Image: () => null }));
-vi.mock("expo-router", () => ({ useRouter: () => ({}) }));
 vi.mock("uniwind", () => ({
   useResolveClassNames: () => ({ color: "#fff", width: 16, height: 16 }),
   withUniwind: <T>(component: T) => component,
@@ -55,3 +60,37 @@ vi.mock("@/components/ui/markdown-renderer", () => ({
 vi.mock("@/features/chat/components/chat/UserBubble", () => ({
   UserBubble: ({ text }: { text: string }) => text,
 }));
+vi.mock("expo-secure-store", () => phoneModules.secureStore);
+vi.mock("expo-sqlite/kv-store", () => phoneModules.keyValueStore);
+vi.mock("expo-sqlite", () => phoneModules.sqlite);
+vi.mock("expo-router", () => ({
+  useRouter: () => router,
+  Redirect: ({ href }: { href: string }) => {
+    useEffect(() => go(href), [href]);
+    return null;
+  },
+}));
+vi.mock("expo-file-system", () => ({ File: class {} }));
+vi.mock("expo-linking", () => ({}));
+vi.mock("expo-web-browser", () => ({
+  maybeCompleteAuthSession: () => undefined,
+}));
+vi.mock("expo-constants", () => ({ default: { deviceName: "Test phone" } }));
+vi.mock("expo-crypto", () => ({ randomUUID: () => crypto.randomUUID() }));
+vi.mock("react-native-sse", () => ({ default: class {} }));
+vi.mock("@/components/BootScreen", () => ({ BootScreen: () => null }));
+// The chat has its own tests; here it only matters that it opened, and on which chat.
+vi.mock("@/features/chat/components/ChatScreen", async () => {
+  const { useConversationListStore } = await import(
+    "@/features/chat/chat-stores"
+  );
+  return {
+    ChatScreen: () =>
+      createElement("div", {
+        "data-testid": "chat-screen",
+        "data-conversation": useConversationListStore(
+          (state) => state.activeConversationId,
+        ),
+      }),
+  };
+});
