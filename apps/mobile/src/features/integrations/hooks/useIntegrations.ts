@@ -62,7 +62,14 @@ async function oneSignIn(
   }
 }
 
-export function useIntegrations() {
+interface IntegrationsOptions {
+  /** Off while the server would refuse to say, such as before they have a plan. */
+  isEnabled?: boolean;
+}
+
+export function useIntegrations({
+  isEnabled = true,
+}: IntegrationsOptions = {}) {
   const queryClient = useQueryClient();
   const {
     data: integrations = NONE,
@@ -72,6 +79,7 @@ export function useIntegrations() {
     refetch,
   } = useQuery({
     ...INTEGRATIONS_QUERY,
+    enabled: isEnabled,
     staleTime: 30_000,
     // A sign-in can finish while another app is in front.
     refetchOnWindowFocus: true,

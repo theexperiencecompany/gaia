@@ -61,8 +61,8 @@ describe("onboarding", () => {
     await scanCode(device, screen, await createQrCode(request, newcomer));
     await answerTheFirstTwo(screen);
     await screen.getByTestId("option-friend").tap();
-    await screen.getByTestId("onboarding-inbox-later").tap();
     await screen.getByTestId("onboarding-keep-default").tap();
+    await screen.getByTestId("onboarding-inbox-later").tap();
     await screen.getByTestId("onboarding-reach-no").tap();
 
     await expect(screen.getByTestId("chat-screen")).toBeVisible();
@@ -89,7 +89,7 @@ describe("onboarding", () => {
     await app.open();
 
     await screen.getByTestId("option-friend").tap();
-    await expect(screen.getByTestId("onboarding-inbox-later")).toBeVisible();
+    await expect(screen.getByTestId("onboarding-keep-default")).toBeVisible();
     expect((await onboardingOf(request, newcomer)).preferences.needs).toEqual([
       "inbox",
     ]);

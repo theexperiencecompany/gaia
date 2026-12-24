@@ -130,7 +130,7 @@ export function OnboardingFlow({
   const before = isDressing ? undefined : stepBefore(step);
   const canGoBack = before !== undefined;
   const goBack = () => {
-    if (before === "inbox" || before === "customise") unpass(before);
+    if (before === "customise") unpass(before);
     else if (before) dispatch({ type: "back" });
   };
   useCue("back", goBack);

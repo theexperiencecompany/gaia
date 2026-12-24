@@ -24,10 +24,11 @@ export function InboxStep({ titleTop, inbox, onDone }: InboxStepProps) {
   const { react } = useStage();
   const colors = useColors();
   const styles = useStyles();
-  const [status, setStatus] = useState<"idle" | "connecting" | "failed">(
-    "idle",
-  );
-  const isConnected = inbox.isConnected;
+  const [status, setStatus] = useState<
+    "idle" | "connecting" | "connected" | "failed"
+  >("idle");
+  // The sign-in's own answer counts at once, also when the list is slow to follow.
+  const isConnected = inbox.isConnected || status === "connected";
   const isConnecting = status === "connecting";
 
   const connect = async () => {
@@ -38,7 +39,7 @@ export function InboxStep({ titleTop, inbox, onDone }: InboxStepProps) {
       console.warn("[onboarding] Gmail did not connect:", error);
       return "failed" as const;
     });
-    setStatus(outcome === "failed" ? "failed" : "idle");
+    setStatus(outcome === "dismissed" ? "idle" : outcome);
     react(outcome === "connected" ? REACTIONS.kept : REACTIONS.needDropped);
     if (outcome === "connected") haptics.success();
   };

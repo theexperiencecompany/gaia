@@ -4,9 +4,9 @@ export const ORDER = [
   "job",
   "needs",
   "source",
-  "inbox",
   "customise",
   "plan",
+  "inbox",
   "reach",
 ] as const;
 
@@ -21,7 +21,7 @@ const QUESTION_INDEX: Partial<Record<Step, number>> = {
   source: 2,
 };
 /** Steps only the phone has: it remembers itself that they are done. */
-export const PHONE_STEPS = ["inbox", "customise", "reach"] as const;
+export const PHONE_STEPS = ["customise", "inbox", "reach"] as const;
 export type PhoneStep = (typeof PHONE_STEPS)[number];
 
 export interface Standing {
@@ -54,8 +54,9 @@ export const progressAt = (step: Step): number =>
 /** The step this one goes back to; undefined where there is no way back. */
 export function stepBefore(step: Step): Step | undefined {
   // Once the last question is answered its save is on its way.
-  if (step === "hello" || step === "job" || step === "inbox") return undefined;
+  if (step === "hello" || step === "job" || step === "customise")
+    return undefined;
   // Paid for, or finished: there is nothing to undo.
-  if (step === "reach" || step === "chat") return undefined;
+  if (step === "inbox" || step === "reach" || step === "chat") return undefined;
   return ORDER[ORDER.indexOf(step) - 1];
 }

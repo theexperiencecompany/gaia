@@ -22,8 +22,8 @@ export interface OnboardingPreview {
   saving?: Answering;
   finishing?: Answering;
   hasInbox?: boolean;
-  /** Connecting Gmail goes wrong. */
-  inboxFails?: boolean;
+  /** How connecting Gmail ends when it does not work. */
+  connecting?: "failed" | "dismissed";
   plan?: PlanStatus["state"];
   /** What the plan turns out to be when it is checked again. */
   planOnCheck?: PlanStatus["state"];
@@ -66,8 +66,10 @@ const SAVED: Partial<OnboardingState> = {
 const picked = (
   ...selectedNeeds: OnboardingState["selectedNeeds"]
 ): Partial<OnboardingState> => ({ ...NEEDS, selectedNeeds });
-const PAST_INBOX: readonly PhoneStep[] = ["inbox"];
-const DRESSED: readonly PhoneStep[] = ["inbox", "customise"];
+const DRESSED: readonly PhoneStep[] = ["customise"];
+const PAST_INBOX: readonly PhoneStep[] = ["customise", "inbox"];
+/** Paid for, and on to Gmail. */
+const HIRED = { draft: SAVED, passed: DRESSED, plan: "active" } as const;
 
 const LONG =
   "I run a small bakery and do its books, orders, rota and socials all by myself";
@@ -86,18 +88,15 @@ export const ONBOARDING_PREVIEWS: readonly OnboardingPreview[] = [
   { id: "job", title: "What do you do?", draft: JOB },
   { id: "needs", title: "What's on your plate?", draft: NEEDS },
   { id: "source", title: "How did you find me?", draft: SOURCE },
-  { id: "inbox", title: "First, your inbox", draft: SAVED },
   {
     id: "customise",
     title: "Customise me",
     draft: SAVED,
-    passed: PAST_INBOX,
   },
   {
     id: "wardrobe",
     title: "The wardrobe",
     draft: SAVED,
-    passed: PAST_INBOX,
     isDressing: true,
   },
   {
@@ -144,11 +143,12 @@ export const ONBOARDING_PREVIEWS: readonly OnboardingPreview[] = [
     draft: SAVED,
     passed: DRESSED,
   },
+  { id: "inbox", title: "First, your inbox", ...HIRED, canReach: true },
   {
     id: "reach",
     title: "Notifications",
     draft: SAVED,
-    passed: DRESSED,
+    passed: PAST_INBOX,
     plan: "active",
     canReach: true,
   },
@@ -156,7 +156,7 @@ export const ONBOARDING_PREVIEWS: readonly OnboardingPreview[] = [
     id: "chat",
     title: "Setting up the first chat, slow server",
     draft: SAVED,
-    passed: DRESSED,
+    passed: PAST_INBOX,
     plan: "active",
     finishing: "never",
   },
@@ -185,14 +185,20 @@ export const ONBOARDING_PREVIEWS: readonly OnboardingPreview[] = [
   {
     id: "inbox-connected",
     title: "Your inbox, already connected",
-    draft: SAVED,
+    ...HIRED,
     hasInbox: true,
   },
   {
     id: "inbox-failed",
     title: "Your inbox, connecting fails",
-    draft: SAVED,
-    inboxFails: true,
+    ...HIRED,
+    connecting: "failed",
+  },
+  {
+    id: "inbox-closed",
+    title: "Your inbox, Google's page is closed",
+    ...HIRED,
+    connecting: "dismissed",
   },
   {
     id: "save-failed",
@@ -220,7 +226,7 @@ export const ONBOARDING_PREVIEWS: readonly OnboardingPreview[] = [
     id: "chat-failed",
     title: "The first chat fails, then works",
     draft: SAVED,
-    passed: DRESSED,
+    passed: PAST_INBOX,
     plan: "active",
     finishing: "offline",
   },

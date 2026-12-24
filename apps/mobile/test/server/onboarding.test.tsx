@@ -91,7 +91,7 @@ describe("onboarding on the phone, against a server", () => {
     await answerTheFirstTwo();
     expect((await account.me()).onboarding.completed).toBe(false);
     await tap("option-friend");
-    await screen.findByTestId("onboarding-inbox-later", undefined, SOON);
+    await screen.findByTestId("onboarding-keep-default", undefined, SOON);
 
     // Saved while they go on, so a phone lost here loses nothing.
     await savedAnswers({
@@ -101,8 +101,8 @@ describe("onboarding on the phone, against a server", () => {
     });
     expect((await account.me()).onboarding.completed).toBe(false);
 
-    await tap("onboarding-inbox-later");
     await tap("onboarding-keep-default");
+    await tap("onboarding-inbox-later");
     const chat = await screen.findByTestId("chat-screen", undefined, SOON);
     expect((await account.me()).onboarding.completed).toBe(true);
     const conversations = await account.conversations();
@@ -139,7 +139,7 @@ describe("onboarding on the phone, against a server", () => {
 
     await useNewPhone(account);
     await openApp();
-    await screen.findByTestId("onboarding-inbox-later", undefined, SOON);
+    await screen.findByTestId("onboarding-keep-default", undefined, SOON);
     expect(screen.queryByTestId("option-founder")).toBeNull();
   });
 

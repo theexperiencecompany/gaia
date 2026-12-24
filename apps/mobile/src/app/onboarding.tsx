@@ -41,8 +41,10 @@ function usePlan(): PlanStatus {
 
 const GMAIL = "gmail";
 
-function useInbox(): InboxPort {
-  const { integrations, connectIntegration } = useIntegrations();
+function useInbox(isPaid: boolean): InboxPort {
+  const { integrations, connectIntegration } = useIntegrations({
+    isEnabled: isPaid,
+  });
   return {
     isConnected: integrations.some(
       ({ id, status }) => id === GMAIL && status === "connected",
@@ -63,7 +65,7 @@ function Onboarding({ user, account }: OnboardingProps) {
   const router = useRouter();
   const cache = useQueryClient();
   const plan = usePlan();
-  const inbox = useInbox();
+  const inbox = useInbox(plan.state === "active");
   const saveMascot = useSaveMascot();
   // From the first screen on, so the prices are there before the plans are.
   const planStore = usePlanStore();

@@ -70,8 +70,8 @@ describe("the way through", () => {
         heard_from: "friend",
       }),
     );
-    await tap("onboarding-inbox-later");
     await tap("onboarding-keep-default");
+    await tap("onboarding-inbox-later");
     await tap("onboarding-reach-no", 3_000);
     expect(onFinished).toHaveBeenCalledOnce();
   });
@@ -119,6 +119,27 @@ describe("the inbox", () => {
     await tap("onboarding-connect-gmail", 2_000);
     expect(screen.getByText(/Gmail didn't connect/)).toBeTruthy();
     expect(isThere("onboarding-inbox-later")).toBe(true);
+  });
+
+  it.each(["inbox", "inbox-failed", "inbox-closed"])(
+    "leads on to the first chat from %s without Gmail",
+    async (id) => {
+      await open(id);
+      if (id !== "inbox") await tap("onboarding-connect-gmail", 2_000);
+      await tap("onboarding-inbox-later");
+      if (id === "inbox") await tap("onboarding-reach-no");
+      await pass(3_000);
+      expect(onFinished).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("goes on from the sign-in's own answer while the list is still behind", async () => {
+    await open("inbox", {
+      inbox: { isConnected: false, connect: async () => "connected" },
+    });
+    await tap("onboarding-connect-gmail");
+    await tap("onboarding-inbox-continue");
+    expect(isThere("onboarding-reach-yes")).toBe(true);
   });
 });
 
@@ -192,6 +213,9 @@ describe("the plans", () => {
     expect(screen.getByText("Renews monthly")).toBeTruthy();
     await tap("onboarding-buy", 3_000);
     expect(isThere("onboarding-buy")).toBe(false);
+    // Paid for, so Gmail can be connected; notifications are after it.
+    expect(isThere("onboarding-connect-gmail")).toBe(true);
+    await tap("onboarding-inbox-later");
     expect(isThere("onboarding-reach-yes")).toBe(true);
   });
 

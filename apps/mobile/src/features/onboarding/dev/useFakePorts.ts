@@ -115,7 +115,7 @@ export function useFakePorts(
       isConnected: hasInbox,
       connect: async () => {
         await wait(QUICK_MS * 2);
-        if (preview.inboxFails) return "failed";
+        if (preview.connecting) return preview.connecting;
         setHasInbox(true);
         return "connected";
       },

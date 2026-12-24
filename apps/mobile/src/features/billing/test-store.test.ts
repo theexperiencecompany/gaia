@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Session } from "@/lib/session";
 import { settings } from "../../../test/phone";
 
@@ -65,6 +65,8 @@ async function openApp(origin = TEST_SERVER) {
   };
 }
 
+// The first load compiles all of it, which is no part of what a test waits for.
+beforeAll(() => import("./purchases"), 120_000);
 beforeEach(() => {
   recorded.length = 0;
   vi.stubGlobal("fetch", server);
