@@ -104,9 +104,7 @@ export default function WebhookSettings({
     <div className="space-y-2">
       {url ? (
         <div>
-          <p className="px-1 pb-1.5 text-sm text-ink-faint">
-            This task's link
-          </p>
+          <p className="px-1 pb-1.5 text-sm text-ink-faint">This task's link</p>
           <CopyField label="Link" value={url} />
           <p className="px-1 pt-1.5 text-xs text-ink-faint">
             {lastReceived
