@@ -105,6 +105,8 @@ class Scheduler:
         if actor.crashing:
             raise asyncio.CancelledError
         actor.parked_on = operation
+        # A holder's crash can free this actor before anyone asks again whether it is blocked.
+        actor.blocked_on = None
         actor.release = asyncio.get_running_loop().create_future()
         actor.settled.set()
         return await actor.release
@@ -130,8 +132,9 @@ class Scheduler:
         """
         actor = self._actor(name)
         if actor.parked_on != operation:
+            ended = f" with {self.outcome(name)!r}" if actor.task.done() else ""
             raise ConformanceError(
-                f"model steps {name} through {operation}; the code is at {self.at(name)}"
+                f"model steps {name} through {operation}; the code is at {self.at(name)}{ended}"
             )
         if fault is not None:
             self._faults += 1

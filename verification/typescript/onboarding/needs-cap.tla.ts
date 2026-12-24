@@ -3,7 +3,7 @@
  * (NEEDS_MAX_SELECTION, chips plus an open "Something else" field), and it
  * never moves past Q2 without an answer the API accepts.
  *
- * Covers apps/web/src/features/onboarding/state/reducer.ts (toggleNeed,
+ * Covers libs/shared/ts/src/onboarding/state/reducer.ts (toggleNeed,
  * toggleOtherNeed, setOtherNeed, submitNeeds) and derive.ts (isAtNeedsCap,
  * canSubmitNeeds). A fourth pick would reach PATCH /onboarding/preferences and
  * be refused with a 422, stranding the user on Q2; an empty Q2 is refused the
@@ -15,9 +15,9 @@
 import {
   NEEDS_MAX_SELECTION,
   type OnboardingNeed,
-} from "../../../apps/web/src/features/onboarding/constants";
-import { initialState } from "../../../apps/web/src/features/onboarding/state/initial";
-import { reducer } from "../../../apps/web/src/features/onboarding/state/reducer";
+} from "../../../libs/shared/ts/src/onboarding/questions";
+import { initialState } from "../../../libs/shared/ts/src/onboarding/state/initial";
+import { reducer } from "../../../libs/shared/ts/src/onboarding/state/reducer";
 
 /** Q2 is the second question; the wizard reaches it after Q1's answer. */
 const Q2_INDEX = 1;

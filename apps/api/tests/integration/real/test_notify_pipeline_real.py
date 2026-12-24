@@ -39,6 +39,7 @@ from app.models.notification.notification_models import (
     NotificationStatus,
 )
 from app.models.outbox_models import TaskReminder
+from app.models.push_models import PushMessage
 from app.models.task_models import TaskDocument
 from app.models.tell_models import Tell, WrittenTell
 from app.models.user_models import UserDocument
@@ -56,6 +57,7 @@ from app.services.hil.notify import notify_approval_pending, notify_question_pen
 from app.services.hil.utils import GatedApproval, GatedCall
 from app.services.integrations import integration_expiry
 from app.services.integrations.integration_expiry import AccountExpired, announce_account_expiry
+from app.services.notification.expo_push import send_to_phones
 from app.services.platform_link_service import PlatformLinkService
 from app.services.question_service import questions_sent_to
 from app.services.tasks.engine import telling
@@ -124,6 +126,9 @@ def delivered() -> Iterator[Delivered]:
         seen.pushes.append(json.loads(request.content))
         return httpx.Response(200, json={"data": [{"status": "ok"}]})
 
+    async def send_now(_pool: object, _task: str, message: PushMessage, **_options: object) -> None:
+        await send_to_phones(message)
+
     real_client = httpx.AsyncClient
     tokens = MagicMock()
     tokens.list_active_tokens = AsyncMock(return_value=[DEVICE_TOKEN])
@@ -140,10 +145,12 @@ def delivered() -> Iterator[Delivered]:
             AsyncMock(return_value=MagicMock(publish_outbound=publish_outbound)),
         ),
         patch(
-            "app.services.notification.channels.push.httpx.AsyncClient",
+            "app.services.notification.expo_push.httpx.AsyncClient",
             lambda **kw: real_client(transport=httpx.MockTransport(expo), **kw),
         ),
+        patch("app.services.notification.channels.push.enqueue_worker_job", send_now),
         patch("app.services.notification.channels.push.device_token_repository", tokens),
+        patch("app.services.notification.expo_push.device_token_repository", tokens),
         patch(
             "app.services.notification.orchestrator.websocket_manager.broadcast_to_user",
             broadcast,

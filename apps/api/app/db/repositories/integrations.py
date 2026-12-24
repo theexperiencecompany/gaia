@@ -221,7 +221,7 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
         if not integrations:
             return
         upsert = platform_upsert(integrations).returning(*self._document_columns())
-        await self._after_write(await self._all(upsert), [])
+        await self._after_write(await self._all(upsert))
 
     @unit_of_work
     @override
@@ -244,7 +244,7 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
         )
         stored = await self._one(statement)
         if stored is not None:
-            await self._after_write([stored], [])
+            await self._after_write([stored])
         return stored
 
     @unit_of_work
@@ -585,7 +585,7 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
         await self._replace_tools(integration_id, tools)
         stored = await self._fetch(integration_id)
         if stored is not None:
-            await self._after_write([stored], [])
+            await self._after_write([stored])
 
     @unit_of_work
     async def store_tools_batch(self, items: list[tuple[str, list[StoredIntegrationTool]]]) -> None:

@@ -1,7 +1,7 @@
 """QR sign-in for the phone: what the code holds, what a claim returns, and how it fails."""
 
 import json
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, call, patch
 
 from fakeredis.aioredis import FakeRedis
 from httpx import AsyncClient, Response
@@ -9,10 +9,14 @@ import pytest
 
 from app.api.v1.endpoints.mobile_auth import (
     QR_TTL_SECONDS,
+    PhoneIdentity,
     QrClaimRequest,
     claim_qr_login,
     create_qr_login,
+    link_signed_in_phone,
+    unlink_mobile_device,
 )
+from app.api.v1.middleware.entitlement_allowlist import is_free_path
 from app.constants.auth import WOS_SESSION_COOKIE
 from app.models.device_token_models import PlatformType
 from app.models.mobile_device_models import MobileDeviceLink
@@ -25,6 +29,9 @@ pytestmark = pytest.mark.unit
 _QR_URL = "/api/v1/mobile-auth/qr"
 _CLAIM_URL = "/api/v1/mobile-auth/qr/claim"
 _RECORD_LINK = "app.api.v1.endpoints.mobile_auth.mobile_devices_repository.record_link"
+_LINK_URL = "/api/v1/mobile-auth/link"
+_AUDIT = "app.api.v1.endpoints.mobile_auth.log.audit"
+_UNLINK = "app.api.v1.endpoints.mobile_auth.unlink_phone"
 _WEB_SESSION = "sealed-web-session"
 _PHONE = {"device_id": "install-1", "device_name": "Test iPhone", "platform": "ios"}
 # 24 random bytes in unpadded base64.
@@ -186,3 +193,89 @@ class TestQrSignIn:
         response = await client.post(_CLAIM_URL, json={"code": await _new_code(client)})
 
         assert response.status_code == 422
+
+
+class TestUnlink:
+    async def test_the_owner_unlinks_their_phone_and_the_log_names_both(self) -> None:
+        with patch(_UNLINK, AsyncMock(return_value=True)) as unlink:
+            async with captured_wide_event() as live:
+                unlinked = await unlink_mobile_device("phone-1", FAKE_USER)
+                event = dict(live)
+
+        assert unlinked.ok is True
+        unlink.assert_awaited_once_with("phone-1", FAKE_USER.user_id)
+        assert (event["operation"], event["device_id"]) == ("mobile_device_unlink", "phone-1")
+        assert event["user"] == {"id": FAKE_USER.user_id}
+
+    async def test_a_phone_that_is_not_theirs_is_not_found(self, client: AsyncClient) -> None:
+        with patch(_UNLINK, AsyncMock(return_value=False)):
+            response = await client.delete("/api/v1/mobile-auth/devices/phone-1")
+
+        assert response.status_code == 404
+        assert _refusal(response) == {
+            "code": "device_not_found",
+            "message": "That device is not linked to this account.",
+        }
+
+
+class TestLinkSignedInPhone:
+    """A phone signed in with Apple or Google trades that session for a token of its own."""
+
+    async def test_it_gets_its_own_token_and_joins_the_linked_phones(
+        self, client: AsyncClient
+    ) -> None:
+        with patch(_RECORD_LINK, AsyncMock()) as record_link:
+            response = await client.post(_LINK_URL, json={**_PHONE, "device_model": "iPhone 17"})
+
+        assert response.status_code == 200
+        token = response.json()["token"]
+        assert is_mobile_device_token(token)
+        assert last_await(record_link).args[0] == MobileDeviceLink(
+            user_id=FAKE_USER.user_id,
+            device_id="install-1",
+            name="Test iPhone",
+            model="iPhone 17",
+            platform=PlatformType.IOS,
+            token_hash=hash_mobile_device_token(token),
+        )
+
+    async def test_a_phone_that_does_not_identify_itself_is_refused(
+        self, client: AsyncClient
+    ) -> None:
+        with patch(_RECORD_LINK, AsyncMock()) as record_link:
+            response = await client.post(_LINK_URL, json={})
+
+        assert response.status_code == 422
+        record_link.assert_not_awaited()
+
+    async def test_no_one_signed_in_links_nothing(self, unauthed_client: AsyncClient) -> None:
+        response = await unauthed_client.post(_LINK_URL, json=_PHONE)
+
+        assert response.status_code == 401
+
+    async def test_the_log_names_the_account_and_never_the_token(self) -> None:
+        with patch(_RECORD_LINK, AsyncMock()):
+            async with captured_wide_event() as live:
+                linked = await link_signed_in_phone(PhoneIdentity.model_validate(_PHONE), FAKE_USER)
+                event = dict(live)
+
+        assert (event["operation"], event["user"]) == (
+            "mobile_phone_link",
+            {"id": FAKE_USER.user_id},
+        )
+        assert linked.token not in str(event)
+
+    async def test_every_linked_phone_leaves_an_audit_record(self, fake_redis: FakeRedis) -> None:
+        minted = await create_qr_login(FAKE_USER)
+        with patch(_RECORD_LINK, AsyncMock()), patch(_AUDIT) as audit:
+            await claim_qr_login(QrClaimRequest.model_validate({"code": minted.code, **_PHONE}))
+            await link_signed_in_phone(PhoneIdentity.model_validate(_PHONE), FAKE_USER)
+
+        assert audit.call_args_list == [
+            call("phone linked", actor=FAKE_USER.user_id, mode="qr"),
+            call("phone linked", actor=FAKE_USER.user_id, mode="provider"),
+        ]
+
+    async def test_an_account_without_a_plan_can_still_sign_in_on_a_phone(self) -> None:
+        """The link is part of signing in, and the wall itself is shown to someone signed in."""
+        assert is_free_path(_LINK_URL)

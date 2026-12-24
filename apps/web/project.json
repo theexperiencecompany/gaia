@@ -48,7 +48,15 @@
         "{workspaceRoot}/apps/web/next.config.mjs",
         "{workspaceRoot}/apps/web/tsconfig.json"
       ],
-      "outputs": ["{projectRoot}/.next", "{projectRoot}/.next/cache"]
+      "outputs": ["{projectRoot}/.next", "{projectRoot}/.next/cache"],
+      "metadata": {
+        "ci": {
+          "job": "web-build",
+          "check": null,
+          "area": null,
+          "local": "pnpm --filter ./apps/web cf:build, then bash scripts/ci/smoke-worker.sh (boots the worker in workerd)"
+        }
+      }
     },
     "lint": {
       "executor": "nx:run-commands",

@@ -30,7 +30,8 @@ test.describe("cross-surface", {
     );
     await expect(browser).toHaveURL(CONVERSATION_URL, { timeout: TURN_MS });
     await screen
-      .getByText("To-do made.", { exact: false })
+      // Exact: the sent message holds these words too, inside its script.
+      .getByText("To-do made.")
       .waitFor({ timeout: TURN_MS });
 
     await app.open("/tasks");

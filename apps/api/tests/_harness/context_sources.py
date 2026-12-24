@@ -9,10 +9,14 @@ and passing for the wrong reason.
 
 from collections.abc import Generator
 from contextlib import ExitStack, contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from app.agents.context import assemble
+from app.agents.context.sections import Section
+from app.agents.context.slots import PromptSlot
+from app.agents.context.tiers import AgentTier
 from app.agents.core.background.executor_progress import RunProgress
 from app.models.executor_activity_models import ExecutorActivity, ExecutorActivitySnapshot
 from app.models.integration_models import UserIntegrationDocument
@@ -72,6 +76,11 @@ _FENCED_CLIENTS = (
 )
 
 
+#: Past any test's own timeout: a section's real budget (0.25-1 s) runs on the wall clock,
+#: so a loaded runner dropped sections and changed the bytes under test.
+_UNHURRIED_SECONDS = 600.0
+
+
 class EscapedIO(AssertionError):
     """A context section reached a real client instead of a declared fake."""
 
@@ -88,6 +97,18 @@ def _fence(name: str) -> AsyncMock:
 
 
 @contextmanager
+def unhurried_context_sections() -> Generator[None]:
+    """Keep every context section in the prompt however slow the runner is."""
+    sections_for = assemble.sections_for
+
+    def unhurried(tier: AgentTier, slot: PromptSlot) -> list[Section]:
+        return [replace(s, budget_seconds=_UNHURRIED_SECONDS) for s in sections_for(tier, slot)]
+
+    with patch.object(assemble, "sections_for", unhurried):
+        yield
+
+
+@contextmanager
 def fake_context_sources(sources: ContextSources) -> Generator[None]:
     """Pin every context IO edge, and fence the clients beneath them."""
     recalled = MemorySearchResult(
@@ -96,6 +117,7 @@ def fake_context_sources(sources: ContextSources) -> Generator[None]:
 
     with ExitStack() as stack:
         enter = stack.enter_context
+        enter(unhurried_context_sections())
         enter(patch("app.memory.engine.memory_engine.recall", AsyncMock(return_value=recalled)))
         enter(
             patch(

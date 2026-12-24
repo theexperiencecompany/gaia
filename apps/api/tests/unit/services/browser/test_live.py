@@ -163,7 +163,8 @@ class _Host:
         self.probed.append(session.session_id)
         return self.failure
 
-    def spawn(self, coro: Coroutine[object, object, None], *, name: str) -> None:
+    def spawn(self, coro: Coroutine[object, object, None], *, name: str, endless: bool) -> None:
+        assert endless, "the lease lasts as long as the browser, so no shutdown may wait for it"
         self.leases.append((name, coro))
 
     def sink(self, name: str) -> CardSink:

@@ -11,7 +11,7 @@ mouth: job, the pains in a few words each, "Where do we start?".
 
 from app.models.user_models import OnboardingNeed, OnboardingPreferences
 
-# Q1 slugs (professionOptions in apps/web/src/features/onboarding/constants),
+# Q1 slugs (professionOptions in libs/shared/ts/src/onboarding/options.ts),
 # phrased as the user would say them. "other" is deliberately absent: saying
 # nothing about yourself beats a made-up self-description.
 PROFESSION_PHRASES: dict[str, str] = {
@@ -27,7 +27,7 @@ PROFESSION_PHRASES: dict[str, str] = {
 }
 
 # Q2 chips are pains in the user's words (needOptions / roleNeedOptions in
-# apps/web onboarding constants), each cut to the few words that name it.
+# the same file), each cut to the few words that name it.
 # Listed, not sentenced: reads like something a person actually types.
 NEED_PHRASES: dict[OnboardingNeed, str] = {
     OnboardingNeed.INBOX: "inbox out of control",

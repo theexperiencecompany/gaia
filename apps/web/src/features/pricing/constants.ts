@@ -46,11 +46,10 @@ export const ENTERPRISE_PRICE_SUB_LINE = "Priced around your team";
 export const ENTERPRISE_CTA_COPY = "Talk to the team";
 
 /**
- * The words every paid-only surface uses for a non-subscriber. Two audiences
+ * The words every paid-only surface uses for a non-subscriber. Three audiences
  * hit the same wall for different reasons: someone whose subscription ran out
- * is being asked to come back, while a free user at the paid-only migration is
- * being told the rules changed. `has_ever_subscribed` is the only thing that
- * separates them, so the choice lives in one place — `paywallCopyFor`.
+ * is being asked to come back, someone whose card failed only has to fix it,
+ * and everyone else is told GAIA is paid. `paywallCopyFor` picks.
  */
 export interface PaywallCopy {
   /** Modal heading and the settings plan line. */
@@ -91,10 +90,28 @@ const MIGRATION_PAYWALL_COPY: PaywallCopy = {
     `GAIA is paid only right now. $${monthlyPrice} a month gets you all of it.`,
 };
 
+const PAYMENT_FAILED_PAYWALL_COPY: PaywallCopy = {
+  heading: "Your last payment didn't go through",
+  body: "Update your payment method to pick up right where you left off.",
+  cta: "Fix payment",
+  subscribeCta: "Fix payment",
+  composer: "Your last payment didn't go through. Fix it to keep chatting.",
+  planLabel: "Payment failed",
+  sidebarBody: () => "Fix it to pick up right where you left off",
+};
+
+/** The settings page that shows someone's plan and where to change their payment method. */
+export const PLAN_PAGE_PATH = "/settings/subscription";
+
 /** Unknown status reads as the migration audience — never as lapsed. */
-export function paywallCopyFor(
-  hasEverSubscribed: boolean | undefined,
-): PaywallCopy {
+export function paywallCopyFor({
+  hasEverSubscribed,
+  paymentFailed,
+}: {
+  hasEverSubscribed: boolean | undefined;
+  paymentFailed?: boolean;
+}): PaywallCopy {
+  if (paymentFailed) return PAYMENT_FAILED_PAYWALL_COPY;
   return hasEverSubscribed ? LAPSED_PAYWALL_COPY : MIGRATION_PAYWALL_COPY;
 }
 

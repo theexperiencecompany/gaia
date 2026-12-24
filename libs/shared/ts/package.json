@@ -23,6 +23,7 @@
     "./cli": "./src/cli/index.ts",
     "./desktop-tools": "./src/desktop-tools/index.ts",
     "./markdown/*": "./src/markdown/*.ts",
+    "./onboarding/*": "./src/onboarding/*.ts",
     "./settings": "./src/settings/index.ts",
     "./icons": "./src/icons/index.ts",
     "./tool-utils": "./src/tool-utils/index.ts",
@@ -38,6 +39,8 @@
     "./api/conversations": "./src/api/conversationsApi.ts",
     "./todos": "./src/todos/index.ts",
     "./utils/dateUtils": "./src/utils/dateUtils.ts",
+    "./utils/connectReturn": "./src/utils/connectReturn.ts",
+    "./utils/firstName": "./src/utils/firstName.ts",
     "./utils/auth": "./src/utils/auth.ts",
     "./utils/sessionCookies": "./src/utils/sessionCookies.ts",
     "./hooks": "./src/hooks/index.ts"
@@ -79,6 +82,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@tanstack/react-query": "^5.101.2",
     "@types/amqplib": "^0.10.8",
     "@types/mdast": "^4.0.4",
     "@types/node": "^24.13.3",
@@ -90,10 +94,14 @@
     "zustand": "^5.0.14"
   },
   "peerDependencies": {
+    "@tanstack/react-query": "^5.101.2",
     "react": "19.2.3",
     "zustand": "^5.0.14"
   },
   "peerDependenciesMeta": {
+    "@tanstack/react-query": {
+      "optional": true
+    },
     "react": {
       "optional": true
     },

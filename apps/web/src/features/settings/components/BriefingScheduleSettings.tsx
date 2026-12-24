@@ -23,6 +23,7 @@ import { LoadError } from "@/components/shared/LoadError";
 import { NOTIFICATION_PLATFORMS } from "@/features/notification/constants";
 import { paywallCopyFor } from "@/features/pricing/constants";
 import { useIsPaid } from "@/features/pricing/hooks/useIsPaid";
+import { usePaywallAction } from "@/features/pricing/hooks/usePaywallAction";
 import {
   BriefChannelChips,
   type BriefChatTarget,
@@ -34,7 +35,6 @@ import { SettingsSection } from "@/features/settings/components/ui/SettingsSecti
 import { useBriefingScheduleSettings } from "@/features/settings/hooks/useBriefingScheduleSettings";
 import { useChatChannelSettings } from "@/features/settings/hooks/useChatChannelSettings";
 import { usePlatformLinks } from "@/features/settings/hooks/usePlatformLinks";
-import { useUpgradeModalStore } from "@/stores/upgradeModalStore";
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 
@@ -229,8 +229,8 @@ export function BriefingScheduleSettings() {
     keepBriefs,
   } = useBriefingScheduleSettings();
   const chat = useBriefChat();
-  const { hasEverSubscribed } = useIsPaid();
-  const openUpgradeModal = useUpgradeModalStore((s) => s.openModal);
+  const { hasEverSubscribed, paymentFailed } = useIsPaid();
+  const act = usePaywallAction();
 
   return (
     <SettingsSection
@@ -248,20 +248,17 @@ export function BriefingScheduleSettings() {
       {schedule?.paused_for_plan && (
         <SettingsRow
           label="Your briefs are paused"
-          description="Briefs on a schedule are part of GAIA Pro, so none are sent on the free plan."
+          description="Briefs on a schedule are part of GAIA Pro, so none are sent without it."
         >
           <GaiaButton
             size="sm"
             variant="primary"
             className="font-medium"
             onPress={() =>
-              openUpgradeModal(undefined, {
-                dismissible: true,
-                source: "settings_briefings",
-              })
+              act({ dismissible: true, source: "settings_briefings" })
             }
           >
-            {paywallCopyFor(hasEverSubscribed).cta}
+            {paywallCopyFor({ hasEverSubscribed, paymentFailed }).cta}
           </GaiaButton>
         </SettingsRow>
       )}
