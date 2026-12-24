@@ -85,7 +85,7 @@ export function LiveViewPage({ code, token }: Readonly<LiveViewPageProps>) {
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-sunken text-ink">
       <header className="flex shrink-0 items-center gap-3 px-4 py-3">
-        <GaiaWordmark width={82} height={24} priority className="h-6 w-auto" />
+        <GaiaWordmark width={82} height={24} />
         {stream && (
           <div className="ml-auto flex items-center gap-2 whitespace-nowrap text-sm text-ink-muted">
             <span className={`size-2 rounded-full ${stream.dot}`} />
