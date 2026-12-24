@@ -156,16 +156,7 @@ async def test_only_mail_of_the_account_and_time_it_listens_to_reaches_it(
     world: World, make_integration: MakeIntegration
 ) -> None:
     await make_integration("gmail")
-    await connect_postgres_app(world.db, ME, "gmail")
-    async with world.db.begin() as connection:
-        await connection.execute(
-            text(
-                "INSERT INTO user_integration_accounts (id, user_id, integration_id, position,"
-                " connected_account_id, label, connected_at)"
-                " VALUES ('work', :me, 'gmail', 0, 'work', 'work', now())"
-            ),
-            {"me": ME},
-        )
+    await connect_postgres_app(world.db, ME, "gmail", accounts=["work"])
     await _listener(world, account_id="work")
     await _listener(world, expires_at=NOW + MINUTE)
 
