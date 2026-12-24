@@ -6,9 +6,8 @@ export default function MiniWaveSpinner() {
         <div
           // biome-ignore lint/suspicious/noArrayIndexKey: static list
           key={i}
-          className="h-1.5 w-1.5"
+          className="h-1.5 w-1.5 bg-accent"
           style={{
-            backgroundColor: "#00bbff",
             animation: "waveDiagTLAnimation 0.7s ease-out infinite",
             animationDelay: `${d}s`,
           }}

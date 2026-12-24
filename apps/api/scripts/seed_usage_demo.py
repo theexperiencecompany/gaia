@@ -75,7 +75,7 @@ total = 0
 for i in range(365):
     d = today - timedelta(days=364 - i)
     dow = d.weekday()  # 0=Mon
-    # weekday base higher than weekend; gentle seasonal wave; deterministic jitter
+    # Weekdays sit above weekends, on a gentle seasonal wave with a deterministic jitter.
     base = 22 if dow < 5 else 9
     wave = 1 + 0.35 * math.sin(i / 30.0)
     jitter = ((i * 7919) % 13) - 5

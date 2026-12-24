@@ -9,9 +9,9 @@ const BRAND_LOGO_PATHS: Record<string, string> = {
 const FALLBACK_GLYPH = "ToolsIcon";
 
 const LOGO_PLATE = {
-  bgColor: "bg-zinc-700",
+  bgColor: "bg-control",
   bgColorRaw: "#3f3f46",
-  iconColor: "text-zinc-200",
+  iconColor: "text-ink",
   iconColorRaw: "#e4e4e7",
 };
 

@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+from unittest.mock import AsyncMock
 
 import pytest
 
+from app.agents.tools.execute.resolver import ResolvedTool
 from app.browser_host.sandbox_wire import RefusalKind
 from app.browser_host.wire import RefusalInfo
 from app.constants.browser import IrreversibleKind, UserOnlyStep
@@ -15,6 +18,7 @@ from app.services.browser import host_client
 from app.services.browser.paused import PausedBrowser, save_paused, take_paused
 from app.services.browser.stopped import NO_LIVE_BROWSER
 from app.services.browser.store import save_record
+from app.services.hil import stamps
 from app.services.hil.policy import asks_every_time, resolve_policy
 from app.services.hil.stamps import stamped, stamped_request
 from app.services.hil.utils import unpack_tool_call
@@ -188,14 +192,56 @@ async def test_a_step_whose_kind_was_not_read_asks_whatever_the_user_allowed(
     assert await resolve_policy(request, USER_ID, _SUBMIT) == "ask"
 
 
-async def test_an_execute_proxied_submit_is_stamped_inside_its_data(host: FakeHostClient) -> None:
+@pytest.mark.parametrize("spelled", [_SUBMIT, "browser-submit"])
+async def test_an_execute_proxied_submit_is_stamped_inside_its_data(
+    monkeypatch: pytest.MonkeyPatch, host: FakeHostClient, spelled: str
+) -> None:
     await _open()
     host.refusals["r1"] = _refusal(RefusalKind.NEEDS_APPROVAL, IrreversibleKind.PAY)
+    runs = ResolvedTool(_SUBMIT, make_tool(name=_SUBMIT), is_integration=False)
+    resolve = AsyncMock(return_value=runs)
+    monkeypatch.setattr(stamps, "resolve_tool", resolve)
     request = make_request(
-        name=EXECUTE_TOOL_NAME, args={"tool_name": _SUBMIT, "data": json.dumps(_ARGS)}
+        name=EXECUTE_TOOL_NAME, args={"tool_name": spelled, "data": json.dumps(_ARGS)}
     )
 
-    assert unpack_tool_call(await stamped_request(request)).args["kind"] == "pay"
+    call = unpack_tool_call(await stamped_request(request))
+
+    assert (call.name, call.args["kind"]) == (_SUBMIT, "pay")
+    resolve.assert_awaited_once_with(USER_ID, spelled)
+
+
+async def test_a_name_nothing_resolves_is_left_for_dispatch_to_refuse(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(stamps, "resolve_tool", AsyncMock(return_value=None))
+    request = make_request(name=EXECUTE_TOOL_NAME, args={"tool_name": "no_such", "data": {}})
+
+    assert await stamped_request(request) is request
+
+
+async def test_a_name_that_cannot_be_looked_up_never_reaches_the_gate(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(stamps, "resolve_tool", AsyncMock(side_effect=ConnectionError("down")))
+    request = make_request(name=EXECUTE_TOOL_NAME, args={"tool_name": _SUBMIT, "data": {}})
+
+    with pytest.raises(ConnectionError):
+        await stamped_request(request)
+
+
+async def test_a_lookup_that_hangs_ends_the_call_before_it_runs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def hang(user_id: str | None, tool_name: str) -> None:
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(stamps, "resolve_tool", hang)
+    monkeypatch.setattr(stamps, "TOOL_EXECUTION_TIMEOUT_SECONDS", 0.01)
+    request = make_request(name=EXECUTE_TOOL_NAME, args={"tool_name": _SUBMIT, "data": {}})
+
+    with pytest.raises(TimeoutError):
+        await stamped_request(request)
 
 
 @pytest.mark.parametrize("missing", ["user_id", "conversation_id"])

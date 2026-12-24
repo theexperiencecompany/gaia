@@ -24,7 +24,7 @@ export function useReleases(): {
   error: Error | null;
 } {
   const selfHosted = useDeployment().kind === "selfhost";
-  const [feed, setReleases] = useState<Release[]>(cachedData?.releases ?? []);
+  const [feed, setFeed] = useState<Release[]>(cachedData?.releases ?? []);
   const releases = selfHosted ? NO_RELEASES : feed;
   const [isLoading, setIsLoading] = useState(cachedData === null);
   const [error, setError] = useState<Error | null>(null);
@@ -37,7 +37,7 @@ export function useReleases(): {
   const fetchReleases = useCallback(async () => {
     const now = Date.now();
     if (cachedData && now - cachedAt < REVALIDATE_MS) {
-      setReleases(cachedData.releases);
+      setFeed(cachedData.releases);
       setIsLoading(false);
       return;
     }
@@ -48,7 +48,7 @@ export function useReleases(): {
       const data: ReleasesResponse = await res.json();
       cachedData = data;
       cachedAt = now;
-      setReleases(data.releases);
+      setFeed(data.releases);
       setError(null);
     } catch (err) {
       setError(

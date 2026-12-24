@@ -20,7 +20,7 @@ from app.models.conversation_models import ConversationDocument
 from app.models.task_models import TaskExtras
 from app.schemas.tasks import TaskCreateRequest, TaskUpdateRequest
 from app.services.conversation.log_store import ConversationLogStore
-from app.services.hil.their_words import ByGaia, words_for_task
+from app.services.hil.their_words import ByGaia, TheirWords, words_for_task
 from app.services.tasks import writing
 
 ME, OTHER = "6812f0b3c9a14e2b7d5a9c01", "6812f0b3c9a14e2b7d5a9c02"
@@ -65,11 +65,16 @@ async def test_what_they_typed_is_read_up_to_an_entry_the_last_few_oldest_first(
     log = ConversationLogStore(ConversationLogRepository(), lambda: NOW)
     await log.append("elsewhere", ME, Notice(id="n1", text="GAIA wrote this", origin="t"))
 
-    said = conversation_repository.said_by_user
+    async def said(user_id: str, chat: str, *, through: int, limit: int) -> list[str]:
+        found = await conversation_repository.turns_through(
+            user_id, chat, through=through, limit=limit
+        )
+        return [entry.entry.text for entry in found if isinstance(entry.entry, UserMessage)]
+
     third = placed["third"]
     assert await said(ME, "chat", through=third, limit=2) == ["second", "third"]
     assert await said(ME, "chat", through=third, limit=9) == ["first", "second", "third"]
-    # GAIA's own entries, the newest here, take no place among the few.
+    # Entries that are nobody's turn, the newest here, take no place among the few.
     assert await said(ME, "elsewhere", through=9, limit=1) == ["other chat"]
     assert await said(OTHER, "chat", through=9, limit=9) == []
 
@@ -97,7 +102,7 @@ async def _edit(task_id: str, by_gaia: ByGaia | None = None, **changed: object) 
 async def _words(task_id: str) -> tuple[str, ...]:
     task = await task_repository.get(task_id, user_id=ME)
     assert task is not None
-    return await words_for_task(task)
+    return (await words_for_task(task)).typed
 
 
 THEIRS = ("Task: Digest",)
@@ -116,24 +121,52 @@ async def test_one_they_made_or_chose_is_theirs_until_gaia_rewords_it(
     assert await _words(made) == THEIRS
 
     await _edit(made, ByGaia("chat"), title="Mail Bob the news")
-    assert await _words(made) == ("send it to Bob too",)
+    assert await _words(made) == (*THEIRS, "send it to Bob too")
 
-    # On its own it says nothing new for them: what they typed stands, and the title never does.
+    # On its own it says nothing new for them: what they wrote and typed stands, its title never does.
     await _edit(made, ByGaia("gaias"), title="Mail everyone")
-    assert await _words(made) == ("send it to Bob too",)
+    assert await _words(made) == (*THEIRS, "send it to Bob too")
 
     # Saving something else leaves GAIA's words GAIA's; wording it again makes it theirs.
     await _edit(made, body="p3", title="Mail everyone")
-    assert await _words(made) == ("send it to Bob too",)
+    assert await _words(made) == (*THEIRS, "send it to Bob too")
     await _edit(made, title="My digest")
     assert await _words(made) == ("Task: My digest",)
 
 
-async def test_one_of_theirs_gaia_retitles_on_its_own_stands_on_nothing(say: Say) -> None:
+async def test_a_title_gaia_rewords_on_its_own_takes_only_the_title_from_them(say: Say) -> None:
+    """Regression: a rename dropped what they had asked for, and the work asked every week."""
     await say("chat", "send it to Bob too")
     made = await _make(TaskOrigin.APP, "chat")
     await _edit(made, ByGaia("gaias"), title="Mail everyone")
-    assert await _words(made) == ()
+    # Never what they typed there before: it was about something else.
+    assert await _words(made) == THEIRS
+
+
+@pytest.mark.parametrize("title", ["Digest", "Digest, again"], ids=["same title", "new title"])
+async def test_finished_work_gaia_reopens_keeps_nothing_they_said_for_the_old(
+    say: Say, title: str
+) -> None:
+    """Regression: a new mail on the thread reopened it, and the old "accept any date" still let it act."""
+    await say("chat", "answer Acme, accept any date they offer")
+    asked, theirs = await _make(TaskOrigin.CHAT, "chat"), await _make(TaskOrigin.APP)
+    for made in (asked, theirs):
+        await _edit(made, is_done=True)
+        await _edit(made, ByGaia("gaias"), is_done=False, title=title)
+        assert await _words(made) == ()
+
+    await say("elsewhere", "tell Acme no")
+    await _edit(asked, is_done=True)
+    await _edit(asked, ByGaia("elsewhere"), is_done=False)
+    assert await _words(asked) == ("tell Acme no",)
+
+
+async def test_work_they_reopen_themselves_stands_on_what_it_stood_on(say: Say) -> None:
+    await say("chat", "answer Acme, accept any date they offer")
+    asked = await _make(TaskOrigin.CHAT, "chat")
+    for is_done in (True, False):
+        await _edit(asked, is_done=is_done)
+    assert await _words(asked) == ("answer Acme, accept any date they offer",)
 
 
 async def test_one_gaia_makes_stands_on_what_they_typed_in_that_chat(say: Say) -> None:
@@ -147,6 +180,15 @@ async def test_one_gaia_makes_stands_on_what_they_typed_in_that_chat(say: Say) -
     # They delete the chat: what they typed there is gone, for this too.
     assert await conversation_repository.delete("chat", user_id=ME)
     assert await _words(in_chat) == ()
+
+
+async def test_the_judge_reads_what_they_were_shown_beside_what_they_typed(say: Say) -> None:
+    await say("chat", "yes, do that")
+    task = await task_repository.get(await _make(TaskOrigin.CHAT, "chat"), user_id=ME)
+    assert task is not None
+    assert await words_for_task(task) == TheirWords(
+        ("yes, do that",), ({"speaker": "user", "text": "yes, do that"},)
+    )
 
 
 async def test_only_the_user_handing_it_over_makes_the_title_theirs(say: Say) -> None:

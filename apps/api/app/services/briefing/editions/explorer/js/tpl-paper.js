@@ -133,14 +133,18 @@
       const progress = (p) =>
         `<div class="vb" data-block="progress"><div class="sl">${esc(p.statement)}</div><div class="row br"><span>To date</span><span class="it">${B.cells(p, { w: BAR_W, h: 18, gap: 6, on: "var(--stamp)", offStroke: INK })}</span><span class="due">${p.done} of ${p.total}</span></div></div>`;
       const verso = [];
+      const onVerso = (html) => {
+        verso.push(html);
+        return "";
+      };
       const R = {
         lead: (b) => `<div class="bk">${B.lead(b, { kicker: "Reserved for you" })}</div>`,
         items: (b) => `<div class="bk">${B.section(b.heading, B.items(b))}</div>`,
         calendar: (b) => `<div class="bk">${B.section("Checked out today", B.events(b, { clock: "t24", allDay: "All day" }))}</div>`,
         quote: (q) => `<div class="blk q" data-block="quote"><p>&ldquo;${esc(q.text)}&rdquo;</p><p class="by">&mdash; ${esc(q.author)}, by ${esc(q.app)}</p></div>`,
         note: (n) => `<div class="blk" data-block="note"><p><b>Librarian's note.</b> ${esc(n.text)}</p></div>`,
-        chart: (c) => (verso.push(chart(c)), ""),
-        progress: (p) => (verso.push(progress(p)), ""),
+        chart: (c) => onVerso(chart(c)),
+        progress: (p) => onVerso(progress(p)),
       };
       const parts = B.layout(ed, R);
       const s = ed.stats;

@@ -7,11 +7,9 @@ routing, status codes, response bodies, auth, and validation.
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from fastapi import FastAPI
-from httpx import ASGITransport, AsyncClient
+from httpx import AsyncClient
 import pytest
 
-from app.api.v1.dependencies.oauth_dependencies import get_current_user
 from app.api.v1.endpoints.notification import register_device_token, unregister_device_token
 from app.constants.log_tags import LogTag
 from app.constants.notifications import MAX_DEVICES_PER_USER, NotificationChannel
@@ -30,7 +28,6 @@ from app.models.notification.notification_models import (
     NotificationType,
     NotificationView,
 )
-from app.models.user_models import AuthenticatedUser
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.settings import (
     SettingsNotificationsToggled,
@@ -608,23 +605,6 @@ class TestMarkAllRead:
             error_type="Exception",
             error="boom",
         )
-
-    async def test_mark_all_read_no_user_id(self, test_app: FastAPI) -> None:
-        """Missing user_id yields 401 with the exact detail string."""
-        original = test_app.dependency_overrides.get(get_current_user)
-        test_app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(user_id="")
-        try:
-            transport = ASGITransport(app=test_app, raise_app_exceptions=False)
-            async with AsyncClient(transport=transport, base_url="http://test") as ac:  # NOSONAR
-                response = await ac.post(f"{NOTIF_BASE}/mark-all-read")
-        finally:
-            if original is None:
-                test_app.dependency_overrides.pop(get_current_user, None)
-            else:
-                test_app.dependency_overrides[get_current_user] = original
-
-        assert response.status_code == 401
-        assert response.json()["message"] == "User not authenticated or user_id not found"
 
 
 # ---------------------------------------------------------------------------

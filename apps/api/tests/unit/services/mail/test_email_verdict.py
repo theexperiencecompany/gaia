@@ -9,6 +9,7 @@ import httpx
 import pytest
 
 from app.constants.desk_buckets import EMAIL_VERDICT_PROFILE_MAX_CHARS, DeskBucket, Judgment
+from app.constants.llm_ledger import LlmJob
 from app.constants.trigger_gates import TRIGGER_GATE_URGENT_QUESTION_KEY, UrgentChoice
 from app.models.email_verdict_models import EmailVerdictDocument
 from app.models.jev_models import JevDecisionsResponse
@@ -24,6 +25,7 @@ from app.services.quiet_hours_urgency import Urgency, urgent_question
 from app.utils.general_utils import ELLIPSIS
 from app.utils.timezone import Timezone
 from tests.helpers import captured_wide_event, email_verdict_answers, trigger_gate_seams
+from tests.model_wire import LedgerRecorder
 
 pytestmark = pytest.mark.unit
 
@@ -52,6 +54,15 @@ async def test_the_user_jev_judges_for_rides_ahead_of_the_email(seams: SimpleNam
     state = _sent_state(seams)
     assert state == {"user": {"profile": ABOUT}, "email": EMAIL}
     seams.core.assert_awaited_once_with(USER_ID)
+
+
+async def test_the_question_is_booked_to_the_user_as_an_email_verdict(
+    seams: SimpleNamespace, llm_ledger: LedgerRecorder
+) -> None:
+    await email_verdict(USER_ID, "m1", EMAIL, thread=None, quiet=False)
+
+    row = await llm_ledger.row()
+    assert (row.agent_name, row.user_id, row.job) == ("email_verdict", USER_ID, LlmJob.EVENT_GATE)
 
 
 async def test_a_long_profile_is_clipped(seams: SimpleNamespace) -> None:

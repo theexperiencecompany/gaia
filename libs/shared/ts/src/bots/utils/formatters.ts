@@ -105,9 +105,9 @@ function applyOutsideCodeBlocks(
  */
 export function escapeHtml(text: string): string {
   return text
-    .replaceAll(/&/g, "&amp;")
-    .replaceAll(/</g, "&lt;")
-    .replaceAll(/>/g, "&gt;");
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
 }
 
 /**
@@ -116,7 +116,7 @@ export function escapeHtml(text: string): string {
  * attribute.
  */
 export function escapeHtmlAttr(text: string): string {
-  return escapeHtml(text).replaceAll(/"/g, "&quot;");
+  return escapeHtml(text).replaceAll('"', "&quot;");
 }
 
 /**
@@ -130,10 +130,10 @@ export function escapeHtmlAttr(text: string): string {
 export function htmlToPlainText(html: string): string {
   return html
     .replaceAll(/<[^<>]+>/g, "")
-    .replaceAll(/&lt;/g, "<")
-    .replaceAll(/&gt;/g, ">")
-    .replaceAll(/&quot;/g, '"')
-    .replaceAll(/&amp;/g, "&");
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&amp;", "&");
 }
 
 /** Renders a GFM table as a column-aligned monospace `<pre>` block. */
@@ -252,8 +252,9 @@ export function convertToTelegramHtml(text: string): string {
     // The placeholder mark, private-use and invisible, so one in the text names no placeholder.
     .replaceAll("\uE000", "")
     // Fenced code: ```lang\n…``` → <pre>[<code class="language-…">]…</pre>
-    .replaceAll(/```([\w+-]+)?[ \t]*\r?\n?([\s\S]*?)```/g, (_m, lang, code) => {
-      const body = escapeHtml((code as string).replace(/\n$/, ""));
+    .replaceAll(/```([\s\S]*?)```/g, (_m, block: string) => {
+      const [opening = "", lang] = /^([\w+-]+)?[ \t]*\r?\n?/.exec(block) ?? [];
+      const body = escapeHtml(block.slice(opening.length).replace(/\n$/, ""));
       return hold(
         lang
           ? `<pre><code class="language-${lang}">${body}</code></pre>`
@@ -277,7 +278,7 @@ export function convertToTelegramHtml(text: string): string {
   out = escapeHtml(out)
     // Block structure (line-anchored). `>` is `&gt;` now, after escaping.
     .replaceAll(/^([ \t]*)[-*+][ \t]+/gm, "$1• ") // bullets → •
-    .replaceAll(/^#{1,6}[ \t]+(.+)$/gm, "<b>$1</b>") // headings → bold
+    .replaceAll(/^#{1,6}[ \t]+(\S.*)$/gm, "<b>$1</b>") // headings → bold
     .replaceAll(/^[-_]{3,}$/gm, ""); // horizontal rule → remove
 
   // Blockquotes → <blockquote>/<blockquote expandable> (Telegram rich

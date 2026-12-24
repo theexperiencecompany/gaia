@@ -88,7 +88,7 @@ export const settingsPageItems: SettingsMenuItem[] = [
         alt=""
         width={18}
         height={18}
-        className="mr-1 rounded-[4px] object-contain"
+        className="mr-1 rounded-sm object-contain"
         unoptimized
       />
     ),

@@ -52,7 +52,7 @@ export default function LargeHeader({
       {!!subHeadingText && (
         <SoftBlurInBlock
           className={cn(
-            "max-w-(--breakpoint-md) text-base sm:text-xl text-zinc-400 font-light",
+            "max-w-(--breakpoint-md) text-base sm:text-xl text-ink-muted font-light",
             centered && "text-center",
           )}
         >

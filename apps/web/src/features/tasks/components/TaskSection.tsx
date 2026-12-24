@@ -31,17 +31,17 @@ export default function TaskSection({
         <div className="flex h-7 items-center gap-2">
           <h2
             id={`section-${id}`}
-            className="text-[13px] font-medium text-zinc-400"
+            className="text-sm font-medium text-ink-muted"
           >
             {title}
           </h2>
           {count !== undefined && (
             <span
               className={cn(
-                "text-[13px] tabular-nums",
+                "text-xs tabular-nums",
                 urgent
-                  ? "rounded-full bg-amber-400/15 px-1.5 font-medium text-amber-400"
-                  : "text-zinc-500",
+                  ? "rounded-full bg-warning-soft px-1.5 font-medium text-warning"
+                  : "text-ink-faint",
               )}
             >
               {count}
@@ -50,7 +50,7 @@ export default function TaskSection({
           {action && <div className="ml-auto">{action}</div>}
         </div>
         {description && (
-          <p className="mt-0.5 text-[13px] text-zinc-400">{description}</p>
+          <p className="mt-0.5 text-sm text-ink-muted">{description}</p>
         )}
       </header>
       <Separator

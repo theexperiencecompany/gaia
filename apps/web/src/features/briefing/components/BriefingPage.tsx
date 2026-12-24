@@ -50,7 +50,7 @@ export function BriefingPage({ briefingId }: Readonly<{ briefingId: string }>) {
     return (
       <StandalonePage width="letter" back={BACK_TO_BRIEFINGS}>
         <div className="flex flex-col items-center gap-4 py-24 text-center">
-          <p className="text-sm text-zinc-400">
+          <p className="text-sm text-ink-muted">
             This brief isn&apos;t available anymore.
           </p>
           <LinkButton href="/briefings" variant="default-soft" size="sm">

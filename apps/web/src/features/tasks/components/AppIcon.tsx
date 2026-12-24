@@ -46,7 +46,7 @@ export function IntegrationStack({
         <AppIcon key={id} id={id} size={size} />
       ))}
       {ids.length > MAX_LOGOS && (
-        <span className="text-[13px] tabular-nums text-zinc-500">
+        <span className="text-xs tabular-nums text-ink-faint">
           +{ids.length - MAX_LOGOS}
         </span>
       )}

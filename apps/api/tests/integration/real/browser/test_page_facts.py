@@ -132,6 +132,83 @@ async def test_a_light_sign_up_s_terms_box_waits_for_its_submit_which_accepts_th
     assert accepted_terms(username.form.default_button) == (JOIN_TERMS,)
 
 
+@pytest.mark.parametrize(
+    ("html", "kind"),
+    [
+        pytest.param(
+            "<form><label for=c id=l>I agree to the Terms of Service</label>"
+            "<input type=checkbox id=c><button>Sign up</button></form>",
+            None,
+            id="terms-in-a-form",
+            marks=pytest.mark.regression,
+        ),
+        pytest.param(
+            "<form><label id=l><input type=checkbox id=c> Send me offers</label>"
+            "<button>Save</button></form>",
+            None,
+            id="offers-in-a-form",
+            marks=pytest.mark.regression,
+        ),
+        pytest.param(
+            "<label id=l><input type=checkbox id=c> I agree to the Terms of Service</label>",
+            IrreversibleKind.AGREE,
+            id="terms-alone",
+        ),
+        pytest.param(
+            "<form><label id=l><input type=checkbox id=c> Place order</label></form>",
+            IrreversibleKind.PAY,
+            id="a-box-drawn-as-a-payment",
+        ),
+        pytest.param(
+            "<form><label id=l onclick='window.sent = true'><input type=checkbox id=c> Send it now"
+            "</label></form>",
+            IrreversibleKind.SEND,
+            id="a-label-that-acts-itself",
+        ),
+        pytest.param(
+            "<label id=l onclick='window.sent = true'>Send it now</label>",
+            IrreversibleKind.SEND,
+            id="names-no-control",
+        ),
+    ],
+)
+async def test_a_click_on_a_label_is_a_click_on_the_box_it_names(
+    page: Page, html: str, kind: IrreversibleKind | None
+) -> None:
+    """A form's terms ticked by their words raised an approval of their own, before the submit's."""
+    await page.set_content(html)
+
+    assert final_kind(await _element(page, "#l"), Gesture.CLICK) is kind
+    await page.locator("#l").click()
+    if kind is not IrreversibleKind.SEND:
+        assert await page.locator("#c").is_checked()
+
+
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    ("words", "fields", "kind"),
+    [
+        ("Place order", "", IrreversibleKind.PAY),
+        ("Delete account", "", IrreversibleKind.DELETE),
+        ("Pay now", "<input type=email>", IrreversibleKind.PAY),
+        ("Ready", "<input type=email>", IrreversibleKind.SUBMIT),
+        ("Next", "<input type=email>", None),
+    ],
+)
+async def test_a_label_drawn_as_a_button_commits_what_its_words_and_its_form_say(
+    page: Page, words: str, fields: str, kind: IrreversibleKind | None
+) -> None:
+    """Its hidden submit button has no words of its own, so judged alone it paid with no approval."""
+    await page.set_content(
+        "<form onsubmit='window.sent = true; return false'>"
+        f"{fields}<label for=go id=l>{words}</label><input type=submit id=go value='' hidden></form>"
+    )
+
+    assert final_kind(await _element(page, "#l"), Gesture.CLICK) is kind
+    await page.locator("#l").click()
+    assert await page.evaluate("window.sent") is True
+
+
 async def test_a_field_is_named_by_its_label_never_by_what_was_typed_in_it(page: Page) -> None:
     await page.set_content("<label>Card holder <input id=f></label>")
     await page.fill("#f", "Ada Lovelace")

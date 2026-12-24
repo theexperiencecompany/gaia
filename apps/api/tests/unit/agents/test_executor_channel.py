@@ -520,7 +520,6 @@ class TestAnAbsorbedUserTurnGetsItsOwnRequestCeiling:
             None,
             ModelCallSpend(input_tokens=tokens),
             FIRST_TURN_REQUEST,
-            charge_to_budget=False,
         )
 
     @pytest.mark.regression

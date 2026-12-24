@@ -1,4 +1,4 @@
-"""0025 to 0036 on real Postgres: awkward todos, workflows and reminders, the task each becomes, and the way back."""
+"""The move to tasks on real Postgres: awkward todos, workflows and reminders, the task each becomes, and the way back."""
 
 from __future__ import annotations
 
@@ -18,9 +18,9 @@ from tests.helpers import create_test_engine, worker_database_url
 from app.db.schema_migrations import CONNECTION_ATTRIBUTE, alembic_config
 from app.db.tables.rollback_log import LOG_CHANGE, MONGO_DOCUMENT_ID
 
-fill = import_module("app.db.migrations.versions.0035_fill_tasks")
+fill = import_module("app.db.migrations.versions.0036_fill_tasks")
 
-BEFORE = "0033_whose_words"
+BEFORE = "0034_llm_call_profile"
 LA = "6812f0b3c9a14e2b7d5a9b01"
 CALL_1 = "6812f0b3c9a14e2b7d5a9c01"
 CALL_2 = "6812f0b3c9a14e2b7d5a9c02"
@@ -590,6 +590,35 @@ async def test_a_reminder_becomes_your_todo_with_a_bell(db: AsyncEngine) -> None
     assert (never_ends["expires_at"], ends["expires_at"]) == (None, MADE + timedelta(days=180))
 
 
+async def test_whose_words_a_workflow_stood_on_go_with_it(db: AsyncEngine) -> None:
+    """One GAIA only renamed stands on the description they wrote; one whose writer is unknown on nothing."""
+    async with db.begin() as connection:
+        await _workflow(connection, "wf_theirs", worded_through_seq=None)
+        for workflow_id, said in (("wf_renamed", " Mail me the news "), ("wf_bare", " ")):
+            await _workflow(
+                connection,
+                workflow_id,
+                worded_through_seq=None,
+                titled_by_gaia=True,
+                description=said,
+            )
+        await _workflow(
+            connection, "wf_gaias", worded_through_seq=4, titled_by_gaia=True, description="GAIA's"
+        )
+    await _upgrade(db)
+    stands_on = {}
+    for workflow_id in ("wf_theirs", "wf_renamed", "wf_bare", "wf_gaias"):
+        task = await _task(db, workflow_id)
+        assert task is not None
+        stands_on[workflow_id] = (task["worded_through_seq"], task["title_they_wrote"])
+    assert stands_on == {
+        "wf_theirs": (None, None),
+        "wf_renamed": (0, "Mail me the news"),
+        "wf_bare": (0, None),
+        "wf_gaias": (4, None),
+    }
+
+
 async def test_a_title_too_long_for_a_row_is_kept_whole_in_the_body(db: AsyncEngine) -> None:
     title = "word " * 60
     async with db.begin() as connection:
@@ -606,7 +635,7 @@ async def test_a_move_that_loses_anything_changes_nothing(db: AsyncEngine) -> No
         todo = await _todo(connection, 1)
         await _workflow(connection, "wf_1")
     without_workflows = tuple(s for s in fill._FILL if s != fill._WORKFLOWS)
-    await _upgrade(db, "0034_tasks")
+    await _upgrade(db, "0035_tasks")
     with pytest.raises(DBAPIError, match="workflows not moved: 1"):
         await _run_each(db, without_workflows)
     assert await _task(db, todo) is None
@@ -664,8 +693,8 @@ async def _everything_that_names_one(connection: AsyncConnection) -> tuple[str, 
     await _chat(connection, "chat-todo", todo_id=todo)
     await _chat(connection, "chat-wf", workflow_id="wf_1", system_purpose="workflow_execution")
     for call, names in (
-        (CALL_1, {"workflow_id": "wf_1", "workflow_execution_id": "run-1"}),
-        (CALL_2, {"workflow_id": "wf_copy"}),
+        (CALL_1, {"workflow_id": "wf_1", "workflow_execution_id": "run-1", "job": "workflow"}),
+        (CALL_2, {"workflow_id": "wf_copy", "job": "chat"}),
     ):
         await _put(
             connection,
@@ -785,9 +814,9 @@ async def test_what_named_a_todo_or_workflow_names_the_task_it_became(db: AsyncE
     async with db.begin() as connection:
         todo, workflow = await _everything_that_names_one(connection)
     await _upgrade(db)
-    assert await _rows(db, "SELECT id, task_id, task_run_id FROM llm_calls ORDER BY id") == [
-        (CALL_1, workflow, "run-1"),
-        (CALL_2, None, None),
+    assert await _rows(db, "SELECT id, task_id, task_run_id, job FROM llm_calls ORDER BY id") == [
+        (CALL_1, workflow, "run-1", "task"),
+        (CALL_2, None, None, "chat"),
     ]
     assert await _rows(
         db,
@@ -828,10 +857,10 @@ async def test_going_back_names_the_todos_and_workflows_again(db: AsyncEngine) -
         db, "SELECT conversation_id, todo_id, workflow_id FROM conversations ORDER BY 1"
     ) == [("chat-todo", todo, None), ("chat-wf", None, workflow)]
     assert await _rows(
-        db, "SELECT id, workflow_id, workflow_execution_id FROM llm_calls ORDER BY 1"
+        db, "SELECT id, workflow_id, workflow_execution_id, job FROM llm_calls ORDER BY 1"
     ) == [
-        (CALL_1, workflow, "run-1"),
-        (CALL_2, None, None),
+        (CALL_1, workflow, "run-1", "todo"),
+        (CALL_2, None, None, "chat"),
     ]
     assert await _rows(
         db,

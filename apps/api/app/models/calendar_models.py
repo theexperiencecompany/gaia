@@ -22,6 +22,8 @@ from app.models.wire_models import WireModel
 from app.schemas.common import ResponseModel
 from app.utils.timezone import ValidTimezone
 
+CALENDAR_ID_DESCRIPTION = "Calendar ID"
+
 
 class CalendarPreferencesUpdateRequest(BaseModel):
     """Request to replace the user's selected-calendar preference set."""
@@ -663,7 +665,7 @@ class BaseCalendarEvent(BaseModel):
     summary: str = Field(..., title="Event Summary")
     description: str = Field(default="", title="Event Description")
     is_all_day: bool = Field(default=False, title="Is All Day Event")
-    calendar_id: str | None = Field(default=None, title="Calendar ID")
+    calendar_id: str | None = Field(default=None, title=CALENDAR_ID_DESCRIPTION)
     recurrence: RecurrenceData | None = Field(
         default=None, title="Recurrence rules for creating a recurring event"
     )
@@ -760,7 +762,7 @@ class SingleEventInput(BaseModel):
             "Omit for a 30-minute event. For all-day events this is the last day (inclusive)."
         ),
     )
-    calendar_id: str = Field(default="primary", description="Calendar ID")
+    calendar_id: str = Field(default="primary", description=CALENDAR_ID_DESCRIPTION)
     description: str | None = Field(default=None, description="Event description")
     location: str | None = Field(default=None, description="Event location")
     attendees: list[str] | None = Field(
@@ -835,7 +837,7 @@ class EventReference(BaseModel):
     """Reference to a specific event by ID and calendar."""
 
     event_id: str = Field(..., description="Event ID")
-    calendar_id: str = Field(default="primary", description="Calendar ID")
+    calendar_id: str = Field(default="primary", description=CALENDAR_ID_DESCRIPTION)
 
 
 class GetEventInput(BaseModel):
@@ -864,7 +866,7 @@ class PatchEventInput(BaseModel):
     """Input for the patch-event tool."""
 
     event_id: str = Field(..., description="Event ID to update")
-    calendar_id: str = Field(default="primary", description="Calendar ID")
+    calendar_id: str = Field(default="primary", description=CALENDAR_ID_DESCRIPTION)
     summary: str | None = Field(default=None, description="New title")
     description: str | None = Field(default=None, description="New description")
     start_datetime: str | None = Field(default=None, description="New start time (ISO format)")
@@ -878,7 +880,7 @@ class AddRecurrenceInput(BaseModel):
     """Input for the add-recurrence tool."""
 
     event_id: str = Field(..., description="Event ID to add recurrence to")
-    calendar_id: str = Field(default="primary", description="Calendar ID")
+    calendar_id: str = Field(default="primary", description=CALENDAR_ID_DESCRIPTION)
     frequency: Literal["DAILY", "WEEKLY", "MONTHLY", "YEARLY"] = Field(
         ..., description="Recurrence frequency"
     )

@@ -82,7 +82,7 @@ export default function OwnerSection({
           size="sm"
           variant="quiet"
           tone="faint"
-          hoverTone="bright"
+          hoverTone="ink"
           aria-label={`New task: ${title}`}
           onPress={onNew}
           className="size-7 min-w-7"
@@ -92,7 +92,7 @@ export default function OwnerSection({
       }
     >
       {isEmpty && (
-        <p className="px-2 py-2 text-sm leading-5 text-zinc-500">
+        <p className="px-2 py-2 text-sm leading-5 text-ink-faint">
           {view.app === "all"
             ? emptyLine
             : `Nothing here uses ${appName(view.app)}.`}
@@ -107,7 +107,7 @@ export default function OwnerSection({
       />
       {shownRepeating.length > 0 && (
         <>
-          <h3 className="px-2 pt-6 pb-1 text-[13px] font-medium text-zinc-400">
+          <h3 className="px-2 pt-6 pb-1 text-sm font-medium text-ink-muted">
             {repeatingTitle}
           </h3>
           <TaskRows

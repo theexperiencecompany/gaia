@@ -12,6 +12,9 @@ from app.constants.briefing import BriefAction, BriefOutcome, EditionFamily
 from app.models.brief_payload_models import BriefingPayload
 from app.services.briefing.editions.capabilities import split_drawable
 
+GOOGLE_CALENDAR = "Google Calendar"
+
+
 TODAY = "2026-11-10"
 _DAYS = [(date(2026, 11, 10) - timedelta(days=6 - n)).isoformat() for n in range(7)]
 _WEEK = [(date(2026, 11, 9) + timedelta(days=n)).isoformat() for n in range(7)]
@@ -122,7 +125,7 @@ _CALENDAR = [
 ]
 
 BUSY: dict[str, Any] = _BASE | {
-    "sources_read": ["GitHub", "Gmail", "Slack", "Linear", "Notion", "Google Calendar"],
+    "sources_read": ["GitHub", "Gmail", "Slack", "Linear", "Notion", GOOGLE_CALENDAR],
     "headline": "Three things need you before Thursday, and the contract is the one that can't slip",
     "sections": [_LEAD, _NEEDS_YOU, _DONE],
     "calendar": _CALENDAR,
@@ -181,7 +184,7 @@ BUSY: dict[str, Any] = _BASE | {
 }
 
 QUIET_GOAL: dict[str, Any] = _BASE | {
-    "sources_read": ["Gmail", "Google Calendar"],
+    "sources_read": ["Gmail", GOOGLE_CALENDAR],
     "headline": "A quiet Tuesday, and the hiring plan is five roles in",
     "mood": "idle",
     "sections": [
@@ -202,7 +205,7 @@ QUIET_GOAL: dict[str, Any] = _BASE | {
                     "kind": "lookback",
                     "outcome": BriefOutcome.BOOKED,
                     "source": "googlecalendar",
-                    "app": "Google Calendar",
+                    "app": GOOGLE_CALENDAR,
                 },
             ],
         }
@@ -227,7 +230,7 @@ QUIET_GOAL: dict[str, Any] = _BASE | {
 }
 
 SPIKE: dict[str, Any] = _BASE | {
-    "sources_read": ["Gmail", "Google Calendar"],
+    "sources_read": ["Gmail", GOOGLE_CALENDAR],
     "headline": "Your inbox tripled overnight, and two of the new threads need you",
     "sections": [
         {
@@ -307,7 +310,7 @@ SPIKE: dict[str, Any] = _BASE | {
                     "label": "Meeting hours",
                     "unit": "hours",
                     "source": "googlecalendar",
-                    "app": "Google Calendar",
+                    "app": GOOGLE_CALENDAR,
                     "shape": "time_series",
                     "points": [
                         {"x": x, "y": y}
@@ -320,7 +323,7 @@ SPIKE: dict[str, Any] = _BASE | {
 }
 
 WEEKLY: dict[str, Any] = _BASE | {
-    "sources_read": ["GitHub", "Gmail", "Linear", "Google Calendar"],
+    "sources_read": ["GitHub", "Gmail", "Linear", GOOGLE_CALENDAR],
     "headline": "Your busiest week since September, and GAIA carried most of it",
     "mood": "weekly",
     "date": "2026-11-15",
@@ -375,7 +378,7 @@ WEEKLY: dict[str, Any] = _BASE | {
                     "kind": "lookback",
                     "outcome": BriefOutcome.CHANGED,
                     "source": "googlecalendar",
-                    "app": "Google Calendar",
+                    "app": GOOGLE_CALENDAR,
                 },
                 {
                     "text": "Vendor W-9 reminders",

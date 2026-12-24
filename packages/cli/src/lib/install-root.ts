@@ -48,9 +48,7 @@ export function isGaiaInstall(dir: string): boolean {
 }
 
 /** The mode apps/api/.env records; null when there is no .env or it does not say. */
-export async function detectSetupMode(
-  repoPath: string,
-): Promise<SetupMode | null> {
+export function detectSetupMode(repoPath: string): SetupMode | null {
   const envPath = apiEnvPath(repoPath);
   if (!fs.existsSync(envPath)) return null;
   const values = parseEnvFileValues(fs.readFileSync(envPath, "utf-8"));
@@ -71,7 +69,7 @@ export async function detectSetupMode(
  */
 export async function isSelfhostOrUnconfigured(dir: string): Promise<boolean> {
   if (!fs.existsSync(apiEnvPath(dir))) return true;
-  return (await detectSetupMode(dir)) === "selfhost";
+  return detectSetupMode(dir) === "selfhost";
 }
 
 /** The nearest directory at or above startDir that matches. */

@@ -236,16 +236,25 @@ async def _whose_wording(
 ) -> dict[str, object]:
     """Return who an edit leaves the title worded by; nothing when it leaves that be."""
     is_retitled = request.title is not None and request.title != task.title
+    is_reopened = request.is_done is False and task.completed_at is not None
     if by_gaia is not None:
-        if not is_retitled:
+        if not (is_retitled or is_reopened):
             return {}
-        chat_id, ends_at = await words_once_reworded(task, by_gaia)
-        return {"source_conversation_id": chat_id, "worded_through_seq": ends_at}
+        chat_id, ends_at = await words_once_reworded(task, by_gaia, is_new_work=is_reopened)
+        # A rename takes the title from them, not what they had asked for; new work is asked for anew.
+        theirs = task.title if task.worded_through_seq is None else task.title_they_wrote
+        return {
+            "source_conversation_id": chat_id,
+            "worded_through_seq": ends_at,
+            "title_they_wrote": None if is_reopened else theirs,
+        }
     # Handing GAIA a task is a choice made with its title in front of them.
     is_handed_over = (
         request.assignee is TaskAssignee.GAIA and task.assignee is not TaskAssignee.GAIA
     )
-    return {"worded_through_seq": None} if is_retitled or is_handed_over else {}
+    if not (is_retitled or is_handed_over):
+        return {}
+    return {"worded_through_seq": None, "title_they_wrote": None}
 
 
 async def _tell_differently(task: TaskDocument, delivery: TaskDelivery | None) -> None:

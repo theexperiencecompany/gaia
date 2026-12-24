@@ -1,5 +1,6 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 import ChatDemo from "../../demo/founders-demo/ChatDemo";
 import type { ChatMessage } from "../../demo/founders-demo/types";
@@ -23,8 +24,8 @@ const PR_ITEMS = [
     number: 42,
     title: "feat: add streaming support to chat API",
     status: "Changes requested",
-    statusColor: "text-amber-400",
-    statusBg: "bg-amber-400/10",
+    statusColor: "text-warning",
+    statusBg: "bg-warning-soft",
     branch: "feat/streaming-chat",
     comments: 3,
   },
@@ -33,8 +34,8 @@ const PR_ITEMS = [
     number: 38,
     title: "fix: resolve race condition in auth token refresh",
     status: "Review pending",
-    statusColor: "text-blue-400",
-    statusBg: "bg-blue-400/10",
+    statusColor: "text-tag-blue",
+    statusBg: "bg-tag-blue-soft",
     branch: "fix/token-refresh",
     comments: 1,
   },
@@ -43,8 +44,8 @@ const PR_ITEMS = [
     number: 35,
     title: "chore: upgrade dependencies to latest stable",
     status: "Draft",
-    statusColor: "text-zinc-400",
-    statusBg: "bg-zinc-700/50",
+    statusColor: "text-ink-muted",
+    statusBg: "bg-control",
     branch: "chore/dep-upgrade",
     comments: 0,
   },
@@ -52,7 +53,7 @@ const PR_ITEMS = [
 
 function GitHubPRSummaryCard() {
   return (
-    <div className="rounded-2xl bg-zinc-800 p-4">
+    <div className={surfaceVariants()}>
       <div className="mb-3 flex items-center gap-2">
         <div className="flex h-4 w-4 shrink-0 items-center justify-center">
           {getToolCategoryIcon("github", {
@@ -61,30 +62,33 @@ function GitHubPRSummaryCard() {
             showBackground: false,
           })}
         </div>
-        <span className="text-[11px] font-medium text-zinc-400">
+        <span className="text-2xs font-medium text-ink-muted">
           3 open pull requests
         </span>
       </div>
       <div className="space-y-2">
         {PR_ITEMS.map((pr) => (
-          <div key={pr.id} className="rounded-2xl bg-zinc-900 p-3">
+          <div
+            key={pr.id}
+            className={surfaceVariants({ tone: "inset", size: "sm" })}
+          >
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-zinc-200">
+                <p className="truncate text-sm font-medium text-ink">
                   {pr.title}
                 </p>
-                <p className="mt-0.5 text-xs text-zinc-500">
+                <p className="mt-0.5 text-xs text-ink-faint">
                   #{pr.number} · {pr.branch}
                 </p>
               </div>
               <span
-                className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${pr.statusBg} ${pr.statusColor}`}
+                className={`shrink-0 rounded-full px-2 py-0.5 text-3xs font-medium ${pr.statusBg} ${pr.statusColor}`}
               >
                 {pr.status}
               </span>
             </div>
             {pr.comments > 0 && (
-              <p className="mt-1.5 text-xs text-zinc-500">
+              <p className="mt-1.5 text-xs text-ink-faint">
                 {pr.comments} comment{pr.comments > 1 ? "s" : ""}
               </p>
             )}

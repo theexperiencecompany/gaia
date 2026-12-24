@@ -4,7 +4,7 @@ import {
 } from "@shared/constants/usage";
 import { ACCENT, NEAR } from "./usageChrome";
 
-const HIT = "#ff453a"; // vibrant red — limit reached; only severityColor picks it
+const HIT = "var(--color-danger)"; // limit reached; only severityColor picks it
 
 /** Only the warning states borrow status hues; the "fine" state is the caller's
  * base color, so a glance separates fine / watch-out / maxed without a rainbow.

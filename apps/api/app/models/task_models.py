@@ -104,6 +104,8 @@ class TaskDocument(_OwnedRow):
     source_conversation_id: NonBlankStr | None = None
     #: Where in that chat the user's words end, when GAIA wrote the title; None while it is theirs or our code's.
     worded_through_seq: Int32 | None = None
+    #: The title they last gave it, once GAIA has renamed it.
+    title_they_wrote: NonBlankStr | None = None
     external_ref_source: ExternalRefSource | None = None
     external_ref_id: NonBlankStr | None = None
     external_ref_account: str | None = None
@@ -240,6 +242,7 @@ class TaskUpdate(BaseModel):
     seen_run_id: str | None = None
     source_conversation_id: str | None = None
     worded_through_seq: Int32 | None = None
+    title_they_wrote: str | None = None
 
 
 class WatchPick(BaseModel):

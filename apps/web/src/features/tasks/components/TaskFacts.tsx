@@ -88,7 +88,7 @@ function OtherWhens({ others }: { others: TaskWhen[] }) {
   return (
     <span
       title={others.map((when) => when.detail ?? when.label).join("\n")}
-      className="shrink-0 text-zinc-500"
+      className="shrink-0 text-ink-faint"
     >
       and {others.length} more
     </span>
@@ -96,8 +96,8 @@ function OtherWhens({ others }: { others: TaskWhen[] }) {
 }
 
 function whenColor(when: TaskWhen): string | undefined {
-  if (when.overdue) return "text-red-400";
-  return when.isToday ? "text-emerald-400" : undefined;
+  if (when.overdue) return "text-danger";
+  return when.isToday ? "text-success" : undefined;
 }
 
 /**
@@ -155,7 +155,7 @@ export default function TaskFacts({
                 >
                   <FilterHorizontalIcon
                     aria-label={`Only when: ${when.condition}`}
-                    className="size-3.5 text-zinc-500"
+                    className="size-3.5 text-ink-faint"
                   />
                 </span>
               )}
@@ -195,7 +195,7 @@ export default function TaskFacts({
             window.open(task.source?.url, "_blank", "noopener,noreferrer")
           }
           after={
-            <LinkSquare02Icon className="ml-auto size-3.5 shrink-0 text-zinc-500" />
+            <LinkSquare02Icon className="ml-auto size-3.5 shrink-0 text-ink-faint" />
           }
         >
           Open in {appName(task.source.app)}

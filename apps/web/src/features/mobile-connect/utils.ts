@@ -1,8 +1,7 @@
+import { trimTrailingSlashes } from "@shared/utils";
+
 const trimOrigin = (origin: string): string =>
-  origin
-    .trim()
-    .replace(/\/+$/, "")
-    .replace(/\/api\/v1$/, "");
+  trimTrailingSlashes(origin.trim()).replace(/\/api\/v1$/, "");
 
 /** The API origins the phone may claim a code from, first choice first. */
 function claimOrigins(): string {

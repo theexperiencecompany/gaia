@@ -66,7 +66,7 @@ type Matcher = (text: string, ctx: FailureContext) => ComposeFailure | null;
 const DOMAIN_PORTS: ReadonlySet<number> = new Set([80, 443]);
 
 const archMissing: Matcher = (text, ctx) => {
-  const arch = /no matching manifest for linux\/([\w]+)/.exec(text)?.[1];
+  const arch = /no matching manifest for linux\/(\w+)/.exec(text)?.[1];
   if (!arch) return null;
   const image = gaiaImage(text);
   if (image) {
@@ -158,7 +158,7 @@ const networkFailure: Matcher = (text) => {
     };
   }
   if (
-    /lookup [\w.-]+.*(no such host|server misbehaving|i\/o timeout)/i.test(text)
+    /lookup [\w.-].*(no such host|server misbehaving|i\/o timeout)/i.test(text)
   ) {
     return {
       cause: `This machine couldn't look up ${host} (DNS).`,
