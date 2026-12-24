@@ -14,6 +14,12 @@ interface LiveScreenProps {
   interactive: boolean;
 }
 
+const WAITING_ON = {
+  connecting: "Connecting…",
+  lost: "Connection lost",
+  closed: "This browser session has ended",
+} as const;
+
 /**
  * The live browser's screen: the canvas `useLiveBrowser` draws onto and, until
  * the stream is live, what it is waiting on. Every surface (chat card, side
@@ -45,9 +51,7 @@ export function LiveScreen({ live, interactive }: Readonly<LiveScreenProps>) {
           {live.status === "connecting" && (
             <Spinner size="sm" color="current" />
           )}
-          {live.status === "closed"
-            ? "This browser session has ended"
-            : "Connecting…"}
+          {WAITING_ON[live.status]}
         </div>
       )}
     </>

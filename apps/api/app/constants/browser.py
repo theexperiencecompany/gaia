@@ -196,7 +196,7 @@ BROWSER_ENGINE_PROBE_TIMEOUT_SECONDS = 5.0
 class LiveViewCloseCode(IntEnum):
     """Live-view and CDP socket close codes GAIA sends; the web reads them from the API types."""
 
-    #: The session is gone, so a viewer must not redial it.
+    #: The session, or the link that opened it, is over: a viewer must not redial.
     SESSION_GONE = 4404
 
 

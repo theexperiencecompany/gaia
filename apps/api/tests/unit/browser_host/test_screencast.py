@@ -206,6 +206,8 @@ async def test_every_frame_is_acked_even_when_the_viewer_is_behind(
 async def test_a_main_frame_navigation_names_the_new_page_and_a_subframes_does_not() -> None:
     run = _Run()
     await run.start()
+    run.viewer.say(type="drawn", seq=0)
+    await _settle()
 
     run.mux.emit(
         {
@@ -407,7 +409,6 @@ async def test_the_viewers_input_drives_the_page_it_sees() -> None:
     run.viewer.say(type="key", event="keyDown", key="a", text="a", modifiers=0)
     run.viewer.say(type="text", text="hello wörld")
     run.viewer.say(type="viewport", width=390, height=900)
-    run.viewer.say(type="unknown")
     run.viewer.leave()
     await run.finish()
 
@@ -430,6 +431,24 @@ async def test_the_viewers_input_drives_the_page_it_sees() -> None:
         "maxWidth": BROWSER_VIEWPORT_WIDTH,
         "maxHeight": 900,
     }
+
+
+async def test_a_message_the_host_does_not_know_is_reported_and_the_rest_still_work(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A newer web page may say more than this host reads; its taps must still land."""
+    warning = MagicMock()
+    monkeypatch.setattr(log, "warning", warning)
+    run = _Run()
+    await run.start()
+
+    run.viewer.say(type="from-the-future")
+    run.viewer.say(type="text", text="still here")
+    run.viewer.leave()
+    await run.finish()
+
+    assert ("Input.insertText", {"text": "still here"}, run.page_session) in run.mux.calls
+    assert warning.call_args.kwargs == {"error_type": "union_tag_invalid"}
 
 
 async def test_the_view_follows_the_agent_to_another_tab() -> None:
@@ -939,6 +958,8 @@ async def test_a_viewer_that_fell_behind_is_sent_the_newest_picture_next(
 
     monkeypatch.setattr(run.viewer, "send_text", _slow)
     await run.start()
+    run.viewer.say(type="drawn", seq=0)
+    await _settle()
     for index in range(10):
         run.frame(f"f{index}")
         await _settle()
@@ -970,15 +991,39 @@ async def test_a_pacing_viewer_has_only_so_many_undrawn_pictures_on_their_way() 
     await run.finish()
 
 
-async def test_a_web_page_that_never_says_what_it_drew_is_still_streamed_every_picture() -> None:
+@pytest.mark.regression
+async def test_the_first_pictures_wait_for_the_viewer_to_say_it_drew_them() -> None:
+    """A far viewer's first word takes a round trip; a dozen pictures sent before it held a slow link for seconds."""
     run = _Run()
     await run.start()
 
     for index in range(6):
         run.frame(f"f{index}")
         await _settle()
+    assert _frames(run) == ["f0"]
+    run.viewer.say(type="drawn", seq=run.viewer.sent[-1]["seq"])
+    await _settle()
 
-    assert _frames(run) == [f"f{index}" for index in range(6)]
+    assert _frames(run)[-1] == "f5"
+    run.viewer.leave()
+    await run.finish()
+
+
+async def test_a_web_page_that_never_says_what_it_drew_is_soon_streamed_every_picture(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(screencast, "_FIRST_WORD_SECONDS", 0.01)
+    run = _Run()
+    await run.start()
+    run.frame("early")
+    await _settle()
+
+    await asyncio.sleep(0.02)
+    for index in range(6):
+        run.frame(f"f{index}")
+        await _settle()
+
+    assert _frames(run)[1:] == [f"f{index}" for index in range(6)]
     run.viewer.leave()
     await run.finish()
 

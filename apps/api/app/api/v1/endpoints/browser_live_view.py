@@ -53,7 +53,8 @@ from shared.py.wide_events import log
 router = APIRouter(prefix="/browser", tags=["Browser"])
 
 #: What ends a live-view connection besides either side closing: its authority running out.
-_ConnectionEnd = Callable[[], Awaitable[None]]
+#: Returns the code the viewer is closed with.
+_ConnectionEnd = Callable[[], Awaitable[int]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,9 +68,16 @@ class _Target:
 
 @dataclass(frozen=True, slots=True)
 class _Denied:
-    """Why a viewer was turned away."""
+    """Why a viewer was turned away, and whether for good: no redial or new token would open it."""
 
     reason: str
+    over: bool = False
+
+
+async def _until_settled(code: str) -> int:
+    """Wait for a bot link's handoff to settle; the link opens nothing from then on."""
+    await live_code_ended(code)
+    return LiveViewCloseCode.SESSION_GONE
 
 
 async def _authorize(code: str, token: str | None) -> _Target | _Denied:
@@ -80,9 +88,9 @@ async def _authorize(code: str, token: str | None) -> _Target | _Denied:
     if token is None:
         record = await resolve_live_code(code)
         if record is None:
-            return _Denied("Live view not found or expired")
+            return _Denied("Live view not found or expired", over=True)
         session_id, user_id = record.session_id, record.user_id
-        ends: _ConnectionEnd = partial(live_code_ended, code)
+        ends: _ConnectionEnd = partial(_until_settled, code)
     else:
         try:
             claims = verify_takeover_token(token)
@@ -91,9 +99,16 @@ async def _authorize(code: str, token: str | None) -> _Target | _Denied:
         if claims.session_id != code:
             return _Denied("Link does not match this session")
         session_id, user_id = code, claims.user_id
-        ends = partial(asyncio.sleep, max(takeover_token_ttl_seconds(claims), 0.0))
+        # A lapsed token is a drop: the web card redials with the one it renews.
+        ends = partial(
+            asyncio.sleep,
+            max(takeover_token_ttl_seconds(claims), 0.0),
+            status.WS_1000_NORMAL_CLOSURE,
+        )
     entry = await registry.get_session_entry(session_id)
-    if entry is None or entry.owner != user_id:
+    if entry is None:
+        return _Denied("The browser session has ended", over=True)
+    if entry.owner != user_id:
         return _Denied("Not authorized for this session")
     return _Target(session_id=session_id, live_ws=entry.live_ws, ends=ends)
 
@@ -168,14 +183,17 @@ async def live_view_ws(
     target = await _authorize(code, t)
     if isinstance(target, _Denied):
         log.warning(f"{LogTag.BROWSER} browser live view refused", reason=target.reason)
-        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        if target.over:
+            await _close_as_over(websocket)
+        else:
+            await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return
     log.set(browser={"session_id": target.session_id})
     if not target.live_ws:
         log.warning(
             f"{LogTag.BROWSER} browser live view has no host stream", reason="no_host_stream"
         )
-        await websocket.close(code=LiveViewCloseCode.SESSION_GONE)
+        await _close_as_over(websocket)
         return
 
     await websocket.accept()
@@ -183,15 +201,26 @@ async def live_view_ws(
     await _proxy_live_view(websocket, target.live_ws, target.ends)
 
 
+async def _close_as_over(websocket: WebSocket) -> None:
+    """Tell a viewer there is nothing left to open: a browser reads a close code only off a socket that opened."""
+    await websocket.accept()
+    await websocket.close(code=LiveViewCloseCode.SESSION_GONE)
+
+
 async def _proxy_live_view(client_ws: WebSocket, host_ws_url: str, ends: _ConnectionEnd) -> None:
     """Bridge the viewer's WebSocket to the host's live-view WebSocket both ways, until either closes or ends returns."""
-    close_code = status.WS_1000_NORMAL_CLOSURE
+    close_code: int = status.WS_1000_NORMAL_CLOSURE
+
+    async def _authority_ended() -> None:
+        nonlocal close_code
+        close_code = await ends()
+
     try:
         async with websockets.connect(host_ws_url, max_size=None) as host_ws:
             await pump_until_first_close(
                 _pump_host_to_client(host_ws, client_ws),
                 _pump_client_to_host(client_ws, host_ws),
-                ends(),
+                _authority_ended(),
                 sockets=(client_ws,),
             )
             if host_ws.close_code == LiveViewCloseCode.SESSION_GONE:

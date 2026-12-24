@@ -481,6 +481,7 @@
 @source "../../../features/browser/components/dragFeatures.ts";
 @source "../../../features/browser/components/LiveControl.tsx";
 @source "../../../features/browser/components/PressRing.tsx";
+@source "../../../features/browser/hooks/touchGlide.ts";
 @source "../../../features/browser/hooks/useLiveBrowser.ts";
 @source "../../../features/browser/hooks/useLiveInput.ts";
 @source "../../../features/browser/hooks/useLiveKeyboard.ts";

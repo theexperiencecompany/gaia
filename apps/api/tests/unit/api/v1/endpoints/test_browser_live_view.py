@@ -298,8 +298,6 @@ async def test_a_socket_relays_frames_out_and_input_in(
 @pytest.mark.parametrize(
     ("target", "token", "why"),
     [
-        # A raw session id without a token is no authority at all: there is no cookie path.
-        ("sess-1", None, "Live view not found or expired"),
         ("sess-1", "not-a-token", "Invalid or expired link"),
         ("sess-2", ("sess-1", "u1"), "Link does not match this session"),
         ("sess-1", ("sess-1", "intruder"), "Not authorized for this session"),
@@ -330,6 +328,32 @@ async def test_anything_else_is_closed_as_a_policy_violation_unopened_saying_why
     (refusal,) = event["warnings"]
     assert "refused" in refusal["msg"]
     assert refusal["reason"] == why
+
+
+@pytest.mark.parametrize(
+    ("target", "token", "why"),
+    [
+        # Also what a raw session id without a token gets: there is no cookie path.
+        ("a-spent-code", None, "Live view not found or expired"),
+        ("sess-over", ("sess-over", "u1"), "The browser session has ended"),
+    ],
+)
+async def test_a_link_with_nothing_left_to_open_says_so_in_a_way_a_browser_can_read(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+    host: _HostStream,
+    target: str,
+    token: tuple[str, str] | None,
+    why: str,
+) -> None:
+    """A browser learns a close code only from a socket that opened; without one it redials."""
+    viewer = _Viewer()
+
+    async with captured_wide_event() as event:
+        await _watch(viewer, target, create_takeover_token(*token) if token else None)
+
+    assert (viewer.accepted, viewer.close_code) == (True, 4404)
+    assert host.dialed == []
+    assert event["warnings"][-1]["reason"] == why
 
 
 @pytest.mark.parametrize("kind", sorted(hostile_jwts({}, "s")))
@@ -374,7 +398,7 @@ async def test_a_session_with_no_host_stream_closes_as_gone(
     async with captured_wide_event() as event:
         await _watch(viewer, "sess-1", create_takeover_token("sess-1", "u1"))
 
-    assert (viewer.accepted, viewer.close_code) == (False, 4404)
+    assert (viewer.accepted, viewer.close_code) == (True, 4404)
     assert event["browser"] == {"operation": "live_view_ws", "session_id": "sess-1"}
     (gone,) = event["warnings"]
     assert gone["msg"].endswith("browser live view has no host stream")
@@ -397,7 +421,8 @@ async def test_a_bot_link_socket_closes_the_moment_its_handoff_settles(
     await revoke_handoff_live_code("h1")
 
     await asyncio.wait_for(watching, timeout=2)
-    assert viewer.close_code is not None
+    # Not a drop: redialled, the link would only be refused.
+    assert viewer.close_code == LiveViewCloseCode.SESSION_GONE
 
 
 async def test_a_web_socket_ends_when_its_token_lapses(
@@ -413,7 +438,8 @@ async def test_a_web_socket_ends_when_its_token_lapses(
     # Inside the token's last moments, not some floor of its own.
     await asyncio.wait_for(_watch(viewer, "sess-1", token), timeout=0.5)
 
-    assert viewer.accepted and viewer.close_code is not None
+    # A drop: the web card redials with the token it renews.
+    assert (viewer.accepted, viewer.close_code) == (True, status.WS_1000_NORMAL_CLOSURE)
 
 
 @pytest.mark.parametrize(

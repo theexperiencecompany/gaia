@@ -6,20 +6,34 @@ from typing import Any
 
 import pytest
 
-from app.browser_host.viewer_input import PendingInput
+from app.browser_host.viewer_input import (
+    VIEWER_MESSAGE,
+    DrawnMessage,
+    MouseMessage,
+    PendingInput,
+    ViewerInput,
+)
 
 pytestmark = pytest.mark.unit
 
 
-def _wheel(delta: int, **fields: Any) -> dict[str, Any]:
-    return {"type": "mouse", "event": "mouseWheel", "x": 1, "y": 2, "deltaY": delta, **fields}
+def _input(**message: Any) -> ViewerInput:
+    read = VIEWER_MESSAGE.validate_python(message)
+    assert not isinstance(read, DrawnMessage)
+    return read
 
 
-def _move(x: int, **fields: Any) -> dict[str, Any]:
-    return {"type": "mouse", "event": "mouseMoved", "x": x, "y": 2, **fields}
+def _wheel(delta: int, **fields: Any) -> ViewerInput:
+    return _input(
+        **{"type": "mouse", "event": "mouseWheel", "x": 1, "y": 2, "deltaY": delta, **fields}
+    )
 
 
-async def _taken(*messages: dict[str, Any]) -> list[dict[str, Any]]:
+def _move(x: int, **fields: Any) -> ViewerInput:
+    return _input(type="mouse", event="mouseMoved", x=x, y=2, **fields)
+
+
+async def _taken(*messages: ViewerInput) -> list[ViewerInput | None]:
     pending = PendingInput()
     for message in messages:
         pending.add(message)
@@ -27,7 +41,7 @@ async def _taken(*messages: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 async def test_a_run_of_wheels_is_one_wheel_of_their_whole_length() -> None:
-    sideways = {"type": "mouse", "event": "mouseWheel", "x": 1, "y": 2, "deltaX": 3}
+    sideways = _input(type="mouse", event="mouseWheel", x=1, y=2, deltaX=3)
 
     assert await _taken(_wheel(10), _wheel(-4), sideways, _wheel(6)) == [_wheel(12, deltaX=3)]
 
@@ -43,21 +57,21 @@ async def test_a_run_of_moves_is_the_last_one() -> None:
         (_wheel(1), _wheel(1, modifiers=2)),
         (_move(1, buttons=1), _move(2, buttons=0)),
         (_move(1), _wheel(1)),
-        ({"type": "text", "text": "a"}, {"type": "text", "text": "b"}),
+        (_input(type="text", text="a"), _input(type="text", text="b")),
         (
-            {"type": "mouse", "event": "mousePressed", "x": 1, "y": 2},
-            {"type": "mouse", "event": "mousePressed", "x": 1, "y": 2},
+            _input(type="mouse", event="mousePressed", x=1, y=2),
+            _input(type="mouse", event="mousePressed", x=1, y=2),
         ),
     ],
 )
 async def test_steps_that_mean_different_things_stay_apart(
-    first: dict[str, Any], second: dict[str, Any]
+    first: ViewerInput, second: ViewerInput
 ) -> None:
     assert await _taken(first, second) == [first, second]
 
 
 async def test_a_press_keeps_the_moves_on_either_side_of_it_in_order() -> None:
-    press = {"type": "mouse", "event": "mousePressed", "x": 3, "y": 2}
+    press = _input(type="mouse", event="mousePressed", x=3, y=2)
 
     assert await _taken(_move(1), _move(3), press, _move(4), _move(5)) == [
         _move(3),
@@ -74,3 +88,18 @@ async def test_a_wheel_already_given_to_the_page_is_not_changed_by_the_next() ->
 
     assert given == _wheel(10)
     assert await pending.take() == _wheel(5)
+
+
+async def test_a_viewer_leaving_comes_after_everything_it_did() -> None:
+    pending = PendingInput()
+    pending.add(_wheel(10))
+    pending.leave()
+
+    assert [await pending.take(), await pending.take()] == [_wheel(10), None]
+
+
+def test_the_engine_is_told_only_what_the_viewer_said() -> None:
+    wheel = _wheel(5, junk=1)
+
+    assert isinstance(wheel, MouseMessage)
+    assert wheel.cdp_params() == {"type": "mouseWheel", "x": 1, "y": 2, "deltaY": 5}

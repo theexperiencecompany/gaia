@@ -43,3 +43,12 @@ export const LIVE_FIT_SETTLE_MS = 150;
 
 /** A phone or tablet: driven by a finger, with a keyboard of its own to open. */
 export const TOUCH_SCREEN_QUERY = "(pointer: coarse)";
+
+/** A flick's speed is what the finger covered in this long before it lifted. */
+export const LIVE_GLIDE_SAMPLE_MS = 80;
+
+/** How fast a glide dies out: its speed falls to about a third over each of these (iOS's own rate). */
+export const LIVE_GLIDE_DECAY_MS = 500;
+
+/** Below this many pixels a millisecond a glide is over, or never starts. */
+export const LIVE_GLIDE_MIN_SPEED = 0.05;

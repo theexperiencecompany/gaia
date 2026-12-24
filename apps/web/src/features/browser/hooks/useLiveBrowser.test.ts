@@ -72,6 +72,44 @@ describe("useLiveBrowser", () => {
     expect(result.current.status).toBe("closed");
   });
 
+  it("redials a first drop at once, and waits between the tries after it", () => {
+    renderHook(() => useLiveBrowser("wss://api/live/s1", false));
+
+    act(() => FakeSocket.opened[0].closeFromServer(1006));
+    act(() => vi.advanceTimersByTime(0));
+    expect(FakeSocket.opened).toHaveLength(2);
+
+    act(() => FakeSocket.opened[1].closeFromServer(1006));
+    act(() => vi.advanceTimersByTime(1000));
+    expect(FakeSocket.opened).toHaveLength(2);
+    act(() => vi.advanceTimersByTime(1000));
+    expect(FakeSocket.opened).toHaveLength(3);
+  });
+
+  it("calls a link that stops answering lost, not over, and dials again when asked", () => {
+    const { result } = renderHook(() =>
+      useLiveBrowser("wss://api/live/s1", false),
+    );
+    const dropAll = () => {
+      for (let i = 0; i < 10; i++) {
+        act(() => FakeSocket.opened.at(-1)?.closeFromServer(1006));
+        act(() => vi.runAllTimers());
+      }
+    };
+
+    dropAll();
+    expect(result.current.status).toBe("lost");
+    const dials = FakeSocket.opened.length;
+
+    act(() => result.current.redial());
+    expect(FakeSocket.opened).toHaveLength(dials + 1);
+    expect(result.current.status).toBe("connecting");
+
+    // A fresh set of tries, not the last of the old ones.
+    act(() => FakeSocket.opened.at(-1)?.closeFromServer(1006));
+    expect(result.current.status).toBe("connecting");
+  });
+
   it("turns the agent's pointer into page fractions once a frame has told it the page size", () => {
     const { result } = renderHook(() =>
       useLiveBrowser("wss://api/live/s1?t=a", false),

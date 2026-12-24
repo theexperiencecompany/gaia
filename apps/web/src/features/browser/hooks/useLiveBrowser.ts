@@ -20,18 +20,20 @@ type LiveMessage =
   | BrowserCursorMessage
   | BrowserFieldsMessage;
 
-export type LiveStatus = "connecting" | "live" | "closed";
+/** "lost" is a link that stopped answering and may again; "closed" is a session that is over. */
+export type LiveStatus = "connecting" | "live" | "lost" | "closed";
 
 export type LiveBrowser = ReturnType<typeof useLiveBrowser>;
 
 const RECONNECT_ATTEMPTS = 3;
+// The first redial goes at once: most drops are a moment's, and a user mid-login is watching.
 const RECONNECT_DELAY_MS = 1500;
 
 /**
  * Streams live-view JPEG frames onto a canvas and, when interactive, forwards
  * the user's input (see useLiveInput). A dropped socket asks `onDropped` for a
- * fresh URL and is redialled a few times; a session that ended, or one that
- * refuses every redial, settles on "closed". A new `socketUrl` always dials at once.
+ * fresh URL and is redialled a few times, then is "lost" until `redial`; a session
+ * that ended is "closed". A new `socketUrl` always dials at once.
  */
 export function useLiveBrowser(
   socketUrl: string | null,
@@ -48,6 +50,8 @@ export function useLiveBrowser(
   // bitmap size, or clicks land short of the target.
   const cssSizeRef = useRef<{ w: number; h: number }>({ w: 1280, h: 800 });
   const [status, setStatus] = useState<LiveStatus>("connecting");
+  // Whether there is a picture to look at yet.
+  const [shown, setShown] = useState(false);
   // Latest page identity off the frame stream — drives the panel's tab + URL bar.
   const [page, setPage] = useState<{
     url: string | null;
@@ -136,6 +140,11 @@ export function useLiveBrowser(
   const [dial, setDial] = useState({ url: socketUrl, attempt: 0 });
   if (dial.url !== socketUrl) setDial({ url: socketUrl, attempt: 0 });
 
+  const redial = useCallback(() => {
+    attemptsLeftRef.current = RECONNECT_ATTEMPTS;
+    setDial((d) => ({ url: d.url, attempt: d.attempt + 1 }));
+  }, []);
+
   useEffect(() => {
     const url = dial.url;
     if (!url) return undefined;
@@ -161,6 +170,7 @@ export function useLiveBrowser(
         canvas.height = h;
       }
       ctx.drawImage(img, 0, 0, w, h);
+      setShown(true);
     };
 
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -177,13 +187,16 @@ export function useLiveBrowser(
     };
     ws.onclose = (event: CloseEvent) => {
       // The session ended: there is nothing left to watch or to mint a link for.
-      if (
-        event.code === LIVE_VIEW_SESSION_GONE_CLOSE_CODE ||
-        attemptsLeftRef.current <= 0
-      ) {
+      if (event.code === LIVE_VIEW_SESSION_GONE_CLOSE_CODE) {
         setStatus("closed");
         return;
       }
+      if (attemptsLeftRef.current <= 0) {
+        setStatus("lost");
+        return;
+      }
+      setStatus("connecting");
+      const firstTry = attemptsLeftRef.current === RECONNECT_ATTEMPTS;
       attemptsLeftRef.current -= 1;
       // A renewed token arrives as a new URL and dials at once; the timer
       // redials this URL when nothing newer comes.
@@ -191,7 +204,7 @@ export function useLiveBrowser(
       retryTimer = setTimeout(
         () =>
           setDial((d) => (d.url === url ? { url, attempt: d.attempt + 1 } : d)),
-        RECONNECT_DELAY_MS,
+        firstTry ? 0 : RECONNECT_DELAY_MS,
       );
     };
     ws.onmessage = (ev: MessageEvent<string>) => {
@@ -259,7 +272,9 @@ export function useLiveBrowser(
     keyboardRef,
     openKeyboard,
     fitTo,
+    redial,
     status,
+    shown,
     page,
     cursor,
     press,

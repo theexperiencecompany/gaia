@@ -16,11 +16,16 @@ pytestmark = pytest.mark.unit
 
 _STILL = "Page.captureScreenshot"
 _SETTLE_SECONDS = 0.03
+_ECHO_AFTER = 0.005
 
 
 @pytest.fixture(autouse=True)
 def _short_settle(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(screencast, "_SETTLE_SECONDS", _SETTLE_SECONDS)
+    monkeypatch.setattr(screencast, "_ECHO_SECONDS", _ECHO_AFTER * 2)
+    # These viewers never say what they drew.
+    monkeypatch.setattr(screencast, "_FIRST_WORD_SECONDS", 0)
+    monkeypatch.setattr(screencast, "_QUICK_STILL_SECONDS", _SETTLE_SECONDS / 2)
 
 
 async def _phone(*, scale: float = 2, held: bool = True) -> _Run:
@@ -41,6 +46,20 @@ def _shown(run: _Run) -> list[str]:
 async def _rest() -> None:
     await asyncio.sleep(_SETTLE_SECONDS * 3)
     await _settle()
+
+
+def _echo_stills(run: _Run, monkeypatch: pytest.MonkeyPatch, *echoes: str) -> None:
+    """Stream these frames after each still, as Chrome does for a page that has not changed."""
+    answer = run.mux.send_raw
+
+    async def _with_echo(method: str, params: Any = None, session_id: Any = None) -> dict[str, Any]:
+        reply = await answer(method, params, session_id)
+        if method == _STILL:
+            for echo in echoes:
+                asyncio.get_running_loop().call_later(_ECHO_AFTER, run.frame, echo)
+        return reply
+
+    monkeypatch.setattr(run.mux, "send_raw", _with_echo)
 
 
 async def _leave(run: _Run) -> None:
@@ -64,7 +83,9 @@ async def test_a_change_on_a_page_at_rest_is_shown_sharp_and_only_once() -> None
 async def test_a_moving_page_streams_fast_and_sharpens_once_it_settles() -> None:
     run = await _phone()
 
-    for index in range(4):
+    run.frame("<soft0>")
+    await asyncio.sleep(_ECHO_AFTER * 2)
+    for index in range(1, 4):
         run.frame(f"<soft{index}>")
         await _settle()
     await _rest()
@@ -75,12 +96,13 @@ async def test_a_moving_page_streams_fast_and_sharpens_once_it_settles() -> None
 
 async def test_a_blinking_cursor_never_drops_the_page_back_to_soft() -> None:
     run = await _phone()
+    run.mux.queues[_STILL] = [{"data": f"<sharp{index}>"} for index in range(3)]
 
     for index in range(3):
         run.frame(f"<blink{index}>")
         await _rest()
 
-    assert _shown(run) == ["<sharp>"] * 3
+    assert _shown(run) == ["<sharp0>", "<sharp1>", "<sharp2>"]
     await _leave(run)
 
 
@@ -264,4 +286,190 @@ async def test_a_page_whose_stills_come_slowly_is_streamed_until_it_rests_far_lo
 
     assert run.mux.methods.count(_STILL) == 1
     assert _shown(run) == ["<tried>", "<slow0>", "<slow1>", "<slow2>"]
+    await _leave(run)
+
+
+@pytest.mark.regression
+async def test_the_frames_a_still_sets_off_never_blur_the_page_it_sharpened(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Chrome streams an unchanged page again after each still, which put the soft picture back."""
+    run = await _phone()
+    _echo_stills(run, monkeypatch, "<resampled>", "<soft>")
+
+    run.frame("<soft>")
+    for _ in range(6):
+        await _rest()
+
+    assert _shown(run) == ["<sharp>"]
+    # One to show it and one to be sure of it: an unchanged page then costs nothing.
+    assert run.mux.methods.count(_STILL) == 2
+    await _leave(run)
+
+
+async def test_a_change_that_lands_among_a_stills_echoes_is_still_shown(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run = await _phone()
+    _echo_stills(run, monkeypatch, "<soft>")
+    run.frame("<soft>")
+    await _settle()
+
+    run.mux.responses[_STILL] = {"data": "<sharp, changed>"}
+    await _rest()
+    await _rest()
+
+    assert _shown(run) == ["<sharp>", "<sharp, changed>"]
+    await _leave(run)
+
+
+async def test_what_the_page_answers_an_input_with_is_shown_at_once_even_right_after_a_still() -> (
+    None
+):
+    run = await _phone()
+    run.frame("<soft>")
+    await _settle()
+    assert _shown(run) == ["<sharp>"]
+
+    run.viewer.say(type="mouse", event="mousePressed", x=5, y=6, button="left")
+    await _settle()
+    run.frame("<pressed>")
+    await _settle()
+
+    assert _shown(run) == ["<sharp>", "<pressed>"]
+    await _leave(run)
+
+
+async def test_a_change_among_the_echoes_is_shown_as_it_streamed_when_no_still_will_tell(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run = await _phone()
+    run.frame("<soft>")
+    await _settle()
+    answer = run.mux.send_raw
+
+    async def _no_still(method: str, params: Any = None, session_id: Any = None) -> dict[str, Any]:
+        if method == _STILL:
+            raise CdpCommandError({"message": "Unable to capture screenshot"})
+        return await answer(method, params, session_id)
+
+    monkeypatch.setattr(run.mux, "send_raw", _no_still)
+    run.frame("<changed>")
+    await _rest()
+
+    assert _shown(run) == ["<sharp>", "<changed>"]
+    await _leave(run)
+
+
+def _slow_stills(run: _Run, monkeypatch: pytest.MonkeyPatch, took: list[float]) -> None:
+    """Have each still take the next of these times, then none at all, and picture a changed page."""
+    answer = run.mux.send_raw
+    taken = 0
+
+    async def _slowly(method: str, params: Any = None, session_id: Any = None) -> dict[str, Any]:
+        nonlocal taken
+        if method == _STILL:
+            await asyncio.sleep(took.pop(0) if took else 0)
+            taken += 1
+            return {"data": f"<sharp{taken}>"}
+        return await answer(method, params, session_id)
+
+    monkeypatch.setattr(run.mux, "send_raw", _slowly)
+
+
+@pytest.mark.regression
+async def test_a_blinking_cursor_stays_sharp_when_a_still_takes_a_little_longer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A still over a fifth of the blink's period left a login page blurred for as long as its cursor blinked."""
+    run = await _phone()
+    _slow_stills(run, monkeypatch, [_SETTLE_SECONDS / 3])
+    monkeypatch.setattr(screencast, "_REST_PER_STILL", 100)
+
+    for index in range(3):
+        run.frame(f"<blink{index}>")
+        await _rest()
+
+    assert _shown(run) == ["<sharp1>", "<sharp2>", "<sharp3>"]
+    await _leave(run)
+
+
+@pytest.mark.regression
+async def test_a_blinking_page_one_slow_still_blurred_is_sharpened_again_before_long(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run = await _phone()
+    _slow_stills(run, monkeypatch, [_SETTLE_SECONDS])
+    monkeypatch.setattr(screencast, "_REST_PER_STILL", 100)
+    monkeypatch.setattr(screencast, "_RETRY_STILL_SECONDS", _SETTLE_SECONDS * 7)
+
+    for index in range(4):
+        run.frame(f"<blink{index}>")
+        await _rest()
+
+    shown = _shown(run)
+    assert shown[:2] == ["<sharp1>", "<blink1>"]
+    assert shown[-1] == "<sharp2>"
+    await _leave(run)
+
+
+async def test_a_change_while_a_still_is_being_taken_is_shown_after_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run = await _phone()
+    _slow_stills(run, monkeypatch, [_SETTLE_SECONDS / 3])
+
+    run.frame("<soft>")
+    await asyncio.sleep(_SETTLE_SECONDS / 6)
+    run.frame("<changed meanwhile>")
+    await _rest()
+
+    assert _shown(run) == ["<sharp1>", "<sharp2>"]
+    await _leave(run)
+
+
+async def test_an_answer_to_input_given_during_a_still_is_not_held_back(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run = await _phone()
+    _slow_stills(run, monkeypatch, [_SETTLE_SECONDS / 3])
+    run.frame("<soft>")
+    await _settle()
+    monkeypatch.setattr(screencast, "_SETTLE_SECONDS", 10)
+
+    run.viewer.say(type="text", text="a")
+    await asyncio.sleep(_SETTLE_SECONDS / 2)
+    run.frame("<typed>")
+    await _settle()
+
+    assert _shown(run) == ["<sharp1>", "<typed>"]
+    await _leave(run)
+
+
+@pytest.mark.regression
+async def test_a_tap_given_during_a_still_lands_after_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Chrome doubles the page's scale while it takes a still, so a tap landing then hit the wrong place."""
+    run = await _phone()
+    _slow_stills(run, monkeypatch, [_SETTLE_SECONDS])
+    order: list[str] = []
+    answer = run.mux.send_raw
+
+    async def _in_order(method: str, params: Any = None, session_id: Any = None) -> dict[str, Any]:
+        order.append(method)
+        reply = await answer(method, params, session_id)
+        order.append(f"{method} done")
+        return reply
+
+    monkeypatch.setattr(run.mux, "send_raw", _in_order)
+    run.frame("<soft>")
+    await _settle()
+    run.viewer.say(type="mouse", event="mousePressed", x=5, y=6, button="left")
+    await _rest()
+
+    tap = "Input.dispatchMouseEvent"
+    assert [step for step in order if step in (_STILL, f"{_STILL} done", tap)][:3] == [
+        _STILL,
+        f"{_STILL} done",
+        tap,
+    ]
     await _leave(run)

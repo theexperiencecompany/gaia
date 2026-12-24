@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { LiveStatus } from "@/features/browser/hooks/useLiveBrowser";
 import { LiveViewPage } from "@/features/chat/components/browser/LiveViewPage";
 
 const { postLiveDecision, live } = vi.hoisted(() => ({
   postLiveDecision: vi.fn(),
   live: {
-    status: "live" as "live" | "closed",
+    status: "live" as LiveStatus,
+    shown: true,
+    redial: vi.fn(),
     page: { url: "https://shop.test/pay", title: "Pay", favicon: null },
   },
 }));
@@ -27,34 +30,109 @@ vi.mock("@/features/chat/components/bubbles/bot/LiveKeyboard", () => ({
   LiveKeyboard: () => null,
 }));
 
-describe("the full-page live view's decision", () => {
+const OPENING = "Opening the browser…";
+const page = () => <LiveViewPage code="abc" token={null} />;
+
+describe("the full-page live view", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     live.status = "live";
+    live.shown = true;
   });
 
-  it("keeps the answer to a decision after the stream closes", async () => {
-    postLiveDecision.mockResolvedValue({ status: "completed" });
-    const { rerender } = render(<LiveViewPage code="abc" token={null} />);
+  it("covers itself until there is a page to look at", () => {
+    live.status = "connecting";
+    live.shown = false;
+    const { rerender } = render(page());
+    expect(screen.getByText(OPENING)).toBeTruthy();
+    expect(screen.getByText("Stop task").closest("[inert]")).toBeTruthy();
 
-    fireEvent.click(screen.getByText("I’m done"));
-    live.status = "closed";
-    rerender(<LiveViewPage code="abc" token={null} />);
+    // Connected, but nothing drawn yet: still nothing to look at.
+    live.status = "live";
+    rerender(page());
+    expect(screen.getByText(OPENING)).toBeTruthy();
 
-    await waitFor(() =>
-      expect(screen.getByText("Done, resuming the task.")).toBeTruthy(),
-    );
-    expect(screen.queryByText("Stop task")).toBeNull();
+    live.shown = true;
+    rerender(page());
+    expect(screen.getByText("Stop task").closest("[inert]")).toBeNull();
   });
 
-  it("withdraws an undecided ask when the stream closes", () => {
-    const { rerender } = render(<LiveViewPage code="abc" token={null} />);
-    expect(screen.getByText("Stop task")).toBeTruthy();
+  it.each([
+    ["I’m done", "completed", "All done here"],
+    ["Stop task", "cancelled", "Task stopped"],
+  ])(
+    "ends on one clear answer after %s, whatever the stream does",
+    async (button, status, title) => {
+      let answer: (value: { status: string }) => void = () => undefined;
+      postLiveDecision.mockReturnValue(
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+      );
+      const { rerender } = render(page());
 
+      fireEvent.click(screen.getByText(button));
+      // The link ends as the decision lands, sometimes ahead of its answer.
+      live.status = "closed";
+      rerender(page());
+      expect(screen.queryByText("This link has ended")).toBeNull();
+      await act(async () => answer({ status }));
+
+      expect(screen.getByText(title)).toBeTruthy();
+      expect(screen.getByText(/go back to your chat/i)).toBeTruthy();
+      for (const stale of [
+        "Your turn",
+        "Live, you're in control",
+        "Stop task",
+      ]) {
+        expect(screen.queryByText(stale)).toBeNull();
+      }
+    },
+  );
+
+  it("gives the choice back when the answer could not be sent", async () => {
+    postLiveDecision.mockRejectedValue(new Error("offline"));
+    render(page());
+
+    await act(async () => fireEvent.click(screen.getByText("I’m done")));
+
+    expect(screen.getByText("I’m done")).toBeTruthy();
+  });
+
+  it("says a spent link has ended and where to go, offering nothing to press", () => {
     live.status = "closed";
-    rerender(<LiveViewPage code="abc" token={null} />);
+    live.shown = false;
+    render(page());
 
+    expect(screen.getByText("This link has ended")).toBeTruthy();
+    expect(screen.getByText(/go back to your chat/i)).toBeTruthy();
     expect(screen.queryByText("Stop task")).toBeNull();
     expect(screen.queryByText("I’m done")).toBeNull();
+  });
+
+  it("offers to try again when the connection is lost, rather than calling the link ended", () => {
+    live.status = "lost";
+    render(page());
+
+    expect(screen.queryByText("This link has ended")).toBeNull();
+    fireEvent.click(screen.getByText("Try again"));
+
+    expect(live.redial).toHaveBeenCalledOnce();
+  });
+
+  it("sends a web card's link that no longer opens back to the chat, which has a new one", () => {
+    live.status = "lost";
+    render(<LiveViewPage code="s1" token="lapsed" />);
+
+    expect(screen.getByText("This link has ended")).toBeTruthy();
+    expect(screen.queryByText("Try again")).toBeNull();
+  });
+
+  it("keeps the last picture in view while it reconnects", () => {
+    live.status = "connecting";
+    render(page());
+
+    expect(screen.getByText("Reconnecting…")).toBeTruthy();
+    expect(screen.queryByText(OPENING)).toBeNull();
   });
 });

@@ -3,6 +3,7 @@ import type {
   BrowserLiveInputMessage,
   BrowserMouseMessage,
 } from "@/types/features/browserTaskTypes";
+import { touchGlide } from "./touchGlide";
 
 const CDP_MOUSE_BUTTONS = ["left", "middle", "right"] as const;
 
@@ -36,7 +37,7 @@ function toModifiers(e: MouseEvent | KeyboardEvent): number {
  *
  * Pointer and keys map one to one. On a touch screen a tap is one click, told to
  * `onTap` first so the keyboard can open inside the gesture (useLiveKeyboard), and
- * a drag scrolls the page as a wheel at the point it started.
+ * a drag scrolls the page as a wheel at the point it started, gliding on after a flick.
  */
 export function useLiveInput({
   canvasRef,
@@ -152,27 +153,40 @@ export function useLiveInput({
       y: number;
       moved: boolean;
     } | null = null;
+    let scrolledAt = { x: 0, y: 0 };
+    const scrollBy = ({ dx, dy }: { dx: number; dy: number }) => {
+      const { sx, sy } = scale();
+      const wheel = pendingWheel ?? {
+        type: "mouse",
+        event: "mouseWheel",
+        ...scrolledAt,
+        deltaX: 0,
+        deltaY: 0,
+      };
+      wheel.deltaX = (wheel.deltaX ?? 0) + dx * sx;
+      wheel.deltaY = (wheel.deltaY ?? 0) + dy * sy;
+      pendingWheel = wheel;
+    };
+    const glide = touchGlide((step) => {
+      scrollBy(step);
+      flush();
+    });
     const onTouchStart = (e: TouchEvent) => {
+      const caught = glide.stop();
       const t = e.touches.length === 1 ? e.touches[0] : null;
       touch = t
-        ? { start: toPoint(t), x: t.clientX, y: t.clientY, moved: false }
+        ? // A finger that catches a glide only stops it: it is not a tap.
+          { start: toPoint(t), x: t.clientX, y: t.clientY, moved: caught }
         : null;
     };
     const onTouchMove = (e: TouchEvent) => {
       if (!touch || e.touches.length !== 1) return;
       e.preventDefault();
       const t = e.touches[0];
-      const { sx, sy } = scale();
-      const wheel = pendingWheel ?? {
-        type: "mouse",
-        event: "mouseWheel",
-        ...touch.start,
-        deltaX: 0,
-        deltaY: 0,
-      };
-      wheel.deltaX = (wheel.deltaX ?? 0) + (touch.x - t.clientX) * sx;
-      wheel.deltaY = (wheel.deltaY ?? 0) + (touch.y - t.clientY) * sy;
-      pendingWheel = wheel;
+      const step = { dx: touch.x - t.clientX, dy: touch.y - t.clientY };
+      scrolledAt = touch.start;
+      scrollBy(step);
+      glide.moved(step);
       touch = { ...touch, x: t.clientX, y: t.clientY, moved: true };
       schedule();
     };
@@ -183,7 +197,10 @@ export function useLiveInput({
       e.preventDefault();
       const { start, moved } = touch;
       touch = null;
-      if (moved) return;
+      if (moved) {
+        glide.release();
+        return;
+      }
       onTap(start);
       const press = {
         type: "mouse",
@@ -211,6 +228,7 @@ export function useLiveInput({
       canvas.addEventListener(type, fn, opts);
     return () => {
       if (raf) cancelAnimationFrame(raf);
+      glide.stop();
       for (const [type, fn] of listeners) canvas.removeEventListener(type, fn);
     };
   }, [enabled, canvasRef, cssSizeRef, send, onTap]);
