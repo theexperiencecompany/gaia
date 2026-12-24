@@ -68,8 +68,6 @@ from tests.unit.services.conversation.runtime_doubles import CONVERSATION, USER
 MODULE = "app.services.conversation.comms_turn"
 PRESENCE_NOTE = "app.agents.context.presence_note"
 
-WORKFLOW_WORDS = ("Scheduled workflow: Morning brief. Brief me",)
-
 PRESENCE: PresenceSnapshot = {"captured_at": 100, "last_seen": {"web": 90}}
 
 TASK = TaskDocument(
@@ -108,7 +106,6 @@ class Seams:
     log: MagicMock
     owner: AsyncMock
     target: AsyncMock
-    workflow_words: AsyncMock
 
 
 @pytest.fixture
@@ -144,7 +141,6 @@ def seams() -> Iterator[Seams]:
             f"{MODULE}.resolve_proactive_target",
             AsyncMock(return_value=InApp()),
         ) as target,
-        patch(f"{MODULE}.words_for_workflow", AsyncMock(return_value=WORKFLOW_WORDS)) as words,
     ):
         conversations.get_task_id = AsyncMock(return_value=None)
         conversations.connected_app_grant_id = AsyncMock(return_value=None)
@@ -163,7 +159,6 @@ def seams() -> Iterator[Seams]:
             log,
             owner,
             target,
-            words,
         )
 
 

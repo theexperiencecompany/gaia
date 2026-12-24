@@ -109,13 +109,13 @@ async def test_the_record_shows_a_calls_args_as_its_card_does(
     else:
         await invoke_tool(signs_in, args, CONFIG)
 
-    (call,) = await read_run_record(STREAM_ID)
+    (call,) = await read_run_record(RUN_ID)
     assert seen == ["hunter22"]
     assert call.args == {
         "task": "sign in with <secret>pw</secret>",
         "secrets": {"pw": {"value": "[hidden]", "site": "shop.test"}},
     }
-    (stored,) = await fake_redis.lrange(f"{RUN_RECORD_PREFIX}{STREAM_ID}", 0, -1)
+    (stored,) = await fake_redis.lrange(f"{RUN_RECORD_PREFIX}{RUN_ID}", 0, -1)
     assert "hunter22" not in stored
 
 
