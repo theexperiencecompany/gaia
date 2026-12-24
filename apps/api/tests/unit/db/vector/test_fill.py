@@ -205,6 +205,21 @@ class TestTasks:
         assert lacking.await_args_list[0].kwargs == {"limit": PAGE, "user_id": "u1", "model": MODEL}
         assert tally.written == 1
 
+    async def test_a_tasks_notes_are_searched_too_and_every_count_adds_up_over_pages(
+        self, embed: AsyncMock, _notes: AsyncMock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        one, two, three = _task("a", "one"), _task("b", "two"), _task("c", "three")
+        pages = AsyncMock(side_effect=[[one, two], [three], []])
+        monkeypatch.setattr(task_repository, "page_after", pages)
+        _stub_present(monkeypatch, {one.id}, set())
+        monkeypatch.setattr(fill, "upsert_task_embeddings", AsyncMock())
+
+        tally, _ = await fill._fill_tasks("u1", dry_run=False, only_missing=False)
+
+        assert [call.args for call in _notes.await_args_list] == [(two.id,), (three.id,)]
+        chars = sum(len(text) for call in embed.await_args_list for text in call.args[0])
+        assert tally == Tally(seen=3, present=1, embed=2, embed_chars=chars, written=2)
+
     async def test_a_dry_run_counts_what_would_be_embedded_and_writes_nothing(
         self, embed: AsyncMock, monkeypatch: pytest.MonkeyPatch
     ) -> None:

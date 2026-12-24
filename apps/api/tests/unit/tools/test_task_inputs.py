@@ -1,6 +1,6 @@
 """How a due time said in chat is read: a day, a clock time, or how long from now."""
 
-from datetime import date, datetime, time
+from datetime import UTC, date, datetime, time
 from typing import Annotated
 
 from pydantic import TypeAdapter
@@ -8,7 +8,6 @@ import pytest
 import time_machine
 
 from app.agents.tools.task_inputs import read_due, read_time, words_of
-from app.constants.task_work import FUTURE_TIME_FORMAT_HINT
 from app.constants.tasks import TaskFlag
 from app.schemas.tasks import DueInput
 from app.utils.errors import AppError
@@ -22,7 +21,7 @@ pytestmark = pytest.mark.unit
     ("said", "due"),
     [
         ("2026-10-02", DueInput(on=date(2026, 10, 2))),
-        ("2026-10-02T17:00:41", DueInput(on=date(2026, 10, 2), time=time(17))),
+        ("2026-10-02T17:00:41.5", DueInput(on=date(2026, 10, 2), time=time(17))),
         ("20m", DueInput(on=date(2026, 3, 9), time=time(23, 51))),
         (" 40m ", DueInput(on=date(2026, 3, 10), time=time(0, 11))),
         ("2h", DueInput(on=date(2026, 3, 10), time=time(1, 31))),
@@ -48,28 +47,34 @@ def test_anything_else_is_refused_with_how_to_say_it(said: str) -> None:
         read_due(said, ZONE)
 
 
+NOW = datetime(2026, 3, 9, 18, 0, 5, tzinfo=UTC)
+
+
 @pytest.mark.parametrize(
     ("said", "moment"),
     [
-        # Six in the evening where they are.
-        ("2026-03-09T18:00", "2026-03-09T12:30:00+00:00"),
-        ("2026-03-09T18:00+02:00", "2026-03-09T16:00:00+00:00"),
-        ("3d", "2026-03-12T09:00:00+00:00"),
+        ("2026-03-10T09:00", datetime(2026, 3, 10, 3, 30, tzinfo=UTC)),
+        (" 2026-03-10T09:00+01:00 ", datetime(2026, 3, 10, 8, 0, tzinfo=UTC)),
+        ("2h", datetime(2026, 3, 9, 20, 0, 5, tzinfo=UTC)),
+        ("2026-03-09T18:00:06Z", datetime(2026, 3, 9, 18, 0, 6, tzinfo=UTC)),
     ],
+    ids=["their clock", "another clock", "from now", "a second from now"],
 )
-def test_a_moment_without_an_offset_is_on_the_users_clock(said: str, moment: str) -> None:
-    with time_machine.travel("2026-03-09T09:00:00Z", tick=False):
-        assert read_time(said, "until", ZONE) == datetime.fromisoformat(moment)
+def test_a_time_to_come_is_read_on_their_clock(said: str, moment: datetime) -> None:
+    with time_machine.travel(NOW, tick=False):
+        assert read_time(said, "worth_until", ZONE) == moment
 
 
-def test_a_moment_that_cannot_be_used_says_which_field_and_why() -> None:
-    with time_machine.travel("2026-03-09T09:00:00Z", tick=False):
-        with pytest.raises(AppError) as unreadable:
-            read_time("someday", "until", ZONE)
-        with pytest.raises(AppError) as past:
-            read_time("2026-03-09T14:30", "until", ZONE)
-    assert unreadable.value.message == f"until 'someday' is not a time. {FUTURE_TIME_FORMAT_HINT}"
-    assert past.value.message == "until has already passed; give a time in the future"
+@pytest.mark.parametrize("said", ["2026-03-09T18:00:05Z", "2026-03-09T23:30", "0m"])
+def test_a_time_that_has_come_is_refused_by_the_name_of_its_field(said: str) -> None:
+    with time_machine.travel(NOW, tick=False), pytest.raises(AppError) as refused:
+        read_time(said, "worth_until", ZONE)
+    assert refused.value.message == "worth_until has already passed; give a time in the future"
+
+
+def test_what_is_no_time_says_which_field_and_how_to_write_one() -> None:
+    with pytest.raises(AppError, match="^worth_until 'soon' is not a time. .*'4h'"):
+        read_time("soon", "worth_until", ZONE)
 
 
 def test_the_model_sees_the_words_of_an_enum_and_nothing_else() -> None:
