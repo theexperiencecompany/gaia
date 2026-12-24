@@ -12,6 +12,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import Image from "next/image";
 import type React from "react";
 import { useRef, useState } from "react";
+import { Press } from "@/components/card-kit/press";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { authApi } from "@/features/auth/api/authApi";
 import {
@@ -85,9 +86,8 @@ export default function AccountSection({
         {/* Avatar */}
         <SettingsRow label="Photo" stacked>
           <div className="group relative w-fit">
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
+            <Press
+              onPress={() => fileInputRef.current?.click()}
               disabled={isLoading}
               className="relative h-14 w-14 cursor-pointer overflow-hidden rounded-full bg-card transition-shadow duration-200 hover:ring-2 hover:ring-accent hover:ring-offset-2 hover:ring-offset-panel"
             >
@@ -108,7 +108,7 @@ export default function AccountSection({
               <div className="absolute inset-0 flex items-center justify-center bg-scrim/50 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
                 <Camera01Icon className="h-6 w-6 text-ink-strong" />
               </div>
-            </button>
+            </Press>
             <input
               ref={fileInputRef}
               type="file"
@@ -153,9 +153,8 @@ export default function AccountSection({
               </div>
             </div>
           ) : (
-            <button
-              type="button"
-              onClick={() => setIsEditing(true)}
+            <Press
+              onPress={() => setIsEditing(true)}
               className={surfaceVariants({
                 size: "sm",
                 pad: "none",
@@ -167,7 +166,7 @@ export default function AccountSection({
                 {user?.name || (user?.user_id ? "Add your name" : "Loading...")}
               </span>
               <PencilEdit02Icon className="h-4 w-4 text-ink-muted transition-colors duration-200 group-hover:text-ink-strong" />
-            </button>
+            </Press>
           )}
         </SettingsRow>
 

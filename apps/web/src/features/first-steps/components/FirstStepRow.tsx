@@ -1,6 +1,7 @@
 "use client";
 
 import { CheckmarkCircle02Icon } from "@icons";
+import { Press } from "@/components/card-kit/press";
 import { FIRST_STEP_DEFINITIONS } from "@/features/first-steps/constants";
 import { cn } from "@/lib/utils";
 import type { FirstStepStatus } from "@/types/features/firstStepsTypes";
@@ -36,9 +37,8 @@ export function FirstStepRow({
   const Icon = step.done ? CheckmarkCircle02Icon : StepIcon;
 
   return (
-    <button
-      type="button"
-      onClick={() => onActivate(step)}
+    <Press
+      onPress={() => onActivate(step)}
       className={cn(
         "flex w-full min-w-0 cursor-pointer items-start gap-2.5 rounded-2xl px-2 py-1.5 text-left transition-colors duration-200 hover:bg-tint focus-visible:bg-tint focus-visible:outline-none active:scale-99",
         className,
@@ -61,6 +61,6 @@ export function FirstStepRow({
         </span>
         <span className="truncate text-xs text-ink-faint">{description}</span>
       </span>
-    </button>
+    </Press>
   );
 }

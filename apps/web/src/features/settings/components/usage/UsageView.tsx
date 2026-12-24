@@ -13,6 +13,7 @@ import {
 import type { FeatureUsage, UsageActivity, UsageSummary } from "@shared/types";
 import { formatCompactNumber, formatDateUTC } from "@shared/utils";
 import { useMemo, useState } from "react";
+import { Press } from "@/components/card-kit/press";
 import { overlayVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { IconTile } from "@/components/shared/IconTile";
@@ -741,7 +742,7 @@ function Tools({
                 size="sm"
                 className="cursor-pointer"
                 onClick={() => setShowAll(false)}
-                render={(props) => <button type="button" {...props} />}
+                render={(props) => <Press {...props} />}
               >
                 Show less
               </Chip>
@@ -756,7 +757,7 @@ function Tools({
                   size="sm"
                   className="cursor-pointer"
                   onClick={() => setShowAll(true)}
-                  render={(props) => <button type="button" {...props} />}
+                  render={(props) => <Press {...props} />}
                 >
                   Show more
                 </Chip>

@@ -82,6 +82,7 @@
 @source "../../fonts/geist-mono.ts";
 @source "../../fonts/index.ts";
 @source "../../fonts/inter.ts";
+@source "../../../components/card-kit/press.tsx";
 @source "../../../components/card-kit/svg.tsx";
 @source "../../../components/dev/AgentationProvider.tsx";
 @source "../../../components/layouts/LandingLayoutShell.tsx";
