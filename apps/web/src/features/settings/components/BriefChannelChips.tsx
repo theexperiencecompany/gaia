@@ -2,6 +2,7 @@
 
 import type { BriefChannel } from "@gaia/shared/api/generated";
 import { ToggleButton, ToggleButtonGroup } from "@heroui/react";
+import type { ReachPlace } from "@shared/settings/reachPlaces";
 import Image from "next/image";
 import { LinkButton } from "@/components/shared/LinkButton";
 import {
@@ -9,7 +10,6 @@ import {
   NOTIFICATION_CHANNEL_LABELS,
 } from "@/features/notification/constants";
 import { LINKED_ACCOUNTS_SETTINGS_PATH } from "@/features/settings/constants";
-import type { ReachPlace } from "@/features/settings/utils/chatChannelOrder";
 
 const CHANNEL_ORDER: readonly BriefChannel[] = ["email", "chat"];
 const CHANNEL_ICON_PX = 16;

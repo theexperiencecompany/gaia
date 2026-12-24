@@ -95,6 +95,7 @@ export const View = (props: HostProps) => <Host tag="div" {...props} />;
 export const ScrollView = (props: HostProps) => <Host tag="div" {...props} />;
 export const Pressable = (props: HostProps) => <Host tag="div" {...props} />;
 export const Text = (props: HostProps) => <Host tag="span" {...props} />;
+export const ActivityIndicator = () => <progress />;
 export const TextInput = (props: HostProps) => (
   <Host tag="textarea" {...props} />
 );
@@ -111,6 +112,8 @@ export const AccessibilityInfo = {
 };
 export const StyleSheet = {
   create: (styles: Styles) => styles,
+  flatten: (style: unknown): Styles =>
+    Object.assign({}, ...[style].flat(Number.POSITIVE_INFINITY)),
   absoluteFill: {},
   hairlineWidth: 1,
 };

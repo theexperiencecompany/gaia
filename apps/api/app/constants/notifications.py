@@ -2,7 +2,6 @@
 
 from datetime import timedelta
 from enum import StrEnum
-import re
 from typing import Final, Literal
 
 # Maximum devices a user can register for push notifications
@@ -12,7 +11,7 @@ MAX_DEVICES_PER_USER = 10
 NOTIFICATION_RETENTION: Final = timedelta(days=90)
 
 # Expo push token format: ExponentPushToken[xxx] or ExpoPushToken[xxx]
-EXPO_TOKEN_PATTERN = re.compile(r"^Expo(nent)?PushToken\[[a-zA-Z0-9_-]+\]$")
+EXPO_TOKEN_PATTERN: Final = r"^Expo(nent)?PushToken\[[a-zA-Z0-9_-]+\]$"
 
 
 class NotificationChannel(StrEnum):
@@ -82,6 +81,13 @@ PUSH_SEND_RETRY_DELAY: Final = timedelta(seconds=15)
 PUSH_RECEIPTS_TASK: Final = "check_push_receipts"
 PUSH_RECEIPTS_DELAY: Final = timedelta(minutes=15)
 PUSH_RECEIPTS_MAX_TRIES: Final = 4
+#: How long the user has to read news in a chat of GAIA's own apps before their phone rings for it.
+PHONE_RING_DELAY: Final = timedelta(seconds=5)
+#: The jobs that ring for a reply, and for an approval, still unread by then.
+RING_FOR_REPLY_TASK: Final = "ring_for_reply"
+RING_FOR_APPROVAL_TASK: Final = "ring_for_approval"
+#: The job that sets the app icon's count after a chat was read on another device.
+PUSH_BADGE_TASK: Final = "send_badge"
 #: The wide event's reason when Expo stayed away through every try.
 PUSH_FAILED_REASON: Final = "expo_unavailable"
 

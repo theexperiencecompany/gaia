@@ -1,19 +1,18 @@
 "use client";
 
-import type { ChatChannelOrder } from "@shared/api/generated";
+import {
+  chatChannelOrderMutation,
+  type ReachPlace,
+  usableInPriorityOrder,
+  usablePlaces,
+  withPlaceFirst,
+} from "@shared/settings/reachPlaces";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { NotificationPlatform } from "@/features/notification/constants";
 import {
   chatChannelPriorityQuery,
   preferencesApi,
 } from "@/features/settings/api/preferencesApi";
-import { preferenceKeys } from "@/features/settings/api/queryKeys";
-import {
-  type ReachPlace,
-  usableInPriorityOrder,
-  usablePlaces,
-  withPlaceFirst,
-} from "@/features/settings/utils/chatChannelOrder";
 import { toast } from "@/lib/toast";
 
 interface UseChatChannelSettings {
@@ -37,22 +36,13 @@ export function useChatChannelSettings(
   const qc = useQueryClient();
   const { data, isError, refetch } = useQuery(chatChannelPriorityQuery());
 
-  const mutation = useMutation({
-    mutationFn: ({ priority }: ChatChannelOrder) =>
-      preferencesApi.updateChatChannelPriority(priority),
-    onMutate: async (next: ChatChannelOrder) => {
-      await qc.cancelQueries({ queryKey: preferenceKeys.chatChannelPriority });
-      const previous = qc.getQueryData(preferenceKeys.chatChannelPriority);
-      qc.setQueryData(preferenceKeys.chatChannelPriority, next);
-      return { previous };
-    },
-    onError: (_error, _next, context) => {
-      qc.setQueryData(preferenceKeys.chatChannelPriority, context?.previous);
-      toast.error("Couldn't save where GAIA messages you.");
-    },
-    onSuccess: (saved) =>
-      qc.setQueryData(preferenceKeys.chatChannelPriority, saved),
-  });
+  const mutation = useMutation(
+    chatChannelOrderMutation({
+      api: preferencesApi,
+      cache: qc,
+      onError: (message) => toast.error(message),
+    }),
+  );
 
   const usable = data ? usablePlaces(data, linkedPlatforms) : [];
   const placeOrder = data ? usableInPriorityOrder(data.priority, usable) : null;

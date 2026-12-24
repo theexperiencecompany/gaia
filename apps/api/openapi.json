@@ -2547,19 +2547,6 @@
         "title": "Body_integrations_connect_link_endpoint",
         "type": "object"
       },
-      "Body_notification_unregister_device_token": {
-        "properties": {
-          "token": {
-            "title": "Token",
-            "type": "string"
-          }
-        },
-        "required": [
-          "token"
-        ],
-        "title": "Body_notification_unregister_device_token",
-        "type": "object"
-      },
       "Body_support_submit_support_request_with_attachments": {
         "properties": {
           "attachments": {
@@ -6383,6 +6370,25 @@
             "title": "Phone Reachable",
             "type": "boolean"
           },
+          "phone_replaces": {
+            "anyOf": [
+              {
+                "enum": [
+                  "mobile",
+                  "whatsapp",
+                  "telegram",
+                  "discord",
+                  "slack",
+                  "imessage"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone Replaces"
+          },
           "priority": {
             "items": {
               "enum": [
@@ -6406,6 +6412,15 @@
         ],
         "title": "ChatChannelOrder",
         "type": "object"
+      },
+      "ChatNews": {
+        "description": "News of a chat in GAIA's own apps, which is no notification: the chat itself keeps it.",
+        "enum": [
+          "chat_reply",
+          "chat_reply_failed"
+        ],
+        "title": "ChatNews",
+        "type": "string"
       },
       "CheckoutSource": {
         "description": "Where in the product a checkout was started.\n\nThe server is the single emitter of ``payment:checkout_started``, so the\nattribution the funnel reads has to arrive on the request. Closed and\nrepository-owned: it mirrors ``CheckoutSource`` in\n``apps/web/src/features/pricing/hooks/useDodoPayments.ts``, and a new\nsurface adds a member on both sides in the same change.",
@@ -19237,6 +19252,37 @@
         "title": "NotificationDataCard",
         "type": "object"
       },
+      "NotificationKind": {
+        "description": "What a notification is about, stored as its details' kind; a channel may render each its own way.",
+        "enum": [
+          "briefing_daily",
+          "briefing_weekly",
+          "briefing_note",
+          "todo",
+          "todo_failed",
+          "todo_trigger_fired",
+          "dormant_todos",
+          "reminder",
+          "workflow_completed",
+          "workflow_failed",
+          "workflow_paused",
+          "integration_expired",
+          "system_workflows_provisioned",
+          "memory_ready",
+          "gmail_personalized",
+          "approval",
+          "question",
+          "asks",
+          "browser_step",
+          "brief_failed",
+          "held_results",
+          "allowance_low",
+          "todos_paused",
+          "agent_message"
+        ],
+        "title": "NotificationKind",
+        "type": "string"
+      },
       "NotificationListCard": {
         "description": "The notification_data card: the notifications a list or search matched.",
         "properties": {
@@ -23362,6 +23408,101 @@
         "title": "PublishWorkflowResponse",
         "type": "object"
       },
+      "PushData": {
+        "description": "What the app reads off a tapped push: ids and where to go, never words or a secret.",
+        "properties": {
+          "approval_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Approval Id"
+          },
+          "conversation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Conversation Id"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NotificationKind"
+              },
+              {
+                "$ref": "#/components/schemas/ChatNews"
+              }
+            ],
+            "title": "Kind"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Link"
+          },
+          "notification_id": {
+            "title": "Notification Id",
+            "type": "string"
+          },
+          "opens": {
+            "$ref": "#/components/schemas/PushScreen"
+          },
+          "reminder_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Reminder Id"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "notification_id",
+          "user_id",
+          "kind",
+          "opens"
+        ],
+        "title": "PushData",
+        "type": "object"
+      },
+      "PushScreen": {
+        "description": "What a tap on the push opens in the app.",
+        "enum": [
+          "chat",
+          "connected_apps",
+          "usage",
+          "memories",
+          "browser"
+        ],
+        "title": "PushScreen",
+        "type": "string"
+      },
       "PushTokenRequest": {
         "description": "Request model for registering a device token",
         "properties": {
@@ -23377,7 +23518,8 @@
             "description": "Device platform (ios or android)"
           },
           "token": {
-            "description": "Expo push token",
+            "description": "The phone's Expo push token, as ExponentPushToken[...]",
+            "pattern": "^Expo(nent)?PushToken\\[[a-zA-Z0-9_-]+\\]$",
             "title": "Token",
             "type": "string"
           }
@@ -23390,25 +23532,21 @@
         "title": "PushTokenRequest",
         "type": "object"
       },
-      "PushTokenResponse": {
-        "description": "Response model for device token operations",
+      "PushUnregisterRequest": {
+        "description": "The phone that wants no more notifications.",
         "properties": {
-          "message": {
-            "description": "Response message",
-            "title": "Message",
+          "device_id": {
+            "description": "The phone's install id, the one it was linked with",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Device Id",
             "type": "string"
-          },
-          "success": {
-            "description": "Operation success status",
-            "title": "Success",
-            "type": "boolean"
           }
         },
         "required": [
-          "success",
-          "message"
+          "device_id"
         ],
-        "title": "PushTokenResponse",
+        "title": "PushUnregisterRequest",
         "type": "object"
       },
       "QrClaimRequest": {
@@ -50694,7 +50832,7 @@
     },
     "/api/v1/notifications/register-device": {
       "post": {
-        "description": "Register a device token for push notifications.",
+        "description": "Turn notifications on for one phone, or renew them: the app calls this on every open.",
         "operationId": "notification_register_device_token",
         "requestBody": {
           "content": {
@@ -50707,17 +50845,10 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PushTokenResponse"
-                }
-              }
-            },
+          "204": {
             "description": "Successful Response"
           },
-          "400": {
+          "409": {
             "content": {
               "application/json": {
                 "schema": {
@@ -50725,17 +50856,7 @@
                 }
               }
             },
-            "description": "Bad Request"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "User not authenticated or user_id not found"
+            "description": "Notifications are already on for as many phones as allowed"
           },
           "422": {
             "content": {
@@ -50756,16 +50877,6 @@
               }
             },
             "description": "Client Error"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Failed to register device token"
           },
           "5XX": {
             "content": {
@@ -50786,38 +50897,21 @@
     },
     "/api/v1/notifications/unregister-device": {
       "post": {
-        "description": "Unregister a device token.",
+        "description": "Turn notifications off for one phone.",
         "operationId": "notification_unregister_device_token",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Body_notification_unregister_device_token"
+                "$ref": "#/components/schemas/PushUnregisterRequest"
               }
             }
           },
           "required": true
         },
         "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PushTokenResponse"
-                }
-              }
-            },
+          "204": {
             "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "User not authenticated or user_id not found"
           },
           "422": {
             "content": {
@@ -50838,16 +50932,6 @@
               }
             },
             "description": "Client Error"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Failed to unregister device token"
           },
           "5XX": {
             "content": {

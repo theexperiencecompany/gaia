@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, patch
 
 from pydantic import ValidationError
 import pytest
+from tests.helpers import last_await
 import time_machine
 
 from app.constants.notifications import (
@@ -15,6 +16,7 @@ from app.constants.notifications import (
 from app.db.repositories.device_tokens import device_token_repository
 from app.db.repositories.users import user_repository
 from app.models.chat_models import ConversationSource
+from app.models.device_token_models import PlatformType
 from app.models.platform_models import PlatformLinkEntry
 from app.models.user_models import UserDocument
 from app.services.delivery import chat_channel
@@ -23,6 +25,8 @@ from app.services.delivery.chat_channel import (
     InApp,
     Phone,
     ProactiveTarget,
+    phone_replaces,
+    phones_in_reach,
     pick_place,
     proactive_destination,
     proactive_surface,
@@ -236,6 +240,41 @@ class TestPickPlace:
         )
 
 
+PHONE_FIRST = [NotificationChannel.MOBILE, NotificationChannel.SLACK, NotificationChannel.TELEGRAM]
+
+
+class TestPhoneReplaces:
+    @pytest.mark.parametrize(
+        ("priority", "linked", "preferences", "replaced"),
+        [
+            pytest.param(PHONE_FIRST, LINKED, {}, "slack", id="the-first-app"),
+            pytest.param(
+                PHONE_FIRST, LINKED, {"slack": False}, "telegram", id="not-one-switched-off"
+            ),
+            pytest.param(PHONE_FIRST, {}, {}, None, id="no-chat-app"),
+            pytest.param(
+                [NotificationChannel.SLACK, NotificationChannel.MOBILE],
+                LINKED,
+                {},
+                None,
+                id="the-phone-is-lower",
+            ),
+        ],
+    )
+    def test_names_the_app_whose_messages_move_to_a_phone(
+        self,
+        priority: Sequence[str],
+        linked: dict[str, PlatformLinkEntry],
+        preferences: dict[str, bool],
+        replaced: str | None,
+    ) -> None:
+        found = phone_replaces(list(priority), linked, preferences, phone_reachable=False)
+        assert found == replaced
+
+    def test_nothing_moves_when_another_phone_already_gets_them(self) -> None:
+        assert phone_replaces(list(PHONE_FIRST), LINKED, {}, phone_reachable=True) is None
+
+
 class TestPickPlaceRefusesNonBotSources:
     def test_a_linked_platform_that_is_not_a_bot_is_skipped(self) -> None:
         """The web is a conversation source but never a delivery channel."""
@@ -255,6 +294,14 @@ class TestChannelFor:
 
     def test_a_platform_the_user_never_linked_has_no_channel(self) -> None:
         assert chat_channel.channel_for(_two_linked_user(), ConversationSource.DISCORD) is None
+
+
+async def test_phones_can_be_asked_for_by_platform(phone: AsyncMock) -> None:
+    phone.return_value = ["ExponentPushToken[a]"]
+
+    assert await phones_in_reach(USER_ID, platform=PlatformType.IOS) == ["ExponentPushToken[a]"]
+
+    assert last_await(phone).kwargs == {"platform": PlatformType.IOS}
 
 
 class TestResolveProactiveTarget:
@@ -303,7 +350,9 @@ class TestResolveProactiveTarget:
         with patch.object(user_repository, "get", AsyncMock(return_value=_two_linked_user())):
             assert await resolve_proactive_target(USER_ID) == Phone()
 
-        phone.assert_awaited_once_with(USER_ID, datetime.now(UTC) - timedelta(days=30))
+        phone.assert_awaited_once_with(
+            USER_ID, datetime.now(UTC) - timedelta(days=30), platform=None
+        )
 
     async def test_passing_over_the_phone_finds_the_first_chat_app(self, phone: AsyncMock) -> None:
         phone.return_value = ["ExponentPushToken[a]"]

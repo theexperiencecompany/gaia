@@ -4,6 +4,7 @@ import { create } from "zustand";
 import { wsManager } from "@/lib/websocket/WebSocketManager";
 import {
   batchSyncConversations,
+  readConversationOnReturn,
   syncPushedConversations,
 } from "@/services/syncService";
 
@@ -125,11 +126,18 @@ export const useBackgroundSync = (enabled: boolean) => {
       }
     };
 
+    const handleFocus = () => {
+      readConversationOnReturn().catch((err: unknown) => {
+        console.error("[BackgroundSync] Marking as read failed:", err);
+      });
+    };
+
     const handleOnline = () => {
       void runSync();
     };
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("focus", handleFocus);
     window.addEventListener("online", handleOnline);
     wsManager.on(CONVERSATION_LIST_CHANGED_EVENT, handleListChanged);
     // A socket that dropped may have missed pushes.
@@ -138,6 +146,7 @@ export const useBackgroundSync = (enabled: boolean) => {
     return () => {
       cancelled = true;
       document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("focus", handleFocus);
       window.removeEventListener("online", handleOnline);
       wsManager.off(CONVERSATION_LIST_CHANGED_EVENT, handleListChanged);
       wsManager.offConnect(runSync);
