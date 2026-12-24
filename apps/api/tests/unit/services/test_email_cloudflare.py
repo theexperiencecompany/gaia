@@ -12,6 +12,7 @@ from app.config.settings import settings
 from app.constants.email import EmailProviderName
 from app.services.email.models import EmailMessage
 from app.services.email.providers import get_email_provider, get_marketing_contacts
+from app.services.email.providers.base import EmailProvider
 from app.services.email.providers.cloudflare_provider import CloudflareEmailProvider
 from app.services.email.providers.resend_provider import ResendEmailProvider
 from shared.py import retry
@@ -120,7 +121,7 @@ async def test_it_is_not_ready_without_both_settings(
     ],
 )
 def test_the_setting_picks_the_sender_and_the_audience_stays_with_resend(
-    name: EmailProviderName, adapter: type, monkeypatch: pytest.MonkeyPatch
+    name: EmailProviderName, adapter: type[EmailProvider], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(settings, "EMAIL_PROVIDER", name)
     monkeypatch.setattr(settings, "RESEND_AUDIENCE_ID", "audience")
