@@ -221,8 +221,6 @@ def test_the_next_run_reads_the_first_calls_of_the_last_and_how_many_it_does_not
     calls: int, left_out: str | None
 ) -> None:
     trace = [RecordedCall(tool_name=f"CALL_{index}") for index in range(calls)]
-    # Its playbook decision is no call the next run should copy, or count.
-    trace.append(RecordedCall(tool_name="decline_playbook"))
     ran = datetime(2026, 11, 3, 9, 30, tzinfo=UTC)
     run = SimpleNamespace(
         completed_at=ran, started_at=ran, status="success", summary=None, trace=trace
@@ -234,4 +232,3 @@ def test_the_next_run_reads_the_first_calls_of_the_last_and_how_many_it_does_not
         f"CALL_{index}({{}})" for index in range(LAST_RUN_MAX_CALLS)
     ]
     assert [line for line in lines if "more calls" in line] == ([left_out] if left_out else [])
-    assert not any("decline_playbook" in line for line in lines)

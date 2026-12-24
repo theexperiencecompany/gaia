@@ -1,12 +1,13 @@
 """What the model reads about an app's event before it listens for it."""
 
+import json
 from unittest.mock import patch
 
 from pydantic import BaseModel
 import pytest
 
 from app.agents.tools import trigger_fields
-from app.agents.tools.trigger_fields import render_catalog
+from app.agents.tools.trigger_fields import HOW_TO_WRITE_AN_EVENT, render_catalog
 from app.models.trigger_subscription_models import (
     MatchableField,
     MatchableFieldType,
@@ -35,6 +36,8 @@ class _Title(BaseModel):
     title: str
 
 
+#: The event is written as its start, under its own name.
+HOW_TO_WRITE = HOW_TO_WRITE_AN_EVENT.format(name="pr").split("\n")
 TITLE = MatchableField(
     name="title", type=MatchableFieldType.STRING, description="Its title", example="Fix login"
 )
@@ -73,6 +76,7 @@ def test_an_event_is_read_with_its_fields_what_it_is_about_and_what_cannot_be_ma
         "  body: too long",
         "  labels: a list of objects",
         OPERATORS,
+        *HOW_TO_WRITE,
     ]
 
 
@@ -83,6 +87,7 @@ def test_what_an_event_does_not_have_is_not_mentioned() -> None:
         "Matchable fields for pr:",
         "  title (string): Its title. Example: Fix login",
         OPERATORS,
+        *HOW_TO_WRITE,
     ]
 
 
@@ -91,3 +96,12 @@ def test_an_unknown_event_is_answered_with_the_ones_there_are() -> None:
         said = render_catalog("moon_landing")
 
     assert said == "'moon_landing' is not an event GAIA can listen for. Events: mail, pr"
+
+
+def test_the_example_to_copy_names_the_event_and_reads_as_json() -> None:
+    example = HOW_TO_WRITE[1].strip()
+
+    assert json.loads(example) == {
+        "name": "pr",
+        "conditions": [{"field_name": "...", "operator": "...", "value": "..."}],
+    }

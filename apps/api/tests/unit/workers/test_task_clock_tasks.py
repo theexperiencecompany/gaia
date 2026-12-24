@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from app.constants.tasks import TASK_START_SECONDS
 from app.workers.task_envelope import ArqJobContext
 from app.workers.tasks import task_clock_tasks as clock
 from shared.py.wide_events import log, log_context
@@ -67,6 +68,8 @@ def test_mail_threads_are_looked_after_once_an_hour() -> None:
         "cron:close_what_ended",
         "cron:look_after_mail_threads",
     }
+    # What starts tasks cannot wait for the minute to turn.
+    assert crons["cron:start_due_tasks"].second == set(TASK_START_SECONDS)
     mail = crons["cron:look_after_mail_threads"]
     assert (mail.hour, mail.minute, mail.second) == (None, 10, 50)
     assert [crons[f"cron:{name}"].second for name in ("check_watches", "close_what_ended")] == [

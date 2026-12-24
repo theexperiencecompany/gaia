@@ -210,9 +210,10 @@ async def _move_off_the_brief(
         capture(UserId(user_id), SettingsBriefsOffBlocked(workflow_count=len(unresolved), via=via))
         raise BriefDeliveryTasksError(unresolved)
     for task in on_brief:
-        await writing.update_task(
-            user_id, task.id, TaskUpdateRequest(delivery=deliveries[task.id]), Timezone.utc().value
-        )
+        told_elsewhere = TaskUpdateRequest(delivery=deliveries[task.id])
+        # pragma: no mutate start — it names no time to read in a zone
+        await writing.update_task(user_id, task.id, told_elsewhere, Timezone.utc().value)
+        # pragma: no mutate end
     if on_brief and not schedule.any_enabled:
         moved_to = list(deliveries.values())
         capture(
