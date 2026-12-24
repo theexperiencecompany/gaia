@@ -192,11 +192,13 @@ def humanize_tool_name(raw: str, category: str | None = None) -> str:
 def clean_tool_slug(raw: str, category: str | None = None) -> str:
     """Strip a raw slug's toolkit prefix and naming noise into words; callers set the case."""
     tokens = raw.split("_")
-    normalized_category = (category or "").replace("_", "").lower()
+    normalized_category = (category or "").replace("_", "").replace(" ", "").lower()
 
-    # Drop a leading toolkit token that duplicates the category.
-    if tokens and normalized_category and tokens[0].lower() == normalized_category:
-        tokens = tokens[1:]
+    # Drop the leading toolkit tokens that spell the category ("MICROSOFT_TEAMS", "Microsoft Teams").
+    for count in range(1, len(tokens)):
+        if "".join(tokens[:count]).lower() == normalized_category:
+            tokens = tokens[count:]
+            break
 
     tokens = [t for t in tokens if t.upper() not in _NOISE_TOKENS]
     cleaned = " ".join(tokens) if tokens else raw
