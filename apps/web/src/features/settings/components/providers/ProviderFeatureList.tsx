@@ -36,7 +36,7 @@ export function ProviderFeatureList({
       variant="default"
       defaultExpandedKeys={openFeature ? [openFeature] : []}
       className={accordionStyles.base({
-        className: fillVariants({ fill: "panel", className: "rounded-2xl" }),
+        className: fillVariants({ fill: "panel" }),
       })}
     >
       {groups.map((group) => {

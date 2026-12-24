@@ -45,7 +45,7 @@ function renderTriggerSections(
     })
     .map(([integrationId, schemas]) => (
       <ListBox.Section key={integrationId} id={integrationId}>
-        <Header className={toneVariants({ tone: "faint", className: "py-1" })}>
+        <Header className={toneVariants({ tone: "faint" })}>
           {formatIntegrationName(integrationId)}
         </Header>
         {(schemas || []).map((schema) => (

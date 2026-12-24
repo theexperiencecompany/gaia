@@ -109,7 +109,6 @@ export function IntervalPicker({
             tone: "panel",
             size: "sm",
             pad: "none",
-            className: "p-1",
           })}
         >
           {presets.map((p) => (

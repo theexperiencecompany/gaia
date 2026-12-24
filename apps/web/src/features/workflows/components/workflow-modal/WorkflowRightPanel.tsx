@@ -52,7 +52,7 @@ export default function WorkflowRightPanel({
           aria-label="Workflow info tabs"
           className={fillVariants({
             fill: "card",
-            className: "w-full overflow-x-hidden p-1",
+            className: "w-full overflow-x-hidden",
           })}
         >
           <Tabs.Tab
@@ -83,7 +83,7 @@ export default function WorkflowRightPanel({
         </Tabs.List>
         <Tabs.Panel
           id="steps"
-          className="scrollbar-hover min-h-0 flex-1 overflow-y-auto px-1 py-2"
+          className="scrollbar-hover min-h-0 flex-1 overflow-y-auto"
         >
           <WorkflowStepsPanel
             workflow={workflow}
@@ -97,7 +97,7 @@ export default function WorkflowRightPanel({
         </Tabs.Panel>
         <Tabs.Panel
           id="history"
-          className="scrollbar-hover min-h-0 flex-1 overflow-y-auto px-1 py-2"
+          className="scrollbar-hover min-h-0 flex-1 overflow-y-auto"
         >
           <WorkflowExecutionHistory workflowId={workflowId} />
         </Tabs.Panel>
