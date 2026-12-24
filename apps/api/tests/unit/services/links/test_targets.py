@@ -15,7 +15,7 @@ import pytest
 from app.config.settings import settings
 from app.constants.briefing import BriefOutcome, EditionFamily
 from app.constants.short_links import MAX_SNAPSHOT_BYTES, MAX_VIEW_TEXT_BYTES
-from app.constants.tasks import TaskAssignee, TaskOrigin
+from app.constants.tasks import TaskAssignee, TaskDocumentKind, TaskOrigin
 from app.db.repositories.short_links import short_link_repository
 from app.models.brief_document_models import BriefingModel, EditionRender
 from app.models.brief_payload_models import (
@@ -106,8 +106,12 @@ _DELIVERABLE = "app.services.links.targets.todo_deliverable.task_repository"
 
 
 def _tasks(task: TaskDocument | None, canvas: str | None = None) -> MagicMock:
-    kept = {} if canvas is None else {TASK.id: canvas}
-    return MagicMock(get=AsyncMock(return_value=task), notes_of=AsyncMock(return_value=kept))
+    kept = {} if canvas is None else {(TASK.id, TaskDocumentKind.CANVAS): canvas}
+
+    async def notes_of(task_ids: list[str], kind: TaskDocumentKind) -> dict[str, str]:
+        return {task_id: kept[task_id, kind] for task_id in task_ids if (task_id, kind) in kept}
+
+    return MagicMock(get=AsyncMock(return_value=task), notes_of=notes_of)
 
 
 class TestTaskDeliverable:

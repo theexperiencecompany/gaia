@@ -23,7 +23,7 @@ async def search_task_templates(
     Each has its own page to copy it from; explore_url lists them all. When none fits, offer to
     make the task from what they describe instead.
     """
-    explore_url = f"{settings.FRONTEND_URL.rstrip('/')}/workflows"
+    explore_url = f"{settings.FRONTEND_URL}/workflows"
     found = await shown(
         await task_template_repository.matching(build_search_patterns(query), limit=_FOUND_MAX)
     )
@@ -34,7 +34,7 @@ async def search_task_templates(
                 "title": template.title,
                 "summary": one_line(template.summary),
                 "apps": [app.name for app in template.apps],
-                "url": f"{settings.FRONTEND_URL.rstrip('/')}/use-cases/{template.slug}",
+                "url": f"{settings.FRONTEND_URL}/use-cases/{template.slug}",
             }
             for template in found
         ],

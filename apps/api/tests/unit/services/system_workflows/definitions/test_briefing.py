@@ -16,36 +16,53 @@ from app.models.briefing_state_models import BriefingStateDocument
 from app.models.user_models import UserDocument
 from app.schemas.tasks import ScheduleTriggerInput
 from app.services.system_workflows.behaviour import SystemTask
-from app.services.system_workflows.definitions.briefing import (
-    BRIEFING_BEHAVIOURS,
-    BRIEFING_SYSTEM_TASKS,
-)
+from app.services.system_workflows.definitions.briefing import BRIEFING_BEHAVIOURS
 from app.workers.brief_slots import slot_minute
 from tests.brief_schedule_helpers import WEEKDAYS
 from tests.factories import make_user_id
+from tests.helpers import built_again
+
+
+def _cron(made: SystemTask) -> str:
+    [trigger] = made.request.triggers
+    assert isinstance(trigger, ScheduleTriggerInput)
+    return trigger.cron
+
+
+@pytest.fixture
+def briefs() -> tuple[SystemTask, ...]:
+    """Return the briefs' definitions, built by this test."""
+    made: tuple[SystemTask, ...] = built_again(
+        "app.services.system_workflows.definitions.briefing"
+    ).BRIEFING_SYSTEM_TASKS
+    return made
 
 
 @pytest.mark.unit
 class TestTheBriefsAsTasks:
-    def test_there_are_exactly_the_daily_brief_and_the_weekly_digest(self) -> None:
-        assert [(made.key, made.request.title) for made in BRIEFING_SYSTEM_TASKS] == [
-            (DAILY_BRIEFING_TASK_KEY, "Daily Briefing"),
-            (WEEKLY_DIGEST_TASK_KEY, "Weekly Digest"),
+    def test_the_daily_brief_is_at_eight_each_day_and_the_digest_on_sunday_at_five(
+        self, briefs: tuple[SystemTask, ...]
+    ) -> None:
+        assert [(made.key, made.request.title, _cron(made)) for made in briefs] == [
+            (DAILY_BRIEFING_TASK_KEY, "Daily Briefing", "0 8 * * *"),
+            (WEEKLY_DIGEST_TASK_KEY, "Weekly Digest", "0 17 * * 0"),
         ]
 
-    @pytest.mark.parametrize("made", BRIEFING_SYSTEM_TASKS, ids=lambda made: made.key)
-    def test_each_is_gaias_and_silent_for_it_delivers_itself(self, made: SystemTask) -> None:
-        assert made.request.assignee is TaskAssignee.GAIA
-        assert made.request.delivery is TaskDelivery.SILENT
+    def test_each_is_gaias_and_silent_for_it_delivers_itself(
+        self, briefs: tuple[SystemTask, ...]
+    ) -> None:
+        assert {(made.request.assignee, made.request.delivery) for made in briefs} == {
+            (TaskAssignee.GAIA, TaskDelivery.SILENT)
+        }
 
-    def test_they_default_to_eight_each_day_and_sunday_at_five(self) -> None:
-        crons = [
-            trigger.cron
-            for made in BRIEFING_SYSTEM_TASKS
-            for trigger in made.request.triggers
-            if isinstance(trigger, ScheduleTriggerInput)
+    def test_each_says_what_it_does_the_same_in_the_list_and_on_its_page(
+        self, briefs: tuple[SystemTask, ...]
+    ) -> None:
+        assert [made.request.body for made in briefs] == [made.description for made in briefs]
+        assert [made.description.split(":")[0] for made in briefs] == [
+            "Your morning brief",
+            "Sunday zoom-out",
         ]
-        assert crons == ["0 8 * * *", "0 17 * * 0"]
 
 
 @pytest.mark.unit

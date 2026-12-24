@@ -95,3 +95,11 @@ def test_a_browser_capability_code_is_masked() -> None:
         "/api/v1/browser/replays/{code}",
         "/api/v1/browser/shots/{code}/0.jpg",
     ]
+
+
+def test_the_link_that_starts_a_task_is_masked() -> None:
+    client, logged = _logged_paths()
+
+    client.post("/api/v1/webhook/task/secret-task-token")
+
+    assert logged == ["/api/v1/webhook/task/{token}"]

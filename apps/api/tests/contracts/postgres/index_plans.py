@@ -52,6 +52,7 @@ UNJUDGED_FINDERS: Mapping[str, str] = {
     "IntegrationsRepository.community_search": "substring search of public integration tools",
     "IntegrationsRepository.count_community_search": "substring search of public integration tools",
     "IntegrationsRepository.find_by_id_prefix_or_name": "case-insensitive id prefix or name",
+    "TaskTemplateRepository.matching": "substring search of the public templates",
     # On empty tables the planner walks every task instead of starting from
     # ix_task_triggers' event indexes, which serve the filter.
     "TaskTriggerRepository.listening": "one app event's listeners, by join order",

@@ -8877,7 +8877,7 @@
       "class": "TaskReminderRang",
       "owner": "server",
       "domain": "task",
-      "description": "A reminder reached the user, or its one follow-up did; destination is where it was routed.",
+      "description": "A reminder rang and reached the user; destination is where it was routed.",
       "previous_names": [
         "reminder:completed"
       ],
@@ -8886,7 +8886,7 @@
       "base_properties": "Attribution",
       "properties": {
         "additionalProperties": false,
-        "description": "A reminder reached the user, or its one follow-up did; destination is where it was routed.",
+        "description": "A reminder rang and reached the user; destination is where it was routed.",
         "properties": {
           "task_id": {
             "pattern": "^[0-9a-fA-F]{24}$",

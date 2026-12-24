@@ -116,7 +116,7 @@ async def _follow_up(task: TaskDocument, owed: TaskReminder) -> None:
         await writing.update_task(task.user_id, task.id, TaskUpdateRequest(is_done=True), timezone)
         return
     if read.verdict == "later":
-        await move(task, read.later_at, timezone)
+        await move(task, read.later_at)
         return
     if read.message is None or not read.message.strip():
         raise ValueError(f"the follow-up to reminder {task.id} came back with no message")
@@ -144,24 +144,22 @@ async def _read_the_chat(task: TaskDocument, rang_at: datetime, timezone: str) -
     )
 
 
-async def move(task: TaskDocument, later_at: datetime | None, timezone: str) -> None:
+async def move(task: TaskDocument, later_at: datetime | None) -> None:
     """Move a one-time reminder to the time asked for; one that repeats just comes round again."""
     triggers = await task_trigger_repository.for_tasks(task.user_id, [task.id])
     if is_repeating(triggers.get(task.id, [])):
         return
-    if later_at is None or later_at <= datetime.now(UTC):
+    zone = task.due_timezone
+    if zone is None or later_at is None or later_at <= datetime.now(UTC):
         raise ValueError(f"reminder {task.id} was to move, but not to a time still ahead")
-    zone = task.due_timezone or timezone
     local = later_at.astimezone(Timezone.parse_strict(zone).tzinfo)
     await writing.update_task(
         task.user_id,
         task.id,
         TaskUpdateRequest(
-            due=DueInput(
-                on=local.date(), time=local.time().replace(second=0, microsecond=0), timezone=zone
-            )
+            due=DueInput(on=local.date(), time=local.time().replace(second=0, microsecond=0))
         ),
-        timezone,
+        zone,
     )
 
 
