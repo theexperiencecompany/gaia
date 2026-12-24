@@ -10,7 +10,7 @@ import httpx
 import pytest
 
 from app.constants.tasks import HEAR_APP_EVENT
-from app.services.triggers.base import TriggerHandler, _log_event_timing
+from app.services.triggers.base import TriggerEventResult, TriggerHandler, _log_event_timing
 from tests.helpers import captured_wide_event
 
 
@@ -118,9 +118,11 @@ class TestAnEventIsOfferedToTasks:
             patch("app.services.triggers.base.RedisPoolManager.get_pool", AsyncMock()),
             patch("app.services.triggers.base.enqueue_worker_job", enqueue),
         ):
-            await _StubHandler().process_event(
+            result = await _StubHandler().process_event(
                 "STUB_EVENT", "tid-1", "user-1", {"message_id": "m1"}
             )
+
+        assert result == TriggerEventResult(status="success", message="Offered to 2 listeners")
 
         events = [call.args[2] for call in enqueue.await_args_list]
         assert {call.args[1] for call in enqueue.await_args_list} == {HEAR_APP_EVENT}

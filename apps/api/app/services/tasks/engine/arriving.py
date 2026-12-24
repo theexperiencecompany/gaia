@@ -38,7 +38,9 @@ async def receive(
     switched off hears nothing.
     """
     task = await task_repository.lock(trigger.task_id, user_id=trigger.user_id)
+    # pragma: no mutate start — a trigger names its own user
     stored = await task_trigger_repository.get(trigger.id, user_id=trigger.user_id)
+    # pragma: no mutate end
     if task is None or task.completed_at is not None or task.assignee is not TaskAssignee.GAIA:
         return False
     if task.paused_at is not None and task.pause_reason is None:

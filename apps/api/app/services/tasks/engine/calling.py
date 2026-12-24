@@ -5,6 +5,7 @@ from datetime import datetime
 import hashlib
 import hmac
 import json
+import re
 
 from app.constants.tasks import STRIPE_SIGNATURE_MAX_AGE, WebhookSigning
 from app.db.repositories.task_triggers import task_trigger_repository
@@ -20,6 +21,8 @@ from shared.py.ids import new_object_id
 _SECRET_HEADER = "x-gaia-secret"  # nosec B105 -- a header's name, not a credential
 _GITHUB_HEADER = "x-hub-signature-256"
 _STRIPE_HEADER = "stripe-signature"
+#: One name=value of Stripe's signature, "t=1700000000,v1=...".
+_STRIPE_PART = re.compile(r"(\w+)=([^,]*)")
 #: The key a Stripe event keeps its own id under.
 _STRIPE_EVENT_ID = "id"
 #: What services name one delivery by, so a delivery they send again counts once.
@@ -40,7 +43,9 @@ async def call_link(
 
 @unit_of_work
 async def _keep(link: WebhookLink, payload: dict[str, object], key: str, now: datetime) -> bool:
+    # pragma: no mutate start — a link names its own trigger and user
     trigger = await task_trigger_repository.get(link.trigger_id, user_id=link.user_id)
+    # pragma: no mutate end
     if trigger is None:
         raise link_not_found()
     await task_trigger_repository.note_request(link.trigger_id, now)
@@ -56,33 +61,33 @@ async def _check(link: WebhookLink, headers: Mapping[str, str], body: bytes, now
     secret = await unseal(link.secret_encrypted)
     match link.signing:
         case WebhookSigning.SECRET:
-            is_real = hmac.compare_digest(headers.get(_SECRET_HEADER, "").encode(), secret.encode())
+            is_real = _same(headers.get(_SECRET_HEADER), secret)
         case WebhookSigning.GITHUB:
-            is_real = _same(headers.get(_GITHUB_HEADER, ""), f"sha256={_hmac(secret, body)}")
+            is_real = _same(headers.get(_GITHUB_HEADER), f"sha256={_hmac(secret, body)}")
         case WebhookSigning.STRIPE:
-            is_real = _is_stripes(headers.get(_STRIPE_HEADER, ""), secret, body, now)
+            is_real = _is_stripes(headers.get(_STRIPE_HEADER), secret, body, now)
     if not is_real:
         raise request_refused()
 
 
-def _is_stripes(header: str, secret: str, body: bytes, now: datetime) -> bool:
+def _is_stripes(header: str | None, secret: str, body: bytes, now: datetime) -> bool:
     """Check Stripe's timestamped signature; an old one is someone playing it back."""
-    parts = [part.partition("=") for part in header.split(",")]
-    at = next((value for name, _, value in parts if name.strip() == "t"), "")
-    if not at.isdigit():
+    parts = _STRIPE_PART.findall(header) if header is not None else []
+    at = next((value for name, value in parts if name == "t"), None)
+    if at is None or not at.isdecimal():
         return False
     if abs(now.timestamp() - int(at)) > STRIPE_SIGNATURE_MAX_AGE.total_seconds():
         return False
     expected = _hmac(secret, at.encode() + b"." + body)
-    return any(_same(value, expected) for name, _, value in parts if name.strip() == "v1")
+    return any(_same(value, expected) for name, value in parts if name == "v1")
 
 
 def _hmac(secret: str, signed: bytes) -> str:
     return hmac.new(secret.encode(), signed, hashlib.sha256).hexdigest()
 
 
-def _same(given: str, expected: str) -> bool:
-    return hmac.compare_digest(given.encode(), expected.encode())
+def _same(given: str | None, expected: str) -> bool:
+    return given is not None and hmac.compare_digest(given.encode(), expected.encode())
 
 
 def _delivery(headers: Mapping[str, str], body: bytes) -> str:
@@ -97,7 +102,7 @@ def _delivery(headers: Mapping[str, str], body: bytes) -> str:
 
 def _said(body: bytes) -> dict[str, object]:
     """Read a request's body: a JSON object as it is, anything else under body."""
-    text = body.decode("utf-8", errors="replace").replace("\x00", "")
+    text = body.decode(errors="replace").replace("\x00", "")
     try:
         said = json.loads(text)
     except ValueError:

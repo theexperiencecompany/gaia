@@ -113,17 +113,15 @@ async def reset_to_default(user_id: str, task_id: str) -> None:
     user = await _require_user(user_id)
     request = await _fitted(definition, user)
     await writing.replace_all_triggers(user_id, task_id, request.triggers, _zone(user))
-    await writing.update_task(
-        user_id,
-        task_id,
-        TaskUpdateRequest(
-            title=request.title,
-            body=request.body,
-            delivery=request.delivery,
-            app_ids=request.app_ids,
-        ),
-        _zone(user),
+    as_made = TaskUpdateRequest(
+        title=request.title,
+        body=request.body,
+        delivery=request.delivery,
+        app_ids=request.app_ids,
     )
+    # pragma: no mutate start — it names no time to read in a zone
+    await writing.update_task(user_id, task_id, as_made, _zone(user))
+    # pragma: no mutate end
 
 
 async def _say_what_was_set_up(user_id: str, app: str, made: Sequence[SystemTask]) -> None:

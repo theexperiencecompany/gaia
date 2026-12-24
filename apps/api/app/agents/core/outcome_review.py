@@ -95,14 +95,17 @@ def _live_work(messages: Sequence[AnyMessage]) -> list[_Work]:
     }
     work: list[_Work] = []
     for message in messages:
-        if not isinstance(message, AIMessage) or message.response_metadata.get(
-            OPENING_STEP_METADATA_KEY
-        ):
+        if not isinstance(message, AIMessage):
             continue
+        opened_by_code = bool(message.response_metadata.get(OPENING_STEP_METADATA_KEY))
         call: ToolCall
         for call in message.tool_calls:
-            if call["id"] is not None and (result := results.get(call["id"])) is not None:
-                work.append(_Work(call, result[0], result[1], result[2], result[3]))
+            if call["id"] is None or (result := results.get(call["id"])) is None:
+                continue
+            # An app code opened is no work yet; one that asked to be connected is the whole answer.
+            if opened_by_code and result[1] is not None:
+                continue
+            work.append(_Work(call, result[0], result[1], result[2], result[3]))
     return work
 
 
@@ -252,10 +255,15 @@ def _finish_args(delegation: Sequence[AnyMessage]) -> _FinishArgs | None:
 
 
 def _asked(delegation: Sequence[AnyMessage]) -> str | None:
-    """Return the question the delegation ended on, None when its last result is not a successful ask_user."""
-    last = delegation[-1] if delegation else None
-    if isinstance(last, ToolMessage) and last.name == ASK_USER_TOOL_NAME and last.status != "error":
-        return extract_text_content(last.content)
+    """Return the question the delegation ended on, None when it asked none or went on after it."""
+    for message in reversed(delegation):
+        if not isinstance(message, ToolMessage):
+            return None
+        if message.name == ASK_USER_TOOL_NAME and message.status != "error":
+            return extract_text_content(message.content)
+        # A finish refused for being called beside the question answers after it.
+        if message.name != FINISH_TASK_NAME or message.status != "error":
+            return None
     return None
 
 

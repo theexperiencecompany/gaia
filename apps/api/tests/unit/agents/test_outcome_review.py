@@ -242,13 +242,24 @@ class TestReviewOutcome:
         step, result = chosen
         opening = [
             step.model_copy(update={"response_metadata": {OPENING_STEP_METADATA_KEY: True}}),
-            result,
+            result.model_copy(update={"artifact": {"activated_integration": "gmail"}}),
         ]
 
         assert review_outcome([_task(), *opening, *_finish("done")]) == OutcomeReview(
             OutcomeState.DONE, "done was declared but no work call succeeded"
         )
         assert review_outcome([_task(), *chosen, *_finish("done")]).verified
+
+    def test_a_handed_app_that_asked_the_user_to_connect_it_is_the_whole_job(self) -> None:
+        """Regression: "connect my Notion" showed its card, then no way of finishing was accepted."""
+        step, prompt = _call("activate_integration", {"integration_id": "notion"}, "c1")
+        assert isinstance(prompt, ToolMessage)
+        opening = [
+            step.model_copy(update={"response_metadata": {OPENING_STEP_METADATA_KEY: True}}),
+            prompt.model_copy(update={"artifact": None}),
+        ]
+
+        assert review_outcome([_task(), *opening, *_finish("done")]).verified
 
     def test_subscribe_needs_a_trigger_watch(self) -> None:
         unbacked = review_outcome([_task(), *_call("create_task", {}, "c1"), *_finish("subscribe")])

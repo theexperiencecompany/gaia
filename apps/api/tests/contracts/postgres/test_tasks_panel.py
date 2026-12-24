@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 
@@ -77,6 +78,9 @@ async def test_an_answer_from_the_panel_closes_the_question_and_starts_the_next_
 
     await talking.answer(ME, task.id, "Aisle")
 
+    async with db.connect() as connection:
+        said = await connection.execute(text("SELECT payload ->> 'note' FROM task_events"))
+        assert said.scalar_one().endswith("\n\nAisle")
     assert (await reading.get_task(ME, task.id)).ask is None
     assert await start_due(datetime.now(UTC)) == 1
     assert (await reading.get_task(ME, task.id)).state is TaskState.RUNNING

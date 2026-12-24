@@ -22,6 +22,7 @@ pytestmark = pytest.mark.unit
         ("20m", DueInput(on=date(2026, 3, 9), time=time(23, 51))),
         (" 40m ", DueInput(on=date(2026, 3, 10), time=time(0, 11))),
         ("2h", DueInput(on=date(2026, 3, 10), time=time(1, 31))),
+        ("0m", DueInput(on=date(2026, 3, 9), time=time(23, 31))),
         ("3d", DueInput(on=date(2026, 3, 12), time=time(23, 31))),
     ],
 )
@@ -38,7 +39,7 @@ def test_twenty_minutes_on_the_minute_is_twenty_minutes() -> None:
         assert read_due("20m", ZONE).time == time(23, 50)
 
 
-@pytest.mark.parametrize("said", ["tomorrow", "20 minutes", "m", "2026-13-40", ""])
+@pytest.mark.parametrize("said", ["tomorrow", "20 minutes", "m", "2026-13-40", "", "9999999999w"])
 def test_anything_else_is_refused_with_how_to_say_it(said: str) -> None:
     with pytest.raises(AppError, match="30m"):
         read_due(said, ZONE)
