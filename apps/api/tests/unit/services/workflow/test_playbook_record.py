@@ -710,35 +710,6 @@ def test_a_for_each_without_a_ceiling_takes_the_most_a_replay_allows() -> None:
     assert step.max_items == MAX_FOR_EACH_ITEMS
 
 
-def test_a_replays_execute_call_is_named_as_the_tool_it_ran() -> None:
-    replayed = _call(
-        "execute",
-        {
-            "task_description": "x",
-            "tool_name": "GMAIL_SEND",
-            "data": {"to": "x"},
-            "account": "a@b.c",
-        },
-        {"id": "m"},
-    )
-
-    (entry,) = record_entries([replayed], EXCLUDED)
-
-    assert (
-        entry.call_id,
-        entry.call.tool_name,
-        entry.call.args,
-        entry.call.proxied,
-        entry.call.account,
-    ) == (
-        "GMAIL_SEND#1",
-        "GMAIL_SEND",
-        {"to": "x"},
-        True,
-        "a@b.c",
-    )
-
-
 def test_the_record_shows_shapes_not_values() -> None:
     calls = [
         _call("tool_a", {"first": "x"}, {"items": [{"id": "e1"}], "next": None, "total": 3}),

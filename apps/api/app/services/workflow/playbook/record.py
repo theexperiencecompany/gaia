@@ -16,11 +16,7 @@ from typing import Final, cast
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app.agents.tools.execute.unwrap import (
-    ExecuteCallArgs,
-    execute_call_note,
-    unwrap_execute_call,
-)
+from app.agents.tools.execute.unwrap import ExecuteCallArgs, unwrap_execute_call
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.models.playbook_models import (
     MAX_FOR_EACH_ITEMS,
@@ -72,14 +68,14 @@ class RecordEntry:
 def record_entries(
     calls: Sequence[RecordedCall], excluded: Collection[str], *, run: str = ""
 ) -> list[RecordEntry]:
-    """Give the calls a playbook may replay their ids, seen through execute.
+    """Give the calls a playbook may replay their ids.
 
     An id is the tool and which of its pickable calls this is, from 1, after the run it is of
     when several are read together.
     """
     made: Counter[str] = Counter()
     entries: list[RecordEntry] = []
-    for call in map(_as_run, calls):
+    for call in calls:
         if call.tool_name in excluded:
             continue
         made[call.tool_name] += 1
@@ -91,21 +87,6 @@ def record_entries(
             )
         )
     return entries
-
-
-def _as_run(call: RecordedCall) -> RecordedCall:
-    """Return the call as the tool ran it: a replay records its execute steps as execute."""
-    if call.tool_name != EXECUTE_TOOL_NAME:
-        return call
-    name, args = unwrap_execute_call(call.tool_name, call.args)
-    return call.model_copy(
-        update={
-            "tool_name": name,
-            "args": args,
-            "proxied": True,
-            "account": execute_call_note(call.tool_name, call.args, "account"),
-        }
-    )
 
 
 def render_record(entries: Sequence[RecordEntry]) -> list[dict[str, object]]:

@@ -32,13 +32,18 @@ from app.agents.prompts.playbook_prompts import (
     PLAYBOOK_NARRATION_FALLBACK_TEMPLATE,
     PLAYBOOK_NARRATION_PROMPT,
 )
-from app.agents.tools.core.registry import ToolRegistry, get_tool_registry
+from app.agents.tools.core.registry import (
+    UNKNOWN_TOOL_CATEGORY,
+    ToolRegistry,
+    get_tool_registry,
+)
 from app.agents.tools.execute.effect_claims import (
     StoredEffect,
     claimed_doc_create,
     doc_create_key,
     keep_doc_create,
 )
+from app.agents.tools.execute.unwrap import execute_call_note, unwrap_execute_call
 from app.agents.workspace.offload import OffloadInfo, read_offload
 from app.config.oauth_config import known_integrations
 from app.constants.agents import PLAYBOOK_SUSPECT_BASELINE_WINDOW
@@ -88,6 +93,7 @@ from app.services.workflow.playbook.evaluator import (
     resolve_value,
     steps_read,
 )
+from app.services.workflow.playbook.record import step_tool
 from app.services.workflow.playbook.scripted_model import ScriptedCall, ScriptedModel
 from app.services.workflow.playbook.tool_graph import run_tool_graph
 from app.services.workflow.playbook.tool_space import ToolSpace, tool_space_denial
@@ -409,8 +415,8 @@ async def _run_steps(
 class _StepCall:
     """One resolved tool step, as it is about to run.
 
-    The step, its position in the playbook, the tool it names and the
-    arguments after resolution.
+    The step, its position in the playbook, the tool it runs (seen through
+    execute) and the arguments after resolution, as the step's own tool takes them.
     """
 
     step: ToolStep | ForEachStep
@@ -460,14 +466,14 @@ async def _when_holds(
             return _YES_NO[answer]
         return _StepFailure(
             run.position,
-            step.tool,
+            step_tool(step),
             f"nothing that ran settles: {asked.slot.prompt}",
             unsettled=True,
         )
     try:
         return bool(resolve_value(step.when, _context(run)))
     except PlaceholderError as exc:
-        return _StepFailure(run.position, step.tool, exc.message, moved_shape=True)
+        return _StepFailure(run.position, step_tool(step), exc.message, moved_shape=True)
 
 
 async def _run_pick(
@@ -525,7 +531,7 @@ async def _run_tool_step(
     position = run.position
     denial = tool_space_denial(step.tool, space)
     if denial is not None:
-        return _StepFailure(position, step.tool, denial)
+        return _StepFailure(position, step_tool(step), denial)
 
     if isinstance(step, ForEachStep):
         return await _run_for_each(playbook, step, run, space, pending=pending)
@@ -549,7 +555,7 @@ async def _replay_one(
     item: object,
 ) -> _StepFailure | None:
     """Fill, resolve and replay one call. prefix addresses its ask slots."""
-    tool_name = step.tool
+    tool_name = step_tool(step)
     position = run.position
     try:
         # Slots first, then placeholders: filling turns a slot into an ordinary
@@ -657,7 +663,7 @@ async def _for_each_items(
             # above, never a value of the model's own.
             return _NO_ITEMS, _StepFailure(
                 run.position,
-                step.tool,
+                step_tool(step),
                 f"{step.source_key} picked {invented[0]!r}, which appears in no result this "
                 "run produced; a for_each pick copies items from the results above",
             )
@@ -666,14 +672,16 @@ async def _for_each_items(
         try:
             raw = resolve_value(source, _context(run))
         except PlaceholderError as exc:
-            return _NO_ITEMS, _StepFailure(run.position, step.tool, exc.message, moved_shape=True)
+            return _NO_ITEMS, _StepFailure(
+                run.position, step_tool(step), exc.message, moved_shape=True
+            )
 
     if raw is None:
         return _NO_ITEMS, None
     if not isinstance(raw, list):
         return _NO_ITEMS, _StepFailure(
             run.position,
-            step.tool,
+            step_tool(step),
             f"for_each needs a list to repeat over, but {source!r} resolved to "
             f"{type(raw).__name__}",
             moved_shape=True,
@@ -742,7 +750,7 @@ async def _pre_step_answer(
         return None, _StepFailure(call.position, call.tool_name, "the replay was stopped")
     # Logical create-once, the replay twin of the dispatch guard: the same
     # document must not be created by another run of this task.
-    if call.tool_name not in DOC_CREATE_TOOLS:
+    if call.step.tool not in DOC_CREATE_TOOLS:
         return None, None
     view = AgentConfigurableView.model_validate(run.configurable)
     if not view.user_id or not view.active_task_id:
@@ -779,7 +787,7 @@ async def _replay_or_failure(
 ) -> ToolMessage | _StepFailure:
     """Run the call through the graph; a raise or an empty result is a stopped step."""
     try:
-        message = await _replay_call(ScriptedCall(name=call.tool_name, args=call.args), run, space)
+        message = await _replay_call(ScriptedCall(name=call.step.tool, args=call.args), run, space)
     except Exception as exc:
         log.exception(
             f"{LogTag.WORKFLOW} Playbook step raised instead of returning a result",
@@ -865,7 +873,7 @@ def _record_step(
     # The record is the run's contract: a call that ran but cannot be recorded
     # stops the run as a report, never as a raise that loses the steps before it.
     try:
-        _record(run, tool_name, call.args, text)
+        ran = _record(run, call, text)
     except ValidationError as exc:
         log.exception(
             f"{LogTag.WORKFLOW} Playbook step ran but its result could not be recorded",
@@ -893,7 +901,7 @@ def _record_step(
     # This line is the model's only view of what the tool returned, and it has
     # to write the user's result from it: bounded for the model, not the record.
     shown = build_result_digest(text, max_chars=_NARRATION_RESULT_MAX_CHARS)
-    run.completed.append(f"{step.label} ({tool_name} {_shown_args(call.args)}) -> {shown}")
+    run.completed.append(f"{step.label} ({tool_name} {_shown_args(ran.args)}) -> {shown}")
     return None
 
 
@@ -987,21 +995,25 @@ def _suspect_verdict(run: _Run, narration: PlaybookNarration) -> str | None:
     return narration.reason or "the narration judged the results suspect"
 
 
-def _record(run: _Run, tool_name: str, args: Mapping[str, object], text: str) -> None:
-    """Append the call to the trace the moment it resolves.
+def _record(run: _Run, call: _StepCall, text: str) -> RecordedCall:
+    """Append the call to the trace the moment it resolves, as an agent's run records the same one.
 
     Appended before the caller decides what the result means, so a step that
     fails after a side effect is still on the record.
     """
-    run.trace.append(
-        RecordedCall(
-            tool_name=tool_name,
-            tool_category=run.registry.get_category_of_tool(tool_name),
-            args=dict(args),
-            result_digest=build_result_digest(text),
-            replayed=True,
-        )
+    name, args = unwrap_execute_call(call.step.tool, call.args)
+    category = run.registry.get_category_of_tool(name)
+    ran = RecordedCall(
+        tool_name=name,
+        tool_category="" if category == UNKNOWN_TOOL_CATEGORY else category,
+        args=args,
+        result_digest=build_result_digest(text),
+        replayed=True,
+        proxied=name != call.step.tool,
+        account=execute_call_note(call.step.tool, call.args, "account"),
     )
+    run.trace.append(ran)
+    return ran
 
 
 def _context(run: _Run, *, item: object = NO_ITEM) -> RunContext:
@@ -1165,7 +1177,9 @@ async def _structured_call(
 def _labels(steps: Sequence[PlaybookStep]) -> list[str]:
     """Every step in execution order, as positions count them."""
     return [
-        f"{step.id} (a choice)" if isinstance(step, PickStep) else f"{step.label} ({step.tool})"
+        f"{step.id} (a choice)"
+        if isinstance(step, PickStep)
+        else f"{step.label} ({step_tool(step)})"
         for step in steps
     ]
 

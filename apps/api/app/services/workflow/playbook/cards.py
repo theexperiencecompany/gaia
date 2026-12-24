@@ -11,12 +11,13 @@ from app.models.playbook_models import PickStep, PlaybookDocument, PlaybookStep
 from app.models.stream_events import ToolOutputPayload
 from app.models.workflow_execution_models import RecordedCall
 from app.services.conversation.tool_cards import fold_cards
+from app.services.workflow.playbook.record import step_tool
 from shared.py.conversation_wire import ToolDataEntry
 
 
 def _playbook_plan(steps: Sequence[PlaybookStep]) -> list[str]:
     """Name the steps on the Run playbook card: each by its tool, a choice by what it is called."""
-    return [step.id if isinstance(step, PickStep) else step.tool for step in steps]
+    return [step.id if isinstance(step, PickStep) else step_tool(step) for step in steps]
 
 
 async def build_playbook_tool_data(
@@ -43,8 +44,10 @@ async def build_playbook_tool_data(
         payloads.append(_output(lead_id, summary))
     for call in trace:
         call_id = str(uuid4())
+        # The account the call acted as is part of what it did, so a wrong one is visible.
+        args = {**call.args, "account": call.account} if call.account else call.args
         entry = await format_tool_call_entry(
-            ToolCall(name=call.tool_name, args=call.args, id=call_id),
+            ToolCall(name=call.tool_name, args=args, id=call_id),
             user_id=user_id,
         )
         if entry is None:

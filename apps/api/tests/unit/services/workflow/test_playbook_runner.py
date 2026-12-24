@@ -36,7 +36,7 @@ from app.agents.middleware.factory import (
     create_middleware_stack as real_create_middleware_stack,
 )
 from app.agents.prompts.playbook_prompts import PLAYBOOK_ASK_ELEMENT, TASK_RESULT_LAYOUT
-from app.agents.tools.core.registry import ToolRegistry
+from app.agents.tools.core.registry import UNKNOWN_TOOL_CATEGORY, ToolRegistry
 from app.agents.tools.execute.effect_claims import StoredEffect, doc_create_key
 from app.agents.tools.execute.resolver import ResolvedTool
 from app.agents.workspace.offload import mark_offload
@@ -176,7 +176,23 @@ def _tools(
         recorder.calls.append(("file_notes", {"items": items}))
         return "filed"
 
-    return {"list_events": list_events, "send_email": send_email, "file_notes": file_notes}
+    @tool
+    async def execute(
+        tool_name: Annotated[str, "Tool"],
+        data: Annotated[dict[str, Any], "Arguments"],
+        task_description: Annotated[str, "Why"] = "",
+        account: Annotated[str, "Account"] = "",
+    ) -> str:
+        """Run any tool of an app."""
+        recorder.calls.append((tool_name, {**data, "account": account}))
+        return events_result
+
+    return {
+        "list_events": list_events,
+        "send_email": send_email,
+        "file_notes": file_notes,
+        "execute": execute,
+    }
 
 
 class _FakeRegistry:
@@ -189,7 +205,9 @@ class _FakeRegistry:
         return self._tools
 
     def get_category_of_tool(self, tool_name: str) -> str:
-        return "calendar" if tool_name == "list_events" else "mail"
+        return {"list_events": "calendar", "send_email": "mail"}.get(
+            tool_name, UNKNOWN_TOOL_CATEGORY
+        )
 
 
 def _playbook(steps: Sequence[PlaybookStep]) -> PlaybookDocument:
@@ -1138,6 +1156,7 @@ class TestReplayGraphContract:
             ("list_events", {"calendar_id": "primary"})
         ]
         assert sorted(kwargs["tools_config"].initial_tool_ids) == [
+            "execute",
             "file_notes",
             "list_events",
             "send_email",
@@ -1597,6 +1616,37 @@ class TestTrace:
         # comparison that silently never happens.
         assert [call.replayed for call in result.trace] == [True, True]
 
+    async def test_a_call_through_execute_is_recorded_and_told_as_the_tool_it_ran(self) -> None:
+        recorder = _Recorder()
+        registry = _FakeRegistry(_tools(recorder))
+
+        result, _ = await _run(_playbook([_fetch_mail(account="work@acme.com")]), registry)
+
+        assert result.ok is True, result.failure
+        assert recorder.calls == [
+            ("GMAIL_FETCH_MESSAGES", {"query": "is:unread", "account": "work@acme.com"})
+        ]
+        assert result.trace == [
+            RecordedCall(
+                tool_name="GMAIL_FETCH_MESSAGES",
+                args={"query": "is:unread"},
+                result_digest='{"count": 12}',
+                replayed=True,
+                proxied=True,
+                account="work@acme.com",
+            )
+        ]
+        assert result.completed == [
+            'mail (GMAIL_FETCH_MESSAGES {"query":"is:unread"}) -> {"count": 12}'
+        ]
+
+    async def test_a_call_the_tool_takes_itself_is_not_recorded_as_proxied(self) -> None:
+        registry = _FakeRegistry(_tools(_Recorder()))
+
+        result, _ = await _run(_playbook(AGENDA_STEPS), registry)
+
+        assert {(call.proxied, call.account) for call in result.trace} == {(False, None)}
+
     async def test_a_result_that_cannot_be_recorded_stops_the_run_with_the_steps_before_it(
         self,
     ) -> None:
@@ -1803,6 +1853,19 @@ def test_a_scripted_turn_is_a_bare_tool_call_and_nothing_else() -> None:
 
 
 # --- results that are wrong without being errors ----------------------------
+
+
+def _fetch_mail(**named: str) -> ToolStep:
+    return ToolStep(
+        id="mail",
+        tool="execute",
+        args={
+            "tool_name": "GMAIL_FETCH_MESSAGES",
+            "task_description": "GMAIL_FETCH_MESSAGES",
+            "data": {"query": "is:unread"},
+            **named,
+        },
+    )
 
 
 def _past_run(
@@ -2038,6 +2101,37 @@ class TestSuspectVerdict:
             result.suspect
             == "list_events returned no items where the last replay with results returned 2"
         )
+
+    @pytest.mark.parametrize(("agent_found", "is_doubted"), [("[]", False), ("[7]", True)])
+    async def test_a_quiet_day_the_agent_had_is_known_through_execute_too(
+        self, agent_found: str, is_doubted: bool
+    ) -> None:
+        registry = _FakeRegistry(_tools(_Recorder(), events_result='{"messages": []}'))
+        agents = _past_run(
+            RecordedCall(
+                tool_name="GMAIL_FETCH_MESSAGES",
+                result_digest=f'{{"messages": {agent_found}}}',
+                proxied=True,
+            ),
+            mode=RunMode.AGENT,
+        )
+        busy = _past_run(
+            RecordedCall(
+                replayed=True,
+                tool_name="GMAIL_FETCH_MESSAGES",
+                result_digest='{"messages": [1, 2]}',
+                proxied=True,
+            )
+        )
+
+        result, _ = await _run(
+            _playbook([_fetch_mail()]),
+            registry,
+            seams=_Seams(find_previous=AsyncMock(return_value=[busy, agents])),
+        )
+
+        assert result.ok is True, result.failure
+        assert (result.suspect is not None) is is_doubted
 
     async def test_empty_with_no_previous_run_is_not_suspect(self) -> None:
         recorder = _Recorder()
