@@ -30,6 +30,7 @@ from app.agents.tools.task_tools import (
 from app.db.repositories.task_triggers import task_trigger_repository
 from app.db.repositories.tasks import TaskRepository, task_repository
 from app.services.tasks import threads
+from app.services.tasks.reading import get_task as get_task_on_page
 
 CHAT = "6812f0b3c9a14e2b7d5a9c01"
 AS_ME = RunnableConfig(configurable={"user_id": ME, "conversation_id": CHAT})
@@ -162,3 +163,34 @@ async def test_a_tick_a_removal_and_a_new_line_in_one_step_do_not_undo_each_othe
     )
     kept = {line.title: line.completed for line in await task_repository.checklist(task)}
     assert kept == {"Tick me": True, "Leave me": False, "Add me": False}
+
+
+async def _notes_of(task_id: object) -> dict[str, str]:
+    task = await get_task_on_page(ME, str(task_id))
+    return {note.kind.value: note.body for note in task.notes}
+
+
+@pytest.mark.usefixtures("world")
+@pytest.mark.parametrize(
+    ("said", "kept"),
+    [
+        ({"notes": "Room B14-Ost, 40 slides at most"}, "Room B14-Ost, 40 slides at most"),
+        ({"done_when": ["The slides are sent"]}, "- The slides are sent"),
+        ({"evidence": "Priya says so"}, "Priya says so"),
+    ],
+)
+async def test_what_they_ask_to_keep_with_their_own_to_do_is_kept(
+    said: dict[str, object], kept: str
+) -> None:
+    """Regression: the tool threw it away and answered "Created.", so GAIA said the note was saved."""
+    made = await _says(create_task, who="user", title="Thesis defence", **said)
+    notes = await _notes_of(at(made, "task", "id"))
+    assert kept in notes["canvas"]
+    # GAIA can find it again too: what it reads back names the file.
+    assert "canvas.md" in json.dumps(await _says(get_task, task_id=at(made, "task", "id")))
+
+
+@pytest.mark.usefixtures("world")
+async def test_a_to_do_of_theirs_with_nothing_to_keep_has_no_notes() -> None:
+    made = await _says(create_task, who="user", title="Buy milk")
+    assert await _notes_of(at(made, "task", "id")) == {}

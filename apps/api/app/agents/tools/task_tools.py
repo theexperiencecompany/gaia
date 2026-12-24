@@ -269,7 +269,8 @@ async def create_task(
     ] = None,
     notes: Annotated[
         str | None,
-        "Its first canvas.md, when there is something to remember already: key ids, state, context",
+        "Its first canvas.md, on the user's own tasks too: a note they asked to keep on it, or what "
+        "is worth remembering already (key ids, state, context)",
     ] = None,
     email_thread: Annotated[
         str | None,
@@ -352,7 +353,7 @@ async def create_task(
         waiting_for=step.waiting_for if step else None,
         expires_at=read_time(worth_until, "worth_until", zone) if worth_until else None,
         notes={TaskDocumentKind.CANVAS: first_canvas(title, notes, done_when or [], evidence)}
-        if is_gaias
+        if is_gaias or notes or done_when or evidence
         else {},
     )
     await refuse_a_missing_brief(user_id, request.delivery)
