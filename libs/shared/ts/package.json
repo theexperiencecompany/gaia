@@ -24,6 +24,7 @@
     "./cli": "./src/cli/index.ts",
     "./desktop-tools": "./src/desktop-tools/index.ts",
     "./markdown/*": "./src/markdown/*.ts",
+    "./billing": "./src/billing/index.ts",
     "./notifications/*": "./src/notifications/*.ts",
     "./onboarding/*": "./src/onboarding/*.ts",
     "./settings": "./src/settings/index.ts",
