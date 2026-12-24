@@ -64,6 +64,7 @@ class World:
 
     expo: respx.MockRouter
     phones: MagicMock
+    in_reach: AsyncMock
     enqueue: AsyncMock
     errors: MagicMock
     next_place: AsyncMock
@@ -72,15 +73,15 @@ class World:
 
 @pytest.fixture
 def world() -> Iterator[World]:
-    phones = MagicMock(
-        list_active_tokens=AsyncMock(return_value=[PHONE, TABLET]), deactivate=AsyncMock()
-    )
+    phones = MagicMock(deactivate=AsyncMock())
+    in_reach = AsyncMock(return_value=[PHONE, TABLET])
     pool = MagicMock(enqueue_job=AsyncMock())
     chats = MagicMock(count_unread=AsyncMock(return_value=3))
     with (
         respx.mock(assert_all_called=False) as expo,
         patch("app.services.notification.expo_push.device_token_repository", phones),
         patch("app.services.notification.expo_push.conversation_repository", chats),
+        patch("app.services.notification.expo_push.phones_in_reach", in_reach),
         patch("app.services.notification.expo_push.log.error") as errors,
         patch(
             "app.workers.tasks.push_tasks.RedisPoolManager.get_pool", AsyncMock(return_value=pool)
@@ -89,7 +90,9 @@ def world() -> Iterator[World]:
             "app.workers.tasks.push_tasks.notification_service.notify_next_place", AsyncMock()
         ) as next_place,
     ):
-        yield World(expo, phones, pool.enqueue_job, errors, next_place, chats.count_unread)
+        yield World(
+            expo, phones, in_reach, pool.enqueue_job, errors, next_place, chats.count_unread
+        )
 
 
 def _sent(**tokens: str) -> PushTickets:
@@ -109,7 +112,7 @@ async def test_every_phone_is_sent_the_message_and_its_receipts_are_checked_late
 
     assert await send_push({"job_try": 1}, MESSAGE) == "accepted:2"
 
-    world.phones.list_active_tokens.assert_awaited_once_with("u1")
+    world.in_reach.assert_awaited_once_with("u1")
     world.count_unread.assert_awaited_once_with("u1")
     request = route.calls.last.request
     # A resend after a lost answer replaces the first on the phone: both carry the notification's id.
@@ -180,7 +183,7 @@ async def test_reading_a_chat_elsewhere_sets_the_iphones_count_and_says_nothing(
 
     assert await send_badge({"job_try": 1}, "u1") == "accepted:1"
 
-    world.phones.list_active_tokens.assert_awaited_once_with("u1", platform=PlatformType.IOS)
+    world.in_reach.assert_awaited_once_with("u1", platform=PlatformType.IOS)
     world.count_unread.assert_awaited_once_with("u1")
     assert json.loads(route.calls.last.request.content) == [
         {"to": PHONE, "badge": 0},
@@ -190,7 +193,7 @@ async def test_reading_a_chat_elsewhere_sets_the_iphones_count_and_says_nothing(
 
 
 async def test_with_no_iphone_there_is_no_count_to_set(world: World) -> None:
-    world.phones.list_active_tokens.return_value = []
+    world.in_reach.return_value = []
     route = world.expo.post(SEND_URL)
 
     assert await send_badge({"job_try": 1}, "u1") == "accepted:0"
@@ -216,7 +219,7 @@ async def test_the_count_is_tried_again_while_expo_is_away_then_given_up_on(worl
 
 
 async def test_news_no_phone_is_left_to_take_goes_to_the_users_next_place(world: World) -> None:
-    world.phones.list_active_tokens.return_value = []
+    world.in_reach.return_value = []
     route = world.expo.post(SEND_URL)
 
     assert await send_push({"job_try": 1}, MESSAGE) == "accepted:0"
@@ -226,8 +229,17 @@ async def test_news_no_phone_is_left_to_take_goes_to_the_users_next_place(world:
     world.next_place.assert_awaited_once_with("n1", "u1")
 
 
+async def test_news_every_phone_refused_goes_to_the_users_next_place(world: World) -> None:
+    world.expo.post(SEND_URL).mock(return_value=_tickets(TOO_BIG, UNEXPLAINED))
+
+    assert await send_push({"job_try": 1}, MESSAGE) == "accepted:0"
+
+    world.enqueue.assert_not_awaited()
+    world.next_place.assert_awaited_once_with("n1", "u1")
+
+
 async def test_a_gone_phone_is_retired_and_any_other_refusal_is_reported(world: World) -> None:
-    world.phones.list_active_tokens.return_value = [PHONE, TABLET, OLD_PHONE]
+    world.in_reach.return_value = [PHONE, TABLET, OLD_PHONE]
     world.expo.post(SEND_URL).mock(return_value=_tickets(TOO_BIG, {**OK, "id": "t2"}, GONE))
 
     assert await send_push({"job_try": 1}, MESSAGE) == "accepted:1"
@@ -268,7 +280,7 @@ async def test_the_last_failed_send_is_given_up_on_loudly(world: World) -> None:
     )
     world.enqueue.assert_not_awaited()
     # The phone is still in reach, but Expo is not: a reminder must not end in the inbox alone.
-    world.next_place.assert_awaited_once_with("n1", "u1", skip_phone=True)
+    world.next_place.assert_awaited_once_with("n1", "u1")
 
 
 async def test_a_send_that_never_connected_says_what_stopped_it(world: World) -> None:
@@ -311,12 +323,23 @@ async def test_receipts_retire_the_phones_that_uninstalled_the_app(world: World)
     world.errors.assert_called_once_with(
         "[NOTIFICATION] Expo refused a push", code=None, reason="no details"
     )
+    # One phone has the news: a chat app would say it twice.
+    world.next_place.assert_not_awaited()
+
+
+async def test_news_no_receipt_says_arrived_goes_to_the_users_next_place(world: World) -> None:
+    world.expo.post(RECEIPTS_URL).mock(
+        return_value=httpx.Response(200, json={"data": {"t1": GONE, "t2": TOO_BIG}})
+    )
+
+    assert await check_push_receipts({"job_try": 1}, _sent(t1=PHONE, t2=TABLET)) == "read:2"
+
     world.next_place.assert_awaited_once_with("n1", "u1")
 
 
-async def test_receipts_with_every_phone_reached_send_nothing_elsewhere(world: World) -> None:
+async def test_receipts_with_a_phone_reached_send_nothing_elsewhere(world: World) -> None:
     world.expo.post(RECEIPTS_URL).mock(
-        return_value=httpx.Response(200, json={"data": {"t1": OK, "t2": TOO_BIG}})
+        return_value=httpx.Response(200, json={"data": {"t1": OK, "t2": OK}})
     )
 
     assert await check_push_receipts({"job_try": 1}, _sent(t1=PHONE, t2=TABLET)) == "read:2"
@@ -357,3 +380,11 @@ async def test_receipts_are_asked_for_again_while_expo_is_away_then_given_up_on(
         assert await check_push_receipts({"job_try": 4}, _sent(t1=PHONE)) == "expo_unavailable"
         event = dict(live)
     assert (event["outcome"], event["reason"]) == ("failed", "expo_unavailable")
+
+
+async def test_receipts_that_never_came_send_nothing_elsewhere(world: World) -> None:
+    world.expo.post(RECEIPTS_URL).mock(return_value=httpx.Response(200, json={"data": {}}))
+
+    assert await check_push_receipts({"job_try": 4}, _sent(t1=PHONE)) == "read:0"
+
+    world.next_place.assert_not_awaited()

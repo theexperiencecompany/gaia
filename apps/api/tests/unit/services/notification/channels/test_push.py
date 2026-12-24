@@ -1,6 +1,7 @@
 """The phone channel: how each kind of news arrives on a phone, what it says, opens and offers."""
 
 from collections.abc import Iterator
+import contextlib
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -261,7 +262,7 @@ async def test_a_late_push_is_dropped_once_it_is_no_longer_worth_reading(
 class World:
     """What delivering touches: the user's phones, the standing chat and the job queue."""
 
-    phones: MagicMock
+    phones: AsyncMock
     ports: MagicMock
     find_chat: AsyncMock
     log_notice: AsyncMock
@@ -273,12 +274,12 @@ class World:
 
 @pytest.fixture
 def world(fake_redis: FakeRedis) -> Iterator[World]:
-    phones = MagicMock(list_active_tokens=AsyncMock(return_value=["ExponentPushToken[a]"]))
+    phones = AsyncMock(return_value=["ExponentPushToken[a]"])
     conversations = MagicMock(find_system_conversation=AsyncMock(return_value=None))
     log_notice = AsyncMock(return_value=MagicMock(conversation_id="from-gaia"))
     pool = MagicMock(enqueue_job=AsyncMock())
     with (
-        patch.object(push, "device_token_repository", phones),
+        patch.object(push, "phones_in_reach", phones),
         patch.object(push, "conversation_repository", conversations),
         patch.object(push, "log_in_system_conversation", log_notice),
         patch.object(push, "runtime_ports") as ports,
@@ -295,7 +296,7 @@ async def _deliver(request: NotificationRequest) -> ChannelDeliveryStatus:
 
 
 async def test_a_user_with_no_phone_is_skipped_and_nothing_is_logged(world: World) -> None:
-    world.phones.list_active_tokens.return_value = []
+    world.phones.return_value = []
 
     assert await _deliver(_request(TODO)) == ChannelDeliveryStatus(
         channel_type="mobile",
@@ -323,7 +324,7 @@ async def test_the_push_opens_the_standing_chat_its_message_was_logged_in(
     assert world.log_notice.await_args is not None
     ports, chat, notice = world.log_notice.await_args.args
     assert ports is world.ports.return_value
-    world.phones.list_active_tokens.assert_awaited_once_with("u1")
+    world.phones.assert_awaited_once_with("u1")
     assert tuple(chat) == ("u1", "From GAIA", "from_gaia", existing, None)
     assert notice.id == "notice:n1"
     (sent,) = world.sent()
@@ -348,6 +349,18 @@ async def test_two_first_messages_at_once_share_one_chat(
 
     assert held == [1]
     assert await fake_redis.exists("from_gaia_chat:u1") == 0
+
+
+async def test_no_chat_is_opened_without_its_lock(world: World) -> None:
+    """Two first messages at once would open two; a push that fails here goes to the user's next place."""
+    with (
+        patch.object(push.DistributedLock, "hold", lambda _: contextlib.nullcontext(False)),
+        pytest.raises(RuntimeError, match="lock"),
+    ):
+        await _deliver(_request(TODO))
+
+    world.find_chat.assert_not_awaited()
+    world.enqueue.assert_not_awaited()
 
 
 async def test_an_approval_is_not_repeated_in_the_standing_chat(world: World) -> None:

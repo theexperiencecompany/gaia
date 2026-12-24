@@ -677,6 +677,8 @@ class World:
     #: When the user mentioned the goals memory recalls; None when memory kept no date.
     goals_mentioned_at: datetime | None = None
     chat: ChatChannel | Phone | None = CHAT
+    #: Where they are reached when their phone does not take the brief.
+    next_chat: ChatChannel | None = None
     scouts: list[ScoutResult] = field(default_factory=list)
     #: The composition model, answering from the pool; by default it groups every item by state.
     composer: AsyncMock = field(default_factory=lambda: AsyncMock(side_effect=composes_by_state))
@@ -1022,8 +1024,9 @@ def _install_seams(monkeypatch: pytest.MonkeyPatch, w: World) -> None:
         )
         return MemorySearchResult(memories=facts, has_confident_match=bool(facts))
 
-    async def chat_target(user_id: str) -> ProactiveTarget:
-        return w.chat if user_id == USER and w.chat else InApp()
+    async def chat_target(user_id: str, *, skip_phone: bool = False) -> ProactiveTarget:
+        place = w.next_chat if skip_phone else w.chat
+        return place if user_id == USER and place else InApp()
 
     async def calendar_of(user_id: str, start: datetime, end: datetime) -> object:
         if isinstance(w.calendar, CalendarGap):

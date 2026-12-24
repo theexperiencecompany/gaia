@@ -99,7 +99,14 @@ function showingUnread(isVisible: () => boolean) {
         for (const record of records)
           stored.set(record.id, { ...record, isUnread: !!record.isUnread });
       },
-      update: async () => undefined,
+      update: async (id, updates) => {
+        const record = stored.get(id);
+        if (record)
+          stored.set(id, {
+            ...record,
+            isUnread: updates.isUnread ?? record.isUnread,
+          });
+      },
       remove: async () => undefined,
     },
     fetchConversations: vi.fn(),
@@ -127,5 +134,16 @@ describe("the conversation on screen", () => {
 
     await device.sync.readOnReturn();
     expect(device.markRead).toHaveBeenCalledTimes(1);
+  });
+
+  it("is read on the next return when the server missed the first", async () => {
+    const device = showingUnread(() => true);
+    device.markRead.mockRejectedValueOnce(new Error("offline"));
+
+    await expect(device.sync.readOnReturn()).rejects.toThrow("offline");
+    expect(device.isUnread()).toBe(true);
+
+    await device.sync.readOnReturn();
+    expect(device.isUnread()).toBe(false);
   });
 });

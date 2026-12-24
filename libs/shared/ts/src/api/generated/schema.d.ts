@@ -6053,7 +6053,7 @@ export interface paths {
          * Update Chat Channel Priority
          * @description Reorder where GAIA reaches the user first.
          *
-         *     The stored list is the validated one (duplicates collapsed), and it is echoed
+         *     The stored list is the validated one (duplicates collapsed), and it is read
          *     back so the UI shows what was saved rather than what was sent.
          */
         patch: operations["user_update_chat_channel_priority"];

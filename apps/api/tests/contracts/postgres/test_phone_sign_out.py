@@ -1,5 +1,7 @@
 """A phone that is signed out or unlinked holds no session and gets no more pushes, on real Postgres."""
 
+from datetime import UTC, datetime
+
 from fastapi import Request, Response
 import pytest
 from tests.contracts.postgres.conftest import MakeUser
@@ -14,6 +16,7 @@ from app.models.user_models import AuthenticatedUser
 from app.services.mobile_device_service import sign_out_phone, unlink_phone
 from app.utils.mobile_device_tokens import hash_mobile_device_token
 
+LONG_AGO = datetime(2026, 1, 1, tzinfo=UTC)
 USER = "6812f0b3c9a14e2b7d5a91cc"
 OTHER = "6812f0b3c9a14e2b7d5a91cd"
 THIS_PHONE = "install-1"
@@ -67,10 +70,10 @@ async def _assert_only_this_phone_is_gone() -> None:
     assert not await _signed_in(USER, THIS_PHONE)
     assert await _signed_in(USER, OTHER_PHONE)
     assert await _signed_in(OTHER, THIS_PHONE)
-    assert await device_token_repository.list_active_tokens(USER) == [
+    assert await device_token_repository.list_active_since(USER, LONG_AGO) == [
         _push_token(USER, OTHER_PHONE)
     ]
-    assert await device_token_repository.list_active_tokens(OTHER) == [
+    assert await device_token_repository.list_active_since(OTHER, LONG_AGO) == [
         _push_token(OTHER, THIS_PHONE)
     ]
 
@@ -113,4 +116,6 @@ async def test_only_the_owner_can_unlink_a_phone(phone: MobileDeviceDocument) ->
     assert await unlink_phone(phone.id, OTHER) is False
 
     assert await _signed_in(USER, THIS_PHONE)
-    assert _push_token(USER, THIS_PHONE) in await device_token_repository.list_active_tokens(USER)
+    assert _push_token(USER, THIS_PHONE) in await device_token_repository.list_active_since(
+        USER, LONG_AGO
+    )
