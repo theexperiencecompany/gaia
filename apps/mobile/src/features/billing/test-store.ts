@@ -64,7 +64,8 @@ export async function readTestProducts(ids: string[]): Promise<StoreProduct[]> {
     ...product,
     displayPrice: display_price,
   }));
-  return products.filter(({ id }) => ids.includes(id));
+  const wanted = new Set(ids);
+  return products.filter(({ id }) => wanted.has(id));
 }
 
 /** The purchases whose first report to GAIA is to fail, as if the phone lost its connection. */

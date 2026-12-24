@@ -9,7 +9,7 @@ from typing import Final
 
 from app.db.repositories.subscriptions import subscription_repository
 from app.db.repositories.users import user_repository
-from app.models.payment_models import PlanDuration, Seller
+from app.models.payment_models import PlanDuration
 from app.models.user_models import UserDocument
 from app.schemas.dev_schemas import PretendPurchase, SeedDevDataRequest
 from app.services.dev_service import delete_dev_user, mint_dev_user, seed_dev_data
@@ -50,10 +50,8 @@ async def _buy_pro(user_id: str) -> str:
     """Buy the monthly plan and have it recorded; return the subscription's id with the store."""
     purchase = await sell(APPLE_PRODUCT_IDS[PlanDuration.MONTHLY], account_token(user_id))
     await record_purchase(user_id, purchase.signed)
-    bought = await subscription_repository.get_active_for_user(user_id, seller=Seller.APPLE)
-    if bought is None:
-        raise RuntimeError("the pretend store's purchase was recorded without turning Pro on")
-    return bought.seller_id
+    [subscription] = await subscription_repository.list_for_user(user_id)
+    return subscription.seller_id
 
 
 async def _make_ready(persona: Persona, email: str) -> UserDocument:

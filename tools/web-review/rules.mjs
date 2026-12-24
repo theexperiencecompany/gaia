@@ -46,6 +46,8 @@ export function collect(scopeSelector) {
   };
   const SURFACE = [".bg-sidebar", ".bg-panel", ".bg-card", ".bg-inset", ".bg-raised", ".bg-pane", ".bg-glass", ".bg-sunken"];
   const FLOATING = ".popover,.dropdown__popover,.select__popover,.combo-box__popover,.modal__dialog";
+  /** Keeps dark's colours in light: a photo, a black surface, and a navbar still clear over a photo hero (tokens.css). */
+  const MEDIA = ".on-media,.bg-void,:root:has([data-photo-hero]) [data-nav-clear]";
   const IGNORED = "script,style,noscript,nextjs-portal,[data-theme-tweaker],[data-sileo-viewport],[data-replica]";
   const name = (el) => String(el.className?.baseVal ?? el.className).trim().slice(0, 160) || el.tagName.toLowerCase();
   const label = (el) => (el.getAttribute("aria-label") || el.innerText || el.getAttribute("placeholder") || "").replace(/\s+/g, " ").trim().slice(0, 40);
@@ -110,7 +112,7 @@ export function collect(scopeSelector) {
       }
     }
     const covered = [...el.querySelectorAll("img,canvas,video"), ...(el.parentElement?.querySelectorAll(":scope > img") ?? [])].some((m) => m.getBoundingClientRect().width > rect.width * 0.8);
-    const media = Boolean(el.closest(".on-media,.bg-void,[style*='--picked']")) || covered;
+    const media = Boolean(el.closest(`${MEDIA},[style*='--picked']`)) || covered;
     const plain = !media && fill[3] > 0.99 && faint(el) > 0.99;
     boxes.push({ cls: name(el), text: label(el), ...place(rect), round, at, plain, covered, floating: el.matches(FLOATING), off, field: el.matches("input,textarea,.input") });
   }
@@ -140,7 +142,7 @@ export function collect(scopeSelector) {
     const opacity = faint(el);
     const size = Number.parseFloat(style.fontSize);
     const [r, g, b, a] = rgba(style.color);
-    texts.push({ cls: name(el), text: walker.currentNode.textContent.trim().slice(0, 40), ...place(box), colour: [r, g, b, a * opacity], media: Boolean(el.closest(".on-media,.bg-void,:root:has([data-photo-hero]) [data-nav-clear]")), large: size >= 24 || (size >= 18.6 && Number(style.fontWeight) >= 700) });
+    texts.push({ cls: name(el), text: walker.currentNode.textContent.trim().slice(0, 40), ...place(box), colour: [r, g, b, a * opacity], media: Boolean(el.closest(MEDIA)), large: size >= 24 || (size >= 18.6 && Number(style.fontWeight) >= 700) });
   }
 
   const probe = document.body.appendChild(document.createElement("i"));
