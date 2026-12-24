@@ -7,6 +7,11 @@
  * in React Native (mobile) and Edge runtime (OG image generation).
  */
 
+import * as fs from "node:fs";
+import * as path from "node:path";
+// ESM-compatible directory resolution
+import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 // Solid-rounded: tool category icons (filled style)
 // Stroke-rounded: UI icons (outline style — matches @hugeicons default)
 // biome-ignore lint/plugin/no-direct-gaia-icons-import: offline generator reads the icon package's path data directly
@@ -229,14 +234,8 @@ import {
   Xml01Icon,
   ZapIcon,
 } from "@theexperiencecompany/gaia-icons/solid-rounded";
-
-import * as fs from "fs";
-import * as path from "path";
-// ESM-compatible directory resolution
-import { dirname } from "path";
 import * as React from "react";
 import * as ReactDOMServer from "react-dom/server";
-import { fileURLToPath } from "url";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);

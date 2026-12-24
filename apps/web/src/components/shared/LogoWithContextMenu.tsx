@@ -138,7 +138,7 @@ export function LogoWithContextMenu({
             a.download = fileName;
             document.body.appendChild(a);
             a.click();
-            document.body.removeChild(a);
+            a.remove();
           } finally {
             URL.revokeObjectURL(pngObjectUrl);
           }

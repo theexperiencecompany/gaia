@@ -228,7 +228,6 @@ export default function TodoListPage({ filters }: Readonly<TodoListPageProps>) {
           projects={projects}
           selectedTodoId={selectedTodoId ?? undefined}
           onTodoClick={handleTodoClick}
-          onRefresh={refresh}
           onPrefetchWorkflow={handlePrefetchWorkflow}
           scrollElement={scrollElement}
           timezone={user?.timezone ?? undefined}

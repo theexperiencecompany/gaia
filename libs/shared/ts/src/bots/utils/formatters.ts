@@ -144,7 +144,7 @@ export function escapeHtmlAttr(text: string): string {
  */
 export function htmlToPlainText(html: string): string {
   return html
-    .replaceAll(/<[^>]+>/g, "")
+    .replaceAll(/<[^<>]+>/g, "")
     .replaceAll(/&lt;/g, "<")
     .replaceAll(/&gt;/g, ">")
     .replaceAll(/&quot;/g, '"')
@@ -291,7 +291,7 @@ export function convertToTelegramHtml(text: string): string {
 
   out = escapeHtml(out)
     // Block structure (line-anchored). `>` is `&gt;` now, after escaping.
-    .replaceAll(/^(\s*)[-*+][ \t]+/gm, "$1• ") // bullets → •
+    .replaceAll(/^([ \t]*)[-*+][ \t]+/gm, "$1• ") // bullets → •
     .replaceAll(/^#{1,6}[ \t]+(.+)$/gm, "<b>$1</b>") // headings → bold
     .replaceAll(/^[-_]{3,}$/gm, ""); // horizontal rule → remove
 

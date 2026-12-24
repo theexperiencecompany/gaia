@@ -23,7 +23,7 @@ function download(url: string, name: string) {
   link.rel = "noopener";
   document.body.appendChild(link);
   link.click();
-  document.body.removeChild(link);
+  link.remove();
 }
 
 /** Opening, downloading and sharing one of a conversation's files. */

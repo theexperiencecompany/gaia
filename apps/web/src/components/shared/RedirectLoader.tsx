@@ -11,7 +11,6 @@ import {
 
 interface RedirectLoaderProps {
   url: string;
-  external?: boolean;
   replace?: boolean;
 }
 

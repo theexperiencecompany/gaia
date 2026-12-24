@@ -112,7 +112,9 @@ const ShellTitleBar = ({ collapsed, showControls }: ShellTitleBarProps) => {
   );
 };
 
-export function MainLayoutShell({ children }: { children: ReactNode }) {
+export function MainLayoutShell({
+  children,
+}: Readonly<{ children: ReactNode }>) {
   const deletion = useCurrentUser()?.deletion;
   // Nothing of the app mounts behind it: every request but restore would be refused.
   if (deletion) return <LockedShell eraseAfter={deletion.erase_after} />;
@@ -125,7 +127,7 @@ function RecheckUser() {
   return null;
 }
 
-function LockedShell({ eraseAfter }: { eraseAfter: string }) {
+function LockedShell({ eraseAfter }: Readonly<{ eraseAfter: string }>) {
   return (
     <>
       <Toaster position="top-right" />
@@ -137,7 +139,7 @@ function LockedShell({ eraseAfter }: { eraseAfter: string }) {
   );
 }
 
-function AppShell({ children }: { children: ReactNode }) {
+function AppShell({ children }: Readonly<{ children: ReactNode }>) {
   const { isOpen, isMobileOpen, setOpen, setMobileOpen } = useLayoutSidebar();
   const isMobile = useIsMobile();
   const [defaultOpen, setDefaultOpen] = useState(true);

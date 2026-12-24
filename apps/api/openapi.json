@@ -36781,7 +36781,7 @@
     "contact": {
       "email": "hi@heygaia.io",
       "name": "The Experience Company",
-      "url": "http://heygaia.io/"
+      "url": "https://heygaia.io/"
     },
     "description": "Backend for General-purpose AI assistant (GAIA)",
     "title": "GAIA API",
