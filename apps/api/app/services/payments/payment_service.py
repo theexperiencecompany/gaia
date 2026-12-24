@@ -72,6 +72,8 @@ from app.services.payments.subscription_events import (
 )
 from shared.py.wide_events import log
 
+INVOICE_NOT_FOUND = "Invoice not found"
+
 
 class CheckoutScanOutcome(StrEnum):
     """Why a verify found no subscription behind the user's checkout sessions.
@@ -875,11 +877,11 @@ class DodoPaymentService:
         subscriptions = await subscription_repository.list_for_user(user_id)
         own_ids = {sub.dodo_subscription_id for sub in subscriptions if sub.dodo_subscription_id}
         if not own_ids:
-            raise HTTPException(404, "Invoice not found")
+            raise HTTPException(404, INVOICE_NOT_FOUND)
         try:
             payment = await asyncio.to_thread(self.client.payments.retrieve, payment_id)
         except NotFoundError as e:
-            raise HTTPException(404, "Invoice not found") from e
+            raise HTTPException(404, INVOICE_NOT_FOUND) from e
         except Exception as e:
             log.error(
                 f"{LogTag.PAYMENT} Error retrieving payment for invoice",
@@ -890,7 +892,7 @@ class DodoPaymentService:
             )
             raise HTTPException(502, f"Payment service error: {e!s}") from e
         if getattr(payment, "subscription_id", None) not in own_ids:
-            raise HTTPException(404, "Invoice not found")
+            raise HTTPException(404, INVOICE_NOT_FOUND)
 
         def _download() -> bytes:
             return self.client.invoices.payments.retrieve(payment_id).read()
@@ -898,7 +900,7 @@ class DodoPaymentService:
         try:
             return await asyncio.to_thread(_download)
         except NotFoundError as e:
-            raise HTTPException(404, "Invoice not found") from e
+            raise HTTPException(404, INVOICE_NOT_FOUND) from e
         except Exception as e:
             log.error(
                 f"{LogTag.PAYMENT} Error downloading invoice PDF",
@@ -932,6 +934,10 @@ class DodoPaymentService:
         payments = await self.get_payment_history(user_id, history_limit)
         # Apple's price is its own, in the buyer's currency; the catalogue holds the web's.
         price = _price_paid(subscription) if subscription.seller is Seller.APPLE else None
+        charged = price or plan
+        billing_cycle = plan.duration if plan else None
+        if price:
+            billing_cycle = price.billing_cycle
 
         return SubscriptionDetails(
             plan_type=PlanType.PRO,
@@ -939,9 +945,9 @@ class DodoPaymentService:
             status=_subscription_status(subscription.status),
             seller=subscription.seller,
             plan_name=plan.name if plan else None,
-            amount=price.amount if price else plan.amount if plan else None,
-            currency=price.currency if price else plan.currency if plan else None,
-            billing_cycle=price.billing_cycle if price else plan.duration if plan else None,
+            amount=charged.amount if charged else None,
+            currency=charged.currency if charged else None,
+            billing_cycle=billing_cycle,
             next_billing_date=subscription.next_billing_date,
             cancel_at_next_billing_date=bool(subscription.cancel_at_next_billing_date),
             payments=payments,

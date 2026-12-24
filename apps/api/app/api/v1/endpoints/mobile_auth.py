@@ -111,7 +111,7 @@ class QrUnlinkResponse(BaseModel):
     ok: bool
 
 
-@router.post("/qr", response_model=QrCreateResponse)
+@router.post("/qr")
 async def create_qr_login(
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> QrCreateResponse:
@@ -128,7 +128,7 @@ async def create_qr_login(
     return QrCreateResponse(code=code, expires_in=QR_TTL_SECONDS)
 
 
-@router.post("/qr/claim", response_model=QrClaimResponse, responses=error_responses({410: "Gone"}))
+@router.post("/qr/claim", responses=error_responses({410: "Gone"}))
 async def claim_qr_login(payload: QrClaimRequest) -> QrClaimResponse:
     """Consume a QR code once, link the phone and return the token it signs in with."""
     log.set(operation="mobile_qr_claim")
@@ -177,7 +177,7 @@ async def _link_phone(user_id: str, phone: PhoneIdentity) -> str:
     return token
 
 
-@router.get("/devices", response_model=QrDevicesResponse)
+@router.get("/devices")
 async def list_mobile_devices(
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> QrDevicesResponse:
@@ -202,7 +202,6 @@ async def list_mobile_devices(
 
 @router.delete(
     "/devices/{device_id}",
-    response_model=QrUnlinkResponse,
     responses=error_responses({404: "Not Found"}),
 )
 async def unlink_mobile_device(

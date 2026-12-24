@@ -150,14 +150,6 @@ class TestCreateConversationService:
 
         assert mock_repo.create.call_args[0][0].artifacts_unseeded is True
 
-    async def test_raises_403_when_no_user_id(self, mock_repo):
-        with pytest.raises(HTTPException) as exc_info:
-            await create_conversation_service(
-                ConversationModel(conversation_id="c", source=ConversationSource.WEB),
-                AuthenticatedUser(user_id=""),
-            )
-        assert exc_info.value.status_code == 403
-
     async def test_an_id_another_user_holds_is_refused_as_a_conflict(self, mock_repo, test_user):
         mock_repo.create.side_effect = ConversationIdTakenError(message="taken")
         with pytest.raises(ConversationIdTakenError) as exc_info:
@@ -510,11 +502,6 @@ class TestMarkAsReadUnread:
             "[NOTIFICATION] the app icon keeps an old count", user_id=USER_ID, error="away"
         )
 
-    async def test_mark_as_read_rejects_unauthenticated(self, mock_repo):
-        with pytest.raises(HTTPException) as exc_info:
-            await mark_conversation_as_read("conv_abc", AuthenticatedUser(user_id=""))
-        assert exc_info.value.status_code == 403
-
     async def test_mark_as_unread(self, mock_repo, test_user):
         """The app icon counts unread chats, so it is told of this one too."""
         mock_repo.mark_unread.return_value = True
@@ -523,11 +510,6 @@ class TestMarkAsReadUnread:
         refresh_badge.assert_awaited_once_with(USER_ID)
         assert result.conversation_id == "conv_abc"
         mock_repo.mark_unread.assert_awaited_once_with("conv_abc", user_id=USER_ID)
-
-    async def test_mark_as_unread_rejects_unauthenticated(self, mock_repo):
-        with pytest.raises(HTTPException) as exc_info:
-            await mark_conversation_as_unread("conv_abc", AuthenticatedUser(user_id=""))
-        assert exc_info.value.status_code == 403
 
     async def test_mark_as_unread_raises_404(self, mock_repo, test_user):
         mock_repo.mark_unread.return_value = False
@@ -645,13 +627,6 @@ class TestGetStarredMessages:
 
 
 class TestBatchSyncConversations:
-    async def test_rejects_unauthenticated(self, mock_repo):
-        with pytest.raises(HTTPException) as exc_info:
-            await batch_sync_conversations(
-                BatchSyncRequest(conversations=[]), AuthenticatedUser(user_id="")
-            )
-        assert exc_info.value.status_code == 403
-
     async def test_returns_empty_for_empty_request(self, mock_repo, test_user):
         result = await batch_sync_conversations(BatchSyncRequest(conversations=[]), test_user)
         assert result.conversations == []

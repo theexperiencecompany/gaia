@@ -116,9 +116,8 @@ class SandboxPool:
         and the Redis lease then serializes against the other pods. Failing
         to take the Redis lease raises rather than proceeding silently.
         """
-        async with await self.get_lock(user_id):
-            async with _redis_user_lock(user_id):
-                yield
+        async with await self.get_lock(user_id), _redis_user_lock(user_id):
+            yield
 
     def _publish_size(self) -> None:
         """Recompute per-shard pool occupancy and publish to Prometheus.
@@ -131,7 +130,7 @@ class SandboxPool:
         counts: dict[int, int] = {}
         # Snapshot keys: a concurrent put/evict from another user's acquire can
         # mutate _entries, and iterating a dict mid-mutation raises RuntimeError.
-        for user_id in list(self._entries):
+        for user_id in tuple(self._entries):
             shard = shard_for(user_id)
             counts[shard] = counts.get(shard, 0) + 1
         for shard, n in counts.items():

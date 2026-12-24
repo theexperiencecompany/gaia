@@ -65,6 +65,10 @@ from shared.py.analytics.catalog.auth import UserLoggedOut
 from shared.py.analytics.catalog.settings import ProfileUpdated
 from shared.py.wide_events import log
 
+PROFILE_UPDATED = "profile updated"
+LOGGED_OUT = "logged out"
+
+
 router = APIRouter()
 
 #: ``AuthenticatedUser``'s per-auth-path flags — see ``get_me`` for why they are
@@ -163,7 +167,7 @@ async def update_me(
         for field, changed in (("name", name is not None), ("picture", picture_upload is not None))
         if changed
     ]
-    log.audit("profile updated", actor=user_id, changed_fields=changed_fields)
+    log.audit(PROFILE_UPDATED, actor=user_id, changed_fields=changed_fields)
     capture(
         UserId(user_id),
         ProfileUpdated(
@@ -193,7 +197,7 @@ async def update_user_name(
             raise HTTPException(status_code=400, detail="Invalid user ID")
 
         updated_user = await update_user_profile(user_id=user_id, name=name)
-        log.audit("profile updated", actor=user_id, changed_fields=["name"])
+        log.audit(PROFILE_UPDATED, actor=user_id, changed_fields=["name"])
         capture(UserId(user_id), ProfileUpdated(changed_field_count=1))
         log.set(outcome="success")
         return updated_user
@@ -242,7 +246,7 @@ async def update_user_timezone(
         await set_user_timezone(user_id, user_timezone.strip())
 
         schedule_account_sync(user_id)
-        log.audit("profile updated", actor=user_id, changed_fields=["timezone"])
+        log.audit(PROFILE_UPDATED, actor=user_id, changed_fields=["timezone"])
         capture(UserId(user_id), ProfileUpdated(changed_field_count=1))
         log.set(outcome="success")
         return UpdateTimezoneResponse(
@@ -358,7 +362,7 @@ async def update_holo_card_colors(
             raise HTTPException(status_code=404, detail="User not found")
 
         log.audit(
-            "profile updated",
+            PROFILE_UPDATED,
             actor=user_id,
             changed_fields=["overlay_color", "overlay_opacity"],
         )
@@ -408,14 +412,14 @@ async def logout(
         log.set(operation="logout")
         await sign_out_phone(phone_token)
         capture(UserId(user.user_id), UserLoggedOut())
-        log.audit("logged out", actor=user.user_id, mode="phone")
+        log.audit(LOGGED_OUT, actor=user.user_id, mode="phone")
         return LogoutResponse(logout_url=None)
     # Local mode: no hosted session to revoke; the JWT dies with the cookie.
     # This route still passes the auth middleware, so a valid session is
     # required to reach this point.
     if settings.deployment.local_auth:
         log.set(operation="logout")
-        log.audit("logged out", actor=user.user_id, mode="local")
+        log.audit(LOGGED_OUT, actor=user.user_id, mode="local")
         # No logout_url: there is no hosted logout page, so the client stays put
         # and drops its state. The cookie still dies here, not client-side.
         clear_session_cookie(response, request, name=LOCAL_SESSION_COOKIE)
@@ -461,7 +465,7 @@ async def logout(
             else await asyncio.to_thread(session.get_logout_url)
         )
 
-        log.audit("logged out", actor=user_id)
+        log.audit(LOGGED_OUT, actor=user_id)
 
         clear_session_cookie(response, request, name=WOS_SESSION_COOKIE)
 

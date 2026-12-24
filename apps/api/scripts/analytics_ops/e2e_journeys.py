@@ -66,6 +66,9 @@ from shared.py.conversation_wire import ReplyOutcome
 from .dodo_webhook import DODO_WEBHOOK_PATH, dodo_payment_events, signed_dodo_webhook
 from .posthog_api import REPO_ROOT
 
+DEV_USERS_PATH = "/dev/users"
+
+
 DEV_USER_HEADER = "X-Dev-User"
 BOT_PLATFORM = "telegram"
 WEBHOOK_SECRET_ENV = "DODO_WEBHOOK_PAYMENTS_SECRET"
@@ -147,7 +150,7 @@ def mint(stack: Stack) -> None:
         deleted = api.delete(f"/dev/users/{stack.email}")
         if deleted.status_code not in (HTTPStatus.OK, HTTPStatus.NOT_FOUND):
             _expect(deleted, HTTPStatus.OK)
-        minted = _expect(api.post("/dev/users", json={"email": stack.email}), HTTPStatus.OK)
+        minted = _expect(api.post(DEV_USERS_PATH, json={"email": stack.email}), HTTPStatus.OK)
     stack.user_id = UserId(str(minted.json()["id"]))
 
 
@@ -343,7 +346,7 @@ def artifact(stack: Stack) -> None:
         slug = link["slug"]
         _expect(api.get(f"/l/{slug}"), HTTPStatus.OK)
         # the page's open beacon, from a reader who is not the owner
-        _expect(api.post("/dev/users", json={"email": ARTIFACT_READER}), HTTPStatus.OK)
+        _expect(api.post(DEV_USERS_PATH, json={"email": ARTIFACT_READER}), HTTPStatus.OK)
         _expect(
             api.post(f"/l/{slug}/opened", headers={DEV_USER_HEADER: ARTIFACT_READER}),
             HTTPStatus.NO_CONTENT,
@@ -369,8 +372,8 @@ def link_share(stack: Stack) -> None:
         target = {"target": {"type": "todo_deliverable", "id": todo["id"]}}
         link = _expect(api.post("/l", json=target, headers=stack.browser()), HTTPStatus.OK).json()
         slug = link["slug"]
-        _expect(api.post("/dev/users", json={"email": ARTIFACT_READER}), HTTPStatus.OK)
-        _expect(api.post("/dev/users", json={"email": LINK_STRANGER}), HTTPStatus.OK)
+        _expect(api.post(DEV_USERS_PATH, json={"email": ARTIFACT_READER}), HTTPStatus.OK)
+        _expect(api.post(DEV_USERS_PATH, json={"email": LINK_STRANGER}), HTTPStatus.OK)
         _expect(
             api.post(
                 f"/l/{slug}/opened",
