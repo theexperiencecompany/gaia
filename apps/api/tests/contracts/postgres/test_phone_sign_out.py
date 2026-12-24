@@ -72,6 +72,9 @@ async def _assert_only_this_phone_is_gone() -> None:
     assert not await _signed_in(USER, THIS_PHONE)
     assert await _signed_in(USER, OTHER_PHONE)
     assert await _signed_in(OTHER, THIS_PHONE)
+    # The row itself: an unlinked phone's token is out of reach even when it is left behind.
+    this_token = _push_token(USER, THIS_PHONE)
+    assert await device_token_repository.get(this_token, user_id=USER) is None
     assert await device_token_repository.list_active_since(USER, LONG_AGO) == [
         _push_token(USER, OTHER_PHONE)
     ]
