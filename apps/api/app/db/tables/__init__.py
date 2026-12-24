@@ -10,6 +10,7 @@ from app.db.tables import (
     connected_apps,
     content,
     conversations,
+    deleted_accounts,
     devices,
     identity,
     integrations,
@@ -44,6 +45,7 @@ TABLE_MODULES = (
     release,
     outbox,
     account_deletions,
+    deleted_accounts,
     rollback_log,
     vectors,
 )

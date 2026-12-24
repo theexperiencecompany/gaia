@@ -166,7 +166,10 @@ _provision_inbox_desk = func(arq_task(provision_inbox_desk_task), name=PROVISION
 _provision_app_learner = func(arq_task(provision_app_learner_task), name=PROVISION_APP_LEARNER_TASK)
 # Named from the constant the connect path enqueues by.
 _learn_scout = func(arq_task(learn_scout_task), name=LEARN_SCOUT_TASK)
-_forget_scout = func(arq_task(forget_scout_task), name=FORGET_SCOUT_TASK)
+# Only drops what a disconnected app left behind.
+_forget_scout = func(
+    arq_task(forget_scout_task, runs_for_leaving_owner=True), name=FORGET_SCOUT_TASK
+)
 _resume_paused_work = func(arq_task(resume_paused_work_task), name=RESUME_PAUSED_WORK_TASK)
 _resume_waiter = func(
     arq_task(resume_waiter), name=RESUME_WAITER_TASK, max_tries=RESUME_WAITER_MAX_TRIES

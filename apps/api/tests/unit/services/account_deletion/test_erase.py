@@ -11,6 +11,7 @@ import pytest
 import time_machine
 from workos.exceptions import NotFoundException
 
+from app.constants.providers import CredentialProviderName
 from app.models.payment_models import PlanType
 from app.models.user_models import (
     OnboardingPreferences,
@@ -122,7 +123,7 @@ async def test_no_step_runs_while_dodo_could_still_charge(rows: SimpleNamespace)
 async def test_a_failed_step_keeps_the_rows_and_the_others_still_run(rows: SimpleNamespace) -> None:
     first, second, third = AsyncMock(), AsyncMock(), AsyncMock()
     first.side_effect, third.side_effect = RuntimeError("away"), ValueError("bad")
-    steps = (Step("files", first), Step("e2b", second), Step("workos", third))
+    steps = (Step("files", first), Step("sandbox", second), Step("workos", third))
     with (
         patch.object(erase, "STEPS", steps),
         patch.object(erase, "log") as log,
@@ -288,21 +289,40 @@ async def test_every_chat_account_is_unlinked() -> None:
     unlink.assert_awaited_once_with(UID, "telegram")
 
 
-async def test_every_sandbox_is_killed() -> None:
+def _provider(name: CredentialProviderName, key: str | None) -> AsyncMock:
+    """Stand in for the credential store: the key saved in Settings or the environment, or none."""
+
+    async def resolve(asked: CredentialProviderName) -> SimpleNamespace | None:
+        assert asked is name
+        return None if key is None else SimpleNamespace(api_key=key)
+
+    return AsyncMock(side_effect=resolve)
+
+
+@pytest.mark.parametrize(("key", "local"), [("saved", False), (None, True)])
+async def test_every_sandbox_is_killed_in_e2b_and_on_this_machine(
+    key: str | None, local: bool
+) -> None:
+    mine = SimpleNamespace(kill=AsyncMock())
+    deployment = SimpleNamespace(local_code_sandbox=local)
     with (
         patch.object(
             erase.e2b_sandbox_repository, "sandbox_ids_for_user", AsyncMock(return_value=["a", "b"])
         ) as ids,
         patch.object(erase.AsyncSandbox, "kill", AsyncMock()) as kill,
-        patch.object(erase.settings, "E2B_API_KEY", "key"),
-        patch.object(erase.settings, "E2B_DOMAIN", "e2b.test"),
+        patch.object(erase, "resolve_provider", _provider(CredentialProviderName.E2B, key)),
+        patch.object(erase, "get_local_sandbox", return_value=mine) as found,
+        patch.object(
+            erase, "settings", SimpleNamespace(E2B_DOMAIN="e2b.test", deployment=deployment)
+        ),
     ):
-        await _STEP["e2b"](USER)
+        await _STEP["sandbox"](USER)
     ids.assert_awaited_once_with(UID)
     assert kill.await_args_list == [
-        call("a", api_key="key", domain="e2b.test"),
-        call("b", api_key="key", domain="e2b.test"),
+        call(sandbox, api_key=key, domain="e2b.test") for sandbox in ("a", "b")
     ]
+    assert mine.kill.await_count == int(local)
+    assert found.call_args_list == ([call(UID)] if local else [])
 
 
 @pytest.mark.parametrize("configured", [True, False])
@@ -310,7 +330,7 @@ async def test_composio_and_resend_are_asked_only_where_they_are_set_up(configur
     value = "set" if configured else None
     composio = MagicMock(delete_every_connected_account=AsyncMock())
     with (
-        patch.object(erase.settings, "COMPOSIO_KEY", value),
+        patch.object(erase, "resolve_provider", _provider(CredentialProviderName.COMPOSIO, value)),
         patch.object(erase.settings, "RESEND_AUDIENCE_ID", value),
         patch.object(erase, "get_composio_service", return_value=composio),
         patch.object(erase, "remove_marketing_contact", AsyncMock()) as contact,

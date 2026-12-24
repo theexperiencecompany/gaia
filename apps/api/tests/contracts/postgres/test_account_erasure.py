@@ -71,7 +71,7 @@ def outside() -> Iterator[Outside]:
         with (
             patch.object(erase, "get_async_workos_client") as workos,
             patch.object(erase.settings, "RESEND_AUDIENCE_ID", "aud"),
-            patch.object(erase.settings, "COMPOSIO_KEY", None),
+            patch.object(erase, "resolve_provider", AsyncMock(return_value=None)),
             patch.object(erase.payment_service, "get_payment_history", AsyncMock(return_value=[])),
             patch.object(lifecycle, "is_enabled", AsyncMock(return_value=True)),
         ):

@@ -1142,6 +1142,8 @@ async def _resume_holding_lock(
         return f"not_found:{todo_id}"
     if doc.completed:
         return f"completed:{todo_id}"
+    if await is_being_deleted(doc.user_id):
+        return f"skipped:{todo_id} (account being deleted)"
     try:
         user_data, _ = await _load_user_with_tz(doc.user_id)
     except OwnerNotFoundError as missing:
@@ -1218,6 +1220,8 @@ async def continue_tracked_todo(
         doc = await todo_repository.get_by_id(paused.todo_id)
         if doc is None:
             return f"not_found:{paused.todo_id}"
+        if await is_being_deleted(doc.user_id):
+            return f"skipped:{paused.todo_id} (account being deleted)"
         user_data, _ = await _load_user_with_tz(doc.user_id)
         await run_todo_on_executor(
             TodoRunRequest(

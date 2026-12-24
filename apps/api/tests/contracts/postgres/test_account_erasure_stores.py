@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 import json
 from pathlib import Path
 import re
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from composio import Composio
 from dodopayments import DodoPayments
@@ -26,6 +26,7 @@ from tests.helpers import ensure_postgres_conversation, present, worker_database
 from workos import AsyncWorkOSClient
 
 from app.agents.core.graph_builder.checkpointer_manager import CheckpointerManager
+from app.config.deployment import BlobStoreKind
 from app.config.settings import settings
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.device_tokens import device_token_repository
@@ -38,6 +39,7 @@ from app.models.user_models import (
     OnboardingPhase,
     OnboardingPreferences,
     UserDocument,
+    UserUpdate,
 )
 from app.scripts.delete_user_account import rows_to_delete
 from app.services import conversation_service
@@ -46,6 +48,7 @@ from app.services.account_deletion.erase import ErasureIncompleteError, erase_ac
 from app.services.composio.composio_service import ComposioService
 from app.services.composio.langchain_composio_service import LangchainProvider
 from app.services.payments.payment_service import payment_service
+from app.services.sandbox.local_sandbox import LocalDockerSandbox
 from shared.py.ids import new_object_id
 
 AT = datetime(2026, 6, 1, tzinfo=UTC)
@@ -146,7 +149,7 @@ def servers(
     return respx.MockRouter(assert_all_called=True)
 
 
-async def person_to_erase(engine: AsyncEngine) -> UserDocument:
+async def person_to_erase(engine: AsyncEngine, *, subscribed: bool = True) -> UserDocument:
     user = await user_repository.create(
         UserDocument(email=f"{new_object_id()}@gaia.dev", name="Gone", timezone="Asia/Kolkata")
     )
@@ -163,24 +166,33 @@ async def person_to_erase(engine: AsyncEngine) -> UserDocument:
         platform=PlatformType.IOS,
         device_id="iphone-15",
     )
-    await subscription_repository.create(
-        SubscriptionDocument(
-            dodo_subscription_id=f"sub_{user.id}",
-            user_id=user.id,
-            product_id="pdt_pro",
-            status=SubscriptionStatus.CANCELLED,
-            created_at=AT,
+    if subscribed:
+        await subscription_repository.create(
+            SubscriptionDocument(
+                dodo_subscription_id=f"sub_{user.id}",
+                user_id=user.id,
+                product_id="pdt_pro",
+                status=SubscriptionStatus.CANCELLED,
+                created_at=AT,
+            )
         )
-    )
     return present(await user_repository.get(user.id))
+
+
+async def _checkpoints(engine: AsyncEngine, *threads: str) -> None:
+    async with engine.begin() as connection:
+        await connection.execute(
+            text(
+                "INSERT INTO checkpoints (thread_id, checkpoint_ns, checkpoint_id, checkpoint)"
+                " VALUES (:thread, '', '1', '{}')"
+            ),
+            [{"thread": thread} for thread in threads],
+        )
 
 
 async def _leaving_person(engine: AsyncEngine, mount: Path) -> UserDocument:
     user = await person_to_erase(engine)
     async with engine.begin() as connection:
-        await connection.execute(
-            text("UPDATE users SET picture = :url WHERE id = :id"), {"url": PHOTO, "id": user.id}
-        )
         await connection.execute(
             text("UPDATE subscriptions SET status = 'active' WHERE user_id = :id"), {"id": user.id}
         )
@@ -191,19 +203,12 @@ async def _leaving_person(engine: AsyncEngine, mount: Path) -> UserDocument:
             ),
             {"id": user.id},
         )
-        [conversation_id] = await conversation_repository.ids_for_user(user.id)
-        for thread in (conversation_id, f"executor_{conversation_id}", f"beside_{user.id}"):
-            await connection.execute(
-                text(
-                    "INSERT INTO checkpoints (thread_id, checkpoint_ns, checkpoint_id, checkpoint)"
-                    " VALUES (:thread, '', '1', '{}')"
-                ),
-                {"thread": thread},
-            )
+    [conversation_id] = await conversation_repository.ids_for_user(user.id)
+    await _checkpoints(engine, conversation_id, f"executor_{conversation_id}", f"beside_{user.id}")
     for tree in ("users", "skills"):
         (mount / tree / user.id).mkdir(parents=True)
         (mount / tree / user.id / "notes.md").write_text("mine")
-    return present(await user_repository.refresh(user.id))
+    return present(await user_repository.update(user.id, UserUpdate(picture=PHOTO)))
 
 
 def _composio_page(ids: list[str]) -> httpx.Response:
@@ -280,6 +285,60 @@ async def test_every_store_is_emptied_through_its_own_client(
             {"thread": f"beside_{user.id}"},
         )
     assert await rows_to_delete(user.id) == {}
+
+
+#: Every key a self-hosted GAIA may leave unset.
+_HOSTED_ONLY = (
+    "DODO_PAYMENTS_API_KEY",
+    "COMPOSIO_KEY",
+    "E2B_API_KEY",
+    "RESEND_API_KEY",
+    "RESEND_AUDIENCE_ID",
+    "POSTHOG_PROJECT_TOKEN",
+    "POSTHOG_PERSONAL_API_KEY",
+    "POSTHOG_PROJECT_ID",
+    "LANGFUSE_PUBLIC_KEY",
+    "LANGFUSE_SECRET_KEY",
+    "LANGFUSE_HOST",
+)
+
+
+async def test_a_member_of_a_self_hosted_gaia_with_no_outside_service_is_erased_whole(
+    pg_engine: AsyncEngine,
+    servers: respx.MockRouter,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name in _HOSTED_ONLY:
+        monkeypatch.setattr(settings, name, None)
+    monkeypatch.setattr(settings, "ENV", "selfhost")
+    monkeypatch.setattr(settings, "AUTH_MODE", "local")
+    monkeypatch.setattr(settings, "BLOB_STORE", BlobStoreKind.LOCAL)
+    monkeypatch.setattr(settings, "LOCAL_CODE_SANDBOX", True)
+    monkeypatch.setattr(settings, "LOCAL_FILE_STORAGE_PATH", str(tmp_path / "files"))
+    monkeypatch.setattr("app.services.blob_store._is_mountpoint", lambda _path: True)
+    user, member = [await person_to_erase(pg_engine, subscribed=False) for _ in range(2)]
+    [conversation_id] = await conversation_repository.ids_for_user(user.id)
+    await _checkpoints(pg_engine, conversation_id)
+    trees = [tmp_path / tree for tree in ("users", "skills", "files")]
+    for person in (user, member):
+        for tree in trees:
+            (tree / person.id).mkdir(parents=True)
+            (tree / person.id / "notes.md").write_text("mine")
+    before = await rows_to_delete(member.id)
+
+    # The router knows no address, so any call to an outside service fails the test.
+    with servers, patch.object(LocalDockerSandbox, "kill", AsyncMock()) as container:
+        await erase_account(user)
+
+    container.assert_awaited_once_with()
+    assert [(tree / user.id).exists() for tree in trees] == [False] * 3
+    assert [(tree / member.id).exists() for tree in trees] == [True] * 3
+    assert await rows_to_delete(user.id) == {}
+    assert await rows_to_delete(member.id) == before
+    async with pg_engine.connect() as connection:
+        threads = await connection.execute(text("SELECT thread_id FROM checkpoints"))
+        assert conversation_id not in {row[0] for row in threads}
 
 
 async def test_a_dodo_that_does_not_confirm_keeps_the_whole_account(

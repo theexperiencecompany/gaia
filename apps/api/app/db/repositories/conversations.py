@@ -208,7 +208,7 @@ class ConversationRepository(
 
     async def image_urls_for_user(self, user_id: str) -> list[str]:
         """Return where every image GAIA made in the user's conversations is stored."""
-        url = ConversationEntryRow.body["image"]["url"].astext
+        url = func.jsonb_extract_path_text(ConversationEntryRow.body, "image", "url")
         rows = await self._scalars(
             select(url)
             .where(

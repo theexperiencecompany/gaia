@@ -26,22 +26,23 @@ from sqlalchemy.orm import InstrumentedAttribute
 from app.constants.account_deletion import USAGE_TREND_WINDOW, SummaryFeature
 from app.constants.chat import ConversationSource
 from app.db.repositories.postgres_base import PostgresRepository
-from app.db.tables.account_deletions import DeletedAccountSummaryRow
 from app.db.tables.automation import WorkflowRow
 from app.db.tables.briefings import BriefingRow
 from app.db.tables.content import FileRow, ShortLinkRow
 from app.db.tables.conversations import ConversationEntryRow, ConversationRow
+from app.db.tables.deleted_accounts import DeletedAccountSummaryRow
 from app.db.tables.identity import UserOnboardingRow, UserRow
 from app.db.tables.productivity import NoteRow, ReminderRow, TodoRow
 from app.db.tables.usage import LLMCallRow, UsageSnapshotRow
-from app.models.account_deletion_models import (
+from app.models.conversation_log_models import EntryKind
+from app.models.deleted_account_models import (
     AccountUsage,
+    ChatDays,
     DeletedAccountSummary,
     DeletedAccountSummaryUpdate,
     FeatureUse,
     SharedAnswers,
 )
-from app.models.conversation_log_models import EntryKind
 
 #: date_trunc's unit and zone: a day is a UTC one, whatever the session's timezone.
 _DAY = "day"
@@ -67,10 +68,6 @@ _AT_A_LIMIT = text(
 )
 
 
-def _number(value: object) -> int:
-    return int(str(value or 0))
-
-
 class DeletedAccountSummariesRepository(
     PostgresRepository[DeletedAccountSummary, DeletedAccountSummaryUpdate]
 ):
@@ -85,7 +82,8 @@ class DeletedAccountSummariesRepository(
             ConversationEntryRow.user_id == user_id,
             ConversationEntryRow.kind == EntryKind.USER_MESSAGE.value,
         )
-        chat = (await self._rows(self._chat_days(sent, left_at)))[0]
+        [row] = await self._rows(self._chat_days(sent, left_at))
+        chat = ChatDays.model_validate(dict(row))
         spent = await self._scalars(
             select(func.sum(LLMCallRow.cost_usd)).where(LLMCallRow.user_id == user_id)
         )
@@ -93,17 +91,17 @@ class DeletedAccountSummariesRepository(
             features=[
                 FeatureUse(
                     feature=SummaryFeature.CHAT,
-                    count=_number(chat["sent"]),
-                    first_at=chat["first_at"],
+                    count=chat.sent,
+                    first_at=chat.first_at,
                 ),
                 *[
                     FeatureUse.model_validate(dict(row))
                     for row in await self._rows(self._feature_counts(user_id))
                 ],
             ],
-            active_days=_number(chat["days"]),
-            recent_active_days=_number(chat["recent_days"]),
-            earlier_active_days=_number(chat["earlier_days"]),
+            active_days=chat.days,
+            recent_active_days=chat.recent_days,
+            earlier_active_days=chat.earlier_days,
             surfaces=await self._surfaces(user_id),
             hit_limit=await self._true(
                 exists().where(UsageSnapshotRow.user_id == user_id, _AT_A_LIMIT)
