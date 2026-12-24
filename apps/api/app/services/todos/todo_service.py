@@ -24,6 +24,7 @@ from app.db.unit_of_work import unit_of_work
 from app.db.vector.todo_vectors import (
     TodoSearchFilters,
     changes_embedded_text,
+    create_todo_content_for_embedding,
     hybrid_search_todos as vector_hybrid_search,
     semantic_search_todos as vector_search,
     store_todo_embedding,
@@ -1037,6 +1038,17 @@ async def remove_subtask(todo_id: str, subtask_id: str, user_id: str) -> TodoRes
     )
 
 
+async def _refresh_search(todo: TodoDocument) -> None:
+    """Store the todo's search row until it says what the todo holds: refreshes overlap, and the last to finish wins."""
+    latest: TodoDocument | None = todo
+    stored: str | None = None
+    while latest is not None and (text := create_todo_content_for_embedding(latest)) != stored:
+        if not await store_todo_embedding(latest):
+            return
+        stored = text
+        latest = await todo_repository.get(todo.id, user_id=todo.user_id)
+
+
 async def _after_subtask_write(
     todo: TodoDocument | None, todo_id: str, user_id: str, *, reworded: bool
 ) -> TodoResponse:
@@ -1045,7 +1057,7 @@ async def _after_subtask_write(
         raise TodoNotFoundError(todo_id)
     if reworded:
         # In the background: the item is saved, and nobody adding one should wait on search.
-        spawn_logged_task("todo_search_refresh", store_todo_embedding(todo))
+        spawn_logged_task("todo_search_refresh", _refresh_search(todo))
     schedule_user_todos_sync(user_id)
     capture(UserId(user_id), TodosUpdated(is_subtask=True))
     (response,) = await todo_responses(user_id, [todo])

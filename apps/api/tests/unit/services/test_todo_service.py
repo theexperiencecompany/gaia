@@ -1307,6 +1307,46 @@ class TestSubtaskWrites:
         assert started.is_set() is is_reworded
         embedded.set()
 
+    @staticmethod
+    def _holding(*titles: str) -> TodoDocument:
+        return _make_todo_doc(
+            todo_id=FAKE_TODO_ID,
+            subtasks=[{"id": title, "title": title, "completed": False} for title in titles],
+        )
+
+    async def test_a_refresh_that_a_later_add_passed_stores_the_newer_words_too(
+        self, mock_todo_repo, mock_sync, mock_vector_utils, written
+    ):
+        """Three adds, three refreshes: the slowest finished last, and search lost the newest item."""
+        first, all_three = self._holding("Milk"), self._holding("Milk", "Eggs", "Bread")
+        mock_todo_repo.add_subtask = AsyncMock(return_value=first)
+        mock_todo_repo.get = AsyncMock(side_effect=[all_three, all_three])
+        stored = mock_vector_utils["store_embedding"]
+        stored.return_value = True
+
+        await add_subtask(FAKE_TODO_ID, "Milk", FAKE_USER_ID)
+        await asyncio.sleep(0.01)
+
+        assert [call.args[0] for call in stored.await_args_list] == [first, all_three]
+        mock_todo_repo.get.assert_awaited_with(FAKE_TODO_ID, user_id=FAKE_USER_ID)
+
+    @pytest.mark.parametrize(
+        ("is_stored", "later", "reads"),
+        [(False, "Eggs", 0), (True, None, 1)],
+        ids=["the store failed", "the todo is gone"],
+    )
+    async def test_a_refresh_stops_where_there_is_nothing_more_to_store(
+        self, mock_todo_repo, mock_sync, mock_vector_utils, written, is_stored, later, reads
+    ):
+        mock_todo_repo.get = AsyncMock(return_value=self._holding(later) if later else None)
+        mock_vector_utils["store_embedding"].return_value = is_stored
+
+        await add_subtask(FAKE_TODO_ID, "Buy milk", FAKE_USER_ID)
+        await asyncio.sleep(0.01)
+
+        mock_vector_utils["store_embedding"].assert_awaited_once_with(written)
+        assert mock_todo_repo.get.await_count == reads
+
     async def test_an_edit_of_a_subtask_the_todo_lacks_changes_nothing_else(
         self, mock_todo_repo, mock_sync, mock_vector_utils, written
     ):
