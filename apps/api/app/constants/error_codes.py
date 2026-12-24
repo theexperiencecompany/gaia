@@ -68,3 +68,6 @@ ACCESS_NOT_OFFERED = "access_not_offered"
 
 # 404 — the grant is not one of the user's live connected apps.
 CONNECTED_APP_NOT_FOUND = "connected_app_not_found"
+
+# The reminder to snooze never fired for this user, or its notification is no longer kept.
+REMINDER_NOT_FIRED = "reminder_not_fired"

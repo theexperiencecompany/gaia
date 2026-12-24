@@ -26,7 +26,7 @@ interface BriefChannelChipsProps {
   onChange: (channels: BriefChannel[]) => void;
 }
 
-function ChipIcon({ src }: { src: string }) {
+function ChipIcon({ src }: Readonly<{ src: string }>) {
   return (
     <Image
       src={src}
@@ -45,7 +45,7 @@ export function BriefChannelChips({
   chat,
   isDisabled,
   onChange,
-}: BriefChannelChipsProps) {
+}: Readonly<BriefChannelChipsProps>) {
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
       <ToggleButtonGroup

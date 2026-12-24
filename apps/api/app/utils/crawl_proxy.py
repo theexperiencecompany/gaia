@@ -64,7 +64,7 @@ def _http_target(method: bytes, target: bytes) -> tuple[bytes, str, int, bytes, 
     try:
         parsed = urlsplit(target.decode("ascii"))  # pragma: no mutate — codec alias
         raw_port = parsed.port
-    except (UnicodeDecodeError, ValueError):
+    except ValueError:
         return None
     port = 80 if raw_port is None else raw_port
     if parsed.scheme != "http" or not parsed.hostname or port <= 0:
@@ -207,7 +207,7 @@ class CrawlEgressProxy:
                 async with asyncio.timeout(min(_CONNECT_ATTEMPT_TIMEOUT_SECONDS, remaining)):
                     upstream = await asyncio.open_connection(address, port, limit=_HEAD_LIMIT_BYTES)
                 break
-            except (OSError, TimeoutError) as exc:
+            except OSError as exc:
                 last_exc = exc
         if upstream is None:
             log.warning(

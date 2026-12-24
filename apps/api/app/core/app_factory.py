@@ -62,7 +62,7 @@ def create_app() -> FastAPI:
         description="Backend for General-purpose AI assistant (GAIA)",
         contact={
             "name": "The Experience Company",
-            "url": "http://heygaia.io",
+            "url": "https://heygaia.io",
             "email": "hi@heygaia.io",
         },
         openapi_url="/openapi.json" if is_dev else None,

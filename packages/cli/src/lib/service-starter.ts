@@ -1,6 +1,6 @@
+import * as fs from "node:fs";
+import * as path from "node:path";
 import { execa } from "execa";
-import * as fs from "fs";
-import * as path from "path";
 import { botComposeFile, botService, writeBotsEnv } from "./bots.js";
 import { runCommand } from "./child-process.js";
 import { ComposeError } from "./compose-failure.js";

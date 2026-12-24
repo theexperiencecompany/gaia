@@ -124,3 +124,9 @@ async def test_unavailable_posthog_provider_still_returns_the_json_500(
     assert response.status_code == 500
     assert response.json() == {"message": "Internal server error", "code": "internal_server_error"}
     posthog_client.capture_exception.assert_not_called()
+
+
+def test_the_api_reference_links_to_the_site_over_https() -> None:
+    contact = _hermetic_app().contact
+    assert contact is not None
+    assert contact["url"] == "https://heygaia.io"

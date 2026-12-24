@@ -90,9 +90,9 @@ export function displayToolDescription(
     .replace(
       new RegExp(`\\b${name}\\b\\s+`, "gi"),
       (match, offset: number, full: string) => {
-        const nextWord = full
-          .slice(offset + match.length)
-          .match(/^[A-Za-z]+/)?.[0];
+        const nextWord = /^[A-Za-z]+/.exec(
+          full.slice(offset + match.length),
+        )?.[0];
         return nextWord &&
           /^[a-z]/.test(nextWord) &&
           !FUNCTION_WORD.test(nextWord)

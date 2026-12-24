@@ -13,7 +13,7 @@ interface IntegrationAutomateGuidesProps {
 
 export function IntegrationAutomateGuides({
   combos,
-}: IntegrationAutomateGuidesProps) {
+}: Readonly<IntegrationAutomateGuidesProps>) {
   return (
     <section className="space-y-6 rounded-3xl bg-zinc-900/50 p-8 backdrop-blur-md">
       <div>

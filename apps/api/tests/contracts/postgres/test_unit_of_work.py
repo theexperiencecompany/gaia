@@ -55,7 +55,10 @@ _WAIT_THEN_FAIL = text("SELECT 1 / (length(pg_advisory_xact_lock(4207)::text))")
 
 async def _until_a_statement_waits(engine: AsyncEngine) -> None:
     """Return once Postgres itself reports a statement waiting on the advisory lock."""
-    waiting = text("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted")
+    waiting = text(
+        "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted"
+        " AND database = (SELECT oid FROM pg_database WHERE datname = current_database())"
+    )
     async with asyncio.timeout(10), engine.connect() as connection:
         while not (await connection.execute(waiting)).scalar_one():
             pass

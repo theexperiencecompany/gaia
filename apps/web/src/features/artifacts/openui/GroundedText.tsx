@@ -9,7 +9,7 @@ interface GroundedTextProps {
 }
 
 /** Text whose {slots} code fills from the program's data; an unknown slot stays visible. */
-export function GroundedText({ text }: GroundedTextProps) {
+export function GroundedText({ text }: Readonly<GroundedTextProps>) {
   const index = useContext(GroundingContext);
   if (!text) return null;
   return <>{boldSpans(resolveText(text, index).text)}</>;

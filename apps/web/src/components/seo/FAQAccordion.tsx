@@ -11,7 +11,7 @@ interface FAQ {
   answer: string;
 }
 
-export default function FAQAccordion({ faqs }: { faqs: FAQ[] }) {
+export default function FAQAccordion({ faqs }: Readonly<{ faqs: FAQ[] }>) {
   const [firstFaq] = faqs;
   return (
     <Accordion

@@ -1,9 +1,9 @@
-import * as fs from "fs";
-import * as os from "os";
-import * as path from "path";
+import * as os from "node:os";
+import * as path from "node:path";
 import { runCommand } from "../../lib/child-process.js";
 import { writeConfig } from "../../lib/config.js";
 import { DEFAULT_WEB_PORT, localApiUrl } from "../../lib/endpoints.js";
+import type { SetupMode } from "../../lib/env-parser.js";
 import { runEnvSetup, selectSetupMode } from "../../lib/env-setup.js";
 import { portOverridesToDockerEnv } from "../../lib/env-writer.js";
 import {
@@ -15,13 +15,79 @@ import {
   runPortChecks,
 } from "../../lib/flow-utils.js";
 import * as git from "../../lib/git.js";
-import { findRepoRoot, isGaiaCheckout } from "../../lib/install-root.js";
+import { findRepoRoot } from "../../lib/install-root.js";
 import { waitForUpReadiness } from "../../lib/readiness.js";
 import { startServices } from "../../lib/service-starter.js";
 import { CLI_VERSION } from "../../lib/version.js";
 import type { CLIStore } from "../../ui/store.js";
+import { chooseRepoPath } from "./repo-path.js";
 
 const DEV_MODE = process.env.GAIA_CLI_DEV === "true";
+
+/** Get the repository on disk and return its path; null when it failed, with the error on the store. */
+async function prepareRepository(
+  store: CLIStore,
+  setupMode: SetupMode,
+  branch?: string,
+): Promise<string | null> {
+  if (DEV_MODE) {
+    const repoPath = findRepoRoot() || "";
+    if (!repoPath) {
+      store.setError(
+        new Error(
+          "DEV_MODE: Could not find workspace root. Run from within the gaia repo.",
+        ),
+      );
+      return null;
+    }
+    store.setStep("Repository Setup");
+    store.setStatus("[DEV MODE] Using current workspace…");
+    await delay(500);
+    store.setStatus("Repository ready");
+    return repoPath;
+  }
+
+  store.setStep("Repository Setup");
+  const choice = await chooseRepoPath(
+    store,
+    setupMode === "selfhost"
+      ? path.join(os.homedir(), "gaia")
+      : path.resolve("gaia"),
+  );
+  if (choice === null) return null;
+  const { repoPath, cloneFresh } = choice;
+  if (!cloneFresh) {
+    store.setStatus("Using the existing repository");
+    return repoPath;
+  }
+
+  store.setStep("Repository Setup");
+  store.setStatus("Preparing repository…");
+  store.updateData("repoProgress", 0);
+  store.updateData("repoPhase", "");
+
+  try {
+    await git.setupRepo(
+      repoPath,
+      "https://github.com/theexperiencecompany/gaia.git",
+      (progress, phase) => {
+        store.updateData("repoProgress", progress);
+        if (phase) {
+          store.updateData("repoPhase", phase);
+          store.setStatus(`${phase}…`);
+        } else {
+          store.setStatus(`Cloning repository to ${repoPath}... ${progress}%`);
+        }
+      },
+      branch,
+    );
+    store.setStatus("Repository ready");
+  } catch (e) {
+    store.setError(e as Error);
+    return null;
+  }
+  return repoPath;
+}
 
 export async function runInitFlow(
   store: CLIStore,
@@ -59,130 +125,9 @@ export async function runInitFlow(
     }
   }
 
-  let repoPath = "";
-
-  if (DEV_MODE) {
-    repoPath = findRepoRoot() || "";
-    if (!repoPath) {
-      store.setError(
-        new Error(
-          "DEV_MODE: Could not find workspace root. Run from within the gaia repo.",
-        ),
-      );
-      return;
-    }
-    store.setStep("Repository Setup");
-    store.setStatus("[DEV MODE] Using current workspace…");
-    await delay(500);
-    store.setStatus("Repository ready");
-  } else {
-    store.setStep("Repository Setup");
-    const defaultPath =
-      setupMode === "selfhost"
-        ? path.join(os.homedir(), "gaia")
-        : path.resolve("gaia");
-
-    let cloneFresh = true;
-    repoPath = defaultPath;
-
-    while (true) {
-      repoPath = await store.waitForInput("repo_path", {
-        default: defaultPath,
-      });
-
-      // Resolve relative paths
-      if (!path.isAbsolute(repoPath)) {
-        repoPath = path.resolve(repoPath);
-      }
-
-      if (fs.existsSync(repoPath)) {
-        const stat = fs.statSync(repoPath);
-        if (!stat.isDirectory()) {
-          store.setError(
-            new Error(`Path ${repoPath} exists and is not a directory.`),
-          );
-          await delay(2000);
-          store.setError(null);
-          continue;
-        }
-
-        // Check if it's already a gaia repo
-        if (isGaiaCheckout(repoPath)) {
-          store.updateData("existingRepoPath", repoPath);
-          const action = await store.waitForInput("existing_repo");
-
-          if (action === "use_existing") {
-            cloneFresh = false;
-            break;
-          } else if (action === "delete_reclone") {
-            store.setStatus("Removing existing installation…");
-            try {
-              fs.rmSync(repoPath, { recursive: true, force: true });
-            } catch (e) {
-              store.setError(
-                new Error(
-                  `Failed to remove directory: ${(e as Error).message}\nTry removing it manually: rm -rf "${repoPath}"`,
-                ),
-              );
-              return;
-            }
-            break;
-          } else if (action === "different_path") {
-            continue;
-          } else {
-            // exit
-            store.setError(new Error("Setup cancelled by user."));
-            return;
-          }
-        }
-
-        // Non-empty directory that isn't a gaia repo
-        const files = fs.readdirSync(repoPath);
-        if (files.length > 0) {
-          store.setError(
-            new Error(
-              `Directory ${repoPath} is not empty and is not a GAIA installation. Please choose another path.`,
-            ),
-          );
-          await delay(2000);
-          store.setError(null);
-          continue;
-        }
-      }
-      break;
-    }
-
-    if (cloneFresh) {
-      store.setStep("Repository Setup");
-      store.setStatus("Preparing repository…");
-      store.updateData("repoProgress", 0);
-      store.updateData("repoPhase", "");
-
-      try {
-        await git.setupRepo(
-          repoPath,
-          "https://github.com/theexperiencecompany/gaia.git",
-          (progress, phase) => {
-            store.updateData("repoProgress", progress);
-            if (phase) {
-              store.updateData("repoPhase", phase);
-              store.setStatus(`${phase}…`);
-            } else {
-              store.setStatus(
-                `Cloning repository to ${repoPath}... ${progress}%`,
-              );
-            }
-          },
-          branch,
-        );
-        store.setStatus("Repository ready");
-      } catch (e) {
-        store.setError(e as Error);
-        return;
-      }
-    } else {
-      store.setStatus("Using the existing repository");
-    }
+  const repoPath = await prepareRepository(store, setupMode, branch);
+  if (repoPath === null) {
+    return;
   }
 
   await delay(1000);

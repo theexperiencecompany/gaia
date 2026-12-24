@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from app.api.v1.dependencies.instance_admin import require_instance_admin
 from app.api.v1.middleware.rate_limiter import limiter
 from app.models.user_models import AuthenticatedUser
+from app.schemas.errors import error_responses
 from app.schemas.integrations.composio_setup import (
     ComposioSetupResponse,
     SaveComposioAuthConfigsRequest,
@@ -36,7 +37,7 @@ async def get_composio_setup(
     return overview
 
 
-@router.put("/composio/auth-configs")
+@router.put("/composio/auth-configs", responses=error_responses({422: "Unprocessable Entity"}))
 @limiter.route("20/minute")
 async def put_composio_auth_configs(
     request: Request,  # noqa: ARG001 -- slowapi's limit requires request in the handler signature

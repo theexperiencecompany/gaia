@@ -40,7 +40,9 @@ function triggerLook(trigger: TriggerConfig) {
 }
 
 /** What starts a workflow, in words. */
-export function WorkflowTriggerChip({ trigger }: { trigger: TriggerConfig }) {
+export function WorkflowTriggerChip({
+  trigger,
+}: Readonly<{ trigger: TriggerConfig }>) {
   const { label, icon: Icon, color, fill } = triggerLook(trigger);
   return (
     <Chip

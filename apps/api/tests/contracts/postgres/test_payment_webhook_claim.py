@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from dodopayments.types import Subscription
@@ -22,9 +23,10 @@ from tests.contracts.postgres.conftest import MakeUser
 
 from app.db.repositories.subscriptions import subscription_repository
 from app.db.repositories.users import user_repository
+from app.models.payment_models import Seller
 from app.models.webhook_models import (
     DodoWebhookPayload,
-    DodoWebhookProcessingResult,
+    PaymentDeliveryResult,
     WebhookProcessingStatus,
 )
 from app.services.payments import subscription_events
@@ -89,16 +91,14 @@ def effects() -> Iterator[dict[str, MagicMock]]:
         patch.object(subscription_events, "_after_activation", recorded["activation"]),
         patch.object(subscription_events, "_after_transition", recorded["transition"]),
         patch(
-            "app.services.payments.payment_webhook_service.schedule_account_sync",
+            "app.services.payments.webhook_delivery.schedule_account_sync",
             recorded["account_sync"],
         ),
     ):
         yield recorded
 
 
-async def _crash_during_the_write(
-    crash: BaseException, user_id: str
-) -> DodoWebhookProcessingResult:
+async def _crash_during_the_write(crash: BaseException, user_id: str) -> PaymentDeliveryResult:
     with patch.object(subscription_repository, "create_if_absent", AsyncMock(side_effect=crash)):
         return await payment_webhook_service.process_webhook(_delivery(user_id), "wh_crash")
 
@@ -231,7 +231,7 @@ async def test_the_cancel_path_keeps_every_timestamp_a_timestamp(
     """decisions.yaml suspected this path (model_dump(mode="json")) of writing string dates; it does not."""
     user_id = await make_user(new_object_id())
     await payment_webhook_service.process_webhook(_delivery(user_id), "wh_activate")
-    activated = await subscription_repository.get_by_dodo_id(DODO_ID)
+    activated = await subscription_repository.get_by_seller_id(Seller.DODO, DODO_ID)
     assert activated is not None and activated.updated_at is not None
     remote = Subscription.model_validate(
         {
@@ -332,7 +332,9 @@ async def test_a_payment_record_holds_no_card_data_or_customer_email(
         pg_engine,
         "SELECT row_to_json(w)::text FROM processed_webhooks w WHERE webhook_id = 'wh_clean'",
     )
-    assert "4242" not in str(row) and "payer@example.com" not in str(row)
+    # Whole values: four digits also turn up by chance inside an id or a timestamp.
+    assert "4242" not in json.loads(str(row)).values()
+    assert "payer@example.com" not in str(row)
 
 
 async def test_a_subscription_event_records_its_owner_and_no_amount(
