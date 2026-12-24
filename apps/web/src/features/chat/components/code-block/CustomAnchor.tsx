@@ -254,18 +254,29 @@ function WebsitePreview({
   );
 }
 
-function buildTooltipContent(
-  href: string,
-  isLoading: boolean,
-  error: unknown,
-  metadata: UrlMetadata | null | undefined,
-  isStreaming: boolean | undefined,
-  failedUrls: Set<string>,
-  imageLoading: boolean,
-  onImageLoad: () => void,
-  onImageError: (url: string) => void,
-  target: LinkTarget,
-): ReactNode {
+function AnchorPreview({
+  href,
+  isLoading,
+  error,
+  metadata,
+  isStreaming,
+  failedUrls,
+  imageLoading,
+  onImageLoad,
+  onImageError,
+  target,
+}: Readonly<{
+  href: string;
+  isLoading: boolean;
+  error: unknown;
+  metadata: UrlMetadata | null | undefined;
+  isStreaming: boolean | undefined;
+  failedUrls: Set<string>;
+  imageLoading: boolean;
+  onImageLoad: () => void;
+  onImageError: (url: string) => void;
+  target: LinkTarget;
+}>) {
   if (isEmailHref(href)) {
     if (isLoading) return <EmailPreviewSkeleton />;
     return (
@@ -379,17 +390,19 @@ const CustomAnchor = memo(
     // Links into this app stay in this tab; everything else opens beside it.
     const target = isAppLink(href, appOrigin) ? undefined : "_blank";
 
-    const tooltipContent = buildTooltipContent(
-      href,
-      isLoading,
-      error,
-      metadata,
-      isStreaming,
-      failedUrls,
-      imageLoading,
-      () => setImageLoading(false),
-      handleImageError,
-      target,
+    const tooltipContent = (
+      <AnchorPreview
+        href={href}
+        isLoading={isLoading}
+        error={error}
+        metadata={metadata}
+        isStreaming={isStreaming}
+        failedUrls={failedUrls}
+        imageLoading={imageLoading}
+        onImageLoad={() => setImageLoading(false)}
+        onImageError={handleImageError}
+        target={target}
+      />
     );
 
     const truncatesLabel = isUnbreakableLabel(children);
@@ -445,7 +458,7 @@ const CustomAnchor = memo(
             className: toneVariants({
               tone: "strong",
               className: hairlineVariants({
-                className: "relative max-w-[280px] min-w-[280px] border-2 p-3",
+                className: "relative max-w-[280px] min-w-[280px] border-2",
               }),
             }),
           })}

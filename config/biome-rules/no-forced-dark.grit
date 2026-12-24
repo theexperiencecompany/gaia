@@ -3,9 +3,9 @@ language js(typescript, jsx)
 
 // The dark class pins one part of the page to dark, so it stays black in light mode.
 or {
-  JsxString() as $value where { $value <: r"[\"'](?:[^;]*\s)?dark(?:\s[^;]*)?[\"']", $value <: r"[^;]*\w-[^;]*" },
-  JsStringLiteralExpression() as $value where { $value <: r"[\"'](?:[^;]*\s)?dark(?:\s[^;]*)?[\"']", $value <: r"[^;]*\w-[^;]*" },
-  JsTemplateChunkElement() as $value where { $value <: r"(?:[^;]*\s)?dark(?:\s[^;]*)?", $value <: r"[^;]*\w-[^;]*" }
+  JsxString() as $value where { $value <: r"[\"'](?:[^;]*\s)?dark(?:\s[^;]*)?[\"']", $value <: r"[^;]*[A-Za-z0-9_]-[^;]*" },
+  JsStringLiteralExpression() as $value where { $value <: r"[\"'](?:[^;]*\s)?dark(?:\s[^;]*)?[\"']", $value <: r"[^;]*[A-Za-z0-9_]-[^;]*" },
+  JsTemplateChunkElement() as $value where { $value <: r"(?:[^;]*\s)?dark(?:\s[^;]*)?", $value <: r"[^;]*[A-Za-z0-9_]-[^;]*" }
 } where {
   register_diagnostic(
     span = $value,

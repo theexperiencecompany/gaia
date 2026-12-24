@@ -326,12 +326,13 @@ export function BriefingEdition({
   if (failedUrl === imageUrl)
     return (
       <div className="w-full space-y-4">
-        <p
-          role="status"
-          className={surfaceVariants({ className: "text-sm text-ink-muted" })}
+        <output
+          className={surfaceVariants({
+            className: "block text-sm text-ink-muted",
+          })}
         >
           This edition's picture didn't load, so here is the brief as text.
-        </p>
+        </output>
         <BriefingText payload={payload} uncomposed={leftOut?.uncomposed} />
       </div>
     );

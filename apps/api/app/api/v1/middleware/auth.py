@@ -35,6 +35,7 @@ from app.constants.connected_apps import (
     is_mcp_path,
 )
 from app.constants.error_codes import NOT_AUTHENTICATED
+from app.constants.http import WEBHOOK_PATH_PREFIXES
 from app.constants.log_tags import LogTag
 from app.core.lazy_loader import providers
 from app.core.request_context import set_authenticated_user
@@ -96,9 +97,6 @@ def _bearer_challenge(
         headers={"WWW-Authenticate": challenge},
     )
 
-
-#: Routes a third party calls on its own schedule, not a user's request.
-WEBHOOK_PATH_PREFIXES = ("/api/v1/payments/webhooks/", "/api/v1/webhook/")
 
 SANDBOX_CALLBACK_PATHS = ("/api/v1/sandbox/execute", "/api/v1/sandbox/tool-schema")
 

@@ -9,6 +9,7 @@
 
 import { ListBox, Select } from "@heroui/react";
 import { useState } from "react";
+import { Press } from "@/components/card-kit/press";
 import { fieldVariants } from "@/components/shared/fieldVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { GaiaListBoxItem } from "@/components/shared/GaiaListBoxItem";
@@ -190,13 +191,12 @@ export function GitHubSettings({
               <span className="text-xs text-ink-faint">
                 {repoOptions.length} loaded
               </span>
-              <button
-                type="button"
-                onClick={() => setUseManualInput(true)}
+              <Press
+                onPress={() => setUseManualInput(true)}
                 className="text-xs text-accent hover:underline cursor-pointer"
               >
                 Or enter manually
-              </button>
+              </Press>
             </div>
             {hasNextPage && !isLoading && (
               <GaiaButton
@@ -219,13 +219,12 @@ export function GitHubSettings({
             placeholder="octocat/hello-world"
             emptyPlaceholder="octocat/hello-world"
             description={
-              <button
-                type="button"
-                onClick={() => setUseManualInput(false)}
+              <Press
+                onPress={() => setUseManualInput(false)}
                 className="cursor-pointer font-medium text-accent hover:underline"
               >
                 Back to list
-              </button>
+              </Press>
             }
           />
         )}

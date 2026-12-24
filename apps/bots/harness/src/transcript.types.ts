@@ -127,6 +127,19 @@ export interface OutboundAttachmentEvent extends TranscriptEventBase {
   /** Byte length actually fetched — a failed download can't look like a success. */
   bytes: number;
   contentType: string;
+  /** Set on a live photo, which later photo-edit events name. */
+  messageId?: string;
+}
+
+/** A live photo's message showing another image and caption, in place. */
+export interface PhotoEditEvent extends TranscriptEventBase {
+  type: "photo-edit";
+  destinationId: string;
+  /** The outbound-attachment event's messageId: the photo that changed. */
+  messageId: string;
+  filename: string;
+  text: string;
+  bytes: number;
 }
 
 /** An emoji attached natively to an existing message — a live ack or an outbound reaction. */
@@ -168,6 +181,7 @@ export type TranscriptEvent =
   | CardEvent
   | OutboundDeliveryEvent
   | OutboundAttachmentEvent
+  | PhotoEditEvent
   | ReactionEvent;
 
 /** Event payload before the recorder stamps `platform`, `seq`, and `t`. */
@@ -183,4 +197,5 @@ export type TranscriptEventInput =
   | Omit<CardEvent, keyof TranscriptEventBase>
   | Omit<OutboundDeliveryEvent, keyof TranscriptEventBase>
   | Omit<OutboundAttachmentEvent, keyof TranscriptEventBase>
+  | Omit<PhotoEditEvent, keyof TranscriptEventBase>
   | Omit<ReactionEvent, keyof TranscriptEventBase>;

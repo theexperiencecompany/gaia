@@ -23,6 +23,25 @@ import { withCartoKey } from "@/lib/cartoKey";
 import { type Theme, useTheme } from "@/lib/theme/theme";
 import { cn } from "@/lib/utils";
 
+type FeatureId = string | number;
+
+/** Marks one feature of a source as hovered at a time, for its paint rules to read. */
+function trackHover(map: MapLibreGL.Map, source: string) {
+  let hovered: FeatureId | null = null;
+  return {
+    isOn: (id: FeatureId | undefined) => id === hovered,
+    set(next: FeatureId | null) {
+      if (next === hovered) return;
+      const sourceExists = !!map.getSource(source);
+      if (hovered != null && sourceExists)
+        map.setFeatureState({ source, id: hovered }, { hover: false });
+      hovered = next;
+      if (next != null && sourceExists)
+        map.setFeatureState({ source, id: next }, { hover: true });
+    },
+  };
+}
+
 // maplibre-gl 6 resolves its tile worker next to its own module URL, which a
 // bundled chunk does not serve, so vector and GeoJSON sources silently never
 // load. Upstream mapcn's fix: the worker from unpkg, pinned to this version.
@@ -1296,22 +1315,7 @@ function MapGeoJSON<
   useEffect(() => {
     if (!isLoaded || !map || !interactive || !showFill) return;
 
-    let hoveredId: string | number | null = null;
-
-    const setHover = (next: string | number | null) => {
-      if (next === hoveredId) return;
-      const sourceExists = !!map.getSource(sourceId);
-      if (hoveredId != null && sourceExists) {
-        map.setFeatureState(
-          { source: sourceId, id: hoveredId },
-          { hover: false },
-        );
-      }
-      hoveredId = next;
-      if (next != null && sourceExists) {
-        map.setFeatureState({ source: sourceId, id: next }, { hover: true });
-      }
-    };
+    const hover = trackHover(map, sourceId);
 
     const handleMouseMove = (e: MapLibreGL.MapLayerMouseEvent) => {
       const feature = e.features?.[0];
@@ -1319,8 +1323,8 @@ function MapGeoJSON<
       map.getCanvas().style.cursor = "pointer";
 
       const featureId = feature.id;
-      if (featureId === hoveredId) return;
-      setHover(featureId ?? null);
+      if (hover.isOn(featureId)) return;
+      hover.set(featureId ?? null);
       latestRef.current.onHover?.({
         feature: feature as unknown as MapGeoJSONFeature<P>,
         longitude: e.lngLat.lng,
@@ -1330,7 +1334,7 @@ function MapGeoJSON<
     };
 
     const handleMouseLeave = () => {
-      setHover(null);
+      hover.set(null);
       map.getCanvas().style.cursor = "";
       latestRef.current.onHover?.(null);
     };
@@ -1354,7 +1358,7 @@ function MapGeoJSON<
       map.off("mousemove", fillLayerId, handleMouseMove);
       map.off("mouseleave", fillLayerId, handleMouseLeave);
       map.off("click", fillLayerId, handleClick);
-      setHover(null);
+      hover.set(null);
       map.getCanvas().style.cursor = "";
     };
   }, [isLoaded, map, fillLayerId, sourceId, interactive, showFill]);
@@ -1654,24 +1658,9 @@ function MapArc<T extends MapArcDatum = MapArcDatum>({
   useEffect(() => {
     if (!isLoaded || !map || !interactive) return;
 
-    let hoveredId: string | number | null = null;
+    const hover = trackHover(map, sourceId);
 
-    const setHover = (next: string | number | null) => {
-      if (next === hoveredId) return;
-      const sourceExists = !!map.getSource(sourceId);
-      if (hoveredId != null && sourceExists) {
-        map.setFeatureState(
-          { source: sourceId, id: hoveredId },
-          { hover: false },
-        );
-      }
-      hoveredId = next;
-      if (next != null && sourceExists) {
-        map.setFeatureState({ source: sourceId, id: next }, { hover: true });
-      }
-    };
-
-    const findArc = (featureId: string | number | undefined) =>
+    const findArc = (featureId: FeatureId | undefined) =>
       featureId == null
         ? undefined
         : latestRef.current.data.find(
@@ -1679,10 +1668,10 @@ function MapArc<T extends MapArcDatum = MapArcDatum>({
           );
 
     const handleMouseMove = (e: MapLibreGL.MapLayerMouseEvent) => {
-      const featureId = e.features?.[0]?.id as string | number | undefined;
-      if (featureId == null || featureId === hoveredId) return;
+      const featureId = e.features?.[0]?.id as FeatureId | undefined;
+      if (featureId == null || hover.isOn(featureId)) return;
 
-      setHover(featureId);
+      hover.set(featureId);
       map.getCanvas().style.cursor = "pointer";
 
       const arc = findArc(featureId);
@@ -1697,13 +1686,13 @@ function MapArc<T extends MapArcDatum = MapArcDatum>({
     };
 
     const handleMouseLeave = () => {
-      setHover(null);
+      hover.set(null);
       map.getCanvas().style.cursor = "";
       latestRef.current.onHover?.(null);
     };
 
     const handleClick = (e: MapLibreGL.MapLayerMouseEvent) => {
-      const arc = findArc(e.features?.[0]?.id as string | number | undefined);
+      const arc = findArc(e.features?.[0]?.id as FeatureId | undefined);
       if (!arc) return;
       latestRef.current.onClick?.({
         arc: arc as T,
@@ -1721,7 +1710,7 @@ function MapArc<T extends MapArcDatum = MapArcDatum>({
       map.off("mousemove", hitLayerId, handleMouseMove);
       map.off("mouseleave", hitLayerId, handleMouseLeave);
       map.off("click", hitLayerId, handleClick);
-      setHover(null);
+      hover.set(null);
       map.getCanvas().style.cursor = "";
     };
   }, [isLoaded, map, hitLayerId, sourceId, interactive]);

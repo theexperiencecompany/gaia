@@ -82,12 +82,7 @@ const MarkdownViewerModal: React.FC<MarkdownViewerModalProps> = ({
             })}
           >
             <Modal.CloseTrigger aria-label="Close" />
-            <Modal.Header
-              className={hairlineVariants({
-                side: "bottom",
-                className: "pb-3",
-              })}
-            >
+            <Modal.Header className={hairlineVariants({ side: "bottom" })}>
               <Modal.Heading
                 className={toneVariants({
                   tone: "ink",
@@ -97,7 +92,7 @@ const MarkdownViewerModal: React.FC<MarkdownViewerModalProps> = ({
                 {title}
               </Modal.Heading>
             </Modal.Header>
-            <Modal.Body className="py-4">
+            <Modal.Body>
               {renderBody({ isLoading, hasError, errorMessage, content })}
             </Modal.Body>
           </Modal.Dialog>

@@ -3,10 +3,15 @@ import { ActionSheetIOS } from "react-native";
 import { hold } from "@/lib/holds";
 
 /** iPhone's own action sheet. */
-export function showActions(actions: MenuAction[], onClose: () => void) {
+export function showActions(
+  actions: MenuAction[],
+  onClose: () => void,
+  title?: string,
+) {
   const letGo = hold();
   ActionSheetIOS.showActionSheetWithOptions(
     {
+      title,
       options: [...actions.map(({ label }) => label), "Cancel"],
       cancelButtonIndex: actions.length,
       destructiveButtonIndex: actions.flatMap(({ isDestructive }, index) =>

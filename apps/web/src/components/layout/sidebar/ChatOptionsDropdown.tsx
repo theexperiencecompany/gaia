@@ -177,7 +177,7 @@ export default function ChatOptionsDropdown({
           <Modal.Container>
             <Modal.Dialog>
               <Modal.CloseTrigger aria-label="Close" />
-              <Modal.Header className="pb-0">
+              <Modal.Header>
                 <Modal.Heading>Rename Conversation</Modal.Heading>
               </Modal.Header>
               <Modal.Body>
