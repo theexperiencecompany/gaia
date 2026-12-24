@@ -215,7 +215,6 @@ export default function UseCaseSection({
 
   const handleCategoryClick = (category: string) => {
     const scrollContainer = getScrollContainer();
-    const useWindowScroll = scrollContainer === null;
 
     if (selectedCategory !== category) {
       setSelectedCategory(category);
@@ -225,7 +224,6 @@ export default function UseCaseSection({
         scrollSectionIntoView(
           dummySectionRef.current,
           scrollContainer,
-          useWindowScroll,
           category,
         );
       }, 50);
@@ -239,7 +237,7 @@ export default function UseCaseSection({
     }
     // Any other category unselects back to featured, at the top
     setSelectedCategory("featured");
-    scrollToTop(scrollContainer, useWindowScroll);
+    scrollToTop(scrollContainer);
   };
 
   return (

@@ -61,16 +61,23 @@ const convertToUseCase = (workflow: CommunityWorkflow): UseCase => {
   };
 };
 
-function renderGrid<T extends { id: string }>(
-  items: T[],
-  isLoading: boolean,
-  error: string | null,
-  emptyTitle: string,
-  emptyDescription: string,
-  onRefetch: () => void,
-  renderItem: (item: T) => ReactNode,
-  emptyAction?: ReactNode,
-) {
+interface WorkflowGridProps<T> {
+  items: T[];
+  isLoading: boolean;
+  error: string | null;
+  empty: { title: string; description: string; action?: ReactNode };
+  onRefetch: () => void;
+  renderItem: (item: T) => ReactNode;
+}
+
+function renderGrid<T extends { id: string }>({
+  items,
+  isLoading,
+  error,
+  empty,
+  onRefetch,
+  renderItem,
+}: WorkflowGridProps<T>) {
   if (isLoading) return <WorkflowListSkeleton />;
 
   if (error) {
@@ -97,10 +104,10 @@ function renderGrid<T extends { id: string }>(
         })}
       >
         <div className="text-center">
-          <h3 className="text-lg font-medium text-ink-body">{emptyTitle}</h3>
-          <p className="mt-2 text-sm text-ink-faint">{emptyDescription}</p>
+          <h3 className="text-lg font-medium text-ink-body">{empty.title}</h3>
+          <p className="mt-2 text-sm text-ink-faint">{empty.description}</p>
         </div>
-        {emptyAction}
+        {empty.action}
       </div>
     );
   }
@@ -300,14 +307,16 @@ export default function WorkflowPage() {
       </div>
 
       <div className="flex flex-col gap-6">
-        {renderGrid(
-          workflows,
+        {renderGrid({
+          items: workflows,
           isLoading,
-          error ? "Failed to load workflows" : null,
-          "No workflows yet",
-          "Create your first workflow to get started",
-          refetch,
-          (workflow) => (
+          error: error ? "Failed to load workflows" : null,
+          empty: {
+            title: "No workflows yet",
+            description: "Create your first workflow to get started",
+          },
+          onRefetch: refetch,
+          renderItem: (workflow) => (
             <UnifiedWorkflowCard
               key={workflow.id}
               workflow={workflow}
@@ -317,7 +326,7 @@ export default function WorkflowPage() {
               onCardClick={() => handleWorkflowClick(workflow.id)}
             />
           ),
-        )}
+        })}
       </div>
 
       {renderSection(
@@ -334,14 +343,17 @@ export default function WorkflowPage() {
         isLoadingCommunity ? (
           <WorkflowListSkeleton />
         ) : (
-          renderGrid(
-            communityWorkflows,
-            false,
-            communityError,
-            "No community workflows yet",
-            "Be the first to publish a workflow to the community",
-            () => window.location.reload(),
-            (workflow) => (
+          renderGrid({
+            items: communityWorkflows,
+            isLoading: false,
+            error: communityError,
+            empty: {
+              title: "No community workflows yet",
+              description:
+                "Be the first to publish a workflow to the community",
+            },
+            onRefetch: () => window.location.reload(),
+            renderItem: (workflow) => (
               <UnifiedWorkflowCard
                 key={workflow.id}
                 communityWorkflow={workflow}
@@ -350,7 +362,7 @@ export default function WorkflowPage() {
                 onCardClick={() => handleCommunityWorkflowClick(workflow.slug)}
               />
             ),
-          )
+          })
         ),
       )}
 

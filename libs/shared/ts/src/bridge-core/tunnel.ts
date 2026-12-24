@@ -47,7 +47,7 @@ export class Tunnel {
   private reconnectDelay = RECONNECT_MIN_MS;
   private stopped = false;
 
-  constructor(private readonly creds: Credentials) {}
+  constructor(private creds: Credentials) {}
 
   async run(): Promise<void> {
     while (!this.stopped) {

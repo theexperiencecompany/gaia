@@ -104,6 +104,17 @@ interface SlackWebClient {
   };
 }
 
+/** What someone wrote to GAIA in Slack, and where. */
+interface SlackInbound {
+  channelId: string;
+  userId: string;
+  message: string;
+  isDm: boolean;
+  receivedAt: number;
+  inboundTs?: string;
+  attachments?: BotFileData[];
+}
+
 /**
  * Slack-specific implementation of the GAIA bot adapter.
  *
@@ -263,16 +274,15 @@ export class SlackAdapter extends BaseBotAdapter {
         return;
       }
 
-      await this.postSlackMessage(
-        client,
+      await this.postSlackMessage(client, {
         channelId,
         userId,
-        content,
-        false,
+        message: content,
+        isDm: false,
         receivedAt,
-        event.ts,
+        inboundTs: event.ts,
         attachments,
-      );
+      });
     });
 
     // Every card button. A link button opens its URL in the browser and carries no
@@ -355,16 +365,15 @@ export class SlackAdapter extends BaseBotAdapter {
       const attachments = media?.attachments ?? [];
       if (!content && attachments.length === 0) return;
 
-      await this.postSlackMessage(
-        client,
-        message.channel,
-        message.user,
-        content,
-        true,
+      await this.postSlackMessage(client, {
+        channelId: message.channel,
+        userId: message.user,
+        message: content,
+        isDm: true,
         receivedAt,
-        message.ts,
+        inboundTs: message.ts,
         attachments,
-      );
+      });
     });
   }
 
@@ -555,14 +564,13 @@ export class SlackAdapter extends BaseBotAdapter {
         return;
       }
 
-      await this.postSlackMessage(
-        client,
+      await this.postSlackMessage(client, {
         channelId,
         userId,
         message,
-        channelId.startsWith("D"),
+        isDm: channelId.startsWith("D"),
         receivedAt,
-      );
+      });
     });
   }
 
@@ -606,13 +614,15 @@ export class SlackAdapter extends BaseBotAdapter {
    */
   private async postSlackMessage(
     client: SlackWebClient,
-    channelId: string,
-    userId: string,
-    message: string,
-    isDm: boolean,
-    receivedAt: number,
-    inboundTs?: string,
-    attachments: BotFileData[] = [],
+    {
+      channelId,
+      userId,
+      message,
+      isDm,
+      receivedAt,
+      inboundTs,
+      attachments = [],
+    }: SlackInbound,
   ): Promise<void> {
     // Bolt runs handlers concurrently: a user's posts still go in arrival order.
     await this.arrivals.run(userId, () =>

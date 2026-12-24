@@ -17,7 +17,8 @@ interface WebSocketManagerConfig {
 
 class WebSocketManager {
   private ws: WebSocket | null = null;
-  private readonly messageHandlers: Map<string, Set<MessageHandler>> = new Map();
+  private readonly messageHandlers: Map<string, Set<MessageHandler>> =
+    new Map();
   private readonly connectionHandlers: Set<ConnectionHandler> = new Set();
   private readonly disconnectionHandlers: Set<ConnectionHandler> = new Set();
   private readonly errorHandlers: Set<ErrorHandler> = new Set();

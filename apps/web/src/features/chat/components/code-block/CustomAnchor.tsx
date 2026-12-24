@@ -390,17 +390,19 @@ const CustomAnchor = memo(
     // Links into this app stay in this tab; everything else opens beside it.
     const target = isAppLink(href, appOrigin) ? undefined : "_blank";
 
-    const tooltipContent = buildTooltipContent(
-      href,
-      isLoading,
-      error,
-      metadata,
-      isStreaming,
-      failedUrls,
-      imageLoading,
-      () => setImageLoading(false),
-      handleImageError,
-      target,
+    const tooltipContent = (
+      <AnchorPreview
+        href={href}
+        isLoading={isLoading}
+        error={error}
+        metadata={metadata}
+        isStreaming={isStreaming}
+        failedUrls={failedUrls}
+        imageLoading={imageLoading}
+        onImageLoad={() => setImageLoading(false)}
+        onImageError={handleImageError}
+        target={target}
+      />
     );
 
     const truncatesLabel = isUnbreakableLabel(children);
