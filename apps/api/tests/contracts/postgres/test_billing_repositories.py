@@ -73,7 +73,7 @@ class TestSubscriptions:
         assert await subscriptions.get_by_seller_id(Seller.DODO, "sub_x") == created
         assert await subscriptions.get_by_seller_id(Seller.DODO, "missing") is None
 
-    async def test_the_active_finders_ignore_other_statuses_and_other_users(
+    async def test_the_active_finder_ignores_other_statuses_and_other_users(
         self, make_user: MakeUser
     ) -> None:
         user = await make_user(new_object_id())
@@ -87,7 +87,6 @@ class TestSubscriptions:
 
         assert active is not None and active.dodo_subscription_id == "new"
         assert await subscriptions.get_active_for_user(other) is None
-        assert await subscriptions.active_user_ids() == [user]
 
     async def test_the_active_finder_can_look_at_one_seller(self, make_user: MakeUser) -> None:
         user = await make_user(new_object_id())

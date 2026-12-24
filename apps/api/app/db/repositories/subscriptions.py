@@ -50,10 +50,6 @@ class SubscriptionsRepository(PostgresRepository[SubscriptionDocument, Subscript
             sort=_REAL_THEN_NEWEST,
         )
 
-    async def active_user_ids(self) -> list[str]:
-        """Every user id with an active subscription: the scan set of a sweep over paying users."""
-        return await self._distinct("user_id", _ACTIVE)
-
     async def get_latest_for_user(self, user_id: str) -> SubscriptionDocument | None:
         """Newest subscription in any status, a test one only when nothing real was ever bought."""
         return await self._find_one(SubscriptionRow.user_id == user_id, sort=_REAL_THEN_NEWEST)
