@@ -285,16 +285,18 @@ def cmd_investigate(args: list[str]) -> int:
     text = f"#{number} {text_of(issue, 'title')}\n\n{text_of(issue, 'body')}"
     brief = BRIEF.read_text().format(report=report, issue=text)
     # Every permission: the machine is thrown away and its GitHub token only reads.
-    subprocess.run(
+    ran = subprocess.run(
         [
             "npx", "--yes", AGENT_PACKAGE, "--print", brief, "--model", AGENT_MODEL,
             "--max-turns", str(AGENT_MAX_TURNS), "--permission-mode", "bypassPermissions",
         ],
         cwd=REPO_ROOT,
-        check=True,
+        check=False,
     )  # fmt: skip
-    if not report.is_file():
-        print(f"::error::the agent left no {REPORT}: its answer is above")
+    if ran.returncode or not report.is_file():
+        print(
+            f"::error::the agent stopped (exit {ran.returncode}) without {REPORT}; it says why above"
+        )
         return 1
     _git("add", "--intent-to-add", "--all")
     (out / CHANGE).write_text(_git("diff", "--binary"))
