@@ -120,6 +120,8 @@ export function fadeOutMusic(ms = 4000): void {
   }, FADE_STEP_MS);
 }
 
+export const isSoundMuted = (): boolean => isMuted;
+
 export function setMuted(shouldMute: boolean): void {
   isMuted = shouldMute;
   const player = music;

@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { Pressable, StyleSheet } from "react-native";
 import { VolumeHighIcon, VolumeMute01Icon } from "@/components/icons";
-import { setMuted } from "../lib/sound";
+import { isSoundMuted, setMuted } from "../lib/sound";
 
 /** As small as it can be and still be hit. */
 export function MuteButton() {
-  const [isMuted, setIsMuted] = useState(false);
+  const [isMuted, setIsMuted] = useState(isSoundMuted);
   const Icon = isMuted ? VolumeMute01Icon : VolumeHighIcon;
   return (
     <Pressable

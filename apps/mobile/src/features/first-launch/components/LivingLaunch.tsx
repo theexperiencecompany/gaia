@@ -145,7 +145,7 @@ export function LivingLaunch({
     }
     let hasLeft = false;
     const isReady = Promise.all([
-      slowness === 1 ? loadMusic() : undefined,
+      slowness === 1 ? loadMusic() : prepareTouches(),
       new Promise((resolve) => setTimeout(resolve, ARRIVES_MS)),
     ]);
     void isReady.then(() => {
