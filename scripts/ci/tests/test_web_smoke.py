@@ -110,3 +110,24 @@ def test_the_deploy_reads_the_site_after_shipping_it_and_alerts_on_a_failure() -
 
     assert shipped < smoked < alerted
     assert "steps.smoke.outcome == 'failure'" in str(steps[alerted]["if"])
+
+
+def test_only_a_push_the_queue_verified_skips_booting_the_build() -> None:
+    """The queue booted the same tree; a direct push has nobody else to do it."""
+    workflows = WORKFLOW.parent
+    build = mapping(
+        mapping(yaml.safe_load((workflows / "web-build.yml").read_text())["jobs"])["cf-build"]
+    )
+    smoke = next(
+        step
+        for step in map(mapping, sequence(build["steps"]))
+        if "smoke-worker.sh" in str(step.get("run", ""))
+    )
+    caller = mapping(
+        mapping(yaml.safe_load((workflows / "ci.yml").read_text())["jobs"])["web-build"]
+    )
+
+    assert smoke["if"] == "${{ !inputs.queue_verified }}"
+    assert mapping(caller["with"])["queue_verified"] == (
+        "${{ needs.detect.outputs.tier == 'verified' }}"
+    )
