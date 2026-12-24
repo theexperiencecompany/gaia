@@ -1,4 +1,4 @@
-"""Run the Alembic migrations that own the Postgres schema, or check a database is at their head."""
+"""Run the Alembic migrations that own the Postgres schema, or check a database is not behind them."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -8,6 +8,9 @@ from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from sqlalchemy import Connection, text
+
+from app.constants.log_tags import LogTag
+from shared.py.wide_events import log
 
 MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 #: The env.py key a caller that already holds a connection passes it under.
@@ -68,16 +71,30 @@ def validate_constraints(connection: Connection) -> list[str]:
 
 
 class SchemaBehindError(RuntimeError):
-    """The database is not at the revision this code needs; the release step has not run."""
+    """The database lacks a revision this code needs; the release step has not run."""
 
 
-def require_schema_at_head(connection: Connection) -> None:
-    """Raise SchemaBehindError unless connection's database is at this code's head revision."""
-    heads = set(ScriptDirectory.from_config(alembic_config()).get_heads())
+def require_schema_not_behind(connection: Connection) -> None:
+    """Raise SchemaBehindError when connection's database lacks a revision this code needs.
+
+    A revision this code does not know comes from a newer release, whose migrations run while the
+    previous one still serves. That one must boot too: it is what a rollback starts.
+    """
+    scripts = ScriptDirectory.from_config(alembic_config())
+    heads = set(scripts.get_heads())
     current = set(MigrationContext.configure(connection).get_current_heads())
-    if current != heads:
-        raise SchemaBehindError(
-            f"The database is at revision {sorted(current) or 'none'} but this code needs "
-            f"{sorted(heads)}. Run the release step first: "
-            "`uv run python -m scripts.post_deploy --apply` (or `mise db:upgrade` for the schema alone)."
+    if current == heads:
+        return
+    known = {script.revision for script in scripts.walk_revisions()}
+    if current and not current & known:
+        log.warning(
+            f"{LogTag.STARTUP} The database is ahead of this code: a newer release migrated it",
+            database_revisions=sorted(current),
+            code_revisions=sorted(heads),
         )
+        return
+    raise SchemaBehindError(
+        f"The database is at revision {sorted(current) or 'none'} but this code needs "
+        f"{sorted(heads)}. Run the release step first: "
+        "`uv run python -m scripts.post_deploy --apply` (or `mise db:upgrade` for the schema alone)."
+    )
