@@ -1988,6 +1988,45 @@ jobs:
           pnpm --filter ./apps/usercontent-worker exec wrangler deploy --config wrangler.jsonc \
             --tag "${GITHUB_SHA::7}" --message "GitHub Actions: ${GITHUB_ACTOR} run ${GITHUB_RUN_ID}"
 
+  # ── Master only: free a deploy GitHub never lets start ───────────────────
+  # Beside the deploys, so it sees one get stuck whenever that happens: a timer
+  # starts hours late, and a look per merge misses the last merge's own deploy.
+  # Done within a minute when the deploys start as they should.
+  deploy-unwedge:
+    needs: [quality-gate, build-images]
+    if: ${{ always() && github.ref == 'refs/heads/master' && needs.quality-gate.result == 'success' }}
+    runs-on: ubuntu-24.04
+    # Above UNWEDGE_WATCH_SECS (17 min), which ends the watch without a failure.
+    timeout-minutes: 20
+    permissions:
+      actions: write # force-cancel the wedged run
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Watch this run's deploys start, force-cancel a run wedged on its gate
+        id: unwedge
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/deploy.sh unwedge
+      # When it cancels this very run, deploy-stranded.yml sends the message.
+      # continue-on-error on the send only, as in build.yml's orphan alert.
+      - name: Notify - wedged deploy cancelled
+        if: ${{ !cancelled() && steps.unwedge.outputs.reaped != '' }}
+        continue-on-error: true
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+          STATE: deploy_blocked
+          SUBJECT: a production deploy GitHub never started was cancelled
+          IMPACT: unchanged. The deploy never reached a machine, and this newer run ships its changes.
+          CAUSE: GitHub held run ${{ steps.unwedge.outputs.reaped }} on an environment nobody has to approve, and every later deploy waited behind it.
+          ACTION: nothing. If this keeps happening, raise it with GitHub support.
+          CLEARS_WHEN: this run's deploy goes green.
+        run: bash scripts/ci/deploy.sh notify
+
   # ── Master only: record that this commit shipped ──────────────────────────
   # Moves the ci/shipped tag that detect's base never passes (changes.sh
   # shipped-base). Only a green push run that is still master's tip marks: a
