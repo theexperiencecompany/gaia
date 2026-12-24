@@ -227,7 +227,7 @@ async def get_user_onboarding_status(user_id: str) -> OwnOnboardingStatus:
 
         return OwnOnboardingStatus(
             **dict(_onboarding_status(user)),
-            has_conversations=await conversation_repository.has_any(user_id),
+            has_used_gaia=await conversation_repository.has_used_gaia(user_id),
         )
 
     except HTTPException:

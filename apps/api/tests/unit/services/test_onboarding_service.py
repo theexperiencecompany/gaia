@@ -1165,25 +1165,25 @@ class TestIsIntelligenceJobLive:
 
 @pytest.fixture
 def no_conversations() -> Iterator[None]:
-    with patch(f"{SERVICE}.conversation_repository.has_any", AsyncMock(return_value=False)):
+    with patch(f"{SERVICE}.conversation_repository.has_used_gaia", AsyncMock(return_value=False)):
         yield
 
 
 @pytest.mark.usefixtures("no_conversations")
 class TestGetUserOnboardingStatus:
-    @pytest.mark.parametrize("has_any", [True, False])
-    async def test_says_whether_the_user_has_talked_to_gaia(
-        self, mock_repo: MagicMock, has_any: bool, sample_user_id: str
+    @pytest.mark.parametrize("has_used", [True, False])
+    async def test_says_whether_the_user_has_used_gaia(
+        self, mock_repo: MagicMock, has_used: bool, sample_user_id: str
     ) -> None:
         mock_repo.get.return_value = UserDocument.model_validate(
             {"email": "user@example.com", "id": sample_user_id}
         )
         with patch(f"{SERVICE}.conversation_repository") as conversations:
-            conversations.has_any = AsyncMock(return_value=has_any)
+            conversations.has_used_gaia = AsyncMock(return_value=has_used)
             result = await get_user_onboarding_status(sample_user_id)
 
-        assert result.has_conversations is has_any
-        conversations.has_any.assert_awaited_once_with(sample_user_id)
+        assert result.has_used_gaia is has_used
+        conversations.has_used_gaia.assert_awaited_once_with(sample_user_id)
 
     async def test_returns_status(self, mock_repo: MagicMock, sample_user_id: str) -> None:
         mock_repo.get.return_value = UserDocument.model_validate(

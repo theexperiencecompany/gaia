@@ -99,8 +99,7 @@ describe("where the app opens after an update", () => {
       () =>
         new Promise((resolve) =>
           setTimeout(
-            () =>
-              resolve(answer({ completed: false, has_conversations: false })),
+            () => resolve(answer({ completed: false, has_used_gaia: false })),
             PATIENCE_MS * 2,
           ),
         ),
@@ -113,8 +112,8 @@ describe("where the app opens after an update", () => {
   });
 
   it.each([
-    ["finished onboarding", { completed: true, has_conversations: false }],
-    ["has used GAIA anywhere", { completed: false, has_conversations: true }],
+    ["finished onboarding", { completed: true, has_used_gaia: false }],
+    ["has used GAIA anywhere", { completed: false, has_used_gaia: true }],
     ["is on an older server, which cannot say", { completed: false }],
   ])("opens the chat for someone who %s", async (_who, status) => {
     await open(async () => answer(status));
@@ -123,9 +122,7 @@ describe("where the app opens after an update", () => {
   });
 
   it("asks the questions of someone new", async () => {
-    await open(async () =>
-      answer({ completed: false, has_conversations: false }),
-    );
+    await open(async () => answer({ completed: false, has_used_gaia: false }));
     await pass(100);
     expect(useRoute.getState().path).toBe("/onboarding");
   });

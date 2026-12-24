@@ -329,7 +329,7 @@ class TestOnboardingAnalytics:
 
 def _status(*, completed: bool, phase: str) -> OwnOnboardingStatus:
     return OwnOnboardingStatus(
-        has_conversations=False,
+        has_used_gaia=False,
         completed=completed,
         completed_at=None,
         phase=phase,

@@ -20545,7 +20545,7 @@
         "type": "object"
       },
       "OwnOnboardingStatus": {
-        "description": "GET /onboarding/status: the same, and whether the user has talked to GAIA at all.",
+        "description": "GET /onboarding/status: the same, and whether the user has ever used GAIA.",
         "properties": {
           "completed": {
             "title": "Completed",
@@ -20585,8 +20585,8 @@
             ],
             "title": "Getting Started Conversation Id"
           },
-          "has_conversations": {
-            "title": "Has Conversations",
+          "has_used_gaia": {
+            "title": "Has Used Gaia",
             "type": "boolean"
           },
           "phase": {
@@ -20617,7 +20617,7 @@
           "phase",
           "preferences",
           "first_message_conversation_id",
-          "has_conversations"
+          "has_used_gaia"
         ],
         "title": "OwnOnboardingStatus",
         "type": "object"

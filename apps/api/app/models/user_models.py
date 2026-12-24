@@ -607,10 +607,10 @@ class OnboardingStatusResponse(BaseModel):
 
 
 class OwnOnboardingStatus(OnboardingStatusResponse):
-    """GET /onboarding/status: the same, and whether the user has talked to GAIA at all."""
+    """GET /onboarding/status: the same, and whether the user has ever used GAIA."""
 
-    # Any conversation counts: one in a chat app, a todo's, a background run's.
-    has_conversations: bool
+    # Someone who has, but never finished onboarding, is not asked the new-person questions.
+    has_used_gaia: bool
 
 
 class OnboardingUser(BaseModel):

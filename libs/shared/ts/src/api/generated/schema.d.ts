@@ -15860,7 +15860,7 @@ export interface components {
         };
         /**
          * OwnOnboardingStatus
-         * @description GET /onboarding/status: the same, and whether the user has talked to GAIA at all.
+         * @description GET /onboarding/status: the same, and whether the user has ever used GAIA.
          */
         OwnOnboardingStatus: {
             /** Completed */
@@ -15871,8 +15871,8 @@ export interface components {
             first_message_conversation_id: string | null;
             /** Getting Started Conversation Id */
             getting_started_conversation_id?: string | null;
-            /** Has Conversations */
-            has_conversations: boolean;
+            /** Has Used Gaia */
+            has_used_gaia: boolean;
             /** Phase */
             phase: string | null;
             preferences: components["schemas"]["OnboardingPreferences"];

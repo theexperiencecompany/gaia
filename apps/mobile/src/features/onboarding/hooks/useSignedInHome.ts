@@ -11,15 +11,15 @@ const PATIENCE_MS = 4_000;
 
 type Standing = "new" | "known" | "unsure";
 
-/** An older server cannot say whether they have ever talked to GAIA, so nobody is new there. */
+/** An older server cannot say whether they have ever used GAIA, so nobody is new there. */
 async function askStanding(): Promise<Standing> {
   try {
-    const { completed, has_conversations: hasConversations } =
+    const { completed, has_used_gaia: hasUsedGaia } =
       await api.get<OwnOnboardingStatus>("/onboarding/status", {
         timeoutMs: PATIENCE_MS,
       });
-    if (completed || hasConversations) return "known";
-    return hasConversations === false ? "new" : "unsure";
+    if (completed || hasUsedGaia) return "known";
+    return hasUsedGaia === false ? "new" : "unsure";
   } catch (error) {
     console.warn("[onboarding] could not ask who this is:", error);
     return "unsure";
@@ -28,7 +28,7 @@ async function askStanding(): Promise<Standing> {
 
 /**
  * Where a signed-in person opens. Onboarding is only for someone new: they have not finished
- * it and have never talked to GAIA, here or in any other app. Everyone else goes to their chat,
+ * it and have never used GAIA, here or in any other app. Everyone else goes to their chat,
  * and so does anyone the server cannot be asked about in time.
  */
 export function useSignedInHome(): "asking" | "chat" | "onboarding" {
