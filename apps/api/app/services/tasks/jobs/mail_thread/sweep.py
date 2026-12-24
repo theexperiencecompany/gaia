@@ -19,6 +19,7 @@ from app.services.tasks.engine.arriving import Pace, receive
 from app.services.tasks.engine.closing import close_if_open
 from app.services.tasks.engine.one_by_one import one_by_one
 from app.services.tasks.jobs.mail_thread.facts import thread_of
+from app.services.tasks.jobs.mail_thread.standing import DraftStanding, read_standing
 from app.services.tasks.jobs.mail_thread.states import state_of_flags
 from app.services.tasks.jobs.mail_thread.timing import closes_at, nudge_at
 from app.utils.timezone import Timezone
@@ -44,7 +45,8 @@ async def _read_one(task: TaskDocument, now: datetime, *, zone: tzinfo) -> bool:
         return await close_if_open(task, TaskCompleter.SYSTEM, now)
     kept = await task_repository.mail_thread(task.id)
     if kept is not None and kept.last_message_id == head.newest.id:
-        return False
+        if await read_standing(task, kept, head) is not DraftStanding.SENT:
+            return False
     if kept is None and _went_quiet(task, head.newest, zone, now):
         return await close_if_open(task, TaskCompleter.SYSTEM, now)
     return await _have_it_read(task, head.newest, now)

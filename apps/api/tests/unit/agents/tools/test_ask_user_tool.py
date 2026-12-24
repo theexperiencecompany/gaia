@@ -25,6 +25,7 @@ CONFIG: RunnableConfig = {
         "conversation_id": "todo-chat",
         "execution_mode": "background",
         "active_task_id": "todo-1",
+        "task_run_id": "run-1",
         "stream_id": "stream-1",
     },
     "metadata": {"user_id": USER},
@@ -122,7 +123,8 @@ class TestAskUser:
             "choices": ["Tasks", "Projects"],
             "connects_integration": None,
         }
-        seams.notify.assert_awaited_once_with(KEPT, None)
+        # Its run says whether anyone waits for the question.
+        seams.notify.assert_awaited_once_with(KEPT, None, task_run_id="run-1")
         seams.wait.assert_not_awaited()
 
     async def test_naming_an_integration_waits_on_its_connection_too(
@@ -131,7 +133,7 @@ class TestAskUser:
         await _ask(question="Connect Notion?", about="Notion", resume_when_connected="Notion")
 
         # The wait it keeps for the connection is queued with the question for the ask batch.
-        seams.notify.assert_awaited_once_with(KEPT, seams.wait.return_value)
+        seams.notify.assert_awaited_once_with(KEPT, seams.wait.return_value, task_run_id="run-1")
         # The question is kept as the one that rides with that sign-in, and no other question is.
         assert last_await(seams.ask).kwargs["connects_integration"] == "notion"
         run, user, condition, subject, name = last_await(seams.wait).args

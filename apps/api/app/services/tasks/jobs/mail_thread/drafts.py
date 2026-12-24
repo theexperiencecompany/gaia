@@ -1,9 +1,13 @@
-"""Changing the reply draft on a followed thread, and only while it is still GAIA's."""
+"""Changing the draft for a followed thread, and only while it is still GAIA's.
+
+A thread has one draft at a time: a reply on it, or a new mail to somebody it sent the user on to.
+"""
 
 from dataclasses import dataclass
 from email.utils import getaddresses
+import re
 
-from pydantic import BaseModel, ConfigDict, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 from app.constants.mail_threads import (
     GMAIL_CREATE_DRAFT_TOOL,
@@ -17,13 +21,16 @@ from app.services.composio.custom_tools.gmail_constants import GMAIL_DRAFT_LABEL
 from app.services.mail.own_mail import mailbox
 from app.services.mail.thread_reader import read_head
 from app.services.tasks.jobs.mail_thread.facts import MailFacts
-from app.services.tasks.jobs.mail_thread.standing import DraftStanding, draft_standing
+from app.services.tasks.jobs.mail_thread.standing import DraftStanding, read_standing
 from app.services.tasks.jobs.shape import NeedsApprovalError, Writer
+
+#: What mail programs put before the subject of an answer or a passed-on mail.
+_ANSWERED = re.compile(r"^(?:(?:re|fwd?)\s*:\s*)+", re.IGNORECASE)
 
 
 @dataclass(frozen=True, slots=True)
 class DraftResult:
-    """The draft GAIA now has on the thread, and what is left for the user to allow."""
+    """The draft GAIA now has for the thread, and what is left for the user to allow."""
 
     saved: SavedDraft | None
     needs_a_yes: str | None = None
@@ -33,6 +40,7 @@ class _SavedMessage(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     id: str
+    thread_id: str | None = Field(default=None, alias="threadId")
 
 
 class _SavedReply(BaseModel):
@@ -52,6 +60,8 @@ class _Envelope(BaseModel):
     data: _SavedReply
 
 
+#: Nothing of the user's is in the way of a draft.
+_FREE_TO_CHANGE = frozenset({DraftStanding.NONE, DraftStanding.OURS, DraftStanding.SENT})
 #: What the draft tools send back, wrapped or not.
 _SENT_BACK: TypeAdapter[_Envelope | _SavedReply] = TypeAdapter(_Envelope | _SavedReply)
 
@@ -60,43 +70,66 @@ async def change_draft(
     facts: MailFacts, decision: MailDecision, writer: Writer, *, thread_id: str
 ) -> DraftResult:
     """Bring the thread's draft in line with the decision, touching only what is still GAIA's."""
-    ours = facts.kept.draft if facts.kept is not None else None
-    if facts.standing not in (DraftStanding.OURS, DraftStanding.TURNED_DOWN):
-        # Once edited it is theirs for good.
-        ours = None
+    ours = kept_draft(facts)
     writes = decision.draft is DraftChange.WRITE
     removes = ours is not None and (
         decision.draft is DraftChange.REMOVE or _is_answered(ours, decision, facts)
     )
-    is_gaias_to_change = facts.standing in (DraftStanding.NONE, DraftStanding.OURS)
+    is_gaias_to_change = facts.standing in _FREE_TO_CHANGE
     if not is_gaias_to_change or writer.wake.task.reads_only_from_apps:
         return DraftResult(ours)
     if not (writes or removes):
         # One that still fits now answers the newest message.
         return DraftResult(ours and ours.model_copy(update={"draft_for": facts.newest.id}))
-    if not await _stands_as_read(facts, writer.wake.task, thread_id):
+    is_reply = writes and not decision.write_to.strip()
+    if not await _stands_as_read(facts, writer.wake.task, thread_id, is_reply=is_reply):
         # The user touched it while the model thought: what they did stays.
         return DraftResult(ours)
-    if writes:
-        return await _write(facts, decision, writer, thread_id=thread_id, replaces=ours)
-    return DraftResult(None) if ours is None else await _remove(ours, writer)
+    if not writes:
+        return DraftResult(None) if ours is None else await _remove(ours, writer)
+    if ours is not None and (ours.draft_thread_id is None) is bool(decision.write_to.strip()):
+        # A reply and a new mail are on threads of their own, so one never becomes the other.
+        removed = await _remove(ours, writer)
+        if removed.needs_a_yes:
+            return removed
+        ours = None
+    return await _write(facts, decision, writer, thread_id=thread_id, replaces=ours)
+
+
+def kept_draft(facts: MailFacts) -> SavedDraft | None:
+    """Return the draft GAIA keeps in mind; a reply the user edited is theirs for good."""
+    kept = facts.kept.draft if facts.kept is not None else None
+    if kept is None or facts.standing in (DraftStanding.NONE, DraftStanding.SENT):
+        return None
+    # Edited or not, a new mail is waited for until they send it.
+    is_waited_for = kept.draft_thread_id is not None
+    return kept if is_waited_for or facts.standing is not DraftStanding.THEIRS else None
 
 
 def _is_answered(ours: SavedDraft, decision: MailDecision, facts: MailFacts) -> bool:
     """Whether nobody waits for a draft any more: all is done, or the user answered in words of their own."""
+    if ours.draft_thread_id is not None:
+        # What the user writes on this thread is no word to whoever the new mail is for.
+        return decision.state is ThreadState.DONE
     if decision.state is ThreadState.WAITING_FOR_REPLY or facts.newest.is_own:
         # A nudge answers the user's own last message; anything else was a reply now sent.
         return ours.draft_for != facts.newest.id
     return decision.state is ThreadState.DONE
 
 
-async def _stands_as_read(facts: MailFacts, task: TaskDocument, thread_id: str) -> bool:
-    """Whether the thread's draft is still as it was when the look began.
+async def _stands_as_read(
+    facts: MailFacts, task: TaskDocument, thread_id: str, *, is_reply: bool
+) -> bool:
+    """Whether the thread's draft is still as it was when the look began, with none of the user's in a reply's place.
 
     Gmail cannot change a draft only if it is untouched, so it is asked right before.
     """
     head = await read_head(task.user_id, thread_id, task.external_ref_account)
-    return head is not None and draft_standing(facts.kept, head) is facts.standing
+    if head is None or await read_standing(task, facts.kept, head) is not facts.standing:
+        return False
+    ours = kept_draft(facts)
+    is_on_thread = ours is not None and ours.draft_thread_id is None
+    return not is_reply or is_on_thread or head.draft_message_id is None
 
 
 async def _remove(ours: SavedDraft, writer: Writer) -> DraftResult:
@@ -122,27 +155,39 @@ async def _write(
     thread_id: str,
     replaces: SavedDraft | None,
 ) -> DraftResult:
-    to = addressed_to(facts)
+    write_to = decision.write_to.strip()
+    is_new_mail = bool(write_to)
+    to = new_mail_to(write_to, facts) if is_new_mail else addressed_to(facts)
     body = decision.draft_text.strip()
     data: dict[str, object] = {
         "body": body,
         "is_html": False,
-        "thread_id": thread_id,
         "subject": to.subject,
         "recipient_email": to.to[0],
         "extra_recipients": list(to.to[1:]),
         "cc": list(to.cc),
     }
+    opened = replaces.draft_thread_id if replaces is not None else None
+    if on_thread := opened if is_new_mail else thread_id:
+        data["thread_id"] = on_thread
     tool = GMAIL_CREATE_DRAFT_TOOL
     if replaces is not None:
         tool, data = GMAIL_UPDATE_DRAFT_TOOL, {**data, "draft_id": replaces.draft_id}
     try:
         sent_back = await writer.write(tool, data, account=writer.wake.task.external_ref_account)
     except NeedsApprovalError:
-        return DraftResult(replaces, f'Save this reply to {to.to[0]} as a Gmail draft:\n"{body}"')
-    reply = _saved_reply(sent_back)
+        what = f'new mail "{to.subject}"' if is_new_mail else "reply"
+        return DraftResult(replaces, f'Save this {what} to {to.to[0]} as a Gmail draft:\n"{body}"')
+    saved = _saved_reply(sent_back)
+    if is_new_mail and saved.message.thread_id is None:
+        raise ValueError("Gmail saved a new mail without saying on which thread")
     return DraftResult(
-        SavedDraft(draft_id=reply.id, draft_message_id=reply.message.id, draft_for=facts.newest.id)
+        SavedDraft(
+            draft_id=saved.id,
+            draft_message_id=saved.message.id,
+            draft_for=facts.newest.id,
+            draft_thread_id=saved.message.thread_id if is_new_mail else None,
+        )
     )
 
 
@@ -153,11 +198,16 @@ def _saved_reply(sent_back: object) -> _SavedReply:
 
 @dataclass(frozen=True, slots=True)
 class Addressed:
-    """Who a reply goes to, and under what subject."""
+    """Who a mail goes to, and under what subject."""
 
     to: tuple[str, ...]
     cc: tuple[str, ...]
     subject: str
+
+
+def new_mail_to(address: str, facts: MailFacts) -> Addressed:
+    """Address a new mail about what the thread is about, to somebody who is not on it."""
+    return Addressed((mailbox(address),), (), _ANSWERED.sub("", facts.messages[-1].subject.strip()))
 
 
 def addressed_to(facts: MailFacts) -> Addressed:
@@ -183,6 +233,16 @@ def addressed_to(facts: MailFacts) -> Addressed:
         to=kept_to,
         cc=tuple(dict.fromkeys(each for each in cc if each not in own and each not in kept_to)),
         subject=subject if subject.casefold().startswith("re:") else f"Re: {subject}",
+    )
+
+
+def participants(facts: MailFacts) -> frozenset[str]:
+    """Return the address of everyone a message on the thread is from, to or in copy to."""
+    return frozenset(
+        address
+        for message in facts.messages
+        for header in (message.sender, message.to, message.cc)
+        for address in _people(header)
     )
 
 
