@@ -5,14 +5,14 @@ sentence; chat completions joins them with a newline. Responses labels each phas
 this client says a preamble only when no final answer replaces it.
 
 It also shapes a request for OpenAI's prompt cache, which reuses only a prefix some earlier
-request ended a breakpoint at. The tools and static prompt end in one, so every user reads
-the same copy, and a tool loaded mid-run is sent where it was loaded, never in the tools
-list that opens the request (docs/llm-cache-measurements.md).
+request ended a breakpoint at. The tools and static prompt end in one and so does each app
+guide after them, so every user reads the same copy, and a tool loaded mid-run is sent where
+it was loaded, never in the tools list that opens the request (docs/llm-cache-measurements.md).
 """
 
 from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
 import re
-from typing import Literal, TypedDict, cast, override
+from typing import Final, Literal, Required, TypedDict, cast, override
 from urllib.parse import urlparse
 
 from langchain_core.callbacks import AsyncCallbackManagerForLLMRun, CallbackManagerForLLMRun
@@ -22,6 +22,7 @@ from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResu
 from langchain_openai import ChatOpenAI
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
+from app.agents.context.slots import PromptSlot, slot_of
 from app.constants.llm import (
     OPENAI_AGENT_MAX_OUTPUT_TOKENS,
     OPENAI_BREAKPOINT_MIN_VERSION,
@@ -49,10 +50,10 @@ def _takes_breakpoints(model: str) -> bool:
     )
 
 
-class _CacheBreakpoint(TypedDict):
-    """Where a request may be read back from the prompt cache, and for how long."""
+class _CacheBreakpoint(TypedDict, total=False):
+    """Where a request may be read back from the prompt cache, and for how long (half an hour unless ttl says)."""
 
-    mode: Literal["explicit"]
+    mode: Required[Literal["explicit"]]
     ttl: Literal["12h"]
 
 
@@ -89,7 +90,12 @@ class _Opening(TypedDict):
 
 #: Marks the end of the prefix every user shares. Kept 12 hours: it changes only on a deploy, so
 #: one write at 2.5x input replaces one at 1.25x after every half hour without a call.
-_CACHE_BREAKPOINT: _CacheBreakpoint = {"mode": "explicit", "ttl": "12h"}
+_STATIC_BREAKPOINT: _CacheBreakpoint = {"mode": "explicit", "ttl": "12h"}
+#: Ends an app guide. Half an hour costs what writing the guide into the thread did, so a guide
+#: no other run reads in time loses nothing.
+_GUIDE_BREAKPOINT: _CacheBreakpoint = {"mode": "explicit"}
+#: OpenAI takes four cache writes a request, and its own at the request's end is one of them.
+_MAX_GUIDE_BREAKPOINTS: Final = 2
 
 
 def _with_tool_places(
@@ -140,17 +146,15 @@ def _place_loaded_tools(request: _Opening) -> None:
         request["tools"] = [tool for tool in offered if tool.get("name") not in moved]
 
 
-def _end_shared_prefix(request: _Opening) -> None:
-    """Mark the end of the leading system message, the last thing every user's request shares."""
-    items = request["input"]
-    if not items:
-        return
-    first: _InputItem = items[0]
-    prompt = first.get("content")
-    if first.get("role") == "system" and isinstance(prompt, str) and prompt:
-        first["content"] = [
-            {"type": "input_text", "text": prompt, "prompt_cache_breakpoint": _CACHE_BREAKPOINT}
-        ]
+def _mark_shared_prefix(request: _Opening, guides: int) -> None:
+    """Mark the end of what requests share: the leading system message, then each app guide after it."""
+    breakpoints = [_STATIC_BREAKPOINT] + [_GUIDE_BREAKPOINT] * min(guides, _MAX_GUIDE_BREAKPOINTS)
+    for item, ends_here in zip(request["input"], breakpoints, strict=False):
+        prompt = item.get("content")
+        if item.get("role") == "system" and isinstance(prompt, str) and prompt:
+            item["content"] = [
+                {"type": "input_text", "text": prompt, "prompt_cache_breakpoint": ends_here}
+            ]
 
 
 class _TextBlock(BaseModel):
@@ -293,7 +297,8 @@ class ChatOpenAIDirect(ChatOpenAI):
         if tool_placements:
             _place_loaded_tools(opening)
         if self.marks_shared_prefix:
-            _end_shared_prefix(opening)
+            guides = sum(slot_of(message) is PromptSlot.APP_GUIDE for message in messages)
+            _mark_shared_prefix(opening, guides)
         if self.reasoning is not None:
             # The lane's reasoning replaces comms' effort; a thinking model rejects temperature,
             # and its reasoning tokens count against the cap.
