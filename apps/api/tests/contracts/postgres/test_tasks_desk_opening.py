@@ -15,7 +15,7 @@ from tests.contracts.postgres.conftest import MakeIntegration, MakeUser
 from tests.contracts.postgres.task_world import DAY, HOUR, ME, World
 from tests.helpers import captured_wide_event, present
 
-from app.agents.prompts.inbox_desk_prompts import INBOX_DESK_DELIVERY_RULE, INBOX_DESK_DESCRIPTION
+from app.agents.prompts.inbox_desk_prompts import INBOX_DESK_DESCRIPTION
 from app.constants.task_work import INBOX_DESK_TITLE
 from app.constants.tasks import TaskAssignee, TaskDelivery, TaskDocumentKind, TaskOrigin
 from app.db.repositories.task_triggers import task_trigger_repository
@@ -94,7 +94,7 @@ async def test_the_first_time_it_is_opened_to_report_in_the_brief(
     apps = (await task_repository.apps(ME, [opened.id]))[opened.id]
     assert [app.integration_id for app in apps] == ["gmail"]
     canvas = await task_repository.notes_of([opened.id], TaskDocumentKind.CANVAS)
-    assert canvas == {opened.id: starting_canvas(INBOX_DESK_TITLE, [INBOX_DESK_DELIVERY_RULE])}
+    assert canvas == {opened.id: starting_canvas(INBOX_DESK_TITLE)}
     seams.capture.assert_called_once_with(UserId(ME), TaskInboxDeskProvisioned())
 
 
