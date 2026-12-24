@@ -2286,6 +2286,7 @@ def _todo_request(rig: Rig, todo: TodoDocument) -> TodoRunRequest:
         task="Check the Acme thread for a reply",
         conversation_id=rig.conversation_id,
         fresh_thread=False,
+        their_words=(f"Tracked todo: {todo.title}",),
     )
 
 

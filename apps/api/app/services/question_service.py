@@ -146,6 +146,7 @@ async def resume_with_answer(question: WaitDocument, answer: str, via: ClosedBy)
                     conversation_id=question.subject_id,
                     question=question.subject_name,
                     answer=answer,
+                    in_their_words=via == "reply",
                 ).model_dump(),
             )
             pool = await RedisPoolManager.get_pool()

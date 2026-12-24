@@ -191,8 +191,21 @@ class TestAnAnswerResumesTheRun:
             QUESTION_ANSWERED_TRIGGER,
         )
         assert QuestionAnsweredPayload.model_validate(origin.payload) == QuestionAnsweredPayload(
-            conversation_id="todo-chat", question="Which database?", answer="Use Tasks"
+            conversation_id="todo-chat",
+            question="Which database?",
+            answer="Use Tasks",
+            in_their_words=True,
         )
+
+    async def test_what_code_says_of_an_event_is_not_the_users_own_answer(self) -> None:
+        with (
+            patch(f"{MODULE}.RedisPoolManager.get_pool", AsyncMock()),
+            patch(f"{MODULE}.enqueue_worker_job", AsyncMock()) as enqueue,
+        ):
+            await resume_with_answer(_question(), "The user just connected Notion.", "event")
+
+        origin = present(enqueue.await_args).args[3]
+        assert QuestionAnsweredPayload.model_validate(origin.payload).in_their_words is False
 
     async def test_a_workflow_fires_with_the_answer_in_its_context(self) -> None:
         asked = _question(waiter=WaiterKind.WORKFLOW, waiter_id="wf-1")
