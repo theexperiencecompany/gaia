@@ -1354,12 +1354,22 @@ class TestStepsThatDepend:
         assert "- mail.$when: Is somebody new on the list?" in asks
         assert "answer: yes, no, or unsure when what ran does not settle it" in asks
 
-    @pytest.mark.parametrize("answer", ["unsure", "probably"])
+    @pytest.mark.parametrize("answer", ["unsure", "probably", "yesX"])
     async def test_a_model_that_cannot_tell_hands_the_run_to_the_agent(self, answer: str) -> None:
         step = self._mail(_slot("Is somebody new on the list?"))
         result, calls, _ = await self._replay([step], {"mail.$when": answer})
         assert (result.ok, result.unsettled, calls) == (False, True, [])
-        assert "nothing that ran settles: Is somebody new on the list?" in str(result.failure)
+        assert str(result.failure).startswith(
+            "Playbook stopped at step 2 (send_email): "
+            "nothing that ran settles: Is somebody new on the list?. Completed: events"
+        )
+
+    async def test_a_when_on_a_result_that_is_not_there_stops_the_run_at_its_step(self) -> None:
+        result, calls, _ = await self._replay([self._mail("$steps.events.total")])
+        assert (result.ok, result.unsettled, calls) == (False, False, [])
+        assert str(result.failure).startswith(
+            "Playbook stopped at step 2 (send_email): $steps.events.total"
+        )
 
     async def test_what_reads_a_step_that_did_not_run_does_not_run_either(self) -> None:
         notes = ToolStep(id="notes", tool="file_notes", args={"items": ["$steps.mail.id"]})
@@ -1396,8 +1406,27 @@ class TestStepsThatDepend:
             [pick, self._mail(None, body="$steps.which.choice")], {"which.$pick": answer}
         )
         assert (result.ok, result.unsettled, calls) == (False, unsettled, [])
-        assert because in str(result.failure)
+        assert str(result.failure).startswith(
+            f"Playbook stopped at step 2 (which): {because}. Completed: events"
+        )
         assert "exactly one of [" in _prompt_block(_ask_prompt(llm), "asks")
+
+    @pytest.mark.parametrize(
+        ("options", "takes", "goes_on"),
+        [
+            (["Ravi", "Dana"], 'exactly one of ["Ravi", "Dana"]', False),
+            (None, "the choice alone", True),
+        ],
+    )
+    async def test_the_model_is_told_what_it_may_choose_and_held_to_it(
+        self, options: list[str] | None, takes: str, goes_on: bool
+    ) -> None:
+        pick = PickStep.model_validate({"id": "who", "pick": _slot("Whom?"), "options": options})
+        result, _, llm = await self._replay([pick], {"who.$pick": "Bob"})
+        assert _prompt_block(_ask_prompt(llm), "asks") == (
+            f"- who.$pick: Whom?\n  answer: {takes}, or unsure when what ran does not settle it"
+        )
+        assert result.ok is goes_on
 
     async def test_options_that_are_no_list_any_more_are_a_moved_shape(self) -> None:
         pick = PickStep.model_validate(
@@ -1405,7 +1434,9 @@ class TestStepsThatDepend:
         )
         result, _, llm = await self._replay([pick])
         assert result.ok is False
-        assert "$steps.events.items.0.id is str, not a list" in str(result.failure)
+        assert str(result.failure).startswith(
+            "Playbook stopped at step 2 (which): $steps.events.items.0.id is str, not a list"
+        )
         llm.assert_not_awaited()
 
 
@@ -3736,6 +3767,17 @@ class TestReplayCalls:
                 conversation_id="conv_1",
                 space=ToolSpace(tools=tools, read_only=read_only),
             )
+
+    async def test_a_when_that_finds_nothing_to_read_is_a_moved_shape(self) -> None:
+        steps = [
+            ToolStep(id="events", tool="list_events", args={"calendar_id": "primary"}),
+            ToolStep(id="mail", tool="send_email", args={"to": "a"}, when="$steps.events.total"),
+        ]
+
+        replayed = await self._replay(steps, _tools(_Recorder()))
+
+        assert replayed.moved_shape is True
+        assert replayed.failure.startswith("Playbook stopped at step 2 (send_email): ")
 
     async def test_a_read_only_space_replays_as_a_read_only_run(self) -> None:
         seen, tools = self._seen_read_only()

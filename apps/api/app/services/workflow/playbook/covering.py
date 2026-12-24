@@ -57,6 +57,8 @@ class ShownRun:
     """One run as a playbook is written from it: its name, when it began on the user's clock, its calls."""
 
     name: str
+    #: The words of the task it did, the same in every run.
+    words: str
     started: datetime
     entries: list[RecordEntry]
 
@@ -176,9 +178,14 @@ class _Walk:
     def _pair_up(self, step: ForEachStep, entries: list[RecordEntry], found: list[object]) -> None:
         """Match each call to the thing it was made for, and refuse a thing no call was made for."""
         is_cut = bool(steps_read(step) & self.cut)
-        for entry in entries:
-            if not found:
-                break
+        if len(entries) > len(found) and not is_cut:
+            self._refuse(
+                step,
+                f"{step.for_each} held {len(found)}, but the run made {step_tool(step)} for "
+                f"{len(entries)}",
+            )
+            return
+        for entry in entries[: len(found)]:
             told = [(self._differences(step, entry, item), item) for item in found]
             differences, item = min(told, key=lambda each: len(each[0]))
             if differences and not is_cut:
@@ -243,7 +250,7 @@ class _Walk:
             )
         return told
 
-    def _resolved(self, value: object, item: object) -> object:
+    def _resolved(self, value: object, item: object = _UNKNOWN) -> object:
         """Return what a value would have been in this run; _UNKNOWN when the record was cut."""
         context = RunContext(
             user=self.user, now=self.run.started, trigger={}, steps=self.steps, item=item
@@ -263,9 +270,9 @@ class _Walk:
 
     def _read(self, step: ToolStep | ForEachStep, value: object) -> object:
         """Return what a when or a for_each named in this run; None once it is refused."""
-        if is_ask_slot(value) or not isinstance(value, str) or _roots(value) & _NOT_ON_RECORD:
+        if not isinstance(value, str) or _roots(value) & _NOT_ON_RECORD:
             return _UNKNOWN
-        found = self._resolved(value, _UNKNOWN)
+        found = self._resolved(value)
         if isinstance(found, PlaceholderError):
             self._refuse(step, found.message)
             return _UNKNOWN
@@ -275,9 +282,11 @@ class _Walk:
         """Whether a value belongs to its run: a date, or something an earlier call returned."""
         if not isinstance(sent, str) or len(sent) < _TELLING_CHARS:
             return False
+        if _A_DATE.search(sent):
+            return True
         earlier = self.run.entries[: self.run.entries.index(entry)]
-        return _A_DATE.search(sent) is not None or any(
-            sent in before.call.result_digest for before in earlier
+        return not _holds(self.run.words, sent) and any(
+            _holds(before.result, sent) for before in earlier
         )
 
     def _refuse(self, step: ToolStep | ForEachStep, problem: str) -> None:
@@ -304,6 +313,17 @@ def _leaves(value: object, path: str = "") -> Iterator[tuple[str, object]]:
             yield from _leaves(item, f"{path}.{index}")
     else:
         yield path, value
+
+
+def _holds(result: object, sent: str) -> bool:
+    """Whether a value in a result says this; a plain word only where it stands as one."""
+    if isinstance(result, Mapping):
+        return any(_holds(each, sent) for each in result.values())
+    if isinstance(result, list):
+        return any(_holds(each, sent) for each in result)
+    if sent.isalpha():
+        return re.search(rf"\b{sent}\b", str(result)) is not None
+    return sent in str(result)
 
 
 def _roots(value: object) -> set[str]:

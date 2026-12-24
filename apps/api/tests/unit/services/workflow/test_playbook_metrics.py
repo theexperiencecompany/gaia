@@ -25,6 +25,9 @@ def test_giving_up_on_writing_one_is_created_and_counted() -> None:
     create_alerted_series()
     gave_up = {"outcome": "gave_up", "reason": "none"}
     assert gave_up in _label_sets("gaia_playbook_learn")
+    assert "None" not in {
+        value for labels in _label_sets("gaia_playbook_learn") for value in labels.values()
+    }
 
     before = REGISTRY.get_sample_value("gaia_playbook_learn_total", gave_up)
     record_learning(PlaybookLearning.GAVE_UP)

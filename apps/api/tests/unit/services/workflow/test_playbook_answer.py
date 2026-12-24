@@ -25,6 +25,7 @@ def test_a_call_is_taken_with_what_varies_when_and_for_what() -> None:
             id="a",
             vary=[
                 {"arg": "since", "value": {"time": "$today", "format": None}},
+                {"arg": "until", "value": {"time": "$now", "format": "%d.%m."}},
                 {"arg": "text", "value": {"ask": "a line"}},
                 {"arg": "to.0", "value": "$user.email"},
             ],
@@ -36,6 +37,7 @@ def test_a_call_is_taken_with_what_varies_when_and_for_what() -> None:
     assert isinstance(pick, PlaybookPick)
     assert pick.vary == {
         "since": TimeValue(placeholder="$today", format=None),
+        "until": TimeValue(placeholder="$now", format="%d.%m."),
         "text": AskSlot.model_validate({"$ask": "a line"}),
         "to.0": "$user.email",
     }

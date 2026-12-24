@@ -18,10 +18,14 @@ from app.constants.agents import TOOL_RESULT_NOTE_SEPARATOR
 from app.models.playbook_models import (
     AskKind,
     AskSlot,
+    ForEachStep,
     LocatedAsk,
+    PickStep,
     PlaybookAskAnswer,
     PlaybookAskFill,
+    PlaybookStep,
     TimeSlot,
+    ToolStep,
     ask_slot_key,
 )
 from app.models.workflow_execution_models import RECORD_CUT_MARKER, RecordedCall, parse_result
@@ -37,6 +41,7 @@ from app.services.workflow.playbook.evaluator import (
     last_run_index,
     resolve_args,
     resolve_value,
+    steps_read,
 )
 from app.services.workflow.playbook.placeholders import PLACEHOLDER_TOKEN
 
@@ -495,6 +500,39 @@ def test_an_answer_of_the_wrong_kind_is_refused_naming_both_kinds() -> None:
     assert caught.value.message == "mails.$for_each was answered with text, not items"
     assert caught.value.why == "a for_each source takes items and any other slot takes text"
     assert caught.value.fix == "answer mails.$for_each with items"
+
+    with pytest.raises(PlaceholderError) as caught:
+        AskAnswers().record(
+            PlaybookAskFill(asks=[PlaybookAskAnswer(name="mail.body", items=["a"])]),
+            [_asked("mail.body", AskKind.TEXT)],
+        )
+    assert caught.value.message == "mail.body was answered with items, not text"
+    assert caught.value.fix == "answer mail.body with text"
+
+
+@pytest.mark.parametrize(
+    ("step", "read"),
+    [
+        (ToolStep(tool="t", args={"a": "$steps.one.x.y", "b": ["$steps.two.z"]}), {"one", "two"}),
+        (ToolStep(tool="t", args={"a": "$item.id $last_run.t.id"}, when="$steps.one.x"), {"one"}),
+        (
+            ForEachStep(
+                tool="t", args={"a": "$item"}, for_each="$steps.one.found.rows", max_items=2
+            ),
+            {"one"},
+        ),
+        (
+            PickStep(
+                id="p", pick=AskSlot.model_validate({"$ask": "x"}), options="$steps.one.found"
+            ),
+            {"one"},
+        ),
+        (PickStep(id="p", pick=AskSlot.model_validate({"$ask": "x"})), set()),
+    ],
+    ids=["args", "when", "for_each", "options", "no options"],
+)
+def test_the_steps_a_step_reads_are_named_by_id(step: PlaybookStep, read: set[str]) -> None:
+    assert steps_read(step) == read
 
 
 def test_unwritten_names_only_the_slots_neither_table_holds() -> None:

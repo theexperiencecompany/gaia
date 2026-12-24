@@ -8,7 +8,8 @@ The grammar itself is enforced by the models, since the structured tool schema
 is the only way a playbook is ever authored — nothing parses YAML back.
 """
 
-from typing import Annotated, Any
+from collections.abc import Mapping
+from typing import Annotated, Any, ClassVar
 from unittest.mock import patch
 
 from langchain_core.tools import BaseTool, tool
@@ -2318,3 +2319,69 @@ steps:
         result = await validate_playbook(body)
 
     assert result.issues == []
+
+
+class TestStepsThatDepend:
+    """A when reads what ran before it, and a choice is made from it and read after it."""
+
+    EVENTS: ClassVar[dict[str, object]] = {
+        "id": "events",
+        "tool": "list_events",
+        "args": {"calendar_id": "primary"},
+    }
+
+    @staticmethod
+    def _mail(**fields: object) -> dict[str, object]:
+        return {"id": "mail", "tool": "send_email", "args": {"to": "a", "subject": "b"}, **fields}
+
+    @staticmethod
+    async def _refused(*steps: Mapping[str, object]) -> list[tuple[PlaybookRefusal, str, str]]:
+        body = PlaybookBody.model_validate({"description": "d", "steps": list(steps)})
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            checked = await validate_playbook(body)
+        return [(issue.kind, issue.where, issue.problem) for issue in checked.issues]
+
+    @pytest.mark.parametrize("when", ["$steps.events.items", {"$ask": "Is there any?"}])
+    async def test_a_when_on_what_already_ran_holds(self, when: object) -> None:
+        assert await self._refused(self.EVENTS, self._mail(when=when)) == []
+
+    async def test_a_when_on_a_later_step_is_refused_where_it_stands(self) -> None:
+        [(kind, where, problem)] = await self._refused(
+            self._mail(when="$steps.events.items"), self.EVENTS
+        )
+
+        assert (kind, where) == (PlaybookRefusal.STEP_REFERENCE, "steps[0].when")
+        assert "events" in problem
+
+    async def test_a_question_needs_an_id_to_be_answered_under(self) -> None:
+        step = self._mail(when={"$ask": "Is there any?"})
+        del step["id"]
+
+        assert await self._refused(step) == [
+            (
+                PlaybookRefusal.CONDITION,
+                "steps[0].when",
+                "a step with a question in when needs an id; give this send_email step one",
+            )
+        ]
+
+    async def test_a_choice_is_read_by_the_steps_after_it(self) -> None:
+        pick = {"id": "who", "pick": {"$ask": "Whom?"}, "options": "$steps.events.items"}
+        mail = self._mail(args={"to": "$steps.who.choice", "subject": "b"})
+
+        assert await self._refused(self.EVENTS, pick, mail) == []
+
+    async def test_a_choice_from_what_did_not_run_is_refused_where_it_stands(self) -> None:
+        pick = {"id": "who", "pick": {"$ask": "Whom?"}, "options": "$steps.events.items"}
+
+        [(kind, where, _)] = await self._refused(pick, self.EVENTS)
+
+        assert (kind, where) == (PlaybookRefusal.STEP_REFERENCE, "steps[0].options")
+
+    async def test_a_choice_has_no_element_to_be_made_from(self) -> None:
+        pick = {"id": "who", "pick": {"$ask": "Whom?"}, "options": "$item.names"}
+
+        [(_, where, problem)] = await self._refused(pick)
+
+        assert where == "steps[0].options"
+        assert "$item" in problem

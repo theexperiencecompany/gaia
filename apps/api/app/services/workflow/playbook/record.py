@@ -232,9 +232,9 @@ def _place(
         where = f"steps[{index}]"
         step_id = pick.id
         if isinstance(pick, PlaybookPick):
-            problem = _call_problem(pick, calls, seen_calls)
+            problem = _call_problem(f"{where}.call", pick, calls, seen_calls)
             if problem is not None:
-                issues.append(problem.model_copy(update={"where": f"{where}.call"}))
+                issues.append(problem)
                 continue
             seen_calls.add(pick.call)
             step_id = pick.id or _default_id(pick.call)
@@ -258,19 +258,19 @@ def _place(
 
 
 def _call_problem(
-    pick: PlaybookPick, calls: Mapping[str, RecordEntry], seen: Collection[str]
+    where: str, pick: PlaybookPick, calls: Mapping[str, RecordEntry], seen: Collection[str]
 ) -> PlaybookIssue | None:
     """Say why a pick names no call a step can be made of, or None when it does."""
     if pick.call not in calls:
         return PlaybookIssue(
             kind=PlaybookRefusal.NOT_IN_RECORD,
-            where="",
+            where=where,
             problem=_unknown_call(pick.call, list(calls.values())),
         )
     if pick.call in seen:
         return PlaybookIssue(
             kind=PlaybookRefusal.PICKED_TWICE,
-            where="",
+            where=where,
             problem=f"{pick.call} is picked twice; one recorded call is one step, so pick it once",
         )
     return None

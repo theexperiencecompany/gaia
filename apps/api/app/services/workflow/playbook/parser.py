@@ -200,7 +200,7 @@ def _check_pick(step: PickStep, path: str, walk: _Walk) -> None:
     """Check a choice's options name an earlier step's list, and let later steps read the choice."""
     if isinstance(step.options, str):
         for token in placeholder_tokens(step.options):
-            _check_placeholder(token, f"{path}.options", walk, in_for_each=False)
+            _check_placeholder(token, f"{path}.options", walk)
     walk.step_results[step.id] = StepResult(value={PICK_CHOICE_FIELD: ""})
 
 
@@ -208,7 +208,7 @@ def _check_when(step: ToolStep | ForEachStep, path: str, walk: _Walk) -> None:
     """Check a when reads a step before it; a question needs an id to be answered under."""
     if isinstance(step.when, str):
         for token in placeholder_tokens(step.when):
-            _check_placeholder(token, f"{path}.when", walk, in_for_each=False)
+            _check_placeholder(token, f"{path}.when", walk)
     elif step.when is not None and not step.id:
         walk.issues.append(
             PlaybookIssue(
@@ -451,7 +451,7 @@ def _check_placeholder(
     where: str,
     walk: _Walk,
     *,
-    in_for_each: bool,
+    in_for_each: bool = False,
     sample: object = NO_ITEM,
 ) -> None:
     """Check one placeholder: $item against the loop it is in, $steps against the steps declared before it."""

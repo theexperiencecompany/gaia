@@ -15,15 +15,23 @@ from unittest.mock import AsyncMock, patch
 
 from langchain_core.tools import BaseTool, StructuredTool
 import pytest
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 
-from app.constants.tasks import RunCause, TaskAssignee
+from app.agents.llm.exceptions import MalformedStructuredOutputError
+from app.constants.tasks import RunCause, TaskAssignee, TriggerKind, TriggerSetter
 from app.db.repositories.playbooks import playbook_repository
 from app.db.repositories.task_runs import task_run_repository
+from app.db.repositories.task_triggers import task_trigger_repository
 from app.db.repositories.tasks import task_repository
-from app.models.playbook_models import PlaybookDocument, PlaybookRunOutcome, PlaybookRunStatus
-from app.models.task_models import TaskDocument, TaskRunDocument
+from app.models.playbook_models import (
+    PlaybookDocument,
+    PlaybookRefusal,
+    PlaybookRunOutcome,
+    PlaybookRunStatus,
+)
+from app.models.task_models import TaskDocument, TaskRunDocument, TaskTriggerDocument
 from app.models.workflow_execution_models import RecordedCall, RunEndReason, RunMode
 from app.services import checked_call
 from app.services.workflow.playbook import covering, learner, parser
@@ -36,6 +44,7 @@ TASK = "task_orders"
 WORDS = "hash-of-the-words"
 MORNING = datetime(2026, 12, 1, 9, tzinfo=UTC)
 READS = {"FETCH_ORDERS"}
+WHO = {"arg": "text", "value": "$user.name at $user.email"}
 
 
 def _step(call: str, **fields: object) -> dict[str, object]:
@@ -92,14 +101,20 @@ def _tool(name: str, *args: str) -> BaseTool:
 class Model:
     """Answers as told, one after the other, and keeps what it was asked."""
 
-    says: list[dict[str, object]] = field(default_factory=list)
+    says: list[dict[str, object] | MalformedStructuredOutputError] = field(default_factory=list)
     asked: list[str] = field(default_factory=list)
+    labels: set[str] = field(default_factory=set)
 
-    async def answer(self, schema: type[LearnedPlaybook], prompt: str, **_: object) -> object:
+    async def answer(
+        self, schema: type[LearnedPlaybook], prompt: str, *, label: str, **_: object
+    ) -> object:
         self.asked.append(prompt)
+        self.labels.add(label)
+        said = self.says.pop(0)
+        if isinstance(said, MalformedStructuredOutputError):
+            raise said
         return schema.model_validate(
-            {"is_worth_it": True, "why": "same every day", "description": "New orders"}
-            | self.says.pop(0)
+            {"is_worth_it": True, "why": "same every day", "description": "New orders"} | said
         )
 
 
@@ -130,15 +145,21 @@ def model() -> Iterator[Model]:
 
 
 @pytest.fixture(autouse=True)
-def counted() -> Iterator[list[PlaybookLearning]]:
-    came_of_it: list[PlaybookLearning] = []
-    with patch.object(learner, "record_learning", lambda outcome, *_: came_of_it.append(outcome)):
+def counted() -> Iterator[list[PlaybookLearning | PlaybookRefusal]]:
+    """Return what was counted: each outcome, and what a refusal was about first."""
+    came_of_it: list[PlaybookLearning | PlaybookRefusal] = []
+    with patch.object(learner, "record_learning", lambda *told: came_of_it.extend(told)):
         yield came_of_it
 
 
 @pytest.fixture(autouse=True)
 async def task(pg_engine: AsyncEngine, make_user: MakeUser) -> None:
     await make_user(ME)
+    async with pg_engine.begin() as connection:
+        await connection.execute(
+            text("UPDATE users SET name = 'Mina Osei', email = 'mina@shop.example' WHERE id = :id"),
+            {"id": ME},
+        )
     await task_repository.create(
         TaskDocument(
             id=TASK,
@@ -184,7 +205,7 @@ async def _stored() -> PlaybookDocument | None:
 
 
 async def test_the_third_good_run_has_its_playbook_written(
-    model: Model, counted: list[PlaybookLearning]
+    model: Model, counted: list[PlaybookLearning | PlaybookRefusal]
 ) -> None:
     model.says = [{"steps": [FETCH, ADD, TELL]}]
 
@@ -225,6 +246,147 @@ async def test_the_model_sees_the_users_words_and_each_run_newest_first(model: M
         prompt.index(day) for day in ("2026-12-04", "2026-12-03", "2026-12-02")
     )
     assert prompt.index("RUN1") < newest < prompt.index("RUN2") < middle < oldest
+
+
+async def test_the_runs_are_shown_whole_on_the_users_clock_inside_a_fence(
+    model: Model, pg_engine: AsyncEngine
+) -> None:
+    async with pg_engine.begin() as connection:
+        await connection.execute(
+            text("UPDATE users SET timezone = 'Asia/Kolkata' WHERE id = :id"), {"id": ME}
+        )
+    model.says = [{"is_worth_it": False, "steps": []}]
+    skill = _call("read", {"path": "/workspace/skills/orders/skill.md"}, "how orders work")
+    notes = _call("read", {"path": "/workspace/notes.md"}, "x" * 700)
+    await _ran(1, changed={"trace": [_call("PING", {}, '{"ok": true}')]})
+    await _ran(2, changed={"trace": [_call("PING", {}, '{"ok": true}')]})
+    await learn_from(await _ran(3, changed={"trace": [skill, notes, *_day(3, 0)]}))
+
+    (prompt,) = model.asked
+    shown = prompt[prompt.index("THE TASK, in") :].splitlines()
+    fence = shown[7]
+    ping = '{"call": "run%s.PING#1", "tool": "PING", "args": {}, "returned": {"ok": "bool"}, "begins": "{\\"ok\\": true}"}'
+    assert fence.strip() and shown == [
+        "THE TASK, in the user's words",
+        "Add new orders to the sheet",
+        "Tell me when there are any.",
+        "",
+        "THE EVENT gives a run: nothing: it starts on a clock or when the user asks",
+        "",
+        "THE RUNS",
+        fence,
+        "RUN1, begun Friday 2026-12-04 14:30",
+        '{"call": "run1.read#1", "tool": "read", "args": {"path": "/workspace/notes.md"}, '
+        '"returned": "str", "begins": "' + "x" * 600 + '\\u2026"}',
+        '{"call": "run1.FETCH_ORDERS#1", "tool": "FETCH_ORDERS", "args": {"since": "2026-12-04"}, '
+        '"returned": {"found": "empty list", "until": "str"}, '
+        '"begins": "{\\"found\\": [], \\"until\\": \\"c3\\"}"}',
+        "",
+        "RUN2, begun Thursday 2026-12-03 14:30",
+        ping % 2,
+        "",
+        "RUN3, begun Wednesday 2026-12-02 14:30",
+        ping % 3,
+        fence,
+    ]
+
+
+async def test_an_event_that_starts_the_task_is_what_a_step_may_read(model: Model) -> None:
+    await task_trigger_repository.create(
+        TaskTriggerDocument(
+            id="on_mail",
+            user_id=ME,
+            task_id=TASK,
+            kind=TriggerKind.EVENT,
+            set_by=TriggerSetter.USER,
+            trigger_name="gmail_new_message",
+        )
+    )
+
+    def telling(value: str) -> dict[str, object]:
+        return {"steps": [FETCH, ADD, {**TELL, "vary": [{"arg": "text", "value": value}]}]}
+
+    model.says = [
+        telling("$trigger.trigger_data"),
+        telling("$trigger.subject"),
+        telling("$trigger.trigger_data.colour"),
+        telling("$trigger.trigger_data.preview.body"),
+    ]
+    with patch.object(learner, "PLAYBOOK_LEARN_ATTEMPTS", 4):
+        written = await learn_from(await _three())
+
+    assert written is not None
+    assert (
+        "gives a run: $trigger.trigger_data.attachment_list, $trigger.trigger_data."
+        in (model.asked[0])
+    )
+    for asked, refused in zip(
+        model.asked[1:],
+        ("$trigger.trigger_data", "$trigger.subject", "$trigger.trigger_data.colour"),
+        strict=True,
+    ):
+        assert (
+            f"does not hold:\n- run1_SEND_NOTE_1: {refused} is not a field of what starts this task\n"
+            in asked
+        )
+
+
+async def test_everything_that_does_not_hold_is_named_at_once(
+    model: Model, counted: list[PlaybookLearning | PlaybookRefusal]
+) -> None:
+    model.says = [{"steps": [{**FETCH, "vary": []}, ADD]}, {"is_worth_it": False, "steps": []}]
+
+    assert await learn_from(await _three()) is None
+
+    always = "since would always be '2026-12-04', but the run sent"
+    assert (
+        "Your last answer does not hold:\n"
+        f"- orders: run2: {always} '2026-12-03': it changes per run, so put it in vary\n"
+        f"- orders: run3: {always} '2026-12-02': it changes per run, so put it in vary\n"
+        "- steps: SEND_NOTE changed something in 2 of 3 runs and no step does it\n"
+        "Answer again, whole"
+    ) in model.asked[1]
+    assert counted == [
+        PlaybookLearning.REFUSED,
+        PlaybookRefusal.RUN_NOT_COVERED,
+        PlaybookLearning.NOT_WORTH_IT,
+    ]
+
+
+async def test_an_answer_that_cannot_be_read_goes_back_with_what_was_wrong(model: Model) -> None:
+    cut = MalformedStructuredOutputError("the reply was cut short", llm_output='{"is_worth')
+    model.says = [cut, {"steps": [FETCH, ADD, TELL]}]
+
+    assert await learn_from(await _three()) is not None
+
+    assert model.asked[1].endswith(
+        "Your last answer could not be used (the reply was cut short). It was:\n"
+        '{"is_worth\nAnswer again, whole.'
+    )
+
+
+async def test_it_is_all_done_as_the_tasks_owner(model: Model) -> None:
+    """Whose task is read, whose tools are looked up, whose record the call is on, and as whom."""
+    model.says = [{"steps": [FETCH, ADD, {**TELL, "vary": [WHO]}]}, {"steps": [FETCH, ADD, TELL]}]
+    with (
+        patch.object(task_repository, "get", wraps=task_repository.get) as read,
+        patch.object(covering, "resolve_tool", wraps=covering.resolve_tool) as looked_up,
+        patch.object(checked_call, "metered_config", wraps=checked_call.metered_config) as metered,
+        patch.object(checked_call, "log") as log,
+    ):
+        assert await learn_from(await _three()) is not None
+
+    read.assert_awaited_once_with(TASK, user_id=ME)
+    assert {call.args[0] for call in looked_up.call_args_list} == {ME}
+    assert {call.args for call in metered.call_args_list} == {(ME,)}
+    assert model.labels == {"playbook_learn"}
+    (rejected,) = log.warning.call_args_list
+    assert (rejected.kwargs["area"], rejected.kwargs["call"]) == ("playbook", "learn")
+    # The owner's name and address are what $user reads while a playbook is held to a run.
+    assert (
+        "text would be 'Mina Osei at mina@shop.example', but the run sent '2 new'"
+        in (model.asked[1])
+    )
 
 
 @pytest.mark.parametrize("runs", [1, 2, 4, 5])
@@ -339,7 +501,7 @@ async def test_only_good_runs_of_the_agents_for_the_same_words_count(
 )
 async def test_an_answer_that_does_not_hold_for_the_runs_goes_back_by_name(
     model: Model,
-    counted: list[PlaybookLearning],
+    counted: list[PlaybookLearning | PlaybookRefusal],
     steps: list[dict[str, object]],
     problem: str,
 ) -> None:
@@ -352,7 +514,10 @@ async def test_an_answer_that_does_not_hold_for_the_runs_goes_back_by_name(
     assert problem not in first
     assert problem in second
     assert second.startswith(first)
-    assert counted == [PlaybookLearning.REFUSED, PlaybookLearning.WRITTEN]
+    assert [came for came in counted if isinstance(came, PlaybookLearning)] == [
+        PlaybookLearning.REFUSED,
+        PlaybookLearning.WRITTEN,
+    ]
 
 
 async def test_three_quiet_mornings_do_not_show_what_is_done_with_a_find(model: Model) -> None:
@@ -364,16 +529,17 @@ async def test_three_quiet_mornings_do_not_show_what_is_done_with_a_find(model: 
 
 
 async def test_after_three_answers_that_do_not_hold_the_task_stays_with_the_agent(
-    model: Model, counted: list[PlaybookLearning]
+    model: Model, counted: list[PlaybookLearning | PlaybookRefusal]
 ) -> None:
     model.says = [{"steps": [FETCH, TELL]}] * 3
     assert await learn_from(await _three()) is None
     assert await _stored() is None
-    assert counted == [*[PlaybookLearning.REFUSED] * 3, PlaybookLearning.GAVE_UP]
+    refused = [PlaybookLearning.REFUSED, PlaybookRefusal.DROPS_ACTION]
+    assert counted == [*refused * 3, PlaybookLearning.GAVE_UP]
 
 
 async def test_runs_that_differ_each_time_are_left_alone_until_there_are_twice_as_many(
-    model: Model, counted: list[PlaybookLearning]
+    model: Model, counted: list[PlaybookLearning | PlaybookRefusal]
 ) -> None:
     model.says = [{"is_worth_it": False, "steps": []}, {"steps": [FETCH, ADD, TELL]}]
     assert await learn_from(await _three()) is None
@@ -400,6 +566,36 @@ async def test_a_broken_one_is_written_anew_from_the_newest_runs(model: Model) -
     assert again.last_run_status is PlaybookRunStatus.NOT_RUN
     assert "stopped being right: ADD_ROW wants a tab now" in model.asked[1]
     assert "$steps.orders.found" in model.asked[1]
+
+
+async def test_a_broken_one_without_a_reason_says_so(model: Model) -> None:
+    model.says = [{"steps": [FETCH, ADD, TELL]}] * 2
+    await learn_from(await _three())
+    await playbook_repository.record_run_outcome(
+        TASK, ME, PlaybookRunOutcome(PlaybookRunStatus.FAILED)
+    )
+
+    await learn_from(await _ran(5, changed={"run_mode": RunMode.REPLAY_FALLBACK}))
+
+    assert "stopped being right: no reason was recorded\n" in model.asked[1]
+
+
+async def test_a_run_after_the_ones_that_count_does_not_ask_again(model: Model) -> None:
+    model.says = [{"is_worth_it": False, "steps": []}]
+    await learn_from(await _three())
+
+    assert await learn_from(await _ran(4, changed={"run_mode": RunMode.REPLAY})) is None
+
+    assert len(model.asked) == 1
+
+
+async def test_it_is_written_from_the_newest_three_however_many_there_are(model: Model) -> None:
+    model.says = [{"steps": [FETCH, ADD, TELL]}]
+    last = [await _ran(day) for day in range(1, 7)][-1]
+
+    assert await learn_from(last) is not None
+
+    assert "RUN3, begun" in model.asked[0] and "RUN4, begun" not in model.asked[0]
 
 
 async def test_a_run_that_typed_a_password_is_never_written_down(model: Model) -> None:

@@ -129,7 +129,7 @@ async def _go_on_with_answer(
         task,
         run,
         _Brief(
-            words=f"{answer.note}\n\n{how_to_end(task, triggers, [])}"
+            words=f"{answer.note}\n\n{how_to_end(task, triggers)}"
             if chat_id is not None
             else await brief_run(task, run, [], opens_with=answer),
             todo_run=_named(task, run, [], triggers, approved=answer.approved),

@@ -173,7 +173,7 @@ async def test_a_run_cut_short_of_its_record_is_looked_at_again_tomorrow(world: 
 async def test_each_kind_of_task_is_told_how_it_may_end(world: World) -> None:
     async def told(task_id: str) -> str:
         triggers = (await task_trigger_repository.for_tasks(ME, [task_id])).get(task_id, [])
-        return how_to_end(await _task(task_id), triggers, [])
+        return how_to_end(await _task(task_id), triggers)
 
     once = await world.make(AT_NINE)
     repeats = await world.make(EVERY_DAY)

@@ -44,9 +44,9 @@ def not_holdable(schema: JsonValue, path: str = "") -> list[str]:
     if isinstance(properties, dict):
         required = schema.get("required")
         needed = required if isinstance(required, list) else []
-        spots += [f"{path}.{name} is not required" for name in properties if name not in needed]
+        spots = [f"{path}.{name} is not required" for name in properties if name not in needed]
     elif schema.get("type") == "object":
-        spots.append(f"{path or 'it'} is an open map")
+        spots = [f"{path or 'it'} is an open map"]
     for key, node in schema.items():
         if key in _DATA:
             continue

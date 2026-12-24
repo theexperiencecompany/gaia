@@ -100,3 +100,32 @@ def test_a_field_with_a_default_or_an_open_map_cannot_be_held() -> None:
         ".names is an open map",
     ]
     assert not_holdable(_Closed.model_json_schema()) == []
+
+
+OPEN: JsonValue = {"type": "object"}
+
+
+@pytest.mark.parametrize(
+    ("schema", "spots"),
+    [
+        (OPEN, ["it is an open map"]),
+        ([OPEN, {"type": "string"}, OPEN], ["it is an open map"] * 2),
+        ({"type": "array", "items": OPEN}, ["it is an open map"]),
+        (
+            {"properties": {"a": {"anyOf": [OPEN, {"type": "null"}]}}, "required": ["a"]},
+            [".a is an open map"],
+        ),
+        (
+            {"properties": {"a": {"type": "array", "items": OPEN}, "b": {}}},
+            [".a is not required", ".b is not required", ".a is an open map"],
+        ),
+        (
+            {"default": OPEN, "properties": {"a": OPEN}, "required": ["a"]},
+            [".a is an open map"],
+        ),
+        ({"properties": True, "type": "object"}, ["it is an open map"]),
+        ("object", []),
+    ],
+)
+def test_every_loose_spot_is_named_by_its_path(schema: JsonValue, spots: list[str]) -> None:
+    assert not_holdable(schema) == spots

@@ -26,6 +26,7 @@ from app.models.playbook_models import (
     ForEachStep,
     PickStep,
     PlaybookBody,
+    PlaybookRefusal,
     ToolStep,
     is_ask_slot,
 )
@@ -946,3 +947,50 @@ def test_a_named_layout_over_a_value_with_no_date_says_it_does_not_write_it() ->
         "steps[0].vary.first: 'first' was 'soon', which is not written in '%Y'; give the "
         "strftime layout that writes it"
     ]
+
+
+def _choice(step_id: str) -> PickStep:
+    return PickStep.model_validate({"id": step_id, "pick": {"$ask": "Which?"}})
+
+
+def test_a_choice_keeps_its_place_among_the_calls() -> None:
+    record = record_entries([_call("tool_a", {"first": "x"}, LISTING)], EXCLUDED)
+    call = PlaybookPick.model_validate({"call": "tool_a#1", "id": "list"})
+
+    built = build_playbook("d", [_choice("who"), _choice("where"), call], record)
+
+    assert built.body is not None
+    assert [step.label for step in built.body.steps] == ["who", "where", "list"]
+    assert built.body.steps[0] == _choice("who")
+    assert len(built.sources) == 1
+
+
+def test_two_choices_of_one_name_are_refused() -> None:
+    built = build_playbook("d", [_choice("who"), _choice("who")], [])
+
+    assert [f"{issue.where}: {issue.problem}" for issue in built.issues] == [
+        "steps[1].id: id 'who' is already used by another step; give each step its own"
+    ]
+
+
+def test_a_steps_when_is_kept_and_one_that_cannot_be_read_is_refused_as_such() -> None:
+    calls = [_call("tool_a", {"first": "x"}, LISTING), _call("tool_b", {"first": "y"}, {"n": 1})]
+    first = {"call": "tool_a#1", "id": "list"}
+
+    built = _build(calls, [first, {"call": "tool_b#1", "when": "$steps.list.items"}])
+    assert built.body is not None
+    step = built.body.steps[1]
+    assert isinstance(step, ToolStep) and step.when == "$steps.list.items"
+
+    [issue] = _build(calls, [first, {"call": "tool_b#1", "when": "if $steps.list.items"}]).issues
+    assert (issue.kind, issue.where) == (PlaybookRefusal.CONDITION, "steps[1]")
+
+
+def test_a_recorded_value_copied_into_vary_stays_the_recorded_value() -> None:
+    built = _build(
+        [_call("tool_a", {"first": 7}, LISTING)], [{"call": "tool_a#1", "vary": {"first": "7"}}]
+    )
+
+    assert built.body is not None
+    step = built.body.steps[0]
+    assert isinstance(step, ToolStep) and step.args == {"first": 7}

@@ -119,6 +119,7 @@ class TestRendersInside:
             ("$today", "Plan for September 5, 2026", False),
             ("$today", "Due 2026-01-01 09:00:00", False),
             ("$today", "a title with no date", True),
+            ("$today{%d.%m.%Y}", "Plan for September 5, 2026", True),
         ],
     )
     def test_it_holds_only_where_the_recorded_date_was_iso(
@@ -186,6 +187,8 @@ def test_a_slot_renders_in_the_named_layout_only_when_it_writes_the_value_back(
         ("since:$today", "after:2026/12/21", "since:$today"),
         ("$item.name on $today", "Dana on 21/12/2026", "$item.name on $today{%d/%m/%Y}"),
         ("after:$today{%d.%m.%Y}", "after:2026/12/21", "after:$today{%d.%m.%Y}"),
+        ("at $now sharp", "at 2026-12-21 09:00 sharp", "at $now{%Y-%m-%d %H:%M} sharp"),
+        ("$item.text due $today", "Two\nlines due 2026/12/21", "$item.text due $today{%Y/%m/%d}"),
         ("after:$today", None, "after:$today"),
     ],
 )
@@ -224,3 +227,10 @@ def test_today_is_the_start_of_the_day_and_now_is_the_moment(
     context = RunContext(user=PlaybookUser("", "", "Asia/Kolkata"), now=now, trigger={})
     slot = {"$time": placeholder, "format": ISO_DATETIME_LAYOUT}
     assert resolve_value(slot, context) == written
+
+
+def test_the_day_starts_on_the_dot() -> None:
+    now = datetime(2026, 12, 22, 9, 14, 31, 250, tzinfo=ZoneInfo("Asia/Kolkata"))
+    context = RunContext(user=PlaybookUser("", "", "Asia/Kolkata"), now=now, trigger={})
+
+    assert resolve_value("$today{%H:%M:%S.%f}", context) == "00:00:00.000000"

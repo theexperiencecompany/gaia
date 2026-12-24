@@ -119,13 +119,13 @@ def with_layouts(text: str, example: object) -> str:
     if aligned is None:
         return text
     told = [words[0]]
-    for token, written, after in zip(tokens, aligned.groups(), words[1:], strict=True):
-        layout = _layout_of(written) if token.group("root") in ("now", "today") else None
+    for nth, token in enumerate(tokens, start=1):
+        layout = _layout_of(aligned.group(nth)) if token.group("root") in ("now", "today") else None
         is_told = layout is not None and token.group("layout") is None
         told.append(token.group(0))
         if is_told and layout != _iso_layout(token):
             told.append(f"{{{layout}}}")
-        told.append(after)
+        told.append(words[nth])
     return "".join(told)
 
 

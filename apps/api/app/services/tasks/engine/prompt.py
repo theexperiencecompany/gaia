@@ -297,7 +297,7 @@ async def _lessons(task: TaskDocument) -> str:
 def how_to_end(
     task: TaskDocument,
     triggers: Sequence[TaskTriggerDocument],
-    events: Sequence[TaskEventDocument],
+    events: Sequence[TaskEventDocument] = (),
 ) -> str:
     """Say how a run leaves its task: whether it may finish it, and whether it must say when to look next."""
     if is_repeating(triggers) or _is_on_demand(triggers):

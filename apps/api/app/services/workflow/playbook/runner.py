@@ -12,7 +12,7 @@ never repeats a side effect. A failed step only stops and reports; what follows 
 """
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from datetime import datetime
 import json
 from typing import Any, Literal, Protocol, TypeVar
@@ -483,9 +483,8 @@ async def _run_pick(
     try:
         options = _options(step, run)
     except PlaceholderError as exc:
-        return _StepFailure(run.position, step.id, exc.message, moved_shape=True)
-    [slot] = step.ask_slots(step.label)
-    asked = replace(slot, options=options)
+        return _StepFailure(run.position, step.id, exc.message)
+    asked = LocatedAsk(key=step.key, slot=step.pick, kind=AskKind.CHOICE, options=options)
     failure = await _fill_asks_or_fail(playbook, run, [asked], pending=pending)
     if failure is not None:
         return failure
@@ -1202,13 +1201,11 @@ def _render_asks(located: Sequence[LocatedAsk]) -> str:
         return "none"
     lines: list[str] = []
     for ask in located:
-        lines.append(f"- {ask.key}: {ask.slot.prompt}")
-        if (takes := _takes(ask)) is not None:
-            lines.append(f"  answer: {takes}")
-            continue
+        takes = _takes(ask)
         # A per-slot cap cannot be enforced through the API when one call writes
         # several slots, so it is stated to the model as the budget it is.
-        lines.append(f"  budget: about {ask.slot.max_tokens} tokens")
+        held_to = f"answer: {takes}" if takes else f"budget: about {ask.slot.max_tokens} tokens"
+        lines += [f"- {ask.key}: {ask.slot.prompt}", f"  {held_to}"]
     return "\n".join(lines)
 
 

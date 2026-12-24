@@ -20,6 +20,7 @@ from app.agents.prompts.playbook_prompts import (
     PLAYBOOK_LEARN_UNREADABLE,
 )
 from app.agents.tools.core.shown_args import shown_args
+from app.agents.workspace.paths import MountRole, classify
 from app.constants.agents import (
     PLAYBOOK_LEARN_ATTEMPTS,
     PLAYBOOK_LEARN_FROM_RUNS,
@@ -38,6 +39,7 @@ from app.models.playbook_models import (
     PlaybookRefusal,
 )
 from app.models.task_models import TaskDocument, TaskRunDocument
+from app.models.workflow_execution_models import RecordedCall
 from app.services.checked_call import (
     CheckedCall,
     CheckedCallExhausted,
@@ -95,7 +97,7 @@ async def learn_from(run: TaskRunDocument) -> PlaybookDocument | None:
         name=user.name or "",
         timezone=user.timezone or Timezone.utc().value,
     )
-    body = await _ask(task, _shown(runs, whose), whose, old)
+    body = await _ask(task, _shown(task, runs, whose), whose, old)
     if body is None:
         return None
     now = datetime.now(UTC)
@@ -114,20 +116,36 @@ async def learn_from(run: TaskRunDocument) -> PlaybookDocument | None:
 
 
 def _typed_a_password(run: TaskRunDocument) -> bool:
-    return any(SECRET_MASK in json.dumps(shown_args(call.args), default=str) for call in run.trace)
+    return any(SECRET_MASK in json.dumps(shown_args(call.args)) for call in run.trace)
 
 
-def _shown(runs: Sequence[TaskRunDocument], user: PlaybookUser) -> list[ShownRun]:
+def _shown(
+    task: TaskDocument, runs: Sequence[TaskRunDocument], user: PlaybookUser
+) -> list[ShownRun]:
     """Return the runs as a playbook is written from them, newest first, each by the name its calls carry."""
     clock = Timezone.parse_strict(user.timezone)
     return [
         ShownRun(
             name=f"run{n}",
+            words=_words(task),
             started=clock.localize(run.started_at),
-            entries=record_entries(run.trace, PLAYBOOK_UNPICKABLE_TOOLS, run=f"run{n}."),
+            entries=record_entries(
+                [call for call in run.trace if not _reads_a_skill(call)],
+                PLAYBOOK_UNPICKABLE_TOOLS,
+                run=f"run{n}.",
+            ),
         )
         for n, run in enumerate(runs, start=1)
     ]
+
+
+def _words(task: TaskDocument) -> str:
+    return f"{task.title}\n{task.body or ''}".strip()
+
+
+def _reads_a_skill(call: RecordedCall) -> bool:
+    """Whether a call only read GAIA's own manual on a subject, which says the same every day."""
+    return classify(str(call.args.get("path", "")))[0] is MountRole.SKILLS
 
 
 async def _ask(
@@ -187,7 +205,7 @@ def _prompt(
         for run in runs
     )
     return PLAYBOOK_LEARN_PROMPT.format(
-        task=f"{task.title}\n{task.body or ''}".strip(),
+        task=_words(task),
         event=", ".join(f"$trigger.{_EVENT_FIELDS}.{name}" for name in sorted(events))
         or "nothing: it starts on a clock or when the user asks",
         broken=PLAYBOOK_LEARN_AGAIN.format(
@@ -203,11 +221,9 @@ def _prompt(
 def _lines(entries: Sequence[RecordEntry]) -> list[str]:
     """Write a run's calls a line each: the args whole, and the shape and start of what came back."""
     return [
-        json.dumps(
-            {**line, "begins": clip_text(entry.call.result_digest, _SAMPLE_MAX_CHARS)},
-            default=str,
-        )
-        for line, entry in zip(render_record(entries), entries, strict=True)
+        json.dumps({**line, "begins": clip_text(entry.call.result_digest, _SAMPLE_MAX_CHARS)})
+        for entry in entries
+        for line in render_record([entry])
     ]
 
 
