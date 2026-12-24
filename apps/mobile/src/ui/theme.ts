@@ -1,6 +1,12 @@
+import { StyleSheet } from "react-native";
+
 export const colors = {
   bg: "#111111",
   bgElevated: "#18181b",
+  control: "#27272a",
+  /** The one main button on a screen, and the ring round what is picked. */
+  contrast: "#ffffff",
+  onContrast: "#000000",
   panel: "rgba(24,24,27,0.72)",
   surface: "rgba(255,255,255,0.06)",
   surfaceStrong: "rgba(255,255,255,0.10)",
@@ -20,6 +26,17 @@ export const colors = {
   glassTint: "rgba(39,39,42,0.55)",
   scrim: "rgba(0,0,0,0.55)",
 } as const;
+
+/** The colours of the theme on screen. */
+export const useColors = () => colors;
+
+/** Styles made from the theme's colours, as a hook. */
+export function themedStyles<S extends StyleSheet.NamedStyles<S>>(
+  create: (palette: typeof colors) => S & StyleSheet.NamedStyles<S>,
+): () => S {
+  const sheet = StyleSheet.create(create(colors)) as S;
+  return () => sheet;
+}
 
 export const fonts = {
   regular: "Inter_400Regular",

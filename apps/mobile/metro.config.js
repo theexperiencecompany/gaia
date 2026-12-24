@@ -13,6 +13,8 @@ const config = getDefaultConfig(projectRoot);
 if (process.env.NODE_ENV === "development") {
   config.maxWorkers = Math.min(config.maxWorkers, DEV_SERVER_MAX_WORKERS);
 }
+// GAIA's animation is a file the app reads, like a picture.
+config.resolver.assetExts = [...config.resolver.assetExts, "riv"];
 config.resolver.nodeModulesPaths = [
   path.resolve(projectRoot, "node_modules"),
   path.resolve(workspaceRoot, "node_modules"),

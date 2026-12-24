@@ -6104,6 +6104,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/user/mascot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Mascot
+         * @description Store the user's own GAIA (its name and look) and echo what was saved.
+         */
+        put: operations["user_update_mascot"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/user/me": {
         parameters: {
             query?: never;
@@ -7421,6 +7441,7 @@ export interface components {
             last_active_at?: string | null;
             /** Last Inactive Email Sent */
             last_inactive_email_sent?: string | null;
+            mascot?: components["schemas"]["Mascot"] | null;
             /** Memory Backfilled */
             memory_backfilled?: string | null;
             /** Message */
@@ -13881,6 +13902,81 @@ export interface components {
              */
             total?: number;
         };
+        /**
+         * Mascot
+         * @description A user's own GAIA, saved whole: an accessory left out is not worn.
+         */
+        Mascot: {
+            companion?: components["schemas"]["MascotCompanion"] | null;
+            earwear?: components["schemas"]["MascotEarwear"] | null;
+            /** @description Left out, its eyes take the colour of its skin */
+            eye_colour?: components["schemas"]["MascotEyeColour"] | null;
+            eye_style: components["schemas"]["MascotEyeStyle"];
+            eyewear?: components["schemas"]["MascotEyewear"] | null;
+            gag?: components["schemas"]["MascotGag"] | null;
+            headwear?: components["schemas"]["MascotHeadwear"] | null;
+            /**
+             * Name
+             * @description What the user calls their GAIA
+             */
+            name: string;
+            neckwear?: components["schemas"]["MascotNeckwear"] | null;
+            skin: components["schemas"]["MascotSkin"];
+        };
+        /**
+         * MascotCompanion
+         * @description What it carries on its back or keeps beside it.
+         * @enum {string}
+         */
+        MascotCompanion: "napping-cat" | "mini-gaia" | "origami-crane" | "little-bird" | "butterflies" | "koi-orbit" | "satellite" | "halo" | "wings" | "cape" | "katana" | "thrusters" | "fireflies";
+        /**
+         * MascotEarwear
+         * @description What sits on its ears.
+         * @enum {string}
+         */
+        MascotEarwear: "studio-headphones" | "retro-foam" | "earbuds" | "ram-horns" | "fox-ears";
+        /**
+         * MascotEyeColour
+         * @description What its eyes glow, in place of the colour its skin gives them.
+         * @enum {string}
+         */
+        MascotEyeColour: "white" | "blue" | "green" | "amber" | "red" | "pink" | "violet";
+        /**
+         * MascotEyeStyle
+         * @description How its eyes are drawn.
+         * @enum {string}
+         */
+        MascotEyeStyle: "smooth" | "pixel";
+        /**
+         * MascotEyewear
+         * @description What sits over its eyes.
+         * @enum {string}
+         */
+        MascotEyewear: "wire-rounds" | "thick-frames" | "aviators" | "cat-eye" | "slim-shades" | "heart-shades" | "ski-goggles" | "cyber-visor" | "pixel-shades" | "monocle" | "shades";
+        /**
+         * MascotGag
+         * @description Something silly, worn on top of everything else.
+         * @enum {string}
+         */
+        MascotGag: "traffic-cone" | "rubber-duck" | "fried-egg" | "tinfoil-hat" | "cooking-pot" | "pigeon" | "octopus" | "silly-disguise" | "spa-day" | "sleep-mask" | "snorkel" | "3d-glasses" | "googly-eyes" | "cone-of-shame" | "flamingo-float" | "travel-pillow" | "lobster-bib" | "rain-cloud" | "ufo" | "out-of-office" | "price-tag" | "raccoon" | "sticky-notes" | "coffee-drip" | "name-badge";
+        /**
+         * MascotHeadwear
+         * @description What sits on its head.
+         * @enum {string}
+         */
+        MascotHeadwear: "fisherman-beanie" | "bucket-hat" | "dad-cap" | "beret" | "straw-hat" | "western-hat" | "laurel" | "crown" | "hoodie" | "bear-hood" | "cat-hood" | "grad-cap" | "santa" | "wizard" | "flower-crown" | "antlers" | "party-hat" | "bow" | "flower";
+        /**
+         * MascotNeckwear
+         * @description What hangs round its neck.
+         * @enum {string}
+         */
+        MascotNeckwear: "chunky-scarf" | "bow-tie" | "bandana" | "pearls" | "gold-chain";
+        /**
+         * MascotSkin
+         * @description The shell GAIA wears.
+         * @enum {string}
+         */
+        MascotSkin: "gaia" | "snow" | "graphite" | "black-gold" | "violet" | "coral" | "sunshine" | "mint" | "rose" | "titanium" | "burgundy" | "lime" | "sage" | "emerald" | "midnight" | "ultraviolet" | "lavender" | "cherry" | "teal" | "sky" | "orchid" | "bubblegum" | "sun" | "mercury" | "venus" | "earth" | "moon" | "mars" | "jupiter" | "saturn" | "uranus" | "neptune" | "event-horizon" | "nebula" | "magma" | "agate" | "dragon-scale" | "samurai" | "deep-sea" | "neon-city" | "thermal" | "stealth" | "race-day" | "astronaut" | "comic-print" | "guilloche" | "dunes" | "kintsugi" | "porcelain" | "koi-pond" | "aurora" | "golden-hour" | "great-wave" | "clear-shell" | "disco" | "pearl" | "terrazzo" | "contour-map" | "knit" | "stained-glass" | "chrome" | "moss-garden" | "blueprint";
         /**
          * MaskedProvider
          * @description One row of ``GET /setup/providers`` — a credential with the key masked.
@@ -23551,6 +23647,16 @@ export type LogoutResponse = components['schemas']['LogoutResponse'];
 export type ManagedAt = components['schemas']['ManagedAt'];
 export type MarkAllReadSummary = components['schemas']['MarkAllReadSummary'];
 export type MarketplaceResponse = components['schemas']['MarketplaceResponse'];
+export type Mascot = components['schemas']['Mascot'];
+export type MascotCompanion = components['schemas']['MascotCompanion'];
+export type MascotEarwear = components['schemas']['MascotEarwear'];
+export type MascotEyeColour = components['schemas']['MascotEyeColour'];
+export type MascotEyeStyle = components['schemas']['MascotEyeStyle'];
+export type MascotEyewear = components['schemas']['MascotEyewear'];
+export type MascotGag = components['schemas']['MascotGag'];
+export type MascotHeadwear = components['schemas']['MascotHeadwear'];
+export type MascotNeckwear = components['schemas']['MascotNeckwear'];
+export type MascotSkin = components['schemas']['MascotSkin'];
 export type MaskedProvider = components['schemas']['MaskedProvider'];
 export type McpAppCard = components['schemas']['McpAppCard'];
 export type McpAppData = components['schemas']['McpAppData'];
@@ -40691,6 +40797,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LogoutResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    user_update_mascot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Mascot"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mascot"];
                 };
             };
             /** @description Unprocessable Entity */
