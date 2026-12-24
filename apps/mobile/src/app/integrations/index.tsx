@@ -4,12 +4,13 @@ import {
   useIntegrationCatalog,
 } from "@gaia/shared/integrations";
 import { integrationConnectionState } from "@gaia/shared/utils";
-import { Redirect } from "expo-router";
+import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import { Text } from "@/components/card-kit/elements";
 import { CategoryPicker } from "@/features/integrations/components/CategoryPicker";
 import { IntegrationRow } from "@/features/integrations/components/IntegrationRow";
+import { IntegrationSheet } from "@/features/integrations/components/IntegrationSheet";
 import { useConnectApp } from "@/features/integrations/hooks/useConnectApp";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import { integrationSections } from "@/features/integrations/integration-sections";
@@ -28,6 +29,9 @@ function Integrations({ userId }: { userId: string }) {
   const { integrations, isPending, isError, error, refetch } =
     useIntegrations();
   const connectApp = useConnectApp();
+  // The address says which one is open, so a link and a tap open it the same way.
+  const { id: openId } = useLocalSearchParams<{ id?: string }>();
+  const router = useRouter();
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState(ALL_CATEGORIES);
   const catalog = useIntegrationCatalog({
@@ -98,6 +102,7 @@ function Integrations({ userId }: { userId: string }) {
                 <IntegrationRow
                   key={integration.id}
                   integration={integration}
+                  onOpen={(id) => router.setParams({ id })}
                 />
               ))}
             </SettingsGroup>
@@ -113,6 +118,13 @@ function Integrations({ userId }: { userId: string }) {
           action={{ label: "Show all integrations", onPress: showAll }}
         />
       )}
+      <IntegrationSheet
+        integration={integrations.find(
+          ({ id }) => id.toLowerCase() === openId?.toLowerCase(),
+        )}
+        isOpen={!!openId}
+        onClose={() => router.setParams({ id: undefined })}
+      />
     </>
   );
 }

@@ -1,59 +1,36 @@
 import type { MyIntegrationItem } from "@gaia/shared/api/generated";
-import {
-  READ_ISSUE_CHIPS,
-  SIGNED_OUT_CHIP,
-  usesBearerAuth,
-} from "@gaia/shared/integrations";
+import { usesBearerAuth } from "@gaia/shared/integrations";
 import {
   CONNECT_ACTION_LABEL,
   integrationConnectionState,
 } from "@gaia/shared/utils";
 import { useState } from "react";
-import { Linking, View } from "react-native";
+import { View } from "react-native";
+import { Button } from "@/components/card-kit/button";
 import { Text } from "@/components/card-kit/elements";
-import { Spinner } from "@/components/card-kit/loading";
 import { SettingsRow } from "@/features/settings/components/SettingsRow";
-import { webUrl } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import { useConnectApp } from "../hooks/useConnectApp";
+import { canConnect, problemOf } from "../integration-state";
 import { IntegrationIcon } from "./IntegrationIcon";
 
-/** What keeps an integration from working, when something does. */
-function problemOf(integration: MyIntegrationItem): string | undefined {
-  const state = integrationConnectionState(integration.status);
-  if (state === "expired") return SIGNED_OUT_CHIP;
-  if (state === "connected")
-    return integration.readIssue
-      ? READ_ISSUE_CHIPS[integration.readIssue]
-      : undefined;
-  return integration.instanceSetupRequired
-    ? "Not set up on this server"
-    : undefined;
+interface IntegrationRowProps {
+  integration: MyIntegrationItem;
+  onOpen: (id: string) => void;
 }
 
-export function IntegrationRow({
-  integration,
-}: {
-  integration: MyIntegrationItem;
-}) {
+/** An integration by name: the row opens it, its button connects it. */
+export function IntegrationRow({ integration, onOpen }: IntegrationRowProps) {
   const connectApp = useConnectApp();
   const [isConnecting, setIsConnecting] = useState(false);
+  const { id, name, iconUrl, category } = integration;
   const state = integrationConnectionState(integration.status);
   const problem = problemOf(integration);
-  const canConnect =
-    state !== "connected" &&
-    !integration.instanceSetupRequired &&
-    (integration.source === "custom" ||
-      integration.available ||
-      state !== "disconnected");
+  const open = () => onOpen(id);
 
   const connect = async () => {
-    if (usesBearerAuth(integration)) {
-      await Linking.openURL(
-        webUrl(`/integrations?id=${encodeURIComponent(integration.id)}`),
-      );
-      return;
-    }
+    // Its key is asked for where there is room to explain it.
+    if (usesBearerAuth(integration)) return open();
     setIsConnecting(true);
     await connectApp(integration);
     setIsConnecting(false);
@@ -61,26 +38,31 @@ export function IntegrationRow({
 
   return (
     <SettingsRow
-      testID={`integration-${integration.id}`}
-      label={integration.name}
+      testID={`integration-${id}`}
+      label={name}
       detail={problem}
       icon={
         <View className="size-8 items-center justify-center">
           <IntegrationIcon
-            integrationId={integration.id}
-            iconUrl={integration.iconUrl}
-            category={integration.category}
+            integrationId={id}
+            iconUrl={iconUrl}
+            category={category}
             size={28}
           />
         </View>
       }
       trailing={
-        isConnecting ? (
-          <Spinner size="sm" />
-        ) : canConnect ? (
-          <Text className="text-sm text-accent">
-            {CONNECT_ACTION_LABEL[state]}
-          </Text>
+        canConnect(integration) ? (
+          <Button
+            size="sm"
+            shape="pill"
+            variant={state === "disconnected" ? "accent-soft" : "warning-soft"}
+            aria-label={`${CONNECT_ACTION_LABEL[state]} ${name}`}
+            isPending={isConnecting}
+            onPress={() => void connect()}
+          >
+            <Text>{CONNECT_ACTION_LABEL[state]}</Text>
+          </Button>
         ) : state === "connected" ? (
           <View
             accessibilityLabel="Connected"
@@ -91,7 +73,7 @@ export function IntegrationRow({
           />
         ) : null
       }
-      onPress={canConnect && !isConnecting ? () => void connect() : undefined}
+      onPress={open}
     />
   );
 }

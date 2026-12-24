@@ -2,7 +2,7 @@ import { cleanup } from "@testing-library/react";
 import { createContext, createElement, useEffect } from "react";
 import { afterEach, vi } from "vitest";
 import { phoneModules } from "./phone";
-import { useRoute } from "./router";
+import { useParams, useRoute } from "./router";
 import { keyboard } from "./stubs/keyboard";
 
 const { go } = useRoute.getState();
@@ -10,6 +10,8 @@ const router = {
   replace: go,
   push: go,
   dismissTo: go,
+  setParams: (params: Record<string, string | undefined>) =>
+    useParams.setState(params),
   back: () => undefined,
 };
 
@@ -37,6 +39,7 @@ vi.mock("react-native-keyboard-controller", () => ({
   useKeyboardHandler: () => undefined,
 }));
 vi.mock("react-native-safe-area-context", () => ({
+  SafeAreaView: ({ children }: { children: unknown }) => children,
   useSafeAreaInsets: () => ({ top: 59, bottom: 34, left: 0, right: 0 }),
   useSafeAreaFrame: () => ({ x: 0, y: 0, width: 390, height: 844 }),
 }));
@@ -85,6 +88,7 @@ vi.mock("expo-router", () => ({
   router,
   useIsFocused: () => true,
   useRouter: () => router,
+  useLocalSearchParams: () => useParams(),
   Redirect: ({ href }: { href: string }) => {
     useEffect(() => go(href), [href]);
     return null;
