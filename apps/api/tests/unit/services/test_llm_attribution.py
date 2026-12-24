@@ -271,7 +271,7 @@ def test_a_helpers_config_keeps_the_request_its_run_is_booked_under() -> None:
 def test_a_run_that_says_nothing_names_nothing() -> None:
     run = EnclosingRun(configurable={"conversation_id": ""}, metadata=_RunMetadata())
 
-    assert call_run(run, background=False) == CallRun(*[None] * 10)
+    assert call_run(run, background=False) == CallRun(*[None] * 9)
     assert call_run(run, background=True).channel is BackgroundCostChannel.SYSTEM
 
 
