@@ -30,15 +30,17 @@ async def _repair_user_views(user_id: str) -> None:
 
 
 async def sweep_expired_memories(_ctx: ArqJobContext) -> str:
-    """Forget every past-due memory, then repair each affected user's views."""
+    """Forget every past-due or duplicate memory, then repair each affected user's views."""
     # Legacy agenda rows predate the task shelf-life and carry no expiry, so
     # they'd sit in the always-injected agenda forever. Stamped before the
     # sweep so an already-overdue one is retired in this same run.
     backfilled = await pg_store.backfill_agenda_expiry()
     if backfilled:
         log.info(f"{LogTag.WORKER} legacy agenda rows stamped", backfilled=backfilled)
+    overdue = await pg_store.expire_overdue_agenda()
     swept = await pg_store.sweep_expired_memories()
-    affected = sorted({row.user_id for row in swept})
+    merged = await pg_store.merge_identical_memories()
+    affected = sorted({row.user_id for row in [*swept, *merged]})
 
     slots = asyncio.Semaphore(EXPIRY_REPAIR_CONCURRENCY)
 
@@ -48,7 +50,12 @@ async def sweep_expired_memories(_ctx: ArqJobContext) -> str:
 
     await asyncio.gather(*(repair(user_id) for user_id in affected))
 
-    summary = {"memories_expired": len(swept), "users_repaired": len(affected)}
+    summary = {
+        "memories_expired": len(swept),
+        "duplicates_merged": len(merged),
+        "agenda_items_redated": overdue,
+        "users_repaired": len(affected),
+    }
     log.set(memory_sweep=summary)
     log.info(f"{LogTag.WORKER} expired memories swept", **summary)
     return f"expired={len(swept)} users={len(affected)}"

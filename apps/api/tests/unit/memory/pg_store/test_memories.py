@@ -807,7 +807,7 @@ class TestGetRecentFacts:
 
 
 class TestGetAgendaMemories:
-    async def test_reads_only_the_agenda_folder_most_important_first(self) -> None:
+    async def test_reads_only_the_agenda_folder_soonest_due_first(self) -> None:
         # agenda.md is rendered from this query and injected on every turn, so
         # what it drops when it hits the cap has to be the least important item,
         # not an arbitrary row.
@@ -821,7 +821,10 @@ class TestGetAgendaMemories:
         sql, params = _compiled(stmt)
         assert "memories.category_path = %(category_path_1)s" in sql
         assert params["category_path_1"] == AGENDA_CATEGORY_PATH
-        assert "ORDER BY memories.importance DESC, memories.created_at DESC" in sql
+        assert (
+            "ORDER BY memories.occurred_start ASC NULLS LAST, memories.importance DESC, memories.created_at DESC"
+            in sql
+        )
         assert params["param_1"] == 8
         assert params["user_id_1"] == USER
 

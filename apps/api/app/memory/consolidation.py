@@ -248,7 +248,12 @@ async def render_agenda_document(user_id: str) -> None:
     line a real memory: searchable, correctable, and expirable.
     """
     rows = await pg_store.get_agenda_memories(user_id, limit=AGENDA_INJECTED_ITEM_CAP)
-    lines = [f"- {row.content}" for row in rows] or [_AGENDA_EMPTY_BODY]
+    lines = [
+        f"- {row.content} (due {row.occurred_start.date().isoformat()})"
+        if row.occurred_start
+        else f"- {row.content}"
+        for row in rows
+    ] or [_AGENDA_EMPTY_BODY]
     await update_document(
         user_id, MemoryDocType.AGENDA_MD, "\n".join([_AGENDA_DOC_HEADING, *lines])
     )
