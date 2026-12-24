@@ -1,4 +1,4 @@
-"""The size caps a provider holding a reply to its schema enforces by cutting the reply short."""
+"""What a provider that holds a reply to its schema does with it: the caps it cuts at, the shapes it refuses."""
 
 from pydantic import JsonValue
 
@@ -27,3 +27,33 @@ def without_size_caps(schema: JsonValue) -> JsonValue:
         else:
             stripped[key] = without_size_caps(node)
     return stripped
+
+
+def not_holdable(schema: JsonValue, path: str = "") -> list[str]:
+    """Return where a schema is too loose for a provider to hold a reply to it: it refuses the call.
+
+    Every field must be required (null stands for one with nothing to say), and no object may be
+    an open map.
+    """
+    if isinstance(schema, list):
+        return [spot for node in schema for spot in not_holdable(node, path)]
+    if not isinstance(schema, dict):
+        return []
+    spots: list[str] = []
+    properties = schema.get("properties")
+    if isinstance(properties, dict):
+        required = schema.get("required")
+        needed = required if isinstance(required, list) else []
+        spots += [f"{path}.{name} is not required" for name in properties if name not in needed]
+    elif schema.get("type") == "object":
+        spots.append(f"{path or 'it'} is an open map")
+    for key, node in schema.items():
+        if key in _DATA:
+            continue
+        if key in _NAMED_SUBSCHEMAS and isinstance(node, dict):
+            spots += [
+                spot for name, sub in node.items() for spot in not_holdable(sub, f"{path}.{name}")
+            ]
+        else:
+            spots += not_holdable(node, path)
+    return spots

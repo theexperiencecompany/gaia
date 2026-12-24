@@ -1,9 +1,9 @@
 """without_size_caps takes maxLength/maxItems out of a JSON schema and nothing else."""
 
-from pydantic import JsonValue
+from pydantic import BaseModel, JsonValue
 import pytest
 
-from app.agents.llm.schema_caps import without_size_caps
+from app.agents.llm.schema_caps import not_holdable, without_size_caps
 
 
 @pytest.mark.parametrize(
@@ -75,3 +75,28 @@ def test_the_schema_passed_in_is_not_changed() -> None:
     without_size_caps(schema)
 
     assert schema == {"properties": {"name": {"maxLength": 9}}}
+
+
+class _Inner(BaseModel):
+    words: str
+    size: int = 3
+
+
+class _Loose(BaseModel):
+    names: dict[str, str]
+    inner: _Inner | None
+    many: list[_Inner]
+
+
+class _Closed(BaseModel):
+    names: list[str]
+    note: str | None
+
+
+def test_a_field_with_a_default_or_an_open_map_cannot_be_held() -> None:
+    """Regression: the provider refused such a schema, and every test faked the model."""
+    assert not_holdable(_Loose.model_json_schema()) == [
+        "._Inner.size is not required",
+        ".names is an open map",
+    ]
+    assert not_holdable(_Closed.model_json_schema()) == []

@@ -12,9 +12,9 @@ from collections.abc import Collection, Mapping, Sequence
 import copy
 from dataclasses import dataclass, field
 import re
-from typing import Annotated, cast
+from typing import cast
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.agents.tools.execute.unwrap import (
     ExecuteCallArgs,
@@ -42,7 +42,6 @@ from app.services.workflow.playbook.time_layouts import (
     slot_layout,
     time_slot_layout,
 )
-from app.utils.json_args import decode_json_container
 from app.utils.narrowing import is_json_array, is_json_object, is_str_mapping
 
 #: Most keys a result shape lists per object, and how deep it goes.
@@ -163,64 +162,23 @@ class TimeValue(BaseModel):
 #: A value that changes per run: placeholder text, model-written text, or a time.
 VariedValue = str | AskSlot | TimeValue
 
-_VARY_DESCRIPTION = (
-    "The values that change per run, by their path in the call's args: a key, or "
-    "dotted keys and list indexes for a nested value (e.g. 'query', 'event.start', "
-    "'attendees.0.email'). Each value is placeholder text ($today, $user.email, "
-    "$trigger.<path>, $steps.<step_id>.<path>, $item.<path>, $last_run.<TOOL>.<path>, "
-    'or prose around them), {"$time": "$today + 1d 09:00"} for a time, or '
-    '{"$ask": "what to write"} for text a model writes at replay. Every value '
-    "left out is replayed exactly as recorded."
-)
-_FOR_EACH_DESCRIPTION = (
-    "Repeat this call once per element of a list, $item addressing the element. "
-    "Either one placeholder naming an earlier step's list ($steps.<step_id>.<path>) "
-    'or {"$ask": "which of the above to act on"}. Pick one of the calls that ran '
-    "per element and mark its per-element values with $item in vary."
-)
-
-_WHEN_DESCRIPTION = (
-    "Only for a call that some runs made and others did not: the step runs when this holds. Either "
-    "one placeholder naming a result to look for ($steps.<step_id>.<path>: it holds when that is "
-    'not empty) or {"$ask": "a yes-or-no question what already ran can answer"}.'
-)
-
-
-def _vary_mapping(value: object) -> object:
-    return {} if value is None else decode_json_container(value)
-
-
-def _as_text(value: object) -> object:
-    """Read a counted position as text, so it is refused with the ids rather than a type error."""
-    return str(value) if isinstance(value, int) else value
-
 
 class PlaybookPick(BaseModel):
-    """One step of a playbook, picked from a run's record."""
+    """One step of a playbook, picked from the calls runs made."""
 
-    model_config = ConfigDict(extra="ignore")
+    model_config = ConfigDict(extra="forbid")
 
-    call: Annotated[str, BeforeValidator(_as_text)] = Field(
-        min_length=1,
-        description="The call's id, copied exactly as the record shows it, e.g. "
-        f"'GMAIL_FETCH_EMAILS{CALL_ID_SEPARATOR}1'",
-    )
-    id: str = Field(
-        default="",
-        description="A name later steps read this call's result by, as $steps.<id>.<path>",
-    )
-    # Models send "no values vary" as null and the mapping as JSON text; both mean the mapping.
-    vary: Annotated[dict[str, VariedValue], BeforeValidator(_vary_mapping)] = Field(
-        default_factory=dict, description=_VARY_DESCRIPTION
-    )
-    for_each: str | AskSlot | None = Field(default=None, description=_FOR_EACH_DESCRIPTION)
-    max_items: int | None = Field(
-        default=None,
-        ge=1,
-        le=MAX_FOR_EACH_ITEMS,
-        description=f"With for_each: the most elements it may run for (default {MAX_FOR_EACH_ITEMS})",
-    )
-    when: str | AskSlot | None = Field(default=None, description=_WHEN_DESCRIPTION)
+    #: The call's id, as the record shows it.
+    call: str = Field(min_length=1)
+    #: A name later steps read this call's result by, as $steps.<id>.<path>.
+    id: str = ""
+    #: What changes per run, by its path in the call's args; the rest is replayed as recorded.
+    vary: dict[str, VariedValue] = Field(default_factory=dict)
+    #: The list the call is made once per element of; $item in vary is the element.
+    for_each: str | AskSlot | None = None
+    max_items: int | None = Field(default=None, ge=1, le=MAX_FOR_EACH_ITEMS)
+    #: What has to be there, or be answered yes, for the call to be made.
+    when: str | AskSlot | None = None
 
 
 @dataclass
@@ -407,7 +365,7 @@ def _build_step(item: _Placed, issues: list[PlaybookIssue]) -> ToolStep | ForEac
                 if pick.for_each is None
                 else PlaybookRefusal.FOR_EACH_SOURCE,
                 where=item.where,
-                problem=_first_message(error),
+                problem=first_message(error),
             )
         )
         return None
@@ -535,7 +493,7 @@ def _time_slot(
     except ValidationError as error:
         issues.append(
             PlaybookIssue(
-                kind=PlaybookRefusal.TIME_EXPRESSION, where=where, problem=_first_message(error)
+                kind=PlaybookRefusal.TIME_EXPRESSION, where=where, problem=first_message(error)
             )
         )
         return None
@@ -615,5 +573,5 @@ class _ErrorDetail(BaseModel):
     msg: str
 
 
-def _first_message(error: ValidationError) -> str:
+def first_message(error: ValidationError) -> str:
     return _ErrorDetail.model_validate(error.errors()[0]).msg.removeprefix("Value error, ")

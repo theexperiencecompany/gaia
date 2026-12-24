@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 import json
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ValidationError
 
 from app.agents.prompts.playbook_prompts import (
     PLAYBOOK_LEARN_AGAIN,
@@ -52,6 +52,7 @@ from app.services.checked_call import (
 )
 from app.services.hil.utils import untrusted_fence
 from app.services.triggers.matchable_fields import get_matchable_trigger
+from app.services.workflow.playbook.answer import LearnedPlaybook
 from app.services.workflow.playbook.evaluator import (
     PlaceholderError,
     PlaybookUser,
@@ -68,6 +69,7 @@ from app.services.workflow.playbook.record import (
     PlaybookPick,
     RecordEntry,
     build_playbook,
+    first_message,
     record_entries,
     render_record,
     step_tool,
@@ -82,17 +84,6 @@ _SAMPLE_MAX_CHARS = 600
 _ANY = "any"
 #: What a step names its event's fields by.
 _EVENT_FIELDS = "trigger_data"
-
-
-class LearnedPlaybook(BaseModel):
-    """What the model makes of a task's runs."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    is_worth_it: bool = Field(description="Whether the same calls would do the next run too")
-    why: str = Field(description="One line on what settles or keeps them from settling")
-    description: str = Field(description="What the playbook does, in one line; empty when none is")
-    steps: list[PlaybookPick | PickStep]
 
 
 @dataclass(frozen=True, slots=True)
@@ -245,7 +236,10 @@ async def _built(
     task: TaskDocument, answer: LearnedPlaybook, runs: _Runs, events: Collection[str]
 ) -> tuple[PlaybookBody | None, list[PlaybookIssue]]:
     """Build the playbook an answer describes, with everything about it that does not hold."""
-    built = build_playbook(answer.description, answer.steps, runs.record)
+    picks, unusable = _picks(answer)
+    if unusable:
+        return None, unusable
+    built = build_playbook(answer.description, picks, runs.record)
     if built.body is None:
         return None, built.issues
     validation = await validate_playbook(built.body, built.sources)
@@ -259,6 +253,26 @@ async def _built(
             issues += run_problems(built.body, entries, name, user)
         issues += await _off_the_runs(task.user_id, built.body, runs)
     return built.body, issues
+
+
+def _picks(
+    answer: LearnedPlaybook,
+) -> tuple[list[PlaybookPick | PickStep], list[PlaybookIssue]]:
+    """Return an answer's steps as code takes them, with those that hold something they cannot."""
+    picks: list[PlaybookPick | PickStep] = []
+    unusable: list[PlaybookIssue] = []
+    for index, step in enumerate(answer.steps):
+        try:
+            picks.append(step.to_step())
+        except ValidationError as error:
+            unusable.append(
+                PlaybookIssue(
+                    kind=PlaybookRefusal.MALFORMED,
+                    where=f"steps[{index}]",
+                    problem=first_message(error),
+                )
+            )
+    return picks, unusable
 
 
 def _unknown_event_fields(body: PlaybookBody, events: Collection[str]) -> list[PlaybookIssue]:

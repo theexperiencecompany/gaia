@@ -364,7 +364,6 @@ def _miscounted(draw: st.DrawFn, run: _Run) -> object:
     made = sum(call_id.startswith(f"{tool}#") for call_id in ids)
     return draw(
         st.one_of(
-            st.integers(1, len(run.calls) + 5),
             st.integers(1, len(run.calls) + 5).map(str),
             st.just(tool),
             st.integers(made + 1, made + 5).map(lambda k: f"{tool}#{k}"),
@@ -412,7 +411,7 @@ def test_a_position_the_author_counted_is_refused_with_the_ids_it_meant() -> Non
         _call("send_notification", {"first": "y"}, {"ok": True}),
     ]
 
-    assert _problems(calls, [{"call": 11}, {"call": "12"}]) == [
+    assert _problems(calls, [{"call": "11"}, {"call": "12"}]) == [
         f"steps[{index}].call: '{position}' is not in this run's record. A call is named by "
         "its id, never by its position. Copy an id exactly as the record shows it: "
         "list_todos#1, send_notification#1"
@@ -786,7 +785,7 @@ def test_every_bad_pick_is_reported_in_one_answer() -> None:
         {"call": "tool_a#1"},
         {"call": "tool_b#1", "vary": {"missing": "$today"}},
         {"call": "tool_b#1"},
-        {"call": 9},
+        {"call": "9"},
         {"call": "tool_c#1", "id": "tool_b_1"},
         {"call": "tool_d#1"},
     ]
@@ -945,14 +944,6 @@ def test_an_object_of_exactly_fifteen_keys_is_shown_whole() -> None:
 
     assert isinstance(shape, dict)
     assert "..." not in shape
-
-
-@pytest.mark.parametrize("vary", [None, "{}", '{"first": "$today"}'])
-def test_vary_sent_as_null_or_as_json_text_reads_as_the_mapping_it_means(vary: object) -> None:
-    """Live gpt-5.6-luna, 2026-11-03: vary: null was refused as not a dictionary."""
-    calls = [_call("tool_a", _all_args(first="2026-11-20"), LISTING)]
-
-    assert _problems(calls, [{"call": "tool_a#1", "vary": vary}]) == []
 
 
 def test_a_for_each_marking_a_value_without_item_is_still_refused() -> None:

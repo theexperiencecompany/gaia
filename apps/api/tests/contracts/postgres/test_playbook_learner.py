@@ -27,7 +27,8 @@ from app.models.task_models import TaskDocument, TaskRunDocument
 from app.models.workflow_execution_models import RecordedCall, RunEndReason, RunMode
 from app.services import checked_call
 from app.services.workflow.playbook import learner, parser
-from app.services.workflow.playbook.learner import LearnedPlaybook, learn_from
+from app.services.workflow.playbook.answer import LearnedPlaybook
+from app.services.workflow.playbook.learner import learn_from
 from app.services.workflow.playbook.metrics import PlaybookLearning
 
 ME = "6812f0b3c9a14e2b7d5a9e01"
@@ -36,22 +37,29 @@ WORDS = "hash-of-the-words"
 MORNING = datetime(2026, 12, 1, 9, tzinfo=UTC)
 READS = {"FETCH_ORDERS"}
 
-FETCH = {
-    "call": "run1.FETCH_ORDERS#1",
-    "id": "orders",
-    "vary": {"since": {"$time": "$today", "format": "%Y-%m-%d"}},
-}
-ADD = {
-    "call": "run1.ADD_ROW#1",
-    "vary": {"order": "$item.id"},
-    "for_each": "$steps.orders.found",
-    "max_items": 20,
-}
-TELL = {
-    "call": "run1.SEND_NOTE#1",
-    "vary": {"text": {"$ask": "Which orders came in"}},
-    "when": "$steps.orders.found",
-}
+
+def _step(call: str, **fields: object) -> dict[str, object]:
+    """Answer with one recorded call, every field there as the provider holds it to."""
+    none: dict[str, object] = {"id": "", "vary": [], "when": None, "for_each": None}
+    return {"call": call, **none, "max_items": None, **fields}
+
+
+FETCH = _step(
+    "run1.FETCH_ORDERS#1",
+    id="orders",
+    vary=[{"arg": "since", "value": {"time": "$today", "format": "%Y-%m-%d"}}],
+)
+ADD = _step(
+    "run1.ADD_ROW#1",
+    vary=[{"arg": "order", "value": "$item.id"}],
+    for_each="$steps.orders.found",
+    max_items=20,
+)
+TELL = _step(
+    "run1.SEND_NOTE#1",
+    vary=[{"arg": "text", "value": {"ask": "Which orders came in"}}],
+    when="$steps.orders.found",
+)
 
 
 def _call(tool: str, args: dict[str, object], result: str) -> RecordedCall:
@@ -262,14 +270,28 @@ async def test_only_good_runs_of_the_agents_for_the_same_words_count(
             "run1_SEND_NOTE_1: run3: its when holds, but did not make SEND_NOTE",
         ),
         (
-            [FETCH, ADD, {**TELL, "vary": {"text": "$steps.orders.found.1.id"}}],
+            [FETCH, ADD, {**TELL, "vary": [{"arg": "text", "value": "$steps.orders.found.1.id"}]}],
             "run1_SEND_NOTE_1: run2: ",
         ),
         (
-            [FETCH, ADD, {**TELL, "vary": {"text": "$trigger.trigger_data.sender"}}],
+            [
+                FETCH,
+                ADD,
+                {**TELL, "vary": [{"arg": "text", "value": "$trigger.trigger_data.sender"}]},
+            ],
             "$trigger.trigger_data.sender is not a field of what starts this task",
         ),
         ([{**FETCH, "call": "run1.FETCH_ORDERS#9"}], "is not in this run's record"),
+        ([FETCH, {**ADD, "max_items": 900}], "steps[1]: "),
+        (
+            [
+                FETCH,
+                ADD,
+                TELL,
+                {"id": "which", "pick": "Which?", "options": "of $steps.orders.found"},
+            ],
+            "steps[3]: ",
+        ),
     ],
     ids=[
         "left out",
@@ -278,6 +300,8 @@ async def test_only_good_runs_of_the_agents_for_the_same_words_count(
         "not there one day",
         "no such event",
         "made up",
+        "too many",
+        "a woven list",
     ],
 )
 async def test_an_answer_that_does_not_hold_for_the_runs_goes_back_by_name(

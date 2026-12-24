@@ -71,6 +71,8 @@ class PlaybookRefusal(str, Enum):
     """What is wrong with a playbook as it was written: the closed set its problems are counted by."""
 
     NOT_IN_RECORD = "not_in_record"
+    #: A field holds what it cannot take.
+    MALFORMED = "malformed"
     PICKED_TWICE = "picked_twice"
     DUPLICATE_ID = "duplicate_id"
     NO_STEPS = "no_steps"

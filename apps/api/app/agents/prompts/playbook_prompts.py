@@ -19,19 +19,19 @@ steps: in the order they run. Leave it empty when it is not worth it. Leave out 
 
 A call one run made:
 - call: its id, copied exactly as shown. Take it from whichever run made the best of it. Pick one call for one step: never the same call of two runs. The tool, the account and every argument are taken from the record as they are, so you never write them out.
-- id: a short name, when a later step reads what it returned.
-- vary: the arguments that change per run, by their path in args. The runs side by side show which they are. Every argument you leave out is sent exactly as recorded, so a date, an id or a name of that day left in is a mistake.
-- when: only for a call that some runs made and others did not. It holds when the result it names is not empty, or a question about what already ran is answered yes.
-- for_each and max_items: for a call made once per thing found, however many or none. Pick one of those calls, name the list, and mark the values of each element in vary with $item. max_items is the most the task should ever do in one run, up to {MAX_FOR_EACH_ITEMS}.
+- id: a short name, when a later step reads what it returned; else empty.
+- vary: the arguments that change per run, each as arg (its path in args, like query or values.0.2) and value. The runs side by side show which they are. Every argument you leave out is sent exactly as recorded, so a date, an id or a name of that day left in is a mistake. Empty when nothing changes.
+- when: only for a call that some runs made and others did not, else null. It holds when the result it names is not empty, or a question about what already ran is answered yes.
+- for_each and max_items: for a call made once per thing found, however many or none; else null. Pick one of those calls, name the list, and mark the values of each element in vary with $item. max_items is the most the task should ever do in one run, up to {MAX_FOR_EACH_ITEMS}.
 
 A choice of the model's between things that ran or are written here, which later steps read as $steps.<id>.choice:
-- id, pick (the question it answers) and options (the choices, or one placeholder naming a list).
+- id, pick (the question it answers) and options (the choices, or one placeholder naming a list; null when anything may be named).
 
 A value that changes is one of:
 - text with placeholders in it: $now, $today, $today + 1d 09:00; $user.email, $user.name, $user.timezone; $steps.<id>.<path> for what an earlier step returned, $steps.<id>.file for a result saved to a file; $item or $item.<path> inside for_each; $last_run.<TOOL_NAME>.<path> for what that call returned the last time, like where a list was read up to; $trigger.<path> only as listed under THE EVENT.
-- {{{{"$time": "$today + 1d 09:00"}}}} for a time in the tool's own layout, with "format" (strftime) when the layout cannot be read off the recorded value.
-- {{{{"$ask": "what to write"}}}} for words a model writes then, from what already ran: a reply, a summary, which items to act on.
-for_each and when are a whole placeholder or a whole {{{{"$ask": ...}}}}, never a sentence with a placeholder in it.
+- {{{{"time": "$today + 1d 09:00", "format": null}}}} for a time in the tool's own layout, with format (strftime) when the layout cannot be read off the recorded value.
+- {{{{"ask": "what to write"}}}} for words a model writes then, from what already ran: a reply, a summary, which items to act on.
+for_each and when are a whole placeholder or a whole {{{{"ask": ...}}}}, never a sentence with a placeholder in it.
 
 THE TASK, in the user's words
 {{task}}

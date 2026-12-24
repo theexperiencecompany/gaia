@@ -15,6 +15,7 @@ from pydantic_core import ErrorDetails
 
 from app.agents.llm.client import StructuredCallOptions, ainvoke_structured, metered_config
 from app.agents.llm.exceptions import MalformedStructuredOutputError
+from app.agents.llm.schema_caps import not_holdable
 from shared.py.wide_events import log
 
 S = TypeVar("S", bound=BaseModel)
@@ -62,6 +63,11 @@ class CheckedCall(Generic[S, R]):
     unreadable: Callable[[list[str], str], str]
     #: Builds the result in code from what holds; None when only the model may answer.
     salvage: Callable[[S | None], R] | None
+
+    def __post_init__(self) -> None:
+        """Refuse a schema the provider would refuse, so a test that fakes the model finds it too."""
+        if loose := not_holdable(self.schema.model_json_schema()):
+            raise ValueError(f"{self.schema.__name__} cannot be held: {'; '.join(loose)}")
 
     @property
     def fields(self) -> str:
