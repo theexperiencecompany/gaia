@@ -148,7 +148,7 @@ function DemoCta({ platform }: Readonly<{ platform: ChatPlatform }>) {
 
 /** Scroll a chat pane to the bottom whenever the thread changes (not on mount). */
 function useAutoScroll(messages: ChatMessageItem[]) {
-  const last = messages[messages.length - 1];
+  const last = messages.at(-1);
   // The reply swap removes the typing bubble and appends in one update, so
   // length alone doesn't change — key on the last message identity too.
   const threadKey = `${messages.length}:${last?.id ?? ""}`;
@@ -512,7 +512,7 @@ function curvedThread(messages: ChatMessageItem[]): CurvedThread[] {
       continue;
     }
     const from = m.from ?? "them";
-    const last = out[out.length - 1];
+    const last = out.at(-1);
     if (last && !last.divider && last.from === from) last.items.push(m);
     else out.push({ from, items: [m] });
   }
@@ -2590,7 +2590,7 @@ function groupByAuthor(messages: ChatMessageItem[]): AuthorGroup[] {
   const out: AuthorGroup[] = [];
   for (const m of messages) {
     if (m.divider) continue; // date chips are a bubble-platform concept
-    const last = out[out.length - 1];
+    const last = out.at(-1);
     if (last && last.author?.name === m.author) {
       last.items.push(m);
     } else {

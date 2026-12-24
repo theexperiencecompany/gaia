@@ -16,7 +16,9 @@ interface AccountLockedScreenProps {
 }
 
 /** All a person sees of GAIA while their account waits to be erased: when, and the way back. */
-export function AccountLockedScreen({ eraseAfter }: AccountLockedScreenProps) {
+export function AccountLockedScreen({
+  eraseAfter,
+}: Readonly<AccountLockedScreenProps>) {
   const { status, restoreAccount, isRestoring, error } = useRestoreAccount();
   const { logout } = useLogout();
 
