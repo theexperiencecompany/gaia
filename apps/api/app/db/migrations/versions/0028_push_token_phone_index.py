@@ -1,7 +1,7 @@
 """Find a phone's push token by the phone, to replace the one it had.
 
-Revision ID: 0026_push_token_phone_index
-Revises: 0025_phone_is_a_place
+Revision ID: 0028_push_token_phone_index
+Revises: 0027_phone_is_a_place
 Create Date: 2026-12-24
 """
 
@@ -9,8 +9,8 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "0026_push_token_phone_index"
-down_revision: str | Sequence[str] | None = "0025_phone_is_a_place"
+revision: str = "0028_push_token_phone_index"
+down_revision: str | Sequence[str] | None = "0027_phone_is_a_place"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

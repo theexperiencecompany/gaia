@@ -6,7 +6,7 @@ type ProgressBarProps = Pick<
   "value" | "color" | "className" | "aria-label"
 >;
 
-export function ProgressBar(props: ProgressBarProps) {
+export function ProgressBar(props: Readonly<ProgressBarProps>) {
   return (
     <HeroProgressBar {...props}>
       <HeroProgressBar.Track>

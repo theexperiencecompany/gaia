@@ -23,7 +23,7 @@ export default function PriorityFieldChip({
   value = Priority.NONE,
   onChange,
   className,
-}: PriorityFieldChipProps) {
+}: Readonly<PriorityFieldChipProps>) {
   const selectedOption = priorityOptions.find(
     (option) => option.value === value,
   );

@@ -38,7 +38,9 @@ const APPROVAL_CHIP: ApprovalLabels<ApprovalChip | null> = {
   },
 };
 
-export function ApprovalOutcomeChip({ outcome }: { outcome: ApprovalReceipt }) {
+export function ApprovalOutcomeChip({
+  outcome,
+}: Readonly<{ outcome: ApprovalReceipt }>) {
   const chip = approvalLabel(outcome, APPROVAL_CHIP);
   if (!chip) return null;
   return (

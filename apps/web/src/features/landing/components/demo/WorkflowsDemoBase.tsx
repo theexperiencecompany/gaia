@@ -37,7 +37,7 @@ export function WorkflowsDemoBase({
   steps,
   fallbackIcon = defaultFallbackIcon,
   eagerFirstIcon = false,
-}: WorkflowsDemoBaseProps) {
+}: Readonly<WorkflowsDemoBaseProps>) {
   const ref = useRef<HTMLDivElement>(null);
   const inView = useInView(ref, { once: true, amount: 0.3 });
   const [currentStep, setCurrentStep] = useState(1);

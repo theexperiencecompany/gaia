@@ -64,7 +64,7 @@ Components render. Hooks think.
 - **Named exports only.** No default exports for components, except `page.tsx`, which Next.js requires to default-export.
 - A component holds layout, conditional rendering, and event wiring — nothing else. All data fetching, transformation, side effects, and business logic live in custom hooks (`src/hooks/` or `src/features/<feature>/hooks/`, prefixed `use`).
 - Add `"use client"` **only** when the component uses browser APIs, event handlers, or hooks. Prefer Server Components; data-fetching belongs in Server Components, passed down as props.
-- Type props with an `interface` directly above the component; destructure props in the signature.
+- Type props with an `interface` directly above the component; destructure them in the signature as `}: Readonly<FooProps>) {`.
 - Keep components under ~150 lines — split if larger.
 - No prop drilling more than 2 levels — lift to Zustand or use composition.
 

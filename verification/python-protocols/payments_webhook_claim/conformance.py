@@ -16,7 +16,7 @@ from harness.traces import Behaviour, Step
 from app.constants.payments import CLAIMED_STATUS
 from app.models.webhook_models import (
     DodoWebhookPayload,
-    DodoWebhookProcessingResult,
+    PaymentDeliveryResult,
     WebhookProcessingStatus,
 )
 from app.services.payments.payment_webhook_service import payment_webhook_service
@@ -83,8 +83,10 @@ async def replay(behaviour: Behaviour) -> None:
 
     async with gated_postgres(scheduler) as db:
         with ExitStack() as stack:
-            stack.enter_context(patch(f"{MODULE}.capture", captured))
-            stack.enter_context(patch(f"{MODULE}.schedule_account_sync"))
+            stack.enter_context(patch("app.services.payments.charges.capture", captured))
+            stack.enter_context(
+                patch("app.services.payments.webhook_delivery.schedule_account_sync")
+            )
             try:
                 await follow(behaviour, take, lambda state: _check(state, db, scheduler, captured))
             finally:
@@ -114,7 +116,7 @@ async def _check(
 def _answer(outcome: object) -> str:
     if isinstance(outcome, BaseException):
         return "cancelled" if type(outcome).__name__ == "CancelledError" else repr(outcome)
-    if not isinstance(outcome, DodoWebhookProcessingResult):
+    if not isinstance(outcome, PaymentDeliveryResult):
         raise ConformanceError(f"process_webhook returned {outcome!r}")
     return ANSWER.get(outcome.status, str(outcome.status))
 

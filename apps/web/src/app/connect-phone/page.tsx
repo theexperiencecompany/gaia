@@ -15,9 +15,9 @@ function firstParam(value: string | string[] | undefined): string | null {
 
 export default async function ConnectPhonePage({
   searchParams,
-}: {
+}: Readonly<{
   searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
+}>) {
   const params = await searchParams;
   const code = firstParam(params.code)?.trim() || null;
   const apiFromQuery = firstParam(params.api)?.trim() || null;

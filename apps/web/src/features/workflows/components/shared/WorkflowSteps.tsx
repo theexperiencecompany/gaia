@@ -15,7 +15,7 @@ interface WorkflowStepsProps {
 export default function WorkflowSteps({
   steps,
   size = "small",
-}: WorkflowStepsProps) {
+}: Readonly<WorkflowStepsProps>) {
   const timelineLeftPosition = size === "large" ? "left-[15px]" : "left-[13px]";
   const timelineTopPosition = size === "large" ? "top-5" : "top-4";
 

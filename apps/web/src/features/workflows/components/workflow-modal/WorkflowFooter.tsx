@@ -37,7 +37,7 @@ export default function WorkflowFooter({
   onCancel,
   onSave,
   onPublish,
-}: WorkflowFooterProps) {
+}: Readonly<WorkflowFooterProps>) {
   const { isExisting, hasSteps, isPublic } = workflow;
   const { isDisabled, isCreating, buttonText } = save;
 

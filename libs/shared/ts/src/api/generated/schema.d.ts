@@ -4043,6 +4043,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payments/apple/prepare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Prepare Apple Purchase Endpoint
+         * @description Return what the phone needs to open Apple's sheet; 409 when the user already pays.
+         */
+        post: operations["payments_prepare_apple_purchase_endpoint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/apple/transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record Apple Purchase Endpoint
+         * @description Take a purchase from the phone that made or restored it.
+         */
+        post: operations["payments_record_apple_purchase_endpoint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payments/checkout-session": {
         parameters: {
             query?: never;
@@ -4240,6 +4280,26 @@ export interface paths {
          * @description Verify if user's payment has been completed.
          */
         post: operations["payments_verify_payment_endpoint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/webhooks/apple": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Handle Apple Webhook
+         * @description Handle an App Store server notification; Apple's signature is what authenticates it.
+         */
+        post: operations["payments_handle_apple_webhook"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6868,6 +6928,33 @@ export interface components {
             success_message?: string | null;
         };
         /**
+         * ApplePurchaseOutcome
+         * @description What a purchase did for the signed-in user.
+         * @enum {string}
+         */
+        ApplePurchaseOutcome: "active" | "not_active" | "belongs_to_other_account";
+        /**
+         * ApplePurchaseResponse
+         * @description Whether a purchase unlocked Pro for the signed-in user, and who has it if not.
+         */
+        ApplePurchaseResponse: {
+            /**
+             * Other Account
+             * @description Masked email of the account that has it
+             */
+            other_account: string | null;
+            /** @description What the purchase did for this user */
+            outcome: components["schemas"]["ApplePurchaseOutcome"];
+        };
+        /**
+         * AppleWebhookPayload
+         * @description The body Apple posts: one signed payload.
+         */
+        AppleWebhookPayload: {
+            /** Signedpayload */
+            signedPayload: string;
+        };
+        /**
          * ApprovalDecider
          * @description Who approved or denied: the user, or auto mode's intent judge.
          * @enum {string}
@@ -7685,10 +7772,7 @@ export interface components {
         };
         /** Body_support_submit_support_request_with_attachments */
         Body_support_submit_support_request_with_attachments: {
-            /**
-             * Attachments
-             * @default []
-             */
+            /** Attachments */
             attachments?: string[];
             /** Description */
             description: string;
@@ -9384,7 +9468,7 @@ export interface components {
          *     surface adds a member on both sides in the same change.
          * @enum {string}
          */
-        CheckoutSource: "paywall_modal" | "pricing_card" | "payment_retry" | "checkout_resume" | "onboarding";
+        CheckoutSource: "paywall_modal" | "pricing_card" | "payment_retry" | "checkout_resume" | "onboarding" | "mobile_onboarding" | "mobile_settings" | "mobile_paywall" | "mobile_limit_card";
         /**
          * CliInstallCommands
          * @description The GAIA CLI's install command per package manager.
@@ -11303,24 +11387,6 @@ export interface components {
          * @enum {string}
          */
         DisplayState: "idle" | "thinking" | "working" | "awaiting_approval";
-        /**
-         * DodoWebhookAckResponse
-         * @description Acknowledgement returned to Dodo once a webhook has been accepted.
-         */
-        DodoWebhookAckResponse: {
-            /** Event Type */
-            event_type: string;
-            /** Message */
-            message: string;
-            /** Processing Status */
-            processing_status: string;
-            /**
-             * Status
-             * @default success
-             * @constant
-             */
-            status?: "success";
-        };
         /**
          * DormantTodosNotification
          * @description The digest of the user's todos left idle.
@@ -16064,6 +16130,24 @@ export interface components {
             subscription_id?: string | null;
         };
         /**
+         * PaymentWebhookAckResponse
+         * @description Acknowledgement returned to a seller once a webhook has been accepted.
+         */
+        PaymentWebhookAckResponse: {
+            /** Event Type */
+            event_type: string;
+            /** Message */
+            message: string;
+            /** Processing Status */
+            processing_status: string;
+            /**
+             * Status
+             * @default success
+             * @constant
+             */
+            status?: "success";
+        };
+        /**
          * PendingApprovalRef
          * @description A live approval parked against this todo — the UI's jump link to the
          *     conversation holding the card. Oldest live row wins; terminal rows never
@@ -16321,6 +16405,11 @@ export interface components {
              */
             amount: number;
             /**
+             * Apple Product Id
+             * @description App Store product, or null where it is not sold in the app
+             */
+            apple_product_id: string | null;
+            /**
              * Created At
              * Format: date-time
              * @description Creation timestamp
@@ -16524,6 +16613,33 @@ export interface components {
              * @description How many city stamps can be collected.
              */
             total: number;
+        };
+        /**
+         * PrepareApplePurchaseRequest
+         * @description What the user chose before Apple's sheet opens.
+         */
+        PrepareApplePurchaseRequest: {
+            /** @description Billing cycle to buy */
+            billing_cycle: components["schemas"]["PlanDuration"];
+            /** @description Where in the app the purchase was started */
+            source: components["schemas"]["CheckoutSource"];
+        };
+        /**
+         * PreparedApplePurchase
+         * @description What the phone hands Apple to buy Pro for this user.
+         */
+        PreparedApplePurchase: {
+            /**
+             * Account Token
+             * Format: uuid
+             * @description Names the buyer to Apple; pass it unchanged
+             */
+            account_token: string;
+            /**
+             * Product Id
+             * @description App Store product to buy
+             */
+            product_id: string;
         };
         /**
          * Priority
@@ -17521,6 +17637,17 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+        };
+        /**
+         * RecordApplePurchaseRequest
+         * @description A purchase as the phone holds it.
+         */
+        RecordApplePurchaseRequest: {
+            /**
+             * Signed Transaction
+             * @description The transaction Apple signed (JWS)
+             */
+            signed_transaction: string;
         };
         /**
          * RecordTarget
@@ -18701,6 +18828,12 @@ export interface components {
             refresh_token: string;
         };
         /**
+         * Seller
+         * @description Who charges for a subscription.
+         * @enum {string}
+         */
+        Seller: "dodo" | "apple";
+        /**
          * SendDraftResponse
          * @description Response for ``POST /gmail/drafts/{draft_id}/send``.
          */
@@ -19506,11 +19639,13 @@ export interface components {
          * SubscriptionDocument
          * @description A subscription as stored in the subscriptions table.
          *
-         *     Global (webhook updates key on dodo_subscription_id with no user in scope); user_id is a
-         *     plain field. id is the row id the status endpoint has always returned. Every field Dodo
+         *     Global (webhook updates key on the seller's id with no user in scope); user_id is a
+         *     plain field. id is the row id the status endpoint has always returned. Every field a seller
          *     hands the reducer that GAIA keeps is declared here, since a table stores no undeclared field.
          */
         SubscriptionDocument: {
+            /** Apple Original Transaction Id */
+            apple_original_transaction_id?: string | null;
             /**
              * Cancel At Next Billing Date
              * @default false
@@ -19530,22 +19665,33 @@ export interface components {
             /** Discount Id */
             discount_id?: string | null;
             /** Dodo Subscription Id */
-            dodo_subscription_id: string;
+            dodo_subscription_id?: string | null;
+            /** Grace Until */
+            grace_until?: string | null;
             /**
              * Id
              * @default
              */
             id?: string;
+            /**
+             * Is Test Purchase
+             * @default false
+             */
+            is_test_purchase?: boolean;
             /** Last Event At */
             last_event_at?: string | null;
             /** Next Billing Date */
             next_billing_date?: string | null;
+            /** Next Product Id */
+            next_product_id?: string | null;
             /** Payment Frequency Count */
             payment_frequency_count?: number | null;
             /** Payment Frequency Interval */
             payment_frequency_interval?: string | null;
             /** Previous Billing Date */
             previous_billing_date?: string | null;
+            /** Price Amount */
+            price_amount?: number | null;
             /** Product Id */
             product_id?: string | null;
             /** Quantity */
@@ -19562,6 +19708,24 @@ export interface components {
             updated_at?: string | null;
             /** User Id */
             user_id: string;
+        };
+        /**
+         * SubscriptionPrice
+         * @description What this person pays each period, in their own currency.
+         */
+        SubscriptionPrice: {
+            /**
+             * Amount
+             * @description Price in the currency's minor unit
+             */
+            amount: number;
+            /** @description How often it is charged */
+            billing_cycle: components["schemas"]["PlanDuration"];
+            /**
+             * Currency
+             * @description ISO 4217 currency code
+             */
+            currency: string;
         };
         /**
          * SubscriptionResolution
@@ -21934,6 +22098,8 @@ export interface components {
          * @description Response model for user subscription status.
          */
         UserSubscriptionStatus: {
+            /** @description A second seller this person is paying at the same time */
+            also_paying: components["schemas"]["Seller"] | null;
             /**
              * Can Downgrade
              * @description Whether user can downgrade
@@ -21972,8 +22138,14 @@ export interface components {
             is_subscribed: boolean;
             /** @description Newest subscription in any status; the recovery surface for on_hold/failed users, whose active ``subscription`` stays null */
             latest_subscription: components["schemas"]["SubscriptionDocument"] | null;
+            /** @description The cycle a pending plan change moves to at the renewal */
+            next_billing_cycle: components["schemas"]["PlanDuration"] | null;
             /** @description Legacy field - check current_plan */
             plan_type: components["schemas"]["PlanType"] | null;
+            /** @description What this person pays, which can differ from the catalogue */
+            price: components["schemas"]["SubscriptionPrice"] | null;
+            /** @description Who charges for the current or latest subscription */
+            seller: components["schemas"]["Seller"] | null;
             /** @description Legacy field - check subscription */
             status: components["schemas"]["SubscriptionStatus"] | null;
             /** @description Current subscription */
@@ -23117,6 +23289,9 @@ export type AddUserIntegrationResponse = components['schemas']['AddUserIntegrati
 export type AgentMessageNotification = components['schemas']['AgentMessageNotification'];
 export type AllowanceNotification = components['schemas']['AllowanceNotification'];
 export type ApiCallConfig = components['schemas']['ApiCallConfig'];
+export type ApplePurchaseOutcome = components['schemas']['ApplePurchaseOutcome'];
+export type ApplePurchaseResponse = components['schemas']['ApplePurchaseResponse'];
+export type AppleWebhookPayload = components['schemas']['AppleWebhookPayload'];
 export type ApprovalDecider = components['schemas']['ApprovalDecider'];
 export type ApprovalDecisionRequest = components['schemas']['ApprovalDecisionRequest'];
 export type ApprovalDecisionResponse = components['schemas']['ApprovalDecisionResponse'];
@@ -23379,7 +23554,6 @@ export type DiscoverSkillsResponse = components['schemas']['DiscoverSkillsRespon
 export type DispatchError = components['schemas']['DispatchError'];
 export type DispatchErrorKind = components['schemas']['DispatchErrorKind'];
 export type DisplayState = components['schemas']['DisplayState'];
-export type DodoWebhookAckResponse = components['schemas']['DodoWebhookAckResponse'];
 export type DormantTodosNotification = components['schemas']['DormantTodosNotification'];
 export type DraftedWorkflow = components['schemas']['DraftedWorkflow'];
 export type EditionChoice = components['schemas']['EditionChoice'];
@@ -23650,6 +23824,7 @@ export type PaginationMeta = components['schemas']['PaginationMeta'];
 export type PartialReply = components['schemas']['PartialReply'];
 export type PaymentHistoryEntry = components['schemas']['PaymentHistoryEntry'];
 export type PaymentVerificationResponse = components['schemas']['PaymentVerificationResponse'];
+export type PaymentWebhookAckResponse = components['schemas']['PaymentWebhookAckResponse'];
 export type PendingApprovalRef = components['schemas']['PendingApprovalRef'];
 export type PeopleSearchDataCard = components['schemas']['PeopleSearchDataCard'];
 export type PermissionScope = components['schemas']['PermissionScope'];
@@ -23677,6 +23852,8 @@ export type PollPairingRequest = components['schemas']['PollPairingRequest'];
 export type PollPairingResponse = components['schemas']['PollPairingResponse'];
 export type Postmark = components['schemas']['Postmark'];
 export type PostmarksResponse = components['schemas']['PostmarksResponse'];
+export type PrepareApplePurchaseRequest = components['schemas']['PrepareApplePurchaseRequest'];
+export type PreparedApplePurchase = components['schemas']['PreparedApplePurchase'];
 export type Priority = components['schemas']['Priority'];
 export type ProactiveMessageClass = components['schemas']['ProactiveMessageClass'];
 export type ProgressBlock = components['schemas']['ProgressBlock'];
@@ -23730,6 +23907,7 @@ export type ReadIssue = components['schemas']['ReadIssue'];
 export type ReadReason = components['schemas']['ReadReason'];
 export type RecentlyCompletedBucket = components['schemas']['RecentlyCompletedBucket'];
 export type ReconnectAccount = components['schemas']['ReconnectAccount'];
+export type RecordApplePurchaseRequest = components['schemas']['RecordApplePurchaseRequest'];
 export type RecordTarget = components['schemas']['RecordTarget'];
 export type RecurrenceData = components['schemas']['RecurrenceData'];
 export type RecurrenceRule = components['schemas']['RecurrenceRule'];
@@ -23802,6 +23980,7 @@ export type SelectedWorkflowDataOutput = components['schemas']['SelectedWorkflow
 export type SelfHostGap = components['schemas']['SelfHostGap'];
 export type SelfPairRequest = components['schemas']['SelfPairRequest'];
 export type SelfPairResponse = components['schemas']['SelfPairResponse'];
+export type Seller = components['schemas']['Seller'];
 export type SendDraftResponse = components['schemas']['SendDraftResponse'];
 export type SendEmailForm = components['schemas']['SendEmailForm'];
 export type SendEmailWithAttachmentsResponse = components['schemas']['SendEmailWithAttachmentsResponse'];
@@ -23849,6 +24028,7 @@ export type SubagentGroupCardData = components['schemas']['SubagentGroupCardData
 export type SubscriptionAction = components['schemas']['SubscriptionAction'];
 export type SubscriptionCondition = components['schemas']['SubscriptionCondition'];
 export type SubscriptionDocument = components['schemas']['SubscriptionDocument'];
+export type SubscriptionPrice = components['schemas']['SubscriptionPrice'];
 export type SubscriptionResolution = components['schemas']['SubscriptionResolution'];
 export type SubscriptionStatus = components['schemas']['SubscriptionStatus'];
 export type SubtaskCreateRequest = components['schemas']['SubtaskCreateRequest'];
@@ -24964,6 +25144,15 @@ export interface operations {
                     "application/json": components["schemas"]["CreateLinkTokenResponse"];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -25015,6 +25204,15 @@ export interface operations {
                     "application/json": components["schemas"]["DeliveryFailureAccepted"];
                 };
             };
+            /** @description Platform in body does not match X-Bot-Platform header */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -25062,6 +25260,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LinkTokenInfoResponse"];
+                };
+            };
+            /** @description Token not found or expired */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -25590,6 +25797,15 @@ export interface operations {
                     "application/json": components["schemas"]["BriefingListResponse"];
                 };
             };
+            /** @description Briefing not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -25637,6 +25853,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BriefingView"];
+                };
+            };
+            /** @description Briefing not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -26632,8 +26857,26 @@ export interface operations {
                     "application/json": components["schemas"]["CalendarEventPageResponse"];
                 };
             };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -26692,6 +26935,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
         };
     };
     calendar_create_event: {
@@ -26736,6 +26988,15 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -26794,6 +27055,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
         };
     };
     calendar_get_events: {
@@ -26839,8 +27109,26 @@ export interface operations {
                     "application/json": components["schemas"]["CalendarEventsResponse"];
                 };
             };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -26899,6 +27187,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
         };
     };
     calendar_create_events_batch: {
@@ -26943,6 +27240,15 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -27001,6 +27307,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
         };
     };
     calendar_query_events: {
@@ -27043,8 +27358,26 @@ export interface operations {
                     "application/json": components["schemas"]["CalendarEventsResponse"];
                 };
             };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -27099,6 +27432,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
         };
     };
     calendar_get_calendar_preferences: {
@@ -27139,6 +27481,15 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -27190,6 +27541,15 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -28505,6 +28865,15 @@ export interface operations {
                     "application/json": components["schemas"]["DeviceRevokeResponse"];
                 };
             };
+            /** @description Device not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -28601,6 +28970,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DevicePairApproveResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -28707,6 +29085,15 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -28911,8 +29298,26 @@ export interface operations {
                     "application/json": components["schemas"]["DeviceTokenResponse"];
                 };
             };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Token exchange is temporarily unavailable, retry */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -29120,6 +29525,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
         };
     };
     mail_search_emails: {
@@ -29180,6 +29594,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
         };
     };
     mail_send_email_route: {
@@ -29224,6 +29647,15 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -29569,8 +30001,35 @@ export interface operations {
                     "application/json": components["schemas"]["IntegrationSuccessResponse"];
                 };
             };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Failed to disconnect integration */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -29833,6 +30292,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
+            /** @description Failed to fetch community integrations */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
         };
     };
     integrations_get_integrations_config: {
@@ -30022,6 +30490,15 @@ export interface operations {
                     "application/json": components["schemas"]["ConnectLinkPreviewResponse"];
                 };
             };
+            /** @description invalid_or_expired_link */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -30075,6 +30552,24 @@ export interface operations {
                     "application/json": components["schemas"]["ConnectIntegrationResponse"];
                 };
             };
+            /** @description User ID not found */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -30126,8 +30621,26 @@ export interface operations {
                     "application/json": components["schemas"]["CreateCustomIntegrationResponse"];
                 };
             };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Failed to create integration */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -30175,8 +30688,26 @@ export interface operations {
                     "application/json": components["schemas"]["IntegrationSuccessResponse"];
                 };
             };
+            /** @description Integration not found or you are not the owner */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Failed to delete integration */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -30228,8 +30759,35 @@ export interface operations {
                     "application/json": components["schemas"]["IntegrationSuccessResponse"];
                 };
             };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Integration not found or you are not the owner */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Failed to update integration */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -30286,6 +30844,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
+            /** @description Failed to publish integration */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
         };
     };
     integrations_unpublish_integration: {
@@ -30328,6 +30895,15 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Failed to unpublish integration */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -30384,6 +30960,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
+            /** @description Failed to fetch integrations */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
         };
     };
     integrations_get_marketplace_integration: {
@@ -30422,6 +31007,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IntegrationResponse"];
+                };
+            };
+            /** @description Integration not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -30520,8 +31114,26 @@ export interface operations {
                     "application/json": components["schemas"]["PublicIntegrationDetailResponse"];
                 };
             };
+            /** @description Integration not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Failed to fetch integration */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -30634,8 +31246,26 @@ export interface operations {
                     "application/json": components["schemas"]["AddIntegrationResponse"];
                 };
             };
+            /** @description Integration not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Failed to add integration */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -30692,6 +31322,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
+            /** @description Failed to search integrations */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
         };
     };
     integrations_add_integration_to_workspace: {
@@ -30734,8 +31373,26 @@ export interface operations {
                     "application/json": components["schemas"]["AddUserIntegrationResponse"];
                 };
             };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Failed to add integration */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -30783,8 +31440,26 @@ export interface operations {
                     "application/json": components["schemas"]["IntegrationSuccessResponse"];
                 };
             };
+            /** @description Integration not found in workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Failed to remove integration */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -31832,8 +32507,26 @@ export interface operations {
                     "application/json": components["schemas"]["MCPProxyPromptsListResponse"];
                 };
             };
+            /** @description User ID not found */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -31883,8 +32576,26 @@ export interface operations {
                     "application/json": components["schemas"]["MCPProxyResourcesListResponse"];
                 };
             };
+            /** @description User ID not found */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -31934,8 +32645,26 @@ export interface operations {
                     "application/json": components["schemas"]["MCPProxyResourceReadResponse"];
                 };
             };
+            /** @description User ID not found */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -31985,8 +32714,26 @@ export interface operations {
                     "application/json": components["schemas"]["MCPProxyResourceTemplatesListResponse"];
                 };
             };
+            /** @description User ID not found */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -32036,8 +32783,26 @@ export interface operations {
                     "application/json": components["schemas"]["MCPProxyToolCallResponse"];
                 };
             };
+            /** @description User ID not found */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -32083,6 +32848,24 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MCPConnectionTestResponse"];
+                };
+            };
+            /** @description User ID not found */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Integration not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -33195,6 +33978,15 @@ export interface operations {
                     "application/json": components["schemas"]["QrUnlinkResponse"];
                 };
             };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -33342,6 +34134,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QrClaimResponse"];
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -33647,8 +34448,26 @@ export interface operations {
                     "application/json": components["schemas"]["PaginatedNotificationsResponse"];
                 };
             };
+            /** @description User not authenticated or user_id not found */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Failed to get notifications */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -33697,8 +34516,35 @@ export interface operations {
                     "application/json": components["schemas"]["NotificationResponse_NotificationView_"];
                 };
             };
+            /** @description User not authenticated or user_id not found */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Notification not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Failed to get notification */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -33749,8 +34595,35 @@ export interface operations {
                     "application/json": components["schemas"]["ActionExecutionResponse"];
                 };
             };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description User not authenticated or user_id not found */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Failed to execute action */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -33799,8 +34672,35 @@ export interface operations {
                     "application/json": components["schemas"]["NotificationResponse_NotificationRecord_"];
                 };
             };
+            /** @description User not authenticated or user_id not found */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Notification not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Failed to mark notification as read */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -33850,8 +34750,35 @@ export interface operations {
                     "application/json": components["schemas"]["NotificationResponse_BulkActionSummary_"];
                 };
             };
+            /** @description No notification IDs provided */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description User not authenticated or user_id not found */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Failed to perform bulk actions */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -33900,8 +34827,26 @@ export interface operations {
                     "application/json": components["schemas"]["NotificationResponse_MarkAllReadSummary_"];
                 };
             };
+            /** @description User not authenticated or user_id not found */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Failed to mark all notifications as read */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -33947,8 +34892,26 @@ export interface operations {
                     "application/json": components["schemas"]["ChannelPreferences"];
                 };
             };
+            /** @description User not authenticated or user_id not found */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Failed to get channel preferences */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -33998,8 +34961,26 @@ export interface operations {
                     "application/json": components["schemas"]["ChannelPreferences"];
                 };
             };
+            /** @description User not authenticated or user_id not found */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Failed to update channel preferences */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -34046,6 +35027,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Notifications are already on for as many phones as allowed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
             };
             /** @description Unprocessable Entity */
             422: {
@@ -34406,6 +35396,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Invalid return_url */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -34706,6 +35705,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
+            /** @description Failed to complete onboarding */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
         };
     };
     onboarding_save_answers: {
@@ -34795,8 +35803,35 @@ export interface operations {
                     "application/json": components["schemas"]["PersonalizationResponse"];
                 };
             };
+            /** @description Invalid user_id */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description User not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Failed to fetch personalization data */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -34899,6 +35934,15 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Failed to update preferences */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -35069,6 +36113,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
+            /** @description Failed to get onboarding status */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
         };
     };
     onboarding_save_writing_style: {
@@ -35200,6 +36253,153 @@ export interface operations {
             };
         };
     };
+    payments_prepare_apple_purchase_endpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrepareApplePurchaseRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreparedApplePurchase"];
+                };
+            };
+            /** @description Pro is not sold in the app here */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Active subscription exists */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    payments_record_apple_purchase_endpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordApplePurchaseRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplePurchaseResponse"];
+                };
+            };
+            /** @description Apple did not sign this purchase, or it lacks something GAIA needs */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Pro is not sold in the app here */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Apple could not be reached */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     payments_create_checkout_session_endpoint: {
         parameters: {
             query?: never;
@@ -35289,6 +36489,15 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Failed to open billing portal */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -35390,6 +36599,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
+            /** @description Failed to download invoice */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
         };
     };
     payments_get_payment_history_endpoint: {
@@ -35432,6 +36650,15 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Failed to read payment history */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -35488,6 +36715,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
+            /** @description Failed to get plans */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
         };
     };
     payments_get_subscription_status_endpoint: {
@@ -35528,6 +36764,15 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Failed to get subscription status */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -35586,6 +36831,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
+            /** @description Failed to create subscription */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
         };
     };
     payments_cancel_subscription_endpoint: {
@@ -35626,6 +36880,15 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Failed to cancel subscription */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -35684,6 +36947,111 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
+            /** @description Failed to verify payment */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    payments_handle_apple_webhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppleWebhookPayload"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentWebhookAckResponse"];
+                };
+            };
+            /** @description Apple sent a notification without something GAIA needs */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Invalid webhook signature */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Pro is not sold in the app here */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Could not verify the signature */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
         };
     };
     payments_handle_dodo_webhook: {
@@ -35723,11 +37091,56 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DodoWebhookAckResponse"];
+                    "application/json": components["schemas"]["PaymentWebhookAckResponse"];
+                };
+            };
+            /** @description Invalid JSON payload */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Invalid webhook signature */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Webhook processing failed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -35871,6 +37284,15 @@ export interface operations {
                     "application/json": components["schemas"]["GetPlatformLinksResponse"];
                 };
             };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -35924,6 +37346,24 @@ export interface operations {
                     "application/json": components["schemas"]["LinkPlatformResponse"];
                 };
             };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -35971,6 +37411,24 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DisconnectPlatformResponse"];
+                };
+            };
+            /** @description Invalid platform */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -36120,6 +37578,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MintPlatformLinkCodeResponse"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -36942,6 +38409,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
+            /** @description Search failed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
         };
     };
     search_search_email_endpoint: {
@@ -36984,6 +38460,15 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Search failed or returned no results */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -38565,6 +40050,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
         };
     };
     support_submit_support_request: {
@@ -38607,8 +40101,26 @@ export interface operations {
                     "application/json": components["schemas"]["SupportRequestSubmissionResponse"];
                 };
             };
+            /** @description User authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -38663,6 +40175,15 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -38763,8 +40284,35 @@ export interface operations {
                     "application/json": components["schemas"]["SupportRequestSubmissionResponse"];
                 };
             };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description User authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -39928,6 +41476,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
         };
     };
     tools_list_tool_categories: {
@@ -39977,6 +41534,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
         };
     };
     tools_get_tools_in_category: {
@@ -40017,8 +41583,26 @@ export interface operations {
                     "application/json": components["schemas"]["ToolsCategoryResponse"];
                 };
             };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -40075,6 +41659,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TriggerOptionsResponse"];
+                };
+            };
+            /** @description Handler not found for trigger */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -40236,6 +41829,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
+            /** @description Failed to get usage activity */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
         };
     };
     usage_get_usage_history: {
@@ -40279,8 +41881,26 @@ export interface operations {
                     "application/json": components["schemas"]["UsageHistoryEntry"][];
                 };
             };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Failed to get usage history */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -40328,6 +41948,15 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Failed to get usage summary */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -40571,8 +42200,35 @@ export interface operations {
                     "application/json": components["schemas"]["PublicHoloCardResponse"];
                 };
             };
+            /** @description Invalid card ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Card not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Failed to fetch holo card data */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -40622,8 +42278,35 @@ export interface operations {
                     "application/json": components["schemas"]["UpdateHoloCardColorsResponse"];
                 };
             };
+            /** @description Opacity must be between 0 and 100 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description User not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Failed to update holo card colors */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -40671,8 +42354,26 @@ export interface operations {
                     "application/json": components["schemas"]["LogoutResponse"];
                 };
             };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Logout failed */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -40772,6 +42473,15 @@ export interface operations {
                     "application/json": components["schemas"]["UserUpdateResponse"];
                 };
             };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -40823,8 +42533,26 @@ export interface operations {
                     "application/json": components["schemas"]["UserUpdateResponse"];
                 };
             };
+            /** @description Invalid user ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Failed to update name */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -40972,8 +42700,26 @@ export interface operations {
                     "application/json": components["schemas"]["UpdateTimezoneResponse"];
                 };
             };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Failed to update timezone */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

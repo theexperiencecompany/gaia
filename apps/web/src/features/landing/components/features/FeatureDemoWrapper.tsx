@@ -46,7 +46,7 @@ interface Props {
   demoComponent: string;
 }
 
-export function FeatureDemoWrapper({ demoComponent }: Props) {
+export function FeatureDemoWrapper({ demoComponent }: Readonly<Props>) {
   const Demo = demos[demoComponent];
   if (!Demo) return null;
   return <Demo />;

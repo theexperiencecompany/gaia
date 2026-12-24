@@ -44,7 +44,7 @@ async function confirmClearAll(confirm: Confirm, total: number) {
   });
 }
 
-export function MemoryList({ onChanged }: MemoryListProps) {
+export function MemoryList({ onChanged }: Readonly<MemoryListProps>) {
   const list = useMemoryList(memoryApi);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isClearing, setIsClearing] = useState(false);

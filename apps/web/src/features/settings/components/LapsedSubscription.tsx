@@ -24,7 +24,7 @@ interface LapsedSubscriptionProps {
 export function LapsedSubscription({
   latest,
   refetchStatus,
-}: LapsedSubscriptionProps) {
+}: Readonly<LapsedSubscriptionProps>) {
   const openUpgradeModal = useUpgradeModalStore((s) => s.openModal);
   // Only a held subscription comes back when the card is fixed; a failed one is over.
   const needsRecovery = latest.status === "on_hold";

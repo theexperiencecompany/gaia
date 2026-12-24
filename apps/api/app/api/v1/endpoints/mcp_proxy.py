@@ -4,11 +4,14 @@ MCP proxy endpoints for MCP Apps iframe tool call proxying.
 
 from __future__ import annotations
 
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.v1.dependencies.oauth_dependencies import get_current_user
 from app.constants.log_tags import LogTag
 from app.models.user_models import AuthenticatedUser
+from app.schemas.errors import error_responses
 from app.schemas.mcp import (
     MCPProxyPromptsListRequest,
     MCPProxyPromptsListResponse,
@@ -46,10 +49,11 @@ router = APIRouter()
     "/proxy/tool-call",
     response_model=MCPProxyToolCallResponse,
     summary="Proxy a tool call from an MCP App iframe to the MCP server",
+    responses=error_responses({400: "User ID not found", 500: "Internal Server Error"}),
 )
 async def proxy_mcp_tool_call(
     request: MCPProxyToolCallRequest,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> MCPProxyToolCallResponse:
     """Proxy a tools/call request from an MCP App iframe to the MCP server."""
     user_id = user.user_id
@@ -101,10 +105,11 @@ async def proxy_mcp_tool_call(
     "/proxy/resources/list",
     response_model=MCPProxyResourcesListResponse,
     summary="Proxy a resources/list request from an MCP App iframe",
+    responses=error_responses({400: "User ID not found", 500: "Internal Server Error"}),
 )
 async def proxy_mcp_resources_list(
     request: MCPProxyResourcesListRequest,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> MCPProxyResourcesListResponse:
     """Proxy a resources/list request from an MCP App iframe to the MCP server."""
     user_id = user.user_id
@@ -149,10 +154,11 @@ async def proxy_mcp_resources_list(
     "/proxy/resources/templates/list",
     response_model=MCPProxyResourceTemplatesListResponse,
     summary="Proxy a resources/templates/list request from an MCP App iframe",
+    responses=error_responses({400: "User ID not found", 500: "Internal Server Error"}),
 )
 async def proxy_mcp_resource_templates_list(
     request: MCPProxyResourceTemplatesListRequest,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> MCPProxyResourceTemplatesListResponse:
     """Proxy a resources/templates/list request from an MCP App iframe."""
     user_id = user.user_id
@@ -199,10 +205,11 @@ async def proxy_mcp_resource_templates_list(
     "/proxy/resources/read",
     response_model=MCPProxyResourceReadResponse,
     summary="Proxy a resources/read request from an MCP App iframe",
+    responses=error_responses({400: "User ID not found", 500: "Internal Server Error"}),
 )
 async def proxy_mcp_resource_read(
     request: MCPProxyResourceReadRequest,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> MCPProxyResourceReadResponse:
     """Proxy a resources/read request from an MCP App iframe to the MCP server."""
     user_id = user.user_id
@@ -251,10 +258,11 @@ async def proxy_mcp_resource_read(
     "/proxy/prompts/list",
     response_model=MCPProxyPromptsListResponse,
     summary="Proxy a prompts/list request from an MCP App iframe",
+    responses=error_responses({400: "User ID not found", 500: "Internal Server Error"}),
 )
 async def proxy_mcp_prompts_list(
     request: MCPProxyPromptsListRequest,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> MCPProxyPromptsListResponse:
     """Proxy a prompts/list request from an MCP App iframe to the MCP server."""
     user_id = user.user_id

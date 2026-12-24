@@ -6,7 +6,7 @@ interface AppIdentityHeaderProps {
   app: ConnectedAppIdentity;
 }
 
-export function AppIdentityHeader({ app }: AppIdentityHeaderProps) {
+export function AppIdentityHeader({ app }: Readonly<AppIdentityHeaderProps>) {
   return (
     <header className="flex gap-3.5 pb-5">
       <AppLogo name={app.name} logoUri={app.logo_uri} />

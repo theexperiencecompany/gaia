@@ -54,12 +54,12 @@ export function FileContentRenderer({
   contentType,
   filename,
   viewMode,
-}: {
+}: Readonly<{
   content: string;
   contentType: string;
   filename: string;
   viewMode: ViewMode;
-}) {
+}>) {
   const markdownClassName = "px-3 pb-2";
 
   if (viewMode === "source") {
