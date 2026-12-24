@@ -132,7 +132,7 @@ _SAFE_PREFIX = re.compile(r"^(?:" + "|".join(re.escape(p) for p in SAFE_PREFIX_P
 _SIGN_IN_PREFIX = re.compile(
     r"^(?:" + "|".join(re.escape(p) for p in SIGN_IN_PREFIX_PHRASES) + r")\b"
 )
-_NEW_THING = re.compile(r"^new (?:\w+ )?(?:" + "|".join(NEW_THINGS) + r")$")
+_NEW_THING = re.compile(r"^new (?:(\w+) )?(?:" + "|".join(NEW_THINGS) + r")$")
 
 
 _VOCABULARY = {
@@ -175,8 +175,6 @@ def _is_safe(label: str, form: PageForm | None = None) -> bool:
 def label_kind(label: str, form: PageForm | None = None) -> IrreversibleKind | None:
     """Return the final step a control's (or a page question's) words name, if any."""
     normalised = _normalise(label)
-    if _NEW_THING.match(normalised):
-        return None
     # A consent outranks a safe prefix: "Continue and agree to the terms" accepts them.
     weighed = _is_consent(label) or not _is_safe(label, form)
     kinds = _STRONG + _WEAK if weighed else _STRONG
@@ -250,7 +248,20 @@ def _classify_click(element: PageElement) -> IrreversibleKind | None:
     return _control_kind(element) or agrees
 
 
+def _opens_a_form(element: PageElement) -> bool:
+    """Whether a button names a new thing ("New feature request") and sends nothing itself."""
+    named = _NEW_THING.match(_normalise(element.label))
+    if named is None or element.method or (element.form and _is_submit_control(element)):
+        return False
+    kind_of_thing = named[1]
+    return kind_of_thing is None or not any(
+        pattern.search(kind_of_thing) for pattern in _PATTERNS.values()
+    )
+
+
 def _control_kind(element: PageElement) -> IrreversibleKind | None:
+    if _opens_a_form(element):
+        return None
     kind = label_kind(element.label, element.form)
     if kind is not None or _is_safe(element.label, element.form):
         return kind

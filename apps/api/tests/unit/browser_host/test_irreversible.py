@@ -227,6 +227,13 @@ def test_a_button_that_names_a_new_thing_only_opens_its_form(label: str) -> None
         (_button("Post new reply"), IrreversibleKind.SEND),
         (_button("NEW Subscribe"), IrreversibleKind.PAY),
         (_button("New: delete account"), IrreversibleKind.DELETE),
+        (_button("New: delete post"), IrreversibleKind.DELETE),
+        (_button("New submit request"), IrreversibleKind.SUBMIT),
+        (_link("New request", "post"), IrreversibleKind.SUBMIT),
+        (
+            element("New request", tag="button", input_type="submit", form=form(substantial=False)),
+            IrreversibleKind.SUBMIT,
+        ),
     ],
 )
 def test_new_excuses_no_label_that_commits(target: PageElement, kind: IrreversibleKind) -> None:
