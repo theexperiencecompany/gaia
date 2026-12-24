@@ -42,7 +42,7 @@ def upgrade() -> None:
     sa.Column('erase_after', sa.DateTime(timezone=True), nullable=False),
     sa.Column('surface', sa.Text(), nullable=False),
     sa.Column('plan', sa.Text(), nullable=False, comment='The plan when the account asked, which asking then ends'),
-    sa.Column('ended_subscription', sa.Boolean(), nullable=False, comment='Whether asking ends a subscription GAIA can cancel'),
+    sa.Column('had_subscription', sa.Boolean(), nullable=False, comment='Whether the account had a subscription GAIA can cancel when it asked'),
     sa.Column('connected_apps', postgresql.ARRAY(sa.Text()), server_default='{}', nullable=False, comment='The apps connected when the account asked, which asking then disconnects'),
     sa.Column('attempts', sa.Integer(), server_default='0', nullable=False, comment='Erase runs started; above 0 the account can no longer be restored'),
     sa.Column('run_after', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False, comment="When a run may next claim the account: a claim's lease, or the wait after a failure"),

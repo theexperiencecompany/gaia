@@ -10,6 +10,7 @@ import {
 
 const NOTHING: DeletionEnds = {
   subscription: false,
+  pro_until: null,
   apps: false,
   apple_subscription: false,
 };
@@ -22,9 +23,31 @@ describe("the words of account deletion", () => {
   });
 
   const said = (ends: DeletionEnds) => [
-    deletionFacts({ grace_days: 14, ends }).join(" "),
-    restoreFacts({ ends }).join(" "),
+    deletionFacts({ grace_days: 14, ends }, "en-US").join(" "),
+    restoreFacts({ ends }, "en-US").join(" "),
   ];
+  const PAID = {
+    ...NOTHING,
+    subscription: true,
+    pro_until: "2027-01-20T12:00:00Z",
+  };
+
+  it("says how long Pro lasts after a restore, and asks nobody who paid to subscribe", () => {
+    for (const words of said(PAID)) {
+      expect(words).toMatch(/Pro until January 20, 2027/);
+      expect(words).not.toMatch(/subscribe again|ends now/);
+    }
+    expect(restoreFacts({ ends: { ...PAID, apps: true } }, "en-US")).toEqual([
+      "After restoring it, you'll have Pro until January 20, 2027 and need to reconnect your apps.",
+    ]);
+  });
+
+  it("promises no Pro once the paid days are over", () => {
+    const [before, after] = said({ ...PAID, pro_until: null });
+    expect(before).toMatch(/ends now/);
+    expect(after).toBe("After restoring it, you'll need to subscribe again.");
+    expect(before + after).not.toMatch(/Pro/);
+  });
 
   it("names nothing the person does not have", () => {
     for (const words of said(NOTHING))

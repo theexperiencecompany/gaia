@@ -44,8 +44,10 @@ class AccountDeletionRow(Base):
     plan: Mapped[str] = mapped_column(
         Text, nullable=False, comment="The plan when the account asked, which asking then ends"
     )
-    ended_subscription: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, comment="Whether asking ends a subscription GAIA can cancel"
+    had_subscription: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        comment="Whether the account had a subscription GAIA can cancel when it asked",
     )
     connected_apps: Mapped[list[str]] = mapped_column(
         array_of(Text),

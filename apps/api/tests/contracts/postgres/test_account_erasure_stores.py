@@ -77,7 +77,7 @@ _KEYS = {
 }
 
 
-def _dodo_subscription(user: UserDocument, status: str) -> dict[str, object]:
+def dodo_subscription(user: UserDocument, status: str, **fields: object) -> dict[str, object]:
     return {
         "subscription_id": f"sub_{user.id}",
         "status": status,
@@ -101,6 +101,7 @@ def _dodo_subscription(user: UserDocument, status: str) -> dict[str, object]:
         "subscription_period_interval": "Year",
         "tax_inclusive": True,
         "trial_period_days": 0,
+        **fields,
     }
 
 
@@ -224,8 +225,8 @@ async def test_every_store_is_emptied_through_its_own_client(
     [conversation_id] = await conversation_repository.ids_for_user(user.id)
     chats = {conversation_id, f"executor_{conversation_id}"}
     sub_url = f"{DODO}/subscriptions/sub_{user.id}"
-    servers.get(sub_url).respond(200, json=_dodo_subscription(user, "active"))
-    ended = servers.patch(sub_url).respond(200, json=_dodo_subscription(user, "cancelled"))
+    servers.get(sub_url).respond(200, json=dodo_subscription(user, "active"))
+    ended = servers.patch(sub_url).respond(200, json=dodo_subscription(user, "cancelled"))
     servers.get(f"{DODO}/payments").respond(200, json={"items": []})
     accounts = servers.get(
         url__regex=re.escape(COMPOSIO) + r"/api/v3[^/]*/connected_accounts"
@@ -347,8 +348,8 @@ async def test_a_dodo_that_does_not_confirm_keeps_the_whole_account(
     user = await _leaving_person(pg_engine, tmp_path)
     sub_url = f"{DODO}/subscriptions/sub_{user.id}"
     # Dodo answers 200 and still has it active: only its own word ends the charging.
-    servers.get(sub_url).respond(200, json=_dodo_subscription(user, "active"))
-    servers.patch(sub_url).respond(200, json=_dodo_subscription(user, "active"))
+    servers.get(sub_url).respond(200, json=dodo_subscription(user, "active"))
+    servers.patch(sub_url).respond(200, json=dodo_subscription(user, "active"))
 
     with servers, pytest.raises(ErasureIncompleteError, match="did not end"):
         await erase_account(user)
@@ -359,3 +360,38 @@ async def test_a_dodo_that_does_not_confirm_keeps_the_whole_account(
 
 
 pytestmark = pytest.mark.usefixtures("pg_engine")
+
+
+async def test_the_images_gaia_made_are_found_by_owner_and_once(pg_engine: AsyncEngine) -> None:
+    user, someone_else = [await person_to_erase(pg_engine, subscribed=False) for _ in range(2)]
+    entries = [
+        (user, "reply", {"image": {"url": "https://img.test/reply.png"}}),
+        (user, "work_finished", {"image": {"url": "https://img.test/work.png"}}),
+        (user, "work_finished", {"image": {"url": "https://img.test/work.png"}}),
+        (user, "reply", {"text": "no image"}),
+        (user, "user_message", {"image": {"url": "https://elsewhere.test/pasted.png"}}),
+        (someone_else, "reply", {"image": {"url": "https://img.test/theirs.png"}}),
+    ]
+    async with pg_engine.begin() as connection:
+        for seq, (owner, kind, body) in enumerate(entries, start=1):
+            [conversation_id] = await conversation_repository.ids_for_user(owner.id)
+            await connection.execute(
+                text(
+                    "INSERT INTO conversation_entries"
+                    " (id, conversation_id, user_id, seq, entry_id, at, kind, body)"
+                    " VALUES (:id, :c, :u, :seq, :entry, now(), :kind, CAST(:body AS jsonb))"
+                ),
+                {
+                    "id": new_object_id(),
+                    "c": conversation_id,
+                    "u": owner.id,
+                    "seq": seq,
+                    "entry": f"e{seq}",
+                    "kind": kind,
+                    "body": json.dumps(body),
+                },
+            )
+
+    found = await conversation_repository.image_urls_for_user(user.id)
+
+    assert sorted(found) == ["https://img.test/reply.png", "https://img.test/work.png"]

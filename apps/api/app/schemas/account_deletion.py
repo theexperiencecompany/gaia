@@ -21,9 +21,16 @@ class AccountDeletionStarted(ResponseModel):
 
 
 class DeletionEnds(ResponseModel):
-    """What of this person's a deletion ends that restoring does not bring back."""
+    """What of this person's a deletion ends, and what of it restoring brings back."""
 
-    subscription: bool = Field(..., description="Whether it ends a subscription GAIA can cancel")
+    subscription: bool = Field(
+        ..., description="Whether it stops a subscription GAIA can cancel from renewing"
+    )
+    pro_until: datetime | None = Field(
+        None,
+        description="When the days already paid for run out: restoring brings Pro back until then. "
+        "Null when none are left",
+    )
     apps: bool = Field(..., description="Whether it disconnects any app")
     apple_subscription: bool = Field(
         False, description="Whether Apple keeps charging until the person cancels it with Apple"

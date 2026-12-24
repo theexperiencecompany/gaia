@@ -72,6 +72,10 @@ def _like_escape(value: str) -> str:
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
+#: The checkpoint threads whose id contains any of the given ones.
+_THREADS_NAMING_ANY = "SELECT DISTINCT thread_id FROM checkpoints WHERE thread_id LIKE ANY(%s)"
+
+
 async def delete_checkpoint_threads(conversation_ids: Sequence[str]) -> int:
     """Delete the LangGraph checkpoint threads the conversations own; return how many there were.
 
@@ -88,7 +92,7 @@ async def delete_checkpoint_threads(conversation_ids: Sequence[str]) -> int:
     pool = cast(AsyncConnectionPool, manager.pool)
     async with pool.connection() as conn, conn.cursor() as cur:
         await cur.execute(
-            "SELECT DISTINCT thread_id FROM checkpoints WHERE thread_id LIKE ANY(%s)",
+            _THREADS_NAMING_ANY,
             ([f"%{_like_escape(conversation_id)}%" for conversation_id in conversation_ids],),
         )
         thread_ids = [row[0] for row in await cur.fetchall()]

@@ -25,7 +25,12 @@ const ERASE_AFTER = "2027-01-07T12:00:00Z";
 const OFFERED: AccountDeletionStatus = {
   available: true,
   grace_days: 14,
-  ends: { subscription: true, apps: false, apple_subscription: true },
+  ends: {
+    subscription: true,
+    pro_until: "2027-01-20T12:00:00Z",
+    apps: false,
+    apple_subscription: true,
+  },
   erase_after: null,
 };
 
@@ -58,7 +63,7 @@ describe("DeleteAccountRow", () => {
     const dialog = await screen.findByRole("dialog");
     expect(dialog.textContent).toContain("In 14 days");
     expect(dialog.textContent).toMatch(
-      /subscription ends now.*Apple subscription keeps/,
+      /keep Pro until January 20, 2027.*Apple subscription keeps/,
     );
     expect(api.post).not.toHaveBeenCalled();
 
@@ -105,6 +110,9 @@ describe("AccountLockedScreen", () => {
     );
 
     expect(screen.getByText(/January 7, 2027/)).toBeTruthy();
+    expect(
+      await screen.findByText(/have Pro until January 20, 2027/),
+    ).toBeTruthy();
     press("Restore account");
 
     await waitFor(() =>

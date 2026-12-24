@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from datetime import UTC, datetime
+import re
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -15,6 +16,7 @@ from app.constants.outbox import OutboxEffect
 from app.constants.providers import CredentialProviderName
 from app.models.integration_models import UserIntegrationDocument
 from app.models.outbox_models import AccountDeletionTask, AccountDeletionWork
+from app.models.payment_models import SubscriptionDocument, SubscriptionStatus
 from app.models.user_models import AccountDeletionState, UserDocument
 from app.schemas.account_deletion import DeletionEnds
 from app.services.account_deletion import effects, ends as ends_module
@@ -49,7 +51,7 @@ def seams() -> Iterator[SimpleNamespace]:
         deletion=AccountDeletionState(erase_after=ERASED),
     )
     names = (
-        "cancel_all_for_deletion",
+        "end_dodo_subscription",
         "disconnect_integration",
         "unlink_chat_accounts",
         "stop_conversation",
@@ -73,6 +75,10 @@ def seams() -> Iterator[SimpleNamespace]:
             AsyncMock(return_value=["c1", "c2"]),
         ) as working,
         patch.object(ends_module.user_integration_repository, "list_for_user", AsyncMock()) as apps,
+        patch.object(
+            effects.subscription_repository, "list_for_user", AsyncMock(return_value=[])
+        ) as subscriptions,
+        patch.object(effects.payment_service, "stop_renewal", AsyncMock()) as stop_renewal,
         patch.object(effects, "deletion_ends", AsyncMock(return_value=ENDS)) as lost,
         patch.object(effects, "get_mcp_client", AsyncMock(return_value=mcp)) as client,
         patch.object(IntegrationResolver, "resolve", AsyncMock(side_effect=_resolve)),
@@ -94,8 +100,14 @@ def seams() -> Iterator[SimpleNamespace]:
             user=user,
             mcp=mcp,
             provider=provider,
-            reads=(owner, working, apps, lost, client),
+            subscriptions=subscriptions,
+            stop_renewal=stop_renewal,
+            reads=(owner, working, apps, lost, client, subscriptions),
         )
+
+
+def _subscription(status: SubscriptionStatus) -> SubscriptionDocument:
+    return SubscriptionDocument(dodo_subscription_id=f"sub_{status}", user_id=UID, status=status)
 
 
 async def _run(task: AccountDeletionTask) -> None:
@@ -112,7 +124,7 @@ async def test_a_request_taken_back_ends_nothing(
     await _run(task)
 
     seams.is_request.assert_awaited_once_with(UID, ASKED)
-    for name in ("cancel_all_for_deletion", "disconnect_integration", "unlink_chat_accounts"):
+    for name in ("end_dodo_subscription", "disconnect_integration", "unlink_chat_accounts"):
         getattr(seams, name).assert_not_awaited()
     seams.stop_conversation.assert_not_awaited()
     seams.send_account_deletion_email.assert_not_awaited()
@@ -127,9 +139,24 @@ async def test_every_read_is_about_the_person_leaving(seams: SimpleNamespace) ->
     seams.provider.assert_awaited_once_with(CredentialProviderName.RESEND)
 
 
-async def test_the_subscription_ends(seams: SimpleNamespace) -> None:
-    await _run(AccountDeletionTask.END_SUBSCRIPTION)
-    seams.cancel_all_for_deletion.assert_awaited_once_with(UID)
+async def test_a_paid_period_runs_out_and_one_on_hold_ends_now(seams: SimpleNamespace) -> None:
+    active, second, held, over = (
+        _subscription(status)
+        for status in (
+            SubscriptionStatus.ACTIVE,
+            SubscriptionStatus.ACTIVE,
+            SubscriptionStatus.ON_HOLD,
+            SubscriptionStatus.EXPIRED,
+        )
+    )
+    seams.subscriptions.return_value = [active, second, held, over]
+    seams.stop_renewal.side_effect = [RuntimeError("dodo is down"), None]
+
+    with pytest.raises(ExceptionGroup, match=r"^Dodo could still charge for a subscription"):
+        await _run(AccountDeletionTask.END_SUBSCRIPTION)
+
+    assert [call.args for call in seams.stop_renewal.await_args_list] == [(active,), (second,)]
+    seams.end_dodo_subscription.assert_awaited_once_with(held)
 
 
 async def test_one_app_that_will_not_disconnect_does_not_keep_the_others(
@@ -192,6 +219,12 @@ async def test_a_hosted_server_that_cannot_mail_fails_loud(seams: SimpleNamespac
         (DeletionEnds(subscription=False, apps=False), set()),
         (DeletionEnds(subscription=True, apps=False), {"subscribe again"}),
         (DeletionEnds(subscription=False, apps=True), {"reconnect your apps"}),
+        (
+            DeletionEnds(
+                subscription=True, pro_until=datetime(2027, 1, 20, 9, tzinfo=UTC), apps=True
+            ),
+            {"have Pro until <strong>January 20, 2027</strong>", "reconnect your apps"},
+        ),
         (DeletionEnds(subscription=True, apps=True), {"subscribe again", "reconnect your apps"}),
         (
             DeletionEnds(subscription=False, apps=False, apple_subscription=True),
@@ -217,8 +250,13 @@ async def test_the_email_names_the_date_and_only_what_the_person_loses(
     assert message.reply_to == CONTACT_EMAIL
     assert "January 7, 2027" in message.html
     assert "Mira" in message.html
-    assert "Sign in to restore it" in message.html
+    assert re.search(r">\s*Sign in to restore it\s*<", message.html)
     words = " ".join(message.html.split())
-    losses = ("subscribe again", "reconnect your apps", "Your Apple subscription keeps charging")
+    losses = (
+        "have Pro until <strong>January 20, 2027</strong>",
+        "subscribe again",
+        "reconnect your apps",
+        "Your Apple subscription keeps charging",
+    )
     assert {loss for loss in losses if loss in words} == named
     assert "/login" in message.html

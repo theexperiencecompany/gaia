@@ -205,6 +205,10 @@ async def remove_marketing_contact(user_email: str) -> None:
         await provider.remove_contact(user_email)
 
 
+def _long_date(moment: datetime) -> str:
+    return f"{moment:%B} {moment.day}, {moment.year}"
+
+
 async def send_account_deletion_email(
     *,
     user_name: str | None,
@@ -223,7 +227,8 @@ async def send_account_deletion_email(
                 "account_deletion.html",
                 user_name=user_name,
                 ends=ends,
-                erase_on=f"{erase_after:%B} {erase_after.day}, {erase_after.year}",
+                erase_on=_long_date(erase_after),
+                pro_until=_long_date(ends.pro_until) if ends.pro_until else None,
                 cta_url=f"{settings.FRONTEND_URL}/login",
                 cta_label="Sign in to restore it",
             ),

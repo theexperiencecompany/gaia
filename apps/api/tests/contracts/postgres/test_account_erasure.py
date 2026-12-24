@@ -10,37 +10,55 @@ from __future__ import annotations
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+import json
 from unittest.mock import AsyncMock, patch
 
+from dodopayments import DodoPayments
 import pytest
 from redis.asyncio import Redis
+import respx
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
-from tests.contracts.postgres.test_account_erasure_stores import person_to_erase
-from tests.helpers import present
+from tests.contracts.postgres.test_account_erasure_stores import (
+    DODO,
+    dodo_subscription,
+    person_to_erase,
+)
+from tests.helpers import ensure_postgres_conversation, present
 
 from app.constants.account_deletion import DeletionSurface, SummaryFeature
 from app.constants.auth import ACCOUNT_DELETION_GRACE_DAYS
 from app.constants.error_codes import ACCOUNT_ERASURE_STARTED
 from app.constants.integrations import IntegrationStatus
 from app.db.repositories.account_deletions import account_deletion_repository
+from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.user_integrations import user_integration_repository
 from app.db.repositories.users import user_repository
 from app.models.integration_models import UserIntegrationDocument
-from app.models.payment_models import SubscriptionStatus
+from app.models.outbox_models import AccountDeletionTask, AccountDeletionWork
+from app.models.payment_models import PlanType, SubscriptionStatus
 from app.models.user_models import (
     AuthenticatedUser,
     UserDocument,
 )
+from app.models.webhook_models import DodoSubscriptionData
 from app.schemas.account_deletion import DeletionEnds
 from app.scripts.delete_user_account import rows_to_delete
 from app.services.account_deletion import erase, lifecycle
+from app.services.account_deletion.effects import run_deletion_work
 from app.services.account_deletion.ends import deletion_ends
 from app.services.account_deletion.erase import STEPS, ErasureIncompleteError, erase_account
 from app.services.account_deletion.job import erase_due_accounts
 from app.services.account_deletion.metrics import ErasureOutcome
+from app.services.payments.payment_service import DodoPaymentService, payment_service
+from app.services.payments.subscription_events import (
+    SubscriptionEvent,
+    SubscriptionEventKind,
+    apply_subscription_event,
+)
 from app.utils.auth_utils import build_user_context
 from app.utils.errors import AppError
+from shared.py.ids import new_object_id
 
 
 @dataclass
@@ -95,11 +113,16 @@ async def _let_the_days_pass(engine: AsyncEngine) -> None:
         )
 
 
-async def _set_subscription(engine: AsyncEngine, user_id: str, status: SubscriptionStatus) -> None:
+async def _set_subscription(
+    engine: AsyncEngine, user_id: str, status: SubscriptionStatus, paid_until: datetime
+) -> None:
     async with engine.begin() as connection:
         await connection.execute(
-            text("UPDATE subscriptions SET status = :status WHERE user_id = :id"),
-            {"status": status.value, "id": user_id},
+            text(
+                "UPDATE subscriptions SET status = :status, next_billing_date = :paid_until"
+                " WHERE user_id = :id"
+            ),
+            {"status": status.value, "paid_until": paid_until, "id": user_id},
         )
 
 
@@ -175,15 +198,36 @@ class TestAsking:
                 user_id=user.id, integration_id="gmail", status=IntegrationStatus.CONNECTED
             )
         )
-        await _set_subscription(pg_engine, user.id, SubscriptionStatus.ACTIVE)
-        had = DeletionEnds(subscription=True, apps=True)
+        paid_until = datetime.now(UTC) + timedelta(days=5)
+        await _set_subscription(pg_engine, user.id, SubscriptionStatus.ACTIVE, paid_until)
+        had = DeletionEnds(subscription=True, pro_until=paid_until, apps=True)
         assert await deletion_ends(user.id) == had
 
         await _ask(user)
-        await _set_subscription(pg_engine, user.id, SubscriptionStatus.CANCELLED)
         await user_integration_repository.delete_for_user(user.id, "gmail")
-
         assert await deletion_ends(user.id) == had
+
+    @pytest.mark.parametrize(
+        ("status", "paid_for"),
+        [
+            # The days ran out, and Dodo's word that they did has or has not reached us yet.
+            (SubscriptionStatus.EXPIRED, timedelta(days=-1)),
+            (SubscriptionStatus.ACTIVE, timedelta(seconds=-1)),
+            # Held for a failed payment, so ended when they asked.
+            (SubscriptionStatus.CANCELLED, timedelta(days=9)),
+        ],
+    )
+    async def test_no_pro_is_promised_once_no_paid_days_are_left(
+        self, status: SubscriptionStatus, paid_for: timedelta, pg_engine: AsyncEngine
+    ) -> None:
+        user = await person_to_erase(pg_engine)
+        later = datetime.now(UTC) + timedelta(days=3)
+        await _set_subscription(pg_engine, user.id, SubscriptionStatus.ACTIVE, later)
+        await _ask(user)
+
+        await _set_subscription(pg_engine, user.id, status, datetime.now(UTC) + paid_for)
+
+        assert await deletion_ends(user.id) == DeletionEnds(subscription=True, apps=False)
 
     async def test_restoring_is_refused_once_erasing_started(self, pg_engine: AsyncEngine) -> None:
         user = await person_to_erase(pg_engine)
@@ -314,3 +358,70 @@ class TestErasing:
 
 
 pytestmark = pytest.mark.usefixtures("pg_engine")
+
+
+async def test_the_chats_still_at_work_are_the_persons_own(pg_engine: AsyncEngine) -> None:
+    user, someone_else = [await person_to_erase(pg_engine, subscribed=False) for _ in range(2)]
+    await ensure_postgres_conversation(pg_engine, new_object_id(), user.id)
+    [busy, _idle] = await conversation_repository.ids_for_user(user.id)
+    [theirs] = await conversation_repository.ids_for_user(someone_else.id)
+    async with pg_engine.begin() as connection:
+        await connection.execute(
+            text(
+                "UPDATE conversations SET state = CAST(:state AS jsonb)"
+                " WHERE conversation_id = ANY(:ids)"
+            ),
+            {"state": json.dumps({"work": [{"task_id": "t"}]}), "ids": [busy, theirs]},
+        )
+
+    assert await conversation_repository.working_ids_for_user(user.id) == [busy]
+
+
+async def test_a_restore_brings_the_paid_days_back_and_not_the_renewal(
+    pg_engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dodo = DodoPayments(bearer_token="dodo", base_url=DODO)
+    monkeypatch.setattr(payment_service, "client", dodo, raising=False)
+    user = await person_to_erase(pg_engine)
+    paid_until = (datetime.now(UTC) + timedelta(days=40)).replace(microsecond=0)
+    await _set_subscription(pg_engine, user.id, SubscriptionStatus.ACTIVE, paid_until)
+    # Dodo reports a cancel for later as cancelled already; Pro lasts to the date all the same.
+    stopped = dodo_subscription(
+        user,
+        "cancelled",
+        cancel_at_next_billing_date=True,
+        next_billing_date=paid_until.isoformat(),
+    )
+    holder = build_user_context(user, auth_provider="workos")
+    with respx.mock as servers, patch.object(lifecycle, "is_enabled", AsyncMock(return_value=True)):
+        asked = servers.patch(f"{DODO}/subscriptions/sub_{user.id}").respond(200, json=stopped)
+        await lifecycle.request_deletion(holder, DeletionSurface.WEB)
+        waiting = present(await account_deletion_repository.get(user.id))
+        await run_deletion_work(
+            AccountDeletionWork(
+                user_id=user.id,
+                requested_at=waiting.requested_at,
+                task=AccountDeletionTask.END_SUBSCRIPTION,
+            )
+        )
+        assert json.loads(asked.calls.last.request.content) == {"cancel_at_next_billing_date": True}
+    assert (await deletion_ends(user.id)).pro_until == paid_until
+
+    await lifecycle.restore_account(user.id)
+
+    # The class's own method: the test session replaces the shared instance's with a free plan.
+    plan = await DodoPaymentService.get_user_subscription_status(payment_service, user.id)
+    assert plan.plan_type is PlanType.PRO
+    assert plan.subscription is not None
+    assert plan.subscription.cancel_at_next_billing_date is True
+    assert plan.subscription.next_billing_date == paid_until
+
+    await apply_subscription_event(
+        SubscriptionEvent(
+            kind=SubscriptionEventKind.EXPIRED,
+            occurred_at=datetime.now(UTC),
+            data=DodoSubscriptionData.model_validate(dodo_subscription(user, "expired")),
+        )
+    )
+    after = await DodoPaymentService.get_user_subscription_status(payment_service, user.id)
+    assert after.plan_type is PlanType.FREE
