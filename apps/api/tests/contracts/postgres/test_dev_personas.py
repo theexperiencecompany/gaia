@@ -213,6 +213,8 @@ async def test_buying_again_continues_the_subscription_that_ran_out() -> None:
     assert recorded.outcome is ApplePurchaseOutcome.ACTIVE
     [owned] = await owned_purchases(person.id)
     assert _original(owned) == _original(renewed)
+    assert _read(owned).period_start == _read(renewed).period_start
+    assert _read(owned).period_end == _read(renewed).period_end
     assert read_purchase(owned.signed, datetime.now(UTC)).product_id == YEARLY
     assert await _status(person.id) == (PlanType.PRO, Seller.APPLE, SubscriptionStatus.ACTIVE)
 
@@ -311,6 +313,8 @@ async def test_production_takes_no_purchase_of_the_pretend_store(store: FakeAppl
 
 
 async def test_a_phone_signs_in_with_a_token_of_its_own(phone: httpx.AsyncClient) -> None:
+    # Made before, so nothing but the route itself logs whose sign-in it is.
+    await prepare_persona(Persona.PAYING, start_over=False)
     async with captured_wide_event() as event:
         signed_in = await phone.post("/dev/personas/paying/sign-in", json={"phone": PHONE})
         logged = dict(event)
