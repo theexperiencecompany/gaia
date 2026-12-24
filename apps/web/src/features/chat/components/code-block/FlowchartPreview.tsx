@@ -149,7 +149,7 @@ const FlowchartPreview: React.FC<FlowchartPreviewProps> = ({ children }) => {
     downloadLink.download = "mermaid-diagram.svg";
     document.body.appendChild(downloadLink);
     downloadLink.click();
-    document.body.removeChild(downloadLink);
+    downloadLink.remove();
     URL.revokeObjectURL(svgUrl);
   };
 

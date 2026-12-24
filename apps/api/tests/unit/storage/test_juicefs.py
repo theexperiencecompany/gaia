@@ -16,10 +16,12 @@ not a mount" regression is pinned.
 from __future__ import annotations
 
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
 from app.config.settings import settings
+from app.services.storage import juicefs
 from app.services.storage.juicefs import (
     JuiceFSUnavailable,
     _contained,
@@ -719,6 +721,18 @@ async def test_without_a_mount_the_override_check_reports_false_instead_of_raisi
     (mount_root / "users" / USER).mkdir(parents=True)
     (mount_root / "users" / USER / "INDEX.md").write_text("mine")
     assert await user_owns_regular_file(USER, "INDEX.md") is False
+
+
+async def test_a_disk_error_falls_back_to_the_system_copy_and_says_why(
+    mount: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(_self: Path) -> bool:
+        raise OSError("Input/output error")
+
+    monkeypatch.setattr(Path, "is_file", broken)
+    with patch.object(juicefs, "log") as log:
+        assert await user_owns_regular_file(USER, "INDEX.md") is False
+    assert log.warning.call_args.kwargs["error"] == "Input/output error"
 
 
 # ── delete_user_workspace / delete_user_skill ────────────────────────

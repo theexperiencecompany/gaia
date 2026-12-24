@@ -9,7 +9,7 @@ function downloadAllAssets() {
   link.download = "the-experience-company-brand-assets.zip";
   document.body.appendChild(link);
   link.click();
-  document.body.removeChild(link);
+  link.remove();
 }
 
 export function DownloadAll() {
