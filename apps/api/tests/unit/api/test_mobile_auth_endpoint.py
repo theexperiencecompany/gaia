@@ -141,9 +141,10 @@ class TestQrSignIn:
         ]
         assert claim_event["audit"] == [
             {
-                "msg": "mobile device linked",
+                "msg": "phone linked",
                 "actor": FAKE_USER.user_id,
                 "resource": _PHONE["device_id"],
+                "mode": "qr",
             }
         ]
 
@@ -272,8 +273,13 @@ class TestLinkSignedInPhone:
             await link_signed_in_phone(PhoneIdentity.model_validate(_PHONE), FAKE_USER)
 
         assert audit.call_args_list == [
-            call("phone linked", actor=FAKE_USER.user_id, mode="qr"),
-            call("phone linked", actor=FAKE_USER.user_id, mode="provider"),
+            call("phone linked", actor=FAKE_USER.user_id, resource=_PHONE["device_id"], mode="qr"),
+            call(
+                "phone linked",
+                actor=FAKE_USER.user_id,
+                resource=_PHONE["device_id"],
+                mode="provider",
+            ),
         ]
 
     async def test_an_account_without_a_plan_can_still_sign_in_on_a_phone(self) -> None:

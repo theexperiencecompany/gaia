@@ -144,7 +144,7 @@ async def claim_qr_login(payload: QrClaimRequest) -> QrClaimResponse:
     user = QrUser.model_validate_json(raw)
     log.set(user={"id": user.user_id})
     token = await _link_phone(user.user_id, payload)
-    log.audit("phone linked", actor=user.user_id, mode="qr")
+    log.audit("phone linked", actor=user.user_id, resource=payload.device_id, mode="qr")
     return QrClaimResponse(token=token, user=user)
 
 
@@ -156,7 +156,7 @@ async def link_signed_in_phone(
     """Link the phone an Apple or Google sign-in was made on and return the token it signs in with."""
     log.set(operation="mobile_phone_link", user={"id": user.user_id})
     token = await _link_phone(user.user_id, phone)
-    log.audit("phone linked", actor=user.user_id, mode="provider")
+    log.audit("phone linked", actor=user.user_id, resource=phone.device_id, mode="provider")
     return PhoneLinkResponse(token=token)
 
 
