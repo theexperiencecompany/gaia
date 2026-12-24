@@ -37,6 +37,7 @@ from app.agents.tools.memory_tools import (
     update_memory_document,
 )
 from app.constants.memory import (
+    FREE_MEMORY_FACT_LIMIT,
     MEMORY_DOC_FILENAMES,
     MEMORY_TOOL_CONTENT_MAX_CHARS,
     MEMORY_TOOL_DOCUMENT_MAX_CHARS,
@@ -44,6 +45,7 @@ from app.constants.memory import (
     MemorySourceType,
     ReconcileOutcome,
 )
+from app.memory.ingestion import MemoryLimitReachedError
 from app.memory.management import MemoryNotFoundError
 from app.memory.retrieval import EpisodeHit
 from app.models.agent_models import RunUserMissingError
@@ -434,6 +436,25 @@ class TestModuleWiring:
 # ---------------------------------------------------------------------------
 # Tests: add_memory
 # ---------------------------------------------------------------------------
+
+
+class TestAddMemoryAtTheCap:
+    async def test_someone_without_pro_sees_the_card_and_hears_nothing_was_saved(
+        self, stream: MagicMock
+    ) -> None:
+        full = AsyncMock(side_effect=MemoryLimitReachedError(FREE_MEMORY_FACT_LIMIT))
+        with patch(f"{MODULE}.memory_engine.retain_single", full):
+            result = await tool_coroutine(add_memory)(config=_make_config(), content="likes tea")
+
+        assert result.startswith(
+            f"Memory limit reached: without Pro, GAIA keeps up to {FREE_MEMORY_FACT_LIMIT} "
+            "memories, and this user's memory is full. The new fact was NOT saved."
+        )
+        [event] = [call.args[0] for call in stream.call_args_list]
+        assert event["tool_data"]["data"]["message"] == (
+            f"Without Pro, GAIA keeps up to {FREE_MEMORY_FACT_LIMIT} memories, and they are all "
+            "used. Everything already saved keeps working. Upgrade to Pro for unlimited memories."
+        )
 
 
 class TestAddMemory:

@@ -154,7 +154,7 @@ def test_a_task_that_rewrites_tracked_files_runs_before_the_rest() -> None:
 def test_checks_sharing_the_services_take_turns_beside_the_rest(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    gates = ["api:db-check", "api:db-lint"]
+    gates = ["api:db-check", "api:db-splinter"]
     beside = threading.Barrier(2, timeout=10)
     running: list[str] = []
     overlapped: list[str] = []
@@ -191,7 +191,7 @@ def test_every_check_that_takes_the_test_services_shares_them() -> None:
     checks = {task: check for task, check in nx_affected.checks().items() if task in takes}
 
     assert {task for task, check in checks.items() if check.shares != "test-services"} == set()
-    assert len(checks) >= 6
+    assert len(checks) >= 5
 
 
 def test_a_one_command_check_starts_in_its_directory_without_nx() -> None:
@@ -343,6 +343,19 @@ def _jobs(event: str, tier: str = "fast") -> list[str]:
     selection = nx_affected.Selection(tasks={task: [] for task in SHIP_CHECKS})
     jobs: list[str] = json.loads(nx_affected.outputs(selection, event, None, tier)["jobs"])
     return jobs
+
+
+@pytest.mark.usefixtures("ship_checks")
+def test_a_job_an_earlier_manual_run_passed_is_dropped_with_its_tasks() -> None:
+    """Coverage gates on the task, and has nothing to combine when test-python did not run."""
+    selection = nx_affected.Selection(tasks={"ci:ruff": [], "ci:test-mutation": [], "x:build": []})
+
+    published = nx_affected.outputs(
+        selection, "workflow_dispatch", None, "full", frozenset({"lint-python"})
+    )
+
+    assert json.loads(published["jobs"]) == ["test-mutation"]
+    assert json.loads(published["tasks"]) == ["ci:test-mutation", "x:build"]
 
 
 @pytest.mark.usefixtures("ship_checks")

@@ -62,7 +62,7 @@ from app.services.cost_budget import (
     is_monthly_heads_up_due,
 )
 from app.services.latency_metrics import observe_llm_call
-from app.services.limit_upsell import capture_limit_hit, current_limit_origin
+from app.services.limit_hits import capture_limit_hit, current_limit_origin
 from app.services.llm_metering import (
     LLMCallContext,
     TokenUsage,

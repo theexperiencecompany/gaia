@@ -1,0 +1,50 @@
+# Frees the deploy line. GitHub can leave a production deploy waiting on an environment
+# nobody has to approve, for days, and every later deploy queues behind it. On a timer
+# rather than on each merge: the deploy can get stuck after the last merge's check.
+name: Deploy unwedge
+
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-unwedge
+  cancel-in-progress: false
+
+jobs:
+  deploy-unwedge:
+    name: Deploy unwedge
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write # force-cancel the wedged run
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Force-cancel runs wedged on a deployment gate
+        id: unwedge
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/deploy.sh unwedge
+      # !cancelled(): a reap done before a later request failed still alerts.
+      # continue-on-error on the send only, as in build.yml's orphan alert.
+      - name: Notify - wedged deploy cancelled
+        if: ${{ !cancelled() && steps.unwedge.outputs.reaped != '' }}
+        continue-on-error: true
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+          STATE: deploy_blocked
+          SUBJECT: a production deploy GitHub never started was cancelled
+          IMPACT: unchanged. The deploy never reached a machine.
+          CAUSE: GitHub held run ${{ steps.unwedge.outputs.reaped }} on an environment nobody has to approve, and every later deploy waited behind it.
+          ACTION: nothing if a newer merge is deploying now. If it was the newest one, re-run it.
+          CLEARS_WHEN: a master run's deploy goes green.
+        run: bash scripts/ci/deploy.sh notify

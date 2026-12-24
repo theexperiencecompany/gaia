@@ -286,12 +286,31 @@ def _wait_completed(gh: GitHub, run: str, wait: int, poll: int) -> bool:
     return True
 
 
-def _requeue(gh: GitHub, run: str, wait: int, poll: int) -> bool:
-    gh.post(f"{run}/force-cancel")
-    if not _wait_completed(gh, run, wait, poll):
+# GitHub's answer to re-running a run that is going, as when two retargets re-run it at once.
+# A missing permission is a 403 too, so the message tells them apart.
+RERUN_ALREADY_RUNNING = "already running"
+
+
+def _rerun(gh: GitHub, run: str) -> bool:
+    """Re-run a completed run; False when it is going again already."""
+    try:
+        gh.post(f"{run}/rerun")
+    except GitHubError as err:
+        if RERUN_ALREADY_RUNNING not in str(err):
+            raise
         return False
-    gh.post(f"{run}/rerun")
     return True
+
+
+def _requeue(gh: GitHub, repo: str, run_id: int, wait: int, poll: int) -> bool:
+    """Stop run_id and re-run it; False when it does not stop in time."""
+    run = f"repos/{repo}/actions/runs/{run_id}"
+    while True:
+        _cancel(gh, repo, run_id, "rescoped")
+        if not _wait_completed(gh, run, wait, poll):
+            return False
+        if _rerun(gh, run):
+            return True
 
 
 def _rerun_head_run(gh: GitHub, repo: str, workflow: str, sha: str) -> int | None:
@@ -304,9 +323,10 @@ def _rerun_head_run(gh: GitHub, repo: str, workflow: str, sha: str) -> int | Non
         return None
     run_id = field_of(runs[0], "id", int)
     run = f"repos/{repo}/actions/runs/{run_id}"
-    if field_of(runs[0], "status", str) == "completed":
-        gh.post(f"{run}/rerun")
-    elif not _requeue(gh, run, env_int("CANCEL_WAIT_SECS", 180), env_int("POLL_SECS", 10)):
+    done = field_of(runs[0], "status", str) == "completed" and _rerun(gh, run)
+    if not done and not _requeue(
+        gh, repo, run_id, env_int("CANCEL_WAIT_SECS", 180), env_int("POLL_SECS", 10)
+    ):
         raise Die(
             f"run {run_id} on {sha} was force-cancelled but has not completed — "
             "re-run it in full by hand once it does, or push, so CI checks it again"

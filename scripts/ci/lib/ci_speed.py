@@ -28,8 +28,16 @@ RECOVERED_SECONDS = 15
 WHOLE_RUN = "the whole run"
 QUEUE = "merge queue"
 DEPLOY = "deploy"
-# What a whole run may take. A slow creep never beats its own recent runs, so it needs a fixed line.
-BUDGET_SECONDS: Mapping[str, float] = {QUEUE: 12 * 60, DEPLOY: 20 * 60}
+# From the first `mise pr:ship` of a PR to its merge: the wait a person feels, the time in line
+# and every retest included, which no run's own duration shows.
+SHIPPED_TO_MERGED = f"{DEPLOY}: a PR, from shipped to merged"
+# What these may take, by step key. A slow creep never beats its own recent runs, so it needs a
+# fixed line. The median PR took 12 min from shipped to merged on 2026-12-23, 118 a day later.
+BUDGET_SECONDS: Mapping[str, float] = {
+    f"{QUEUE}: {WHOLE_RUN}": 12 * 60,
+    f"{DEPLOY}: {WHOLE_RUN}": 20 * 60,
+    SHIPPED_TO_MERGED: 30 * 60,
+}
 
 ISSUE_LABEL = "ci-slower"
 TITLE_PREFIX = "slower: "
@@ -82,20 +90,19 @@ def _slow_since(values: Sequence[float], limit: float) -> int | None:
     return len(values) - slow if slow >= STREAK else None
 
 
-def slowdowns(kind: str, runs: Sequence[Run], accepted: Mapping[str, float]) -> list[Slowdown]:
+def slowdowns(runs: Sequence[Run], accepted: Mapping[str, float]) -> list[Slowdown]:
     """Return every step slower than usual, oldest run first; a step stands for the job it slows.
 
     accepted holds the seconds a person has called fine, by key.
     """
     found: list[Slowdown] = []
-    whole = step_key(kind, WHOLE_RUN, "")
     for key in runs[-1].seconds if runs else ():
         timed = [run for run in runs if key in run.seconds]
         values = [run.seconds[key] for run in timed]
         if len(values) <= STREAK:
             continue
-        if key == whole:
-            usual = max(BUDGET_SECONDS[kind], accepted.get(key, 0.0))
+        if key in BUDGET_SECONDS:
+            usual = max(BUDGET_SECONDS[key], accepted.get(key, 0.0))
             limit = usual
         else:
             measured = _usual(values)
@@ -119,7 +126,7 @@ def recovered(key: str, usual: float, runs: Sequence[Run]) -> bool:
     values = [run.seconds[key] for run in runs if key in run.seconds]
     if not values:
         return True
-    if key.endswith(WHOLE_RUN):
+    if key in BUDGET_SECONDS:
         return max(values[-STREAK:]) <= usual
     return max(values[-STREAK:]) <= max(usual * RECOVERED_RATIO, usual + RECOVERED_SECONDS)
 

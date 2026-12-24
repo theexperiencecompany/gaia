@@ -41,17 +41,17 @@ USUAL = (100.0,) * 10
 def test_a_step_is_slower_after_three_slow_runs_in_a_row(
     latest: tuple[float, ...], slower: bool
 ) -> None:
-    found = ci_speed.slowdowns(ci_speed.QUEUE, _runs(*USUAL, *latest), {})
+    found = ci_speed.slowdowns(_runs(*USUAL, *latest), {})
 
     assert [slow.key for slow in found] == ([STEP] if slower else [])
 
 
 def test_a_long_step_needs_more_than_the_fixed_seconds() -> None:
-    assert ci_speed.slowdowns(ci_speed.QUEUE, _runs(*(400,) * 10, 500, 500, 500), {}) == []
+    assert ci_speed.slowdowns(_runs(*(400,) * 10, 500, 500, 500), {}) == []
 
 
 def test_the_slowdown_names_the_runs_around_the_change() -> None:
-    [slow] = ci_speed.slowdowns(ci_speed.QUEUE, _runs(*USUAL, 150, 160, 170), {})
+    [slow] = ci_speed.slowdowns(_runs(*USUAL, 150, 160, 170), {})
 
     assert (slow.usual, slow.now) == (100, 160)
     assert slow.last_normal is not None
@@ -61,14 +61,14 @@ def test_the_slowdown_names_the_runs_around_the_change() -> None:
 def test_a_slowdown_older_than_the_runs_compared_blames_nothing_recent() -> None:
     whole = ci_speed.step_key(ci_speed.QUEUE, ci_speed.WHOLE_RUN, "")
 
-    [slow] = ci_speed.slowdowns(ci_speed.QUEUE, _runs(*(1000,) * 10, key=whole), {})
+    [slow] = ci_speed.slowdowns(_runs(*(1000,) * 10, key=whole), {})
 
     assert (slow.last_normal, slow.first_slow.sha) == (None, "sha0")
     assert "Last normal run: none of those compared" in ci_speed.issue_body(slow, [])
 
 
 def test_a_new_step_has_no_usual_time_yet() -> None:
-    assert ci_speed.slowdowns(ci_speed.QUEUE, _runs(10, 10, 10, 200, 200, 200), {}) == []
+    assert ci_speed.slowdowns(_runs(10, 10, 10, 200, 200, 200), {}) == []
 
 
 def test_a_job_is_not_reported_beside_the_step_that_slowed_it() -> None:
@@ -77,15 +77,15 @@ def test_a_job_is_not_reported_beside_the_step_that_slowed_it() -> None:
         for n, s in enumerate((*USUAL, 200.0, 200.0, 200.0))
     ]
 
-    assert [slow.key for slow in ci_speed.slowdowns(ci_speed.QUEUE, runs, {})] == [STEP]
+    assert [slow.key for slow in ci_speed.slowdowns(runs, {})] == [STEP]
 
 
 def test_a_slow_creep_is_caught_by_the_budget() -> None:
     whole = ci_speed.step_key(ci_speed.QUEUE, ci_speed.WHOLE_RUN, "")
-    budget = ci_speed.BUDGET_SECONDS[ci_speed.QUEUE]
+    budget = ci_speed.BUDGET_SECONDS[whole]
     creep = [budget - 100 + 10 * n for n in range(14)]
 
-    [slow] = ci_speed.slowdowns(ci_speed.QUEUE, _runs(*creep, key=whole), {})
+    [slow] = ci_speed.slowdowns(_runs(*creep, key=whole), {})
 
     assert slow.usual == budget
     # Still over budget is not recovered, however close.
@@ -95,8 +95,8 @@ def test_a_slow_creep_is_caught_by_the_budget() -> None:
 def test_a_time_a_person_accepted_is_the_new_usual() -> None:
     runs = _runs(*USUAL, 150, 160, 170)
 
-    assert ci_speed.slowdowns(ci_speed.QUEUE, runs, {STEP: 160.0}) == []
-    assert ci_speed.slowdowns(ci_speed.QUEUE, _runs(*USUAL, 300, 300, 300), {STEP: 160.0})
+    assert ci_speed.slowdowns(runs, {STEP: 160.0}) == []
+    assert ci_speed.slowdowns(_runs(*USUAL, 300, 300, 300), {STEP: 160.0})
 
 
 @pytest.mark.parametrize(
@@ -112,7 +112,7 @@ def test_a_step_that_no_longer_exists_has_recovered() -> None:
 
 
 def test_an_issue_carries_its_numbers_and_loses_them_quietly() -> None:
-    [slow] = ci_speed.slowdowns(ci_speed.QUEUE, _runs(*USUAL, 150, 160, 170), {})
+    [slow] = ci_speed.slowdowns(_runs(*USUAL, 150, 160, 170), {})
 
     assert ci_speed.recorded(ci_speed.issue_body(slow, ["x"])) == {"usual": 100, "now": 160}
     assert ci_speed.recorded("somebody rewrote this") is None
@@ -173,6 +173,7 @@ def _serve(
     fake.on("PATCH", r"/issues/7$", Reply(200, {}))
     commit = {"commit": {"message": "feat: heavier lint (#12)\n\nbody"}}
     fake.on("GET", r"/compare/", Reply(200, {"commits": [commit]}))
+    fake.on("GET", r"/commits/sha\d+/pulls$", Reply(200, []))
     return len(runs)
 
 
@@ -237,6 +238,32 @@ def test_a_queue_run_never_closes_a_deploy_issue(api: FakeGitHub, posted: list[s
     assert _check(_serve(api, (*USUAL, 100, 100, 100), [deploy], "gitea-mq/batch/9")) == 0
 
     assert posted == []
+
+
+def test_prs_slow_from_shipped_to_merged_open_an_issue(api: FakeGitHub, posted: list[str]) -> None:
+    """The checks took 100 s in every run; the PRs waited 40 minutes in line and for a retest."""
+    run_id = _serve(api, (100,) * 13, [], "master")
+
+    def pulls(request: Request) -> Reply:
+        sha = request.path.split("/")[-2]
+        backport = {"number": 1, "merge_commit_sha": "other", "merged_at": _stamp(0)}
+        merged = {"number": 12, "merge_commit_sha": sha, "merged_at": _stamp(2400)}
+        return Reply(200, [backport, merged])
+
+    label = {"event": "labeled", "label": {"name": speed.SHIPPED_LABEL}}
+    events = [
+        {"event": "labeled", "label": {"name": "ci"}, "created_at": _stamp(-600)},
+        label | {"created_at": _stamp(0)},
+        # Thrown out and shipped again: the wait began with the first one.
+        label | {"created_at": _stamp(1800)},
+    ]
+    api.on("GET", r"/commits/sha\d+/pulls$", responder=pulls)
+    api.on("GET", r"/issues/12/events$", Reply(200, events))
+
+    assert _check(run_id) == 0
+
+    [message] = posted
+    assert f"{ci_speed.SHIPPED_TO_MERGED}: 30 min before, 40 min now" in message
 
 
 def test_a_branch_that_ships_nothing_is_not_compared(api: FakeGitHub, posted: list[str]) -> None:

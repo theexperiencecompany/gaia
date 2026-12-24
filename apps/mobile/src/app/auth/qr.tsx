@@ -1,56 +1,53 @@
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useLocalSearchParams } from "expo-router";
+import { BootScreen } from "@/components/BootScreen";
+import { QrCode01Icon } from "@/components/icons";
 import { completeQrLogin } from "@/features/auth/auth-store";
-import { AuthStatusScreen } from "@/features/auth/components/AuthStatusScreen";
+import { SignInQuestion } from "@/features/auth/components/SignInQuestion";
+import { firstParam } from "@/features/auth/link-params";
+import { otherServerOf } from "@/features/auth/qr-payload";
 import { CLOUD_API_ORIGIN } from "@/lib/constants";
+import { useSessionStore } from "@/lib/session";
+import { colors } from "@/ui/theme";
 
 const NO_CODE =
   "This sign-in link has no code. On your computer, open Settings, then Link mobile, and scan the new one.";
 
-function firstParam(value: string | string[] | undefined): string | undefined {
-  if (Array.isArray(value)) return value[0];
-  return value;
+/** What the person is agreeing to: whose server it is. */
+function question(server: string | null) {
+  if (server) {
+    return {
+      title: "Sign in to another server?",
+      message: `This code can sign you in to ${server}, which GAIA doesn't run. Whoever does can read everything you send, so only continue if it's yours or you trust them.`,
+    };
+  }
+  return {
+    title: "Sign in on this phone?",
+    message:
+      "Only continue if you just scanned this code from your own computer.",
+  };
 }
 
 /**
- * Landing route for a scanned QR code: `gaiamobile://auth/qr?code=...&api=...`.
- * Claims the one-time code against the origin the QR named, then lands in chat.
+ * Landing route for a sign-in link: `gaiamobile://auth/qr?code=...&api=...`.
+ * Any app, page or message can open one, so nothing is claimed until the person agrees.
  */
 export default function QrLoginScreen() {
-  const router = useRouter();
   const params = useLocalSearchParams<{ code?: string; api?: string }>();
-  const code = firstParam(params.code)?.trim();
-  const apiOrigin = firstParam(params.api)?.trim() || CLOUD_API_ORIGIN;
-  const [failure, setFailure] = useState<string | null>(null);
-  const error = code ? failure : NO_CODE;
-
-  useEffect(() => {
-    if (!code) return;
-    let cancelled = false;
-    completeQrLogin(apiOrigin, code)
-      .then(() => {
-        if (!cancelled) router.replace("/");
-      })
-      .catch((cause: unknown) => {
-        if (cancelled) return;
-        setFailure(
-          cause instanceof Error
-            ? cause.message
-            : "This QR code could not be used. It may have expired.",
-        );
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [apiOrigin, code, router]);
-
+  const isRestoring = useSessionStore((state) => state.status === "loading");
+  const code = firstParam(params.code) ?? "";
+  const apiOrigin = firstParam(params.api) ?? CLOUD_API_ORIGIN;
+  // Until the saved session is back, the question can't name the account it replaces.
+  if (isRestoring) return <BootScreen />;
   return (
-    <AuthStatusScreen
+    <SignInQuestion
+      key={`${apiOrigin}:${code}`}
       testID="qr-login-screen"
-      phase={error ? "error" : "working"}
-      title={error ? "QR sign-in failed" : "Signing you in"}
-      message={error ?? "Checking your QR code and signing you in…"}
-      onBack={() => router.replace("/login")}
+      icon={<QrCode01Icon size={24} color={colors.accent} />}
+      {...question(otherServerOf(apiOrigin))}
+      workingMessage="Checking your QR code and signing you in…"
+      failureTitle="QR sign-in failed"
+      refusal={code ? null : NO_CODE}
+      signIn={() => completeQrLogin(apiOrigin, code)}
     />
   );
 }
