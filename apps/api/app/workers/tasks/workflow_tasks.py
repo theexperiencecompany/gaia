@@ -51,6 +51,7 @@ from app.constants.notifications import (
 from app.constants.user_activity import ActivityStatus
 from app.constants.waits import WAIT_MET_CONTEXT_KEY, WaiterKind
 from app.constants.workflows import CONTINUE_WORKFLOW_FIRE_TASK, WorkflowDelivery
+from app.core.shutdown_signal import shutdown_requested
 from app.core.websocket_manager import get_websocket_manager
 from app.db.redis import redis_cache
 from app.db.repositories.conversations import conversation_repository
@@ -1498,7 +1499,7 @@ async def _run_and_record_success(fire: _Fire, trigger_type: str, execution_id: 
         except WorkflowRunContinues:
             # Its continuation closes the execution; the next occurrence is armed now.
             await _rearm_quietly(workflow_scheduler, workflow, trigger_type, workflow_id)
-            return f"Workflow {workflow_id} continues past its time slot"
+            return f"Workflow {workflow_id} continues in a later job"
 
     await _record_success(
         workflow,
@@ -1669,23 +1670,27 @@ async def _record_overlapped_fire(
     return f"Workflow {workflow_id} did not run — overlapped an in-flight run"
 
 
-async def _record_timed_out_fire(
+async def _record_cut_off_fire(
     workflow: Workflow | None,
     workflow_id: str,
     execution_id: str | None,
     trigger_type: str | None,
 ) -> None:
-    # The worker's job timeout cancels rather than raises, so this is the only
-    # place a timed-out fire gets closed (seen live: a stalled heal run stuck
+    # The job timeout and a stopping worker cancel rather than raise, so this is the
+    # only place such a fire gets closed (seen live: a stalled heal run stuck
     # reading "running" forever). Recorded failed and re-armed; caller re-raises.
-    timed_out = WorkflowFireTimedOut(WORKER_JOB_TIMEOUT_SECONDS)
-    log.error(
-        f"{LogTag.WORKER} Workflow fire cut off by the job timeout",
-        workflow_id=workflow_id,
-        error=str(timed_out),
-        error_type=type(timed_out).__name__,
+    cut_off = (
+        WorkflowFireInterrupted()
+        if shutdown_requested().is_set()
+        else WorkflowFireTimedOut(WORKER_JOB_TIMEOUT_SECONDS)
     )
-    await _record_execution_failure(timed_out, workflow, workflow_id, execution_id)
+    log.error(
+        f"{LogTag.WORKER} Workflow fire cut off before it ended",
+        workflow_id=workflow_id,
+        error=str(cut_off),
+        error_type=type(cut_off).__name__,
+    )
+    await _record_execution_failure(cut_off, workflow, workflow_id, execution_id)
     if workflow is not None:
         # Whatever the fire was replaying may have run its side effects
         # before the cut. Recorded as a failed run so the next fire heals
@@ -1693,7 +1698,7 @@ async def _record_timed_out_fire(
         await playbook_repository.record_run_outcome(
             workflow_id,
             workflow.owner_id,
-            PlaybookRunOutcome(PlaybookRunStatus.FAILED, reason=str(timed_out)),
+            PlaybookRunOutcome(PlaybookRunStatus.FAILED, reason=str(cut_off)),
         )
     await _rearm_quietly(workflow_scheduler, workflow, trigger_type, workflow_id)
 
@@ -2124,7 +2129,7 @@ async def _execute_workflow_fire(
         )
     except asyncio.CancelledError:
         _count_scheduled_fire(trigger_type, ScheduledTaskOutcome.FAILED)
-        await _record_timed_out_fire(workflow, workflow_id, execution_id, stamp.trigger_type)
+        await _record_cut_off_fire(workflow, workflow_id, execution_id, stamp.trigger_type)
         raise
     except Exception as e:
         await _note_failed_fire(e, workflow, trigger_type, attempt, ran=execution_id is not None)
@@ -2328,9 +2333,12 @@ async def execute_workflow_as_chat(
             fired.appended.logged,
             BACKGROUND_EXECUTOR_WAIT_TIMEOUT,
         )
-    except TimeoutError:
+    except (TimeoutError, asyncio.CancelledError) as ended:
+        if isinstance(ended, asyncio.CancelledError) and not shutdown_requested().is_set():
+            raise
         stamp = _FireStamp.model_validate(context)
-        # Never a Stop: the run pauses at its time slot and resumes in a fresh job, so the wait does too.
+        # Never a Stop: at its time slot's end or a deploy the run pauses and resumes in a fresh job,
+        # so the wait does too.
         await _hand_fire_wait_to_job(
             FireWait(
                 workflow_id=workflow.id,
@@ -2396,7 +2404,7 @@ class FireWait(BaseModel):
 
 async def _hand_fire_wait_to_job(wait: FireWait) -> None:
     await enqueue_worker_job(await RedisPoolManager.get_pool(), CONTINUE_WORKFLOW_FIRE_TASK, wait)
-    log.set_ns("workflow_fire", continues="ran past its time slot")
+    log.set_ns("workflow_fire", continues="in a later job")
 
 
 async def continue_workflow_fire(
