@@ -309,7 +309,7 @@ function ansi256Palette() {
       const lab = oklab(xterm(i));
       ranked.push({ i, lab, d: dist(t, lab) });
     }
-    return ranked.sort((a, b) => a.d - b.d || a.i - b.i).slice(0, CANDIDATES_PER_FILL);
+    return ranked.toSorted((a, b) => a.d - b.d || a.i - b.i).slice(0, CANDIDATES_PER_FILL);
   });
   let best = null;
   for (const a of candidates[0])
@@ -377,7 +377,8 @@ function installerLine(topRow, bottomRow, variant, palette) {
     const top = fill(ch);
     const bottom = fill(bottomRow[x]);
     if (variant === "plain") {
-      const glyph = top && bottom ? "both" : top ? "top" : bottom ? "bottom" : "none";
+      let glyph = bottom ? "bottom" : "none";
+      if (top) glyph = bottom ? "both" : "top";
       return { ch: CELL_GLYPHS[glyph], fg: null, bg: null };
     }
     if (!top && !bottom) return { ch: " ", fg: null, bg: null };

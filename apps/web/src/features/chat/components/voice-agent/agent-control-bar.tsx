@@ -108,7 +108,7 @@ export function AgentControlBar({
     setActiveDeviceId(id);
   }, [room?.localParticipant, microphoneToggle.enabled]);
 
-  const onLeave = async () => {
+  const onLeave = () => {
     setIsDisconnecting(true);
     handleDisconnect();
     setIsDisconnecting(false);

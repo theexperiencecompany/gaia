@@ -18,7 +18,9 @@ interface AppleSubscriptionProps {
 }
 
 /** The plan page for someone who bought Pro in the iPhone app: Apple holds the billing, so GAIA only explains it. */
-export function AppleSubscription({ status }: AppleSubscriptionProps) {
+export function AppleSubscription({
+  status,
+}: Readonly<AppleSubscriptionProps>) {
   const { plans } = usePricing();
   const openUpgradeModal = useUpgradeModalStore((s) => s.openModal);
   const summary = getAppleSubscriptionSummary(status, plans);

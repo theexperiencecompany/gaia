@@ -18,7 +18,7 @@ export async function runDev(profile?: string): Promise<void> {
     );
   }
 
-  const setupMode = await detectSetupMode(repoPath);
+  const setupMode = detectSetupMode(repoPath);
   if (!setupMode) {
     throw new Error(
       "This repo isn't set up for development: apps/api/.env is missing or names no SETUP_MODE.\nRun 'gaia setup' to configure it, or 'gaia init' for a fresh copy.",

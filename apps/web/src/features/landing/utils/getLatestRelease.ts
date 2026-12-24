@@ -30,7 +30,7 @@ export function getLatestRelease(): LatestRelease | null {
     const date = updateMatch[1];
 
     const afterUpdate = raw.slice(updateMatch.index! + updateMatch[0].length);
-    const headlineMatch = afterUpdate.match(/^\s*#\s+(.+?)\s*$/m);
+    const headlineMatch = afterUpdate.match(/^[ \t]*#[ \t]+(\S.*)$/m);
     const apiVersionMatch = afterUpdate.match(
       /##\s+\[API\s+v(\d+\.\d+\.\d+)\]/,
     );

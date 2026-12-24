@@ -1,4 +1,5 @@
 import { surfaceVariants } from "@shared/cards/surface";
+import { trimTrailingSlashes } from "@shared/utils";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 
@@ -25,7 +26,7 @@ export default async function ConnectLinkPage() {
     throw new Error("NEXT_PUBLIC_API_BASE_URL is not set");
   }
   const code = (await cookies()).get(CONNECT_LINK_COOKIE)?.value;
-  const action = `${apiBaseUrl.replace(/\/+$/, "")}/integrations/connect-link`;
+  const action = `${trimTrailingSlashes(apiBaseUrl)}/integrations/connect-link`;
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background p-4">

@@ -34,10 +34,10 @@ function SwitchAccountButton() {
 export function ConnectLinkOtherAccount({
   preview,
   signedInAs,
-}: {
+}: Readonly<{
   preview: ConnectLinkPreviewResponse;
   signedInAs: string;
-}) {
+}>) {
   const router = useRouter();
   const account = preview.account_email;
   return (
