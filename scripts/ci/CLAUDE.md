@@ -27,7 +27,7 @@ lane without grepping the workflow first.
 | The release-metadata guards | `release.mjs` | `validate-manifest`, `verify-cli` |
 | Shipping to production | `deploy.sh` | `plan`, `stack`, `migrate`, `verify`, `smoke`, `retag`, `notify`, `failing-checks`, `keep-web-static`, `served-commit`, `verify-commit`, `changelog`, `unwedge` |
 | What search engines see of, and are told about, the live marketing site, and whether its pages come from the edge cache | `smoke-web.sh` | `audit`, `squirrel`, `tighten`, `edge-cache`, `indexnow` |
-| Did the merge queue or a deploy get slower | `speed.py` | `check` |
+| Did the merge queue or a deploy get slower, and why | `speed.py` | `check`, `investigate`, `propose` |
 | The ratchet baselines, which only shrink | `baselines.py` | `growth` |
 | The declared PR label set | `pr.py` | `sync-labels` |
 

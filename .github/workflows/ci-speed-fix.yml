@@ -1,0 +1,75 @@
+# A step got slower and speed.py opened a ci-slower issue: one agent finds out why. It can only
+# read GitHub. What it leaves behind (a change, a report) is opened as a pull request by a second
+# job it has no part in, or posted on the issue when nothing needs changing. A person ships it.
+name: CI speed fix
+
+on:
+  workflow_dispatch: # speed.py starts it for each issue it opens
+    inputs:
+      issue:
+        description: The ci-slower issue to look into
+        type: number
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-speed-fix-${{ inputs.issue }}
+  cancel-in-progress: false
+
+jobs:
+  investigate:
+    name: Find out why
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: master
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: ./.github/actions/setup-uv
+      - name: Let the agent look into it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          ISSUE: ${{ inputs.issue }}
+        run: python3 scripts/ci/speed.py investigate --issue "$ISSUE" --out "$RUNNER_TEMP/finding"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: finding
+          path: ${{ runner.temp }}/finding
+          retention-days: 14
+          if-no-files-found: error
+
+  propose:
+    name: Open the pull request, or answer the issue
+    needs: [investigate]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      # The token of release-please: a pull request opened with the job's own starts no CI.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: master
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: finding
+          path: ${{ runner.temp }}/finding
+      - name: Open the pull request, or answer the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+          ISSUE: ${{ inputs.issue }}
+        run: python3 scripts/ci/speed.py propose --issue "$ISSUE" --finding "$RUNNER_TEMP/finding"

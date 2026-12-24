@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 import json
+from pathlib import Path
+import subprocess
 from typing import Any, cast
 
 from github_fake import REPO, FakeGitHub, Reply, Request
@@ -13,6 +15,7 @@ from lib.ci_speed import Run
 from lib.github import Json
 import pytest
 import speed
+import yaml
 
 STEP = "merge queue: lint / Run checks"
 START = datetime(2026, 12, 1, tzinfo=UTC)
@@ -171,6 +174,7 @@ def _serve(
     fake.on("GET", r"/issues$", Reply(200, issues))
     fake.on("POST", r"/issues$", Reply(201, {"html_url": "https://issues/7"}))
     fake.on("PATCH", r"/issues/7$", Reply(200, {}))
+    fake.on("POST", r"/workflows/ci-speed-fix\.yml/dispatches$", Reply(204, None))
     commit = {"commit": {"message": "feat: heavier lint (#12)\n\nbody"}}
     fake.on("GET", r"/compare/", Reply(200, {"commits": [commit]}))
     fake.on("GET", r"/commits/sha\d+/pulls$", Reply(200, []))
@@ -201,7 +205,8 @@ def test_a_slowdown_opens_one_issue_and_posts_what_landed(
 ) -> None:
     assert _check(_serve(api, (*USUAL, 160, 160, 160), [], "gitea-mq/batch/9")) == 0
 
-    [created] = [cast("Json", r.body) for r in api.requests if r.method == "POST"]
+    created, started = [cast("Json", r.body) for r in api.requests if r.method == "POST"]
+    assert started == {"ref": "master", "inputs": {"issue": "7"}}
     assert created["title"] == "slower: merge queue: lint / Run checks"
     assert created["labels"] == ["ci-slower"]
     [message] = posted
@@ -292,3 +297,87 @@ def test_without_a_webhook_it_fails_before_opening_an_issue(
 
 def test_the_real_payload_is_json_slack_accepts() -> None:
     assert json.loads(json.dumps({"text": ci_speed.recovered_message([STEP])}))["text"]
+
+
+def test_an_agent_that_cannot_start_does_not_cost_the_alert(
+    api: FakeGitHub, posted: list[str]
+) -> None:
+    run = _serve(api, (*USUAL, 160, 160, 160), [], "gitea-mq/batch/9")
+    api.on("POST", r"/dispatches$", Reply(403, {"message": "Resource not accessible"}))
+
+    assert _check(run) == 0
+    assert len(posted) == 1
+
+
+@pytest.fixture
+def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Build a clone of master to apply the change in, with an origin to push to."""
+    origin, clone = tmp_path / "origin.git", tmp_path / "clone"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "master", str(origin)], check=True)
+    subprocess.run(["git", "clone", "-q", str(origin), str(clone)], check=True, capture_output=True)
+    (clone / "slow.sh").write_text("sleep 60\n")
+    author = ["-c", "user.name=t", "-c", "user.email=t@t"]
+    for command in (
+        ["add", "."],
+        [*author, "commit", "-qm", "base"],
+        ["push", "-q", "origin", "HEAD"],
+    ):
+        subprocess.run(["git", *command], cwd=clone, check=True, capture_output=True)
+    monkeypatch.setattr(speed, "REPO_ROOT", clone)
+    monkeypatch.setenv("PR_TOKEN", "starts-ci")
+    return clone
+
+
+def _finding(tmp_path: Path, change: str) -> list[str]:
+    folder = tmp_path / "finding"
+    folder.mkdir()
+    (folder / "report.md").write_text("perf(ci): no sleep in slow.sh\n\nIt slept 60 s.\n")
+    (folder / "change.patch").write_text(change)
+    return ["speed.py", "propose", "--issue", "7", "--finding", str(folder)]
+
+
+def test_what_the_agent_changed_becomes_a_pull_request_that_is_not_shipped(
+    api: FakeGitHub, tmp_path: Path, checkout: Path
+) -> None:
+    api.on("POST", r"/pulls$", Reply(201, {"number": 9, "html_url": "https://pull/9"}))
+    api.on("POST", r"/issues/9/labels$", Reply(200, []))
+    (checkout / "slow.sh").write_text("true\n")
+    change = subprocess.run(
+        ["git", "diff"], cwd=checkout, capture_output=True, text=True, check=True
+    )
+    subprocess.run(["git", "checkout", "-q", "slow.sh"], cwd=checkout, check=True)
+
+    assert speed.main(_finding(tmp_path, change.stdout)) == 0
+
+    opened, labelled = [cast("Json", r.body) for r in api.requests if r.method == "POST"]
+    assert (opened["title"], opened["head"]) == ("perf(ci): no sleep in slow.sh", "fix/ci-slower-7")
+    assert "It slept 60 s." in str(opened["body"]) and "#7" in str(opened["body"])
+    assert speed.SHIPPED_LABEL not in cast("list[str]", labelled["labels"])
+    pushed = ["git", "show", "origin/fix/ci-slower-7:slow.sh"]
+    assert (
+        subprocess.run(pushed, cwd=checkout, capture_output=True, text=True, check=True).stdout
+        == "true\n"
+    )
+
+
+@pytest.mark.usefixtures("checkout")
+def test_an_agent_that_changed_nothing_answers_on_the_issue(
+    api: FakeGitHub, tmp_path: Path
+) -> None:
+    api.on("POST", r"/issues/7/comments$", Reply(201, {}))
+
+    assert speed.main(_finding(tmp_path, "")) == 0
+
+    [comment] = [cast("Json", r.body) for r in api.requests if r.method == "POST"]
+    assert "changed nothing" in str(comment["body"]) and "It slept 60 s." in str(comment["body"])
+
+
+def test_the_agent_only_reads_github() -> None:
+    workflow = Path(speed.REPO_ROOT) / ".github/workflows/ci-speed-fix.yml"
+    job = yaml.safe_load(workflow.read_text())["jobs"]["investigate"]
+
+    assert set(job["permissions"].values()) == {"read"}
+    secrets = {
+        word for word in workflow.read_text().split("  propose:")[0].split() if "secrets." in word
+    }
+    assert secrets == {"secrets.CLAUDE_CODE_OAUTH_TOKEN"}

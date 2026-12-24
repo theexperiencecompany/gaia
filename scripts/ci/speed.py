@@ -8,9 +8,18 @@
         one Slack message. The issue is closed, with a message, once the step is
         back to its usual time. Rules in lib/ci_speed.py.
 
+        Each new issue starts ci-speed-fix.yml, which runs the two below.
+    investigate --issue N --out DIR
+        Give one agent the issue (lib/slowdown-brief.md) and a token that only
+        reads, and keep what it leaves behind: DIR/report.md and DIR/change.patch.
+    propose --issue N --finding DIR
+        Open the agent's change as a pull request, or post its report on the
+        issue when it changed nothing. Nothing here ships a pull request.
+
 Agents read the open issues through `mise ci:status`.
 
-Env: SLACK_WEBHOOK, GITHUB_REPOSITORY, GH_TOKEN (actions: read, contents: read, issues: write).
+Env: GITHUB_REPOSITORY, GH_TOKEN. check: SLACK_WEBHOOK; the token needs actions and issues: write.
+investigate: CLAUDE_CODE_OAUTH_TOKEN. propose: PR_TOKEN, a token whose pull requests start CI.
 """
 
 from __future__ import annotations
@@ -18,9 +27,12 @@ from __future__ import annotations
 import argparse
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import datetime
 import json
 import os
+from pathlib import Path
+import subprocess
 import sys
 from typing import cast
 
@@ -37,6 +49,15 @@ DEPLOY_JOB_SUFFIX = "trigger-deploy / deploy"
 SHIPPED_LABEL = "merge-queue"
 MAX_LANDED = 6
 FETCH_WORKERS = 6
+FIX_WORKFLOW = "ci-speed-fix.yml"
+REPO_ROOT = Path(__file__).resolve().parents[2]
+BRIEF = Path(__file__).with_name("lib") / "slowdown-brief.md"
+AGENT_PACKAGE = "@anthropic-ai/claude-code@2.1.354"
+AGENT_MODEL = "claude-sonnet-5-6"
+AGENT_MAX_TURNS = 120
+REPORT, CHANGE = "report.md", "change.patch"
+BOT = "github-actions[bot]"
+FIX_LABELS = ("ci", "infra", "size: S")
 
 
 def _kind(branch: str) -> str | None:
@@ -175,6 +196,18 @@ def _open_issue(gh: GitHub, repo: str, slow: Slowdown, landed: Sequence[str]) ->
     return text_of(created, "html_url")
 
 
+def _start_fix(gh: GitHub, repo: str, issue_url: str) -> None:
+    """Start the agent on an issue; the alert is already out, so a refusal only warns."""
+    inputs = {"issue": issue_url.rsplit("/", 1)[1]}
+    try:
+        gh.post(
+            f"repos/{repo}/actions/workflows/{FIX_WORKFLOW}/dispatches",
+            {"ref": PRODUCTION_BRANCH, "inputs": inputs},
+        )
+    except GitHubError as err:
+        print(f"::warning title=No agent started::{issue_url}: {err}")
+
+
 def _close_recovered(
     gh: GitHub, repo: str, kind: str, runs: Sequence[Run], issues: dict[str, Json]
 ) -> list[str]:
@@ -219,6 +252,8 @@ def cmd_check(args: list[str]) -> int:
         reported.append((slow, _open_issue(gh, repo, slow, landed), landed))
     if reported:
         slack.post(webhook, ci_speed.slower_message(reported))
+        for _, issue_url, _ in reported:
+            _start_fix(gh, repo, issue_url)
     if closed := _close_recovered(gh, repo, kind, runs, issues):
         slack.post(webhook, ci_speed.recovered_message(closed))
     print(
@@ -228,7 +263,80 @@ def cmd_check(args: list[str]) -> int:
     return 0
 
 
-COMMANDS = {"check": cmd_check}
+def _git(*args: str) -> str:
+    return subprocess.run(
+        ["git", *args], cwd=REPO_ROOT, check=True, capture_output=True, text=True
+    ).stdout
+
+
+def _issue_arg(args: list[str], name: str, folder: str) -> tuple[int, Path]:
+    parser = argparse.ArgumentParser(prog=f"speed.py {name}")
+    parser.add_argument("--issue", type=int, required=True)
+    parser.add_argument(folder, type=Path, required=True, dest="folder")
+    parsed = parser.parse_args(args)
+    return cast("int", parsed.issue), cast("Path", parsed.folder)
+
+
+def cmd_investigate(args: list[str]) -> int:
+    number, out = _issue_arg(args, "investigate", "--out")
+    issue = GitHub.from_env().get(f"repos/{os.environ['GITHUB_REPOSITORY']}/issues/{number}")
+    out.mkdir(parents=True, exist_ok=True)
+    report = out / REPORT
+    text = f"#{number} {text_of(issue, 'title')}\n\n{text_of(issue, 'body')}"
+    brief = BRIEF.read_text().format(report=report, issue=text)
+    # Every permission: the machine is thrown away and its GitHub token only reads.
+    subprocess.run(
+        [
+            "npx", "--yes", AGENT_PACKAGE, "--print", brief, "--model", AGENT_MODEL,
+            "--max-turns", str(AGENT_MAX_TURNS), "--permission-mode", "bypassPermissions",
+        ],
+        cwd=REPO_ROOT,
+        check=True,
+    )  # fmt: skip
+    if not report.is_file():
+        print(f"::error::the agent left no {REPORT}: its answer is above")
+        return 1
+    _git("add", "--intent-to-add", "--all")
+    (out / CHANGE).write_text(_git("diff", "--binary"))
+    print(report.read_text())
+    return 0
+
+
+def cmd_propose(args: list[str]) -> int:
+    number, finding = _issue_arg(args, "propose", "--finding")
+    repo = os.environ["GITHUB_REPOSITORY"]
+    title, _, body = (finding / REPORT).read_text().strip().partition("\n")
+    if not (finding / CHANGE).read_text().strip():
+        said = f"An agent looked into this and changed nothing.\n\n**{title}**\n{body}"
+        GitHub.from_env().post(f"repos/{repo}/issues/{number}/comments", {"body": said})
+        print(f"speed: nothing to change; answered on issue #{number}")
+        return 0
+    branch = f"fix/ci-slower-{number}"
+    _git("switch", "--create", branch)
+    _git("apply", "--index", str(finding / CHANGE))
+    author = ("-c", f"user.name={BOT}", "-c", f"user.email={BOT}@users.noreply.github.com")
+    _git(*author, "commit", "-m", title)
+    _git("push", "--force", "origin", branch)
+    gh = replace(GitHub.from_env(), token=os.environ["PR_TOKEN"])
+    raw, _ = gh.send(
+        "POST",
+        f"repos/{repo}/pulls",
+        {
+            "title": title,
+            "head": branch,
+            "base": PRODUCTION_BRANCH,
+            "body": f"{body.strip()}\n\nFound and written by an agent for #{number}. Read it before shipping.",
+        },
+    )
+    pull = cast("Json", json.loads(raw))
+    gh.post(
+        f"repos/{repo}/issues/{field_of(pull, 'number', int)}/labels", {"labels": list(FIX_LABELS)}
+    )
+    print(f"speed: opened {text_of(pull, 'html_url')}")
+    return 0
+
+
+COMMANDS = {"check": cmd_check, "investigate": cmd_investigate, "propose": cmd_propose}
 
 
 def main(argv: list[str]) -> int:
