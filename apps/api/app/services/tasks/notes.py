@@ -47,6 +47,17 @@ async def add_to_activity(user_id: str, task_id: str, entry: str) -> None:
     words_changed(user_id, task_id)
 
 
+def their_note(
+    details: str | None, notes: str | None, done_when: Sequence[str], evidence: str | None
+) -> str | None:
+    """Put everything to keep on a task of the user's own in its one note, which they see and edit."""
+    lasting = [f"Done when: {line.strip()}" for line in done_when if line.strip()]
+    if evidence and evidence.strip():
+        lasting.append(f"Evidence: {evidence.strip()}")
+    said = [text.strip() for text in (details, notes) if text and text.strip()]
+    return "\n\n".join([*said, *lasting]) or None
+
+
 def first_canvas(
     title: str, notes: str | None, done_when: Sequence[str], evidence: str | None
 ) -> str:

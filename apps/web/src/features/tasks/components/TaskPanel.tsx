@@ -266,7 +266,7 @@ export default function TaskPanel({
             />
           )}
 
-          {!isYours && <TaskRecord task={task} update={update} />}
+          <TaskRecord task={task} update={update} />
         </div>
 
         {task.isByGaia && (
