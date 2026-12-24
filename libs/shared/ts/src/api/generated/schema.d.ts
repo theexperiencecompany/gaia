@@ -19686,11 +19686,6 @@ export interface components {
             input_schema: {
                 [key: string]: components["schemas"]["JsonValue"];
             };
-            /**
-             * Observed Call Count
-             * @default 0
-             */
-            observed_call_count?: number;
             /** Observed Output Schema */
             observed_output_schema?: {
                 [key: string]: components["schemas"]["JsonValue"];

@@ -36,7 +36,6 @@ def _info(**overrides: object) -> ToolContract:
             "required": ["data"],
         },
         "observed_output_schema": None,
-        "observed_call_count": 0,
     }
     defaults.update(overrides)
     return ToolContract(**defaults)
@@ -53,16 +52,15 @@ class TestGetToolSchema:
         assert "Returns: {data:obj}" in doc  # returns are type notation
         assert '"provider_output_schema"' not in doc  # never the raw dump
 
-    async def test_observed_only_shape_carries_its_confidence(self) -> None:
+    async def test_observed_only_shape_says_where_it_came_from(self) -> None:
         info = _info(
             provider_output_schema=None,
             observed_output_schema={"type": "object", "properties": {"ok": {"type": "boolean"}}},
-            observed_call_count=17,
         )
         with patch(f"{MODULE}.full_tool_info", new=AsyncMock(return_value=info)):
             doc = await get_tool_schema.ainvoke({"tool_name": "GMAIL_FETCH_EMAILS"}, config=CONFIG)
         assert "Returns: {ok?:bool}" in doc
-        assert "observed from 17 real calls" in doc
+        assert "(shape observed from real calls)" in doc
 
     async def test_undocumented_shape_says_so_instead_of_inventing_one(self) -> None:
         info = _info(provider_output_schema=None, observed_output_schema=None)
@@ -176,7 +174,6 @@ class TestFullToolInfo:
             input_schema=args_schema_of(resolved.tool),
             provider_output_schema=provider,
             observed_output_schema=OBSERVED,
-            observed_call_count=4,
             compact_output_type=compact,
         )
 
@@ -214,7 +211,6 @@ class TestFullToolInfo:
         assert contract is not None
         assert contract.provider_output_schema == PROVIDER
         assert contract.observed_output_schema is None
-        assert contract.observed_call_count == 0
         assert contract.compact_output_type == "{data:obj}"
         (warning,) = event["warnings"]
         assert warning["msg"].endswith("tool contract: observed shape unavailable")
@@ -230,7 +226,6 @@ class TestFullToolInfo:
             contract = await full_tool_info("u1", "GMAIL_FETCH_EMAILS")
         assert contract is not None
         assert contract.observed_output_schema is None
-        assert contract.observed_call_count == 0
         assert contract.compact_output_type is None
 
 
