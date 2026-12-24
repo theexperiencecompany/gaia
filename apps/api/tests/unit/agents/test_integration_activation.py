@@ -504,6 +504,18 @@ class TestActivationHeader:
             f"integration in this run. {SPAWN_LINE}\n\n"
         )
 
+    def test_one_of_gaias_own_areas_names_its_tools_as_ones_to_call_by_name(self) -> None:
+        """Regression: it read "active with 0 tools", and live runs sent a bound tool through execute."""
+        header = _activation_header(
+            "todos", ActivatedTools(0, ["create_todo", "list_todos"], [], ""), False
+        )
+
+        assert header == (
+            "Integration 'todos' is now active. Its 2 tools are ALREADY BOUND: create_todo, "
+            "list_todos. Call each directly by its own name, never through execute. "
+            f"{SPAWN_LINE}\n\n"
+        )
+
     def test_nothing_registered_points_away_from_retrieve_tools(self) -> None:
         header = _activation_header("todos", ActivatedTools(0, [], [], ""), False)
 
@@ -1184,7 +1196,7 @@ def test_another_tools_artifact_never_reads_as_an_activation() -> None:
         artifact={"activated_integration": ["not", "a", "string"]},
     )
 
-    assert integration_activation._still_active([foreign], "gmail") is False
+    assert integration_activation.still_active([foreign], "gmail") is False
 
 
 def test_only_registry_backed_integrations_are_registered() -> None:

@@ -37,6 +37,7 @@ from app.constants.llm import (
     FELL_BACK_METADATA_KEY,
     LANE_FIELD_ID,
     NO_PROGRESS_WRAPUP_NOTICE,
+    OPENING_STEP_METADATA_KEY,
     RECURSION_HWM_FRACTION,
     STOP_ANSWER_METADATA_KEY,
     UNKNOWN_MODEL_NAME,
@@ -101,6 +102,10 @@ class _WideEventModel(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     model: _PriorRollup = Field(default_factory=_PriorRollup)
+
+
+#: The flags on a reply code wrote: a budget or browser stop, and the step a run opens with.
+_WRITTEN_BY_CODE = (STOP_ANSWER_METADATA_KEY, OPENING_STEP_METADATA_KEY)
 
 
 def _latest_ai_message(messages: list[AnyMessage]) -> AIMessage | None:
@@ -398,8 +403,8 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
         config = current_run_config()
         configurable: AgentConfigurable = agent_configurable(config)
         thread_id = self._thread_id(config)
-        if ai_msg.response_metadata.get(STOP_ANSWER_METADATA_KEY):
-            # Code answered instead of a model (a budget or browser stop): no call to meter.
+        if any(ai_msg.response_metadata.get(key) for key in _WRITTEN_BY_CODE):
+            # Code answered instead of a model: no call to meter.
             self._pop_stamp(self._start_ts, thread_id)
             return None
         model_name, provider = self._priced_as(ai_msg, configurable, thread_id)

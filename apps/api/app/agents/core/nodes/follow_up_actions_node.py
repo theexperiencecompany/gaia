@@ -168,12 +168,12 @@ async def _follow_up_actions(state: State, config: RunnableConfig) -> State:
         log.debug(f"{LogTag.AGENT} Skipping comms follow-ups: turn delegated to executor")
         return state
 
-    # Skip if insufficient conversation history for meaningful suggestions
-    if not messages or len(messages) < 2:
+    configurable = read_agent_configurable(config)
+    # Skip a report no one asked for, and a thread too short for meaningful suggestions
+    if configurable.reports_automation or len(messages) < 2:
         _safe_write_actions(writer, [])
         return state
 
-    configurable = read_agent_configurable(config)
     user_id = configurable.user_id
     recent_messages = messages[-4:] if len(messages) > 4 else messages
 

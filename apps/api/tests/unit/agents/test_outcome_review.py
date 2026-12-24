@@ -26,7 +26,7 @@ from app.agents.tools.todo_tools import Todo
 from app.constants.agents import OutcomeState
 from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
 from app.constants.hil import HIL_STATUS_KWARG
-from app.constants.llm import LOOP_GUARD_POINTER_KWARG
+from app.constants.llm import LOOP_GUARD_POINTER_KWARG, OPENING_STEP_METADATA_KEY
 from app.override.langgraph_bigtool.utils import State
 
 pytestmark = pytest.mark.unit
@@ -223,6 +223,19 @@ class TestReviewOutcome:
         )
 
         assert review.verified
+
+    def test_an_integration_the_run_was_handed_is_no_work_of_its_own(self) -> None:
+        chosen = _call("activate_integration", {"integration_id": "gmail"}, "c1")
+        step, result = chosen
+        opening = [
+            step.model_copy(update={"response_metadata": {OPENING_STEP_METADATA_KEY: True}}),
+            result,
+        ]
+
+        assert review_outcome([_task(), *opening, *_finish("done")]) == OutcomeReview(
+            OutcomeState.DONE, "done was declared but no work call succeeded"
+        )
+        assert review_outcome([_task(), *chosen, *_finish("done")]).verified
 
     def test_subscribe_needs_a_trigger_watch(self) -> None:
         unbacked = review_outcome(

@@ -1819,6 +1819,66 @@ class TestAnAnswerContinuesTheRunThatAsked:
         assert (request.their_words, request.answered) == ((), None)
 
 
+def _watches_on(*trigger_names: str) -> list[TriggerSubscription]:
+    return [
+        TriggerSubscription(
+            trigger_name=name,
+            action=SubscriptionAction.EXECUTE,
+            resolution=SubscriptionResolution.ACCOUNT,
+        )
+        for name in trigger_names
+    ]
+
+
+@pytest.mark.parametrize(
+    ("about", "opens_with"),
+    [
+        ({}, []),
+        (
+            {"external_ref": ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="t1")},
+            ["gmail"],
+        ),
+        (
+            {"external_ref": ExternalRef(source=ExternalRefSource.INBOX_DESK, id="gmail")},
+            ["gmail"],
+        ),
+        (
+            {"external_ref": ExternalRef(source=ExternalRefSource.APP_LEARNER, id="apps")},
+            [],
+        ),
+        (
+            {"trigger_subscriptions": _watches_on("calendar_event_created", "gmail_new_message")},
+            ["googlecalendar", "gmail"],
+        ),
+        (
+            {
+                "external_ref": ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="t1"),
+                "trigger_subscriptions": _watches_on("gmail_new_message", "gmail_email_sent"),
+            },
+            ["gmail"],
+        ),
+    ],
+    ids=["nothing", "a mail thread", "the desk", "the app learner", "its watches", "named once"],
+)
+async def test_a_todos_run_opens_with_the_apps_it_is_about(
+    about: dict[str, object], opens_with: list[str]
+) -> None:
+    """Regression: 119 of 180 searches in prod runs only led to activating the todo's own app."""
+    run = _starting_run()
+    with (
+        patch(f"{MODULE}.run_todo_on_executor", run),
+        patch(f"{MODULE}.record_todo_activity", AsyncMock(return_value=True)),
+        patch(f"{MODULE}._run_brief", AsyncMock(return_value="brief")),
+        patch(f"{MODULE}._open_todo_chat", AsyncMock(return_value=(TODO_CHAT_ID, _doc()))),
+    ):
+        await _execute_on_executor(
+            _doc(**about), user_data=AuthenticatedUser(user_id=OWNER_ID), user_tz=Timezone.utc()
+        )
+
+    request: TodoRunRequest = last_await(run).args[0]
+    assert request.integration_ids == opens_with
+
+
 class TestExecuteTodoWithRetryEarlyExits:
     @pytest.fixture(autouse=True)
     def _route_enqueue(self, route_enqueue_via_pool):

@@ -32,6 +32,7 @@ from tests.e2e._harness.graph_run import (
     executor_graph,
     run_graph,
 )
+from tests.helpers import is_fold_ask
 
 pytestmark = pytest.mark.e2e
 
@@ -44,7 +45,6 @@ MAX_REQUEST_TOKENS = 94_000
 #: Filler that makes each delegation's request about 1k tokens, so 150 of them pass the fold.
 _FILLER = " ".join(f"detail-{i}" for i in range(400))
 _ARCHIVE_PATH = re.compile(r"Full history archived at: (\S+?\.json)")
-_SUMMARY_MARKER = "<messages>"
 
 
 def _task(turn: int) -> str:
@@ -70,7 +70,7 @@ class _LongConversationExecutor(StreamingScriptedModel):
         return ChatResult(generations=[ChatGeneration(message=self._reply(messages))])
 
     def _reply(self, messages: list[BaseMessage]) -> AIMessage:
-        if len(messages) == 1 and _SUMMARY_MARKER in str(messages[0].content):
+        if is_fold_ask(messages[-1]):
             self._folds += 1
             return AIMessage(content="Summary: the user shared weekly figures each turn.")
         self._worker_tokens.append(count_tokens_approximately(messages))

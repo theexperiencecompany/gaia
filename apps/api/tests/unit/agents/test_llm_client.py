@@ -4772,10 +4772,58 @@ class TestBindStickySession:
             "extra_headers": {OPENCODE_SESSION_HEADER: "conv-1"},
         }
 
+    def test_a_client_that_marks_its_shared_prefix_gets_no_key(self) -> None:
+        """Regression: a key per conversation gave every conversation a cache of its own, so each began cold."""
+        node = ChatOpenAIDirect(model="gpt-6-luna", api_key=SecretStr("k")).bind_tools([])
+
+        assert wire_module.bind_sticky_session(node, "conv-1") is node
+
+    def test_a_model_without_breakpoints_keeps_its_key(self) -> None:
+        node = ChatOpenAIDirect(model="gpt-5.5", api_key=SecretStr("k")).bind_tools([])
+
+        bound = wire_module.bind_sticky_session(node, "conv-1")
+
+        assert self._bound(bound)["prompt_cache_key"] == "conv-1"
+
     def test_an_endpoint_that_speaks_none_of_them_is_left_unbound(self) -> None:
         node = ChatOpenAI(model="m", api_key=SecretStr("k"), base_url="http://127.0.0.1:8787/v1")
 
         assert wire_module.bind_sticky_session(node, "conv-1") is node
+
+
+@pytest.mark.unit
+class TestBindToolPlacements:
+    """Only OpenAI's Responses API takes a tool mid-input; every other client reads it from the tools list."""
+
+    PLACED: ClassVar[dict[str, str]] = {"get_weather": "message-1"}
+
+    def test_the_direct_openai_client_is_told_where_each_tool_goes(self) -> None:
+        node = ChatOpenAIDirect(model="gpt-6-luna", api_key=SecretStr("k")).bind_tools([])
+
+        bound = wire_module.bind_tool_placements(node, self.PLACED)
+
+        assert isinstance(bound, RunnableBinding)
+        assert bound.kwargs == {"tools": [], "tool_placements": self.PLACED}
+        assert wire_module.bind_tool_placements(node, {}) is node
+
+    @pytest.mark.parametrize(
+        "client",
+        [
+            ChatOpenRouter(model="openai/gpt-6-luna", api_key=SecretStr("k")),
+            ChatWorkersAI(model="m", api_key=SecretStr("k"), base_url="https://workers.example/v1"),
+            ChatGoogleGenerativeAI(model="gemini-x", google_api_key=SecretStr("k")),
+            ChatOpenAI(model="llama", api_key=SecretStr("k"), base_url="http://127.0.0.1:11434/v1"),
+            ChatOpenAI(model="gpt-6-luna", api_key=SecretStr("k")),
+            ChatOpenAIDirect(model="gpt-5.5", api_key=SecretStr("k")),
+        ],
+        ids=["openrouter", "workers-ai", "gemini", "ollama", "chat-completions", "older-openai"],
+    )
+    def test_every_other_client_is_sent_nothing_it_does_not_know(
+        self, client: BaseChatModel
+    ) -> None:
+        node = client.bind_tools([_Closing])
+
+        assert wire_module.bind_tool_placements(node, self.PLACED) is node
 
 
 @pytest.mark.unit

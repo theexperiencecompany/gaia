@@ -23,6 +23,7 @@
       "{projectRoot}/app/agents/__init__.py",
       "{projectRoot}/app/agents/prompts/__init__.py",
       "{projectRoot}/app/agents/prompts/memory_prompts.py",
+      "{projectRoot}/app/agents/prompts/reminder_prompts.py",
       "{projectRoot}/app/agents/prompts/subagent_prompts.py",
       "{projectRoot}/app/agents/prompts/todo_prompts.py",
       "{projectRoot}/app/agents/prompts/workflow_prompts.py",

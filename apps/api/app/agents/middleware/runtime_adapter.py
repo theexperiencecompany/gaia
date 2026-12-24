@@ -6,7 +6,7 @@ This module creates adapters that provide the expected interface while working
 with our langgraph_bigtool-based agent state.
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -16,7 +16,7 @@ from langchain.agents.middleware.types import (
 )
 from langchain.tools import ToolRuntime
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import SystemMessage
+from langchain_core.messages import AnyMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 from langgraph.runtime import Runtime
@@ -24,8 +24,13 @@ from langgraph.store.base import BaseStore
 from langgraph.types import StreamWriter
 
 from app.agents.core.outcome_review import WorkRecord
+from app.agents.llm.wire import ModelRunnable
 from app.agents.tools.todo_tools import Todo
 from app.override.langgraph_bigtool.utils import State
+
+#: The run's own model as it was bound for the request that ended with these messages, no tool
+#: callable: a request that extends them reads them from the provider's prompt cache.
+ModelAt = Callable[[Sequence[AnyMessage]], ModelRunnable]
 
 
 def _noop_stream_writer(_: object) -> None:
@@ -39,6 +44,7 @@ class GaiaAgentState(AgentState[object], total=False):
     verbatim_message_ids: list[str]
     todos: list[Todo]
     work_log: list[WorkRecord]
+    opens_with: list[str]
 
 
 def to_agent_state(state: State) -> GaiaAgentState:
@@ -50,6 +56,8 @@ def to_agent_state(state: State) -> GaiaAgentState:
         agent_state["todos"] = state["todos"]
     if "work_log" in state:
         agent_state["work_log"] = state["work_log"]
+    if "opens_with" in state:
+        agent_state["opens_with"] = state["opens_with"]
     jump_to = state.get("jump_to")
     if jump_to in {"tools", "model", "end"}:
         agent_state["jump_to"] = jump_to
@@ -72,9 +80,11 @@ class BigtoolRuntime(Runtime[Any]):  # ty: ignore[invalid-frozen-dataclass-subcl
         stream_writer: Optional stream writer for output
         previous: Previous state (if any)
         config: The RunnableConfig from the graph invocation
+        model_at: The run's own model, for a before_model hook that asks it something
     """
 
     config: RunnableConfig | None = None
+    model_at: ModelAt | None = None
 
     @classmethod
     def from_graph_context(
@@ -84,6 +94,7 @@ class BigtoolRuntime(Runtime[Any]):  # ty: ignore[invalid-frozen-dataclass-subcl
         context: object = None,
         stream_writer: StreamWriter = _noop_stream_writer,
         previous: object = None,
+        model_at: ModelAt | None = None,
     ) -> "BigtoolRuntime":
         """Create runtime from graph invocation context."""
         return cls(
@@ -92,6 +103,7 @@ class BigtoolRuntime(Runtime[Any]):  # ty: ignore[invalid-frozen-dataclass-subcl
             stream_writer=stream_writer,
             previous=previous,
             config=config,
+            model_at=model_at,
         )
 
 
