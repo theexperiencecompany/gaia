@@ -4924,6 +4924,111 @@
       }
     ]
   },
+  "meta-muse": {
+    "term": "Meta Muse",
+    "metaTitle": "Meta Muse, c’est quoi ? Prix, pays et WhatsApp",
+    "metaDescription": "Meta Muse est un agent IA personnel qui réserve, achète et envoie des e-mails. Ce qu’il fait, son prix, les pays où il est disponible et WhatsApp.",
+    "definition": "Muse est l’agent IA personnel de Meta. Vous lui dites ce que vous voulez, dans son application, sur le web ou dans WhatsApp, et il fait le travail depuis son propre ordinateur dans le cloud, en demandant avant d’envoyer un e-mail ou d’acheter quelque chose.",
+    "extendedDescription": "Muse a été lancé aux États-Unis le 8 septembre 2026. Il est ensuite arrivé à Singapour en octobre, dans l’UE le 7 décembre et en Inde à la mi-décembre. Il s’adresse aux personnes de 18 ans et plus, et en Inde il a débuté sur iPhone et WhatsApp, Android devant suivre.\n\nCe qu’il fait : il ouvre un navigateur, remplit des formulaires, réserve des voyages, envoie des e-mails, fait des achats et avance vers des objectifs plus longs comme économiser de l’argent ou préparer un voyage. Il continue après la fermeture de l’application. Il peut aussi créer pour vous de petits outils, appelés spaces, comme un planning familial ou un suivi d’épargne. Depuis le 21 décembre, Muse Network permet à votre Muse d’organiser des choses avec celui d’un ami.\n\nCe qu’il coûte : Meta dit qu’il est gratuit pour l’essentiel des besoins. Deux offres payantes, Power et Maximum, donnent droit à plus d’usage.\n\nComment il est encadré : le Muse de chaque personne tourne dans sa propre machine virtuelle. Un agent distinct appelé Sentinel doit approuver tout ce qui part vers l’extérieur, et Muse vous demande avant les actions sensibles. Meta dit ne pas voir vos mots de passe ni vos données de carte, et ne pas partager vos discussions avec ses systèmes publicitaires. Vous pouvez refuser qu’elles entraînent l’IA de Meta.",
+    "keywords": [
+      "meta muse",
+      "c’est quoi meta muse",
+      "muse ia meta",
+      "agent muse",
+      "prix meta muse",
+      "meta muse inde",
+      "muse whatsapp"
+    ],
+    "howGaiaUsesIt": "Muse et GAIA sont de la même famille : un assistant personnel qui fait le travail et vous consulte d’abord. GAIA est conçu par une autre entreprise et vit à plus d’endroits, dont iMessage, Telegram, Slack et Discord en plus de WhatsApp. Son code est public : vous pouvez donc le faire tourner sur votre propre serveur.",
+    "faqs": [
+      {
+        "question": "Meta Muse est-il gratuit ?",
+        "answer": "Oui, pour l’essentiel des besoins, selon Meta. Deux offres payantes, Power et Maximum, ajoutent de l’usage. Au lancement aux États-Unis, une carte bancaire était demandée pour commencer, a rapporté TechCrunch."
+      },
+      {
+        "question": "Meta Muse est-il disponible en Inde ?",
+        "answer": "Oui, depuis la mi-décembre 2026, pour les personnes de 18 ans et plus. Il a débuté sur iPhone et dans WhatsApp, et Meta annonce Android pour bientôt. Il se connecte à des services indiens comme Zomato, Swiggy, Blinkit et MakeMyTrip."
+      },
+      {
+        "question": "Comment utiliser Muse dans WhatsApp ?",
+        "answer": "Vous pouvez vous inscrire et discuter avec lui dans WhatsApp sans télécharger d’autre application. Il apparaît alors à côté de vos autres discussions, et Meta dit qu’il ne voit que ce que vous partagez avec lui dans cette discussion."
+      },
+      {
+        "question": "Quelle différence entre Meta AI et Muse ?",
+        "answer": "Meta AI est l’assistant qui répond aux questions dans Facebook, Instagram et WhatsApp. Muse est un agent doté de son propre ordinateur et navigateur, il peut donc mener une tâche du début à la fin."
+      }
+    ]
+  },
+  "claude-duet": {
+    "term": "Claude Duet",
+    "metaTitle": "Claude Duet, c’est quoi ? Offres, pays et limites",
+    "metaDescription": "Claude Duet, l’agent d’Anthropic, travaille avant qu’on le lui demande. Offres Claude qui l’incluent, pays disponibles, ce qu’il fait et ses limites.",
+    "definition": "Claude Duet est l’agent proactif d’Anthropic pour le travail. Il consulte vos applications connectées, envoie un point chaque matin et commence des tâches avant que vous le demandiez, avec son propre ordinateur et navigateur dans le cloud.",
+    "extendedDescription": "Duet est une application distincte de Claude, avec le même compte, la même mémoire et les mêmes connexions. Dans Claude, vous ouvrez une discussion et vous demandez. Duet, lui, vous écrit en premier. Ouvert en préversion de recherche en octobre 2026, il en est sorti le 10 décembre, sans liste d’attente.\n\nCe qu’il fait : chaque matin, il résume votre journée et vos priorités. Toutes les quelques heures, il passe en revue vos applications connectées, rédige des brouillons de réponses et relance les fils restés sans suite. Vous pouvez lui confier des tâches plus lourdes, comme une note de recherche, un modèle financier ou une présentation, et fermer l’application pendant qu’il travaille.\n\nQui peut l’utiliser : les abonnés aux offres Pro, Max, Ultra et Team de Claude dans 153 pays. L’EEE, le Royaume-Uni et la Suisse ne sont pas encore inclus. Il fonctionne sur iPhone, Android, les Mac avec puce Apple silicon et le web.\n\nSes limites : il partage les limites d’usage de votre offre, et le point du matin comme les vérifications se mettent en pause quand vous atteignez la limite hebdomadaire. Il ne passe pas d’appels et n’envoie pas de messages à d’autres personnes. Il est conçu pour demander avant d’envoyer un e-mail ou de payer, même si une tâche que vous avez planifiée ne demandera pas toujours d’abord.",
+    "keywords": [
+      "claude duet",
+      "c’est quoi claude duet",
+      "prix claude duet",
+      "liste d’attente claude duet",
+      "claude duet pour windows",
+      "application claude duet",
+      "claude duet vs claude"
+    ],
+    "howGaiaUsesIt": "GAIA suit le même principe : il repère ce qu’il y a à faire et s’y met, puis vous consulte avant que quoi que ce soit ne parte. Vous le joignez depuis iMessage, WhatsApp, Telegram, Slack ou Discord, et il est pensé pour votre vie autant que pour votre métier. Le code est public, et vous pouvez l’héberger vous-même.",
+    "faqs": [
+      {
+        "question": "Combien coûte Claude Duet ?",
+        "answer": "Rien de plus. Il est inclus dans les offres Pro, Max, Ultra et Team et utilise les mêmes limites que le reste de votre offre. L’offre gratuite ne l’inclut pas, et les clients Enterprise peuvent demander la bêta privée."
+      },
+      {
+        "question": "Y a-t-il encore une liste d’attente pour Claude Duet ?",
+        "answer": "Pas dans les pays pris en charge : elle a été supprimée le 10 décembre 2026. Si votre offre est facturée dans l’EEE, au Royaume-Uni ou en Suisse, vous pouvez rejoindre une liste d’attente pendant qu’Anthropic travaille à son arrivée."
+      },
+      {
+        "question": "Claude Duet est-il disponible sous Windows ?",
+        "answer": "Seulement dans le navigateur, sur claude.ai/duet. L’application de bureau est réservée aux Mac avec puce Apple silicon sous macOS 26.5 ou version ultérieure. Il existe aussi des applications pour iPhone et Android."
+      },
+      {
+        "question": "Quelle différence entre Claude et Claude Duet ?",
+        "answer": "Claude attend que vous ouvriez une discussion pour réfléchir à un sujet avec vous. Duet vient à vous avec des points, des relances et des brouillons aboutis, et continue de travailler en arrière-plan. Les deux partagent la même mémoire, les mêmes compétences et les mêmes plugins."
+      }
+    ]
+  },
+  "grok-bot": {
+    "term": "Grok Bot",
+    "metaTitle": "Grok Bot, c’est quoi ? Offres, iMessage et vs Grok",
+    "metaDescription": "Grok Bot est une application distincte de Grok : des coéquipiers IA sur leur ordinateur cloud. Offres qui l’incluent, où il marche et ce qui change.",
+    "definition": "Grok Bot est une application des créateurs de Grok qui vous donne des coéquipiers IA appelés bots. Chaque bot a sa mission, et ils travaillent dans vos applications et sur un ordinateur partagé dans le cloud, même quand votre ordinateur portable est fermé.",
+    "extendedDescription": "Grok Bot a été lancé en bêta le 11 août 2026. C’est une application différente de Grok, le chatbot, même si les deux viennent de la même entreprise et partagent désormais un abonnement.\n\nCe qu’il fait : vous ajoutez un bot, lui confiez une mission et lui dites quand vous consulter. L’un peut trier votre boîte de réception, un autre chercher des prospects, un autre préparer un rapport hebdomadaire. Les bots peuvent se passer le travail, apprendre une tâche en vous regardant la faire une fois, participer à des visioconférences et répéter une tâche à heure fixe.\n\nOù il fonctionne : applications de bureau pour macOS, Windows et Linux, plus iPhone et Android. Vous pouvez aussi joindre vos bots dans Slack, Microsoft Teams, X Chat et, depuis le 22 décembre 2026, iMessage, discussions de groupe comprises.\n\nComment il est encadré : une fonction appelée Auto Review examine chaque action avant son exécution. La plupart partent toutes seules, et certaines vous affichent une carte à approuver. Vous pouvez ajouter vos propres règles sur ce qui doit toujours vous attendre. Tous vos bots partagent le même ordinateur cloud, les mêmes fichiers et les mêmes identifiants : avoir des bots distincts ne cloisonne donc rien entre eux.",
+    "keywords": [
+      "grok bot",
+      "c’est quoi grok bot",
+      "prix grok bot",
+      "grok bot vs grok",
+      "différence entre grok et grok bot",
+      "grok bot imessage",
+      "abonnement grok bot"
+    ],
+    "howGaiaUsesIt": "GAIA accomplit le même genre de travail avec un seul assistant à la place d’une équipe. Vous dites ce qu’il vous faut, il planifie les étapes et mène les tâches en parallèle, et il demande avant que quoi que ce soit ne parte en votre nom. Il fonctionne dans iMessage et Slack, et aussi dans WhatsApp, Telegram et Discord.",
+    "faqs": [
+      {
+        "question": "Quelle différence entre Grok et Grok Bot ?",
+        "answer": "Grok répond à des questions dans une discussion. Grok Bot exécute des tâches : il se connecte à des sites, travaille dans vos applications et revient avec le travail fini. Ce sont deux applications distinctes."
+      },
+      {
+        "question": "Quelles offres incluent Grok Bot ?",
+        "answer": "Premium, Super et Ultra sur l’abonnement X, pour une personne ou un siège d’équipe. Free et Plus ne l’incluent pas. Certaines anciennes offres l’incluent aussi, comme SuperGrok et les offres Grok Build payantes, et les clients Enterprise passent par leur équipe de compte."
+      },
+      {
+        "question": "Grok Bot fonctionne-t-il dans iMessage ?",
+        "answer": "Oui, depuis le 22 décembre 2026. Vous pouvez écrire à votre bot dans l’application Messages d’Apple ou l’ajouter à une discussion de groupe. Il faut la dernière version de son application pour iPhone."
+      },
+      {
+        "question": "Grok Bot est-il disponible sur Android et Windows ?",
+        "answer": "Oui. Il y a des applications pour Android 9 ou version ultérieure et pour iPhone, et des applications de bureau pour Windows, macOS et Linux. Toutes donnent accès aux mêmes bots et aux mêmes discussions."
+      }
+    ]
+  },
   "dot-app": {
     "term": "Dot",
     "metaTitle": "Dot App, c’était quoi ? Sa fermeture et les alternatives",

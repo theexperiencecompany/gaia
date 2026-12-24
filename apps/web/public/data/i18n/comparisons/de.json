@@ -10900,6 +10900,294 @@
       }
     ]
   },
+  "meta-muse": {
+    "name": "Meta Muse",
+    "tagline": "Metas persönlicher Agent, in eigener App und in WhatsApp",
+    "description": "Muse ist Metas persönlicher KI-Agent: Er bucht, kauft ein und verschickt E-Mails von seinem eigenen Computer in der Cloud. GAIA erledigt solche Arbeit auch aus iMessage, WhatsApp, Telegram, Slack und Discord, und der Code ist öffentlich.",
+    "metaTitle": "Meta Muse vs GAIA: Welcher KI-Agent passt zu Ihnen?",
+    "metaDescription": "Meta Muse ist zum Start kostenlos und lebt in eigener App und WhatsApp. GAIA bringt iMessage, Telegram, Slack, Discord und öffentlichen Code. Wer liegt vorn?",
+    "keywords": [
+      "meta muse vs gaia",
+      "gaia vs muse",
+      "meta muse vergleich",
+      "muse ki agent",
+      "meta muse vs claude duet",
+      "meta muse vs grok bot",
+      "persönlicher ki agent"
+    ],
+    "intro": "Muse ist der persönliche Agent, den Meta am 8. September 2026 in den USA gestartet hat. Sie sagen ihm, was erledigt werden soll, und er macht es: Er öffnet einen Browser, füllt Formulare aus, bucht Reisen, verschickt E-Mails und kauft ein. Braucht er Ihr Ja, meldet er sich. Sie sprechen mit ihm in seiner eigenen App, auf muse.ai oder in WhatsApp, und die meisten können ihn kostenlos nutzen.\n\nGAIA erledigt dieselbe Art von Arbeit und ist an mehr Orten für Sie da. Sie können ihm über iMessage, WhatsApp, Telegram, Slack oder Discord schreiben oder die Web- und Desktop-Apps öffnen, und er erinnert sich überall an Sie. Er arbeitet auch in den Tools, die eine Aufgabe braucht, etwa Gmail, Slack, Notion, Linear und GitHub.\n\nKurz gesagt: Nehmen Sie Muse für private Erledigungen und Einkäufe, ohne etwas zu bezahlen. Nehmen Sie GAIA, wenn Arbeit und Privates auf demselben Stapel landen oder wenn Sie einen Assistenten wollen, dessen Code Sie lesen und selbst betreiben können.",
+    "rows": [
+      {
+        "feature": "Was es ist",
+        "gaia": "Ein persönlicher Assistent für Arbeit und Privatleben: Geben Sie ihm Recherchen, Buchungen, Dokumente oder Nachfassen ab, und er kommt mit dem erledigten Ergebnis zurück",
+        "competitor": "Ein persönlicher Agent für Alltagsziele: Reisen buchen, einkaufen, E-Mails schicken, eine Rechnung drücken oder einen Ausflug planen"
+      },
+      {
+        "feature": "Wo Sie mit ihm sprechen",
+        "gaia": "iMessage, WhatsApp, Telegram, Slack und Discord, dazu Web- und Desktop-Apps für macOS, Windows und Linux",
+        "competitor": "Eigene App auf Handy und Computer, muse.ai und WhatsApp"
+      },
+      {
+        "feature": "Selbstständiges Arbeiten",
+        "gaia": "Läuft nach Zeitplan oder wenn in Gmail, Ihrem Kalender, Slack, GitHub oder Linear etwas passiert, und schickt ein tägliches Briefing",
+        "competitor": "Arbeitet weiter, nachdem Sie die App geschlossen haben, schlägt von sich aus Ideen vor und meldet sich, wenn sich etwas ändert"
+      },
+      {
+        "feature": "Websites und Bezahlen",
+        "gaia": "Steuert einen echten Browser und übergibt Ihnen die Seite, wenn Anmelden oder Bezahlen ansteht",
+        "competitor": "Hat einen eigenen Cloud-Computer mit Browser und kann über Link mit einer einmaligen Kartennummer bezahlen"
+      },
+      {
+        "feature": "Nachfragen",
+        "gaia": "Fragt vor allem, was andere sehen werden oder sich nicht rückgängig machen lässt, etwa Senden, Posten, Bezahlen oder Löschen",
+        "competitor": "Fragt vor heiklen Aktionen wie dem Versenden einer E-Mail oder einem Kauf; ein zweiter Agent, Sentinel, muss Aktionen nach außen freigeben"
+      },
+      {
+        "feature": "Gedächtnis",
+        "gaia": "Merkt sich Personen, Zusagen und Vorlieben, egal wo Sie mit ihm sprechen; Sie können ansehen, ändern und löschen, was er weiß",
+        "competitor": "Merkt sich, was Ihnen wichtig ist; Sie können es lesen, ändern oder löschen oder ihm sagen, er soll es vergessen"
+      },
+      {
+        "feature": "Ihre Daten",
+        "gaia": "GAIA verkauft sie nie und trainiert keine KI damit; was eine Aufgabe braucht, geht an das externe KI-Modell, das die Arbeit macht",
+        "competitor": "Laut Meta in Ihrer eigenen virtuellen Maschine und getrennt von Metas Werbesystemen; dem KI-Training können Sie widersprechen"
+      },
+      {
+        "feature": "Code und Hosting",
+        "gaia": "Öffentlicher Code unter der Lizenz PolyForm Noncommercial, den Sie mit Docker auf Ihrem eigenen Server betreiben können",
+        "competitor": "Geschlossen und läuft in Metas Cloud"
+      },
+      {
+        "feature": "Preis",
+        "gaia": "Ein Pro-Tarif für ${{PRO_MONTHLY_PRICE}}/Monat; Self-Hosting ist für privaten, nicht-kommerziellen Gebrauch kostenlos",
+        "competitor": "Für das meiste, was man braucht, kostenlos, mit zwei Bezahltarifen für intensivere Nutzung"
+      }
+    ],
+    "gaiaAdvantages": [
+      "Ist in iMessage, Telegram, Slack und Discord ebenso zu Hause wie in WhatsApp",
+      "Arbeitet in den Tools Ihres Jobs: Slack, Notion, Linear, GitHub, HubSpot und jedem Remote-MCP-Server",
+      "Legt von selbst los, nach Zeitplan oder wenn in einer verbundenen App etwas passiert",
+      "Desktop-Apps für macOS, Windows und Linux",
+      "Öffentlicher Code, den Sie lesen und selbst hosten können"
+    ],
+    "competitorAdvantages": [
+      "Für das meiste, was man braucht, kostenlos",
+      "Bezahlt über Link, mit Käuferschutz bei berechtigten Bestellungen",
+      "Über Muse Network kann Ihr Agent mit den Agenten Ihrer Freunde planen",
+      "Fertige Anbindungen an Shops und lokale Marken, darunter viele in Indien"
+    ],
+    "verdict": "Wählen Sie Muse, wenn Sie vor allem Hilfe bei Einkäufen, Reisen und privaten Zielen wollen und kostenlos am wichtigsten ist. Wählen Sie GAIA, wenn Sie einen Assistenten für Arbeit und Privatleben möchten, erreichbar über die Chat-App, die Sie ohnehin nutzen, mit Code, den Sie prüfen und selbst hosten können.",
+    "faqs": [
+      {
+        "question": "Was ist der wichtigste Unterschied zwischen GAIA und Meta Muse?",
+        "answer": "Reichweite und Offenheit. Muse lebt in seiner eigenen App, im Web und in WhatsApp und läuft in Metas Cloud. GAIA funktioniert auch in iMessage, Telegram, Slack und Discord, verbindet sich mit Arbeitstools wie Notion, Linear und GitHub, und sein Code ist öffentlich, Sie können ihn also selbst hosten."
+      },
+      {
+        "question": "Kostet GAIA etwas?",
+        "answer": "Ja. Das gehostete GAIA ist ein einziger Bezahltarif für ${{PRO_MONTHLY_PRICE}}/Monat. Muse ist für das meiste, was man braucht, kostenlos. Wenn Sie GAIA ohne Abo wollen, können Sie ihn für privaten, nicht-kommerziellen Gebrauch kostenlos selbst hosten und zahlen nur für die KI-Modelle, die er aufruft."
+      },
+      {
+        "question": "Funktioniert GAIA auch in WhatsApp?",
+        "answer": "Ja. Sie verknüpfen WhatsApp in den Einstellungen von GAIA und schreiben ihm wie jedem anderen. Derselbe Assistent mit demselben Gedächtnis antwortet auch in iMessage, Telegram, Slack und Discord."
+      },
+      {
+        "question": "Wie schneidet Muse gegenüber Claude Duet und Grok Bot ab?",
+        "answer": "Muse richtet sich an das Privatleben und ist zum Start kostenlos. Claude Duet richtet sich an die Arbeit und gehört zu den bezahlten Claude-Tarifen. Grok Bot gibt Ihnen mehrere Bots mit je eigener Aufgabe, in den Bezahltarifen von X. GAIA ist ein Assistent für Arbeit und Privatleben, den Sie über die Chat-Apps erreichen, die Sie schon nutzen."
+      }
+    ]
+  },
+  "claude-duet": {
+    "name": "Claude Duet",
+    "tagline": "Anthropics Agent für die Arbeit, der sich zuerst meldet",
+    "description": "Claude Duet prüft Ihre Arbeits-Apps, schickt morgens ein Briefing und beginnt mit Aufgaben, bevor Sie fragen. GAIA macht das für Arbeit und Privatleben, aus iMessage, WhatsApp, Telegram, Slack oder Discord.",
+    "metaTitle": "Claude Duet vs GAIA: nur Arbeit oder ganzes Leben?",
+    "metaDescription": "Claude Duet legt ungefragt los, in eigener App mit bezahltem Claude-Tarif. GAIA macht das auch aus iMessage, WhatsApp und Slack. Beide im Vergleich.",
+    "keywords": [
+      "claude duet vs gaia",
+      "gaia vs claude duet",
+      "claude duet vergleich",
+      "claude duet vs muse",
+      "claude duet vs grok bot",
+      "claude duet vs dots",
+      "proaktiver ki agent"
+    ],
+    "intro": "Claude Duet ist Anthropics Agent, der sich zuerst bei Ihnen meldet. Er sieht alle paar Stunden Ihre verbundenen Apps durch, schickt jeden Morgen ein Briefing, entwirft Antworten und übernimmt längere Aufgaben auf seinem eigenen Computer in der Cloud. Am 10. Dezember 2026 hat er die Forschungsvorschau verlassen und gehört zu den Claude-Tarifen Pro, Max, Ultra und Team.\n\nGAIA beruht auf derselben Idee: Ein Assistent sollte von selbst loslegen. Der Unterschied ist, wo er lebt und wofür er da ist. GAIA ist in iMessage, WhatsApp, Telegram, Slack und Discord erreichbar, reagiert, wenn in Ihren Apps etwas passiert, und kümmert sich um die Rückerstattung und das Geburtstagsgeschenk genauso bereitwillig wie um das Investoren-Update.\n\nKurz gesagt: Wenn Sie schon für Claude zahlen und Hilfe bei der Büroarbeit wollen, probieren Sie zuerst Duet. Wenn Sie einen Assistenten für alles möchten, in den Chat-Apps, die ohnehin offen sind, ist das GAIA.",
+    "rows": [
+      {
+        "feature": "Was es ist",
+        "gaia": "Ein persönlicher Assistent für Arbeit und Privatleben: Geben Sie ihm Recherchen, Buchungen, Dokumente oder Nachfassen ab, und er kommt mit dem erledigten Ergebnis zurück",
+        "competitor": "Ein proaktiver Agent für die Arbeit: Morgenbriefing, Vorbereitung von Meetings, Nachfassen und erste Entwürfe für Dokumente, Tabellen und Prototypen"
+      },
+      {
+        "feature": "Wo Sie mit ihm sprechen",
+        "gaia": "iMessage, WhatsApp, Telegram, Slack und Discord, dazu Web- und Desktop-Apps für macOS, Windows und Linux",
+        "competitor": "Eigene App auf iPhone, Android und Mac sowie im Web; Anthropic arbeitet nach eigenen Angaben daran, dass man ihm von weiteren Plattformen aus schreiben kann"
+      },
+      {
+        "feature": "Selbstständiges Arbeiten",
+        "gaia": "Läuft nach Zeitplan oder sobald in Gmail, Ihrem Kalender, Slack, GitHub oder Linear etwas passiert, und schickt ein tägliches Briefing",
+        "competitor": "Prüft Ihre verbundenen Apps alle paar Stunden und bemerkt Dringendes deshalb vielleicht nicht sofort"
+      },
+      {
+        "feature": "Websites und Bezahlen",
+        "gaia": "Steuert einen echten Browser und übergibt Ihnen die Seite, wenn Anmelden oder Bezahlen ansteht",
+        "competitor": "Nutzt einen eigenen Cloud-Browser oder mit Erlaubnis Ihr Chrome; bezahlt in manchen Ländern über Link oder Shop Pay"
+      },
+      {
+        "feature": "Nachfragen",
+        "gaia": "Fragt vor allem, was andere sehen werden oder sich nicht rückgängig machen lässt, etwa Senden, Posten, Bezahlen oder Löschen",
+        "competitor": "Soll vor Schritten wie dem Versenden einer E-Mail oder einer Zahlung fragen; geplante Aufgaben fragen nicht immer vorher"
+      },
+      {
+        "feature": "Gedächtnis",
+        "gaia": "Merkt sich Personen, Zusagen und Vorlieben, egal wo Sie mit ihm sprechen; Sie können ansehen, ändern und löschen, was er weiß",
+        "competitor": "Teilt Gedächtnis, Skills und Plugins Ihres Claude-Kontos; Sie können zurücksetzen, was er sich merkt"
+      },
+      {
+        "feature": "Anbindungen",
+        "gaia": "Gmail, Outlook, Slack, Notion, GitHub, Linear, HubSpot und mehr, dazu jeder Remote-MCP-Server",
+        "competitor": "Mehr als 15.000 Konnektoren und Plugins im Claude Marketplace"
+      },
+      {
+        "feature": "Code und Hosting",
+        "gaia": "Öffentlicher Code unter der Lizenz PolyForm Noncommercial, den Sie mit Docker auf Ihrem eigenen Server betreiben können",
+        "competitor": "Geschlossen und läuft in Anthropics Cloud"
+      },
+      {
+        "feature": "Preis",
+        "gaia": "Ein Pro-Tarif für ${{PRO_MONTHLY_PRICE}}/Monat; Self-Hosting ist für privaten, nicht-kommerziellen Gebrauch kostenlos",
+        "competitor": "In Claude Pro, Max, Ultra und Team enthalten, mit denselben Limits; kein kostenloser Tarif"
+      }
+    ],
+    "gaiaAdvantages": [
+      "Lebt in den Chat-Apps, die Sie schon nutzen, ohne dass Sie etwas Neues öffnen müssen",
+      "Reagiert, wenn in einer verbundenen App etwas passiert, und läuft auch nach Zeitplan",
+      "Fürs Privatleben ebenso gemacht wie für die Arbeit: Reisen, Erstattungen, Geschenke, Pläne",
+      "Desktop-Apps für Windows und Linux ebenso wie für macOS",
+      "Öffentlicher Code, den Sie lesen und selbst hosten können"
+    ],
+    "competitorAdvantages": [
+      "Keine Zusatzkosten, wenn Sie schon für Claude zahlen",
+      "Ein weit größerer Katalog an Konnektoren und Plugins",
+      "Arbeitet mit Ihren Claude-Projekten und Claude-Code-Sitzungen",
+      "Stark bei langen Dokumenten, Finanzmodellen und Prototypen"
+    ],
+    "verdict": "Wählen Sie Claude Duet, wenn Sie ohnehin in Claude zu Hause sind und eine rechte Hand für die Büroarbeit wollen. Wählen Sie GAIA, wenn Sie einen Assistenten für Arbeit und Privatleben möchten, dem Sie aus jeder Chat-App schreiben können, und Code, den Sie prüfen und selbst hosten können.",
+    "faqs": [
+      {
+        "question": "Was ist der wichtigste Unterschied zwischen GAIA und Claude Duet?",
+        "answer": "Duet ist ein Agent für die Arbeit, der in seiner eigenen App und im Web lebt. GAIA ist für Arbeit und Privatleben da, und Sie erreichen ihn über iMessage, WhatsApp, Telegram, Slack, Discord, das Web oder den Desktop. Außerdem ist der Code von GAIA öffentlich, Sie können ihn also selbst hosten."
+      },
+      {
+        "question": "Ist Claude Duet in Claude Pro enthalten?",
+        "answer": "Ja. Er gehört ohne Aufpreis zu Pro, Max, Ultra und Team und teilt sich die Nutzungslimits Ihres Tarifs. Seine Arbeit im Hintergrund zählt zu Ihrem Wochenlimit, und Morgenbriefing und Check-ins pausieren, sobald Sie es erreichen. Der kostenlose Claude-Tarif enthält ihn nicht."
+      },
+      {
+        "question": "Kann ich Claude Duet über WhatsApp oder iMessage schreiben?",
+        "answer": "Stand 25. Dezember 2026 nicht. Sie nutzen ihn in seiner eigenen App oder auf claude.ai/duet, und Anthropic arbeitet nach eigenen Angaben daran, dass man ihm von weiteren Plattformen aus schreiben kann. GAIA funktioniert bereits in beiden, außerdem in Telegram, Slack und Discord."
+      },
+      {
+        "question": "Wie schneidet Claude Duet gegenüber Muse und Grok Bot ab?",
+        "answer": "Duet ist von den dreien am stärksten aufs Büro ausgerichtet und braucht einen bezahlten Claude-Tarif. Muse von Meta zielt auf private Erledigungen und ist zum Start kostenlos. Grok Bot gibt Ihnen ein Team von Bots mit je einer Aufgabe. GAIA ist ein einzelner Assistent, der Arbeit und Privatleben aus Ihren Chat-Apps abdeckt."
+      }
+    ]
+  },
+  "grok-bot": {
+    "name": "Grok Bot",
+    "tagline": "Ein Team von Bots, die sich einen Computer in der Cloud teilen",
+    "description": "Grok Bot gibt Ihnen mehrere KI-Teamkollegen mit je eigener Aufgabe, die von einem gemeinsamen Computer in der Cloud aus arbeiten. GAIA ist ein Assistent, der Sie kennt, Arbeit und Privatleben abdeckt und in Ihren gewohnten Chat-Apps lebt.",
+    "metaTitle": "Grok Bot vs GAIA: Bot-Team oder ein Assistent?",
+    "metaDescription": "Grok Bot führt ein Team von Bots, die Sie einrichten, je eine Aufgabe. GAIA ist ein Assistent für Arbeit und Privates in iMessage, WhatsApp und Slack.",
+    "keywords": [
+      "grok bot vs gaia",
+      "gaia vs grok bot",
+      "grok bot vergleich",
+      "grok bot vs muse",
+      "grok bot vs claude",
+      "grok bot vs dots",
+      "ki agent für die arbeit"
+    ],
+    "intro": "Grok Bot ist eine eigene App, getrennt vom Chatbot Grok. Sie startete am 11. August 2026 als Beta und gibt Ihnen eine Reihe von KI-Teamkollegen. Sie fügen einen Bot hinzu, geben ihm eine Aufgabe, und er arbeitet in Ihren Apps und auf einem Computer in der Cloud, den sich alle Ihre Bots teilen. Bots können Arbeit aneinander übergeben, an Meetings teilnehmen und mit Ihren Kollegen in Slack oder Teams sitzen.\n\nGAIA geht den umgekehrten Weg: ein Assistent, der Sie kennt. Ein Team muss niemand einrichten. Sie schreiben ihm, was Sie brauchen, er legt die Schritte fest und erledigt mehrere Aufgaben gleichzeitig im Hintergrund, während Sie weiterreden.\n\nKurz gesagt: Grok Bot passt zu Menschen, die gern ein Team von Agenten entwerfen, vor allem für ein Unternehmen. GAIA passt zu Menschen, die Dinge abgeben und nicht mehr daran denken wollen.",
+    "rows": [
+      {
+        "feature": "Was es ist",
+        "gaia": "Ein persönlicher Assistent für Arbeit und Privatleben: Geben Sie ihm Recherchen, Buchungen, Dokumente oder Nachfassen ab, und er kommt mit dem erledigten Ergebnis zurück",
+        "competitor": "Ein Team von Bots mit je eigener Aufgabe, die parallel arbeiten und sich Arbeit übergeben"
+      },
+      {
+        "feature": "Der Einstieg",
+        "gaia": "Schreiben Sie ihm, was Sie brauchen; er legt seine Schritte selbst fest, und eine wöchentliche Aufgabe sagen Sie einmal, damit sie sich wiederholt",
+        "competitor": "Bots hinzufügen, jedem eine Aufgabe und Regeln geben oder einen fertigen aus dem Marketplace wählen"
+      },
+      {
+        "feature": "Wo Sie mit ihm sprechen",
+        "gaia": "iMessage, WhatsApp, Telegram, Slack und Discord, dazu Web- und Desktop-Apps für macOS, Windows und Linux",
+        "competitor": "Apps für macOS, Windows, Linux, iPhone und Android, dazu Slack, Teams, X Chat und seit dem 22. Dezember 2026 iMessage"
+      },
+      {
+        "feature": "Selbstständiges Arbeiten",
+        "gaia": "Läuft nach Zeitplan oder wenn in Gmail, Ihrem Kalender, Slack, GitHub oder Linear etwas passiert, und schickt ein tägliches Briefing",
+        "competitor": "Führt Routinen nach Zeitplan oder Auslöser aus und schlägt Arbeit vor, die er übernehmen könnte"
+      },
+      {
+        "feature": "Websites und Bezahlen",
+        "gaia": "Steuert einen echten Browser und übergibt Ihnen die Seite, wenn Anmelden oder Bezahlen ansteht",
+        "competitor": "Alle Bots teilen sich einen Cloud-Computer mit Browser; gespeicherte Logins und Karten liegen in einem Tresor"
+      },
+      {
+        "feature": "Nachfragen",
+        "gaia": "Fragt vor allem, was andere sehen werden oder sich nicht rückgängig machen lässt, etwa Senden, Posten, Bezahlen oder Löschen",
+        "competitor": "Eine zweite Prüfung sieht sich jede Aktion an, und die meisten laufen von selbst; für die, die Sie freigeben wollen, legen Sie Regeln an"
+      },
+      {
+        "feature": "Gedächtnis",
+        "gaia": "Merkt sich Personen, Zusagen und Vorlieben, egal wo Sie mit ihm sprechen; Sie können ansehen, ändern und löschen, was er weiß",
+        "competitor": "Jeder Bot hat sein eigenes Gedächtnis, wenige Fakten werden geteilt; ansehen oder ändern lassen Sie es per Chat"
+      },
+      {
+        "feature": "Code und Hosting",
+        "gaia": "Öffentlicher Code unter der Lizenz PolyForm Noncommercial, den Sie mit Docker auf Ihrem eigenen Server betreiben können",
+        "competitor": "Geschlossen und läuft in der Cloud des Anbieters"
+      },
+      {
+        "feature": "Preis",
+        "gaia": "Ein Pro-Tarif für ${{PRO_MONTHLY_PRICE}}/Monat; Self-Hosting ist für privaten, nicht-kommerziellen Gebrauch kostenlos",
+        "competitor": "In den X-Tarifen Premium, Super und Ultra enthalten, aber nicht in Free oder Plus"
+      }
+    ],
+    "gaiaAdvantages": [
+      "Ein Assistent, der Sie schon kennt, ohne ein Bot-Team zu verwalten",
+      "Fragt, bevor er sendet, postet, bezahlt oder löscht, ohne dass Sie Regeln schreiben",
+      "Funktioniert in WhatsApp, Telegram und Discord ebenso wie in iMessage und Slack",
+      "Ein Gedächtnis, das Sie in den Einstellungen öffnen, ändern und löschen können",
+      "Öffentlicher Code, den Sie lesen und selbst hosten können"
+    ],
+    "competitorAdvantages": [
+      "Mehrere spezialisierte Bots, die parallel arbeiten und sich Arbeit übergeben",
+      "Team-Bots, die Ihre Kollegen in Slack und Microsoft Teams nutzen können",
+      "Nimmt an Anrufen in Google Meet, Zoom und Teams teil",
+      "Unterstützt iPhone, Android, Apple Watch und CarPlay"
+    ],
+    "verdict": "Wählen Sie Grok Bot, wenn Sie ein Team von Agenten für ein Unternehmen aufbauen wollen und es gern verwalten. Wählen Sie GAIA, wenn Sie einen Assistenten möchten, der Sie kennt, fragt, bevor er in Ihrem Namen handelt, und in den Chat-Apps da ist, die Sie schon nutzen.",
+    "faqs": [
+      {
+        "question": "Was ist der wichtigste Unterschied zwischen GAIA und Grok Bot?",
+        "answer": "Grok Bot ist ein Team: Sie fügen Bots hinzu und geben jedem eine Aufgabe. GAIA ist ein Assistent für Arbeit und Privatleben. Sie sagen ihm, was Sie brauchen, und er plant die Schritte selbst, mit einem Gedächtnis über alle Apps hinweg, in denen Sie ihn nutzen."
+      },
+      {
+        "question": "Ist Grok Bot dasselbe wie Grok?",
+        "answer": "Nein. Grok ist der Chatbot, der Fragen beantwortet. Grok Bot ist eine andere App, die auf einem Computer in der Cloud Arbeit erledigt. Beide teilen sich inzwischen ein Abo, aber Grok Bot gibt es nur in den Tarifen Premium, Super und Ultra."
+      },
+      {
+        "question": "Funktionieren Grok Bot und GAIA beide in iMessage?",
+        "answer": "Ja. Grok Bot hat am 22. Dezember 2026 iMessage ergänzt, Gruppenchats eingeschlossen. GAIA funktioniert in iMessage sowie in WhatsApp, Telegram, Slack und Discord, überall mit demselben Gedächtnis."
+      },
+      {
+        "question": "Wie schneidet Grok Bot gegenüber Muse und Claude Duet ab?",
+        "answer": "Grok Bot ist die Wahl, um mehrere Bots gleichzeitig laufen zu lassen, meist für Unternehmen. Claude Duet ist ein einzelner Agent für Büroarbeit in bezahlten Claude-Tarifen. Muse ist Metas Agent für private Erledigungen und zum Start kostenlos. GAIA ist ein Assistent für beide Seiten des Lebens, in Ihren Chat-Apps."
+      }
+    ]
+  },
   "dot-app": {
     "name": "Dot",
     "tagline": "Ein Begleiter, solange es dauerte",

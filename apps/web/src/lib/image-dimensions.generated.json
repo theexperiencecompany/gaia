@@ -183,6 +183,10 @@
     "width": 64,
     "height": 64
   },
+  "/images/brands/claude-duet.webp": {
+    "width": 128,
+    "height": 128
+  },
   "/images/brands/claude.webp": {
     "width": 128,
     "height": 128
@@ -272,6 +276,10 @@
     "height": 128
   },
   "/images/brands/granola.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/grok-bot.webp": {
     "width": 128,
     "height": 128
   },
@@ -376,6 +384,10 @@
     "height": 64
   },
   "/images/brands/meta-ai.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/meta-muse.webp": {
     "width": 128,
     "height": 128
   },

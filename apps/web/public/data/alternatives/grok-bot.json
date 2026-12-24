@@ -1,0 +1,91 @@
+{
+  "slug": "grok-bot",
+  "name": "Grok Bot",
+  "domain": "grok.com",
+  "category": "ai-assistant",
+  "tagline": "One assistant that knows you, with no team of bots to run.",
+  "metaTitle": "Grok Bot Alternative: One Assistant, No Bot Team",
+  "metaDescription": "Looking for a Grok Bot alternative? GAIA is one assistant for work and life. Text it on WhatsApp, iMessage or Telegram, and it asks before it acts for you.",
+  "keywords": [
+    "grok bot alternative",
+    "grok bot alternatives",
+    "grok bot alternatives open source",
+    "grok bot alternative for android",
+    "apps like grok bot",
+    "personal ai assistant"
+  ],
+  "whyPeopleLook": "Grok Bot is powerful, and it asks something of you in return. You decide which bots you need, give each one a job, and write the rules for what it may do without checking. For a company with repeatable work, that pays off. For one person with a full day, it can feel like becoming a manager. People looking for an alternative usually want the finished work without the team to run, clearer control over what goes out in their name, or an assistant that isn't tied to an X subscription.",
+  "painPoints": [
+    "You run a team: choosing bots, giving each a job and keeping their rules up to date",
+    "Most actions go ahead on their own unless you add a rule to be asked first",
+    "There's no memory page for a personal bot, so you ask it in chat what it knows",
+    "WhatsApp, Telegram and Discord aren't among the places its docs list",
+    "You can't choose the AI model or run it on your own server"
+  ],
+  "gaiaFitScore": 3,
+  "gaiaReplaces": [
+    "An inbox bot, a research bot and a travel bot, with one assistant that does all three",
+    "Routines you want to repeat every day or every week",
+    "Work on websites that have no connection of their own",
+    "Morning summaries of your email, calendar and chats"
+  ],
+  "gaiaAdvantages": [
+    "Nothing to design: say what you need and it plans the steps",
+    "Asks before it sends, posts, pays or deletes, from the first day",
+    "One memory you can open, edit and delete",
+    "Works in WhatsApp, Telegram and Discord as well as iMessage and Slack",
+    "Public code, and you can host it with the AI model you choose"
+  ],
+  "migrationSteps": [
+    "List your bots and the one job each of them really does",
+    "Connect the apps those jobs touch to GAIA",
+    "Send GAIA each job in a sentence and say how often it should run",
+    "Ask each bot what it remembers about you, and tell GAIA the parts that matter"
+  ],
+  "faqs": [
+    {
+      "question": "What is the best alternative to Grok Bot?",
+      "answer": "If you want one assistant for work and life that you can text, try GAIA. If you want an agent for office work and already pay for Claude, look at Claude Duet. For free help with personal errands, look at Meta's Muse. If you need many bots working as a team, Grok Bot is still the one built for that."
+    },
+    {
+      "question": "Is there an open source alternative to Grok Bot?",
+      "answer": "GAIA's code is public under the PolyForm Noncommercial license. You can self-host it free for personal, noncommercial use, on OpenAI, OpenRouter, Gemini or a local model through Ollama."
+    },
+    {
+      "question": "Can GAIA do several jobs at once like Grok Bot?",
+      "answer": "Yes. GAIA runs jobs in the background side by side while you keep talking to it. The difference is that you deal with one assistant, so you never decide which bot gets which job."
+    },
+    {
+      "question": "Do I need an X subscription to use GAIA?",
+      "answer": "No. GAIA has its own plan at ${{PRO_MONTHLY_PRICE}}/month. Grok Bot comes with X's Premium, Super and Ultra plans."
+    }
+  ],
+  "comparisonRows": [
+    {
+      "feature": "Who you deal with",
+      "gaia": "One assistant",
+      "competitor": "Several bots, each with its own job and memory"
+    },
+    {
+      "feature": "Chat apps",
+      "gaia": "iMessage, WhatsApp, Telegram, Slack and Discord",
+      "competitor": "iMessage, Slack, Teams and X Chat"
+    },
+    {
+      "feature": "Before it acts in your name",
+      "gaia": "Asks by default, and you can tell it to stop asking for one kind of job",
+      "competitor": "Checks itself by default, and you add rules for when to be asked"
+    },
+    {
+      "feature": "Best at",
+      "gaia": "One person's work and life",
+      "competitor": "Repeatable work across a business"
+    },
+    {
+      "feature": "Run it yourself",
+      "gaia": "Yes, with Docker",
+      "competitor": "No, it runs on its maker's cloud"
+    }
+  ],
+  "updated": "2026-12-25"
+}

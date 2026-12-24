@@ -23,14 +23,16 @@
   "metaDescription": "Dots is OpenAI's always-on agent that runs on its own cloud computer. Learn what it covers, how it differs from a full assistant, and when GAIA fits better.",
   "metaTitle": "What Is OpenAI Dots? How It Differs from a Full AI Assistant",
   "relatedComparisons": [
+    "openai-dots",
     "chatgpt"
   ],
   "relatedTerms": [
-    "ai-assistant",
+    "meta-muse",
+    "claude-duet",
+    "grok-bot",
+    "instinct",
     "ai-agent",
-    "agentic-ai",
-    "context-awareness",
-    "chatgpt-atlas"
+    "agentic-ai"
   ],
   "slug": "openai-dots",
   "term": "OpenAI Dots"

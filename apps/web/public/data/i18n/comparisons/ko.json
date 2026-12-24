@@ -10900,6 +10900,294 @@
       }
     ]
   },
+  "meta-muse": {
+    "name": "Meta Muse",
+    "tagline": "전용 앱과 WhatsApp에서 쓰는 Meta의 개인 에이전트",
+    "description": "Muse는 Meta의 개인 AI 에이전트예요. 클라우드에 있는 자기 컴퓨터에서 예약하고, 쇼핑하고, 이메일을 보내요. GAIA는 이런 일을 iMessage, WhatsApp, Telegram, Slack, Discord에서도 해 주고, 코드도 공개되어 있어요.",
+    "metaTitle": "Meta Muse vs GAIA: 나에게 맞는 AI 에이전트는?",
+    "metaDescription": "Meta Muse는 무료로 시작할 수 있고 전용 앱과 WhatsApp에서 써요. GAIA는 iMessage, Telegram, Slack, Discord와 공개 코드까지 더해요. 각자의 강점을 확인하세요.",
+    "keywords": [
+      "meta muse gaia 비교",
+      "gaia muse 비교",
+      "meta muse 비교",
+      "muse ai 에이전트",
+      "meta muse claude duet 비교",
+      "meta muse grok bot 비교",
+      "개인 ai 에이전트"
+    ],
+    "intro": "Muse는 Meta가 2026년 9월 8일 미국에서 출시한 개인 에이전트예요. 원하는 일을 말하면 직접 처리해요. 브라우저를 열어 양식을 채우고, 여행을 예약하고, 이메일을 보내고, 쇼핑을 한 뒤, 허락이 필요하면 다시 물어봐요. 전용 앱이나 muse.ai, WhatsApp 안에서 대화하고, 대부분의 사람은 무료로 쓸 수 있어요.\n\nGAIA도 같은 종류의 일을 하면서 더 많은 곳에서 만날 수 있어요. iMessage, WhatsApp, Telegram, Slack, Discord로 메시지를 보내거나 웹 앱과 데스크톱 앱을 열면 되고, 어디서든 당신을 똑같이 기억해요. Gmail, Slack, Notion, Linear, GitHub처럼 실제 업무가 돌아가는 도구에서도 일해요.\n\n간단히 말하면, 개인 심부름과 쇼핑을 비용 없이 맡기려면 Muse를 고르세요. 일과 생활이 한데 쌓여 있거나, 코드를 직접 읽고 돌려 볼 수 있는 어시스턴트를 원한다면 GAIA를 고르세요.",
+    "rows": [
+      {
+        "feature": "어떤 서비스인지",
+        "gaia": "일과 생활을 위한 개인 어시스턴트. 조사, 예약, 문서, 후속 조치를 맡기면 끝낸 결과를 가지고 돌아와요",
+        "competitor": "일상 목표를 위한 개인 에이전트. 여행 예약, 쇼핑, 이메일 발송, 요금 낮추기, 여행 계획을 해요"
+      },
+      {
+        "feature": "대화하는 곳",
+        "gaia": "iMessage, WhatsApp, Telegram, Slack, Discord와 웹, macOS·Windows·Linux용 데스크톱 앱",
+        "competitor": "휴대폰과 데스크톱의 전용 앱, muse.ai, WhatsApp"
+      },
+      {
+        "feature": "스스로 일하기",
+        "gaia": "정해 둔 일정이나 Gmail, 캘린더, Slack, GitHub, Linear에서 일이 생기면 실행되고, 매일 브리핑을 보내요",
+        "competitor": "앱을 닫아도 계속 일하고, 묻지 않아도 아이디어를 제안하며, 변화가 생기면 알려 줘요"
+      },
+      {
+        "feature": "웹사이트와 결제",
+        "gaia": "실제 브라우저를 조작하고, 로그인이나 결제할 때가 되면 그 페이지를 당신에게 넘겨요",
+        "competitor": "자체 클라우드 컴퓨터와 브라우저가 있고, Link를 통해 일회용 카드 번호로 결제할 수 있어요"
+      },
+      {
+        "feature": "먼저 물어보기",
+        "gaia": "보내기, 게시, 결제, 삭제처럼 다른 사람이 보게 되거나 되돌릴 수 없는 일은 먼저 물어봐요",
+        "competitor": "이메일 발송이나 구매 같은 민감한 작업 전에 물어봐요. 외부에 영향을 주는 작업은 두 번째 에이전트인 Sentinel의 승인이 필요해요"
+      },
+      {
+        "feature": "기억",
+        "gaia": "어디서 대화하든 사람, 약속, 취향을 기억해요. 기억한 내용은 보고, 고치고, 지울 수 있어요",
+        "competitor": "당신에게 중요한 것을 기억해요. 읽고, 고치고, 지우거나 잊어 달라고 할 수 있어요"
+      },
+      {
+        "feature": "내 데이터",
+        "gaia": "GAIA는 데이터를 팔거나 AI 학습에 쓰지 않아요. 작업에 필요한 내용은 그 일을 처리하는 외부 AI 모델로 전송돼요",
+        "competitor": "Meta에 따르면 전용 가상 머신에 보관되고 Meta의 광고 시스템과 분리돼요. AI 학습은 거부할 수 있어요"
+      },
+      {
+        "feature": "코드와 호스팅",
+        "gaia": "PolyForm Noncommercial 라이선스의 공개 코드로, Docker를 써서 내 서버에서 실행할 수 있어요",
+        "competitor": "비공개이고 Meta의 클라우드에서 실행돼요"
+      },
+      {
+        "feature": "가격",
+        "gaia": "Pro 요금제 하나로 월 ${{PRO_MONTHLY_PRICE}}. 개인적·비상업적 용도라면 셀프 호스팅은 무료예요",
+        "competitor": "대부분의 사람에게 필요한 기능은 무료이고, 더 많이 쓰는 사람을 위한 유료 요금제가 두 가지 있어요"
+      }
+    ],
+    "gaiaAdvantages": [
+      "WhatsApp뿐 아니라 iMessage, Telegram, Slack, Discord에서도 써요",
+      "Slack, Notion, Linear, GitHub, HubSpot, 원격 MCP 서버 등 업무 도구에서 일해요",
+      "일정에 맞춰, 또는 연결된 앱에서 일이 생기면 스스로 시작해요",
+      "macOS, Windows, Linux용 데스크톱 앱이 있어요",
+      "공개 코드를 읽고 직접 호스팅할 수 있어요"
+    ],
+    "competitorAdvantages": [
+      "대부분의 사람에게 필요한 기능이 무료예요",
+      "Link로 결제하고, 대상 주문에는 구매 보호가 적용돼요",
+      "Muse Network로 내 에이전트가 친구의 에이전트와 함께 계획을 세울 수 있어요",
+      "상점과 지역 브랜드 연동이 미리 준비되어 있고, 인도 서비스도 많아요"
+    ],
+    "verdict": "주로 쇼핑, 여행, 개인 목표에 도움이 필요하고 무료가 가장 중요하다면 Muse를 고르세요. 일과 생활을 하나의 어시스턴트에게 맡기고, 이미 쓰는 어떤 채팅 앱에서든 연락하며, 코드를 살펴보고 직접 호스팅하고 싶다면 GAIA를 고르세요.",
+    "faqs": [
+      {
+        "question": "GAIA와 Meta Muse의 가장 큰 차이는 무엇인가요?",
+        "answer": "쓸 수 있는 범위와 개방성이에요. Muse는 전용 앱, 웹, WhatsApp에서 쓰고 Meta의 클라우드에서 실행돼요. GAIA는 iMessage, Telegram, Slack, Discord에서도 쓸 수 있고 Notion, Linear, GitHub 같은 업무 도구와 연결되며, 코드가 공개되어 있어 직접 호스팅할 수 있어요."
+      },
+      {
+        "question": "GAIA는 유료인가요?",
+        "answer": "네. 호스팅형 GAIA는 월 ${{PRO_MONTHLY_PRICE}}의 유료 요금제 하나예요. Muse는 대부분의 사람에게 필요한 기능이 무료예요. 구독 없이 GAIA를 쓰고 싶다면 개인적·비상업적 용도로 무료 셀프 호스팅할 수 있고, 호출하는 AI 모델 비용만 내면 돼요."
+      },
+      {
+        "question": "GAIA는 WhatsApp에서도 쓸 수 있나요?",
+        "answer": "네. GAIA 설정에서 WhatsApp을 연결하고 사람에게 하듯 메시지를 보내면 돼요. 같은 기억을 가진 같은 어시스턴트가 iMessage, Telegram, Slack, Discord에서도 답해요."
+      },
+      {
+        "question": "Muse는 Claude Duet, Grok Bot과 어떻게 다른가요?",
+        "answer": "Muse는 개인 생활용이고 무료로 시작할 수 있어요. Claude Duet은 업무용이고 Claude 유료 요금제에 포함돼요. Grok Bot은 각자 맡은 일이 있는 여러 봇을 제공하며 X의 유료 요금제에서 써요. GAIA는 일과 생활을 함께 맡는 하나의 어시스턴트로, 이미 쓰는 채팅 앱에서 만날 수 있어요."
+      }
+    ]
+  },
+  "claude-duet": {
+    "name": "Claude Duet",
+    "tagline": "먼저 메시지를 보내는 Anthropic의 업무용 에이전트",
+    "description": "Claude Duet은 업무 앱을 확인하고, 아침 브리핑을 보내고, 요청하기 전에 일을 시작해요. GAIA는 이 일을 업무와 생활 모두에 대해 iMessage, WhatsApp, Telegram, Slack, Discord에서 해요.",
+    "metaTitle": "Claude Duet vs GAIA: 업무용이냐 생활 비서냐",
+    "metaDescription": "Claude Duet은 요청 전에 일을 시작하며 Claude 유료 요금제의 전용 앱에서 써요. GAIA는 iMessage, WhatsApp, Slack에서도 해요. 나란히 비교해 보세요.",
+    "keywords": [
+      "claude duet gaia 비교",
+      "gaia claude duet 비교",
+      "claude duet 비교",
+      "claude duet muse 비교",
+      "claude duet grok bot 비교",
+      "claude duet dots 비교",
+      "능동형 ai 에이전트"
+    ],
+    "intro": "Claude Duet은 먼저 메시지를 보내는 Anthropic의 에이전트예요. 몇 시간마다 연결된 앱을 살펴보고, 매일 아침 브리핑을 보내고, 답장 초안을 쓰고, 오래 걸리는 일은 클라우드의 자체 컴퓨터에서 맡아요. 2026년 12월 10일에 연구 프리뷰를 마쳤고 Claude의 Pro, Max, Ultra, Team 요금제에 포함돼요.\n\nGAIA도 어시스턴트가 스스로 일을 시작해야 한다는 같은 생각으로 만들어졌어요. 다른 점은 어디에 있는지와 무엇을 위한 것인지예요. GAIA는 iMessage, WhatsApp, Telegram, Slack, Discord에 있고, 앱에서 일이 생기면 반응하며, 투자자 업데이트만큼이나 환불과 생일 선물도 기꺼이 처리해요.\n\n간단히 말하면, 이미 Claude를 유료로 쓰고 있고 사무 업무에 도움이 필요하다면 Duet을 먼저 써 보세요. 이미 열어 두는 채팅 앱에서 모든 일을 맡을 어시스턴트 하나를 원한다면 그게 GAIA예요.",
+    "rows": [
+      {
+        "feature": "어떤 서비스인지",
+        "gaia": "일과 생활을 위한 개인 어시스턴트. 조사, 예약, 문서, 후속 조치를 맡기면 끝낸 결과를 가지고 돌아와요",
+        "competitor": "먼저 움직이는 업무용 에이전트. 아침 브리핑, 회의 준비, 후속 조치, 문서·스프레드시트·프로토타입 초안을 맡아요"
+      },
+      {
+        "feature": "대화하는 곳",
+        "gaia": "iMessage, WhatsApp, Telegram, Slack, Discord와 웹, macOS·Windows·Linux용 데스크톱 앱",
+        "competitor": "iPhone, Android, Mac의 전용 앱과 웹. Anthropic은 더 많은 플랫폼에서 메시지를 보낼 수 있도록 준비 중이라고 해요"
+      },
+      {
+        "feature": "스스로 일하기",
+        "gaia": "정해 둔 일정이나 Gmail, 캘린더, Slack, GitHub, Linear에서 일이 생기는 즉시 실행되고, 매일 브리핑을 보내요",
+        "competitor": "몇 시간마다 연결된 앱을 확인하므로 급한 일을 바로 보지 못할 수 있어요"
+      },
+      {
+        "feature": "웹사이트와 결제",
+        "gaia": "실제 브라우저를 조작하고, 로그인이나 결제할 때가 되면 그 페이지를 당신에게 넘겨요",
+        "competitor": "자체 클라우드 브라우저나 허락받은 당신의 Chrome을 써요. 일부 국가에서는 Link나 Shop Pay로 결제해요"
+      },
+      {
+        "feature": "먼저 물어보기",
+        "gaia": "보내기, 게시, 결제, 삭제처럼 다른 사람이 보게 되거나 되돌릴 수 없는 일은 먼저 물어봐요",
+        "competitor": "이메일 발송이나 결제 같은 단계 전에 묻도록 설계되었어요. 예약 작업은 항상 먼저 묻지는 않아요"
+      },
+      {
+        "feature": "기억",
+        "gaia": "어디서 대화하든 사람, 약속, 취향을 기억해요. 기억한 내용은 보고, 고치고, 지울 수 있어요",
+        "competitor": "Claude 계정의 기억, 스킬, 플러그인을 공유해요. 기억한 내용은 초기화할 수 있어요"
+      },
+      {
+        "feature": "연동",
+        "gaia": "Gmail, Outlook, Slack, Notion, GitHub, Linear, HubSpot 등과 모든 원격 MCP 서버",
+        "competitor": "Claude Marketplace의 15,000개가 넘는 커넥터와 플러그인"
+      },
+      {
+        "feature": "코드와 호스팅",
+        "gaia": "PolyForm Noncommercial 라이선스의 공개 코드로, Docker를 써서 내 서버에서 실행할 수 있어요",
+        "competitor": "비공개이고 Anthropic의 클라우드에서 실행돼요"
+      },
+      {
+        "feature": "가격",
+        "gaia": "Pro 요금제 하나로 월 ${{PRO_MONTHLY_PRICE}}. 개인적·비상업적 용도라면 셀프 호스팅은 무료예요",
+        "competitor": "Claude Pro, Max, Ultra, Team에 포함되고 같은 사용 한도를 써요. 무료 요금제에서는 쓸 수 없어요"
+      }
+    ],
+    "gaiaAdvantages": [
+      "이미 쓰는 채팅 앱 안에 있어서 새로 열 것이 없어요",
+      "일정뿐 아니라 연결된 앱에서 일이 생길 때도 반응해요",
+      "업무뿐 아니라 생활도 맡아요. 여행, 환불, 선물, 계획",
+      "macOS뿐 아니라 Windows와 Linux용 데스크톱 앱도 있어요",
+      "공개 코드를 읽고 직접 호스팅할 수 있어요"
+    ],
+    "competitorAdvantages": [
+      "이미 Claude를 유료로 쓴다면 추가 비용이 없어요",
+      "커넥터와 플러그인 목록이 훨씬 커요",
+      "Claude 프로젝트 및 Claude Code 세션과 함께 작동해요",
+      "긴 문서, 재무 모델, 프로토타입에 강해요"
+    ],
+    "verdict": "이미 Claude를 중심으로 일하고 사무 업무를 챙겨 줄 든든한 오른팔이 필요하다면 Claude Duet을 고르세요. 어떤 채팅 앱에서든 메시지를 보낼 수 있는 일과 생활의 어시스턴트 하나와, 살펴보고 직접 호스팅할 수 있는 코드를 원한다면 GAIA를 고르세요.",
+    "faqs": [
+      {
+        "question": "GAIA와 Claude Duet의 가장 큰 차이는 무엇인가요?",
+        "answer": "Duet은 전용 앱과 웹에서 쓰는 업무용 에이전트예요. GAIA는 일과 생활을 모두 맡고 iMessage, WhatsApp, Telegram, Slack, Discord, 웹, 데스크톱에서 만날 수 있어요. GAIA는 코드도 공개되어 있어 직접 호스팅할 수 있어요."
+      },
+      {
+        "question": "Claude Duet은 Claude Pro에 포함되나요?",
+        "answer": "네. Pro, Max, Ultra, Team에 추가 비용 없이 포함되고 요금제의 사용 한도를 함께 써요. 백그라운드 작업은 주간 한도에 반영되며, 한도에 도달하면 아침 브리핑과 정기 확인이 일시 중지돼요. Claude 무료 요금제에는 포함되지 않아요."
+      },
+      {
+        "question": "Claude Duet에게 WhatsApp이나 iMessage로 메시지를 보낼 수 있나요?",
+        "answer": "2026년 12월 25일 기준으로는 안 돼요. 전용 앱이나 claude.ai/duet에서 써야 하고, Anthropic은 더 많은 플랫폼에서 메시지를 보낼 수 있도록 준비 중이라고 해요. GAIA는 이미 두 곳 모두에서 작동하고 Telegram, Slack, Discord도 지원해요."
+      },
+      {
+        "question": "Claude Duet은 Muse, Grok Bot과 어떻게 다른가요?",
+        "answer": "Duet은 셋 중 가장 사무 업무에 맞춰져 있고 Claude 유료 요금제가 필요해요. Meta의 Muse는 개인 심부름용이고 무료로 시작할 수 있어요. Grok Bot은 봇마다 일을 하나씩 맡는 봇 팀을 제공해요. GAIA는 채팅 앱에서 일과 생활을 함께 맡는 하나의 어시스턴트예요."
+      }
+    ]
+  },
+  "grok-bot": {
+    "name": "Grok Bot",
+    "tagline": "클라우드 컴퓨터 한 대를 함께 쓰는 봇 팀",
+    "description": "Grok Bot은 각자 맡은 일이 있는 여러 AI 팀원이 클라우드의 공용 컴퓨터에서 일해요. GAIA는 당신을 아는 하나의 어시스턴트로, 일과 생활을 함께 맡고 이미 쓰는 채팅 앱 안에 있어요.",
+    "metaTitle": "Grok Bot vs GAIA: 봇 팀이냐, 어시스턴트 하나냐",
+    "metaDescription": "Grok Bot은 직접 구성한 봇 팀이 일을 하나씩 맡아요. GAIA는 iMessage, WhatsApp, Telegram, Slack에서 일과 생활을 함께 돕는 어시스턴트 하나예요.",
+    "keywords": [
+      "grok bot gaia 비교",
+      "gaia grok bot 비교",
+      "grok bot 비교",
+      "grok bot muse 비교",
+      "grok bot claude 비교",
+      "grok bot dots 비교",
+      "업무용 ai 에이전트"
+    ],
+    "intro": "Grok Bot은 챗봇 Grok과는 별개의 앱이에요. 2026년 8월 11일 베타로 출시되었고, 여러 AI 팀원을 쓸 수 있어요. 봇을 추가해 일 하나를 맡기면, 당신의 앱과 모든 봇이 함께 쓰는 클라우드 컴퓨터에서 일해요. 봇끼리 일을 넘기고, 회의에 참여하고, Slack이나 Teams에서 동료들과 함께 있을 수도 있어요.\n\nGAIA는 정반대의 방식이에요. 당신을 아는 어시스턴트 하나예요. 구성할 팀이 없어요. 필요한 것을 메시지로 보내면 단계를 스스로 정하고, 당신이 계속 대화하는 동안 여러 일을 백그라운드에서 동시에 처리해요.\n\n간단히 말하면, Grok Bot은 에이전트 팀을 설계하는 것을 좋아하는 사람, 특히 사업에 쓰려는 사람에게 맞아요. GAIA는 일을 넘기고 더는 신경 쓰고 싶지 않은 사람에게 맞아요.",
+    "rows": [
+      {
+        "feature": "어떤 서비스인지",
+        "gaia": "일과 생활을 위한 하나의 개인 어시스턴트. 조사, 예약, 문서, 후속 조치를 맡기면 끝낸 결과를 가지고 돌아와요",
+        "competitor": "각자 맡은 일이 있는 봇 팀이 나란히 일하고 서로 일을 넘겨요"
+      },
+      {
+        "feature": "시작하기",
+        "gaia": "필요한 것을 보내면 단계는 알아서 짜요. 매주 하는 일은 한 번만 말하면 반복해요",
+        "competitor": "봇을 추가해 각각 일과 규칙을 정하거나, 마켓플레이스에서 만들어진 봇을 골라요"
+      },
+      {
+        "feature": "대화하는 곳",
+        "gaia": "iMessage, WhatsApp, Telegram, Slack, Discord와 웹, macOS·Windows·Linux용 데스크톱 앱",
+        "competitor": "macOS, Windows, Linux, iPhone, Android 앱과 Slack, Teams, X Chat, 그리고 2026년 12월 22일부터 iMessage"
+      },
+      {
+        "feature": "스스로 일하기",
+        "gaia": "정해 둔 일정이나 Gmail, 캘린더, Slack, GitHub, Linear에서 일이 생기면 실행되고, 매일 브리핑을 보내요",
+        "competitor": "일정이나 트리거에 따라 루틴을 실행하고, 맡을 수 있는 일을 제안해요"
+      },
+      {
+        "feature": "웹사이트와 결제",
+        "gaia": "실제 브라우저를 조작하고, 로그인이나 결제할 때가 되면 그 페이지를 당신에게 넘겨요",
+        "competitor": "모든 봇이 브라우저가 있는 클라우드 컴퓨터 한 대를 함께 써요. 저장한 로그인 정보와 카드는 보관함에 있어요"
+      },
+      {
+        "feature": "먼저 물어보기",
+        "gaia": "보내기, 게시, 결제, 삭제처럼 다른 사람이 보게 되거나 되돌릴 수 없는 일은 먼저 물어봐요",
+        "competitor": "두 번째 검사가 각 작업을 검토하고 대부분은 그대로 진행돼요. 직접 승인하고 싶은 작업은 규칙을 추가해요"
+      },
+      {
+        "feature": "기억",
+        "gaia": "어디서 대화하든 사람, 약속, 취향을 기억해요. 기억한 내용은 보고, 고치고, 지울 수 있어요",
+        "competitor": "봇마다 자기 기억이 있고 일부 정보만 공유해요. 보거나 바꾸려면 채팅으로 요청해요"
+      },
+      {
+        "feature": "코드와 호스팅",
+        "gaia": "PolyForm Noncommercial 라이선스의 공개 코드로, Docker를 써서 내 서버에서 실행할 수 있어요",
+        "competitor": "비공개이고 개발사의 클라우드에서 실행돼요"
+      },
+      {
+        "feature": "가격",
+        "gaia": "Pro 요금제 하나로 월 ${{PRO_MONTHLY_PRICE}}. 개인적·비상업적 용도라면 셀프 호스팅은 무료예요",
+        "competitor": "X의 Premium, Super, Ultra 요금제에 포함되지만 Free와 Plus에는 없어요"
+      }
+    ],
+    "gaiaAdvantages": [
+      "이미 당신을 아는 어시스턴트 하나라서 관리할 봇 팀이 없어요",
+      "규칙을 쓰지 않아도 보내기, 게시, 결제, 삭제 전에 물어봐요",
+      "iMessage와 Slack뿐 아니라 WhatsApp, Telegram, Discord에서도 써요",
+      "설정에서 기억을 열어 보고, 고치고, 지울 수 있어요",
+      "공개 코드를 읽고 직접 호스팅할 수 있어요"
+    ],
+    "competitorAdvantages": [
+      "여러 전문 봇이 나란히 일하며 서로 일을 넘겨요",
+      "동료들이 Slack과 Microsoft Teams에서 쓸 수 있는 팀 봇이 있어요",
+      "Google Meet, Zoom, Teams 통화에 참여해요",
+      "iPhone, Android, Apple Watch, CarPlay를 지원해요"
+    ],
+    "verdict": "사업용 에이전트 팀을 만들고 싶고 관리하는 것도 괜찮다면 Grok Bot을 고르세요. 당신을 알고, 당신의 이름으로 행동하기 전에 물어보며, 이미 쓰는 채팅 앱에 있는 어시스턴트 하나를 원한다면 GAIA를 고르세요.",
+    "faqs": [
+      {
+        "question": "GAIA와 Grok Bot의 가장 큰 차이는 무엇인가요?",
+        "answer": "Grok Bot은 팀이에요. 봇을 추가하고 각각 일을 맡겨요. GAIA는 일과 생활을 위한 어시스턴트 하나예요. 필요한 것을 말하면 단계를 스스로 계획하고, 어느 앱에서 쓰든 기억은 하나예요."
+      },
+      {
+        "question": "Grok Bot은 Grok과 같은 것인가요?",
+        "answer": "아니요. Grok은 질문에 답하는 챗봇이에요. Grok Bot은 클라우드 컴퓨터에서 일을 처리하는 다른 앱이에요. 이제 구독은 함께 쓰지만, Grok Bot은 Premium, Super, Ultra 요금제에서만 제공돼요."
+      },
+      {
+        "question": "Grok Bot과 GAIA 모두 iMessage에서 작동하나요?",
+        "answer": "네. Grok Bot은 2026년 12월 22일에 그룹 채팅을 포함한 iMessage 지원을 추가했어요. GAIA는 iMessage뿐 아니라 WhatsApp, Telegram, Slack, Discord에서도 작동하고, 모든 곳에서 같은 기억을 써요."
+      },
+      {
+        "question": "Grok Bot은 Muse, Claude Duet과 어떻게 다른가요?",
+        "answer": "Grok Bot은 여러 봇을 동시에 돌리는 서비스로, 주로 사업용이에요. Claude Duet은 Claude 유료 요금제에서 쓰는 사무 업무용 에이전트 하나예요. Muse는 개인 심부름을 맡는 Meta의 에이전트이고 무료로 시작할 수 있어요. GAIA는 채팅 앱에서 일과 생활을 모두 맡는 어시스턴트 하나예요."
+      }
+    ]
+  },
   "dot-app": {
     "name": "Dot",
     "tagline": "이어지는 동안의 동행",

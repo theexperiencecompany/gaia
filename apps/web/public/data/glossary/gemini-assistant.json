@@ -23,6 +23,7 @@
   "metaDescription": "Gemini Assistant is the built-in AI on Android phones: it answers questions, sets timers and controls your device by voice. What it covers vs GAIA.",
   "metaTitle": "Gemini Assistant: What It Does and How It Differs",
   "relatedComparisons": [
+    "gemini-assistant",
     "google-assistant",
     "gemini"
   ],

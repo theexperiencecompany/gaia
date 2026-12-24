@@ -1,0 +1,102 @@
+{
+  "slug": "claude-duet",
+  "name": "Claude Duet",
+  "domain": "claude.com",
+  "tagline": "Anthropic's agent for work that messages you first",
+  "description": "Claude Duet checks your work apps, sends a morning brief and starts on tasks before you ask. GAIA does that for work and life, from iMessage, WhatsApp, Telegram, Slack or Discord.",
+  "metaTitle": "Claude Duet vs GAIA: Work Agent or Life Assistant?",
+  "metaDescription": "Claude Duet starts work before you ask, in its own app on paid Claude plans. GAIA does it from iMessage, WhatsApp and Slack too. Compare them side by side.",
+  "keywords": [
+    "claude duet vs gaia",
+    "gaia vs claude duet",
+    "claude duet comparison",
+    "claude duet vs muse",
+    "claude duet vs grok bot",
+    "claude duet vs dots",
+    "proactive ai agent"
+  ],
+  "intro": "Claude Duet is Anthropic's agent that messages you first. It looks through your connected apps every few hours, sends a brief each morning, drafts replies and takes on longer jobs on its own computer in the cloud. It left its research preview on December 10, 2026 and comes with Claude's Pro, Max, Ultra and Team plans.\n\nGAIA is built on the same idea, that an assistant should start on its own. The difference is where it lives and what it's for. GAIA is there in iMessage, WhatsApp, Telegram, Slack and Discord, reacts when something happens in your apps, and handles the refund and the birthday present as readily as the investor update.\n\nThe short answer: if you already pay for Claude and want help with office work, try Duet first. If you want one assistant for everything, in the chat apps you already have open, that's GAIA.",
+  "rows": [
+    {
+      "feature": "What it is",
+      "gaia": "A personal assistant for work and life: hand it research, bookings, documents or follow-ups and it comes back with the job done",
+      "competitor": "A proactive agent for work: morning brief, meeting prep, follow-ups and first drafts of documents, spreadsheets and prototypes"
+    },
+    {
+      "feature": "Where you talk to it",
+      "gaia": "iMessage, WhatsApp, Telegram, Slack and Discord, plus web and desktop apps for macOS, Windows and Linux",
+      "competitor": "Its own app on iPhone, Android and Mac, plus the web; Anthropic says it's working on messaging it from more platforms"
+    },
+    {
+      "feature": "Working on its own",
+      "gaia": "Runs on a schedule or as soon as something happens in Gmail, your calendar, Slack, GitHub or Linear, and sends a daily brief",
+      "competitor": "Checks your connected apps every few hours, so it may not see something urgent right away"
+    },
+    {
+      "feature": "Websites and paying",
+      "gaia": "Drives a real browser and hands you the page when it's time to log in or pay",
+      "competitor": "Uses its own cloud browser, or your Chrome with permission; pays through Link or Shop Pay in some countries"
+    },
+    {
+      "feature": "Asking first",
+      "gaia": "Asks before anything other people will see or that can't be undone, such as sending, posting, paying or deleting",
+      "competitor": "Designed to ask before steps such as sending an email or paying; scheduled tasks won't always ask first"
+    },
+    {
+      "feature": "Memory",
+      "gaia": "Remembers people, promises and preferences wherever you talk to it; you can view, edit and delete what it knows",
+      "competitor": "Shares the memory, skills and plugins of your Claude account; you can reset what it remembers"
+    },
+    {
+      "feature": "Connections",
+      "gaia": "Gmail, Outlook, Slack, Notion, GitHub, Linear, HubSpot and more, plus any remote MCP server",
+      "competitor": "More than 15,000 connectors and plugins in the Claude Marketplace"
+    },
+    {
+      "feature": "Code and hosting",
+      "gaia": "Public code under the PolyForm Noncommercial license, which you can run on your own server with Docker",
+      "competitor": "Closed, and runs on Anthropic's cloud"
+    },
+    {
+      "feature": "Price",
+      "gaia": "One Pro plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting is free for personal, noncommercial use",
+      "competitor": "Included with Claude Pro, Max, Ultra and Team and uses the same limits; no free plan"
+    }
+  ],
+  "gaiaAdvantages": [
+    "Lives in the chat apps you already use, with nothing new to open",
+    "Reacts when something happens in a connected app, as well as on a schedule",
+    "Made for life as well as work: trips, refunds, presents, plans",
+    "Desktop apps for Windows and Linux as well as macOS",
+    "Public code you can read and host yourself"
+  ],
+  "competitorAdvantages": [
+    "No extra cost if you already pay for Claude",
+    "A far bigger catalogue of connectors and plugins",
+    "Works with your Claude projects and Claude Code sessions",
+    "Strong at long documents, financial models and prototypes"
+  ],
+  "verdict": "Choose Claude Duet if you live in Claude already and want a chief of staff for office work. Choose GAIA if you want one assistant for work and life that you can text from any chat app, and code you can inspect and host.",
+  "faqs": [
+    {
+      "question": "What is the main difference between GAIA and Claude Duet?",
+      "answer": "Duet is an agent for work that lives in its own app and on the web. GAIA is for work and life, and you reach it from iMessage, WhatsApp, Telegram, Slack, Discord, the web or the desktop. GAIA's code is also public, so you can host it yourself."
+    },
+    {
+      "question": "Is Claude Duet included with Claude Pro?",
+      "answer": "Yes. It comes with Pro, Max, Ultra and Team at no extra cost and shares your plan's usage limits. Its background work counts toward your weekly limit, and the morning brief and check-ins pause when you reach it. The free Claude plan doesn't include it."
+    },
+    {
+      "question": "Can I text Claude Duet on WhatsApp or iMessage?",
+      "answer": "Not as of December 25, 2026. You use it in its own app or at claude.ai/duet, and Anthropic says it's working on messaging it from more platforms. GAIA already works in both, along with Telegram, Slack and Discord."
+    },
+    {
+      "question": "How does Claude Duet compare with Muse and Grok Bot?",
+      "answer": "Duet is the most office-minded of the three and needs a paid Claude plan. Muse, from Meta, is aimed at personal errands and is free to start. Grok Bot gives you a team of bots, each with one job. GAIA is a single assistant that covers work and life from your chat apps."
+    }
+  ],
+  "relatedPersonas": [
+    "startup-founders",
+    "small-business-owners"
+  ]
+}

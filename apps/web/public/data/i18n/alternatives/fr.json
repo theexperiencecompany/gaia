@@ -3838,6 +3838,264 @@
       }
     ]
   },
+  "meta-muse": {
+    "name": "Meta Muse",
+    "tagline": "Déléguez depuis la messagerie de votre choix, avec un code ouvert à tous les regards.",
+    "metaTitle": "Alternative à Meta Muse, par message et auto-hébergée",
+    "metaDescription": "Une alternative à Meta Muse ? GAIA marche dans iMessage, WhatsApp, Telegram, Slack et Discord, n’entraîne rien sur vos données, et s’auto-héberge.",
+    "keywords": [
+      "alternative meta muse",
+      "alternative à muse",
+      "alternative muse ia",
+      "alternative muse open source",
+      "applications comme meta muse",
+      "alternative meta muse pour android"
+    ],
+    "painPoints": [
+      "On lui parle dans sa propre application, sur le web ou dans WhatsApp : iMessage, Telegram, Slack et Discord sont donc exclus",
+      "Il arrive pays par pays, et l’Inde l’a eu sur iPhone avant Android",
+      "Vos conversations peuvent servir à entraîner l’IA de Meta, sauf si vous refusez",
+      "Il ne tourne que dans le cloud de Meta, et le code est fermé",
+      "Vous ne voulez peut-être pas confier vos e-mails et votre agenda à l’entreprise derrière Facebook et Instagram"
+    ],
+    "whyPeopleLook": "Muse a bien montré l’intérêt de déléguer : demandez-lui de réserver le voyage ou de relancer pour le remboursement, et il s’y met. Ceux qui cherchent ailleurs aiment souvent l’idée et la veulent à d’autres conditions. Certains ne veulent pas que Meta détienne leurs e-mails, leur agenda et leurs identifiants. D’autres vivent dans iMessage, Telegram ou Slack. D’autres attendent qu’il arrive dans leur pays ou sur leur téléphone, car Meta le déploie zone par zone. Et certains ont besoin d’aide au travail, dans les outils de leur équipe.",
+    "gaiaReplaces": [
+      "Les démarches sur des sites web, comme les réservations, les formulaires et les comparaisons de prix",
+      "Les e-mails que vous voulez faire rédiger, valider avec vous, puis envoyer",
+      "La préparation d’un voyage, d’un dîner ou d’un objectif plus grand, relances comprises",
+      "Des rappels et des coups de pouce qui arrivent avant que vous y pensiez"
+    ],
+    "gaiaAdvantages": [
+      "Écrivez-lui sur iMessage, WhatsApp, Telegram, Slack ou Discord, avec une seule mémoire partout",
+      "GAIA ne vend jamais vos données et n’entraîne aucune IA dessus",
+      "Fonctionne dans Notion, Linear, GitHub, HubSpot et les autres outils dont votre travail dépend",
+      "Dites une fois qu’une tâche est hebdomadaire et il la répète pour vous",
+      "Un code public, et vous pouvez faire tourner l’ensemble sur votre propre serveur"
+    ],
+    "migrationSteps": [
+      "Notez les trois choses que vous demandez le plus à Muse",
+      "Connectez vos e-mails, votre agenda et les applications que ces tâches utilisent",
+      "Associez votre messagerie principale et envoyez la première tâche à GAIA",
+      "Demandez à Muse ce qu’il retient de vous, puis donnez à GAIA ce qui mérite d’être gardé"
+    ],
+    "faqs": [
+      {
+        "question": "Quelle est la meilleure alternative à Meta Muse ?",
+        "answer": "Cela dépend de la raison de votre départ. Pour le travail et la vie dans un seul assistant, à qui écrire depuis n’importe quelle messagerie et à héberger vous-même, essayez GAIA. Pour le travail de bureau dans Claude, regardez Claude Duet. Pour une équipe de bots, regardez Grok Bot. Si la gratuité compte avant tout, Muse reste difficile à battre."
+      },
+      {
+        "question": "Existe-t-il une alternative open source à Meta Muse ?",
+        "answer": "Le code de GAIA est public sous licence PolyForm Noncommercial. Vous pouvez le lire, le modifier et le faire tourner gratuitement sur votre propre serveur pour un usage personnel et non commercial. Les entreprises ont besoin d’une licence entreprise ou de l’offre hébergée."
+      },
+      {
+        "question": "Combien coûte GAIA par rapport à Muse ?",
+        "answer": "La version hébergée de GAIA coûte ${{PRO_MONTHLY_PRICE}}/mois. Muse est gratuit pour l’essentiel des besoins, avec des offres payantes pour un usage plus intensif. GAIA auto-hébergé n’a pas d’abonnement pour un usage non commercial ; vous payez les modèles d’IA qu’il appelle."
+      },
+      {
+        "question": "GAIA peut-il faire des achats pour moi comme Muse ?",
+        "answer": "GAIA peut trouver ce que vous voulez, remplir le panier et vous amener à la page de paiement, puis c’est vous qui payez. Muse peut finaliser l’achat pour vous via Link après votre accord : sur ce point, il va un peu plus loin."
+      }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Messageries",
+        "gaia": "iMessage, WhatsApp, Telegram, Slack et Discord",
+        "competitor": "WhatsApp"
+      },
+      {
+        "feature": "Ordinateurs",
+        "gaia": "Le web, plus des applications de bureau pour macOS, Windows et Linux",
+        "competitor": "Le web et une application de bureau"
+      },
+      {
+        "feature": "Outils de travail",
+        "gaia": "Slack, Notion, Linear, GitHub, HubSpot et tout serveur MCP distant",
+        "competitor": "E-mail, agenda, Instagram et marques marchandes, d’autres étant ajoutés"
+      },
+      {
+        "feature": "Entraînement sur vos données",
+        "gaia": "Jamais",
+        "competitor": "Elles peuvent servir à l’IA de Meta, sauf si vous refusez"
+      },
+      {
+        "feature": "Le faire tourner vous-même",
+        "gaia": "Oui, avec Docker",
+        "competitor": "Non, il tourne dans le cloud de Meta"
+      }
+    ]
+  },
+  "claude-duet": {
+    "name": "Claude Duet",
+    "tagline": "La même longueur d’avance sur votre journée, dans les messageries que vous avez déjà.",
+    "metaTitle": "Alternative à Claude Duet, pour le travail et la vie",
+    "metaDescription": "Une alternative à Claude Duet ? GAIA prend les devants, répond sur iMessage, WhatsApp, Telegram et Slack, et tourne sous Windows, Linux et macOS.",
+    "keywords": [
+      "alternative claude duet",
+      "alternatives à claude duet",
+      "alternative open source à claude duet",
+      "claude duet pour windows",
+      "applications comme claude duet",
+      "assistant ia proactif"
+    ],
+    "painPoints": [
+      "Pas encore disponible si votre offre est facturée dans l’EEE, au Royaume-Uni ou en Suisse",
+      "Le travail en arrière-plan compte dans votre limite hebdomadaire Claude, et le point du matin comme les vérifications se mettent en pause quand vous l’atteignez",
+      "Il vérifie vos applications toutes les quelques heures, une urgence peut donc attendre",
+      "Impossible pour l’instant de lui écrire sur iMessage, WhatsApp ou Telegram",
+      "Pas d’application Windows ni Linux, seulement le web, et l’application Mac exige une puce Apple silicon"
+    ],
+    "whyPeopleLook": "Claude Duet est bon dans la partie de la journée que personne n’aime : rattraper le retard, préparer les réunions, relancer. Les raisons de chercher autre chose sont pratiques. Il n’est pas encore disponible dans l’EEE, au Royaume-Uni ni en Suisse. Il demande une offre Claude payante, et son travail en arrière-plan puise dans les mêmes limites que vos discussions. Il occupe une application de plus. Et il est conçu pour le travail, alors que la moitié de ce que vous avez en tête concerne le reste de votre vie.",
+    "gaiaReplaces": [
+      "Le point du matin sur ce qui vous attend aujourd’hui",
+      "Les relances, la préparation de réunions et des réponses rédigées, à valider par vous",
+      "Les recherches, présentations, tableurs et documents réalisés pendant votre absence",
+      "Les tâches hebdomadaires que vous auriez sinon planifiées"
+    ],
+    "gaiaAdvantages": [
+      "Répond sur iMessage, WhatsApp, Telegram, Slack et Discord",
+      "Démarre dès qu’il se passe quelque chose dans une application connectée",
+      "S’occupe aussi de la vie privée : un remboursement, un voyage, un cadeau pour samedi",
+      "Applications de bureau pour macOS, Windows et Linux",
+      "Un code public, et vous pouvez le faire tourner sur votre propre serveur avec le modèle d’IA de votre choix"
+    ],
+    "migrationSteps": [
+      "Listez les vérifications et les routines sur lesquelles vous comptez dans Duet",
+      "Connectez à GAIA les mêmes e-mails, agenda et applications de travail",
+      "Décrivez chaque routine à GAIA en une phrase, avec le jour et l’heure",
+      "Associez votre messagerie préférée pour que le point arrive là où vous le lirez"
+    ],
+    "faqs": [
+      {
+        "question": "Que puis-je utiliser à la place de Claude Duet en Europe ou au Royaume-Uni ?",
+        "answer": "Anthropic dit travailler à son arrivée dans l’EEE, au Royaume-Uni et en Suisse, avec une liste d’attente pour l’instant. En attendant, GAIA vous offre un point quotidien, des relances et du travail fait en arrière-plan, et vous pouvez aussi l’héberger sur votre propre serveur."
+      },
+      {
+        "question": "Existe-t-il une alternative open source à Claude Duet ?",
+        "answer": "Le code de GAIA est public sous licence PolyForm Noncommercial : vous pouvez le lire et l’auto-héberger gratuitement pour un usage personnel et non commercial. Il fonctionne avec OpenAI, OpenRouter, Gemini, toute passerelle compatible ou un modèle local via Ollama."
+      },
+      {
+        "question": "GAIA a-t-il des limites d’usage ?",
+        "answer": "Oui. L’offre hébergée coûte ${{PRO_MONTHLY_PRICE}}/mois avec un quota mensuel. Si vous hébergez GAIA vous-même, vos limites sont celles de votre fournisseur d’IA."
+      },
+      {
+        "question": "GAIA fonctionne-t-il sous Windows ?",
+        "answer": "Oui. GAIA a des applications de bureau pour Windows, macOS et Linux, et fonctionne dans tous les navigateurs. Claude Duet a une application Mac ; sous Windows, on l’utilise dans le navigateur."
+      }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Messageries",
+        "gaia": "iMessage, WhatsApp, Telegram, Slack et Discord",
+        "competitor": "Aucune pour l’instant ; on lui écrit dans sa propre application"
+      },
+      {
+        "feature": "Ordinateurs",
+        "gaia": "Le web, plus des applications de bureau pour macOS, Windows et Linux",
+        "competitor": "Le web, plus une application Mac pour Apple silicon"
+      },
+      {
+        "feature": "Vitesse de réaction",
+        "gaia": "Au moment où l’événement survient dans une application connectée, ou à heure fixe",
+        "competitor": "Toutes les quelques heures, ou à heure fixe"
+      },
+      {
+        "feature": "Point fort",
+        "gaia": "Le travail et la vie au même endroit",
+        "competitor": "Le travail de bureau : documents, modèles, présentations et préparation de réunions"
+      },
+      {
+        "feature": "Le faire tourner vous-même",
+        "gaia": "Oui, avec Docker",
+        "competitor": "Non, il tourne dans le cloud d’Anthropic"
+      }
+    ]
+  },
+  "grok-bot": {
+    "name": "Grok Bot",
+    "tagline": "Un seul assistant qui vous connaît, sans équipe de bots à diriger.",
+    "metaTitle": "Alternative à Grok Bot : un assistant, pas une équipe",
+    "metaDescription": "Une alternative à Grok Bot ? GAIA est un seul assistant pour le travail et la vie. Écrivez-lui sur WhatsApp, iMessage ou Telegram : il demande avant d’agir.",
+    "keywords": [
+      "alternative grok bot",
+      "alternatives à grok bot",
+      "alternatives open source à grok bot",
+      "alternative à grok bot pour android",
+      "applications comme grok bot",
+      "assistant ia personnel"
+    ],
+    "painPoints": [
+      "Vous dirigez une équipe : choisir les bots, donner à chacun une mission et tenir leurs règles à jour",
+      "La plupart des actions partent toutes seules, sauf si vous ajoutez une règle pour être consulté d’abord",
+      "Pas de page mémoire pour un bot personnel : vous lui demandez dans la discussion ce qu’il sait",
+      "WhatsApp, Telegram et Discord ne figurent pas parmi les canaux cités dans sa documentation",
+      "Vous ne pouvez ni choisir le modèle d’IA ni le faire tourner sur votre propre serveur"
+    ],
+    "whyPeopleLook": "Grok Bot est puissant, et il vous demande quelque chose en retour. Vous décidez de quels bots vous avez besoin, donnez à chacun une mission et écrivez les règles de ce qu’il peut faire sans vous consulter. Pour une entreprise au travail répétitif, cela vaut la peine. Pour une personne seule aux journées pleines, on peut avoir l’impression de devenir manager. Ceux qui cherchent une alternative veulent en général le travail fini sans équipe à diriger, un contrôle plus clair sur ce qui part en leur nom, ou un assistant qui n’est pas lié à un abonnement X.",
+    "gaiaReplaces": [
+      "Un bot pour la boîte mail, un pour la recherche et un pour les voyages, par un seul assistant qui fait les trois",
+      "Les routines à répéter chaque jour ou chaque semaine",
+      "Le travail sur des sites qui n’ont pas de connexion dédiée",
+      "Les résumés du matin de vos e-mails, de votre agenda et de vos discussions"
+    ],
+    "gaiaAdvantages": [
+      "Rien à concevoir : dites ce qu’il vous faut et il planifie les étapes",
+      "Demande avant d’envoyer, de publier, de payer ou de supprimer, dès le premier jour",
+      "Une seule mémoire que vous pouvez ouvrir, modifier et supprimer",
+      "Fonctionne dans WhatsApp, Telegram et Discord en plus d’iMessage et Slack",
+      "Un code public, et vous pouvez l’héberger avec le modèle d’IA de votre choix"
+    ],
+    "migrationSteps": [
+      "Listez vos bots et la seule tâche que chacun accomplit vraiment",
+      "Connectez à GAIA les applications que ces tâches utilisent",
+      "Envoyez chaque tâche à GAIA en une phrase et dites à quelle fréquence la lancer",
+      "Demandez à chaque bot ce qu’il retient de vous, et donnez à GAIA ce qui compte"
+    ],
+    "faqs": [
+      {
+        "question": "Quelle est la meilleure alternative à Grok Bot ?",
+        "answer": "Si vous voulez un seul assistant pour le travail et la vie, à qui écrire par message, essayez GAIA. Si vous voulez un agent pour le travail de bureau et payez déjà Claude, regardez Claude Duet. Pour une aide gratuite aux démarches personnelles, regardez Muse de Meta. S’il vous faut de nombreux bots travaillant en équipe, Grok Bot reste celui qui est fait pour ça."
+      },
+      {
+        "question": "Existe-t-il une alternative open source à Grok Bot ?",
+        "answer": "Le code de GAIA est public sous licence PolyForm Noncommercial. Vous pouvez l’auto-héberger gratuitement pour un usage personnel et non commercial, avec OpenAI, OpenRouter, Gemini ou un modèle local via Ollama."
+      },
+      {
+        "question": "GAIA peut-il mener plusieurs tâches à la fois comme Grok Bot ?",
+        "answer": "Oui. GAIA mène des tâches en arrière-plan, côte à côte, pendant que vous continuez à lui parler. La différence : vous avez affaire à un seul assistant, et vous n’avez jamais à décider quel bot reçoit quelle tâche."
+      },
+      {
+        "question": "Faut-il un abonnement X pour utiliser GAIA ?",
+        "answer": "Non. GAIA a sa propre offre à ${{PRO_MONTHLY_PRICE}}/mois. Grok Bot est inclus dans les offres Premium, Super et Ultra de X."
+      }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "À qui vous avez affaire",
+        "gaia": "Un seul assistant",
+        "competitor": "Plusieurs bots, chacun avec sa mission et sa mémoire"
+      },
+      {
+        "feature": "Messageries",
+        "gaia": "iMessage, WhatsApp, Telegram, Slack et Discord",
+        "competitor": "iMessage, Slack, Teams et X Chat"
+      },
+      {
+        "feature": "Avant d’agir en votre nom",
+        "gaia": "Demande par défaut, et vous pouvez lui dire de ne plus demander pour un type de tâche",
+        "competitor": "Se contrôle lui-même par défaut, et vous ajoutez des règles pour être consulté"
+      },
+      {
+        "feature": "Point fort",
+        "gaia": "Le travail et la vie d’une personne",
+        "competitor": "Le travail répétitif à l’échelle d’une entreprise"
+      },
+      {
+        "feature": "Le faire tourner vous-même",
+        "gaia": "Oui, avec Docker",
+        "competitor": "Non, il tourne dans le cloud de son éditeur"
+      }
+    ]
+  },
   "dot-app": {
     "name": "Dot",
     "tagline": "Le compagnon est parti. L'habitude peut rester.",

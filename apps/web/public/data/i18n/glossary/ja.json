@@ -4899,6 +4899,111 @@
       }
     ]
   },
+  "meta-muse": {
+    "term": "Meta Muse",
+    "metaTitle": "Meta Museとは？料金、対応国、WhatsAppでの使い方",
+    "metaDescription": "Meta Museは予約や買い物、メール送信を代わりに行うパーソナルAIエージェントです。できること、料金、使える国、WhatsAppでの使い方を紹介します。",
+    "definition": "Museは、MetaのパーソナルAIエージェントです。専用アプリ、Web、またはWhatsAppでやってほしいことを伝えると、クラウド上の専用コンピュータで作業します。メールの送信や購入の前には確認します。",
+    "extendedDescription": "Museは2026年9月8日に米国で公開されました。その後、10月にシンガポール、12月7日にEU、12月中旬にインドへ広がりました。対象は18歳以上で、インドではiPhoneとWhatsAppから始まり、Androidは後から対応する予定です。\n\nできること：ブラウザを開き、フォームに入力し、旅行を予約し、メールを送り、買い物をします。お金を貯める、旅行を計画するといった長期の目標にも取り組みます。アプリを閉じても作業は続きます。家族の予定表や貯金の記録ツールなど、「スペース」と呼ばれる小さなツールを作ることもできます。12月21日からは、Muse Networkで自分のMuseが友人のMuseと予定を調整できます。\n\n料金：Metaによると、一般的な使い方の大半は無料です。PowerとMaximumという2つの有料プランでは、利用できる量が増えます。\n\n安全の仕組み：各ユーザーのMuseは専用の仮想マシンで動きます。外部に影響する操作はすべて、Sentinelという別のエージェントの承認が必要で、慎重さが必要な操作の前にはMuseがあなたに確認します。Metaは、パスワードやカード情報は見えず、チャットが広告システムに共有されることもないとしています。チャットをMetaのAI学習に使わせないようオプトアウトもできます。",
+    "keywords": [
+      "meta muse",
+      "meta museとは",
+      "muse ai meta",
+      "muse エージェント",
+      "meta muse 料金",
+      "meta muse インド",
+      "muse whatsapp"
+    ],
+    "howGaiaUsesIt": "MuseとGAIAは同じ種類のものです。作業を実行し、その前にあなたに確認するパーソナルアシスタントです。GAIAは別の会社が作っていて、WhatsAppに加えてiMessage、Telegram、Slack、Discordなど、より多くの場所で使えます。コードは公開されているので、自分のサーバーで動かせます。",
+    "faqs": [
+      {
+        "question": "Meta Museは無料ですか？",
+        "answer": "Metaによると、一般的な使い方の大半は無料です。PowerとMaximumの2つの有料プランで利用量を増やせます。TechCrunchの報道では、米国での公開時には、使い始めるのに支払いカードの登録を求められました。"
+      },
+      {
+        "question": "Meta Museはインドで使えますか？",
+        "answer": "はい。2026年12月中旬から、18歳以上の人が使えます。iPhoneとWhatsAppから始まり、MetaはAndroidにもまもなく対応するとしています。Zomato、Swiggy、Blinkit、MakeMyTripなどのインドのサービスと連携します。"
+      },
+      {
+        "question": "WhatsAppでMuseを使うにはどうすればいいですか？",
+        "answer": "別のアプリをダウンロードしなくても、WhatsApp内で登録してチャットできます。ほかのチャットと並んで表示され、Metaによると、Museが見るのはそのチャットであなたが共有した内容だけです。"
+      },
+      {
+        "question": "Meta AIとMuseの違いは何ですか？",
+        "answer": "Meta AIは、Facebook、Instagram、WhatsApp内で質問に答えるアシスタントです。Museは専用のコンピュータとブラウザを持つエージェントなので、作業を最初から最後まで実行できます。"
+      }
+    ]
+  },
+  "claude-duet": {
+    "term": "Claude Duet",
+    "metaTitle": "Claude Duetとは？対応プラン、利用できる国、利用の制限",
+    "metaDescription": "Claude Duetは、頼む前に作業を始めるAnthropicのエージェントです。含まれるClaudeのプラン、使える地域、できることと、できないことを紹介します。",
+    "definition": "Claude Duetは、Anthropicの仕事向けの先回り型エージェントです。連携アプリを確認し、毎朝まとめを送り、クラウド上の専用コンピュータとブラウザを使って、頼まれる前に作業を始めます。",
+    "extendedDescription": "DuetはClaudeとは別のアプリで、アカウント、記憶、連携は共通です。Claudeではあなたがチャットを開いて質問しますが、Duetは向こうから先にメッセージを送ります。2026年10月に研究プレビューとして始まり、12月10日に正式版となって、ウェイトリストもなくなりました。\n\nできること：毎朝、その日の予定と優先事項をまとめます。数時間ごとに連携アプリを確認し、返信を下書きし、止まっているやり取りにはフォローアップします。調査レポート、財務モデル、スライド資料などの大きな仕事も任せられ、作業中はアプリを閉じてもかまいません。\n\n利用できる人：153か国のClaudeのPro、Max、Ultra、Teamプランのユーザーです。EEA、英国、スイスはまだ対象外です。iPhone、Android、Appleシリコン搭載Mac、Webで使えます。\n\nできないこと・制限：プランの利用上限を共有し、週間の上限に達すると朝のまとめと定期チェックは一時停止します。電話をかけたり、ほかの人にメッセージを送ったりはしません。メールの送信や支払いの前に確認する設計ですが、予約したタスクでは必ず事前に確認するとは限りません。",
+    "keywords": [
+      "claude duet",
+      "claude duetとは",
+      "claude duet 料金",
+      "claude duet ウェイトリスト",
+      "claude duet windows",
+      "claude duet アプリ",
+      "claude duet claude 違い"
+    ],
+    "howGaiaUsesIt": "GAIAも同じ考え方で動きます。必要なことに気づいて作業を進め、何かを外に出す前にはあなたに確認します。iMessage、WhatsApp、Telegram、Slack、Discordから使え、仕事と同じくらい生活のためにも作られています。コードは公開されていて、自分でホストできます。",
+    "faqs": [
+      {
+        "question": "Claude Duetの料金はいくらですか？",
+        "answer": "追加料金はありません。Pro、Max、Ultra、Teamの各プランに含まれ、ほかの機能と利用上限を共有します。無料プランには含まれません。Enterpriseの顧客は、プライベートベータへの参加を申し込めます。"
+      },
+      {
+        "question": "Claude Duetにはまだウェイトリストがありますか？",
+        "answer": "対応国では不要です。2026年12月10日に廃止されました。EEA、英国、スイスで請求されるプランの場合は、Anthropicが提供に向けて準備している間、ウェイトリストに登録できます。"
+      },
+      {
+        "question": "Claude DuetはWindowsで使えますか？",
+        "answer": "claude.ai/duetから、ブラウザでのみ使えます。デスクトップアプリは、macOS 26.5以降を搭載したAppleシリコンのMac向けです。iPhoneとAndroidのアプリもあります。"
+      },
+      {
+        "question": "ClaudeとClaude Duetの違いは何ですか？",
+        "answer": "Claudeは、あなたがチャットを開いて一緒に考えるのを待ちます。Duetは、まとめ、フォローアップ、仕上げた下書きを持って向こうから来て、バックグラウンドで作業を続けます。記憶、スキル、プラグインは両方で共通です。"
+      }
+    ]
+  },
+  "grok-bot": {
+    "term": "Grok Bot",
+    "metaTitle": "Grok Botとは？プラン、iMessage対応、Grokとの違い",
+    "metaDescription": "Grok BotはGrokとは別のアプリで、AIチームメイトがクラウド上の専用コンピュータで働きます。含まれるプラン、使える場所、違いを紹介します。",
+    "definition": "Grok Botは、Grokの開発元によるアプリで、「ボット」と呼ばれるAIチームメイトを持てます。ボットはそれぞれ担当があり、ノートパソコンを閉じていても、あなたのアプリとクラウド上の共有コンピュータで働きます。",
+    "extendedDescription": "Grok Botは、2026年8月11日にベータ版として公開されました。チャットボットのGrokとは別のアプリですが、開発会社は同じで、現在はサブスクリプションも共通です。\n\nできること：ボットを追加して担当を1つ与え、どんなときに確認するかを伝えます。あるボットは受信トレイを整理し、別のボットは営業の見込み客を調べ、また別のボットは週次レポートを作る、といった使い方ができます。ボット同士で仕事を引き継ぎ、一度やって見せれば作業を覚え、ビデオ会議に参加し、スケジュールに沿って仕事を繰り返します。\n\n使える場所：macOS、Windows、Linux向けのデスクトップアプリと、iPhone、Androidです。Slack、Microsoft Teams、X Chat、そして2026年12月22日からはグループチャットを含むiMessageでも、ボットと話せます。\n\n安全の仕組み：Auto Reviewという機能が、各操作を実行前に確認します。ほとんどはそのまま実行され、一部は承認を求めるカードが表示されます。必ず承認を待つ操作は、自分でルールを追加できます。すべてのボットは同じクラウドコンピュータ、ファイル、ログイン情報を共有するため、ボットを分けても情報が互いに隔離されるわけではありません。",
+    "keywords": [
+      "grok bot",
+      "grok botとは",
+      "grok bot 料金",
+      "grok bot grok 違い",
+      "grok と grok bot の違い",
+      "grok bot imessage",
+      "grok bot プラン"
+    ],
+    "howGaiaUsesIt": "GAIAは同じような仕事を、チームではなく1つのアシスタントでこなします。必要なことを伝えれば手順を組み立てて複数の仕事を並行して進め、あなたの名前で何かを外に出す前には確認します。iMessageとSlackで使え、WhatsApp、Telegram、Discordにも対応しています。",
+    "faqs": [
+      {
+        "question": "GrokとGrok Botの違いは何ですか？",
+        "answer": "Grokはチャットで質問に答えます。Grok Botは仕事を実行します。Webサイトにサインインし、あなたのアプリで作業し、仕上げた成果を持って戻ってきます。2つは別々のアプリです。"
+      },
+      {
+        "question": "Grok Botはどのプランに含まれていますか？",
+        "answer": "XのサブスクリプションのPremium、Super、Ultraで、個人でもチームの席でも使えます。FreeとPlusには含まれません。SuperGrokや有料のGrok Buildプランなど、一部の旧プランにも含まれます。Enterpriseの顧客は担当のアカウントチームを通じて利用します。"
+      },
+      {
+        "question": "Grok BotはiMessageで使えますか？",
+        "answer": "はい、2026年12月22日から使えます。Appleのメッセージアプリでボットにメッセージを送ったり、グループチャットに追加したりできます。iPhone版アプリの最新バージョンが必要です。"
+      },
+      {
+        "question": "Grok BotはAndroidやWindowsで使えますか？",
+        "answer": "はい。Android 9以降とiPhone向けのアプリ、Windows、macOS、Linux向けのデスクトップアプリがあります。どれからでも同じボットとチャットを利用できます。"
+      }
+    ]
+  },
   "dot-app": {
     "term": "Dot",
     "metaTitle": "Dotアプリとは？サービス終了の経緯とおすすめの移行先",

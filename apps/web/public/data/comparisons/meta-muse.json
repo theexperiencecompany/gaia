@@ -1,0 +1,102 @@
+{
+  "slug": "meta-muse",
+  "name": "Meta Muse",
+  "domain": "muse.ai",
+  "tagline": "Meta's personal agent, in its own app and in WhatsApp",
+  "description": "Muse is Meta's personal AI agent: it books, shops and sends email from its own computer in the cloud. GAIA does that kind of work from iMessage, WhatsApp, Telegram, Slack and Discord too, and its code is public.",
+  "metaTitle": "Meta Muse vs GAIA: Which AI Agent Fits You?",
+  "metaDescription": "Meta Muse is free to start and lives in its own app and WhatsApp. GAIA adds iMessage, Telegram, Slack, Discord and public code. See where each one wins.",
+  "keywords": [
+    "meta muse vs gaia",
+    "gaia vs muse",
+    "meta muse comparison",
+    "muse ai agent",
+    "meta muse vs claude duet",
+    "meta muse vs grok bot",
+    "personal ai agent"
+  ],
+  "intro": "Muse is the personal agent Meta launched in the US on September 8, 2026. You tell it what you want done and it does the work: it opens a browser, fills in forms, books travel, sends email and shops, then comes back when it needs a yes. You talk to it in its own app, at muse.ai or inside WhatsApp, and most people can use it for free.\n\nGAIA does the same kind of work and meets you in more places. You can text it on iMessage, WhatsApp, Telegram, Slack or Discord, or open the web and desktop apps, and it remembers you across all of them. It also works in the tools a job runs on, such as Gmail, Slack, Notion, Linear and GitHub.\n\nThe short answer: pick Muse for personal errands and shopping at no cost. Pick GAIA if work and life land in the same pile, or if you want an assistant whose code you can read and run yourself.",
+  "rows": [
+    {
+      "feature": "What it is",
+      "gaia": "A personal assistant for work and life: hand it research, bookings, documents or follow-ups and it comes back with the job done",
+      "competitor": "A personal agent for everyday goals: booking travel, shopping, sending email, lowering a bill or planning a trip"
+    },
+    {
+      "feature": "Where you talk to it",
+      "gaia": "iMessage, WhatsApp, Telegram, Slack and Discord, plus web and desktop apps for macOS, Windows and Linux",
+      "competitor": "Its own app on phone and desktop, muse.ai, and WhatsApp"
+    },
+    {
+      "feature": "Working on its own",
+      "gaia": "Runs on a schedule or when something happens in Gmail, your calendar, Slack, GitHub or Linear, and sends a daily brief",
+      "competitor": "Keeps working after you close the app, suggests ideas unprompted and returns when something changes"
+    },
+    {
+      "feature": "Websites and paying",
+      "gaia": "Drives a real browser and hands you the page when it's time to log in or pay",
+      "competitor": "Has its own cloud computer and browser, and can check out through Link with a one-time card number"
+    },
+    {
+      "feature": "Asking first",
+      "gaia": "Asks before anything other people will see or that can't be undone, such as sending, posting, paying or deleting",
+      "competitor": "Asks before sensitive actions such as sending an email or buying something; a second agent, Sentinel, has to approve outside actions"
+    },
+    {
+      "feature": "Memory",
+      "gaia": "Remembers people, promises and preferences wherever you talk to it; you can view, edit and delete what it knows",
+      "competitor": "Remembers what matters to you; you can read, edit or delete it, or tell it to forget"
+    },
+    {
+      "feature": "Your data",
+      "gaia": "GAIA never sells it or trains AI on it; whatever a task needs is sent to the outside AI model doing the work",
+      "competitor": "Kept in your own virtual machine and away from Meta's ad systems, says Meta; you can opt out of AI training"
+    },
+    {
+      "feature": "Code and hosting",
+      "gaia": "Public code under the PolyForm Noncommercial license, which you can run on your own server with Docker",
+      "competitor": "Closed, and runs on Meta's cloud"
+    },
+    {
+      "feature": "Price",
+      "gaia": "One Pro plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting is free for personal, noncommercial use",
+      "competitor": "Free for most of what people need, with two paid plans for heavier use"
+    }
+  ],
+  "gaiaAdvantages": [
+    "Lives in iMessage, Telegram, Slack and Discord as well as WhatsApp",
+    "Works in your job's tools: Slack, Notion, Linear, GitHub, HubSpot and any remote MCP server",
+    "Starts by itself on a schedule or when something happens in a connected app",
+    "Desktop apps for macOS, Windows and Linux",
+    "Public code you can read and host yourself"
+  ],
+  "competitorAdvantages": [
+    "Free for most of what people need",
+    "Pays for things through Link, with purchase protection on eligible orders",
+    "Muse Network lets your agent plan with your friends' agents",
+    "Ready-made connections to shops and local brands, including many in India"
+  ],
+  "verdict": "Choose Muse if you mostly want help with shopping, trips and personal goals, and free matters most. Choose GAIA if you want one assistant for work and life, reachable from whichever chat app you already use, with code you can inspect and host.",
+  "faqs": [
+    {
+      "question": "What is the main difference between GAIA and Meta Muse?",
+      "answer": "Reach and openness. Muse lives in its own app, on the web and in WhatsApp, and runs on Meta's cloud. GAIA also works in iMessage, Telegram, Slack and Discord, connects to work tools such as Notion, Linear and GitHub, and its code is public, so you can host it yourself."
+    },
+    {
+      "question": "Do I have to pay for GAIA?",
+      "answer": "Yes. Hosted GAIA is one paid plan at ${{PRO_MONTHLY_PRICE}}/month. Muse is free for most of what people need. If you want GAIA without a subscription, you can self-host it free for personal, noncommercial use and pay only for the AI models it calls."
+    },
+    {
+      "question": "Does GAIA work in WhatsApp too?",
+      "answer": "Yes. You link WhatsApp in GAIA's settings and text it like anyone else. The same assistant, with the same memory, also answers in iMessage, Telegram, Slack and Discord."
+    },
+    {
+      "question": "How does Muse compare with Claude Duet and Grok Bot?",
+      "answer": "Muse is aimed at personal life and is free to start. Claude Duet is aimed at work and comes with paid Claude plans. Grok Bot gives you several bots, each with its own job, on X's paid plans. GAIA is one assistant for work and life that you can reach from the chat apps you already use."
+    }
+  ],
+  "relatedPersonas": [
+    "solopreneurs",
+    "startup-founders"
+  ]
+}

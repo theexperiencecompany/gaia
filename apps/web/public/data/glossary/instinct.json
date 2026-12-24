@@ -23,13 +23,16 @@
   "metaDescription": "Instinct is Spear Street's AI agent for travel bookings and errands by text or call. It grew through a waitlist. See how it works and where GAIA fits.",
   "metaTitle": "Instinct AI Agent: Travel and Errands by Text",
   "relatedComparisons": [
+    "instinct",
     "poke"
   ],
   "relatedTerms": [
-    "ai-assistant",
+    "meta-muse",
+    "claude-duet",
+    "grok-bot",
+    "openai-dots",
     "ai-agent",
-    "proactive-ai",
-    "context-awareness"
+    "proactive-ai"
   ],
   "slug": "instinct",
   "term": "Instinct"

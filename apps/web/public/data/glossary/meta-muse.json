@@ -1,0 +1,49 @@
+{
+  "slug": "meta-muse",
+  "term": "Meta Muse",
+  "category": "productivity",
+  "metaTitle": "What Is Meta Muse? Price, Countries and WhatsApp",
+  "metaDescription": "Meta Muse is a personal AI agent that books, shops and sends email for you. See what it does, what it costs, where it's available and how to use WhatsApp.",
+  "definition": "Muse is Meta's personal AI agent. You tell it what you want done, in its own app, on the web or in WhatsApp, and it does the work from its own computer in the cloud, asking before it sends an email or buys something.",
+  "extendedDescription": "Muse launched in the US on September 8, 2026. It then reached Singapore in October, the EU on December 7 and India in mid-December. It's for people aged 18 and over, and in India it started on iPhone and WhatsApp, with Android to follow.\n\nWhat it does: it opens a browser, fills in forms, books travel, sends email, shops and works toward longer goals such as saving money or planning a trip. It keeps going after you close the app. It can also build small tools for you, called spaces, such as a family planner or a savings tracker. Since December 21, Muse Network lets your Muse make plans with a friend's.\n\nWhat it costs: Meta says it's free for most of what people need. Two paid plans, Power and Maximum, give you more usage.\n\nHow it's kept in check: each person's Muse runs in its own virtual machine. A separate agent called Sentinel has to approve anything that reaches the outside world, and Muse asks you before sensitive actions. Meta says it can't see your passwords or card details, and that your chats aren't shared with its ad systems. You can opt out of having them train Meta's AI.",
+  "howGaiaUsesIt": "Muse and GAIA are the same kind of thing: a personal assistant that does the work and checks with you first. GAIA is made by a different company and lives in more places, including iMessage, Telegram, Slack and Discord as well as WhatsApp. Its code is public, so you can run it on your own server.",
+  "keywords": [
+    "meta muse",
+    "what is meta muse",
+    "muse ai meta",
+    "muse agent",
+    "meta muse price",
+    "meta muse india",
+    "muse whatsapp"
+  ],
+  "relatedTerms": [
+    "claude-duet",
+    "grok-bot",
+    "openai-dots",
+    "instinct",
+    "ai-agent"
+  ],
+  "relatedComparisons": [
+    "meta-muse",
+    "meta-ai",
+    "claude-duet"
+  ],
+  "faqs": [
+    {
+      "question": "Is Meta Muse free?",
+      "answer": "Yes, for most of what people need, according to Meta. Two paid plans, Power and Maximum, add more usage. When it launched in the US it asked for a payment card to get started, TechCrunch reported."
+    },
+    {
+      "question": "Is Meta Muse available in India?",
+      "answer": "Yes, since mid-December 2026, for people aged 18 and over. It started on iPhone and inside WhatsApp, and Meta says Android is coming soon. It connects to Indian services such as Zomato, Swiggy, Blinkit and MakeMyTrip."
+    },
+    {
+      "question": "How do I use Muse in WhatsApp?",
+      "answer": "You can sign up and chat with it inside WhatsApp without downloading another app. It then shows up alongside your other chats, and Meta says it sees only what you share with it in that chat."
+    },
+    {
+      "question": "What is the difference between Meta AI and Muse?",
+      "answer": "Meta AI is the assistant that answers questions inside Facebook, Instagram and WhatsApp. Muse is an agent with its own computer and browser, so it can carry out a task from start to finish."
+    }
+  ]
+}
