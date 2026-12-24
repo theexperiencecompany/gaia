@@ -66,6 +66,28 @@ async def test_docker_fails_loud_when_it_cannot_copy_for_another_reason(
     )
 
 
+async def test_docker_reads_an_archive_that_comes_in_pieces_up_to_exactly_the_limit(
+    fake_docker: FakeDocker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    archive = _tar({"gh/hosts.yml": b"token"})
+    monkeypatch.setattr(docker_runner, "MAX_CAPTURE_BYTES", 1000)
+    monkeypatch.setattr(docker_runner, "_MAX_ARCHIVE_BYTES", len(archive))
+    fake_docker.answer("cp", stdout=archive)
+
+    assert await docker_runner.capture("x", ("~/.config/gh",)) == {
+        "~/.config/gh/hosts.yml": b"token"
+    }
+
+
+async def test_docker_words_that_are_not_utf8_still_say_why_a_copy_failed(
+    fake_docker: FakeDocker,
+) -> None:
+    fake_docker.answer("cp", rc=1, stderr=b"daemon \xff gone")
+
+    with pytest.raises(LocalSandboxError, match="daemon \ufffd gone"):
+        await docker_runner.capture("x", ("~/.config/gh",))
+
+
 async def test_docker_stops_copying_a_file_far_past_the_limit(
     fake_docker: FakeDocker, monkeypatch: pytest.MonkeyPatch
 ) -> None:

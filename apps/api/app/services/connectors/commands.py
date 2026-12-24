@@ -239,7 +239,8 @@ def _listed_read(words: list[str], read_commands: list[str]) -> str | None:
     matches: list[list[str]] = [p for p in prefixes if p and words[: len(p)] == p]
     if not matches:
         return None
-    longest = max(matches, key=len)
+    # Each is a prefix of the same words, so any ordering puts the longest last.
+    longest = max(matches, key=len)  # pragma: no mutate
     if any(names_a_change(word) for word in words[len(longest) - 1 :]):
         return None
     return " ".join(longest)

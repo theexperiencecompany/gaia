@@ -409,6 +409,12 @@ class TestCanonicalToolName:
 
         assert await self._name("run-connector", theirs) == "run-connector"
 
+    async def test_a_registry_tools_own_dashed_name_costs_no_resolve(self) -> None:
+        with patch(f"{MODULE}.resolve_tool", AsyncMock()) as resolve:
+            assert await self._name("kept-dash") == "kept-dash"
+
+        resolve.assert_not_awaited()
+
     async def test_a_name_with_no_dash_never_reads_the_registry(self) -> None:
         with patch(f"{MODULE}.get_tool_registry", AsyncMock()) as registry:
             assert await resolver.canonical_tool_name("u1", "run_connector") == "run_connector"

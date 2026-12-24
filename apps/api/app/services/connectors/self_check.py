@@ -119,10 +119,8 @@ def _verdict(result: ConnectorCallResult, tried: str) -> str | None:
                 "Fix the verify args or the key bindings so a wrong key is refused as 401/403 "
                 "(a malformed config, a missing body or a bad path fail first, and so would a real key)."
             )
-        # pragma: no mutate start — listed so a new member fails the type check; falling through does the same
-        case CallFailure.AUTH:
+        case CallFailure.AUTH:  # pragma: no mutate — listed for the type check
             pass
-        # pragma: no mutate end
     return None
 
 

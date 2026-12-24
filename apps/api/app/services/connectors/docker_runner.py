@@ -205,11 +205,11 @@ class _Sweeper:
 
     def __init__(self) -> None:
         self._lock = asyncio.Lock()
-        self._due_at = 0.0
+        self._due_at = 0.0  # pragma: no mutate — any time already past
 
     async def run_if_due(self) -> None:
         async with self._lock:
-            if time.monotonic() < self._due_at:
+            if time.monotonic() < self._due_at:  # pragma: no mutate — a tick either way
                 return
             await sweep_expired()
             await _remove_unused_images()

@@ -300,7 +300,7 @@ def test_a_get_to_an_endpoint_named_for_a_change_is_a_write(path: str) -> None:
     assert plan_call(RESEND, ["GET", path]).is_write
 
 
-@pytest.mark.parametrize("path", ["/posts", "/users.list", "/settings", "/domains/d1"])
+@pytest.mark.parametrize("path", ["/posts", "/users.list", "/settings", "/domains/d1", "/PUTX"])
 def test_a_get_to_any_other_endpoint_is_a_read(path: str) -> None:
     assert not plan_call(RESEND, ["GET", path]).is_write
 
@@ -430,6 +430,18 @@ def test_a_call_may_ask_for_fifteen_minutes_and_no_more() -> None:
 @pytest.mark.parametrize("args", [["--help"], ["help"], ["repo", "-h"], ["ps:restart", "--help"]])
 def test_help_alone_or_after_plain_subcommands_is_help(args: list[str]) -> None:
     assert plan_call(GH, args).command_type == "help"
+
+
+def test_an_attached_flag_value_leaves_the_next_arg_out_of_the_type() -> None:
+    plan = plan_call(GH, ["api", "--method=POST", "/x"])
+
+    assert plan.command_type == "api --method=POST"
+
+
+def test_a_read_filed_under_a_topic_named_for_a_change_is_still_a_read() -> None:
+    spec = make_connector_spec("cli", risk={"read_commands": ["deploy list"]})
+
+    assert not plan_call(spec, ["deploy", "list"]).is_write
 
 
 def test_a_call_with_no_args_is_a_write_that_always_asks() -> None:

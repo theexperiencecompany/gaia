@@ -71,10 +71,10 @@ def _step(state: CliLoginState, login: PendingLogin) -> tuple[str, str] | None:
             return "timed_out", f"The {name} sign-in timed out. Ask me to connect again."
         case CliLoginCancelled():
             return "cancelled", f"The {name} sign-in was cancelled."
-        # pragma: no mutate start — listed so a new member fails the type check; falling through does the same
-        case CliLoginStarting() | CliLoginCompleting():
+        case (
+            CliLoginStarting() | CliLoginCompleting()
+        ):  # pragma: no mutate — listed for the type check
             return None
-        # pragma: no mutate end
 
 
 async def _tell_state(

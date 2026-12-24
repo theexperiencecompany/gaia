@@ -227,6 +227,22 @@ async def test_an_unreadable_connector_call_gets_the_schemas_correction_and_no_c
     real_gate_policy.ledger.register.assert_not_awaited()
 
 
+async def test_an_unreadable_call_to_a_tool_that_no_longer_resolves_is_refused_by_name(
+    real_gate_policy: GateSeams,
+) -> None:
+    gone = AsyncMock(return_value=None)
+    with patch(f"{GATE_MODULE}.gated_tool_object", gone):
+        verdict = await decide_tool_call(
+            make_request(
+                name=EXECUTE_TOOL_NAME,
+                args={"tool_name": RUN_CONNECTOR_TOOL, "data": {"connector_id": CONNECTOR_ID}},
+            )
+        )
+
+    assert last_await(gone).args[1:] == (USER_ID, RUN_CONNECTOR_TOOL)
+    assert verdict is not None and "`run_connector`" in str(verdict.content)
+
+
 async def test_a_name_that_cannot_be_resolved_is_refused_by_name() -> None:
     canonical = AsyncMock(side_effect=RuntimeError("registry down"))
     with patch(f"{GATE_MODULE}.canonical_tool_name", canonical):

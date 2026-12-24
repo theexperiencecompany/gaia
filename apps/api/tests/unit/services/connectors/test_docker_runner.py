@@ -1039,3 +1039,13 @@ async def test_a_long_call_keeps_its_container_and_proxy_for_the_time_it_asked(
     call = _only(fake_docker.containers("call"))
     proxy = _only(fake_docker.ran("run", "--detach", "--name", f"{_name_after(call)}-proxy"))
     assert expires in call.args and expires in proxy.args
+
+
+async def test_a_code_command_that_never_ends_is_stopped_and_has_no_exit_code(
+    fake_docker: FakeDocker, login_name: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with DockerConnectorRunner().login(_LOGIN_REQUEST) as session:
+        monkeypatch.setattr(docker_runner, "CLI_LOGIN_ASIDE_TIMEOUT_SECONDS", 0)
+        exit_code, _ = await session.run_aside(("gh", "auth", "status"))
+
+    assert exit_code is None
