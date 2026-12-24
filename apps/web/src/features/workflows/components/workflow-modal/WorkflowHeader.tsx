@@ -68,7 +68,7 @@ export default function WorkflowHeader({
   onViewMarketplace,
   onDelete,
   onResetToDefault,
-}: WorkflowHeaderProps) {
+}: Readonly<WorkflowHeaderProps>) {
   const isSystemWorkflow = !!currentWorkflow?.is_system_workflow;
   const showMarketplace = !!isPublic && !!onViewMarketplace;
   const showUnpublish = !!isPublic && !!onUnpublish;

@@ -31,10 +31,10 @@ function MetaDot() {
 function TaskThumb({
   thumb,
   hasRecap,
-}: {
+}: Readonly<{
   thumb: string | undefined;
   hasRecap: boolean;
-}) {
+}>) {
   const [failed, setFailed] = useState(false);
   return (
     <div className="relative size-11 shrink-0 overflow-hidden rounded-lg bg-zinc-900 ring-1 ring-white/5">
@@ -66,7 +66,7 @@ function TaskThumb({
   );
 }
 
-function TaskMeta({ task }: { task: BrowserTask }) {
+function TaskMeta({ task }: Readonly<{ task: BrowserTask }>) {
   const meta = BROWSER_STATUS_META[task.status];
   const platform =
     task.source !== null && isBotPlatform(task.source) ? task.source : null;
@@ -111,11 +111,11 @@ function TaskActions({
   task,
   onDelete,
   isDeleting,
-}: {
+}: Readonly<{
   task: BrowserTask;
   onDelete: (id: string) => void;
   isDeleting: boolean;
-}) {
+}>) {
   const router = useRouter();
   const canOpenChat =
     task.source !== null &&
@@ -155,11 +155,11 @@ function TaskRow({
   task,
   onDelete,
   isDeleting,
-}: {
+}: Readonly<{
   task: BrowserTask;
   onDelete: (id: string) => void;
   isDeleting: boolean;
-}) {
+}>) {
   const [recapOpen, setRecapOpen] = useState(false);
   const hasRecap = task.frames.length > 0;
   const openRecap = hasRecap ? () => setRecapOpen(true) : undefined;

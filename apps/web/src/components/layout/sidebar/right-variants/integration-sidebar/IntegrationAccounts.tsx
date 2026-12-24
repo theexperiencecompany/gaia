@@ -28,7 +28,7 @@ interface IntegrationAccountsProps {
 export function IntegrationAccounts({
   integration,
   onConnect,
-}: IntegrationAccountsProps) {
+}: Readonly<IntegrationAccountsProps>) {
   const {
     accounts,
     maxAccounts,

@@ -26,7 +26,7 @@ export function ComposioToolkitListItem({
   toolkit,
   isSelected,
   onSelect,
-}: ComposioToolkitListItemProps) {
+}: Readonly<ComposioToolkitListItemProps>) {
   const chip =
     toolkit.status === "built_in" && !toolkit.set_up
       ? { label: "Built in, not set up", color: "default" as const }

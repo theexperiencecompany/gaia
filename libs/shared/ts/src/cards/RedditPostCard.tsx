@@ -9,7 +9,7 @@ interface RedditPostCardProps {
   post: RedditCardPost;
 }
 
-export function RedditPostCard({ post }: RedditPostCardProps) {
+export function RedditPostCard({ post }: Readonly<RedditPostCardProps>) {
   const link = post.permalink && {
     href: `https://reddit.com${post.permalink}`,
     onPress: () =>

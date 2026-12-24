@@ -9,7 +9,9 @@ interface WorkflowCreatedCardProps {
 }
 
 /** The receipt for a workflow the agent created without a draft. */
-export function WorkflowCreatedCard({ workflow }: WorkflowCreatedCardProps) {
+export function WorkflowCreatedCard({
+  workflow,
+}: Readonly<WorkflowCreatedCardProps>) {
   const { open, isOpening, editor } = useWorkflowEditor(workflow.id);
 
   return (

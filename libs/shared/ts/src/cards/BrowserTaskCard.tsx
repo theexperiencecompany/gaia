@@ -29,7 +29,7 @@ interface StepsAccordionProps {
   currentTask: string | undefined;
 }
 
-function StepsAccordion({ steps, currentTask }: StepsAccordionProps) {
+function StepsAccordion({ steps, currentTask }: Readonly<StepsAccordionProps>) {
   return (
     <Accordion>
       <Accordion.Item id="steps">
@@ -71,7 +71,7 @@ function StepsAccordion({ steps, currentTask }: StepsAccordionProps) {
 }
 
 /** The runner's summary is written for the agent, whose reply retells it, so the card gives only the outcome. */
-function ResultFooter({ isSuccess }: { isSuccess: boolean }) {
+function ResultFooter({ isSuccess }: Readonly<{ isSuccess: boolean }>) {
   return (
     <>
       <Separator
@@ -97,7 +97,10 @@ interface BrowserTaskCardProps {
   emittedAt: string | null | undefined;
 }
 
-export function BrowserTaskCard({ data, emittedAt }: BrowserTaskCardProps) {
+export function BrowserTaskCard({
+  data,
+  emittedAt,
+}: Readonly<BrowserTaskCardProps>) {
   const task = useBrowserTask(data, emittedAt);
   const { session, steps, pendingHandoff, result, phase, currentTask } = task;
   const { surface, panel, preview } = useBrowserSurface(task);

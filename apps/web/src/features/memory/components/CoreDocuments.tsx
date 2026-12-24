@@ -231,7 +231,7 @@ export function CoreDocuments() {
   );
 }
 
-function DocumentMarkdown({ content }: { content: string }) {
+function DocumentMarkdown({ content }: Readonly<{ content: string }>) {
   return (
     <div className="text-sm leading-relaxed text-zinc-300">
       <ReactMarkdown

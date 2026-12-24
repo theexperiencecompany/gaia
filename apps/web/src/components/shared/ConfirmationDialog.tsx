@@ -26,7 +26,7 @@ export function ConfirmationDialog({
   isLoading = false,
   onConfirm,
   onCancel,
-}: ConfirmationDialogProps) {
+}: Readonly<ConfirmationDialogProps>) {
   const confirmButtonRef = useRef<HTMLButtonElement>(null);
   // Track if confirm was just pressed to avoid triggering onCancel
   const confirmPressedRef = useRef(false);

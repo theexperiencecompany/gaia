@@ -26,7 +26,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useSetupChecklistStore } from "@/stores/setupChecklistStore";
 
-function ChecklistAction({ item }: { item: SetupChecklistItem }) {
+function ChecklistAction({ item }: Readonly<{ item: SetupChecklistItem }>) {
   return (
     <LinkButton
       href={item.href}
@@ -42,10 +42,10 @@ function ChecklistAction({ item }: { item: SetupChecklistItem }) {
 function DismissButton({
   label,
   onDismiss,
-}: {
+}: Readonly<{
   label: string;
   onDismiss: () => void;
-}) {
+}>) {
   return (
     <GaiaButton
       shape="pill"
@@ -62,7 +62,7 @@ function DismissButton({
   );
 }
 
-function ChecklistLine({ item }: { item: SetupChecklistItem }) {
+function ChecklistLine({ item }: Readonly<{ item: SetupChecklistItem }>) {
   return (
     <div className="flex min-w-0 flex-1 items-center gap-3">
       <p className="min-w-0 flex-1 truncate text-xs">

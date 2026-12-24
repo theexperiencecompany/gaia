@@ -59,7 +59,7 @@ function isValidRepo(value: string): boolean {
 export function GitHubSettings({
   triggerConfig,
   onConfigChange,
-}: TriggerSettingsProps) {
+}: Readonly<TriggerSettingsProps>) {
   const { integrations } = useIntegrations();
   const config = triggerConfig as GitHubConfig;
   const triggerData = config.trigger_data;

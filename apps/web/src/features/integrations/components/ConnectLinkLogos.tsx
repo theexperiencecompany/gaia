@@ -11,7 +11,7 @@ interface ConnectLinkLogosProps {
 const LOGO_SIZE = 40;
 
 /** GAIA's logo and the integration's, side by side, for the connect-link page. */
-export function ConnectLinkLogos({ preview }: ConnectLinkLogosProps) {
+export function ConnectLinkLogos({ preview }: Readonly<ConnectLinkLogosProps>) {
   return (
     <div className="mb-6 flex items-center justify-center gap-4">
       <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-zinc-800">

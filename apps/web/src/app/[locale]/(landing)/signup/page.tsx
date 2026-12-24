@@ -47,7 +47,9 @@ interface SignupPageProps {
 
 // Self-host instances run local email/password auth; everything else signs up
 // through WorkOS from this page.
-export default async function SignupPage({ searchParams }: SignupPageProps) {
+export default async function SignupPage({
+  searchParams,
+}: Readonly<SignupPageProps>) {
   const status = isSelfhostWeb() ? await getSetupStatusServer() : null;
   if (status?.auth_mode === "local") {
     const { invite } = await searchParams;

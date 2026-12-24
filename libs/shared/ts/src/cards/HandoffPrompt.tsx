@@ -86,10 +86,10 @@ const RESOLVED_META: Record<
 export function HandoffPrompt({
   handoff,
   surface,
-}: {
+}: Readonly<{
   handoff: BrowserHandoffSnapshot;
   surface: LiveSurface;
-}) {
+}>) {
   const takesOver = handoff.mode === HANDOFF_TAKE_OVER;
   const takeOver = HANDOFF_META[handoff.category];
   const { icon: Icon, title } = takesOver ? takeOver : REPLY_META;
@@ -149,13 +149,13 @@ export function HandoffDecision({
   primary,
   resumable = true,
   closed = false,
-}: {
+}: Readonly<{
   post: PostHandoffDecision;
   primary?: ReactNode;
   resumable?: boolean;
   /** The live view ended: an undecided ask is withdrawn, a decision's result stays. */
   closed?: boolean;
-}) {
+}>) {
   const { decide, decided, settled } = useHandoffDecision(post);
   if (settled) {
     const resolved = RESOLVED_META[settled];
@@ -208,7 +208,11 @@ interface TakeOverButtonProps {
 }
 
 /** Opens the live browser: the side panel on desktop, its own page on a phone. */
-function TakeOverButton({ cta, surface, pageUrl }: TakeOverButtonProps) {
+function TakeOverButton({
+  cta,
+  surface,
+  pageUrl,
+}: Readonly<TakeOverButtonProps>) {
   const className = "flex-1 font-semibold";
   if (surface.kind === "card")
     return (

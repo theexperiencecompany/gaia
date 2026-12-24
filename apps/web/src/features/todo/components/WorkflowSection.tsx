@@ -103,7 +103,7 @@ export default function WorkflowSection({
   hideBg,
   todoId,
   onWorkflowLinked,
-}: WorkflowSectionProps) {
+}: Readonly<WorkflowSectionProps>) {
   const [workflow, setWorkflow] = useState<WorkflowType | undefined>();
   const [isGenerating, setIsGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
