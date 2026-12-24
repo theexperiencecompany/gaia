@@ -208,8 +208,8 @@ export default function WorkflowPage() {
       }
     };
 
-    loadExploreWorkflows();
-    loadCommunityWorkflows();
+    void loadExploreWorkflows();
+    void loadCommunityWorkflows();
   }, []);
 
   // Open the modal from a deep link (`?id=`), reacting ONLY to a genuine
@@ -233,7 +233,7 @@ export default function WorkflowPage() {
 
   const handleWorkflowDeleted = useCallback(
     (_workflowId: string) => {
-      refetch();
+      void refetch();
     },
     [refetch],
   );

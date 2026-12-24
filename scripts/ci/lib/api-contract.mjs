@@ -73,9 +73,9 @@ function reportBaseline(name, baseline, seen) {
 // `type Foo,` line of a multi-line `import type` list.
 const TYPE_DECLARATION =
   /^\s*(?:export\s+)?(?:declare\s+)?(?:interface|type)\s+([A-Za-z0-9_]+)\s*(?:<|\{|=|extends\b)/gm;
-// A bare alias of a generated type has no fields of its own, so it cannot drift;
-// anything else bearing a schema name is a twin. The right-hand side may also be
-// a local name bound by `import type { X as Y }`.
+// An alias of a generated type, or of its field (`Model["status"]`), cannot drift; any
+// other declaration bearing a schema name is a twin. The right-hand side may also be a
+// local name bound by `import type { X as Y }`.
 const GENERATED_IMPORT = /^import type \{([^}]*)\} from "[^"]*generated";/gm;
 function generatedBindings(src, names) {
   const bound = new Set();
@@ -89,7 +89,7 @@ function generatedBindings(src, names) {
 }
 const schemaAliasIn = (src, name, names) => {
   const alias = src.match(
-    new RegExp(`^\\s*(?:export\\s+)?type\\s+${name}\\s*=\\s*([A-Za-z0-9_]+);`, "m"),
+    new RegExp(`^\\s*(?:export\\s+)?type\\s+${name}\\s*=\\s*([A-Za-z0-9_]+)(?:\\["\\w+"\\])*;`, "m"),
   );
   return alias !== null && (names.has(alias[1]) || generatedBindings(src, names).has(alias[1]));
 };

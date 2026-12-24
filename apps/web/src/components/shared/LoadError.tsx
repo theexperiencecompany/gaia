@@ -21,7 +21,7 @@ export function LoadError({
   onRetry,
   layout = "block",
   className,
-}: LoadErrorProps) {
+}: Readonly<LoadErrorProps>) {
   if (layout === "inline") {
     return (
       <div className={cn("flex items-center gap-3", className)}>

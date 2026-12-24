@@ -31,7 +31,6 @@ interface MultiDayCalendarGridProps {
   columnVirtualizer: Virtualizer<HTMLDivElement, Element>;
   isLoadingPast?: boolean;
   isLoadingFuture?: boolean;
-  scrollElementRef?: React.RefObject<HTMLDivElement | null>;
 }
 
 const PX_PER_MINUTE = 64 / 60;

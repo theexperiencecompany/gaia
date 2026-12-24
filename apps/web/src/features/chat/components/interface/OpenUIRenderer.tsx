@@ -30,7 +30,10 @@ function OpenUIShimmer() {
   );
 }
 
-function OpenUIRendererInner({ code, isStreaming }: OpenUIRendererProps) {
+function OpenUIRendererInner({
+  code,
+  isStreaming,
+}: Readonly<OpenUIRendererProps>) {
   const appendToInput = useAppendToInput();
   const normalizedCode = React.useMemo(
     () => normalizeOpenUICode(code, genericLibrary),
@@ -120,7 +123,7 @@ function OpenUIRendererInner({ code, isStreaming }: OpenUIRendererProps) {
 export default function OpenUIRenderer({
   code,
   isStreaming,
-}: OpenUIRendererProps) {
+}: Readonly<OpenUIRendererProps>) {
   return (
     <OpenUIErrorBoundary code={code}>
       <div className="my-4">

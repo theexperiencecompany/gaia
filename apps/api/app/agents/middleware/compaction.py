@@ -338,7 +338,7 @@ def _record_fields(content_str: str) -> str:
     records: list[dict[str, object]] = []  # pragma: no mutate
     try:
         payload = json.loads(content_str)
-    except (json.JSONDecodeError, RecursionError, ValueError):
+    except (RecursionError, ValueError):
         payload = None  # pragma: no mutate
     if isinstance(payload, list):
         records = [item for item in payload if isinstance(item, dict)]

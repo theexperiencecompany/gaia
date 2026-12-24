@@ -64,7 +64,7 @@ interface PlatformIconsProps {
   platforms: BotPlatform[];
 }
 
-function PlatformIcons({ platforms }: PlatformIconsProps) {
+function PlatformIcons({ platforms }: Readonly<PlatformIconsProps>) {
   const label = platforms.map((p) => BOT_PLATFORM_LABELS[p]).join(", ");
 
   if (platforms.length === 1) {
@@ -119,7 +119,7 @@ interface PlanFeatureProps {
   feature: string;
 }
 
-export function PlanFeature({ feature }: PlanFeatureProps) {
+export function PlanFeature({ feature }: Readonly<PlanFeatureProps>) {
   const { segments, runs } = parseFeature(feature);
 
   if (runs.length === 0) {

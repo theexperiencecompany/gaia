@@ -70,6 +70,7 @@ from app.workers.tasks import (
     sweep_undelivered_signup_emails,
 )
 from app.workers.tasks.app_learner_tasks import provision_app_learner_task
+from app.workers.tasks.apple_notification_tasks import replay_missed_apple_notifications
 from app.workers.tasks.ask_batch_tasks import deliver_ask_batch
 from app.workers.tasks.briefing_retention_tasks import sweep_expired_briefings
 from app.workers.tasks.conversation_retention_tasks import drop_expired_tool_outputs
@@ -193,6 +194,7 @@ _sweep_abandoned_imessage_registrations = arq_task(sweep_abandoned_imessage_regi
 _sweep_expired_memories = arq_task(sweep_expired_memories)
 _fill_missing_vectors = arq_task(fill_missing_vectors)
 _sweep_expired_briefings = arq_task(sweep_expired_briefings)
+_replay_missed_apple_notifications = arq_task(replay_missed_apple_notifications)
 _purge_expired_rows = arq_task(purge_expired_rows)
 _drop_expired_tool_outputs = arq_task(drop_expired_tool_outputs)
 # Named from the constant platform linking enqueues it by, so the two cannot drift.
@@ -286,6 +288,7 @@ TASK_FUNCTIONS: list[WorkerFunction] = [
     _sweep_abandoned_imessage_registrations,
     _sweep_expired_memories,
     _fill_missing_vectors,
+    _replay_missed_apple_notifications,
     _sweep_expired_briefings,
     _purge_expired_rows,
     _drop_expired_tool_outputs,
@@ -443,6 +446,13 @@ WorkerSettings.cron_jobs = [
         _sweep_expired_briefings,
         hour=2,
         minute=45,
+        second=0,
+    ),
+    # Daily, off the other 05:00 job's minute: what Apple could not deliver during an outage.
+    cron(
+        _replay_missed_apple_notifications,
+        hour=5,
+        minute=25,
         second=0,
     ),
     # Rows past their table's retention (app/db/retention.py). Hourly,

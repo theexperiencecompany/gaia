@@ -55,7 +55,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   });
 }
 
-export default async function FeatureDetailPage({ params }: Props) {
+export default async function FeatureDetailPage({ params }: Readonly<Props>) {
   const { slug } = await params;
   const feature = getFeatureBySlug(slug);
   if (!feature) notFound();

@@ -38,6 +38,10 @@ INTEGRATION_SLUG_LOCK_CLASS = 743_001_997
 # changing one user's account list on one integration.
 USER_INTEGRATION_ACCOUNTS_LOCK_CLASS = 743_001_998
 
+# The class half of the (class, hashtext(ordering_key)) transaction lock that makes outbox rows
+# sharing an ordering key commit in the order they were written.
+OUTBOX_ORDERING_LOCK_CLASS = 743_001_999
+
 # Lets one release runner apply the post-deploy steps at a time; held for the whole release.
 RELEASE_STEPS_LOCK_ID = 743_001_996
 

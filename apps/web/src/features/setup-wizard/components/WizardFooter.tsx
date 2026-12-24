@@ -19,7 +19,7 @@ export function WizardFooter({
   onContinue,
   onSkip,
   continueReason,
-}: WizardFooterProps) {
+}: Readonly<WizardFooterProps>) {
   return (
     <m.div
       className="mt-6 flex flex-col items-center gap-3"

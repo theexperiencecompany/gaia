@@ -12,13 +12,21 @@ from datetime import UTC, datetime
 import json
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
+from uuid import UUID
 
 from fastapi import HTTPException
 from httpx import AsyncClient
 from prometheus_client import REGISTRY
 import pytest
 
+from app.config.deployment import DeploymentKind, baseline_profile
+from app.config.settings import settings
 from app.constants.log_tags import LogTag
+from app.models.apple_purchase_models import (
+    ApplePurchaseOutcome,
+    ApplePurchaseResponse,
+    PreparedApplePurchase,
+)
 from app.models.payment_models import (
     CheckoutSource,
     CreateSubscriptionResponse,
@@ -28,8 +36,16 @@ from app.models.payment_models import (
     PlanDuration,
     PlanResponse,
     ProCheckout,
+    Seller,
     SubscriptionDocument,
     SubscriptionStatus,
+    UserSubscriptionStatus,
+)
+from app.models.webhook_models import PaymentDeliveryResult, WebhookProcessingStatus
+from app.services.payments.apple.signed_data import (
+    ApplePayloadUnreadable,
+    AppleSignatureError,
+    AppleVerificationUnavailable,
 )
 from app.services.payments.webhook_metrics import (
     PAYMENT_WEBHOOK_TOTAL,
@@ -44,7 +60,9 @@ from tests.conftest import FAKE_USER
 from tests.helpers import series_labels
 from tests.unit.services.conftest import SUBSCRIPTION_DATA_PAYLOAD, _make_webhook_event
 
-PLANS_URL = "/api/v1/payments/plans"
+BASE_URL = "/api/v1/payments"
+ENDPOINTS = "app.api.v1.endpoints.payments"
+PLANS_URL = f"{BASE_URL}/plans"
 SUBSCRIPTIONS_URL = "/api/v1/payments/subscriptions"
 CHECKOUT_SESSION_URL = "/api/v1/payments/checkout-session"
 SUBSCRIPTIONS_CANCEL_URL = "/api/v1/payments/subscriptions/cancel"
@@ -62,8 +80,13 @@ _WEBHOOK_HEADERS = {
 }
 
 
-def _webhook_count(outcome: str) -> float:
-    return REGISTRY.get_sample_value("gaia_payment_webhook_total", {"outcome": outcome}) or 0.0
+def _webhook_count(outcome: str, seller: Seller = Seller.DODO) -> float:
+    return (
+        REGISTRY.get_sample_value(
+            "gaia_payment_webhook_total", {"seller": seller, "outcome": outcome}
+        )
+        or 0.0
+    )
 
 
 def _make_plan(**overrides) -> dict:
@@ -232,7 +255,7 @@ class TestCreateSubscription:
                 status="payment_link_created",
             ),
         ) as mock_create:
-            with patch("app.api.v1.endpoints.payments.capture") as mock_capture:
+            with patch("app.services.payments.charges.capture") as mock_capture:
                 await client.post(
                     SUBSCRIPTIONS_URL,
                     json={"product_id": "prod_abc"},
@@ -262,7 +285,7 @@ class TestCreateSubscription:
                 status="payment_link_created",
             ),
         ):
-            with patch("app.api.v1.endpoints.payments.capture") as mock_capture:
+            with patch("app.services.payments.charges.capture") as mock_capture:
                 response = await client.post(
                     SUBSCRIPTIONS_URL,
                     json={"product_id": "prod_abc", "source": "payment_retry"},
@@ -384,7 +407,7 @@ class TestCreateCheckoutSession:
                 ),
             ),
         ):
-            with patch("app.api.v1.endpoints.payments.capture") as mock_capture:
+            with patch("app.services.payments.charges.capture") as mock_capture:
                 await client.post(
                     CHECKOUT_SESSION_URL,
                     json={"billing_cycle": "monthly", "source": "paywall_modal"},
@@ -527,7 +550,7 @@ class TestCancelSubscription:
                 cancel_at_next_billing_date=True,
             ),
         }
-        mock_status = MagicMock(**fields)
+        mock_status = UserSubscriptionStatus.model_validate(fields)
         with (
             patch(
                 "app.services.payments.payment_service.payment_service.cancel_subscription",
@@ -671,7 +694,7 @@ class TestGetSubscriptionStatus:
     """Tests for the get subscription status endpoint."""
 
     async def test_get_subscription_status_free_user(self, client: AsyncClient):
-        mock_status = MagicMock(**_make_subscription_status())
+        mock_status = UserSubscriptionStatus.model_validate(_make_subscription_status())
         with patch(
             "app.services.payments.payment_service.payment_service.get_user_subscription_status",
             new_callable=AsyncMock,
@@ -682,7 +705,9 @@ class TestGetSubscriptionStatus:
         assert response.status_code == 200
 
     async def test_get_subscription_status_subscribed_user(self, client: AsyncClient):
-        mock_status = MagicMock(**_make_subscription_status(is_subscribed=True, days_remaining=25))
+        mock_status = UserSubscriptionStatus.model_validate(
+            _make_subscription_status(is_subscribed=True, days_remaining=25)
+        )
         with patch(
             "app.services.payments.payment_service.payment_service.get_user_subscription_status",
             new_callable=AsyncMock,
@@ -814,7 +839,7 @@ class TestDodoWebhook:
         # This entry is the only record a delivery was refused. Four mutants
         # survived under an assertion that only read args[0].
         mock_log.error.assert_called_once_with(
-            f"{LogTag.PAYMENT} Webhook not acknowledged; asking Dodo to redeliver",
+            f"{LogTag.PAYMENT} Webhook not acknowledged; asking the seller to redeliver",
             event_type="subscription.active",
             processing_status="failed",
             failure_reason="User not found",
@@ -836,15 +861,13 @@ class TestDodoWebhook:
                 "app.services.payments.payment_webhook_service.payment_webhook_service.verify_webhook_signature",
                 return_value=True,
             ),
-            patch(
-                "app.services.payments.payment_webhook_service.processed_webhook_repository"
-            ) as claims,
+            patch("app.services.payments.webhook_delivery.processed_webhook_repository") as claims,
             patch("app.services.payments.subscription_events.subscription_repository") as subs,
             patch("app.services.payments.subscription_events.user_repository") as users,
         ):
             claims.claim = AsyncMock(return_value=True)
             claims.record_outcome = AsyncMock()
-            subs.get_by_dodo_id = AsyncMock(return_value=None)
+            subs.get_by_seller_id = AsyncMock(return_value=None)
             subs.create = AsyncMock()
             # ...and that email belongs to no GAIA account.
             users.get_by_email = AsyncMock(return_value=None)
@@ -879,15 +902,13 @@ class TestDodoWebhook:
                 "app.services.payments.payment_webhook_service.payment_webhook_service.verify_webhook_signature",
                 return_value=True,
             ),
-            patch(
-                "app.services.payments.payment_webhook_service.processed_webhook_repository"
-            ) as claims,
+            patch("app.services.payments.webhook_delivery.processed_webhook_repository") as claims,
             patch("app.services.payments.subscription_events.subscription_repository") as subs,
             patch("app.api.v1.endpoints.payments.log") as mock_log,
         ):
             claims.claim = AsyncMock(return_value=True)
             claims.record_outcome = AsyncMock()
-            subs.get_by_dodo_id = AsyncMock(return_value=None)
+            subs.get_by_seller_id = AsyncMock(return_value=None)
 
             response = await client.post(
                 WEBHOOK_URL,
@@ -905,7 +926,7 @@ class TestDodoWebhook:
         claims.record_outcome.assert_not_awaited()
         mock_log.error.assert_not_called()
         mock_log.warning.assert_called_once_with(
-            f"{LogTag.PAYMENT} Webhook deferred; asking Dodo to redeliver once the activation lands",
+            f"{LogTag.PAYMENT} Webhook deferred; asking the seller to redeliver once the activation lands",
             event_type="subscription.renewed",
             processing_status="deferred",
             failure_reason="Subscription not activated yet",
@@ -1063,13 +1084,17 @@ class TestDodoWebhook:
         create_payment_webhook_series()
 
         assert series_labels("gaia_payment_webhook_total") == {
-            ("processed",),
-            ("ignored",),
-            ("failed",),
-            ("deferred",),
-            ("abandoned",),
-            ("invalid_signature",),
-            ("error",),
+            (seller, outcome)
+            for seller in ("dodo", "apple")
+            for outcome in (
+                "processed",
+                "ignored",
+                "failed",
+                "deferred",
+                "abandoned",
+                "invalid_signature",
+                "error",
+            )
         }
 
     async def test_webhook_processing_error_returns_500(self, client: AsyncClient):
@@ -1248,3 +1273,163 @@ class TestInvoiceDownloadEndpoint:
 
         assert response.status_code == 500
         assert response.json()["message"] == "Failed to download invoice"
+
+
+class TestApplePurchases:
+    async def test_starting_one_hands_the_phone_its_product_and_token_and_counts_a_checkout(
+        self, client: AsyncClient
+    ):
+        prepared = PreparedApplePurchase(product_id="pro.monthly", account_token=UUID(int=1))
+        with (
+            patch(f"{ENDPOINTS}.prepare_purchase", AsyncMock(return_value=prepared)) as prepare,
+            patch("app.services.payments.charges.capture") as mock_capture,
+            patch(f"{ENDPOINTS}.log") as route_log,
+        ):
+            response = await client.post(
+                f"{BASE_URL}/apple/prepare",
+                json={"billing_cycle": "monthly", "source": "mobile_settings"},
+            )
+
+        assert response.status_code == 200
+        assert response.json() == {"product_id": "pro.monthly", "account_token": str(UUID(int=1))}
+        assert route_log.set.call_args.kwargs == {
+            "user": {"id": FAKE_USER.user_id},
+            "payment": {
+                "operation": "prepare_apple_purchase",
+                "billing_cycle": PlanDuration.MONTHLY,
+                "source": "mobile_settings",
+            },
+        }
+        _, event = mock_capture.call_args.args
+        prepare.assert_awaited_once_with(FAKE_USER.user_id, PlanDuration.MONTHLY)
+        assert event == PaymentCheckoutStarted(
+            checkout_flow="app_store",
+            plan_id="pro.monthly",
+            source="mobile_settings",
+            billing_cycle="monthly",
+        )
+
+    @pytest.mark.parametrize(
+        ("raised", "status", "message"),
+        [
+            (AppleSignatureError("forged"), 400, "Apple did not sign this purchase"),
+            (AppleVerificationUnavailable("down"), 503, "Apple could not be reached"),
+            (ApplePayloadUnreadable("no price"), 400, "This purchase could not be read"),
+        ],
+    )
+    async def test_a_purchase_apple_did_not_sign_or_cannot_be_checked_is_refused(
+        self, client: AsyncClient, raised: Exception, status: int, message: str
+    ):
+        with patch(f"{ENDPOINTS}.record_purchase", AsyncMock(side_effect=raised)):
+            response = await client.post(
+                f"{BASE_URL}/apple/transactions", json={"signed_transaction": "jws"}
+            )
+        assert response.status_code == status
+        assert response.json()["message"] == message
+
+    async def test_a_recorded_purchase_answers_whose_it_is(self, client: AsyncClient):
+        recorded = ApplePurchaseResponse(
+            outcome=ApplePurchaseOutcome.BELONGS_TO_OTHER_ACCOUNT, other_account="al***@example.com"
+        )
+        with (
+            patch(f"{ENDPOINTS}.record_purchase", AsyncMock(return_value=recorded)) as record,
+            patch(f"{ENDPOINTS}.log") as route_log,
+        ):
+            response = await client.post(
+                f"{BASE_URL}/apple/transactions", json={"signed_transaction": "jws"}
+            )
+        record.assert_awaited_once_with(FAKE_USER.user_id, "jws")
+        assert route_log.set.call_args.kwargs == {
+            "user": {"id": FAKE_USER.user_id},
+            "payment": {"operation": "record_apple_purchase"},
+        }
+        assert response.json() == {
+            "outcome": "belongs_to_other_account",
+            "other_account": "al***@example.com",
+        }
+
+    @pytest.mark.parametrize(
+        ("outcome", "status"),
+        [
+            (AppleSignatureError("forged"), 401),
+            (AppleVerificationUnavailable("down"), 503),
+            (ApplePayloadUnreadable("no uuid"), 400),
+            (WebhookProcessingStatus.PROCESSED, 200),
+            (WebhookProcessingStatus.IGNORED, 200),
+            (WebhookProcessingStatus.ABANDONED, 200),
+            (WebhookProcessingStatus.DEFERRED, 409),
+            (WebhookProcessingStatus.FAILED, 503),
+        ],
+    )
+    async def test_apple_is_asked_again_only_for_what_a_retry_can_land(
+        self,
+        unauthed_client: AsyncClient,
+        outcome: Exception | WebhookProcessingStatus,
+        status: int,
+    ):
+        process = (
+            AsyncMock(side_effect=outcome)
+            if isinstance(outcome, Exception)
+            else AsyncMock(
+                return_value=PaymentDeliveryResult(
+                    event_type="DID_RENEW", status=outcome, message="m"
+                )
+            )
+        )
+        counted_as = {
+            AppleSignatureError: "invalid_signature",
+            AppleVerificationUnavailable: None,
+            ApplePayloadUnreadable: "error",
+        }.get(type(outcome), outcome)
+        before = _webhook_count(str(counted_as), Seller.APPLE)
+        with patch(f"{ENDPOINTS}.process_notification", process):
+            response = await unauthed_client.post(
+                f"{BASE_URL}/webhooks/apple", json={"signedPayload": "jws"}
+            )
+
+        assert response.status_code == status
+        process.assert_awaited_once_with("jws")
+        counted = _webhook_count(str(counted_as), Seller.APPLE) - before
+        assert counted == (0 if counted_as is None else 1)
+
+    @pytest.mark.parametrize(
+        ("raised", "message"),
+        [
+            (AppleSignatureError("forged"), "Invalid webhook signature"),
+            (AppleVerificationUnavailable("down"), "Could not verify the signature"),
+            (ApplePayloadUnreadable("no uuid"), "Unreadable notification"),
+        ],
+    )
+    async def test_a_refused_notification_says_why(
+        self, unauthed_client: AsyncClient, raised: Exception, message: str
+    ):
+        with patch(f"{ENDPOINTS}.process_notification", AsyncMock(side_effect=raised)):
+            response = await unauthed_client.post(
+                f"{BASE_URL}/webhooks/apple", json={"signedPayload": "jws"}
+            )
+        assert response.json()["message"] == message
+
+
+class TestAppleSwitchedOff:
+    """No App Store app id is set in production: the state this ships in."""
+
+    @pytest.mark.parametrize(
+        ("path", "body"),
+        [
+            ("apple/prepare", {"billing_cycle": "monthly", "source": "mobile_settings"}),
+            ("apple/transactions", {"signed_transaction": "jws"}),
+            ("webhooks/apple", {"signedPayload": "jws"}),
+        ],
+    )
+    async def test_every_apple_route_answers_as_if_it_did_not_exist(
+        self, client: AsyncClient, path: str, body: dict[str, str]
+    ):
+        profile = baseline_profile(DeploymentKind.PRODUCTION)
+        with (
+            patch.object(type(settings), "deployment", profile),
+            patch.object(settings, "APPLE_APP_ID", None),
+        ):
+            response = await client.post(f"{BASE_URL}/{path}", json=body)
+
+        assert response.status_code == 404
+        assert response.json()["message"] == "Pro is not sold in the app here"
