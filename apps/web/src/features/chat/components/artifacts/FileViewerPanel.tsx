@@ -128,7 +128,7 @@ export default function FileViewerPanel({
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-card">
-      <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-2 bg-chip px-2">
+      <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-2 bg-tint px-2">
         {isPreviewable ? (
           <Tabs
             selectedKey={viewMode}

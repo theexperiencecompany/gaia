@@ -58,7 +58,7 @@ export function WhatsNewCard() {
       className="group mb-1 w-full cursor-pointer overflow-hidden rounded-2xl bg-panel text-left transition hover:bg-card-hover"
     >
       {/* Hero image */}
-      <div className="relative h-28 w-full overflow-hidden bg-chip">
+      <div className="relative h-28 w-full overflow-hidden bg-tint">
         <Image
           src={latest?.imageUrl ?? FALLBACK_IMAGE}
           alt={latest?.title ?? "What's new"}

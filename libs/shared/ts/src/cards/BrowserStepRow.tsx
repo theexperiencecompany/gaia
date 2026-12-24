@@ -14,7 +14,7 @@ export function BrowserStepRow({ step }: { step: BrowserStepSnapshot }) {
   return (
     <Box className={surfaceVariants({ tone: "inset", size: "sm" })}>
       <Box className="flex items-start gap-2.5">
-        <Box className="mt-px flex size-5 shrink-0 items-center justify-center rounded-full bg-chip text-xs font-medium text-ink-muted">
+        <Box className="mt-px flex size-5 shrink-0 items-center justify-center rounded-full bg-tint text-xs font-medium text-ink-muted">
           {step.index}
         </Box>
         <Box className="min-w-0 flex-1">

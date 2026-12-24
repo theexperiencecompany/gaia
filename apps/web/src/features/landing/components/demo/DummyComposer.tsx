@@ -129,6 +129,7 @@ const DummyComposer: React.FC<{
         <div
           ref={composerRef}
           className={surfaceVariants({
+            tone: "input",
             size: "lg",
             pad: "none",
             className: `relative z-2 px-1 pt-1 pb-2 ${fullWidth ? "w-full" : "searchbar"}`,

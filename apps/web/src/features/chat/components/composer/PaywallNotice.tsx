@@ -36,6 +36,7 @@ export function PaywallNotice({ className }: PaywallNoticeProps = {}) {
     <div className={cn("flex w-full justify-center", className)}>
       <div
         className={surfaceVariants({
+          tone: "input",
           pad: "none",
           className:
             "searchbar relative flex items-center justify-between gap-3 overflow-hidden px-4 py-2.5",

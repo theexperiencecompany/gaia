@@ -320,11 +320,6 @@
   .gaia-overlay-secondary {
     --overlay: var(--gaia-overlay-secondary);
   }
-  /* A dialog has the dimmed page behind it, so it is a quiet sheet for its cards and fields. */
-  .modal__dialog.gaia-overlay-raised,
-  .modal__dialog.gaia-overlay-secondary {
-    --overlay: var(--color-sidebar);
-  }
   /* overlayVariants({ backdrop: "opaque" }): v2's backdrop="opaque" popover, the
      page dimmed behind it; a viewport-wide spread shadow, since v3 popovers have no backdrop. */
   .gaia-overlay-opaque {
@@ -722,7 +717,6 @@
     padding: var(--gaia-table-card-padding);
     border-radius: var(--gaia-radius-lg);
     background-color: var(--color-panel);
-    box-shadow: none;
   }
   .table-root.gaia-table-plain {
     padding: 0;
@@ -871,17 +865,16 @@
     line-height: 1rem;
   }
 
-  /* Nothing in the interface casts a shadow: a surface stands off by its fill. A menu, popover
-     or tooltip is the menu grey, and what sits in it is white in light, as on a card. */
-  .tooltip,
-  .modal__dialog,
+  /* A menu, popover or tooltip is the sheet everything else is, and what sits in it is white in
+     light, as on a card. With no shadow, a gap of page white parts it from a sheet it opens over. */
   .popover,
   .dropdown__popover,
+  .select__popover,
   .combo-box__popover {
-    box-shadow: none;
+    outline: 3px solid var(--color-gap);
   }
-  :where(.tooltip, .popover, .dropdown__popover, .combo-box__popover) {
-    --overlay: var(--color-menu);
+  :where(.tooltip, .popover, .dropdown__popover, .select__popover, .combo-box__popover, .modal__dialog) {
+    --color-card: var(--gaia-overlay-input);
     --color-input: var(--gaia-overlay-input);
     --field-background: var(--gaia-overlay-input);
   }
@@ -938,7 +931,6 @@
   .card {
     border-radius: var(--gaia-radius-lg);
     background-color: var(--color-panel);
-    box-shadow: none;
   }
   .card--transparent {
     background-color: transparent;

@@ -75,7 +75,7 @@ function BotCard({
           <p className="text-sm text-ink-faint">
             Not set up on this instance. On the server, run:
           </p>
-          <div className="flex w-full items-center gap-2 rounded-lg bg-chip py-1 pr-1 pl-3 text-ink">
+          <div className="flex w-full items-center gap-2 rounded-lg bg-tint py-1 pr-1 pl-3 text-ink">
             <code className="min-w-0 flex-1 truncate font-mono text-xs">
               {setupCommand}
             </code>

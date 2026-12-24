@@ -11,7 +11,6 @@ export const fillVariants = tv({
       card: "bg-card",
       raised: "bg-raised",
       control: "bg-control",
-      chip: "bg-chip",
       tint: "bg-tint",
       glass: "bg-glass",
     },

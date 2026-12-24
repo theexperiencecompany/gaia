@@ -50,7 +50,7 @@ function TaskThumb({
           onError={() => setFailed(true)}
         />
       ) : (
-        <div className="flex size-full items-center justify-center bg-chip">
+        <div className="flex size-full items-center justify-center bg-tint">
           {failed ? (
             <ImageNotFound01Icon className="size-4 text-ink-faint" />
           ) : (

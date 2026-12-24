@@ -293,10 +293,9 @@ A component names the job a colour does, never a shade. The values are written o
 |---|---|
 | `bg-page`, `bg-sidebar` | The app page and its sidebars |
 | `bg-panel` | A quiet container on the page: a settings section, a banner, an empty state |
-| `bg-card` | A card, menu or composer that stands out from the page. Clickable: `hover:bg-card-hover` |
+| `bg-card` | A card that stands out from the page; in light the same sheet as a panel. Clickable: `hover:bg-card-hover` |
 | `bg-inset` | A block inside a card |
 | `bg-raised` | A card inside a panel |
-| `bg-chip` | A small fill inside a card or panel: a tag, an icon tile, a key cap |
 | `bg-input` | A field you type into or pick from |
 | `bg-control`, `hover:bg-control-hover` | A neutral button, a track, an avatar |
 | `bg-tint` | A faint lift on any surface: a row or ghost button under the pointer |
@@ -450,7 +449,7 @@ mostly numbers (usage, analytics, billing) — where the difference between
 
 ## Elevation & Depth
 
-Depth is conveyed through **tonal layering**, never shadows: `page`, `panel`, `card`, `control`, each a visible step in both themes. Nothing in the interface casts a shadow, floating things included; a menu, popover or tooltip is `menu`, which stands off the page by its fill. The linter rejects every shadow class. The one exception is a picture of a real thing (a letter, a stamp, a receipt, a phone, a map pin), which uses `shadow-object`.
+Depth is conveyed through **tonal layering**, never shadows: `page`, `panel`, `card`, `control` in dark; in light, one sheet for every panel, card and menu, with white inside it. Nothing in the interface casts a shadow, floating things included; a menu, popover or tooltip is `panel`, which stands off the page by its fill. The linter rejects every shadow class. The one exception is a picture of a real thing (a letter, a stamp, a receipt, a phone, a map pin), which uses `shadow-object`.
 
 An icon wears its role's full colour while the words beside it take the readable one. A coloured text role passes that colour down to every icon under it, so an icon never needs a colour of its own.
 

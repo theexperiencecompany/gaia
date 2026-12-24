@@ -50,7 +50,7 @@ export function WhatsNewRecentReleases({
                 isActive && "bg-panel",
               )}
             >
-              <div className="relative aspect-video w-full overflow-hidden rounded-lg bg-chip">
+              <div className="relative aspect-video w-full overflow-hidden rounded-lg bg-tint">
                 <Image
                   src={release.imageUrl ?? FALLBACK_IMAGE}
                   alt={release.title}

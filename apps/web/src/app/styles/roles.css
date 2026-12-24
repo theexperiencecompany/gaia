@@ -156,18 +156,23 @@
   --icon: initial;
 }
 
-/* A surface decides what stands out on it. On the page a field, chip or well takes the card grey;
-   inside a card or panel it turns white in light, and dark keeps its own step. HeroUI's field
-   names are resolved at the root, so each surface restates them. */
+/* A surface decides what stands out on it: whatever dark lifts or sinks there turns white in light,
+   and back to the sheet inside that. HeroUI's field names are resolved at the root, so each
+   surface restates them. */
 @utility bg-card {
+  --color-panel: light-dark(#ffffff, #18181b);
   --color-input: light-dark(#ffffff, #27272a);
   --field-background: light-dark(#ffffff, #27272a);
   --gaia-field-translucent: light-dark(#ffffff, #27272a);
 }
 @utility bg-panel {
+  --color-card: light-dark(#ffffff, #27272a);
   --color-input: light-dark(#ffffff, #27272a);
   --field-background: light-dark(#ffffff, #27272a);
   --gaia-field-translucent: light-dark(#ffffff, #27272a);
+  & .bg-card {
+    --color-inset: light-dark(#f7f6f4, #18181b);
+  }
 }
 @utility bg-sidebar {
   --color-control: light-dark(#eae7e3, #3f3f46);
@@ -176,16 +181,31 @@
   --color-input: light-dark(#ffffff, #27272a);
   --field-background: light-dark(#ffffff, #27272a);
   --gaia-field-translucent: light-dark(#ffffff, #27272a);
+  & .bg-card {
+    --color-inset: light-dark(#f7f6f4, #18181b);
+  }
 }
 @utility bg-inset {
+  --color-card: light-dark(#f7f6f4, #27272a);
+  --color-panel: light-dark(#f7f6f4, #18181b);
   --color-input: light-dark(#ece9e5, #27272a);
   --field-background: light-dark(#ece9e5, #27272a);
   --gaia-field-translucent: light-dark(#ece9e5, #27272a);
 }
 @utility bg-raised {
+  --color-card: light-dark(#f7f6f4, #27272a);
+  --color-panel: light-dark(#f7f6f4, #18181b);
   --color-input: light-dark(#ece9e5, #27272a);
   --field-background: light-dark(#ece9e5, #27272a);
   --gaia-field-translucent: light-dark(#ece9e5, #27272a);
+}
+/* The message box: a field big enough to hold cards of its own. */
+@utility bg-input {
+  --color-card: light-dark(#ffffff, #27272a);
+}
+/* What floats is the same sheet as what it may float over, so in light a gap of page white parts them. */
+@utility floats {
+  outline: 3px solid var(--color-gap);
 }
 
 /* Onboarding: GAIA's bubbles are white on the sky. */

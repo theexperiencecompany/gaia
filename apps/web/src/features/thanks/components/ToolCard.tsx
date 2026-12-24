@@ -49,7 +49,7 @@ const ToolCard = memo(({ tool, metadata }: ToolCardProps) => {
           })}
         >
           <div
-            className={`relative flex h-8 w-8 items-center justify-center overflow-hidden rounded-lg ${favicon ? "" : "bg-chip"}`}
+            className={`relative flex h-8 w-8 items-center justify-center overflow-hidden rounded-lg ${favicon ? "" : "bg-tint"}`}
           >
             {favicon ? (
               <Image

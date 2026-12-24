@@ -12,6 +12,8 @@
 
   /* Colors */
   --color-white: #ffffff;
+  /* Around what floats; dark already sets a sheet apart from its page. */
+  --color-gap: light-dark(#ffffff, transparent);
   --color-toast: #262626;
   --color-selection: light-dark(#b8e9ff, #00364b);
   --color-accent-on-glow: light-dark(rgb(255 255 255 / 0.65), rgb(0 187 255 / 0.2));
