@@ -8,6 +8,7 @@ import MarkdownRenderer from "@/features/chat/components/interface/MarkdownRende
 import { AppIcon } from "@/features/tasks/components/AppIcon";
 import { Section } from "@/features/tasks/components/Section";
 import { useTaskRuns } from "@/features/tasks/hooks/useTasks";
+import { filledSections } from "@/features/tasks/model/filledSections";
 import { plainText } from "@/features/tasks/model/plainText";
 import type { Task, TaskRun } from "@/features/tasks/model/taskModel.types";
 import { cn } from "@/lib/utils";
@@ -45,7 +46,7 @@ function shortWhen(at: string): string {
 
 /** GAIA's notes, the one file of its own a person reads; its activity log repeats the runs above. */
 const notesOf = (task: Task) =>
-  task.notes.find((note) => note.kind === "canvas")?.body.trim();
+  filledSections(task.notes.find((note) => note.kind === "canvas")?.body ?? "");
 
 /** One run: when it ran, what happened, how it ended; open, what GAIA did. */
 function RunLine({
