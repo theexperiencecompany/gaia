@@ -1,0 +1,116 @@
+/** React Native drawn with DOM elements: enough to see which parts are on screen, and never where. */
+import {
+  createElement,
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { keyboard } from "./keyboard";
+
+type Styles = Record<string, unknown>;
+
+interface HostProps {
+  testID?: string;
+  accessibilityLabel?: string;
+  accessibilityElementsHidden?: boolean;
+  importantForAccessibility?: string;
+  pointerEvents?: string;
+  collapsable?: boolean;
+  disabled?: boolean;
+  onPress?: () => void;
+  onLayout?: (event: unknown) => void;
+  placeholder?: string;
+  value?: string;
+  onChangeText?: (text: string) => void;
+  children?: ReactNode;
+  ref?: Ref<HTMLElement>;
+}
+
+/**
+ * Whether the native view holds its children itself (ViewShadowNode::initialize). When this
+ * changes, React Native moves them to another parent, and an input that is moved loses the keyboard.
+ */
+const holdsChildren = ({
+  collapsable,
+  pointerEvents,
+  accessibilityElementsHidden,
+  importantForAccessibility = "auto",
+}: HostProps) =>
+  collapsable === false ||
+  pointerEvents === "none" ||
+  pointerEvents === "box-only" ||
+  accessibilityElementsHidden === true ||
+  importantForAccessibility !== "auto";
+
+const LAYOUT = { x: 0, y: 0, width: 390, height: 100 };
+
+function Host({ tag, ...props }: HostProps & { tag: string }) {
+  const { disabled, onPress, onLayout, onChangeText, children } = props;
+  const holds = holdsChildren(props);
+  const held = useRef(holds);
+  useLayoutEffect(() => {
+    if (held.current !== holds) keyboard.dismiss();
+    held.current = holds;
+  }, [holds]);
+  // iOS measures the hint when the input is laid out, and a new hint asks for no new layout: one
+  // that was empty then keeps no height (RCTUITextView layoutSubviews and _updatePlaceholder).
+  const [hasRoomForHint] = useState(!!props.placeholder);
+  const layOut = useEffectEvent(() =>
+    onLayout?.({ nativeEvent: { layout: LAYOUT } }),
+  );
+  useEffect(() => {
+    layOut();
+  }, []);
+  return createElement(
+    tag,
+    {
+      ref: props.ref,
+      "data-testid": props.testID,
+      "aria-label": props.accessibilityLabel,
+      "aria-hidden": props.accessibilityElementsHidden,
+      // A touch belongs to the innermost thing that takes it.
+      onClick: onPress
+        ? (event: { stopPropagation: () => void }) => {
+            event.stopPropagation();
+            if (!disabled) onPress();
+          }
+        : undefined,
+      ...(tag === "textarea" && {
+        value: props.value,
+        placeholder: hasRoomForHint ? props.placeholder : undefined,
+        onFocus: keyboard.ask,
+        onChange: (event: { target: { value: string } }) =>
+          onChangeText?.(event.target.value),
+      }),
+    },
+    children,
+  );
+}
+
+export const View = (props: HostProps) => <Host tag="div" {...props} />;
+export const ScrollView = (props: HostProps) => <Host tag="div" {...props} />;
+export const Pressable = (props: HostProps) => <Host tag="div" {...props} />;
+export const Text = (props: HostProps) => <Host tag="span" {...props} />;
+export const TextInput = (props: HostProps) => (
+  <Host tag="textarea" {...props} />
+);
+export const Keyboard = keyboard;
+export const Platform = { OS: "ios", Version: "26.0" };
+export const BackHandler = {
+  addEventListener: () => ({ remove: () => undefined }),
+};
+export const AppState = {
+  addEventListener: () => ({ remove: () => undefined }),
+};
+export const AccessibilityInfo = {
+  announceForAccessibility: () => undefined,
+};
+export const StyleSheet = {
+  create: (styles: Styles) => styles,
+  absoluteFill: {},
+  hairlineWidth: 1,
+};

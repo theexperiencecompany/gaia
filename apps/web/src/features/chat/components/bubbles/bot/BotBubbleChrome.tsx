@@ -75,11 +75,9 @@ export function BotBubbleFooter({
   isRetrying,
 }: FooterProps) {
   const hasFollowUps = !!follow_up_actions && follow_up_actions.length > 0;
-  const rowClass = disableActions
-    ? "hidden"
-    : loading
-      ? "opacity-0!"
-      : "opacity-100";
+  let rowClass = "opacity-100";
+  if (disableActions) rowClass = "hidden";
+  else if (loading) rowClass = "opacity-0!";
   return (
     <div className="ml-10.75 flex flex-col">
       {hasFollowUps && (

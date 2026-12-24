@@ -263,6 +263,24 @@ export default function WorkflowPage() {
     router.push(`/use-cases/${slug}`);
   };
 
+  let exploreBody: ReactNode = null;
+  if (isLoadingExplore) {
+    exploreBody = <WorkflowListSkeleton />;
+  } else if (exploreWorkflows.length > 0) {
+    exploreBody = (
+      <UseCaseSection
+        options={{
+          centered: false,
+          hideUserWorkflows: true,
+          disableCentering: true,
+          noMaxWidth: true,
+        }}
+        dummySectionRef={pageRef}
+        exploreWorkflows={exploreWorkflows}
+      />
+    );
+  }
+
   return (
     <div
       className="@container space-y-8 overflow-y-auto p-4 sm:p-6 md:p-8"
@@ -296,20 +314,7 @@ export default function WorkflowPage() {
       {renderSection(
         "Explore & Discover",
         "See what's possible with real examples that actually work!",
-        isLoadingExplore ? (
-          <WorkflowListSkeleton />
-        ) : exploreWorkflows.length > 0 ? (
-          <UseCaseSection
-            options={{
-              centered: false,
-              hideUserWorkflows: true,
-              disableCentering: true,
-              noMaxWidth: true,
-            }}
-            dummySectionRef={pageRef}
-            exploreWorkflows={exploreWorkflows}
-          />
-        ) : null,
+        exploreBody,
         undefined,
         exploreWorkflowsTotal,
       )}

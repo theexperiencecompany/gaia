@@ -15,8 +15,9 @@ from redis.asyncio import Redis
 from app.constants.memory import CONSOLIDATION_PENDING_KEY, MemorySourceType, ReconcileOutcome
 from app.memory import consolidation
 from app.memory.engine import RetainResult, memory_engine
+from app.memory.mappers import entry_to_note, row_to_entry
 from app.memory.pg_store import journal_entries
-from app.memory.schemas import ExtractedMemoryBatch
+from app.memory.schemas import ExtractedFact, ExtractedMemoryBatch
 from tests.integration.real.memory.llm import (
     FactGraph,
     FakeMemoryLLM,
@@ -115,6 +116,24 @@ async def test_full_retain_persists_facts_graph_and_journal(
         "Discussed Nadia's birthday plans",
         "GAIA noted the dietary preference",
     ]
+
+
+@pytest.mark.regression
+async def test_a_fact_dated_without_a_timezone_is_stored_with_the_rest_of_its_batch(
+    memory_user: str, fake_llm: FakeMemoryLLM
+) -> None:
+    dated = ExtractedFact.model_validate(
+        make_fact("Arjun flies to Lisbon on January 9, 2027.").model_dump()
+        | {"occurred_start": "2027-01-09T00:00:00"}
+    )
+
+    await _retain(memory_user, fake_llm, make_batch([dated, make_fact("Arjun is vegetarian.")]))
+
+    rows = {row.content: row for row in await fetch_memory_rows(memory_user)}
+    assert set(rows) == {"Arjun flies to Lisbon on January 9, 2027.", "Arjun is vegetarian."}
+    assert "[occurred 2027-01-09]" in entry_to_note(
+        row_to_entry(rows["Arjun flies to Lisbon on January 9, 2027."], [])
+    )
 
 
 async def test_entities_dedupe_case_insensitively_across_retains(

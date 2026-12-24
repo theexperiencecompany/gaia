@@ -27,9 +27,11 @@ from app.constants.memory import (
     CONSOLIDATION_FACTS_LIMIT,
     CONSOLIDATION_PENDING_KEY,
     CONSOLIDATION_PENDING_TTL,
+    CORE_EXPERIENCE_MIN_IMPORTANCE,
     DOCUMENT_TARGET_MAX_CHARS,
     MemoryDocType,
     MemoryEntityType,
+    MemoryKind,
     MemoryShelfLife,
 )
 from app.db.redis import delete_cache, get_and_delete_cache, get_cache, set_cache
@@ -38,6 +40,7 @@ from app.db.tables.memory import MemoryRecord
 from app.memory import pg_store
 from app.memory.extraction import rewrite_core_document, verify_core_document
 from app.memory.management import update_document
+from app.memory.metrics import MemoryJob, count_memory_job
 from app.memory.prompts import (
     MEMORY_DOC_CONSOLIDATION_PROMPT,
     PEOPLE_DOC_CONSOLIDATION_PROMPT,
@@ -105,6 +108,8 @@ def infer_doc_types(facts: list[ExtractedFact]) -> set[MemoryDocType]:
     for fact in facts:
         if fact.shelf_life is not MemoryShelfLife.DURABLE:
             continue
+        if fact.kind is MemoryKind.EXPERIENCE and fact.importance < CORE_EXPERIENCE_MIN_IMPORTANCE:
+            continue
         top_folder = fact.category_path.split("/", 1)[0]
         doc_types.update(CATEGORY_DOC_MAP.get(top_folder, _DEFAULT_FACT_DOCS))
     return doc_types
@@ -169,17 +174,23 @@ async def _debounce_waiter(user_id: str) -> None:
         with contextlib.suppress(Exception):
             async with wide_task("memory_consolidation", user=UserContext(id=user_id)):
                 await _debounce_wait()
-                pending = cast(
-                    "_PendingRecord | None",
-                    await get_and_delete_cache(CONSOLIDATION_PENDING_KEY.format(user_id=user_id)),
-                )
-                if not pending:
-                    return
-                doc_types = [MemoryDocType(value) for value in pending.get(_PENDING_DOC_TYPES, [])]
-                if doc_types:
-                    await consolidate(user_id, doc_types)
+                await consolidate_pending(user_id)
     finally:
         _waiters.pop(user_id, None)
+
+
+async def consolidate_pending(user_id: str) -> None:
+    """Rewrite now the documents waiting for it; whoever claims the pending set first does the work."""
+    pending = cast(
+        "_PendingRecord | None",
+        await get_and_delete_cache(CONSOLIDATION_PENDING_KEY.format(user_id=user_id)),
+    )
+    if not pending:
+        return
+    doc_types = [MemoryDocType(value) for value in pending.get(_PENDING_DOC_TYPES, [])]
+    if doc_types:
+        with count_memory_job(MemoryJob.CONSOLIDATE):
+            await consolidate(user_id, doc_types)
 
 
 async def consolidate(
@@ -242,7 +253,12 @@ async def render_agenda_document(user_id: str) -> None:
     line a real memory: searchable, correctable, and expirable.
     """
     rows = await pg_store.get_agenda_memories(user_id, limit=AGENDA_INJECTED_ITEM_CAP)
-    lines = [f"- {row.content}" for row in rows] or [_AGENDA_EMPTY_BODY]
+    lines = [
+        f"- {row.content} (due {row.occurred_start.date().isoformat()})"
+        if row.occurred_start
+        else f"- {row.content}"
+        for row in rows
+    ] or [_AGENDA_EMPTY_BODY]
     await update_document(
         user_id, MemoryDocType.AGENDA_MD, "\n".join([_AGENDA_DOC_HEADING, *lines])
     )

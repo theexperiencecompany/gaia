@@ -5,13 +5,23 @@ action. Entry content is capped at MEMORY_TOOL_CONTENT_MAX_CHARS and document co
 MEMORY_TOOL_DOCUMENT_MAX_CHARS.
 """
 
+from collections.abc import Sequence
+from dataclasses import asdict, replace
 from datetime import date as date_type
 from typing import Annotated
 
+from langchain_core.messages import AnyMessage, HumanMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
+from langgraph.prebuilt import InjectedState
 
+from app.agents.llm.multimodal import extract_text_content
 from app.constants.memory import (
+    CHAT_MORE_RESULTS_NOTE,
+    CHAT_NOTHING_NEW_NOTE,
+    CHAT_RESULTS_NOTE,
+    CHAT_SEARCHED_ENOUGH_NOTE,
+    CHAT_SEARCHES_PER_REPLY,
     DEFAULT_RECALL_LIMIT,
     FREE_MEMORY_FACT_LIMIT,
     MEMORY_DOC_FILENAMES,
@@ -21,11 +31,13 @@ from app.constants.memory import (
     MemorySourceType,
     ReconcileOutcome,
 )
+from app.db.memory_scope import RecallScope, TimeWindow
 from app.decorators import with_doc
 from app.decorators.rate_limiting import build_rate_limit_card
 from app.memory.engine import memory_engine
 from app.memory.ingestion import MemoryLimitReachedError
-from app.memory.retrieval import EpisodeHit
+from app.memory.mappers import entry_to_note
+from app.memory.retrieval import EpisodeHit, RecalledChat
 from app.memory.user_time import local_today
 from app.models.agent_models import current_stream_writer, get_user_id
 from app.models.memory_card_models import (
@@ -166,14 +178,29 @@ def _hits_to_episode_payloads(hits: list[EpisodeHit]) -> list[MemoryJournalDay]:
 
 
 def _format_entry_line(index: int, entry: MemoryEntry) -> str:
-    """One search-result line: content, id, folder, date, score."""
+    """One search-result line: the memory with its dates and what it replaced, id, folder, score."""
     details = [f"id: {entry.id}", f"folder: {entry.category_path}"]
-    mentioned = entry.mentioned_at or entry.created_at
-    if mentioned:
-        details.append(f"date: {mentioned.date().isoformat()}")
     if entry.relevance_score is not None:
         details.append(f"score: {entry.relevance_score:.2f}")
-    return f"{index}. {entry.content}\n   ({', '.join(details)})"
+    return f"{index}. {entry_to_note(entry)}\n   ({', '.join(details)})"
+
+
+_SINCE_ARG = "Earliest day to search, as YYYY-MM-DD; omit for no limit"
+_UNTIL_ARG = "Latest day to search, as YYYY-MM-DD; omit for no limit"
+
+
+def _time_window(since: str | None, until: str | None) -> TimeWindow:
+    """Read the tool's two days; raise ValueError naming the format when one is not a date."""
+    try:
+        window = TimeWindow(
+            since=date_type.fromisoformat(since) if since else None,
+            until=date_type.fromisoformat(until) if until else None,
+        )
+    except ValueError as error:
+        raise ValueError("since and until must be dates written as YYYY-MM-DD") from error
+    if window.since and window.until and window.since > window.until:
+        raise ValueError("since must not be after until")
+    return window
 
 
 def _resolve_doc_type(doc_type: str) -> MemoryDocType | None:
@@ -264,12 +291,17 @@ async def search_memory(
         str | None,
         "Optional folder to search within (e.g. 'relationships'); includes subfolders",
     ] = None,
+    since: Annotated[str | None, _SINCE_ARG] = None,
+    until: Annotated[str | None, _UNTIL_ARG] = None,
 ) -> str:
     user_id = get_user_id(config)
 
     try:
         result = await memory_engine.recall(
-            user_id, query, limit=limit or DEFAULT_RECALL_LIMIT, category_prefix=folder
+            user_id,
+            query,
+            limit=limit or DEFAULT_RECALL_LIMIT,
+            scope=RecallScope(folder=folder, window=_time_window(since, until)),
         )
     except Exception as e:
         log.error(
@@ -350,13 +382,16 @@ async def update_memory(
 @with_doc(FORGET_MEMORY)
 async def forget_memory(
     config: RunnableConfig,
-    memory_id: Annotated[str, "ID of the memory to forget (from search_memory)"],
-    reason: Annotated[str, "Short reason why this memory is being forgotten"],
+    about: Annotated[
+        str,
+        "What to forget, as one bare fact with its names and no dates, reasons or feelings: "
+        "'Sam is allergic to peanuts', 'Sam has read Emma'",
+    ],
 ) -> str:
     user_id = get_user_id(config)
 
     try:
-        forgotten = await memory_engine.forget_memory(user_id, memory_id, reason)
+        forgotten = await memory_engine.forget_about(user_id, about)
     except Exception as e:
         log.error(
             "memory_tool_failed",
@@ -367,18 +402,16 @@ async def forget_memory(
         log.set(memory=MemoryContext(operation="delete", success=False))
         raise
 
+    log.set(user=UserContext(id=user_id), memory=MemoryContext(operation="delete", success=True))
+    log.set_ns("memory_forget", **asdict(forgotten))
     if not forgotten:
-        log.warning("memory_tool_memory_not_found", operation="delete", memory_id=memory_id)
-        return f"Error: memory {memory_id} not found."
-
-    log.set(
-        user=UserContext(id=user_id),
-        memory=MemoryContext(operation="delete", success=True, memory_id=memory_id),
+        return "Nothing is kept about that, in notes, past chats or the journal."
+    message = "Forgotten"
+    _stream_memory_data(MemoryForgetCard(about=about, message=message))
+    return (
+        f"{message}: {forgotten.notes} notes, {forgotten.exchanges} past messages and "
+        f"{forgotten.journal_lines} journal lines gave it away, and are gone."
     )
-
-    message = "Memory forgotten"
-    _stream_memory_data(MemoryForgetCard(memory_id=memory_id, reason=reason, message=message))
-    return f"{message}: {memory_id} ({reason})"
 
 
 @tool
@@ -386,11 +419,15 @@ async def forget_memory(
 async def search_journal(
     config: RunnableConfig,
     query: Annotated[str, "What to look for in past activity"],
+    since: Annotated[str | None, _SINCE_ARG] = None,
+    until: Annotated[str | None, _UNTIL_ARG] = None,
 ) -> str:
     user_id = get_user_id(config)
 
     try:
-        hits = await memory_engine.recall_episodes(user_id, query)
+        hits = await memory_engine.recall_episodes(
+            user_id, query, window=_time_window(since, until)
+        )
     except Exception as e:
         log.error(
             "memory_tool_failed",
@@ -423,47 +460,95 @@ async def search_journal(
     return f"{message}:\n" + "\n".join(lines)
 
 
+def chat_note(chat: RecalledChat) -> str:
+    """Render a recalled chat for the model: what the user said, then the exchanges that matched."""
+    lines = [f"[{chat.began:%Y-%m-%d %H:%M}]"]
+    if chat.said:
+        heard = "The user said:" if chat.whole else "The user said, among other things:"
+        lines += [heard, *(f"- {line}" for line in chat.said)]
+    if chat.exchanges:
+        lines += ["From the conversation:", "\n...\n".join(chat.exchanges)]
+    return "\n".join(lines)
+
+
+def _chat_searches(messages: Sequence[AnyMessage]) -> list[ToolMessage]:
+    """Return the results of earlier searches of the chats, oldest first."""
+    return [
+        message
+        for message in messages
+        if isinstance(message, ToolMessage) and message.name == search_conversations.name
+    ]
+
+
+def _since_asked(messages: Sequence[AnyMessage]) -> Sequence[AnyMessage]:
+    """Return what came after the latest message to the model: the work on this reply."""
+    asked = [n for n, message in enumerate(messages) if isinstance(message, HumanMessage)]
+    return messages[asked[-1] :] if asked else messages
+
+
+def _unread(chat: RecalledChat, read: str) -> RecalledChat | None:
+    """Return the chat without the lines already read; None when nothing is left of it."""
+    said = [line for line in chat.said if f"- {line}\n" not in read]
+    exchanges = [exchange for exchange in chat.exchanges if exchange not in read]
+    if not said and not exchanges:
+        return None
+    return replace(
+        chat, said=said, whole=chat.whole and len(said) == len(chat.said), exchanges=exchanges
+    )
+
+
 @tool
 async def search_conversations(
     config: RunnableConfig,
-    query: Annotated[str, "What to look for verbatim in past conversations"],
+    messages: Annotated[list[AnyMessage], InjectedState("messages")],
+    query: Annotated[str, "What was said, in the words they would have used"],
+    since: Annotated[str | None, _SINCE_ARG] = None,
+    until: Annotated[str | None, _UNTIL_ARG] = None,
 ) -> str:
-    """Search raw past-conversation transcripts for verbatim details.
+    """Search every past chat, word for word: what the user told you and what you told them.
 
-    Use when the user references something specific from an earlier chat that
-    memory search does not surface, such as "that list you gave me", "the exact move
-    you suggested", or "what did we say about X", and quote the matching passage.
+    The first place to look for anything either of you said before ("what was I pre-approved
+    for", "that list you gave me", "how many races have I run"). Returns the closest chats with
+    all the user said in each, so one search often holds every part of an answer. Search in the
+    words they would have used. When they name a time ("last week", "in March"), pass since
+    and until.
     """
     user_id = get_user_id(config)
+    searches = len(_chat_searches(_since_asked(messages)))
+    if searches >= CHAT_SEARCHES_PER_REPLY:
+        return CHAT_SEARCHED_ENOUGH_NOTE.format(searches=searches)
 
     try:
-        hits = await memory_engine.recall_transcripts(user_id, query)
+        hits = await memory_engine.recall_chats(user_id, query, window=_time_window(since, until))
     except Exception as e:
         log.error(
             "memory_tool_failed",
-            operation="recall_transcripts",
+            operation="recall_chats",
             error_type=type(e).__name__,
             error=str(e),
         )
-        log.set(memory=MemoryContext(operation="recall_transcripts", success=False))
+        log.set(memory=MemoryContext(operation="recall_chats", success=False))
         raise
 
     log.set(
         user=UserContext(id=user_id),
         memory=MemoryContext(
-            operation="recall_transcripts",
+            operation="recall_chats",
             success=True,
             query=user_text_shape(query),
             result_count=len(hits),
         ),
     )
     if not hits:
-        return f"No past-conversation passages matching '{query}'."
-    blocks = [
-        f"[{date}] (match {score:.2f})\n{_cap(text, MEMORY_TOOL_DOCUMENT_MAX_CHARS)}"
-        for date, text, score in hits
-    ]
-    return "Matching conversation passages:\n\n" + "\n\n".join(blocks)
+        return f"No past conversations matching '{query}'."
+    # pragma: no mutate start — what is put between two results is in neither
+    read = "".join(f"{extract_text_content(m.content)}\n" for m in _chat_searches(messages))
+    # pragma: no mutate end
+    new = [chat for hit in hits if (chat := _unread(hit, read))]
+    if not new:
+        return CHAT_NOTHING_NEW_NOTE
+    note = CHAT_MORE_RESULTS_NOTE if read else CHAT_RESULTS_NOTE
+    return "\n\n".join([note, *map(chat_note, new)])
 
 
 @tool
