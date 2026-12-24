@@ -2,6 +2,7 @@
 
 from starlette.requests import Request
 
+from app.constants.integrations import ConnectEntry
 from app.models.chat_models import ConversationSource
 
 CLIENT_TYPE_HEADER = "X-Client-Type"
@@ -25,3 +26,14 @@ def request_client_source(request: Request) -> ConversationSource:
     client_type = request.headers.get(CLIENT_TYPE_HEADER, "").strip().lower()  # pragma: no mutate
     declared = ConversationSource.coerce(client_type)
     return declared if declared in _DECLARED_CLIENTS else ConversationSource.WEB
+
+
+def request_connect_entry(request: Request) -> ConnectEntry:
+    """Return the way in a sign-in this request starts is taking."""
+    match request_client_source(request):
+        case ConversationSource.DESKTOP:
+            return ConnectEntry.DESKTOP
+        case ConversationSource.MOBILE:
+            return ConnectEntry.PHONE
+        case _:
+            return ConnectEntry.WEB
