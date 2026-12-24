@@ -2,7 +2,8 @@ import type {
   AuthenticatedUserResponse,
   MobileLoginProvider,
   MobileLoginUrlResponse,
-  QrClaimRequest,
+  PhoneIdentity,
+  PhoneLinkResponse,
   QrClaimResponse,
 } from "@gaia/shared/api/generated";
 import { apiRequest } from "@/lib/api";
@@ -71,12 +72,26 @@ export async function getProviderLoginUrl(
   return data.url;
 }
 
-export type QrDevicePayload = Omit<QrClaimRequest, "code">;
+/** Trade the session an Apple or Google sign-in gave for a token of this phone's own. */
+export async function linkPhone(
+  origin: string,
+  sessionToken: string,
+  phone: PhoneIdentity,
+): Promise<string> {
+  const { token } = await apiRequest<PhoneLinkResponse>("/mobile-auth/link", {
+    method: "POST",
+    body: phone,
+    origin,
+    credentials: { token: sessionToken },
+    skipAuthFailure: true,
+  });
+  return token;
+}
 
 export async function claimQrCode(
   origin: string,
   code: string,
-  device: QrDevicePayload,
+  device: PhoneIdentity,
   timeoutMs = 4000,
 ): Promise<QrClaimResponse> {
   return apiRequest<QrClaimResponse>("/mobile-auth/qr/claim", {

@@ -1,0 +1,34 @@
+{
+  "name": "verification-ci-pipeline",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "root": "verification/ci-pipeline",
+  "projectType": "library",
+  "tags": ["scope:verification"],
+  "targets": {
+    "check": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "python3 verification/ci-pipeline/check.py"
+      },
+      "cache": true,
+      "inputs": [
+        "{projectRoot}/**/*",
+        "{workspaceRoot}/.github/workflows/*.yml",
+        "{workspaceRoot}/scripts/ci/*.py",
+        "{workspaceRoot}/scripts/ci/*.sh",
+        "{workspaceRoot}/scripts/ci/lib/**/*",
+        {
+          "externalDependencies": []
+        }
+      ],
+      "metadata": {
+        "ci": {
+          "job": "verify-python",
+          "check": "ci-pipeline",
+          "area": "tests",
+          "events": ["merge_group", "push", "workflow_dispatch"]
+        }
+      }
+    }
+  }
+}

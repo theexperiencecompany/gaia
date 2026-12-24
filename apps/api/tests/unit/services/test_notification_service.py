@@ -61,6 +61,10 @@ class TestNotificationService:
 
         orchestrator.notify_next_place.assert_awaited_once_with("n1", "u1", skip_phone=True)
 
+        await svc.notify_next_place("n1", "u1")
+
+        orchestrator.notify_next_place.assert_awaited_with("n1", "u1", skip_phone=False)
+
     async def test_execute_action_delegates_with_request(self, service):
         svc, orchestrator = service
         result = ActionResult(success=True)

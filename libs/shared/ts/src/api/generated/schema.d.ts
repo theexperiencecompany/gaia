@@ -3249,6 +3249,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/mobile-auth/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Link Signed In Phone
+         * @description Link the phone an Apple or Google sign-in was made on and return the token it signs in with.
+         */
+        post: operations["mobile_auth_link_signed_in_phone"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/mobile-auth/qr": {
         parameters: {
             query?: never;
@@ -16125,6 +16145,29 @@ export interface components {
             style_summary: string;
         };
         /**
+         * PhoneIdentity
+         * @description What a phone says about itself, which Settings lists it by.
+         */
+        PhoneIdentity: {
+            /** Device Id */
+            device_id: string;
+            /** Device Model */
+            device_model?: string | null;
+            /** Device Name */
+            device_name: string;
+            /** Os Version */
+            os_version?: string | null;
+            platform: components["schemas"]["PlatformType"];
+        };
+        /**
+         * PhoneLinkResponse
+         * @description The token the phone signs in with from now on.
+         */
+        PhoneLinkResponse: {
+            /** Token */
+            token: string;
+        };
+        /**
          * PinMessageResponse
          * @description Acknowledgement echoing a message's new pinned state.
          */
@@ -17085,7 +17128,7 @@ export interface components {
         };
         /**
          * QrClaimRequest
-         * @description The scanned code and the phone's own identity, which Settings lists as linked.
+         * @description The scanned code and the phone that scanned it.
          */
         QrClaimRequest: {
             /** Code */
@@ -17100,20 +17143,29 @@ export interface components {
             os_version?: string | null;
             platform: components["schemas"]["PlatformType"];
         };
-        /** QrClaimResponse */
+        /**
+         * QrClaimResponse
+         * @description The phone's own token and the account it is signed in to.
+         */
         QrClaimResponse: {
             /** Token */
             token: string;
             user: components["schemas"]["QrUser"];
         };
-        /** QrCreateResponse */
+        /**
+         * QrCreateResponse
+         * @description A fresh sign-in code for the web to show, and how many seconds it lives.
+         */
         QrCreateResponse: {
             /** Code */
             code: string;
             /** Expires In */
             expires_in: number;
         };
-        /** QrDevice */
+        /**
+         * QrDevice
+         * @description One linked phone, as Settings lists it.
+         */
         QrDevice: {
             /** Id */
             id: string;
@@ -17133,17 +17185,26 @@ export interface components {
             /** Platform */
             platform: string;
         };
-        /** QrDevicesResponse */
+        /**
+         * QrDevicesResponse
+         * @description The user's linked phones.
+         */
         QrDevicesResponse: {
             /** Devices */
             devices: components["schemas"]["QrDevice"][];
         };
-        /** QrUnlinkResponse */
+        /**
+         * QrUnlinkResponse
+         * @description Whether the phone was unlinked.
+         */
         QrUnlinkResponse: {
             /** Ok */
             ok: boolean;
         };
-        /** QrUser */
+        /**
+         * QrUser
+         * @description The account a code signs in to, as kept in Redis and returned to the phone.
+         */
         QrUser: {
             /** Email */
             email: string;
@@ -23469,6 +23530,8 @@ export type PersonalizationResponse = components['schemas']['PersonalizationResp
 export type PersonalizationTodo = components['schemas']['PersonalizationTodo'];
 export type PersonalizationWorkflow = components['schemas']['PersonalizationWorkflow'];
 export type PersonalizationWritingStyle = components['schemas']['PersonalizationWritingStyle'];
+export type PhoneIdentity = components['schemas']['PhoneIdentity'];
+export type PhoneLinkResponse = components['schemas']['PhoneLinkResponse'];
 export type PinMessageResponse = components['schemas']['PinMessageResponse'];
 export type PinnedMessagesResponse = components['schemas']['PinnedMessagesResponse'];
 export type PinnedUpdate = components['schemas']['PinnedUpdate'];
@@ -32948,6 +33011,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QrUnlinkResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    mobile_auth_link_signed_in_phone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhoneIdentity"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneLinkResponse"];
                 };
             };
             /** @description Unprocessable Entity */
