@@ -36,7 +36,7 @@ export default function UseCasesSectionLanding() {
             </RaisedButton>
           </SiteLink>
           <GetStartedButton
-            tone="sheet"
+            tone="contrast"
             text="AI assistant by role"
             href="/for"
           />

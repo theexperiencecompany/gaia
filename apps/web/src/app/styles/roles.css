@@ -143,6 +143,9 @@
 @utility text-accent-foreground {
   --icon: initial;
 }
+@utility text-on-contrast {
+  --icon: initial;
+}
 @utility text-on-bright {
   --icon: initial;
 }
