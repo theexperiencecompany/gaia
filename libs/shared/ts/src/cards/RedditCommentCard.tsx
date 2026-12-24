@@ -17,7 +17,7 @@ export function RedditCommentCard({
   backgroundColor = "bg-zinc-800",
   maxHeight = "max-h-[500px]",
   isCollapsible = true,
-}: RedditCommentCardProps) {
+}: Readonly<RedditCommentCardProps>) {
   if (!comments || comments.length === 0) {
     return null;
   }

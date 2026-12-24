@@ -20,7 +20,7 @@ export function ProviderApiKeyInput({
   label,
   keyUrl,
   ...inputProps
-}: ProviderApiKeyInputProps) {
+}: Readonly<ProviderApiKeyInputProps>) {
   return (
     <>
       <SecretInput {...inputProps} label={label} subject={label} />

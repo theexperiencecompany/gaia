@@ -1,7 +1,5 @@
 export type {
   CommunityIntegration,
-  CommunityIntegrationsResponse,
-  CommunitySearchParams,
   CreateCustomIntegrationRequest,
   Integration,
   IntegrationAuthType,
@@ -14,16 +12,13 @@ export type {
   IntegrationTool,
   IntegrationToolApproval,
   IntegrationToolsResponse,
-  MarketplaceIntegration,
   MyIntegrationItem,
   MyIntegrationsResponse,
   PublicIntegrationResponse,
-  UserIntegration,
 } from "./integrations";
 export type {
   ChannelPlatform,
   ChannelPreferences,
-  InAppNotification,
   InAppNotificationContent,
   NotificationAction,
   NotificationActionConfig,
@@ -37,10 +32,6 @@ export {
   NotificationActionType,
   NotificationStatus,
 } from "./notification";
-export type {
-  Reminder,
-  ReminderStatus,
-} from "./reminders";
 export type { SubscriptionRequiredDetail } from "./subscription";
 export {
   getSubscriptionRequiredDetail,
@@ -88,7 +79,6 @@ export type {
   TriggerConfig,
   Workflow,
   WorkflowListResponse,
-  WorkflowMetadata,
   WorkflowResponse,
   WorkflowStep,
 } from "./workflow";

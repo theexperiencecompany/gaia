@@ -88,7 +88,11 @@ interface LetterSheetProps {
 }
 
 /** A sheet that tilts and settles onto the screen, then leaves by fading and shrinking in place. */
-export function LetterSheet({ className, style, children }: LetterSheetProps) {
+export function LetterSheet({
+  className,
+  style,
+  children,
+}: Readonly<LetterSheetProps>) {
   const motion = useReducedMotion() ? "reduced" : "full";
   return (
     <m.div
@@ -133,7 +137,7 @@ export function LetterModal({
   presentation = "sheet",
   actions,
   children,
-}: LetterModalProps) {
+}: Readonly<LetterModalProps>) {
   const motion = useReducedMotion() ? "reduced" : "full";
   return (
     <AnimatePresence>

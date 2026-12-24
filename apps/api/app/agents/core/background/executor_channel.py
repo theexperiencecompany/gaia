@@ -226,7 +226,7 @@ def _decode(raw: bytes | memoryview | str) -> InboxEntry | None:
             tag=AgentTag(payload.get("tag", AgentTag.USER_INTERJECTION)),
             continues=payload.get("continues"),
         )
-    except (json.JSONDecodeError, KeyError, TypeError, ValueError):
+    except (KeyError, TypeError, ValueError):
         log.warning(f"{LogTag.AGENT} Discarding unreadable executor inbox entry")
         return None
 

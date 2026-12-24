@@ -11,11 +11,13 @@ import {
 
 interface RedirectLoaderProps {
   url: string;
-  external?: boolean;
   replace?: boolean;
 }
 
-export function RedirectLoader({ url, replace = false }: RedirectLoaderProps) {
+export function RedirectLoader({
+  url,
+  replace = false,
+}: Readonly<RedirectLoaderProps>) {
   const router = useRouter();
   const [timeOfDay] = useState<TimeOfDay>(() => getTimeOfDay());
 

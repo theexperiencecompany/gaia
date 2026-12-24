@@ -24,6 +24,7 @@ from app.models.brief_settings_models import (
 )
 from app.models.brief_view_models import BriefingListResponse, BriefingView, PostmarksResponse
 from app.models.user_models import AuthenticatedUser
+from app.schemas.errors import error_responses
 from app.services.analytics_service import capture
 from app.services.briefing.edition_choices import briefing_editions, set_edition_choices
 from app.services.briefing.edition_image import EDITION_CONTENT_TYPES, signed_edition
@@ -38,7 +39,7 @@ from shared.py.wide_events import log
 router = APIRouter(prefix="/briefings", tags=["Briefings"])
 
 
-@router.get("")
+@router.get("", responses=error_responses({404: "Briefing not found"}))
 async def list_briefings(
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
     limit: Annotated[int, Query(ge=1, le=100)] = 30,
@@ -131,7 +132,7 @@ async def update_briefing_editions(
     return await set_edition_choices(user.user_id, body.choices)
 
 
-@router.get("/{briefing_id}")
+@router.get("/{briefing_id}", responses=error_responses({404: "Briefing not found"}))
 async def get_briefing(
     briefing_id: str,
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],

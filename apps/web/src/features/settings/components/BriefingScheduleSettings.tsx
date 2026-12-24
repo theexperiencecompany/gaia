@@ -56,14 +56,14 @@ function BriefKind({
   isDisabled,
   onEnabledChange,
   children,
-}: {
+}: Readonly<{
   label: string;
   description: string;
   enabled: boolean;
   isDisabled: boolean;
   onEnabledChange: (enabled: boolean) => void;
   children: ReactNode;
-}) {
+}>) {
   return (
     <fieldset aria-label={label} className="min-w-0">
       <SettingsRow label={label} description={description}>
@@ -92,10 +92,10 @@ function BriefKind({
 function BriefChoice({
   label,
   children,
-}: {
+}: Readonly<{
   label: string;
   children: ReactNode;
-}) {
+}>) {
   return (
     <div className="flex min-h-8 items-center justify-between gap-4">
       <p className="text-xs text-zinc-500">{label}</p>
@@ -104,7 +104,12 @@ function BriefChoice({
   );
 }
 
-function DailyBrief({ schedule, chat, saving, update }: BriefKindProps) {
+function DailyBrief({
+  schedule,
+  chat,
+  saving,
+  update,
+}: Readonly<BriefKindProps>) {
   const { daily } = schedule;
   const note = dailyBriefNote(schedule);
 
@@ -177,7 +182,12 @@ function DailyBrief({ schedule, chat, saving, update }: BriefKindProps) {
   );
 }
 
-function WeeklyDigest({ schedule, chat, saving, update }: BriefKindProps) {
+function WeeklyDigest({
+  schedule,
+  chat,
+  saving,
+  update,
+}: Readonly<BriefKindProps>) {
   const { weekly } = schedule;
   return (
     <BriefKind

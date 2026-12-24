@@ -4,5 +4,6 @@ export const formatToolName = (toolName: string | null | undefined): string =>
     .toLowerCase()
     .replace(/[_-]/g, " ")
     .replace(/\b\w/g, (char) => char.toUpperCase())
-    .replace(/\s+tool$/i, "")
-    .trim();
+    .trim()
+    .replace(/\stool$/i, "")
+    .trimEnd();

@@ -7,7 +7,9 @@ interface CommunityBannerProps {
   onCreateWorkflow?: () => void;
 }
 
-export function CommunityBanner({ onCreateWorkflow }: CommunityBannerProps) {
+export function CommunityBanner({
+  onCreateWorkflow,
+}: Readonly<CommunityBannerProps>) {
   return (
     <PromoBanner
       icon={<UserGroupIcon className="h-6 w-6 text-accent" />}

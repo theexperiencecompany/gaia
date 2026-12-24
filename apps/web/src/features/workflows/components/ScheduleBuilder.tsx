@@ -100,14 +100,14 @@ function CompactSelect({
   className,
   placeholder,
   options,
-}: {
+}: Readonly<{
   ariaLabel: string;
   value: string;
   onChange: (value: string) => void;
   className?: string;
   placeholder?: string;
   options: { value: string; label: string }[];
-}) {
+}>) {
   return (
     <Select
       aria-label={ariaLabel}
@@ -196,10 +196,10 @@ const AM_PM_OPTIONS = [
 function DayOfWeekSelect({
   value,
   onSelect,
-}: {
+}: Readonly<{
   value: string;
   onSelect: (day: string) => void;
-}) {
+}>) {
   return (
     <CompactSelect
       ariaLabel="Select day of the week"
@@ -214,10 +214,10 @@ function DayOfWeekSelect({
 function DayOfMonthSelect({
   value,
   onSelect,
-}: {
+}: Readonly<{
   value: string;
   onSelect: (day: string) => void;
-}) {
+}>) {
   return (
     <CompactSelect
       ariaLabel="Select day of the month"
@@ -246,7 +246,7 @@ function TimeOfDayInput({
   onHour12Change,
   onMinuteChange,
   onAmpmChange,
-}: TimeOfDayInputProps) {
+}: Readonly<TimeOfDayInputProps>) {
   return (
     <div className="flex shrink-0 items-center gap-1">
       <Input
@@ -282,11 +282,11 @@ function CronPreview({
   description,
   error,
   showError,
-}: {
+}: Readonly<{
   description?: string;
   error?: string;
   showError: boolean;
-}) {
+}>) {
   return (
     <div className="mt-2 flex items-center gap-1.5 text-xs">
       {description && !showError ? (
@@ -379,31 +379,31 @@ export const ScheduleBuilder = ({
       case "day":
         cronSchedule = {
           type: "daily",
-          hour: parseInt(newSchedule.hour, 10),
-          minute: parseInt(newSchedule.minute, 10),
+          hour: Number.parseInt(newSchedule.hour, 10),
+          minute: Number.parseInt(newSchedule.minute, 10),
         };
         break;
       case "week":
         cronSchedule = {
           type: "weekly",
-          hour: parseInt(newSchedule.hour, 10),
-          minute: parseInt(newSchedule.minute, 10),
-          dayOfWeek: parseInt(newSchedule.dayOfWeek, 10),
+          hour: Number.parseInt(newSchedule.hour, 10),
+          minute: Number.parseInt(newSchedule.minute, 10),
+          dayOfWeek: Number.parseInt(newSchedule.dayOfWeek, 10),
         };
         break;
       case "month":
         cronSchedule = {
           type: "monthly",
-          hour: parseInt(newSchedule.hour, 10),
-          minute: parseInt(newSchedule.minute, 10),
-          dayOfMonth: parseInt(newSchedule.dayOfMonth, 10),
+          hour: Number.parseInt(newSchedule.hour, 10),
+          minute: Number.parseInt(newSchedule.minute, 10),
+          dayOfMonth: Number.parseInt(newSchedule.dayOfMonth, 10),
         };
         break;
       default:
         cronSchedule = {
           type: "daily",
-          hour: parseInt(newSchedule.hour, 10),
-          minute: parseInt(newSchedule.minute, 10),
+          hour: Number.parseInt(newSchedule.hour, 10),
+          minute: Number.parseInt(newSchedule.minute, 10),
         };
     }
 
@@ -423,12 +423,12 @@ export const ScheduleBuilder = ({
   const showCronError = cronVerdict?.valid === false;
 
   // Get 12-hour display values from 24-hour stored value
-  const hour24 = parseInt(simpleSchedule.hour, 10) || 0;
+  const hour24 = Number.parseInt(simpleSchedule.hour, 10) || 0;
   const { hour12, ampm } = to12Hour(hour24);
 
   // Handle 12-hour time changes
   const handleHour12Change = (newHour12: string) => {
-    const h12 = parseInt(newHour12, 10) || 1;
+    const h12 = Number.parseInt(newHour12, 10) || 1;
     const h24 = to24Hour(h12, ampm);
     handleSimpleScheduleChange({ hour: h24.toString() });
   };

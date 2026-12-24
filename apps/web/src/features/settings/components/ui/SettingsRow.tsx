@@ -22,7 +22,7 @@ export function SettingsRow({
   className = "",
   variant = "default",
   icon,
-}: SettingsRowProps) {
+}: Readonly<SettingsRowProps>) {
   const labelColor = variant === "danger" ? "text-red-400" : "text-white";
 
   const inner = (

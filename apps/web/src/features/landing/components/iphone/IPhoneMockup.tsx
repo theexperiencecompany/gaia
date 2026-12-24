@@ -39,7 +39,7 @@ export function IPhoneMockup({
   className,
   screenClassName,
   children,
-}: IPhoneMockupProps) {
+}: Readonly<IPhoneMockupProps>) {
   const resolvedTone =
     statusBarTone === "auto"
       ? isDarkColor(screenBackground)
@@ -238,7 +238,7 @@ function SideButtons() {
  * curvature, corner radii and proportions match pixel-for-pixel.
  * ------------------------------------------------------------------ */
 
-function CellularIcon({ color }: { color: string }) {
+function CellularIcon({ color }: Readonly<{ color: string }>) {
   return (
     <svg
       width="18"
@@ -257,7 +257,7 @@ function CellularIcon({ color }: { color: string }) {
   );
 }
 
-function WifiIcon({ color }: { color: string }) {
+function WifiIcon({ color }: Readonly<{ color: string }>) {
   // viewBox covers the full curvature of the outer wave (Bezier apex ≈ y 210.7)
   // so the top of the largest arc isn't clipped.
   return (
@@ -281,10 +281,10 @@ function WifiIcon({ color }: { color: string }) {
 function BatteryIcon({
   color,
   percent = 80,
-}: {
+}: Readonly<{
   color: string;
   percent?: number;
-}) {
+}>) {
   const clamped = Math.max(0, Math.min(100, percent));
   // Geometry preserved from Frame 2.svg, but drawn as stroke-only so the
   // status bar background shows through (no grey wash).
@@ -339,7 +339,7 @@ function isDarkColor(color?: string): boolean {
   if (!color) return false;
   const c = color.trim().toLowerCase();
   if (c === "#000" || c === "#000000" || c === "black") return true;
-  const hex = c.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/);
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/.exec(c);
   if (hex) {
     let h = hex[1];
     if (h.length === 3)
@@ -353,7 +353,7 @@ function isDarkColor(color?: string): boolean {
     const yiq = (r * 299 + g * 587 + b * 114) / 1000;
     return yiq < 128;
   }
-  const rgb = c.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
+  const rgb = /rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/.exec(c);
   if (rgb) {
     const r = Number.parseInt(rgb[1], 10);
     const g = Number.parseInt(rgb[2], 10);

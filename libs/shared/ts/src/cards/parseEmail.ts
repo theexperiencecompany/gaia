@@ -8,7 +8,7 @@ export function parseEmail(from: string | undefined): {
       email: "",
     };
 
-  const match = from.match(/^(.*?)\s*<(.+?)>$/) || from.match(/(.+)/);
+  const match = /^(.*?)\s*<(.+?)>$/.exec(from) || /(.+)/.exec(from);
 
   if (match) {
     return {

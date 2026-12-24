@@ -38,7 +38,10 @@ interface IntegrationsStepProps {
   catalog: ProviderCatalog;
 }
 
-export function IntegrationsStep({ status, catalog }: IntegrationsStepProps) {
+export function IntegrationsStep({
+  status,
+  catalog,
+}: Readonly<IntegrationsStepProps>) {
   const { integrations, isLoading, connectIntegration } = useIntegrations();
   const hasComposioKey = isProviderConfigured(status, "composio");
 

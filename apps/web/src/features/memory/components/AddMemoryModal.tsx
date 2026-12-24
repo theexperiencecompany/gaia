@@ -26,7 +26,7 @@ export function AddMemoryModal({
   isOpen,
   onClose,
   onMemoryAdded,
-}: AddMemoryModalProps) {
+}: Readonly<AddMemoryModalProps>) {
   const [content, setContent] = useState("");
   const [categoryPath, setCategoryPath] = useState("");
   const [isPending, startTransition] = useTransition();

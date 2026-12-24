@@ -11,7 +11,7 @@ export interface ToasterProps {
  * App-wide Toaster configured with dark theme defaults. Sileo is patched to
  * animate with m.* components, so it needs a LazyMotion ancestor of its own.
  */
-export function Toaster({ position = "top-right" }: ToasterProps) {
+export function Toaster({ position = "top-right" }: Readonly<ToasterProps>) {
   return (
     <LazyMotionProvider>
       <SileoToaster
