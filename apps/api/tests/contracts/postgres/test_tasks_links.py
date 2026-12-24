@@ -17,9 +17,10 @@ from tests.contracts.postgres.conftest import MakeUser
 from tests.contracts.postgres.task_world import ME, World
 from tests.helpers import last_await
 
-from app.constants.tasks import TaskNeed
+from app.constants.tasks import STRIPE_SIGNATURE_MAX_AGE, TaskNeed, WebhookSigning
 from app.db.repositories.task_triggers import task_trigger_repository
 from app.models.outbox_models import TaskListenerSync
+from app.models.task_models import WebhookLink
 from app.schemas.tasks import EventTriggerInput, TaskCreateRequest, WebhookTriggerInput
 from app.services.tasks import listeners, making, reading, writing
 from app.services.tasks.engine.calling import call_link
@@ -86,7 +87,30 @@ async def test_anything_can_be_sent_and_none_of_it_breaks(world: World) -> None:
     for said in (b"", b"plain words", b"[1, 2]", b"\xff\xfe\x00bad", b"null", b'{"a": "\\u0000"}'):
         assert await _call(world, token, said)
         world.now += timedelta(seconds=1)
-    assert len(await _read(world, task)) == 6
+    assert await _read(world, task) == [
+        {"body": ""},
+        {"body": "plain words"},
+        {"body": [1, 2]},
+        {"body": "\N{REPLACEMENT CHARACTER}\N{REPLACEMENT CHARACTER}bad"},
+        {"body": None},
+        {"a": "\N{REPLACEMENT CHARACTER}"},
+    ]
+
+
+async def test_a_link_says_when_it_was_last_called(world: World) -> None:
+    task, token = await _link(world)
+    _, never = await _link(world)
+
+    await _call(world, token, {})
+
+    webhook = (await world.trigger(task)).webhook
+    assert webhook is not None and webhook.last_received_at == world.now
+    async with world.db.connect() as connection:
+        called = await connection.execute(
+            text("SELECT path_token FROM task_webhooks WHERE last_received_at IS NOT NULL")
+        )
+        assert called.scalars().all() == [token]
+    assert never != token
 
 
 async def test_a_delivery_sent_again_counts_once_but_two_presses_of_a_button_count_twice(
@@ -148,10 +172,37 @@ async def test_stripes_signature_cannot_be_played_back_later(world: World) -> No
     signature = f"t={at},v0=old,v1={_signed(at.encode() + b'.' + body)}"
     assert await _call(world, token, body, stripe_signature=signature)
     assert not await _call(world, token, body, stripe_signature=signature)
-    world.now += timedelta(minutes=6)
-    for bad in (signature, "", "t=,v1=", "t=x,v1=y", "v1=only", "t=99999999999999999999,v1=a"):
+    world.now += STRIPE_SIGNATURE_MAX_AGE
+    assert not await _call(world, token, body, stripe_signature=signature)
+    world.now += timedelta(seconds=1)
+    wrong = ("", "t=,v1=", "t=x,v1=y", "v1=only", "t=99999999999999999999,v1=a", "t=²,v1=a")
+    for bad in (signature, *wrong):
         with pytest.raises(AppError, match="signed"):
             await _call(world, token, body, stripe_signature=bad)
+
+
+@pytest.mark.parametrize("signing", ["secret", "github", "stripe"])
+async def test_a_call_that_is_not_signed_at_all_is_refused(world: World, signing: str) -> None:
+    _, token = await _link(world, signing=signing, secret=SECRET)
+
+    with pytest.raises(AppError, match="signed"):
+        await _call(world, token, {})
+
+
+async def test_a_signed_link_whose_secret_is_lost_fails_by_name_instead_of_letting_all_in(
+    world: World,
+) -> None:
+    task, token = await _link(world, signing="secret", secret=SECRET)
+    trigger = await world.trigger(task)
+    unsealed = WebhookLink(
+        trigger_id=trigger.id, user_id=ME, signing=WebhookSigning.SECRET, secret_encrypted=None
+    )
+
+    with (
+        patch.object(task_trigger_repository, "by_link", AsyncMock(return_value=unsealed)),
+        pytest.raises(RuntimeError, match=f"^webhook {trigger.id} is signed but keeps no secret$"),
+    ):
+        await _call(world, token, {}, x_gaia_secret=SECRET)
 
 
 async def test_the_secret_is_stored_encrypted_and_never_shown(world: World) -> None:

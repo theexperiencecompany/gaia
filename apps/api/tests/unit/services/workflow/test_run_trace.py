@@ -5,7 +5,9 @@ it loses the order, the arguments, or the subagent that actually made a call,
 the next run is told nothing useful about the last one.
 """
 
+from datetime import UTC, datetime
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -14,6 +16,7 @@ from app.models.workflow_execution_models import (
     RecordedCall,
     build_result_digest,
 )
+from app.services.workflow.run_trace import LAST_RUN_MAX_CALLS, render_last_run
 
 
 @pytest.mark.unit
@@ -206,3 +209,29 @@ class TestResultDigest:
 
     def test_no_result_is_an_empty_digest(self) -> None:
         assert build_result_digest(None) == ""
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("calls", "left_out"),
+    [(LAST_RUN_MAX_CALLS, None), (LAST_RUN_MAX_CALLS + 2, "... and 2 more calls")],
+    ids=["all of them fit", "two too many"],
+)
+def test_the_next_run_reads_the_first_calls_of_the_last_and_how_many_it_does_not(
+    calls: int, left_out: str | None
+) -> None:
+    trace = [RecordedCall(tool_name=f"CALL_{index}") for index in range(calls)]
+    # Its playbook decision is no call the next run should copy, or count.
+    trace.append(RecordedCall(tool_name="decline_playbook"))
+    ran = datetime(2026, 11, 3, 9, 30, tzinfo=UTC)
+    run = SimpleNamespace(
+        completed_at=ran, started_at=ran, status="success", summary=None, trace=trace
+    )
+
+    lines = render_last_run(run).splitlines()
+
+    assert [line for line in lines if line.startswith("CALL_")] == [
+        f"CALL_{index}({{}})" for index in range(LAST_RUN_MAX_CALLS)
+    ]
+    assert [line for line in lines if "more calls" in line] == ([left_out] if left_out else [])
+    assert not any("decline_playbook" in line for line in lines)

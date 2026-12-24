@@ -15,13 +15,21 @@ from app.constants.task_work import (
 from app.models.field_types import NonBlankStr
 
 
+def from_now(said: str, now: datetime) -> datetime | None:
+    """Return the moment a duration like '30m' names, or None for anything else; ValueError past any date."""
+    duration = NEXT_CHECK_DURATION.fullmatch(said.strip())
+    if duration is None:
+        return None
+    try:
+        return now + NEXT_CHECK_DURATION_UNITS[duration[2]] * int(duration[1])
+    except OverflowError as endless:
+        raise ValueError(f"'{said}' is further off than any date") from endless
+
+
 def moment_of(said: str, now: datetime, zone: tzinfo) -> datetime:
     """Read a moment: ISO, in zone when it names no offset, or how long from now; ValueError when it is neither."""
-    if duration := NEXT_CHECK_DURATION.fullmatch(said.strip()):
-        try:
-            return now + NEXT_CHECK_DURATION_UNITS[duration[2]] * int(duration[1])
-        except OverflowError as endless:
-            raise ValueError(f"'{said}' is further off than any date") from endless
+    if (ahead := from_now(said, now)) is not None:
+        return ahead
     moment = datetime.fromisoformat(said.strip())
     return moment if moment.tzinfo is not None else moment.replace(tzinfo=zone)
 

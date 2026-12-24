@@ -26,14 +26,19 @@ async def snooze(user_id: str, task_id: str, notification_id: str, timezone: str
     One that repeats keeps its schedule, so its extra ring is a reminder of its own.
     """
     task = await task_repository.lock(task_id, user_id=user_id)
+    # pragma: no mutate start — the database holds a notice and its task to one user
     rang = await notification_repository.get_for_user(notification_id, user_id)
+    # pragma: no mutate end
     if task is None or rang is None or not _is_ring_of(rang, task):
         raise reminder_not_rung(task_id)
     later = datetime.now(UTC) + REMINDER_SNOOZE
     triggers = await task_trigger_repository.for_tasks(user_id, [task.id])
     if is_repeating(triggers.get(task.id, [])):
         again_id = object_id_from(notification_id, rang.created_at)
-        if await task_repository.get(again_id, user_id=user_id) is None:
+        # pragma: no mutate start — the id is this ring's own, whoever asks
+        earlier = await task_repository.get(again_id, user_id=user_id)
+        # pragma: no mutate end
+        if earlier is None:
             await task_repository.create(_once_more(task, again_id, later, timezone))
             count(user_id, TaskReminderSnoozed())
             words_changed(user_id, again_id)
@@ -43,7 +48,7 @@ async def snooze(user_id: str, task_id: str, notification_id: str, timezone: str
     if task.reminded_at is not None and notification_id in {
         reminder_notice_id(task, task.reminded_at, is_follow_up=late) for late in (False, True)
     }:
-        await move(task, later, timezone)
+        await move(task, later)
         count(user_id, TaskReminderSnoozed())
     return task.id
 
@@ -72,7 +77,6 @@ def _once_more(task: TaskDocument, again_id: str, later: datetime, timezone: str
         due_on=local.date(),
         due_time=local.time(),
         due_timezone=timezone,
-        delivery=task.delivery,
         delivery_channel=task.delivery_channel,
         origin=task.origin,
         source_conversation_id=task.source_conversation_id,

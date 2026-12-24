@@ -66,7 +66,7 @@ from app.services.tasks.account_refs import owned_gmail_thread_ref
 from app.services.tasks.engine.jobs import enqueue_run
 from app.services.tasks.engine.starting import run_now
 from app.services.tasks.errors import rule_broken
-from app.services.tasks.notes import first_canvas
+from app.services.tasks.notes import first_canvas, their_note
 from app.services.tasks.record import change_rules, keep_record
 from app.services.tasks.state import is_repeating
 from app.services.tasks.threads import Opening, open_thread
@@ -297,9 +297,11 @@ async def create_task(
     is_gaias = who == TaskAssignee.GAIA
     if is_gaias:
         _refuse_for_an_outside_app(run)
+    if details and details.strip(" .").casefold() == title.casefold():
+        details = None
     request = TaskCreateRequest(
         title=title,
-        body=None if details and details.strip(" .").casefold() == title.casefold() else details,
+        body=details if is_gaias else their_note(details, notes, done_when or [], evidence),
         assignee=TaskAssignee(who),
         priority=priority,
         parent_id=part_of,
@@ -329,7 +331,7 @@ async def create_task(
         waiting_for=step.waiting_for if step else None,
         expires_at=read_time(worth_until, "worth_until", zone) if worth_until else None,
         notes={TaskDocumentKind.CANVAS: first_canvas(title, notes, done_when or [], evidence)}
-        if is_gaias or notes or done_when or evidence
+        if is_gaias
         else {},
     )
     await refuse_a_missing_brief(user_id, request.delivery)
@@ -344,6 +346,8 @@ async def create_task(
         )
     elif not is_gaias and (same := await _the_same_already(user_id, request)) is not None:
         task, said = same, "They already have this one; nothing was added."
+        if request.body and request.body not in (same.body or ""):
+            said += " Its note was not kept: add it to its details with update_task."
     else:
         looks = [AtTriggerInput(run_at=step.check_at)] if step else []
         task, said = await making.make_task(user_id, request, zone, extras, looks), "Created."
@@ -428,10 +432,12 @@ async def _apply(user_id: str, task_id: str, zone: str, edit: _Edit) -> None:
 
 @unit_of_work
 async def _keep_notes(task: TaskDocument, zone: str, edit: _Edit) -> None:
+    if task.assignee is not TaskAssignee.GAIA:
+        raise rule_broken(
+            "Only a task GAIA does has notes and rules; for the user's own, use details"
+        )
     now = datetime.now(UTC)
     if edit.add_rule or edit.drop_rule:
-        if task.assignee is not TaskAssignee.GAIA:
-            raise rule_broken("Only a task GAIA does has Standing rules; keep a note in record")
         await change_rules(task, zone, now, add=edit.add_rule, drop=edit.drop_rule)
     if edit.record is not None:
         await keep_record(task, edit.record, now)

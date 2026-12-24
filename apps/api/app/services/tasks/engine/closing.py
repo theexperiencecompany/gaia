@@ -60,6 +60,6 @@ async def _wake_parent(user_id: str, parent_id: str, now: datetime) -> None:
     soon = now + SUBTASK_PARENT_WAKE_DELAY
     triggers = (await task_trigger_repository.for_tasks(user_id, [parent_id])).get(parent_id, [])
     planned = gaias_check(triggers)
-    if planned is not None and planned.next_fire_at is not None and planned.next_fire_at <= soon:
-        return
+    if planned is not None and planned.next_fire_at is not None:
+        soon = min(soon, planned.next_fire_at)
     await look_at(parent, soon, triggers)

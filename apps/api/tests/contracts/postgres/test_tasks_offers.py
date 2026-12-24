@@ -7,18 +7,22 @@ from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import insert, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 from tests.contracts.postgres.task_world import ME, World
 from tests.helpers import last_await
 
+from app.agents.prompts.task_prompts import TASK_OFFER_PROMPT
 from app.constants.tasks import TASK_OFFER_MAX_CHARS, TaskOrigin
 from app.db.repositories.tasks import task_repository
+from app.db.tables.integrations import UserIntegrationRow
+from app.models.agent_models import get_user_id
 from app.models.outbox_models import TaskOffer
 from app.models.task_models import TaskExtras
 from app.schemas.tasks import TaskCreateRequest
 from app.services.tasks import offering, writing
+from shared.py.ids import new_object_id
 
 OFFER = "Find three dentists near you"
 
@@ -35,6 +39,14 @@ async def _owed(world: World) -> list[str]:
             text("SELECT payload ->> 'task_id' FROM outbox WHERE effect = 'task_offer'")
         )
         return [str(task_id) for (task_id,) in rows]
+
+
+async def _connect(world: World, **apps: str) -> None:
+    async with world.db.begin() as connection:
+        for app, status in apps.items():
+            await connection.execute(
+                insert(UserIntegrationRow).values(user_id=ME, integration_id=app, status=status)
+            )
 
 
 async def _offer(
@@ -62,6 +74,48 @@ async def test_a_to_do_you_write_is_read_once_and_gets_its_offer(world: World) -
     assert "Find a dentist" in last_await(asked).args[1]
     _, again = await _offer(todo, "Something else")
     again.assert_not_awaited()
+
+
+async def test_the_model_reads_the_to_do_and_which_apps_could_help_and_the_user_pays(
+    world: World,
+) -> None:
+    await _connect(world, slack="connected", gmail="connected", notion="created")
+    todo = await world.make(title="Find a dentist", body="d" * 2001, assignee="user")
+
+    with patch.object(offering, "untrusted_fence", lambda: "FENCE"):
+        _, asked = await _offer(todo, None)
+
+    assert last_await(asked).args[1] == TASK_OFFER_PROMPT.format(
+        apps="gmail, slack", fence="FENCE", title="Find a dentist", details="d" * 2000
+    )
+    how = last_await(asked).kwargs
+    assert (how["label"], how["options"].schema_held) == ("task_offer", True)
+    assert get_user_id(how["config"]) == ME
+
+
+async def test_with_no_app_connected_and_no_details_the_model_reads_just_that(
+    world: World,
+) -> None:
+    todo = await world.make(title="Find a dentist", assignee="user")
+
+    with patch.object(offering, "untrusted_fence", lambda: "FENCE"):
+        _, asked = await _offer(todo, None)
+
+    assert last_await(asked).args[1] == TASK_OFFER_PROMPT.format(
+        apps="none", fence="FENCE", title="Find a dentist", details=""
+    )
+
+
+async def test_the_longest_offer_that_fits_is_put_on_and_the_users_pages_hear_of_it(
+    world: World,
+) -> None:
+    todo = await world.make(title="Find a dentist", assignee="user")
+
+    with patch.object(offering, "state_changed") as changed:
+        offer, _ = await _offer(todo, "x" * TASK_OFFER_MAX_CHARS)
+
+    assert offer == "x" * TASK_OFFER_MAX_CHARS
+    changed.assert_called_once_with(ME)
 
 
 async def test_nothing_is_offered_on_gaias_own_work_or_what_it_wrote_down_itself(
@@ -117,6 +171,15 @@ async def test_a_to_do_deleted_before_it_is_read_asks_the_model_nothing(world: W
 
     asked.assert_not_awaited()
     assert offer is None
+
+
+async def test_a_to_do_is_read_only_for_the_user_whose_it_is(world: World) -> None:
+    todo = await world.make(title="Find a dentist", assignee="user")
+
+    with patch.object(offering, "ainvoke_structured", AsyncMock()) as asked:
+        await offering.offer_help(TaskOffer(user_id=new_object_id(), task_id=todo))
+
+    asked.assert_not_awaited()
 
 
 async def test_results_held_for_the_brief_are_owed_once_you_want_them_at_once(

@@ -26,6 +26,7 @@ from app.constants.cache import EXECUTOR_TIME_SLOT_SECONDS
 from app.constants.executor import EXECUTOR_ERROR_PREP_FAILED
 from app.models.user_models import AuthenticatedUser
 from shared.py.analytics.catalog.agents import AgentRunFailed, AgentRunStarted
+from shared.py.wide_events import log
 from tests.helpers import last_await
 
 
@@ -192,6 +193,47 @@ async def test_a_run_cancelled_mid_run_is_finalized_stopped_never_done() -> None
 
     assert last_await(finalize).args == (run, "", "final", None)
     assert last_await(finalize).kwargs == {"cut": er.RunCut.INTERRUPTED}
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("task_run_id", "active_task_id", "counted_to"),
+    [
+        ("run-1", "task-9", {"id": "run-1", "task_id": "task-9"}),
+        ("run-1", None, {"id": "run-1", "task_id": ""}),
+        (None, "task-9", None),
+    ],
+    ids=["a task's run", "a run whose task is gone", "no run of a task"],
+)
+async def test_what_an_executor_run_costs_is_counted_to_the_tasks_run_it_is_part_of(
+    task_run_id: str | None, active_task_id: str | None, counted_to: dict[str, str] | None
+) -> None:
+    run = ExecutorRun(
+        stream_id="stream-1",
+        conversation_id="conv-1",
+        user=AuthenticatedUser(user_id="6812f0b3c9a14e2b7d5a91cc"),
+        kind=RunKind.LIVE,
+        task_id="task-1",
+        user_message_id=None,
+        bot_message_id=None,
+        active_task_id=active_task_id,
+        task_run_id=task_run_id,
+    )
+    events: list[object] = []
+
+    async def execute(*_args: object) -> er._ExecutorResult:
+        events.append(log.get().get("task_run"))
+        return er._ExecutorResult("done", "final")
+
+    with (
+        patch.object(er, "keep_alive", AsyncMock(return_value=MagicMock())),
+        patch.object(er, "_execute_executor", execute),
+        patch.object(er, "_finalize_executor_run", AsyncMock()),
+        patch("app.services.analytics_service.capture"),
+    ):
+        await er.run_executor_background(run=run, task="do the thing", configurable={})
+
+    assert events == [counted_to]
 
 
 @pytest.mark.unit

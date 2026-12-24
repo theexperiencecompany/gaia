@@ -162,7 +162,7 @@ class ApprovalProposal(BaseModel):
     about: str | None = None
     owner_agent: str = ""
     # Background owner parked on this approval, for the resume driver: who to wake
-    # when it decides ("task"|"task" plus the id). Empty on live runs, which
+    # when it decides ("task" plus its id). Empty on live runs, which
     # resume through the executor inbox; set once at registration.
     owner_run_type: LedgerOwner | None = None
     owner_id: str | None = None
