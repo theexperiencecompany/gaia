@@ -320,7 +320,10 @@ async def test_a_tasks_run_and_the_turn_reporting_it_are_one_request(
     )
 
     await _log_the_wake(request, "t1")
-    with patch.object(comms_turn, "write_up_note", AsyncMock(return_value="write it up")):
+    with (
+        patch.object(comms_turn.task_repository, "get", AsyncMock()),
+        patch.object(comms_turn, "write_up_note", AsyncMock(return_value="write it up")),
+    ):
         delivering = await _turn_on(chat, await _finish(chat, "t1"))
 
     assert _booked(delivering) == (f"{CONVERSATION}:todo:run_1", LlmJob.EMAIL_THREAD)
