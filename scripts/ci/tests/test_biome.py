@@ -15,20 +15,20 @@ CHECKED = "apps/web/src/lib/analytics.ts"
 LIMIT_MB = 200
 # getrusage reports the peak in bytes on macOS and in kilobytes on Linux.
 MAXRSS_PER_MB = 1024 * 1024 if sys.platform == "darwin" else 1024
-
-# On Linux a child's peak starts at its parent's size, so a command started by a pytest worker
-# reports at least the worker's. A small process of its own starts it here.
+# Linux counts the starting process's own peak as its child's, so a small one starts biome:
+# from a 400 MB pytest, /bin/true read 411 MB.
 MEASURE = """
 import os, subprocess, sys
-process = subprocess.Popen(sys.argv[1:])
+process = subprocess.Popen(sys.argv[1:], stderr=subprocess.STDOUT)
 _, status, usage = os.wait4(process.pid, 0)
-print("peak", usage.ru_maxrss, flush=True)
-os._exit(os.waitstatus_to_exitcode(status))
+process.returncode = os.waitstatus_to_exitcode(status)
+print(f"\\npeak {usage.ru_maxrss}")
+sys.exit(process.returncode)
 """
 
 
-def _run_measured(*command: str | Path) -> tuple[subprocess.CompletedProcess[str], float]:
-    """Run a command from the repo root; its result and its own peak memory in MB."""
+def peak_of(command: list[str]) -> tuple[subprocess.CompletedProcess[str], float]:
+    """Run a command and return it with its peak memory in MB."""
     run = subprocess.run(
         [sys.executable, "-I", "-c", MEASURE, *command],
         cwd=ROOT,
@@ -36,23 +36,20 @@ def _run_measured(*command: str | Path) -> tuple[subprocess.CompletedProcess[str
         text=True,
         check=False,
     )
-    peak = next(line for line in run.stdout.splitlines() if line.startswith("peak "))
-    return run, int(peak.split()[1]) / MAXRSS_PER_MB
+    return run, int(run.stdout.rsplit("peak ", 1)[1]) / MAXRSS_PER_MB
 
 
-def test_a_command_is_not_charged_for_the_memory_of_the_test_worker() -> None:
-    ballast = bytearray(2 * LIMIT_MB * 1024 * 1024)
-    _, peak_mb = _run_measured("true")
-    assert len(ballast) > 0
-    assert peak_mb < LIMIT_MB
+def test_the_peak_is_the_commands_own_and_not_pytests() -> None:
+    ballast = b"x" * (LIMIT_MB * 1024 * 1024)
+    _, peak_mb = peak_of(["true"])
+    assert len(ballast) and peak_mb < LIMIT_MB / 2
 
 
 def test_checking_one_file_does_not_load_the_whole_repo() -> None:
-    run, peak_mb = _run_measured(BIOME, "check", "--config-path=biome.json", CHECKED)
-    output = run.stdout + run.stderr
+    run, peak_mb = peak_of([str(BIOME), "check", "--config-path=biome.json", CHECKED])
 
-    assert run.returncode == 0, output
-    assert "Checked 1 file" in output, output
+    assert run.returncode == 0, run.stdout
+    assert "Checked 1 file" in run.stdout, run.stdout
     assert peak_mb < LIMIT_MB, (
         f"biome took {peak_mb:.0f} MB to check one file (limit {LIMIT_MB} MB). A rule that "
         "scans the whole repo belongs in `quality:circular` (package.json), not in biome.json."

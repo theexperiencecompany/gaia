@@ -1,12 +1,15 @@
+import type { ReactNode } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { RaisedButton } from "@/components/card-kit/raised-button";
-import { Alert01Icon, QrCode01Icon } from "@/components/icons";
+import { Alert01Icon } from "@/components/icons";
 import { GlassSurface } from "@/ui/glass";
 import { fonts, radii, themedStyles, useColors } from "@/ui/theme";
 
 interface AuthStatusScreenProps {
   testID: string;
   phase: "confirm" | "working" | "error";
+  /** Stands for the way of signing in while the card asks. */
+  icon?: ReactNode;
   title: string;
   message: string;
   onBack: () => void;
@@ -18,6 +21,7 @@ interface AuthStatusScreenProps {
 export function AuthStatusScreen({
   testID,
   phase,
+  icon,
   title,
   message,
   onBack,
@@ -33,9 +37,7 @@ export function AuthStatusScreen({
             <ActivityIndicator size="small" color={colors.accent} />
           )}
           {phase === "error" && <Alert01Icon size={24} color={colors.danger} />}
-          {phase === "confirm" && (
-            <QrCode01Icon size={24} color={colors.accent} />
-          )}
+          {phase === "confirm" && icon}
         </View>
         <Text style={styles.title}>{title}</Text>
         <Text style={styles.message} testID={`${testID}-message`}>

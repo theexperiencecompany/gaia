@@ -38,7 +38,7 @@ function LinkedPhones() {
       { text: "Sign out", style: "destructive", onPress: () => unlink(id) },
     ]);
   return (
-    <SettingsGroup footer="Phones signed in with a QR code. Tap one to sign it out.">
+    <SettingsGroup footer="Phones signed in to your account. Tap one to sign it out.">
       {phones.map(({ id, name, linked_at }) => (
         <SettingsRow
           key={id}
