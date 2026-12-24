@@ -48,7 +48,7 @@ function paysApple(
     seller: "apple",
     price: { amount: 3399, currency: "USD", billing_cycle: "monthly" },
     ...overrides,
-  };
+  } as UserSubscriptionStatus;
 }
 
 function page(next: UserSubscriptionStatus): string {
