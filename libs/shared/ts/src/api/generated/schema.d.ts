@@ -6338,6 +6338,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/webhook/email/undelivered": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report Undelivered Email
+         * @description Queue an email the Worker will not send for the delivery-alerts channel.
+         */
+        post: operations["email_webhook_report_undelivered_email"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workflows": {
         parameters: {
             query?: never;
@@ -21611,6 +21631,27 @@ export interface components {
             url: string | null;
         };
         /**
+         * UndeliveredEmailReport
+         * @description The email Worker's report of an email it will not send.
+         */
+        UndeliveredEmailReport: {
+            /**
+             * Code
+             * @description Cloudflare's error code, or unknown.
+             */
+            code: string;
+            /**
+             * Delivery Id
+             * @description The Workflow instance that held the email.
+             */
+            delivery_id: string;
+            /**
+             * Detail
+             * @description Cloudflare's words, without any address.
+             */
+            detail: string;
+        };
+        /**
          * UnlinkAccountResponse
          * @description Response model for unlinking a platform account.
          */
@@ -24140,6 +24181,7 @@ export type TwitterUnknownAuthor = components['schemas']['TwitterUnknownAuthor']
 export type TwitterUserCard = components['schemas']['TwitterUserCard'];
 export type TwitterUserDataCard = components['schemas']['TwitterUserDataCard'];
 export type UncomposedItem = components['schemas']['UncomposedItem'];
+export type UndeliveredEmailReport = components['schemas']['UndeliveredEmailReport'];
 export type UnlinkAccountResponse = components['schemas']['UnlinkAccountResponse'];
 export type UnpublishIntegrationResponse = components['schemas']['UnpublishIntegrationResponse'];
 export type UnreadSource = components['schemas']['UnreadSource'];
@@ -42979,6 +43021,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ComposioWebhookAckResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    email_webhook_report_undelivered_email: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UndeliveredEmailReport"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryFailureAccepted"];
+                };
+            };
+            /** @description Missing or wrong EMAIL_WORKER_TOKEN */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Unprocessable Entity */

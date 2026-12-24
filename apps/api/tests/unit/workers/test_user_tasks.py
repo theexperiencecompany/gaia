@@ -137,6 +137,15 @@ class TestCheckInactiveUsers:
     def ctx(self) -> dict:
         return {}
 
+    async def test_nobody_is_looked_up_when_users_cannot_be_emailed(self, ctx) -> None:
+        with (
+            patch("app.services.email.can_email_users", new=AsyncMock(return_value=False)),
+            patch(_FIND, new_callable=AsyncMock) as find,
+        ):
+            assert await check_inactive_users(ctx) == "skipped: email not configured"
+
+        find.assert_not_awaited()
+
     async def test_no_inactive_users_sends_no_emails(self, ctx):
         with (
             patch(_FIND, new_callable=AsyncMock, return_value=[]),
@@ -182,7 +191,7 @@ class TestCheckInactiveUsers:
             await check_inactive_users(ctx)
 
         mock_email.assert_awaited_once_with(
-            "carol@example.com", "a11d5f594df957cf3ad3a131", "Carol"
+            "carol@example.com", "a11d5f594df957cf3ad3a131", "Carol", nth=1
         )
 
     async def test_sent_email_records_tracking(self, ctx):
@@ -203,7 +212,7 @@ class TestCheckInactiveUsers:
             _make_db_user("fail@example.com", "Fail User", "6b188d8dd0a9adcc6f00000f"),
         ]
 
-        async def selective_send(user_email, user_id, user_name=None):
+        async def selective_send(user_email, user_id, user_name=None, *, nth):
             if user_email != "ok@example.com":
                 raise RuntimeError("SMTP error")
 

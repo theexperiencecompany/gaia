@@ -19,6 +19,8 @@ const RETENTION = {
 const sha256 = (value: string) => createHash("sha256").update(value).digest();
 
 function authorized(request: Request, env: Env): boolean {
+  // An unset secret reads as undefined, and "Bearer undefined" is guessable.
+  if (!env.EMAIL_WORKER_TOKEN) return false;
   const given = request.headers.get("Authorization") ?? "";
   return timingSafeEqual(
     sha256(given),

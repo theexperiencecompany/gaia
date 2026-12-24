@@ -9535,9 +9535,9 @@
           }
         },
         "required": [
-          "platform",
           "kind",
-          "reason"
+          "reason",
+          "platform"
         ],
         "title": "DeliveryFailureReport",
         "type": "object"
@@ -33610,6 +33610,37 @@
           "state_label"
         ],
         "title": "UncomposedItem",
+        "type": "object"
+      },
+      "UndeliveredEmailReport": {
+        "description": "The email Worker's report of an email it will not send.",
+        "properties": {
+          "code": {
+            "description": "Cloudflare's error code, or unknown.",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "delivery_id": {
+            "description": "The Workflow instance that held the email.",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Delivery Id",
+            "type": "string"
+          },
+          "detail": {
+            "description": "Cloudflare's words, without any address.",
+            "maxLength": 500,
+            "title": "Detail",
+            "type": "string"
+          }
+        },
+        "required": [
+          "delivery_id",
+          "code",
+          "detail"
+        ],
+        "title": "UndeliveredEmailReport",
         "type": "object"
       },
       "UnlinkAccountResponse": {
@@ -61687,6 +61718,90 @@
         "summary": "Webhook Composio",
         "tags": [
           "Composio Webhook"
+        ]
+      }
+    },
+    "/api/v1/webhook/email/undelivered": {
+      "post": {
+        "description": "Queue an email the Worker will not send for the delivery-alerts channel.",
+        "operationId": "email_webhook_report_undelivered_email",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Authorization",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UndeliveredEmailReport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryFailureAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Missing or wrong EMAIL_WORKER_TOKEN"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Report Undelivered Email",
+        "tags": [
+          "Email Webhook"
         ]
       }
     },

@@ -217,6 +217,7 @@ class TestSendStep:
 
         message = last_await(mock_send).args[0]
         assert message.to == ["u@example.com"]
+        assert message.idempotency_key == f"nurture-email:{user.id}:{step.key}"
         assert message.subject == "Subject"
         render_kwargs = mock_render.call_args.kwargs
         assert "utm_source" in render_kwargs["cta_url"]

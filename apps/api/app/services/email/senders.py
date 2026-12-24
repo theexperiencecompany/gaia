@@ -7,6 +7,7 @@ from app.constants.email import (
     DISCORD_URL,
     FOUNDER_MEETING_URL,
     FOUNDER_SENDER,
+    INACTIVE_EMAIL_IDEMPOTENCY_KEY_TEMPLATE,
     SUPPORT_EMAIL_IDEMPOTENCY_KEY_TEMPLATE,
     SUPPORT_SENDER,
     TWITTER_URL,
@@ -238,9 +239,9 @@ async def add_marketing_contact(
 
 
 async def send_inactive_user_email(
-    user_email: str, user_id: str, user_name: str | None = None
+    user_email: str, user_id: str, user_name: str | None = None, *, nth: int
 ) -> None:
-    """Send the re-engagement email to an inactive user.
+    """Send the nth re-engagement email of a user's idle spell.
 
     Send/skip throttling is the caller's policy (see workers/tasks/user_tasks.py).
     """
@@ -262,6 +263,9 @@ async def send_inactive_user_email(
                 html=html_content,
                 reply_to=CONTACT_EMAIL,
                 headers=build_unsubscribe_headers(user_id),
+                idempotency_key=INACTIVE_EMAIL_IDEMPOTENCY_KEY_TEMPLATE.format(
+                    user_id=user_id, nth=nth
+                ),
             )
         )
         log.info(f"{LogTag.MAIL} Inactive user email sent to", user={"id": user_id})

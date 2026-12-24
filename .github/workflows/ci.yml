@@ -2042,9 +2042,10 @@ jobs:
   # exist first, or the deploy reds master:
   # USERCONTENT_WORKER_DEPLOY: the heygaia.link zone, its wildcard DNS record,
   # INTERNAL_API_TOKEN and LINK_CONTENT_EDGE_TOKEN.
-  # EMAIL_WORKER_DEPLOY: EMAIL_WORKER_TOKEN and SLACK_WEBHOOK_URL.
-  # After turning one on, dispatch ci.yml on master once (a dispatch runs every
-  # task) to ship the first version.
+  # EMAIL_WORKER_DEPLOY: EMAIL_WORKER_TOKEN, given to the first deploy by hand
+  # (wrangler deploy --secrets-file), since a new Worker cannot hold a secret yet.
+  # After turning the first on, dispatch ci.yml on master once (a dispatch runs
+  # every task) to ship the first version.
   deploy-workers:
     needs: [detect, quality-gate]
     if: ${{ always() && github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && needs.quality-gate.result == 'success' && ((vars.USERCONTENT_WORKER_DEPLOY == 'true' && contains(fromJSON(needs.detect.outputs.tasks), 'usercontent-worker:build')) || (vars.EMAIL_WORKER_DEPLOY == 'true' && contains(fromJSON(needs.detect.outputs.tasks), 'email-worker:build'))) }}

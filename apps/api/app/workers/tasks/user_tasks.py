@@ -70,10 +70,9 @@ async def check_inactive_users(ctx: ArqJobContext) -> str:  # noqa: ARG001 -- co
         if not _should_send_inactive_email(user, now):
             continue
         try:
-            await send_inactive_user_email(user.email, user.id, user.name)
-            await user_repository.record_inactive_email(
-                user.id, _emails_sent_this_episode(user) + 1
-            )
+            nth = _emails_sent_this_episode(user) + 1
+            await send_inactive_user_email(user.email, user.id, user.name, nth=nth)
+            await user_repository.record_inactive_email(user.id, nth)
             email_count += 1
             log.set(sent_to_email=user.email)
         except Exception as e:

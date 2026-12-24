@@ -66,6 +66,7 @@ from app.api.v1.endpoints import (
     user,
     voice,
     webhook_composio,
+    webhook_email,
     websocket,
     workflows,
 )
@@ -119,6 +120,7 @@ router.include_router(blob.router, tags=["Blob"])
 router.include_router(notification.router, tags=["Notification"])
 router.include_router(websocket.router, tags=["WebSocket"])
 router.include_router(webhook_composio.router, tags=["Composio Webhook"])
+router.include_router(webhook_email.router, tags=["Email Webhook"])
 router.include_router(briefings.router, tags=["Briefings"])
 router.include_router(todos.router, tags=["Todos"])
 router.include_router(workflows.router, tags=["Workflows"])

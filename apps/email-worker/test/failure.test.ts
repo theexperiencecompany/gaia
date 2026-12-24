@@ -36,7 +36,8 @@ describe("classifyFailure", () => {
   it("stops when nothing says whether the email went out", () => {
     expect(classifyFailure(refusal(undefined, "connection lost"))).toEqual({
       outcome: "failed",
-      detail: "unknown: connection lost",
+      code: "unknown",
+      detail: "connection lost",
     });
     expect(classifyFailure("not an error").outcome).toBe("failed");
   });
@@ -52,9 +53,7 @@ describe("classifyFailure", () => {
       "E_DELIVERY_FAILED",
       "550 <asha@example.com> unknown",
     );
-    expect(classifyFailure(error).detail).toBe(
-      "E_DELIVERY_FAILED: 550 <[address]> unknown",
-    );
+    expect(classifyFailure(error).detail).toBe("550 <[address]> unknown");
   });
 });
 

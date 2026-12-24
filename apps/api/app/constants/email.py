@@ -189,6 +189,9 @@ WELCOME_EMAIL_IDEMPOTENCY_KEY_TEMPLATE = "welcome-email:{user_id}"
 PRO_SUBSCRIPTION_EMAIL_IDEMPOTENCY_KEY_TEMPLATE = "pro-subscription-email:{subscription_id}"
 PAYING_TWICE_EMAIL_IDEMPOTENCY_KEY_TEMPLATE = "paying-twice-email:{dodo_id}:{apple_id}"
 APPLE_ENDED_EMAIL_IDEMPOTENCY_KEY_TEMPLATE = "apple-ended-email:{subscription_id}"
+# These record the send after it, so a worker killed in between sends again on its next run.
+NURTURE_EMAIL_IDEMPOTENCY_KEY_TEMPLATE = "nurture-email:{user_id}:{step_key}"
+INACTIVE_EMAIL_IDEMPOTENCY_KEY_TEMPLATE = "inactive-email:{user_id}:{nth}"
 # Past the provider's 24h key memory a retry could be a second copy, so an older owed
 # welcome email is abandoned; the hour of margin covers queue-to-send latency.
 WELCOME_EMAIL_RESEND_WINDOW = timedelta(hours=23)

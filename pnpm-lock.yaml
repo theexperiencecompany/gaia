@@ -503,6 +503,9 @@ importers:
 
   apps/email-worker:
     dependencies:
+      '@gaia/shared':
+        specifier: workspace:*
+        version: link:../../libs/shared/ts
       '@opencoredev/email-sdk':
         specifier: ^3.1.0
         version: 3.1.0(ai@7.0.188(zod@4.6.7))(react-dom@19.2.3(react@19.2.3))(react@19.2.3)

@@ -49,9 +49,7 @@ class ResendEmailProvider:
             params["reply_to"] = message.reply_to
         if message.headers:
             params["headers"] = message.headers
-        options: resend.Emails.SendOptions | None = (
-            {"idempotency_key": message.idempotency_key} if message.idempotency_key else None
-        )
+        options: resend.Emails.SendOptions = {"idempotency_key": message.idempotency_key}
         # The Resend SDK is synchronous — run it in a thread to keep the event loop free.
         response: resend.Emails.SendResponse = await asyncio.to_thread(
             resend.Emails.send, params, options

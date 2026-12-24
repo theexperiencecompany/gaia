@@ -1,3 +1,5 @@
+import { FIRST_RETRY_MS, MAX_RETRY_MS } from "./timing";
+
 /** Cloudflare's codes for "not sent, and a later try may pass". Anything else stops: a blind retry could mail twice. */
 const TRY_LATER_CODES: ReadonlySet<string> = new Set([
   "E_RATE_LIMIT_EXCEEDED",
@@ -9,15 +11,14 @@ const SUPPRESSED_CODE = "E_RECIPIENT_SUPPRESSED";
 const UNKNOWN_CODE = "unknown";
 const EMAIL_ADDRESS = /[^\s<>"']+@[^\s<>"']+/g;
 
-const FIRST_DELAY_MS = 30_000;
-const MAX_DELAY_MS = 3_600_000;
-
 /** With the delays below, just over 24 hours: long enough for a spent daily limit to reset. */
 export const RETRY_LIMIT = 31;
 
 export type Failure = {
   outcome: "try-later" | "suppressed" | "failed";
-  /** Cloudflare's code and words, with any address taken out. */
+  /** Cloudflare's error code. */
+  code: string;
+  /** Cloudflare's words, with any address taken out. */
   detail: string;
 };
 
@@ -42,11 +43,11 @@ function outcomeOf(code: string): Failure["outcome"] {
 export function classifyFailure(error: unknown): Failure {
   const refusal = providerError(error);
   const code = codeOf(refusal);
-  const words = refusal.message.replaceAll(EMAIL_ADDRESS, "[address]");
-  return { outcome: outcomeOf(code), detail: `${code}: ${words}` };
+  const detail = refusal.message.replaceAll(EMAIL_ADDRESS, "[address]");
+  return { outcome: outcomeOf(code), code, detail };
 }
 
 /** Doubles from 30 seconds to an hour. */
 export function retryDelayMs(attempt: number): number {
-  return Math.min(FIRST_DELAY_MS * 2 ** (attempt - 1), MAX_DELAY_MS);
+  return Math.min(FIRST_RETRY_MS * 2 ** (attempt - 1), MAX_RETRY_MS);
 }

@@ -10,7 +10,12 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import urlencode
 
 from app.config.settings import settings
-from app.constants.email import CONTACT_EMAIL, FOUNDER_MEETING_URL, FOUNDER_SENDER
+from app.constants.email import (
+    CONTACT_EMAIL,
+    FOUNDER_MEETING_URL,
+    FOUNDER_SENDER,
+    NURTURE_EMAIL_IDEMPOTENCY_KEY_TEMPLATE,
+)
 from app.constants.log_tags import LogTag
 from app.constants.notifications import NotificationChannel
 from app.constants.nurture import (
@@ -94,6 +99,9 @@ async def _send_step(user: UserDocument, step: NurtureStep) -> None:
             html=render_email_template(step.template, **context),
             reply_to=CONTACT_EMAIL,
             headers=build_unsubscribe_headers(user.id),
+            idempotency_key=NURTURE_EMAIL_IDEMPOTENCY_KEY_TEMPLATE.format(
+                user_id=user.id, step_key=step.key
+            ),
         )
     )
 

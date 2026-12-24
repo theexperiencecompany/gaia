@@ -56,6 +56,19 @@ def _failure(**overrides: object) -> DeliveryFailure:
 
 
 class TestRenderIncident:
+    def test_an_unsent_email_is_an_incident_like_any_other(self) -> None:
+        incident = _incident(
+            platform="email",
+            kind=DeliveryFailureKind.SEND_FAILED,
+            error_code="E_ACCOUNT_SUSPENDED",
+            error_message="Email Sending is paused.",
+            countries=(),
+        )
+
+        headline, cause, _ = render_incident(incident).split("\n")
+        assert headline == ":rotating_light: *Email: send failed*"
+        assert cause == "`E_ACCOUNT_SUSPENDED` Email Sending is paused."
+
     def test_names_the_platform_the_failure_and_the_platform_error(self) -> None:
         assert render_incident(_incident()) == (
             ":rotating_light: *WhatsApp: platform rejected the message*\n"

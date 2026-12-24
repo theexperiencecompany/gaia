@@ -472,7 +472,8 @@ class Settings(BrowserHostSettings):
     # Email & Communication
     RESEND_API_KEY: str | None = None
     RESEND_AUDIENCE_ID: str | None = None
-    # The email Worker (apps/email-worker) that EMAIL_PROVIDER=cloudflare sends through.
+    # The email Worker (apps/email-worker) that EMAIL_PROVIDER=cloudflare sends through; it
+    # reports what it will not send back here with the same token.
     EMAIL_WORKER_URL: str | None = None
     EMAIL_WORKER_TOKEN: str | None = None
     EMAIL_UNSUBSCRIBE_SECRET: str | None = None

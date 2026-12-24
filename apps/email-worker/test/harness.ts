@@ -1,44 +1,42 @@
 /** The built Worker in workerd with its real Workflows engine, against a fake Cloudflare Email Sending. */
-import { readFileSync } from "node:fs";
 import path from "node:path";
+import type { UndeliveredEmailReport } from "@gaia/shared/api/generated";
 import { build, type Plugin } from "esbuild";
 import { Miniflare } from "miniflare";
+import { unstable_readConfig } from "wrangler";
 import type { OutboundEmail } from "../src/message";
+import * as timing from "../src/timing";
 
 export const TOKEN = "test-token"; // pragma: allowlist secret
 const ROOT = path.resolve(import.meta.dirname, "..");
-const SLACK_HOST = "slack.test";
-const REAL_DELAYS = ["FIRST_DELAY_MS = 30_000", "MAX_DELAY_MS = 3_600_000"];
+/** What ships: the tests run the Worker the way wrangler.jsonc deploys it. */
+const CONFIG = unstable_readConfig({
+  config: path.join(ROOT, "wrangler.jsonc"),
+});
+const [DELIVERIES] = CONFIG.workflows;
 
-/** Real delays start at 30 seconds; failure.test.ts pins those, and here every wait is waitMs. */
-const waitsOf = (waitMs: number): Plugin => ({
+/** Real waits start at 30 seconds; failure.test.ts pins those, and here every wait is waitMs. */
+const shortWaits = (waitMs: number): Plugin => ({
   name: "short-waits",
   setup({ onLoad }) {
-    onLoad({ filter: /src\/failure\.ts$/ }, (args) => {
-      let contents = readFileSync(args.path, "utf8");
-      for (const delay of REAL_DELAYS) {
-        if (!contents.includes(delay))
-          throw new Error(`no ${delay} to shorten`);
-        contents = contents.replace(
-          delay,
-          delay.replace(/[\d_]+$/, String(waitMs)),
-        );
-      }
-      return { contents, loader: "ts" };
-    });
+    onLoad({ filter: /src\/timing\.ts$/ }, () => ({
+      contents: Object.keys(timing)
+        .map((name) => `export const ${name} = ${waitMs};`)
+        .join("\n"),
+    }));
   },
 });
 
 export async function bundleWorker(waitMs = 1): Promise<string> {
   const { outputFiles } = await build({
-    entryPoints: [path.join(ROOT, "src/index.ts")],
+    entryPoints: [CONFIG.main ?? ""],
     bundle: true,
     format: "esm",
     platform: "node",
     conditions: ["workerd", "worker", "import"],
     external: ["cloudflare:*", "node:*"],
     write: false,
-    plugins: [waitsOf(waitMs)],
+    plugins: [shortWaits(waitMs)],
   });
   return outputFiles[0].text;
 }
@@ -67,11 +65,12 @@ export type SentMessage = {
 export class Harness {
   /** Every call the Worker made to Cloudflare Email Sending, refused ones included. */
   readonly attempts: SentMessage[] = [];
-  readonly alerts: string[] = [];
+  /** What GAIA was told about emails that will not be sent. */
+  readonly reports: UndeliveredEmailReport[] = [];
   /** Codes the provider answers with, in order; once spent it accepts. */
   refusals: string[] = [];
-  /** Statuses Slack answers with, in order; once spent it accepts. */
-  slackStatuses: number[] = [];
+  /** Statuses GAIA answers a report with, in order; once spent it accepts. */
+  reportStatuses: number[] = [];
   /** How long Cloudflare takes to answer after it has taken the email. */
   answerDelayMs = 0;
   /** Refusals Cloudflare has answered. */
@@ -79,37 +78,31 @@ export class Harness {
   private accepted = 0;
   private readonly worker: Miniflare;
 
-  constructor(bundle: string, persistTo?: string) {
+  constructor(
+    bundle: string,
+    { state, token = TOKEN }: { state?: string; token?: string | null } = {},
+  ) {
     this.worker = new Miniflare({
-      workflowsPersist: persistTo,
+      workflowsPersist: state,
       workers: [
         {
-          name: "gaia-email",
+          name: CONFIG.name ?? "",
           modules: true,
           script: bundle,
-          compatibilityDate: "2026-02-24",
-          compatibilityFlags: ["nodejs_compat", "global_fetch_strictly_public"],
+          compatibilityDate: CONFIG.compatibility_date,
+          compatibilityFlags: CONFIG.compatibility_flags,
           bindings: {
-            EMAIL_WORKER_TOKEN: TOKEN,
-            SLACK_WEBHOOK_URL: `https://${SLACK_HOST}/hook`,
+            ...(CONFIG.vars as Record<string, string>),
+            ...(token === null ? {} : { EMAIL_WORKER_TOKEN: token }),
           },
           wrappedBindings: { EMAIL: "fake-email" },
           workflows: {
-            DELIVERIES: {
-              name: "gaia-email-delivery",
-              className: "EmailDelivery",
+            [DELIVERIES.binding]: {
+              name: DELIVERIES.name,
+              className: DELIVERIES.class_name,
             },
           },
-          outboundService: async (request: Request) => {
-            if (new URL(request.url).hostname !== SLACK_HOST)
-              throw new Error(`unexpected request to ${request.url}`);
-            const status = this.slackStatuses.shift() ?? 200;
-            if (status === 200) {
-              const { text } = (await request.json()) as { text: string };
-              this.alerts.push(text);
-            }
-            return Response.json({}, { status }) as never;
-          },
+          outboundService: (request: Request) => this.answerReport(request),
         },
         {
           name: "fake-email",
@@ -131,11 +124,24 @@ export class Harness {
     });
   }
 
+  /** GAIA's side of a report; anything else leaving the Worker is a bug. */
+  private async answerReport(request: Request) {
+    const expected = `${CONFIG.vars.API_ORIGIN}/api/v1/webhook/email/undelivered`;
+    if (request.url !== expected)
+      throw new Error(`unexpected request to ${request.url}`);
+    const authorized =
+      request.headers.get("Authorization") === `Bearer ${TOKEN}`;
+    const status = authorized ? (this.reportStatuses.shift() ?? 202) : 401;
+    if (status === 202)
+      this.reports.push((await request.json()) as UndeliveredEmailReport);
+    return Response.json({}, { status }) as never;
+  }
+
   reset(): void {
     this.attempts.length = 0;
-    this.alerts.length = 0;
+    this.reports.length = 0;
     this.refusals = [];
-    this.slackStatuses = [];
+    this.reportStatuses = [];
   }
 
   post(
@@ -167,7 +173,7 @@ export class Harness {
   private async status(id: string): Promise<InstanceStatus> {
     const { DELIVERIES } = await this.worker.getBindings<{
       DELIVERIES: Workflow;
-    }>("gaia-email");
+    }>(CONFIG.name);
     return (await DELIVERIES.get(id)).status();
   }
 

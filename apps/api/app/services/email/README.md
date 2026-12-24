@@ -24,7 +24,7 @@ send_email(EmailMessage) ──> get_email_provider() ──┬─> ResendEmailP
                                                           one Workflow per email ──> email-sdk ──> Cloudflare
 ```
 
-Sender identities (`FOUNDER_SENDER`, `SUPPORT_SENDER`) and brand URLs live in `app/constants/email.py`. The Worker's `wrangler.jsonc` lists the addresses it may send as, so a new sender identity is added there too.
+Sender identities (`FOUNDER_SENDER`, `SUPPORT_SENDER`) and brand URLs live in `app/constants/email.py`.
 
 ## What the Worker owns
 
@@ -32,16 +32,16 @@ Once it answers 202 the email is stored, and the API is done.
 
 - **Repeats.** The delivery's id is a hash of the idempotency key, kept 3 days. Cloudflare Email Sending has no idempotency of its own.
 - **Retries.** A rate limit, a spent daily limit, unfinished setup or an internal error is retried from 30 seconds up to an hour apart, for just over 24 hours.
-- **Stops.** Any other refusal, or a send whose outcome was lost, ends the delivery and posts to Slack with the command that sends it again. An unknown outcome is never resent by itself: that could mail someone twice.
+- **Stops.** Any other refusal, or a send whose outcome was lost, ends the delivery and is reported to `POST /api/v1/webhook/email/undelivered`, which feeds the same grouped Slack alerts as undelivered bot messages. The alert's envelope id is the delivery id. After fixing the cause, send it again with `wrangler workflows instances restart gaia-email-delivery <id>` (kept 14 days). An unknown outcome is never resent by itself: that could mail someone twice.
 
 ## Adding or replacing a provider
 
-1. Create `providers/<name>_provider.py` with a class implementing `EmailProvider`. It must be fully async (wrap sync SDKs in `asyncio.to_thread`), raise on failure, honour `idempotency_key` for 24 hours, and keep provider types inside its module.
+1. Create `providers/<name>_provider.py` with a class implementing `EmailProvider`. It must be fully async (wrap sync SDKs in `asyncio.to_thread`), raise on failure, send an `idempotency_key` once in 24 hours, and keep provider types inside its module.
 2. Add it to `EmailProviderName` (`app/constants/email.py`) and `_PROVIDER_FACTORIES` (`providers/__init__.py`).
 3. Add its credentials to `app/config/settings.py` as optional fields.
 4. Set `EMAIL_PROVIDER=<name>`.
 
-A provider that email-sdk supports needs no Python at all: add its adapter in `apps/email-worker/src/mailer.ts`.
+A provider that email-sdk supports needs no Python: add its adapter in `apps/email-worker/src/mailer.ts` and its error codes in `src/failure.ts`, which decide what is retried.
 
 ## Adding a new email type
 

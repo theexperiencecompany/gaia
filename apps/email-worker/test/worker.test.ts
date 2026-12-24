@@ -28,7 +28,7 @@ describe("an accepted email", () => {
         headers: gaiaRequest.headers,
       },
     ]);
-    expect(worker.alerts).toEqual([]);
+    expect(worker.reports).toEqual([]);
   });
 
   it("needs neither a reply address nor headers", async () => {
@@ -90,7 +90,7 @@ describe("a refusal that passes with time", () => {
 
     expect((await worker.ended(id)).output).toMatchObject({ outcome: "sent" });
     expect(worker.attempts).toHaveLength(4);
-    expect(worker.alerts).toEqual([]);
+    expect(worker.reports).toEqual([]);
   });
 
   it("gives up after its last retry and tells a person", async () => {
@@ -99,7 +99,7 @@ describe("a refusal that passes with time", () => {
 
     expect((await worker.ended(id)).status).toBe("errored");
     expect(worker.attempts).toHaveLength(RETRY_LIMIT + 1);
-    expect(worker.alerts).toHaveLength(1);
+    expect(worker.reports).toHaveLength(1);
   });
 });
 
@@ -112,31 +112,43 @@ describe("a refusal that never passes", () => {
 
       expect((await worker.ended(id)).status).toBe("errored");
       expect(worker.attempts).toHaveLength(1);
-      expect(worker.alerts).toHaveLength(1);
+      expect(worker.reports).toHaveLength(1);
     },
   );
 
-  it("names the reason and the way to resend, not the person or subject", async () => {
+  it("tells GAIA the reason and which delivery, not the person or subject", async () => {
     worker.refusals = ["E_ACCOUNT_SUSPENDED"];
     const { id } = await worker.deliver(gaiaRequest, newKey());
     await worker.ended(id);
 
-    const [alert] = worker.alerts;
-    expect(alert).toContain("E_ACCOUNT_SUSPENDED: Cloudflare refused");
-    expect(alert).toContain(`restart gaia-email-delivery ${id}`);
-    expect(alert).toContain("example.com");
-    expect(alert).not.toContain("reader");
-    expect(alert).not.toContain(gaiaRequest.subject);
+    expect(worker.reports).toEqual([
+      {
+        delivery_id: id,
+        code: "E_ACCOUNT_SUSPENDED",
+        detail: "Cloudflare refused: E_ACCOUNT_SUSPENDED",
+      },
+    ]);
   });
 
-  it("still tells a person when Slack fails first", async () => {
+  it("still tells a person when GAIA is down at first", async () => {
     worker.refusals = ["E_ACCOUNT_SUSPENDED"];
-    worker.slackStatuses = [503];
+    worker.reportStatuses = [503, 502, 500];
+    const { id } = await worker.deliver(gaiaRequest, newKey());
+    await worker.ended(id);
+
+    expect(worker.reports).toHaveLength(1);
+    expect(worker.attempts).toHaveLength(1);
+  });
+
+  it("keeps its own reason when nobody could be told", async () => {
+    worker.refusals = ["E_ACCOUNT_SUSPENDED"];
+    worker.reportStatuses = Array(20).fill(503);
     const { id } = await worker.deliver(gaiaRequest, newKey());
 
-    await expect.poll(() => worker.alerts.length, { timeout: 9_000 }).toBe(1);
-    expect(worker.attempts).toHaveLength(1);
-    expect((await worker.ended(id)).status).toBe("errored");
+    const { status, error } = await worker.ended(id);
+    expect(status).toBe("errored");
+    expect(error?.message).toContain("E_ACCOUNT_SUSPENDED");
+    expect(worker.reports).toEqual([]);
   });
 
   it("ends quietly for a recipient Cloudflare suppresses", async () => {
@@ -147,7 +159,7 @@ describe("a refusal that never passes", () => {
       outcome: "suppressed",
     });
     expect(worker.attempts).toHaveLength(1);
-    expect(worker.alerts).toEqual([]);
+    expect(worker.reports).toEqual([]);
   });
 });
 
@@ -158,6 +170,15 @@ describe("a request the Worker refuses", () => {
       expect(response.status).toBe(401);
     }
     expect(worker.attempts).toEqual([]);
+  });
+
+  it("lets nobody in when it was deployed without its token", async () => {
+    const open = new Harness(await bundleWorker(), { token: null });
+    for (const token of ["undefined", "null", ""]) {
+      const response = await open.post(gaiaRequest, { key: newKey(), token });
+      expect(response.status).toBe(401);
+    }
+    await open.dispose();
   });
 
   it("asks for an idempotency key", async () => {

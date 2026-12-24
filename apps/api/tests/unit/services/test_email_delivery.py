@@ -158,13 +158,17 @@ class TestResendProviderSend:
 
         assert m_send.call_args[0][1] == {"idempotency_key": "k-1"}
 
-    async def test_sends_no_options_without_a_key(self, mock_resend):
+    async def test_two_emails_that_name_no_key_never_share_one(self, mock_resend):
         m_settings, m_send, m_contact = mock_resend
         provider = ResendEmailProvider()
 
-        await provider.send(EmailMessage(sender="s", to=["a@example.com"], subject="t", html="h"))
+        for _ in range(2):
+            await provider.send(
+                EmailMessage(sender="s", to=["a@example.com"], subject="t", html="h")
+            )
 
-        assert m_send.call_args[0][1] is None
+        first, second = (call.args[1]["idempotency_key"] for call in m_send.call_args_list)
+        assert first and second and first != second
 
     async def test_records_the_resend_message_id(self, mock_resend):
         """The wide event carries Resend's id, so a delivery can be traced in Resend."""

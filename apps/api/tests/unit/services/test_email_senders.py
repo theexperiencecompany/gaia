@@ -194,7 +194,9 @@ class TestSendInactiveUserEmail:
     @patch(f"{SENDERS}.send_email")
     @patch(f"{SENDERS}.render_email_template", return_value="<h1>Miss you</h1>")
     async def test_success(self, mock_render, mock_send, mock_unsub_url, mock_unsub_headers):
-        await send_inactive_user_email("user@example.com", "user-123", "Alice")
+        await send_inactive_user_email("user@example.com", "user-123", "Alice", nth=2)
+
+        assert mock_send.call_args[0][0].idempotency_key == "inactive-email:user-123:2"
 
         assert mock_render.call_args[0][0] == "inactive.html"
         assert mock_render.call_args[1]["user_name"] == "Alice"
@@ -214,7 +216,7 @@ class TestSendInactiveUserEmail:
         """The failure is recorded against the user ID — the field every dashboard groups by — and carries no email address."""
         async with captured_wide_event() as event:
             with pytest.raises(RuntimeError, match="send failed"):
-                await send_inactive_user_email("user@example.com", SENDER_USER_ID)
+                await send_inactive_user_email("user@example.com", SENDER_USER_ID, nth=1)
 
         assert event["errors"] == [
             {

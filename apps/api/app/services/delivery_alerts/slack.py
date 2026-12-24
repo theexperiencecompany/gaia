@@ -24,6 +24,7 @@ from app.constants.delivery_alerts import (
     DELIVERY_FAILURE_KIND_LABELS,
     DELIVERY_INCIDENT_THREAD_LIMIT,
 )
+from app.constants.notifications import NotificationChannel
 from app.core.lazy_loader import MissingKeyStrategy, lazy_provider, providers
 from app.schemas.delivery_failures import DeliveryFailure
 from app.services.delivery_alerts.incidents import Incident
@@ -54,9 +55,15 @@ def _slack_time(moment: datetime, date_format: str = "{time}") -> str:
     return f"<!date^{int(moment.timestamp())}^{date_format}|{fallback}>"
 
 
+def _platform_name(platform: str) -> str:
+    if platform == NotificationChannel.EMAIL:
+        return "Email"
+    return ConversationSource(platform).display_name
+
+
 def render_incident(incident: Incident) -> str:
     """Render the parent message: what broke, how often, for how many people."""
-    platform = ConversationSource(incident.platform).display_name
+    platform = _platform_name(incident.platform)
     label = DELIVERY_FAILURE_KIND_LABELS[incident.kind]
     cause = f"`{_escape(incident.error_code or incident.reason)}`"
     if incident.error_message:

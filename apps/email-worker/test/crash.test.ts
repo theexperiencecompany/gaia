@@ -15,7 +15,7 @@ let after: Harness;
 
 beforeEach(async () => {
   state = mkdtempSync(path.join(tmpdir(), "email-worker-"));
-  before = new Harness(await bundleWorker(WAIT_MS), state);
+  before = new Harness(await bundleWorker(WAIT_MS), { state });
 });
 afterEach(async () => {
   await after.dispose();
@@ -26,7 +26,7 @@ afterEach(async () => {
 async function dieAndComeBack(): Promise<string> {
   await expect.poll(() => before.attempts.length).toBe(1);
   await before.dispose();
-  after = new Harness(await bundleWorker(WAIT_MS), state);
+  after = new Harness(await bundleWorker(WAIT_MS), { state });
   return (await after.deliver(gaiaRequest, KEY)).id;
 }
 
@@ -37,8 +37,7 @@ it("never mails twice when it dies after Cloudflare took the email", async () =>
 
   expect((await after.ended(id)).status).toBe("errored");
   expect(after.attempts).toEqual([]);
-  expect(after.alerts).toHaveLength(1);
-  expect(after.alerts[0]).toContain("may have gone out");
+  expect(after.reports).toMatchObject([{ code: "interrupted" }]);
 });
 
 it("sends the email it was waiting to retry when it died", async () => {
@@ -50,5 +49,5 @@ it("sends the email it was waiting to retry when it died", async () => {
 
   expect((await after.ended(id)).status).toBe("complete");
   expect(after.attempts).toHaveLength(1);
-  expect(after.alerts).toEqual([]);
+  expect(after.reports).toEqual([]);
 });

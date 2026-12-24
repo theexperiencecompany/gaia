@@ -43,6 +43,13 @@ def _keys(worker: respx.Route) -> list[str]:
     return [call.request.headers["Idempotency-Key"] for call in worker.calls]
 
 
+def test_the_shared_request_holds_every_field_an_email_can_have() -> None:
+    """The Worker refuses a field it does not know, so a new one must reach its tests through this file."""
+    assert json.loads(WORKER_REQUEST).keys() == EmailMessage.model_fields.keys() - {
+        "idempotency_key"
+    }
+
+
 async def test_the_worker_receives_the_message_its_own_tests_expect(worker: respx.Route) -> None:
     async with captured_wide_event() as event:
         await CloudflareEmailProvider().send(MESSAGE.model_copy(update={"idempotency_key": "k:1"}))
@@ -70,9 +77,9 @@ async def test_an_email_without_a_key_is_asked_for_again_under_one_key(
     assert len(set(_keys(worker))) == 1
 
 
-async def test_two_emails_without_a_key_are_two_emails(worker: respx.Route) -> None:
-    await CloudflareEmailProvider().send(MESSAGE)
-    await CloudflareEmailProvider().send(MESSAGE)
+async def test_two_emails_that_read_the_same_are_two_emails(worker: respx.Route) -> None:
+    for _ in range(2):
+        await CloudflareEmailProvider().send(EmailMessage.model_validate_json(WORKER_REQUEST))
 
     assert len(set(_keys(worker))) == 2
 

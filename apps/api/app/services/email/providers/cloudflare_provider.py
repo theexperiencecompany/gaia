@@ -1,7 +1,5 @@
 """Cloudflare adapter: hands each email to GAIA's email Worker (apps/email-worker), which sends it."""
 
-from uuid import uuid4
-
 import httpx
 from pydantic import BaseModel
 
@@ -11,7 +9,8 @@ from app.utils.configured import configured
 from shared.py.retry import OWN_API, is_retryable_status, retrying
 from shared.py.wide_events import log
 
-_TIMEOUT_SECONDS = 15.0
+# The Worker only stores the email. Low enough for a retry inside signup's 10-second bound.
+_TIMEOUT_SECONDS = 4.0
 
 
 class _AcceptedEmail(BaseModel):
@@ -42,8 +41,7 @@ class CloudflareEmailProvider:
         token = configured(settings.EMAIL_WORKER_TOKEN, "EMAIL_WORKER_TOKEN")
         headers = {
             "Authorization": f"Bearer {token}",
-            # Chosen once per email, so an answer lost on the way never becomes a second copy.
-            "Idempotency-Key": message.idempotency_key or uuid4().hex,
+            "Idempotency-Key": message.idempotency_key,
         }
         body = message.model_dump(exclude={"idempotency_key"}, exclude_none=True)
         async with httpx.AsyncClient(timeout=_TIMEOUT_SECONDS) as client:
