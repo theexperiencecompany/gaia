@@ -16,8 +16,10 @@ import {
   getSubscriptionSummary,
 } from "@/features/settings/utils/subscriptionSummary";
 import { useUpgradeModalStore } from "@/stores/upgradeModalStore";
+import { AppleSubscription } from "./AppleSubscription";
 import { CancelSubscriptionAction } from "./CancelSubscriptionAction";
 import { LapsedSubscription } from "./LapsedSubscription";
+import { OpenAppleSubscriptions } from "./OpenAppleSubscriptions";
 import { SubscriptionBillingSection } from "./SubscriptionBillingSection";
 import { SubscriptionUpsell } from "./SubscriptionUpsell";
 
@@ -44,6 +46,8 @@ export function SubscriptionSettings() {
       </SettingsPage>
     );
   }
+
+  if (status?.seller === "apple") return <AppleSubscription status={status} />;
 
   const latest = status?.latest_subscription;
 
@@ -168,6 +172,14 @@ export function SubscriptionSettings() {
             View plans
           </GaiaButton>
         </SettingsRow>
+        {status.also_paying === "apple" && (
+          <SettingsRow
+            label="You also pay through Apple"
+            description="You only need one. Turn off renewal with Apple, or cancel this one below."
+          >
+            <OpenAppleSubscriptions />
+          </SettingsRow>
+        )}
         {subscription && !cancellationScheduled && (
           <SettingsRow
             label="Cancel subscription"
