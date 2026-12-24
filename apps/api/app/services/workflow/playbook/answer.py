@@ -4,10 +4,15 @@ The provider holds the answer to this shape, so every field is there and nothing
 what varies in a call comes as a list, each entry naming its argument.
 """
 
+import re
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.playbook_models import AskSlot, PickStep
 from app.services.workflow.playbook.record import PlaybookPick, TimeValue, VariedValue
+
+#: A placeholder in the braces of a template language, which models add out of habit.
+_IN_BRACES = re.compile(r"\{+\s*(\$[^{}]+?)\s*\}+")
 
 
 class _Held(BaseModel):
@@ -44,7 +49,7 @@ class Varied(_Held):
     def varied(self) -> VariedValue:
         if isinstance(self.value, Ask):
             return self.value.slot()
-        return self.value.value() if isinstance(self.value, At) else self.value
+        return self.value.value() if isinstance(self.value, At) else _bare(self.value)
 
 
 class LearnedCall(_Held):
@@ -89,4 +94,10 @@ class LearnedPlaybook(_Held):
 
 
 def _filled(value: str | Ask | None) -> str | AskSlot | None:
-    return value.slot() if isinstance(value, Ask) else value or None
+    if isinstance(value, Ask):
+        return value.slot()
+    return _bare(value) if value else None
+
+
+def _bare(text: str) -> str:
+    return _IN_BRACES.sub(r"\1", text)
