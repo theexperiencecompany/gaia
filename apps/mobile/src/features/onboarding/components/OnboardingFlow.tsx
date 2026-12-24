@@ -1,242 +1,267 @@
-import {
-  ANSWERS_SAVE_FAILED_MESSAGE,
-  ANSWERS_SAVED_LINE,
-  FINISH_CTA_LABEL,
-  FINISH_FAILED_MESSAGE,
-  FINISH_RETRY_LABEL,
-  FINISHING_MESSAGE,
-  PLAN_CHECK_FAILED_MESSAGE,
-  REACH_LINE,
-  REACH_NO_LABEL,
-  REACH_YES_LABEL,
-  STILL_CHECKING_PLAN_MESSAGE,
-  STILL_FINISHING_MESSAGE,
-  STILL_SAVING_MESSAGE,
-} from "@gaia/shared/onboarding/copy";
-import {
-  NEEDS_MAX_SELECTION,
-  questions,
-} from "@gaia/shared/onboarding/questions";
-import { getMessages } from "@gaia/shared/onboarding/state/messages";
-import {
-  questionRevealKey,
-  usePaceStore,
-} from "@gaia/shared/onboarding/state/paceStore";
-import { useEffect, useState } from "react";
-import { BackHandler, StyleSheet, View } from "react-native";
+import { DEFAULT_MASCOT, type MascotLook } from "@gaia/shared/mascot/options";
+import type { MascotActivity } from "@gaia/shared/mascot/state";
+import { FIELD_NAMES } from "@gaia/shared/onboarding/questions";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { BackHandler, Keyboard, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import {
+  useSafeAreaFrame,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import { PaymentStep } from "@/features/billing/PaymentStep";
+import { createActor } from "@/features/mascot/lib/actor";
+import { useFooterSpace } from "@/ui/FloatingFooter";
 import { haptics } from "@/ui/haptics";
-import { colors } from "@/ui/theme";
+import { MainButton } from "@/ui/MainButton";
+import type { TextInputRef } from "@/ui/SearchField";
+import { themedStyles } from "@/ui/theme";
+import { type Layout, layoutOf } from "../gaia-places";
+import { useAsking } from "../hooks/useAsking";
 import { useOnboardingFlow } from "../hooks/useOnboardingFlow";
-import { useReach } from "../hooks/useReach";
 import type { OnboardingPorts } from "../onboarding-ports";
 import { ownWordsPromptAt } from "../own-words-prompt";
-import { useCue } from "../rehearsal";
-import { AnswerBubble, type Takeoff } from "./AnswerBubble";
-import { type Asking, ClosingTurn, useAsking } from "./ClosingTurn";
-import { Conversation } from "./Conversation";
+import { dressedForWork, REACTIONS } from "../reactions";
+import { RehearsalContext, useCue } from "../rehearsal";
+import { type Stage, StageContext } from "../stage";
+import { progressAt, type Step, stepBefore } from "../steps";
+import { WORDS } from "../words";
+import type { Writing } from "../writing";
+import { InboxStep } from "./InboxStep";
+import { OnboardingGaia } from "./OnboardingGaia";
 import { OnboardingHeader } from "./OnboardingHeader";
-import { OnboardingIntro } from "./OnboardingIntro";
-import { QuestionAnswers } from "./QuestionAnswers";
-import { QuietLinks } from "./QuietLinks";
-import { Turn } from "./Turn";
+import { JobStep, NeedsStep, SourceStep } from "./QuestionSteps";
+import { ReachStep } from "./ReachStep";
+import { StepFrame } from "./StepFrame";
+import { WaitingStep } from "./WaitingStep";
+import { WritingBox } from "./WritingBox";
 
-/** iPad reads better in a column than across the glass. */
-const MAX_WIDTH = 560;
 const EDGE_WIDTH = 28;
 const SWIPE_DISTANCE = 60;
-/** Continue with its line of words above it. */
-const CONTINUE_HEIGHT = 84;
+/** How far from GAIA a touch has it looking as far as it can. */
+const FULL_LOOK = { x: 150, y: 220 };
 
 type Flow = ReturnType<typeof useOnboardingFlow>;
-type Messages = ReturnType<typeof getMessages>;
 
-interface SaidProps {
-  messages: Messages;
-  /** The last of them is the question they are answering. */
-  isAsking: boolean;
-  /** Where the newest answer was tapped. */
-  takeoff: (Takeoff & { fieldName: string }) | null;
+/** What GAIA does on a step while nothing is happening. */
+const RESTING: Partial<Record<Step, MascotActivity>> = {
+  job: { state: "idle", mood: "curious" },
+  source: { state: "idle", mood: "curious" },
+  inbox: { state: "email" },
+  chat: { state: "thinking" },
+};
+
+const clamp = (value: number) => Math.max(-1, Math.min(1, value));
+
+/** The one GAIA's part: it rests in what the step asks of it, and answers what the person does. */
+function useGaia(step: Step, isReady: boolean, layout: Layout) {
+  const { slowness } = useContext(RehearsalContext);
+  const [actor] = useState(() => createActor(slowness));
+  useEffect(() => actor.stop, [actor]);
+  useEffect(() => {
+    if (!isReady) return;
+    if (step === "hello")
+      actor.react({ mood: "surprised", ms: 420 }, { mood: "happy", ms: 1080 });
+    else actor.settleInto(RESTING[step] ?? { state: "idle" });
+  }, [actor, step, isReady]);
+  const { gaia } = layout;
+  const react: Stage["react"] = (reaction, touch) => {
+    actor.react(...(Array.isArray(reaction) ? reaction : [reaction]));
+    if (touch)
+      actor.lookAt({
+        x: clamp((touch.pageX - gaia.x) / FULL_LOOK.x),
+        y: clamp((touch.pageY - gaia.y) / FULL_LOOK.y),
+      });
+  };
+  return { actor, react };
 }
 
-/**
- * Everything said in the questions, in one list: a question stays the same view when it becomes
- * history, so moving on draws only what is new.
- */
-function Said({ messages, isAsking, takeoff }: SaidProps) {
-  return messages.map((message, index) => {
-    const isHistory = !isAsking || index < messages.length - 1;
-    // After the questions the thread reads as one, so the view may start anywhere in it.
-    const canStart = !isAsking || !isHistory;
-    if (message.type === "user")
-      return (
-        <AnswerBubble
-          key={message.id}
-          text={message.content}
-          canStart={canStart}
-          from={
-            takeoff && takeoff.fieldName === message.questionFieldName
-              ? takeoff
-              : undefined
-          }
-        />
-      );
-    return (
-      <Turn
-        key={message.id}
-        lines={message.lines}
-        revealKey={questionRevealKey(message.id)}
-        isHistory={isHistory}
-        canStart={canStart}
-      />
-    );
-  });
-}
-
-interface ClosingProps {
+interface StepProps {
   flow: Flow;
   ports: OnboardingPorts;
-  planCheck: Asking;
+  titleTop: number;
+  react: Stage["react"];
 }
 
-/** Everything after the last answer: saving it, the plan, and into the chat. */
-function Closing({ flow, ports, planCheck }: ClosingProps) {
-  const { stage, answersSave, submission } = flow;
-  const [saves, setSaves] = useState(0);
-  const [finishes, setFinishes] = useState(0);
-  const finish = () => {
-    setFinishes(finishes + 1);
-    submission.submit();
-  };
-  const reach = useReach(stage === "chat", ports.reach, finish);
-  const retry = FINISH_RETRY_LABEL;
-
-  if (stage === "questions")
+/** Saving the answers and knowing the plan, both behind them on a normal connection. */
+function PlanStep({
+  flow: { state, answersSave },
+  ports,
+  titleTop,
+}: StepProps) {
+  const planCheck = useAsking(ports.plan.check);
+  if (!state.preferencesPersisted) {
+    const hasFailed = answersSave.status === "error";
     return (
-      <ClosingTurn
-        revealKey={`save-${saves}`}
-        lines={
-          answersSave.status === "error" ? [ANSWERS_SAVE_FAILED_MESSAGE] : null
+      <WaitingStep
+        titleTop={titleTop}
+        title={hasFailed ? WORDS.saving.failed : WORDS.saving.title}
+        line={hasFailed ? WORDS.saving.failedLine : WORDS.saving.line}
+        retry={
+          hasFailed
+            ? {
+                label: WORDS.saving.retry,
+                testID: "onboarding-save-retry",
+                onPress: answersSave.retry,
+              }
+            : undefined
         }
-        waitingLine={STILL_SAVING_MESSAGE}
-        action={{
-          label: retry,
-          testID: "onboarding-save-retry",
-          onPress: () => {
-            setSaves(saves + 1);
-            answersSave.retry();
-          },
-        }}
       />
     );
-
-  if (stage === "payment" && ports.plan.state === "none")
+  }
+  if (ports.plan.state === "none")
     return (
       <PaymentStep
+        titleTop={titleTop}
         planCheck={planCheck}
         onSignOut={ports.onSignOut}
         onContactSupport={ports.onContactSupport}
       />
     );
-
-  if (stage === "payment")
-    return (
-      <ClosingTurn
-        revealKey={`plan-${planCheck.attempt}`}
-        lines={
-          ports.plan.state === "failed" && !planCheck.isWaiting
-            ? [PLAN_CHECK_FAILED_MESSAGE]
-            : null
-        }
-        waitingLine={STILL_CHECKING_PLAN_MESSAGE}
-        action={{
-          label: retry,
-          testID: "onboarding-check-plan",
-          onPress: planCheck.ask,
-        }}
-      />
-    );
-
-  if (submission.status === "error")
-    return (
-      <ClosingTurn
-        revealKey={`finish-failed-${finishes}`}
-        lines={[FINISH_FAILED_MESSAGE]}
-        action={{ label: retry, testID: "onboarding-finish", onPress: finish }}
-      />
-    );
-  if (submission.status === "idle" && reach.canAsk === null)
-    return <ClosingTurn revealKey="finish" lines={null} />;
-  if (submission.status === "idle" && reach.canAsk)
-    return (
-      <ClosingTurn
-        revealKey="reach"
-        lines={[ANSWERS_SAVED_LINE, REACH_LINE]}
-        action={
-          reach.isAsking
-            ? undefined
-            : {
-                label: REACH_YES_LABEL,
-                testID: "onboarding-reach-yes",
-                onPress: reach.accept,
-              }
-        }
-      >
-        {reach.isAsking ? null : (
-          <QuietLinks
-            links={[{ label: REACH_NO_LABEL, onPress: reach.decline }]}
-          />
-        )}
-      </ClosingTurn>
-    );
-  if (submission.status === "idle")
-    return (
-      <ClosingTurn
-        revealKey="finish"
-        lines={[ANSWERS_SAVED_LINE]}
-        action={{
-          label: FINISH_CTA_LABEL,
-          testID: "onboarding-finish",
-          onPress: finish,
-        }}
-      />
-    );
+  const hasFailed = ports.plan.state === "failed" && !planCheck.isWaiting;
   return (
-    <ClosingTurn
-      revealKey={`finishing-${finishes}`}
-      lines={[FINISHING_MESSAGE]}
-      waitingLine={STILL_FINISHING_MESSAGE}
-      isStillWorking
+    <WaitingStep
+      titleTop={titleTop}
+      title={hasFailed ? WORDS.plan.failed : WORDS.plan.checking}
+      line={hasFailed ? WORDS.plan.failedLine : WORDS.plan.checkingLine}
+      retry={
+        hasFailed
+          ? {
+              label: WORDS.plan.retry,
+              testID: "onboarding-check-plan",
+              onPress: planCheck.ask,
+            }
+          : undefined
+      }
     />
   );
 }
 
-/** Whole steps behind them, and how far into this one they are. */
-function progressOf(
-  { state, stage, submission }: Flow,
-  plan: OnboardingPorts["plan"],
-): number {
-  const { questionIndex, selectedNeeds, otherNeed } = state;
-  if (stage === "chat") {
-    if (submission.status === "success") return questions.length + 2;
-    return questions.length + 1 + (submission.status === "pending" ? 0.7 : 0.3);
-  }
-  if (stage === "payment")
-    return questions.length + (plan.state === "none" ? 0.5 : 0.3);
-  if (questionIndex >= questions.length) return questions.length;
-  const picks = selectedNeeds.length + (otherNeed.trim() ? 1 : 0);
-  const share = questionIndex === 1 ? picks / (NEEDS_MAX_SELECTION + 1) : 0;
-  return questionIndex + share;
+/** The first chat being set up: once by itself, and again only when they ask. */
+function ChatStep({ flow: { submission }, titleTop }: StepProps) {
+  const hasAsked = useRef(false);
+  const { submit, status } = submission;
+  useEffect(() => {
+    if (hasAsked.current) return;
+    hasAsked.current = true;
+    submit();
+  }, [submit]);
+  const hasFailed = status === "error";
+  return (
+    <WaitingStep
+      titleTop={titleTop}
+      title={hasFailed ? WORDS.chat.failed : WORDS.chat.title}
+      line={hasFailed ? WORDS.chat.failedLine : WORDS.chat.line}
+      slowLine={WORDS.chat.slow}
+      retry={
+        hasFailed
+          ? {
+              label: WORDS.chat.retry,
+              testID: "onboarding-finish",
+              onPress: submit,
+            }
+          : undefined
+      }
+    />
+  );
 }
 
-/** The whole of onboarding: one conversation with GAIA, from hello to the first chat. */
+/** What stands under GAIA on each step. */
+function CurrentStep(props: StepProps) {
+  const { flow, ports, titleTop, react } = props;
+  const { state, dispatch } = flow;
+  const question = { titleTop, state, dispatch };
+  switch (flow.step) {
+    case "hello":
+      return (
+        <StepFrame
+          titleTop={titleTop}
+          title={WORDS.hello.title(ports.firstName)}
+          line={WORDS.hello.line}
+          footer={
+            <MainButton
+              testID="onboarding-hello"
+              label={WORDS.hello.go}
+              onPress={() => {
+                react(REACTIONS.met);
+                flow.meet();
+              }}
+            />
+          }
+        />
+      );
+    case "job":
+      return <JobStep {...question} />;
+    case "needs":
+      return <NeedsStep {...question} />;
+    case "source":
+      return <SourceStep {...question} />;
+    case "inbox":
+      return (
+        <InboxStep
+          titleTop={titleTop}
+          inbox={ports.inbox}
+          onDone={() => flow.pass("inbox")}
+        />
+      );
+    case "plan":
+      return <PlanStep {...props} />;
+    case "reach":
+      return (
+        <ReachStep
+          titleTop={titleTop}
+          reach={ports.reach}
+          onDone={() => flow.pass("reach")}
+        />
+      );
+    case "chat":
+      return <ChatStep {...props} />;
+  }
+}
+
+/** The job GAIA is dressed for: only while they talk about work. */
+function workOn({ step, state }: Flow): string | null {
+  if (step === "job") return state.draftChoice;
+  if (step === "needs") return state.responses[FIELD_NAMES.PROFESSION] ?? null;
+  return null;
+}
+
+/** The whole of onboarding: GAIA in one place, one question at a time under it, to the first chat. */
 export function OnboardingFlow({ ports }: { ports: OnboardingPorts }) {
+  const styles = useStyles();
+  const { width, height } = useSafeAreaFrame();
+  const { top } = useSafeAreaInsets();
   const flow = useOnboardingFlow(ports);
-  const { state, stage, dispatch, answersSave, submission } = flow;
-  const planCheck = useAsking(ports.plan.check);
-  const [takeoff, setTakeoff] = useState<SaidProps["takeoff"]>(null);
-  const [isIntroLeaving, setIsIntroLeaving] = useState(false);
+  const { state, step, dispatch, unpass, answersSave, submission } = flow;
+  const layout = useMemo(
+    () => layoutOf(step, { width, height, insetTop: top }),
+    [step, width, height, top],
+  );
+  const { actor, react } = useGaia(step, flow.isReady, layout);
+  const own = ports.mascot ?? DEFAULT_MASCOT;
+  const work = workOn(flow);
+  const look = useMemo<MascotLook>(
+    () => dressedForWork(own, work),
+    [own, work],
+  );
+
+  const input = useRef<TextInputRef>(null);
+  const isPutAway = useRef(false);
+  const [writing, setWriting] = useState<Writing | null>(null);
+  const space = useFooterSpace();
+  // The same functions for as long as this is open: the box closes when they change.
+  const [box] = useState<Omit<Stage, "react">>(() => ({
+    write: (next) => {
+      isPutAway.current = false;
+      setWriting(next);
+    },
+    stopWriting: () => setWriting(null),
+    bringKeyboard: () => input.current?.focus(),
+    putKeyboardAway: () => {
+      isPutAway.current = true;
+      Keyboard.dismiss();
+    },
+  }));
+  const stage = useMemo<Stage>(() => ({ ...box, react }), [box, react]);
 
   const hasFailed =
     answersSave.status === "error" || submission.status === "error";
@@ -244,26 +269,24 @@ export function OnboardingFlow({ ports }: { ports: OnboardingPorts }) {
     if (hasFailed) haptics.error();
   }, [hasFailed]);
 
-  const isAsking =
-    stage === "questions" && state.questionIndex < questions.length;
-  const canGoBack = isAsking && state.questionIndex > 0;
+  const before = stepBefore(step);
+  const canGoBack = before !== undefined;
   const goBack = () => {
-    setTakeoff(null);
-    dispatch({ type: "back" });
+    if (before === "inbox") unpass("inbox");
+    else if (before) dispatch({ type: "back" });
   };
+  useCue("back", goBack);
   useEffect(() => {
-    if (!canGoBack) return;
+    if (!before) return;
     const subscription = BackHandler.addEventListener(
       "hardwareBackPress",
       () => {
-        setTakeoff(null);
-        dispatch({ type: "back" });
+        goBack();
         return true;
       },
     );
     return () => subscription.remove();
-  }, [canGoBack, dispatch]);
-  useCue("back", goBack);
+  });
   const swipeBack = Gesture.Pan()
     .enabled(canGoBack)
     .hitSlop({ left: 0, width: EDGE_WIDTH })
@@ -274,71 +297,39 @@ export function OnboardingFlow({ ports }: { ports: OnboardingPorts }) {
     });
 
   if (!flow.isReady) return <View style={styles.root} />;
-
-  const messages = getMessages({ ...state, firstName: ports.firstName });
-  const asked = questions[state.questionIndex];
-  const stepKey = isAsking ? `q-${state.questionIndex}` : "closing";
-
   return (
     <GestureDetector gesture={swipeBack}>
       <View testID="onboarding-screen" style={styles.root}>
-        {flow.needsIntro && !isIntroLeaving ? null : (
-          <View style={styles.column}>
-            <Conversation
-              stepKey={stepKey}
-              prompt={ownWordsPromptAt(state.questionIndex)}
-              reservedFooter={
-                isAsking && state.questionIndex === 1 ? CONTINUE_HEIGHT : 0
-              }
-              onTap={() => {
-                if (asked)
-                  usePaceStore.getState().markDone(questionRevealKey(asked.id));
-              }}
-            >
-              <Said messages={messages} isAsking={isAsking} takeoff={takeoff} />
-              {isAsking ? (
-                <QuestionAnswers
-                  state={state}
-                  dispatch={dispatch}
-                  onTakeoff={(from) =>
-                    setTakeoff(
-                      from && asked
-                        ? { ...from, fieldName: asked.fieldName }
-                        : null,
-                    )
-                  }
-                />
-              ) : (
-                <Closing flow={flow} ports={ports} planCheck={planCheck} />
-              )}
-            </Conversation>
-            <OnboardingHeader
-              email={ports.user.email}
-              progress={progressOf(flow, ports.plan)}
-              onBack={canGoBack ? goBack : undefined}
-              onContactSupport={ports.onContactSupport}
-              onSignOut={ports.onSignOut}
-            />
-          </View>
-        )}
-        {flow.needsIntro ? (
-          <OnboardingIntro
-            isLeaving={isIntroLeaving}
-            onLeave={() => setIsIntroLeaving(true)}
-            onGone={flow.finishIntro}
+        <StageContext.Provider value={stage}>
+          <CurrentStep
+            key={step}
+            flow={flow}
+            ports={ports}
+            titleTop={layout.titleTop}
+            react={react}
           />
-        ) : null}
+        </StageContext.Provider>
+        <OnboardingGaia look={look} actor={actor} place={layout.gaia} />
+        <OnboardingHeader
+          email={ports.user.email}
+          progress={progressAt(step)}
+          onBack={canGoBack ? goBack : undefined}
+          onContactSupport={ports.onContactSupport}
+          onSignOut={ports.onSignOut}
+        />
+        <WritingBox
+          prompt={ownWordsPromptAt(state.questionIndex)}
+          writing={writing}
+          inputRef={input}
+          space={space}
+          onPutAway={box.putKeyboardAway}
+          wasPutAway={() => isPutAway.current}
+        />
       </View>
     </GestureDetector>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   root: { flex: 1, backgroundColor: colors.bg },
-  column: {
-    flex: 1,
-    width: "100%",
-    maxWidth: MAX_WIDTH,
-    alignSelf: "center",
-  },
-});
+}));

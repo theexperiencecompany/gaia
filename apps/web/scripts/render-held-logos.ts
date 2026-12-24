@@ -28,6 +28,7 @@ const SHADOW_ALPHA = 0.75;
 /** What librsvg draws an SVG at when it is not told. */
 const SVG_DPI = 72;
 const SAMPLE_PX = 24;
+const CLEAR = { r: 0, g: 0, b: 0, alpha: 0 };
 
 /** The logo as large as fits, with an SVG drawn at that size rather than stretched to it. */
 async function readLogo(file: Buffer): Promise<Buffer> {
@@ -43,7 +44,7 @@ async function readLogo(file: Buffer): Promise<Buffer> {
   return sharp(file, { density })
     .resize(LOGO_PX, LOGO_PX, {
       fit: "contain",
-      background: { r: 0, g: 0, b: 0, alpha: 0 },
+      background: CLEAR,
     })
     .ensureAlpha()
     .png()
@@ -76,7 +77,7 @@ async function draw(file: Buffer): Promise<Buffer> {
       bottom: edge - SHADOW_PX / 4,
       left: edge,
       right: edge,
-      background: "black",
+      background: CLEAR,
     })
     .blur(SHADOW_PX / 2)
     .linear(SHADOW_ALPHA, 0)

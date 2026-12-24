@@ -39,6 +39,8 @@ export function themedStyles<S extends StyleSheet.NamedStyles<S>>(
 }
 
 export const fonts = {
+  /** Large titles. One name, so another face can take its place. */
+  title: "Inter_600SemiBold",
   regular: "Inter_400Regular",
   medium: "Inter_500Medium",
   semibold: "Inter_600SemiBold",

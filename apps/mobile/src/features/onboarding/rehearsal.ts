@@ -9,9 +9,7 @@ export type CueName =
   | "hideKeyboard"
   | "showKeyboard"
   | "send"
-  | "back"
-  | "drag"
-  | "return";
+  | "back";
 
 export type CueHandler = (value: string) => void;
 

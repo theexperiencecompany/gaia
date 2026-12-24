@@ -6,12 +6,19 @@ import { Redirect, useRouter } from "expo-router";
 import { BootScreen } from "@/components/BootScreen";
 import { signOut } from "@/features/auth/auth-store";
 import { conversationActions } from "@/features/chat/conversation-sync";
+import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import { OnboardingFlow } from "@/features/onboarding/components/OnboardingFlow";
 import { useSignedInHome } from "@/features/onboarding/hooks/useSignedInHome";
 import { markOnboarded } from "@/features/onboarding/mark-onboarded";
 import { onboardingApi } from "@/features/onboarding/onboarding-api";
-import type { PlanStatus } from "@/features/onboarding/onboarding-ports";
-import { onboardingProgress } from "@/features/onboarding/onboarding-progress";
+import type {
+  InboxPort,
+  PlanStatus,
+} from "@/features/onboarding/onboarding-ports";
+import {
+  onboardingProgress,
+  passedSteps,
+} from "@/features/onboarding/onboarding-progress";
 import { reachPort } from "@/features/onboarding/reach-port";
 import {
   accountQuery,
@@ -30,6 +37,21 @@ function usePlan(): PlanStatus {
   return { state, check: refetch };
 }
 
+const GMAIL = "gmail";
+
+function useInbox(): InboxPort {
+  const { integrations, connectIntegration } = useIntegrations();
+  return {
+    isConnected: integrations.some(
+      ({ id, status }) => id === GMAIL && status === "connected",
+    ),
+    connect: async () => {
+      const { status } = await connectIntegration(GMAIL);
+      return status === "error" ? "failed" : status;
+    },
+  };
+}
+
 interface OnboardingProps {
   user: UserProfile;
   account: AuthenticatedUserResponse;
@@ -39,6 +61,7 @@ function Onboarding({ user, account }: OnboardingProps) {
   const router = useRouter();
   const cache = useQueryClient();
   const plan = usePlan();
+  const inbox = useInbox();
   const openChat = async () => {
     await markOnboarded();
     router.replace("/");
@@ -48,10 +71,12 @@ function Onboarding({ user, account }: OnboardingProps) {
       ports={{
         user,
         firstName: firstNameOf(account),
+        mascot: account.mascot ?? undefined,
         serverDraft: draftFromServerPreferences(
           account.onboarding ?? undefined,
         ),
         progress: onboardingProgress,
+        passedSteps,
         ...onboardingApi,
         complete: async (request) => {
           const finished = await onboardingApi.complete(request);
@@ -66,6 +91,7 @@ function Onboarding({ user, account }: OnboardingProps) {
         },
         onSaved: () =>
           void cache.invalidateQueries({ queryKey: accountQuery.queryKey }),
+        inbox,
         plan,
         reach: reachPort,
         onFinished: () => void openChat(),

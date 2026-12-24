@@ -1,7 +1,11 @@
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
-import { SafeAreaInsetsContext } from "react-native-safe-area-context";
+import {
+  SafeAreaFrameContext,
+  SafeAreaInsetsContext,
+  useSafeAreaFrame,
+} from "react-native-safe-area-context";
 import { SafeAreaView } from "@/components/safe-area-view";
 import { OnboardingFlow } from "@/features/onboarding/components/OnboardingFlow";
 import { FrameMeter } from "@/features/onboarding/dev/FrameMeter";
@@ -16,6 +20,7 @@ import {
   type Rehearsal,
   RehearsalContext,
 } from "@/features/onboarding/rehearsal";
+import { DEV_SCREENS } from "@/lib/constants";
 import { colors, fonts } from "@/ui/theme";
 
 /** Lets the screen finish arriving before anything asks for the keyboard. */
@@ -57,6 +62,7 @@ interface PreviewProps {
 function Preview({ preview, onLeave }: PreviewProps) {
   const rehearsal = useRehearsal(preview);
   const ports = useFakePorts(preview, onLeave);
+  const frame = useSafeAreaFrame();
   const flow = (
     <RehearsalContext.Provider value={rehearsal}>
       <OnboardingFlow ports={ports} />
@@ -66,7 +72,11 @@ function Preview({ preview, onLeave }: PreviewProps) {
   return (
     <View style={styles.shorter}>
       <SafeAreaInsetsContext.Provider value={SHORT_PHONE_INSETS}>
-        <View style={{ height: preview.height }}>{flow}</View>
+        <SafeAreaFrameContext.Provider
+          value={{ ...frame, height: preview.height }}
+        >
+          <View style={{ height: preview.height }}>{flow}</View>
+        </SafeAreaFrameContext.Provider>
       </SafeAreaInsetsContext.Provider>
     </View>
   );
@@ -83,16 +93,16 @@ function ArrivedPreview(props: PreviewProps) {
 
 /**
  * Every onboarding screen on made-up data, with no server and no account.
- * `?screen=` opens one, and `&frames=1` counts its frames; without it, the list. Sign out in its menu leaves a preview.
+ * `?step=` opens one, and `&frames=1` counts its frames; without it, the list. Sign out in its menu leaves a preview.
  */
 export default function OnboardingPreviews() {
   const router = useRouter();
-  const { screen, frames } = useLocalSearchParams<{
-    screen?: string;
+  const { step, frames } = useLocalSearchParams<{
+    step?: string;
     frames?: string;
   }>();
-  if (!__DEV__) return <Redirect href="/" />;
-  const preview = ONBOARDING_PREVIEWS.find(({ id }) => id === screen);
+  if (!DEV_SCREENS) return <Redirect href="/" />;
+  const preview = ONBOARDING_PREVIEWS.find(({ id }) => id === step);
   if (preview)
     return (
       <>
@@ -113,7 +123,7 @@ export default function OnboardingPreviews() {
         renderItem={({ item: { id, title } }) => (
           <Pressable
             accessibilityRole="link"
-            onPress={() => router.replace(`/dev/onboarding?screen=${id}`)}
+            onPress={() => router.replace(`/dev/onboarding?step=${id}`)}
             style={styles.row}
           >
             <Text style={styles.title}>{title}</Text>

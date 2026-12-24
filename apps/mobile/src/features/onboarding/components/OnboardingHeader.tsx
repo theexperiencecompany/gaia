@@ -1,75 +1,51 @@
 import { useLayoutEffect } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, {
-  interpolateColor,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
 } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MoreHorizontalIcon } from "@/components/icons";
 import { BackButton } from "@/ui/BackButton";
-import { FloatingHeader } from "@/ui/FloatingHeader";
 import { GlassSurface } from "@/ui/glass";
 import { SystemMenu } from "@/ui/SystemMenu";
-import { colors } from "@/ui/theme";
+import { themedStyles, useColors } from "@/ui/theme";
 import { useMotion } from "../motion";
+import { ORDER, PROGRESS_STEPS } from "../steps";
 
-/** The three questions, the plan, the first chat. */
-const STEPS = ["job", "needs", "source", "plan", "chat"] as const;
 const SIDE = 44;
 const HEIGHT = 4;
-const WIDTH = { other: 22, current: 38 };
-const TO_COME = "rgba(255,255,255,0.14)";
-const UNDER_WAY = "rgba(0,187,255,0.42)";
 
-interface StepProps {
-  place: "done" | "current" | "toCome";
-  /** How much of the current one is answered. */
-  share: number;
-}
-
-/** Done is full; the one they are on is longer, lit, and fills as they answer; the rest wait. */
-function Step({ place, share }: StepProps) {
+/** One step of the way: it fills once the person is on it. */
+function Bar({ isFilled }: { isFilled: boolean }) {
   const { travel } = useMotion();
-  const lit = place === "toCome" ? 0 : 1;
-  const width = place === "current" ? WIDTH.current : WIDTH.other;
-  const filled = place === "done" ? 1 : place === "current" ? share : 0;
-  const light = useSharedValue(lit);
-  const length = useSharedValue(width);
-  const fill = useSharedValue(filled);
+  const styles = useStyles();
+  const share = isFilled ? 1 : 0;
+  const filled = useSharedValue(share);
   useLayoutEffect(() => {
-    light.set(withSpring(lit, travel));
-    length.set(withSpring(width, travel));
-    fill.set(withSpring(filled, travel));
-  }, [light, length, fill, lit, width, filled, travel]);
-  const track = useAnimatedStyle(() => ({
-    width: length.get(),
-    backgroundColor: interpolateColor(
-      light.get(),
-      [0, 1],
-      [TO_COME, UNDER_WAY],
-    ),
-  }));
-  const answered = useAnimatedStyle(() => ({
-    width: length.get() * fill.get(),
+    filled.set(withSpring(share, travel));
+  }, [filled, share, travel]);
+  const style = useAnimatedStyle(() => ({
+    transform: [{ scaleX: filled.get() }],
   }));
   return (
-    <Animated.View style={[styles.step, track]}>
-      <Animated.View style={[styles.answered, answered]} />
-    </Animated.View>
+    <View style={styles.bar}>
+      <Animated.View style={[styles.fill, style]} />
+    </View>
   );
 }
 
 interface OnboardingHeaderProps {
   email: string;
-  /** Whole steps behind them, and how much of this one is answered. */
+  /** The step they are on, counted from one; none on hello. */
   progress: number;
   onBack?: () => void;
   onContactSupport: () => void;
   onSignOut: () => void;
 }
 
-/** Over the conversation: the way back, how far along, and the menu. */
+/** Over every step: how far along, the way back, and the menu. */
 export function OnboardingHeader({
   email,
   progress,
@@ -77,39 +53,35 @@ export function OnboardingHeader({
   onContactSupport,
   onSignOut,
 }: OnboardingHeaderProps) {
-  const current = Math.min(Math.floor(progress), STEPS.length);
+  const { top } = useSafeAreaInsets();
+  const colors = useColors();
+  const styles = useStyles();
   return (
-    <FloatingHeader>
-      <View style={styles.side}>
-        {onBack ? (
-          <BackButton testID="onboarding-back" onPress={onBack} />
-        ) : null}
-      </View>
+    <View
+      pointerEvents="box-none"
+      style={[styles.header, { paddingTop: top + 5 }]}
+    >
       <View
-        style={styles.steps}
+        style={[styles.bars, progress === 0 && styles.hidden]}
         accessible
         accessibilityRole="progressbar"
-        accessibilityLabel={`Step ${Math.min(current + 1, STEPS.length)} of ${STEPS.length}`}
+        accessibilityLabel={`Step ${progress} of ${PROGRESS_STEPS}`}
+        accessibilityElementsHidden={progress === 0}
       >
-        {STEPS.map((name, index) => (
-          <Step
-            key={name}
-            place={
-              index < current
-                ? "done"
-                : index === current
-                  ? "current"
-                  : "toCome"
-            }
-            share={progress - current}
-          />
+        {ORDER.slice(1).map((step, index) => (
+          <Bar key={step} isFilled={index < progress} />
         ))}
       </View>
-      <View style={styles.side}>
+      <View style={styles.row} pointerEvents="box-none">
+        <View style={styles.side}>
+          {onBack ? (
+            <BackButton testID="onboarding-back" onPress={onBack} />
+          ) : null}
+        </View>
         <SystemMenu
           accessibilityLabel="More"
           trigger={
-            <GlassSurface interactive style={styles.more}>
+            <GlassSurface interactive style={shapes.more}>
               <MoreHorizontalIcon size={20} color={colors.text} />
             </GlassSurface>
           }
@@ -143,26 +115,11 @@ export function OnboardingHeader({
           ]}
         />
       </View>
-    </FloatingHeader>
+    </View>
   );
 }
 
-const styles = StyleSheet.create({
-  side: { width: SIDE, height: SIDE },
-  steps: {
-    flex: 1,
-    height: SIDE,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-  },
-  step: { height: HEIGHT, borderRadius: HEIGHT / 2, overflow: "hidden" },
-  answered: {
-    height: HEIGHT,
-    borderRadius: HEIGHT / 2,
-    backgroundColor: colors.accent,
-  },
+const shapes = StyleSheet.create({
   more: {
     width: SIDE,
     height: SIDE,
@@ -171,3 +128,28 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
 });
+
+const useStyles = themedStyles((colors) => ({
+  header: { position: "absolute", top: 0, left: 0, right: 0, gap: 10 },
+  bars: { flexDirection: "row", gap: 6, paddingHorizontal: 20 },
+  hidden: { opacity: 0 },
+  bar: {
+    flex: 1,
+    height: HEIGHT,
+    borderRadius: HEIGHT / 2,
+    backgroundColor: colors.control,
+    overflow: "hidden",
+  },
+  fill: {
+    flex: 1,
+    borderRadius: HEIGHT / 2,
+    backgroundColor: colors.contrast,
+    transformOrigin: "left",
+  },
+  row: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    paddingHorizontal: 12,
+  },
+  side: { width: SIDE, height: SIDE },
+}));
