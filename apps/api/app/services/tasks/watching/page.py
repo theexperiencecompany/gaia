@@ -46,7 +46,7 @@ class Line:
     @property
     def is_data(self) -> bool:
         """Whether it is a field and not something shown: of a JSON answer, or of what a page tells search engines."""
-        return ":" in self.path
+        return is_field(self.path)
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,6 +63,11 @@ class Page:
     @property
     def is_json(self) -> bool:
         return bool(self.lines) and self.lines[0].path.startswith(JSON_ROOT)
+
+
+def is_field(path: str) -> bool:
+    """Whether a path leads to a field of data and not to a tag."""
+    return ":" in path
 
 
 def words_of(path: str) -> frozenset[str]:

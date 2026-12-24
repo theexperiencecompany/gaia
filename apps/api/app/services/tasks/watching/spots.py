@@ -15,7 +15,7 @@ from typing import Final
 
 from app.models.watch_models import WatchSpot
 from app.services.tasks.watching.numbers import numbers_in, shape
-from app.services.tasks.watching.page import Line, Page
+from app.services.tasks.watching.page import Line, Page, is_field
 
 #: How alike a line must be to be taken for the proven one without asking.
 SURE: Final = 0.85
@@ -127,7 +127,7 @@ def spot_at(company: Company, at: int, number: int = 0) -> WatchSpot:
 
 def find(spot: WatchSpot, company: Company) -> Found | None:
     """Find the line most like a spot; None on a page without any of its kind."""
-    is_data, sought = ":" in spot.path, _Sought(spot)
+    is_data, sought = is_field(spot.path), _Sought(spot)
     scored = [
         (sought.likeness(company, at), at)
         for at, line in enumerate(company.page.lines)

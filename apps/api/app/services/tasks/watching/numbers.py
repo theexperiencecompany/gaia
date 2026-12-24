@@ -45,6 +45,22 @@ def currency_in(text: str) -> str | None:
     return _SIGNS.get(named, named)
 
 
+def currency_of(text: str, which: int = 0) -> str | None:
+    """Return the currency one of a text's numbers is in: the one written against it.
+
+    A line that names several, like "1 USD = 92.87 INR", has none for a number none stands against.
+    """
+    signs, found = list(_CURRENCY.finditer(text)), list(NUMBER.finditer(text))
+    if which < len(found):
+        start, end = found[which].span()
+        for sign in signs:
+            between = text[sign.end() : start] or text[end : sign.start()]
+            if not between.strip():
+                return currency_in(sign.group())
+    named = {currency_in(sign.group()) for sign in signs}
+    return named.pop() if len(named) == 1 else None
+
+
 def numbers_in(text: str) -> list[float]:
     """Read every number in a text the way a person does, in order."""
     return [_read(found.group(), text) for found in NUMBER.finditer(text)]

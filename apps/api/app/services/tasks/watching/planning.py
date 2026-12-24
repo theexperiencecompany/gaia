@@ -67,20 +67,34 @@ _PART_OF_A_LIST: Final = (
 async def read_sentence(user_id: str, asked: WatchReadRequest, timezone: str) -> WatchReadResponse:
     """Return the watch a sentence describes with what it reads now, a question, or why it can't be watched."""
     now = datetime.now(Timezone.parse_strict(timezone).tzinfo)
-    if asked.url is not None:
-        return await _at_address(user_id, asked.sentence, asked.url, now)
-    plan = await questions.plan_for(user_id, asked.sentence, now)
+    if asked.url is None:
+        return await _anywhere(user_id, asked.sentence, now)
+    answer = await read_at(user_id, asked.sentence, asked.url, now)
+    if answer.trouble is None:
+        return answer
+    elsewhere = (await _anywhere(user_id, asked.sentence, now)).watch
+    if elsewhere is None or elsewhere.source.rung is WatchRung.AGENT:
+        return answer
+    # They named the page, so another one is theirs to choose.
+    other = elsewhere.source.url
+    where = f"at {other}" if other is not None else "by searching the web, without an address"
+    return WatchReadResponse(trouble=f"{answer.trouble}. It can be watched {where}")
+
+
+async def _anywhere(user_id: str, sentence: str, now: datetime) -> WatchReadResponse:
+    """Make the watch wherever it can be seen: a page the model knows or a search finds, else the search itself."""
+    plan = await questions.plan_for(user_id, sentence, now)
     if plan.question is not None:
         return WatchReadResponse(question=plan.question)
     if plan.reply_by is not None:
-        return _reply_watch(asked.sentence, plan)
+        return _reply_watch(sentence, plan)
     if plan.needs_sign_in:
         return WatchReadResponse(trouble=_ONLY_THEIRS)
     async for url in _places(plan):
-        answer = await _at_address(user_id, asked.sentence, url, now, is_found=True)
+        answer = await read_at(user_id, sentence, url, now, is_found=True)
         if answer.trouble is None:
             return answer
-    return await _by_searching(user_id, asked.sentence, plan, now)
+    return await _by_searching(user_id, sentence, plan, now)
 
 
 async def read_app_sentence(
@@ -128,7 +142,7 @@ def _is_public(url: str) -> bool:
     return True
 
 
-async def _at_address(
+async def read_at(
     user_id: str, sentence: str, url: str, now: datetime, *, is_found: bool = False
 ) -> WatchReadResponse:
     """Make the watch at one address, or say why it can't be made there."""
@@ -152,7 +166,8 @@ async def _on_page(
     user_id: str, sentence: str, source: WatchSource, page: Page, now: datetime
 ) -> WatchReadResponse:
     """Make the watch on a page that was read, and try it out before offering it."""
-    setup = await questions.what_to_watch(user_id, sentence, page, now)
+    named = source.url is not None and not source.is_found
+    setup = await questions.what_to_watch(user_id, sentence, page, now, is_named=named)
     if setup.question is not None:
         return WatchReadResponse(question=setup.question)
     pick = _pick(setup, page)
@@ -168,7 +183,7 @@ async def _on_page(
         source, page = await _simpler_feed(user_id, source, page)
         if not setup.shows_new and not page.is_feed:
             return WatchReadResponse(trouble=_PART_OF_A_LIST)
-    return await _tried(user_id, _drafted(sentence, setup, source, page), page, now)
+    return await _tried(user_id, _drafted(sentence, setup, source), page, now)
 
 
 async def _tried(
@@ -288,12 +303,9 @@ def _rung(source: WatchSource, page: Page) -> WatchRung:
     return WatchRung.FEED if page.is_feed else source.rung
 
 
-def _drafted(
-    sentence: str, setup: questions.SetUp, source: WatchSource, page: Page
-) -> WatchTriggerInput:
+def _drafted(sentence: str, setup: questions.SetUp, source: WatchSource) -> WatchTriggerInput:
     """Write the watch down as the user confirms it."""
     template = _KINDS[setup.kind]
-    lines = [at for at in setup.lines if 0 <= at < len(page.lines)]
     is_number = template is WatchTemplate.THRESHOLD
     slowest = slowest_allowed(template, source)
     # A site is asked as often as it may be: an outage can be over in minutes.
@@ -306,7 +318,7 @@ def _drafted(
         condition=WatchCondition(
             direction=setup.direction if is_number else None,
             value=setup.limit if is_number else None,
-            unit=currency_at(page, lines[0]) if is_number and lines else None,
+            unit=currency_at(source.pick.spots[0]) if is_number and source.pick else None,
             target=_awaited(sentence, setup),
             states=setup.states if template is WatchTemplate.STATE else [],
             final_states=setup.final_states if template is WatchTemplate.STATE else [],

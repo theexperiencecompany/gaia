@@ -14,7 +14,15 @@ from app.models.watch_models import WatchMemory, WatchPick
 from app.services.tasks.watching.beginning import first_look
 from app.services.tasks.watching.documents import read_page
 from app.services.tasks.watching.lists import lists_on
-from app.services.tasks.watching.looking import Look, Proven, Unproven, Watched, look, spots_for
+from app.services.tasks.watching.looking import (
+    Look,
+    Proven,
+    Unproven,
+    Watched,
+    currency_at,
+    look,
+    spots_for,
+)
 from app.services.tasks.watching.page import Page
 from tests.watched_web import Web
 
@@ -159,6 +167,43 @@ async def test_a_price_in_another_currency_is_not_compared(desk: Watcher) -> Non
     looked = await desk.sees(page)
     assert isinstance(looked, Unproven)
     assert looked.why == "it shows the price in € now, not in $"
+
+
+async def test_a_rate_turned_round_is_another_currency_though_the_first_is_the_same(
+    web: Web,
+) -> None:
+    page = _page("1.00 USD = 92.87 INR")
+    pick = WatchPick(title=page.title, spots=spots_for(page, [_at(page, "92.87")], 1))
+    unit = currency_at(pick.spots[0])
+    assert unit == "₹"
+    rate = Watcher(_watch("threshold", pick, direction="below", value=90, unit=unit), web)
+    await rate.begin(page)
+    turned = _page("1.00 USD = 1.09 EUR")
+    _see(web, turned, "1.09", "1.09", "yes")
+    assert isinstance(await rate.sees(turned), Unproven)
+
+
+@pytest.mark.parametrize("value", ["", "0", "Free"])
+async def test_what_happened_in_words_is_told_with_the_doubt_and_only_once(
+    desk: Watcher, value: str
+) -> None:
+    page = _page("Free this week")
+    _see(desk.web, page, "Free", value, "yes")
+    looked = await desk.sees(page)
+    assert isinstance(looked, Proven)
+    assert looked.finding is not None
+    assert (looked.finding.text, looked.finding.doubt) == ("Free this week", "as seen")
+    assert _told(await desk.sees(page)) is None
+    assert desk.web.model.count("task_watch_look") == 1
+
+
+@pytest.mark.parametrize(("value", "happened"), [("", "no"), ("85", "yes")])
+async def test_words_do_not_stand_for_a_price_that_is_only_missing(
+    desk: Watcher, value: str, happened: str
+) -> None:
+    page = _page("Sold out")
+    _see(desk.web, page, "Sold out", value, happened)
+    assert isinstance(await desk.sees(page), Unproven)
 
 
 async def test_a_page_that_contradicts_itself_is_told_with_the_doubt(desk: Watcher) -> None:
