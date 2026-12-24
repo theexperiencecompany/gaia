@@ -9,6 +9,7 @@ import {
   WORD_SIZE,
 } from "./shapes";
 import { aim, FEEL, put, type Spring, spring, step } from "./spring";
+import type { Tilt } from "./tilt";
 
 /** The beats, in seconds; the music is written to them. */
 export const BEATS = {
@@ -28,6 +29,8 @@ const SKIPS_TO = BEATS.land - 0.62;
 export const SETTLED = 12;
 /** The words come this long after the landing. */
 const WORDS_AFTER = 0.13;
+/** And after this long the glass is full of light, and nothing of the landing is left. */
+export const SETTLES_AFTER = 1.6;
 
 const GRAVITY = 3900;
 /** How far down the edge gives under GAIA, and how much of the fall goes into it. */
@@ -44,7 +47,14 @@ const EYES_DOWN_S = 0.56;
 const TOUCH_GLANCE_S = 1.2;
 
 /** What GAIA's face, the words and the phone's knock answer to. */
-export type Cue = "eyes" | "smile" | "fall" | "land" | "hop" | "words";
+export type Cue =
+  | "eyes"
+  | "smile"
+  | "fall"
+  | "land"
+  | "hop"
+  | "words"
+  | "settled";
 
 /** Everything that moves, as it is now. It lives on the UI thread. */
 export interface World {
@@ -64,6 +74,8 @@ export interface World {
   gaia: Record<"x" | "y" | "d" | "show", Spring>;
   squash: number;
   eyes: { x: Spring; y: Spring };
+  /** How the phone is tipped, which the light follows. */
+  tilt: { x: Spring; y: Spring };
   glance: (Point & { until: number }) | null;
   lamp: Point;
   spark: Point & { alpha: number };
@@ -125,6 +137,7 @@ export function createWorld(
     },
     squash: 0,
     eyes: { x: spring(0), y: spring(0) },
+    tilt: { x: spring(0, FEEL.soft), y: spring(0, FEEL.soft) },
     glance: null,
     lamp: layout.from,
     spark: { ...layout.from, alpha: 0 },
@@ -371,10 +384,14 @@ function tick(world: World, seconds: number): void {
   step(world.sag, seconds);
   step(world.boxY, seconds);
   step(world.boxH, seconds);
+  step(world.tilt.x, seconds);
+  step(world.tilt.y, seconds);
   moveGaia(world, seconds);
   moveEyes(world, seconds);
   const wordsAt = world.landedAt + WORDS_AFTER;
   if (before < wordsAt && world.t >= wordsAt) world.cues.push("words");
+  const settlesAt = world.landedAt + SETTLES_AFTER;
+  if (before < settlesAt && world.t >= settlesAt) world.cues.push("settled");
 }
 
 /** Let time pass. A long frame is played in short ones, so nothing is missed and the beats stay on the music's. */
@@ -423,11 +440,27 @@ export function skip(world: World): boolean {
   return true;
 }
 
-/** Whether nothing moves any more but the light in the glass. */
-export function isCalm({ t, landedAt, phase, look, sag }: World): boolean {
+/** A hand is never quite still; less than this is not seen. */
+const isLevel = ({ now, goal, speed }: Spring) => {
   "worklet";
+  return Math.abs(goal - now) < 0.03 && Math.abs(speed) < 0.1;
+};
+
+/** The phone was tipped: the light goes along, and nothing else does. */
+export function tip(world: World, { x, y }: Tilt): void {
+  "worklet";
+  aim(world.tilt.x, x);
+  aim(world.tilt.y, y);
+}
+
+/** Whether nothing moves any more but the light in the glass. */
+export function isCalm(world: World): boolean {
+  "worklet";
+  const { t, landedAt, phase, look, sag, tilt } = world;
   return (
     phase === "sit" &&
+    isLevel(tilt.x) &&
+    isLevel(tilt.y) &&
     t > landedAt + 3 &&
     look.glint.now < 0.01 &&
     look.glint.goal === 0 &&

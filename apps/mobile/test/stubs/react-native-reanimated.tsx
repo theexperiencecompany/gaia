@@ -29,6 +29,11 @@ export const useFrameCallback = () => undefined;
 export const measure = () => null;
 export const useAnimatedReaction = () => undefined;
 export const useAnimatedRef = () => useRef(null);
+export const SensorType = { GRAVITY: 3 };
+/** A phone that feels nothing. */
+export const useAnimatedSensor = () => ({
+  sensor: useSharedValue({ x: 0, y: 0, z: 0 }),
+});
 export const useScrollOffset = () => useSharedValue(0);
 export const useReducedMotion = () => false;
 export const withSpring = arrive;

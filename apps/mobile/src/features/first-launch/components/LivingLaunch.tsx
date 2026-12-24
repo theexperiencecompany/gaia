@@ -19,7 +19,7 @@ import { haptics } from "@/ui/haptics";
 import { useIntroduction } from "../hooks/useIntroduction";
 import { useOpening } from "../hooks/useOpening";
 import { layOut, ROOM_COLOUR } from "../lib/layout";
-import { BEATS, type Cue } from "../lib/opening";
+import { BEATS, type Cue, SETTLES_AFTER } from "../lib/opening";
 import {
   fadeOutMusic,
   loadMusic,
@@ -30,6 +30,7 @@ import {
 import { LaunchGaia } from "./LaunchGaia";
 import { MeltingTitle } from "./MeltingTitle";
 import { MuteButton } from "./MuteButton";
+import { TiltSensor } from "./TiltSensor";
 import { WINDOW_GUTTER, WindowContent } from "./WindowContent";
 
 /** How tall the window is before what is in it was measured; nobody sees the difference. */
@@ -76,6 +77,9 @@ export function LivingLaunch({
     [width, height, insets, content],
   );
   const [isOpen, setIsOpen] = useState(!plays || at > BEATS.land);
+  const [isSettled, setIsSettled] = useState(
+    !plays || at > BEATS.land + SETTLES_AFTER,
+  );
   const [broken, setBroken] = useState<string | null>(null);
   if (broken !== null) throw new Error(broken);
 
@@ -111,6 +115,9 @@ export function LivingLaunch({
           return;
         case "words":
           setIsOpen(true);
+          return;
+        case "settled":
+          setIsSettled(true);
           return;
       }
     },
@@ -188,6 +195,9 @@ export function LivingLaunch({
 
   return (
     <View style={styles.room} onTouchStart={onTouchStart} testID="first-launch">
+      {isSettled && isInFront && !isCalm ? (
+        <TiltSensor onTilt={opening.tip} />
+      ) : null}
       <Canvas pointerEvents="none" style={StyleSheet.absoluteFill}>
         <Picture picture={opening.picture} />
       </Canvas>

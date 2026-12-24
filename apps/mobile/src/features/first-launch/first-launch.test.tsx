@@ -6,7 +6,7 @@ import {
   render,
   screen,
 } from "@testing-library/react";
-import type { ComponentType } from "react";
+import { type ComponentType, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { queryClient } from "@/lib/query-client";
 import { useSessionStore } from "@/lib/session";
@@ -34,6 +34,10 @@ const phone = vi.hoisted(() => ({
   hasFont: true,
   hasSound: true,
   isCalm: false,
+  /** Whether the phone is asked how it is held, and what it answers. */
+  isFelt: false,
+  gravity: { x: 0, y: 0, z: 0 },
+  feel: (): void => undefined,
   signIn: undefined as unknown as ReturnType<typeof vi.fn>,
   pictures: 0,
   /** How long the player takes to go back to a sound's start. */
@@ -56,6 +60,18 @@ vi.mock("react-native-worklets", () => {
 vi.mock("react-native-reanimated", async (original) => ({
   ...(await original<object>()),
   useReducedMotion: () => phone.isCalm,
+  useAnimatedSensor: () => {
+    useEffect(() => {
+      phone.isFelt = true;
+      return () => {
+        phone.isFelt = false;
+      };
+    }, []);
+    return { sensor: { get: () => phone.gravity } };
+  },
+  useAnimatedReaction: (read: () => unknown, react: (now: unknown) => void) => {
+    phone.feel = () => react(read());
+  },
   useFrameCallback: (onFrame: OnFrame) => {
     phone.frame = onFrame;
     return { setActive: () => undefined };
@@ -173,6 +189,7 @@ vi.mock("@/features/test-people/people", async (original) => ({
   signInAsTestPerson: phone.signIn,
 }));
 
+const { TiltSensor } = await import("./components/TiltSensor");
 const { default: LoginScreen } = await import("@/app/login");
 const SCREENS: Record<string, ComponentType> = {
   "/": (await import("@/app/index")).default,
@@ -417,6 +434,51 @@ it("lets five quick touches through to the animated file, which would spin with 
   expect(isLetThrough()).toBe(false);
   await wait(1000);
   expect(isLetThrough()).toBe(true);
+});
+
+it("feels the phone's tilt once the glass has settled, and only while it is in use", async () => {
+  await openApp();
+  await live(7.5);
+  expect(isOpen()).toBe(true);
+  expect(phone.isFelt).toBe(false);
+  await live(1);
+  expect(phone.isFelt).toBe(true);
+
+  await act(async () => sendAppTo("background"));
+  expect(phone.isFelt).toBe(false);
+  await act(async () => sendAppTo("active"));
+  expect(phone.isFelt).toBe(true);
+  cleanup();
+  expect(phone.isFelt).toBe(false);
+});
+
+it("feels it at once on the finished window, and never for someone who prefers less motion", async () => {
+  settings.set("gaia.first-launch.seen", "1");
+  await openApp();
+  expect(phone.isFelt).toBe(true);
+  phone.isCalm = true;
+  await openApp();
+  expect(phone.isFelt).toBe(false);
+});
+
+it("takes however the phone is held as level, and measures the tilt from there", async () => {
+  const onTilt = vi.fn();
+  render(<TiltSensor onTilt={onTilt} />);
+  const hold = (x: number, y: number, z: number) => {
+    phone.gravity = { x, y, z };
+    phone.feel();
+  };
+  // A phone without the sensor stays at this.
+  hold(0, 0, 0);
+  expect(onTilt).not.toHaveBeenCalled();
+  hold(1, -7, -6.8);
+  expect(onTilt).not.toHaveBeenCalled();
+  hold(1, -7, -6.8);
+  expect(onTilt).toHaveBeenLastCalledWith({ x: 0, y: 0 });
+  hold(3, -6.6, -6.6);
+  expect(onTilt.mock.lastCall?.[0].x).toBeGreaterThan(0.3);
+  hold(-9.8, 0, 0);
+  expect(onTilt.mock.lastCall?.[0].x).toBe(-1);
 });
 
 describe("from the first open to the first question", () => {

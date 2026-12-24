@@ -21,12 +21,14 @@ import {
   refit,
   setWaiting,
   skip,
+  tip,
   type World,
   watch,
 } from "../lib/opening";
 import { type Brushes, makeBrushes, paint } from "../lib/paint";
 import { type Point, wordPoints } from "../lib/shapes";
 import { musicTime, playMusic } from "../lib/sound";
+import type { Tilt } from "../lib/tilt";
 
 /** Where GAIA is and how it is pressed, this frame. */
 export interface Pose {
@@ -85,6 +87,8 @@ export interface Opening {
   hop: () => void;
   watch: (at: Point) => void;
   setWaiting: (isWaiting: boolean) => void;
+  /** Tip the light; for the UI thread, where the phone's sensor is heard. */
+  tip: (tilt: Tilt) => void;
 }
 
 const emptyPicture = () => createPicture(() => undefined);
@@ -226,6 +230,14 @@ export function useOpening({
     });
   }, [change, heard, isGoing]);
 
+  const tipLight = useCallback(
+    (tilt: Tilt) => {
+      "worklet";
+      tip(world.get(), tilt);
+    },
+    [world],
+  );
+
   return {
     picture,
     pose,
@@ -234,6 +246,7 @@ export function useOpening({
     start,
     skip: skipAhead,
     hop: () => scheduleOnUI(tell, hop),
+    tip: tipLight,
     watch: (at) =>
       scheduleOnUI(tell, (now: World) => {
         "worklet";
