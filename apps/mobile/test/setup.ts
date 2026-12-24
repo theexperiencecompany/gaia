@@ -66,11 +66,20 @@ vi.mock("expo-secure-store", () => phoneModules.secureStore);
 vi.mock("expo-sqlite/kv-store", () => phoneModules.keyValueStore);
 vi.mock("expo-sqlite", () => phoneModules.sqlite);
 vi.mock("expo-router", () => ({
+  router,
+  useIsFocused: () => true,
   useRouter: () => router,
   Redirect: ({ href }: { href: string }) => {
     useEffect(() => go(href), [href]);
     return null;
   },
+}));
+// Notifications are on already, so nothing here is asked.
+vi.mock("expo-notifications", () => ({
+  AndroidImportance: {},
+  AndroidNotificationVisibility: {},
+  setNotificationHandler: () => undefined,
+  getPermissionsAsync: async () => ({ granted: true, canAskAgain: false }),
 }));
 vi.mock("expo-file-system", () => ({ File: class {} }));
 vi.mock("expo-linking", () => ({}));
