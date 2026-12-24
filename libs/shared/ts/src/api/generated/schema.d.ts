@@ -3614,14 +3614,14 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Confirm Why Left
-         * @description Show the picked answer with a button to send it; records nothing.
+         * Open Why Left
+         * @description Show where the tapped answer leads; records nothing and unsubscribes nobody.
          */
-        get: operations["nurture_confirm_why_left"];
+        get: operations["nurture_open_why_left"];
         put?: never;
         /**
          * Send Why Left
-         * @description Record the first answer, act on the one pressed, and show where it leads.
+         * @description Record the first answer: sent by the opened page, or by the "Not now" button.
          */
         post: operations["nurture_send_why_left"];
         delete?: never;
@@ -35304,7 +35304,7 @@ export interface operations {
             };
         };
     };
-    nurture_confirm_why_left: {
+    nurture_open_why_left: {
         parameters: {
             query: {
                 reason: components["schemas"]["WhyLeftReason"];

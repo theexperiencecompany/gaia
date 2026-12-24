@@ -84,24 +84,13 @@ class TestGoogleConnectionStatus:
 def test_context_builders_map_exposes_every_builder() -> None:
     assert set(CONTEXT_BUILDERS) == {
         "google_connection_status",
+        "picked_need",
         "questions_left",
-        "recovery_preview",
         "why_left_links",
     }
     for builder in CONTEXT_BUILDERS.values():
         assert callable(builder)
 
 
-def test_every_need_is_in_exactly_one_group() -> None:
+def test_every_need_has_a_version() -> None:
     assert set(NEED_VERSIONS) == set(OnboardingNeed)
-    assert {version.topic for version in NEED_VERSIONS.values()} == {
-        "inbox",
-        "meetings",
-        "reminders",
-        "morning",
-        "competitors",
-        "reports",
-        "drafts",
-        "exam prep",
-        "follow-ups",
-    }

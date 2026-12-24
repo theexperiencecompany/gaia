@@ -1,40 +1,13 @@
 {% extends "_base_email.html" %}
 {% block content %}
 Hey{% if first_name %} {{ first_name }}{% endif %},<br /><br />
-{{ opening }}
-<table
-  width="100%"
-  border="0"
-  cellpadding="0"
-  cellspacing="0"
-  role="presentation"
-  style="margin-top: 1.25rem; border: 1px solid #e5e7eb; border-radius: 12px; border-collapse: separate"
->
-  <tbody>
-    <tr>
-      <td style="padding: 14px 16px; font-size: 14px; font-weight: 600">{{ version.card_title }}</td>
-    </tr>
-    {% for row in version.rows %}
-    <tr>
-      <td style="padding: 10px 16px; font-size: 14px; border-top: 1px solid #e5e7eb">
-        {{ row.text }}
-        {% if row.tag %}<br /><span style="font-size: 12px; color: #0284c7">{{ row.tag }}</span>{% endif %}
-      </td>
-    </tr>
-    {% endfor %}
-    <tr>
-      <td
-        style="padding: 10px 16px; font-size: 12px; color: #6b7280; border-top: 1px solid #e5e7eb"
-      >
-        {{ version.footer }}
-      </td>
-    </tr>
-  </tbody>
-</table>
+You signed up for GAIA, the personal assistant{% if said %}, and {{ said }}{% endif %}.<br /><br />
+{{ version.paragraph }}<br /><br />
+{{ version.closing }}
 {% endblock %}
 {% block signature %}
-<p style="font-size: 12px; line-height: 20px; color: #6b7280">
-  An example. {{ monthly_price }} a month, cancel anytime.
+<p style="font-weight: 300; font-size: 14px; line-height: 24px">
+  {{ monthly_price }} a month. Cancel anytime.<br /><br />
+  Aryan, founder of GAIA
 </p>
-<p style="font-weight: 300; font-size: 14px; line-height: 24px">Aryan</p>
 {% endblock %}

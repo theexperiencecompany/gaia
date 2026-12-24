@@ -8,6 +8,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from html import unescape
+import re
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -28,9 +29,9 @@ from app.services.nurture.service import run_nurture_sequence
 from app.services.providers.provider_credentials_service import ProviderConfig
 
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
-READY = "What GAIA would do with your inbox"
-WHY = "Still thinking about it?"
-STOPPED = "Two questions left"
+READY = "GAIA can handle your inbox"
+WHY = "what stopped you from trying GAIA?"
+STOPPED = "finish setting up GAIA, two questions left"
 OLD_SUBJECTS = {
     "Give GAIA one real job today",
     "Two minutes to finish setting up GAIA",
@@ -341,164 +342,153 @@ class TestRunningTwice:
         assert first.idempotency_key and first.idempotency_key == second.idempotency_key
 
 
+def _read(message: EmailMessage) -> str:
+    """Return the email's words as a reader sees them, one space apart."""
+    body = re.sub(r"<[^>]+>", " ", message.html.split("</head>")[1])
+    return " ".join(unescape(body).split())
+
+
+_PITCH = "You signed up for GAIA, the personal assistant"
+_ONE_OF_MANY = "And that's just one job. You can hand it anything."
+
+
 class TestWhatTheEmailSays:
-    async def test_the_inbox_email_shows_a_first_morning_and_the_catalogue_price(
-        self, world: World
-    ) -> None:
+    async def test_the_inbox_email_is_short_text_and_one_button(self, world: World) -> None:
         await world.run_at(_morning(1))
         [message] = world.sent
-        html = unescape(message.html)
-        assert message.subject == "What GAIA would do with your inbox"
-        assert "Hey Priya," in html and "You said your inbox is out of control." in html
-        assert "47 emails came in overnight" in html and "reply ready" in html
-        assert "An example. $30 a month, cancel anytime." in html
-        assert "Do this with my inbox" in html and "Unsubscribe" in html
-        assert f"{settings.FRONTEND_URL}/onboarding?utm_source=nurture" in html
+        assert message.subject == "GAIA can handle your inbox"
+        assert _read(message) == (
+            f"Hey Priya, {_PITCH}, and said your inbox is out of control. "
+            "Imagine tomorrow morning: 47 emails came in, 3 need you, and those replies are "
+            f"already written. GAIA sorted the rest. {_ONE_OF_MANY} Hand it over "
+            "$30 a month. Cancel anytime. Aryan, founder of GAIA "
+            "Don't want these emails? Unsubscribe"
+        )
+        assert message.html.count("<a") == 2  # the button and Unsubscribe
+        assert f"{settings.FRONTEND_URL}/onboarding?utm_source=nurture" in message.html
+        assert message.sender == "Aryan from GAIA <aryan@heygaia.io>"
         assert message.reply_to == "aryan@heygaia.io"
 
     @pytest.mark.parametrize(
-        ("need", "subject", "opening", "button"),
+        ("need", "subject", "said"),
         [
-            (
-                "calendar",
-                "What GAIA would do with your meetings",
-                "You said you walk into meetings cold.",
-                "Do this with my meetings",
-            ),
-            (
-                "reminders",
-                "What GAIA would do with your reminders",
-                'You picked "Things I keep forgetting".',
-                "Do this with my reminders",
-            ),
+            ("calendar", "GAIA can prepare your meetings", "and said you walk into meetings cold."),
+            ("sales_leads", "GAIA can chase people for you", 'and picked "Leads going cold".'),
+            ("reminders", "GAIA can remember it for you", 'and picked "Things I keep forgetting".'),
+            ("tools", "GAIA can take on your mornings", 'and picked "Too many tools to juggle".'),
             (
                 "founder_competitors",
-                "What GAIA would do with your competitors",
-                'You picked "Competitors I never track".',
-                "Do this with my competitors",
+                "GAIA can watch your competitors",
+                "and said you never track your competitors.",
             ),
-            (
-                "tools",
-                "What GAIA would do with your morning",
-                'You picked "Too many tools to juggle".',
-                "Do this with my morning",
-            ),
-            (
-                "finance_reports",
-                "What GAIA would do with your reports",
-                'You picked "Same report every week".',
-                "Do this with my reports",
-            ),
+            ("finance_reports", "GAIA can do that report", 'and picked "Same report every week".'),
             (
                 "product_specs",
-                "What GAIA would do with your drafts",
-                'You picked "Specs that take forever".',
-                "Do this with my drafts",
+                "GAIA can write the first draft",
+                'and picked "Specs that take forever".',
             ),
             (
                 "student_exams",
-                "What GAIA would do with your exam prep",
-                'You picked "Exams I\'m not ready for".',
-                "Do this with my exam prep",
+                "GAIA can get you ready for exams",
+                "and said you're not ready for your exams.",
             ),
             (
-                "finance_numbers",
-                "What GAIA would do with your follow-ups",
-                'You picked "Chasing people for numbers".',
-                "Do this with my follow-ups",
+                "creative_revisions",
+                "GAIA can handle your inbox",
+                'and picked "Client revisions piling up".',
             ),
         ],
     )
-    async def test_each_group_of_needs_gets_its_own_version(
-        self, world: World, need: str, subject: str, opening: str, button: str
+    async def test_each_need_says_what_they_did(
+        self, world: World, need: str, subject: str, said: str
     ) -> None:
         world.preferences = {"profession": "founder", "needs": [need]}
         await world.run_at(_morning(1))
         [message] = world.sent
-        html = unescape(message.html)
         assert message.subject == subject
-        assert opening in html and button in html
-        assert "47 emails" not in html
+        assert f"{_PITCH}, {said}" in _read(message)
+        assert _ONE_OF_MANY in _read(message)
 
+    @pytest.mark.parametrize(
+        ("saved", "opening"),
+        [
+            (
+                {"other_need": "<b>taxes</b>"},
+                f"{_PITCH}, and told me what you want off your plate. Text it",
+            ),
+            ({}, f"{_PITCH}. Text it"),
+        ],
+    )
     async def test_without_a_picked_need_nothing_claims_what_they_picked(
-        self, world: World
+        self, world: World, saved: dict[str, object], opening: str
     ) -> None:
-        world.preferences = {"profession": "founder", "other_need": "<b>taxes</b>"}
+        world.preferences = {"profession": "founder", **saved}
         await world.run_at(_morning(1))
         [message] = world.sent
-        assert message.subject == "What GAIA would do with your inbox"
-        assert "You told me what you want off your plate." in message.html
-        assert "47 emails came in overnight" in message.html
-        assert "taxes" not in message.html
+        assert message.subject == "GAIA can take it off your plate"
+        assert opening in _read(message)
+        assert "You can hand it anything." in _read(message)
+        assert "just one job" not in _read(message) and "taxes" not in message.html
 
     async def test_without_a_name_the_greeting_drops_it(self, world: World) -> None:
         world.name = None
         await world.run_at(_morning(1))
-        assert "Hey," in world.sent[0].html and "None" not in world.sent[0].html
-
-    async def test_all_three_greet_by_name_and_are_signed(self, world: World) -> None:
-        await world.run_at(_morning(1))
-        await world.run_at(_morning(3))
-        first, second = world.sent
-        world.sent.clear()
-        world.history = []
-        world.stop_after_q1()
-        await world.run_at(_morning(1))
-        for message in (first, second, world.sent[0]):
-            text = " ".join(message.html.split())
-            assert "Hey Priya," in text, message.subject
-            assert ">Aryan</p>" in text or "> Aryan </p>" in text, message.subject
-
-    async def test_not_now_is_the_quiet_button(self, world: World) -> None:
-        await world.run_at(_morning(1))
-        await world.run_at(_morning(3))
-        buttons = [part.split("</a>")[0] for part in world.sent[1].html.split("<a")[1:]]
-        answers = [button for button in buttons if "why-left" in button]
-        assert ["#00bbff" in button for button in answers] == [True, True, True, False]
+        assert _read(world.sent[0]).startswith("Hey, You signed up")
 
     @pytest.mark.parametrize(
-        ("saved", "subject", "line"),
+        ("saved", "subject", "body"),
         [
             (
                 {"profession": "founder"},
-                "Two questions left",
-                "You told me what you do and stopped there. Two questions left, "
-                "then GAIA can start working for you.",
+                "finish setting up GAIA, two questions left",
+                "stopped two questions before the end. Answer them and you'll see the price. "
+                "Then GAIA can start.",
             ),
             (
                 {"profession": "founder", "needs": ["inbox"]},
-                "One question left",
-                'You picked "Inbox out of control" and stopped there. One question left, '
-                "then GAIA can start sorting your inbox.",
+                "finish setting up GAIA, one question left",
+                "stopped one question before the end. Answer it and you'll see the price. "
+                "Then GAIA can start on your inbox.",
             ),
             (
-                {"profession": "founder", "other_need": "<i>taxes</i>"},
-                "One question left",
-                'You picked "<i>taxes</i>" and stopped there. One question left, '
-                "then GAIA can start working on it.",
+                {"profession": "founder", "other_need": "taxes"},
+                "finish setting up GAIA, one question left",
+                "stopped one question before the end. Answer it and you'll see the price. "
+                "Then GAIA can start on your list.",
             ),
         ],
     )
-    async def test_the_stopped_email_counts_what_is_left_and_names_the_pick(
-        self, world: World, saved: dict[str, object], subject: str, line: str
+    async def test_the_stopped_email_counts_what_is_left(
+        self, world: World, saved: dict[str, object], subject: str, body: str
     ) -> None:
         world.stop_after_q1()
         world.preferences = saved
         await world.run_at(_morning(1))
         [message] = world.sent
         assert message.subject == subject
-        assert "<i>" not in message.html
-        assert line in " ".join(unescape(message.html).split())
-        assert "Finish, 30 seconds" in message.html
+        assert _read(message).startswith(
+            f"Hey Priya, You started setting up GAIA, the personal assistant, and {body} "
+            "Finish setting up, 30 seconds Aryan, founder of GAIA"
+        )
         assert f"{settings.FRONTEND_URL}/onboarding?utm_source=nurture" in message.html
 
-    async def test_second_email_has_a_link_per_answer_without_the_id_or_address(
+    async def test_the_second_email_is_four_text_links_without_the_id_or_address(
         self, world: World
     ) -> None:
         await world.run_at(_morning(1))
         await world.run_at(_morning(3))
-        html = unescape(world.sent[1].html)
-        links = [part.split('"')[0] for part in html.split('href="')[1:] if "why-left" in part]
+        message = world.sent[1]
+        assert _read(message).startswith(
+            "Hey Priya, I'm Aryan, I make GAIA, the personal assistant you signed up for a few "
+            "days ago. You got to the price and left. What stopped you? Tap one and I'll sort it "
+            "out. It costs too much I'm not sure what it does The payment didn't go through "
+            "Not now, stop emailing me Or just reply. I read every one. Aryan"
+        )
+        links = [
+            unescape(part.split('"')[0])
+            for part in message.html.split('href="')[1:]
+            if "why-left" in part
+        ]
         assert [link.split("reason=")[1] for link in links] == [
             "too_expensive",
             "unsure_what_it_does",
@@ -507,10 +497,4 @@ class TestWhatTheEmailSays:
         ]
         assert all("/opaque-token?" in link for link in links)
         assert not any(USER_ID in link or "priya" in link for link in links)
-        for said in (
-            "It costs too much",
-            "See the yearly price, or get 40% off as a student",
-            "No more emails from me",
-        ):
-            assert said in html
-        assert "one minute" not in html
+        assert "#00bbff" not in message.html

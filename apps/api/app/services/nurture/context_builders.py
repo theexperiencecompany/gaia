@@ -12,13 +12,8 @@ from app.constants.integrations import GMAIL_INTEGRATION_ID, GOOGLE_CALENDAR_INT
 from app.db.repositories.why_left import why_left_repository
 from app.models.payment_models import PlanDuration
 from app.models.user_models import UserDocument
-from app.services.nurture.versions import (
-    INBOX,
-    NEED_OPENINGS,
-    NEED_VERSIONS,
-    NO_PICK_OPENING,
-)
-from app.services.nurture.why_left import ANSWERS, why_left_url
+from app.services.nurture.versions import ANYTHING, NEED_SAID, NEED_VERSIONS
+from app.services.nurture.why_left import ANSWER_LABELS, why_left_url
 from app.services.oauth.oauth_service import check_multiple_integrations_status
 from app.services.payments.payment_service import payment_service
 from app.utils.money import price_label
@@ -47,39 +42,41 @@ async def first_name(user: UserDocument) -> Mapping[str, object]:  # NOSONAR pyt
     return {"first_name": display_first_name(user)}
 
 
-async def recovery_preview(user: UserDocument) -> Mapping[str, object]:
-    """Return the example card for the first need they picked, and today's monthly price."""
+async def picked_need(user: UserDocument) -> Mapping[str, object]:
+    """Return the first email's words for the first need they picked, and today's monthly price."""
     preferences = user.onboarding.preferences if user.onboarding else None
     needs = preferences.needs if preferences else None
+    said = None
     if needs:
         need = needs[0]
         version = NEED_VERSIONS[need]
-        opening = NEED_OPENINGS.get(need, f'You picked "{NEED_LABELS[need.value]}".')
+        said = NEED_SAID.get(need, f'picked "{NEED_LABELS[need.value]}"')
     else:
-        version, opening = INBOX, NO_PICK_OPENING
+        version = ANYTHING
+        if preferences and preferences.other_need:
+            said = "told me what you want off your plate"
     plan = await payment_service.get_pro_plan(PlanDuration.MONTHLY)
     return {
         **await first_name(user),
         "subject": version.subject,
-        "cta_label": version.button,
-        "opening": f"{opening} {version.intro}",
+        "said": said,
         "version": version,
         "monthly_price": price_label(plan.amount, plan.currency),
     }
 
 
 async def questions_left(user: UserDocument) -> Mapping[str, object]:
-    """Return how many questions they stopped short of, and what they had picked."""
+    """Return how many questions they stopped short of, and what GAIA would start on."""
     preferences = user.onboarding.preferences if user.onboarding else None
     needs = preferences.needs if preferences else None
-    picked = NEED_LABELS[needs[0].value] if needs else None
-    picked = picked or (preferences.other_need if preferences else None)
-    starts = NEED_VERSIONS[needs[0]].starts if needs else "working on it"
+    answered = bool(preferences and (needs or preferences.other_need))
+    left = "one question" if answered else "two questions"
+    start = (NEED_VERSIONS[needs[0]] if needs else ANYTHING).start if answered else None
     return {
         **await first_name(user),
-        "subject": "One question left" if picked else "Two questions left",
-        "picked": picked,
-        "starts": starts,
+        "subject": f"finish setting up GAIA, {left} left",
+        "left": left,
+        "start": start,
     }
 
 
@@ -89,8 +86,8 @@ async def why_left_links(user: UserDocument) -> Mapping[str, object]:
     return {
         **await first_name(user),
         "answers": [
-            (answer, why_left_url(settings.HOST, token, reason))
-            for reason, answer in ANSWERS.items()
+            (label, why_left_url(settings.HOST, token, reason))
+            for reason, label in ANSWER_LABELS.items()
         ],
     }
 
@@ -98,6 +95,6 @@ async def why_left_links(user: UserDocument) -> Mapping[str, object]:
 CONTEXT_BUILDERS: Mapping[str, Callable[[UserDocument], Awaitable[Mapping[str, object]]]] = {
     "google_connection_status": google_connection_status,
     "questions_left": questions_left,
-    "recovery_preview": recovery_preview,
+    "picked_need": picked_need,
     "why_left_links": why_left_links,
 }

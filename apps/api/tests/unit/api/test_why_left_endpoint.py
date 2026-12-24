@@ -51,30 +51,29 @@ def answers() -> Iterator[dict[str, object]]:
         yield state
 
 
-async def test_opening_the_link_shows_the_answer_and_records_nothing(
-    unauthed_client: AsyncClient, answers: dict[str, object]
+@pytest.mark.parametrize("reason", [reason.value for reason in WhyLeftReason])
+async def test_fetching_any_link_records_nothing_and_unsubscribes_nobody(
+    unauthed_client: AsyncClient,
+    answers: dict[str, object],
+    account: dict[str, AsyncMock],
+    reason: str,
 ) -> None:
-    response = await unauthed_client.get(PATH)
+    response = await unauthed_client.get(PATH.replace("payment_failed", reason))
 
     assert response.status_code == 200
-    assert (
-        "The payment didn't go through" in unescape(response.text)
-        and "Try again" in response.text
-        and 'method="post"' in response.text
-    )
     assert answers["reason"] is None
+    account["prefs"].assert_not_awaited()
     assert USER_ID not in response.text
     assert 'content="light dark"' in response.text
 
 
-async def test_the_button_records_once_and_invites_them_to_say_more(
+async def test_the_page_records_once_and_only_the_first_answer(
     unauthed_client: AsyncClient, answers: dict[str, object]
 ) -> None:
     first = await unauthed_client.post(PATH)
     second = await unauthed_client.post(PATH.replace("payment_failed", "unsure_what_it_does"))
 
-    assert first.status_code == second.status_code == 200
-    assert "mailto:aryan@heygaia.io" in first.text
+    assert first.status_code == second.status_code == 204
     assert answers["reason"] is WhyLeftReason.PAYMENT_FAILED
     capture = answers["capture"]
     assert isinstance(capture, MagicMock)
@@ -128,12 +127,16 @@ def account() -> Iterator[dict[str, AsyncMock]]:
 @pytest.mark.parametrize(
     ("reason", "shown", "target"),
     [
-        ("too_expensive", "Paid yearly it is $300. Paid monthly it is $30 a month.", "/onboarding"),
-        ("unsure_what_it_does", "See it work", ""),
+        (
+            "too_expensive",
+            "$25 a month if you pay yearly, $30 month by month.",
+            "/onboarding",
+        ),
+        ("unsure_what_it_does", "Here it is doing real work.", ""),
         ("payment_failed", "I'll fix it with you", "/onboarding"),
     ],
 )
-async def test_every_answer_leads_somewhere_and_keeps_their_emails_on(
+async def test_the_first_three_links_open_their_page_at_once_and_it_records_itself(
     unauthed_client: AsyncClient,
     answers: dict[str, object],
     account: dict[str, AsyncMock],
@@ -141,36 +144,37 @@ async def test_every_answer_leads_somewhere_and_keeps_their_emails_on(
     shown: str,
     target: str,
 ) -> None:
-    response = await unauthed_client.post(PATH.replace("payment_failed", reason))
+    response = await unauthed_client.get(PATH.replace("payment_failed", reason))
 
     text = unescape(response.text)
-    assert shown in text
+    assert shown in text and "<form" not in text
     assert f'href="{settings.FRONTEND_URL}{target}"' in text
-    account["prefs"].assert_not_awaited()
+    assert 'fetch(window.location.href, { method: "POST"' in text
 
 
 async def test_who_finds_it_too_expensive_is_offered_the_student_discount_under_the_prices(
     unauthed_client: AsyncClient, answers: dict[str, object], account: dict[str, AsyncMock]
 ) -> None:
-    response = await unauthed_client.post(PATH.replace("payment_failed", "too_expensive"))
+    response = await unauthed_client.get(PATH.replace("payment_failed", "too_expensive"))
 
     text = unescape(response.text)
     offer = "Student? Email me from your school address and I'll send you 40% off."
-    assert text.index("a month.") < text.index(offer)
+    assert text.index("month by month.") < text.index(offer)
     assert 'href="mailto:aryan@heygaia.io?subject=Student%20discount"' in text
 
 
-async def test_not_now_turns_the_emails_off_even_after_another_answer(
+async def test_not_now_waits_for_its_button_then_turns_the_emails_off(
     unauthed_client: AsyncClient, answers: dict[str, object], account: dict[str, AsyncMock]
 ) -> None:
     not_now = PATH.replace("payment_failed", "not_now")
-    await unauthed_client.get(not_now)
-    account["prefs"].assert_not_awaited()
+    page = await unauthed_client.get(not_now)
+    assert "Stop emailing me" in page.text and "<script" not in page.text
 
     await unauthed_client.post(PATH)
-    response = await unauthed_client.post(not_now)
+    account["prefs"].assert_not_awaited()
+    done = await unauthed_client.post(not_now)
 
-    assert "No more emails from me" in response.text
+    assert "No more emails from me" in done.text
     account["prefs"].assert_awaited_once_with(USER_ID)
 
 

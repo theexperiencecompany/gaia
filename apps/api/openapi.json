@@ -51435,8 +51435,8 @@
     },
     "/api/v1/nurture/why-left/{token}": {
       "get": {
-        "description": "Show the picked answer with a button to send it; records nothing.",
-        "operationId": "nurture_confirm_why_left",
+        "description": "Show where the tapped answer leads; records nothing and unsubscribes nobody.",
+        "operationId": "nurture_open_why_left",
         "parameters": [
           {
             "in": "path",
@@ -51508,13 +51508,13 @@
             "description": "Server Error"
           }
         },
-        "summary": "Confirm Why Left",
+        "summary": "Open Why Left",
         "tags": [
           "Nurture"
         ]
       },
       "post": {
-        "description": "Record the first answer, act on the one pressed, and show where it leads.",
+        "description": "Record the first answer: sent by the opened page, or by the \"Not now\" button.",
         "operationId": "nurture_send_why_left",
         "parameters": [
           {

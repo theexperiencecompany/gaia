@@ -21,7 +21,27 @@
   >
     {% if invalid %}
     <p>This link is not valid. Reply to my email instead, I read every one.</p>
-    {% elif message %}
+    {% elif confirm %}
+    <p>Want me to stop emailing you?</p>
+    <form method="post">
+      <button
+        type="submit"
+        style="
+          display: inline-block;
+          background-color: #00bbff;
+          color: #ffffff;
+          padding: 10px 20px;
+          border: none;
+          border-radius: 4px;
+          font-size: 15px;
+          text-decoration: none;
+          cursor: pointer;
+        "
+      >
+        Stop emailing me
+      </button>
+    </form>
+    {% else %}
     <p>{{ message }}</p>
     {% if note %}
     <p>{{ note }}</p>
@@ -43,32 +63,22 @@
           background-color: #00bbff;
           color: #ffffff;
           padding: 10px 20px;
+          border: none;
           border-radius: 4px;
+          font-size: 15px;
           text-decoration: none;
+          cursor: pointer;
         "
         >{{ link_label }}</a
       >
     </p>
     {% endif %}
-    <p>Aryan</p>
-    {% else %}
-    <p>You picked: <strong>{{ answer.label }}</strong></p>
-    <form method="post">
-      <button
-        type="submit"
-        style="
-          background-color: #00bbff;
-          color: #ffffff;
-          padding: 10px 20px;
-          border: none;
-          border-radius: 4px;
-          font-size: 15px;
-          cursor: pointer;
-        "
-      >
-        {{ answer.leads_to }}
-      </button>
-    </form>
+    {% endif %}
+    {% if record %}
+    <script>
+      // Run by a browser, not by a scanner that only fetches the link.
+      fetch(window.location.href, { method: "POST", keepalive: true });
+    </script>
     {% endif %}
   </body>
 </html>

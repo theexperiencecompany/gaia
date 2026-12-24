@@ -1,7 +1,6 @@
 """The "What stopped you?" answer: its link, and recording it once per person."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from app.constants.nurture import WHY_LEFT_PATH
@@ -14,25 +13,12 @@ from shared.py.analytics.catalog.notifications import NotificationUnsubscribed
 from shared.py.analytics.catalog.onboarding import NurtureReasonGiven, WhyLeftReason
 from shared.py.wide_events import log
 
-
-@dataclass(frozen=True)
-class Answer:
-    """One choice in the email: what they tap, and what tapping it gets them."""
-
-    label: str
-    leads_to: str
-    quiet: bool = False
-
-
-ANSWERS: Mapping[WhyLeftReason, Answer] = {
-    WhyLeftReason.TOO_EXPENSIVE: Answer(
-        "It costs too much", "See the yearly price, or get 40% off as a student"
-    ),
-    WhyLeftReason.UNSURE_WHAT_IT_DOES: Answer("I'm not sure what it does", "See it work"),
-    WhyLeftReason.PAYMENT_FAILED: Answer(
-        "The payment didn't go through", "Try again, or I'll fix it with you"
-    ),
-    WhyLeftReason.NOT_NOW: Answer("Not now", "No more emails from me", quiet=True),
+#: The answers in the words the email's links use.
+ANSWER_LABELS: Mapping[WhyLeftReason, str] = {
+    WhyLeftReason.TOO_EXPENSIVE: "It costs too much",
+    WhyLeftReason.UNSURE_WHAT_IT_DOES: "I'm not sure what it does",
+    WhyLeftReason.PAYMENT_FAILED: "The payment didn't go through",
+    WhyLeftReason.NOT_NOW: "Not now, stop emailing me",
 }
 
 
