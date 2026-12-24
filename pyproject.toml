@@ -672,7 +672,7 @@ all = "error"
 truthiness-test-of-none-union = "ignore"  # bans "if text:" on str | None; nearly every hit treats "" and None alike on purpose
 
 [[tool.ty.overrides]]
-include = ["tools/heroui-migration/**"]
+include = ["tools/web-review/**"]
 [tool.ty.overrides.rules]
 missing-direct-dependency = "ignore"  # it is no package of its own: it runs in the API's environment
 
