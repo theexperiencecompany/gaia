@@ -204,7 +204,7 @@ export function GoogleSheetsSettings({
             placeholder: "Select spreadsheet(s)",
             renderValue: renderSpreadsheetValue,
             description: (
-              <span className="text-xs text-zinc-500">
+              <span className="text-xs text-ink-faint">
                 Select spreadsheets to monitor
               </span>
             ),

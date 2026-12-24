@@ -1,16 +1,19 @@
 import { Download01Icon } from "@icons";
+import { formatWholeOrCents } from "@shared/utils/money";
 import { useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import {
   pricingApi,
   type Subscription,
 } from "@/features/pricing/api/pricingApi";
-import { formatWholeOrCents } from "@/features/pricing/utils/money";
 import { ManageBillingButton } from "@/features/settings/components/ManageBillingButton";
 import { SettingsRow } from "@/features/settings/components/ui/SettingsRow";
 import { SettingsSection } from "@/features/settings/components/ui/SettingsSection";
 import { usePaymentHistory } from "@/features/settings/hooks/usePaymentHistory";
 import { formatDate } from "@/features/settings/utils/subscriptionSummary";
+
+/** How Dodo names a charge the card turned down. */
+const FAILED = "failed";
 
 interface SubscriptionBillingSectionProps {
   subscription?: Subscription;
@@ -52,7 +55,7 @@ export function SubscriptionBillingSection({
   return (
     <SettingsSection title="Billing">
       <SettingsRow label="Billing cycle">
-        <span className="text-sm capitalize text-zinc-300">{billingCycle}</span>
+        <span className="text-sm capitalize text-ink-body">{billingCycle}</span>
       </SettingsRow>
 
       {subscription?.next_billing_date && (
@@ -60,7 +63,7 @@ export function SubscriptionBillingSection({
           label="Next billing date"
           description={nextBillingLabel ?? undefined}
         >
-          <span className="text-sm text-zinc-300">
+          <span className="text-sm text-ink-body">
             {formatDate(subscription.next_billing_date)}
           </span>
         </SettingsRow>
@@ -68,7 +71,7 @@ export function SubscriptionBillingSection({
 
       {subscription?.previous_billing_date && (
         <SettingsRow label="Last payment">
-          <span className="text-sm text-zinc-300">
+          <span className="text-sm text-ink-body">
             {formatDate(subscription.previous_billing_date)}
           </span>
         </SettingsRow>
@@ -76,7 +79,7 @@ export function SubscriptionBillingSection({
 
       {subscription?.created_at && (
         <SettingsRow label="Subscribed since">
-          <span className="text-sm text-zinc-300">
+          <span className="text-sm text-ink-body">
             {formatDate(subscription.created_at)}
           </span>
         </SettingsRow>
@@ -84,7 +87,7 @@ export function SubscriptionBillingSection({
 
       {subscription?.cancelled_at && (
         <SettingsRow label="Cancelled on">
-          <span className="text-sm text-red-400">
+          <span className="text-sm text-danger">
             {formatDate(subscription.cancelled_at)}
           </span>
         </SettingsRow>
@@ -93,7 +96,7 @@ export function SubscriptionBillingSection({
       {subscription?.dodo_subscription_id && (
         <SettingsRow label="Subscription ID" description="For support queries">
           <span
-            className="font-mono text-sm text-zinc-500"
+            className="font-mono text-sm text-ink-faint"
             title={subscription.dodo_subscription_id}
           >
             ···{subscription.dodo_subscription_id.slice(-8)}
@@ -114,18 +117,22 @@ export function SubscriptionBillingSection({
           description={entry.payment_method || undefined}
         >
           <span className="flex items-center gap-3">
-            <span className="text-sm text-zinc-300">
+            <span className="text-sm text-ink-body">
               {formatWholeOrCents(entry.amount, entry.currency)}
             </span>
-            <GaiaButton
-              variant="ghost"
-              size="sm"
-              isPending={downloadingId === entry.payment_id}
-              onPress={() => void downloadInvoice(entry.payment_id)}
-            >
-              <Download01Icon size={14} />
-              Download
-            </GaiaButton>
+            {entry.status === FAILED ? (
+              <span className="text-sm text-danger">Failed</span>
+            ) : (
+              <GaiaButton
+                variant="ghost"
+                size="sm"
+                isPending={downloadingId === entry.payment_id}
+                onPress={() => void downloadInvoice(entry.payment_id)}
+              >
+                <Download01Icon size={14} />
+                Download
+              </GaiaButton>
+            )}
           </span>
         </SettingsRow>
       ))}

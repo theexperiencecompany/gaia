@@ -89,7 +89,7 @@ describe("sponsored placements", () => {
     expect(tableRow).toContain("Sponsored");
 
     const list = html.slice(
-      html.indexOf('<ol class="mb-10 space-y-2 text-zinc-400">'),
+      html.indexOf('<ol class="mb-10 space-y-2 text-ink-muted">'),
       html.indexOf("</ol>", html.indexOf('<ol class="mb-10')),
     );
     expect(list).toContain(`${sponsoredPick?.rank}.`);

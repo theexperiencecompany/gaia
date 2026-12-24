@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import "../../../../styles/content.css";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -166,11 +167,11 @@ export default async function GlossaryTermPage({ params }: PageProps) {
 
         {/* Definition Hero */}
         <header className="mb-16">
-          <h1 className="mb-6 font-serif text-5xl font-normal text-white md:text-6xl">
+          <h1 className="mb-6 font-serif text-5xl font-normal text-ink-strong md:text-6xl">
             {data.term}
           </h1>
-          <div className="rounded-3xl bg-zinc-800 p-8">
-            <p className="text-xl leading-relaxed text-zinc-200">
+          <div className={surfaceVariants({ size: "lg" })}>
+            <p className="text-xl leading-relaxed text-ink">
               {data.definition}
             </p>
           </div>
@@ -178,23 +179,25 @@ export default async function GlossaryTermPage({ params }: PageProps) {
 
         {/* Extended Description */}
         <section className="mb-16">
-          <h2 className="mb-4 text-3xl font-semibold text-white">
+          <h2 className="mb-4 text-3xl font-semibold text-ink-strong">
             {t("glossary.understanding")} {data.term}
           </h2>
           <ProseParagraphs
             text={data.extendedDescription}
-            className="text-lg leading-relaxed text-zinc-300"
+            className="text-lg leading-relaxed text-ink-body"
           />
         </section>
 
         {/* How GAIA Uses It */}
-        <section className="mb-16 rounded-3xl bg-zinc-800 p-8">
-          <h2 className="mb-4 text-2xl font-semibold text-emerald-400">
+        <section
+          className={surfaceVariants({ size: "lg", className: "mb-16" })}
+        >
+          <h2 className="mb-4 text-2xl font-semibold text-success">
             {t("glossary.how_gaia_uses")} {data.term}
           </h2>
           <ProseParagraphs
             text={data.howGaiaUsesIt}
-            className="text-lg leading-relaxed text-zinc-300"
+            className="text-lg leading-relaxed text-ink-body"
           />
           {relatedGuide && data.relatedGuide && (
             <div className="mt-6">
@@ -210,7 +213,7 @@ export default async function GlossaryTermPage({ params }: PageProps) {
         {/* Related Terms */}
         {relatedTerms.length > 0 && (
           <section className="mb-16">
-            <h2 className="mb-6 text-3xl font-semibold text-white">
+            <h2 className="mb-6 text-3xl font-semibold text-ink-strong">
               {t("glossary.related_concepts")}
             </h2>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -229,7 +232,7 @@ export default async function GlossaryTermPage({ params }: PageProps) {
 
         {/* FAQ */}
         <section className="mb-16">
-          <h2 className="mb-6 text-3xl font-semibold text-white">
+          <h2 className="mb-6 text-3xl font-semibold text-ink-strong">
             {t("common.faq")}
           </h2>
           <FAQAccordion faqs={data.faqs} />
@@ -253,7 +256,7 @@ export default async function GlossaryTermPage({ params }: PageProps) {
 
         {/* Explore More */}
         <section className="mb-16">
-          <h2 className="mb-6 text-3xl font-semibold text-white">
+          <h2 className="mb-6 text-3xl font-semibold text-ink-strong">
             {t("common.explore_more")}
           </h2>
           <div className="grid gap-4 sm:grid-cols-3">

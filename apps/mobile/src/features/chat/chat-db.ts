@@ -28,6 +28,8 @@ function open() {
     PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS conversations (id TEXT PRIMARY KEY, record TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS screens (conversation_id TEXT PRIMARY KEY, screen TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS drafts (conversation_id TEXT PRIMARY KEY, text TEXT NOT NULL, since INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS owner (only_row INTEGER PRIMARY KEY CHECK (only_row = 1), person TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS clears (count INTEGER NOT NULL);
     INSERT INTO clears (count) SELECT 0 WHERE NOT EXISTS (SELECT 1 FROM clears);
   `);
@@ -97,10 +99,44 @@ export const chatDb = {
       clears,
     ),
 
+  /** What was being written, by chat. An older app clears without knowing of these, so only those since the last clear count. */
+  drafts: (): Record<string, string> =>
+    Object.fromEntries(
+      db
+        .getAllSync<{ conversation_id: string; text: string }>(
+          "SELECT conversation_id, text FROM drafts WHERE since = ?",
+          clears,
+        )
+        .map(({ conversation_id, text }) => [conversation_id, text]),
+    ),
+
+  /** Written before it returns: the app may restart for an update right after the last letter. */
+  saveDraft: (key: string, text: string) =>
+    text
+      ? db.runSync(
+          `INSERT OR REPLACE INTO drafts (conversation_id, text, since)
+           SELECT ?, ?, count FROM clears WHERE count = ?`,
+          key,
+          text,
+          clears,
+        )
+      : db.runSync("DELETE FROM drafts WHERE conversation_id = ?", key),
+
+  /** Whose all of this is; null when nobody has signed in, or only on an older version. */
+  owner: (): string | null =>
+    db.getFirstSync<{ person: string }>("SELECT person FROM owner")?.person ??
+    null,
+
+  setOwner: (person: string) =>
+    db.runSync(
+      "INSERT OR REPLACE INTO owner (only_row, person) VALUES (1, ?)",
+      person,
+    ),
+
   clear: () => {
     clears += 1;
     db.execSync(
-      `UPDATE clears SET count = ${clears}; DELETE FROM conversations; DELETE FROM screens;`,
+      `UPDATE clears SET count = ${clears}; DELETE FROM conversations; DELETE FROM screens; DELETE FROM drafts; DELETE FROM owner;`,
     );
   },
 };

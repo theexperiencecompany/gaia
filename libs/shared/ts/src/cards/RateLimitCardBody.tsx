@@ -19,7 +19,7 @@ function LimitExplanation({
   children,
 }: Readonly<LimitExplanationProps>) {
   return (
-    <Paragraph className="text-xs leading-relaxed text-zinc-400">
+    <Paragraph className="text-xs leading-relaxed text-ink-muted">
       {message ?? children}
     </Paragraph>
   );
@@ -40,10 +40,10 @@ export function UpgradeRequiredBody({
   return (
     <>
       <LimitExplanation message={message}>
-        <Text className="font-medium text-zinc-200">{featureName}</Text> is a{" "}
-        <Text className="font-medium text-warning-400">{planName}</Text> feature
-        and isn&apos;t included in your current plan. Upgrade to unlock it and
-        get significantly higher limits across every feature.
+        <Text className="font-medium text-ink">{featureName}</Text> is a{" "}
+        <Text className="font-medium text-warning">{planName}</Text> feature and
+        isn&apos;t included in your current plan. Upgrade to unlock it and get
+        significantly higher limits across every feature.
       </LimitExplanation>
 
       {/* Benefits */}
@@ -51,7 +51,7 @@ export function UpgradeRequiredBody({
         {PRO_BENEFITS.map((benefit) => (
           <Box key={benefit} className="flex items-start gap-2">
             <CheckmarkCircle02Icon className="mt-0.5 size-3.5 shrink-0 text-accent" />
-            <Text className="text-xs text-zinc-400">{benefit}</Text>
+            <Text className="text-xs text-ink-muted">{benefit}</Text>
           </Box>
         ))}
       </Box>
@@ -77,31 +77,29 @@ export function DailyLimitBody({
     <>
       <LimitExplanation message={message}>
         You&apos;ve used all your{" "}
-        <Text className="font-medium text-zinc-200">{featureName}</Text> calls
-        for today. Your limit will automatically reset — no action needed.
+        <Text className="font-medium text-ink">{featureName}</Text> calls for
+        today. Your limit will automatically reset — no action needed.
       </LimitExplanation>
 
       {/* Reset time block */}
       {resetInfo && (
-        <Box className="flex items-center gap-3 rounded-xl bg-zinc-700 px-3 py-2.5">
-          <Clock01Icon className="size-4 shrink-0 text-zinc-400" />
+        <Box className="flex items-center gap-3 rounded-xl bg-control px-3 py-2.5">
+          <Clock01Icon className="size-4 shrink-0 text-ink-muted" />
           <Box className="flex flex-col gap-0.5">
-            <Text className="text-xs font-medium text-zinc-200">
+            <Text className="text-xs font-medium text-ink">
               {resetInfo.label}
             </Text>
-            <Text className="text-[11px] text-zinc-400">
-              {resetInfo.detail}
-            </Text>
+            <Text className="text-2xs text-ink-muted">{resetInfo.detail}</Text>
           </Box>
         </Box>
       )}
 
       {showUpgradeNudge && (
         <Box className="flex items-start gap-2 px-3">
-          <Alert01Icon className="mt-0.5 size-3.5 shrink-0 text-zinc-400" />
-          <Paragraph className="text-xs text-zinc-400">
+          <Alert01Icon className="mt-0.5 size-3.5 shrink-0 text-ink-muted" />
+          <Paragraph className="text-xs text-ink-muted">
             Need more? Upgrade to{" "}
-            <Text className="font-medium text-zinc-300">Pro</Text> for much
+            <Text className="font-medium text-ink-body">Pro</Text> for much
             higher limits on {featureName} and every other feature.
           </Paragraph>
         </Box>

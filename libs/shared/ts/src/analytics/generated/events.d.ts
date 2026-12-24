@@ -95,6 +95,8 @@ export type ServerEventName =
   | "notification:action_executed"
   | "notification:agent_sent"
   | "notification:bulk_action"
+  | "notification:push_disabled"
+  | "notification:push_enabled"
   | "notification:read"
   | "notification:unsubscribed"
   | "nurture:email_sent"
@@ -232,6 +234,7 @@ export type WebEventName =
   | "search:global_opened"
   | "search:result_clicked"
   | "settings:desktop_preference_changed"
+  | "settings:theme_changed"
   | "skill:searched"
   | "subscription:failed"
   | "subscription:page_viewed"
@@ -1147,7 +1150,7 @@ export interface EventProperties {
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
     "outcome": "sent" | "folded_into_reply";
-    "destination"?: "chat_app" | "in_app";
+    "destination"?: "chat_app" | "phone" | "in_app";
     "destination_basis"?: "priority" | "no_chat_app";
   };
   "notification:bulk_action": {
@@ -1157,6 +1160,17 @@ export interface EventProperties {
     "action": string;
     "successful": number;
     "total": number;
+  };
+  "notification:push_disabled": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+  };
+  "notification:push_enabled": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "platform": "ios" | "android";
   };
   "notification:read": {
     "actor": "user" | "staff" | "agent";
@@ -1340,7 +1354,7 @@ export interface EventProperties {
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
     "reminder_id": string;
-    "destination"?: "chat_app" | "in_app";
+    "destination"?: "chat_app" | "phone" | "in_app";
     "destination_basis"?: "priority" | "no_chat_app";
   };
   "reminder:created": {
@@ -1467,6 +1481,9 @@ export interface EventProperties {
     "enabled": boolean;
     "start_hour": number;
     "end_hour": number;
+  };
+  "settings:theme_changed": {
+    "theme": "system" | "light" | "dark";
   };
   "short_link:access_changed": {
     "actor": "user" | "staff" | "agent";
@@ -1727,7 +1744,7 @@ export interface EventProperties {
     "trigger_type": string;
     "recurring": boolean;
     "platform"?: string;
-    "destination"?: "chat_app" | "in_app";
+    "destination"?: "chat_app" | "phone" | "in_app";
     "destination_basis"?: "priority" | "no_chat_app";
   };
   "todos:subscription_failed": {
@@ -1966,7 +1983,7 @@ export interface EventProperties {
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
     "workflow_id"?: string;
     "outcome": "delivered" | "undelivered" | "lookup_failed";
-    "destination"?: "chat_app" | "in_app";
+    "destination"?: "chat_app" | "phone" | "in_app";
     "destination_basis"?: "priority" | "no_chat_app";
     "platform"?: string;
   };

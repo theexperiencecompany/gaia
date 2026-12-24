@@ -12,7 +12,7 @@ import {
 } from "@heroui/react";
 import { PlayIcon, RedoIcon, SparklesIcon, ZapIcon } from "@icons";
 import { isWorkflowStatusFresh } from "@shared/todos";
-import { useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ChevronDown } from "@/components/shared/icons";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -234,13 +234,52 @@ export default function WorkflowSection({
 
   const hasWorkflow = !!workflow;
 
+  let workflowBody: ReactNode;
+  if (isGenerating) {
+    workflowBody = (
+      <div className="space-y-3">
+        {[1, 2, 3].map((i) => (
+          <div key={i} className="flex items-start gap-3">
+            <Skeleton className="mt-1 h-6 w-6 rounded-full" />
+            <div className="flex-1 space-y-2">
+              <Skeleton className="h-4 w-40" />
+              <Skeleton className="h-3 w-32" />
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  } else if (hasWorkflow) {
+    workflowBody = <WorkflowSteps steps={workflow.steps} />;
+  } else {
+    workflowBody = (
+      <div className="space-y-4 py-4 text-center">
+        <div className="text-ink-muted">
+          <SparklesIcon className="mx-auto mb-2 h-8 w-8 text-ink-faint" />
+          {error ? (
+            <p className="text-sm text-danger">Generation failed. Try again?</p>
+          ) : (
+            <p className="text-sm">No workflow generated yet</p>
+          )}
+        </div>
+        <GaiaButton variant="accent-soft" size="sm" onPress={handleGenerate}>
+          <SparklesIcon className="h-4 w-4" />
+          {error ? "Retry" : "Generate Workflow"}
+        </GaiaButton>
+        <p className="mx-auto max-w-sm text-xs text-ink-faint">
+          AI will create a step-by-step workflow to help complete this todo
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-3">
       {/* Consistent header for all states */}
       <div className="flex w-full items-center justify-between">
         <div className="flex items-center gap-1 w-full">
-          <ZapIcon width={16} height={16} className="text-zinc-400" />
-          <h3 className="text-sm font-normal text-zinc-400">
+          <ZapIcon width={16} height={16} className="text-ink-muted" />
+          <h3 className="text-sm font-normal text-ink-muted">
             Suggested Workflow
           </h3>
           {isGenerating && (
@@ -266,11 +305,11 @@ export default function WorkflowSection({
                     isDisabled={isGenerating}
                   >
                     {!isGenerating && (
-                      <RedoIcon className="h-4 w-4 text-zinc-400" />
+                      <RedoIcon className="h-4 w-4 text-ink-muted" />
                     )}
                     {isGenerating ? "Regenerating..." : "Regenerate"}
                     {!isGenerating && (
-                      <ChevronDown className="h-3 w-3 text-zinc-400" />
+                      <ChevronDown className="h-3 w-3 text-ink-muted" />
                     )}
                   </GaiaButton>
                 </DropdownTrigger>
@@ -305,7 +344,7 @@ export default function WorkflowSection({
                 isDisabled={isGenerating}
               >
                 <RedoIcon
-                  className={`h-4 w-4 text-zinc-400 ${isGenerating ? "animate-spin" : ""}`}
+                  className={`h-4 w-4 text-ink-muted ${isGenerating ? "animate-spin" : ""}`}
                 />
               </GaiaButton>
             )}
@@ -334,52 +373,11 @@ export default function WorkflowSection({
       <div
         className={
           hideBg
-            ? "border-0! bg-transparent! shadow-0! outline-0!"
-            : "border-zinc-700 bg-zinc-800"
+            ? "border-0! bg-transparent! shadow-none! outline-0!"
+            : "border-line-strong bg-card"
         }
       >
-        <div>
-          {isGenerating ? (
-            <div className="space-y-3">
-              {[1, 2, 3].map((i) => (
-                <div key={i} className="flex items-start gap-3">
-                  <Skeleton className="mt-1 h-6 w-6 rounded-full bg-zinc-600" />
-                  <div className="flex-1 space-y-2">
-                    <Skeleton className="h-4 w-40 bg-zinc-600" />
-                    <Skeleton className="h-3 w-32 bg-zinc-600" />
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : hasWorkflow ? (
-            <WorkflowSteps steps={workflow.steps} />
-          ) : (
-            <div className="space-y-4 py-4 text-center">
-              <div className="text-zinc-400">
-                <SparklesIcon className="mx-auto mb-2 h-8 w-8 text-zinc-500" />
-                {error ? (
-                  <p className="text-sm text-red-400">
-                    Generation failed. Try again?
-                  </p>
-                ) : (
-                  <p className="text-sm">No workflow generated yet</p>
-                )}
-              </div>
-              <GaiaButton
-                variant="accent-soft"
-                size="sm"
-                onPress={handleGenerate}
-              >
-                <SparklesIcon className="h-4 w-4" />
-                {error ? "Retry" : "Generate Workflow"}
-              </GaiaButton>
-              <p className="mx-auto max-w-sm text-xs text-zinc-500">
-                AI will create a step-by-step workflow to help complete this
-                todo
-              </p>
-            </div>
-          )}
-        </div>
+        <div>{workflowBody}</div>
       </div>
     </div>
   );

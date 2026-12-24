@@ -20,6 +20,7 @@ import {
   PROMPT_ACTION_LABEL,
 } from "../utils/integrationStatus";
 import { CollapsibleList } from "./CollapsibleList";
+import { surfaceVariants } from "./surface";
 import { useInlineConnect } from "./useInlineConnect";
 
 interface IntegrationConnectCardProps {
@@ -51,14 +52,16 @@ function StatusChip({
       </Chip>
     );
   }
-  const isDanger = failed || state === "expired";
+  if (failed || state === "expired") {
+    return (
+      <Chip size="sm" variant="soft" color="danger">
+        {failed ? "Failed" : "Disconnected"}
+      </Chip>
+    );
+  }
   return (
-    <Chip size="sm" variant="soft" color={isDanger ? "danger" : "warning"}>
-      {failed
-        ? "Failed"
-        : state === "expired"
-          ? "Disconnected"
-          : "Not Connected"}
+    <Chip size="sm" variant="soft" color="warning">
+      Not Connected
     </Chip>
   );
 }
@@ -89,14 +92,9 @@ function InlineConnectAction({
     <Box className="flex w-full flex-col gap-2">
       {/* The chat reply says why; the card only reports a connect that failed. */}
       {failed && (
-        <Box className="flex w-fit items-center gap-2 rounded-xl bg-warning-100/10 p-3">
-          <AlertCircleIcon
-            className="mt-0.5 shrink-0 text-warning-500"
-            size={16}
-          />
-          <Paragraph className="text-xs text-warning-700 dark:text-warning-400">
-            {error}
-          </Paragraph>
+        <Box className="flex w-fit items-center gap-2 rounded-xl bg-warning-soft p-3">
+          <AlertCircleIcon className="mt-0.5 shrink-0 text-warning" size={16} />
+          <Paragraph className="text-xs text-warning">{error}</Paragraph>
         </Box>
       )}
 
@@ -151,7 +149,12 @@ function ConnectPanel({
   const failed = phase === "failed";
 
   return (
-    <Box className="w-fit max-w-2xl rounded-3xl bg-zinc-800/50 p-4 text-white">
+    <Box
+      className={surfaceVariants({
+        tone: "panel",
+        className: "w-fit max-w-2xl text-ink-strong",
+      })}
+    >
       <Box className="flex flex-col gap-3">
         <Box className="flex items-start gap-3">
           <Box className="shrink-0 pt-0.5">
@@ -171,7 +174,7 @@ function ConnectPanel({
                 state={state}
               />
             </Box>
-            <Paragraph className="text-xs font-light text-zinc-400">
+            <Paragraph className="text-xs font-light text-ink-muted">
               {isConnected && toolsCount != null
                 ? `${toolsCount} tools available`
                 : integration.description}
@@ -181,7 +184,7 @@ function ConnectPanel({
 
         {state === "add_account" && connectedAccounts?.length ? (
           <Box className="flex flex-col gap-1.5">
-            <Text className="text-xs text-zinc-400">Already connected</Text>
+            <Text className="text-xs text-ink-muted">Already connected</Text>
             <Box className="flex flex-wrap gap-1.5">
               {connectedAccounts.map((name) => (
                 <Chip key={name} size="sm" variant="soft">
@@ -222,6 +225,7 @@ export function IntegrationConnectCard({
   } = integration_connection_required;
   const { integrations } = useIntegrations();
   const integration = integrations.find((i) => i.id === integration_id);
+  const connectLabel = add_account ? "Add Account" : "Integration Required";
 
   return (
     <CollapsibleList
@@ -234,13 +238,7 @@ export function IntegrationConnectCard({
         />
       }
       count={1}
-      label={
-        expired
-          ? "Reconnect Required"
-          : add_account
-            ? "Add Account"
-            : "Integration Required"
-      }
+      label={expired ? "Reconnect Required" : connectLabel}
       isCollapsible={true}
     >
       {integration ? (
@@ -254,7 +252,12 @@ export function IntegrationConnectCard({
       ) : (
         // Catalog still loading: header from the streamed name + spinner, rather
         // than flashing empty until the integrations snapshot resolves.
-        <Box className="flex w-fit items-center gap-3 rounded-3xl bg-zinc-800/50 p-4 text-white">
+        <Box
+          className={surfaceVariants({
+            tone: "panel",
+            className: "flex w-fit items-center gap-3 text-ink-strong",
+          })}
+        >
           <Spinner size="sm" />
           <Text className="text-sm font-medium">
             {integration_name ?? "Integration"}

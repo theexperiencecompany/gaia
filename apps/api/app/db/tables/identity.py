@@ -442,6 +442,7 @@ class DeviceTokenRow(Base):
         one_of("platform", members(PlatformType)),
         PrimaryKeyConstraint("token"),
         Index("ix_device_tokens_user_id_is_active", "user_id", "is_active"),
+        Index("ix_device_tokens_device_id", "device_id"),
     )
 
 

@@ -279,6 +279,63 @@ async def test_exists_only_for_the_owner_of_an_existing_conversation(
     assert await repo.exists(_cid(), user_id=owner) is False
 
 
+@pytest.mark.parametrize(
+    "kind",
+    [
+        {"source": ConversationSource.WEB},
+        {"source": ConversationSource.WEB, "starred": True},
+        {"source": ConversationSource.BACKGROUND},
+    ],
+)
+async def test_a_chat_the_user_started_means_they_have_used_gaia(
+    repo: ConversationRepository, owner: str, other: str, kind: dict[str, object]
+) -> None:
+    assert await repo.has_used_gaia(owner) is False
+    await repo.create(_doc(owner, **kind))
+    assert await repo.has_used_gaia(owner) is True
+    assert await repo.has_used_gaia(other) is False
+
+
+@pytest.mark.parametrize("purpose", list(SystemPurpose))
+async def test_a_thread_gaia_opened_itself_does_not_mean_they_have_used_it(
+    repo: ConversationRepository, owner: str, purpose: SystemPurpose
+) -> None:
+    """Counting one would skip onboarding for every new account it is ever written to."""
+    doc = _doc(owner, system_purpose=purpose, source=ConversationSource.WORKFLOW_SYSTEM)
+    await repo.create(doc)
+    await _say(doc, _asked("run this workflow"))
+    assert await repo.has_used_gaia(owner) is False
+
+
+async def test_a_linked_chat_app_counts_once_they_write_there_themselves(
+    repo: ConversationRepository, owner: str
+) -> None:
+    doc = _doc(owner, source=ConversationSource.TELEGRAM)
+    await repo.create(doc)
+    await _say(
+        doc,
+        UserMessage(
+            id="opener", text="Hi GAIA", surface=ConversationSource.TELEGRAM, first_contact=True
+        ),
+        Notice(id="greeting", text="Hey, it's GAIA.", origin="first_contact"),
+    )
+    assert await repo.has_used_gaia(owner) is False
+    await _say(doc, UserMessage(id="u1", text="book it", surface=ConversationSource.TELEGRAM))
+    assert await repo.has_used_gaia(owner) is True
+
+
+async def test_words_in_a_thread_gaia_opened_do_not_count_for_a_linked_chat_app(
+    repo: ConversationRepository, owner: str
+) -> None:
+    await repo.create(_doc(owner, source=ConversationSource.TELEGRAM))
+    thread = _doc(
+        owner, system_purpose=next(iter(SystemPurpose)), source=ConversationSource.WORKFLOW_SYSTEM
+    )
+    await repo.create(thread)
+    await _say(thread, _asked("run this workflow"))
+    assert await repo.has_used_gaia(owner) is False
+
+
 async def test_owner_ids_names_the_one_holder_of_an_id(
     repo: ConversationRepository, owner: str
 ) -> None:
@@ -367,11 +424,73 @@ async def test_set_description_and_unread(repo: ConversationRepository, owner: s
     await repo.create(doc)
 
     assert await repo.set_description(doc.conversation_id, user_id=owner, description="renamed")
-    assert await repo.set_unread(doc.conversation_id, user_id=owner, unread=True)
+    assert await repo.mark_unread(doc.conversation_id, user_id=owner)
 
     fetched = await repo.get(doc.conversation_id, user_id=owner)
     assert fetched is not None
     assert (fetched.description, fetched.is_unread) == ("renamed", True)
+
+
+async def test_reading_says_whether_there_was_something_to_read(
+    repo: ConversationRepository, owner: str
+) -> None:
+    doc, other = _doc(owner), _doc(owner)
+    for each in (doc, other):
+        await repo.create(each)
+        await repo.mark_unread(each.conversation_id, user_id=owner)
+
+    assert await repo.mark_read(doc.conversation_id, user_id=owner) is True
+    assert await repo.mark_read(doc.conversation_id, user_id=owner) is False
+    assert await repo.mark_read(_cid(), user_id=owner) is False
+
+    read, left = [await repo.get(each.conversation_id, user_id=owner) for each in (doc, other)]
+    assert read is not None and left is not None
+    assert (read.is_unread, left.is_unread) == (False, True)
+
+
+async def test_the_phone_rings_only_for_an_unread_chat_of_the_apps_own(
+    repo: ConversationRepository, owner: str, pg_engine: AsyncEngine
+) -> None:
+    titles: dict[str, str | None] = {}
+    for label, given in {
+        "web": {"source": ConversationSource.WEB},
+        "phone": {"source": ConversationSource.MOBILE},
+        "chat app": {"source": ConversationSource.TELEGRAM},
+        "background": {"source": ConversationSource.BACKGROUND},
+        "system": {"system_purpose": SystemPurpose.FROM_GAIA},
+        "todo": {"todo_id": await _todo(pg_engine, owner)},
+        "read": {"is_unread": False},
+    }.items():
+        doc = _doc(owner, **{"description": label, "is_unread": True, **given})
+        await repo.create(doc)
+        titles[label] = await repo.unread_chat_title(doc.conversation_id, user_id=owner)
+
+    assert titles == {
+        **dict.fromkeys(("chat app", "background", "system", "todo", "read")),
+        "web": "web",
+        "phone": "phone",
+    }
+
+
+async def test_the_app_icon_counts_the_unread_chats_the_list_shows(
+    repo: ConversationRepository, owner: str, pg_engine: AsyncEngine
+) -> None:
+    for given in (
+        {"source": ConversationSource.WEB},
+        # Two, so counting the unstarred one below in their place would show.
+        {"source": ConversationSource.BACKGROUND, "starred": True},
+        {"source": ConversationSource.BACKGROUND, "starred": True},
+        {"source": ConversationSource.WORKFLOW_SYSTEM, "system_purpose": SystemPurpose.BRIEFING},
+        # Not in the list, or read.
+        {"source": ConversationSource.TELEGRAM},
+        {"source": ConversationSource.BACKGROUND},
+        {"todo_id": await _todo(pg_engine, owner)},
+        {"is_unread": False},
+    ):
+        await repo.create(_doc(owner, **{"is_unread": True, **given}))
+
+    assert await repo.count_unread(owner) == 4
+    assert await repo.count_unread(new_object_id()) == 0
 
 
 async def test_a_field_write_to_a_missing_conversation_is_false(
@@ -436,7 +555,7 @@ async def test_a_summary_carries_the_list_row_the_sidebar_shows(
     pinned = _doc(owner, description="Pinned", starred=True, source=ConversationSource.MOBILE)
     for doc in (shown, pinned):
         await repo.create(doc)
-    await repo.set_unread(shown.conversation_id, user_id=owner, unread=True)
+    await repo.mark_unread(shown.conversation_id, user_id=owner)
 
     (active,) = await repo.list_active_summaries(owner, skip=0, limit=10)
     (starred,) = await repo.list_starred_summaries(owner)

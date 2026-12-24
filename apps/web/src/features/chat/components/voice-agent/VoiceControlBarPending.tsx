@@ -16,7 +16,7 @@ export function VoiceControlBarPending({
         <div
           role="status"
           aria-label="Preparing voice mode"
-          className="flex h-12 w-14 items-center justify-center text-zinc-300"
+          className="flex h-12 w-14 items-center justify-center text-ink-body"
         >
           <Spinner size="sm" color="current" />
         </div>

@@ -11,6 +11,7 @@ const CHANNEL_IMAGES: Record<NotificationChannel, ImageRequireSource> = {
   discord: require("../../../web/public/images/icons/macos/discord.webp"),
   inapp: require("../../../web/public/images/icons/macos/gaia.webp"),
   email: require("../../../web/public/images/icons/macos/mail.webp"),
+  mobile: require("../../../web/public/images/icons/macos/gaia.webp"),
 };
 
 /** The built-in image for each icon path the web app serves. */

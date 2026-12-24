@@ -1,3 +1,4 @@
+import { toneVariants } from "@shared/cards/tone";
 import "../../../styles/marketing.css";
 import { Link } from "@heroui/react";
 import type { Metadata } from "next";
@@ -322,6 +323,12 @@ function DataSharingAndGoogleData() {
             Telegram, Kapso (WhatsApp Business), Photon (iMessage).
           </li>
           <li>
+            <strong>Phone notifications:</strong> Expo, Apple (iPhone) and
+            Google (Android) deliver the notifications you turn on in the GAIA
+            app. Their text, such as the first lines of a reply or a reminder,
+            passes through them.
+          </li>
+          <li>
             <strong>Integrations you connect:</strong> Composio (OAuth and tool
             execution), Google Workspace (Gmail, Calendar, Drive), Notion,
             Figma, GitHub. When you connect any other marketplace integration,
@@ -340,7 +347,7 @@ function DataSharingAndGoogleData() {
           We do not sell personal information. To request our data processing
           terms or a machine-readable copy of this list, contact{" "}
           <Link
-            className="text-blue-500 underline"
+            className={toneVariants({ tone: "accent", className: "underline" })}
             href="mailto:support@heygaia.io"
           >
             support@heygaia.io
@@ -395,7 +402,7 @@ function DataSharingAndGoogleData() {
           GAIA's use and transfer of information received from Google APIs to
           any other app will adhere to the{" "}
           <Link
-            className="text-blue-500 underline"
+            className={toneVariants({ tone: "accent", className: "underline" })}
             href="https://developers.google.com/terms/api-services-user-data-policy"
             target="_blank"
             rel="noopener noreferrer"
@@ -429,7 +436,10 @@ function DataSharingAndGoogleData() {
             account settings, and you may revoke our access directly through
             your{" "}
             <Link
-              className="text-blue-500 underline"
+              className={toneVariants({
+                tone: "accent",
+                className: "underline",
+              })}
               href="https://myaccount.google.com/permissions"
               target="_blank"
               rel="noopener noreferrer"
@@ -658,14 +668,17 @@ function YourRightsAndRetention() {
         <p className="mb-2">
           To exercise any of the rights described above, email us at{" "}
           <a
-            className="text-blue-500 underline"
+            className={toneVariants({ tone: "accent", className: "underline" })}
             href="mailto:support@heygaia.io"
           >
             support@heygaia.io
           </a>{" "}
           from the email address associated with your account, or submit a
           request through our{" "}
-          <SiteLink className="text-blue-500 underline" href="/contact">
+          <SiteLink
+            className={toneVariants({ tone: "accent", className: "underline" })}
+            href="/contact"
+          >
             contact page
           </SiteLink>
           , and tell us which right you wish to exercise.
@@ -758,7 +771,7 @@ function PrivacyClosingSections() {
           and terminate the associated account. If you believe a child has
           provided us with personal information, please contact us at{" "}
           <a
-            className="text-blue-500 underline"
+            className={toneVariants({ tone: "accent", className: "underline" })}
             href="mailto:support@heygaia.io"
           >
             support@heygaia.io
@@ -841,7 +854,7 @@ function PrivacyClosingSections() {
           <br />
           Email:{" "}
           <a
-            className="text-blue-500 underline"
+            className={toneVariants({ tone: "accent", className: "underline" })}
             href="mailto:support@heygaia.io"
           >
             support@heygaia.io
@@ -944,7 +957,7 @@ const PrivacyPolicy = () => {
     <>
       <JsonLd data={[privacySchema, breadcrumbSchema]} />
       <div className="flex w-full flex-col items-center justify-center">
-        <div className="privacy-policy w-full max-w-(--breakpoint-xl) px-4 pb-6 pt-24 sm:px-6 lg:px-8">
+        <div className="w-full max-w-(--breakpoint-xl) px-4 pb-6 pt-24 sm:px-6 lg:px-8">
           <PrivacyIntro />
           <InformationWeCollect />
           <HowWeUseInformation />

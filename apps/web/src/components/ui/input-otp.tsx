@@ -50,7 +50,7 @@ function InputOTPSlot({
       data-slot="input-otp-slot"
       data-active={isActive}
       className={cn(
-        "data-[active=true]:border-ring data-[active=true]:ring-ring/50 data-[active=true]:aria-invalid:ring-destructive/20 dark:data-[active=true]:aria-invalid:ring-destructive/40 aria-invalid:border-destructive data-[active=true]:aria-invalid:border-destructive dark:bg-input/30 border-input relative flex h-9 w-9 items-center justify-center border-y border-r text-sm shadow-xs transition-[border-color,box-shadow] outline-none first:rounded-l-md first:border-l last:rounded-r-md data-[active=true]:z-10 data-[active=true]:ring-[3px]",
+        "relative flex size-11 items-center justify-center rounded-xl bg-panel font-mono text-base font-medium text-ink outline-none transition-[background-color,box-shadow] data-[active=true]:z-10 data-[active=true]:bg-tint data-[active=true]:ring-2 data-[active=true]:ring-accent aria-invalid:ring-2 aria-invalid:ring-danger",
         className,
       )}
       {...props}
@@ -70,7 +70,7 @@ function InputOTPSlot({
 function InputOTPSeparator({ ...props }: React.ComponentProps<"div">) {
   return (
     <div data-slot="input-otp-separator" aria-hidden="true" {...props}>
-      <MinusSignIcon className="size-3 text-zinc-600" />
+      <MinusSignIcon className="size-3 text-ink-ghost" />
     </div>
   );
 }

@@ -30,14 +30,13 @@ export const LAST_CHECKOUT_PRODUCT_KEY = "gaia_last_checkout_product";
  * — an explicit `NEXT_PUBLIC_DODO_MODE` wins so a preview build can point at
  * test mode while `NODE_ENV` is already `production`.
  */
+const DEFAULT_CHECKOUT_MODE =
+  process.env.NODE_ENV === "production" ? "live" : "test";
+const CONFIGURED_CHECKOUT_MODE = (["live", "test"] as const).find(
+  (mode) => mode === process.env.NEXT_PUBLIC_DODO_MODE,
+);
 export const DODO_CHECKOUT_MODE: "test" | "live" =
-  process.env.NEXT_PUBLIC_DODO_MODE === "live"
-    ? "live"
-    : process.env.NEXT_PUBLIC_DODO_MODE === "test"
-      ? "test"
-      : process.env.NODE_ENV === "production"
-        ? "live"
-        : "test";
+  CONFIGURED_CHECKOUT_MODE ?? DEFAULT_CHECKOUT_MODE;
 
 /** Enterprise is quoted, not sold self-serve: the card carries a contact CTA
  * where Pro carries checkout, with a sub-line in each slot Pro fills so the

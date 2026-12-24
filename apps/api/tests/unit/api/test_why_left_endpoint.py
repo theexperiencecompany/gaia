@@ -64,6 +64,7 @@ async def test_opening_the_link_shows_the_answer_and_records_nothing(
     )
     assert answers["reason"] is None
     assert USER_ID not in response.text
+    assert 'content="light dark"' in response.text
 
 
 async def test_the_button_records_once_and_invites_them_to_say_more(

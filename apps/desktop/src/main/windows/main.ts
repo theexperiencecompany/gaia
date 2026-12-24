@@ -9,7 +9,7 @@
  */
 
 import { join } from "node:path";
-import { BrowserWindow, screen, session } from "electron";
+import { BrowserWindow, nativeTheme, screen, session } from "electron";
 import { getApiOrigin } from "../api-origin";
 import { resourcePath } from "../resources";
 import { takeResumeRoute } from "../resume-route";
@@ -94,7 +94,7 @@ export async function createMainWindow(): Promise<void> {
     autoHideMenuBar: true,
     titleBarStyle: "hiddenInset",
     trafficLightPosition: { x: 16, y: 16 },
-    backgroundColor: "#000000",
+    backgroundColor: nativeTheme.shouldUseDarkColors ? "#000000" : "#f6f6f8",
     icon: resourcePath("icons/256x256.png"),
     webPreferences: {
       preload: join(import.meta.dirname, "../preload/index.js"),

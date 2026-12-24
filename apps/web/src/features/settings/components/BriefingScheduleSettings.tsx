@@ -98,7 +98,7 @@ function BriefChoice({
 }>) {
   return (
     <div className="flex min-h-8 items-center justify-between gap-4">
-      <p className="text-xs text-zinc-500">{label}</p>
+      <p className="text-xs text-ink-faint">{label}</p>
       {children}
     </div>
   );
@@ -177,7 +177,7 @@ function DailyBrief({
           onChange={(channels) => update({ daily: { channels } })}
         />
       </BriefChoice>
-      {note && <p className="text-xs text-zinc-500">{note}</p>}
+      {note && <p className="text-xs text-ink-faint">{note}</p>}
     </BriefKind>
   );
 }
@@ -210,16 +210,16 @@ function WeeklyDigest({
   );
 }
 
-/** The chat app briefs go to, and the choice of it when several are linked. */
+/** The place briefs go to besides GAIA, and the choice of it when there are several. */
 function useBriefChat() {
   const { isLinked } = usePlatformLinks();
   const chatChannel = useChatChannelSettings(
     NOTIFICATION_PLATFORMS.filter(isLinked),
   );
-  const { linkedOrder } = chatChannel;
+  const { placeOrder } = chatChannel;
   let target: BriefChatTarget = null;
-  if (linkedOrder && linkedOrder.length === 1) target = linkedOrder[0];
-  else if (linkedOrder && linkedOrder.length > 1) target = "several";
+  if (placeOrder && placeOrder.length === 1) target = placeOrder[0];
+  else if (placeOrder && placeOrder.length > 1) target = "several";
   return { target, ...chatChannel };
 }
 
@@ -288,13 +288,13 @@ export function BriefingScheduleSettings() {
           />
         </>
       )}
-      {chat.target === "several" && chat.linkedOrder && (
+      {chat.target === "several" && chat.placeOrder && (
         <SettingsRow
-          label="Chat app"
-          description="Briefs go to the chat app you used lately, otherwise this one."
+          label="Message briefs to"
+          description="The same place GAIA messages you on its own."
         >
           <ChatChannelSelect
-            linkedOrder={chat.linkedOrder}
+            placeOrder={chat.placeOrder}
             saving={chat.saving}
             putFirst={chat.putFirst}
           />

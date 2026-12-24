@@ -15,18 +15,16 @@ export function NumberTickerView(props: z.infer<typeof numberTickerSchema>) {
   const isDecimal = props.value % 1 !== 0;
   const sz = NUMBER_TICKER_SIZE[props.size ?? "md"];
   return (
-    <div
-      className={`rounded-2xl bg-zinc-800 text-center w-fit ${sz.container}`}
-    >
+    <div className={`rounded-2xl bg-card text-center w-fit ${sz.container}`}>
       {props.label && (
-        <p className="text-xs text-zinc-500 mb-2">{props.label}</p>
+        <p className="text-xs text-ink-faint mb-2">{props.label}</p>
       )}
       <div className="flex items-end justify-center gap-1">
-        <span className={`${sz.value} font-semibold text-zinc-100`}>
+        <span className={`${sz.value} font-semibold text-ink`}>
           <NumberTicker value={props.value} decimalPlaces={isDecimal ? 1 : 0} />
         </span>
         {props.unit && (
-          <span className={`${sz.unit} text-zinc-500 mb-0.5`}>
+          <span className={`${sz.unit} text-ink-faint mb-0.5`}>
             {props.unit}
           </span>
         )}

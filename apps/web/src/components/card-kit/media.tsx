@@ -40,7 +40,7 @@ export function Avatar({ src, name, className }: Readonly<AvatarProps>) {
         alt={name}
         className="h-full w-full object-cover"
       />
-      <AvatarFallback className="flex h-full w-full items-center justify-center bg-accent/10 font-semibold text-accent">
+      <AvatarFallback className="flex h-full w-full items-center justify-center bg-accent-soft font-semibold text-accent">
         {name[0]?.toUpperCase() || "?"}
       </AvatarFallback>
     </RadixAvatar>

@@ -106,8 +106,10 @@ export function removeInstallFiles(
 function flagAnswers(options: UninstallOptions): AnswerResolver {
   return {
     [UNINSTALL_INPUTS.confirm]: () => (options.yes ? true : undefined),
-    [UNINSTALL_INPUTS.deleteData]: () =>
-      options.deleteData ? true : options.yes ? false : undefined,
+    [UNINSTALL_INPUTS.deleteData]: () => {
+      if (options.deleteData) return true;
+      return options.yes ? false : undefined;
+    },
     [UNINSTALL_INPUTS.backup]: () => (options.yes ? false : undefined),
   };
 }

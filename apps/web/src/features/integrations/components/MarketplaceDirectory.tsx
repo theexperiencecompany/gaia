@@ -18,7 +18,7 @@ function DirectoryColumn({
 }) {
   return (
     <div id={section.id}>
-      <h3 className="mb-4 text-sm font-medium text-zinc-300">
+      <h3 className="mb-4 text-sm font-medium text-ink-body">
         {section.label}
       </h3>
       <ul className="columns-2 gap-x-6 text-sm sm:columns-3">
@@ -26,7 +26,7 @@ function DirectoryColumn({
           <li key={integration.slug} className="mb-2 break-inside-avoid">
             <Link
               href={marketplacePath(integration.slug)}
-              className="text-zinc-400 hover:text-white"
+              className="text-ink-muted hover:text-ink-strong"
             >
               {integration.name}
             </Link>
@@ -44,7 +44,9 @@ export function MarketplaceDirectory({
 }: MarketplaceDirectoryProps) {
   return (
     <section className="mt-24">
-      <h2 className="mb-8 text-2xl font-medium text-white">All integrations</h2>
+      <h2 className="mb-8 text-2xl font-medium text-ink-strong">
+        All integrations
+      </h2>
       <div className="mb-12 grid gap-12 md:grid-cols-2">
         {hubPage.sections.map((section) => (
           <DirectoryColumn key={section.id} section={section} />

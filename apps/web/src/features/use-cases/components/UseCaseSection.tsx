@@ -5,6 +5,7 @@ import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import Link from "next/link";
 import { useState } from "react";
+import { fillVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ChevronUp } from "@/components/shared/icons";
 import type { Workflow } from "@/features/workflows/api/workflowApi";
@@ -37,9 +38,7 @@ function scrollSectionIntoView(
   const sectionRect = section.getBoundingClientRect();
   const containerRect = useWindowScroll
     ? { top: 0, bottom: window.innerHeight }
-    : scrollContainer
-      ? scrollContainer.getBoundingClientRect()
-      : null;
+    : scrollContainer?.getBoundingClientRect();
   if (!containerRect) return;
 
   const currentScrollTop = useWindowScroll
@@ -107,6 +106,12 @@ function sliceUseCases(
   return useCases.slice(0, slicePerTab || (rows ? rows * columns : undefined));
 }
 
+const CATEGORY_LABELS: Partial<Record<string, string>> = {
+  all: "All",
+  featured: "Featured",
+  workflows: "Your Workflows",
+};
+
 // A single animated, selectable category filter chip.
 function CategoryChip({
   category,
@@ -133,24 +138,22 @@ function CategoryChip({
       <Chip
         variant={isSelected ? "primary" : "soft"}
         color={isSelected ? "accent" : "default"}
-        className={`${toneVariants({ tone: isSelected ? "default" : "muted" })} cursor-pointer capitalize ${isSelected ? "" : "bg-white/5!"} font-light! backdrop-blur-2xl!`}
+        className={fillVariants({
+          fill: isSelected ? undefined : "tint",
+          className: toneVariants({
+            tone: isSelected ? "default" : "muted",
+            className:
+              "cursor-pointer capitalize font-light! backdrop-blur-2xl!",
+          }),
+        })}
         size="lg"
         onClick={onClick}
       >
-        {category === "featured" ? (
-          <StarAward01Icon width={18} height={18} />
-        ) : category === "workflows" ? (
+        {category === "featured" && <StarAward01Icon width={18} height={18} />}
+        {category === "workflows" && (
           <WorkflowCircle03Icon width={18} height={18} />
-        ) : undefined}
-        <Chip.Label>
-          {category === "all"
-            ? "All"
-            : category === "featured"
-              ? "Featured"
-              : category === "workflows"
-                ? "Your Workflows"
-                : category}
-        </Chip.Label>
+        )}
+        <Chip.Label>{CATEGORY_LABELS[category] ?? category}</Chip.Label>
       </Chip>
     </m.div>
   );
@@ -287,7 +290,7 @@ export default function UseCaseSection({
               size="sm"
               variant="default-soft"
               onPress={() => setShowUseCases(false)}
-              tone="dim"
+              tone="body"
             >
               <ChevronUp />
             </GaiaButton>
@@ -346,7 +349,8 @@ function gridClassName(opts: {
   noMaxWidth: boolean;
   setShowUseCases?: React.Dispatch<React.SetStateAction<boolean>>;
 }): string {
-  return `${opts.disableCentering ? "" : "mx-auto"} grid ${opts.noMaxWidth ? "" : opts.setShowUseCases ? "max-w-5xl" : "max-w-7xl"} grid-cols-1 gap-6 sm:grid-cols-2`;
+  const maxWidth = opts.setShowUseCases ? "max-w-5xl" : "max-w-7xl";
+  return `${opts.disableCentering ? "" : "mx-auto"} grid ${opts.noMaxWidth ? "" : maxWidth} grid-cols-1 gap-6 sm:grid-cols-2`;
 }
 
 interface UseCasesGridProps {
@@ -488,8 +492,8 @@ function UseCaseEmptyStates({
         workflowsLength === 0 && (
           <div className="flex h-48 items-center justify-center">
             <div className="text-center space-y-1">
-              <p className="text-lg text-zinc-300">No workflows found</p>
-              <p className="text-sm text-zinc-500 mb-5">
+              <p className="text-lg text-ink-body">No workflows found</p>
+              <p className="text-sm text-ink-faint mb-5">
                 Create your first workflow to get started
               </p>
               <Link href={"/workflows"}>
@@ -502,7 +506,7 @@ function UseCaseEmptyStates({
       {selectedCategory === "workflows" && isLoadingWorkflows && (
         <div className="flex h-48 items-center justify-center">
           <div className="text-center">
-            <p className="text-lg text-zinc-400">Loading workflows...</p>
+            <p className="text-lg text-ink-muted">Loading workflows...</p>
           </div>
         </div>
       )}

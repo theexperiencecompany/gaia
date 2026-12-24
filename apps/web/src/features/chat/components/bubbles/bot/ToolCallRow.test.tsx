@@ -119,7 +119,7 @@ describe("ToolCallRow bash calls", () => {
     );
 
     const title = screen.getByText("Ran npm test").parentElement;
-    expect(title?.className).toContain("text-red-400");
+    expect(title?.className).toContain("text-danger");
     expect(screen.getByText("Failed")).toBeDefined();
     expect(screen.getByText("exit 1")).toBeDefined();
     expect(screen.getByText("TypeError: x is not a function")).toBeDefined();
@@ -130,7 +130,7 @@ describe("ToolCallRow bash calls", () => {
     expect(screen.queryByText("Failed")).toBeNull();
     expect(
       screen.getByText("Ran npm test").parentElement?.className,
-    ).not.toContain("text-red-400");
+    ).not.toContain("text-danger");
   });
 
   it("shows a failure that never reached an exit without inventing a code", () => {
