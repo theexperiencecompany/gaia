@@ -311,7 +311,8 @@ class WorkspaceArchivingSummarizationMiddleware(SummarizationMiddleware):
         # Notes (presence, recall, clock) are folded away with the history but never
         # summarized: a stale line restated as summary text would read as current.
         to_summarize = [m for m in messages if not is_gaia_authored_note(m)]
-        if not to_summarize:
+        # An earlier summary alone has nothing new to say and frees no context.
+        if all(is_conversation_summary(m) for m in to_summarize):
             return None
         progress_ids = {m.id for m in parts.progress}
         content = _FoldedMessages(

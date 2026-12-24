@@ -515,6 +515,24 @@ async def test_a_later_request_appends_to_the_record_of_the_ones_before() -> Non
     assert text.index("SUMMARY 1") < text.index("SUMMARY 2")
 
 
+@pytest.mark.parametrize("append_up_to", [1, None])
+async def test_a_summary_is_never_folded_on_its_own(append_up_to: int | None) -> None:
+    """One step past the trigger by itself leaves only the old summary to fold, which frees nothing."""
+    model = Summarizer()
+    mw = _middleware(model, RunFolds("a", None, append_up_to))
+    thread = await _before_model(mw, _run(5))
+    summarized = thread[:2]
+    assert is_conversation_summary(summarized[1])
+    calls = [cast(Any, {"name": "fetch", "args": {}, "id": f"big{n}"}) for n in range(TRIGGER)]
+    step = [
+        AIMessage(content="", tool_calls=calls, id="big"),
+        *(ToolMessage(content="x", tool_call_id=c["id"], id=c["id"]) for c in calls),
+    ]
+    grown = [*summarized, *step]
+    assert await _before_model(mw, grown) == grown
+    assert len(model.prompts) == 1
+
+
 async def test_a_failed_append_keeps_the_record_and_the_history() -> None:
     model = Summarizer()
 
