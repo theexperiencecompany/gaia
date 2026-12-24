@@ -593,6 +593,7 @@ async def _pause(conversation_id: str, record: BrowserRecord, secrets: RunSecret
         fields=[_kept(field, secrets) for field in fields],
         secret_names=record.secret_names,
         user_step=record.user_step,
+        handoff_id=record.handoff.handoff_id if record.handoff else None,
         stopped=record.stopped,
     )
     # Saved before the record is taken, so a reply landing mid-release finds the pause.

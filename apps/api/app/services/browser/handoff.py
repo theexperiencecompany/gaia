@@ -75,7 +75,9 @@ async def hand_over(browser: LiveBrowser, reason: str, kind: HandoffKind, mode: 
         status=HandoffStatus.PENDING,
         saves_login=saves_login,
         live_view_url=(
-            await create_live_view_link(session_id, owner.user_id, handoff_id)
+            await create_live_view_link(
+                session_id, owner.user_id, handoff_id, owner.conversation_id
+            )
             # Only the web chat has the live view on its card: a chat app's user takes over through a link.
             if asked is not None and mode is HandoffMode.TAKE_OVER
             else None

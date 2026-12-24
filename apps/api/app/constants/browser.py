@@ -134,6 +134,8 @@ BROWSER_ROUTE_PREFIX = "/browser"
 # carries no 32-char session id and no long ?t= token. One per handoff, revoked on settle.
 BROWSER_LIVE_CODE_KEY_PREFIX = "browser:livecode:"
 BROWSER_LIVE_CODE_HANDOFF_PREFIX = "browser:livecode:handoff:"
+# What a code was minted for, kept past the code itself so a lapsed link can say what it waited on.
+BROWSER_LIVE_CODE_LAPSED_PREFIX = "browser:livecode:lapsed:"
 # Pub/sub channel a revoked code is announced on, so a socket it opened closes at once.
 BROWSER_LIVE_CODE_REVOKED_PREFIX = "browser:livecode:revoked:"
 
@@ -198,11 +200,18 @@ class LiveViewCloseCode(IntEnum):
 
     #: The session is gone, so a viewer must not redial it.
     SESSION_GONE = 4404
+    #: The link lapsed while its step still waits on the user: the page offers to ask GAIA for a new one.
+    LINK_LAPSED = 4410
 
 
 # How a decision taken on the handoff card reads as the user's message in the
 # conversation, so the reply it later voices knows the user changed course.
 BROWSER_HANDOFF_CARD_DECISION = "[From the browser handoff card] {decision}"
+# What Reopen on a lapsed live page says in the conversation as the user.
+BROWSER_REOPEN_REQUEST = (
+    "[From the browser live page] The link expired before I finished that step. Reopen the "
+    "browser on the same page and hand me the same step again with a new link."
+)
 
 # ---------------------------------------------------------------------------
 # Observability: the reason codes a run's and a host request's wide event carry.

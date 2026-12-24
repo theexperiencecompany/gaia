@@ -18,11 +18,13 @@ import useMediaQuery from "@/hooks/ui/useMediaQuery";
 import type { BrowserHandoffDecision } from "@/types/features/browserTaskTypes";
 import { LiveKeyboard } from "../bubbles/bot/LiveKeyboard";
 import { LiveScreen } from "../bubbles/bot/LiveScreen";
+import { LapsedLinkPanel } from "./LapsedLinkPanel";
 
 const STATUS_LABEL: Record<LiveStatus, { label: string; dot: string }> = {
   connecting: { label: "Connecting…", dot: "bg-amber-500" },
   live: { label: "Live, you're in control", dot: "bg-emerald-500" },
   closed: { label: "Session ended", dot: "bg-red-500" },
+  lapsed: { label: "Link expired", dot: "bg-amber-500" },
 };
 
 function hostOf(url: string | null): string | null {
@@ -42,12 +44,10 @@ interface LiveViewPageProps {
 }
 
 /**
- * The live browser full screen, for a user with no web session: a bot user
- * opening their handoff link, or the web card opened in a new tab. Same
- * screen, input and decision as the chat card. A bot link is only ever sent
- * for a step GAIA handed over, so its page is the user's turn, answered from
- * the bar with the screen (I'm done / Stop task); a token link answers nothing.
- * On a phone or tablet the page takes the size of the screen above that bar.
+ * The live browser full screen, for a user with no web session: a chat app's
+ * hand-off link, whose page is the user's turn (I'm done / Stop task), or the web
+ * card in a new tab, whose token answers nothing. A touch screen gets the page at
+ * its own size; a link that lapsed offers to ask GAIA for a new one instead.
  */
 export function LiveViewPage({ code, token }: Readonly<LiveViewPageProps>) {
   const touch = useMediaQuery(TOUCH_SCREEN_QUERY);
@@ -70,6 +70,28 @@ export function LiveViewPage({ code, token }: Readonly<LiveViewPageProps>) {
           actions: <HandoffDecision post={post} closed={closed} />,
         };
 
+  const screen = touch ? (
+    <main className="min-h-0 flex-1">
+      <LiveControl
+        control={control}
+        docked
+        tools={live.status === "live" && <LiveKeyboard live={live} />}
+      >
+        <div ref={screenRef} className="h-full overflow-y-auto bg-zinc-900">
+          <LiveScreen live={live} interactive />
+        </div>
+      </LiveControl>
+    </main>
+  ) : (
+    <main className="flex min-h-0 flex-1 items-start justify-center overflow-y-auto px-3.5 pb-3.5">
+      <div className="w-full max-w-6xl overflow-hidden rounded-xl bg-zinc-900">
+        <LiveControl control={control}>
+          <LiveScreen live={live} interactive />
+        </LiveControl>
+      </div>
+    </main>
+  );
+
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-zinc-950 text-zinc-200">
       <header className="flex shrink-0 items-center gap-3 px-4 py-3">
@@ -86,27 +108,7 @@ export function LiveViewPage({ code, token }: Readonly<LiveViewPageProps>) {
           {status.label}
         </div>
       </header>
-      {touch ? (
-        <main className="min-h-0 flex-1">
-          <LiveControl
-            control={control}
-            docked
-            tools={live.status === "live" && <LiveKeyboard live={live} />}
-          >
-            <div ref={screenRef} className="h-full overflow-y-auto bg-zinc-900">
-              <LiveScreen live={live} interactive />
-            </div>
-          </LiveControl>
-        </main>
-      ) : (
-        <main className="flex min-h-0 flex-1 items-start justify-center overflow-y-auto px-3.5 pb-3.5">
-          <div className="w-full max-w-6xl overflow-hidden rounded-xl bg-zinc-900">
-            <LiveControl control={control}>
-              <LiveScreen live={live} interactive />
-            </LiveControl>
-          </div>
-        </main>
-      )}
+      {live.status === "lapsed" ? <LapsedLinkPanel code={code} /> : screen}
     </div>
   );
 }

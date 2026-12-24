@@ -9,6 +9,7 @@ import type {
 import {
   LIVE_CLICK_RING_MS,
   LIVE_CURSOR_IDLE_MS,
+  LIVE_VIEW_LINK_LAPSED_CLOSE_CODE,
   LIVE_VIEW_SESSION_GONE_CLOSE_CODE,
 } from "../constants";
 import type { LiveCursor, LivePress } from "../types";
@@ -20,7 +21,8 @@ type LiveMessage =
   | BrowserCursorMessage
   | BrowserFieldsMessage;
 
-export type LiveStatus = "connecting" | "live" | "closed";
+/** "lapsed": the link ran out while its step still waits on the user. */
+export type LiveStatus = "connecting" | "live" | "closed" | "lapsed";
 
 export type LiveBrowser = ReturnType<typeof useLiveBrowser>;
 
@@ -176,6 +178,10 @@ export function useLiveBrowser(
       if (viewportRef.current) send(viewportRef.current);
     };
     ws.onclose = (event: CloseEvent) => {
+      if (event.code === LIVE_VIEW_LINK_LAPSED_CLOSE_CODE) {
+        setStatus("lapsed");
+        return;
+      }
       // The session ended: there is nothing left to watch or to mint a link for.
       if (
         event.code === LIVE_VIEW_SESSION_GONE_CLOSE_CODE ||

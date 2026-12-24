@@ -35,7 +35,9 @@ from app.constants.browser import (
     BrowserSessionStatus,
     EngineFailure,
     HandoffDecision,
+    HandoffMode,
     IrreversibleKind,
+    SensitiveCategory,
 )
 from app.constants.cache import EXECUTOR_BUSY_PREFIX
 from app.constants.chat import ConversationSource
@@ -754,6 +756,25 @@ async def test_a_browser_waiting_on_the_user_past_its_window_is_paused_with_what
         user_step=UserStep(url="https://accounts.shop.test/login"),
         stopped=_STOPPED,
     )
+
+
+async def test_a_browser_paused_on_a_hand_off_remembers_which(
+    host: _Host, renewer: _Renewals
+) -> None:
+    browser = await _open()
+    browser.record.handoff = PendingHandoff(
+        handoff_id="h1",
+        category=SensitiveCategory.CREDENTIALS,
+        mode=HandoffMode.TAKE_OVER,
+        url="https://shop.test/login",
+    )
+    await browser.touch()
+    renewer.expire_after = 1
+
+    await live._hold(browser)
+
+    paused = await take_paused("c1")
+    assert paused is not None and paused.handoff_id == "h1"
 
 
 async def test_a_browser_paused_before_its_page_had_an_address_keeps_none(

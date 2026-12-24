@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   LIVE_CLICK_RING_MS,
   LIVE_CURSOR_IDLE_MS,
+  LIVE_VIEW_LINK_LAPSED_CLOSE_CODE,
   LIVE_VIEW_SESSION_GONE_CLOSE_CODE,
 } from "../constants";
 import { useLiveBrowser } from "./useLiveBrowser";
@@ -70,6 +71,20 @@ describe("useLiveBrowser", () => {
     expect(onDropped).not.toHaveBeenCalled();
     expect(FakeSocket.opened).toHaveLength(1);
     expect(result.current.status).toBe("closed");
+  });
+
+  it("settles lapsed at once, never redialling, when the link ran out on a waiting step", () => {
+    const { result } = renderHook(() =>
+      useLiveBrowser("wss://api/live/code", true),
+    );
+
+    act(() =>
+      FakeSocket.opened[0].closeFromServer(LIVE_VIEW_LINK_LAPSED_CLOSE_CODE),
+    );
+    act(() => vi.runAllTimers());
+
+    expect(FakeSocket.opened).toHaveLength(1);
+    expect(result.current.status).toBe("lapsed");
   });
 
   it("turns the agent's pointer into page fractions once a frame has told it the page size", () => {

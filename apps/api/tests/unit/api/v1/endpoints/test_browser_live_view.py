@@ -23,15 +23,16 @@ from websockets.frames import Close
 
 from app.api.v1.endpoints import browser_live_view as blv
 from app.config.settings import settings
-from app.constants.browser import BrowserEngine, LiveViewCloseCode
+from app.constants.browser import BrowserEngine, HandoffMode, LiveViewCloseCode, SensitiveCategory
 from app.constants.http import API_V1_PREFIX
 from app.schemas.browser import BrowserTaskFrame
 from app.services.browser import takeover_token
 from app.services.browser.live_code import mint_live_code, revoke_handoff_live_code
+from app.services.browser.paused import PausedBrowser, save_paused
 from app.services.browser.replay import create_replay_link
 from app.services.browser.session import BrowserHostSession
 from app.services.browser.shot_store import store_step_screenshot
-from app.services.browser.store import BrowserRecord, save_record
+from app.services.browser.store import BrowserRecord, PendingHandoff, save_record, take_record
 from app.services.browser.takeover_token import create_takeover_token
 
 
@@ -298,27 +299,20 @@ async def test_a_socket_relays_frames_out_and_input_in(
 @pytest.mark.parametrize(
     ("target", "token", "why"),
     [
-        # A raw session id without a token is no authority at all: there is no cookie path.
-        ("sess-1", None, "Live view not found or expired"),
         ("sess-1", "not-a-token", "Invalid or expired link"),
         ("sess-2", ("sess-1", "u1"), "Link does not match this session"),
         ("sess-1", ("sess-1", "intruder"), "Not authorized for this session"),
-        # A bot link for a session its owner no longer holds.
-        ("code", None, "Not authorized for this session"),
     ],
 )
 async def test_anything_else_is_closed_as_a_policy_violation_unopened_saying_why(
     fake_redis: fakeredis.aioredis.FakeRedis,
     host: _HostStream,
     target: str,
-    token: tuple[str, str] | str | None,
+    token: tuple[str, str] | str,
     why: str,
 ) -> None:
     await _register("sess-1", "u1", live_ws=_HOST_STREAM)
     await _register("sess-2", "u2", live_ws=_HOST_STREAM)
-    if target == "code":
-        await _register("sess-3", "someone-else", live_ws=_HOST_STREAM)
-        target = await mint_live_code("sess-3", "u1", "h1")
     sent = create_takeover_token(*token) if isinstance(token, tuple) else token
     viewer = _Viewer()
 
@@ -330,6 +324,101 @@ async def test_anything_else_is_closed_as_a_policy_violation_unopened_saying_why
     (refusal,) = event["warnings"]
     assert "refused" in refusal["msg"]
     assert refusal["reason"] == why
+
+
+async def _handoff_waits(session_id: str, handoff_id: str) -> str:
+    """Hand a step of session_id over to u1 and return its link's code."""
+    host = BrowserHostSession(
+        session_id=session_id,
+        cdp_url=f"ws://host/cdp/{session_id}",
+        host_url="http://host",
+        engine=BrowserEngine.CHROMIUM,
+        live_ws=_HOST_STREAM,
+        start_domain=None,
+    )
+    browser = BrowserRecord(user_id="u1", host=host, task="Look", source=None, opened_at=0.0)
+    browser.handoff = PendingHandoff(
+        handoff_id=handoff_id,
+        category=SensitiveCategory.CREDENTIALS,
+        mode=HandoffMode.TAKE_OVER,
+        url="https://shop.test/login",
+    )
+    await save_record(f"c-{session_id}", browser)
+    return await mint_live_code(session_id, "u1", handoff_id, f"c-{session_id}")
+
+
+async def _pause_on(conversation_id: str, handoff_id: str | None) -> None:
+    """Release the conversation's browser and keep what reopens it, as a pause does."""
+    await take_record(conversation_id)
+    await save_paused(
+        conversation_id,
+        PausedBrowser(
+            user_id="u1", task="Look", source=None, url="https://shop.test/", handoff_id=handoff_id
+        ),
+    )
+    await revoke_handoff_live_code("h1")
+
+
+@pytest.mark.regression
+async def test_a_link_opened_hours_later_says_its_step_still_waits_not_that_it_ended(
+    fake_redis: fakeredis.aioredis.FakeRedis, host: _HostStream
+) -> None:
+    """A user back after hours read "Session ended" on a browser GAIA had only paused."""
+    code = await _handoff_waits("sess-1", "h1")
+    await _pause_on("c-sess-1", "h1")
+    viewer = _Viewer()
+
+    async with captured_wide_event() as event:
+        await _watch(viewer, code)
+
+    # Accepted first: a refusal before that reaches the page as a 403 with no code.
+    assert (viewer.accepted, viewer.close_code) == (True, 4410)
+    assert host.dialed == []
+    assert event["warnings"][0]["reason"] == "Live view not found or expired"
+
+
+async def test_a_link_that_lapses_before_its_browser_is_paused_still_waits(
+    fake_redis: fakeredis.aioredis.FakeRedis, host: _HostStream
+) -> None:
+    code = await _handoff_waits("sess-1", "h1")
+    await fake_redis.delete(f"browser:livecode:{code}")
+    viewer = _Viewer()
+
+    await _watch(viewer, code)
+
+    assert viewer.close_code == LiveViewCloseCode.LINK_LAPSED
+
+
+@pytest.mark.parametrize("paused_on", ["h2", None])
+async def test_a_link_whose_own_step_is_over_is_gone_though_another_waits(
+    fake_redis: fakeredis.aioredis.FakeRedis, host: _HostStream, paused_on: str | None
+) -> None:
+    code = await _handoff_waits("sess-1", "h1")
+    await _pause_on("c-sess-1", paused_on)
+    viewer = _Viewer()
+
+    await _watch(viewer, code)
+
+    assert (viewer.accepted, viewer.close_code) == (True, LiveViewCloseCode.SESSION_GONE)
+
+
+async def test_a_code_never_handed_out_or_for_anothers_session_opens_nothing(
+    fake_redis: fakeredis.aioredis.FakeRedis, host: _HostStream
+) -> None:
+    """A raw session id with no token is no authority: there is no cookie path."""
+    await _register("sess-1", "someone-else", live_ws=_HOST_STREAM)
+    code = await mint_live_code("sess-1", "u1", "h1", "c-sess-1")
+
+    for target, why in (
+        ("sess-1", "Live view not found or expired"),
+        (code, "Not authorized for this session"),
+    ):
+        viewer = _Viewer()
+        async with captured_wide_event() as event:
+            await _watch(viewer, target)
+        assert viewer.close_code == LiveViewCloseCode.SESSION_GONE
+        assert event["warnings"][0]["reason"] == why
+    assert host.dialed == []
 
 
 @pytest.mark.parametrize("kind", sorted(hostile_jwts({}, "s")))
@@ -386,7 +475,7 @@ async def test_a_bot_link_socket_closes_the_moment_its_handoff_settles(
 ) -> None:
     """Settled, nobody is to watch or drive that browser any more, an open socket included."""
     await _register("sess-1", "u1", live_ws=_HOST_STREAM)
-    code = await mint_live_code("sess-1", "u1", "h1")
+    code = await mint_live_code("sess-1", "u1", "h1", "c1")
     viewer = _Viewer()
     watching = _watch(viewer, code)
     await host.until(lambda: host.opened)
