@@ -375,87 +375,26 @@ class TestSearchIssues:
         assert variables["query"] == "deploy pipeline"
 
     @pytest.mark.composio
-    def test_team_filter_applied_client_side(self):
-        """Issues belonging to a different team are excluded."""
-        other_team_issue = {
-            **ISSUE_NODE,
-            "id": "issue-x",
-            "identifier": "PROD-1",
-            "team": {"id": "team-99", "key": "PROD", "name": "Product"},
-        }
-        search_response = {"searchIssues": {"nodes": [ISSUE_NODE, other_team_issue]}}
-        result, _ = _call(
+    def test_filters_are_sent_to_linear(self):
+        """Every filter narrows the search on Linear's side, before it cuts the page."""
+        search_response = {"searchIssues": {"nodes": [ISSUE_NODE]}}
+        _, proxy = _call(
             "CUSTOM_SEARCH_ISSUES",
-            SearchIssuesInput(query="fix", team_id="team-1"),
+            SearchIssuesInput(
+                query="fix",
+                team_id="team-1",
+                state_filter="started",
+                priority_filter="high",
+                created_after="2023-01-01",
+            ),
             return_values=[search_response],
         )
-        identifiers = [i["identifier"] for i in result["issues"]]
-        assert "ENG-1" in identifiers
-        assert "PROD-1" not in identifiers
-
-    @pytest.mark.composio
-    def test_state_filter_applied_client_side(self):
-        """Issues not matching the requested state type are excluded."""
-        done_issue = {
-            **ISSUE_NODE,
-            "id": "issue-done",
-            "identifier": "ENG-99",
-            "state": {"id": "s99", "name": "Done", "type": "completed"},
+        assert _variables(proxy.call_args)["filter"] == {
+            "team": {"id": {"eq": "team-1"}},
+            "state": {"type": {"eq": "started"}},
+            "priority": {"eq": 2},
+            "createdAt": {"gte": "2023-01-01"},
         }
-        search_response = {"searchIssues": {"nodes": [ISSUE_NODE, done_issue]}}
-        result, _ = _call(
-            "CUSTOM_SEARCH_ISSUES",
-            SearchIssuesInput(query="fix", state_filter="started"),
-            return_values=[search_response],
-        )
-        identifiers = [i["identifier"] for i in result["issues"]]
-        assert "ENG-1" in identifiers
-        assert "ENG-99" not in identifiers
-
-    @pytest.mark.composio
-    def test_priority_filter_applied_client_side(self):
-        """Issues with a different priority level are excluded."""
-        urgent_issue = {
-            **ISSUE_NODE,
-            "id": "issue-urg",
-            "identifier": "ENG-5",
-            "priority": 1,
-        }
-        search_response = {"searchIssues": {"nodes": [ISSUE_NODE, urgent_issue]}}
-        result, _ = _call(
-            "CUSTOM_SEARCH_ISSUES",
-            SearchIssuesInput(query="fix", priority_filter="high"),
-            return_values=[search_response],
-        )
-        identifiers = [i["identifier"] for i in result["issues"]]
-        # ISSUE_NODE priority=2 (high) → included; urgent_issue priority=1 → excluded
-        assert "ENG-1" in identifiers
-        assert "ENG-5" not in identifiers
-
-    @pytest.mark.composio
-    def test_created_after_filter(self):
-        """Issues created before the cutoff are excluded."""
-        old_issue = {
-            **ISSUE_NODE,
-            "id": "issue-old",
-            "identifier": "ENG-6",
-            "createdAt": "2020-01-01T00:00:00Z",
-        }
-        new_issue = {
-            **ISSUE_NODE,
-            "id": "issue-new",
-            "identifier": "ENG-7",
-            "createdAt": "2024-06-01T00:00:00Z",
-        }
-        search_response = {"searchIssues": {"nodes": [old_issue, new_issue]}}
-        result, _ = _call(
-            "CUSTOM_SEARCH_ISSUES",
-            SearchIssuesInput(query="fix", created_after="2023-01-01"),
-            return_values=[search_response],
-        )
-        identifiers = [i["identifier"] for i in result["issues"]]
-        assert "ENG-7" in identifiers
-        assert "ENG-6" not in identifiers
 
     @pytest.mark.composio
     def test_empty_result(self):

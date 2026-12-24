@@ -516,63 +516,32 @@ class TestLinearSearchIssues:
 
         assert result["query"] == "bug"
         assert result["count"] == 1
-        assert _bodies(proxy)[0]["variables"] == {"query": "bug", "first": 40}
+        assert _bodies(proxy)[0]["variables"] == {"query": "bug", "first": 20}
         assert _operations(proxy) == [(USER_ID, QUERY_SEARCH_ISSUES)]
 
-    # Each filter test lists a rejected issue before a kept one: a rejection must skip, not stop.
-    def test_search_issues_with_team_filter(self, tools, proxy) -> None:
-        other = {"id": "t2", "key": "DES", "name": "Design"}
-        result = self._run(
-            tools,
-            proxy,
-            SearchIssuesInput(query="test", team_id="t1"),
-            _search_node("2", team=other),
-            _search_node("1"),
-        )
-        assert [i["id"] for i in result["issues"]] == ["1"]
+    # Linear cuts the hits to `first`, so a filter applied after the response loses matches.
+    @pytest.mark.parametrize(
+        ("filters", "expected"),
+        [
+            ({"team_id": "t1"}, {"team": {"id": {"eq": "t1"}}}),
+            ({"state_filter": "completed"}, {"state": {"type": {"eq": "completed"}}}),
+            ({"assignee_id": "u1"}, {"assignee": {"id": {"eq": "u1"}}}),
+            ({"priority_filter": "urgent"}, {"priority": {"eq": 1}}),
+            ({"priority_filter": "none"}, {"priority": {"eq": 0}}),
+            ({"created_after": "2024-03-01"}, {"createdAt": {"gte": "2024-03-01"}}),
+            (
+                {"team_id": "t1", "priority_filter": "low"},
+                {"team": {"id": {"eq": "t1"}}, "priority": {"eq": 4}},
+            ),
+        ],
+    )
+    def test_filters_are_applied_by_linear_before_it_cuts_the_page(
+        self, tools, proxy, filters: dict[str, str], expected: dict[str, object]
+    ) -> None:
+        request = SearchIssuesInput.model_validate({"query": "test", **filters})
+        self._run(tools, proxy, request, _search_node("1"))
 
-    def test_search_issues_with_state_filter(self, tools, proxy) -> None:
-        result = self._run(
-            tools,
-            proxy,
-            SearchIssuesInput(query="test", state_filter="completed"),
-            _search_node("2"),
-            _search_node("1", state={"id": "s9", "name": "Done", "type": "completed"}),
-        )
-        assert [i["id"] for i in result["issues"]] == ["1"]
-
-    def test_search_issues_with_assignee_filter(self, tools, proxy) -> None:
-        result = self._run(
-            tools,
-            proxy,
-            SearchIssuesInput(query="test", assignee_id="u1"),
-            _search_node("2", assignee={"id": "u2", "name": "Bob"}),
-            _search_node("3"),
-            _search_node("1", assignee={"id": "u1", "name": "Alice"}),
-        )
-        assert [i["id"] for i in result["issues"]] == ["1"]
-
-    def test_search_issues_with_priority_filter(self, tools, proxy) -> None:
-        result = self._run(
-            tools,
-            proxy,
-            SearchIssuesInput(query="test", priority_filter="urgent"),
-            _search_node("2", priority=3),
-            _search_node("1", priority=1),
-        )
-        assert [i["id"] for i in result["issues"]] == ["1"]
-
-    def test_search_issues_with_created_after(self, tools, proxy) -> None:
-        result = self._run(
-            tools,
-            proxy,
-            SearchIssuesInput(query="test", created_after="2024-03-01"),
-            _search_node("2", createdAt="2024-01-01"),
-            _search_node("undated", createdAt=None),
-            _search_node("1", createdAt="2024-06-01"),
-            _search_node("same_day", createdAt="2024-03-01"),
-        )
-        assert [i["id"] for i in result["issues"]] == ["1", "same_day"]
+        assert _bodies(proxy)[0]["variables"] == {"query": "test", "first": 20, "filter": expected}
 
 
 # =============================================================================
