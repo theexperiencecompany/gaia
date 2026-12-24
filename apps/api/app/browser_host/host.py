@@ -337,7 +337,7 @@ class BrowserHost:
             )
         ).target_id
         sleeper = (
-            PageSleeper(mux, partial(session_page_processes, engine, context_id))
+            PageSleeper(mux, partial(session_page_processes, engine, context_id), engine.tracing)
             if engine.kind is BrowserEngine.CHROMIUM
             else None
         )

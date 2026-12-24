@@ -489,6 +489,7 @@ class StubEngine:
         self.kind = kind
         self.fortress = fortress
         self.root_ws_url = FAKE_ROOT_WS_URL
+        self.tracing = asyncio.Lock()
         self.base_memory_mb = 0.0
         self.sampler = MagicMock(sample=MagicMock(return_value=(512.0, 10.0)))
         self.current_memory_mb: float | None = memory_mb

@@ -37,9 +37,12 @@ FindProcesses = Callable[[], Awaitable[list[psutil.Process]]]
 class PageSleeper:
     """Puts one session's pages to sleep once it goes quiet, and wakes them on its next use."""
 
-    def __init__(self, mux: CdpMux, find: FindProcesses) -> None:
+    def __init__(self, mux: CdpMux, find: FindProcesses, tracing: asyncio.Lock) -> None:
         self._mux = mux
         self._find = find
+        # Held by every process lookup on the engine: a trace waits for all of its processes, so
+        # one stopped mid-trace held every lookup up for 10 seconds.
+        self._tracing = tracing
         self._now = asyncio.get_running_loop().time
         self._last_used = self._last_loaded = self._now()
         # Counts every use, so one during an attempt to sleep calls the attempt off.
@@ -143,9 +146,10 @@ class PageSleeper:
                     error_type=type(exc).__name__,
                 )
             else:
-                if self._uses != uses or self._in_use():
-                    continue
-                self._stop(processes)
+                async with self._tracing:
+                    if self._uses != uses or self._in_use():
+                        continue
+                    self._stop(processes)
             while self._uses == uses:
                 self._changed.clear()
                 await self._changed.wait()
