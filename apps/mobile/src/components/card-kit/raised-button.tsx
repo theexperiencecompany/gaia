@@ -7,12 +7,22 @@ interface RaisedButtonProps {
   label: string;
   onPress: () => void;
   testID?: string;
+  /** Fills the message box's place at the end of a thread, corners and all. */
+  isWide?: boolean;
+  /** Said quietly at its far end, such as how many picks are left. */
+  detail?: string;
 }
 
 const ACCENT = "#00bbff";
 
 /** The web's raised button: the accent lit from above, with a bright top edge. */
-export function RaisedButton({ label, onPress, testID }: RaisedButtonProps) {
+export function RaisedButton({
+  label,
+  onPress,
+  testID,
+  isWide = false,
+  detail,
+}: RaisedButtonProps) {
   return (
     <Pressable
       testID={testID}
@@ -23,21 +33,31 @@ export function RaisedButton({ label, onPress, testID }: RaisedButtonProps) {
       }}
       style={({ pressed }) => [
         styles.button,
+        isWide && styles.wide,
         pressed && { transform: [{ scale: 0.96 }] },
       ]}
     >
       <LinearGradient
         colors={["rgba(255,255,255,0.3)", "rgba(255,255,255,0)"]}
-        style={[StyleSheet.absoluteFill, styles.shine]}
+        style={[
+          StyleSheet.absoluteFill,
+          styles.shine,
+          isWide && styles.wideShine,
+        ]}
       />
-      <Text style={styles.label}>{label}</Text>
+      <Text style={[styles.label, isWide && styles.wideLabel]}>{label}</Text>
+      {detail ? (
+        <Text style={styles.detail} testID="raised-button-detail">
+          {detail}
+        </Text>
+      ) : null}
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   button: {
-    height: 44,
+    minHeight: 44,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 20,
@@ -53,6 +73,17 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
     borderTopWidth: 1,
     borderTopColor: "rgba(255,255,255,0.6)",
+  },
+  wide: { minHeight: 56, borderRadius: 28, paddingVertical: 14 },
+  wideShine: { borderRadius: 27 },
+  wideLabel: { fontSize: 17 },
+  detail: {
+    position: "absolute",
+    right: 22,
+    color: "rgba(0,0,0,0.62)",
+    fontFamily: fonts.medium,
+    fontSize: 14,
+    fontVariant: ["tabular-nums"],
   },
   label: { color: "#000000", fontFamily: fonts.semibold, fontSize: 15 },
 });

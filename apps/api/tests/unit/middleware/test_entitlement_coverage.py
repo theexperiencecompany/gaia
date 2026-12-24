@@ -274,6 +274,31 @@ async def test_llm_spend_under_a_free_prefix_keeps_its_own_gate(gated_client: As
 @pytest.mark.parametrize(
     ("method", "path"),
     [
+        ("GET", "/api/v1/user/me"),
+        ("GET", "/api/v1/onboarding/status"),
+        ("PUT", "/api/v1/onboarding/answers"),
+        ("POST", "/api/v1/onboarding/phase"),
+        ("POST", "/api/v1/onboarding"),
+        ("GET", "/api/v1/payments/plans"),
+        ("GET", "/api/v1/payments/subscription-status"),
+        ("POST", "/api/v1/support/requests"),
+        ("POST", "/api/v1/user/logout"),
+    ],
+)
+async def test_onboarding_up_to_buying_a_plan_needs_no_plan(
+    gated_client: AsyncClient, method: str, path: str
+) -> None:
+    """A 402 from one of these sent new people without Pro past the phone's questions, into a chat they could not use."""
+    response = await gated_client.request(method, path)
+
+    assert response.status_code != 402
+
+
+@pytest.mark.regression
+@pytest.mark.usefixtures("free_caller")
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
         ("GET", "/api/v1/l/abcdefghijk"),
         ("GET", "/api/v1/l/abcdefghijk/download"),
         ("POST", "/api/v1/l/abcdefghijk/opened"),

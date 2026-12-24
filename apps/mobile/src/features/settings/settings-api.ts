@@ -111,7 +111,8 @@ export const activityQuery = {
 
 export const accountQuery = {
   queryKey: ["user", "me"],
-  queryFn: () => api.get<AuthenticatedUserResponse>("/user/me"),
+  queryFn: () =>
+    api.get<AuthenticatedUserResponse>("/user/me", { timeoutMs: 10_000 }),
 };
 
 export const linkedPhonesQuery = {

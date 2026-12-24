@@ -96,6 +96,8 @@ _BESIDE_PASSES = 4
 _APP_SOURCE_VALUES: Final = [
     s.value for s in ConversationSource if SourceCategory.from_source(s) is SourceCategory.UI
 ]
+#: The key of a user message's body that says a link sent it.
+_FIRST_CONTACT: Final = "first_contact"
 _BOT_SOURCE_VALUES: Final = [s.value for s in BOT_CONVERSATION_SOURCES]
 #: The entries that carry follow-up actions: GAIA's replies and notices.
 _FOLLOW_UP_KINDS: frozenset[str] = frozenset({EntryKind.REPLY, EntryKind.NOTICE})
@@ -171,6 +173,29 @@ class ConversationRepository(
     async def count_active(self, user_id: str) -> int:
         """How many active (non-starred, non-bot) conversations the user has."""
         return await self._count(*self._active(user_id))
+
+    async def has_used_gaia(self, user_id: str) -> bool:
+        """Whether the user has ever started something with GAIA, in its own apps or a chat app.
+
+        Threads GAIA opens itself have a purpose. A linked chat app's chat has none, but opens
+        with GAIA's greeting, so it counts once the user writes there: the text a link sends
+        for them (first_contact) is not theirs.
+        """
+        wrote = (
+            select(ENTRIES.id)
+            .where(
+                ENTRIES.conversation_id == _Head.conversation_id,
+                ENTRIES.user_id == user_id,
+                ENTRIES.kind == EntryKind.USER_MESSAGE.value,
+                ENTRIES.body[_FIRST_CONTACT].as_boolean().is_not(True),
+            )
+            .exists()
+        )
+        return await self._exists(
+            _Head.user_id == user_id,
+            _Head.system_purpose.is_(None),
+            or_(_Head.source.not_in(_BOT_SOURCE_VALUES), wrote),
+        )
 
     async def count_non_onboarding(self, user_id: str) -> int:
         """Real (non-onboarding) conversations for a user, the chat-usage signal; a todo's chat is its runs' log."""
