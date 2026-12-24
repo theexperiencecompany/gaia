@@ -69,6 +69,7 @@ from app.override.langgraph_bigtool.agent_config import AgentConfig, HookConfig,
 from app.override.langgraph_bigtool.create_agent import (
     REJECT_UNBOUND_TOOLS_NODE,
     FinishTaskInput,
+    _after_finish_task,
     _after_model_result,
     _after_tools,
     _agent_sticky_key,
@@ -2944,7 +2945,7 @@ class TestWireEdgesPinning:
 
 
 def _ends_on_react(message: AIMessage, _config: RunnableConfig) -> str | None:
-    return "ended" if message.tool_calls[-1]["name"] == "react" else None
+    return "ended" if any(call["name"] == "react" for call in message.tool_calls) else None
 
 
 def _after_calls(*names: str) -> State:
@@ -2960,12 +2961,18 @@ def _after_calls(*names: str) -> State:
     )
 
 
+def _finish_refused_beside(name: str) -> State:
+    [step, ran, _finished] = _after_calls(name, "finish_task")["messages"]
+    refused = ToolMessage(content="no", tool_call_id="c1", name="finish_task", status="error")
+    return _make_state(messages=[step, ran, refused])
+
+
 class TestTheToolsNodeEndsATurnOnlyAfterACallThatEndsIt:
-    def _tools_branch(self, deps: _AgentDeps) -> tuple[Any, list[str]]:
+    def _branch(self, deps: _AgentDeps, after: str) -> tuple[Any, list[str]]:
         builder = MagicMock()
         _wire_edges(builder, deps)
         (branch,) = [
-            call for call in builder.add_conditional_edges.call_args_list if call.args[0] == "tools"
+            call for call in builder.add_conditional_edges.call_args_list if call.args[0] == after
         ]
         return branch.args[1], branch.kwargs["path_map"]
 
@@ -2977,12 +2984,51 @@ class TestTheToolsNodeEndsATurnOnlyAfterACallThatEndsIt:
     ) -> None:
         deps = replace(_make_deps(), turn_ending=_ends_on_react, end_graph_hooks=hooks)
 
-        route, path_map = self._tools_branch(deps)
+        route, path_map = self._branch(deps, "tools")
 
         assert path_map == ["agent", exit_node]
         assert route(_after_calls("react"), {}) == exit_node
         assert route(_after_calls("web_search"), {}) == "agent"
         assert route(_make_state(messages=[HumanMessage(content="hi")]), {}) == "agent"
+
+    @pytest.mark.parametrize(
+        ("beside", "goes_to"), [("react", "end_turn"), ("web_search", "agent")]
+    )
+    def test_a_finish_refused_beside_a_question_leaves_the_ending_to_the_question(
+        self, beside: str, goes_to: str
+    ) -> None:
+        """Regression: the run went back to work over its own question, then reported done."""
+        config: RunnableConfig = {"configurable": {"thread_id": "t1"}}
+        read_with: list[RunnableConfig] = []
+
+        def ends(message: AIMessage, config: RunnableConfig) -> str | None:
+            read_with.append(config)
+            return _ends_on_react(message, config)
+
+        state = _finish_refused_beside(beside)
+
+        assert _after_finish_task("end_turn", nudges=False, turn_ending=ends)(state, config) == (
+            goes_to
+        )
+        assert read_with == [config]
+
+    def test_the_graphs_finish_node_ends_on_the_question_beside_it(self) -> None:
+        route, path_map = self._branch(
+            replace(_make_deps(), turn_ending=_ends_on_react), "finish_task"
+        )
+
+        assert path_map == ["agent", END]
+        assert route(_finish_refused_beside("react"), {}) == END
+
+    def test_a_refused_finish_goes_back_to_work_where_nothing_ends_a_turn(self) -> None:
+        state = _finish_refused_beside("react")
+        alone = _make_state(messages=state["messages"][-1:])
+
+        assert _after_finish_task("end_turn", nudges=False, turn_ending=None)(state, {}) == "agent"
+        assert (
+            _after_finish_task("end_turn", nudges=False, turn_ending=_ends_on_react)(alone, {})
+            == "agent"
+        )
 
     def test_without_turn_endings_the_tools_node_always_returns_to_the_model(self) -> None:
         builder = MagicMock()
