@@ -106,7 +106,7 @@ export default function TaskRow(props: TaskRowProps) {
           {task.parentTitle && (
             <span
               data-full={`in ${task.parentTitle}`}
-              className="max-w-[40%] shrink-0 truncate text-[13px] text-ink-faint"
+              className="max-w-[40%] shrink-0 truncate text-xs text-ink-faint"
             >
               in {task.parentTitle}
             </span>

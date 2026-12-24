@@ -1,7 +1,7 @@
 "use client";
 
-import { surfaceVariants } from "@shared/cards/surface";
 import type { TaskCardData } from "@shared/api/generated";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useRouter } from "next/navigation";
 import { useMemo } from "react";
 import { TaskRows } from "@/features/tasks/components/TaskRows";
@@ -20,12 +20,12 @@ export function TasksCard({ card }: { card: TaskCardData }) {
   if (tasks.length === 0) return null;
   return (
     <div
-        className={surfaceVariants({
-          pad: "none",
-          className:
-            "mt-3 max-h-[400px] w-full max-w-xl overflow-y-auto rounded-bl-none p-2",
-        })}
-      >
+      className={surfaceVariants({
+        pad: "none",
+        className:
+          "mt-3 max-h-[400px] w-full max-w-xl overflow-y-auto rounded-bl-none p-2",
+      })}
+    >
       <TaskRows
         tasks={tasks}
         onToggleDone={(task) => void toggleDone(task)}

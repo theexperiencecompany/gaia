@@ -1,7 +1,7 @@
 "use client";
 
-import { surfaceVariants } from "@shared/cards/surface";
 import { Cancel01Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { TASKS_SINCE } from "@/features/tasks/constants";
@@ -32,7 +32,7 @@ export default function TasksMovedBanner({ tasks }: { tasks: Task[] }) {
         <p className="text-sm font-medium leading-5 text-ink">
           Todos and Workflows are now Tasks
         </p>
-        <p className="text-[13px] leading-5 text-ink-muted">
+        <p className="text-sm leading-5 text-ink-muted">
           Everything you had is here. Your to-dos are on your plate; workflows,
           and anything GAIA was tracking, are on GAIA's.
         </p>

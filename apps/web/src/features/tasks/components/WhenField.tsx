@@ -11,7 +11,6 @@ import { I18nProvider } from "react-aria-components";
 import { calendarVariants } from "@/components/shared/calendarVariants";
 import {
   inputVariants,
-  overlayVariants,
   separatorVariants,
 } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
@@ -46,8 +45,8 @@ import {
 import { getUserHomeTimezone } from "@/lib/timezone";
 import { cn } from "@/lib/utils";
 import {
+  getAllTimezones,
   getTimezoneInfo,
-  getTimezoneList,
   normalizeTimezone,
 } from "@/utils/timezoneUtils";
 
@@ -119,7 +118,7 @@ function DayPick({
     <GaiaButton
       size="sm"
       variant={isSelected ? "primary" : unpicked}
-      tone={isSelected ? "default" : "dim"}
+      tone={isSelected ? "default" : "muted"}
       shape="pill"
       inset="none"
       isIconOnly
@@ -127,7 +126,7 @@ function DayPick({
       aria-pressed={isSelected}
       onPress={onPress}
       className={cn(
-        "size-8 min-w-0 text-[13px] tabular-nums",
+        "size-8 min-w-0 text-xs tabular-nums",
         isSelected && "font-medium",
       )}
     >
@@ -186,7 +185,7 @@ function DatePane({ when, onChange }: { when: TaskWhen; onChange: Change }) {
             tone="body"
             inset="none"
             onPress={() => onChange(inDays(quick.days, time))}
-            className="h-9 min-w-0 text-[13px]"
+            className="h-9 min-w-0 text-sm"
           >
             {quick.label}
           </GaiaButton>
@@ -288,7 +287,7 @@ type Zone = { value: string; label: string; offset: string };
 /** Every zone, worked out once: about 400 of them, each formatted for its offset. */
 let everyZone: Zone[] | undefined;
 const allZones = (): Zone[] => {
-  everyZone ??= getTimezoneList(true).map(({ value, label, offset }) => ({
+  everyZone ??= getAllTimezones().map(({ value, label, offset }) => ({
     value,
     label,
     offset,
@@ -575,18 +574,15 @@ export function WhenPopover({
       <Popover.Content
         placement="bottom start"
         offset={6}
-        className={overlayVariants({
-          surface: "raised",
-          className: shapeVariants({
-            shape: "xl",
-            className: "w-[21rem] overflow-y-auto outline-none",
-          }),
+        className={shapeVariants({
+          shape: "xl",
+          className: "w-[21rem] overflow-y-auto outline-none",
         })}
       >
         <I18nProvider locale={locale}>
           <div className="p-3 leading-5">
             {heading && (
-              <p className="px-1 pb-2 text-[13px] font-medium text-ink-muted">
+              <p className="px-1 pb-2 text-sm font-medium text-ink-muted">
                 {heading}
               </p>
             )}

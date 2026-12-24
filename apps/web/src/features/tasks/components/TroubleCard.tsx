@@ -1,8 +1,8 @@
 "use client";
 
-import { surfaceVariants } from "@shared/cards/surface";
 import { Input, Tooltip } from "@heroui/react";
 import { ArrowUp02Icon, StopCircleIcon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { toneVariants } from "@shared/cards/tone";
 import { type ComponentType, type ReactNode, useState } from "react";
 import { inputVariants } from "@/components/shared/controlVariants";
@@ -83,7 +83,7 @@ export function TroubleCard({
   const [isAsking, setIsAsking] = useState(false);
   return (
     <section className={surfaceVariants({ pad: "none", className: "p-3" })}>
-      <p className="flex items-center gap-1.5 text-[13px] leading-5 font-medium text-warning">
+      <p className="flex items-center gap-1.5 text-sm leading-5 font-medium text-warning">
         <Icon className="size-4 shrink-0" />
         <span title={label} className="truncate">
           {label}
@@ -91,7 +91,7 @@ export function TroubleCard({
       </p>
       <p
         title={line}
-        className="mt-0.5 line-clamp-2 text-[13px] leading-5 text-ink-muted"
+        className="mt-0.5 line-clamp-2 text-sm leading-5 text-ink-muted"
       >
         {line}
       </p>
@@ -123,7 +123,7 @@ export function TroubleCard({
               tone="muted"
               hoverTone="ink"
               onPress={() => setIsAsking(true)}
-              className="ml-auto text-[13px]"
+              className="ml-auto text-sm"
             >
               Ask GAIA
             </GaiaButton>

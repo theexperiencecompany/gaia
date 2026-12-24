@@ -50,7 +50,7 @@ function CopyField({
         onFocus={(event) => event.target.select()}
         className={toneVariants({
           tone: "ink",
-          className: isMono ? "font-mono text-[13px]" : "text-sm",
+          className: isMono ? "font-mono text-xs" : "text-sm",
         })}
       />
       <InputGroup.Suffix>
@@ -104,7 +104,7 @@ export default function WebhookSettings({
     <div className="space-y-2">
       {url ? (
         <div>
-          <p className="px-1 pb-1.5 text-[13px] text-ink-faint">
+          <p className="px-1 pb-1.5 text-sm text-ink-faint">
             This task's link
           </p>
           <CopyField label="Link" value={url} />
@@ -115,7 +115,7 @@ export default function WebhookSettings({
           </p>
         </div>
       ) : (
-        <p className="px-1 text-[13px] leading-5 text-ink-faint">
+        <p className="px-1 text-sm leading-5 text-ink-faint">
           The task gets its own link when you save it. Open it again to copy the
           link.
         </p>
@@ -146,7 +146,7 @@ export default function WebhookSettings({
             }
             placeholder="Paste Stripe's signing secret"
             className={inputVariants({
-              placeholder: "subtle",
+              placeholder: "faint",
               className: toneVariants({ tone: "strong", className: "text-sm" }),
             })}
           />

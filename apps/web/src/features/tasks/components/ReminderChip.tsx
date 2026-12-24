@@ -15,7 +15,7 @@ export function ReminderChip({ onPress }: { onPress: () => void }) {
         hoverTone="ink"
         inset="tight"
         onPress={onPress}
-        className="h-6 min-w-0 gap-1 text-[13px]"
+        className="h-6 min-w-0 gap-1 text-xs"
       >
         <Notification01Icon className="size-3.5" />
         Reminder

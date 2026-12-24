@@ -62,7 +62,7 @@ export default function TaskApps({ task }: { task: Task }) {
                 </span>
                 {app.name}
                 {!app.isConnected && (
-                  <span className="ml-auto text-[13px] text-warning">
+                  <span className="ml-auto text-xs text-warning">
                     Not connected
                   </span>
                 )}

@@ -35,7 +35,7 @@ const subtaskField = (isDone: boolean, className?: string) =>
     variant: "inline",
     placeholder: "faint",
     className: toneVariants({
-      tone: isDone ? "faint" : "bright",
+      tone: isDone ? "faint" : "ink",
       className: cn(
         "h-7 min-w-0 flex-1 truncate text-sm",
         isDone && "line-through decoration-line-strong",
@@ -364,7 +364,7 @@ export default function TaskSubtasks({
             hoverTone="ink"
             inset="none"
             onPress={() => setShowAll(true)}
-            className="h-8 min-w-0 justify-start text-[13px]"
+            className="h-8 min-w-0 justify-start text-sm"
           >
             Show all {rows.length}
           </GaiaButton>

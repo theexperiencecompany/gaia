@@ -30,7 +30,7 @@ export function Section({
             tone="muted"
             hoverTone="ink"
             inset="tight"
-            className="h-8 w-full min-w-0 justify-start gap-1 text-[13px] font-medium"
+            className="h-8 w-full min-w-0 justify-start gap-1 text-sm font-medium"
           >
             {title}
             <Disclosure.Indicator className="size-3.5" />

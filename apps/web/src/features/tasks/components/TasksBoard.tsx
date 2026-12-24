@@ -156,9 +156,7 @@ export default function TasksBoard({
       <main className="h-full w-full overflow-y-auto text-ink">
         <div className="mx-auto w-full max-w-[46rem] space-y-11 px-5 pb-32 pt-16">
           <div className="flex items-center justify-between px-2">
-            <h1 className="text-xl leading-7 font-medium text-ink">
-              Tasks
-            </h1>
+            <h1 className="text-xl leading-7 font-medium text-ink">Tasks</h1>
             <div className="flex items-center gap-1">
               <ViewMenu view={view} apps={appsIn(tasks)} onChange={setView} />
               <LinkButton
@@ -167,7 +165,7 @@ export default function TasksBoard({
                 variant="quiet"
                 tone="muted"
                 hoverTone="ink"
-                className="text-[13px]"
+                className="text-sm"
               >
                 Explore
               </LinkButton>
@@ -177,7 +175,7 @@ export default function TasksBoard({
                 tone="ink"
                 onPress={() => compose()}
                 data-keyboard-shortcut="create-task"
-                className="text-[13px]"
+                className="text-sm"
               >
                 <PlusSignIcon className="size-4" />
                 New task
@@ -275,7 +273,7 @@ export default function TasksBoard({
                   tone="muted"
                   isPending={isFetchingNextPage}
                   onPress={() => void fetchNextPage()}
-                  className="text-[13px]"
+                  className="text-sm"
                 >
                   Show older finished tasks
                 </GaiaButton>

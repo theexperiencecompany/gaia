@@ -17,7 +17,7 @@ export function PropertyRow({
 }) {
   return (
     <div className="grid min-h-9 grid-cols-[6.5rem_1fr] items-center">
-      <span className="flex items-center gap-1 text-[13px] text-ink-faint">
+      <span className="flex items-center gap-1 text-sm text-ink-faint">
         {label}
         {hint && (
           <Tooltip delay={200}>
