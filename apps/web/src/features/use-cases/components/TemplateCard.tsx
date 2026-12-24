@@ -99,11 +99,7 @@ export default function TemplateCard({
   return (
     <Tooltip delay={200} closeDelay={0}>
       <Tooltip.Trigger className="block w-full">{card}</Tooltip.Trigger>
-      <Tooltip.Content
-        placement="top"
-        showArrow
-        className="max-w-xs"
-      >
+      <Tooltip.Content placement="top" showArrow className="max-w-xs">
         <div className="p-2">{summary}</div>
       </Tooltip.Content>
     </Tooltip>
