@@ -231,5 +231,7 @@ class TestDeviceTokensRepository:
         now = datetime.now(UTC)
 
         assert await repo.has_active_since(USER, now - timedelta(minutes=1)) is in_reach
-        assert await repo.has_active_since(USER, now + timedelta(minutes=1)) is False
+        held = await repo.get(TOKEN, user_id=USER)
+        assert held is not None
+        assert await repo.has_active_since(USER, held.updated_at) is False
         assert await repo.has_active_since(OTHER, now - timedelta(minutes=1)) is False
