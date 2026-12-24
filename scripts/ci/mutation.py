@@ -881,8 +881,13 @@ def line_proofs(history: Path) -> dict[str, list[LineProof]]:
     for path in sorted(history.glob(f"*/*/*{PROOFS_SUFFIX}")):
         for module, recorded in json.loads(path.read_text()).items():
             # A run from before lines were kept wrote one hash a module, which matches none now.
-            if isinstance(recorded, list):
-                found.setdefault(module, []).extend(LineProof(**proof) for proof in recorded)
+            if not isinstance(recorded, list):
+                continue
+            known = found.setdefault(module, [])
+            for proof in (LineProof(**fields) for fields in recorded):
+                # Each run carries the proofs of the runs before it: kept once, or they multiply.
+                if proof not in known:
+                    known.append(proof)
     return found
 
 

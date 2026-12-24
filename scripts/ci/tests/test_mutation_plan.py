@@ -944,6 +944,18 @@ class TestReuse:
 
         assert json.loads((tmp_path / "carried.proofs.json").read_text()) == useful
 
+    def test_a_proof_several_runs_carried_is_carried_on_once(
+        self, tmp_path: Path, harness: PlanRun, proven: dict[str, object]
+    ) -> None:
+        """Every plan republished each run's copy, so one proof multiplied by the runs read, every run."""
+        one, other = _proved(tmp_path, proven, [[2, 4]]), _proved(tmp_path, proven, [[5, 9]])
+
+        harness([proven], proofs={"101": [one, other], "205": [one], "309": [one, other]})
+
+        carried = json.loads((tmp_path / "carried.proofs.json").read_text())
+        records = cast("list[dict[str, object]]", carried[REUSED_MODULE])
+        assert sorted(json.dumps(r["lines"]) for r in records) == ["[[2, 4]]", "[[5, 9]]"]
+
     def test_only_the_unproven_modules_are_planned(
         self, tmp_path: Path, harness: PlanRun, proven: dict[str, object]
     ) -> None:
