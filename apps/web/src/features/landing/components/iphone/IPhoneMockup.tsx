@@ -40,24 +40,16 @@ export function IPhoneMockup({
   screenClassName,
   children,
 }: Readonly<IPhoneMockupProps>) {
-  const resolvedTone =
-    statusBarTone === "auto"
-      ? isDarkColor(screenBackground)
-        ? "light"
-        : "dark"
-      : statusBarTone;
-
+  const autoTone = isDarkColor(screenBackground) ? "light" : "dark";
+  const resolvedTone = statusBarTone === "auto" ? autoTone : statusBarTone;
   const resolvedHomeTone =
-    homeIndicatorTone === "auto"
-      ? isDarkColor(screenBackground)
-        ? "light"
-        : "dark"
-      : homeIndicatorTone;
+    homeIndicatorTone === "auto" ? autoTone : homeIndicatorTone;
 
   const fg = resolvedTone === "light" ? "#ffffff" : "#000000";
 
   return (
     <div
+      data-replica
       className={cn(
         "relative inline-block rounded-[56px] bg-void p-2.5",
         "shadow-[0_50px_100px_-20px_rgba(0,0,0,0.35),0_30px_60px_-30px_rgba(0,0,0,0.4),inset_0_0_0_1px_rgba(255,255,255,0.04)]",

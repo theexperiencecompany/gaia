@@ -2,6 +2,7 @@
 
 import { ButtonGroup, Spinner } from "@heroui/react";
 import { ConnectIcon, RedoIcon, RemoveCircleIcon } from "@icons";
+import type { ReactNode } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 
 import { RaisedButton } from "@/components/ui/raised-button";
@@ -42,22 +43,31 @@ export function NotConnectedActions({
   connect,
   remove = null,
 }: Readonly<NotConnectedActionsProps>) {
-  const connectButtonContent = connect.isPending ? (
-    <>
-      <Spinner size="sm" color="current" />
-      Connecting...
-    </>
-  ) : connect.showRetry ? (
-    <>
-      <RedoIcon width={18} height={18} />
-      Retry
-    </>
-  ) : (
-    <>
-      <ConnectIcon width={18} height={18} />
-      Connect
-    </>
-  );
+  let buttonContent: ReactNode;
+  if (connect.isPending) {
+    buttonContent = (
+      <>
+        <Spinner size="sm" color="current" />
+        Connecting...
+      </>
+    );
+  } else if (connect.showRetry) {
+    buttonContent = (
+      <>
+        <RedoIcon width={18} height={18} />
+        Retry
+      </>
+    );
+  } else {
+    buttonContent = (
+      <>
+        <ConnectIcon width={18} height={18} />
+        Connect
+      </>
+    );
+  }
+
+  const connectButtonContent = buttonContent;
 
   if (!connect.showRetry || !remove) {
     return (

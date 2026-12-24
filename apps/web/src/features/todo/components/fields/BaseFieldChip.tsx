@@ -51,6 +51,9 @@ export default function BaseFieldChip({
 
   const hasValue = value !== undefined && value !== null && value !== "";
 
+  let valueLabel = "none selected";
+  if (hasValue) valueLabel = typeof value === "string" ? value : "selected";
+
   return (
     <Popover
       isOpen={isOpen}
@@ -64,7 +67,7 @@ export default function BaseFieldChip({
         tone={hasValue ? "default" : "faint"}
         hoverTone={hasValue ? "none" : "muted"}
         size="sm"
-        aria-label={`${label} selection. Current value: ${hasValue ? (typeof value === "string" ? value : "selected") : "none selected"}`}
+        aria-label={`${label} selection. Current value: ${valueLabel}`}
         className="h-8 min-w-0 gap-1 font-normal transition-colors"
       >
         {icon}

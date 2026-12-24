@@ -73,6 +73,7 @@
 @source "../../../stores/loginModalStore.ts";
 @source "../../../stores/uiStore.ts";
 @source "../../../utils/formatters.ts";
+@source "../../../utils/iconTilt.ts";
 @source "../../../utils/seoUtils.ts";
 @source "../../../utils/useCaseMeta.ts";
 @source "../../../../../../libs/shared/ts/src/index.ts";

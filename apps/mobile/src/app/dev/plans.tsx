@@ -1,14 +1,15 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ScrollView, View } from "react-native";
 import PlanRoute from "@/app/settings/plan";
 import { SafeAreaView } from "@/components/safe-area-view";
 import { answering } from "@/features/billing/dev/preview-client";
+import { previewDesk } from "@/features/billing/dev/preview-desk";
 import { PLAN_STATES, type PlanState } from "@/features/billing/dev/states";
 import { PlanNotice } from "@/features/billing/PlanNotice";
 import { PlanOffer } from "@/features/billing/PlanOffer";
-import { purchaseDesk } from "@/features/billing/purchases";
+import { PurchaseDeskContext } from "@/features/billing/purchase-desk";
 import { SettingsGroup } from "@/features/settings/components/SettingsGroup";
 import { SettingsRow } from "@/features/settings/components/SettingsRow";
 
@@ -22,24 +23,22 @@ const SCREENS = { offer: Offer, plan: PlanRoute, notice: PlanNotice };
 
 function Preview({ state }: { state: PlanState }) {
   const [client] = useState(() => answering(state));
-  const { phase = { name: "idle" } } = state;
-  useEffect(() => {
-    purchaseDesk.usePurchase.setState({ phase });
-    return purchaseDesk.reset;
-  }, [phase]);
+  const [desk] = useState(() => previewDesk(state.phase ?? { name: "idle" }));
   const Screen = SCREENS[state.screen];
   return (
     <QueryClientProvider client={client}>
-      <View
-        className="flex-1 bg-page"
-        style={
-          state.screen === "notice"
-            ? { justifyContent: "flex-end", padding: 16, paddingBottom: 48 }
-            : undefined
-        }
-      >
-        <Screen />
-      </View>
+      <PurchaseDeskContext value={desk}>
+        <View
+          className="flex-1 bg-page"
+          style={
+            state.screen === "notice"
+              ? { justifyContent: "flex-end", padding: 16, paddingBottom: 48 }
+              : undefined
+          }
+        >
+          <Screen />
+        </View>
+      </PurchaseDeskContext>
     </QueryClientProvider>
   );
 }

@@ -593,6 +593,22 @@
           }
         }
       }
+    },
+    {
+      "includes": [
+        "apps/web/**",
+        "apps/bots/**",
+        "libs/**",
+        "packages/**",
+        "verification/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noNestedTernary": "error"
+          }
+        }
+      }
     }
   ]
 }

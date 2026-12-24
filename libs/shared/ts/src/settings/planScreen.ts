@@ -1,5 +1,5 @@
 import type { UserSubscriptionStatus } from "../api/generated";
-import { formatDateUTC } from "../utils/dateUtils";
+import { formatDate } from "../utils/dateUtils";
 import { formatMoney } from "../utils/money";
 
 /** What a person can do about their plan from the phone. */
@@ -50,7 +50,7 @@ const ended = (line: string): PlanScreen => ({
 });
 
 const dayOf = (date: string | null | undefined): string | null =>
-  date ? formatDateUTC(date) : null;
+  date ? formatDate(date) : null;
 
 function applePrice(status: UserSubscriptionStatus): string | null {
   if (!status.price) return null;

@@ -119,7 +119,7 @@ export default function Footer() {
               href="https://twitter.com/madebyexp"
               target="_blank"
               rel="noopener noreferrer"
-              className="flex min-h-6 items-center gap-2 text-sm text-ink transition-colors hover:text-accent"
+              className="flex min-h-6 items-center gap-2 rounded-full bg-glass px-3 py-1 text-sm text-ink transition-colors hover:text-accent"
             >
               {/* Sized to the text's line box so the mark and the wordmark
                   share one height instead of the mark towering over it. */}
@@ -133,7 +133,7 @@ export default function Footer() {
               The Experience Company Inc.
             </Link>
 
-            <div className="flex items-center gap-4 sm:justify-self-end">
+            <div className="flex items-center gap-4 rounded-full bg-glass px-3 py-1.5 sm:justify-self-end">
               {connect.map((link) => (
                 <Link
                   key={link.href}

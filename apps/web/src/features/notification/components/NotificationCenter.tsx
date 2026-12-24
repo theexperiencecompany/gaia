@@ -4,7 +4,7 @@ import { Badge, Popover, Spinner, Tabs, Tooltip } from "@heroui/react";
 import { NotificationIcon } from "@icons";
 import { formatDay } from "@shared/utils";
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { overlayVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { tabsVariants } from "@/components/shared/tabsVariants";
@@ -104,6 +104,52 @@ export function NotificationCenter({
     ]);
   }
 
+  let body: ReactNode;
+  if (loading) {
+    body = (
+      <div className="flex items-center justify-center py-12">
+        <Spinner size="sm" color="accent" />
+      </div>
+    );
+  } else if (filteredNotifications.length === 0) {
+    body = (
+      <div className="flex items-center justify-center px-6 py-12">
+        <NotificationsEmptyState
+          title={
+            activeTab === "unread"
+              ? "No unread notifications"
+              : "No notifications yet"
+          }
+          description={
+            activeTab === "unread"
+              ? "You're all caught up."
+              : "New notifications will show up here."
+          }
+        />
+      </div>
+    );
+  } else {
+    body = (
+      <div className="flex w-full flex-col gap-4 p-3">
+        {[...notificationsByDay].map(([day, group]) => (
+          <section key={day} className="flex flex-col gap-2">
+            <h2 className="px-1 text-xs font-medium text-ink-faint">{day}</h2>
+            {group.map((notification) => (
+              <NotificationCard
+                key={notification.id}
+                notification={notification}
+                tone="inset"
+                clampBody
+                onMarkAsRead={handleMarkAsRead}
+                onRefresh={refetch}
+              />
+            ))}
+          </section>
+        ))}
+      </div>
+    );
+  }
+
   return (
     <div className={`relative ${className}`}>
       <Popover>
@@ -184,46 +230,7 @@ export function NotificationCenter({
           </div>
 
           <ScrollArea className="w-full" viewportClassName="max-h-[60vh]">
-            {loading ? (
-              <div className="flex items-center justify-center py-12">
-                <Spinner size="sm" color="accent" />
-              </div>
-            ) : filteredNotifications.length === 0 ? (
-              <div className="flex items-center justify-center px-6 py-12">
-                <NotificationsEmptyState
-                  title={
-                    activeTab === "unread"
-                      ? "No unread notifications"
-                      : "No notifications yet"
-                  }
-                  description={
-                    activeTab === "unread"
-                      ? "You're all caught up."
-                      : "New notifications will show up here."
-                  }
-                />
-              </div>
-            ) : (
-              <div className="flex w-full flex-col gap-4 p-3">
-                {[...notificationsByDay].map(([day, group]) => (
-                  <section key={day} className="flex flex-col gap-2">
-                    <h2 className="px-1 text-xs font-medium text-ink-faint">
-                      {day}
-                    </h2>
-                    {group.map((notification) => (
-                      <NotificationCard
-                        key={notification.id}
-                        notification={notification}
-                        tone="inset"
-                        clampBody
-                        onMarkAsRead={handleMarkAsRead}
-                        onRefresh={refetch}
-                      />
-                    ))}
-                  </section>
-                ))}
-              </div>
-            )}
+            {body}
           </ScrollArea>
 
           <div className="pb-3">

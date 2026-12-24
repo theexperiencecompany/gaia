@@ -3,7 +3,13 @@
 import { Skeleton } from "@heroui/react";
 import type { FoldedBriefSummary } from "@shared/cards/brief";
 import { useInView } from "motion/react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LETTER_HOVER_EASE } from "@/components/shared/letterMotion";
 import { cn } from "@/lib/utils";
@@ -144,101 +150,110 @@ export function BriefLetter({ brief, trigger }: Readonly<BriefLetterProps>) {
   // The face's canvas keeps what it drew (the face draws first, as a child), so the hold can go.
   useLayoutEffect(() => delivery?.release(), [delivery]);
 
+  let letterPaper: ReactNode;
+  if (edition) {
+    letterPaper = (
+      <BriefTrigger
+        trigger={trigger}
+        onPress={() => {
+          if (faceRef.current)
+            trigger.open(faceRef.current.getBoundingClientRect());
+        }}
+        aria-label={`Open brief: ${headline}`}
+        className={cn(
+          "group relative block h-auto w-full min-w-0 overflow-visible",
+          trigger.isLifted && "invisible",
+        )}
+        style={{ perspective: LETTER_TILT_PERSPECTIVE_PX }}
+      >
+        <span
+          aria-hidden
+          className={cn(
+            "absolute -inset-x-5 -bottom-4 h-10 rounded-[50%] bg-scrim/50 blur-2xl transition-[opacity,scale] duration-300",
+            LETTER_HOVER_EASE,
+            "group-hover:scale-x-105 group-hover:opacity-75",
+          )}
+        />
+        <span
+          aria-hidden
+          className={cn(
+            "absolute inset-x-3 -bottom-1 h-3 rounded-[50%] bg-scrim/55 blur-md transition-opacity duration-300",
+            LETTER_HOVER_EASE,
+            "group-hover:opacity-60",
+          )}
+        />
+        <span
+          className={cn(
+            "relative block origin-top transition-[translate,scale] duration-300 group-hover:-translate-y-0.5 group-active:scale-98",
+            LETTER_HOVER_EASE,
+          )}
+          style={{
+            transform: `rotateX(${LETTER_TILT_DEG}deg)`,
+            transformStyle: "preserve-3d",
+          }}
+        >
+          <span
+            ref={faceRef}
+            className="relative z-10 block overflow-hidden rounded-t-sm"
+            style={{
+              aspectRatio: `${1 / (edition.aspect * edition.shares[0])}`,
+              background: edition.paper,
+              // A hairline of the paper's own colour keeps the tilted edge from picking up the page.
+              boxShadow: `0 0 0 0.5px ${edition.paper}`,
+              outline: "1px solid transparent",
+            }}
+          >
+            <PanelFace bitmap={edition.panels[0]} />
+            <span
+              aria-hidden
+              className="absolute inset-0 opacity-30 mix-blend-multiply"
+              style={{ backgroundImage: PAPER_GRAIN }}
+            />
+            <span
+              aria-hidden
+              className="absolute inset-x-0 top-0 h-px"
+              style={{
+                background: edgeLight("face", edition.isDarkPaper),
+              }}
+            />
+          </span>
+          <RolledEdge edition={edition} />
+          <FoldedPanels edition={edition} />
+        </span>
+      </BriefTrigger>
+    );
+  } else if (!imageUrl || isFailed) {
+    letterPaper = (
+      <GaiaButton
+        variant="default-soft"
+        shape="sm"
+        fullWidth
+        className="h-auto min-h-11 justify-start text-left text-sm whitespace-normal"
+        aria-busy={trigger.isBusy}
+        onPress={() => {
+          if (rootRef.current)
+            trigger.open(rootRef.current.getBoundingClientRect());
+        }}
+      >
+        {headline}
+      </GaiaButton>
+    );
+  } else {
+    letterPaper = (
+      <Skeleton
+        className="w-full rounded-sm"
+        style={{ aspectRatio: `${PLACEHOLDER_ASPECT}` }}
+      />
+    );
+  }
+
   return (
     <div
       ref={rootRef}
       className="w-full pt-1 pb-5"
       style={{ maxWidth: CHAT_LETTER_MAX_WIDTH_PX }}
     >
-      {edition ? (
-        <BriefTrigger
-          trigger={trigger}
-          onPress={() => {
-            if (faceRef.current)
-              trigger.open(faceRef.current.getBoundingClientRect());
-          }}
-          aria-label={`Open brief: ${headline}`}
-          className={cn(
-            "group relative block h-auto w-full min-w-0 overflow-visible",
-            trigger.isLifted && "invisible",
-          )}
-          style={{ perspective: LETTER_TILT_PERSPECTIVE_PX }}
-        >
-          <span
-            aria-hidden
-            className={cn(
-              "absolute -inset-x-5 -bottom-4 h-10 rounded-[50%] bg-scrim/50 blur-2xl transition-[opacity,scale] duration-300",
-              LETTER_HOVER_EASE,
-              "group-hover:scale-x-105 group-hover:opacity-75",
-            )}
-          />
-          <span
-            aria-hidden
-            className={cn(
-              "absolute inset-x-3 -bottom-1 h-3 rounded-[50%] bg-scrim/55 blur-md transition-opacity duration-300",
-              LETTER_HOVER_EASE,
-              "group-hover:opacity-60",
-            )}
-          />
-          <span
-            className={cn(
-              "relative block origin-top transition-[translate,scale] duration-300 group-hover:-translate-y-0.5 group-active:scale-98",
-              LETTER_HOVER_EASE,
-            )}
-            style={{
-              transform: `rotateX(${LETTER_TILT_DEG}deg)`,
-              transformStyle: "preserve-3d",
-            }}
-          >
-            <span
-              ref={faceRef}
-              className="relative z-10 block overflow-hidden rounded-t-sm"
-              style={{
-                aspectRatio: `${1 / (edition.aspect * edition.shares[0])}`,
-                background: edition.paper,
-                // A hairline of the paper's own colour keeps the tilted edge from picking up the page.
-                boxShadow: `0 0 0 0.5px ${edition.paper}`,
-                outline: "1px solid transparent",
-              }}
-            >
-              <PanelFace bitmap={edition.panels[0]} />
-              <span
-                aria-hidden
-                className="absolute inset-0 opacity-30 mix-blend-multiply"
-                style={{ backgroundImage: PAPER_GRAIN }}
-              />
-              <span
-                aria-hidden
-                className="absolute inset-x-0 top-0 h-px"
-                style={{
-                  background: edgeLight("face", edition.isDarkPaper),
-                }}
-              />
-            </span>
-            <RolledEdge edition={edition} />
-            <FoldedPanels edition={edition} />
-          </span>
-        </BriefTrigger>
-      ) : !imageUrl || isFailed ? (
-        <GaiaButton
-          variant="default-soft"
-          shape="sm"
-          fullWidth
-          className="h-auto min-h-11 justify-start text-left text-sm whitespace-normal"
-          aria-busy={trigger.isBusy}
-          onPress={() => {
-            if (rootRef.current)
-              trigger.open(rootRef.current.getBoundingClientRect());
-          }}
-        >
-          {headline}
-        </GaiaButton>
-      ) : (
-        <Skeleton
-          className="w-full rounded-sm"
-          style={{ aspectRatio: `${PLACEHOLDER_ASPECT}` }}
-        />
-      )}
+      {letterPaper}
     </div>
   );
 }

@@ -26,6 +26,7 @@ import {
   useState,
 } from "react";
 import { ToggleButton, ToggleButtonGroup } from "react-aria-components";
+import { chipVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ChevronRight } from "@/components/shared/icons";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -803,7 +804,10 @@ function ChatDemoWindow() {
                   size="lg"
                   variant={activeUseCase === i ? "primary" : "soft"}
                   color="default"
-                  className="select-none"
+                  className={chipVariants({
+                    isOnGlow: activeUseCase !== i,
+                    className: "select-none",
+                  })}
                 >
                   {useCase.label}
                 </Chip>

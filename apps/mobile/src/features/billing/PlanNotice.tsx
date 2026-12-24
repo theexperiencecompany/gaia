@@ -7,13 +7,12 @@ import { useSellsPro } from "./usePlanOptions";
 
 /** The line above the composer when a plan needs attention: no Pro, or a payment that failed. */
 export function PlanNotice() {
-  const { plan, status } = usePlan();
+  const { plan, status, needsAttention } = usePlan();
   const { run } = usePlanActions();
   const sellsPro = useSellsPro();
   const openPlans = useOpenPlans();
-  if (!plan || !status) return null;
+  if (!plan || !status || !needsAttention) return null;
   const isPaying = status.plan_type === "pro";
-  if (isPaying && !plan.problem) return null;
 
   const fix = plan.problem
     ? plan.actions.find(({ kind }) => kind === "apple")

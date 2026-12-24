@@ -118,6 +118,9 @@ function abandonConversation(conversationId: string): void {
   useConversationListStore.getState().removeConversation(conversationId);
 }
 
+/** New chats GAIA has accepted no message in yet. */
+const unaccepted = new Set<string>();
+
 /** Whether GAIA refused a message because its sender has no Pro. */
 const needsPro = (error: unknown): boolean =>
   error instanceof ApiError && error.code === SUBSCRIPTION_REQUIRED_CODE;
@@ -126,14 +129,18 @@ const needsPro = (error: unknown): boolean =>
 function returnToComposer(
   conversationId: string,
   messageId: string,
-  { isNewChat, message }: { isNewChat: boolean; message: TakenDraft },
+  message: TakenDraft,
 ): void {
-  if (isNewChat) abandonConversation(conversationId);
-  else {
-    useLiveConversationStore.getState().withdrawSend(conversationId, messageId);
-    chatPersistence.persist(conversationId, { immediately: true });
-  }
-  useDraftStore.getState().giveBack(message);
+  const { giveBack, moveToNewChat } = useDraftStore.getState();
+  useLiveConversationStore.getState().withdrawSend(conversationId, messageId);
+  giveBack(message, conversationId);
+  const { sends } = liveStore.liveConversation(conversationId);
+  // A new chat goes with its last message: one still on its way needs the chat it was sent in.
+  if (unaccepted.has(conversationId) && Object.keys(sends).length === 0) {
+    unaccepted.delete(conversationId);
+    moveToNewChat(conversationId);
+    abandonConversation(conversationId);
+  } else chatPersistence.persist(conversationId, { immediately: true });
   void queryClient.invalidateQueries({
     queryKey: subscriptionStatusQuery.queryKey,
   });
@@ -168,14 +175,14 @@ export function sendMessage(
     }),
     { start: startConversation, abandon: abandonConversation },
   );
+  if (conversationId === null) unaccepted.add(target);
   delivered.then(
-    () => conversationSync.syncPushed([target]),
+    () => {
+      unaccepted.delete(target);
+      return conversationSync.syncPushed([target]);
+    },
     (error: unknown) => {
-      if (needsPro(error))
-        returnToComposer(target, messageId, {
-          isNewChat: conversationId === null,
-          message,
-        });
+      if (needsPro(error)) returnToComposer(target, messageId, message);
       else console.warn("[chat] send failed:", error);
     },
   );

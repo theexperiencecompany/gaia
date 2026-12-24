@@ -213,13 +213,14 @@ class LongMemEvalSuite(Suite):
 
         if not self._backend_ready:
             from scripts.memory_benchmark import longmemeval as lme
+            from scripts.memory_benchmark.extraction_meter import meter_extraction
+            from scripts.memory_benchmark.replay import benchmark_clock
 
             lme.init_postgresql_engine()
             lme.register_llm_providers()
-
-            from scripts.memory_benchmark.extraction_meter import meter_extraction
-
             meter_extraction(tracker)
+            # Open for the process: every case sets its own date.
+            benchmark_clock()
             self._backend_ready = True
 
         try:

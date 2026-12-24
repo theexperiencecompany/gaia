@@ -1,8 +1,9 @@
 import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
 import { AppState } from "react-native";
+import { chatDb } from "@/features/chat/chat-db";
 import { clearChats } from "@/features/chat/chat-stores";
-import { useDraftStore } from "@/features/chat/draft-store";
+import { forgetDrafts } from "@/features/chat/draft-store";
 import { ApiError } from "@/lib/api";
 import { AUTH_REDIRECT_URI, CLOUD_API_ORIGIN } from "@/lib/constants";
 import { getDeviceInfo } from "@/lib/device-info";
@@ -12,6 +13,7 @@ import {
   currentSession,
   isPhoneToken,
   isSamePerson,
+  personOf,
   type Session,
   useSessionStore,
 } from "@/lib/session";
@@ -40,15 +42,27 @@ WebBrowser.maybeCompleteAuthSession();
 function forgetPerson(): void {
   queryClient.clear();
   clearChats();
-  useDraftStore.setState(useDraftStore.getInitialState(), true);
+  forgetDrafts();
+}
+
+/** Whether what this phone saved is someone else's. An older version did not say whose; it is the person's it kept signed in. */
+function isAnothers(session: Session): boolean {
+  const owner = chatDb.owner();
+  return owner !== null && owner !== personOf(session);
 }
 
 // In the same tick as the change, so nothing of the last person's is fetched or saved in between.
 useSessionStore.subscribe(({ session, status }, previous) => {
+  if (status === "loading") return;
   const wasLoading = previous.status === "loading" && !previous.session;
-  // What the phone saved is the restored person's own; without one, it is nobody's.
-  if (wasLoading && status !== "signedOut") return;
-  if (wasLoading || !isSamePerson(session, previous.session)) forgetPerson();
+  // The app may have been closed after a new person was stored and before the last one's was cleared.
+  const isKept =
+    session !== null &&
+    (wasLoading
+      ? !isAnothers(session)
+      : isSamePerson(session, previous.session));
+  if (!isKept) forgetPerson();
+  if (session && (wasLoading || !isKept)) chatDb.setOwner(personOf(session));
 });
 
 async function persist(session: Session): Promise<Session> {

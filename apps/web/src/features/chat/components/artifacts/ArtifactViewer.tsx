@@ -2,6 +2,7 @@
 
 import { Spinner } from "@heroui/react";
 import { Cancel01Icon, Download02Icon } from "@icons";
+import type { ReactNode } from "react";
 import { usePanelDrawsClose } from "@/components/layout/sidebar/RightSidebarSlot";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
@@ -24,6 +25,19 @@ export function ArtifactViewer({
   const { data, isPending, error } = useArtifact(artifactId);
   const closeSidebar = useCloseRightSidebar();
   const drawsClose = usePanelDrawsClose();
+
+  let artifactBody: ReactNode;
+  if (isPending) {
+    artifactBody = (
+      <div className="flex justify-center p-10">
+        <Spinner size="sm" />
+      </div>
+    );
+  } else if (error) {
+    artifactBody = <p className="p-6 text-sm text-danger">{error.message}</p>;
+  } else {
+    artifactBody = <LazyArtifactRenderer program={data.program} />;
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-inset">
@@ -56,15 +70,7 @@ export function ArtifactViewer({
         )}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        {isPending ? (
-          <div className="flex justify-center p-10">
-            <Spinner size="sm" />
-          </div>
-        ) : error ? (
-          <p className="p-6 text-sm text-danger">{error.message}</p>
-        ) : (
-          <LazyArtifactRenderer program={data.program} />
-        )}
+        {artifactBody}
       </div>
     </div>
   );

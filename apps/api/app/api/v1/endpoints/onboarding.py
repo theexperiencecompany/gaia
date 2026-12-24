@@ -45,7 +45,7 @@ from app.services.analytics_service import capture
 from app.services.composio.composio_service import get_composio_service
 from app.services.onboarding.onboarding_service import (
     complete_onboarding,
-    get_user_onboarding_status,
+    get_own_onboarding_status,
     record_onboarding_step,
     reset_onboarding,
     save_onboarding_answers,
@@ -180,7 +180,7 @@ async def get_onboarding_status(
         onboarding={"operation": "get_status"},
     )
     try:
-        status = await get_user_onboarding_status(user.user_id)
+        status = await get_own_onboarding_status(user.user_id)
         log.set(onboarding={"operation": "get_status", "is_complete": status.completed})
         return status
     except Exception as e:

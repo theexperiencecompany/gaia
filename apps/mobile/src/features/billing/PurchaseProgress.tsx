@@ -1,4 +1,4 @@
-import type { UserSubscriptionStatus } from "@gaia/shared/api/generated";
+import type { Seller } from "@gaia/shared/api/generated";
 import type { PurchasePhase } from "@gaia/shared/billing";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
@@ -13,10 +13,8 @@ import { haptics } from "@/ui/haptics";
 import { fonts, themedStyles } from "@/ui/theme";
 import { OfferSheet, TITLE_GROWTH } from "./OfferSheet";
 import { sayOtherAccount } from "./other-account";
-import { purchaseDesk } from "./purchases";
+import { usePurchaseDesk } from "./purchase-desk";
 import { usePlan } from "./usePlan";
-
-type Seller = NonNullable<UserSubscriptionStatus["seller"]>;
 
 type ShownPhase = Exclude<
   PurchasePhase,
@@ -72,6 +70,7 @@ export function PurchaseProgress({ phase, onDone }: PurchaseProgressProps) {
   const router = useRouter();
   const motion = useMotion();
   const { status } = usePlan();
+  const { settleUnfinished } = usePurchaseDesk();
   const words =
     phase.name === "other-account"
       ? {
@@ -95,7 +94,7 @@ export function PurchaseProgress({ phase, onDone }: PurchaseProgressProps) {
     confirming: null,
     unconfirmed: {
       label: "Try again",
-      onPress: () => void purchaseDesk.settleUnfinished(),
+      onPress: () => void settleUnfinished(),
     },
     "other-account": { label: "Sign out", onPress: confirmSignOut },
     waiting: { label: "Done", onPress: onDone },

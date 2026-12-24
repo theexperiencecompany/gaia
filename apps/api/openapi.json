@@ -18019,31 +18019,26 @@
         "type": "object"
       },
       "MemoryForgetCard": {
-        "description": "A memory forgotten, and why.",
+        "description": "What the user had GAIA forget.",
         "properties": {
+          "about": {
+            "title": "About",
+            "type": "string"
+          },
           "action": {
             "const": "forget",
             "default": "forget",
             "title": "Action",
             "type": "string"
           },
-          "memory_id": {
-            "title": "Memory Id",
-            "type": "string"
-          },
           "message": {
             "title": "Message",
-            "type": "string"
-          },
-          "reason": {
-            "title": "Reason",
             "type": "string"
           }
         },
         "required": [
           "action",
-          "memory_id",
-          "reason",
+          "about",
           "message"
         ],
         "title": "MemoryForgetCard",
@@ -35275,7 +35270,7 @@
                 "type": "null"
               }
             ],
-            "description": "A second seller this person is paying at the same time"
+            "description": "A second seller that will also charge this person again"
           },
           "can_downgrade": {
             "default": true,

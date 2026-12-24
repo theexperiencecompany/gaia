@@ -65,11 +65,7 @@ export default function TableOfContents({
                 }}
                 className={cn(
                   "block border-l py-1 text-sm leading-snug transition-colors duration-150",
-                  heading.level === 1
-                    ? "pl-3"
-                    : heading.level === 2
-                      ? "pl-3"
-                      : "pl-6",
+                  heading.level <= 2 ? "pl-3" : "pl-6",
                   isActive
                     ? "border-l-ink-faint text-ink"
                     : "border-l-transparent text-ink-faint hover:border-l-line-strong hover:text-ink-body",

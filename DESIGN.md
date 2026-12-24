@@ -560,6 +560,7 @@ Add it once: a value on the owning variant function in `src/components/shared/`,
 
 - Lint (`lint-node`): `checks.mjs heroui-style-overrides` and `checks.mjs heroui-usage` (v3 APIs only, controls with their parts, wrappers over bare components).
 - Web tests: `css-token-completeness` (every `var(--x)` the shipped sheets read is defined) and `tailwind-source-globs` (the area sheets are fresh and every source exists).
+- Every rendered screen, light and dark (`mise web:screens`, and `web-screens` in the merge queue): no box the shade of what it sits on, no grey outside the approved few, no shadow, no faded icon, no text that is hard to read.
 - Before merging a UI change, run `mise web:visual:review <base>` on the M4 and read the `review.html` it writes.
 
 ## Components

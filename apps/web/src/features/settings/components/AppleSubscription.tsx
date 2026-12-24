@@ -25,7 +25,13 @@ export function AppleSubscription({ status }: AppleSubscriptionProps) {
 
   return (
     <SettingsPage>
-      <div className={surfaceVariants({ tone: "panel", className: "px-5" })}>
+      <div
+        className={surfaceVariants({
+          tone: "panel",
+          pad: "none",
+          className: "px-5 py-4",
+        })}
+      >
         <div className="flex items-start justify-between">
           <div>
             <p className="text-xs font-medium text-ink-faint">Current Plan</p>

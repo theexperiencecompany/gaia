@@ -1,68 +1,95 @@
 /* A surface is never the shade of what it sits on: each theme has two sheets and they alternate,
    however deep. In light, grey on white and white on grey. In dark the outermost surface is the low
    sheet or the high one, and that decides which the odd levels inside it take. It is written on a
-   surface's children, so each surface takes its shade from what is behind it; a longer chain is more
+   surface's children, so each surface takes its shade from what is behind it; a deeper level is more
    specific, so the depth decides. __tests__/surface-nesting.test.ts keeps the list of surfaces whole. */
 @layer base {
+  /* The sheets as the colour table has them, kept under names no surface restates. */
+  :root {
+    --sheet-page: var(--color-page);
+    --sheet: var(--color-panel);
+    --sheet-high: var(--color-card);
+    --sheet-field: var(--color-input);
+  }
+
   /* A button on a notice of its own colour. */
   .bg-success-soft > * {
-    --color-success-soft: light-dark(#ffffff, rgb(52 211 153 / 0.15));
+    --color-success-soft: light-dark(var(--sheet-page), rgb(52 211 153 / 0.15));
     --success-soft: var(--color-success-soft);
   }
   .bg-warning-soft > * {
-    --color-warning-soft: light-dark(#ffffff, rgb(251 191 36 / 0.15));
+    --color-warning-soft: light-dark(var(--sheet-page), rgb(251 191 36 / 0.15));
     --warning-soft: var(--color-warning-soft);
   }
   .bg-danger-soft > * {
-    --color-danger-soft: light-dark(#ffffff, rgb(248 113 113 / 0.15));
+    --color-danger-soft: light-dark(var(--sheet-page), rgb(248 113 113 / 0.15));
     --danger-soft: var(--color-danger-soft);
   }
   .bg-accent-soft > * {
-    --color-accent-soft: light-dark(#ffffff, rgb(0 187 255 / 0.2));
+    --color-accent-soft: light-dark(var(--sheet-page), rgb(0 187 255 / 0.2));
     --accent-soft: var(--color-accent-soft);
   }
 
-  :is(.bg-sidebar, .bg-panel, .bg-inset, .bg-pane, .bg-glass, .bg-sunken, .tooltip, .popover, .dropdown__popover, .select__popover, .combo-box__popover, .modal__dialog:not(.gaia-modal-bare)):not(:is(.bg-sidebar, .bg-panel, .bg-card, .bg-inset, .bg-raised, .bg-input, .bg-pane, .bg-glass, .bg-sunken, .imessage-from-them, .tooltip, .popover, .dropdown__popover, .select__popover, .combo-box__popover, .modal__dialog:not(.gaia-modal-bare)) *) > * {
-    --dark-odd: #27272a;
-    --dark-even: #18181b;
-  }
-  :is(.bg-card, .bg-raised, .bg-input, .imessage-from-them):not(:is(.bg-sidebar, .bg-panel, .bg-card, .bg-inset, .bg-raised, .bg-input, .bg-pane, .bg-glass, .bg-sunken, .imessage-from-them, .tooltip, .popover, .dropdown__popover, .select__popover, .combo-box__popover, .modal__dialog:not(.gaia-modal-bare)) *) > * {
-    --dark-odd: #18181b;
-    --dark-even: #27272a;
+  /* Every surface on a surface is the sheet its level takes; --here is set by the levels below. */
+  :is(.bg-sidebar, .bg-panel, .bg-card, .bg-inset, .bg-raised, .bg-input, .bg-pane, .bg-glass, .bg-sunken, .imessage-from-them, .tooltip:not(.gaia-overlay-bare), .popover:not(.gaia-overlay-bare), .dropdown__popover, .select__popover, .combo-box__popover, .modal__dialog:not(.gaia-modal-bare)) > * {
+    --color-sidebar: var(--here);
+    --color-panel: var(--here);
+    --color-card: var(--here);
+    --color-inset: var(--here);
+    --color-raised: var(--here);
+    --color-pane: light-dark(var(--here), rgb(24 24 27 / 0.7));
+    --color-sunken: light-dark(var(--here), #09090b);
+    --color-input: var(--here-field);
+    --field-background: var(--here-field);
+    --gaia-field-translucent: var(--here-field);
+    --surface: var(--here);
+    --surface-secondary: var(--here);
+    --surface-tertiary: var(--here);
   }
 
-  :is(.bg-sidebar, .bg-panel, .bg-card, .bg-inset, .bg-raised, .bg-input, .bg-pane, .bg-glass, .bg-sunken, .imessage-from-them, .tooltip, .popover, .dropdown__popover, .select__popover, .combo-box__popover, .modal__dialog:not(.gaia-modal-bare)) > *,
-  :is(.bg-sidebar, .bg-panel, .bg-card, .bg-inset, .bg-raised, .bg-input, .bg-pane, .bg-glass, .bg-sunken, .imessage-from-them, .tooltip, .popover, .dropdown__popover, .select__popover, .combo-box__popover, .modal__dialog:not(.gaia-modal-bare)) :is(.bg-sidebar, .bg-panel, .bg-card, .bg-inset, .bg-raised, .bg-input, .bg-pane, .bg-glass, .bg-sunken, .imessage-from-them, .tooltip, .popover, .dropdown__popover, .select__popover, .combo-box__popover, .modal__dialog:not(.gaia-modal-bare)) :is(.bg-sidebar, .bg-panel, .bg-card, .bg-inset, .bg-raised, .bg-input, .bg-pane, .bg-glass, .bg-sunken, .imessage-from-them, .tooltip, .popover, .dropdown__popover, .select__popover, .combo-box__popover, .modal__dialog:not(.gaia-modal-bare)) > *,
-  :is(.bg-sidebar, .bg-panel, .bg-card, .bg-inset, .bg-raised, .bg-input, .bg-pane, .bg-glass, .bg-sunken, .imessage-from-them, .tooltip, .popover, .dropdown__popover, .select__popover, .combo-box__popover, .modal__dialog:not(.gaia-modal-bare)) :is(.bg-sidebar, .bg-panel, .bg-card, .bg-inset, .bg-raised, .bg-input, .bg-pane, .bg-glass, .bg-sunken, .imessage-from-them, .tooltip, .popover, .dropdown__popover, .select__popover, .combo-box__popover, .modal__dialog:not(.gaia-modal-bare)) :is(.bg-sidebar, .bg-panel, .bg-card, .bg-inset, .bg-raised, .bg-input, .bg-pane, .bg-glass, .bg-sunken, .imessage-from-them, .tooltip, .popover, .dropdown__popover, .select__popover, .combo-box__popover, .modal__dialog:not(.gaia-modal-bare)) :is(.bg-sidebar, .bg-panel, .bg-card, .bg-inset, .bg-raised, .bg-input, .bg-pane, .bg-glass, .bg-sunken, .imessage-from-them, .tooltip, .popover, .dropdown__popover, .select__popover, .combo-box__popover, .modal__dialog:not(.gaia-modal-bare)) :is(.bg-sidebar, .bg-panel, .bg-card, .bg-inset, .bg-raised, .bg-input, .bg-pane, .bg-glass, .bg-sunken, .imessage-from-them, .tooltip, .popover, .dropdown__popover, .select__popover, .combo-box__popover, .modal__dialog:not(.gaia-modal-bare)) > * {
-    --color-sidebar: light-dark(#ffffff, var(--dark-odd));
-    --color-panel: light-dark(#ffffff, var(--dark-odd));
-    --color-card: light-dark(#ffffff, var(--dark-odd));
-    --color-inset: light-dark(#ffffff, var(--dark-odd));
-    --color-raised: light-dark(#ffffff, var(--dark-odd));
-    --color-pane: light-dark(#ffffff, rgb(24 24 27 / 0.7));
-    --color-sunken: light-dark(#ffffff, #09090b);
-    --color-input: light-dark(#ffffff, var(--dark-odd));
-    --field-background: var(--color-input);
-    --gaia-field-translucent: var(--color-input);
-    --surface: var(--color-panel);
-    --surface-secondary: var(--color-panel);
-    --surface-tertiary: var(--color-card);
+  :is(.bg-sidebar, .bg-panel, .bg-inset, .bg-pane, .bg-glass, .bg-sunken, .tooltip:not(.gaia-overlay-bare), .popover:not(.gaia-overlay-bare), .dropdown__popover, .select__popover, .combo-box__popover, .modal__dialog:not(.gaia-modal-bare)):not(:is(.bg-sidebar, .bg-panel, .bg-card, .bg-inset, .bg-raised, .bg-input, .bg-pane, .bg-glass, .bg-sunken, .imessage-from-them, .tooltip:not(.gaia-overlay-bare), .popover:not(.gaia-overlay-bare), .dropdown__popover, .select__popover, .combo-box__popover, .modal__dialog:not(.gaia-modal-bare)) *) > * {
+    --dark-odd: var(--sheet-high);
+    --dark-even: var(--sheet);
   }
-  :is(.bg-sidebar, .bg-panel, .bg-card, .bg-inset, .bg-raised, .bg-input, .bg-pane, .bg-glass, .bg-sunken, .imessage-from-them, .tooltip, .popover, .dropdown__popover, .select__popover, .combo-box__popover, .modal__dialog:not(.gaia-modal-bare)) :is(.bg-sidebar, .bg-panel, .bg-card, .bg-inset, .bg-raised, .bg-input, .bg-pane, .bg-glass, .bg-sunken, .imessage-from-them, .tooltip, .popover, .dropdown__popover, .select__popover, .combo-box__popover, .modal__dialog:not(.gaia-modal-bare)) > *,
-  :is(.bg-sidebar, .bg-panel, .bg-card, .bg-inset, .bg-raised, .bg-input, .bg-pane, .bg-glass, .bg-sunken, .imessage-from-them, .tooltip, .popover, .dropdown__popover, .select__popover, .combo-box__popover, .modal__dialog:not(.gaia-modal-bare)) :is(.bg-sidebar, .bg-panel, .bg-card, .bg-inset, .bg-raised, .bg-input, .bg-pane, .bg-glass, .bg-sunken, .imessage-from-them, .tooltip, .popover, .dropdown__popover, .select__popover, .combo-box__popover, .modal__dialog:not(.gaia-modal-bare)) :is(.bg-sidebar, .bg-panel, .bg-card, .bg-inset, .bg-raised, .bg-input, .bg-pane, .bg-glass, .bg-sunken, .imessage-from-them, .tooltip, .popover, .dropdown__popover, .select__popover, .combo-box__popover, .modal__dialog:not(.gaia-modal-bare)) :is(.bg-sidebar, .bg-panel, .bg-card, .bg-inset, .bg-raised, .bg-input, .bg-pane, .bg-glass, .bg-sunken, .imessage-from-them, .tooltip, .popover, .dropdown__popover, .select__popover, .combo-box__popover, .modal__dialog:not(.gaia-modal-bare)) > *,
-  :is(.bg-sidebar, .bg-panel, .bg-card, .bg-inset, .bg-raised, .bg-input, .bg-pane, .bg-glass, .bg-sunken, .imessage-from-them, .tooltip, .popover, .dropdown__popover, .select__popover, .combo-box__popover, .modal__dialog:not(.gaia-modal-bare)) :is(.bg-sidebar, .bg-panel, .bg-card, .bg-inset, .bg-raised, .bg-input, .bg-pane, .bg-glass, .bg-sunken, .imessage-from-them, .tooltip, .popover, .dropdown__popover, .select__popover, .combo-box__popover, .modal__dialog:not(.gaia-modal-bare)) :is(.bg-sidebar, .bg-panel, .bg-card, .bg-inset, .bg-raised, .bg-input, .bg-pane, .bg-glass, .bg-sunken, .imessage-from-them, .tooltip, .popover, .dropdown__popover, .select__popover, .combo-box__popover, .modal__dialog:not(.gaia-modal-bare)) :is(.bg-sidebar, .bg-panel, .bg-card, .bg-inset, .bg-raised, .bg-input, .bg-pane, .bg-glass, .bg-sunken, .imessage-from-them, .tooltip, .popover, .dropdown__popover, .select__popover, .combo-box__popover, .modal__dialog:not(.gaia-modal-bare)) :is(.bg-sidebar, .bg-panel, .bg-card, .bg-inset, .bg-raised, .bg-input, .bg-pane, .bg-glass, .bg-sunken, .imessage-from-them, .tooltip, .popover, .dropdown__popover, .select__popover, .combo-box__popover, .modal__dialog:not(.gaia-modal-bare)) :is(.bg-sidebar, .bg-panel, .bg-card, .bg-inset, .bg-raised, .bg-input, .bg-pane, .bg-glass, .bg-sunken, .imessage-from-them, .tooltip, .popover, .dropdown__popover, .select__popover, .combo-box__popover, .modal__dialog:not(.gaia-modal-bare)) > * {
-    --color-sidebar: light-dark(#f7f6f4, var(--dark-even));
-    --color-panel: light-dark(#f7f6f4, var(--dark-even));
-    --color-card: light-dark(#f7f6f4, var(--dark-even));
-    --color-inset: light-dark(#f7f6f4, var(--dark-even));
-    --color-raised: light-dark(#f7f6f4, var(--dark-even));
-    --color-pane: light-dark(#f7f6f4, rgb(24 24 27 / 0.7));
-    --color-sunken: light-dark(#f7f6f4, #09090b);
-    --color-input: light-dark(#ece9e5, var(--dark-even));
-    --field-background: var(--color-input);
-    --gaia-field-translucent: var(--color-input);
-    --surface: var(--color-panel);
-    --surface-secondary: var(--color-panel);
-    --surface-tertiary: var(--color-card);
+  :is(.bg-card, .bg-raised, .bg-input, .imessage-from-them):not(:is(.bg-sidebar, .bg-panel, .bg-card, .bg-inset, .bg-raised, .bg-input, .bg-pane, .bg-glass, .bg-sunken, .imessage-from-them, .tooltip:not(.gaia-overlay-bare), .popover:not(.gaia-overlay-bare), .dropdown__popover, .select__popover, .combo-box__popover, .modal__dialog:not(.gaia-modal-bare)) *) > * {
+    --dark-odd: var(--sheet);
+    --dark-even: var(--sheet-high);
+  }
+
+  :is(.bg-sidebar, .bg-panel, .bg-card, .bg-inset, .bg-raised, .bg-input, .bg-pane, .bg-glass, .bg-sunken, .imessage-from-them, .tooltip:not(.gaia-overlay-bare), .popover:not(.gaia-overlay-bare), .dropdown__popover, .select__popover, .combo-box__popover, .modal__dialog:not(.gaia-modal-bare)) {
+    > * {
+      --here: light-dark(var(--sheet-page), var(--dark-odd));
+      --here-field: light-dark(var(--sheet-page), var(--dark-odd));
+    }
+    :is(.bg-sidebar, .bg-panel, .bg-card, .bg-inset, .bg-raised, .bg-input, .bg-pane, .bg-glass, .bg-sunken, .imessage-from-them, .tooltip:not(.gaia-overlay-bare), .popover:not(.gaia-overlay-bare), .dropdown__popover, .select__popover, .combo-box__popover, .modal__dialog:not(.gaia-modal-bare)) {
+      > * {
+        --here: light-dark(var(--sheet), var(--dark-even));
+        --here-field: light-dark(var(--sheet-field), var(--dark-even));
+      }
+      :is(.bg-sidebar, .bg-panel, .bg-card, .bg-inset, .bg-raised, .bg-input, .bg-pane, .bg-glass, .bg-sunken, .imessage-from-them, .tooltip:not(.gaia-overlay-bare), .popover:not(.gaia-overlay-bare), .dropdown__popover, .select__popover, .combo-box__popover, .modal__dialog:not(.gaia-modal-bare)) {
+        > * {
+          --here: light-dark(var(--sheet-page), var(--dark-odd));
+          --here-field: light-dark(var(--sheet-page), var(--dark-odd));
+        }
+        :is(.bg-sidebar, .bg-panel, .bg-card, .bg-inset, .bg-raised, .bg-input, .bg-pane, .bg-glass, .bg-sunken, .imessage-from-them, .tooltip:not(.gaia-overlay-bare), .popover:not(.gaia-overlay-bare), .dropdown__popover, .select__popover, .combo-box__popover, .modal__dialog:not(.gaia-modal-bare)) {
+          > * {
+            --here: light-dark(var(--sheet), var(--dark-even));
+            --here-field: light-dark(var(--sheet-field), var(--dark-even));
+          }
+          :is(.bg-sidebar, .bg-panel, .bg-card, .bg-inset, .bg-raised, .bg-input, .bg-pane, .bg-glass, .bg-sunken, .imessage-from-them, .tooltip:not(.gaia-overlay-bare), .popover:not(.gaia-overlay-bare), .dropdown__popover, .select__popover, .combo-box__popover, .modal__dialog:not(.gaia-modal-bare)) {
+            > * {
+              --here: light-dark(var(--sheet-page), var(--dark-odd));
+              --here-field: light-dark(var(--sheet-page), var(--dark-odd));
+            }
+            :is(.bg-sidebar, .bg-panel, .bg-card, .bg-inset, .bg-raised, .bg-input, .bg-pane, .bg-glass, .bg-sunken, .imessage-from-them, .tooltip:not(.gaia-overlay-bare), .popover:not(.gaia-overlay-bare), .dropdown__popover, .select__popover, .combo-box__popover, .modal__dialog:not(.gaia-modal-bare)) {
+              > * {
+                --here: light-dark(var(--sheet), var(--dark-even));
+                --here-field: light-dark(var(--sheet-field), var(--dark-even));
+              }
+            }
+          }
+        }
+      }
+    }
   }
 }

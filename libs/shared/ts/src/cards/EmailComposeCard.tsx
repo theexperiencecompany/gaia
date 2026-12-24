@@ -386,6 +386,7 @@ export function EmailComposeCard({
   // Card starts expanded; users can collapse it to a compact header.
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isSending, setIsSending] = useState(false);
+  const sendLabel = emailData.draft_id ? "Send Draft" : "Send";
   const [errors, setErrors] = useState<Record<string, string>>({});
   // Bumped every time the edit modal opens so it remounts with a fresh draft.
   const [editSession, setEditSession] = useState(0);
@@ -517,11 +518,7 @@ export function EmailComposeCard({
               className="font-medium"
               variant="primary"
             >
-              {isSending
-                ? "Sending..."
-                : emailData.draft_id
-                  ? "Send Draft"
-                  : "Send"}
+              {isSending ? "Sending..." : sendLabel}
             </Button>
           </Box>
         </Collapse>

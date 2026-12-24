@@ -1,6 +1,6 @@
 import asyncio
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any, assert_never
 
@@ -198,6 +198,13 @@ class NotificationOrchestrator:
                     "notification": self._serialize_notification(record).model_dump(mode="json"),
                 },
             )
+        if isinstance(target, Phone) and any(
+            tried.channel_type is NotificationChannel.MOBILE and not tried.reached_user
+            for tried in outcomes
+        ):
+            elsewhere = await self._send_elsewhere(request)
+            if elsewhere is not None:
+                return elsewhere
         return Notified(
             record=record,
             target=target,
@@ -249,23 +256,20 @@ class NotificationOrchestrator:
             channels.append(target.channel)
         return list(dict.fromkeys(channels)), target
 
-    async def notify_next_place(
-        self, notification_id: str, user_id: str, *, skip_phone: bool = False
-    ) -> None:
-        """Send a stored notification no phone took to where the user is reached now, once.
-
-        A phone still in reach has had its try, unless skip_phone says none could be sent to.
-        The inbox holds it already.
-        """
+    async def notify_next_place(self, notification_id: str, user_id: str) -> None:
+        """Send a stored notification no phone took to the user's next place, once; the inbox holds it already."""
         record = await self.storage.get_notification(notification_id, user_id)
-        target = await self._proactive_target(user_id, skip_phone=skip_phone)
-        if record is None or target.channel in (
-            NotificationChannel.INAPP,
-            NotificationChannel.MOBILE,
-        ):
-            return
-        elsewhere = [ChannelConfig(channel_type=target.channel)]
-        await self.notify(record.original_request.model_copy(update={"channels": elsewhere}))
+        if record is not None:
+            await self._send_elsewhere(record.original_request)
+
+    async def _send_elsewhere(self, request: NotificationRequest) -> Notified | None:
+        """Send news no phone took to the chat app the user is reached on without one; None when there is none."""
+        target = await self._proactive_target(request.user_id, skip_phone=True)
+        if isinstance(target, InApp):
+            return None
+        channels = [ChannelConfig(channel_type=target.channel)]
+        notified = await self.notify(request.model_copy(update={"channels": channels}))
+        return replace(notified, target=target)
 
     def _can_send(self, channel_type: DeliveryChannelType, request: NotificationRequest) -> bool:
         """Whether a channel the request names exists and takes this request; the inbox always does."""

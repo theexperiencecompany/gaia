@@ -466,6 +466,7 @@ export const InfisicalSetupStep: React.FC<{
       {fields.map((field, idx) => {
         const isSensitive =
           field.key.includes("SECRET") || field.key.includes("TOKEN");
+        const shown = isSensitive ? "*".repeat(8) : values[field.key];
         return (
           <Box key={field.key} flexDirection="column" marginBottom={1}>
             <Box>
@@ -494,11 +495,7 @@ export const InfisicalSetupStep: React.FC<{
             ) : (
               <Box marginLeft={2}>
                 <Text color={values[field.key] ? "green" : "gray"}>
-                  {values[field.key]
-                    ? isSensitive
-                      ? `✓ ${"*".repeat(8)}`
-                      : `✓ ${values[field.key]}`
-                    : "(not set)"}
+                  {values[field.key] ? `✓ ${shown}` : "(not set)"}
                 </Text>
               </Box>
             )}
@@ -619,6 +616,9 @@ const EnvGroupConfigStep: React.FC<{
         {category.variables.map((envVar, idx) => {
           const isActive = idx === activeIndex;
           const hasDefault = !!envVar.defaultValue;
+          const emptyHint = envVar.required
+            ? "Enter a value (required)"
+            : "Press Enter to skip";
 
           return (
             <Box key={envVar.name} flexDirection="column" marginBottom={1}>
@@ -654,11 +654,7 @@ const EnvGroupConfigStep: React.FC<{
                     }}
                     onSubmit={handleFieldSubmit}
                     placeholder={
-                      hasDefault
-                        ? `Default: ${envVar.defaultValue}`
-                        : envVar.required
-                          ? "Enter a value (required)"
-                          : "Press Enter to skip"
+                      hasDefault ? `Default: ${envVar.defaultValue}` : emptyHint
                     }
                   />
                 </Box>
@@ -1049,6 +1045,7 @@ const EnvConfigStep: React.FC<{
   };
 
   const hasDefault = !!currentVar.defaultValue;
+  const emptyHint = currentVar.required ? "required" : "skip with Enter";
 
   return (
     <Box
@@ -1091,11 +1088,7 @@ const EnvConfigStep: React.FC<{
           }}
           onSubmit={handleSubmit}
           placeholder={
-            hasDefault
-              ? `Default: ${currentVar.defaultValue}`
-              : currentVar.required
-                ? "required"
-                : "skip with Enter"
+            hasDefault ? `Default: ${currentVar.defaultValue}` : emptyHint
           }
         />
       </Box>

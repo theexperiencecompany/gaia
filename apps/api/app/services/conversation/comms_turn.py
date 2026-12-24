@@ -80,11 +80,8 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
         source = await _reply_surface(claim, said)
         pinned = next((message for message in reversed(said) if message.selected_tool), None)
         # Work that finished with no one asking switched no surface, so it gets no presence note.
-        presence = (
-            await presence_before(claim.user_id, said[-1] if said else None)
-            if said or fired
-            else None
-        )
+        last_said = said[-1] if said else None
+        presence = await presence_before(claim.user_id, last_said) if said or fired else None
         if said:
             schedule_last_active_touch(claim.user_id, claim.conversation_id)
         todo_id = await conversation_repository.get_todo_id(

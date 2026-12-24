@@ -9,7 +9,11 @@ import {
   conversationActions,
   useOpenedConversationSync,
 } from "@/features/chat/conversation-sync";
-import { useDraftStore } from "@/features/chat/draft-store";
+import {
+  useDraft,
+  useDraftStore,
+  useWritten,
+} from "@/features/chat/draft-store";
 import { waitingAsks } from "@/features/chat/gaia/asks";
 import { tapOnFirstChip } from "@/features/chat/gaia/first-chat";
 import { useChatActivity } from "@/features/chat/gaia/useChatActivity";
@@ -48,7 +52,8 @@ export function ChatScreen() {
     (state) => state.activeConversationId,
   );
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const draft = useDraftStore((state) => state.draft);
+  const draft = useDraft();
+  const { attachments, tool } = useWritten();
   const setDraft = useDraftStore((state) => state.setDraft);
   const inputRef = useRef<TextInputRef>(null);
 
@@ -78,10 +83,9 @@ export function ChatScreen() {
   const firstChat = account?.onboarding?.getting_started_conversation_id;
 
   const handleSend = () => {
-    const { attachments, tool, take } = useDraftStore.getState();
     const hasFile = attachments.some(({ uploaded }) => uploaded !== null);
     if (!draft.trim() && !hasFile && !tool) return;
-    sendMessage(activeId, take());
+    sendMessage(activeId, useDraftStore.getState().take());
   };
 
   const handleStop = () => {
@@ -120,7 +124,6 @@ export function ChatScreen() {
     Keyboard.dismiss();
     showConversation(null);
     setDrawerOpen(false);
-    setDraft("");
     requestAnimationFrame(() => inputRef.current?.focus());
   };
 
@@ -128,14 +131,13 @@ export function ChatScreen() {
     Keyboard.dismiss();
     showConversation(id);
     setDrawerOpen(false);
-    setDraft("");
   };
 
   if (!session) return null;
 
-  const isNewChat = activeId === null;
-  const loadingConversation =
-    !isNewChat && rows.length === 0 && opened.isLoading;
+  // Only a new chat, or one known to be empty, starts with a greeting.
+  const isEmpty = activeId === null || opened.isSuccess;
+  const unloaded = opened.isError && !opened.isFetching ? "failed" : "loading";
 
   return (
     <ChatDrawer
@@ -153,7 +155,8 @@ export function ChatScreen() {
     >
       <ChatStage
         rows={rows}
-        emptyMode={loadingConversation ? "loading" : "new"}
+        emptyMode={isEmpty ? "new" : unloaded}
+        onReload={() => void opened.refetch()}
         draft={draft}
         onChangeDraft={setDraft}
         onSend={handleSend}

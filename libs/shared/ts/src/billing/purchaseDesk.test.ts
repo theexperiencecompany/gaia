@@ -22,9 +22,11 @@ function counter() {
         sold: [],
       }),
     ),
-    unfinished: async () => held.filter(({ id }) => !finished.includes(id)),
+    unfinished: vi.fn(async () =>
+      held.filter(({ id }) => !finished.includes(id)),
+    ),
     owned: async () => [...owned],
-    sync: vi.fn(async () => undefined),
+    sync: vi.fn(async () => true),
     finish: vi.fn(async ({ id }: StorePurchase) => {
       finished.push(id);
     }),
@@ -34,18 +36,20 @@ function counter() {
     record: vi.fn(async (_signed: string) => active),
   };
   const onPro = vi.fn();
+  const onError = vi.fn();
   const desk = createPurchaseDesk({
     store,
     server,
     alreadyPays: (error) => error === ALREADY,
     onPro,
-    onError: () => undefined,
+    onError,
   });
   return {
     desk,
     store,
     server,
     onPro,
+    onError,
     held,
     owned,
     finished,
@@ -124,7 +128,7 @@ describe("buying Pro on the phone", () => {
 
   // The store's listener reports a purchase once, so buying again after a refund heard nothing.
   it.each([
-    ["not_active", { name: "failed", reason: "store" }],
+    ["not_active", { name: "failed", reason: "unsure" }],
     ["active", { name: "done" }],
   ] as const)(
     "answers when the store hands back a purchase it had already reported: %s",
@@ -164,6 +168,42 @@ describe("buying Pro on the phone", () => {
     },
   );
 
+  // "You haven't been charged" was said about errors that come after Apple took the money.
+  it("does not say what was charged when the store cannot tell", async () => {
+    shop.store.buy.mockRejectedValueOnce(new Error("network-error"));
+    await shop.desk.buy("monthly", "mobile_paywall");
+    expect(shop.phase()).toEqual({ name: "failed", reason: "unsure" });
+  });
+
+  it("does not say what was charged when GAIA cannot check what is already paid for", async () => {
+    shop.owned.push(BOUGHT);
+    shop.server.record.mockRejectedValueOnce(new Error("offline"));
+    await shop.desk.buy("monthly", "mobile_paywall");
+    expect(shop.phase()).toEqual({ name: "failed", reason: "unsure" });
+    expect(shop.store.buy).not.toHaveBeenCalled();
+  });
+
+  it("replaces a failure with the purchase that came through after it", async () => {
+    shop.store.buy.mockRejectedValueOnce(new Error("network-error"));
+    await shop.desk.buy("monthly", "mobile_paywall");
+
+    await shop.desk.purchased({ ...BOUGHT, isPending: true });
+    expect(shop.phase()).toEqual({ name: "waiting" });
+
+    shop.desk.reset();
+    shop.store.buy.mockRejectedValueOnce(new Error("network-error"));
+    await shop.desk.buy("monthly", "mobile_paywall");
+    await shop.desk.purchased(BOUGHT);
+    expect(shop.phase()).toEqual({ name: "done" });
+  });
+
+  it("lets the person try again after a failure", async () => {
+    shop.store.buy.mockResolvedValueOnce({ refused: "failed" });
+    await shop.desk.buy("monthly", "mobile_paywall");
+    await shop.desk.buy("monthly", "mobile_paywall");
+    expect(shop.store.buy).toHaveBeenCalledTimes(2);
+  });
+
   it("waits for an approval, and turns Pro on when it comes", async () => {
     shop.store.buy.mockResolvedValueOnce({ refused: "waiting" });
     await shop.desk.buy("monthly", "mobile_paywall");
@@ -202,6 +242,66 @@ describe("buying Pro on the phone", () => {
     await shop.desk.buy("monthly", "mobile_paywall");
     expect(shop.phase()).toEqual({ name: "failed", reason: "server" });
     expect(shop.store.buy).not.toHaveBeenCalled();
+  });
+
+  // A purchase kept from before can land while Subscribe is still asking GAIA.
+  it.each([
+    ["fails", () => Promise.reject(new Error("offline"))],
+    [
+      "answers",
+      () => Promise.resolve({ product_id: "pro", account_token: "me" }),
+    ],
+    ["says they already pay", () => Promise.reject(ALREADY)],
+  ])(
+    "keeps a purchase that landed first when the start of the next one %s",
+    async (_, prepared) => {
+      shop.server.prepare.mockImplementationOnce(async () => {
+        await shop.desk.purchased(BOUGHT);
+        return prepared();
+      });
+      await shop.desk.buy("monthly", "mobile_paywall");
+      expect(shop.phase()).toEqual({ name: "done" });
+      expect(shop.store.buy).not.toHaveBeenCalled();
+    },
+  );
+
+  it("shows a purchase under way again when the offer is opened again", async () => {
+    let answer: (response: ApplePurchaseResponse) => void = () => undefined;
+    shop.server.record.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    await shop.desk.buy("monthly", "mobile_paywall");
+    const sold = shop.desk.purchased(BOUGHT);
+    shop.desk.reset();
+    expect(shop.phase()).toEqual({ name: "confirming" });
+    answer(active);
+    await sold;
+    expect(shop.phase()).toEqual({ name: "done" });
+    shop.desk.reset();
+    expect(shop.phase()).toEqual({ name: "idle" });
+  });
+
+  it("offers the plans again when the store holds nothing that is still unconfirmed", async () => {
+    shop.server.record.mockRejectedValueOnce(new Error("offline"));
+    await shop.desk.buy("monthly", "mobile_paywall");
+    await shop.desk.purchased(BOUGHT);
+    shop.desk.reset();
+    expect(shop.phase()).toEqual({ name: "unconfirmed" });
+    await shop.desk.settleUnfinished();
+    expect(shop.phase()).toEqual({ name: "idle" });
+  });
+
+  it("stays unconfirmed while the store cannot be read", async () => {
+    shop.server.record.mockRejectedValueOnce(new Error("offline"));
+    await shop.desk.buy("monthly", "mobile_paywall");
+    await shop.desk.purchased(BOUGHT);
+    const failure = new Error("no store");
+    shop.store.unfinished.mockRejectedValueOnce(failure);
+    await shop.desk.settleUnfinished();
+    expect(shop.phase()).toEqual({ name: "unconfirmed" });
+    expect(shop.onError).toHaveBeenLastCalledWith(expect.any(String), failure);
   });
 
   it("takes one purchase at a time", async () => {
@@ -251,7 +351,11 @@ describe("restoring a purchase", () => {
     shop.owned.push(BOUGHT);
     shop.server.record.mockRejectedValueOnce(new Error("offline"));
     expect(await shop.desk.restore()).toEqual({ name: "unreachable" });
-    shop.store.sync.mockRejectedValueOnce(new Error("cancelled"));
+    shop.store.sync.mockResolvedValueOnce(false);
     expect(await shop.desk.restore()).toEqual({ name: "closed" });
+    shop.onError.mockClear();
+    shop.store.sync.mockRejectedValueOnce(new Error("no store"));
+    expect(await shop.desk.restore()).toEqual({ name: "no-store" });
+    expect(shop.onError).toHaveBeenCalledOnce();
   });
 });

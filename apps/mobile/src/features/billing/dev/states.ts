@@ -145,6 +145,9 @@ export const PLAN_STATES = {
   }),
   waiting: offer("Waiting for approval", { phase: { name: "waiting" } }),
   declined: offer("Declined", { phase: { name: "failed", reason: "store" } }),
+  unsure: offer("Perhaps charged", {
+    phase: { name: "failed", reason: "unsure" },
+  }),
   blocked: offer("Purchases turned off", {
     phase: { name: "failed", reason: "blocked" },
   }),

@@ -30,7 +30,8 @@ import { settleSignOuts } from "@/features/auth/owed-sign-outs";
 import { usePurchaseUpdates } from "@/features/billing/purchases";
 import { useSellsPro } from "@/features/billing/usePlanOptions";
 import { NotificationHost } from "@/features/notifications/components/NotificationHost";
-import { noteTouch, SelfUpdate } from "@/features/updates/SelfUpdate";
+import { SelfUpdate } from "@/features/updates/SelfUpdate";
+import { noteTouch } from "@/features/updates/self-updater";
 import { queryClient } from "@/lib/query-client";
 import { useSessionStore } from "@/lib/session";
 // Applies the saved theme as it loads, before anything draws.

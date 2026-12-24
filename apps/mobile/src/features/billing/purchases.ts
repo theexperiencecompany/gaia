@@ -7,7 +7,9 @@ import { useEffect } from "react";
 import { AppState } from "react-native";
 import { subscriptionStatusQuery } from "@/features/settings/settings-api";
 import { ApiError, api } from "@/lib/api";
+import { holdWhile } from "@/lib/holds";
 import { queryClient } from "@/lib/query-client";
+import { onPersonChange } from "@/lib/session";
 import { listenToStore, store } from "./store";
 
 const HTTP_CONFLICT = 409;
@@ -15,19 +17,33 @@ const HTTP_CONFLICT = 409;
 const report = (what: string, error: unknown) =>
   console.warn(`[billing] ${what}:`, error);
 
-/** The one place this phone buys Pro. */
-export const purchaseDesk = createPurchaseDesk({
+/** Fail a request once its person is gone: apiRequest never answers it, and its purchase must be tried again. */
+function whileSignedIn<T>(request: Promise<T>): Promise<T> {
+  let stopWatching: () => void = () => undefined;
+  const gone = new Promise<never>((_, reject) => {
+    stopWatching = onPersonChange(() =>
+      reject(new Error("someone else is signed in, or no one")),
+    );
+  });
+  return Promise.race([request, gone]).finally(() => stopWatching());
+}
+
+const desk = createPurchaseDesk({
   store,
   server: {
     prepare: (billing_cycle, source) =>
-      api.post<PreparedApplePurchase>("/payments/apple/prepare", {
-        billing_cycle,
-        source,
-      }),
+      whileSignedIn(
+        api.post<PreparedApplePurchase>("/payments/apple/prepare", {
+          billing_cycle,
+          source,
+        }),
+      ),
     record: (signed_transaction) =>
-      api.post<ApplePurchaseResponse>("/payments/apple/transactions", {
-        signed_transaction,
-      }),
+      whileSignedIn(
+        api.post<ApplePurchaseResponse>("/payments/apple/transactions", {
+          signed_transaction,
+        }),
+      ),
   },
   alreadyPays: (error) =>
     error instanceof ApiError && error.status === HTTP_CONFLICT,
@@ -41,10 +57,18 @@ export const purchaseDesk = createPurchaseDesk({
   onError: report,
 });
 
-const settle = () =>
-  void purchaseDesk
-    .settleUnfinished()
-    .catch((error: unknown) => report("could not read the store", error));
+onPersonChange(desk.forget);
+
+/** The one place this phone buys Pro. The app never restarts on a new version while it is at work. */
+export const purchaseDesk: typeof desk = {
+  ...desk,
+  buy: (...order) => holdWhile(desk.buy(...order)),
+  purchased: (purchase) => holdWhile(desk.purchased(purchase)),
+  settleUnfinished: () => holdWhile(desk.settleUnfinished()),
+  restore: () => holdWhile(desk.restore()),
+};
+
+const settle = () => void purchaseDesk.settleUnfinished();
 
 /** Take every purchase the store reports while someone is signed in, and any it kept from before. */
 export function usePurchaseUpdates(isSelling: boolean): void {

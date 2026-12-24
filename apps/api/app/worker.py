@@ -56,6 +56,7 @@ from app.workers.tasks import (
     execute_workflow_by_id,
     fill_missing_vectors,
     generate_workflow_steps,
+    learn_memory_patterns,
     process_gmail_emails_to_memory,
     process_onboarding_intelligence_task,
     process_reminder,
@@ -200,6 +201,7 @@ _run_nurture_sequence_task = arq_task(run_nurture_sequence_task)
 _promote_usage_badges = arq_task(promote_usage_badges)
 _sweep_abandoned_imessage_registrations = arq_task(sweep_abandoned_imessage_registrations)
 _sweep_expired_memories = arq_task(sweep_expired_memories)
+_learn_memory_patterns = arq_task(learn_memory_patterns)
 _fill_missing_vectors = arq_task(fill_missing_vectors)
 _sweep_expired_briefings = arq_task(sweep_expired_briefings)
 _replay_missed_apple_notifications = arq_task(replay_missed_apple_notifications)
@@ -301,6 +303,7 @@ TASK_FUNCTIONS: list[WorkerFunction] = [
     _promote_usage_badges,
     _sweep_abandoned_imessage_registrations,
     _sweep_expired_memories,
+    _learn_memory_patterns,
     _fill_missing_vectors,
     _replay_missed_apple_notifications,
     _sweep_expired_briefings,
@@ -447,6 +450,14 @@ WorkerSettings.cron_jobs = [
         _sweep_expired_memories,
         hour=2,  # Daily at 02:00 UTC, before the session/checkpoint prunes
         minute=0,
+        second=0,
+    ),
+    # What users keep doing, concluded from what they did. After the sweep, so an expired
+    # or duplicate memory is not counted as another time it happened.
+    cron(
+        _learn_memory_patterns,
+        hour=2,
+        minute=20,
         second=0,
     ),
     # Vectors the pgvector write path missed (a failed embed, rows the previous release wrote

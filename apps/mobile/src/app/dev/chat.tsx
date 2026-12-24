@@ -41,6 +41,7 @@ function MadeUpChat({ state }: { state: ChatStateName }) {
         setDraft("");
       }}
       onStop={stop}
+      onReload={() => router.replace(`/dev/chat?state=${state}`)}
       onRetry={() => send("Try again")}
       onFollowUp={(action) => {
         if (tapOnFirstChip(action, moment.rows) === "send") send(action);

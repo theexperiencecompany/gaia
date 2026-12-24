@@ -12,6 +12,7 @@ import { surfaceVariants } from "@shared/cards/surface";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { IconTile } from "@/components/shared/IconTile";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
+import { iconTilt } from "@/utils/iconTilt";
 import {
   DEMO_COMMUNITY_WORKFLOWS,
   DEMO_USER_WORKFLOWS,
@@ -36,12 +37,7 @@ function DemoWorkflowIcons({
           key={category}
           className="relative flex min-w-8 items-center justify-center"
           style={{
-            rotate:
-              displayIcons.length > 1
-                ? index % 2 === 0
-                  ? "8deg"
-                  : "-8deg"
-                : "0deg",
+            rotate: iconTilt(index, displayIcons.length),
             zIndex: index,
           }}
         >

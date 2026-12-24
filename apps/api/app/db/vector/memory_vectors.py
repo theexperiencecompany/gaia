@@ -15,44 +15,21 @@ import uuid
 from sqlalchemy import (
     ColumnElement,
     delete,
-    exists,
     func,
     select,
 )
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.constants.memory import HNSW_EF_SEARCH, HNSW_ITERATIVE_SCAN
-from app.db.live_parents import live_parents
+from app.db.memory_scope import EVERYTHING, RecallScope, TimeWindow
 from app.db.pgvector import cosine_distance, cosine_similarity, model_vector
-from app.db.tables.conversations import ConversationRow
 from app.db.tables.memory import (
-    MemoryConversationChunk,
     MemoryEmbedding,
     MemoryEpisode,
     MemoryEpisodeEmbedding,
     MemoryRecord,
 )
 from app.memory.pg_store._session import memory_session
-
-
-@dataclass(frozen=True)
-class ConversationChunk:
-    """A verbatim window of one conversation, ready to store."""
-
-    id: str
-    conversation_id: str
-    date: date
-    content: str
-    embedding: Sequence[float]
-
-
-@dataclass(frozen=True)
-class ChunkHit:
-    """A stored conversation chunk and its similarity to the query."""
-
-    date: date
-    content: str
-    similarity: float
 
 
 @dataclass(frozen=True)
@@ -97,21 +74,24 @@ async def nearest_memories(
     n: int,
     *,
     min_similarity: float | None = None,
-) -> list[tuple[str, float]]:
-    """Return up to n (memory_id, cosine similarity) of the user's current memories, best first.
+    scope: RecallScope = EVERYTHING,
+) -> list[tuple[MemoryRecord, float]]:
+    """Return up to n (memory, cosine similarity) of the user's current memories, best first.
 
-    Forgotten, expired and superseded memories never match; min_similarity drops weaker matches.
+    Forgotten, expired and superseded memories never match; min_similarity drops weaker
+    matches and scope those outside it.
     """
     distance = cosine_distance(model_vector(MemoryEmbedding.embedding, model), query)
     statement = (
-        select(MemoryEmbedding.memory_id, (1 - distance).label("similarity"))
-        .join(MemoryRecord)
+        select(MemoryRecord, (1 - distance).label("similarity"))
+        .join(MemoryEmbedding)
         .where(
             MemoryEmbedding.user_id == user_id,
             MemoryEmbedding.model == model,
             MemoryRecord.is_latest.is_(True),
             MemoryRecord.is_forgotten.is_(False),
             _not_expired(),
+            *scope.filters(),
         )
         .order_by(distance)
         .limit(n)
@@ -127,24 +107,8 @@ async def nearest_memories(
         )
         rows = (await session.execute(statement)).all()
     # relaxed_order may return near-ties out of order; the caller gets best first.
-    hits = [(str(memory_id), float(score)) for memory_id, score in rows]
+    hits = [(record, float(score)) for record, score in rows]
     return sorted(hits, key=lambda hit: hit[1], reverse=True)
-
-
-async def has_memories(user_id: str, model: str) -> bool:
-    """Whether the user has any live memory embedded under model."""
-    statement = select(
-        exists().where(
-            MemoryEmbedding.user_id == user_id,
-            MemoryEmbedding.model == model,
-            MemoryRecord.id == MemoryEmbedding.memory_id,
-            MemoryRecord.is_latest.is_(True),
-            MemoryRecord.is_forgotten.is_(False),
-            _not_expired(),
-        )
-    )
-    async with memory_session() as session:
-        return bool((await session.execute(statement)).scalar())
 
 
 async def upsert_episode(
@@ -174,7 +138,12 @@ async def upsert_episode(
 
 
 async def nearest_episodes(
-    user_id: str, model: str, query: Sequence[float], n: int
+    user_id: str,
+    model: str,
+    query: Sequence[float],
+    n: int,
+    *,
+    window: TimeWindow = TimeWindow(),
 ) -> list[EpisodeHit]:
     """Return up to n of the user's summarized days most similar to the query, best first."""
     similarity = cosine_similarity(model_vector(MemoryEpisodeEmbedding.embedding, model), query)
@@ -185,6 +154,7 @@ async def nearest_episodes(
             MemoryEpisodeEmbedding.user_id == user_id,
             MemoryEpisodeEmbedding.model == model,
             MemoryEpisode.summary.is_not(None),
+            *window.covers_day(MemoryEpisode.date),
         )
         .order_by(similarity.desc())
         .limit(n)
@@ -197,87 +167,9 @@ async def nearest_episodes(
     ]
 
 
-async def upsert_conversation_chunks(
-    user_id: str, model: str, chunks: Sequence[ConversationChunk]
-) -> None:
-    """Store conversation chunks under model, replacing any earlier copy of the same chunk.
-
-    A chunk of a conversation the user deleted while it was being embedded is not stored.
-    """
-    if not chunks:
-        return
-    async with memory_session() as session:
-        live = set(
-            await session.scalars(
-                live_parents(
-                    ConversationRow.conversation_id,
-                    ConversationRow.user_id,
-                    user_id,
-                    {chunk.conversation_id for chunk in chunks},
-                )
-            )
-        )
-        kept = [chunk for chunk in chunks if chunk.conversation_id in live]
-        if kept:
-            statement = pg_insert(MemoryConversationChunk).values(
-                [
-                    {
-                        "id": chunk.id,
-                        "model": model,
-                        "user_id": user_id,
-                        "conversation_id": chunk.conversation_id,
-                        "date": chunk.date,
-                        "content": chunk.content,
-                        "embedding": list(chunk.embedding),
-                    }
-                    for chunk in kept
-                ]
-            )
-            await session.execute(
-                statement.on_conflict_do_update(
-                    index_elements=[MemoryConversationChunk.id, MemoryConversationChunk.model],
-                    set_={
-                        "content": statement.excluded.content,
-                        "embedding": statement.excluded.embedding,
-                    },
-                )
-            )
-        await session.commit()
-
-
-async def nearest_conversation_chunks(
-    user_id: str, model: str, query: Sequence[float], n: int
-) -> list[ChunkHit]:
-    """Return up to n of the user's conversation chunks most similar to the query, best first."""
-    similarity = cosine_similarity(model_vector(MemoryConversationChunk.embedding, model), query)
-    statement = (
-        select(MemoryConversationChunk.date, MemoryConversationChunk.content, similarity)
-        .where(MemoryConversationChunk.user_id == user_id, MemoryConversationChunk.model == model)
-        .order_by(similarity.desc())
-        .limit(n)
-    )
-    async with memory_session() as session:
-        rows = (await session.execute(statement)).all()
-    return [
-        ChunkHit(date=day, content=content, similarity=float(score)) for day, content, score in rows
-    ]
-
-
-async def delete_conversation_chunks(user_id: str, conversation_id: str) -> None:
-    """Hard-delete the verbatim chunks of one conversation under every model."""
-    async with memory_session() as session:
-        await session.execute(
-            delete(MemoryConversationChunk).where(
-                MemoryConversationChunk.user_id == user_id,
-                MemoryConversationChunk.conversation_id == conversation_id,
-            )
-        )
-        await session.commit()
-
-
 async def delete_user(user_id: str) -> None:
-    """Hard-delete every vector the user has, under every model."""
+    """Hard-delete the vector of every memory and day the user has, under every model."""
     async with memory_session() as session:
-        for table in (MemoryEmbedding, MemoryEpisodeEmbedding, MemoryConversationChunk):
+        for table in (MemoryEmbedding, MemoryEpisodeEmbedding):
             await session.execute(delete(table).where(table.user_id == user_id))
         await session.commit()

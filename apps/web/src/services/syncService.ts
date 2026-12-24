@@ -4,7 +4,10 @@ import {
   createConversationSync,
 } from "@shared/conversation/live";
 import { chatApi } from "@/features/chat/api/chatApi";
-import { applyConversationPages } from "@/features/chat/live/connection";
+import {
+  applyConversationPages,
+  isConversationOpen,
+} from "@/features/chat/live/connection";
 import type { RequestOrigin } from "@/lib/api/typed.types";
 import { db } from "@/lib/db/chatDb";
 import { useChatStore } from "@/stores/chatStore";
@@ -30,8 +33,10 @@ const sync = createConversationSync<RequestOrigin>({
   fetchChanged: (items, origin = {}) =>
     chatApi.batchSyncConversations(items, origin),
   markRead: (id) => chatApi.markAsRead(id),
-  isVisible: () =>
-    document.visibilityState === "visible" && document.hasFocus(),
+  isVisible: (id) =>
+    isConversationOpen(id) &&
+    document.visibilityState === "visible" &&
+    document.hasFocus(),
   applyPages: (pages) => applyConversationPages(pages),
 });
 

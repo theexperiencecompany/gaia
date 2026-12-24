@@ -2,16 +2,17 @@
 
 from datetime import UTC, datetime
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from langchain_core.messages import AIMessage
 from pydantic import ValidationError
 import pytest
 
 from app.constants.memory import MemoryKind, MemoryShelfLife
-from app.memory.extraction import ExtractionContext, extract_memories
+from app.memory import extraction
+from app.memory.extraction import ExtractionContext, MemoryExtractionError, extract_memories
 from app.memory.schemas import ExtractedMemoryBatch
-from tests.helpers import BindableToolsFakeModel, captured_wide_event
+from tests.helpers import BindableToolsFakeModel, captured_wide_event, last_await
 
 pytestmark = pytest.mark.unit
 
@@ -95,6 +96,25 @@ async def test_a_rejected_fact_is_counted_on_the_wide_event_with_its_reason() ->
     assert warning["reasons"] == ["facts.0.kind: Input should be 'fact' or 'experience'"]
 
 
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    "stated", ["2027-03-12", "2027-03-12T00:00:00", "2027-03-12T00:00:00+05:30"]
+)
+async def test_a_dated_fact_is_storable_and_keeps_the_day_the_model_stated(stated: str) -> None:
+    """A date with no zone was refused by the database, which lost the whole batch."""
+    batch = await _extract_from_reply(
+        {
+            "facts": [
+                _fact("Nadia's birthday is March 12.", kind="fact", shelf_life="durable")
+                | {"occurred_start": stated, "occurred_end": stated}
+            ]
+        }
+    )
+
+    midnight = datetime(2027, 3, 12, tzinfo=UTC)
+    assert (batch.facts[0].occurred_start, batch.facts[0].occurred_end) == (midnight, midnight)
+
+
 async def test_a_batch_with_only_valid_facts_rejects_nothing() -> None:
     async with captured_wide_event() as event:
         batch = await _extract_from_reply(
@@ -108,15 +128,14 @@ async def test_a_batch_with_only_valid_facts_rejects_nothing() -> None:
 async def test_a_malformed_batch_outside_the_facts_still_fails_the_extraction() -> None:
     """Only facts are validated one by one; a broken envelope is still a failed call, not an empty success."""
     async with captured_wide_event() as event:
-        batch = await _extract_from_reply(
-            {"facts": [], "agenda_updates": [{"item": "Book the venue", "resolved": "maybe"}]}
-        )
+        with pytest.raises(
+            MemoryExtractionError, match="^every provider failed to extract memories$"
+        ):
+            await _extract_from_reply(
+                {"facts": [], "agenda_updates": [{"item": "Book the venue", "resolved": "maybe"}]}
+            )
 
-    assert batch == ExtractedMemoryBatch()
-    assert [error["msg"] for error in event["errors"]] == [
-        "memory_llm_failed",
-        "memory_extraction_failed",
-    ]
+    assert [error["msg"] for error in event["errors"]] == ["memory_llm_failed"]
 
 
 def test_a_non_list_facts_value_is_validated_as_a_whole() -> None:
@@ -147,3 +166,29 @@ async def test_a_mixed_batch_counts_the_rejected_and_kept_facts_apart() -> None:
     assert warning["reasons"] == [
         "facts.1: Input should be a valid dictionary or instance of ExtractedFact"
     ]
+
+
+@pytest.mark.parametrize(
+    ("agenda", "shown"),
+    [
+        (["Owes Acme an invoice", "Book the venue"], "- Owes Acme an invoice\n- Book the venue"),
+        ([], "(nothing open)"),
+    ],
+)
+async def test_the_extractor_is_shown_what_is_open(agenda: list[str], shown: str) -> None:
+    ask = AsyncMock(return_value=ExtractedMemoryBatch())
+    context = ExtractionContext(
+        user_name="Sam",
+        folder_tree="",
+        recent_facts=[],
+        journaled_today=[],
+        open_agenda=agenda,
+        current_date=datetime(2026, 12, 1, tzinfo=UTC),
+    )
+    with patch.object(extraction, "_invoke_structured", ask):
+        await extract_memories([{"role": "user", "content": "hi"}], user_id="u1", context=context)
+
+    assert (
+        f"## The user's open agenda\n{shown}\n## Today's journal so far"
+        in last_await(ask).args[1][2].content
+    )

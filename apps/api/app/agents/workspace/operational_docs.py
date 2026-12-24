@@ -452,7 +452,7 @@ every turn; read the others (and `journal/`, `facts/`) when you need depth:
 - `add_memory`: store a new fact the user told you to remember.
 - `search_memory`: indexed semantic recall when walking files is too slow.
 - `update_memory`: correct an existing fact by id (chains a new version).
-- `forget_memory`: soft-delete a fact by id, with a reason.
+- `forget_memory`: forget a fact everywhere it is kept: notes, past chats, journal.
 - `search_journal`: "when did we last talk about X" across journal days.
 - `get_journal`: read one day's journal page by date (YYYY-MM-DD).
 - `read_memory_document` / `update_memory_document`: read or rewrite one of

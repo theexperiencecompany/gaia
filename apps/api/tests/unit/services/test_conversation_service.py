@@ -516,8 +516,11 @@ class TestMarkAsReadUnread:
         assert exc_info.value.status_code == 403
 
     async def test_mark_as_unread(self, mock_repo, test_user):
+        """The app icon counts unread chats, so it is told of this one too."""
         mock_repo.mark_unread.return_value = True
-        result = await mark_conversation_as_unread("conv_abc", test_user)
+        with patch("app.services.conversation_service.refresh_badge", AsyncMock()) as refresh_badge:
+            result = await mark_conversation_as_unread("conv_abc", test_user)
+        refresh_badge.assert_awaited_once_with(USER_ID)
         assert result.conversation_id == "conv_abc"
         mock_repo.mark_unread.assert_awaited_once_with("conv_abc", user_id=USER_ID)
 

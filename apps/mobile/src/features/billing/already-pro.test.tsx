@@ -9,7 +9,7 @@ vi.mock("@/features/auth/confirm-sign-out", () => ({
   confirmSignOut: () => undefined,
 }));
 vi.mock("sonner-native", () => ({ toast: {} }));
-vi.mock("./purchases", () => ({ purchaseDesk: {} }));
+vi.mock("./purchase-desk", () => ({ usePurchaseDesk: () => ({}) }));
 vi.mock("./OfferSheet", () => ({
   TITLE_GROWTH: 1,
   OfferSheet: ({ children }: { children: unknown }) => children,

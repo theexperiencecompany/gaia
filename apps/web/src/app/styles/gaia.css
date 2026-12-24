@@ -389,6 +389,7 @@
   /* A chip on a GlowBackdrop: light's soft accent would be blue on blue. */
   .gaia-chip-on-glow {
     --accent-soft: var(--color-accent-on-glow);
+    --default-soft: var(--color-accent-on-glow);
     color: light-dark(var(--text-color-accent), var(--color-on-dark));
   }
 

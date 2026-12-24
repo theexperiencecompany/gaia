@@ -141,10 +141,8 @@ export function CalendarEditCard({
               <Tick02Icon width={22} />
               All Updated
             </>
-          ) : hasCompletedEvents ? (
-            "Update Remaining"
           ) : (
-            "Update All Events"
+            `Update ${hasCompletedEvents ? "Remaining" : "All Events"}`
           )}
         </Button>
       )}

@@ -9,6 +9,7 @@ import { SettingsGroup } from "@/features/settings/components/SettingsGroup";
 import { SettingsRow } from "@/features/settings/components/SettingsRow";
 import { SettingsSwitchRow } from "@/features/settings/components/SettingsSwitchRow";
 import { useReachPlaces } from "@/features/settings/hooks/useReachPlaces";
+import { holdWhile } from "@/lib/holds";
 import {
   requestNotifications,
   setPhoneOff,
@@ -28,11 +29,11 @@ export function ThisPhoneGroup() {
   const isOn = permission === "granted" && !isOff;
 
   const turn = (on: boolean) => {
-    const change =
+    const change: Promise<unknown> =
       on && permission === "undecided"
         ? requestNotifications()
         : setPhoneOff(!on);
-    change.catch((error: unknown) => {
+    holdWhile(change).catch((error: unknown) => {
       console.warn("[notifications] switch failed:", error);
       toast.error(`Couldn't turn notifications ${on ? "on" : "off"}`, {
         description: "Check your connection and try again.",

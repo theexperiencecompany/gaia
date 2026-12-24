@@ -1,14 +1,8 @@
-import type { PlanDuration } from "@gaia/shared/api/generated";
 import { Pressable, Text, View } from "react-native";
 import { Tick02Icon } from "@/components/icons";
 import { haptics } from "@/ui/haptics";
 import { fonts, radii, themedStyles, useColors } from "@/ui/theme";
-import type { PlanOption } from "./usePlanOptions";
-
-export const CYCLES: Record<PlanDuration, { label: string; period: string }> = {
-  monthly: { label: "Monthly", period: "month" },
-  yearly: { label: "Yearly", period: "year" },
-};
+import { CYCLES, type PlanOption } from "./usePlanOptions";
 
 interface PlanCardProps {
   option: PlanOption;

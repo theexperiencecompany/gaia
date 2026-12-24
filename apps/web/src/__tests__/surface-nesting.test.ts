@@ -1,78 +1,76 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import postcss, { type AtRule, type Rule } from "postcss";
 import { describe, expect, it } from "vitest";
 
 const read = (file: string) =>
-  readFileSync(path.resolve(__dirname, file), "utf8").replace(
-    /\/\*[\s\S]*?\*\//g,
-    "",
-  );
+  postcss.parse(readFileSync(path.resolve(__dirname, file), "utf8"));
 const colors = read("../../../../libs/shared/ts/src/styles/colors.css");
-const rules = [
-  ...read("../app/styles/surfaces.css").matchAll(/(:is\([^{]+)\{([^}]+)\}/g),
-]
-  .filter(([, , body]) => body.includes("--color-panel:"))
-  .map(([, selectors, body]) => ({
-    // Every selector is the same :is(...) list repeated once per level, then > *.
-    depths: selectors
-      .split(/> \*,?/)
-      .slice(0, -1)
-      .map((selector) => selector.split(":is(").length - 1),
-    lists: selectors.split(":is(").slice(1),
-    light: new Map(
-      [...body.matchAll(/--color-([\w-]+): light-dark\((#\w+),/g)].map(
-        ([, name, value]) => [name, value],
-      ),
-    ),
-  }));
+const layer = read("../app/styles/surfaces.css").first?.next() as AtRule;
 
-/** The roles that fill a box light draws as a sheet or as white. */
-const SHEET = colors.match(/--color-panel: light-dark\((#\w+),/)?.[1];
-const SURFACES = [
-  ...colors.matchAll(/--color-([\w-]+): light-dark\((#\w+),/g),
-].flatMap(([, name, light]) => (light === SHEET ? [name] : []));
+const declarations = (rule: Rule) =>
+  Object.fromEntries(
+    rule.nodes.flatMap((node) =>
+      node.type === "decl" ? [[node.prop, node.value]] : [],
+    ),
+  );
+
+/** One entry per depth: the surfaces listed there, and what a surface on them is drawn in. */
+const levels: { surfaces: string; here: string }[] = [];
+const descend = (rule: Rule) => {
+  const child = rule.nodes.find(
+    (node): node is Rule => node.type === "rule" && node.selector === "> *",
+  );
+  if (!child) return;
+  levels.push({
+    surfaces: rule.selector,
+    here: declarations(child)["--here"],
+  });
+  for (const node of rule.nodes)
+    if (node.type === "rule" && node !== child) descend(node);
+};
+const rules = layer.nodes?.filter((n): n is Rule => n.type === "rule") ?? [];
+for (const rule of rules) descend(rule);
+const restated = rules.find((r) => r.selector === `${levels[0].surfaces} > *`);
+
+/** The roles light draws as its one sheet: every one of them can hold another surface. */
+const light = new Map<string, string>();
+colors.walkDecls(/^--color-/, (decl) => {
+  const value = decl.value.match(/^light-dark\((#\w+),/)?.[1];
+  if (value) light.set(decl.prop.replace("--color-", ""), value);
+});
+const SURFACES = [...light].flatMap(([name, value]) =>
+  value === light.get("panel") ? [name] : [],
+);
 
 describe("a surface is never the shade of what it sits on", () => {
-  it("covers every depth once, white on the sheet and the sheet on white", () => {
-    expect(rules.map((rule) => rule.depths)).toEqual([
-      [1, 3, 5],
-      [2, 4, 6],
+  it("alternates at every depth, in both themes, from the colour table's own sheets", () => {
+    const odd = "light-dark(var(--sheet-page), var(--dark-odd))";
+    const even = "light-dark(var(--sheet), var(--dark-even))";
+    expect(levels.map((level) => level.here)).toEqual([
+      odd,
+      even,
+      odd,
+      even,
+      odd,
+      even,
     ]);
+    expect(new Set(levels.map((level) => level.surfaces)).size).toBe(1);
   });
 
   it.each(["sidebar", "input", "glass", ...SURFACES])(
     "bg-%s decides the shade of what sits on it",
     (name) => {
-      for (const { lists } of rules)
-        for (const list of lists) expect(list).toMatch(`.bg-${name},`);
+      expect(levels[0].surfaces).toMatch(`.bg-${name},`);
     },
   );
 
-  it("alternates dark's two sheets from whichever the outermost surface is", () => {
-    const css = read("../app/styles/surfaces.css");
-    expect(
-      [...css.matchAll(/--dark-(odd|even): (#\w+);/g)].map((m) => m[2]),
-    ).toEqual(["#27272a", "#18181b", "#18181b", "#27272a"]);
-    for (const name of ["sidebar", "panel", "card", "inset", "raised"])
-      expect(
-        [
-          ...css.matchAll(
-            new RegExp(
-              `--color-${name}: light-dark\\(#\\w+, var\\((.+?)\\)`,
-              "g",
-            ),
-          ),
-        ].map((m) => m[1]),
-      ).toEqual(["--dark-odd", "--dark-even"]);
-  });
-
   it.each(["sidebar", ...SURFACES])(
-    "bg-%s takes the other shade at each depth",
+    "bg-%s takes the shade of its level",
     (name) => {
-      expect(rules.map(({ light }) => light.get(name))).toEqual([
-        "#ffffff",
-        SHEET,
-      ]);
+      expect(restated && declarations(restated)[`--color-${name}`]).toMatch(
+        "var(--here)",
+      );
     },
   );
 });

@@ -120,7 +120,7 @@ function SocialContentCard() {
               </div>
               <div className="flex items-center gap-1.5">
                 <span className="text-2xs text-ink-faint">@{p.handle}</span>
-                <span className="text-ink-ghost">·</span>
+                <span className="text-ink-faint">·</span>
                 {getToolCategoryIcon(p.platform, { width: 11, height: 11 })}
               </div>
             </div>
@@ -143,7 +143,7 @@ function SocialContentCard() {
 
           {/* Footer: char count + draft badge */}
           <div className="flex items-center justify-between border-t border-line pt-2">
-            <span className="text-2xs text-ink-ghost">
+            <span className="text-2xs text-ink-faint">
               {p.charCount} / {p.charLimit} chars
             </span>
             <span className="rounded-full bg-tint px-2 py-0.5 text-3xs text-ink-muted">
@@ -296,7 +296,7 @@ function MorningBriefingCard() {
                 </div>
                 <div className="mt-0.5 flex items-center gap-2 text-xs text-ink-muted">
                   <span>{ev.time}</span>
-                  <span className="text-ink-ghost">·</span>
+                  <span className="text-ink-faint">·</span>
                   <span>{ev.calendar}</span>
                 </div>
               </div>

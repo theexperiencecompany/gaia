@@ -124,10 +124,8 @@ export function CalendarDeleteCard({
               <Tick02Icon width={22} />
               All Deleted
             </>
-          ) : hasCompletedEvents ? (
-            "Delete Remaining"
           ) : (
-            "Delete All Events"
+            `Delete ${hasCompletedEvents ? "Remaining" : "All Events"}`
           )}
         </Button>
       )}

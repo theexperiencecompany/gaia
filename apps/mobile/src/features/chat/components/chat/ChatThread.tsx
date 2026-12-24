@@ -3,7 +3,7 @@ import { copyText } from "@gaia/shared/conversation";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import type { RefObject } from "react";
 import { useRef } from "react";
-import { ActivityIndicator, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ArrowDown02Icon } from "@/components/icons";
 import { PlanNotice } from "@/features/billing/PlanNotice";
@@ -28,7 +28,9 @@ import { UserBubble } from "./UserBubble";
 
 export interface ChatThreadProps {
   rows: readonly ChatListRow[];
-  emptyMode: "new" | "loading";
+  /** What stands where the messages would be. */
+  emptyMode: "new" | "loading" | "failed";
+  onReload: () => void;
   draft: string;
   onChangeDraft: (text: string) => void;
   onSend: () => void;
@@ -46,6 +48,7 @@ export interface ChatThreadProps {
 export function ChatThread({
   rows,
   emptyMode,
+  onReload,
   draft,
   onChangeDraft,
   onSend,
@@ -201,6 +204,17 @@ export function ChatThread({
             <View style={styles.center}>
               <ActivityIndicator color={colors.textMuted} />
             </View>
+          ) : emptyMode === "failed" ? (
+            <Pressable
+              accessibilityRole="button"
+              testID="chat-reload"
+              onPress={onReload}
+              style={styles.center}
+            >
+              <Text style={styles.unloaded}>
+                Couldn't load this chat. Tap to try again.
+              </Text>
+            </Pressable>
           ) : (
             <NewChatHero onSuggestion={handleSuggestion} />
           )}
@@ -240,6 +254,13 @@ export function ChatThread({
 const useStyles = themedStyles((colors) => ({
   flex: { flex: 1 },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
+  unloaded: {
+    paddingHorizontal: 32,
+    color: colors.textMuted,
+    fontFamily: fonts.regular,
+    fontSize: 15,
+    textAlign: "center",
+  },
   dayRow: {
     alignItems: "center",
     paddingTop: 10,

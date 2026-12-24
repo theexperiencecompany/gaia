@@ -227,11 +227,9 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
         # Only AUTH_MODE="workos" has a WorkOS client: local (self-host) mode
         # runs with no WorkOS credentials configured, so constructing the
         # client there would either raise or carry a useless None-keyed client.
-        self.workos: AsyncWorkOSClient | None = (
-            workos_client
-            if workos_client is not None
-            else (None if settings.deployment.local_auth else get_async_workos_client())
-        )
+        if workos_client is None and not settings.deployment.local_auth:
+            workos_client = get_async_workos_client()
+        self.workos: AsyncWorkOSClient | None = workos_client
         self.exclude_paths = exclude_paths or [
             # The connected-apps OAuth endpoints authenticate the app themselves (client auth, PKCE).
             *sorted(AUTHORIZATION_SERVER_PATHS),

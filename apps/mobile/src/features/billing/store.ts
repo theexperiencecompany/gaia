@@ -56,16 +56,23 @@ const REFUSALS: Partial<Record<`${ErrorCode}`, StoreRefusal>> = {
   pending: "waiting",
   "billing-unavailable": "blocked",
   "iap-not-available": "blocked",
+  // The library stops with these before Apple's sheet opens.
+  "init-connection": "failed",
+  "not-prepared": "failed",
+  "query-product": "failed",
+  "sku-not-found": "failed",
 };
 
-/** Read a purchase the store turned down; one it has no reason for is thrown on. */
+const codeOf = (error: unknown) => (error as Partial<PurchaseError>).code;
+
+/** Read a purchase the store turned down; one that may have been charged is thrown on. */
 function toSale(error: unknown): StoreSale {
-  const code = (error as Partial<PurchaseError>).code;
+  const code = codeOf(error);
   // The first purchase still has the sheet; this is not its failure.
   if (code === "purchase-in-progress") return { sold: [] };
   const refused = code && REFUSALS[code];
   if (!refused) throw error;
-  return { refused };
+  return refused === "failed" ? { refused, error } : { refused };
 }
 
 /** Hear every purchase, including one approved or renewed while no purchase screen is open. */
@@ -102,7 +109,12 @@ export async function readProducts(ids: string[]): Promise<StoreProduct[]> {
 
 export const store = {
   buy: async (sku: string, appAccountToken: string): Promise<StoreSale> => {
-    const { requestPurchase } = await connect();
+    let requestPurchase: Awaited<ReturnType<typeof connect>>["requestPurchase"];
+    try {
+      ({ requestPurchase } = await connect());
+    } catch (error) {
+      return { refused: "failed", error };
+    }
     try {
       const sold = await requestPurchase({
         type: "subs",
@@ -126,7 +138,13 @@ export const store = {
   },
   sync: async () => {
     const { restorePurchases } = await connect();
-    await restorePurchases();
+    try {
+      await restorePurchases();
+      return true;
+    } catch (error) {
+      if (codeOf(error) === "user-cancelled") return false;
+      throw error;
+    }
   },
   finish: async ({ id }: StorePurchase) => {
     const purchase = purchases.get(id);

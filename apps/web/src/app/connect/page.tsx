@@ -28,7 +28,7 @@ export default async function ConnectLinkPage() {
   const action = `${apiBaseUrl.replace(/\/+$/, "")}/integrations/connect-link`;
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-void p-4">
+    <div className="flex min-h-screen items-center justify-center bg-background p-4">
       <div
         className={surfaceVariants({
           tone: "panel",

@@ -1288,8 +1288,7 @@
         "{workspaceRoot}/apps/web/next.config.*",
         "{workspaceRoot}/apps/web/public/**/*",
         "{workspaceRoot}/libs/shared/ts/**/*",
-        "{workspaceRoot}/tools/heroui-migration/package.json",
-        "{workspaceRoot}/tools/heroui-migration/review/**/*",
+        "{workspaceRoot}/tools/web-review/**/*",
         "{workspaceRoot}/scripts/ci/sim-stack.sh",
         "{workspaceRoot}/pnpm-lock.yaml",
         {

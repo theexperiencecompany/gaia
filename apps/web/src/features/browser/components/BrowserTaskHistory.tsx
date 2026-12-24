@@ -14,7 +14,7 @@ import { surfaceVariants } from "@shared/cards/surface";
 import { formatRelativeDate } from "@shared/utils";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { modalVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { BOT_PLATFORM_LABELS, isBotPlatform } from "@/config/botPlatforms";
@@ -220,66 +220,77 @@ export function BrowserTaskHistory() {
   const { tasks, isLoading, error, refetch, deleteTask, deletingId } =
     useBrowserTasks();
 
+  let body: ReactNode;
+  if (isLoading) {
+    body = (
+      <div className="flex flex-col gap-2">
+        <Skeleton className="h-16 w-full rounded-2xl" />
+        <Skeleton className="h-16 w-full rounded-2xl" />
+        <Skeleton className="h-16 w-full rounded-2xl" />
+      </div>
+    );
+  } else if (error) {
+    body = (
+      <div
+        className={surfaceVariants({
+          tone: "panel",
+          size: "lg",
+          className:
+            "flex flex-col items-center gap-3 text-center text-sm text-ink-muted",
+        })}
+      >
+        <span>Couldn&apos;t load your browser tasks.</span>
+        <GaiaButton
+          size="sm"
+          variant="default-soft"
+          onPress={() => void refetch()}
+        >
+          Retry
+        </GaiaButton>
+      </div>
+    );
+  } else if (tasks.length === 0) {
+    body = (
+      <div
+        className={surfaceVariants({
+          tone: "panel",
+          size: "lg",
+          className:
+            "flex flex-col items-center justify-center gap-3 text-center",
+        })}
+      >
+        <div className="rounded-full bg-inset p-3">
+          <AiWebBrowsingIcon className="size-5 text-ink-faint" />
+        </div>
+        <p className="text-sm text-ink-muted">No browser tasks yet</p>
+        <p className="max-w-xs text-xs text-ink-faint">
+          Ask GAIA to do something on the web and it will show up here with a
+          replayable recap.
+        </p>
+      </div>
+    );
+  } else {
+    body = (
+      <ScrollShadow className="max-h-135">
+        <div className="flex flex-col gap-2 pr-1">
+          {tasks.map((task) => (
+            <TaskRow
+              key={task.id}
+              task={task}
+              onDelete={deleteTask}
+              isDeleting={deletingId === task.id}
+            />
+          ))}
+        </div>
+      </ScrollShadow>
+    );
+  }
+
   return (
     <section>
       <h3 className="mb-3 text-sm font-semibold text-ink">Task history</h3>
 
-      {isLoading ? (
-        <div className="flex flex-col gap-2">
-          <Skeleton className="h-16 w-full rounded-2xl" />
-          <Skeleton className="h-16 w-full rounded-2xl" />
-          <Skeleton className="h-16 w-full rounded-2xl" />
-        </div>
-      ) : error ? (
-        <div
-          className={surfaceVariants({
-            tone: "panel",
-            size: "lg",
-            className:
-              "flex flex-col items-center gap-3 text-center text-sm text-ink-muted",
-          })}
-        >
-          <span>Couldn&apos;t load your browser tasks.</span>
-          <GaiaButton
-            size="sm"
-            variant="default-soft"
-            onPress={() => void refetch()}
-          >
-            Retry
-          </GaiaButton>
-        </div>
-      ) : tasks.length === 0 ? (
-        <div
-          className={surfaceVariants({
-            tone: "panel",
-            size: "lg",
-            className:
-              "flex flex-col items-center justify-center gap-3 text-center",
-          })}
-        >
-          <div className="rounded-full bg-inset p-3">
-            <AiWebBrowsingIcon className="size-5 text-ink-faint" />
-          </div>
-          <p className="text-sm text-ink-muted">No browser tasks yet</p>
-          <p className="max-w-xs text-xs text-ink-faint">
-            Ask GAIA to do something on the web and it will show up here with a
-            replayable recap.
-          </p>
-        </div>
-      ) : (
-        <ScrollShadow className="max-h-135">
-          <div className="flex flex-col gap-2 pr-1">
-            {tasks.map((task) => (
-              <TaskRow
-                key={task.id}
-                task={task}
-                onDelete={deleteTask}
-                isDeleting={deletingId === task.id}
-              />
-            ))}
-          </div>
-        </ScrollShadow>
-      )}
+      {body}
     </section>
   );
 }

@@ -26,7 +26,7 @@ import { surfaceVariants } from "@shared/cards/surface";
 import { toneVariants } from "@shared/cards/tone";
 import { formatRelativeDate } from "@shared/utils";
 import Image from "next/image";
-import { type ComponentType, useEffect, useState } from "react";
+import { type ComponentType, type ReactNode, useEffect, useState } from "react";
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
 import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
@@ -257,6 +257,82 @@ export function SavedLogins() {
     };
   }, [connectOpen, refetch]);
 
+  let body: ReactNode;
+  if (isLoading) {
+    body = (
+      <div className="flex flex-col gap-2">
+        <Skeleton className="h-14 w-full rounded-2xl" />
+        <Skeleton className="h-14 w-full rounded-2xl" />
+      </div>
+    );
+  } else if (error) {
+    body = (
+      <div
+        className={surfaceVariants({
+          tone: "panel",
+          size: "lg",
+          className:
+            "flex flex-col items-center gap-3 text-center text-sm text-ink-muted",
+        })}
+      >
+        <span>Couldn&apos;t load your saved sites.</span>
+        <GaiaButton
+          size="sm"
+          variant="default-soft"
+          onPress={() => void refetch()}
+        >
+          Retry
+        </GaiaButton>
+      </div>
+    );
+  } else if (logins.length === 0) {
+    body = (
+      <div
+        className={surfaceVariants({
+          tone: "panel",
+          size: "lg",
+          className:
+            "flex flex-col items-center justify-center gap-3 text-center",
+        })}
+      >
+        <div className="rounded-full bg-inset p-3">
+          <GlobalIcon className="size-5 text-ink-faint" />
+        </div>
+        <p className="text-sm text-ink-muted">Nothing saved yet</p>
+        <p className="truncate text-xs text-ink-faint">
+          Import logins from your computer's browser to get started.
+        </p>
+        <GaiaButton
+          size="sm"
+          onPress={() => setConnectOpen(true)}
+          variant="primary"
+        >
+          Import
+        </GaiaButton>
+      </div>
+    );
+  } else {
+    body = (
+      <ScrollShadow className="max-h-135">
+        <div className="flex flex-col gap-2 pr-1">
+          {filtered.length === 0 ? (
+            <p className="py-6 text-center text-xs text-ink-faint">
+              No saved sites match &ldquo;{query}&rdquo;.
+            </p>
+          ) : null}
+          {filtered.map((login) => (
+            <LoginRow
+              key={login.domain}
+              login={login}
+              onForget={forgetLogin}
+              isForgetting={forgettingDomain === login.domain}
+            />
+          ))}
+        </div>
+      </ScrollShadow>
+    );
+  }
+
   return (
     <section>
       <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
@@ -329,72 +405,7 @@ export function SavedLogins() {
         </div>
       )}
 
-      {isLoading ? (
-        <div className="flex flex-col gap-2">
-          <Skeleton className="h-14 w-full rounded-2xl" />
-          <Skeleton className="h-14 w-full rounded-2xl" />
-        </div>
-      ) : error ? (
-        <div
-          className={surfaceVariants({
-            tone: "panel",
-            size: "lg",
-            className:
-              "flex flex-col items-center gap-3 text-center text-sm text-ink-muted",
-          })}
-        >
-          <span>Couldn&apos;t load your saved sites.</span>
-          <GaiaButton
-            size="sm"
-            variant="default-soft"
-            onPress={() => void refetch()}
-          >
-            Retry
-          </GaiaButton>
-        </div>
-      ) : logins.length === 0 ? (
-        <div
-          className={surfaceVariants({
-            tone: "panel",
-            size: "lg",
-            className:
-              "flex flex-col items-center justify-center gap-3 text-center",
-          })}
-        >
-          <div className="rounded-full bg-inset p-3">
-            <GlobalIcon className="size-5 text-ink-faint" />
-          </div>
-          <p className="text-sm text-ink-muted">Nothing saved yet</p>
-          <p className="truncate text-xs text-ink-faint">
-            Import logins from your computer's browser to get started.
-          </p>
-          <GaiaButton
-            size="sm"
-            onPress={() => setConnectOpen(true)}
-            variant="primary"
-          >
-            Import
-          </GaiaButton>
-        </div>
-      ) : (
-        <ScrollShadow className="max-h-135">
-          <div className="flex flex-col gap-2 pr-1">
-            {filtered.length === 0 ? (
-              <p className="py-6 text-center text-xs text-ink-faint">
-                No saved sites match &ldquo;{query}&rdquo;.
-              </p>
-            ) : null}
-            {filtered.map((login) => (
-              <LoginRow
-                key={login.domain}
-                login={login}
-                onForget={forgetLogin}
-                isForgetting={forgettingDomain === login.domain}
-              />
-            ))}
-          </div>
-        </ScrollShadow>
-      )}
+      {body}
 
       <ConnectBrowserModal
         isOpen={connectOpen}

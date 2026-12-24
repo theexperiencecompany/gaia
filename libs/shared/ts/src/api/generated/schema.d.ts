@@ -14798,20 +14798,18 @@ export interface components {
         };
         /**
          * MemoryForgetCard
-         * @description A memory forgotten, and why.
+         * @description What the user had GAIA forget.
          */
         MemoryForgetCard: {
+            /** About */
+            about: string;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             action: "forget";
-            /** Memory Id */
-            memory_id: string;
             /** Message */
             message: string;
-            /** Reason */
-            reason: string;
         };
         /**
          * MemoryGraphEdge
@@ -22330,7 +22328,7 @@ export interface components {
          * @description Response model for user subscription status.
          */
         UserSubscriptionStatus: {
-            /** @description A second seller this person is paying at the same time */
+            /** @description A second seller that will also charge this person again */
             also_paying: components["schemas"]["Seller"] | null;
             /**
              * Can Downgrade

@@ -50,6 +50,7 @@ from app.services.onboarding.intelligence_job import (
 from app.services.onboarding.onboarding_service import (
     complete_onboarding,
     complete_onboarding_on_platform_link,
+    get_own_onboarding_status,
     get_user_onboarding_status,
     record_onboarding_step,
     reset_onboarding,
@@ -1163,13 +1164,6 @@ class TestIsIntelligenceJobLive:
         assert await is_intelligence_job_live("ghost") is False
 
 
-@pytest.fixture
-def no_conversations() -> Iterator[None]:
-    with patch(f"{SERVICE}.conversation_repository.has_used_gaia", AsyncMock(return_value=False)):
-        yield
-
-
-@pytest.mark.usefixtures("no_conversations")
 class TestGetUserOnboardingStatus:
     @pytest.mark.parametrize("has_used", [True, False])
     async def test_says_whether_the_user_has_used_gaia(
@@ -1180,10 +1174,11 @@ class TestGetUserOnboardingStatus:
         )
         with patch(f"{SERVICE}.conversation_repository") as conversations:
             conversations.has_used_gaia = AsyncMock(return_value=has_used)
-            result = await get_user_onboarding_status(sample_user_id)
+            result = await get_own_onboarding_status(sample_user_id)
 
         assert result.has_used_gaia is has_used
         conversations.has_used_gaia.assert_awaited_once_with(sample_user_id)
+        mock_repo.get.assert_awaited_once_with(sample_user_id)
 
     async def test_returns_status(self, mock_repo: MagicMock, sample_user_id: str) -> None:
         mock_repo.get.return_value = UserDocument.model_validate(
@@ -1232,7 +1227,6 @@ class TestGetUserOnboardingStatus:
         assert exc_info.value.status_code == 500
 
 
-@pytest.mark.usefixtures("no_conversations")
 class TestLocalAuthOnboardingSynthesis:
     """Report completed=True regardless of stored state under AUTH_MODE=local.
 
@@ -1639,7 +1633,6 @@ class TestOnboardingServiceLogPins:
             exc_info=True,
         )
 
-    @pytest.mark.usefixtures("no_conversations")
     async def test_get_status_returns_every_field_from_the_document(
         self, mock_repo: MagicMock, sample_user_id: str
     ) -> None:

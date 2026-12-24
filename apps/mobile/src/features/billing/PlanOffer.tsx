@@ -1,4 +1,5 @@
 import type { CheckoutSource, PlanDuration } from "@gaia/shared/api/generated";
+import type { PurchasePhase } from "@gaia/shared/billing";
 import { useState } from "react";
 import { Linking, Text, View } from "react-native";
 import { RaisedButton } from "@/components/card-kit/raised-button";
@@ -6,12 +7,12 @@ import { Tick02Icon } from "@/components/icons";
 import { webUrl } from "@/lib/constants";
 import { fonts, themedStyles, useColors } from "@/ui/theme";
 import { OfferSheet, TITLE_GROWTH } from "./OfferSheet";
-import { CYCLES, PlanCard, PlanCardPlaceholder } from "./PlanCard";
+import { PlanCard, PlanCardPlaceholder } from "./PlanCard";
 import { PurchaseProgress } from "./PurchaseProgress";
-import { purchaseDesk } from "./purchases";
+import { usePurchaseDesk, usePurchasePhase } from "./purchase-desk";
 import { QuietLinks } from "./QuietLinks";
 import { usePlan } from "./usePlan";
-import { type PlanOption, usePlanOptions } from "./usePlanOptions";
+import { CYCLES, type PlanOption, usePlanOptions } from "./usePlanOptions";
 import { useRestore } from "./useRestore";
 
 const REASONS = {
@@ -19,7 +20,12 @@ const REASONS = {
     "Purchases are turned off on this iPhone. You can allow them in Screen Time.",
   store: "That payment didn't go through. You haven't been charged.",
   server: "We couldn't reach GAIA. You haven't been charged. Try again.",
-} as const;
+  unsure:
+    "We couldn't finish that purchase. If Apple charged you, GAIA Pro turns on by itself.",
+} as const satisfies Record<
+  Extract<PurchasePhase, { name: "failed" }>["reason"],
+  string
+>;
 
 const visit = (path: string) => () => void Linking.openURL(webUrl(path));
 
@@ -33,7 +39,8 @@ interface PlanOfferProps {
 export function PlanOffer({ source, onClose }: PlanOfferProps) {
   const colors = useColors();
   const styles = useStyles();
-  const phase = purchaseDesk.usePurchase((state) => state.phase);
+  const { buy } = usePurchaseDesk();
+  const phase = usePurchasePhase();
   const { status } = usePlan();
   const { options, features, isError, retry } = usePlanOptions();
   const { restore, isRestoring } = useRestore();
@@ -92,7 +99,7 @@ export function PlanOffer({ source, onClose }: PlanOfferProps) {
             testID="plans-subscribe"
             label={`Subscribe for ${chosen.price} a ${CYCLES[chosen.cycle].period}`}
             isBusy={phase.name === "opening"}
-            onPress={() => void purchaseDesk.buy(chosen.cycle, source)}
+            onPress={() => void buy(chosen.cycle, source)}
           />
         </View>
       );

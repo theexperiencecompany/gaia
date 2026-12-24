@@ -13,6 +13,7 @@ import {
   getToolIconConfig,
 } from "@/config/toolIconConfig";
 import { internalApiHeaders } from "@/lib/internalApiHeaders";
+import { iconTilt } from "@/utils/iconTilt";
 import {
   colors,
   createErrorResponse,
@@ -88,12 +89,10 @@ function ToolCategoryIcon({
   const iconConfig = getToolIconConfig(category.toLowerCase());
   const iconPath = getOgIconPath(category.toLowerCase());
 
-  const rotation = total > 1 ? (index % 2 === 0 ? "8deg" : "-8deg") : "0deg";
-
   const tileStyle = {
     width: 100,
     height: 100,
-    transform: `rotate(${rotation})`,
+    transform: `rotate(${iconTilt(index, total)})`,
     marginLeft: index > 0 ? -6 : 0,
     zIndex: total - index,
   } as const;

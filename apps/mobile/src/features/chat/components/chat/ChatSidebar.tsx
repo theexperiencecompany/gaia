@@ -13,6 +13,7 @@ import { RaisedButton } from "@/components/card-kit/raised-button";
 import { SidebarLeft01Icon } from "@/components/icons";
 import { Wordmark } from "@/components/Wordmark";
 import { PlanNotice } from "@/features/billing/PlanNotice";
+import { usePlan } from "@/features/billing/usePlan";
 import { useConversationListStore } from "@/features/chat/chat-stores";
 import { useConversationListSync } from "@/features/chat/conversation-sync";
 import { useConversationMenu } from "@/features/chat/hooks/useConversationMenu";
@@ -50,6 +51,7 @@ export function ChatSidebar({
   );
   const [query, setQuery] = useState<string | null>(null);
   const sync = useConversationListSync();
+  const plan = usePlan();
   const menu = useConversationMenu();
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
   const rows = sidebarRows(conversations, closed, query ?? "");
@@ -97,13 +99,22 @@ export function ChatSidebar({
           )
         }
         ListEmptyComponent={
-          <ListNote
-            isLoading={sync.isLoading}
-            hasFailed={sync.hasFailed}
-            isRefused={sync.isRefused}
-            isSearching={!!query}
-            onRetry={sync.refresh}
-          />
+          // Their plan does not open the chats: not a failure, and trying again changes nothing.
+          sync.isRefused && plan.needsAttention ? (
+            <View style={styles.plan}>
+              <PlanNotice />
+            </View>
+          ) : (
+            <ListNote
+              isLoading={sync.isLoading || (sync.isRefused && plan.isLoading)}
+              hasFailed={sync.hasFailed}
+              isSearching={!!query}
+              onRetry={() => {
+                if (sync.isRefused) void plan.refetch();
+                sync.refresh();
+              }}
+            />
+          )
         }
         onRefresh={sync.refresh}
         refreshing={sync.isRefreshing}
@@ -139,8 +150,6 @@ export function ChatSidebar({
 interface ListNoteProps {
   isLoading: boolean;
   hasFailed: boolean;
-  /** Their plan does not open the chats: not a failure, and trying again changes nothing. */
-  isRefused: boolean;
   isSearching: boolean;
   onRetry: () => void;
 }
@@ -149,18 +158,11 @@ interface ListNoteProps {
 function ListNote({
   isLoading,
   hasFailed,
-  isRefused,
   isSearching,
   onRetry,
 }: ListNoteProps) {
   const colors = useColors();
   const styles = useStyles();
-  if (isRefused)
-    return (
-      <View style={styles.plan}>
-        <PlanNotice />
-      </View>
-    );
   if (isSearching) return <Text style={styles.note}>No chats found</Text>;
   if (isLoading)
     return <ActivityIndicator style={styles.note} color={colors.textMuted} />;
