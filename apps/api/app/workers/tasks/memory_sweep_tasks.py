@@ -11,6 +11,7 @@ import asyncio
 
 from app.constants.log_tags import LogTag
 from app.constants.memory import EXPIRY_REPAIR_CONCURRENCY
+from app.db import memory_patterns
 from app.memory import pg_store
 from app.memory.cap_counter import set_cached_live_count
 from app.memory.consolidation import render_agenda_document
@@ -40,7 +41,8 @@ async def sweep_expired_memories(_ctx: ArqJobContext) -> str:
     overdue = await pg_store.expire_overdue_agenda()
     swept = await pg_store.sweep_expired_memories()
     merged = await pg_store.merge_identical_memories()
-    affected = sorted({row.user_id for row in [*swept, *merged]})
+    unsupported = await memory_patterns.forget_unsupported_patterns()
+    affected = sorted({row.user_id for row in [*swept, *merged, *unsupported]})
 
     slots = asyncio.Semaphore(EXPIRY_REPAIR_CONCURRENCY)
 

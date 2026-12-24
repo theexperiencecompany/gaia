@@ -203,6 +203,18 @@ STATE_FACT_TTL_DAYS = 60
 AGENDA_ITEM_TTL_DAYS = 90
 # How long a dated item outlives its day: long enough to ask how it went, or hear it slipped.
 AGENDA_OVERDUE_GRACE_DAYS = 7
+# A pattern ("usually orders Thai on Fridays") is concluded from this many things the user
+# did, on as many different days. Two is a coincidence.
+PATTERN_MIN_EVIDENCE = 3
+# Below this there is nothing to see a pattern in, so no model is asked.
+PATTERN_MIN_MEMORIES = 8
+PATTERN_LOOKBACK_DAYS = 120
+PATTERN_SOURCE_LIMIT = 200
+PATTERNS_PER_RUN = 5
+# Users one night looks at, and how many at once; the rest are looked at when they next say something.
+PATTERN_USERS_PER_RUN = 500
+PATTERN_USER_CONCURRENCY = 4
+
 # Category folder every agenda item files under (it is also a real folder in
 # the taxonomy the extraction prompt offers).
 AGENDA_CATEGORY_PATH = "agenda"

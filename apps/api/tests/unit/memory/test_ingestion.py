@@ -52,6 +52,7 @@ from app.db.tables.memory import MemoryEpisode, MemoryEpisodeEntry, MemoryRecord
 from app.db.vector import memory_vectors
 from app.embeddings.engine import active_model
 from app.memory import cap_counter, ingestion, pg_store, vector_index
+from app.memory.categories import clamp_category_path
 from app.memory.extraction import MemoryExtractionError
 from app.memory.ingestion import (
     RetainResult,
@@ -314,42 +315,42 @@ def boundaries() -> Any:
 
 class TestClampCategoryPath:
     def test_missing_path_falls_back_to_general(self) -> None:
-        assert ingestion._clamp_category_path(None) == "general"
-        assert ingestion._clamp_category_path("") == "general"
+        assert clamp_category_path(None) == "general"
+        assert clamp_category_path("") == "general"
 
     def test_truncates_to_the_maximum_tree_depth(self) -> None:
-        clamped = ingestion._clamp_category_path("a/b/c/d/e")
+        clamped = clamp_category_path("a/b/c/d/e")
         assert clamped == "a/b/c"
         assert len(clamped.split("/")) == CATEGORY_PATH_MAX_DEPTH
 
     def test_path_at_the_depth_limit_is_preserved(self) -> None:
-        assert ingestion._clamp_category_path("work/gaia/memory") == "work/gaia/memory"
+        assert clamp_category_path("work/gaia/memory") == "work/gaia/memory"
 
     def test_empty_segments_are_dropped_not_counted(self) -> None:
-        assert ingestion._clamp_category_path("a//b") == "a/b"
-        assert ingestion._clamp_category_path("/leading/slash/x/y") == "leading/slash/x"
+        assert clamp_category_path("a//b") == "a/b"
+        assert clamp_category_path("/leading/slash/x/y") == "leading/slash/x"
 
     def test_path_of_only_separators_falls_back_to_general(self) -> None:
-        assert ingestion._clamp_category_path("///") == "general"
+        assert clamp_category_path("///") == "general"
 
     def test_whitespace_only_path_falls_back_to_general(self) -> None:
         # A blank folder name would create an unnamed folder in the user's
         # memory tree and get fed back into the extraction prompt.
-        assert ingestion._clamp_category_path("   ") == "general"
-        assert ingestion._clamp_category_path(" / / ") == "general"
+        assert clamp_category_path("   ") == "general"
+        assert clamp_category_path(" / / ") == "general"
 
     def test_segment_whitespace_is_trimmed(self) -> None:
-        assert ingestion._clamp_category_path(" work / gaia ") == "work/gaia"
+        assert clamp_category_path(" work / gaia ") == "work/gaia"
 
     def test_traversal_segments_are_dropped(self) -> None:
-        assert ingestion._clamp_category_path("../../foo") == "foo"
-        assert ingestion._clamp_category_path("a/./b/../c") == "a/b/c"
+        assert clamp_category_path("../../foo") == "foo"
+        assert clamp_category_path("a/./b/../c") == "a/b/c"
 
     @pytest.mark.regression
     def test_backslash_and_nul_segments_are_dropped(self) -> None:
-        assert ingestion._clamp_category_path("a\\b") == "general"
-        assert ingestion._clamp_category_path("a\x00b") == "general"
-        assert ingestion._clamp_category_path("ok/bad\\seg/good") == "ok/good"
+        assert clamp_category_path("a\\b") == "general"
+        assert clamp_category_path("a\x00b") == "general"
+        assert clamp_category_path("ok/bad\\seg/good") == "ok/good"
 
 
 class TestFormatFolderTree:

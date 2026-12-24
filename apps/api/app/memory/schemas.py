@@ -7,7 +7,7 @@ just to document the code. The public API contract lives in
 app.models.memory_models.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Annotated, cast
 
 from pydantic import (
@@ -40,6 +40,13 @@ def _as_stated(value: datetime) -> datetime:
 
 #: When something happened, as the model stated it.
 StatedDatetime = Annotated[datetime, AfterValidator(_as_stated)]
+
+
+def event_day(kind: str, occurred_start: datetime | None) -> date | None:
+    """Return the day of something that happened; None for a fact, whose date can change."""
+    if kind != MemoryKind.EXPERIENCE or occurred_start is None:
+        return None
+    return occurred_start.date()
 
 
 class ExtractedEntity(BaseModel):
@@ -155,6 +162,11 @@ class ExtractedFact(BaseModel):
         ),
     )
 
+    @property
+    def happened_on(self) -> date | None:
+        """The day this happened, when it is something that happened."""
+        return event_day(self.kind, self.occurred_start)
+
 
 class AgendaUpdate(BaseModel):
     """One open loop this conversation opened or closed."""
@@ -234,6 +246,63 @@ class ExtractedMemoryBatch(BaseModel):
                 reasons=reasons,
             )
         return kept
+
+
+class LearnedPattern(BaseModel):
+    """One habit or tendency, with the numbered memories that show it."""
+
+    evidence: list[int] = Field(
+        description=(
+            "Fill this first: the numbers of the memories that each, on their own, are one "
+            "instance of the pattern. At least three, from three different days."
+        )
+    )
+    statement: str = Field(
+        description=(
+            "The pattern in one third-person sentence with the user's real name, worded as a "
+            "tendency: 'Sam usually orders Thai food on Fridays.' Only as specific as the "
+            "evidence: leave out a day, place or number the instances do not share."
+        )
+    )
+    category_path: str = Field(
+        description="The folder of the memories it comes from, e.g. 'food-preferences'."
+    )
+
+
+class LearnedPatterns(BaseModel):
+    """What the user's recorded life shows they tend to do."""
+
+    patterns: list[LearnedPattern] = Field(
+        default_factory=list, description="Usually empty: most weeks show no new pattern."
+    )
+
+
+class PatternCheck(BaseModel):
+    """An independent reading of one proposed pattern."""
+
+    private: bool = Field(
+        description=(
+            "True when the pattern touches mood, mental or physical health, body, sleep, sexuality, "
+            "religion, politics, ethnicity, money trouble, addiction, or how a relationship is "
+            "going, in any wording; or when it is about someone other than the user."
+        )
+    )
+    same_thing: bool = Field(
+        description=(
+            "True only when every example is the same kind of thing done for the same kind of "
+            "reason. Coffee with a friend, a coffee at the airport and coffee beans bought as a "
+            "gift share a word, not a habit: false."
+        )
+    )
+    useful: bool = Field(
+        description="True when knowing it would change what an assistant suggests, asks or prepares."
+    )
+
+
+class PatternChecks(BaseModel):
+    """One check per proposed pattern, in the order given."""
+
+    checks: list[PatternCheck] = Field(description="Exactly one per pattern, in order.")
 
 
 class FactCategorization(BaseModel):

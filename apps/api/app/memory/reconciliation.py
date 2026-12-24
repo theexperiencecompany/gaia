@@ -11,7 +11,7 @@ alone never auto-drops a fact, so an update is never silently lost.
 
 import asyncio
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 import re
 
 from app.constants.memory import (
@@ -23,7 +23,7 @@ from app.db.tables.memory import MemoryRecord
 from app.db.vector import memory_vectors
 from app.embeddings.engine import active_model
 from app.memory.extraction import SimilarMemory, reconcile_facts
-from app.memory.schemas import ExtractedFact
+from app.memory.schemas import ExtractedFact, event_day
 
 _WHITESPACE = re.compile(r"\s+")
 
@@ -69,16 +69,16 @@ async def reconcile(
 
     results: list[ReconciledFact | None] = [None] * len(facts)
     ambiguous: list[tuple[int, list[tuple[MemoryRecord, float]]]] = []
-    seen: set[str] = set()
+    seen: set[tuple[str, date | None]] = set()
     for index, similar in enumerate(similar_lists):
-        normalized = _normalize(facts[index].content)
-        if normalized in seen:
+        said = (_normalize(facts[index].content), facts[index].happened_on)
+        if said in seen:
             # The store cannot show this one yet: its twin is earlier in this same batch.
             results[index] = ReconciledFact(
                 fact=facts[index], embedding=embeddings[index], outcome=ReconcileOutcome.DUPLICATE
             )
             continue
-        seen.add(normalized)
+        seen.add(said)
         if similar and similar[0][1] >= active_model().reconcile_similarity:
             ambiguous.append((index, similar))
         else:
@@ -106,13 +106,15 @@ def _candidates(
         if similarity >= model.reconcile_similarity
     }
     normalized_fact = _normalize(fact.content)
-    # Byte-identical text at high similarity collapses without the LLM.
+    # Byte-identical text at high similarity collapses without the LLM, unless it is an
+    # event on another day: "ordered Thai food" again is a second dinner.
     repeated = next(
         (
             memory_id
             for memory_id, (row, similarity) in close.items()
             if similarity >= model.duplicate_similarity
             and _normalize(row.content) == normalized_fact
+            and event_day(row.kind, row.occurred_start) == fact.happened_on
         ),
         None,
     )
@@ -154,6 +156,7 @@ async def _reconcile_ambiguous(
                         id=memory_id,
                         content=row.content,
                         age_days=max((now - row.created_at).days, 0),
+                        happened_on=event_day(row.kind, row.occurred_start),
                     )
                     for memory_id, row in candidates.items()
                 ],

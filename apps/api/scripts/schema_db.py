@@ -62,6 +62,7 @@ NATIVE_TABLES = frozenset(
         "memories",
         "memory_entities",
         "memory_entity_links",
+        "memory_evidence",
         "memory_graph_edges",
         "memory_episodes",
         "memory_documents",

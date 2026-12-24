@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from app.constants.memory import EXPIRY_REPAIR_CONCURRENCY
+from app.db import memory_patterns
 from app.memory import pg_store
 from app.memory.pg_store.memories import SweptMemory
 from app.workers.tasks import memory_sweep_tasks
@@ -19,6 +20,7 @@ class TestSweepExpiredMemoriesTask:
             "backfill": AsyncMock(return_value=0),
             "overdue": AsyncMock(return_value=0),
             "merge": AsyncMock(return_value=[]),
+            "unsupported": AsyncMock(return_value=[]),
             "sweep": AsyncMock(return_value=swept),
             "count": AsyncMock(return_value=3),
             "set_count": AsyncMock(return_value=None),
@@ -34,6 +36,7 @@ class TestSweepExpiredMemoriesTask:
             patch.object(pg_store, "expire_overdue_agenda", mocks["overdue"]),
             patch.object(pg_store, "sweep_expired_memories", mocks["sweep"]),
             patch.object(pg_store, "merge_identical_memories", mocks["merge"]),
+            patch.object(memory_patterns, "forget_unsupported_patterns", mocks["unsupported"]),
             patch.object(pg_store, "count_live_memories", mocks["count"]),
             patch.object(memory_sweep_tasks, "set_cached_live_count", mocks["set_count"]),
             patch.object(memory_sweep_tasks, "render_agenda_document", mocks["render"]),

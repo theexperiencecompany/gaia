@@ -16,6 +16,7 @@ from app.constants.memory import (
     MemoryShelfLife,
     MemorySourceType,
 )
+from app.db import memory_patterns
 from app.db.tables.memory import MemoryRecord
 from app.db.vector import memory_vectors
 from app.embeddings.engine import active_model, embed_batch
@@ -290,6 +291,8 @@ async def forget_memory(user_id: str, memory_id: str, reason: str) -> bool:
             # the forgotten sentence quotable via search_conversations forever.
             await memory_vectors.delete_conversation_chunks(user_id, before.source_conversation_id)
         await _reconsolidate_documents(user_id, before)
+    unsupported = await memory_patterns.forget_unsupported_patterns(user_id)
+    await cap_counter.adjust_live_count(user_id, -len(unsupported))
     await invalidate_user_memory_caches(user_id)
     schedule_memory_vfs_sync(user_id)
     return True

@@ -13,6 +13,7 @@ import uuid
 import pytest
 
 from app.constants.memory import MemoryDocType, MemoryKind, MemoryShelfLife, MemorySourceType
+from app.db import memory_patterns
 from app.db.tables.memory import MemoryRecord
 from app.db.vector import memory_vectors
 from app.embeddings.engine import active_model
@@ -70,6 +71,7 @@ class Boundaries:
     get_chain: AsyncMock
     supersede_memory: AsyncMock
     mark_forgotten: AsyncMock
+    forget_unsupported: AsyncMock
     upsert_memories: AsyncMock
     delete_conversation_chunks: AsyncMock
     embed_batch: AsyncMock
@@ -85,6 +87,7 @@ def boundaries() -> Iterator[Boundaries]:
         get_chain=AsyncMock(return_value=[]),
         supersede_memory=AsyncMock(return_value=None),
         mark_forgotten=AsyncMock(return_value=True),
+        forget_unsupported=AsyncMock(return_value=[]),
         upsert_memories=AsyncMock(return_value=None),
         delete_conversation_chunks=AsyncMock(return_value=None),
         embed_batch=AsyncMock(return_value=[[0.1, 0.2]]),
@@ -101,6 +104,7 @@ def boundaries() -> Iterator[Boundaries]:
             link_entities=AsyncMock(return_value=None),
             mark_forgotten=edges.mark_forgotten,
         ),
+        patch.object(memory_patterns, "forget_unsupported_patterns", edges.forget_unsupported),
         patch.multiple(
             memory_vectors,
             upsert_memories=edges.upsert_memories,
@@ -316,6 +320,14 @@ class TestForgetAndUpdateReconsolidateCoreDocuments:
         boundaries.schedule_consolidation.assert_awaited_once_with(
             USER, {MemoryDocType.PEOPLE_MD, MemoryDocType.USER_MD}
         )
+
+    async def test_forgetting_a_memory_forgets_what_was_concluded_from_it(
+        self, boundaries: Boundaries
+    ) -> None:
+        row = make_row()
+        boundaries.get_memory.return_value = row
+        await forget_memory(USER, str(row.id), "user asked")
+        boundaries.forget_unsupported.assert_awaited_once_with(USER)
 
     async def test_a_non_durable_fact_schedules_no_reconsolidation(
         self, boundaries: Boundaries

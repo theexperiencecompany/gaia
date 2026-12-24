@@ -5,7 +5,7 @@ the similarity banding, exact-duplicate collapse and candidate liveness
 filtering under test are real.
 """
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 import uuid
 
@@ -210,6 +210,54 @@ class TestNeighbourLookup:
         (result,), _ = await _reconcile_one(make_fact("new"), make_row("old"), llm=llm)
 
         assert (result.outcome, result.target_memory_id) == (ReconcileOutcome.NEW, None)
+
+
+def _dinner(day: int) -> ExtractedFact:
+    return make_fact("sam ordered thai food").model_copy(
+        update={"kind": MemoryKind.EXPERIENCE, "occurred_start": datetime(2026, 8, day, tzinfo=UTC)}
+    )
+
+
+def _stored_dinner(day: int) -> MemoryRecord:
+    row = make_row("Sam ordered Thai food.")
+    row.kind, row.occurred_start = MemoryKind.EXPERIENCE, datetime(2026, 8, day, tzinfo=UTC)
+    return row
+
+
+@pytest.mark.unit
+class TestTheSameThingOnAnotherDay:
+    """Three Fridays of Thai food are three dinners; stored as one, no habit is ever seen."""
+
+    async def test_the_same_words_about_another_day_are_judged_with_both_days(self) -> None:
+        llm = AsyncMock(
+            return_value=ReconcileBatchResult(
+                decisions=[ReconcileDecision(new_fact_index=0, decision=ReconcileOutcome.NEW)]
+            )
+        )
+        (result,), _ = await _reconcile_one(_dinner(21), _stored_dinner(14), llm=llm)
+
+        assert result.outcome is ReconcileOutcome.NEW
+        ((fact, (shown,)),) = last_await(llm).args[0]
+        assert (fact.happened_on, shown.happened_on) == (date(2026, 8, 21), date(2026, 8, 14))
+
+    async def test_the_same_words_about_the_same_day_are_a_repeat(self) -> None:
+        llm = AsyncMock()
+        (result,), _ = await _reconcile_one(_dinner(14), _stored_dinner(14), llm=llm)
+
+        assert result.outcome is ReconcileOutcome.DUPLICATE
+        llm.assert_not_awaited()
+
+    async def test_two_days_told_in_one_message_are_both_kept(self) -> None:
+        with patch.object(memory_vectors, "nearest_memories", AsyncMock(return_value=[])):
+            results = await reconciliation.reconcile(
+                USER, [_dinner(14), _dinner(21), _dinner(21)], [EMBEDDING] * 3
+            )
+
+        assert [result.outcome for result in results] == [
+            ReconcileOutcome.NEW,
+            ReconcileOutcome.NEW,
+            ReconcileOutcome.DUPLICATE,
+        ]
 
 
 @pytest.mark.unit
