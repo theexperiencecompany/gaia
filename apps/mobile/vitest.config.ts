@@ -49,10 +49,7 @@ export default defineConfig(({ mode }) => ({
     environment: "jsdom",
     globals: true,
     testTimeout: 20_000,
-    setupFiles: [
-      "./test/setup.ts",
-      ...(mode === "server" ? ["./test/server/setup.ts"] : []),
-    ],
+    setupFiles: ["./test/setup.ts"],
   },
   resolve: {
     alias: [

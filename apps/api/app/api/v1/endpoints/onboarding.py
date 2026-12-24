@@ -36,8 +36,8 @@ from app.models.user_models import (
     OnboardingPreferences,
     OnboardingRequest,
     OnboardingResponse,
-    OnboardingStatusResponse,
     OnboardingSubdocument,
+    OwnOnboardingStatus,
 )
 from app.schemas.errors import error_responses
 from app.services.account_fs import schedule_account_sync
@@ -171,7 +171,7 @@ async def reset_user_onboarding(
 @router.get("/status")
 async def get_onboarding_status(
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
-) -> OnboardingStatusResponse:
+) -> OwnOnboardingStatus:
     """
     Get the current user's onboarding status and preferences.
     """

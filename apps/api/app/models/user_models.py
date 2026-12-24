@@ -606,6 +606,13 @@ class OnboardingStatusResponse(BaseModel):
     steps_reached: list[OnboardingStep] = Field(default_factory=list)
 
 
+class OwnOnboardingStatus(OnboardingStatusResponse):
+    """GET /onboarding/status: the same, and whether the user has talked to GAIA at all."""
+
+    # Any conversation counts: one in a chat app, a todo's, a background run's.
+    has_conversations: bool
+
+
 class OnboardingUser(BaseModel):
     """The user an onboarding write updated: its id and the onboarding state it left."""
 

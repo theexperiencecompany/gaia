@@ -14,9 +14,9 @@ import OnboardingRoute from "@/app/onboarding";
 import { completeQrLogin, restoreSession } from "@/features/auth/auth-store";
 import { queryClient } from "@/lib/query-client";
 import { currentSession, useSessionStore } from "@/lib/session";
+import { keychain, settings } from "../phone";
+import { useRoute } from "../router";
 import { type Account, createAccount, ORIGIN } from "./gaia";
-import { keychain, settings } from "./phone";
-import { useRoute } from "./router";
 
 /** GAIA types for a few seconds before each question's answers are there. */
 const SOON = { timeout: 15_000 };

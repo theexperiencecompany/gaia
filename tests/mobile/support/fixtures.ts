@@ -18,14 +18,25 @@ export interface MobileAccount {
   headers: Record<string, string>;
 }
 
+interface AccountOptions {
+  conversations?: number;
+  /** Has not finished onboarding. */
+  isNew?: boolean;
+  name?: string;
+}
+
 /** Mint a fresh dev user with onboarding complete and (by default) one seeded conversation. */
 export async function createAccount(
   request: APIRequest,
-  { conversations = 1 }: { conversations?: number } = {},
+  {
+    conversations = 1,
+    isNew = false,
+    name = "Mobile E2E",
+  }: AccountOptions = {},
 ): Promise<MobileAccount> {
   const email = `mobile-e2e-${randomUUID()}@example.test`;
   const created = await request.post(`${API}/dev/users`, {
-    json: { email, name: "Mobile E2E" },
+    json: { email, name },
   });
   if (created.status !== 200) {
     throw new Error(`mint dev user: ${created.status} ${await created.text()}`);
@@ -42,7 +53,36 @@ export async function createAccount(
   if (seeded.status !== 200) {
     throw new Error(`seed dev user: ${seeded.status} ${await seeded.text()}`);
   }
-  return { email, userId: id, headers: { "X-Dev-User": email } };
+  const headers = { "X-Dev-User": email };
+  if (isNew) {
+    // Seeding finishes onboarding; the product's own restart opens it again.
+    const reset = await request.post(`${API}/onboarding/reset`, { headers });
+    if (reset.status !== 200)
+      throw new Error(
+        `reset onboarding: ${reset.status} ${await reset.text()}`,
+      );
+  }
+  return { email, userId: id, headers };
+}
+
+interface AccountOnboarding {
+  completed: boolean;
+  preferences: Record<string, unknown>;
+}
+
+/** What the server holds of the account's onboarding. */
+export async function onboardingOf(
+  request: APIRequest,
+  account: MobileAccount,
+): Promise<AccountOnboarding> {
+  const response = await request.get(`${API}/user/me`, {
+    headers: account.headers,
+  });
+  if (response.status !== 200)
+    throw new Error(
+      `read account: ${response.status} ${await response.text()}`,
+    );
+  return (await response.json<{ onboarding: AccountOnboarding }>()).onboarding;
 }
 
 export async function removeAccount(
@@ -75,7 +115,7 @@ export function qrDeepLink(code: string, origin: string = API_ORIGIN): string {
 }
 
 /** Scan the code the web shows, through origin when the test stands between phone and API. */
-export async function signIn(
+export async function scanCode(
   device: MobileFixtures["device"],
   screen: Screen,
   code: string,
@@ -88,6 +128,16 @@ export async function signIn(
     .tap({ timeout: 10_000 })
     .catch(() => undefined);
   await screen.getByTestId("qr-login-screen-confirm").tap();
+}
+
+/** Sign in someone who goes straight to their chat. */
+export async function signIn(
+  device: MobileFixtures["device"],
+  screen: Screen,
+  code: string,
+  origin?: string,
+): Promise<void> {
+  await scanCode(device, screen, code, origin);
   await expect(screen.getByTestId("chat-screen")).toBeVisible();
 }
 

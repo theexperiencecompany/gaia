@@ -289,6 +289,25 @@ async def test_any_exist_is_false_until_a_conversation_is_created(
     assert await repo.any_exist() is True
 
 
+@pytest.mark.parametrize(
+    "kind",
+    [
+        {"source": "web"},
+        {"source": "web", "starred": True},
+        {"source": ConversationSource.TELEGRAM},
+        {"source": ConversationSource.BACKGROUND},
+    ],
+)
+async def test_has_any_counts_chats_the_list_leaves_out(
+    repo: ConversationRepository, owner: str, other: str, kind: dict[str, object]
+) -> None:
+    """The phone asks new people about themselves; someone who only talks on Telegram is not new."""
+    assert await repo.has_any(owner) is False
+    await repo.create(_doc(owner, **kind))
+    assert await repo.has_any(owner) is True
+    assert await repo.has_any(other) is False
+
+
 async def test_owner_ids_names_the_one_holder_of_an_id(
     repo: ConversationRepository, owner: str
 ) -> None:

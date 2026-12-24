@@ -30,6 +30,7 @@ from app.models.user_models import (
     OnboardingStatusResponse,
     OnboardingSubdocument,
     OnboardingUser,
+    OwnOnboardingStatus,
     UserDocument,
 )
 from shared.py.analytics import UserId
@@ -326,8 +327,9 @@ class TestOnboardingAnalytics:
 # ---------------------------------------------------------------------------
 
 
-def _status(*, completed: bool, phase: str) -> OnboardingStatusResponse:
-    return OnboardingStatusResponse(
+def _status(*, completed: bool, phase: str) -> OwnOnboardingStatus:
+    return OwnOnboardingStatus(
+        has_conversations=False,
         completed=completed,
         completed_at=None,
         phase=phase,

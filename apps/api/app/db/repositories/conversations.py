@@ -168,6 +168,10 @@ class ConversationRepository(
         """How many active (non-starred, non-bot) conversations the user has."""
         return await self._count(*self._active(user_id))
 
+    async def has_any(self, user_id: str) -> bool:
+        """Whether the user has a conversation anywhere, listed in GAIA's own apps or not."""
+        return await self._exists(_Head.user_id == user_id)
+
     async def count_non_onboarding(self, user_id: str) -> int:
         """Real (non-onboarding) conversations for a user, the chat-usage signal; a todo's chat is its runs' log."""
         return await self._count(
