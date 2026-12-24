@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 from typing import Any, cast
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 from fastapi import WebSocketDisconnect
 import pytest
@@ -670,6 +670,26 @@ async def test_a_page_that_never_lets_go_is_left_inside_the_budget(
 
     assert "left its page attached" in warning.call_args.args[0]
     assert warning.call_args.kwargs == {"error_type": "CDPTimeoutError"}
+
+
+async def test_a_viewer_is_let_go_though_its_page_never_took_its_size_back(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Left attached, the page went on streaming to a viewer who had gone."""
+    run = _Run()
+    await run.session.fit.give_to_user()
+    await run.start()
+    run.viewer.say(type="viewport", width=390, height=700, scale=1)
+    await _settle()
+    [page] = run.session.fit._fitted
+    monkeypatch.setattr(run.session.fit, "leave", AsyncMock(side_effect=CDPTimeoutError(_UNFIT)))
+
+    run.viewer.leave()
+    await run.finish()
+
+    assert run.mux.methods[-2:] == ["Page.stopScreencast", "Target.detachFromTarget"]
+    # Its size went with its session: nothing of it is left to undo.
+    assert run.session.fit.applied(page) is None
 
 
 async def test_a_finished_side_task_leaves_the_views_set() -> None:

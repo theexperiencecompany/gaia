@@ -27,6 +27,7 @@ from tests.helpers import captured_wide_event, present
 
 from app.api.v1.dependencies.oauth_dependencies import get_user_id
 from app.api.v1.endpoints import browser as browser_ep, browser_live_view as live_view_ep
+from app.api.v1.middleware.tiered_rate_limiter import RateLimitExceededException
 from app.config.settings import settings
 from app.constants.browser import (
     BROWSER_HANDOFF_GONE_DETAIL,
@@ -153,6 +154,7 @@ class _ButtonWorld:
 
     sent: list[tuple[str, str, str, str]] = field(default_factory=list)
     message_ids: list[str] = field(default_factory=list)
+    charged: list[str] = field(default_factory=list)
     stopped: list[tuple[str, str]] = field(default_factory=list)
 
 
@@ -182,6 +184,11 @@ async def button_world(
 
     # A settle's write holds the host context as long as the record lives; no host runs here.
     monkeypatch.setattr(host_client, "renew_session_lease", AsyncMock())
+
+    async def _charge(user_id: str) -> None:
+        world.charged.append(user_id)
+
+    monkeypatch.setattr(handoff_buttons, "charge_turn", _charge, raising=False)
     monkeypatch.setattr(handoff_buttons, "send_message", _send)
     monkeypatch.setattr(handoff_buttons, "press_stop", _stop)
     monkeypatch.setattr(conversation_repository, "get_source", _source)
@@ -330,6 +337,21 @@ class TestDecideBrowserHandoff:
         await live_view_ep.reopen_lapsed_live_view(code)
 
         assert [text for _, text, _, _ in button_world.sent] == [BROWSER_REOPEN_REQUEST]
+
+    async def test_reopen_is_a_turn_of_the_owners_and_refused_past_their_limit(
+        self, button_world: _ButtonWorld, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The link needs no sign-in, so whoever holds it could start runs without end."""
+        code = await mint_live_code("sess-1", USER_ID, _HANDOFF, "c1")
+        await live_view_ep.reopen_lapsed_live_view(code)
+        assert button_world.charged == [USER_ID]
+        spent = RateLimitExceededException("chat_messages")
+        monkeypatch.setattr(handoff_buttons, "charge_turn", AsyncMock(side_effect=spent))
+
+        with pytest.raises(RateLimitExceededException):
+            await live_view_ep.reopen_lapsed_live_view(code)
+
+        assert len(button_world.sent) == 1
 
     async def test_reopen_once_the_step_is_over_says_so_and_asks_nothing(
         self, button_world: _ButtonWorld

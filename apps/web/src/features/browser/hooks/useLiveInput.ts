@@ -21,7 +21,7 @@ type CssSize = RefObject<{ w: number; h: number }>;
 
 // CDP modifier bitmask (Alt=1, Ctrl=2, Meta=4, Shift=8): without it,
 // Shift-selection, capital shortcuts and Cmd/Ctrl combos silently no-op.
-function toModifiers(e: MouseEvent | KeyboardEvent): number {
+export function toModifiers(e: MouseEvent | KeyboardEvent): number {
   return (
     (e.altKey ? 1 : 0) |
     (e.ctrlKey ? 2 : 0) |

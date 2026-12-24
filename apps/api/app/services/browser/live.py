@@ -98,6 +98,7 @@ from app.services.browser.store import (
 from app.services.browser.tasks import site_waiting_on_user
 from app.utils.background_tasks import spawn_background_task
 from app.utils.redis_lock import DistributedLock
+from app.utils.url_safety import http_origin
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.browser import BrowserHandoffResolved
 from shared.py.wide_events import log
@@ -402,12 +403,14 @@ async def _reopen(browser: LiveBrowser, paused: PausedBrowser) -> None:
     missed = navigated.error if load.url == BROWSER_BLANK_URL else unreachable(load)
     if missed:
         raise BrowserUnavailableError(f"Could not reopen {paused.url}: {missed}")
-    fillable = [field for field in paused.fields if field.value != PASSWORD_SET]
+    # Only where the user typed it: a page may send the reopened browser on to another site.
+    same_site = http_origin(load.url) == http_origin(paused.url)
+    fillable = [field for field in paused.fields if same_site and field.value != PASSWORD_SET]
     await host_client.restore_fields(host, fillable)
     filled = "; ".join(f"{field.label} = {field.value}" for field in fillable)
     passwords = BROWSER_RESUMED_PASSWORDS if len(fillable) < len(paused.fields) else ""
     browser.resume_note = BROWSER_RESUMED.format(
-        url=paused.url, filled=(filled or BROWSER_RESUMED_NOTHING_FILLED) + passwords
+        url=load.url, filled=(filled or BROWSER_RESUMED_NOTHING_FILLED) + passwords
     )
     await browser.touch()
 

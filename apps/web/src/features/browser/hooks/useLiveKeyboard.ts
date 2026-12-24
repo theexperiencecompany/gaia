@@ -3,11 +3,25 @@ import type {
   BrowserLiveInputMessage,
   BrowserTypingField,
 } from "@/types/features/browserTaskTypes";
-import type { LivePoint } from "./useLiveInput";
+import { type LivePoint, toModifiers } from "./useLiveInput";
 
 // The hidden keyboard input holds this one character, so whatever it gains or
 // loses after an edit is exactly what the user typed or erased.
 const KEYBOARD_PLACEHOLDER = " ";
+
+// Keys that move around the page and type nothing: a hardware keyboard's, since a phone's own has none.
+const NAVIGATION_KEYS = new Set([
+  "ArrowLeft",
+  "ArrowRight",
+  "ArrowUp",
+  "ArrowDown",
+  "Home",
+  "End",
+  "PageUp",
+  "PageDown",
+  "Tab",
+  "Escape",
+]);
 
 type Send = (msg: BrowserLiveInputMessage) => void;
 
@@ -39,13 +53,14 @@ function pressKey(
   send: Send,
   key: string,
   keyCode: number,
-  text?: string,
+  { text, modifiers }: { text?: string; modifiers?: number } = {},
 ): void {
   const fields = {
     key,
     code: key,
     windowsVirtualKeyCode: keyCode,
     nativeVirtualKeyCode: keyCode,
+    modifiers,
   };
   send({ type: "key", event: "keyDown", ...fields, text });
   send({ type: "key", event: "keyUp", ...fields });
@@ -131,9 +146,13 @@ export function useLiveKeyboard({
       if (!composing) read();
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Enter") return;
-      e.preventDefault();
-      pressKey(send, "Enter", 13, "\r");
+      if (e.key === "Enter") {
+        e.preventDefault();
+        pressKey(send, "Enter", 13, { text: "\r" });
+      } else if (NAVIGATION_KEYS.has(e.key)) {
+        e.preventDefault();
+        pressKey(send, e.key, e.keyCode, { modifiers: toModifiers(e) });
+      }
     };
     kb.addEventListener("compositionstart", onCompositionStart);
     kb.addEventListener("compositionend", onCompositionEnd);

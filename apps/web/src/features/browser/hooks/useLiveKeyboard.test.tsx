@@ -144,4 +144,24 @@ describe("a phone on the live page", () => {
       { type: "text", text: "me@example.com", replace: true },
     ]);
   });
+
+  it("moves around the page with a hardware keyboard while a field is tapped open", () => {
+    const { kb, tap } = openPage();
+    tap(100, 120);
+    send.mockClear();
+
+    const left = fireEvent.keyDown(kb, { key: "ArrowLeft", keyCode: 37 });
+    fireEvent.keyDown(kb, { key: "Tab", keyCode: 9, shiftKey: true });
+    fireEvent.keyDown(kb, { key: "a", keyCode: 65 });
+
+    // The page moves, not the hidden input's own caret or focus.
+    expect(left).toBe(false);
+    const downs = send.mock.calls
+      .map(([message]) => message)
+      .filter((m) => m.type === "key" && m.event === "keyDown");
+    expect(downs).toEqual([
+      expect.objectContaining({ key: "ArrowLeft", windowsVirtualKeyCode: 37 }),
+      expect.objectContaining({ key: "Tab", modifiers: 8 }),
+    ]);
+  });
 });

@@ -7,6 +7,7 @@ hand each time: Chromium keeps it when the session that set it merely detaches.
 
 from __future__ import annotations
 
+import asyncio
 from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, ConfigDict
@@ -46,7 +47,9 @@ class PageFit:
 
     def __init__(self, mux: CdpMux) -> None:
         self._mux = mux
-        self._user_holds = False
+        #: One change of holder or size at a time: a resize never lands on a page GAIA took back meanwhile.
+        self._changing = asyncio.Lock()
+        self._user_holds = False  # pragma: no mutate — None reads the same
         #: The size each viewer asked for, by the page session it streams on.
         self._asked: dict[str, Viewport] = {}
         #: The size each page is held at right now.
@@ -54,21 +57,24 @@ class PageFit:
 
     async def give_to_user(self) -> None:
         """Let the user hold the browser: every size already asked for is applied."""
-        self._user_holds = True
-        for page_session, viewport in list(self._asked.items()):
-            await self._apply(page_session, viewport)
+        async with self._changing:
+            self._user_holds = True
+            for page_session, viewport in list(self._asked.items()):
+                await self._apply(page_session, viewport)
 
     async def give_to_agent(self) -> None:
         """Take the browser back for GAIA: every page returns to its own size before this returns."""
-        self._user_holds = False
-        for page_session in list(self._fitted):
-            await self._clear(page_session)
+        async with self._changing:
+            self._user_holds = False  # pragma: no mutate — None reads the same
+            for page_session in list(self._fitted):
+                await self._clear(page_session)
 
     async def ask(self, page_session: str, viewport: Viewport) -> None:
         """Remember the size a viewer shows the page at, applying it now if the user holds the browser."""
-        self._asked[page_session] = viewport
-        if self._user_holds:
-            await self._apply(page_session, viewport)
+        async with self._changing:
+            self._asked[page_session] = viewport
+            if self._user_holds:
+                await self._apply(page_session, viewport)
 
     def applied(self, page_session: str) -> Viewport | None:
         """Return the size a page is held at for its viewer; None while it has its own."""
@@ -76,9 +82,10 @@ class PageFit:
 
     async def leave(self, page_session: str) -> None:
         """Forget a viewer, returning the page it had sized to its own size."""
-        self._asked.pop(page_session, None)
-        if page_session in self._fitted:
-            await self._clear(page_session)
+        async with self._changing:
+            self._asked.pop(page_session, None)
+            if page_session in self._fitted:
+                await self._clear(page_session)
 
     def forget(self, page_session: str) -> None:
         """Forget a viewer whose page is already gone, so there is nothing to undo."""
@@ -103,9 +110,10 @@ class PageFit:
         )
 
     async def _clear(self, page_session: str) -> None:
-        del self._fitted[page_session]
         await cdp_call(self._mux, "Emulation.clearDeviceMetricsOverride", session_id=page_session)
         await self._hide_scrollbars(page_session, hidden=False)
+        # Only once it has its size back: a page that failed to is tried again at the next takeover.
+        self._fitted.pop(page_session, None)
 
     async def _hide_scrollbars(self, page_session: str, *, hidden: bool) -> None:
         """Hide the desktop scrollbar, whose width a phone has none to spare for, or show it again."""

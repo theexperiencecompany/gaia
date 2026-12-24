@@ -58,12 +58,14 @@ async def hand_over(browser: LiveBrowser, reason: str, kind: HandoffKind, mode: 
         # Asked to sign in here, so no login is held for this site yet.
         browser.host.forget_login(url)
     asked = await _asked_in(owner, await unwatched_place(owner.user_id, owner.conversation_id))
+    if mode is HandoffMode.TAKE_OVER:
+        # First: a host that refuses it leaves no step waiting on a user who was never asked.
+        await host_client.give_browser(browser.host, BrowserHolder.USER)
     browser.record.handoff = PendingHandoff(
         handoff_id=handoff_id, category=category, mode=mode, url=url, asked_by=owner.stream_id
     )
     if mode is HandoffMode.TAKE_OVER:
         browser.record.user_step = UserStep(url=url, met_by=owner.stream_id)
-        await host_client.give_browser(browser.host, BrowserHolder.USER)
     await browser.touch()
     saves_login = category is SensitiveCategory.CREDENTIALS and settings.BROWSER_PERSIST_LOGINS
     card = BrowserHandoffSnapshot(

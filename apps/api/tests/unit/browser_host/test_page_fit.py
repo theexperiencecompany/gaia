@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any, cast
 
 import pytest
 
+from app.browser_host.cdp_mux import CdpCommandError
 from app.browser_host.page_fit import PageFit, Viewport
 from app.constants.browser import BROWSER_FIT_MAX_PX, BROWSER_FIT_MAX_SCALE, BROWSER_FIT_MIN_PX
 from tests.unit.browser_host.conftest import FakeMux
@@ -98,6 +100,68 @@ async def test_a_desktop_viewer_that_never_asked_for_a_size_leaves_quietly() -> 
     fit.forget("desktop")
 
     assert mux.calls == []
+
+
+async def test_a_resize_under_way_as_gaia_takes_over_never_lands_after_it() -> None:
+    """The page GAIA then worked on kept the phone's size, with nothing left to undo it."""
+    fit, mux = await _held()
+    answer, resizing, may_resize = mux.send_raw, asyncio.Event(), asyncio.Event()
+
+    async def _slow(method: str, params: Any = None, session_id: Any = None) -> dict[str, Any]:
+        if method == _SCROLLBARS and params == {"hidden": True}:
+            resizing.set()
+            await may_resize.wait()
+        return await answer(method, params, session_id)
+
+    cast(Any, mux).send_raw = _slow
+    turned = asyncio.create_task(fit.ask("phone", _TABLET))
+    await resizing.wait()
+    taken = asyncio.create_task(fit.give_to_agent())
+    await asyncio.sleep(0)
+    may_resize.set()
+    await asyncio.gather(turned, taken)
+
+    sized = [method for method, _, page in mux.calls if page == "phone" and method != _SCROLLBARS]
+    assert sized == [_FIT, _UNFIT]
+    assert fit.applied("phone") is None
+
+
+@pytest.mark.parametrize("fails", [_UNFIT, _SCROLLBARS])
+async def test_a_page_not_given_its_size_back_is_tried_again_at_the_next_takeover(
+    fails: str,
+) -> None:
+    fit, mux = await _held()
+    answer = mux.send_raw
+
+    async def _failing(method: str, params: Any = None, session_id: Any = None) -> dict[str, Any]:
+        if method == fails:
+            raise CdpCommandError({"message": "not now"})
+        return await answer(method, params, session_id)
+
+    cast(Any, mux).send_raw = _failing
+    with pytest.raises(CdpCommandError):
+        await fit.give_to_agent()
+    cast(Any, mux).send_raw = answer
+    mux.calls.clear()
+
+    await fit.give_to_agent()
+
+    assert (_UNFIT, None, "phone") in mux.calls
+    assert (_SCROLLBARS, {"hidden": False}, "phone") in mux.calls
+
+
+async def test_a_page_that_closes_as_it_is_given_its_size_back_ends_quietly() -> None:
+    fit, mux = await _held()
+    answer = mux.send_raw
+
+    async def _closes(method: str, params: Any = None, session_id: Any = None) -> dict[str, Any]:
+        fit.forget("phone")
+        return await answer(method, params, session_id)
+
+    cast(Any, mux).send_raw = _closes
+    await fit.leave("phone")
+
+    assert fit.applied("phone") is None
 
 
 @pytest.mark.parametrize(
