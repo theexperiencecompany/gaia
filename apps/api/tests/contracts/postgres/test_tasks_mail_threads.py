@@ -32,6 +32,7 @@ from tests.integration_account_factories import (
 
 from app.agents.core.background.todo_run import FinishedTodoRun, TodoRunRequest
 from app.agents.prompts.mail_thread_prompts import MAIL_THREAD_USER_WROTE_LAST
+from app.constants.hil import HIL_JUDGE_MAX_USER_TURNS
 from app.constants.integrations import GMAIL_INTEGRATION_ID
 from app.constants.mail_threads import BRIEF_IS_NEAR, THREAD_QUIET
 from app.constants.notifications import NotificationKind, ProactiveMessageClass
@@ -1998,12 +1999,15 @@ async def test_a_task_gaia_makes_in_a_chat_stands_on_what_they_typed_there(
             {"user_id": ME, "conversation_id": "c-web", "source": "web", "createdAt": NOW}
         )
     )
-    log = ConversationLogStore(ConversationLogRepository(), lambda: NOW)
 
-    async def _type(words: str) -> None:
+    async def _type(words: str, at: datetime = NOW) -> None:
         said = UserMessage(id=f"u-{words}", text=words, surface=ConversationSource.WEB)
+        log = ConversationLogStore(ConversationLogRepository(), lambda: at)
         await log.append("c-web", ME, said)
 
+    # The clock ran back as they typed: the log's own order says which of their words are the last.
+    for number in range(HIL_JUDGE_MAX_USER_TURNS):
+        await _type(f"before {number}", NOW + HOUR)
     await _type("chase the plumber")
     task = await writing.create_task(
         ME,
@@ -2016,7 +2020,9 @@ async def test_a_task_gaia_makes_in_a_chat_stands_on_what_they_typed_there(
     # On its own, in no chat: what they had asked for still stands.
     await writing.update_task(ME, task.id, renamed, KOLKATA, by_gaia=ByGaia(None))
     await _run_by_hand(task.id)
-    assert asked.pop().their_words == ("chase the plumber",)
+    words = asked.pop().their_words
+    assert len(words) == HIL_JUDGE_MAX_USER_TURNS
+    assert (words[0], words[-1]) == ("before 1", "chase the plumber")
 
 
 async def test_a_thread_code_closes_is_closed_once(db: AsyncEngine) -> None:
