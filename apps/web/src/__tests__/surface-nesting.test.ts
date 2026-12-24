@@ -48,6 +48,24 @@ describe("a surface is never the shade of what it sits on", () => {
     },
   );
 
+  it("alternates dark's two sheets from whichever the outermost surface is", () => {
+    const css = read("../app/styles/surfaces.css");
+    expect(
+      [...css.matchAll(/--dark-(odd|even): (#\w+);/g)].map((m) => m[2]),
+    ).toEqual(["#27272a", "#18181b", "#18181b", "#27272a"]);
+    for (const name of ["sidebar", "panel", "card", "inset", "raised"])
+      expect(
+        [
+          ...css.matchAll(
+            new RegExp(
+              `--color-${name}: light-dark\\(#\\w+, var\\((.+?)\\)`,
+              "g",
+            ),
+          ),
+        ].map((m) => m[1]),
+      ).toEqual(["--dark-odd", "--dark-even"]);
+  });
+
   it.each(["sidebar", ...SURFACES])(
     "bg-%s takes the other shade at each depth",
     (name) => {

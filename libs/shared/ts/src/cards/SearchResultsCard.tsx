@@ -27,7 +27,7 @@ interface SearchResultsCardProps {
 
 export function SearchResultsCard({
   search_results: { web, images, news },
-}: SearchResultsCardProps) {
+}: Readonly<SearchResultsCardProps>) {
   return (
     <Box className="w-full space-y-4">
       {web && web.length > 0 && <Sources web={web} />}
@@ -48,7 +48,7 @@ export function SearchResultsCard({
   );
 }
 
-function ImageResults({ images }: { images: string[] }) {
+function ImageResults({ images }: Readonly<{ images: string[] }>) {
   const openImage = useOpenImage();
   const [broken, setBroken] = useState<ReadonlySet<string>>(new Set());
   const [startIndex, setStartIndex] = useState(0);
@@ -110,7 +110,13 @@ interface ImageItemProps {
   onError: () => void;
 }
 
-function ImageItem({ url, index, isAlone, onPress, onError }: ImageItemProps) {
+function ImageItem({
+  url,
+  index,
+  isAlone,
+  onPress,
+  onError,
+}: Readonly<ImageItemProps>) {
   const [isLoading, setIsLoading] = useState(true);
 
   return (
@@ -142,7 +148,7 @@ function ImageItem({ url, index, isAlone, onPress, onError }: ImageItemProps) {
   );
 }
 
-function Sources({ web }: { web: WebResult[] }) {
+function Sources({ web }: Readonly<{ web: WebResult[] }>) {
   return (
     <Box className="flex justify-start">
       <Popup

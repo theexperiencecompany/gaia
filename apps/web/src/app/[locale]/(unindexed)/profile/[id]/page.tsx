@@ -56,7 +56,7 @@ export default function ProfilePage() {
       }
     };
 
-    fetchProfile();
+    void fetchProfile();
     return () => {
       cancelled = true;
     };

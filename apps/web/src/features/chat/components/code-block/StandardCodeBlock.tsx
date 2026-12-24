@@ -11,6 +11,9 @@ import { useTheme } from "@/lib/theme/theme";
 
 import DownloadButton from "./DownloadButton";
 import { ensureDeviconStylesheet, getLanguageIcon } from "./languageIcons";
+import { forLightCode } from "./lightCodeTheme";
+
+const LIGHT_CODE_THEME = forLightCode(vs);
 
 /** The toolbar above the code is a card, and the code continues it. */
 const LIGHT_CODE_STYLE = {
@@ -34,7 +37,7 @@ const StandardCodeBlock: React.FC<StandardCodeBlockProps> = ({
   hideToolbar,
 }) => {
   const theme = useTheme();
-  const codeTheme = theme === "light" ? vs : vscDarkPlus;
+  const codeTheme = theme === "light" ? LIGHT_CODE_THEME : vscDarkPlus;
   const match = /language-(\w+)/.exec(className || "");
   const language = match ? match[1] : undefined;
   const iconClass = getLanguageIcon(language);

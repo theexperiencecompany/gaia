@@ -29,7 +29,7 @@ export function ProviderFeatureList({
   catalog,
   status,
   openFeature = null,
-}: ProviderFeatureListProps) {
+}: Readonly<ProviderFeatureListProps>) {
   return (
     <Accordion
       allowsMultipleExpanded

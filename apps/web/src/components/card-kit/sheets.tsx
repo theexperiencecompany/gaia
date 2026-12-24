@@ -20,7 +20,7 @@ export function FormSheet({
   onSave,
   saveLabel,
   children,
-}: FormSheetProps) {
+}: Readonly<FormSheetProps>) {
   return (
     <Modal
       isOpen={isOpen}
@@ -62,7 +62,7 @@ export function Sheet({
   onClose,
   footer,
   children,
-}: SheetProps) {
+}: Readonly<SheetProps>) {
   return (
     <Modal
       isOpen={isOpen}

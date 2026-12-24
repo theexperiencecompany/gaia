@@ -16,7 +16,7 @@ export function UpgradeModalPaymentFailed({
   copy,
   onFix,
   onLogout,
-}: UpgradeModalPaymentFailedProps) {
+}: Readonly<UpgradeModalPaymentFailedProps>) {
   return (
     <ModalBody>
       <div className="mb-5 flex flex-col items-center gap-1.5 text-center">

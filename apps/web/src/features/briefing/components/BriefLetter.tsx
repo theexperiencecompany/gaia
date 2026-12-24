@@ -50,7 +50,7 @@ interface BriefLetterProps {
 }
 
 /** The front's bottom edge rolling under onto the folded panels. */
-function RolledEdge({ edition }: { edition: PreparedEdition }) {
+function RolledEdge({ edition }: Readonly<{ edition: PreparedEdition }>) {
   return (
     <span
       aria-hidden
@@ -67,7 +67,7 @@ function RolledEdge({ edition }: { edition: PreparedEdition }) {
  * The folded-under panels: the sheet's reverse, same paper and grain without the
  * print, in the front's shadow just under the crease, the back one set a hair askew.
  */
-function FoldedPanels({ edition }: { edition: PreparedEdition }) {
+function FoldedPanels({ edition }: Readonly<{ edition: PreparedEdition }>) {
   const { paper, isDarkPaper } = edition;
   return (
     <>
@@ -108,7 +108,7 @@ function FoldedPanels({ edition }: { edition: PreparedEdition }) {
  * down to the edition's own fold, the edge rolling under onto the sheet's plain
  * reverse. Its face is the unfold's first frame; hover lifts the sheet off the desk.
  */
-export function BriefLetter({ brief, trigger }: BriefLetterProps) {
+export function BriefLetter({ brief, trigger }: Readonly<BriefLetterProps>) {
   const { headline, imageUrl, editionFold, editionPaper } = brief;
   const rootRef = useRef<HTMLDivElement>(null);
   const faceRef = useRef<HTMLSpanElement>(null);

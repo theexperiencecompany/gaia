@@ -77,11 +77,11 @@ function DayTooltip({
   active,
   payload,
   metric,
-}: {
+}: Readonly<{
   active?: boolean;
   payload?: { payload: Row }[];
   metric: Metric;
-}) {
+}>) {
   if (!active || !payload?.length) return null;
   const row = payload[0].payload;
 
@@ -162,7 +162,7 @@ function DayTooltip({
 /** The one line that makes an eight-digit number mean something. Rotates on its
  *  own so it is never the same line twice, with shuffle for anyone who wants to
  *  keep going. */
-function TokenScaleLine({ tokens }: { tokens: number }) {
+function TokenScaleLine({ tokens }: Readonly<{ tokens: number }>) {
   const lines = useMemo(() => tokenComparisons(tokens), [tokens]);
   const [index, setIndex] = useState(0);
 
@@ -300,7 +300,7 @@ function DayChart({
  * two axes to learn and two scales to reconcile; as one switch they compare
  * directly.
  */
-export function DayByDay({ activity }: { activity: UsageActivity }) {
+export function DayByDay({ activity }: Readonly<{ activity: UsageActivity }>) {
   const [metric, setMetric] = useState<Metric>("actions");
   const [range, setRange] = useState<RangeKey>("month");
   const days = RANGES.find((r) => r.key === range)?.days ?? 30;

@@ -30,7 +30,7 @@ export function OnboardingCTAButton({
   onClick,
   type,
   ...props
-}: OnboardingCTAButtonProps) {
+}: Readonly<OnboardingCTAButtonProps>) {
   const router = useRouter();
   const content = (
     <>

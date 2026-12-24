@@ -8,10 +8,10 @@ import { SoftBlurInBlock, TextSoftBlurIn } from "../shared/TextSoftBlurIn";
 export default function HeroSection({
   isDark = false,
   latestRelease,
-}: {
+}: Readonly<{
   isDark?: boolean;
   latestRelease?: LatestRelease | null;
-}) {
+}>) {
   return (
     <div className="relative w-full flex-col gap-8 pt-32 pb-20 sm:pt-44 sm:pb-30">
       {/* Above-the-fold: blur-in is CSS-driven (see TextSoftBlurIn/SoftBlurInBlock

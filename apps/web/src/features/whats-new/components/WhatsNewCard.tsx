@@ -94,7 +94,7 @@ export function WhatsNewCard() {
             </span>
           </div>
           {latest && (
-            <span className="text-2xs text-ink-ghost">
+            <span className="text-2xs text-ink-faint">
               {formatReleaseDate(latest.date)}
             </span>
           )}

@@ -56,7 +56,7 @@ export function MemoryTree({ onChanged }: MemoryTreeProps) {
   if (tree.length === 0) {
     return (
       <div className="flex h-48 flex-col items-center justify-center gap-1 text-ink-faint">
-        <Folder01Icon className="mb-2 size-8 opacity-40" />
+        <Folder01Icon className="mb-2 size-8" />
         <p className="text-sm">No memories filed yet</p>
         <p className="text-xs">
           GAIA organizes what it learns about you into folders as you talk

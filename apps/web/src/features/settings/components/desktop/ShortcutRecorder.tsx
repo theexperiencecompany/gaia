@@ -169,7 +169,7 @@ export function ShortcutRecorder({
 
       const accelerator = [...modifiers, key].join("+");
       stopRecording();
-      onRecord(accelerator);
+      void onRecord(accelerator);
     };
 
     const handleKeyUp = () => setHeldPreview(null);

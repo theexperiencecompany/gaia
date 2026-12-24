@@ -35,7 +35,7 @@ export function IntegrationAccountRow({
   onRename,
   onReconnect,
   onRemove,
-}: IntegrationAccountRowProps) {
+}: Readonly<IntegrationAccountRowProps>) {
   const isExpired = account.status === "expired";
 
   return (

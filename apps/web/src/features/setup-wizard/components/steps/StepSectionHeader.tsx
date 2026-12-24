@@ -14,7 +14,7 @@ export function StepSectionHeader({
   title,
   description,
   accessory,
-}: StepSectionHeaderProps) {
+}: Readonly<StepSectionHeaderProps>) {
   return (
     <div className="mb-3 flex items-start gap-3">
       <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-panel text-ink-body">

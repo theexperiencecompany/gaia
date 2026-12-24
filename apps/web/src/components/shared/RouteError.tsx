@@ -36,7 +36,10 @@ function readResetAttempt(): { key: string; at: number } | null {
  * error is contained to its route group (keeping the shell/nav alive) instead
  * of bubbling to `global-error.tsx` and replacing the whole document.
  */
-export default function RouteError({ error, reset }: RouteErrorProps) {
+export default function RouteError({
+  error,
+  reset,
+}: Readonly<RouteErrorProps>) {
   const router = useRouter();
   const pathname = usePathname();
   const [isPending, startTransition] = useTransition();

@@ -18,7 +18,7 @@ export default function FieldChipOption({
   onSelect,
   className,
   children,
-}: FieldChipOptionProps) {
+}: Readonly<FieldChipOptionProps>) {
   return (
     <button
       type="button"

@@ -526,12 +526,17 @@ export function FooterWordmark() {
       );
     };
 
-    build();
+    const rebuild = () => {
+      build().catch((error: unknown) => {
+        console.error("Failed to draw the footer wordmark:", error);
+      });
+    };
+    rebuild();
 
     let timer: ReturnType<typeof setTimeout>;
     const onResize = () => {
       clearTimeout(timer);
-      timer = setTimeout(build, 180);
+      timer = setTimeout(rebuild, 180);
     };
     window.addEventListener("resize", onResize);
     return () => {

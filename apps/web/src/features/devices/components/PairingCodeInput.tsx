@@ -33,7 +33,7 @@ export function PairingCodeInput({
   onChange,
   onComplete,
   isDisabled,
-}: PairingCodeInputProps) {
+}: Readonly<PairingCodeInputProps>) {
   return (
     <InputOTP
       id="pairing-code"

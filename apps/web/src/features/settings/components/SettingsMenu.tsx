@@ -60,14 +60,14 @@ function SettingsSubmenuFlyouts({
   desktopPlatforms,
   onOpenSupportModal,
   onWhatsNewClosed,
-}: {
+}: Readonly<{
   menus: SubmenuControllers;
   currentPlatform: PlatformInfo;
   desktopPlatforms: PlatformInfo[];
   onOpenSupportModal: (type: string) => void;
   /** Runs after the What's-new flyout closes so the parent can close itself too. */
   onWhatsNewClosed: () => void;
-}) {
+}>) {
   const router = useRouter();
   const docsLink = getLinkByLabel("Documentation");
   const githubLink = getLinkByLabel("GitHub");
@@ -207,10 +207,10 @@ function SettingsSubmenuFlyouts({
 export default function SettingsMenu({
   children,
   onOpenChange,
-}: {
+}: Readonly<{
   children?: ReactNode;
   onOpenChange?: (isOpen: boolean) => void;
-}) {
+}>) {
   const router = useRouter();
   const { confirmationProps } = useConfirmation();
 
@@ -287,9 +287,7 @@ export default function SettingsMenu({
         <Dropdown.Popover
           placement="right"
           offset={21}
-          className={overlayVariants({
-            surface: "secondary",
-          })}
+          className={overlayVariants()}
         >
           <Dropdown.Menu aria-label="Settings Menu">
             {menuSections.map((section) => (

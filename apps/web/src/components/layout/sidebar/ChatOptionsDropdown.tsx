@@ -29,7 +29,7 @@ export default function ChatOptionsDropdown({
   isUnread = false,
   logo2 = false,
   btnChildren = undefined,
-}: {
+}: Readonly<{
   buttonHovered: boolean;
   chatId: string;
   chatName: string;
@@ -37,7 +37,7 @@ export default function ChatOptionsDropdown({
   isUnread?: boolean;
   logo2?: boolean;
   btnChildren?: ReactNode;
-}) {
+}>) {
   const { confirm, confirmationProps } = useConfirmation();
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [newName, setNewName] = useState(chatName);
@@ -119,7 +119,7 @@ export default function ChatOptionsDropdown({
                 "transition-all " +
                 (buttonHovered
                   ? "opacity-100"
-                  : "w-[20px] min-w-[20px] opacity-0")
+                  : "w-[20px] min-w-[20px] opacity-0 in-aria-expanded:opacity-100")
               }
               width={20}
             />
@@ -194,7 +194,7 @@ export default function ChatOptionsDropdown({
                     variant="secondary"
                     onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
                       if (e.nativeEvent.isComposing) return;
-                      if (e.key === "Enter") handleEdit();
+                      if (e.key === "Enter") void handleEdit();
                     }}
                   />
                 </TextField>

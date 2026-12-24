@@ -46,10 +46,10 @@ function editionLabel(brief: FoldedBriefSummary): string | null {
 function Preview({
   imageUrl,
   tone,
-}: {
+}: Readonly<{
   imageUrl?: string | null;
   tone: SurfaceTone;
-}) {
+}>) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   // The preview sits one step off the card it is in, so the edition reads as its own sheet.
   return (
@@ -89,7 +89,7 @@ export function FoldedBriefCard({
   tone = "card",
   showsWaiting = true,
   trigger,
-}: FoldedBriefCardProps) {
+}: Readonly<FoldedBriefCardProps>) {
   const date = dateLabel(brief);
   const edition = editionLabel(brief);
   const needsYou = showsWaiting ? brief.needsYouCount : 0;

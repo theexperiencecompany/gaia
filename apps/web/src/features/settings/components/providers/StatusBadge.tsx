@@ -6,7 +6,7 @@ interface StatusBadgeProps {
   active: boolean;
 }
 
-export function StatusBadge({ label, active }: StatusBadgeProps) {
+export function StatusBadge({ label, active }: Readonly<StatusBadgeProps>) {
   return (
     <Chip size="sm" variant="soft" color={active ? "success" : "default"}>
       <Chip.Label className="text-xs font-medium">{label}</Chip.Label>

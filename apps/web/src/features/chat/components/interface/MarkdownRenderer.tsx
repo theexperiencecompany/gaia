@@ -142,7 +142,7 @@ function buildMarkdownComponents(
     tr: ({ ...props }) => <tr className="transition-colors" {...props} />,
     th: ({ ...props }) => (
       <th
-        className="px-3 pb-3 pt-1 text-left text-xs font-medium tracking-wide text-ink-faint bg-inset"
+        className="px-3 pb-3 pt-1 text-left text-xs font-medium tracking-wide text-ink-faint"
         {...props}
       />
     ),

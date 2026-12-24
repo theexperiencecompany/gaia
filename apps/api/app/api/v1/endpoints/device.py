@@ -8,6 +8,8 @@ Auth contexts differ per route:
   * everything else — a signed-in user session.
 """
 
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, Header, HTTPException
 
 from app.api.v1.dependencies.oauth_dependencies import get_user_id
@@ -35,6 +37,7 @@ from app.schemas.device.responses import (
     SelfPairResponse,
     StartPairingResponse,
 )
+from app.schemas.errors import error_responses
 from app.services.analytics_service import capture
 from app.services.device.bridge import online_device_ids
 from app.services.device.device_auth import create_device_token, verify_device_token
@@ -78,7 +81,7 @@ async def _current_device(authorization: str = Header(default="")) -> DeviceToke
     return info
 
 
-@router.post("/pair/start")
+@router.post("/pair/start", responses=error_responses({503: "Service Unavailable"}))
 async def pair_start(payload: StartPairingRequest) -> StartPairingResponse:
     """Start a device pairing request (RFC 8628); returns the codes for the daemon."""
     log.set(device={"operation": "pair_start", "name": payload.name})
@@ -122,9 +125,9 @@ async def pair_poll(payload: PollPairingRequest) -> PollPairingResponse:
     return result
 
 
-@router.post("/pair/approve", status_code=200)
+@router.post("/pair/approve", status_code=200, responses=error_responses({400: "Bad Request"}))
 async def pair_approve(
-    payload: ApprovePairingRequest, user_id: str = Depends(get_user_id)
+    payload: ApprovePairingRequest, user_id: Annotated[str, Depends(get_user_id)]
 ) -> DevicePairApproveResponse:
     """Approve a pending pairing from the signed-in browser by its short user code."""
     log.set(device={"operation": "pair_approve"}, user={"id": user_id})
@@ -147,7 +150,7 @@ async def pair_approve(
 
 @router.post("/self-pair", status_code=200)
 async def self_pair(
-    payload: SelfPairRequest, user_id: str = Depends(get_user_id)
+    payload: SelfPairRequest, user_id: Annotated[str, Depends(get_user_id)]
 ) -> SelfPairResponse:
     """Pair the authenticated host as its own device in one call (no user_code).
 
@@ -165,7 +168,12 @@ async def self_pair(
     return SelfPairResponse(device_id=device_id, refresh_token=refresh_token, name=payload.name)
 
 
-@router.post("/token")
+@router.post(
+    "/token",
+    responses=error_responses(
+        {401: "Unauthorized", 503: "Token exchange is temporarily unavailable, retry"}
+    ),
+)
 async def device_token(payload: DeviceTokenRequest) -> DeviceTokenResponse:
     """Exchange (and rotate) the refresh credential for a short-lived connect JWT."""
     # Set before the exchange so a rejected credential — the event worth seeing —
@@ -199,7 +207,7 @@ async def device_token(payload: DeviceTokenRequest) -> DeviceTokenResponse:
 
 @router.post("/servers")
 async def register_server(
-    payload: RegisterServerRequest, device: DeviceTokenClaims = Depends(_current_device)
+    payload: RegisterServerRequest, device: Annotated[DeviceTokenClaims, Depends(_current_device)]
 ) -> RegisterServerResponse:
     """Register (or re-register) one MCP server the device exposes; authed by the device JWT."""
     log.set(
@@ -232,7 +240,7 @@ async def register_server(
 
 @router.delete("/servers/{server_key}", status_code=200)
 async def deregister_server(
-    server_key: str, device: DeviceTokenClaims = Depends(_current_device)
+    server_key: str, device: Annotated[DeviceTokenClaims, Depends(_current_device)]
 ) -> DeregisterServerResponse:
     """Remove one MCP server the device no longer exposes; authed by the device JWT.
 
@@ -249,7 +257,7 @@ async def deregister_server(
 
 
 @router.get("/list")
-async def list_user_devices(user_id: str = Depends(get_user_id)) -> DeviceListResponse:
+async def list_user_devices(user_id: Annotated[str, Depends(get_user_id)]) -> DeviceListResponse:
     """List the current user's active devices with their online status and servers."""
     log.set(device={"operation": "list"}, user={"id": user_id})
     devices = await list_devices(user_id)
@@ -287,8 +295,12 @@ async def list_user_devices(user_id: str = Depends(get_user_id)) -> DeviceListRe
     return DeviceListResponse(devices=responses)
 
 
-@router.delete("/{device_id}", status_code=200)
-async def revoke(device_id: str, user_id: str = Depends(get_user_id)) -> DeviceRevokeResponse:
+@router.delete(
+    "/{device_id}", status_code=200, responses=error_responses({404: "Device not found"})
+)
+async def revoke(
+    device_id: str, user_id: Annotated[str, Depends(get_user_id)]
+) -> DeviceRevokeResponse:
     """Revoke a device and tear down its server integrations."""
     log.set(device={"operation": "revoke", "device_id": device_id}, user={"id": user_id})
     if not await revoke_device(user_id, device_id):

@@ -36,7 +36,7 @@ function TriggerIcon({
   triggerType,
   integrationId,
   size = 20,
-}: TriggerIconProps) {
+}: Readonly<TriggerIconProps>) {
   const { getIntegrationIconUrl } = useIntegrationLookup();
 
   // Try to get icon from integrationId first (pass the integration's icon URL so
@@ -89,7 +89,7 @@ export function TriggerDisplay({
   integrationId,
   nextRunText,
   className = "",
-}: TriggerDisplayProps) {
+}: Readonly<TriggerDisplayProps>) {
   if (triggerLabel === "Manual Trigger" || !triggerLabel) {
     return (
       <Chip
@@ -133,7 +133,7 @@ interface ActivationStatusProps {
 export function ActivationStatus({
   activated,
   size = "sm",
-}: ActivationStatusProps) {
+}: Readonly<ActivationStatusProps>) {
   const color = activated ? "success" : "danger";
   const label = activated ? "Activated" : "Deactivated";
 
@@ -153,7 +153,9 @@ interface SystemWorkflowChipProps {
   size?: "sm" | "md" | "lg";
 }
 
-export function SystemWorkflowChip({ size = "sm" }: SystemWorkflowChipProps) {
+export function SystemWorkflowChip({
+  size = "sm",
+}: Readonly<SystemWorkflowChipProps>) {
   return (
     <Tooltip delay={300} closeDelay={0}>
       <Tooltip.Trigger>
@@ -165,7 +167,6 @@ export function SystemWorkflowChip({ size = "sm" }: SystemWorkflowChipProps) {
       <Tooltip.Content
         placement="top"
         className={overlayVariants({
-          surface: "raised",
           className: "text-xs max-w-48 text-center",
         })}
       >
@@ -192,7 +193,7 @@ export function CreatorAvatar({
   showTooltip = true,
   showName = false,
   loading,
-}: CreatorAvatarProps) {
+}: Readonly<CreatorAvatarProps>) {
   const avatarSrc = resolveCreatorAvatar(creator);
   const displayName = resolveCreatorName(creator);
 
@@ -263,7 +264,9 @@ interface MissingIntegrationsWarningProps {
  * Shaped like the activation chip it stands in for, and shared with the modal
  * header so the card and the modal can never disagree about the same workflow.
  */
-export function NeedsSetupChip({ size = "sm" }: { size?: "sm" | "md" | "lg" }) {
+export function NeedsSetupChip({
+  size = "sm",
+}: Readonly<{ size?: "sm" | "md" | "lg" }>) {
   return (
     <Chip
       color="warning"
@@ -290,7 +293,6 @@ export function MissingIntegrationsWarning({
       <Tooltip.Content
         placement="top"
         className={overlayVariants({
-          surface: "raised",
           className: "text-xs max-w-56 text-center",
         })}
       >

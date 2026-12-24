@@ -29,7 +29,7 @@ export function SetupSummaryCard({
   searchLabel,
   connectedTools,
   hasAdminAccount,
-}: SetupSummaryCardProps) {
+}: Readonly<SetupSummaryCardProps>) {
   return (
     <m.div
       variants={CARD_VARIANTS}
@@ -78,12 +78,12 @@ function SummaryRow({
   label,
   value,
   done,
-}: {
+}: Readonly<{
   label: string;
   value: ReactNode;
   /** null = informational row without a done/pending verdict */
   done: boolean | null;
-}) {
+}>) {
   return (
     <div
       className={surfaceVariants({

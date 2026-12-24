@@ -21,7 +21,9 @@ const POP_EASE = [0.34, 1.56, 0.64, 1] as const;
  * left corner with a tail pointing at it. Render inside a `relative` bubble.
  * A replaced reaction swaps its glyph in place; the badge pops in only once.
  */
-export function MessageReactions({ reaction }: MessageReactionsProps) {
+export function MessageReactions({
+  reaction,
+}: Readonly<MessageReactionsProps>) {
   const reduceMotion = useReducedMotion();
 
   return (

@@ -20,7 +20,7 @@ import { genericLibrary } from "@/config/openui/genericLibrary";
  * playground's <ErrorBoundary> — a throw during normalization of bad pasted
  * input then fails inside the preview pane instead of taking down the page.
  */
-function RenderedOutput({ code }: { code: string }): JSX.Element {
+function RenderedOutput({ code }: Readonly<{ code: string }>): JSX.Element {
   const normalized = useMemo(
     () => normalizeOpenUICode(code, genericLibrary),
     [code],

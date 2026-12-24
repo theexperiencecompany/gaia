@@ -60,11 +60,11 @@ export function FileTreeNodeRow({
   node,
   depth,
   generic,
-}: {
+}: Readonly<{
   node: FileTreeNode;
   depth: number;
   generic?: boolean;
-}) {
+}>) {
   const [open, setOpen] = React.useState(true);
   const isDir = node.type === "dir";
   const hasChildren = Object.keys(node.children).length > 0;

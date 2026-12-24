@@ -38,7 +38,7 @@ export default function UsageSettings() {
   );
 }
 
-function UsageError({ onRetry }: { onRetry: () => void }) {
+function UsageError({ onRetry }: Readonly<{ onRetry: () => void }>) {
   return (
     <div
       className={surfaceVariants({

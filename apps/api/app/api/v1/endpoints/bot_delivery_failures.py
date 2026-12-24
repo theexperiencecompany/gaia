@@ -11,6 +11,7 @@ from app.schemas.delivery_failures import (
     DeliveryFailureAccepted,
     DeliveryFailureReport,
 )
+from app.schemas.errors import error_responses
 from app.services.delivery_alerts.reporting import queue_delivery_failure
 from shared.py.wide_events import log
 
@@ -22,6 +23,7 @@ router = APIRouter()
     status_code=202,
     summary="Report Delivery Failure",
     description="Queue a message a bot could not deliver for the delivery-alerts channel.",
+    responses=error_responses({403: "Platform in body does not match X-Bot-Platform header"}),
 )
 async def report_bot_delivery_failure(
     request: Request, body: DeliveryFailureReport

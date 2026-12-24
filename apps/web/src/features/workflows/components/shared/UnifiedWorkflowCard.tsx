@@ -278,7 +278,6 @@ export default function UnifiedWorkflowCard(props: UnifiedWorkflowCardProps) {
         placement="top"
         showArrow
         className={overlayVariants({
-          surface: "raised",
           className: "max-w-xs rounded-3xl",
         })}
       >
@@ -437,7 +436,7 @@ function WorkflowActionButton({
   onPress,
   variant = "primary",
   size = "sm",
-}: WorkflowActionButtonProps) {
+}: Readonly<WorkflowActionButtonProps>) {
   return (
     <GaiaButton
       size={size}

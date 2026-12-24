@@ -137,8 +137,7 @@ export const separatorVariants = tv({
 
 /**
  * An overlay's surface on Popover.Content, Tooltip.Content, Select.Popover or
- * Dropdown.Popover: raised is v2's card off a panel page, secondary the
- * #1a1a1a sidebar surface; accent, foreground and danger are v2's coloured
+ * Dropdown.Popover. Every one is the sheet colour; accent, foreground and danger are v2's coloured
  * tooltips (color="primary" | "foreground" | "danger"), arrow included.
  * backdrop opaque dims the page behind it (v2's backdrop="opaque").
  */
@@ -146,8 +145,6 @@ export const overlayVariants = tv({
   variants: {
     surface: {
       default: "",
-      raised: "gaia-overlay-raised",
-      secondary: "gaia-overlay-secondary",
       accent: "gaia-overlay-accent",
       foreground: "gaia-overlay-foreground",
       danger: "gaia-overlay-danger",

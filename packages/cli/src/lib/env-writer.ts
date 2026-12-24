@@ -1,5 +1,5 @@
-import * as fs from "fs";
-import * as path from "path";
+import * as fs from "node:fs";
+import * as path from "node:path";
 import {
   getWebInfrastructureDefaults,
   parseWebEnv,
@@ -141,7 +141,7 @@ export function writeEnvFile(repoPath: string, values: EnvValues): void {
     // Quote value if it contains spaces, #, or other special chars
     const needsQuoting = /[\s#"'\\]/.test(value) || value === "";
     const quotedValue = needsQuoting
-      ? `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`
+      ? `"${value.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`
       : value;
     grouped.get(group)!.push(`${key}=${quotedValue}`);
   }

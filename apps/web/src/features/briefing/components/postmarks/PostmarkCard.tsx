@@ -9,7 +9,7 @@ interface PostmarkCardProps {
 }
 
 /** A stamp's details: its art, its city, and the morning it arrived. */
-export function PostmarkCard({ postmark }: PostmarkCardProps) {
+export function PostmarkCard({ postmark }: Readonly<PostmarkCardProps>) {
   return (
     <div
       className={surfaceVariants({

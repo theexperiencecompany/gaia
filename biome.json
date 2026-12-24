@@ -88,7 +88,7 @@
         "noUselessTypeConstraint": "error",
         "noUselessLoneBlockStatements": "error",
         "noExcessiveCognitiveComplexity": {
-          "level": "warn",
+          "level": "error",
           "options": {
             "maxAllowedComplexity": 25
           }

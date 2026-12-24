@@ -76,7 +76,7 @@ const COMPACT_COMPONENTS: Components = {
  * - Objects/Arrays or JSON-like strings: pretty-printed in a <pre>.
  * - Other strings: markdown via the shared MarkdownRenderer, scaled compact.
  */
-export function CompactMarkdown({ content }: CompactMarkdownProps) {
+export function CompactMarkdown({ content }: Readonly<CompactMarkdownProps>) {
   const { data, isStructured } = normalizeValue(content);
 
   // Structured data isn't markdown — keep the pretty-printed JSON view.

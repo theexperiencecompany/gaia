@@ -9,7 +9,7 @@ interface RedditPostCardProps {
   post: RedditCardPost;
 }
 
-export function RedditPostCard({ post }: RedditPostCardProps) {
+export function RedditPostCard({ post }: Readonly<RedditPostCardProps>) {
   const link = post.permalink && {
     href: `https://reddit.com${post.permalink}`,
     onPress: () =>
@@ -93,11 +93,11 @@ export function RedditPostCard({ post }: RedditPostCardProps) {
             <Text className="font-medium text-reddit">
               {formatCompactNumber(post.score)}
             </Text>
-            {post.upvote_ratio && (
+            {post.upvote_ratio ? (
               <Text className="text-xs text-ink-faint">
                 ({Math.round(post.upvote_ratio * 100)}%)
               </Text>
-            )}
+            ) : null}
           </Box>
 
           {/* Comments */}

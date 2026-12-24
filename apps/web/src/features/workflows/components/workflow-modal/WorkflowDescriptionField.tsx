@@ -1,6 +1,9 @@
 import { Tooltip } from "@heroui/react";
 import { SparklesIcon } from "@icons";
-import type { PromptTriggerHint } from "@shared/api/generated";
+import type {
+  PromptTriggerHint,
+  SuggestedTrigger,
+} from "@shared/api/generated";
 import { useMemo, useState } from "react";
 import {
   type Control,
@@ -36,6 +39,36 @@ const toPromptTriggerHint = (
       }
     : undefined;
 
+/** Set the form's trigger tab and config from the trigger the generator suggests. */
+const fillTrigger = (
+  setValue: UseFormSetValue<WorkflowFormData>,
+  suggested: SuggestedTrigger,
+) => {
+  const { type, cron_expression, trigger_name } = suggested;
+
+  if (type === "schedule") {
+    setValue("activeTab", "schedule");
+    setValue("trigger_config", {
+      type: "schedule",
+      enabled: true,
+      cron_expression: cron_expression || "0 9 * * *",
+      timezone: getUserHomeTimezone(),
+    });
+  } else if (type === "manual") {
+    setValue("activeTab", "manual");
+    setValue("trigger_config", { type: "manual", enabled: true });
+  } else if (type === "integration" && trigger_name) {
+    setValue("activeTab", "trigger");
+    setValue("selectedTrigger", trigger_name);
+    setValue("trigger_config", {
+      type: "integration",
+      enabled: true,
+      trigger_name,
+      trigger_data: { trigger_name },
+    });
+  }
+};
+
 interface WorkflowDescriptionFieldProps {
   control: Control<WorkflowFormData>;
   errors: FieldErrors<WorkflowFormData>;
@@ -50,7 +83,7 @@ export default function WorkflowDescriptionField({
   setValue,
   isPreview = false,
   selectedIntegrationSlugs,
-}: WorkflowDescriptionFieldProps) {
+}: Readonly<WorkflowDescriptionFieldProps>) {
   const [isGenerating, setIsGenerating] = useState(false);
 
   const { integrations } = useIntegrations();
@@ -118,32 +151,8 @@ export default function WorkflowDescriptionField({
         });
       }
 
-      // Auto-fill trigger config from AI suggestion
       if (result.suggested_trigger) {
-        const { type, cron_expression, trigger_name } =
-          result.suggested_trigger;
-
-        if (type === "schedule") {
-          setValue("activeTab", "schedule");
-          setValue("trigger_config", {
-            type: "schedule",
-            enabled: true,
-            cron_expression: cron_expression || "0 9 * * *",
-            timezone: getUserHomeTimezone(),
-          });
-        } else if (type === "manual") {
-          setValue("activeTab", "manual");
-          setValue("trigger_config", { type: "manual", enabled: true });
-        } else if (type === "integration" && trigger_name) {
-          setValue("activeTab", "trigger");
-          setValue("selectedTrigger", trigger_name);
-          setValue("trigger_config", {
-            type: "integration",
-            enabled: true,
-            trigger_name,
-            trigger_data: { trigger_name },
-          });
-        }
+        fillTrigger(setValue, result.suggested_trigger);
       }
     } catch {
       toast.error("Failed to generate instructions");
@@ -192,7 +201,6 @@ export default function WorkflowDescriptionField({
               onChange={field.onChange}
               toolNames={toolNames}
               renderMentionIcon={renderMentionIcon}
-              mentionRadius="sm"
               mentionRemovable={false}
               readOnly={isPreview}
               placeholder="E.g.: Every morning, check my unread emails for action items, review my calendar, then send me a 3-bullet briefing via Slack"

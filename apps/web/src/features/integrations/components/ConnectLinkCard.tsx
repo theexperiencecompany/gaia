@@ -18,7 +18,10 @@ interface ConnectLinkCardProps {
  * The Continue form for a bot connect link, headed by what it connects and for
  * which account. Only Continue spends the code; the preview never does.
  */
-export function ConnectLinkCard({ code, action }: ConnectLinkCardProps) {
+export function ConnectLinkCard({
+  code,
+  action,
+}: Readonly<ConnectLinkCardProps>) {
   const state = useConnectLinkPreview(code);
 
   if (state.kind === "expired") {

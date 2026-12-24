@@ -107,7 +107,7 @@ function AnimatedWidget({
   index,
   inView,
   className,
-}: AnimatedWidgetProps) {
+}: Readonly<AnimatedWidgetProps>) {
   return (
     <m.div
       className={cn("h-full", className)}

@@ -56,7 +56,8 @@ def check_model(model: Path, jar: Path) -> Verdict:
     """Run tla-py on a model: TLC on its TLA+ translation, cross-checked against the Python."""
     tla_py = Path(sys.executable).parent / "tla-py"
     run = subprocess.run(
-        [str(tla_py), str(model)],
+        # Named, or tla-py runs only the Python when TLC cannot check the model.
+        [str(tla_py), "--engine", "tlc", str(model)],
         capture_output=True,
         text=True,
         check=False,

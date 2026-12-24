@@ -43,7 +43,9 @@ interface PostmarksCollectionProps {
   collection: PostmarksResponse;
 }
 
-function PostmarksCollection({ collection }: PostmarksCollectionProps) {
+function PostmarksCollection({
+  collection,
+}: Readonly<PostmarksCollectionProps>) {
   const { postmarks, total } = collection;
   return (
     <>

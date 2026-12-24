@@ -27,7 +27,7 @@ export function ChatBubbleUserFooter({
   isRetrying,
   disableActions,
   hideAvatar,
-}: ChatBubbleUserFooterProps) {
+}: Readonly<ChatBubbleUserFooterProps>) {
   if (disableActions) return null;
 
   // Queued: show a persistent "Queued" label, no date or actions.

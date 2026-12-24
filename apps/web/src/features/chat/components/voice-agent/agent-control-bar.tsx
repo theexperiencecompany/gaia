@@ -35,7 +35,7 @@ export function AgentControlBar({
   className,
   onDisconnect,
   ...props
-}: AgentControlBarProps) {
+}: Readonly<AgentControlBarProps>) {
   const [isDisconnecting, setIsDisconnecting] = React.useState(false);
   const [devices, setDevices] = React.useState<MediaDeviceInfo[]>([]);
   const [activeDeviceId, setActiveDeviceId] = React.useState<string | null>(

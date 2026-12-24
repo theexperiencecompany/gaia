@@ -101,7 +101,7 @@ function buildDashboardSections({
   return sections;
 }
 
-function SummaryItem({ icon, count, label }: DashboardSection) {
+function SummaryItem({ icon, count, label }: Readonly<DashboardSection>) {
   return (
     <span className="inline-flex items-center gap-1.5">
       {icon}
@@ -114,10 +114,10 @@ function SummaryItem({ icon, count, label }: DashboardSection) {
 function DashboardSummary({
   sections,
   hasTodayItems,
-}: {
+}: Readonly<{
   sections: DashboardSection[];
   hasTodayItems: boolean;
-}) {
+}>) {
   const firstLineSections = sections.slice(0, 2);
   const secondLineSections = sections.slice(2);
 

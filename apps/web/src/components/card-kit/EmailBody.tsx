@@ -8,7 +8,7 @@ interface EmailBodyProps {
 }
 
 /** An email's HTML in a shadow root: its styles stay its own, and take the host's text colour. */
-export function EmailBody({ html, isPaper = false }: EmailBodyProps) {
+export function EmailBody({ html, isPaper = false }: Readonly<EmailBodyProps>) {
   const content = sanitizeEmailHtml(html);
   const attach = useCallback(
     (host: HTMLDivElement | null) => {

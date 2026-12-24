@@ -312,14 +312,6 @@
     color: var(--text-color-danger);
   }
 
-  /* overlayVariants({ surface }): raised is v2's card popover and tooltip
-     surface off a panel page; secondary is the #1a1a1a sidebar surface. */
-  .gaia-overlay-raised {
-    --overlay: var(--gaia-overlay-raised);
-  }
-  .gaia-overlay-secondary {
-    --overlay: var(--gaia-overlay-secondary);
-  }
   /* overlayVariants({ backdrop: "opaque" }): v2's backdrop="opaque" popover, the
      page dimmed behind it; a viewport-wide spread shadow, since v3 popovers have no backdrop. */
   .gaia-overlay-opaque {
@@ -397,6 +389,7 @@
   /* A chip on a GlowBackdrop: light's soft accent would be blue on blue. */
   .gaia-chip-on-glow {
     --accent-soft: var(--color-accent-on-glow);
+    color: light-dark(var(--text-color-accent), var(--color-on-dark));
   }
 
   /* ComboBoxInput (components/shared/ComboBoxInput.tsx): start/end content sits
@@ -584,6 +577,9 @@
   /* What is loading shows on every surface: v3's shade is a card's own. */
   .skeleton {
     --surface-tertiary: var(--color-card-hover);
+  }
+  .switch__thumb {
+    box-shadow: none;
   }
   .modal__dialog--full {
     border-radius: 0;

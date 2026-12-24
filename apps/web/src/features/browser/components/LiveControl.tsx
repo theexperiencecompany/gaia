@@ -27,10 +27,10 @@ const FADE = { duration: 0.35, ease: [0.25, 0.1, 0.25, 1] } as const;
 export function LiveControl({
   control,
   children,
-}: {
+}: Readonly<{
   control: LiveControlState;
   children: ReactNode;
-}) {
+}>) {
   const driving = control.kind === "driving";
   return (
     <div className="relative">
@@ -60,9 +60,9 @@ export function LiveControl({
 
 function ControlPill({
   control,
-}: {
+}: Readonly<{
   control: Exclude<LiveControlState, { kind: "none" }>;
-}) {
+}>) {
   const driving = control.kind === "driving";
   return (
     <m.div

@@ -14,7 +14,7 @@ interface IntegrationAutomateGuidesProps {
 
 export function IntegrationAutomateGuides({
   combos,
-}: IntegrationAutomateGuidesProps) {
+}: Readonly<IntegrationAutomateGuidesProps>) {
   return (
     <section
       className={surfaceVariants({

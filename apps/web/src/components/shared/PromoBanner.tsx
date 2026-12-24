@@ -49,7 +49,7 @@ export function PromoBanner({
   description,
   primaryAction,
   secondaryActions = [],
-}: PromoBannerProps) {
+}: Readonly<PromoBannerProps>) {
   return (
     <div className="relative overflow-hidden rounded-3xl bg-panel">
       <div className="relative z-10 flex flex-wrap items-center justify-between gap-4 p-4">

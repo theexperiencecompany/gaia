@@ -80,7 +80,10 @@ function undrawnLines(payload: BriefingEditionPayload): string[] {
     .filter((line): line is string => line !== null);
 }
 
-function ItemRow({ text, href }: { text: string; href: string | null }) {
+function ItemRow({
+  text,
+  href,
+}: Readonly<{ text: string; href: string | null }>) {
   if (!href) {
     return (
       <p className="truncate text-sm font-medium text-ink" title={text}>
@@ -102,10 +105,10 @@ function ItemRow({ text, href }: { text: string; href: string | null }) {
 function ItemGroup({
   title,
   children,
-}: {
+}: Readonly<{
   title: string;
   children: ReactNode;
-}) {
+}>) {
   return (
     <section className={surfaceVariants({ tone: "panel", size: "sm" })}>
       <p className="mb-2 truncate text-xs text-ink-faint" title={title}>
@@ -129,7 +132,7 @@ export function BriefingText({
   payload,
   uncomposed: pool = [],
   letterOnly = false,
-}: BriefingTextProps) {
+}: Readonly<BriefingTextProps>) {
   const calendar = payload.calendar ?? [];
   const uncomposed = letterOnly ? [] : pool;
   const undrawn = letterOnly ? [] : undrawnLines(payload);
@@ -202,11 +205,11 @@ function BelowEdition({
   id,
   title,
   children,
-}: {
+}: Readonly<{
   id: string;
   title: string;
   children: ReactNode;
-}) {
+}>) {
   return (
     <section
       aria-labelledby={id}
@@ -221,7 +224,7 @@ function BelowEdition({
 }
 
 /** Where a left-out item came from and where it stands: its app, its state, then its own detail. */
-function PoolItemContext({ item }: { item: UncomposedItem }) {
+function PoolItemContext({ item }: Readonly<{ item: UncomposedItem }>) {
   const parts = [item.app, item.state_label, item.detail].filter(
     (part): part is string => Boolean(part),
   );
@@ -243,10 +246,10 @@ function PoolItemContext({ item }: { item: UncomposedItem }) {
 function PoolItemRow({
   item,
   className,
-}: {
+}: Readonly<{
   item: UncomposedItem;
   className: string;
-}) {
+}>) {
   const href = poolItemHref(item);
   return (
     <li className={cn("flex flex-col gap-1", className)}>
@@ -277,7 +280,7 @@ const ON_YOUR_RADAR_NOTE =
  * The pool the composition left out, set apart from the brief as a quiet aside
  * so it reads as more to know about, not as part of the day's letter.
  */
-function OnYourRadar({ items }: { items: UncomposedItem[] }) {
+function OnYourRadar({ items }: Readonly<{ items: UncomposedItem[] }>) {
   return (
     <section
       aria-labelledby="brief-on-your-radar"
@@ -316,7 +319,7 @@ export function BriefingEdition({
   payload,
   imageUrl,
   leftOut,
-}: BriefingEditionProps) {
+}: Readonly<BriefingEditionProps>) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   if (!imageUrl)
     return <BriefingText payload={payload} uncomposed={leftOut?.uncomposed} />;

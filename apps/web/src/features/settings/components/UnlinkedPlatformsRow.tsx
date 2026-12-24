@@ -19,9 +19,9 @@ const STAGGER_SECONDS = 0.45;
 /** The chat apps that are not linked yet, as one row that leads to Linked Accounts. */
 export function UnlinkedPlatformsRow({
   platforms,
-}: {
+}: Readonly<{
   platforms: readonly NotificationPlatform[];
-}) {
+}>) {
   if (platforms.length === 0) return null;
 
   return (

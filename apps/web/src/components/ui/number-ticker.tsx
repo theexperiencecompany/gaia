@@ -21,7 +21,7 @@ export function NumberTicker({
   prefix,
   suffix,
   delay = 0,
-}: NumberTickerProps) {
+}: Readonly<NumberTickerProps>) {
   const [displayValue, setDisplayValue] = useState(0);
 
   useEffect(() => {

@@ -90,6 +90,8 @@ function userOf(pattern, group) {
 }
 
 const SKIP = {
+  "/login": "sends the visitor on to WorkOS, so it never renders",
+  "/setup": "the self-host setup wizard; a cloud build answers 404",
   "/live/[code]": "needs a live browser-session share code and token minted by a running browser task; there is no seedable session",
 };
 

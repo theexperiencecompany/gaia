@@ -32,6 +32,7 @@ vi.mock("@/features/pricing/hooks/useDodoPayments", () => ({
 const FREE_PLAN: Plan = {
   id: "plan_free",
   dodo_product_id: "dodo_free",
+  apple_product_id: null,
   name: "Free",
   plan_type: "free",
   amount: 0,
@@ -48,6 +49,7 @@ const FREE_PLAN: Plan = {
 const PRO_PLAN: Plan = {
   id: "plan_pro",
   dodo_product_id: "dodo_pro_monthly",
+  apple_product_id: null,
   name: "Pro",
   plan_type: "pro",
   amount: 2000,
@@ -66,6 +68,7 @@ const PRO_PLAN_MONTHLY_30: Plan = { ...PRO_PLAN, amount: 3000 };
 const ENTERPRISE_PLAN: Plan = {
   id: "plan_enterprise",
   dodo_product_id: "",
+  apple_product_id: null,
   name: "Enterprise",
   plan_type: "enterprise",
   amount: 0,
@@ -191,6 +194,7 @@ const EUR_PRO_YEARLY: Plan = {
   ...EUR_PRO_MONTHLY,
   id: "plan_pro_yearly",
   dodo_product_id: "dodo_pro_yearly",
+  apple_product_id: null,
   amount: 30000,
   duration: "yearly",
 };

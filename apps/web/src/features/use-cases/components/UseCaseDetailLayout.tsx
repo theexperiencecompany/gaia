@@ -42,7 +42,7 @@ export default function UseCaseDetailLayout({
   detailedContent,
   steps,
   relatedUseCases,
-}: UseCaseDetailLayoutProps) {
+}: Readonly<UseCaseDetailLayoutProps>) {
   const description =
     ("detailed_description" in workflow && workflow.detailed_description) ||
     workflow.description;

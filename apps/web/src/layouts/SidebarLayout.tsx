@@ -66,7 +66,9 @@ export const CustomSidebarTrigger = ({
   );
 };
 
-export default function SidebarLayout({ children }: SidebarLayoutProps) {
+export default function SidebarLayout({
+  children,
+}: Readonly<SidebarLayoutProps>) {
   const { isElectron } = useElectron();
   const { isMac } = usePlatform();
 

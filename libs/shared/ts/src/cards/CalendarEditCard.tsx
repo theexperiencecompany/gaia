@@ -21,7 +21,7 @@ interface CalendarEditCardProps {
 
 export function CalendarEditCard({
   calendar_edit_options,
-}: CalendarEditCardProps) {
+}: Readonly<CalendarEditCardProps>) {
   const [eventStatuses, setEventStatuses] = useState<
     Record<string, EventStatus>
   >({});
@@ -99,7 +99,6 @@ export function CalendarEditCard({
                         eventColor={eventColor}
                         label="Current Event"
                         variant="display"
-                        opacity={0.6}
                       >
                         <EventContent event={event} showOriginal />
                       </EventCard>

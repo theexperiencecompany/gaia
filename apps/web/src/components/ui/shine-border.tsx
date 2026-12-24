@@ -23,7 +23,7 @@ export function ShineBorder({
   duration = 14,
   className,
   style,
-}: ShineBorderProps) {
+}: Readonly<ShineBorderProps>) {
   return (
     <div
       style={

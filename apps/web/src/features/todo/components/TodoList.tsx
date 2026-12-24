@@ -11,7 +11,6 @@ interface TodoListProps {
   selectedTodoId?: string;
   onTodoUpdate: (todoId: string, updates: TodoUpdate) => void;
   onTodoClick?: (todo: Todo) => void;
-  onRefresh?: () => void;
   onPrefetchWorkflow?: (todoId: string) => void;
   /** The element the list scrolls in; null until the parent has mounted it. */
   scrollElement: HTMLDivElement | null;
@@ -27,7 +26,7 @@ export default function TodoList({
   onPrefetchWorkflow,
   scrollElement,
   timezone,
-}: TodoListProps) {
+}: Readonly<TodoListProps>) {
   const sortedTodos = useMemo(() => {
     return [...todos].sort((a, b) => Number(a.completed) - Number(b.completed));
   }, [todos]);

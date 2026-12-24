@@ -14,7 +14,10 @@ interface LimitExplanationProps {
 }
 
 /** What happened: the backend's copy wins when sent (it names the limit that bound), else the generic copy. */
-function LimitExplanation({ message, children }: LimitExplanationProps) {
+function LimitExplanation({
+  message,
+  children,
+}: Readonly<LimitExplanationProps>) {
   return (
     <Paragraph className="text-xs leading-relaxed text-ink-muted">
       {message ?? children}
@@ -33,7 +36,7 @@ export function UpgradeRequiredBody({
   featureName,
   planName,
   message,
-}: UpgradeRequiredBodyProps) {
+}: Readonly<UpgradeRequiredBodyProps>) {
   return (
     <>
       <LimitExplanation message={message}>
@@ -69,7 +72,7 @@ export function DailyLimitBody({
   showUpgradeNudge,
   resetInfo,
   message,
-}: DailyLimitBodyProps) {
+}: Readonly<DailyLimitBodyProps>) {
   return (
     <>
       <LimitExplanation message={message}>

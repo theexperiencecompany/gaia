@@ -68,7 +68,7 @@ function ModelSelect({
           <GaiaSelectValue>{current?.name ?? "Model"}</GaiaSelectValue>
           <Select.Indicator className={toneVariants({ tone: "faint" })} />
         </Select.Trigger>
-        <Select.Popover className={overlayVariants({ surface: "raised" })}>
+        <Select.Popover className={overlayVariants()}>
           <ListBox>
             {DEV_MODEL_OPTIONS.map((m) => (
               <GaiaListBoxItem

@@ -46,7 +46,7 @@ interface LiveViewPageProps {
  * for a step GAIA handed over, so its page is the user's turn, answered from
  * the pill over the screen (I'm done / Stop task); a token link answers nothing.
  */
-export function LiveViewPage({ code, token }: LiveViewPageProps) {
+export function LiveViewPage({ code, token }: Readonly<LiveViewPageProps>) {
   const isMobile = useIsMobile();
   const live = useLiveBrowser(liveSocketUrl(code, token), true);
   const status = STATUS_LABEL[live.status];

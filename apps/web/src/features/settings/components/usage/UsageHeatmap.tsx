@@ -124,10 +124,10 @@ async function shareActivity(activity: UsageActivity) {
 function Medal({
   tier,
   className,
-}: {
+}: Readonly<{
   tier: keyof typeof TIERS;
   className?: string;
-}) {
+}>) {
   const t = TIERS[tier];
   return (
     <Image
@@ -182,10 +182,10 @@ function fireBadgeConfetti(tier: keyof typeof TIERS) {
 export function ActivityBadge({
   tier,
   activity,
-}: {
+}: Readonly<{
   tier: UsageActivity["tier"];
   activity: UsageActivity;
-}) {
+}>) {
   const { isOpen, open: onOpen, setOpen: onOpenChange } = useOverlayState();
 
   useEffect(() => {
@@ -274,7 +274,9 @@ export function ActivityBadge({
   );
 }
 
-export function UsageHeatmap({ activity }: { activity: UsageActivity }) {
+export function UsageHeatmap({
+  activity,
+}: Readonly<{ activity: UsageActivity }>) {
   const gridRef = useRef<HTMLDivElement>(null);
   const [tip, setTip] = useState<{
     label: string;

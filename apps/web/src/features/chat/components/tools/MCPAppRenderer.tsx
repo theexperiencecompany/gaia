@@ -41,7 +41,7 @@ export function MCPAppRenderer({
   data,
   host,
   displayModes,
-}: MCPAppRendererProps) {
+}: Readonly<MCPAppRendererProps>) {
   const [appHeight, setAppHeight] = useState(MCP_APP_INITIAL_HEIGHT_PX);
   const [displayMode, setDisplayMode] = useState<McpDisplayMode>("inline");
   const [bridge, setBridge] = useState<AppBridge | null>(null);

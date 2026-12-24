@@ -8,7 +8,9 @@ function formatStepDuration(ms: number): string {
   return ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`;
 }
 
-export function BrowserStepRow({ step }: { step: BrowserStepSnapshot }) {
+export function BrowserStepRow({
+  step,
+}: Readonly<{ step: BrowserStepSnapshot }>) {
   const openImage = useOpenImage();
   const { screenshot } = step;
   return (

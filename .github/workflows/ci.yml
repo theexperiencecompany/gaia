@@ -66,6 +66,10 @@ on:
         description: 'With base: run only these checks, a JSON list of names as GitHub shows them (["test-python (unit-a)"]). The merge queue uses it to find which PR of a failed batch broke a check'
         type: string
         default: ""
+      all:
+        description: Run every check the branch reaches. The merge queue does that for each PR already, so name the checks you need in `only` instead
+        type: boolean
+        default: false
 
 # Per-SHA group, deliberately not per PR. A per-PR group with
 # cancel-in-progress makes the new push WAIT until the old run has finished
@@ -79,11 +83,11 @@ on:
 # A manual run takes one of three lines instead, and waits there for the run before it
 # (`queue: max` keeps every waiting run). Manual runs took 62% of all machine time on
 # 2026-12-23, and merge batches waited minutes behind them. Not on master: that one deploys. Nor
-# the merge queue's own (`only`): every queued PR waits for its answer.
+# the merge queue's own (gitea-mq-alone/): every queued PR waits for its answer.
 concurrency:
-  group: ${{ github.event_name == 'workflow_dispatch' && !inputs.only && github.ref != 'refs/heads/master' && format('ci-manual-{0}', (endsWith(github.run_number, '0') || endsWith(github.run_number, '1') || endsWith(github.run_number, '2')) && 1 || (endsWith(github.run_number, '3') || endsWith(github.run_number, '4') || endsWith(github.run_number, '5')) && 2 || 3) || format('ci-{0}-{1}', github.head_ref || github.ref, github.sha) }}
-  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' || inputs.only != '' || github.ref == 'refs/heads/master' }}
-  queue: ${{ github.event_name == 'workflow_dispatch' && !inputs.only && github.ref != 'refs/heads/master' && 'max' || 'single' }}
+  group: ${{ github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/gitea-mq-alone/') && github.ref != 'refs/heads/master' && format('ci-manual-{0}', (endsWith(github.run_number, '0') || endsWith(github.run_number, '1') || endsWith(github.run_number, '2')) && 1 || (endsWith(github.run_number, '3') || endsWith(github.run_number, '4') || endsWith(github.run_number, '5')) && 2 || 3) || format('ci-{0}-{1}', github.head_ref || github.ref, github.sha) }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/gitea-mq-alone/') || github.ref == 'refs/heads/master' }}
+  queue: ${{ github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/gitea-mq-alone/') && github.ref != 'refs/heads/master' && 'max' || 'single' }}
 
 permissions:
   contents: read
@@ -159,7 +163,14 @@ jobs:
           filter: blob:none
           persist-credentials: false
 
-      # First, so a superseded run stops before it spends anything: the branch's
+      - name: A manual run names the checks it needs
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/master'
+        env:
+          ONLY_CHECKS: ${{ inputs.only }}
+          ALL_CHECKS: ${{ inputs.all }}
+        run: bash scripts/ci/changes.sh manual-scope
+
+      # Before the rest, so a superseded run stops before it spends anything: the branch's
       # older runs, and the runs of gitea-mq batches that left the queue.
       - name: Cancel superseded runs
         env:
@@ -1153,8 +1164,9 @@ jobs:
       issues: write # `verdict.py flaky-issues` files the flaky tests
     strategy:
       fail-fast: false
-      # All at once, but 4 at a time on a manual run, which leaves machines for the queue.
-      max-parallel: ${{ github.event_name == 'workflow_dispatch' && !inputs.only && 4 || 24 }}
+      # 10, not all 13: the short slices start as the first ones end, and coverage still ends before
+      # the longest job (8 ended it 30 s after, run 51524433587). 4 on a manual run.
+      max-parallel: ${{ github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/gitea-mq-alone/') && 4 || 10 }}
       matrix:
         # scripts/ci/lib/test-slices.json, cut to this run's tier by
         # `pytest.sh slices`.
@@ -1368,8 +1380,8 @@ jobs:
   # (`e2e run --tag screen`).
   # Sharded, each shard on its own stack: one job ran the specs and the bot
   # scenarios back to back in ~33 min (12.7 + 12.5 of it the two suites, run
-  # 45053628480), so it alone set every PR's time to green. A shard pays ~3 min
-  # of setup and boot; the bot scenarios take four shards to land near 6 min. A new
+  # 45053628480), so it alone set every PR's time to green. A shard pays ~1 min of setup, so a
+  # suite takes the fewest that end before the longest job: three here, four for the bots. A new
   # shard is one more matrix value and one more `*<count>` in the gate.
   web-e2e-screen:
     name: web-e2e-screen (${{ matrix.shard }}/${{ strategy.job-total }})
@@ -1379,9 +1391,9 @@ jobs:
     timeout-minutes: 18
     strategy:
       fail-fast: false
-      max-parallel: ${{ github.event_name == 'workflow_dispatch' && !inputs.only && 2 || 5 }}
+      max-parallel: ${{ github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/gitea-mq-alone/') && 2 || 3 }}
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3]
     env:
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
       SIM_STACK_LOGS: ${{ github.workspace }}/sim-stack
@@ -1472,9 +1484,9 @@ jobs:
     timeout-minutes: 16
     strategy:
       fail-fast: false
-      max-parallel: ${{ github.event_name == 'workflow_dispatch' && !inputs.only && 2 || 5 }}
+      max-parallel: ${{ github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/gitea-mq-alone/') && 2 || 4 }}
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3, 4]
     env:
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
       SIM_STACK_LOGS: ${{ github.workspace }}/sim-stack
@@ -1488,6 +1500,64 @@ jobs:
     permissions:
       contents: read
     steps: *sim-e2e-steps
+
+  # ── web-screens: every rendered screen, light and dark, held to the design rules ─
+  # The linters read code; what a colour looks like depends on what is behind it. One
+  # production build, one seeded account, every page, menu, fold and hover in one pass
+  # (tools/heroui-migration/review/screens.mjs). It first plants every look that once
+  # shipped wrong and fails if a rule misses one.
+  web-screens:
+    needs: [detect]
+    if: ${{ !cancelled() && contains(fromJSON(needs.detect.outputs.jobs), 'web-screens') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
+      SIM_STACK_LOGS: ${{ github.workspace }}/sim-stack
+      SIM_STACK_WEB: "false"
+      REVIEW_API_PORT: "18400"
+      REVIEW_HOME: ${{ github.workspace }}/screens
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - parallel:
+          - name: Install the web app and the check
+            uses: ./.github/actions/setup-node-pnpm
+            with:
+              filter: '{./apps/web}... {./tools/heroui-migration}'
+          - name: Install Python and start the services
+            uses: ./.github/actions/setup-python-test-env
+      - uses: ./.github/actions/restore-nextjs-cache
+      - name: Boot the API
+        env:
+          OUT_DIR: ${{ env.SIM_STACK_LOGS }}
+        run: bash scripts/ci/sim-stack.sh up
+      - name: Build once and look at every screen
+        run: python3 scripts/ci/verdict.py check --lane web-screens -- bash tools/heroui-migration/review/run.sh screens
+      - name: Upload every screen and the stack's logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-screens
+          path: |
+            ${{ env.REVIEW_HOME }}/out/screens
+            ${{ env.REVIEW_HOME }}/run/*.log
+            ${{ env.SIM_STACK_LOGS }}
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Release the test services
+        if: always()
+        run: bash scripts/ci/test-services.sh down
+      - name: Upload the verdict
+        if: always()
+        uses: ./.github/actions/upload-verdict
+        with:
+          status: ${{ job.status }}
+          name: web-screens
+          lane: web-screens
 
   # ── e2e-agentic: the deterministic suite, no model calls ─────────────────
   # The e2e framework suite in tests/ against the same sim stack. The noop
@@ -1643,7 +1713,7 @@ jobs:
       # makes starts at once. 6 was sized for the old 20-job pool, where shards
       # waited a p90 of 19 min for a runner; the Team plan's 60 hold a batch's
       # ~23 other jobs beside the 24 shards a plan can make. A manual run takes 4 at a time.
-      max-parallel: ${{ github.event_name == 'workflow_dispatch' && !inputs.only && 4 || 24 }}
+      max-parallel: ${{ github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/gitea-mq-alone/') && 4 || 24 }}
       matrix:
         shard: ${{ fromJSON(needs.detect.outputs.mutation_shards) }}
     steps:
@@ -1840,6 +1910,7 @@ jobs:
       - web-e2e-screen
       - bot-harness-e2e
       - e2e-agentic
+      - web-screens
       # changelog-sync deliberately excluded: non-blocking, it opens a fix PR.
     # Required status check: it must report in seconds, so it never waits on anything.
     runs-on: ubuntu-24.04
@@ -1882,7 +1953,7 @@ jobs:
           # the family the shards report under and how many detect planned, so
           # a shard cancelled before its upload cannot be spoken for by another.
           EXPECT: >-
-            detect=${{ needs.detect.result }},lint-node=${{ needs.lint-node.result }},lint-python=${{ needs.lint-python.result }},verify-python=${{ needs.verify-python.result }},verify-contracts=${{ needs.verify-contracts.result }},lint-mixed=${{ needs.lint-mixed.result }},test-harness=${{ needs.test-harness.result }},ts-build-test=${{ needs.ts-build-test.result }},web-test=${{ needs.web-test.result }},scan=${{ needs.scan.result }},test-python=${{ needs.test-python.result }},coverage=${{ needs.coverage.result }},docker-image=${{ needs.docker-image.result }},test-mutation@mutation*${{ needs.detect.outputs.mutation_count }}=${{ needs.test-mutation.result }},web-build=${{ needs.web-build.result }},desktop-build=${{ needs.desktop-build.result }},selfhost-e2e=${{ needs.selfhost-e2e.result }},web-e2e-screen@web-e2e-screen*5=${{ needs.web-e2e-screen.result }},bot-harness-e2e@bot-harness-e2e*5=${{ needs.bot-harness-e2e.result }},e2e-agentic=${{ needs.e2e-agentic.result }}
+            detect=${{ needs.detect.result }},lint-node=${{ needs.lint-node.result }},lint-python=${{ needs.lint-python.result }},verify-python=${{ needs.verify-python.result }},verify-contracts=${{ needs.verify-contracts.result }},lint-mixed=${{ needs.lint-mixed.result }},test-harness=${{ needs.test-harness.result }},ts-build-test=${{ needs.ts-build-test.result }},web-test=${{ needs.web-test.result }},scan=${{ needs.scan.result }},test-python=${{ needs.test-python.result }},coverage=${{ needs.coverage.result }},docker-image=${{ needs.docker-image.result }},test-mutation@mutation*${{ needs.detect.outputs.mutation_count }}=${{ needs.test-mutation.result }},web-build=${{ needs.web-build.result }},desktop-build=${{ needs.desktop-build.result }},selfhost-e2e=${{ needs.selfhost-e2e.result }},web-e2e-screen@web-e2e-screen*3=${{ needs.web-e2e-screen.result }},bot-harness-e2e@bot-harness-e2e*4=${{ needs.bot-harness-e2e.result }},e2e-agentic=${{ needs.e2e-agentic.result }},web-screens=${{ needs.web-screens.result }}
         run: python3 scripts/ci/verdict.py consolidate "$RUNNER_TEMP/verdicts" --expect "$EXPECT" --out "$RUNNER_TEMP/gate-verdict"
       # Its own directory: the one above holds every lane's verdict, which this
       # job does not own.

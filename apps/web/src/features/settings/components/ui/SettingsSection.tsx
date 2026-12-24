@@ -13,7 +13,7 @@ export function SettingsSectionHeader({
   title,
   titleAccessory,
   description,
-}: SettingsSectionHeaderProps) {
+}: Readonly<SettingsSectionHeaderProps>) {
   if (!title && !description) return null;
   return (
     <header
@@ -43,7 +43,7 @@ export function SettingsSection({
   description,
   children,
   className = "",
-}: SettingsSectionProps) {
+}: Readonly<SettingsSectionProps>) {
   return (
     <section aria-label={title}>
       <SettingsSectionHeader

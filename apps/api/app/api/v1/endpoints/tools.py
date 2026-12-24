@@ -2,6 +2,8 @@
 Tools API router for retrieving available tools and their metadata.
 """
 
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.api.v1.dependencies.oauth_dependencies import get_current_user
@@ -10,6 +12,7 @@ from app.decorators.caching import Cacheable
 from app.models.chat_models import ConversationSource
 from app.models.tools_models import ToolsCategoryResponse, ToolsListResponse
 from app.models.user_models import AuthenticatedUser
+from app.schemas.errors import error_responses
 from app.services.tools.tools_service import (
     filter_tools_response,
     get_available_tools,
@@ -21,10 +24,10 @@ from shared.py.wide_events import log
 router = APIRouter()
 
 
-@router.get("/tools", response_model=ToolsListResponse)
+@router.get("/tools", responses=error_responses({500: "Internal Server Error"}))
 async def list_available_tools(
     request: Request,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> ToolsListResponse:
     """Tools the current user can use: core tools plus the tools of integrations
     in their workspace, each tagged with server-computed `locked` (added but not
@@ -43,10 +46,10 @@ async def list_available_tools(
         raise HTTPException(status_code=500, detail=f"Failed to retrieve tools: {e!s}") from e
 
 
-@router.get("/tools/categories")
+@router.get("/tools/categories", responses=error_responses({500: "Internal Server Error"}))
 @Cacheable(smart_hash=True, ttl=21600)  # 6 hours
 async def list_tool_categories(
-    user: AuthenticatedUser = Depends(get_current_user),  # noqa: ARG001 -- contract
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],  # noqa: ARG001 -- contract
 ) -> dict[str, int]:
     """
     Get all tool categories with their counts.
@@ -66,10 +69,13 @@ async def list_tool_categories(
         ) from e
 
 
-@router.get("/tools/category/{category_name}", response_model=ToolsCategoryResponse)
+@router.get(
+    "/tools/category/{category_name}",
+    responses=error_responses({404: "Not Found", 500: "Internal Server Error"}),
+)
 async def get_tools_in_category(
     category_name: str,
-    user: AuthenticatedUser = Depends(get_current_user),  # noqa: ARG001 -- contract
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],  # noqa: ARG001 -- contract
 ) -> ToolsCategoryResponse:
     """
     Get tools filtered by category.

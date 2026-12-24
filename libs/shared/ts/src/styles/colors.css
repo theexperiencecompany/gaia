@@ -121,6 +121,7 @@
   --color-x-blue: #1d9bf0;
   --text-color-x-blue: light-dark(#0b6bab, #1d9bf0);
   --color-discord: #5865f2;
+  --text-color-discord: light-dark(#4752c4, #5865f2);
   --color-whatsapp: #25d366;
   --text-color-whatsapp: light-dark(#0b6b37, #25d366);
 

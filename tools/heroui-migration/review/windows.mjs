@@ -1,0 +1,14 @@
+/** Windows and panels whose button does not say it opens one, beyond those states.json recorded. A new one goes here. */
+export const WINDOWS = [
+  { page: /^\/workflows$/, open: { role: "button", name: "Create New Workflow", nth: 0 } },
+  { page: /^\/todos$/, open: { role: "button", name: "Add Task", nth: 0 } },
+  { page: /^\/todos$/, open: { role: "clickable-text", name: "Prepare quarterly roadmap", nth: 0 } },
+  { page: /^\/integrations$/, open: { role: "button", name: "Add MCP server", nth: 0 } },
+  { page: /^\/integrations$/, open: { role: "clickable-text", name: "GitHub", nth: 0 } },
+  { page: /^\/settings\/preferences$/, open: { role: "button", name: "Clear All", nth: 0 } },
+  { page: /^\/c$/, open: { role: "button", name: "Search", nth: 0 } },
+  { page: /^\/c$/, open: { role: "button", name: "Contact Support", nth: 0 } },
+];
+
+/** A page that opens on an animation is looked at once these words are on it. */
+export const READY = [{ page: /^\/onboarding$/, text: "what do you do for work" }];

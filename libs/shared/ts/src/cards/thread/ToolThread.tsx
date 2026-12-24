@@ -32,9 +32,9 @@ type TimelineItem =
 
 function StackedIcons({
   icons,
-}: {
+}: Readonly<{
   icons: { category: string; iconUrl?: string }[];
-}) {
+}>) {
   const display = icons.slice(0, SHOW_ICONS);
   if (display.length === 0) return null;
 
@@ -101,7 +101,10 @@ interface ToolThreadProps {
 }
 
 /** What GAIA did for a message: "Used N tools", opening to every step in order. */
-export function ToolThread({ timeline, isStreaming }: ToolThreadProps) {
+export function ToolThread({
+  timeline,
+  isStreaming,
+}: Readonly<ToolThreadProps>) {
   const steps = timeline.steps as readonly TimelineItem[];
   const approvals = useMemo(() => approvalsByCall(timeline), [timeline]);
   const [isExpanded, setIsExpanded] = useState(false);

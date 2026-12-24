@@ -18,7 +18,7 @@ export function RedditCreatedCard({
   posts = [],
   comments = [],
   isCollapsible = true,
-}: RedditCreatedCardProps) {
+}: Readonly<RedditCreatedCardProps>) {
   const totalCount = posts.length + comments.length;
   if (totalCount === 0) return null;
 

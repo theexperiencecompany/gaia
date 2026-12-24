@@ -65,7 +65,7 @@ export default function WorkflowHeader({
   onViewMarketplace,
   onDelete,
   onResetToDefault,
-}: WorkflowHeaderProps) {
+}: Readonly<WorkflowHeaderProps>) {
   const isSystemWorkflow = !!currentWorkflow?.is_system_workflow;
   const showMarketplace = !!isPublic && !!onViewMarketplace;
   const showUnpublish = !!isPublic && !!onUnpublish;
@@ -150,7 +150,7 @@ export default function WorkflowHeader({
                       reset: onResetToDefault,
                       delete: onDelete,
                     };
-                    actions[String(key)]?.();
+                    void actions[String(key)]?.();
                   }}
                 >
                   <DropdownItem

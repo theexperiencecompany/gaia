@@ -82,12 +82,12 @@ function EditionCard({
   onToggle,
   onFavourite,
   onPreview,
-}: {
+}: Readonly<{
   edition: BriefingEdition;
   onToggle: () => void;
   onFavourite: () => void;
   onPreview: () => void;
-}) {
+}>) {
   const isOff = edition.choice === "off";
   const isFavourite = edition.choice === "favourite";
 

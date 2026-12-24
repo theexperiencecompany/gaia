@@ -30,7 +30,7 @@ const SETUP_STEPS: SetupStep[] = [
   },
 ];
 
-function CommandRow({ command }: { command: string }) {
+function CommandRow({ command }: Readonly<{ command: string }>) {
   return (
     <div
       className={surfaceVariants({

@@ -33,7 +33,7 @@ function OnboardingProgressImpl({
   isRestarting,
   email,
   onLogout,
-}: OnboardingProgressProps) {
+}: Readonly<OnboardingProgressProps>) {
   const isMobile = useIsMobile();
   const [confirmOpen, setConfirmOpen] = useState(false);
   return (
@@ -82,7 +82,7 @@ function OnboardingProgressImpl({
         <GaiaButton
           shape="pill"
           size="sm"
-          variant="default-soft"
+          variant="glass"
           isPending={isRestarting}
           isDisabled={isRestarting}
           isIconOnly={isMobile}

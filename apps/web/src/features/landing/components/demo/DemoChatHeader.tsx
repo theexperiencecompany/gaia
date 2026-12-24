@@ -37,7 +37,7 @@ export default function DemoChatHeader({
   activePage,
   onToggleSidebar,
   onNotificationsClick,
-}: DemoChatHeaderProps) {
+}: Readonly<DemoChatHeaderProps>) {
   const sidebarToggle = (
     <button
       type="button"

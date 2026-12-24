@@ -151,13 +151,13 @@ def mock_webhook_subscription_repository():
     By default the subscription already exists as an active row with no
     billing dates recorded (SAMPLE_SUBSCRIPTION), which is what every
     lifecycle event needs to find; a test about activation creating the row
-    sets get_by_dodo_id to return None. The user has no other active subscription.
+    sets get_by_seller_id to return None. The user has no other active subscription.
     """
     mock_repo = MagicMock()
-    mock_repo.get_by_dodo_id = AsyncMock(return_value=SAMPLE_SUBSCRIPTION)
+    mock_repo.get_by_seller_id = AsyncMock(return_value=SAMPLE_SUBSCRIPTION)
     mock_repo.get_active_for_user = AsyncMock(return_value=None)
     mock_repo.create_if_absent = AsyncMock(side_effect=lambda document: document)
-    mock_repo.apply_update_by_dodo_id = AsyncMock(return_value=True)
+    mock_repo.apply_update_by_seller_id = AsyncMock(return_value=True)
     with patch("app.services.payments.subscription_events.subscription_repository", mock_repo):
         yield mock_repo
 
@@ -171,9 +171,7 @@ def mock_webhook_user_repository():
 
 @pytest.fixture
 def mock_processed_webhook_repository():
-    with patch(
-        "app.services.payments.payment_webhook_service.processed_webhook_repository"
-    ) as mock_repo:
+    with patch("app.services.payments.webhook_delivery.processed_webhook_repository") as mock_repo:
         mock_repo.claim = AsyncMock(return_value=True)
         mock_repo.record_outcome = AsyncMock()
         yield mock_repo
@@ -181,7 +179,7 @@ def mock_processed_webhook_repository():
 
 @pytest.fixture
 def mock_payment_capture():
-    with patch("app.services.payments.payment_webhook_service.capture") as mock_fn:
+    with patch("app.services.payments.charges.capture") as mock_fn:
         yield mock_fn
 
 

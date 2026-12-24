@@ -55,7 +55,7 @@ interface ApprovalRequestCardProps {
 }
 
 /** Every argument of the call, for anyone who wants more than the plain-language facts. */
-function ArgsPreview({ args }: { args: Record<string, unknown> }) {
+function ArgsPreview({ args }: Readonly<{ args: Record<string, unknown> }>) {
   const { rows, omitted } = useMemo(() => flattenArgsPreview(args), [args]);
   if (rows.length === 0) return null;
   let lastGroup: string | null = null;
@@ -98,7 +98,7 @@ type Phase = "idle" | "reconfirm" | "submitting";
 export function ApprovalRequestCard({
   data,
   disabled = false,
-}: ApprovalRequestCardProps) {
+}: Readonly<ApprovalRequestCardProps>) {
   const [submitting, setSubmitting] = useState<ApprovalDecision | null>(null);
   const [feedback, setFeedback] = useState("");
   const [phase, setPhase] = useState<Phase>("idle");

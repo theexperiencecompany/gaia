@@ -26,13 +26,13 @@ export function LivePreview({
   currentTask,
   onDropped,
   surface,
-}: {
+}: Readonly<{
   socketUrl: string;
   pageUrl: string;
   currentTask?: string;
   onDropped: () => void;
   surface: LiveSurface;
-}) {
+}>) {
   const [fullscreen, setFullscreen] = useState(false);
   const inPanel = surface.kind === "panel";
   // One socket: the screen renders inline OR in the modal, never both at once.

@@ -114,12 +114,12 @@ function CategoryChip({
   index,
   isSelected,
   onClick,
-}: {
+}: Readonly<{
   category: string;
   index: number;
   isSelected: boolean;
   onClick: () => void;
-}) {
+}>) {
   return (
     <m.div
       className="shrink-0"
@@ -192,7 +192,7 @@ export default function UseCaseSection({
   columns = 4,
   scroller,
   options = {},
-}: {
+}: Readonly<{
   dummySectionRef: React.RefObject<HTMLDivElement | null>;
   exploreWorkflows?: UseCase[];
   setShowUseCases?: React.Dispatch<React.SetStateAction<boolean>>;
@@ -203,7 +203,7 @@ export default function UseCaseSection({
   scroller?: HTMLElement | null;
   /** Display/layout toggles — all optional; see {@link UseCaseSectionOptions}. */
   options?: UseCaseSectionOptions;
-}) {
+}>) {
   const {
     hideUserWorkflows = false,
     centered = true,
@@ -381,7 +381,7 @@ function UseCasesGrid({
   showDescriptionAsTooltip,
   useBlurEffect,
   opensInView,
-}: UseCasesGridProps) {
+}: Readonly<UseCasesGridProps>) {
   const sliced = sliceUseCases(useCases, slicePerTab, rows, columns);
   return (
     <m.div
@@ -438,7 +438,7 @@ function UserWorkflowsGrid({
   setShowUseCases,
   showDescriptionAsTooltip,
   useBlurEffect,
-}: UserWorkflowsGridProps) {
+}: Readonly<UserWorkflowsGridProps>) {
   return (
     <m.div
       className={`${gridClassName({ disableCentering, noMaxWidth, setShowUseCases })} ${COLUMN_CLASSES[columns] ?? COLUMN_CLASSES[4]}`}
@@ -476,12 +476,12 @@ function UseCaseEmptyStates({
   selectedCategory,
   isLoadingWorkflows,
   workflowsLength,
-}: {
+}: Readonly<{
   filteredUseCasesLength: number;
   selectedCategory: string | null;
   isLoadingWorkflows: boolean;
   workflowsLength: number;
-}) {
+}>) {
   return (
     <>
       {/* Empty states */}
