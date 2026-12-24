@@ -27,7 +27,7 @@ from app.services.browser.live_code import read_lapsed_code, revoke_handoff_live
 from app.services.browser.paused import load_paused
 from app.services.browser.registry import get_handoff_entry
 from app.services.conversation.log_store_base import not_found
-from app.services.conversation.send import send_message
+from app.services.conversation.send import charge_turn, send_message
 from app.services.conversation_stop_service import press_stop
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.browser import BrowserReopenRequested
@@ -87,6 +87,8 @@ async def reopen_by_button(code: str) -> LapsedCodeRecord | None:
     lapsed = await step_still_waiting(code)
     if lapsed is None:
         return None
+    # The link needs no sign-in, so what it starts counts against its owner's limits.
+    await charge_turn(lapsed.user_id)
     await _say_as_user(
         lapsed.conversation_id,
         lapsed.user_id,

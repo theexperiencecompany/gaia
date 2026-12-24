@@ -26,7 +26,7 @@ from app.models.conversation_log_models import WorkOutcome
 from app.models.tell_models import AskedWhere, BrowserAsk, Tell, TellLink
 from app.schemas.browser import BrowserHandoffSnapshot
 from app.services.browser import handoff, handoff_notify, live
-from app.services.browser.exceptions import BrowserWaitsOnUser
+from app.services.browser.exceptions import BrowserUnavailableError, BrowserWaitsOnUser
 from app.services.browser.handoff import hand_over
 from app.services.browser.live import LiveBrowser, settle_handoff
 from app.services.browser.registry import get_handoff_entry
@@ -130,6 +130,21 @@ async def test_a_handoff_shows_its_card_records_it_and_returns_at_once(shown: _S
     )
     # Asked to sign in here: no login is held for this site until they say they finished.
     assert saved.host.login_domains == {"shop.test"}
+
+
+async def test_a_handoff_the_host_refused_leaves_nothing_waiting_on_the_user(
+    shown: _Shown, leases: FakeHostClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    browser = await _browser(ConversationSource.TELEGRAM)
+    monkeypatch.setattr(
+        leases, "give_browser", AsyncMock(side_effect=BrowserUnavailableError("host down"))
+    )
+
+    with pytest.raises(BrowserUnavailableError):
+        await hand_over(browser, "Sign in", HandoffKind.SIGN_IN, HandoffMode.TAKE_OVER)
+
+    assert (browser.record.handoff, browser.record.user_step) == (None, None)
+    assert shown.cards == []
 
 
 async def test_a_web_handoff_gets_no_live_link_and_a_question_is_answered_in_chat(

@@ -802,6 +802,26 @@ async def test_an_idle_browser_past_its_window_is_closed_and_not_kept(
     assert await take_paused("c1") is None
 
 
+async def test_what_was_typed_is_never_put_back_on_another_site(host: _Host) -> None:
+    """A page that needs a sign-in again can send the reopened browser to a site the user never typed it on."""
+    await save_paused(
+        "c1",
+        PausedBrowser(
+            user_id=_USER,
+            task=_TASK,
+            source=None,
+            url="https://shop.test/apply",
+            fields=[FieldValue(label="Email", value="ada@example.com")],
+        ),
+    )
+    host.client.loads = [PageLoad(url="https://login.other.test/", error_code="", status=200)]
+
+    browser = await attached_browser(_OWNER)
+
+    assert host.client.restored == []
+    assert browser is not None and "ada@example.com" not in (browser.resume_note or "")
+
+
 @pytest.mark.regression
 async def test_a_browser_paused_on_a_sign_in_page_reopens_though_its_load_cannot_be_watched(
     host: _Host,
@@ -835,6 +855,7 @@ async def test_the_next_browser_tool_reopens_a_paused_browser_where_it_was(host:
             stopped=_STOPPED,
         ),
     )
+    host.client.loads = [PageLoad(url="https://shop.test/apply", error_code="", status=200)]
     browser = await attached_browser(_OWNER)
     assert browser is not None
     # The stop it waited on is kept, so the user's approval of it carries to the reopened page.
@@ -1319,6 +1340,7 @@ async def test_a_reopened_browser_lists_each_field_and_asks_for_no_password_when
             ],
         ),
     )
+    host.client.loads = [PageLoad(url="https://shop.test/apply", error_code="", status=200)]
     browser = await attached_browser(_OWNER)
     assert browser is not None
     assert browser.take_resume_note() == BROWSER_RESUMED.format(

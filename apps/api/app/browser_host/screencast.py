@@ -337,21 +337,23 @@ async def _close_stream(session: HostSession, stream: _Stream) -> None:
     if mux.closed or stream.detached.is_set():
         session.fit.forget(stream.page_session)
         return
-    try:
-        await session.fit.leave(stream.page_session)
-        await cdp_call(
-            mux,
-            "Page.stopScreencast",
-            session_id=stream.page_session,
-            timeout=BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS,
-        )
-        await cdp_detach(mux, stream.page_session, timeout=BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS)
-    except (CDPTimeoutError, CdpCommandError, CdpConnectionClosed) as exc:
-        # The page is closing under us or the engine is wedged; the session's own teardown frees it.
-        log.warning(
-            f"{LogTag.BROWSER} browser live view left its page attached",
-            error_type=type(exc).__name__,
-        )
+    page_session, budget = stream.page_session, BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS
+    # Each on its own: a page that keeps its size is still let go, or it streams to nobody.
+    for letting_go in (
+        session.fit.leave(page_session),
+        cdp_call(mux, "Page.stopScreencast", session_id=page_session, timeout=budget),
+        cdp_detach(mux, page_session, timeout=budget),
+    ):
+        try:
+            await letting_go
+        except (CDPTimeoutError, CdpCommandError, CdpConnectionClosed) as exc:
+            # The page is closing under us or the engine is wedged; the session's own teardown frees it.
+            log.warning(
+                f"{LogTag.BROWSER} browser live view left its page attached",
+                error_type=type(exc).__name__,
+            )
+    # The size a viewer gave a page ends with its session.
+    session.fit.forget(page_session)
 
 
 def _route_event(
