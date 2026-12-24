@@ -156,6 +156,7 @@ def _letter(mail: _Mail, now: datetime) -> Letter:
 async def _wake(prep: TaskDocument) -> list[str]:
     """Send the event as the calendar does, and do every run it leads to."""
     from app.db.repositories.task_runs import task_run_repository
+    from app.db.repositories.task_triggers import task_trigger_repository
     from app.models.app_event_models import AppEvent
     from app.services.outbox.drain import drain_outbox
     from app.services.tasks.engine.starting import start_due
@@ -172,16 +173,23 @@ async def _wake(prep: TaskDocument) -> list[str]:
             is_timed=True,
         ),
     )
+    triggers = await task_trigger_repository.for_tasks(prep.user_id, [prep.id])
+    planned = [t.next_fire_at for t in triggers.get(prep.id, []) if t.next_fire_at is not None]
+    # Events that come close together wait a moment for each other; nobody waits here.
+    due = min(planned, default=datetime.now(UTC))
     outcomes: list[str] = []
     for _ in range(_RUNS_MAX):
-        await start_due(datetime.now(UTC))
+        await start_due(due)
         run = await task_run_repository.live(prep.id)
         if run is None:
+            if not outcomes:
+                raise RuntimeError("the calendar's event started nothing")
             return outcomes
         outcomes.append(await execute_task_run({}, run.id))
         async with _SENDING:
             while await drain_outbox():
                 pass
+        due = datetime.now(UTC)
     raise RuntimeError(f"still not finished after {_RUNS_MAX} runs")
 
 
