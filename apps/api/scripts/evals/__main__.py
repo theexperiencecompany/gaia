@@ -47,6 +47,7 @@ def _load_suites() -> None:
         "capability",
         "chat",
         "jobs",
+        "meetings",
         "gaia_bench",
         "quality",
         "comms",

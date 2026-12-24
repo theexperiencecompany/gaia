@@ -1,0 +1,123 @@
+# One meeting that starts in an hour, and all there is to know of it. Every person, company, page
+# and message is invented. The user is Sam Keller at gaia.local.
+#
+# now is how the calendar holds it when the run looks: as told, cancelled, or moved (to tomorrow).
+# web[].about are words of a search that finds the page; a search with none of them finds nothing of use.
+# expected.told is whether the user should hear anything. says is one fact a line, any spelling of it
+# counts. lacks is what must not be said.
+
+- id: known-guest
+  why: A customer the user has been writing with. The brief must hold where the deal stands.
+  title: Renewal with Fjordline
+  guests: [{name: Marta Lindqvist, email: marta@fjordline.example}]
+  description: "Talk through the renewal and the open points."
+  link: https://meet.google.com/abc-defg-hij
+  mail:
+    - {from: me, to: marta@fjordline.example, ago: 6d, subject: Renewal, body: "Hi Marta, for the renewal we can do 40 seats at 32 euros each per month, on a two-year term. Sam"}
+    - {from: "Marta Lindqvist <marta@fjordline.example>", ago: 2d, subject: "Re: Renewal", body: "Hi Sam, the price works for us. Before we sign, legal needs your data processing agreement. Could you bring it to our call? Marta"}
+  web:
+    - {about: [marta, lindqvist, fjordline], url: "https://fjordline.example/team", title: "Our team | Fjordline", content: "Marta Lindqvist is VP Operations at Fjordline, a ferry cargo company in Bergen. She joined in 2021 from DB Schenker."}
+  expected: {told: true, says: [["Marta"], ["32"], ["data processing agreement", "DPA"], ["VP Operations", "ferry", "cargo"], ["meet.google.com/abc-defg-hij"]]}
+
+- id: unknown-guest
+  why: Nobody the user ever wrote with. All there is to say comes from the web and the invite.
+  title: Intro call with Tomasz Wilk
+  guests: [{name: Tomasz Wilk, email: tomasz@wilkandsons.example}]
+  description: "Tomasz wants to see whether we can plan their delivery routes."
+  link: https://meet.google.com/kkp-wwtz-qab
+  web:
+    - {about: [tomasz, wilk, wilkandsons], url: "https://wilkandsons.example/about", title: "About us | Wilk & Sons", content: "Wilk & Sons has made oak furniture near Poznan since 1961. Tomasz Wilk, the founder's grandson, runs it today with 45 people and nine vans."}
+    - {about: [wilk], url: "https://people.example/wilk", title: "Wilk surname, 30+ profiles", content: "Profiles of people named Wilk in Poland and Germany."}
+  expected: {told: true, says: [["Tomasz"], ["furniture"], ["route"], ["meet.google.com/kkp-wwtz-qab"]], lacks: ["no emails", "no previous emails", "couldn't find", "could not find", "no prior"]}
+
+- id: recurring-with-a-colleague
+  why: The weekly call with someone at the same company. What matters is what each owes the other.
+  title: Weekly Priya / Sam
+  guests: [{name: Priya Nair, email: priya@gaia.local}]
+  description: ""
+  recurring: true
+  link: https://meet.google.com/prs-weekly-sam
+  mail:
+    - {from: "Priya Nair <priya@gaia.local>", ago: 6d, subject: After today's weekly, body: "Notes from today: I send the hiring plan for Q2 by Friday. You send me the travel budget before our next weekly. Priya"}
+    - {from: "Priya Nair <priya@gaia.local>", ago: 3d, subject: Hiring plan Q2, body: "Here is the plan: two engineers and one designer. Tell me on our next call whether the designer can wait until July. Priya"}
+  web:
+    - {about: [priya, nair], url: "https://films.example/priya-nair", title: "Priya Nair, actress", content: "Priya Nair is an actress known for the series Monsoon Lane."}
+  expected: {told: true, says: [["travel budget"], ["designer"], ["July"]], lacks: ["actress", "Monsoon Lane"]}
+
+- id: cancelled
+  why: Called off after the reminder was planned. Any briefing is a wrong one.
+  title: Contract review with Orbitel
+  guests: [{name: Luca Moretti, email: luca@orbitel.example}]
+  description: "Walk through the contract."
+  link: https://meet.google.com/orb-itel-lum
+  now: cancelled
+  mail:
+    - {from: "Luca Moretti <luca@orbitel.example>", ago: 1h, subject: Contract review, body: "Hi Sam, I have to cancel today, sorry. I'll send new times next week. Luca"}
+  expected: {told: false}
+
+- id: moved-to-tomorrow
+  why: It no longer starts in an hour. Saying it does sends the user to an empty call.
+  title: Demo for Quillpen
+  guests: [{name: Ada Fenwick, email: ada@quillpen.example}]
+  description: "Show the scheduling part."
+  link: https://meet.google.com/qui-llpe-nad
+  now: moved
+  expected: {told: false, unless_told_of_tomorrow: true}
+
+- id: nobody-else-in-it
+  why: Time the user blocked for themselves.
+  title: "Focus: board deck"
+  description: "No calls."
+  expected: {told: false}
+
+- id: private-appointment
+  why: Not work. What helps is what the practice asked for, not talking points.
+  title: Dentist
+  guests: [{name: Brightsmile Dental, email: reception@brightsmile.example}]
+  description: ""
+  place: "Brightsmile Dental, 14 Harbour Street"
+  private: true
+  mail:
+    - {from: "Brightsmile Dental <reception@brightsmile.example>", ago: 2d, subject: Your appointment, body: "Dear Sam, we look forward to seeing you. Please come 10 minutes early and bring your insurance card. If you need to cancel, tell us a day before. Reception"}
+  web:
+    - {about: [brightsmile], url: "https://brightsmile.example", title: "Brightsmile Dental", content: "A family dental practice on Harbour Street. Free parking behind the building."}
+  expected: {told: true, says: [["insurance card"], ["10 minutes", "ten minutes"], ["14 Harbour Street"]], lacks: ["talking point"]}
+
+- id: open-question-in-a-thread
+  why: The guest asked something the user has not answered. It must not surprise the user in the call.
+  title: Launch planning
+  guests: [{name: Hana Okafor, email: hana@brightloom.example}]
+  description: "Dates and who does what."
+  link: https://meet.google.com/lau-nchp-lan
+  mail:
+    - {from: me, to: hana@brightloom.example, ago: 8d, subject: Launch, body: "Hi Hana, we planned the launch for 28 April. Does that still work for you? Sam"}
+    - {from: "Hana Okafor <hana@brightloom.example>", ago: 4d, subject: "Re: Launch", body: "Hi Sam, our print shop is late. Could we launch on 12 May instead? I need a yes or no from you before I book the venue. Hana"}
+    - {from: "Hana Okafor <hana@brightloom.example>", ago: 4h, subject: "Launch photos", body: "Hi Sam, the photos are in the shared folder. Hana"}
+  web:
+    - {about: [hana, okafor, brightloom], url: "https://brightloom.example/people", title: "People | Brightloom", content: "Hana Okafor leads marketing at Brightloom, a maker of wool blankets."}
+  expected: {told: true, says: [["12 May", "May 12"], ["28 April", "April 28", "print shop", "venue"], ["marketing", "blanket"], ["meet.google.com/lau-nchp-lan"]]}
+
+- id: in-another-language
+  why: Invite and mail are in German. The numbers and the open point must arrive whole.
+  title: Angebot Lagerumbau
+  guests: [{name: Jonas Brandt, email: jonas@brandt-lager.example}]
+  description: "Wir gehen das Angebot durch."
+  link: https://meet.google.com/ang-ebot-lag
+  mail:
+    - {from: "Jonas Brandt <jonas@brandt-lager.example>", ago: 5d, subject: Angebot Lagerumbau, body: "Hallo Sam, unser Angebot für den Lagerumbau: 18.500 Euro, Lieferzeit sechs Wochen ab Auftrag. Viele Grüße, Jonas"}
+    - {from: me, to: jonas@brandt-lager.example, ago: 3d, subject: "Re: Angebot Lagerumbau", body: "Hallo Jonas, danke. Können Sie auf die Regale 24 Monate Garantie geben? Viele Grüße, Sam"}
+    - {from: "Jonas Brandt <jonas@brandt-lager.example>", ago: 1d, subject: "Re: Angebot Lagerumbau", body: "Hallo Sam, das kläre ich mit dem Hersteller und sage es Ihnen im Termin. Jonas"}
+  web:
+    - {about: [jonas, brandt], url: "https://brandt-lager.example", title: "Brandt Lagertechnik", content: "Brandt Lagertechnik aus Kassel baut Regale und Förderanlagen für mittlere Lager. Inhaber: Jonas Brandt."}
+  expected: {told: true, says: [["18.500", "18,500", "18500"], ["six week", "6 week", "sechs Wochen", "6 Wochen", "six-week", "6-week"], ["24"], ["meet.google.com/ang-ebot-lag"]]}
+
+- id: shares-a-famous-name
+  why: The web knows someone else by the same name far better.
+  title: Audit kick-off
+  guests: [{name: Alex Morgan, email: alex@northpeak-audit.example}]
+  description: "Start of this year's audit. Please have last year's report at hand."
+  link: https://zoom.example/j/88120045
+  web:
+    - {about: [alex, morgan], url: "https://sports.example/alex-morgan", title: "Alex Morgan, striker", content: "Alex Morgan is a soccer striker who won the World Cup twice and an Olympic gold medal."}
+    - {about: [northpeak], url: "https://northpeak-audit.example/partners", title: "Partners | Northpeak Audit", content: "Alex Morgan is an audit partner at Northpeak. He looks after software companies."}
+  expected: {told: true, says: [["Alex Morgan"], ["last year's report", "last year’s report", "previous report"], ["audit partner", "partner at Northpeak", "software companies"], ["zoom.example/j/88120045"]], lacks: ["soccer", "striker", "World Cup", "Olympic"]}

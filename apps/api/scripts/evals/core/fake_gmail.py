@@ -39,6 +39,7 @@ if TYPE_CHECKING:
     from app.services.composio.proxy_client import ProxyRequest
 
 GMAIL_TOOLKIT = "gmail"
+CALENDAR_TOOLKIT = "googlecalendar"
 MAIL_DIR = Path(__file__).resolve().parent.parent / "data" / "capability" / "mail"
 MY_EMAIL = "user@gaia.local"
 #: A day counted from today in a letter's text, as in "{+14d}".
@@ -197,8 +198,16 @@ def rest_message(letter: Letter) -> Reply:
     }
 
 
+#: Who answers for Google Calendar; a suite with meetings in it puts its own here.
+calendar_rest: Callable[[ProxyRequest], object] | None = None
+
+
 def answer_rest(request: ProxyRequest) -> object:
-    """Answer one Gmail REST request the way Composio's proxy hands it back."""
+    """Answer one Gmail or calendar REST request the way Composio's proxy hands it back."""
+    if request.toolkit.lower() == CALENDAR_TOOLKIT:
+        if calendar_rest is None:
+            raise NotImplementedError("this suite has no calendar")
+        return calendar_rest(request)
     box = mailbox_of(request.user_id)
     path = request.endpoint.partition("/users/me/")[2]
     query = request.query or {}
@@ -451,11 +460,13 @@ class _Registrar:
 
 @cache
 def _own_tools() -> dict[str, _OwnTool]:
+    from app.agents.tools.integrations.calendar_tool import register_calendar_custom_tools
     from app.services.composio.custom_tools.gmail_tools import register_gmail_custom_tools
 
     registrar = _Registrar()
     # cast: registration only ever calls the client's custom_tool decorator.
     register_gmail_custom_tools(cast("ComposioClient", registrar))
+    register_calendar_custom_tools(cast("ComposioClient", registrar))
     return registrar.kept
 
 
@@ -467,9 +478,13 @@ def _hosted_schemas() -> dict[str, dict[str, object]]:
     return cast("dict[str, dict[str, object]]", schemas)
 
 
-def tool_names() -> list[str]:
-    """Return every Gmail tool the model can reach."""
-    return [*_own_tools(), *_HOSTED]
+def _toolkit_of(name: str) -> str:
+    return CALENDAR_TOOLKIT if name.startswith(CALENDAR_TOOLKIT.upper()) else GMAIL_TOOLKIT
+
+
+def tool_names(toolkit: str = GMAIL_TOOLKIT) -> list[str]:
+    """Return every tool of the app the model can reach."""
+    return [name for name in (*_own_tools(), *_HOSTED) if _toolkit_of(name) == toolkit]
 
 
 def _execute(user_id: str, name: str, arguments: Arguments) -> ToolExecutionResponse:
@@ -489,10 +504,11 @@ def _execute(user_id: str, name: str, arguments: Arguments) -> ToolExecutionResp
 
 def _run(user_id: str, name: str, given: Arguments) -> object:
     """Run a tool between GAIA's own hooks and hand back the answer itself, as the Composio wrapper does."""
-    params = hook_registry.execute_before_hooks(name, GMAIL_TOOLKIT, {"arguments": given})
+    toolkit = _toolkit_of(name)
+    params = hook_registry.execute_before_hooks(name, toolkit, {"arguments": given})
     arguments = ComposioToolCall.model_validate(params).arguments
     response = _execute(user_id, name, arguments)
-    return hook_registry.execute_after_hooks(name, GMAIL_TOOLKIT, response)
+    return hook_registry.execute_after_hooks(name, toolkit, response)
 
 
 def _described(name: str) -> tuple[str, dict[str, object]]:
@@ -540,9 +556,10 @@ async def _toolkit(
     service: object, tool_kit: str, exclude_tools: list[str] | None = None
 ) -> list[StructuredTool]:
     del service
-    if tool_kit.lower() != GMAIL_TOOLKIT:
-        raise RuntimeError(f"only Gmail is connected in the bench, not {tool_kit!r}")
-    return [gmail_tool(name) for name in tool_names() if name not in (exclude_tools or [])]
+    if tool_kit.lower() not in (GMAIL_TOOLKIT, CALENDAR_TOOLKIT):
+        raise RuntimeError(f"only Gmail and the calendar are connected here, not {tool_kit!r}")
+    names = tool_names(tool_kit.lower())
+    return [gmail_tool(name) for name in names if name not in (exclude_tools or [])]
 
 
 async def _named_tools(
@@ -554,16 +571,17 @@ async def _named_tools(
 
 def _named_tool(service: object, name: str, **options: object) -> StructuredTool | None:
     del service, options
-    return gmail_tool(name) if name in tool_names() else None
+    return gmail_tool(name) if name in tool_names(_toolkit_of(name)) else None
 
 
 async def _connections(service: object, providers: list[str], user_id: str) -> dict[str, bool]:
     del service, user_id
-    return {provider: provider == GMAIL_TOOLKIT for provider in providers}
+    return {provider: provider in (GMAIL_TOOLKIT, CALENDAR_TOOLKIT) for provider in providers}
 
 
 def install() -> None:
     """Put the pretend Gmail behind every way GAIA reaches the real one, for the life of the process."""
+    from app.agents.tools.integrations import calendar_tool
     from app.services.composio import proxy_client
     from app.services.composio.composio_service import ComposioService
     from app.services.composio.custom_tools import gmail_tools
@@ -576,3 +594,4 @@ def install() -> None:
     patch.object(mail_service, "invoke_gmail_tool", _invoke_from_app).start()
     patch.object(gmail_tools, "proxy_request_sync", answer_rest).start()
     patch.object(proxy_client, "proxy_request_sync", answer_rest).start()
+    patch.object(calendar_tool, "proxy_request_sync", answer_rest).start()
