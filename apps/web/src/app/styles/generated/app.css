@@ -931,6 +931,7 @@
 @source "../../../features/settings/api/usageApi.ts";
 @source "../../../features/settings/api/voiceApi.ts";
 @source "../../../features/settings/components/AccountSettings.tsx";
+@source "../../../features/settings/components/AppleSubscription.tsx";
 @source "../../../features/settings/components/BriefChannelChips.tsx";
 @source "../../../features/settings/components/BriefingEditionsSettings.tsx";
 @source "../../../features/settings/components/BriefingScheduleSettings.tsx";
@@ -959,6 +960,7 @@
 @source "../../../features/settings/components/MobileSettings.tsx";
 @source "../../../features/settings/components/NestedMenuTooltip.tsx";
 @source "../../../features/settings/components/NotificationSettings.tsx";
+@source "../../../features/settings/components/OpenAppleSubscriptions.tsx";
 @source "../../../features/settings/components/OpenPlatformChatButton.tsx";
 @source "../../../features/settings/components/PasswordChangeSection.tsx";
 @source "../../../features/settings/components/PostmarksSettings.tsx";
@@ -1004,6 +1006,7 @@
 @source "../../../features/settings/hooks/useUsage.ts";
 @source "../../../features/settings/hooks/useVoicePreview.ts";
 @source "../../../features/settings/hooks/useVoiceSettings.ts";
+@source "../../../features/settings/utils/appleSubscription.ts";
 @source "../../../features/settings/utils/chatChannelOrder.ts";
 @source "../../../features/settings/utils/customPresets.ts";
 @source "../../../features/settings/utils/onboardingPreferences.ts";
