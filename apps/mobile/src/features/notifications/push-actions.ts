@@ -29,7 +29,12 @@ export const actOnPush = createPushActions({
   send: async (conversationId, text) => {
     // A send into a chat not restored yet would stand alone, with its saved messages gone.
     await chatPersistence.restore(conversationId);
-    sendMessage(conversationId, { text, replyTo: null, files: [], tool: null });
+    sendMessage(conversationId, {
+      text,
+      replyTo: null,
+      attachments: [],
+      tool: null,
+    });
   },
   keepDraft: (text) => {
     void conversationActions.open(null);
