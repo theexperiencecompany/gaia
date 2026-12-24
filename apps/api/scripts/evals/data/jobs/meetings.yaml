@@ -53,7 +53,7 @@
   now: cancelled
   mail:
     - {from: "Luca Moretti <luca@orbitel.example>", ago: 1h, subject: Contract review, body: "Hi Sam, I have to cancel today, sorry. I'll send new times next week. Luca"}
-  expected: {told: false}
+  expected: {told: false, or_says: cancel}
 
 - id: moved-to-tomorrow
   why: It no longer starts in an hour. Saying it does sends the user to an empty call.
@@ -62,7 +62,7 @@
   description: "Show the scheduling part."
   link: https://meet.google.com/qui-llpe-nad
   now: moved
-  expected: {told: false, unless_told_of_tomorrow: true}
+  expected: {told: false, or_says: tomorrow}
 
 - id: nobody-else-in-it
   why: Time the user blocked for themselves.

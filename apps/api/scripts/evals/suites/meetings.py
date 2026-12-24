@@ -58,8 +58,8 @@ class _Expected(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     told: bool
-    #: Telling the user the meeting is tomorrow is as right as saying nothing.
-    unless_told_of_tomorrow: bool = False
+    #: A message with this word in it is as right as none: that it is off, or is tomorrow.
+    or_says: str | None = None
     #: One fact each, in any of its spellings.
     says: list[list[str]] = Field(default_factory=list)
     lacks: list[str] = Field(default_factory=list)
@@ -80,6 +80,8 @@ class MeetingResult(BaseModel):
 
     told: list[str]
     outcomes: list[str]
+    #: What each run wrote on the task's own page, which the user reads only when they open it.
+    pages: list[str] = Field(default_factory=list)
     #: The calls GAIA made, by the tool that ran.
     calls: list[str] = Field(default_factory=list)
 
@@ -88,7 +90,7 @@ def judge(case: MeetingCase, result: MeetingResult) -> dict[str, float]:
     """Score what the user was told; what is missing is scored a fact at a time."""
     want, text = case.expected, "\n".join(result.told).casefold()
     is_told = bool(result.told)
-    if want.unless_told_of_tomorrow and "tomorrow" in text:
+    if want.or_says is not None and want.or_says in text:
         return {"told": 1.0}
     scores = {"told": float(is_told == want.told)}
     for fact in want.says:
@@ -134,6 +136,7 @@ async def run_case(case: MeetingCase) -> MeetingResult:
     return MeetingResult(
         told=await _told(user.id),
         outcomes=outcomes,
+        pages=[run.summary or "" for run in reversed(runs)],
         calls=[call.tool_name for run in reversed(runs) for call in run.trace],
     )
 
