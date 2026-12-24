@@ -12,6 +12,9 @@ import { SettingsSection } from "@/features/settings/components/ui/SettingsSecti
 import { usePaymentHistory } from "@/features/settings/hooks/usePaymentHistory";
 import { formatDate } from "@/features/settings/utils/subscriptionSummary";
 
+/** How Dodo names a charge the card turned down. */
+const FAILED = "failed";
+
 interface SubscriptionBillingSectionProps {
   subscription?: Subscription;
   billingCycle: string;
@@ -117,15 +120,19 @@ export function SubscriptionBillingSection({
             <span className="text-sm text-zinc-300">
               {formatWholeOrCents(entry.amount, entry.currency)}
             </span>
-            <GaiaButton
-              variant="ghost"
-              size="sm"
-              isPending={downloadingId === entry.payment_id}
-              onPress={() => void downloadInvoice(entry.payment_id)}
-            >
-              <Download01Icon size={14} />
-              Download
-            </GaiaButton>
+            {entry.status === FAILED ? (
+              <span className="text-sm text-red-400">Failed</span>
+            ) : (
+              <GaiaButton
+                variant="ghost"
+                size="sm"
+                isPending={downloadingId === entry.payment_id}
+                onPress={() => void downloadInvoice(entry.payment_id)}
+              >
+                <Download01Icon size={14} />
+                Download
+              </GaiaButton>
+            )}
           </span>
         </SettingsRow>
       ))}
