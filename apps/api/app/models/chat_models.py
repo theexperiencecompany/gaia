@@ -92,6 +92,8 @@ class SystemPurpose(str, Enum):
     CONNECTED_APPS = "connected_apps"
     #: The thread announcing the user's holo card, seeded with one static message.
     HOLO_CARD = "holo_card"
+    #: The thread that keeps what GAIA told the user's phone on its own.
+    FROM_GAIA = "from_gaia"
     OTHER = "other"
 
 
