@@ -1,5 +1,6 @@
 import type {
   ChannelPreferences,
+  ChatChannelOrder,
   DisconnectPlatformResponse,
   GetPlatformLinksResponse,
   InitiatePlatformConnectResponse,
@@ -15,6 +16,10 @@ export interface PreferencesApi {
     channel: ChannelPlatform,
     enabled: boolean,
   ) => Promise<ChannelPreferences>;
+  fetchChatChannelPriority: () => Promise<ChatChannelOrder>;
+  updateChatChannelPriority: (
+    priority: ChatChannelOrder["priority"],
+  ) => Promise<ChatChannelOrder>;
   fetchQuietHours: () => Promise<QuietHours>;
   updateQuietHours: (hours: QuietHours) => Promise<QuietHours>;
 }
