@@ -64,6 +64,8 @@ async def test_a_run_of_moves_is_the_last_one() -> None:
         (_move(1, buttons=1), _move(2, buttons=0)),
         (_move(1), _wheel(1)),
         (_input(type="text", text="a"), _input(type="text", text="b")),
+        (_input(type="text", text="a"), _move(1)),
+        (_move(1), _input(type="text", text="a")),
         (
             _input(type="mouse", event="mousePressed", x=1, y=2),
             _input(type="mouse", event="mousePressed", x=1, y=2),

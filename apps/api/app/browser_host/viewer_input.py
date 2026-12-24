@@ -28,7 +28,7 @@ class _CdpMessage(BaseModel):
         """Return the event's CDP params: its kind, and only the fields the viewer gave."""
         params = cast(
             "dict[str, object]",
-            self.model_dump(by_alias=True, exclude_unset=True, exclude={"type", "event"}),
+            self.model_dump(by_alias=True, exclude_unset=True, exclude={"event"}),
         )
         params["type"] = self.event
         return params

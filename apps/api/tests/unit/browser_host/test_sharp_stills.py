@@ -5,13 +5,14 @@ from __future__ import annotations
 import asyncio
 import base64
 import io
-from typing import Any
+from typing import Any, cast
 
 from PIL import Image
 import pytest
 
 from app.browser_host import screencast
-from app.browser_host.cdp_mux import CdpCommandError
+from app.browser_host.cdp_mux import CdpCommandError, CdpMux
+from app.browser_host.page_fit import Viewport
 from app.constants.browser import BROWSER_FIT_MAX_SCALE
 from tests.unit.browser_host.test_screencast import _Run, _settle
 
@@ -527,3 +528,60 @@ async def test_a_still_may_round_by_two_pixels_and_no_more(
 
     assert (run.mux.responses[_STILL]["data"] in _shown(run)) is shown
     await _leave(run)
+
+
+def _clocked(monkeypatch: pytest.MonkeyPatch, *readings: float) -> None:
+    """Have the stream's clock read these times in turn, then stay at the last."""
+    left = list(readings)
+    monkeypatch.setattr(
+        screencast.time, "monotonic", lambda: left.pop(0) if len(left) > 1 else left[0]
+    )
+
+
+@pytest.mark.parametrize(
+    ("took", "rests_after"),
+    [(0.25, _SETTLE_SECONDS), (0.5, 0.5 * screencast._REST_PER_STILL)],
+)
+async def test_only_a_still_slower_than_quick_makes_the_page_rest_longer(
+    monkeypatch: pytest.MonkeyPatch, took: float, rests_after: float
+) -> None:
+    monkeypatch.setattr(screencast, "_QUICK_STILL_SECONDS", 0.25)
+    run = _Run()
+    run.mux.responses[_STILL] = {"data": _SHARP}
+    stream = screencast._Stream(target_id="t1", page_session="s1", painted_at=0.0)
+    _clocked(monkeypatch, 100.0, 100.0 + took)
+
+    await screencast._still(cast(CdpMux, run.mux), stream, Viewport(width=390, height=700, scale=2))
+
+    assert stream.rests_after == rests_after
+
+
+@pytest.mark.parametrize(("shade", "kept"), [(0, {"<echo>"}), (1, set())])
+async def test_what_a_still_set_off_is_known_only_while_the_page_stays_the_same(
+    shade: int, kept: set[str]
+) -> None:
+    run = _Run()
+    run.mux.responses[_STILL] = {"data": _sharp(shade)}
+    stream = screencast._Stream(target_id="t1", page_session="s1", still=_SHARP, echoes={"<echo>"})
+
+    await screencast._still(cast(CdpMux, run.mux), stream, Viewport(width=390, height=700, scale=2))
+
+    assert (stream.still, stream.echoes) == (_sharp(shade), kept)
+
+
+@pytest.mark.parametrize(("at", "in_doubt"), [(99.5, True), (100.0, False)])
+async def test_a_frame_is_an_echo_only_until_the_wait_for_them_is_over(
+    monkeypatch: pytest.MonkeyPatch, at: float, in_doubt: bool
+) -> None:
+    run = _Run()
+    stream = screencast._Stream(
+        target_id="t1", page_session="s1", painted_at=0.0, echoes_until=100.0
+    )
+    frames: asyncio.Queue[screencast._Frame] = asyncio.Queue(maxsize=1)
+    _clocked(monkeypatch, at)
+
+    screencast._on_screencast_frame(
+        run.session, stream, frames, set(), {"data": "", "sessionId": 1}
+    )
+
+    assert frames.get_nowait().in_doubt is in_doubt

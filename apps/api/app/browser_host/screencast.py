@@ -146,7 +146,7 @@ class _Stream:
     #: The last still, the frames it set off, and until when a frame may be one of them.
     still: str | None = None
     echoes: set[str] = field(default_factory=set)
-    echoes_until: float = 0.0
+    echoes_until: float = -math.inf
     #: Held by a still or an input: the engine rescales the page for a still, so a tap then lands elsewhere.
     page_free: asyncio.Lock = field(default_factory=asyncio.Lock)
 
@@ -497,10 +497,12 @@ async def _send_frames(
 ) -> None:
     """Show the page: fast frames while it moves, a sharp still when it rests on a finer screen."""
     meta = stream.meta
+    # pragma: no mutate start — any falsy start is not moving, and no picture is an empty one
     moving = False
+    showing: str | None = None
+    # pragma: no mutate end
     #: A frame that may only be an echo, kept for a page that then gives no still to tell by.
     doubted: _Frame | None = None
-    showing: str | None = None
     while True:
         # Before the frame is taken, so the one sent is the newest there is by then.
         await viewer.ready()
@@ -573,7 +575,7 @@ async def _still(mux: CdpMux, stream: _Stream, fitted: Viewport) -> _Frame | Non
         log.warning(
             f"{LogTag.BROWSER} Could not sharpen the live page", error_type=type(exc).__name__
         )
-        stream.echoes_until = 0.0
+        stream.echoes_until = -math.inf
         return None
     finally:
         now = time.monotonic()
@@ -668,7 +670,7 @@ async def _apply(
 ) -> None:
     mux, page_session = session.mux, stream.page_session
     # What the page paints now answers the viewer, so none of it is taken for an echo.
-    stream.echoes_until = 0.0
+    stream.echoes_until = -math.inf
     if isinstance(message, MouseMessage):
         await cdp_call(
             mux, "Input.dispatchMouseEvent", message.cdp_params(), session_id=page_session
