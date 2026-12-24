@@ -7,6 +7,7 @@ queueing, search indexing, tracked-todo completion routing, response mapping,
 and the ProjectService guards.
 """
 
+import asyncio
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -1259,28 +1260,52 @@ class TestSubtaskWrites:
         )
         assert (edited.id, removed.id) == (FAKE_TODO_ID, FAKE_TODO_ID)
 
-    async def test_a_change_reaches_search_the_todo_files_and_analytics(
+    async def test_a_change_reaches_the_todo_files_and_analytics(
         self, mock_sync, mock_vector_utils, written
     ):
         with patch("app.services.todos.todo_service.capture") as captured:
             await remove_subtask(FAKE_TODO_ID, "s1", FAKE_USER_ID)
 
-        mock_vector_utils["store_embedding"].assert_awaited_once_with(written)
         mock_sync.assert_called_once_with(FAKE_USER_ID)
         captured.assert_called_once_with(UserId(FAKE_USER_ID), TodosUpdated(is_subtask=True))
 
-    async def test_a_failed_reindex_keeps_the_change_and_is_logged(
-        self, mock_sync, mock_vector_utils, written
+    @pytest.mark.parametrize(
+        ("write", "is_reworded"),
+        [
+            (lambda: add_subtask(FAKE_TODO_ID, "Buy milk", FAKE_USER_ID), True),
+            (lambda: remove_subtask(FAKE_TODO_ID, "s1", FAKE_USER_ID), True),
+            (
+                lambda: edit_subtask(
+                    FAKE_TODO_ID, "s1", FAKE_USER_ID, title="Oat milk", completed=None
+                ),
+                True,
+            ),
+            (
+                lambda: edit_subtask(FAKE_TODO_ID, "s1", FAKE_USER_ID, title=None, completed=True),
+                False,
+            ),
+        ],
+        ids=["add", "remove", "reword", "tick"],
+    )
+    async def test_search_is_refreshed_behind_the_answer_and_only_for_new_words(
+        self, mock_sync, mock_vector_utils, written, write, is_reworded
     ):
-        mock_vector_utils["store_embedding"].side_effect = ConnectionError("no vectors")
+        started, embedded = asyncio.Event(), asyncio.Event()
 
-        async with captured_wide_event() as event:
-            result = await add_subtask(FAKE_TODO_ID, "Buy milk", FAKE_USER_ID)
+        async def slow_embedder(todo: TodoDocument) -> bool:
+            assert todo is written
+            started.set()
+            await embedded.wait()
+            return True
+
+        mock_vector_utils["store_embedding"].side_effect = slow_embedder
+
+        result = await asyncio.wait_for(write(), timeout=1)
+        await asyncio.sleep(0)
 
         assert result.id == FAKE_TODO_ID
-        assert event["warnings"] == [
-            {"msg": "todo.index_update_failed", "todo_id": FAKE_TODO_ID, "error": "no vectors"}
-        ]
+        assert started.is_set() is is_reworded
+        embedded.set()
 
     async def test_an_edit_of_a_subtask_the_todo_lacks_changes_nothing_else(
         self, mock_todo_repo, mock_sync, mock_vector_utils, written

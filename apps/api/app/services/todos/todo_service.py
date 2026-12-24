@@ -88,7 +88,7 @@ from shared.py.analytics.catalog.todos import (
     TodosToggled,
     TodosUpdated,
 )
-from shared.py.wide_events import log
+from shared.py.wide_events import log, spawn_logged_task
 
 
 async def _get_workflow_categories_for_todos(
@@ -1011,6 +1011,7 @@ async def add_subtask(todo_id: str, title: str, user_id: str) -> TodoResponse:
         ),
         todo_id,
         user_id,
+        reworded=True,
     )
 
 
@@ -1023,7 +1024,7 @@ async def edit_subtask(
     )
     if todo is not None and all(subtask.id != subtask_id for subtask in todo.subtasks):
         raise SubtaskNotFoundError(subtask_id)
-    return await _after_subtask_write(todo, todo_id, user_id)
+    return await _after_subtask_write(todo, todo_id, user_id, reworded=title is not None)
 
 
 async def remove_subtask(todo_id: str, subtask_id: str, user_id: str) -> TodoResponse:
@@ -1032,19 +1033,19 @@ async def remove_subtask(todo_id: str, subtask_id: str, user_id: str) -> TodoRes
         await todo_repository.remove_subtask(todo_id, user_id=user_id, subtask_id=subtask_id),
         todo_id,
         user_id,
+        reworded=True,
     )
 
 
 async def _after_subtask_write(
-    todo: TodoDocument | None, todo_id: str, user_id: str
+    todo: TodoDocument | None, todo_id: str, user_id: str, *, reworded: bool
 ) -> TodoResponse:
     """Do what every todo edit owes once a subtask's own row is written, and return the todo."""
     if todo is None:
         raise TodoNotFoundError(todo_id)
-    try:
-        await store_todo_embedding(todo)
-    except Exception as e:
-        log.warning("todo.index_update_failed", todo_id=todo_id, error=str(e))
+    if reworded:
+        # In the background: the item is saved, and nobody adding one should wait on search.
+        spawn_logged_task("todo_search_refresh", store_todo_embedding(todo))
     schedule_user_todos_sync(user_id)
     capture(UserId(user_id), TodosUpdated(is_subtask=True))
     (response,) = await todo_responses(user_id, [todo])
