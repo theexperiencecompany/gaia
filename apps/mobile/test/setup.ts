@@ -100,6 +100,9 @@ vi.mock("expo-notifications", () => ({
   dismissAllNotificationsAsync: async () => undefined,
   setBadgeCountAsync: async () => 0,
 }));
+vi.mock("sonner-native", () => ({
+  toast: { success: () => undefined, error: () => undefined },
+}));
 vi.mock("react-native-sse", () => ({ default: class {} }));
 vi.mock("@/components/BootScreen", () => ({ BootScreen: () => null }));
 // The chat has its own tests; here it only matters that it opened, and on which chat.

@@ -109,6 +109,7 @@ export const AppState = {
 export const AccessibilityInfo = {
   announceForAccessibility: () => undefined,
 };
+export const useWindowDimensions = () => ({ width: 390, height: 844 });
 export const StyleSheet = {
   create: (styles: Styles) => styles,
   absoluteFill: {},
