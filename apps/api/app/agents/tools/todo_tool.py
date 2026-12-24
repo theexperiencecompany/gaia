@@ -1114,10 +1114,6 @@ async def delete_checklist_item(
             f"{LogTag.TOOL} Todo Tool: Deleting checklist item", item_id=item_id, todo_id=todo_id
         )
 
-        todo = await get_todo_service(todo_id, user_id)
-        if all(item.id != item_id for item in todo.subtasks):
-            return {"error": str(SubtaskNotFoundError(item_id)), "todo": None}
-
         result = await remove_subtask(todo_id, item_id, user_id)
         todo_dict = result.model_dump(mode="json")
 
@@ -1132,6 +1128,8 @@ async def delete_checklist_item(
 
         return {"todo": todo_dict, "error": None}
 
+    except SubtaskNotFoundError as e:
+        return {"error": str(e), "todo": None}
     except Exception as e:
         error_msg = f"Error deleting checklist item: {e!s}"
         log.error(

@@ -1229,8 +1229,8 @@ class TestSubtaskWrites:
         todo = _make_todo_doc(
             todo_id=FAKE_TODO_ID, subtasks=[{"id": "s1", "title": "Buy milk", "completed": True}]
         )
-        for write in ("add_subtask", "set_subtask_fields", "remove_subtask"):
-            setattr(mock_todo_repo, write, AsyncMock(return_value=todo))
+        for method in ("get", "add_subtask", "set_subtask_fields", "remove_subtask"):
+            setattr(mock_todo_repo, method, AsyncMock(return_value=todo))
         return todo
 
     async def test_an_add_writes_one_open_subtask_with_an_id_of_its_own(
@@ -1259,6 +1259,14 @@ class TestSubtaskWrites:
             FAKE_TODO_ID, user_id=FAKE_USER_ID, subtask_id="s1"
         )
         assert (edited.id, removed.id) == (FAKE_TODO_ID, FAKE_TODO_ID)
+
+    async def test_removing_one_the_todo_does_not_have_says_so_and_changes_nothing(
+        self, mock_todo_repo, mock_sync, written
+    ):
+        with pytest.raises(SubtaskNotFoundError):
+            await remove_subtask(FAKE_TODO_ID, "gone", FAKE_USER_ID)
+
+        mock_todo_repo.remove_subtask.assert_not_awaited()
 
     async def test_a_change_reaches_the_todo_files_and_analytics(
         self, mock_sync, mock_vector_utils, written

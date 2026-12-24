@@ -734,8 +734,10 @@ async def update_subtask(
         return await edit_subtask(
             todo_id, subtask_id, user.user_id, title=updates.title, completed=updates.completed
         )
-    except (TodoNotFoundError, SubtaskNotFoundError) as e:
+    except TodoNotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
+    except SubtaskNotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=SUBTASK_NOT_FOUND) from e
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -757,6 +759,8 @@ async def delete_subtask(
         return await remove_subtask(todo_id, subtask_id, user.user_id)
     except TodoNotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
+    except SubtaskNotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=SUBTASK_NOT_FOUND) from e
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
