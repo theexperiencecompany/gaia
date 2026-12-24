@@ -64,7 +64,7 @@ class _MeetingsAhead(BaseModel):
     degraded: bool = False
 
 
-@Cacheable(key_pattern=CALENDAR_CACHE_KEY, ttl=CALENDAR_CACHE_TTL, model=_MeetingsAhead)
+@Cacheable(key_pattern=CALENDAR_CACHE_KEY, ttl=CALENDAR_CACHE_TTL)
 async def _meetings_ahead(user_id: str) -> _MeetingsAhead:
     now = datetime.now(UTC)
     events = await fetch_calendar(user_id, now, now + CALENDAR_REACH)
