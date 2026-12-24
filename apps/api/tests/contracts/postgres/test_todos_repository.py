@@ -3834,6 +3834,33 @@ class TestActivityAndScopeOfChildWrites:
         assert removed is not None
         assert [(s.id, s.title) for s in removed.subtasks] == [("b1", "b1")]
 
+    async def test_a_subtask_change_is_activity_only_when_it_changed_one(
+        self, repo, make_doc, pg_engine
+    ):
+        idle_since = datetime.now(UTC) - timedelta(days=9)
+        todo = await repo.create(
+            make_doc(
+                user_id=USER_U1,
+                subtasks=[SubTask(id="c1", title="c1"), SubTask(id="c2", title="c2")],
+            )
+        )
+        await _set_columns(pg_engine, todo.id, activity_at=idle_since)
+
+        missed = await repo.set_subtask_fields(
+            todo.id, user_id=USER_U1, subtask_id="nope", title="renamed"
+        )
+        assert missed is not None and missed.activity_at == idle_since
+        missed = await repo.remove_subtask(todo.id, user_id=USER_U1, subtask_id="nope")
+        assert missed is not None and missed.activity_at == idle_since
+
+        edited = await repo.set_subtask_fields(
+            todo.id, user_id=USER_U1, subtask_id="c1", completed=True
+        )
+        assert edited is not None and edited.activity_at > idle_since
+        await _set_columns(pg_engine, todo.id, activity_at=idle_since)
+        removed = await repo.remove_subtask(todo.id, user_id=USER_U1, subtask_id="c2")
+        assert removed is not None and removed.activity_at > idle_since
+
     async def test_a_watch_is_counted_released_and_stamped_only_through_its_own_todo(
         self, repo, make_doc, pg_engine
     ):

@@ -1063,10 +1063,11 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         """Remove a subtask by id; the todo comes back either way, None only when it is missing."""
         if not await self._lock(todo_id, user_id):
             return None
-        await self._rowcount(
+        removed = await self._rowcount(
             delete(Subtask).where(Subtask.todo_id == todo_id, Subtask.id == subtask_id)
         )
-        await self._touch(todo_id, user_id)
+        if removed:
+            await self._touch(todo_id, user_id)
         return await self._refresh(todo_id)
 
     @unit_of_work
@@ -1087,13 +1088,12 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         }
         if not await self._lock(todo_id, user_id):
             return None
-        if fields:
-            await self._rowcount(
-                sql_update(Subtask)
-                .where(Subtask.todo_id == todo_id, Subtask.id == subtask_id)
-                .values(fields)
-            )
-        await self._touch(todo_id, user_id)
+        if fields and await self._rowcount(
+            sql_update(Subtask)
+            .where(Subtask.todo_id == todo_id, Subtask.id == subtask_id)
+            .values(fields)
+        ):
+            await self._touch(todo_id, user_id)
         return await self._refresh(todo_id)
 
     async def link_workflow(
