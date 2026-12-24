@@ -28,6 +28,10 @@ export const AccountOutcome = {
   ALREADY_CONNECTED: "already_connected",
 } as const;
 
+/** Said when the desktop app has opened an app's sign-in in the browser. */
+export const finishInBrowserMessage = (name: string) =>
+  `Finish connecting ${name} in your browser.`;
+
 const INTEGRATIONS_PATH = "/integrations";
 
 /** The integrations page with one integration's sidebar open; refresh refetches a list that may not hold it yet. */

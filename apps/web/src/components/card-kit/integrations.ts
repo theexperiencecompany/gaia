@@ -4,7 +4,10 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { integrationsApi } from "@/features/integrations/api/integrationsApi";
 import { invalidateIntegrationCaches } from "@/features/integrations/api/queryKeys";
-import { integrationPagePath } from "@/features/integrations/constants/connect";
+import {
+  finishInBrowserMessage,
+  integrationPagePath,
+} from "@/features/integrations/constants/connect";
 import { MARKETPLACE_PATH } from "@/features/integrations/lib/marketplaceDirectoryPages";
 import { marketplacePath } from "@/features/integrations/lib/marketplaceSlug";
 import { toast } from "@/lib/toast";
@@ -41,9 +44,10 @@ export function useAddCommunityIntegration(
           id: toastId,
         });
         invalidateIntegrationCaches(queryClient);
-      } else if (result.status === "redirect" && result.redirectUrl) {
+      } else if (result.status === "redirecting") {
         toast.dismiss(toastId);
-        window.location.href = result.redirectUrl;
+      } else if (result.status === "opened") {
+        toast.info(finishInBrowserMessage(suggestion.name), { id: toastId });
       } else {
         toast.error(`Failed to connect ${suggestion.name}`, { id: toastId });
       }

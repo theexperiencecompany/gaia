@@ -25,7 +25,7 @@ lane without grepping the workflow first.
 | Turning a run's output into a verdict | `verdict.py` | `emit`, `consolidate`, `dir`, `check-ownership`, `pytest-verdict`, `regression-proof-scope`, `regression-proof-select`, `regression-proof-verdict`, `check`, `sarif`, `post-statuses`, `reuse-plan`, `passed-jobs`, `queue-verified`, `flaky-tests`, `flaky-issues` |
 | Publishing what a green master produced | `release.sh` | `mirror-semgrep`, `image-tag`, `image`, `published`, `promote-latest`, `dispatch-cli-publish`, `cli-release-images`, `pin-selfhost-release`, `cli-beta-release`, `selfhost-bots-arm64`, `selfhost-bots-manifest`, `connect-cross-check`, `connect-binaries`, `selfhost-bundle`, `disable-cf-builds` |
 | The release-metadata guards | `release.mjs` | `validate-manifest`, `verify-cli` |
-| Shipping to production | `deploy.sh` | `plan`, `stack`, `migrate`, `verify`, `smoke`, `retag`, `notify`, `failing-checks`, `keep-web-static`, `served-commit`, `verify-commit`, `changelog`, `unwedge` |
+| Shipping to production | `deploy.sh` | `plan`, `stack`, `migrate`, `verify`, `smoke`, `web-smoke`, `retag`, `notify`, `failing-checks`, `keep-web-static`, `served-commit`, `verify-commit`, `changelog`, `unwedge` |
 | What search engines see of, and are told about, the live marketing site, and whether its pages come from the edge cache | `smoke-web.sh` | `audit`, `squirrel`, `tighten`, `edge-cache`, `indexnow` |
 | Did the merge queue or a deploy get slower | `speed.py` | `check` |
 | The ratchet baselines, which only shrink | `baselines.py` | `growth` |
@@ -78,7 +78,8 @@ the founder has approved the growth in so many words.
 (what a tool printed, read back as findings at file:line — pytest, vitest,
 Playwright, ty, tsc, ruff, biome, the lints, workflow annotations — behind
 `verdict.py check` and `collect`), `test_slices.py` (the slice definitions and
-each run's packing of the pooled ones), `github.py` (the one
+each run's packing of the pooled ones), `only_checks.py` (the checks a run is limited
+to, ci.yml's `only`), `github.py` (the one
 GitHub REST client `runner.py`, `verdict.py` and `test_impact.py` call the API
 through — retries, timeouts, and a raised `GitHubError` instead of an empty
 answer; a caller with a safe fallback catches it at the call site), `log.sh` (the log
@@ -113,7 +114,7 @@ Render template generator behind `checks.mjs deploy-templates`; Python for
 PyYAML, run through the apps/api environment), `prod_smoke.py` (the anonymous
 post-deploy read of production behind `deploy.sh smoke`: retries, the hard/soft
 classification, the rate-limit burst sized from the API's `ANONYMOUS_VIEWER_PER_MINUTE`;
-its targets are `prod-smoke-targets.toml`, one line each, held to `apps/api/openapi.json`
+`web-smoke` reads the website the same way after its own deploy, from `web-smoke-targets.toml`; its targets are `prod-smoke-targets.toml`, one line each, held to `apps/api/openapi.json`
 by `tests/test_prod_smoke_contract.py`), `seo_audit.py` (the sitemap
 crawler behind `smoke-web.sh audit`), `squirrel.py` (the pages a squirrelscan run
 audits, the one ignore list of squirrel's own bugs, and the per-page, per-check,
@@ -309,7 +310,7 @@ then is each test
 file rerun alone, so the broken file voids only the tests under it and every
 other one still gets its own outcome; when everything imports, the lane stays
 one pytest start. All outcomes land in one verdict. `--services false` (in
-lint-python) and `--services true` (in the integration slice) share this one
+verify-contracts) and `--services true` (in the integration slice) share this one
 path. The selection runs first, with the main venv's python; the base's own venv
 (when `uv.lock` differs) is synced only once a regression test is selected, and
 a selected `integration/render` test also gets that venv's Playwright Chromium

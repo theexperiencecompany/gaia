@@ -302,6 +302,8 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
             "/api/v1/auth/login",
             "/api/v1/setup/status",
             "/api/v1/setup/catalog",
+            # Its /preview reads who is signed in, if anyone.
+            "/api/v1/integrations/connect-link",
             *AUTHORIZATION_SERVER_PATHS,
         }
         self._exclude_exact: set[str] = _exact_candidates.intersection(self.exclude_paths)

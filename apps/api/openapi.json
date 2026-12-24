@@ -6958,6 +6958,35 @@
         "title": "ConfirmedSocialProfile",
         "type": "object"
       },
+      "ConnectHandbackRequest": {
+        "description": "The one-time code a finished sign-in handed the phone app.",
+        "properties": {
+          "code": {
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "ConnectHandbackRequest",
+        "type": "object"
+      },
+      "ConnectHandbackResponse": {
+        "description": "The integration a sign-in handed back to the phone app connected.",
+        "properties": {
+          "integrationId": {
+            "title": "Integrationid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "integrationId"
+        ],
+        "title": "ConnectHandbackResponse",
+        "type": "object"
+      },
       "ConnectIntegrationRequest": {
         "description": "Request to connect an integration.",
         "properties": {
@@ -6988,6 +7017,17 @@
             "default": "/integrations",
             "description": "Frontend path to redirect after OAuth completes",
             "title": "Redirect Path",
+            "type": "string"
+          },
+          "return_to": {
+            "default": "web",
+            "description": "What the sign-in opens in: this browser, ending at redirect_path; the phone app's sheet, ending back in the app; or, for the desktop app, the system browser, through GAIA's own connect link",
+            "enum": [
+              "web",
+              "phone",
+              "desktop"
+            ],
+            "title": "Return To",
             "type": "string"
           }
         },
@@ -7119,13 +7159,26 @@
           "integration_name": {
             "title": "Integration Name",
             "type": "string"
+          },
+          "signed_in_as": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The visitor's own email, when signed in to a GAIA account the link is not for",
+            "title": "Signed In As"
           }
         },
         "required": [
           "integration_id",
           "integration_name",
           "icon_url",
-          "account_email"
+          "account_email",
+          "signed_in_as"
         ],
         "title": "ConnectLinkPreviewResponse",
         "type": "object"
@@ -27869,6 +27922,22 @@
         "title": "SlackNewMessageConfig",
         "type": "object"
       },
+      "SnoozeReminderRequest": {
+        "description": "Which firing of the reminder to put off.",
+        "properties": {
+          "notification_id": {
+            "description": "The notification the reminder arrived as",
+            "minLength": 1,
+            "title": "Notification Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "notification_id"
+        ],
+        "title": "SnoozeReminderRequest",
+        "type": "object"
+      },
       "SocialProfile": {
         "description": "One social account belonging to the user, as stored and sent to the client.",
         "properties": {
@@ -44176,6 +44245,68 @@
         ]
       }
     },
+    "/api/v1/integrations/connect-handback": {
+      "post": {
+        "description": "Finish a sign-in the phone app started, with the one-time code its callback handed the app.",
+        "operationId": "integrations_connect_handback_endpoint",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectHandbackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectHandbackResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Connect Handback Endpoint",
+        "tags": [
+          "Integrations"
+        ]
+      }
+    },
     "/api/v1/integrations/connect-link": {
       "post": {
         "description": "Login-free entry point for bot / non-UI users: spend the code, 303 into OAuth.\n\nPOST-only because spending the code is a state change: link-preview\ncrawlers (Telegram, Slack) GET every link in a message and would burn it\nbefore the user taps. The web /connect/<code> page posts here from a button.\nExcluded from auth (the code is the credential) and per-IP rate limited\nso the short code can't be brute forced online.",
@@ -44233,7 +44364,7 @@
     },
     "/api/v1/integrations/connect-link/preview": {
       "post": {
-        "description": "Show what a connect link connects, and for which account, without spending the code.\n\nSame credential and rate limit as /connect-link; answers only the integration\nand a masked email, so a guessed code learns nothing it could not use anyway.",
+        "description": "Show what a connect link connects, and for which account, without spending the code.\n\nSame credential and rate limit as /connect-link; answers only the integration\nand a masked email, so a guessed code learns nothing it could not use anyway. A visitor signed\nin to another account is told so, as the callback will refuse that browser.",
         "operationId": "integrations_connect_link_preview_endpoint",
         "requestBody": {
           "content": {
@@ -46789,7 +46920,7 @@
     },
     "/api/v1/mcp/oauth/callback": {
       "get": {
-        "description": "Handle OAuth callback from MCP server, for the user its state was minted for.\n\nThe flow must come back to a browser that started it: one signed in as that user, or,\nwith no session (a chat app's connect link), the browser the connect link was opened in.\nHandles both success (with code) and error responses from OAuth server.",
+        "description": "Handle OAuth callback from MCP server, for the user its state was minted for.\n\nThe flow must come back to a browser that started it: one signed in as that user, or, with\nno session, the one their connect link was opened in. The phone's is neither, so its sign-in is\nhanded to the app.\nHandles both success (with code) and error responses from OAuth server.",
         "operationId": "mcp_mcp_oauth_callback",
         "parameters": [
           {
@@ -50049,7 +50180,7 @@
     },
     "/api/v1/oauth/composio/callback": {
       "get": {
-        "description": "Handle Composio OAuth callback after successful/failed connection.\n\nArgs:\n    status: Connection status from Composio ('success' or 'failed')\n    state: Secure state token for CSRF protection and redirect path\n    background_tasks: FastAPI background tasks for async operations\n    connectedAccountId: Unique identifier for the connected account (optional for failures)\n    error: Error code from OAuth provider (optional)\n\nReturns:\n    RedirectResponse: Redirects user to frontend with appropriate status",
+        "description": "Handle Composio OAuth callback after successful/failed connection.\n\nArgs:\n    status: Connection status from Composio ('success' or 'failed')\n    state: Secure state token for CSRF protection and redirect path\n    background_tasks: FastAPI background tasks for async operations\n    browser: The browser the provider sent back\n    connectedAccountId: Unique identifier for the connected account (optional for failures)\n    error: Error code from OAuth provider (optional)\n\nReturns:\n    RedirectResponse: Redirects user to frontend with appropriate status",
         "operationId": "oauth_composio_callback",
         "parameters": [
           {
@@ -53335,6 +53466,79 @@
           }
         },
         "summary": "Resume Reminder Endpoint",
+        "tags": [
+          "Reminders"
+        ]
+      }
+    },
+    "/api/v1/reminders/{reminder_id}/snooze": {
+      "post": {
+        "description": "Send a reminder that just fired again an hour later; asking twice about one firing sends it once.",
+        "operationId": "reminders_snooze_reminder_endpoint",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "reminder_id",
+            "required": true,
+            "schema": {
+              "title": "Reminder Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SnoozeReminderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReminderResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Snooze Reminder Endpoint",
         "tags": [
           "Reminders"
         ]

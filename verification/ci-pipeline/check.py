@@ -71,6 +71,7 @@ TODAY = [
     Search("deploys", "busy", "web"),
     Search("deploys", "dispatch"),
     Search("deploys", "stuck", "api"),
+    Search("deploys", "both"),
     Search("deploys", "rerun", "link pages"),
     Search("verdicts", "queue"),
     Search("verdicts", "pull"),
@@ -117,9 +118,14 @@ BUGS = [
         ((WORKFLOWS + "ci.yml", "deploy.sh freshness", "deploy.sh --help"),),
     ),
     Bug(
-        "a deploy gets stuck after the last merge looked for one",
+        "a deploy that gets stuck after the last look for one stays",
         Search("deploys", "stuck", "api", "EverythingShips"),
-        ((WORKFLOWS + "deploy-unwedge.yml", "deploy.sh unwedge", "deploy.sh --help"),),
+        (("scripts/ci/deploy.sh", '[[ "$started" == true ]] && break', "break"),),
+    ),
+    Bug(
+        "freeing a stuck backend deploy cuts off the web deploy",
+        Search("deploys", "both", "", "NothingWrong"),
+        (("scripts/ci/deploy.sh", "((age <= limit || writing > 0))", "((age <= limit))"),),
     ),
     Bug(
         "#2581 a base change during CI's last second",
