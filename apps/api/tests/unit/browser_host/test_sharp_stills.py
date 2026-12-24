@@ -20,7 +20,7 @@ pytestmark = pytest.mark.unit
 
 _STILL = "Page.captureScreenshot"
 _SETTLE_SECONDS = 0.03
-_ECHO_AFTER = 0.005
+_ECHO_SECONDS = 0.01
 
 
 def _picture(width: int, height: int, shade: int = 0) -> str:
@@ -41,7 +41,7 @@ _SHARP = _sharp(0)
 @pytest.fixture(autouse=True)
 def _short_settle(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(screencast, "_SETTLE_SECONDS", _SETTLE_SECONDS)
-    monkeypatch.setattr(screencast, "_ECHO_SECONDS", _ECHO_AFTER * 2)
+    monkeypatch.setattr(screencast, "_ECHO_SECONDS", _ECHO_SECONDS)
     # These viewers never say what they drew.
     monkeypatch.setattr(screencast, "_FIRST_WORD_SECONDS", 0)
     monkeypatch.setattr(screencast, "_QUICK_STILL_SECONDS", _SETTLE_SECONDS / 2)
@@ -69,13 +69,22 @@ async def _rest() -> None:
 
 def _echo_stills(run: _Run, monkeypatch: pytest.MonkeyPatch, *echoes: str) -> None:
     """Stream these frames after each still, as Chrome does for a page that has not changed."""
+    # The wait for echoes outlasts the test: which frames are echoes is under test, not when it ends.
+    monkeypatch.setattr(screencast, "_ECHO_SECONDS", 60)
     answer = run.mux.send_raw
+    streaming: set[asyncio.Task[None]] = set()
+
+    async def _echo() -> None:
+        await _settle()
+        for echo in echoes:
+            run.frame(echo)
 
     async def _with_echo(method: str, params: Any = None, session_id: Any = None) -> dict[str, Any]:
         reply = await answer(method, params, session_id)
         if method == _STILL:
-            for echo in echoes:
-                asyncio.get_running_loop().call_later(_ECHO_AFTER, run.frame, echo)
+            task = asyncio.create_task(_echo())
+            streaming.add(task)
+            task.add_done_callback(streaming.discard)
         return reply
 
     monkeypatch.setattr(run.mux, "send_raw", _with_echo)
@@ -99,14 +108,21 @@ async def test_a_change_on_a_page_at_rest_is_shown_sharp_and_only_once() -> None
     await _leave(run)
 
 
-async def test_a_moving_page_streams_fast_and_sharpens_once_it_settles() -> None:
+async def test_a_moving_page_streams_fast_and_sharpens_once_it_settles(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     run = await _phone()
+    # Long enough that a slow machine's pauses between these frames are not a rest.
+    settle = 0.4
+    monkeypatch.setattr(screencast, "_SETTLE_SECONDS", settle)
+    await asyncio.sleep(settle)
 
     run.frame("<soft0>")
-    await asyncio.sleep(_ECHO_AFTER * 2)
+    await asyncio.sleep(_ECHO_SECONDS)
     for index in range(1, 4):
         run.frame(f"<soft{index}>")
         await _settle()
+    await asyncio.sleep(settle)
     await _rest()
 
     assert _shown(run) == [_SHARP, "<soft1>", "<soft2>", "<soft3>", _SHARP]
@@ -362,6 +378,7 @@ async def test_what_the_page_answers_an_input_with_is_shown_at_once_even_right_a
 async def test_a_change_among_the_echoes_is_shown_as_it_streamed_when_no_still_will_tell(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(screencast, "_ECHO_SECONDS", 60)
     run = await _phone()
     run.frame("<soft>")
     await _settle()
@@ -403,7 +420,9 @@ async def test_a_blinking_cursor_stays_sharp_when_a_still_takes_a_little_longer(
     """A still over a fifth of the blink's period left a login page blurred for as long as its cursor blinked."""
     run = await _phone()
     _slow_stills(run, monkeypatch, [_SETTLE_SECONDS / 3])
-    monkeypatch.setattr(screencast, "_REST_PER_STILL", 100)
+    # Far above what this still takes on the slowest machine, so only the rule is under test.
+    monkeypatch.setattr(screencast, "_QUICK_STILL_SECONDS", 5)
+    monkeypatch.setattr(screencast, "_REST_PER_STILL", 1000)
 
     for index in range(3):
         run.frame(f"<blink{index}>")
@@ -420,15 +439,17 @@ async def test_a_blinking_page_one_slow_still_blurred_is_sharpened_again_before_
     run = await _phone()
     _slow_stills(run, monkeypatch, [_SETTLE_SECONDS])
     monkeypatch.setattr(screencast, "_REST_PER_STILL", 100)
-    monkeypatch.setattr(screencast, "_RETRY_STILL_SECONDS", _SETTLE_SECONDS * 7)
+    monkeypatch.setattr(screencast, "_RETRY_STILL_SECONDS", 0.6)
 
-    for index in range(4):
+    for index in range(2):
         run.frame(f"<blink{index}>")
         await _rest()
+    assert _shown(run) == [_sharp(1), "<blink1>"]
+    await asyncio.sleep(0.6)
+    run.frame("<blink2>")
+    await _rest()
 
-    shown = _shown(run)
-    assert shown[:2] == [_sharp(1), "<blink1>"]
-    assert shown[-1] == _sharp(2)
+    assert _shown(run)[-1] == _sharp(2)
     await _leave(run)
 
 
@@ -436,11 +457,13 @@ async def test_a_change_while_a_still_is_being_taken_is_shown_after_it(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     run = await _phone()
-    _slow_stills(run, monkeypatch, [_SETTLE_SECONDS / 3])
+    monkeypatch.setattr(screencast, "_QUICK_STILL_SECONDS", 5)
+    _slow_stills(run, monkeypatch, [0.3])
 
     run.frame("<soft>")
-    await asyncio.sleep(_SETTLE_SECONDS / 6)
+    await _settle()
     run.frame("<changed meanwhile>")
+    await asyncio.sleep(0.3)
     await _rest()
 
     assert _shown(run) == [_sharp(1), _sharp(2)]
@@ -450,6 +473,7 @@ async def test_a_change_while_a_still_is_being_taken_is_shown_after_it(
 async def test_an_answer_to_input_given_during_a_still_is_not_held_back(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(screencast, "_ECHO_SECONDS", 60)
     run = await _phone()
     _slow_stills(run, monkeypatch, [_SETTLE_SECONDS / 3])
     run.frame("<soft>")
@@ -457,7 +481,17 @@ async def test_an_answer_to_input_given_during_a_still_is_not_held_back(
     monkeypatch.setattr(screencast, "_SETTLE_SECONDS", 10)
 
     run.viewer.say(type="text", text="a")
-    await asyncio.sleep(_SETTLE_SECONDS / 2)
+    typed = asyncio.Event()
+    send = run.mux.send_raw
+
+    async def _noticing(method: str, params: Any = None, session_id: Any = None) -> dict[str, Any]:
+        reply = await send(method, params, session_id)
+        if method == "Input.insertText":
+            typed.set()
+        return reply
+
+    monkeypatch.setattr(run.mux, "send_raw", _noticing)
+    await asyncio.wait_for(typed.wait(), 5)
     run.frame("<typed>")
     await _settle()
 
