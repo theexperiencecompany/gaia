@@ -1,13 +1,11 @@
 """The step a run opens with loads what it was handed: no model wrote it, so nothing books it as a call."""
 
-from unittest.mock import AsyncMock, patch
-
 import pytest
 
 from app.agents.context.tiers import AgentTier
-from app.agents.middleware import accounting
 from app.config.oauth_config import OAUTH_INTEGRATIONS
 from tests.e2e._harness.agent_requests import DONE, agent_requests, load
+from tests.model_wire import LedgerRecorder
 
 pytestmark = pytest.mark.e2e
 
@@ -18,17 +16,15 @@ GAIAS_OWN_AREAS = [
 ]
 
 
-async def test_only_the_calls_a_model_answered_are_metered() -> None:
+async def test_only_the_calls_a_model_answered_are_metered(llm_ledger: LedgerRecorder) -> None:
     """The opening step has no usage: metering it logged an error and wrote a no_usage ledger row."""
-    metered = AsyncMock(return_value=0.0)
+    bodies = await agent_requests(
+        AgentTier.EXECUTOR, [load("get_weather"), DONE], opens_with=["reminders"]
+    )
 
-    with patch.object(accounting, "record_llm_call", metered):
-        bodies = await agent_requests(
-            AgentTier.EXECUTOR, [load("get_weather"), DONE], opens_with=["reminders"]
-        )
-
-    assert metered.await_count == len(bodies)
-    assert all(call.kwargs["usage"]["input_tokens"] for call in metered.await_args_list)
+    rows = await llm_ledger.rows()
+    assert len(rows) == len(bodies)
+    assert all(row.input_tokens for row in rows)
 
 
 @pytest.mark.regression
