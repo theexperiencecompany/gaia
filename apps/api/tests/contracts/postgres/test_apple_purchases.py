@@ -307,6 +307,32 @@ async def test_the_status_says_who_charges_how_much_and_that_two_do(
     )
 
 
+@pytest.mark.parametrize(
+    ("ending", "stays"), [(Seller.DODO, Seller.APPLE), (Seller.APPLE, Seller.DODO)]
+)
+@pytest.mark.parametrize("newer", list(Seller))
+async def test_someone_who_ended_one_of_two_is_shown_the_one_that_goes_on(
+    make_user: MakeUser, apple: FakeApple, ending: Seller, stays: Seller, newer: Seller
+) -> None:
+    """Regression: the screen kept saying they pay twice, and offered the same cancel again."""
+    user_id = await make_user(new_object_id())
+    web = _delivery(user_id, is_ending=ending is Seller.DODO)
+    renews = renewal_info(autoRenewStatus=0 if ending is Seller.APPLE else 1)
+    if newer is Seller.APPLE:
+        await payment_webhook_service.process_webhook(web, "wh_web")
+    await _notify(apple, user_id, "SUBSCRIBED", 1, renewal=renews)
+    if newer is Seller.DODO:
+        await payment_webhook_service.process_webhook(web, "wh_web")
+
+    billing = DodoPaymentService()
+    with patch.object(billing, "get_plans", AsyncMock(return_value=[])):
+        status = await billing.get_user_subscription_status(user_id)
+
+    assert (status.seller, status.also_paying) == (stays, None)
+    assert status.subscription is not None
+    assert not status.subscription.cancel_at_next_billing_date
+
+
 async def test_gaia_never_tries_to_cancel_what_apple_sold(
     make_user: MakeUser, apple: FakeApple
 ) -> None:

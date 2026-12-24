@@ -65,12 +65,16 @@ def _delivery(
     webhook_type: str = "subscription.active",
     *,
     metadata: dict[str, JsonValue] | None = None,
+    is_ending: bool = False,
 ) -> DodoWebhookPayload:
     return {
         "business_id": "biz_1",
         "type": webhook_type,
         "timestamp": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "data": _subscription(user_id, metadata),
+        "data": {
+            **_subscription(user_id, metadata),
+            "cancel_at_next_billing_date": is_ending,
+        },
     }
 
 
