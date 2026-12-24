@@ -36,8 +36,9 @@ type GitHub struct {
 }
 
 // Talk lets a job's script get one request further. It reports whether the
-// script has ended, and how it failed if it did. A script that waits for something
-// takes no step until the answer to its question changes.
+// script has ended, and how it failed if it did. A script that looks at the
+// same things over and over is kept at one round of looking: only what it was
+// told since its last change to anything counts.
 func (g GitHub) Talk(j *gha.Job, args []string, env map[string]string) (ended bool, failure string) {
 	answers := make([]string, 0, len(j.Talk)/2)
 	for i := 1; i < len(j.Talk); i += 2 {
@@ -51,13 +52,14 @@ func (g GitHub) Talk(j *gha.Job, args []string, env map[string]string) (ended bo
 		}
 		return true, failure
 	}
-	if strings.HasPrefix(t.Ask, "GET ") && len(j.Talk) > 0 && j.Talk[len(j.Talk)-2] == t.Ask {
-		if now := g.Answer(t.Ask); now != j.Talk[len(j.Talk)-1] {
-			j.Talk[len(j.Talk)-1] = now
+	told := slices.Clone(j.Talk)
+	for i := len(told) - 2; i >= 0 && strings.HasPrefix(told[i], "GET "); i -= 2 {
+		if told[i] == t.Ask {
+			told = told[:i]
+			break
 		}
-		return false, ""
 	}
-	j.Talk = append(slices.Clone(j.Talk), t.Ask, g.Answer(t.Ask))
+	j.Talk = append(told, t.Ask, g.Answer(t.Ask))
 	return false, ""
 }
 
@@ -193,7 +195,7 @@ func (g GitHub) Env(r *gha.Run) map[string]string {
 		"GITHUB_TOKEN": "t", "GITHUB_REPOSITORY": "o/r", "GITHUB_RUN_ID": fmt.Sprint(r.ID), "GITHUB_RUN_ATTEMPT": fmt.Sprint(r.Attempt),
 		"GITHUB_WORKFLOW_REF": "o/r/.github/workflows/" + r.File + "@" + r.Ref, "GITHUB_REF": r.Ref, "GITHUB_REF_NAME": strings.TrimPrefix(r.Ref, "refs/heads/"),
 		"GITHUB_HEAD_REF": r.Payload["head_ref"], "GITHUB_BASE_REF": r.Payload["base_ref"], "GITHUB_EVENT_NAME": r.Event, "GITHUB_SHA": g.Head(r),
-		"GITHUB_API_ATTEMPTS": "1", "GITHUB_OUTPUT": "/dev/null", "CANCEL_WAIT_SECS": "1000", "POLL_SECS": "0",
+		"GITHUB_API_ATTEMPTS": "1", "GITHUB_OUTPUT": "/dev/null", "CANCEL_WAIT_SECS": "1000", "POLL_SECS": "0", "UNWEDGE_POLL_SECS": "0",
 	}
 }
 
