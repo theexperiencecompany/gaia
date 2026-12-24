@@ -1,4 +1,5 @@
 import { ApiError } from "@gaia/shared/api/apiError";
+import { DISPLAY_STATE, FRAME_KIND } from "@gaia/shared/conversation";
 import {
   createConversationDelivery,
   createConversationFollower,
@@ -29,6 +30,14 @@ import { type TakenDraft, useDraftStore } from "./draft-store";
 export const useLiveConversation = (conversationId: string | null) =>
   useLiveConversationStore(liveStore.selectLiveConversation(conversationId));
 
+/** Take a conversation's row again, which marks it read while it is on screen. */
+const refreshShown = (conversationId: string) =>
+  conversationSync
+    .syncOpened(conversationId)
+    .catch((error: unknown) =>
+      console.warn("[chat] could not mark a chat as read:", error),
+    );
+
 const follower = createConversationFollower({
   subscribe: chatApi.subscribeToConversationEvents,
   isNotFound: (error) => error instanceof ConversationNotFoundError,
@@ -39,6 +48,12 @@ const follower = createConversationFollower({
       .getState()
       .applyFrames(conversationId, [frame]);
     chatPersistence.persist(conversationId);
+    // A reply or an approval just landed: seen here, it must not ring this phone.
+    if (
+      frame.kind === FRAME_KIND.STATE &&
+      frame.display !== DISPLAY_STATE.THINKING
+    )
+      void refreshShown(conversationId);
     return gap;
   },
   retitle: (conversationId, title) =>
@@ -179,11 +194,13 @@ export function useOpenConversation(conversationId: string | null): void {
     AppState.currentState === "active",
   );
   useEffect(() => {
-    const subscription = AppState.addEventListener("change", (state) =>
-      setForeground(state === "active"),
-    );
+    const subscription = AppState.addEventListener("change", (state) => {
+      setForeground(state === "active");
+      if (state === "active" && conversationId)
+        void refreshShown(conversationId);
+    });
     return () => subscription.remove();
-  }, []);
+  }, [conversationId]);
   useEffect(() => {
     if (!conversationId || !foreground) return;
     return openConversation(conversationId);

@@ -82,6 +82,16 @@ vi.mock("expo-web-browser", () => ({
 }));
 vi.mock("expo-constants", () => ({ default: { deviceName: "Test phone" } }));
 vi.mock("expo-crypto", () => ({ randomUUID: () => crypto.randomUUID() }));
+// This phone was asked already and said no, so onboarding goes straight to the first chat.
+vi.mock("expo-notifications", () => ({
+  AndroidImportance: {},
+  AndroidNotificationVisibility: {},
+  setNotificationHandler: () => undefined,
+  getPermissionsAsync: async () => ({ granted: false, canAskAgain: false }),
+  unregisterForNotificationsAsync: async () => undefined,
+  dismissAllNotificationsAsync: async () => undefined,
+  setBadgeCountAsync: async () => 0,
+}));
 vi.mock("react-native-sse", () => ({ default: class {} }));
 vi.mock("@/components/BootScreen", () => ({ BootScreen: () => null }));
 // The chat has its own tests; here it only matters that it opened, and on which chat.

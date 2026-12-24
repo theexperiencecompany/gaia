@@ -24,13 +24,13 @@ def _user(priority: list[str] | None) -> UserDocument:
 
 @pytest.mark.unit
 class TestGetChatChannelPriority:
-    async def test_returns_the_stored_order(self):
+    async def test_returns_the_stored_order_with_the_phone_first_when_it_does_not_place_it(self):
         with patch(
             "app.services.delivery.chat_channel.user_repository.get",
             new_callable=AsyncMock,
             return_value=_user(["slack", "telegram"]),
         ) as read:
-            assert await get_chat_channel_priority(USER_ID) == ["slack", "telegram"]
+            assert await get_chat_channel_priority(USER_ID) == ["mobile", "slack", "telegram"]
         read.assert_awaited_once_with(USER_ID)
 
     async def test_falls_back_to_the_default_when_unset(self):

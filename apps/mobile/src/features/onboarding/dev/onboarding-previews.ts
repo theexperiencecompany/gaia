@@ -22,6 +22,8 @@ export interface OnboardingPreview {
   sells?: boolean;
   /** What the plan turns out to be when it is checked again. */
   planOnCheck?: PlanStatus["state"];
+  /** The phone may still ask about notifications. */
+  canReach?: boolean;
   /** How many times slower than real. The keyboard is the system's and keeps its own pace. */
   slowness?: number;
   isStill?: boolean;
@@ -284,6 +286,13 @@ export const ONBOARDING_PREVIEWS: readonly OnboardingPreview[] = [
     planOnCheck: "active",
   },
   { id: "finish", title: "Start chatting", draft: SAVED, plan: "active" },
+  {
+    id: "reach",
+    title: "The last question: notifications",
+    draft: SAVED,
+    plan: "active",
+    canReach: true,
+  },
   {
     id: "finish-slow",
     title: "Start chatting, slow server",

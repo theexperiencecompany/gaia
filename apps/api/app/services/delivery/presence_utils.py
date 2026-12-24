@@ -6,7 +6,7 @@ from app.constants.chat import UNRENDERED_SOURCES
 from app.models.agent_config import ExecutionMode
 from app.models.chat_models import ConversationSource, SourceCategory
 from app.models.presence_models import PresenceSnapshot
-from app.services.delivery.chat_channel import ChatChannel, ProactiveTarget
+from app.services.delivery.chat_channel import ChatChannel, InApp, Phone, ProactiveTarget
 from app.services.delivery.presence import previous_surface, surfaces_by_recency
 from shared.py.analytics.catalog.attribution import EntrySurface
 
@@ -23,9 +23,13 @@ def describe_last_seen(entries: list[tuple[ConversationSource, int]]) -> str:
 
 def destination_phrase(target: ProactiveTarget) -> str:
     """Where a background run's message lands."""
-    if isinstance(target, ChatChannel):
-        return f"goes to {target.source.display_name}, first in their chat order"
-    return "only shows in the GAIA app (no chat app linked)"
+    match target:
+        case ChatChannel(source=source):
+            return f"goes to {source.display_name}, first in their chat order"
+        case Phone():
+            return "goes to the GAIA app on their phone, first in their chat order"
+        case InApp():
+            return "only shows in the GAIA app (no phone or chat app reaches them)"
 
 
 #: The messages GAIA sends with nobody asking, as one subject.
@@ -34,9 +38,13 @@ _OWN_MESSAGES = "Messages you send on your own (reminders, tracked todo updates,
 
 def own_messages_phrase(target: ProactiveTarget) -> str:
     """Where the messages GAIA sends on its own land: the one place target names, reminders included."""
-    if isinstance(target, ChatChannel):
-        return f"{_OWN_MESSAGES} go to {target.source.display_name}, first in their chat order."
-    return f"{_OWN_MESSAGES} only show in the GAIA app (no chat app linked)."
+    match target:
+        case ChatChannel(source=source):
+            return f"{_OWN_MESSAGES} go to {source.display_name}, first in their chat order."
+        case Phone():
+            return f"{_OWN_MESSAGES} go to the GAIA app on their phone, first in their chat order."
+        case InApp():
+            return f"{_OWN_MESSAGES} only show in the GAIA app (no phone or chat app reaches them)."
 
 
 def is_live_chat(source: str | None, execution_mode: ExecutionMode) -> bool:

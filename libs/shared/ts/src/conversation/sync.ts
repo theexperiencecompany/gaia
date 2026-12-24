@@ -31,6 +31,8 @@ export interface ConversationSyncPorts<Origin> {
     origin?: Origin,
   ) => Promise<BatchSyncResponse>;
   markRead: (conversationId: string) => Promise<unknown>;
+  /** Whether the user can be looking at the app now: a chat in a hidden tab or on a locked phone is not being read. */
+  isVisible: () => boolean;
   /** Take the newest messages of many conversations into the live view, in one write. */
   applyPages: (
     pages: { conversationId: string; page: ConversationPage }[],
@@ -95,16 +97,30 @@ export function createConversationSync<Origin = undefined>({
   fetchConversations,
   fetchChanged,
   markRead,
+  isVisible,
   applyPages,
 }: ConversationSyncPorts<Origin>) {
   /** Activity in the conversation on screen is already seen: read it on the server instead of lighting the dot. */
   function readIfViewed(record: ConversationRecord): ConversationRecord {
-    if (!record.isUnread || list().activeConversationId !== record.id)
+    if (
+      !record.isUnread ||
+      list().activeConversationId !== record.id ||
+      !isVisible()
+    )
       return record;
     markRead(record.id).catch((error: unknown) =>
       console.error("[conversation] failed to mark as read:", error),
     );
     return { ...record, isUnread: false };
+  }
+
+  /** Read the conversation on screen once the user looks at the app again: its news may have come while they did not. */
+  async function readOnReturn(): Promise<void> {
+    const conversationId = list().activeConversationId;
+    const record = conversationId && (await storage.get(conversationId));
+    if (!record) return;
+    const read = readIfViewed(record);
+    if (read !== record) await storage.put([read]);
   }
 
   /** Store synced rows and fold their newest messages into the live view, one write per store for all of them. */
@@ -234,5 +250,13 @@ export function createConversationSync<Origin = undefined>({
     return { hasMore: page < totalPages, totalPages };
   }
 
-  return { syncAll, syncPushed, syncOpened, refetch, loadPage, applySynced };
+  return {
+    syncAll,
+    syncPushed,
+    syncOpened,
+    refetch,
+    loadPage,
+    applySynced,
+    readOnReturn,
+  };
 }

@@ -3549,7 +3549,7 @@ export interface paths {
         put?: never;
         /**
          * Register Device Token
-         * @description Register a device token for push notifications.
+         * @description Turn notifications on for one phone, or renew them: the app calls this on every open.
          */
         post: operations["notification_register_device_token"];
         delete?: never;
@@ -3569,7 +3569,7 @@ export interface paths {
         put?: never;
         /**
          * Unregister Device Token
-         * @description Unregister a device token.
+         * @description Turn notifications off for one phone.
          */
         post: operations["notification_unregister_device_token"];
         delete?: never;
@@ -6041,7 +6041,7 @@ export interface paths {
         };
         /**
          * Read Chat Channel Priority
-         * @description The order GAIA picks the one platform it texts on.
+         * @description The order GAIA picks the one place it reaches the user on.
          */
         get: operations["user_read_chat_channel_priority"];
         put?: never;
@@ -6051,7 +6051,7 @@ export interface paths {
         head?: never;
         /**
          * Update Chat Channel Priority
-         * @description Reorder where GAIA texts first.
+         * @description Reorder where GAIA reaches the user first.
          *
          *     The stored list is the validated one (duplicates collapsed), and it is echoed
          *     back so the UI shows what was saved rather than what was sent.
@@ -6875,6 +6875,28 @@ export interface components {
             status?: "success";
         };
         /**
+         * AgentMessageNotification
+         * @description What GAIA chose to tell the user, or was asked to.
+         */
+        AgentMessageNotification: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "agent_message";
+        };
+        /**
+         * AllowanceNotification
+         * @description Where the user stands against the month's allowance.
+         */
+        AllowanceNotification: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "allowance_low" | "todos_paused";
+        };
+        /**
          * ApiCallConfig
          * @description Configuration for an action that issues an HTTP request when invoked.
          */
@@ -7419,6 +7441,17 @@ export interface components {
             workspace_id?: string;
         };
         /**
+         * AsksNotification
+         * @description Several things GAIA's work waits on the user for, told as one message.
+         */
+        AsksNotification: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "asks";
+        };
+        /**
          * AttachmentDisplay
          * @description One attached file as a card shows it; never its storage key.
          */
@@ -7736,11 +7769,6 @@ export interface components {
         Body_integrations_connect_link_endpoint: {
             /** Code */
             code: string;
-        };
-        /** Body_notification_unregister_device_token */
-        Body_notification_unregister_device_token: {
-            /** Token */
-            token: string;
         };
         /** Body_support_submit_support_request_with_attachments */
         Body_support_submit_support_request_with_attachments: {
@@ -8134,6 +8162,17 @@ export interface components {
              * @enum {string}
              */
             kind: "briefing_daily" | "briefing_weekly";
+        };
+        /**
+         * BriefFailedNotification
+         * @description A brief that failed every try.
+         */
+        BriefFailedNotification: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "brief_failed";
         };
         /**
          * BriefForm
@@ -8695,6 +8734,19 @@ export interface components {
          * @enum {string}
          */
         BrowserSessionStatus: "running" | "awaiting_user" | "completed" | "failed" | "cancelled";
+        /**
+         * BrowserStepNotification
+         * @description A step only the user can take, in the live browser its link opens, asked in the conversation it names.
+         */
+        BrowserStepNotification: {
+            /** Conversation Id */
+            conversation_id: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "browser_step";
+        };
         /**
          * BrowserStepSnapshot
          * @description Immutable snapshot of one agent step for the task record.
@@ -9360,11 +9412,11 @@ export interface components {
         };
         /**
          * ChannelPriorityList
-         * @description An ordered list of chat platforms — GAIA texts the first usable one.
+         * @description An ordered list of places — GAIA reaches the user on the first usable one.
          */
         ChannelPriorityList: {
             /** Priority */
-            priority: ("whatsapp" | "telegram" | "discord" | "slack" | "imessage")[];
+            priority: ("mobile" | "whatsapp" | "telegram" | "discord" | "slack" | "imessage")[];
         };
         /**
          * ChartBlock
@@ -9390,6 +9442,22 @@ export interface components {
          * @enum {string}
          */
         ChartKind: "bar" | "line" | "spark" | "stacked_bar";
+        /**
+         * ChatChannelOrder
+         * @description The order as settings show it, with whether a phone can be reached now.
+         */
+        ChatChannelOrder: {
+            /** Phone Reachable */
+            phone_reachable: boolean;
+            /** Priority */
+            priority: ("mobile" | "whatsapp" | "telegram" | "discord" | "slack" | "imessage")[];
+        };
+        /**
+         * ChatNews
+         * @description News of a chat in GAIA's own apps, which is no notification: the chat itself keeps it.
+         * @enum {string}
+         */
+        ChatNews: "chat_reply" | "chat_reply_failed";
         /**
          * CheckoutSource
          * @description Where in the product a checkout was started.
@@ -12699,6 +12767,17 @@ export interface components {
          */
         HeardFrom: "friend" | "twitter" | "linkedin" | "youtube" | "tiktok" | "instagram" | "reddit" | "product_hunt" | "hacker_news" | "google" | "ai_assistant" | "newsletter" | "podcast" | "github" | "discord" | "somewhere_else";
         /**
+         * HeldResultsNotification
+         * @description Results held for a brief that will not run, sent now.
+         */
+        HeldResultsNotification: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "held_results";
+        };
+        /**
          * HILPreferences
          * @description Stored on the user document under ``hil_preferences``.
          */
@@ -15254,7 +15333,7 @@ export interface components {
          *     so a channel cannot be honoured by delivery while staying invisible in the API.
          * @enum {string}
          */
-        NotificationChannel: "inapp" | "telegram" | "discord" | "whatsapp" | "slack" | "imessage" | "email";
+        NotificationChannel: "inapp" | "telegram" | "discord" | "whatsapp" | "slack" | "imessage" | "email" | "mobile";
         /**
          * NotificationChannelView
          * @description One channel's delivery outcome as it appears on the wire.
@@ -15330,6 +15409,12 @@ export interface components {
             tool_name: "notification_data";
         };
         /**
+         * NotificationKind
+         * @description What a notification is about, stored as its details' kind; a channel may render each its own way.
+         * @enum {string}
+         */
+        NotificationKind: "briefing_daily" | "briefing_weekly" | "briefing_note" | "todo" | "todo_failed" | "todo_trigger_fired" | "dormant_todos" | "reminder" | "workflow_completed" | "workflow_failed" | "workflow_paused" | "integration_expired" | "system_workflows_provisioned" | "memory_ready" | "gmail_personalized" | "approval" | "question" | "asks" | "browser_step" | "brief_failed" | "held_results" | "allowance_low" | "todos_paused" | "agent_message";
+        /**
          * NotificationListCard
          * @description The notification_data card: the notifications a list or search matched.
          */
@@ -15385,7 +15470,7 @@ export interface components {
              */
             created_at?: string;
             /** Details */
-            details?: (components["schemas"]["BriefEditionNotification"] | components["schemas"]["BriefNoteNotification"] | components["schemas"]["TodoNotification"] | components["schemas"]["TodoFailedNotification"] | components["schemas"]["TodoTriggerFiredNotification"] | components["schemas"]["DormantTodosNotification"] | components["schemas"]["ReminderNotification"] | components["schemas"]["WorkflowCompletedNotification"] | components["schemas"]["WorkflowFailedNotification"] | components["schemas"]["WorkflowPausedNotification"] | components["schemas"]["IntegrationExpiredNotification"] | components["schemas"]["SystemWorkflowsProvisionedNotification"] | components["schemas"]["MemoryReadyNotification"] | components["schemas"]["GmailPersonalizedNotification"] | components["schemas"]["ApprovalNotification"] | components["schemas"]["QuestionNotification"]) | null;
+            details?: (components["schemas"]["BriefEditionNotification"] | components["schemas"]["BriefNoteNotification"] | components["schemas"]["TodoNotification"] | components["schemas"]["TodoFailedNotification"] | components["schemas"]["TodoTriggerFiredNotification"] | components["schemas"]["DormantTodosNotification"] | components["schemas"]["ReminderNotification"] | components["schemas"]["WorkflowCompletedNotification"] | components["schemas"]["WorkflowFailedNotification"] | components["schemas"]["WorkflowPausedNotification"] | components["schemas"]["IntegrationExpiredNotification"] | components["schemas"]["SystemWorkflowsProvisionedNotification"] | components["schemas"]["MemoryReadyNotification"] | components["schemas"]["GmailPersonalizedNotification"] | components["schemas"]["ApprovalNotification"] | components["schemas"]["QuestionNotification"] | components["schemas"]["AsksNotification"] | components["schemas"]["BrowserStepNotification"] | components["schemas"]["BriefFailedNotification"] | components["schemas"]["HeldResultsNotification"] | components["schemas"]["AllowanceNotification"] | components["schemas"]["AgentMessageNotification"]) | null;
             /** Id */
             id: string;
             /** Message */
@@ -15480,7 +15565,7 @@ export interface components {
             /** Delivered At */
             delivered_at?: string | null;
             /** Details */
-            details?: (components["schemas"]["BriefEditionNotification"] | components["schemas"]["BriefNoteNotification"] | components["schemas"]["TodoNotification"] | components["schemas"]["TodoFailedNotification"] | components["schemas"]["TodoTriggerFiredNotification"] | components["schemas"]["DormantTodosNotification"] | components["schemas"]["ReminderNotification"] | components["schemas"]["WorkflowCompletedNotification"] | components["schemas"]["WorkflowFailedNotification"] | components["schemas"]["WorkflowPausedNotification"] | components["schemas"]["IntegrationExpiredNotification"] | components["schemas"]["SystemWorkflowsProvisionedNotification"] | components["schemas"]["MemoryReadyNotification"] | components["schemas"]["GmailPersonalizedNotification"] | components["schemas"]["ApprovalNotification"] | components["schemas"]["QuestionNotification"]) | null;
+            details?: (components["schemas"]["BriefEditionNotification"] | components["schemas"]["BriefNoteNotification"] | components["schemas"]["TodoNotification"] | components["schemas"]["TodoFailedNotification"] | components["schemas"]["TodoTriggerFiredNotification"] | components["schemas"]["DormantTodosNotification"] | components["schemas"]["ReminderNotification"] | components["schemas"]["WorkflowCompletedNotification"] | components["schemas"]["WorkflowFailedNotification"] | components["schemas"]["WorkflowPausedNotification"] | components["schemas"]["IntegrationExpiredNotification"] | components["schemas"]["SystemWorkflowsProvisionedNotification"] | components["schemas"]["MemoryReadyNotification"] | components["schemas"]["GmailPersonalizedNotification"] | components["schemas"]["ApprovalNotification"] | components["schemas"]["QuestionNotification"] | components["schemas"]["AsksNotification"] | components["schemas"]["BrowserStepNotification"] | components["schemas"]["BriefFailedNotification"] | components["schemas"]["HeldResultsNotification"] | components["schemas"]["AllowanceNotification"] | components["schemas"]["AgentMessageNotification"]) | null;
             /** Id */
             id: string;
             /** Read At */
@@ -17226,6 +17311,45 @@ export interface components {
             workflow_id: string;
         };
         /**
+         * PushData
+         * @description What the app reads off a tapped push: ids and where to go, never words or a secret.
+         */
+        PushData: {
+            /**
+             * Approval Id
+             * @default null
+             */
+            approval_id?: string | null;
+            /**
+             * Conversation Id
+             * @default null
+             */
+            conversation_id?: string | null;
+            /** Kind */
+            kind: components["schemas"]["NotificationKind"] | components["schemas"]["ChatNews"];
+            /**
+             * Link
+             * @default null
+             */
+            link?: string | null;
+            /** Notification Id */
+            notification_id: string;
+            opens: components["schemas"]["PushScreen"];
+            /**
+             * Reminder Id
+             * @default null
+             */
+            reminder_id?: string | null;
+            /** User Id */
+            user_id: string;
+        };
+        /**
+         * PushScreen
+         * @description What a tap on the push opens in the app.
+         * @enum {string}
+         */
+        PushScreen: "chat" | "connected_apps" | "usage" | "memories" | "browser";
+        /**
          * PushTokenRequest
          * @description Request model for registering a device token
          */
@@ -17239,25 +17363,20 @@ export interface components {
             platform: components["schemas"]["PlatformType"];
             /**
              * Token
-             * @description Expo push token
+             * @description The phone's Expo push token, as ExponentPushToken[...]
              */
             token: string;
         };
         /**
-         * PushTokenResponse
-         * @description Response model for device token operations
+         * PushUnregisterRequest
+         * @description The phone that wants no more notifications.
          */
-        PushTokenResponse: {
+        PushUnregisterRequest: {
             /**
-             * Message
-             * @description Response message
+             * Device Id
+             * @description The phone's install id, the one it was linked with
              */
-            message: string;
-            /**
-             * Success
-             * @description Operation success status
-             */
-            success: boolean;
+            device_id: string;
         };
         /**
          * QrClaimRequest
@@ -20073,7 +20192,7 @@ export interface components {
          * @description Why a system-generated conversation was created.
          * @enum {string}
          */
-        SystemPurpose: "email_processing" | "reminder_processing" | "workflow_execution" | "getting_started" | "briefing" | "connected_apps" | "holo_card" | "other";
+        SystemPurpose: "email_processing" | "reminder_processing" | "workflow_execution" | "getting_started" | "briefing" | "connected_apps" | "holo_card" | "from_gaia" | "other";
         /**
          * SystemWorkflowsProvisionedNotification
          * @description Connecting an integration set up its system workflows.
@@ -23189,6 +23308,8 @@ export type ActivityDay = components['schemas']['ActivityDay'];
 export type AddIntegrationResponse = components['schemas']['AddIntegrationResponse'];
 export type AddUserIntegrationRequest = components['schemas']['AddUserIntegrationRequest'];
 export type AddUserIntegrationResponse = components['schemas']['AddUserIntegrationResponse'];
+export type AgentMessageNotification = components['schemas']['AgentMessageNotification'];
+export type AllowanceNotification = components['schemas']['AllowanceNotification'];
 export type ApiCallConfig = components['schemas']['ApiCallConfig'];
 export type ApplePurchaseOutcome = components['schemas']['ApplePurchaseOutcome'];
 export type ApplePurchaseResponse = components['schemas']['ApplePurchaseResponse'];
@@ -23220,6 +23341,7 @@ export type ArtifactRegistryEntry = components['schemas']['ArtifactRegistryEntry
 export type ArtifactRemoveEvent = components['schemas']['ArtifactRemoveEvent'];
 export type ArtifactStatus = components['schemas']['ArtifactStatus'];
 export type AsanaTaskTriggerConfig = components['schemas']['AsanaTaskTriggerConfig'];
+export type AsksNotification = components['schemas']['AsksNotification'];
 export type AttachmentDisplay = components['schemas']['AttachmentDisplay'];
 export type AuthenticatedUserResponse = components['schemas']['AuthenticatedUserResponse'];
 export type AuthoredGateView = components['schemas']['AuthoredGateView'];
@@ -23245,7 +23367,6 @@ export type Body_bot_transcribe_bot_audio = components['schemas']['Body_bot_tran
 export type Body_file_upload_file_endpoint = components['schemas']['Body_file_upload_file_endpoint'];
 export type Body_image_image_to_text = components['schemas']['Body_image_image_to_text'];
 export type Body_integrations_connect_link_endpoint = components['schemas']['Body_integrations_connect_link_endpoint'];
-export type Body_notification_unregister_device_token = components['schemas']['Body_notification_unregister_device_token'];
 export type Body_support_submit_support_request_with_attachments = components['schemas']['Body_support_submit_support_request_with_attachments'];
 export type Body_user_update_holo_card_colors = components['schemas']['Body_user_update_holo_card_colors'];
 export type Body_user_update_me = components['schemas']['Body_user_update_me'];
@@ -23270,6 +23391,7 @@ export type BriefChannel = components['schemas']['BriefChannel'];
 export type BriefDeliveryWorkflow = components['schemas']['BriefDeliveryWorkflow'];
 export type BriefDeliveryWorkflowsConflict = components['schemas']['BriefDeliveryWorkflowsConflict'];
 export type BriefEditionNotification = components['schemas']['BriefEditionNotification'];
+export type BriefFailedNotification = components['schemas']['BriefFailedNotification'];
 export type BriefForm = components['schemas']['BriefForm'];
 export type BriefingDataCard = components['schemas']['BriefingDataCard'];
 export type BriefingEdition = components['schemas']['BriefingEdition'];
@@ -23302,6 +23424,7 @@ export type BrowserReplayResponse = components['schemas']['BrowserReplayResponse
 export type BrowserResultSnapshot = components['schemas']['BrowserResultSnapshot'];
 export type BrowserSessionSnapshot = components['schemas']['BrowserSessionSnapshot'];
 export type BrowserSessionStatus = components['schemas']['BrowserSessionStatus'];
+export type BrowserStepNotification = components['schemas']['BrowserStepNotification'];
 export type BrowserStepSnapshot = components['schemas']['BrowserStepSnapshot'];
 export type BrowserTaskDataCard = components['schemas']['BrowserTaskDataCard'];
 export type BrowserTaskDataGroupCard = components['schemas']['BrowserTaskDataGroupCard'];
@@ -23343,6 +23466,8 @@ export type ChannelPreferencesUpdate = components['schemas']['ChannelPreferences
 export type ChannelPriorityList = components['schemas']['ChannelPriorityList'];
 export type ChartBlock = components['schemas']['ChartBlock'];
 export type ChartKind = components['schemas']['ChartKind'];
+export type ChatChannelOrder = components['schemas']['ChatChannelOrder'];
+export type ChatNews = components['schemas']['ChatNews'];
 export type CheckoutSource = components['schemas']['CheckoutSource'];
 export type CliInstallCommands = components['schemas']['CliInstallCommands'];
 export type CommunityIntegrationCreator = components['schemas']['CommunityIntegrationCreator'];
@@ -23529,6 +23654,7 @@ export type HandoffMode = components['schemas']['HandoffMode'];
 export type HandoffStatus = components['schemas']['HandoffStatus'];
 export type HealthResponse = components['schemas']['HealthResponse'];
 export type HeardFrom = components['schemas']['HeardFrom'];
+export type HeldResultsNotification = components['schemas']['HeldResultsNotification'];
 export type HILPreferences = components['schemas']['HILPreferences'];
 export type HILPreferencesResponse = components['schemas']['HILPreferencesResponse'];
 export type HistoryFeatureUsage = components['schemas']['HistoryFeatureUsage'];
@@ -23679,6 +23805,7 @@ export type NotificationChannelView = components['schemas']['NotificationChannel
 export type NotificationContent = components['schemas']['NotificationContent'];
 export type NotificationContentView = components['schemas']['NotificationContentView'];
 export type NotificationDataCard = components['schemas']['NotificationDataCard'];
+export type NotificationKind = components['schemas']['NotificationKind'];
 export type NotificationListCard = components['schemas']['NotificationListCard'];
 export type NotificationRecord = components['schemas']['NotificationRecord'];
 export type NotificationRequest = components['schemas']['NotificationRequest'];
@@ -23778,8 +23905,10 @@ export type PublicWorkflowStep = components['schemas']['PublicWorkflowStep'];
 export type PublicWorkspaceFile = components['schemas']['PublicWorkspaceFile'];
 export type PublishIntegrationResponse = components['schemas']['PublishIntegrationResponse'];
 export type PublishWorkflowResponse = components['schemas']['PublishWorkflowResponse'];
+export type PushData = components['schemas']['PushData'];
+export type PushScreen = components['schemas']['PushScreen'];
 export type PushTokenRequest = components['schemas']['PushTokenRequest'];
-export type PushTokenResponse = components['schemas']['PushTokenResponse'];
+export type PushUnregisterRequest = components['schemas']['PushUnregisterRequest'];
 export type QrClaimRequest = components['schemas']['QrClaimRequest'];
 export type QrClaimResponse = components['schemas']['QrClaimResponse'];
 export type QrCreateResponse = components['schemas']['QrCreateResponse'];
@@ -34115,13 +34244,11 @@ export interface operations {
                 };
             };
             /** @description Successful Response */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["PushTokenResponse"];
-                };
+                content?: never;
             };
             /** @description Unprocessable Entity */
             422: {
@@ -34143,7 +34270,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Body_notification_unregister_device_token"];
+                "application/json": components["schemas"]["PushUnregisterRequest"];
             };
         };
         responses: {
@@ -34166,13 +34293,11 @@ export interface operations {
                 };
             };
             /** @description Successful Response */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["PushTokenResponse"];
-                };
+                content?: never;
             };
             /** @description Unprocessable Entity */
             422: {
@@ -40601,7 +40726,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ChannelPriorityList"];
+                    "application/json": components["schemas"]["ChatChannelOrder"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -40652,7 +40777,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ChannelPriorityList"];
+                    "application/json": components["schemas"]["ChatChannelOrder"];
                 };
             };
             /** @description Unprocessable Entity */

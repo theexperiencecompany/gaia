@@ -19,6 +19,7 @@ import {
   useLiveConversation,
   useOpenConversation,
 } from "@/features/chat/live-store";
+import { offerWhileWorking } from "@/features/notifications/offer";
 import { useFollowTimezone } from "@/features/settings/hooks/useFollowTimezone";
 import { useSessionStore } from "@/lib/session";
 import type { TextInputRef } from "@/ui/SearchField";
@@ -68,6 +69,15 @@ export function ChatScreen() {
         ? thinkingLine
         : DISPLAY_STATUS_TEXT[loading.status]))
     : null;
+
+  // Work goes on in the background now: the moment being told when it is done is worth something.
+  const isWorking = view.display === DISPLAY_STATE.WORKING;
+  useEffect(() => {
+    if (!isWorking) return;
+    offerWhileWorking().catch((error: unknown) =>
+      console.warn("[notifications] could not be offered:", error),
+    );
+  }, [isWorking]);
 
   const rows = withLoadingStatus(
     composeChatRows(view, sends, new Date()),

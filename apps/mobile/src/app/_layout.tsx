@@ -29,6 +29,7 @@ import { restoreSession, verifySession } from "@/features/auth/auth-store";
 import { settleSignOuts } from "@/features/auth/owed-sign-outs";
 import { usePurchaseUpdates } from "@/features/billing/purchases";
 import { useSellsPro } from "@/features/billing/usePlanOptions";
+import { NotificationHost } from "@/features/notifications/components/NotificationHost";
 import { queryClient } from "@/lib/query-client";
 import { useSessionStore } from "@/lib/session";
 // Applies the saved theme as it loads, before anything draws.
@@ -157,6 +158,7 @@ export default function RootLayout() {
               </ThemeProvider>
               <PurchaseUpdates />
               <StatusBar style={theme === "light" ? "dark" : "light"} />
+              <NotificationHost />
               <ActionSheetHost />
               <Toaster theme={theme} position="top-center" />
             </HeroUINativeProviderRaw>

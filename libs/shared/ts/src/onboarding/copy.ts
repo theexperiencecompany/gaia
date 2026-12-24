@@ -34,6 +34,12 @@ export const FINISH_RETRY_LABEL = "Try again";
 export const ANSWERS_SAVED_LINE =
   "That's everything I need, and your answers are saved.";
 
+/** The phone's last question. Yes opens the system's own prompt, which it shows only once. */
+export const REACH_LINE =
+  "Can I reach you on this phone? I'll only buzz when something's done, due, or needs you.";
+export const REACH_YES_LABEL = "Yes, reach me";
+export const REACH_NO_LABEL = "Not now";
+
 /** Said in an app that sells no plans: on Android, or before the App Store has them. */
 export const PLANS_SOON_LINES = [
   ANSWERS_SAVED_LINE,

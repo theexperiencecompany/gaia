@@ -95,6 +95,11 @@ export function useFakePorts(
     onSaved: () => undefined,
     report,
     plan: { state: planState, check },
+    reach: {
+      canAsk: async () => preview.canReach ?? false,
+      accept: () => wait(QUICK_MS),
+      decline: async () => undefined,
+    },
     onFinished: () => say("The first chat opens here."),
     onSignOut: () => say("This signs out and shows the sign-in screen."),
     onContactSupport: () => say("Help and feedback opens here."),
