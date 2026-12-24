@@ -21,10 +21,10 @@ import { LiveScreen } from "../bubbles/bot/LiveScreen";
 import { LapsedLinkPanel } from "./LapsedLinkPanel";
 
 const STATUS_LABEL: Record<LiveStatus, { label: string; dot: string }> = {
-  connecting: { label: "Connecting…", dot: "bg-amber-500" },
-  live: { label: "Live, you're in control", dot: "bg-emerald-500" },
-  closed: { label: "Session ended", dot: "bg-red-500" },
-  lapsed: { label: "Link expired", dot: "bg-amber-500" },
+  connecting: { label: "Connecting…", dot: "bg-warning" },
+  live: { label: "Live, you're in control", dot: "bg-success" },
+  closed: { label: "Session ended", dot: "bg-danger" },
+  lapsed: { label: "Link expired", dot: "bg-warning" },
 };
 
 function hostOf(url: string | null): string | null {
@@ -77,14 +77,14 @@ export function LiveViewPage({ code, token }: Readonly<LiveViewPageProps>) {
         docked
         tools={live.status === "live" && <LiveKeyboard live={live} />}
       >
-        <div ref={screenRef} className="h-full overflow-y-auto bg-zinc-900">
+        <div ref={screenRef} className="h-full overflow-y-auto bg-inset">
           <LiveScreen live={live} interactive />
         </div>
       </LiveControl>
     </main>
   ) : (
     <main className="flex min-h-0 flex-1 items-start justify-center overflow-y-auto px-3.5 pb-3.5">
-      <div className="w-full max-w-6xl overflow-hidden rounded-xl bg-zinc-900">
+      <div className="w-full max-w-6xl overflow-hidden rounded-xl bg-inset">
         <LiveControl control={control}>
           <LiveScreen live={live} interactive />
         </LiveControl>
@@ -93,7 +93,7 @@ export function LiveViewPage({ code, token }: Readonly<LiveViewPageProps>) {
   );
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-zinc-950 text-zinc-200">
+    <div className="flex h-dvh flex-col overflow-hidden bg-sunken text-ink">
       <header className="flex shrink-0 items-center gap-3 px-4 py-3">
         <Image
           src="/brand/gaia_wordmark_white.png"
@@ -103,7 +103,7 @@ export function LiveViewPage({ code, token }: Readonly<LiveViewPageProps>) {
           priority
           className="mr-auto h-6 w-auto"
         />
-        <div className="flex items-center gap-2 whitespace-nowrap text-[13px] text-zinc-400">
+        <div className="flex items-center gap-2 whitespace-nowrap text-sm text-ink-muted">
           <span className={`size-2 rounded-full ${status.dot}`} />
           {status.label}
         </div>

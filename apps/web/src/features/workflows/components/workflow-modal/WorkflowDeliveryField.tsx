@@ -67,11 +67,11 @@ export default function WorkflowDeliveryField({
               <p className="px-1 pt-1 text-sm text-danger">{errorMessage}</p>
             ) : (
               helper && (
-                <p className="px-1 pt-1 text-sm text-zinc-400">{helper}</p>
+                <p className="px-1 pt-1 text-sm text-ink-muted">{helper}</p>
               )
             )}
             {noDailyBrief && (
-              <p className="px-1 text-sm text-zinc-400">
+              <p className="px-1 text-sm text-ink-muted">
                 {NO_DAILY_BRIEF_DELIVERY_REASON}{" "}
                 <Link href={BRIEFINGS_SETTINGS_PATH} className="text-accent">
                   Turn on daily briefs

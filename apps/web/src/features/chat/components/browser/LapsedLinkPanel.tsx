@@ -1,7 +1,8 @@
 "use client";
 
-import { Button, Spinner } from "@heroui/react";
+import { Spinner } from "@heroui/react";
 import { useState } from "react";
+import { GaiaButton } from "@/components/shared/GaiaButton";
 import { browserApi } from "@/features/browser/api/browserApi";
 
 /**
@@ -26,24 +27,20 @@ export function LapsedLinkPanel({ code }: Readonly<{ code: string }>) {
   return (
     <main className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 px-6 pb-16 text-center">
       <div className="flex max-w-xs flex-col gap-2">
-        <h1 className="text-lg font-semibold text-zinc-100">
+        <h1 className="text-lg font-semibold text-ink-strong">
           {state === "asked" ? "Check your chat" : "This link expired"}
         </h1>
-        <p className="text-sm leading-relaxed text-zinc-400">
+        <p className="text-sm leading-relaxed text-ink-muted">
           {state === "asked"
             ? "GAIA is reopening the browser and will send you a new link there."
             : "GAIA still needs you for this step. Reopen the browser and GAIA will send a new link to your chat. You may need to type passwords again."}
         </p>
       </div>
       {state !== "asked" && (
-        <Button
-          variant="primary"
-          isPending={state === "asking"}
-          onPress={reopen}
-        >
+        <GaiaButton isPending={state === "asking"} onPress={reopen}>
           {state === "asking" && <Spinner size="sm" color="current" />}
           Reopen browser
-        </Button>
+        </GaiaButton>
       )}
     </main>
   );

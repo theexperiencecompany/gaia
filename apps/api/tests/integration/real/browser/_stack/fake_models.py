@@ -163,6 +163,8 @@ class FakeModels:
         #: Every tool comms or the executor was answered with, in order.
         self.tool_calls: list[str] = []
         self._executor_runs: dict[str, ExecutorScript] = {}
+        #: What a button says as the user, and the directives its message is read with.
+        self._button_words: dict[str, str] = {}
         #: Each browser tool result the executor was shown, by run marker, in order.
         self.executor_results: dict[str, list[str]] = {}
         self._server: LocalServer | None = None
@@ -182,10 +184,15 @@ class FakeModels:
         self._executor_runs[marker] = ExecutorScript(turns=turns)
         self._scenario_markers.add(marker)
 
+    def script_button(self, words: str, directives: str) -> None:
+        """Read the fixed words a button sends as the user as if directives followed them."""
+        self._button_words[words] = directives
+
     def begin_scenario(self) -> None:
         """Start a scenario: errors shows only what goes wrong from here, in its own runs."""
         self._scenario_start = len(self._errors)
         self._scenario_markers = set()
+        self._button_words = {}
 
     @property
     def errors(self) -> list[str]:
@@ -259,6 +266,11 @@ class FakeModels:
     # --- comms and executor ------------------------------------------------
 
     def _agent_tier(self, body: dict[str, Any]) -> Response:
+        for words, directives in self._button_words.items():
+            said = json.dumps(words)[1:-1]
+            body = json.loads(
+                json.dumps(body).replace(said, f"{said} {json.dumps(directives)[1:-1]}")
+            )
         parsed = _directives.parse_request(body)
         response = self._executor_step(parsed) or _directives.resolve_response(
             parsed.messages, parsed.available_tools

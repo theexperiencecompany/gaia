@@ -9,27 +9,64 @@ from __future__ import annotations
 
 import asyncio
 from collections import deque
-from typing import Any
+from typing import Required, TypedDict
 
-ViewerMessage = dict[str, Any]
 
-#: What two movements must share to be one: how the viewer holds the pointer, and where a wheel turns.
-_SAME_MOVE = ("type", "event", "buttons", "modifiers")
-_SAME_WHEEL = (*_SAME_MOVE, "x", "y")
-_WHEEL_DELTAS = ("deltaX", "deltaY")
+class ViewerMessage(TypedDict, total=False):
+    """One message a viewer sends; its type says which of the other fields it carries."""
+
+    type: Required[str]
+    # drawn: the newest frame on the viewer's screen.
+    seq: int
+    # mouse and key: the engine's own name for the event, and its fields under the engine's names.
+    event: str
+    x: float
+    y: float
+    button: str
+    buttons: int
+    clickCount: int
+    deltaX: float
+    deltaY: float
+    modifiers: int
+    key: str
+    code: str
+    unmodifiedText: str
+    windowsVirtualKeyCode: int
+    nativeVirtualKeyCode: int
+    autoRepeat: bool
+    isKeypad: bool
+    location: int
+    # key and text; a text that replaces is the whole field, not an addition.
+    text: str
+    replace: bool
+    # viewport: the size and pixel ratio of the viewer's screen.
+    width: float
+    height: float
+    scale: float
+
+
+def _held_alike(earlier: ViewerMessage, later: ViewerMessage) -> bool:
+    """Whether the viewer held the pointer the same way through both."""
+    return (earlier["type"], earlier.get("buttons"), earlier.get("modifiers")) == (
+        later["type"],
+        later.get("buttons"),
+        later.get("modifiers"),
+    )
 
 
 def _as_one(earlier: ViewerMessage, later: ViewerMessage) -> ViewerMessage | None:
     """Return the one step two consecutive movements amount to; None when they must stay two."""
-
-    def share(fields: tuple[str, ...]) -> bool:
-        return all(earlier.get(name) == later.get(name) for name in fields)
-
-    if later.get("event") == "mouseMoved" and share(_SAME_MOVE):
+    event = later.get("event")
+    if event != earlier.get("event") or not _held_alike(earlier, later):
+        return None
+    if event == "mouseMoved":
         return later
-    if later.get("event") == "mouseWheel" and share(_SAME_WHEEL):
-        turned = {name: earlier.get(name, 0) + later.get(name, 0) for name in _WHEEL_DELTAS}
-        return {**later, **turned}
+    at, now_at = (earlier.get("x"), earlier.get("y")), (later.get("x"), later.get("y"))
+    if event == "mouseWheel" and at == now_at:
+        joined = later.copy()
+        joined["deltaX"] = earlier.get("deltaX", 0) + later.get("deltaX", 0)
+        joined["deltaY"] = earlier.get("deltaY", 0) + later.get("deltaY", 0)
+        return joined
     return None
 
 

@@ -147,7 +147,7 @@ export default function WakeWordDemoPage() {
 
   return (
     <LazyMotion features={domAnimation}>
-      <div className="min-h-screen bg-zinc-950 text-zinc-100">
+      <div className="min-h-screen bg-sunken text-ink">
         <div className="mx-auto flex max-w-5xl flex-col gap-10 px-6 py-12">
           <Header />
 
@@ -196,13 +196,13 @@ function formatMs(value: number | null): string {
 function Header() {
   return (
     <div className="flex flex-col gap-2">
-      <span className="text-xs uppercase tracking-[0.25em] text-zinc-500">
+      <span className="text-xs uppercase tracking-caps text-ink-faint">
         wake word demo
       </span>
-      <h1 className="font-serif text-5xl font-light text-zinc-50">
+      <h1 className="font-serif text-5xl font-light text-ink">
         Say <span className="italic">&ldquo;Hey GAIA&rdquo;</span>
       </h1>
-      <p className="max-w-prose text-sm text-zinc-400">
+      <p className="max-w-prose text-sm text-ink-muted">
         On-device detection runs entirely in your browser. No audio leaves your
         device. The classifier head is 122 KB, trained on 108k embedding
         windows.
@@ -234,10 +234,10 @@ function Orb({
         animate={{ scale: 1, opacity: 1 }}
         exit={{ scale: 0.9, opacity: 0 }}
         transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-        className="flex flex-col items-center gap-1 text-emerald-300"
+        className="flex flex-col items-center gap-1 text-success"
       >
         <WavingHand01Icon className="size-9" />
-        <span className="text-xs uppercase tracking-[0.2em]">detected</span>
+        <span className="text-xs uppercase tracking-caps">detected</span>
       </m.div>
     );
   } else if (state === "listening") {
@@ -247,10 +247,10 @@ function Orb({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        className="flex flex-col items-center gap-2 text-zinc-300"
+        className="flex flex-col items-center gap-2 text-ink-body"
       >
         <Mic02Icon className="size-8" />
-        <span className="text-xs uppercase tracking-[0.2em] text-zinc-500">
+        <span className="text-xs uppercase tracking-caps text-ink-faint">
           listening
         </span>
       </m.div>
@@ -262,10 +262,10 @@ function Orb({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        className="flex flex-col items-center gap-2 text-zinc-500"
+        className="flex flex-col items-center gap-2 text-ink-faint"
       >
         <MicOff02Icon className="size-8" />
-        <span className="text-xs uppercase tracking-[0.2em]">
+        <span className="text-xs uppercase tracking-caps">
           {state === "idle" ? "idle" : state}
         </span>
       </m.div>
@@ -273,7 +273,7 @@ function Orb({
   }
 
   return (
-    <div className="relative flex h-72 items-center justify-center overflow-hidden rounded-3xl bg-zinc-900">
+    <div className="relative flex h-72 items-center justify-center overflow-hidden rounded-3xl bg-panel">
       {/* base hazy gradient */}
       <m.div
         className="absolute inset-0 opacity-60"
@@ -308,7 +308,7 @@ function Orb({
         }}
       />
       {/* inner glassy disc */}
-      <div className="relative flex h-40 w-40 items-center justify-center rounded-full bg-zinc-900/80 shadow-[0_0_60px_rgba(74,222,128,0.15),inset_0_0_30px_rgba(255,255,255,0.04)] backdrop-blur-xl">
+      <div className="relative flex h-40 w-40 items-center justify-center rounded-full bg-glass shadow-[0_0_60px_rgba(74,222,128,0.15),inset_0_0_30px_rgba(255,255,255,0.04)] backdrop-blur-xl">
         <AnimatePresence mode="wait" initial={false}>
           {stateBadge}
         </AnimatePresence>
@@ -367,8 +367,8 @@ function ControlBar({
         )}
       </div>
 
-      <p className="ml-auto max-w-sm text-xs text-zinc-500">
-        Try: &ldquo;<span className="text-zinc-300">Hey GAIA</span>&rdquo;. Then
+      <p className="ml-auto max-w-sm text-xs text-ink-faint">
+        Try: &ldquo;<span className="text-ink-body">Hey GAIA</span>&rdquo;. Then
         try a confuser like &ldquo;Hey Google&rdquo; or &ldquo;Hey Kayla&rdquo;
         and confirm it doesn&rsquo;t fire.
       </p>
@@ -438,19 +438,19 @@ function MetricCard({
   accent?: boolean;
 }>) {
   return (
-    <div className="rounded-2xl bg-zinc-900 p-4">
+    <div className="rounded-2xl bg-panel p-4">
       <div className="flex flex-col gap-1">
-        <span className="text-[0.65rem] uppercase tracking-[0.2em] text-zinc-500">
+        <span className="text-3xs uppercase tracking-caps text-ink-faint">
           {label}
         </span>
         <span
           className={`font-mono text-2xl font-light ${
-            accent ? "text-emerald-300" : "text-zinc-100"
+            accent ? "text-success" : "text-ink"
           }`}
         >
           {value}
         </span>
-        <span className="text-xs text-zinc-500">{hint}</span>
+        <span className="text-xs text-ink-faint">{hint}</span>
       </div>
     </div>
   );
@@ -458,36 +458,36 @@ function MetricCard({
 
 function DetectionLog({ history }: Readonly<{ history: DetectionRecord[] }>) {
   return (
-    <div className="rounded-2xl bg-zinc-900 p-4">
+    <div className="rounded-2xl bg-panel p-4">
       <div className="flex flex-col gap-3">
         <div className="flex items-baseline justify-between">
-          <span className="text-xs uppercase tracking-[0.2em] text-zinc-500">
+          <span className="text-xs uppercase tracking-caps text-ink-faint">
             detection log
           </span>
-          <span className="font-mono text-xs text-zinc-500">
+          <span className="font-mono text-xs text-ink-faint">
             {history.length} / 6
           </span>
         </div>
         {history.length === 0 ? (
-          <p className="font-mono text-sm text-zinc-500">No detections yet.</p>
+          <p className="font-mono text-sm text-ink-faint">No detections yet.</p>
         ) : (
           <ul className="flex flex-col gap-2">
             {history.map((h) => (
               <li
                 key={h.id}
-                className="flex items-center gap-3 rounded-lg bg-zinc-900/60 px-3 py-2 font-mono text-sm"
+                className="flex items-center gap-3 rounded-lg bg-panel px-3 py-2 font-mono text-sm"
               >
-                <CheckmarkCircle02Icon className="size-4 shrink-0 text-emerald-400" />
-                <span className="text-zinc-100">#{h.id}</span>
-                <span className="text-zinc-400">
+                <CheckmarkCircle02Icon className="size-4 shrink-0 text-success" />
+                <span className="text-ink">#{h.id}</span>
+                <span className="text-ink-muted">
                   score {h.score.toFixed(3)}
                 </span>
-                <span className="text-zinc-400">
+                <span className="text-ink-muted">
                   {h.timeToWakeMs === null
                     ? "no onset"
                     : `${Math.round(h.timeToWakeMs)} ms`}
                 </span>
-                <span className="ml-auto text-zinc-500">{h.firedAtLabel}</span>
+                <span className="ml-auto text-ink-faint">{h.firedAtLabel}</span>
               </li>
             ))}
           </ul>
@@ -499,9 +499,9 @@ function DetectionLog({ history }: Readonly<{ history: DetectionRecord[] }>) {
 
 function SpecCard() {
   return (
-    <div className="rounded-2xl bg-zinc-900 p-4">
+    <div className="rounded-2xl bg-panel p-4">
       <div className="flex flex-col gap-4">
-        <span className="text-xs uppercase tracking-[0.2em] text-zinc-500">
+        <span className="text-xs uppercase tracking-caps text-ink-faint">
           under the hood
         </span>
         <div className="grid gap-3 md:grid-cols-2">
@@ -517,7 +517,7 @@ function SpecCard() {
           <SpecRow label="per-frame inference" value="~1.6 ms (Node CPU)" />
           <SpecRow label="warmup" value="~2 s after listening starts" />
         </div>
-        <pre className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-900 p-3 font-mono text-xs text-zinc-300">
+        <pre className="overflow-x-auto rounded-xl border border-line bg-panel p-3 font-mono text-xs text-ink-body">
           <code>{`import { useHeyGaia } from "@/features/wake-word";`}</code>
         </pre>
       </div>
@@ -527,9 +527,9 @@ function SpecCard() {
 
 function SpecRow({ label, value }: Readonly<{ label: string; value: string }>) {
   return (
-    <div className="flex items-baseline justify-between gap-3 rounded-lg bg-zinc-900/60 px-3 py-2">
-      <span className="text-xs text-zinc-500">{label}</span>
-      <span className="font-mono text-xs text-zinc-200">{value}</span>
+    <div className="flex items-baseline justify-between gap-3 rounded-lg bg-panel px-3 py-2">
+      <span className="text-xs text-ink-faint">{label}</span>
+      <span className="font-mono text-xs text-ink">{value}</span>
     </div>
   );
 }

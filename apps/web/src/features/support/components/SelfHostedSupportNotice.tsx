@@ -9,7 +9,7 @@ import {
 /** Shown instead of the support form on a self-hosted instance, whose requests never reach GAIA. */
 export function SelfHostedSupportNotice() {
   return (
-    <div className="flex flex-col gap-3 text-sm text-zinc-400">
+    <div className="flex flex-col gap-3 text-sm text-ink-muted">
       <p>
         This GAIA is self-hosted, so requests sent from here don&apos;t reach
         the GAIA team. For help with this instance, ask its administrator.

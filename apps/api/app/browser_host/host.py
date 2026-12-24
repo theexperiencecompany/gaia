@@ -232,7 +232,7 @@ class BrowserHost:
     async def stop(self) -> None:
         """Tear everything down: sessions' timers and watchers, then every engine."""
         self._stopping.set()
-        for session in list(self._sessions.values()):
+        for session in tuple(self._sessions.values()):
             self._cancel_lease(session)
             if session.connection_watch is not None:
                 session.connection_watch.cancel()

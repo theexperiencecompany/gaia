@@ -98,7 +98,7 @@ function BriefChoice({
 }>) {
   return (
     <div className="flex min-h-8 items-center justify-between gap-4">
-      <p className="text-xs text-zinc-500">{label}</p>
+      <p className="text-xs text-ink-faint">{label}</p>
       {children}
     </div>
   );
@@ -177,7 +177,7 @@ function DailyBrief({
           onChange={(channels) => update({ daily: { channels } })}
         />
       </BriefChoice>
-      {note && <p className="text-xs text-zinc-500">{note}</p>}
+      {note && <p className="text-xs text-ink-faint">{note}</p>}
     </BriefKind>
   );
 }

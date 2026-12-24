@@ -7,7 +7,7 @@ import { Fragment, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import MarkdownRenderer from "./MarkdownRenderer";
 
-// OpenUI components render browser-only (charts/maps) and share bg-zinc-800 with
+// OpenUI components render browser-only (charts/maps) and share bg-card with
 // the chat bubble, so they mount OUTSIDE any bubble wrapper — see bubbles/bot/CLAUDE.md.
 const OpenUIRenderer = dynamic(() => import("./OpenUIRenderer"), {
   ssr: false,

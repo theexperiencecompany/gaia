@@ -3,7 +3,6 @@ import type * as React from "react";
 import type { VariantProps } from "tailwind-variants";
 
 import { buttonVariants } from "@/components/ui/button-variants";
-import { cn } from "@/lib/utils";
 
 function Button({
   className,
@@ -20,10 +19,7 @@ function Button({
   return (
     <Comp
       data-slot="button"
-      className={cn(
-        buttonVariants({ variant, size, className }),
-        "cursor-pointer",
-      )}
+      className={buttonVariants({ variant, size, className })}
       {...props}
     />
   );

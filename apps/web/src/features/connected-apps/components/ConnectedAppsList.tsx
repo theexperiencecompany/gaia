@@ -2,6 +2,7 @@
 
 import { Chip, Spinner } from "@heroui/react";
 import type { ConnectedAppResponse } from "@shared/api/generated";
+import { surfaceVariants } from "@shared/cards/surface";
 import { FIXED_LOCALE, formatDate } from "@shared/utils";
 import { formatDistanceToNow } from "date-fns";
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
@@ -56,7 +57,13 @@ export function ConnectedAppsList() {
 
   if (isError) {
     return (
-      <div className="flex flex-col items-center gap-3 rounded-2xl bg-zinc-800 p-6 text-center text-sm text-zinc-400">
+      <div
+        className={surfaceVariants({
+          size: "lg",
+          className:
+            "flex flex-col items-center gap-3 text-center text-sm text-ink-muted",
+        })}
+      >
         <span>Couldn&apos;t load your connected apps.</span>
         <GaiaButton
           size="sm"
@@ -71,7 +78,12 @@ export function ConnectedAppsList() {
 
   if (apps.length === 0) {
     return (
-      <div className="rounded-2xl bg-zinc-800 p-6 text-center text-sm text-zinc-400">
+      <div
+        className={surfaceVariants({
+          size: "lg",
+          className: "text-center text-sm text-ink-muted",
+        })}
+      >
         No apps connected yet. Apps you connect show up here.
       </div>
     );

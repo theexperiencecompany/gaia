@@ -13,6 +13,7 @@ import type { EmailThreadData } from "../chat";
 import { FIXED_LOCALE, formatInboxTime, YESTERDAY } from "../utils/dateUtils";
 import { Gmail } from "./brand-icons";
 import { parseEmail } from "./parseEmail";
+import { surfaceVariants } from "./surface";
 
 const accordionStyles = accordionVariants({ variant: "light" });
 
@@ -35,12 +36,12 @@ function EmailBodyRenderer({
 
   if (!body && (!content || (!content.text && !content.html))) {
     return (
-      <Box className="p-4 text-sm text-gray-500">No content available.</Box>
+      <Box className="p-4 text-sm text-ink-faint">No content available.</Box>
     );
   }
 
   return (
-    <Box className="relative w-full overflow-auto shadow-md">
+    <Box className="relative w-full overflow-auto">
       <EmailBody html={htmlContent} isPaper />
     </Box>
   );
@@ -53,7 +54,11 @@ export function EmailThreadCard({
 }>) {
   return (
     <Box
-      className={`mx-auto w-full rounded-2xl bg-zinc-800 p-3 py-0 text-white transition-colors duration-300`}
+      className={surfaceVariants({
+        pad: "none",
+        className:
+          "mx-auto w-full p-3 py-0 text-ink-strong transition-colors duration-300",
+      })}
     >
       <Accordion
         className={accordionStyles.base()}
@@ -96,14 +101,14 @@ export function EmailThreadCard({
                                   From
                                 </Chip>
                               </Box>
-                              <Text className="text-sm text-zinc-300">
+                              <Text className="text-sm text-ink-body">
                                 {senderName}
                               </Text>
-                              <Text className="text-xs font-light text-zinc-500">
+                              <Text className="text-xs font-light text-ink-faint">
                                 {senderEmail}
                               </Text>
                             </Box>
-                            <Text className="text-xs text-zinc-400">
+                            <Text className="text-xs text-ink-muted">
                               {formatTime(message.time ?? null)}
                             </Text>
                           </Box>
@@ -117,7 +122,7 @@ export function EmailThreadCard({
                                 Subject
                               </Chip>
                             </Box>
-                            <Box className="text-sm font-medium text-zinc-300">
+                            <Box className="text-sm font-medium text-ink-body">
                               {message.subject}
                             </Box>
                           </Box>

@@ -40,7 +40,7 @@ const X_AXIS = {
   axisLine: false,
   tickMargin: 8,
   minTickGap: 36,
-  tick: { fill: "#71717a", fontSize: 11 },
+  tick: { fill: "var(--color-ink-faint)", fontSize: 11 },
 } as const;
 
 interface Row {
@@ -87,14 +87,14 @@ function DayTooltip({
 
   if (metric === "actions") {
     return (
-      <div className="rounded-lg bg-zinc-800 px-2.5 py-1.5 text-xs shadow-xl">
-        <p className="mb-1 text-zinc-400">{row.label}</p>
+      <div className="rounded-lg bg-card px-2.5 py-1.5 text-xs">
+        <p className="mb-1 text-ink-muted">{row.label}</p>
         <div className="flex items-center gap-1.5">
           <span
-            className="size-2 rounded-[2px]"
-            style={{ backgroundColor: HEALTHY }}
+            className="size-2 rounded-xs bg-picked"
+            style={{ "--picked": HEALTHY }}
           />
-          <span className="font-medium text-zinc-100">
+          <span className="font-medium text-ink">
             {row.actions} {row.actions === 1 ? "action" : "actions"}
           </span>
         </div>
@@ -104,9 +104,9 @@ function DayTooltip({
 
   if (row.tokens === 0) {
     return (
-      <div className="rounded-lg bg-zinc-800 px-2.5 py-1.5 text-xs shadow-xl">
-        <p className="text-zinc-400">{row.label}</p>
-        <p className="mt-0.5 text-zinc-500">Nothing used</p>
+      <div className="rounded-lg bg-card px-2.5 py-1.5 text-xs">
+        <p className="text-ink-muted">{row.label}</p>
+        <p className="mt-0.5 text-ink-faint">Nothing used</p>
       </div>
     );
   }
@@ -119,10 +119,10 @@ function DayTooltip({
   ].filter((d) => d.value > 0);
 
   return (
-    <div className="min-w-44 rounded-lg bg-zinc-800 px-2.5 py-2 text-xs shadow-xl">
+    <div className="min-w-44 rounded-lg bg-card px-2.5 py-2 text-xs">
       <div className="flex items-baseline justify-between gap-4">
-        <p className="text-zinc-400">{row.label}</p>
-        <p className="font-semibold tabular-nums text-zinc-100">
+        <p className="text-ink-muted">{row.label}</p>
+        <p className="font-semibold tabular-nums text-ink">
           {formatCompactNumber(row.tokens)}
         </p>
       </div>
@@ -133,22 +133,22 @@ function DayTooltip({
         ].map((p) => (
           <div key={p.name} className="flex items-center gap-1.5">
             <span
-              className="size-2 shrink-0 rounded-[2px]"
-              style={{ backgroundColor: p.color }}
+              className="size-2 shrink-0 rounded-xs bg-picked"
+              style={{ "--picked": p.color }}
             />
-            <span className="flex-1 text-zinc-400">{p.name}</span>
-            <span className="tabular-nums text-zinc-200">
+            <span className="flex-1 text-ink-muted">{p.name}</span>
+            <span className="tabular-nums text-ink">
               {p.value.toLocaleString()}
             </span>
           </div>
         ))}
       </div>
       {detail.length > 0 && (
-        <div className="mt-1.5 flex flex-col gap-1 border-t border-zinc-700/70 pt-1.5">
+        <div className="mt-1.5 flex flex-col gap-1 border-t border-line-strong pt-1.5">
           {detail.map((d) => (
             <div key={d.name} className="flex items-center gap-1.5">
-              <span className="flex-1 text-zinc-500">{d.name}</span>
-              <span className="tabular-nums text-zinc-400">
+              <span className="flex-1 text-ink-faint">{d.name}</span>
+              <span className="tabular-nums text-ink-muted">
                 {d.value.toLocaleString()}
               </span>
             </div>
@@ -181,9 +181,9 @@ function TokenScaleLine({ tokens }: Readonly<{ tokens: number }>) {
 
   return (
     <div className="mt-2 flex items-center gap-1">
-      <p className="min-w-0 flex-1 truncate text-[13px] text-zinc-500">
+      <p className="min-w-0 flex-1 truncate text-sm text-ink-faint">
         That&apos;s about{" "}
-        <span className="font-medium text-zinc-300">
+        <span className="font-medium text-ink-body">
           {lines[index % lines.length]}
         </span>
         .
@@ -195,7 +195,7 @@ function TokenScaleLine({ tokens }: Readonly<{ tokens: number }>) {
           size="sm"
           variant="ghost"
           tone="faint"
-          hoverTone="bright"
+          hoverTone="ink"
           className="size-6 min-w-6 shrink-0"
           aria-label="Show another comparison"
           onPress={next}
@@ -216,7 +216,7 @@ function DayChart({
   const R = useRecharts();
   if (!R) {
     // Same-box placeholder for the moment before the chart chunk arrives.
-    return <div className="mt-3 h-28 w-full rounded-lg bg-zinc-800/60" />;
+    return <div className="mt-3 h-28 w-full rounded-lg bg-panel" />;
   }
 
   const isTokens = metric === "tokens";
@@ -232,7 +232,7 @@ function DayChart({
     tickLine: false,
     axisLine: false,
     tickCount: 3,
-    tick: { fill: "#71717a", fontSize: 10 },
+    tick: { fill: "var(--color-ink-faint)", fontSize: 10 },
     tickFormatter: (v: number) =>
       isTokens ? formatCompactNumber(v) : String(v),
   } as const;
@@ -275,7 +275,7 @@ function DayChart({
           <R.XAxis {...X_AXIS} />
           <R.YAxis {...yAxis} />
           <ChartTooltip
-            cursor={{ fill: "#ffffff08" }}
+            cursor={{ fill: "var(--color-tint)" }}
             content={<DayTooltip metric={metric} />}
           />
           {/* One bar per day, not a stack: the input/output split is
@@ -323,7 +323,7 @@ export function DayByDay({ activity }: Readonly<{ activity: UsageActivity }>) {
     <section className={cn(CARD, "flex min-w-0 flex-1 flex-col p-5")}>
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-1.5">
-          <p className="text-base font-semibold text-white">Day by day</p>
+          <p className="text-base font-semibold text-ink-strong">Day by day</p>
           <InfoTip
             text={
               isTokens
@@ -353,8 +353,8 @@ export function DayByDay({ activity }: Readonly<{ activity: UsageActivity }>) {
         </Tabs>
       </div>
       <div className="mt-1.5 flex items-center justify-between gap-3">
-        <p className="min-w-0 truncate text-[13px] text-zinc-500">
-          <span className="font-medium tabular-nums text-zinc-300">
+        <p className="min-w-0 truncate text-sm text-ink-faint">
+          <span className="font-medium tabular-nums text-ink-body">
             {formatCompactNumber(total)}
           </span>{" "}
           {isTokens ? "tokens" : "actions"} in the last {rangeLabel}
@@ -380,7 +380,7 @@ export function DayByDay({ activity }: Readonly<{ activity: UsageActivity }>) {
       </div>
 
       {isEmpty ? (
-        <div className="flex h-28 w-full items-center justify-center text-sm text-zinc-600">
+        <div className="flex h-28 w-full items-center justify-center text-sm text-ink-ghost">
           Nothing in the last {rangeLabel}.
         </div>
       ) : (

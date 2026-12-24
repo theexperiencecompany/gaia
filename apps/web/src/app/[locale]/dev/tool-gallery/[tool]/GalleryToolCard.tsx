@@ -15,9 +15,9 @@ export default function GalleryToolCard({
     return <GalleryToolCalls calls={Array.isArray(data) ? data : [data]} />;
   if (!hasToolRenderer(toolName))
     return (
-      <div className="rounded-2xl bg-zinc-900 p-3 text-sm text-zinc-500">
+      <div className="rounded-2xl bg-panel p-3 text-sm text-ink-faint">
         No web renderer for{" "}
-        <span className="font-mono text-zinc-400">{toolName}</span>
+        <span className="font-mono text-ink-muted">{toolName}</span>
       </div>
     );
   // A fixture is one call's payload; the timeline hands a grouped card a list of them.

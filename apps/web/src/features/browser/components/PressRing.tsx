@@ -16,7 +16,7 @@ export function PressRing({ press }: Readonly<{ press: LivePress | null }>) {
     >
       <m.span
         key={press.clicks}
-        className="absolute -top-3 -left-3 size-6 rounded-full bg-accent/40 ring-2 ring-accent"
+        className="absolute -top-3 -left-3 size-6 rounded-full bg-accent-soft ring-2 ring-accent"
         initial={{ scale: 0.4, opacity: 1 }}
         animate={{ scale: 1.6, opacity: 0 }}
         transition={{ duration: LIVE_CLICK_RING_MS / 1000, ease: "easeOut" }}

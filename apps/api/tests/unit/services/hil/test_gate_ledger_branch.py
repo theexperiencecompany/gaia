@@ -119,7 +119,7 @@ class TestLedgerBranch:
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
-            patch(f"{MODULE}.announce_approval", new=AsyncMock()),
+            patch(f"{MODULE}.announce_approval", autospec=True),
         ):
             result = await gate.decide_tool_call(_gated_request())
 
@@ -139,7 +139,7 @@ class TestLedgerBranch:
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
-            patch(f"{MODULE}.announce_approval", new=AsyncMock()),
+            patch(f"{MODULE}.announce_approval", autospec=True),
         ):
             await gate.decide_tool_call(_gated_request())
 
@@ -157,7 +157,7 @@ class TestLedgerBranch:
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
-            patch(f"{MODULE}.announce_approval", new=AsyncMock()),
+            patch(f"{MODULE}.announce_approval", autospec=True),
         ):
             result = await gate.decide_tool_call(_gated_request())
 
@@ -185,7 +185,7 @@ class TestLedgerBranch:
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
-            patch(f"{MODULE}.announce_approval", new=AsyncMock()) as announced,
+            patch(f"{MODULE}.announce_approval", autospec=True) as announced,
             patch(f"{MODULE}.record_approval_decided", new=withdrawn),
         ):
             result = await gate.decide_tool_call(_gated_request())
@@ -193,7 +193,7 @@ class TestLedgerBranch:
         withdrawn.assert_awaited_once_with(
             CONVERSATION_ID, USER_ID, "ap_abc1234567", ApprovalOutcome.WITHDRAWN, None
         )
-        announced.assert_not_awaited()
+        announced.assert_not_called()
         assert result is not None and "ap_winner00001" in str(result.content)
         assert "ap_abc1234567" not in str(result.content)
 
@@ -204,7 +204,7 @@ class TestLedgerBranch:
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
-            patch(f"{MODULE}.announce_approval", new=AsyncMock()),
+            patch(f"{MODULE}.announce_approval", autospec=True),
             patch(f"{MODULE}.work_of_run", new=unlogged),
         ):
             result = await gate.decide_tool_call(_gated_request())
@@ -220,7 +220,7 @@ class TestLedgerBranch:
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
-            patch(f"{MODULE}.announce_approval", new=AsyncMock()),
+            patch(f"{MODULE}.announce_approval", autospec=True),
         ):
             result = await gate.decide_tool_call(request)
         assert result is not None
@@ -236,7 +236,7 @@ class TestLedgerBranch:
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
-            patch(f"{MODULE}.announce_approval", new=AsyncMock()),
+            patch(f"{MODULE}.announce_approval", autospec=True),
         ):
             await gate.decide_tool_call(request)
 
@@ -250,7 +250,7 @@ class TestLedgerBranch:
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
-            patch(f"{MODULE}.announce_approval", new=AsyncMock()),
+            patch(f"{MODULE}.announce_approval", autospec=True),
         ):
             await gate.decide_tool_call(request)
 
@@ -265,7 +265,7 @@ class TestLedgerBranch:
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
-            patch(f"{MODULE}.announce_approval", new=AsyncMock()),
+            patch(f"{MODULE}.announce_approval", autospec=True),
         ):
             await gate.decide_tool_call(request)
 
@@ -336,7 +336,7 @@ class TestLedgerBranch:
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
-            patch(f"{MODULE}.announce_approval", new=AsyncMock()),
+            patch(f"{MODULE}.announce_approval", autospec=True),
         ):
             result = await gate.decide_tool_call(_gated_request())
 
@@ -370,13 +370,13 @@ class TestLedgerAutoParity:
                 f"{MODULE}._judge",
                 new=AsyncMock(return_value=IntentDecision(outcome="accept", reason="asked")),
             ),
-            patch(f"{MODULE}.announce_approval", new=AsyncMock()) as pub,
+            patch(f"{MODULE}.announce_approval", autospec=True) as pub,
         ):
             result = await gate.decide_tool_call(_gated_request())
 
         assert result is None
         ledger.register.assert_not_awaited()
-        pub.assert_not_awaited()
+        pub.assert_not_called()
 
     async def test_auto_mode_asks_for_a_call_in_a_connected_apps_conversation_whatever_the_judge_says(
         self,
@@ -393,7 +393,7 @@ class TestLedgerAutoParity:
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
             patch(f"{MODULE}._judge", new=judge),
-            patch(f"{MODULE}.announce_approval", new=AsyncMock()),
+            patch(f"{MODULE}.announce_approval", autospec=True),
         ):
             result = await gate.decide_tool_call(_gated_request(connected_app_grant_id="grant-1"))
 
@@ -412,7 +412,7 @@ class TestLedgerAutoParity:
                 f"{MODULE}._judge",
                 new=AsyncMock(return_value=IntentDecision(outcome="ask", reason="unclear")),
             ),
-            patch(f"{MODULE}.announce_approval", new=AsyncMock()),
+            patch(f"{MODULE}.announce_approval", autospec=True),
         ):
             result = await gate.decide_tool_call(_gated_request())
 
@@ -446,12 +446,12 @@ class TestLedgerBranchValidatesArgs:
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.gated_tool_object", new=AsyncMock(return_value=_strict_tool())),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
-            patch(f"{MODULE}.announce_approval", new=AsyncMock()) as pub,
+            patch(f"{MODULE}.announce_approval", autospec=True) as pub,
         ):
             result = await gate.decide_tool_call(_gated_request())
 
         ledger.register.assert_not_awaited()
-        pub.assert_not_awaited()
+        pub.assert_not_called()
         assert result is not None
         assert result.additional_kwargs[HIL_STATUS_KWARG] == "error"
         assert "subject" in str(result.content)
@@ -465,12 +465,12 @@ class TestLedgerBranchValidatesArgs:
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.gated_tool_object", new=AsyncMock(return_value=None)),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
-            patch(f"{MODULE}.announce_approval", new=AsyncMock()) as pub,
+            patch(f"{MODULE}.announce_approval", autospec=True) as pub,
         ):
             result = await gate.decide_tool_call(_gated_request())
 
         ledger.register.assert_awaited_once()
-        pub.assert_awaited_once()
+        pub.assert_called_once()
         assert result is not None
         assert "PENDING ap_abc1234567" in str(result.content)
 
@@ -523,7 +523,7 @@ class TestLedgerRegistration:
             ),
             "ap_abc1234567",
         )
-        gate_seams.announce.assert_awaited_once_with(
+        gate_seams.announce.assert_called_once_with(
             GatedApproval(
                 approval_id="ap_abc1234567",
                 stream_id=STREAM_ID,
@@ -629,7 +629,7 @@ class TestLedgerRegistration:
             GATED_ACCOUNT,
             GATED_ACCOUNT_SUMMARY,
         )
-        assert last_await(gate_seams.announce).args[0].summary == GATED_ACCOUNT_SUMMARY
+        assert gate_seams.announce.call_args.args[0].summary == GATED_ACCOUNT_SUMMARY
 
     async def test_a_browser_submit_is_kept_under_the_kind_of_step_it_commits(
         self, gate_seams: GateSeams
@@ -653,7 +653,7 @@ class TestLedgerRegistration:
 
         proposal = gate_seams.ledger.register.await_args.args[0]
         assert (proposal.owner_run_type, proposal.owner_id) == (None, None)
-        assert last_await(gate_seams.announce).kwargs["background"] is True
+        assert gate_seams.announce.call_args.kwargs["background"] is True
         _assert_pending(result)
 
     async def test_a_long_or_non_json_argument_still_previews(self, gate_seams: GateSeams) -> None:
@@ -754,7 +754,7 @@ class TestLedgerCollapsesIntoExistingRows:
         )
         assert 'execute(tool_name="revoke", data={"id": "ap_live"})' in content
         gate_seams.ledger.register.assert_not_awaited()
-        gate_seams.announce.assert_not_awaited()
+        gate_seams.announce.assert_not_called()
 
     @pytest.mark.parametrize(
         ("feedback", "said"),

@@ -2,24 +2,22 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 import pytest
 
-from app.browser_host.viewer_input import PendingInput
+from app.browser_host.viewer_input import PendingInput, ViewerMessage
 
 pytestmark = pytest.mark.unit
 
 
-def _wheel(delta: int, **fields: Any) -> dict[str, Any]:
-    return {"type": "mouse", "event": "mouseWheel", "x": 1, "y": 2, "deltaY": delta, **fields}
+def _wheel(delta: int, *, x: int = 1) -> ViewerMessage:
+    return {"type": "mouse", "event": "mouseWheel", "x": x, "y": 2, "deltaY": delta}
 
 
-def _move(x: int, **fields: Any) -> dict[str, Any]:
-    return {"type": "mouse", "event": "mouseMoved", "x": x, "y": 2, **fields}
+def _move(x: int, *, buttons: int = 0) -> ViewerMessage:
+    return {"type": "mouse", "event": "mouseMoved", "x": x, "y": 2, "buttons": buttons}
 
 
-async def _taken(*messages: dict[str, Any]) -> list[dict[str, Any]]:
+async def _taken(*messages: ViewerMessage) -> list[ViewerMessage]:
     pending = PendingInput()
     for message in messages:
         pending.add(message)
@@ -27,9 +25,11 @@ async def _taken(*messages: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 async def test_a_run_of_wheels_is_one_wheel_of_their_whole_length() -> None:
-    sideways = {"type": "mouse", "event": "mouseWheel", "x": 1, "y": 2, "deltaX": 3}
+    sideways: ViewerMessage = {"type": "mouse", "event": "mouseWheel", "x": 1, "y": 2, "deltaX": 3}
 
-    assert await _taken(_wheel(10), _wheel(-4), sideways, _wheel(6)) == [_wheel(12, deltaX=3)]
+    assert await _taken(_wheel(10), _wheel(-4), sideways, _wheel(6)) == [
+        {**_wheel(12), "deltaX": 3}
+    ]
 
 
 async def test_a_run_of_moves_is_the_last_one() -> None:
@@ -40,7 +40,7 @@ async def test_a_run_of_moves_is_the_last_one() -> None:
     ("first", "second"),
     [
         (_wheel(1), _wheel(1, x=50)),
-        (_wheel(1), _wheel(1, modifiers=2)),
+        (_wheel(1), {**_wheel(1), "modifiers": 2}),
         (_move(1, buttons=1), _move(2, buttons=0)),
         (_move(1), _wheel(1)),
         ({"type": "text", "text": "a"}, {"type": "text", "text": "b"}),
@@ -51,13 +51,13 @@ async def test_a_run_of_moves_is_the_last_one() -> None:
     ],
 )
 async def test_steps_that_mean_different_things_stay_apart(
-    first: dict[str, Any], second: dict[str, Any]
+    first: ViewerMessage, second: ViewerMessage
 ) -> None:
     assert await _taken(first, second) == [first, second]
 
 
 async def test_a_press_keeps_the_moves_on_either_side_of_it_in_order() -> None:
-    press = {"type": "mouse", "event": "mousePressed", "x": 3, "y": 2}
+    press: ViewerMessage = {"type": "mouse", "event": "mousePressed", "x": 3, "y": 2}
 
     assert await _taken(_move(1), _move(3), press, _move(4), _move(5)) == [
         _move(3),

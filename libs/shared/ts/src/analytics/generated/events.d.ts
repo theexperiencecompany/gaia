@@ -96,6 +96,8 @@ export type ServerEventName =
   | "notification:action_executed"
   | "notification:agent_sent"
   | "notification:bulk_action"
+  | "notification:push_disabled"
+  | "notification:push_enabled"
   | "notification:read"
   | "notification:unsubscribed"
   | "nurture:email_sent"
@@ -232,6 +234,7 @@ export type WebEventName =
   | "search:global_opened"
   | "search:result_clicked"
   | "settings:desktop_preference_changed"
+  | "settings:theme_changed"
   | "skill:searched"
   | "subscription:failed"
   | "subscription:page_viewed"
@@ -1163,6 +1166,17 @@ export interface EventProperties {
     "successful": number;
     "total": number;
   };
+  "notification:push_disabled": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+  };
+  "notification:push_enabled": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "platform": "ios" | "android";
+  };
   "notification:read": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
@@ -1466,6 +1480,9 @@ export interface EventProperties {
     "enabled": boolean;
     "start_hour": number;
     "end_hour": number;
+  };
+  "settings:theme_changed": {
+    "theme": "system" | "light" | "dark";
   };
   "short_link:access_changed": {
     "actor": "user" | "staff" | "agent";

@@ -24,10 +24,10 @@ import { type ArtifactDensity, ArtifactDensityContext } from "../renderContext";
 // Views stay file-private: this module's surface is the defs (react-refresh/only-export-components).
 
 const TONE_SURFACE: Record<z.infer<typeof calloutTone>, string> = {
-  note: "bg-accent/10",
-  good: "bg-success/10",
-  warn: "bg-warning/10",
-  risk: "bg-danger/10",
+  note: "bg-accent-wash",
+  good: "bg-success-soft",
+  warn: "bg-warning-soft",
+  risk: "bg-danger-soft",
 };
 const TONE_TEXT: Record<z.infer<typeof calloutTone>, string> = {
   note: "text-accent",
@@ -70,7 +70,7 @@ function ArtifactRoot({
         >
           <GroundedText text={props.title} />
         </h1>
-        <p className={`leading-relaxed text-foreground/80 ${classes.subtitle}`}>
+        <p className={`leading-relaxed text-ink-body ${classes.subtitle}`}>
           <GroundedText text={props.subtitle} />
         </p>
         {props.details?.length ? (
@@ -107,7 +107,7 @@ export const sectionDef = defineComponent({
   component: ({ props, renderNode }) => (
     <section className="mt-10 flex flex-col gap-5">
       <header>
-        <h2 className="text-[1.75rem] font-semibold tracking-tight text-foreground">
+        <h2 className="text-3xl font-semibold tracking-tight text-foreground">
           <GroundedText text={props.title} />
         </h2>
         {props.summary ? (
@@ -137,7 +137,7 @@ export const paragraphDef = defineComponent({
   description: describeArtifactComponent("Paragraph"),
   props: paragraphSchema,
   component: ({ props }) => (
-    <p className="text-[1.0625rem] leading-relaxed text-foreground/90">
+    <p className="text-lg leading-relaxed text-ink">
       <GroundedText text={props.text} />
     </p>
   ),

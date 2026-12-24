@@ -48,11 +48,11 @@ export default function LandingLayoutShell({
         <SkipToContentLink />
         <div
           id="navbar-backdrop"
-          className="pointer-events-none fixed inset-0 z-40 bg-black/20 opacity-0 backdrop-blur-sm transition-opacity duration-300 ease-in-out"
+          className="pointer-events-none fixed inset-0 z-40 bg-scrim/20 opacity-0 backdrop-blur-sm transition-opacity duration-300 ease-in-out"
         />
 
         <BlurStack
-          className="fixed h-[100px] w-screen z-10 bottom-0 pointer-events-none"
+          className="fixed h-25 w-screen z-10 bottom-0 pointer-events-none"
           config={BLUR_CONFIG}
         />
 

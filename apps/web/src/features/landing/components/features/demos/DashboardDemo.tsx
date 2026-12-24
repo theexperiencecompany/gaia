@@ -1,5 +1,6 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import { useInView } from "motion/react";
 import * as m from "motion/react-m";
 import { useRef } from "react";
@@ -9,10 +10,10 @@ import { cn } from "@/lib/utils";
 
 function EmailsWidget() {
   return (
-    <div className="h-full rounded-2xl bg-zinc-800 p-4">
-      <p className="text-xs text-zinc-500">Unread Emails</p>
-      <p className="mt-1 text-3xl font-semibold text-zinc-200">12</p>
-      <p className="mt-1 text-xs text-zinc-500">3 flagged</p>
+    <div className={surfaceVariants({ className: "h-full" })}>
+      <p className="text-xs text-ink-faint">Unread Emails</p>
+      <p className="mt-1 text-3xl font-semibold text-ink">12</p>
+      <p className="mt-1 text-xs text-ink-faint">3 flagged</p>
     </div>
   );
 }
@@ -21,14 +22,14 @@ function EmailsWidget() {
 
 function CalendarWidget() {
   return (
-    <div className="h-full rounded-2xl bg-zinc-800 p-4">
-      <p className="text-xs text-zinc-500">Today's Events</p>
+    <div className={surfaceVariants({ className: "h-full" })}>
+      <p className="text-xs text-ink-faint">Today's Events</p>
       <div className="mt-2 space-y-2">
-        <div className="rounded-2xl bg-zinc-900 p-3">
-          <p className="text-sm text-zinc-200">10:00 Standup · 30m</p>
+        <div className={surfaceVariants({ tone: "inset", size: "sm" })}>
+          <p className="text-sm text-ink">10:00 Standup · 30m</p>
         </div>
-        <div className="rounded-2xl bg-zinc-900 p-3">
-          <p className="text-sm text-zinc-200">3:00 PM Demo · 45m</p>
+        <div className={surfaceVariants({ tone: "inset", size: "sm" })}>
+          <p className="text-sm text-ink">3:00 PM Demo · 45m</p>
         </div>
       </div>
     </div>
@@ -41,13 +42,13 @@ const TODO_ITEMS = ["Review PR #47", "Send Q1 report", "Update roadmap"];
 
 function TodosWidget() {
   return (
-    <div className="h-full rounded-2xl bg-zinc-800 p-4">
-      <p className="text-xs text-zinc-500">Tasks Due Today</p>
+    <div className={surfaceVariants({ className: "h-full" })}>
+      <p className="text-xs text-ink-faint">Tasks Due Today</p>
       <div className="mt-2 space-y-2">
         {TODO_ITEMS.map((item) => (
           <div key={item} className="flex items-center gap-2">
-            <div className="h-4 w-4 shrink-0 rounded border border-zinc-600" />
-            <p className="text-sm text-zinc-200">{item}</p>
+            <div className="h-4 w-4 shrink-0 rounded border border-line-strong" />
+            <p className="text-sm text-ink">{item}</p>
           </div>
         ))}
       </div>
@@ -59,14 +60,14 @@ function TodosWidget() {
 
 function WorkflowsWidget() {
   return (
-    <div className="h-full rounded-2xl bg-zinc-800 p-4">
-      <p className="text-xs text-zinc-500">Active Workflows</p>
+    <div className={surfaceVariants({ className: "h-full" })}>
+      <p className="text-xs text-ink-faint">Active Workflows</p>
       <div className="mt-2 flex items-center gap-2">
         <span className="relative flex h-2 w-2">
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-          <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
+          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success opacity-75" />
+          <span className="relative inline-flex h-2 w-2 rounded-full bg-success" />
         </span>
-        <p className="text-sm text-zinc-200">3 running</p>
+        <p className="text-sm text-ink">3 running</p>
       </div>
     </div>
   );
@@ -76,16 +77,16 @@ function WorkflowsWidget() {
 
 function RecentChatsWidget() {
   return (
-    <div className="h-full rounded-2xl bg-zinc-800 p-4">
-      <p className="text-xs text-zinc-500">Recent Conversations</p>
+    <div className={surfaceVariants({ className: "h-full" })}>
+      <p className="text-xs text-ink-faint">Recent Conversations</p>
       <div className="mt-2 space-y-2">
-        <div className="rounded-2xl bg-zinc-900 p-3">
-          <p className="text-sm text-zinc-200">GitHub PR summary</p>
-          <p className="mt-0.5 text-xs text-zinc-500">2h ago</p>
+        <div className={surfaceVariants({ tone: "inset", size: "sm" })}>
+          <p className="text-sm text-ink">GitHub PR summary</p>
+          <p className="mt-0.5 text-xs text-ink-faint">2h ago</p>
         </div>
-        <div className="rounded-2xl bg-zinc-900 p-3">
-          <p className="text-sm text-zinc-200">Q1 budget analysis</p>
-          <p className="mt-0.5 text-xs text-zinc-500">5h ago</p>
+        <div className={surfaceVariants({ tone: "inset", size: "sm" })}>
+          <p className="text-sm text-ink">Q1 budget analysis</p>
+          <p className="mt-0.5 text-xs text-ink-faint">5h ago</p>
         </div>
       </div>
     </div>

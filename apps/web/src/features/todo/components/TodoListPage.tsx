@@ -196,8 +196,8 @@ export default function TodoListPage({ filters }: Readonly<TodoListPageProps>) {
     return (
       <div className="flex h-full w-full flex-col">
         <div className="flex w-full flex-1 flex-col items-center justify-center gap-3 px-4">
-          <p className="text-base text-zinc-300">Couldn&apos;t load tasks</p>
-          <p className="text-sm text-zinc-500">{loadError}</p>
+          <p className="text-base text-ink-body">Couldn&apos;t load tasks</p>
+          <p className="text-sm text-ink-faint">{loadError}</p>
           <GaiaButton variant="accent-soft" onPress={() => refresh()}>
             Retry
           </GaiaButton>

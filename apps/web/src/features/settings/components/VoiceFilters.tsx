@@ -19,10 +19,10 @@ import {
 
 export function GenderIcon({ gender }: Readonly<{ gender: string }>) {
   if (gender === "Female") {
-    return <FemaleSymbolIcon className="h-3.5 w-3.5 shrink-0 text-pink-400" />;
+    return <FemaleSymbolIcon className="h-3.5 w-3.5 shrink-0 text-tag-pink" />;
   }
   if (gender === "Male") {
-    return <MaleSymbolIcon className="h-3.5 w-3.5 shrink-0 text-blue-400" />;
+    return <MaleSymbolIcon className="h-3.5 w-3.5 shrink-0 text-tag-blue" />;
   }
   return null;
 }
@@ -82,7 +82,7 @@ export function VoiceFilters({
       <Avatar.Fallback />
     </Avatar>
   ) : (
-    <Globe02Icon className="h-4 w-4 shrink-0 text-zinc-500" />
+    <Globe02Icon className="h-4 w-4 shrink-0 text-ink-faint" />
   );
   const countryStartContent = countryFilter === ALL_FILTER ? null : countryFlag;
 
@@ -95,7 +95,7 @@ export function VoiceFilters({
         className="sm:max-w-xs"
       >
         <SearchField.Group>
-          <Search01Icon className="h-4 w-4 text-zinc-500" />
+          <Search01Icon className="h-4 w-4 text-ink-faint" />
           <SearchField.Input placeholder="Search voices" />
           <SearchField.ClearButton />
         </SearchField.Group>
@@ -143,7 +143,7 @@ export function VoiceFilters({
         <ComboBox.Popover>
           <ListBox aria-label="Countries">
             <GaiaListBoxItem id={ALL_FILTER} textValue="All countries">
-              <Globe02Icon className="h-4 w-4 shrink-0 text-zinc-500" />
+              <Globe02Icon className="h-4 w-4 shrink-0 text-ink-faint" />
               All countries
             </GaiaListBoxItem>
             {countryOptions.map(({ accent, countryCode }) => (
@@ -157,7 +157,7 @@ export function VoiceFilters({
                     <Avatar.Fallback />
                   </Avatar>
                 ) : (
-                  <Globe02Icon className="h-4 w-4 shrink-0 text-zinc-500" />
+                  <Globe02Icon className="h-4 w-4 shrink-0 text-ink-faint" />
                 )}
                 {accent}
               </GaiaListBoxItem>

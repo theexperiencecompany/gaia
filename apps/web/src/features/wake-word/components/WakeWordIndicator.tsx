@@ -2,6 +2,7 @@
 
 import { Spinner, Tooltip } from "@heroui/react";
 import { Mic02Icon, MicOff02Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useEffect } from "react";
 import { useHeyGaia } from "../hooks/useHeyGaia";
 
@@ -31,12 +32,12 @@ function StatusIcon({
   enabled,
 }: Readonly<{ state: WakeWordState; enabled: boolean }>) {
   if (state === "idle" || !enabled) {
-    return <MicOff02Icon className="size-5 text-zinc-400" />;
+    return <MicOff02Icon className="size-5 text-ink-muted" />;
   }
   if (state === "detecting") {
     return <Spinner size="sm" color="success" />;
   }
-  return <Mic02Icon className="size-5 text-emerald-400" />;
+  return <Mic02Icon className="size-5 text-success" />;
 }
 
 /**
@@ -56,7 +57,7 @@ export function WakeWordIndicator({
   return (
     <Tooltip>
       <Tooltip.Trigger>
-        <div className="rounded-2xl bg-zinc-800 p-2">
+        <div className={surfaceVariants({ size: "sm" })}>
           <StatusIcon state={state} enabled={enabled} />
         </div>
       </Tooltip.Trigger>

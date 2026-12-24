@@ -61,7 +61,7 @@ function StackedIcons({
         );
       })}
       {icons.length > SHOW_ICONS && (
-        <Box className="z-0 flex size-7 min-h-7 min-w-7 items-center justify-center rounded-lg bg-zinc-700/60 text-xs text-zinc-400 font-normal">
+        <Box className="z-0 flex size-7 min-h-7 min-w-7 items-center justify-center rounded-lg bg-control text-xs text-ink-muted font-normal">
           {`+${icons.length - SHOW_ICONS}`}
         </Box>
       )}
@@ -174,7 +174,7 @@ export function ToolThread({
                 className: "cursor-pointer",
               })}
             >
-              <Box className="flex items-center hover:text-white text-zinc-500">
+              <Box className="flex items-center hover:text-ink-strong text-ink-faint">
                 {totalToolCount > 1 && <StackedIcons icons={uniqueIcons} />}
                 <Text
                   className={`text-xs font-medium transition-colors duration-200 ${totalToolCount > 1 ? "ml-2" : ""}`}

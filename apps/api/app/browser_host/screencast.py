@@ -22,6 +22,8 @@ import json
 import time
 from typing import TYPE_CHECKING, Any
 
+from pydantic import TypeAdapter
+
 from app.browser_host.cdp_mux import (
     CdpCommandError,
     CdpConnectionClosed,
@@ -90,6 +92,7 @@ _DOM_CONTENT_EVENT = "Page.domContentEventFired"
 _BFCACHE_RESTORE = "BackForwardCacheRestore"
 _DETACHED_EVENT = "Target.detachedFromTarget"
 
+_VIEWER_MESSAGE: TypeAdapter[ViewerMessage] = TypeAdapter(ViewerMessage)
 #: Ends a viewer's input: what it did before it left comes first.
 _LEFT: ViewerMessage = {"type": "left"}
 
@@ -563,7 +566,7 @@ async def _take_input(
 
 async def _read_viewer(client_ws: WebSocket, viewer: _Viewer, pending: PendingInput) -> None:
     while True:
-        message: ViewerMessage = json.loads(await client_ws.receive_text())
+        message = _VIEWER_MESSAGE.validate_json(await client_ws.receive_text())
         if message.get("type") == "drawn":
             viewer.drawn = message["seq"]
             viewer.drew.set()
@@ -606,7 +609,7 @@ async def _apply_input(
             await _fit_screen(session, stream, viewer.viewport)
 
 
-def _mouse_params(message: dict[str, Any]) -> dict[str, Any]:
+def _mouse_params(message: ViewerMessage) -> dict[str, Any]:
     params: dict[str, Any] = {"type": message["event"]}
     for field_name in _MOUSE_FIELDS:
         if field_name in message:
@@ -614,7 +617,7 @@ def _mouse_params(message: dict[str, Any]) -> dict[str, Any]:
     return params
 
 
-def _key_params(message: dict[str, Any]) -> dict[str, Any]:
+def _key_params(message: ViewerMessage) -> dict[str, Any]:
     params: dict[str, Any] = {"type": message["event"]}
     for field_name in _KEY_FIELDS:
         if field_name in message:
