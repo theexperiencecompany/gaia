@@ -722,6 +722,8 @@
     background-color: var(--color-panel);
   }
   .table-root.gaia-table-flush {
+    --gaia-table-cell-padding-x: 1rem;
+    --gaia-table-cell-padding-y: 1rem;
     padding: 0;
     overflow: hidden;
     border-radius: var(--gaia-radius-lg);
