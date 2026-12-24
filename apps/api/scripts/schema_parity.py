@@ -21,21 +21,16 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 import tests.offline_env  # noqa: F401 -- must run before any app import
 
 from app.config.settings import settings
+from app.constants.db import LANGGRAPH_TABLES, RETIRED_TABLES
 from app.db.postgresql import create_postgres_engine
 from app.db.schema_migrations import upgrade_to_head
 from app.db.tables import metadata
 
 FROM_MODELS = "gaia_parity_models"
 FROM_MIGRATIONS = "gaia_parity_migrations"
-#: Tables a library creates and migrates for itself.
-LIBRARY_TABLES = (
-    "alembic_version",
-    "checkpoints",
-    "checkpoint_blobs",
-    "checkpoint_writes",
-    "checkpoint_migrations",
-    "store",
-    "store_migrations",
+#: Tables no model declares: a library's own, and the ones waiting to be dropped.
+UNDECLARED_TABLES = (
+    LANGGRAPH_TABLES | RETIRED_TABLES | {"alembic_version", "store", "store_migrations"}
 )
 
 #: Each query lists one kind of schema object as (table, name, definition) rows.
@@ -97,7 +92,7 @@ async def _catalog(database: str) -> Catalog:
             rows |= {
                 (kind, str(table), str(name), str(definition).removesuffix(NOT_VALID))
                 for table, name, definition in result
-                if str(table) not in LIBRARY_TABLES
+                if str(table) not in UNDECLARED_TABLES
             }
     await engine.dispose()
     return rows

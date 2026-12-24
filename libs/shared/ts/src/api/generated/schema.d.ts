@@ -14587,20 +14587,18 @@ export interface components {
         };
         /**
          * MemoryForgetCard
-         * @description A memory forgotten, and why.
+         * @description What the user had GAIA forget.
          */
         MemoryForgetCard: {
+            /** About */
+            about: string;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             action: "forget";
-            /** Memory Id */
-            memory_id: string;
             /** Message */
             message: string;
-            /** Reason */
-            reason: string;
         };
         /**
          * MemoryGraphEdge
@@ -16030,6 +16028,27 @@ export interface components {
             speed: number;
         } & {
             [key: string]: unknown;
+        };
+        /**
+         * OwnOnboardingStatus
+         * @description GET /onboarding/status: the same, and whether the user has ever used GAIA.
+         */
+        OwnOnboardingStatus: {
+            /** Completed */
+            completed: boolean;
+            /** Completed At */
+            completed_at: string | null;
+            /** First Message Conversation Id */
+            first_message_conversation_id: string | null;
+            /** Getting Started Conversation Id */
+            getting_started_conversation_id?: string | null;
+            /** Has Used Gaia */
+            has_used_gaia: boolean;
+            /** Phase */
+            phase: string | null;
+            preferences: components["schemas"]["OnboardingPreferences"];
+            /** Steps Reached */
+            steps_reached?: components["schemas"]["OnboardingStep"][];
         };
         /**
          * PaginatedNotificationsResponse
@@ -22098,7 +22117,7 @@ export interface components {
          * @description Response model for user subscription status.
          */
         UserSubscriptionStatus: {
-            /** @description A second seller this person is paying at the same time */
+            /** @description A second seller that will also charge this person again */
             also_paying: components["schemas"]["Seller"] | null;
             /**
              * Can Downgrade
@@ -23819,6 +23838,7 @@ export type OpenWeatherCurrentCondition = components['schemas']['OpenWeatherCurr
 export type OpenWeatherMain = components['schemas']['OpenWeatherMain'];
 export type OpenWeatherSys = components['schemas']['OpenWeatherSys'];
 export type OpenWeatherWind = components['schemas']['OpenWeatherWind'];
+export type OwnOnboardingStatus = components['schemas']['OwnOnboardingStatus'];
 export type PaginatedNotificationsResponse = components['schemas']['PaginatedNotificationsResponse'];
 export type PaginationMeta = components['schemas']['PaginationMeta'];
 export type PartialReply = components['schemas']['PartialReply'];
@@ -36101,7 +36121,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OnboardingStatusResponse"];
+                    "application/json": components["schemas"]["OwnOnboardingStatus"];
                 };
             };
             /** @description Unprocessable Entity */

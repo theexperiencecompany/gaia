@@ -229,7 +229,7 @@ class UserSubscriptionStatus(ResponseModel):
         default=None, description="The cycle a pending plan change moves to at the renewal"
     )
     also_paying: Seller | None = Field(
-        default=None, description="A second seller this person is paying at the same time"
+        default=None, description="A second seller that will also charge this person again"
     )
 
     has_subscription: bool | None = Field(
@@ -482,8 +482,10 @@ class SubscriptionDetails(BaseModel):
     plan_type: PlanType
     is_subscribed: bool
     status: SubscriptionStatus | None = None
+    #: Who charges for it; None without an active subscription.
+    seller: Seller | None = None
     plan_name: str | None = None
-    #: Plan price in the currency's minor unit, matching Dodo's wire format.
+    #: What a period costs, in the currency's minor unit.
     amount: int | None = None
     currency: str | None = None
     billing_cycle: PlanDuration | None = None

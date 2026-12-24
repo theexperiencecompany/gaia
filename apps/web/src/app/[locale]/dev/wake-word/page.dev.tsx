@@ -9,7 +9,14 @@ import {
 } from "@icons";
 import { AnimatePresence, domAnimation, LazyMotion } from "motion/react";
 import * as m from "motion/react-m";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { useHeyGaia } from "@/features/wake-word";
 
@@ -218,6 +225,53 @@ function Orb({
   const scale = justFired ? 1.18 : 1 + intensity * 0.06;
   const blur = justFired ? 60 : 26 + intensity * 18;
 
+  let stateBadge: ReactNode;
+  if (justFired) {
+    stateBadge = (
+      <m.div
+        key="fired"
+        initial={{ scale: 0.6, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        exit={{ scale: 0.9, opacity: 0 }}
+        transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+        className="flex flex-col items-center gap-1 text-emerald-300"
+      >
+        <WavingHand01Icon className="size-9" />
+        <span className="text-xs uppercase tracking-[0.2em]">detected</span>
+      </m.div>
+    );
+  } else if (state === "listening") {
+    stateBadge = (
+      <m.div
+        key="listen"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        className="flex flex-col items-center gap-2 text-zinc-300"
+      >
+        <Mic02Icon className="size-8" />
+        <span className="text-xs uppercase tracking-[0.2em] text-zinc-500">
+          listening
+        </span>
+      </m.div>
+    );
+  } else {
+    stateBadge = (
+      <m.div
+        key="off"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        className="flex flex-col items-center gap-2 text-zinc-500"
+      >
+        <MicOff02Icon className="size-8" />
+        <span className="text-xs uppercase tracking-[0.2em]">
+          {state === "idle" ? "idle" : state}
+        </span>
+      </m.div>
+    );
+  }
+
   return (
     <div className="relative flex h-72 items-center justify-center overflow-hidden rounded-3xl bg-zinc-900">
       {/* base hazy gradient */}
@@ -256,47 +310,7 @@ function Orb({
       {/* inner glassy disc */}
       <div className="relative flex h-40 w-40 items-center justify-center rounded-full bg-zinc-900/80 shadow-[0_0_60px_rgba(74,222,128,0.15),inset_0_0_30px_rgba(255,255,255,0.04)] backdrop-blur-xl">
         <AnimatePresence mode="wait" initial={false}>
-          {justFired ? (
-            <m.div
-              key="fired"
-              initial={{ scale: 0.6, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.9, opacity: 0 }}
-              transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-              className="flex flex-col items-center gap-1 text-emerald-300"
-            >
-              <WavingHand01Icon className="size-9" />
-              <span className="text-xs uppercase tracking-[0.2em]">
-                detected
-              </span>
-            </m.div>
-          ) : state === "listening" ? (
-            <m.div
-              key="listen"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="flex flex-col items-center gap-2 text-zinc-300"
-            >
-              <Mic02Icon className="size-8" />
-              <span className="text-xs uppercase tracking-[0.2em] text-zinc-500">
-                listening
-              </span>
-            </m.div>
-          ) : (
-            <m.div
-              key="off"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="flex flex-col items-center gap-2 text-zinc-500"
-            >
-              <MicOff02Icon className="size-8" />
-              <span className="text-xs uppercase tracking-[0.2em]">
-                {state === "idle" ? "idle" : state}
-              </span>
-            </m.div>
-          )}
+          {stateBadge}
         </AnimatePresence>
       </div>
     </div>

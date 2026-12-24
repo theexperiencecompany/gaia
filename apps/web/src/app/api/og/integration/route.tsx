@@ -1,5 +1,6 @@
 import type { PublicIntegrationDetailResponse } from "@shared/api/generated";
 import { ImageResponse } from "next/og";
+import type { ReactNode } from "react";
 import { getIconPaths } from "@/config/iconPaths.generated";
 import { getOgIconPath, getToolIconConfig } from "@/config/toolIconConfig";
 import { wallpapers } from "@/config/wallpapers";
@@ -66,6 +67,70 @@ function IntegrationIcon({
     return null;
   }
 
+  let iconTile: ReactNode = null;
+  if (knownIconPath) {
+    iconTile = (
+      <div
+        style={{
+          ...ICON_CONTAINER_STYLE,
+          backgroundColor: iconConfig?.bgColorRaw || "#3f3f46",
+        }}
+      >
+        {/* biome-ignore lint/performance/noImgElement: og image */}
+        <img
+          src={`${siteBaseUrl}${knownIconPath}`}
+          alt="Integration icon"
+          width={100}
+          height={100}
+          style={{ objectFit: "contain" }}
+        />
+      </div>
+    );
+  } else if (iconPathData) {
+    iconTile = (
+      <div
+        style={{
+          ...ICON_CONTAINER_STYLE,
+          backgroundColor: iconConfig?.bgColorRaw || "#3f3f46",
+        }}
+      >
+        {/** biome-ignore lint/a11y/noSvgWithoutTitle: og image */}
+        <svg
+          width="80"
+          height="80"
+          viewBox={iconPathData.viewBox}
+          fill={iconConfig?.iconColorRaw || "#a1a1aa"}
+        >
+          {iconPathData.paths.map((shape) => (
+            <path
+              key={shape.d}
+              d={shape.d}
+              fillRule={shape.evenOdd ? "evenodd" : undefined}
+            />
+          ))}
+        </svg>
+      </div>
+    );
+  } else if (externalIconBase64) {
+    iconTile = (
+      <div
+        style={{
+          ...ICON_CONTAINER_STYLE,
+          backgroundColor: "#3f3f46",
+        }}
+      >
+        {/* biome-ignore lint/performance/noImgElement: og image */}
+        <img
+          src={externalIconBase64}
+          alt="Integration icon"
+          width={100}
+          height={100}
+          style={{ objectFit: "contain" }}
+        />
+      </div>
+    );
+  }
+
   return (
     <div
       style={{
@@ -76,62 +141,7 @@ function IntegrationIcon({
         flexShrink: 0,
       }}
     >
-      {knownIconPath ? (
-        <div
-          style={{
-            ...ICON_CONTAINER_STYLE,
-            backgroundColor: iconConfig?.bgColorRaw || "#3f3f46",
-          }}
-        >
-          {/* biome-ignore lint/performance/noImgElement: og image */}
-          <img
-            src={`${siteBaseUrl}${knownIconPath}`}
-            alt="Integration icon"
-            width={100}
-            height={100}
-            style={{ objectFit: "contain" }}
-          />
-        </div>
-      ) : iconPathData ? (
-        <div
-          style={{
-            ...ICON_CONTAINER_STYLE,
-            backgroundColor: iconConfig?.bgColorRaw || "#3f3f46",
-          }}
-        >
-          {/** biome-ignore lint/a11y/noSvgWithoutTitle: og image */}
-          <svg
-            width="80"
-            height="80"
-            viewBox={iconPathData.viewBox}
-            fill={iconConfig?.iconColorRaw || "#a1a1aa"}
-          >
-            {iconPathData.paths.map((shape) => (
-              <path
-                key={shape.d}
-                d={shape.d}
-                fillRule={shape.evenOdd ? "evenodd" : undefined}
-              />
-            ))}
-          </svg>
-        </div>
-      ) : externalIconBase64 ? (
-        <div
-          style={{
-            ...ICON_CONTAINER_STYLE,
-            backgroundColor: "#3f3f46",
-          }}
-        >
-          {/* biome-ignore lint/performance/noImgElement: og image */}
-          <img
-            src={externalIconBase64}
-            alt="Integration icon"
-            width={100}
-            height={100}
-            style={{ objectFit: "contain" }}
-          />
-        </div>
-      ) : null}
+      {iconTile}
     </div>
   );
 }

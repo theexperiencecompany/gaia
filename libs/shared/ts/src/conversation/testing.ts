@@ -97,7 +97,7 @@ export const replyItem = (
   id,
   seq,
   at: AT,
-  bubbles: Array.isArray(text) ? text : text ? [text] : [],
+  bubbles: Array.isArray(text) ? text : [text].filter(Boolean),
   tool_data: [],
   timeline: NO_TIMELINE,
   follow_up_actions: [],

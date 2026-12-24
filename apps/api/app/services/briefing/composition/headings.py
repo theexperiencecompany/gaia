@@ -59,7 +59,8 @@ def _group_lines(number: int, group: ComposedItems, pool: FactPool) -> str:
     for item in group.items:
         candidate = pool.items[item.id]
         said = item.action or item.outcome
-        side = f"{'action' if item.action else 'outcome'} {said.value}" if said else "neither"
+        kind = "action" if item.action else "outcome"
+        side = f"{kind} {said.value}" if said else "neither"
         known = f" | {NOT_NEW}" if _not_new(candidate, pool.context.done_since) else ""
         lines.append(
             f"- item {item.id}: {item.title} | {candidate.state.label.lower()} | {side}{known}"

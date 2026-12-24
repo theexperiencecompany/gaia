@@ -9,6 +9,11 @@ import {
   memoryNodes,
 } from "../../constants/data";
 
+function strokeWidth(node: DummyNode, selectedId?: string): number {
+  if (node.id === selectedId) return 3;
+  return node.type === "user" ? 2 : 1.5;
+}
+
 export default function MemoryGraphDemo() {
   const svgRef = useRef<SVGSVGElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -195,9 +200,7 @@ export default function MemoryGraphDemo() {
         // Highlight selected node
         nodeGroup.selectAll("circle").each(function (n) {
           const node = n as DummyNode;
-          const strokeWidth =
-            node.id === d.id ? 3 : node.type === "user" ? 2 : 1.5;
-          d3.select(this).attr("strokeWidth", strokeWidth);
+          d3.select(this).attr("strokeWidth", strokeWidth(node, d.id));
         });
       })
       .on("mouseover", (event, d) => {
@@ -224,10 +227,7 @@ export default function MemoryGraphDemo() {
         d3.select(event.currentTarget)
           .select("circle")
           .attr("stroke", d.type === "user" ? "#ffffff" : "#1f2937")
-          .attr(
-            "strokeWidth",
-            selectedNode?.id === d.id ? 3 : d.type === "user" ? 2 : 1.5,
-          );
+          .attr("strokeWidth", strokeWidth(d, selectedNode?.id));
       });
 
     // Update positions on simulation tick
