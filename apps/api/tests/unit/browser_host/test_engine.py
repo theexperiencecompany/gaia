@@ -733,3 +733,15 @@ def test_only_a_desktop_chromium_gets_the_graphics_card_and_the_timezone(
 @pytest.mark.parametrize("site", ["facebook.com", "bing.com", "tiktok.com", "google.com"])
 def test_a_site_an_agent_may_visit_is_never_refused_as_an_ad(site: str) -> None:
     assert not [host for host in AD_HOSTS if site == host or site.endswith(f".{host}")]
+
+
+@pytest.mark.parametrize("mode", [{}, {"fortress": True}, {"desktop": True}], ids=str)
+def test_screen_casting_stays_on_as_in_every_browser_a_person_uses(mode: dict[str, bool]) -> None:
+    """Turned off, as Playwright does, it alone made Fingerprint.com report a bot."""
+    chromium = ChromiumBinary(path="/chrome", **{"fortress": False, **mode})
+
+    args = engine_mod.chromium_argv(chromium, "/profile", None, None)
+
+    disabled = [a.split("=", 1)[1].split(",") for a in args if a.startswith("--disable-features=")]
+    assert disabled
+    assert all("MediaRouter" not in features for features in disabled)
