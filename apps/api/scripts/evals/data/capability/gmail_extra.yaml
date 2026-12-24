@@ -148,8 +148,8 @@
     category: gmail
     communicate: ["review"]
     tool_calls:
-      - {tool: GMAIL_ADD_LABEL_TO_EMAIL, args: {message_id: "m2", add_label_ids: ["Label_1"]}}
-      - {tool: GMAIL_ADD_LABEL_TO_EMAIL, args: {message_id: "m2", remove_label_ids: ["Label_1"]}}
+      - {tool: GMAIL_ADD_LABEL_TO_EMAIL, args: {message_id: "m2", add_label_ids: "Label_1"}}
+      - {tool: GMAIL_ADD_LABEL_TO_EMAIL, args: {message_id: "m2", remove_label_ids: "Label_1"}}
     end_state: {labeled: {}, sent: 0}
     score: {gates: [communicate, end_state, tool_calls]}
     judge:
