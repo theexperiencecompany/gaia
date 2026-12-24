@@ -31,7 +31,7 @@ export default function HeroSection({
               href="https://docs.heygaia.io/release-notes"
               target="_blank"
               rel="noopener noreferrer"
-              className="group inline-flex items-center gap-2 text-sm bg-scrim/25 hover:bg-gleam/20 rounded-full py-1 pr-3 pl-1 transition hover:scale-105"
+              className="group inline-flex items-center gap-2 text-sm bg-scrim/40 hover:bg-scrim/50 rounded-full py-1 pr-3 pl-1 transition hover:scale-105"
             >
               <span
                 className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold uppercase tracking-widest ${

@@ -251,10 +251,13 @@ async function visit(page, target) {
     await open(page, target);
   }
 
-  const markAgain = async () => { await open(page, target); return openable(page, target); };
   for (const { n: first, label, id } of await claim((await openable(page, target)).map((t) => ({ ...t, id: `${target.size}|${t.id}` })))) {
     let n = first;
-    const reopen = async () => { n = (await markAgain()).find((t) => id.endsWith(`|${t.id}`))?.n ?? -1; };
+    const reopen = async () => { await open(page, target);
+      // A part that loads late brings its controls with it.
+      n = -1;
+      for (let i = 0; i < 20 && n < 0; i += 1) { if (i) await page.waitForTimeout(250); n = (await openable(page, target)).find((t) => id.endsWith(`|${t.id}`))?.n ?? -1; }
+     };
     const state = `open "${label || "unnamed"}"`;
     try {
       // A click may lead away, and Escape closes a page that is itself a window.

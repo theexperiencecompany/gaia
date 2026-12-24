@@ -8,4 +8,5 @@ export const ALLOWED = [
   { rule: "a shadow", match: /^div$/, page: /^\/settings\/profile$/, reason: "the colour picker's own handles (react-best-gradient-color-picker)" },
   { rule: "a grey outside the approved few", match: /^div$/, page: /^\/settings\/profile$/, reason: "the colour picker's own tabs" },
   { rule: "text is hard to read", match: /^div$/, page: /^\/settings\/profile$/, reason: "the colour picker's own tabs" },
+  { rule: "a shadow", match: /^rounded-\[31px\]$/, page: /^\/$/, reason: "the blue light behind the home page's phone, not a shadow under it" },
 ];

@@ -1535,11 +1535,14 @@ jobs:
         env:
           OUT_DIR: ${{ env.SIM_STACK_LOGS }}
         run: bash scripts/ci/sim-stack.sh up
-      # The build's own API reads carry no user: they answer as the bypass user, who does not exist yet.
-      - name: Mint the dev user
-        run: >-
-          curl -fsS -X POST "$GAIA_API_URL/api/v1/dev/users" -H 'content-type: application/json'
-          -d "{\"email\":\"$DEV_USER\"}" -o /dev/null
+      # The build's own API reads carry no user: they answer as the bypass user, who has to exist and be on Pro.
+      - name: Mint and seed the dev user
+        run: |
+          curl -fsS -X POST "$GAIA_API_URL/api/v1/dev/users" \
+            -H 'content-type: application/json' -d "{\"email\":\"$DEV_USER\"}" > /dev/null
+          curl -fsS -X POST "$GAIA_API_URL/api/v1/dev/seed" \
+            -H 'content-type: application/json' \
+            -d "{\"email\":\"$DEV_USER\",\"todos\":0,\"conversations\":0,\"postmarks\":0,\"editions\":0,\"pro\":true}" > /dev/null
       - name: Build once and look at every screen
         run: python3 scripts/ci/verdict.py check --lane web-screens -- bash tools/web-review/run.sh screens
       - name: Upload every screen and the stack's logs
