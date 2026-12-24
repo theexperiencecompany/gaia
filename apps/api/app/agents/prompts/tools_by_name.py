@@ -1,6 +1,6 @@
 """The tools the executor is not bound to and loads by name when a task needs one.
 
-Each was called in under 2% of executor runs (5,312 runs, 30 days to 2026-12-23) or only in
+Each was called in under 2% of executor runs (30 days to 2026-12-23) or only in
 runs that are handed it, and a live test reached each at least as often as when it was bound.
 The executor's prompt lists them from this table, and build_graph binds none.
 """
