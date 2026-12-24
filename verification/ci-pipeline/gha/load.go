@@ -64,17 +64,11 @@ func Repo() string {
 // Main is the file name of the main workflow, by the names it has had.
 func Main() string {
 	for _, f := range []string{"ci.yml", "main.yml"} {
-		if Exists(f) {
+		if _, err := os.Stat(filepath.Join(Repo(), ".github/workflows", f)); err == nil {
 			return f
 		}
 	}
 	panic("no main workflow in " + Repo())
-}
-
-// Exists reports whether the repository has a workflow file.
-func Exists(file string) bool {
-	_, err := os.Stat(filepath.Join(Repo(), ".github/workflows", file))
-	return err == nil
 }
 
 // Load reads a workflow by file name.
