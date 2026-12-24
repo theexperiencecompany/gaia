@@ -72,10 +72,10 @@ async def say(pg_engine: AsyncEngine, make_user: MakeUser) -> Say:
 
 
 async def test_what_they_typed_is_read_up_to_an_entry_the_last_few_oldest_first(say: Say) -> None:
-    # A clock set back between them changes nothing: the log's own order is what counts.
+    # A clock that jumps about changes nothing: the log's own order is what counts.
     placed = {
         words: await say("chat", words, NOW - timedelta(hours=hours))
-        for hours, words in enumerate(("first", "second", "third", "later"))
+        for words, hours in (("first", 1), ("second", 0), ("third", 2), ("later", 3))
     }
     await say("elsewhere", "other chat")
     log = ConversationLogStore(ConversationLogRepository(), lambda: NOW)
