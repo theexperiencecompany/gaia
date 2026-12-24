@@ -47,7 +47,7 @@ export function collect(scopeSelector) {
   const SURFACE = [".bg-sidebar", ".bg-panel", ".bg-card", ".bg-inset", ".bg-raised", ".bg-pane", ".bg-glass", ".bg-sunken"];
   const FLOATING = ".popover,.dropdown__popover,.select__popover,.combo-box__popover,.modal__dialog";
   const IGNORED = "script,style,noscript,nextjs-portal,[data-theme-tweaker],[data-sileo-viewport],[data-replica]";
-  const name = (el) => String(el.className?.baseVal ?? el.className).trim().slice(0, 160) || el.tagName.toLowerCase();
+  const name = (el) => String(el.className?.baseVal ?? el.className).trim() || el.tagName.toLowerCase();
   const label = (el) => (el.getAttribute("aria-label") || el.innerText || el.getAttribute("placeholder") || "").replace(/\s+/g, " ").trim().slice(0, 40);
   const place = ({ left, top, right, bottom }) => ({ left, top, right, bottom });
   const faint = (el) => {
