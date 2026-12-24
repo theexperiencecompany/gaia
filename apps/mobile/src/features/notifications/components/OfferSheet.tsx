@@ -22,7 +22,7 @@ function agree(): void {
 
 /** What notifications are for, said before the system's prompt, which it shows only once. */
 export function OfferSheet() {
-  const isOpen = useOfferStore((state) => state.isOpen);
+  const { isOpen, movesHere } = useOfferStore();
   return (
     <PageSheet isOpen={isOpen} onClose={close} testID="offer-sheet">
       <SafeAreaView edges={["bottom"]} className="flex-1 bg-zinc-900">
@@ -34,6 +34,11 @@ export function OfferSheet() {
           <Text className="text-center text-base text-zinc-400">
             I'll only buzz when something's done, due, or needs you.
           </Text>
+          {movesHere ? (
+            <Text className="text-center text-base text-zinc-400">
+              {movesHere}
+            </Text>
+          ) : null}
         </View>
         <View className="gap-3 p-4">
           <RaisedButton

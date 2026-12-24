@@ -1,6 +1,7 @@
 import { createNotificationOffer } from "@gaia/shared/notifications/offer";
 import * as Notifications from "expo-notifications";
 import { create } from "zustand";
+import { preferencesApi } from "@/features/settings/settings-api";
 import { currentSession } from "@/lib/session";
 import {
   permissionOf,
@@ -9,9 +10,16 @@ import {
 } from "./phone-notifications";
 import { readPhoneState, updatePhoneState } from "./phone-state";
 
-/** Whether GAIA's offer is on screen. */
-export const useOfferStore = create<{ isOpen: boolean }>(() => ({
+interface OfferState {
+  /** Whether GAIA's offer is on screen. */
+  isOpen: boolean;
+  /** What a yes changes for this person, when it does. */
+  movesHere: string | null;
+}
+
+export const useOfferStore = create<OfferState>(() => ({
   isOpen: false,
+  movesHere: null,
 }));
 
 /** The one place this phone asks for notifications, for onboarding's step and for the app's opening. */
@@ -25,5 +33,6 @@ export const notificationOffer = createNotificationOffer({
   readState: readPhoneState,
   updateState: updatePhoneState,
   askSystem: requestNotifications,
-  showOffer: () => useOfferStore.setState({ isOpen: true }),
+  readOrder: preferencesApi.fetchChatChannelPriority,
+  showOffer: (movesHere) => useOfferStore.setState({ isOpen: true, movesHere }),
 });

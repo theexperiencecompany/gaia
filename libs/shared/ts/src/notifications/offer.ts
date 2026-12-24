@@ -1,3 +1,6 @@
+import type { ChatChannelOrder } from "../api/generated";
+import { NOTIFICATION_CHANNEL_LABELS } from "../constants/channels";
+
 const MOST_OFFERS = 2;
 const OFFER_AGAIN_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -18,6 +21,12 @@ interface OfferState extends NotificationOffers {
 /** What the phone's system allows: undecided until its own prompt was answered, which it shows once. */
 export type PushPermission = "undecided" | "granted" | "denied";
 
+/** Tell someone that a yes moves their messages; null when it moves none. */
+const movesHereLine = ({ phone_replaces }: ChatChannelOrder): string | null =>
+  phone_replaces
+    ? `I'll message you here instead of ${NOTIFICATION_CHANNEL_LABELS[phone_replaces]}.`
+    : null;
+
 export interface NotificationOfferPorts {
   currentUserId: () => string | undefined;
   readPermission: () => Promise<PushPermission>;
@@ -28,7 +37,9 @@ export interface NotificationOfferPorts {
   ) => Promise<void>;
   /** Show the system's own prompt, and register the phone if they agree. */
   askSystem: () => Promise<PushPermission>;
-  showOffer: () => void;
+  readOrder: () => Promise<ChatChannelOrder>;
+  /** Show the question; movesHere says which chat app a yes takes over from, when it does. */
+  showOffer: (movesHere: string | null) => void;
 }
 
 /** They said "Not now", or closed the offer: they may be asked once more, a week on. */
@@ -62,6 +73,10 @@ export function createNotificationOffer(ports: NotificationOfferPorts) {
   const canOffer = async (): Promise<boolean> =>
     (await ports.readPermission()) === "undecided";
 
+  /** What a yes changes for this person, to say beside the question; null when nothing moves. */
+  const movesHere = async (): Promise<string | null> =>
+    movesHereLine(await ports.readOrder());
+
   /** They said yes: show the system's prompt, and never offer again. */
   const accept = async (): Promise<"granted" | "denied" | "unavailable"> => {
     await record(offerAccepted);
@@ -80,10 +95,12 @@ export function createNotificationOffer(ports: NotificationOfferPorts) {
     if (!userId || !(await canOffer())) return;
     const state = await ports.readState(userId);
     if (state.isOff || !mayOffer(state)) return;
+    // Read before it counts: offline a yes could not reach the server, so the next opening asks.
+    const line = await movesHere();
     // Counted before it is shown: closing it, or the app, is a "Not now" too.
     await ports.updateState(userId, offeredOnce);
-    if (ports.currentUserId() === userId) ports.showOffer();
+    if (ports.currentUserId() === userId) ports.showOffer(line);
   };
 
-  return { canOffer, accept, decline, offerOnOpen };
+  return { canOffer, movesHere, accept, decline, offerOnOpen };
 }
