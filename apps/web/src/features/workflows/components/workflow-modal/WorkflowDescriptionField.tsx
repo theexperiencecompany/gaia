@@ -201,7 +201,6 @@ export default function WorkflowDescriptionField({
               onChange={field.onChange}
               toolNames={toolNames}
               renderMentionIcon={renderMentionIcon}
-              mentionRadius="sm"
               mentionRemovable={false}
               readOnly={isPreview}
               placeholder="E.g.: Every morning, check my unread emails for action items, review my calendar, then send me a 3-bullet briefing via Slack"

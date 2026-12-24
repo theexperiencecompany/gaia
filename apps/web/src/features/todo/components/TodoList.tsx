@@ -11,7 +11,6 @@ interface TodoListProps {
   selectedTodoId?: string;
   onTodoUpdate: (todoId: string, updates: TodoUpdate) => void;
   onTodoClick?: (todo: Todo) => void;
-  onRefresh?: () => void;
   onPrefetchWorkflow?: (todoId: string) => void;
   /** The element the list scrolls in; null until the parent has mounted it. */
   scrollElement: HTMLDivElement | null;
