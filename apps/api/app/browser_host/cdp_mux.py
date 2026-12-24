@@ -134,8 +134,8 @@ class CdpMux:
         self._attaching: dict[str, int] = {}
         self._withheld: list[CdpFrame] = []
         self._closed = asyncio.Event()
-        # Runs right before every command is written: a sleeping session wakes there (sleeping.py).
-        self.before_write: Callable[[], None] = _nothing
+        # Gets each command's method right before it is written: a sleeping session wakes there (sleeping.py).
+        self.before_write: Callable[[str], None] = _nothing
 
     async def start(self) -> None:
         """Open the connection and begin reading; every consumer shares what this returns."""
@@ -302,7 +302,7 @@ class CdpMux:
         # it), so the end of the read loop — not a None ws — is what says it is over.
         if ws is None or self._closed.is_set():
             raise CdpConnectionClosed(_CONNECTION_CLOSED)
-        self.before_write()
+        self.before_write(str(message.get("method", "")))
         await ws.send(json.dumps(message))
 
     async def _read_loop(self) -> None:
@@ -421,7 +421,7 @@ class CdpMux:
                 future.set_exception(exc)
 
 
-def _nothing() -> None:
+def _nothing(_method: str) -> None:
     """Do nothing before a write: the default for a connection nothing sleeps behind."""
 
 

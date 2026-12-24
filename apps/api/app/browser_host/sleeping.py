@@ -2,8 +2,9 @@
 
 They are stopped by signal, not by CDP's freeze: a frozen page sees itself hidden
 and stays so, a stopped one sees only a gap, as on a laptop that slept. Every
-command to the session wakes it first (CdpMux.before_write). Both the wake and the
-stop run without awaiting, so no command can land between a check and its signal.
+command that needs the session's pages wakes them first (CdpMux.before_write). Both
+the wake and the stop run without awaiting, so no command can land between a check
+and its signal.
 """
 
 from __future__ import annotations
@@ -30,6 +31,9 @@ from app.constants.browser import (
 from app.constants.log_tags import LogTag
 from shared.py.wide_events import log
 
+#: Answered by the browser itself, so a page sleeps through them: every open browser is asked
+#: these six times a minute, by the API's check on it and by the sandbox runner's.
+_NEEDS_NO_PAGE = frozenset({"Target.getTargets", "Target.getTargetInfo"})
 _REQUEST_SENT = "Network.requestWillBeSent"
 _REQUEST_ENDED = frozenset({"Network.loadingFinished", "Network.loadingFailed"})
 _FRAME_NAVIGATED = "Page.frameNavigated"
@@ -64,7 +68,7 @@ class PageSleeper:
         self._known: list[psutil.Process] | None = None
         self._known_until = 0.0
         self._task: asyncio.Task[None] | None = None
-        mux.before_write = self.note_use
+        mux.before_write = self._before_write
 
     @property
     def asleep(self) -> bool:
@@ -80,6 +84,10 @@ class PageSleeper:
         if self._task is not None:
             self._task.cancel()
         self._wake()
+
+    def _before_write(self, method: str) -> None:
+        if method not in _NEEDS_NO_PAGE:
+            self.note_use()
 
     def note_use(self) -> None:
         """Wake the pages and restart the quiet clock."""

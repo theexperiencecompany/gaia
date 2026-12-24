@@ -942,14 +942,14 @@ async def test_an_attach_or_detach_the_engine_never_answers_fails_like_a_call() 
 async def test_what_runs_before_a_write_runs_before_every_command_leaves() -> None:
     ws = _FakeWebSocket()
     mux = await _started_mux(ws)
-    sent_by_then: list[int] = []
-    mux.before_write = lambda: sent_by_then.append(len(ws.sent))
+    sent_by_then: list[tuple[str, int]] = []
+    mux.before_write = lambda method: sent_by_then.append((method, len(ws.sent)))
 
     await mux.forward({"id": 1, "method": "Page.navigate"}, lambda _frame: None)
     call = asyncio.create_task(mux.send_raw("Target.getTargets"))
     await asyncio.sleep(0)
 
-    assert sent_by_then == [0, 1]
+    assert sent_by_then == [("Page.navigate", 0), ("Target.getTargets", 1)]
     await mux.close()
     with pytest.raises(CdpConnectionClosed):
         await call

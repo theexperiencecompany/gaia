@@ -235,7 +235,9 @@ async def test_checking_on_a_sleeping_session_names_its_page_without_waking_it(
     uses = session.sleeper._uses
 
     info = await host.session_info(session.session_id)
+    listed = await cdp_call(session.mux, "Target.getTargets")
 
     assert (info.live, info.url, info.title) == (True, site, "ticking")
+    assert site in [target["url"] for target in listed["targetInfos"]]
     assert session.sleeper.asleep
     assert session.sleeper._uses == uses

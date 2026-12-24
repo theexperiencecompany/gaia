@@ -1268,7 +1268,7 @@ async def test_a_chromium_session_sleeps_when_unused_and_counts_requests_without
     session = await host.create_context(None)
 
     assert session.sleeper is not None
-    assert engine.before_write == session.sleeper.note_use
+    assert engine.before_write == session.sleeper._before_write
     assert engine.pages[session.target_id]["network"] == {
         "maxTotalBufferSize": 0,
         "maxResourceBufferSize": 0,
@@ -1417,23 +1417,4 @@ async def test_a_crash_that_is_not_a_sessions_page_opens_nothing(
     await _recovered(before)
 
     assert "Page.navigate" not in engine.methods
-    await host.stop()
-
-
-@pytest.mark.unit
-async def test_checking_on_a_chromium_session_asks_nothing_of_its_own_pages(
-    engine: FakeEngine,
-) -> None:
-    stub = StubEngine(kind=BrowserEngine.CHROMIUM)
-    host = make_host(stub, mux=engine)
-    session = await host.create_context(None)
-    stub.root_mux.responses["Target.getTargetInfo"] = {
-        "targetInfo": {"targetId": session.target_id, "url": "https://a.example/", "title": "A"}
-    }
-    asked = len(engine.calls)
-
-    info = await host.session_info(session.session_id)
-
-    assert (info.live, info.url, info.title) == (True, "https://a.example/", "A")
-    assert len(engine.calls) == asked
     await host.stop()
