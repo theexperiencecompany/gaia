@@ -11,7 +11,7 @@ import {
   conversationActions,
   useOpenedConversationSync,
 } from "@/features/chat/conversation-sync";
-import { useDraftStore } from "@/features/chat/draft-store";
+import { useDraft, useDraftStore } from "@/features/chat/draft-store";
 import {
   retryMessage,
   sendMessage,
@@ -43,7 +43,7 @@ export function ChatScreen() {
     (state) => state.activeConversationId,
   );
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const draft = useDraftStore((state) => state.draft);
+  const draft = useDraft();
   const setDraft = useDraftStore((state) => state.setDraft);
   const inputRef = useRef<TextInputRef>(null);
 
@@ -114,7 +114,6 @@ export function ChatScreen() {
     Keyboard.dismiss();
     showConversation(null);
     setDrawerOpen(false);
-    setDraft("");
     requestAnimationFrame(() => inputRef.current?.focus());
   };
 
@@ -122,14 +121,13 @@ export function ChatScreen() {
     Keyboard.dismiss();
     showConversation(id);
     setDrawerOpen(false);
-    setDraft("");
   };
 
   if (!session) return null;
 
-  const isNewChat = activeId === null;
-  const loadingConversation =
-    !isNewChat && rows.length === 0 && opened.isLoading;
+  // Only a new chat, or one known to be empty, starts with a greeting.
+  const isEmpty = activeId === null || opened.isSuccess;
+  const unloaded = opened.isError && !opened.isFetching ? "failed" : "loading";
 
   return (
     <ChatDrawer
@@ -148,7 +146,8 @@ export function ChatScreen() {
       <View style={styles.root} testID="chat-screen">
         <ChatThread
           rows={rows}
-          emptyMode={loadingConversation ? "loading" : "new"}
+          emptyMode={isEmpty ? "new" : unloaded}
+          onReload={() => void opened.refetch()}
           draft={draft}
           onChangeDraft={setDraft}
           onSend={handleSend}
