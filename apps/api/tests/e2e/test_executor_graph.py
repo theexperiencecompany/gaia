@@ -333,6 +333,22 @@ class TestTermination:
         thread = cast("list[AnyMessage]", [event.message for event in run.events])
         assert review_outcome(thread).asked == "Which night works?"
 
+    @pytest.mark.parametrize("finishes", [True, False], ids=["and a finish", "alone"])
+    async def test_a_question_asked_before_other_work_still_ends_the_run_waiting_on_it(
+        self, finishes: bool
+    ):
+        """Regression: with a call after it in its turn the question was missed, and a refused finish read as done."""
+        question = {"question": "Which night works?", "about": "the booking"}
+        turn = [call(ASK_USER_TOOL_NAME, question, "a1"), plan("late")]
+        if finishes:
+            turn.append(call("finish_task", {"result": "Booked.", "outcome": "done"}, "f1"))
+        async with executor_graph([turn, "unreachable"]) as graph:
+            run = await run_graph(graph, "book me a table")
+
+        assert "unreachable" not in run.final_text()
+        review = review_outcome(cast("list[AnyMessage]", [event.message for event in run.events]))
+        assert (review.asked, review.declared) == ("Which night works?", None)
+
     async def test_a_plain_answer_with_no_work_is_sent_back_until_it_works_or_asks(self):
         # Zero tool calls on a delegated task is the "one lookup then assert a
         # conclusion" shape the finish gate exists to catch.
