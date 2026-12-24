@@ -115,7 +115,7 @@ async def test_a_no_is_kept_in_the_users_words_for_the_chat_that_asked(
 
     await tell_task_no(_card(task, feedback=feedback), outcome)
 
-    said = TaskAnswer(note=note, conversation_id=CHAT)
+    said = TaskAnswer(note=note, conversation_id=CHAT, answered=feedback)
     assert await _kept(world, task) == [("approval:ap_1", said.model_dump())]
 
 
