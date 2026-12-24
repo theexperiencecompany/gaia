@@ -1,7 +1,7 @@
 """The one writer of a subscription's local state.
 
-Every source of a billing change (Dodo's webhooks, the user's own cancel, payment
-verification reconciling with Dodo) is reduced to a SubscriptionEvent and applied here, so
+Every source of a billing change (a seller's webhooks, the user's own cancel, payment
+verification asking the seller) is reduced to a SubscriptionEvent and applied here, so
 nothing else writes status, billing dates, the plan-cache drop, subscription:* analytics or
 the automation pause and resume: three call sites each doing their own version left a
 recovered subscription lapsed and double-counted a replayed activation.
@@ -40,7 +40,7 @@ from app.models.payment_models import (
     SubscriptionStatus,
     SubscriptionUpdate,
 )
-from app.models.webhook_models import DodoSubscriptionData
+from app.models.subscription_snapshot import SubscriptionSnapshot
 from app.services.analytics_service import identify_user, track_subscription_event
 from app.services.payments.plan_cache import invalidate_plan_cache
 from app.services.payments.revenue_properties import subscription_revenue_properties
@@ -85,13 +85,13 @@ class SubscriptionEventKind(StrEnum):
 class SubscriptionEvent:
     """One reported change.
 
-    occurred_at is the source's clock (Dodo's event timestamp, or the moment
-    Dodo answered a direct call), which is what orders it against the row.
+    occurred_at is the source's clock (the seller's event timestamp, or the moment
+    it answered a direct call), which is what orders it against the row.
     """
 
     kind: SubscriptionEventKind
     occurred_at: datetime
-    data: DodoSubscriptionData
+    data: SubscriptionSnapshot
 
 
 class SubscriptionEventOutcome(StrEnum):
@@ -113,7 +113,7 @@ class SubscriptionEventResult:
     user_id: str | None
 
 
-async def resolve_subscription_owner(sub_data: DodoSubscriptionData) -> str | None:
+async def resolve_subscription_owner(data: SubscriptionSnapshot) -> str | None:
     """Return the GAIA user this subscription belongs to.
 
     Checkout stamps the user id into metadata; the customer email is the
@@ -121,37 +121,37 @@ async def resolve_subscription_owner(sub_data: DodoSubscriptionData) -> str | No
     Callers acting on a client-supplied subscription id must compare this
     against the authenticated user before activating anything.
     """
-    if sub_data.metadata.user_id:
-        return sub_data.metadata.user_id
+    if data.user_id:
+        return data.user_id
+    if data.payer_email is None:
+        return None
 
-    user = await user_repository.get_by_email(sub_data.customer.email)
+    user = await user_repository.get_by_email(data.payer_email)
     return str(user.id) if user else None
 
 
-def _active_state(data: DodoSubscriptionData) -> SubscriptionUpdate:
+def _active_state(data: SubscriptionSnapshot) -> SubscriptionUpdate:
     """Active with the billing dates the event carries.
 
     A date is set only when the event carries it: the repository writes only the
     update's set fields, so a date the event omits must stay out of the update
     rather than write null over the stored value.
     """
-    desired = SubscriptionUpdate(
-        status=SubscriptionStatus.ACTIVE, customer_id=data.customer.customer_id
-    )
+    desired = SubscriptionUpdate(status=SubscriptionStatus.ACTIVE, customer_id=data.customer_id)
     if data.next_billing_date is not None:
         desired.next_billing_date = data.next_billing_date
     if data.previous_billing_date is not None:
         desired.previous_billing_date = data.previous_billing_date
     if data.discount_id is not None:
         desired.discount_id = data.discount_id
-    if "cancel_at_next_billing_date" in data.model_fields_set:
+    if data.cancel_at_next_billing_date is not None:
         # A renewal after a cancel was taken back is what tells us it no longer ends.
         desired.cancel_at_next_billing_date = data.cancel_at_next_billing_date
         desired.cancelled_at = data.cancelled_at
     return desired
 
 
-def _cancelled_state(data: DodoSubscriptionData) -> SubscriptionUpdate:
+def _cancelled_state(data: SubscriptionSnapshot) -> SubscriptionUpdate:
     """Build the update for a cancel: scheduled cancels keep Pro until expiry.
 
     A cancel scheduled for period end keeps the user on Pro until
@@ -159,11 +159,12 @@ def _cancelled_state(data: DodoSubscriptionData) -> SubscriptionUpdate:
     payload's own status is never trusted here — a scheduled cancel reporting
     "cancelled" would downgrade early.
     """
+    is_scheduled = bool(data.cancel_at_next_billing_date)
     desired = SubscriptionUpdate(
-        cancel_at_next_billing_date=data.cancel_at_next_billing_date,
-        customer_id=data.customer.customer_id,
+        cancel_at_next_billing_date=is_scheduled,
+        customer_id=data.customer_id,
     )
-    if not data.cancel_at_next_billing_date:
+    if not is_scheduled:
         desired.status = SubscriptionStatus.CANCELLED
     if data.cancelled_at:
         desired.cancelled_at = data.cancelled_at
@@ -172,30 +173,30 @@ def _cancelled_state(data: DodoSubscriptionData) -> SubscriptionUpdate:
     return desired
 
 
-def _lapsed_state(status: SubscriptionStatus, data: DodoSubscriptionData) -> SubscriptionUpdate:
-    return SubscriptionUpdate(status=status, customer_id=data.customer.customer_id)
+def _lapsed_state(status: SubscriptionStatus, data: SubscriptionSnapshot) -> SubscriptionUpdate:
+    return SubscriptionUpdate(status=status, customer_id=data.customer_id)
 
 
-def _plan_changed_state(data: DodoSubscriptionData) -> SubscriptionUpdate:
+def _plan_changed_state(data: SubscriptionSnapshot) -> SubscriptionUpdate:
     return SubscriptionUpdate(
         product_id=data.product_id,
         quantity=data.quantity,
         recurring_pre_tax_amount=data.recurring_pre_tax_amount,
-        customer_id=data.customer.customer_id,
+        customer_id=data.customer_id,
     )
 
 
-def _cancel_withdrawn_state(data: DodoSubscriptionData) -> SubscriptionUpdate:
+def _cancel_withdrawn_state(data: SubscriptionSnapshot) -> SubscriptionUpdate:
     """Build the update for a scheduled cancel taken back; the status never moved, so it stays out."""
     return SubscriptionUpdate(
         cancel_at_next_billing_date=False,
         cancelled_at=None,
-        customer_id=data.customer.customer_id,
+        customer_id=data.customer_id,
     )
 
 
 # What each event kind says the row should now have.
-DESIRED_STATE: dict[SubscriptionEventKind, Callable[[DodoSubscriptionData], SubscriptionUpdate]] = {
+DESIRED_STATE: dict[SubscriptionEventKind, Callable[[SubscriptionSnapshot], SubscriptionUpdate]] = {
     SubscriptionEventKind.ACTIVATED: _active_state,
     SubscriptionEventKind.RENEWED: _active_state,
     SubscriptionEventKind.CANCELLED: _cancelled_state,
@@ -363,7 +364,7 @@ async def _create_row(event: SubscriptionEvent) -> SubscriptionEventResult | Non
         SubscriptionDocument(
             dodo_subscription_id=data.subscription_id,
             user_id=user_id,
-            customer_id=data.customer.customer_id,
+            customer_id=data.customer_id,
             product_id=data.product_id,
             status=SubscriptionStatus.ACTIVE,
             quantity=data.quantity,

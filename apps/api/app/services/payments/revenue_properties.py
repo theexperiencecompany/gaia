@@ -11,7 +11,8 @@ Dodo collecting none, so the whole amount is pre-tax.
 from dataclasses import dataclass
 
 from app.constants.log_tags import LogTag
-from app.models.webhook_models import DodoPaymentData, DodoSubscriptionData
+from app.models.subscription_snapshot import SubscriptionSnapshot
+from app.models.webhook_models import DodoPaymentData
 from app.utils.money import to_major_units
 from shared.py.wide_events import log
 
@@ -57,7 +58,7 @@ def payment_revenue_properties(payment: DodoPaymentData) -> PaymentRevenue:
     )
 
 
-def subscription_revenue_properties(data: DodoSubscriptionData) -> SubscriptionRevenue:
+def subscription_revenue_properties(data: SubscriptionSnapshot) -> SubscriptionRevenue:
     """Pre-tax recurring price in the subscription's own currency."""
     return SubscriptionRevenue(
         amount_charged_pre_tax=float(to_major_units(data.recurring_pre_tax_amount, data.currency)),

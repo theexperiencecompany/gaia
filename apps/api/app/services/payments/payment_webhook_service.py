@@ -25,6 +25,7 @@ from app.models.webhook_models import (
 )
 from app.services.account_fs import schedule_account_sync
 from app.services.analytics_service import capture
+from app.services.payments.dodo_snapshot import dodo_snapshot
 from app.services.payments.revenue_properties import payment_revenue_properties
 from app.services.payments.subscription_events import (
     SubscriptionEvent,
@@ -447,7 +448,9 @@ class PaymentWebhookService:
 
         kind = SUBSCRIPTION_EVENT_KINDS[DodoWebhookEventType(event.type)]
         applied = await apply_subscription_event(
-            SubscriptionEvent(kind=kind, occurred_at=event.occurred_at, data=sub_data)
+            SubscriptionEvent(
+                kind=kind, occurred_at=event.occurred_at, data=dodo_snapshot(sub_data)
+            )
         )
         status, message = self._reply_for(applied.outcome, event, kind)
         return DodoWebhookProcessingResult(
