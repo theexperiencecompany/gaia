@@ -1,7 +1,7 @@
 """Subscription event rules: apps/api/app/services/payments/subscription_events.py:149-205,173,376.
 
-Rules: (1) a cancel scheduled for period end never changes the status, whatever status the payload
-reports, and an immediate cancel sets CANCELLED; (2) an event stamped the same instant as the row's
+Rules: (1) a cancel scheduled for period end never changes the status, and an immediate cancel sets
+CANCELLED; (2) an event stamped the same instant as the row's
 last event is applied, only a strictly older one is stale, and a row with no last event is never
 stale; (3) a plan change owes no workflow pause/resume and no paid-state sync.
 Why: Terms promise Pro until the period ends (an early downgrade is a refund complaint); two Dodo
@@ -32,14 +32,12 @@ from app.services.payments.subscription_events import (
 )
 
 _EPOCH = datetime(2026, 1, 1, tzinfo=UTC)
-_PAYLOAD_STATUSES = tuple(status.value for status in SubscriptionStatus)
 
 
-def _data(*, scheduled: bool, payload_status: str) -> SimpleNamespace:
+def _data(*, scheduled: bool) -> SimpleNamespace:
     return SimpleNamespace(
         cancel_at_next_billing_date=scheduled,
-        status=payload_status,
-        customer=SimpleNamespace(customer_id="cus_1"),
+        customer_id="cus_1",
         cancelled_at=None,
         next_billing_date=None,
         subscription_id="sub_1",
@@ -49,11 +47,10 @@ def _data(*, scheduled: bool, payload_status: str) -> SimpleNamespace:
     )
 
 
-def cancel_keeps_pro_until_expiry(scheduled: bool, payload_status_index: int) -> None:
+def cancel_keeps_pro_until_expiry(scheduled: bool) -> None:
     """Check a scheduled cancel leaves the status alone and an immediate one cancels it."""
-    assert 0 <= payload_status_index < len(_PAYLOAD_STATUSES)
     scheduled = realize(scheduled)
-    data = _data(scheduled=scheduled, payload_status=_PAYLOAD_STATUSES[payload_status_index])
+    data = _data(scheduled=scheduled)
     desired = _cancelled_state(data)
     assert desired.cancel_at_next_billing_date is scheduled
     if scheduled:
@@ -77,7 +74,7 @@ def plan_change_owes_nothing(quantity: int, amount: int) -> None:
     """Check a plan change sets no status or cancel flag, so it owes no pause, resume or sync."""
     assert 0 <= quantity <= 10**3
     assert 0 <= amount <= 10**9
-    data = _data(scheduled=False, payload_status="active")
+    data = _data(scheduled=False)
     data.quantity, data.recurring_pre_tax_amount = realize(quantity), realize(amount)
     changes: SubscriptionUpdate = _plan_changed_state(data)
     assert not {"status", "cancel_at_next_billing_date"} & changes.model_fields_set

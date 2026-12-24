@@ -53,6 +53,7 @@ from app.models.payment_models import (
     UserSubscriptionStatus,
 )
 from app.models.webhook_models import DodoSubscriptionData
+from app.services.payments.dodo_snapshot import dodo_snapshot
 from app.services.payments.plan_cache import invalidate_plan_cache
 from app.services.payments.subscription_events import (
     SubscriptionEvent,
@@ -381,8 +382,10 @@ class DodoPaymentService:
             SubscriptionEvent(
                 kind=SubscriptionEventKind.CANCELLED,
                 occurred_at=datetime.now(UTC),
-                data=DodoSubscriptionData.model_validate(
-                    {**updated.model_dump(mode="json"), "cancel_at_next_billing_date": True}
+                data=dodo_snapshot(
+                    DodoSubscriptionData.model_validate(
+                        {**updated.model_dump(mode="json"), "cancel_at_next_billing_date": True}
+                    )
                 ),
             )
         )
@@ -444,7 +447,8 @@ class DodoPaymentService:
             )
             return None
 
-        owner_id = await resolve_subscription_owner(sub_data)
+        snapshot = dodo_snapshot(sub_data)
+        owner_id = await resolve_subscription_owner(snapshot)
         if owner_id != user_id:
             log.audit(
                 "payment verification refused",
@@ -458,7 +462,7 @@ class DodoPaymentService:
             SubscriptionEvent(
                 kind=SubscriptionEventKind.ACTIVATED,
                 occurred_at=datetime.now(UTC),
-                data=sub_data,
+                data=snapshot,
             )
         )
         return await subscription_repository.get_latest_active_for_user(user_id)

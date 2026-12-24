@@ -26,7 +26,9 @@ from app.models.outbox_models import (
     SubscriptionWelcomeEmail,
 )
 from app.models.payment_models import SubscriptionDocument
+from app.models.subscription_snapshot import SubscriptionSnapshot
 from app.models.webhook_models import DodoSubscriptionData
+from app.services.payments.dodo_snapshot import dodo_snapshot
 from app.services.payments.payment_service import DodoPaymentService
 from app.services.payments.subscription_events import (
     DESIRED_STATE,
@@ -305,8 +307,10 @@ EVENTS_MODULE = "app.services.payments.subscription_events"
 NOW = datetime(2025, 3, 2, tzinfo=UTC)
 
 
-def _sub_data(**overrides: Any) -> DodoSubscriptionData:
-    return DodoSubscriptionData.model_validate({**SUBSCRIPTION_DATA_PAYLOAD, **overrides})
+def _sub_data(**overrides: Any) -> SubscriptionSnapshot:
+    return dodo_snapshot(
+        DodoSubscriptionData.model_validate({**SUBSCRIPTION_DATA_PAYLOAD, **overrides})
+    )
 
 
 def _apply(kind: SubscriptionEventKind, **overrides: Any):

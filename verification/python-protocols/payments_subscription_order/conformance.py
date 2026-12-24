@@ -16,6 +16,7 @@ from harness.traces import Behaviour, Step
 
 from app.models.webhook_models import DodoSubscriptionData
 from app.services.payments import subscription_events
+from app.services.payments.dodo_snapshot import dodo_snapshot
 from app.services.payments.subscription_events import (
     SubscriptionEvent,
     SubscriptionEventKind,
@@ -28,23 +29,25 @@ SUBSCRIPTION_ID = "sub_order"
 START = datetime(2026, 12, 18, 10, 0, tzinfo=UTC)
 KIND = {"active": SubscriptionEventKind.ACTIVATED, "on_hold": SubscriptionEventKind.ON_HOLD}
 CLOCK = {"seed": 0, "old": 1, "new": 2}
-DATA = DodoSubscriptionData.model_validate(
-    {
-        "subscription_id": SUBSCRIPTION_ID,
-        "product_id": "pdt_pro",
-        "customer": {"customer_id": "cus_1", "email": "payer@example.com", "name": "P"},
-        "billing": {"country": "US"},
-        "status": "active",
-        "currency": "USD",
-        "quantity": 1,
-        "recurring_pre_tax_amount": 3000,
-        "payment_frequency_count": 1,
-        "payment_frequency_interval": "Month",
-        "subscription_period_count": 10,
-        "subscription_period_interval": "Year",
-        "created_at": START,
-        "metadata": {"user_id": USER_ID},
-    }
+DATA = dodo_snapshot(
+    DodoSubscriptionData.model_validate(
+        {
+            "subscription_id": SUBSCRIPTION_ID,
+            "product_id": "pdt_pro",
+            "customer": {"customer_id": "cus_1", "email": "payer@example.com", "name": "P"},
+            "billing": {"country": "US"},
+            "status": "active",
+            "currency": "USD",
+            "quantity": 1,
+            "recurring_pre_tax_amount": 3000,
+            "payment_frequency_count": 1,
+            "payment_frequency_interval": "Month",
+            "subscription_period_count": 10,
+            "subscription_period_interval": "Year",
+            "created_at": START,
+            "metadata": {"user_id": USER_ID},
+        }
+    )
 )
 
 #: The model's report actions and the gate the real code parks on for each.

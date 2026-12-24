@@ -25,7 +25,9 @@ import pytest
 from app.constants.payments import SubscriptionWorkflowSync
 from app.models.outbox_models import SubscriptionAutomationSync
 from app.models.payment_models import SubscriptionDocument, SubscriptionStatus, SubscriptionUpdate
+from app.models.subscription_snapshot import SubscriptionSnapshot
 from app.models.webhook_models import DodoSubscriptionData
+from app.services.payments.dodo_snapshot import dodo_snapshot
 from app.services.payments.subscription_events import (
     SubscriptionEvent,
     SubscriptionEventKind,
@@ -43,8 +45,8 @@ ACTIVATED_AT = datetime(2025, 3, 2, tzinfo=UTC)
 EXPIRED_AT = datetime(2025, 3, 3, tzinfo=UTC)
 
 
-def _subscription_data(status: str) -> DodoSubscriptionData:
-    return DodoSubscriptionData.model_validate(
+def _subscription_data(status: str) -> SubscriptionSnapshot:
+    data = DodoSubscriptionData.model_validate(
         {
             "subscription_id": SUBSCRIPTION_ID,
             "product_id": "prod_abc123",
@@ -68,6 +70,7 @@ def _subscription_data(status: str) -> DodoSubscriptionData:
             "metadata": {"user_id": USER_ID},
         }
     )
+    return dodo_snapshot(data)
 
 
 def _lapsed_row() -> SubscriptionDocument:
