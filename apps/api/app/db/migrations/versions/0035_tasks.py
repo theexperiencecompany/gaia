@@ -1,9 +1,9 @@
 """Create the tasks tables: one task whoever does it, and a row for everything that starts one.
 
-They replace todos, workflows and reminders. 0035 fills them; nothing here touches the old tables.
+They replace todos, workflows and reminders. 0036 fills them; nothing here touches the old tables.
 
-Revision ID: 0034_tasks
-Revises: 0033_whose_words
+Revision ID: 0035_tasks
+Revises: 0034_llm_call_profile
 Create Date: 2026-12-22
 """
 
@@ -15,8 +15,8 @@ from sqlalchemy.dialects import postgresql
 
 from app.db.tables.touch import touch_trigger
 
-revision: str = '0034_tasks'
-down_revision: str | Sequence[str] | None = '0033_whose_words'
+revision: str = '0035_tasks'
+down_revision: str | Sequence[str] | None = '0034_llm_call_profile'
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

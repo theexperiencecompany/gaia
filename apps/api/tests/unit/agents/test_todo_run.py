@@ -170,6 +170,9 @@ async def test_the_run_is_logged_as_started_only_once_the_chat_is_its_own(seams:
         finished = await run_on_executor(replace(REQUEST, on_started=started))
 
     assert seams.order == ["started", "wake", "run"]
+    # Its calls are booked under its wake, where the turn that reports it will be too.
+    configurable = last_await(run).kwargs["configurable"]
+    assert configurable["booked_request_id"] == "run-conv:todo:run_1"
     dispatched = last_await(run).kwargs["run"]
     assert dispatched.task_id == seams.task_ids[0]
     assert UUID(dispatched.task_id).version == 4
@@ -723,6 +726,7 @@ class TestARunThatFinishedHandsItsResultOn:
             "user_id": "user-1",
             "stream_id": "s",
             "root_request_id": "root-run",
+            "booked_request_id": "run-conv:todo:run_1",
         }
         run = kwargs["run"]
         task_id = seams.task_ids[-1]

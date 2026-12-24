@@ -1,10 +1,9 @@
 """Rolling daily + monthly USD cost budgets for tier enforcement.
 
-Day and month Redis keys accumulate real LLM USD cost per user.
-LLMAccountingMiddleware.aafter_model increments both windows after every
-model call; ainvoke_structured prices auxiliary one-shot calls the same way
-but with charge_to_budget=False, so background work never eats the user's
-allowance. The chat endpoint checks the daily window before running the
+Day and month Redis keys accumulate real LLM USD cost per user. The recorder
+(app.services.llm_metering) increments both windows as each charged call is
+answered; a helper's call is never charged, so background work never eats the
+user's allowance. The chat endpoint checks the daily window before running the
 agent (429 wall); awrap_model_call checks it plus the per-request token
 ceiling as the backstop. Pro also has a monthly window, billing day to
 billing day: reaching it stops usage the same way until it resets.
@@ -154,14 +153,11 @@ async def record_model_call_usage(
     user_id: str | None,
     spend: ModelCallSpend,
     root_request_id: str | None,
-    *,
-    charge_to_budget: bool,
 ) -> None:
-    """Record one model call's spend and tokens in a single Redis round trip.
+    """Record one charged call's spend and tokens in a single Redis round trip.
 
-    charge_to_budget decides whether spend counts against the user's allowance: the agent
-    middleware charges, aux one-shot calls do not. The durable per-call record is the
-    llm_calls ledger row, written by the metering seam, not here.
+    Only charged calls come here: what a call the user never pays for cost is on its
+    llm_calls ledger row, the durable record of every call.
     """
     # The request ceiling bounds runaway loops, not cache economics: a cached
     # prefix rides nearly every call in a turn, so counting it trips the wall
@@ -169,9 +165,7 @@ async def record_model_call_usage(
     billable_tokens = _billable_request_tokens(
         spend.input_tokens, spend.cached_tokens, spend.output_tokens
     )
-    charged_user_id = (
-        user_id if charge_to_budget and _is_charged_spend(user_id, spend.cost) else None
-    )
+    charged_user_id = user_id if _is_charged_spend(user_id, spend.cost) else None
     token_request_id = root_request_id if billable_tokens > 0 else None
     if charged_user_id is None and token_request_id is None:
         return

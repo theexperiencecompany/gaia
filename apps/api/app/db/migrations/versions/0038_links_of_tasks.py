@@ -5,12 +5,12 @@ A permission for one goes with it. Of a workflow's several chats only its newest
 back cannot name it on the others again. Search starts from the vectors the to-dos already had.
 Nothing goes back to Mongo from here, so writes are no longer logged for it.
 
-Revision ID: 0037_links_of_tasks
-Revises: 0036_playbooks_of_tasks
+Revision ID: 0038_links_of_tasks
+Revises: 0037_playbooks_of_tasks
 Create Date: 2026-12-22
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import NamedTuple
 
 from alembic import op
@@ -21,8 +21,8 @@ from sqlalchemy.dialects import postgresql
 from app.db.tables.rollback_log import CREATE_FUNCTIONS, LOG_CHANGE, MONGO_DOCUMENT_ID, attach_trigger
 from app.db.tables.touch import touch_trigger
 
-revision: str = "0037_links_of_tasks"
-down_revision: str | Sequence[str] | None = "0036_playbooks_of_tasks"
+revision: str = "0038_links_of_tasks"
+down_revision: str | Sequence[str] | None = "0037_playbooks_of_tasks"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -60,7 +60,7 @@ _INDEXES = {
     ),
     "user_standing_permissions": ("ix_user_standing_permissions_{}_user_id",),
 }
-#: The columns a task's one column replaced, filled by 0035.
+#: The columns a task's one column replaced, filled by 0036.
 _OLD_NAMES = (
     _Key("conversations", "todo_id", "todos"),
     _Key("conversations", "workflow_id", "workflows"),
@@ -111,6 +111,21 @@ _TOLD_OF_OLD = (
     WHERE source = 'task'
     """,
 )
+#: What a model call is for besides a task.
+_OTHER_JOBS = (
+    "app_setup",
+    "brief",
+    "chat",
+    "email_thread",
+    "event_gate",
+    "inbox_desk",
+    "indexing",
+    "meeting_prep",
+    "memory",
+    "onboarding",
+    "search",
+    "unattributed",
+)
 #: What tasks took over from, kept one release so this one can be undone.
 _RETIRED = (
     "canvas_embeddings",
@@ -144,6 +159,7 @@ def upgrade() -> None:
     for statement in _TOLD_OF_TASKS:
         op.execute(statement)
     _brief_items_come_from("'ask', 'task'")
+    _calls_were_for(("todo", "workflow"), now=("task",))
     _rename_constraint(
         "user_standing_permissions",
         _PERMISSION_CHECK.format("todo"),
@@ -300,6 +316,7 @@ def _name_the_old_again() -> None:
         postgresql_where=sa.text("todo_id IS NOT NULL"),
     )
     _brief_items_come_from("'ask', 'task', 'todo', 'workflow'")
+    _calls_were_for(("task",), now=("todo", "workflow"))
     for statement in _TOLD_OF_OLD:
         op.execute(statement)
     for source, name in (("workflow", "from_a_workflow"), ("todo", "from_a_todo")):
@@ -320,6 +337,20 @@ def _brief_items_come_from(sources: str) -> None:
     name = "pending_brief_items_source_check"
     _breaking("ban-drop-constraint", f"ALTER TABLE pending_brief_items DROP CONSTRAINT {name}")
     op.create_check_constraint(op.f(name), "pending_brief_items", f"source IN ({sources})")
+
+
+def _calls_were_for(was: tuple[str, ...], *, now: tuple[str, ...]) -> None:
+    """Book the model calls made for was under the first of now, and hold a call to the jobs there are now."""
+    name = "llm_calls_job_check"
+    _breaking("ban-drop-constraint", f"ALTER TABLE llm_calls DROP CONSTRAINT {name}")
+    op.execute(f"UPDATE llm_calls SET job = '{now[0]}' WHERE job IN ({_listed(was)})")
+    op.create_check_constraint(
+        op.f(name), "llm_calls", f"job IN ({_listed(sorted((*_OTHER_JOBS, *now)))})"
+    )
+
+
+def _listed(values: Iterable[str]) -> str:
+    return ", ".join(f"'{value}'" for value in values)
 
 
 def _waits_name_chats_and_tasks() -> None:
@@ -375,7 +406,7 @@ def _waits_name_all_they_did() -> None:
 def _shape_waits(subjects: Mapping[str, str], waiters: Mapping[str, str]) -> None:
     """Hold waits to these conditions and waiters, each with the column that names its row."""
     for column, named in (("condition", subjects), ("waiter", waiters)):
-        listed = ", ".join(f"'{value}'" for value in named)
+        listed = _listed(named)
         shape = "subject" if column == "condition" else "waiter"
         _breaking("ban-drop-constraint", f"ALTER TABLE waits DROP CONSTRAINT waits_{column}_check")
         op.create_check_constraint(op.f(f"waits_{column}_check"), "waits", f"{column} IN ({listed})")

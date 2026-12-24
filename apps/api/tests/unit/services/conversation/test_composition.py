@@ -161,7 +161,9 @@ async def test_the_instant_reaction_lands_on_the_message_and_reaches_every_clien
     await RuntimeEffects(log, frames, lambda: PORTS)._react("c1", USER_ID, "u1")
     log.state.assert_awaited_once_with("c1", USER_ID)
     log.read_after.assert_awaited_once_with("c1", USER_ID, 0)
-    decide.assert_awaited_once_with("text of u1", "How was the trip?", ConversationSource.WEB)
+    decide.assert_awaited_once_with(
+        "text of u1", "How was the trip?", ConversationSource.WEB, user_id=USER_ID
+    )
     log.react_once.assert_awaited_once_with(
         "c1", USER_ID, "u1", Reaction(emoji="\U0001f44d", by=ReactionBy.JEV)
     )
@@ -199,7 +201,9 @@ async def test_the_reaction_reads_the_named_message_and_the_last_reply_before_it
     monkeypatch.setattr(composition, "decide_reaction", decide)
     log = _reacting_log(5, recent)
     await RuntimeEffects(log, MagicMock(), lambda: PORTS)._react("c1", USER_ID, "u1")
-    decide.assert_awaited_once_with("text of u1", "How was the trip?", ConversationSource.WEB)
+    decide.assert_awaited_once_with(
+        "text of u1", "How was the trip?", ConversationSource.WEB, user_id=USER_ID
+    )
     log.react_once.assert_not_awaited()
 
 
@@ -210,7 +214,7 @@ async def test_a_message_that_opens_the_conversation_reacts_with_no_previous_rep
     monkeypatch.setattr(composition, "decide_reaction", decide)
     log = _reacting_log(1, [logged(1, user("u1"))])
     await RuntimeEffects(log, MagicMock(), lambda: PORTS)._react("c1", USER_ID, "u1")
-    decide.assert_awaited_once_with("text of u1", "", ConversationSource.WEB)
+    decide.assert_awaited_once_with("text of u1", "", ConversationSource.WEB, user_id=USER_ID)
 
 
 async def test_the_instant_reaction_emits_its_decision_and_latency(

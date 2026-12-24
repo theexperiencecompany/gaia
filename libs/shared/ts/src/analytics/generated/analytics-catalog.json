@@ -698,6 +698,32 @@
             "title": "Feature",
             "type": "string"
           },
+          "job": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Job"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Step"
+          },
           "agent_name": {
             "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Agent Name",
@@ -754,6 +780,11 @@
             "title": "Cached Tokens",
             "type": "integer"
           },
+          "cache_write_tokens": {
+            "default": 0,
+            "title": "Cache Write Tokens",
+            "type": "integer"
+          },
           "reasoning_tokens": {
             "title": "Reasoning Tokens",
             "type": "integer"
@@ -769,7 +800,9 @@
           "cost_source": {
             "enum": [
               "provider",
-              "table"
+              "table",
+              "estimated",
+              "unpriced"
             ],
             "title": "Cost Source",
             "type": "string"
