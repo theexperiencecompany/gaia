@@ -3,8 +3,8 @@
 Each sender's conclusion and days come along, so no user is told the same thing about a sender
 again. What the file said of people and recurring mail goes: nothing reads it any more.
 
-Revision ID: 0030_mail_senders
-Revises: 0029_mail_threads
+Revision ID: 0031_mail_senders
+Revises: 0030_mail_threads
 Create Date: 2026-12-23
 """
 
@@ -17,8 +17,8 @@ import sqlalchemy as sa
 
 from app.db.tables.touch import touch_trigger
 
-revision: str = "0030_mail_senders"
-down_revision: str | Sequence[str] | None = "0029_mail_threads"
+revision: str = "0031_mail_senders"
+down_revision: str | Sequence[str] | None = "0030_mail_threads"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

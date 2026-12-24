@@ -6,6 +6,7 @@ followed by 8 random bytes.
 """
 
 from datetime import datetime
+import hashlib
 import os
 import re
 import time
@@ -20,6 +21,12 @@ def new_object_id() -> str:
     """Return a fresh id in ObjectId format, ordered by its creation second."""
     seconds = int(time.time()).to_bytes(_TIMESTAMP_BYTES, "big")
     return (seconds + os.urandom(_RANDOM_BYTES)).hex()
+
+
+def object_id_from(key: str, at: datetime) -> str:
+    """Return the one id a fact named key has, ordered by the second it happened: the same fact never gets two."""
+    named = hashlib.sha256(key.encode()).digest()[:_RANDOM_BYTES]
+    return (int(at.timestamp()).to_bytes(_TIMESTAMP_BYTES, "big") + named).hex()
 
 
 def is_object_id(value: str) -> bool:

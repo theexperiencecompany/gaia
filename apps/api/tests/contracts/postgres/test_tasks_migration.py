@@ -18,9 +18,9 @@ from tests.helpers import create_test_engine, worker_database_url
 from app.db.schema_migrations import CONNECTION_ATTRIBUTE, alembic_config
 from app.db.tables.rollback_log import LOG_CHANGE, MONGO_DOCUMENT_ID
 
-fill = import_module("app.db.migrations.versions.0026_fill_tasks")
+fill = import_module("app.db.migrations.versions.0027_fill_tasks")
 
-BEFORE = "0024_mobile_devices"
+BEFORE = "0025_whose_words"
 LA = "6812f0b3c9a14e2b7d5a9b01"
 CALL_1 = "6812f0b3c9a14e2b7d5a9c01"
 CALL_2 = "6812f0b3c9a14e2b7d5a9c02"
@@ -604,7 +604,7 @@ async def test_a_move_that_loses_anything_changes_nothing(db: AsyncEngine) -> No
         todo = await _todo(connection, 1)
         await _workflow(connection, "wf_1")
     without_workflows = tuple(s for s in fill._FILL if s != fill._WORKFLOWS)
-    await _upgrade(db, "0025_tasks")
+    await _upgrade(db, "0026_tasks")
     with pytest.raises(DBAPIError, match="workflows not moved: 1"):
         await _run_each(db, without_workflows)
     assert await _task(db, todo) is None
@@ -874,7 +874,7 @@ async def test_a_run_loses_what_it_said_of_its_playbook_and_keeps_what_it_did(
         "t2": {**step, "when": "$last_run.GMAIL_FETCH_EMAILS.id"},
         "t3": {"id": "who", "pick": {"$ask": "Whom?"}},
     }
-    await _upgrade(db, "0032_no_sources_file")
+    await _upgrade(db, "0033_no_sources_file")
     async with db.begin() as connection:
         for task in playbooks:
             await _put(
@@ -918,7 +918,7 @@ async def test_a_run_loses_what_it_said_of_its_playbook_and_keeps_what_it_did(
                 "updated_at": MADE,
             }
             await _put(connection, "playbooks", values)
-        await connection.run_sync(_back, "0032_no_sources_file")
+        await connection.run_sync(_back, "0033_no_sources_file")
     # What the release before cannot read is gone; its runs keep a reason it knows.
     assert await _rows(db, "SELECT task_id, heal_attempts FROM playbooks") == [("t1", 0)]
     assert await _rows(db, "SELECT DISTINCT playbook_reason FROM task_runs ORDER BY 1") == [

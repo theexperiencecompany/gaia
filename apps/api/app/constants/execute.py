@@ -11,9 +11,6 @@ EXECUTE_TOOL_NAME = "execute"
 # The tool that loads an integration into a run; the executor graph, the display
 # formatter and the blocked-run claim check all name it.
 ACTIVATE_INTEGRATION_TOOL_NAME = "activate_integration"
-#: Tool call id prefix of the activations a run opens with: it was handed them, so they are no
-#: work of its own.
-OPENING_CALL_ID_PREFIX = "call_opening_"
 # Names the account an execute result came from, when the user has several on that integration.
 RAN_AS_ACCOUNT_KEY = "ran_as_account"
 

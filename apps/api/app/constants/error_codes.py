@@ -74,3 +74,6 @@ TASK_NOT_FOUND = "task_not_found"
 
 # 422 — the edit asks for something a task cannot be: a subtask of a subtask, a reminder with no date.
 TASK_RULE_BROKEN = "task_rule_broken"
+
+# The reminder to snooze never fired for this user, or its notification is no longer kept.
+REMINDER_NOT_FIRED = "reminder_not_fired"

@@ -21,6 +21,7 @@ import pytest
 
 from app.agents.tools.execute.execute_tool import execute
 from app.agents.tools.execute.unwrap import execute_call_note, unwrap_execute_call
+from app.constants.browser import SECRET_MASK
 from app.models.playbook_models import (
     MAX_FOR_EACH_ITEMS,
     ForEachStep,
@@ -458,6 +459,29 @@ def test_a_call_that_failed_cannot_be_frozen() -> None:
     assert _problems(calls, [{"call": "tool_a#1"}]) == [
         'steps[0].call: tool_a#1 failed in this run ("Error: TimeoutError: slow"); '
         "pick the call that succeeded"
+    ]
+
+
+@pytest.mark.parametrize("picked", [{}, {"vary": {"first": "$user.email"}}])
+def test_a_call_whose_record_hides_an_argument_cannot_be_frozen(
+    picked: dict[str, object],
+) -> None:
+    """A replay sends the recorded args, and what the record hides is not there to send."""
+    hidden: dict[str, object] = {
+        "first": "x",
+        "secrets": {"pw": {"value": SECRET_MASK, "site": "shop.test"}},
+    }
+
+    built = _build([_call("tool_a", hidden, LISTING)], [{"call": "tool_a#1", **picked}])
+
+    assert built.body is None
+    assert [(issue.kind, issue.where, issue.problem) for issue in built.issues] == [
+        (
+            PlaybookRefusal.HIDDEN_ARG,
+            "steps[0].call",
+            "tool_a#1 was sent something its record hides, so a replay could not send it again; "
+            "decline the playbook instead",
+        )
     ]
 
 

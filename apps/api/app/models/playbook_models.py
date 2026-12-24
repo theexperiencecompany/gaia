@@ -83,6 +83,8 @@ class PlaybookRefusal(str, Enum):
     #: A when that is neither a result to look for nor a question.
     CONDITION = "condition"
     FAILED_CALL = "failed_call"
+    #: The record hides one of the call's arguments, so a replay has nothing to send there.
+    HIDDEN_ARG = "hidden_arg"
     #: The picked call returned nothing.
     EMPTY_RESULT = "empty_result"
     NO_SUCH_ARG = "no_such_arg"

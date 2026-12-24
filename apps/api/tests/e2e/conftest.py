@@ -57,6 +57,7 @@ from app.override.langgraph_bigtool.hooks import HookType
 from app.override.langgraph_bigtool.utils import State
 from app.services.conversation.composition import build_runtime_ports
 from app.services.conversation.runtime import install_runtime_ports
+from app.services.tasks.engine import checks
 from app.utils.redis_utils import RedisPoolManager
 from shared.py.ids import new_object_id
 from tests._harness.context_sources import unhurried_context_sections
@@ -368,3 +369,15 @@ async def worker_pool(redis_url: str) -> AsyncIterator[ArqRedis]:
     with patch.object(RedisPoolManager, "get_pool", AsyncMock(return_value=pool)):
         yield pool
     await pool.aclose()
+
+
+@pytest.fixture
+def paying() -> Iterator[None]:
+    """Make the owner someone a run may start for; billing and activity have their own tests."""
+    with (
+        patch.object(checks, "is_paid", AsyncMock(return_value=True)),
+        patch.object(checks, "_is_onboarded", AsyncMock(return_value=True)),
+        patch.object(checks, "enforce_cost_budget", AsyncMock()),
+        patch("app.services.tasks.engine.telling.is_paid", AsyncMock(return_value=True)),
+    ):
+        yield
