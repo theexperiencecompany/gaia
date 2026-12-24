@@ -32,6 +32,20 @@ async def test_a_run_of_wheels_is_one_wheel_of_their_whole_length() -> None:
     ]
 
 
+async def test_wheels_one_way_then_the_other_with_a_key_held_are_one() -> None:
+    across: ViewerMessage = {
+        "type": "mouse",
+        "event": "mouseWheel",
+        "x": 1,
+        "y": 2,
+        "deltaX": 3,
+        "modifiers": 2,
+    }
+    down: ViewerMessage = {**_wheel(5), "modifiers": 2}
+
+    assert await _taken(across, down) == [{**across, "deltaY": 5}]
+
+
 async def test_a_run_of_moves_is_the_last_one() -> None:
     assert await _taken(_move(1), _move(2), _move(9)) == [_move(9)]
 

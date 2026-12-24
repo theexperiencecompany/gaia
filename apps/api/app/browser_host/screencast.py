@@ -270,7 +270,9 @@ async def _send_pointer(client_ws: WebSocket, session: HostSession, viewer: _Vie
 
 async def _send_fields(client_ws: WebSocket, mux: CdpMux, stream: _Stream, viewer: _Viewer) -> None:
     """Send a phone or tablet where the page takes typing, each time that changes."""
+    # pragma: no mutate start — any start that is no list of fields differs from the first read
     sent: list[TypingField] | None = None
+    # pragma: no mutate end
     while True:
         await stream.painted.wait()
         stream.painted.clear()
@@ -536,9 +538,10 @@ async def _still(mux: CdpMux, stream: _Stream, fitted: Viewport) -> _Frame | Non
         stream.rests_after = max(_SETTLE_SECONDS, _REST_PER_STILL * took)
     # Its header alone says its size.
     with Image.open(io.BytesIO(base64.b64decode(still["data"]))) as picture:
-        drawn = picture.size
-    asked = (fitted.width * fitted.scale, fitted.height * fitted.scale)
-    if any(abs(got - want) > _STILL_SLACK_PIXELS for got, want in zip(drawn, asked, strict=True)):
+        width, height = picture.size
+    off_width = abs(width - fitted.width * fitted.scale)
+    off_height = abs(height - fitted.height * fitted.scale)
+    if max(off_width, off_height) > _STILL_SLACK_PIXELS:
         raise _StillOutOfDate
     return _Frame(still["data"], fitted.width, fitted.height)
 

@@ -389,6 +389,25 @@ async def test_a_link_that_lapses_before_its_browser_is_paused_still_waits(
     assert viewer.close_code == LiveViewCloseCode.LINK_LAPSED
 
 
+async def test_a_link_still_good_whose_browser_was_paused_early_waits_too(
+    fake_redis: fakeredis.aioredis.FakeRedis, host: _HostStream
+) -> None:
+    """The cap on open browsers pauses one before its link runs out."""
+    code = await _handoff_waits("sess-1", "h1")
+    await take_record("c-sess-1")
+    await save_paused(
+        "c-sess-1",
+        PausedBrowser(
+            user_id="u1", task="Look", source=None, url="https://shop.test/", handoff_id="h1"
+        ),
+    )
+    viewer = _Viewer()
+
+    await _watch(viewer, code)
+
+    assert viewer.close_code == LiveViewCloseCode.LINK_LAPSED
+
+
 @pytest.mark.parametrize("paused_on", ["h2", None])
 async def test_a_link_whose_own_step_is_over_is_gone_though_another_waits(
     fake_redis: fakeredis.aioredis.FakeRedis, host: _HostStream, paused_on: str | None

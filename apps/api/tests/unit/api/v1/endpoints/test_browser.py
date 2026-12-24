@@ -322,6 +322,15 @@ class TestDecideBrowserHandoff:
         # Asking is all it does: the run that answers reopens the browser.
         assert await load_paused("c1") is not None
 
+    async def test_reopen_asks_too_while_the_browser_is_yet_to_be_paused(
+        self, button_world: _ButtonWorld
+    ) -> None:
+        code = await mint_live_code("sess-1", USER_ID, _HANDOFF, "c1")
+
+        await live_view_ep.reopen_lapsed_live_view(code)
+
+        assert [text for _, text, _, _ in button_world.sent] == [BROWSER_REOPEN_REQUEST]
+
     async def test_reopen_once_the_step_is_over_says_so_and_asks_nothing(
         self, button_world: _ButtonWorld
     ) -> None:

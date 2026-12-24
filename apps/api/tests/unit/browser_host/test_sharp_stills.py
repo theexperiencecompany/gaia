@@ -298,3 +298,20 @@ async def test_a_turned_phone_is_never_left_on_a_still_of_the_way_it_was_held() 
 
     assert _shown(run)[-1] == turned
     await _leave(run)
+
+
+@pytest.mark.parametrize(
+    ("width", "height", "shown"),
+    [(782, 1398, True), (783, 1400, False), (780, 1397, False)],
+)
+async def test_a_still_may_round_by_two_pixels_and_no_more(
+    width: int, height: int, shown: bool
+) -> None:
+    run = await _phone()
+    run.mux.responses[_STILL] = {"data": _picture(width, height)}
+
+    run.frame("<soft>")
+    await _rest()
+
+    assert (run.mux.responses[_STILL]["data"] in _shown(run)) is shown
+    await _leave(run)
