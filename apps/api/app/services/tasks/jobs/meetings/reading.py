@@ -33,6 +33,8 @@ class Meeting:
     starts_at: datetime
     #: A link to join, or the place it is held at; empty when it names neither.
     where: str
+    #: The place alone, as the calendar has it; empty when it names none.
+    place: str
     description: str
     #: Everyone else in it.
     others: tuple[Guest, ...]
@@ -70,11 +72,13 @@ async def _as_it_is(user_id: str, told: GoogleCalendarEventStartingSoonPayload) 
     if now_starts is not None and datetime.fromisoformat(now_starts) != starts_at:
         # Moved: its new time brings an event of its own.
         return None
+    place = (event.location or "").strip()
     return Meeting(
         id=told.event_id,
         title=(event.summary or told.summary or "Untitled event").strip(),
         starts_at=starts_at,
-        where=told.hangout_link or _video_link(event) or (event.location or "").strip(),
+        where=told.hangout_link or _video_link(event) or place,
+        place="" if "://" in place else place,
         description=(event.description or "").strip(),
         others=tuple(
             Guest(person.displayName or person.email.rpartition("@")[0], person.email)
