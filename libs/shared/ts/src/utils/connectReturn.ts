@@ -11,6 +11,11 @@ export function readConnectReturn(
   return params.get("oauth_error") === "cancelled" ? "dismissed" : "error";
 }
 
+/** The one-time code that finishes the sign-in in the app, when the server handed it one. */
+export function readConnectHandback(url: string): string | null {
+  return new URLSearchParams(url.split("?")[1] ?? "").get("handback");
+}
+
 /** What an /integrations path asks for: one app's connect, or the list; null for any other path. */
 export function readIntegrationsPath(
   path: string,

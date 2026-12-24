@@ -95,6 +95,12 @@ class ConnectIntegrationRequest(BaseModel):
         return MOBILE_CONNECT_RETURN_PATH if self.return_to == "phone" else self.redirect_path
 
 
+class ConnectHandbackRequest(BaseModel):
+    """The one-time code a finished sign-in handed the phone app."""
+
+    code: str = Field(min_length=1)
+
+
 class ConnectLinkPreviewRequest(BaseModel):
     """A connect link's code, to preview without spending it."""
 

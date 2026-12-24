@@ -2120,6 +2120,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/connect-handback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Connect Handback Endpoint
+         * @description Finish a sign-in the phone app started, with the one-time code its callback handed the app.
+         */
+        post: operations["integrations_connect_handback_endpoint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/connect-link": {
         parameters: {
             query?: never;
@@ -2160,7 +2180,8 @@ export interface paths {
          * @description Show what a connect link connects, and for which account, without spending the code.
          *
          *     Same credential and rate limit as /connect-link; answers only the integration
-         *     and a masked email, so a guessed code learns nothing it could not use anyway.
+         *     and a masked email, so a guessed code learns nothing it could not use anyway. A visitor signed
+         *     in to another account is told so, as the callback will refuse that browser.
          */
         post: operations["integrations_connect_link_preview_endpoint"];
         delete?: never;
@@ -2713,8 +2734,9 @@ export interface paths {
          * Mcp Oauth Callback
          * @description Handle OAuth callback from MCP server, for the user its state was minted for.
          *
-         *     The flow must come back to a browser that started it: one signed in as that user, or,
-         *     with no session (a chat app's connect link), the browser the connect link was opened in.
+         *     The flow must come back to a browser that started it: one signed in as that user, or, with
+         *     no session, the one their connect link was opened in. The phone's is neither, so its sign-in is
+         *     handed to the app.
          *     Handles both success (with code) and error responses from OAuth server.
          */
         get: operations["mcp_mcp_oauth_callback"];
@@ -3625,6 +3647,7 @@ export interface paths {
          *         status: Connection status from Composio ('success' or 'failed')
          *         state: Secure state token for CSRF protection and redirect path
          *         background_tasks: FastAPI background tasks for async operations
+         *         browser: The browser the provider sent back
          *         connectedAccountId: Unique identifier for the connected account (optional for failures)
          *         error: Error code from OAuth provider (optional)
          *
@@ -9646,6 +9669,22 @@ export interface components {
             last_used_at: string | null;
         };
         /**
+         * ConnectHandbackRequest
+         * @description The one-time code a finished sign-in handed the phone app.
+         */
+        ConnectHandbackRequest: {
+            /** Code */
+            code: string;
+        };
+        /**
+         * ConnectHandbackResponse
+         * @description The integration a sign-in handed back to the phone app connected.
+         */
+        ConnectHandbackResponse: {
+            /** Integrationid */
+            integrationId: string;
+        };
+        /**
          * ConnectIntegrationRequest
          * @description Request to connect an integration.
          */
@@ -9718,6 +9757,11 @@ export interface components {
             integration_id: string;
             /** Integration Name */
             integration_name: string;
+            /**
+             * Signed In As
+             * @description The visitor's own email, when signed in to a GAIA account the link is not for
+             */
+            signed_in_as: string | null;
         };
         /**
          * ConnectOption
@@ -23091,6 +23135,8 @@ export type ConnectedAppAccessLevel = components['schemas']['ConnectedAppAccessL
 export type ConnectedAppIdentity = components['schemas']['ConnectedAppIdentity'];
 export type ConnectedAppListResponse = components['schemas']['ConnectedAppListResponse'];
 export type ConnectedAppResponse = components['schemas']['ConnectedAppResponse'];
+export type ConnectHandbackRequest = components['schemas']['ConnectHandbackRequest'];
+export type ConnectHandbackResponse = components['schemas']['ConnectHandbackResponse'];
 export type ConnectIntegrationRequest = components['schemas']['ConnectIntegrationRequest'];
 export type ConnectIntegrationResponse = components['schemas']['ConnectIntegrationResponse'];
 export type ConnectLinkPreviewRequest = components['schemas']['ConnectLinkPreviewRequest'];
@@ -29660,6 +29706,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IntegrationsConfigResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    integrations_connect_handback_endpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectHandbackRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectHandbackResponse"];
                 };
             };
             /** @description Unprocessable Entity */
