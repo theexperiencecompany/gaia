@@ -8,7 +8,7 @@ import {
   type NewChatContent,
   useNewChat,
 } from "@/features/chat/new-chat/useNewChat";
-import type { Place } from "@/features/mascot/place";
+import type { LeftPlace } from "@/features/mascot/left-place";
 import { useFooterSpace } from "@/ui/FloatingFooter";
 import { themedStyles } from "@/ui/theme";
 import { ChatHeader } from "./ChatHeader";
@@ -21,7 +21,7 @@ interface ChatStageProps extends ChatThreadProps {
   /** What a chat with none shows. */
   newChat: NewChatContent;
   /** Where GAIA was on the screen before this one; it comes from there. */
-  gaiaFrom?: Place;
+  gaiaFrom?: LeftPlace;
   /** Not while another screen covers this one. */
   isGaiaAlive: boolean;
   onOpenWardrobe: () => void;
@@ -44,7 +44,7 @@ export function ChatStage({
   const styles = useStyles();
   const footerSpace = useFooterSpace();
   const { open, slot } = useSlots();
-  const arrival = useArrival(gaiaFrom !== undefined);
+  const arrival = useArrival(gaiaFrom?.isCelebrating === true);
   const newChat = useNewChat(content, thread.draft, isGaiaAlive);
   const isNew = thread.rows.length === 0 && thread.emptyMode === "new";
   const act = isNew ? newChat.act : { activity, gaze: undefined };
@@ -65,7 +65,7 @@ export function ChatStage({
           activity={arrival ?? act.activity}
           gaze={act.gaze}
           slot={slot}
-          from={gaiaFrom}
+          from={gaiaFrom?.place}
           footer={footerSpace}
           isAlive={isGaiaAlive}
         />

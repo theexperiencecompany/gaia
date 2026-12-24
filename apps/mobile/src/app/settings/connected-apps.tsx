@@ -13,6 +13,8 @@ import { InternetIcon } from "@/components/icons";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 import { useConnectApp } from "@/features/integrations/hooks/useConnectApp";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
+import { GaiaNote } from "@/features/mascot/notes/GaiaNote";
+import { NOTES, nothingCalled } from "@/features/mascot/notes/notes";
 import { SettingsGroup } from "@/features/settings/components/SettingsGroup";
 import { SettingsRow } from "@/features/settings/components/SettingsRow";
 import { SettingsScreen } from "@/features/settings/components/SettingsScreen";
@@ -100,6 +102,7 @@ function AppRow({ app }: { app: MyIntegrationItem }) {
 
 export default function ConnectedAppsRoute() {
   const { integrations, isPending, isError, refetch } = useIntegrations();
+  const connectApp = useConnectApp();
   const [search, setSearch] = useState("");
   const query = search.trim().toLowerCase();
   const apps = integrations
@@ -113,7 +116,13 @@ export default function ConnectedAppsRoute() {
     if (isError && integrations.length === 0)
       return <SettingsError onRetry={() => void refetch()} />;
     if (apps.length === 0)
-      return <Text className="text-center text-zinc-400">No apps found</Text>;
+      return (
+        <GaiaNote
+          testID="apps-nothing-found"
+          {...nothingCalled(search, "Try fewer letters.")}
+          action={{ label: "Show all apps", onPress: () => setSearch("") }}
+        />
+      );
     return (
       <SettingsGroup>
         {apps.map((app) => (
@@ -123,8 +132,24 @@ export default function ConnectedAppsRoute() {
     );
   };
 
+  const hasNone =
+    !isPending &&
+    integrations.length > 0 &&
+    integrations.every(
+      ({ status }) => integrationConnectionState(status) === "disconnected",
+    );
   return (
     <SettingsScreen title="Connected apps">
+      {hasNone && !query ? (
+        <GaiaNote
+          testID="apps-none"
+          {...NOTES.noApps}
+          action={{
+            label: "Connect Gmail",
+            onPress: () => void connectApp({ id: "gmail" }),
+          }}
+        />
+      ) : null}
       <SearchField label="Search apps" value={search} onChange={setSearch} />
       {renderApps()}
     </SettingsScreen>

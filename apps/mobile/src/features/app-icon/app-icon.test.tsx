@@ -1,5 +1,5 @@
 import { DEFAULT_MASCOT } from "@gaia/shared/mascot/options";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { settings } from "../../../test/phone";
 import {
   followGaia,
@@ -7,6 +7,9 @@ import {
   pickIcon,
   useAppIconStore,
 } from "./app-icon-store";
+
+// The phone itself, which each test stands in for.
+vi.mock("./icon-changer", () => ({ iconChanger: null }));
 
 const SAMURAI = { ...DEFAULT_MASCOT, skin: "samurai" as const };
 let onPhone: string | null;
