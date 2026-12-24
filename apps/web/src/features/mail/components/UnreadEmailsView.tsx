@@ -118,7 +118,7 @@ const UnreadEmailsView: React.FC<UnreadEmailsViewProps> = ({
         key: "triage",
         label: "Triage my inbox",
         description: "Rank emails by urgency and flag what needs a reply today",
-        icon: <CheckListIcon className="size-4 text-zinc-400" />,
+        icon: <CheckListIcon className="size-4 text-ink-muted" />,
         onPress: () =>
           appendToInput(
             "Please triage my unread emails. Rank them by urgency, identify which ones need a reply today, which can wait, and which I can ignore entirely.",
@@ -128,7 +128,7 @@ const UnreadEmailsView: React.FC<UnreadEmailsViewProps> = ({
         key: "draft-replies",
         label: "Draft pending replies",
         description: "Generate draft replies for emails awaiting a response",
-        icon: <Edit02Icon className="size-4 text-zinc-400" />,
+        icon: <Edit02Icon className="size-4 text-ink-muted" />,
         onPress: () =>
           appendToInput(
             "Look through my unread emails and identify all the ones where someone is waiting for a reply from me. Then draft a reply for each one.",
@@ -138,7 +138,7 @@ const UnreadEmailsView: React.FC<UnreadEmailsViewProps> = ({
         key: "action-items",
         label: "Extract action items",
         description: "Create todos from commitments buried in emails",
-        icon: <CheckmarkCircle02Icon className="size-4 text-zinc-400" />,
+        icon: <CheckmarkCircle02Icon className="size-4 text-ink-muted" />,
         onPress: () =>
           appendToInput(
             "Scan my unread emails and extract every action item, commitment, or task someone is waiting on me for. Create todos for each one.",
@@ -148,7 +148,7 @@ const UnreadEmailsView: React.FC<UnreadEmailsViewProps> = ({
         key: "summarise-threads",
         label: "Summarise threads",
         description: "Collapse long email chains into 2-line catch-ups",
-        icon: <BookOpen01Icon className="size-4 text-zinc-400" />,
+        icon: <BookOpen01Icon className="size-4 text-ink-muted" />,
         onPress: () =>
           appendToInput(
             "Summarise each of my unread email threads in 1 to 2 sentences so I can quickly understand what's going on without reading every message.",
@@ -158,7 +158,7 @@ const UnreadEmailsView: React.FC<UnreadEmailsViewProps> = ({
         key: "follow-ups",
         label: "Chase no-replies",
         description: "Find sent emails with no response and draft follow-ups",
-        icon: <Clock01Icon className="size-4 text-zinc-400" />,
+        icon: <Clock01Icon className="size-4 text-ink-muted" />,
         onPress: () =>
           appendToInput(
             "Find emails I sent more than 3 days ago that haven't received a reply yet, and draft a polite follow-up for each one.",
@@ -169,7 +169,7 @@ const UnreadEmailsView: React.FC<UnreadEmailsViewProps> = ({
         label: "Unsubscribe audit",
         description:
           "List newsletters I haven't opened recently and offer to remove them",
-        icon: <Notification01Icon className="size-4 text-zinc-400" />,
+        icon: <Notification01Icon className="size-4 text-ink-muted" />,
         onPress: () =>
           appendToInput(
             "Look through my inbox and identify newsletters or marketing emails I haven't opened in the past 30 days. List them and ask me which ones I'd like to unsubscribe from.",
@@ -182,7 +182,7 @@ const UnreadEmailsView: React.FC<UnreadEmailsViewProps> = ({
   return (
     <BaseCardView
       title="Unread emails"
-      icon={<InboxUnreadIcon className="h-6 w-6 text-zinc-500" />}
+      icon={<InboxUnreadIcon className="h-6 w-6 text-ink-faint" />}
       isFetching={isFetching}
       isEmpty={isEmpty}
       emptyMessage="No unread emails"
@@ -203,7 +203,7 @@ const UnreadEmailsView: React.FC<UnreadEmailsViewProps> = ({
       ) : (
         <EmailListCard
           emails={formattedEmails}
-          backgroundColor="bg-secondary-bg"
+          backgroundColor="bg-sidebar"
           maxHeight=""
           isCollapsible={false}
           footer={

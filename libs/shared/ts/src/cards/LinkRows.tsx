@@ -11,14 +11,15 @@ import { useState } from "react";
 import type { SearchResultItem } from "../api/generated";
 import { faviconUrl } from "./favicon";
 import { safeUrl } from "./safeUrl";
+import { surfaceVariants } from "./surface";
 
 const FAVICON_PX = 64;
 
 /** A site's icon, or a globe when it has none. */
-export function Favicon({ host }: { host: string | undefined }) {
+export function Favicon({ host }: Readonly<{ host: string | undefined }>) {
   const [isMissing, setIsMissing] = useState(false);
   if (!host || isMissing)
-    return <InternetIcon width={16} height={16} className="text-zinc-500" />;
+    return <InternetIcon width={16} height={16} className="text-ink-faint" />;
   return (
     <Picture
       src={faviconUrl(host, FAVICON_PX)}
@@ -33,19 +34,19 @@ export function Favicon({ host }: { host: string | undefined }) {
 
 type LinkRow = Pick<SearchResultItem, "url" | "title" | "content">;
 
-function Row({ link: { url, title, content } }: { link: LinkRow }) {
+function Row({ link: { url, title, content } }: Readonly<{ link: LinkRow }>) {
   const host = safeUrl(url)?.hostname.replace(/^www\./, "");
   const body = (
     <>
       <Box className="flex items-center gap-2">
         <Favicon host={host} />
-        <Text className="truncate text-xs text-zinc-500">{host ?? url}</Text>
+        <Text className="truncate text-xs text-ink-faint">{host ?? url}</Text>
       </Box>
-      <Heading className="line-clamp-2 text-sm font-medium text-zinc-100">
+      <Heading className="line-clamp-2 text-sm font-medium text-ink">
         {title || host || url}
       </Heading>
       {content && (
-        <Paragraph className="line-clamp-2 text-xs text-zinc-400">
+        <Paragraph className="line-clamp-2 text-xs text-ink-muted">
           {content}
         </Paragraph>
       )}
@@ -57,7 +58,7 @@ function Row({ link: { url, title, content } }: { link: LinkRow }) {
   return (
     <ExternalLink
       href={url}
-      className={`${layout} transition-colors hover:bg-white/5`}
+      className={`${layout} transition-colors hover:bg-tint`}
     >
       {body}
     </ExternalLink>
@@ -65,9 +66,9 @@ function Row({ link: { url, title, content } }: { link: LinkRow }) {
 }
 
 /** Web pages in one panel: the site, the title and a line or two of what it says. */
-export function LinkRows({ links }: { links: LinkRow[] }) {
+export function LinkRows({ links }: Readonly<{ links: LinkRow[] }>) {
   return (
-    <Box className="w-full rounded-3xl bg-zinc-800 p-2">
+    <Box className={surfaceVariants({ size: "sm", className: "w-full" })}>
       {links.map((link) => (
         <Row key={link.url + link.title} link={link} />
       ))}

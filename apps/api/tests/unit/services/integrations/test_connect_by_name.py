@@ -731,7 +731,7 @@ async def test_a_no_auth_server_connected_here_is_captured_for_its_owner() -> No
         patch(f"{MODULE}.find_toolkit", AsyncMock(return_value=None)),
         patch(f"{MODULE}.get_mcp_client", AsyncMock(return_value=mcp_client)),
         patch(f"{MODULE}.integration_repository", repo),
-        patch(f"{crud}._fetch_icon_safely", AsyncMock(return_value=None)),
+        patch(f"{crud}.fetch_favicon_from_url", AsyncMock(return_value=None)),
         patch(f"{crud}.create_custom_integration", AsyncMock(return_value=created)),
         patch(f"{crud}.capture") as capture,
     ):

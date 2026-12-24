@@ -14,8 +14,11 @@ class EmbeddingModel:
     dims: int
     #: Byte-identical text at or above this collapses without an LLM call.
     duplicate_similarity: float
-    #: At or above this a fact goes to the LLM as a possible update/extend/duplicate.
+    #: At or above this a fact goes to the LLM as a possible update/extend/duplicate. Set by
+    #: contradictions, which share few words ("is vegetarian", "started eating chicken again").
     reconcile_similarity: float
+    #: At or above this two wordings are the same agenda item, with no LLM to say otherwise.
+    same_item_similarity: float
     #: At or above this a recall candidate is confident on dense similarity alone.
     confident_cosine: float
 
@@ -26,7 +29,9 @@ LOCAL_EMBEDDING_MODEL = EmbeddingModel(
     name=os.getenv("GAIA_EMBEDDING_MODEL", "mixedbread-ai/mxbai-embed-large-v1"),
     dims=int(os.getenv("GAIA_EMBEDDING_DIM", "1024")),
     duplicate_similarity=0.92,
-    reconcile_similarity=0.70,
+    # contradictions 0.61-0.92 on 10 pairs, unrelated facts 0.39-0.54; 0.70 hid 4 of the 10
+    reconcile_similarity=0.58,
+    same_item_similarity=0.70,
     confident_cosine=0.515,
 )
 # GAIA Cloud. Quantile-mapped from the local model's thresholds on 178k prod memory
@@ -35,8 +40,9 @@ HOSTED_EMBEDDING_MODEL = EmbeddingModel(
     name="text-embedding-3-small",
     dims=1536,
     duplicate_similarity=0.92,
-    # 0.55 keeps 98.3% of facts the local 0.70 reconciled (0.60 kept 94.7%); 5.4k prod facts
-    reconcile_similarity=0.55,
+    # contradictions 0.45-0.96 on the same 10 pairs; 0.55 hid 4 ("single", "dating Leila")
+    reconcile_similarity=0.42,
+    same_item_similarity=0.55,
     confident_cosine=0.38,
 )
 
@@ -74,15 +80,81 @@ MODEL_CACHE_DIR = os.getenv("MEMORY_MODEL_CACHE_DIR") or None
 # (a GAIA_EMBEDDING_MODEL override) still goes through MODEL_CACHE_DIR.
 BAKED_MODELS_DIR = os.getenv("MEMORY_BAKED_MODELS_DIR") or None
 
-# Raw-conversation retention: extracted facts lose verbatim micro-details, so
-# each transcript is also chunked and embedded to keep them searchable verbatim.
-TRANSCRIPT_CHUNK_TURNS = 4
-TRANSCRIPT_CHUNK_MAX_CHARS = 1_600
-# Overlap when a single long turn is split across windows, so an item near a
-# window boundary isn't cut in half and stays matchable from either side.
-TRANSCRIPT_CHUNK_OVERLAP_CHARS = 200
-TRANSCRIPT_CHUNKS_PER_SESSION_CAP = 40
-TRANSCRIPT_RECALL_LIMIT = 3
+
+class PassageKind(StrEnum):
+    """What a searchable passage of a past chat holds."""
+
+    #: What the user said, alone.
+    SAID = "said"
+    #: One statement of a longer message: "by the way, I met Emma over lunch" is lost in the
+    #: meaning of a message about advertising.
+    SENTENCE = "sentence"
+    #: Their message and the answer to it, or what GAIA said unprompted.
+    EXCHANGE = "exchange"
+
+
+# Past chats are searched in passages. One per exchange ties four-turn windows on hit@3 and
+# beats them on hit@1 (0.65 vs 0.57, 60 LongMemEval questions).
+PASSAGE_MAX_CHARS = 1_600
+# How much of what it answers each later window of a long exchange repeats.
+PASSAGE_OPENING_CHARS = 200
+# An item near the edge of a window is whole in the next one.
+PASSAGE_OVERLAP_CHARS = 200
+# A pasted book is searchable for its first ~280k characters.
+PASSAGES_PER_EXCHANGE = 200
+# How much of one message counts as said; the rest of a pasted document is in the exchange.
+SAID_MAX_CHARS = 800
+# With what its sentences state searched too, every message holding the answer is among the closest
+# 8 for 64% of 203 LongMemEval questions at 1,000 chats, not 54%, and 45% at 5,000, not 34%.
+SENTENCES_PER_MESSAGE = 24
+SENTENCE_MIN_CHARS = 40
+SENTENCE_MAX_CHARS = 600
+# Numbers kept of a passage's vector: 512 find what 1,536 do (within 1 point), in a sixth of the room.
+PASSAGE_VECTOR_DIMS = 512
+# Conversations the catch-up reads the state of at once.
+CHAT_INDEX_PAGE = 200
+# One after another, production's 3,218 chats would not fit the release step's 30 minutes.
+CHAT_INDEX_CONCURRENCY = 8
+
+# Past chats read back whole. With the single messages below, every message holding the answer is
+# shown for 100% of 232 LongMemEval questions at 48 chats, 89% at 1,000 and 77% at 5,000.
+CHATS_READ_WHOLE = 6
+# Single messages from any other chat: an answer can be spread thin ("how many races have I run").
+CHAT_MESSAGES = 60
+# Exchanges, for what GAIA said.
+CHAT_EXCHANGES = 8
+# How deep each ranking goes, and what the words' ranking counts beside the meaning's. Words
+# are worth nothing at 50 chats and 5 points at 5,000.
+CHAT_CANDIDATES = 50
+CHAT_WORDS_WEIGHT = 0.5
+# Heads every chat search. Of 57 questions nothing said answers, 50 are called unanswerable
+# with it and 42 without; 151 answerable ones come out the same (LongMemEval and LoCoMo).
+CHAT_RESULTS_NOTE = (
+    "These are the past chats closest to the search, oldest first, not necessarily about it. An "
+    "answer can be spread over several of them: go through each one, and count one event told "
+    "twice once. Check that they are about exactly what was asked, the same person, thing and "
+    "time: when they only come close, say what they do say and that the rest was never mentioned. "
+    "Where two disagree, the later one holds, and what the user said about their own life holds "
+    "over what you told them."
+)
+# Without these a model that is not told keeps rewording a search for what was never said.
+CHAT_MORE_RESULTS_NOTE = (
+    "What your earlier searches already showed is left out; read it above. A search without dates "
+    "goes through every past chat, so when a second one in other words doesn't bring it, they "
+    "never told you: stop searching and answer with what the chats do say."
+)
+CHAT_NOTHING_NEW_NOTE = (
+    "Nothing new: the closest chats are the ones your earlier searches already showed. If it isn't "
+    "in them, they never told you: stop searching and answer with what the chats do say."
+)
+# 6 of 268 benchmark questions went past this, up to 23 times, mostly for what was never said.
+CHAT_SEARCHES_PER_REPLY = 8
+CHAT_SEARCHED_ENOUGH_NOTE = (
+    "Not searched: you have already looked through their past chats {searches} times for this. "
+    "Answer now with what the chats do say, and say plainly what they never told you."
+)
+# What is read back of one chat: a day of heavy messaging would crowd out the others.
+CHAT_SAID_MAX_CHARS = 4_000
 
 # Hybrid recall pipeline: candidate counts per retriever and the RRF
 # fusion constant (k=60). Rerank pool capped at 16 -- never below the
@@ -143,10 +215,9 @@ MEMORY_SEARCH_CACHE_TTL = 60
 MEMORY_SEARCH_CACHE_PATTERN = "user:{user_id}:memories:*"
 CORE_CONTEXT_CACHE_KEY = "user:{user_id}:memory:core"
 
-# Comms fast lane: hosted query embed (started at request arrival) + in-process
-# vector match, with a Postgres read of pins and OR-matched words alongside it.
-# Covers the query embed's p95 (306ms from prod) less the setup it overlaps.
-FAST_RECALL_BUDGET_SECONDS = 0.25
+# Comms fast lane. Past the query embed's p95 (306ms from prod) with room to spare, and under what
+# the turn's whole context takes (810ms p50): at 0.25 s, 18% of prod replies went out without matches.
+FAST_RECALL_BUDGET_SECONDS = 0.75
 # The reads left after the semantic wait: its hits by id, then their entities and
 # parents (5-45ms in prod). The word search overlaps the wait instead (65-90ms).
 FAST_RECALL_READ_RESERVE_SECONDS = 0.06
@@ -161,6 +232,15 @@ FAST_RECALL_SEMANTIC_K = 5
 # Noise floor only: gold scored p50 0.47 but abstention probes reached 0.36
 # (text-embedding-3-small, 2026-11-15); 0.20 keeps 98%+ of gold on both sets.
 FAST_RECALL_MIN_SIMILARITY = 0.20
+# What the user said in past chats that comes closest to their message, ~500 tokens. Eight hold what
+# a request leaves unsaid ("suggest a hotel in Miami") for 17 of 17 LongMemEval preference cases.
+SAID_BEFORE = 8
+# The message that answers scored 0.42 at p25 and 0.31 at p5.
+SAID_BEFORE_MIN_SIMILARITY = 0.30
+# A miss is a reply that has forgotten them, and prod turns wait 0.8 s (p50) to 3.4 s (p95) on
+# their context anyway: a lookup like it runs past 1 s on 1.7% of turns.
+SAID_BEFORE_BUDGET_SECONDS = 2.0
+SAID_BEFORE_MAX_CHARS = 400
 MEMORY_VECTOR_MODEL = HOSTED_EMBEDDING_MODEL.name
 HOSTED_EMBEDDING_TIMEOUT_SECONDS = 30.0
 HOSTED_EMBEDDING_RETRIES = 2
@@ -190,6 +270,20 @@ STATE_FACT_TTL_DAYS = 60
 # useless long after it, but an undated intention deserves a longer leash than
 # a state value before the sweep drops it.
 AGENDA_ITEM_TTL_DAYS = 90
+# How long a dated item outlives its day: long enough to ask how it went, or hear it slipped.
+AGENDA_OVERDUE_GRACE_DAYS = 7
+# A pattern ("usually orders Thai on Fridays") is concluded from this many things the user
+# did, on as many different days. Two is a coincidence.
+PATTERN_MIN_EVIDENCE = 3
+# Below this there is nothing to see a pattern in, so no model is asked.
+PATTERN_MIN_MEMORIES = 8
+PATTERN_LOOKBACK_DAYS = 120
+PATTERN_SOURCE_LIMIT = 200
+PATTERNS_PER_RUN = 5
+# Users one night looks at, and how many at once; the rest are looked at when they next say something.
+PATTERN_USERS_PER_RUN = 500
+PATTERN_USER_CONCURRENCY = 4
+
 # Category folder every agenda item files under (it is also a real folder in
 # the taxonomy the extraction prompt offers).
 AGENDA_CATEGORY_PATH = "agenda"
@@ -211,6 +305,9 @@ RECENT_FACTS_LIMIT = 10
 # score 0.91-0.95, distinct events 0.40 and below, so 0.85 drops spam with margin.
 EPISODE_ENTRY_DEDUPE_RATIO = 0.85
 
+# The tool a user's "forget that" runs: what they said up to it is never learned or searched again.
+FORGET_MEMORY_TOOL = "forget_memory"
+
 # Per-thread high-water mark for passive ingestion (last extracted message id).
 # Without it the whole thread was re-sent every turn — one production
 # conversation with 152 checkpoints re-extracted the transcript ~76 times.
@@ -219,6 +316,14 @@ MEMORY_INGEST_MARK_KEY = "user:{user_id}:memory:ingested:{thread_id}"
 # Losing it degrades to a full re-ingest (the old behaviour), never to a lost
 # disclosure, so a generous month is the right side to err on.
 MEMORY_INGEST_MARK_TTL = 30 * 86_400
+# One ingestion per thread, and one reconcile-and-store per user, at a time: two that overlap
+# each miss what the other is storing and keep the same fact twice. Extraction runs 12s at p95.
+MEMORY_INGEST_LOCK_KEY = "user:{user_id}:memory:ingest_lock:{thread_id}"
+MEMORY_WRITE_LOCK_KEY = "user:{user_id}:memory:write_lock"
+MEMORY_LOCK_LEASE_SECONDS = 30
+MEMORY_LOCK_RENEW_SECONDS = 10
+MEMORY_LOCK_ACQUIRE_TIMEOUT_SECONDS = 60
+MEMORY_LOCK_MAX_HOLD_SECONDS = 180
 # How many already-ingested messages ride along ahead of the delta so a new
 # message that only makes sense in context ("yes, that one") still resolves.
 MEMORY_DELTA_CONTEXT_MESSAGES = 6
@@ -240,6 +345,11 @@ FREE_MEMORY_CAP_COUNT_SAFETY_MARGIN = 10
 
 # Max length of an agent/user-supplied forget reason (matches the DB column).
 FORGET_REASON_MAX_CHARS = 200
+# What may give away a subject the user wants forgotten: up to this many notes, messages and
+# exchanges each, read by a model that picks. A fact restated weighs more than a wide net.
+FORGET_CANDIDATES = 40
+FORGET_MIN_SIMILARITY = 0.25
+FORGET_SHOWN_CHARS = 600
 
 # Consolidation (core-doc rewriting) is debounced per user: every ingestion
 # merges its affected doc types into a Redis pending set, and a single
@@ -247,6 +357,9 @@ FORGET_REASON_MAX_CHARS = 200
 CONSOLIDATION_DEBOUNCE_SECONDS = 120
 CONSOLIDATION_PENDING_KEY = "user:{user_id}:memory:consolidate:pending"
 CONSOLIDATION_PENDING_TTL = 3600
+# An experience is worth a line in user.md only when it defines them (a wedding, a move):
+# the extractor scores those 0.9+. A museum visit stays one search away.
+CORE_EXPERIENCE_MIN_IMPORTANCE = 0.85
 # Safety valve, not a window: user.md/people.md re-derive from EVERY live fact,
 # since a freshest-50 rewrite could never be contradicted by the fact it
 # corrupted ("Khyati Sheth, Oct 19 2022" became "Khyal Shetal, Oct 19 2026").

@@ -152,13 +152,10 @@ export function NestedMenuTooltip({
           left: current.left,
           maxHeight: "calc(100vh - 16px)",
           maxWidth: "calc(100vw - 16px)",
-          overflowY: "auto",
-          overflowX: "hidden",
-          overscrollBehavior: "contain",
           "--gaia-flyout-origin-y": `${current.originY}px`,
         } as CSSProperties
       }
-      className="gaia-flyout fixed z-[100001] min-w-[160px] rounded-xl bg-secondary-bg shadow-xl"
+      className="gaia-flyout fixed z-top min-w-40 overflow-x-hidden overflow-y-auto overscroll-contain rounded-xl bg-sidebar floats"
       onMouseEnter={() => onOpenChange(true)}
       onMouseLeave={() => onOpenChange(false)}
     >
@@ -166,11 +163,8 @@ export function NestedMenuTooltip({
         <div className="flex flex-col p-1">
           {menuItems?.map((item) => {
             const Icon = item.icon;
-            const iconContent = item.iconElement ? (
-              item.iconElement
-            ) : Icon ? (
-              <Icon className={iconClasses} />
-            ) : null;
+            const iconContent =
+              item.iconElement || (Icon && <Icon className={iconClasses} />);
 
             return (
               <GaiaButton
@@ -178,7 +172,7 @@ export function NestedMenuTooltip({
                 variant="ghost"
                 size="sm"
                 tone="muted"
-                hoverTone="white"
+                hoverTone="strong"
                 className="justify-start text-sm transition"
                 onPress={() => {
                   item.action();

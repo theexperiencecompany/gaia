@@ -41,7 +41,7 @@ export function MCPAppRenderer({
   data,
   host,
   displayModes,
-}: MCPAppRendererProps) {
+}: Readonly<MCPAppRendererProps>) {
   const [appHeight, setAppHeight] = useState(MCP_APP_INITIAL_HEIGHT_PX);
   const [displayMode, setDisplayMode] = useState<McpDisplayMode>("inline");
   const [bridge, setBridge] = useState<AppBridge | null>(null);
@@ -339,7 +339,10 @@ export function MCPAppRenderer({
 
   if (displayMode === "fullscreen") {
     return (
-      <div ref={observeContainer} className="fixed inset-0 z-50 bg-background">
+      <div
+        ref={observeContainer}
+        className="fixed inset-0 z-modal bg-background"
+      >
         {frame}
       </div>
     );
@@ -348,7 +351,7 @@ export function MCPAppRenderer({
   return (
     <div
       ref={observeContainer}
-      className="rounded-2xl overflow-hidden border border-zinc-700 my-2 max-w-2xl"
+      className="rounded-2xl overflow-hidden border border-line-strong my-2 max-w-2xl"
       style={{ width: "100%", height: `${appHeight}px` }}
     >
       {frame}

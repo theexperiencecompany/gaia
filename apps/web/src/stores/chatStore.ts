@@ -106,7 +106,7 @@ const startHydration = async () => {
 
 // Start hydration immediately (client-side only)
 if (typeof window !== "undefined") {
-  startHydration();
+  void startHydration();
 }
 
 /** Path→SessionFile map for a conversation, for resolving message references. */

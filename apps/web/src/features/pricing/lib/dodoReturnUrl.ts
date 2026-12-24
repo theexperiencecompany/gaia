@@ -28,10 +28,10 @@ export function stripCheckoutReturnParams(extra: readonly string[] = []): void {
   const params = new URLSearchParams(window.location.search);
   if (!owned.some((param) => params.has(param))) return;
   for (const param of owned) params.delete(param);
-  const query = params.toString();
+  const query = params.size > 0 ? `?${params}` : "";
   window.history.replaceState(
     null,
     "",
-    `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`,
+    `${window.location.pathname}${query}${window.location.hash}`,
   );
 }

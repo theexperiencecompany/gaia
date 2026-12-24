@@ -5,7 +5,6 @@ import { forwardRef, type KeyboardEvent } from "react";
 interface IntegrationsSearchInputProps {
   value: string;
   onChange: (value: string) => void;
-  onClear: () => void;
   endContent?: React.ReactNode;
   onEnter?: () => void;
 }

@@ -2,6 +2,7 @@ import type { MenuAction } from "@gaia/shared/cards/menu";
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { create } from "zustand";
+import { useHold } from "@/lib/holds";
 import { colors, fonts } from "@/ui/theme";
 
 interface OpenSheet {
@@ -20,6 +21,7 @@ export function showActions(actions: MenuAction[], onClose: () => void) {
 export function ActionSheetHost() {
   const sheet = useSheet((state) => state.sheet);
   const insets = useSafeAreaInsets();
+  useHold(sheet !== null);
   const close = () => {
     useSheet.setState({ sheet: null });
     sheet?.onClose();

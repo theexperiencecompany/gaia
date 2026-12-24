@@ -2,6 +2,7 @@ import { ApiError, REQUEST_ID_HEADER } from "@gaia/shared/api/apiError";
 import { getUserTimezone } from "@gaia/shared/api/timezone";
 import { File } from "expo-file-system";
 import { apiUrl, CLIENT_TYPE_HEADERS, CLOUD_API_ORIGIN } from "./constants";
+import { hold } from "./holds";
 import { currentSession, isSamePerson } from "./session";
 import { endRefusedSession } from "./session-storage";
 
@@ -120,16 +121,56 @@ export async function apiRequest<T = unknown>(
 }
 
 async function send<T>(path: string, options: ApiRequestOptions): Promise<T> {
-  const { method = "GET", body, signal, credentials, timeoutMs } = options;
+  // A change cut off half way may or may not have reached the server.
+  const letGo = options.method && options.method !== "GET" ? hold() : null;
+  try {
+    return await request<T>(path, options);
+  } finally {
+    letGo?.();
+  }
+}
+
+async function request<T>(
+  path: string,
+  options: ApiRequestOptions,
+): Promise<T> {
+  const { signal, timeoutMs } = options;
+  if (signal || timeoutMs === undefined)
+    return exchange<T>(path, options, signal);
+
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // Covers the whole answer: one that stops halfway is as lost as one that never starts.
+  const tooLate = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(
+        new ApiError(
+          "GAIA did not answer in time. Check your connection and try again.",
+          0,
+        ),
+      );
+      controller.abort();
+    }, timeoutMs);
+  });
+  try {
+    return await Promise.race([
+      exchange<T>(path, options, controller.signal),
+      tooLate,
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function exchange<T>(
+  path: string,
+  options: ApiRequestOptions,
+  signal: AbortSignal | undefined,
+): Promise<T> {
+  const { method = "GET", body, credentials } = options;
   const origin = options.origin ?? getApiOrigin();
   const headers = buildAuthHeaders(credentials);
   if (body !== undefined) headers["Content-Type"] = "application/json";
-
-  const controller =
-    timeoutMs !== undefined && !signal ? new AbortController() : null;
-  const timer = controller
-    ? setTimeout(() => controller.abort(), timeoutMs)
-    : null;
 
   let response: Response;
   try {
@@ -137,22 +178,14 @@ async function send<T>(path: string, options: ApiRequestOptions): Promise<T> {
       method,
       headers,
       body: requestBody(options),
-      signal: signal ?? controller?.signal,
+      signal,
     });
   } catch (error) {
-    if ((error as { name?: string })?.name === "AbortError") {
-      if (!controller) throw error;
-      throw new ApiError(
-        "GAIA did not answer in time. Check your connection and try again.",
-        0,
-      );
-    }
+    if ((error as { name?: string })?.name === "AbortError") throw error;
     throw new ApiError(
       "Could not reach GAIA. Check your connection and try again.",
       0,
     );
-  } finally {
-    if (timer) clearTimeout(timer);
   }
 
   if (!response.ok) {

@@ -475,3 +475,29 @@ async def test_gaia_cloud_without_the_internal_api_token_warns_critically_at_boo
 
     warned = {w["group_name"]: (w["severity"], w["missing_keys"]) for w in event["warnings"]}
     assert warned[INTERNAL_API_TOKEN_GROUP] == ("CRITICAL", ["INTERNAL_API_TOKEN"])
+
+
+@pytest.mark.parametrize(
+    ("all_required", "configured", "missing"),
+    [
+        (True, {"ONE"}, ["TWO"]),
+        (True, {"ONE", "TWO"}, None),
+        (False, {"ONE"}, None),
+        (False, set[str](), ["ONE", "TWO"]),
+    ],
+)
+def test_a_group_needing_any_key_is_missing_only_with_none_set(
+    all_required: bool, configured: set[str], missing: list[str] | None
+) -> None:
+    validator = SettingsValidator()
+    validator.groups = [
+        SettingsGroup(
+            name="Pair",
+            keys=["ONE", "TWO"],
+            description="",
+            affected_features="",
+            all_required=all_required,
+        )
+    ]
+    found = validator.validate_settings(SimpleNamespace(**dict.fromkeys(configured, "set")))
+    assert _missing_keys(found, "Pair") == missing

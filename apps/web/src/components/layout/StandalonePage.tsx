@@ -1,9 +1,8 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
-
+import { GaiaWordmark } from "@/components/shared/GaiaWordmark";
 import { ChevronLeft } from "@/components/shared/icons";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { useAuth } from "@/features/auth/hooks/useAuth";
@@ -42,10 +41,10 @@ export function StandalonePage({
   width = "reading",
   actions,
   back = BACK_TO_CHATS,
-}: StandalonePageProps) {
+}: Readonly<StandalonePageProps>) {
   const { isAuthenticated } = useAuth();
   return (
-    <main className="min-h-dvh w-full bg-primary-bg px-4 py-6">
+    <main className="min-h-dvh w-full bg-page px-4 py-6">
       <div className={`mx-auto w-full space-y-6 ${COLUMN_WIDTH[width]}`}>
         <header className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
           <div className="flex min-w-0 items-center">
@@ -56,7 +55,7 @@ export function StandalonePage({
                 size="sm"
                 inset="tight"
                 tone="muted"
-                hoverTone="strong"
+                hoverTone="ink"
                 className="-ml-2 gap-1"
               >
                 <ChevronLeft aria-hidden className="size-4" />
@@ -65,8 +64,7 @@ export function StandalonePage({
             )}
           </div>
           <Link href="/" aria-label="GAIA home">
-            <Image
-              src="/images/logos/text_w_logo_white.webp"
+            <GaiaWordmark
               alt="GAIA"
               width={88}
               height={26}

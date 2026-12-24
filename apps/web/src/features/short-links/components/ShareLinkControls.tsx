@@ -29,7 +29,7 @@ function stopPropagation(event: MouseEvent | KeyboardEvent) {
 export function ShareLinkControls({
   target,
   iconOnly = false,
-}: ShareLinkControlsProps) {
+}: Readonly<ShareLinkControlsProps>) {
   const share = useShareLink(target);
 
   return (

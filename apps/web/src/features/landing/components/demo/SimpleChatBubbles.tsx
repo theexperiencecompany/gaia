@@ -7,16 +7,16 @@ export function SimpleChatBubbleBot({
   children,
   parentClassName,
   hideAvatar = false,
-}: {
+}: Readonly<{
   children: ReactNode;
   className?: string;
   parentClassName?: string;
   hideAvatar?: boolean;
-}) {
+}>) {
   return (
     <div className={`relative mb-3 flex items-end gap-3 ${parentClassName}`}>
       {!hideAvatar && (
-        <div className="relative z-[1] w-[35px]">
+        <div className="relative z-1 w-8.75">
           <Image
             src="/images/logos/logo.webp"
             width={50}
@@ -29,7 +29,7 @@ export function SimpleChatBubbleBot({
       )}
       <div
         className={cn(
-          "imessage-bubble imessage-from-them text-white",
+          "imessage-bubble imessage-from-them text-ink-strong",
           className,
         )}
       >

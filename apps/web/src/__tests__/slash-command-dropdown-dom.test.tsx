@@ -257,7 +257,6 @@ describe("composer tools dropdown DOM health", () => {
   it("locked category section renders without nesting buttons", async () => {
     const { container } = withProviders(
       <LockedCategorySection
-        category="notion"
         tools={[matches[1] as SlashCommandMatch]}
         requiredIntegration={{ id: "notion", name: "Notion" }}
         onConnect={noop}

@@ -53,6 +53,14 @@ class TestNotificationService:
         assert await svc.notify(request) is None
         orchestrator.notify.assert_awaited_once_with(request)
 
+    async def test_news_no_phone_took_is_passed_on(self, service):
+        svc, orchestrator = service
+        orchestrator.notify_next_place = AsyncMock()
+
+        await svc.notify_next_place("n1", "u1")
+
+        orchestrator.notify_next_place.assert_awaited_once_with("n1", "u1")
+
     async def test_execute_action_delegates_with_request(self, service):
         svc, orchestrator = service
         result = ActionResult(success=True)

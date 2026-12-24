@@ -1,6 +1,6 @@
 """Repro: forgetting one live fact twice at once takes two off the free-plan cap counter.
 
-Runs the REAL memory management.forget_memory against real Postgres and Redis through the contract
+Runs the REAL memory management.retire_memory against real Postgres and Redis through the contract
 suite's pg_engine fixture. Only the follow-ups that touch no counter (document rewrite, VFS sync,
 cache drop) are stubbed.
 Run: copy into apps/api/tests/contracts/postgres/ and `mise test:one:services` it.
@@ -18,7 +18,7 @@ from tests.helpers import ensure_postgres_user
 from app.constants.memory import MemoryKind, MemorySourceType
 from app.db.tables.memory import MemoryRecord
 from app.memory import cap_counter, pg_store
-from app.memory.management import forget_memory
+from app.memory.management import retire_memory
 
 pytestmark = pytest.mark.usefixtures("pg_engine")
 
@@ -49,7 +49,7 @@ async def test_two_forgets_of_one_fact_decrement_the_cap_counter_once(
         patch(f"{MANAGEMENT}.invalidate_user_memory_caches", AsyncMock()),
     ):
         results = await asyncio.gather(
-            forget_memory(USER, str(fact.id), "twice"), forget_memory(USER, str(fact.id), "twice")
+            retire_memory(USER, str(fact.id), "twice"), retire_memory(USER, str(fact.id), "twice")
         )
 
     counter = await cap_counter.get_cached_live_count(USER)

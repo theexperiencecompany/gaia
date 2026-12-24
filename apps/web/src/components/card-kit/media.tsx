@@ -18,7 +18,7 @@ interface PictureProps {
 }
 
 /** An image from the app itself (a path) or from any host, which next/image cannot be told of in advance. */
-export function Picture({ src, ...props }: PictureProps) {
+export function Picture({ src, ...props }: Readonly<PictureProps>) {
   return <Image src={src} unoptimized={!src.startsWith("/")} {...props} />;
 }
 
@@ -30,7 +30,7 @@ interface AvatarProps {
 }
 
 /** A person's photo, or their initial until it loads. */
-export function Avatar({ src, name, className }: AvatarProps) {
+export function Avatar({ src, name, className }: Readonly<AvatarProps>) {
   return (
     <RadixAvatar
       className={cn("shrink-0 overflow-hidden rounded-full", className)}
@@ -40,7 +40,7 @@ export function Avatar({ src, name, className }: AvatarProps) {
         alt={name}
         className="h-full w-full object-cover"
       />
-      <AvatarFallback className="flex h-full w-full items-center justify-center bg-accent/10 font-semibold text-accent">
+      <AvatarFallback className="flex h-full w-full items-center justify-center bg-accent-soft font-semibold text-accent">
         {name[0]?.toUpperCase() || "?"}
       </AvatarFallback>
     </RadixAvatar>

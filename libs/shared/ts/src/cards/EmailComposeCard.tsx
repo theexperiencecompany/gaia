@@ -66,12 +66,12 @@ function ComposeHeader({
   hasThread,
   isCollapsed,
   onToggle,
-}: {
+}: Readonly<{
   isDraft: boolean;
   hasThread: boolean;
   isCollapsed: boolean;
   onToggle: () => void;
-}) {
+}>) {
   return (
     <Button
       fullWidth
@@ -92,7 +92,7 @@ function ComposeHeader({
         )}
       </Box>
       <ChevronRight
-        className={`h-4 w-4 text-zinc-400 transition-transform ${
+        className={`h-4 w-4 text-ink-muted transition-transform ${
           isCollapsed ? "rotate-0" : "rotate-90"
         }`}
       />
@@ -104,15 +104,15 @@ function EmailBodyPreview({
   html,
   isLocked,
   onEdit,
-}: {
+}: Readonly<{
   html: string;
   isLocked: boolean;
   onEdit: () => void;
-}) {
+}>) {
   return (
     <ScrollShadow
       className={toneVariants({
-        tone: "bright",
+        tone: "ink",
         className:
           "relative z-1 max-h-46 overflow-y-auto text-sm leading-relaxed",
       })}
@@ -126,7 +126,7 @@ function EmailBodyPreview({
             isIconOnly
             onPress={onEdit}
           >
-            <PencilEdit01Icon className="h-5 w-5 text-zinc-500" />
+            <PencilEdit01Icon className="h-5 w-5 text-ink-faint" />
           </Button>
         </Box>
       )}
@@ -140,7 +140,9 @@ function EmailBodyPreview({
 /**
  * Read-only chips listing the email's attachments (filename + type icon).
  */
-function AttachmentsRow({ attachments }: { attachments: AttachmentDisplay[] }) {
+function AttachmentsRow({
+  attachments,
+}: Readonly<{ attachments: AttachmentDisplay[] }>) {
   return (
     <Box className="flex flex-wrap gap-2 pt-1">
       {attachments.map((attachment) => (
@@ -149,11 +151,11 @@ function AttachmentsRow({ attachments }: { attachments: AttachmentDisplay[] }) {
           size="sm"
           variant="soft"
           className={toneVariants({
-            tone: "bright",
+            tone: "ink",
             className: "max-w-full text-xs",
           })}
         >
-          <AttachmentIcon className="h-3.5 w-3.5 text-zinc-400" />
+          <AttachmentIcon className="h-3.5 w-3.5 text-ink-muted" />
           <Chip.Label className="truncate">{attachment.name}</Chip.Label>
         </Chip>
       ))}
@@ -172,7 +174,7 @@ function ComposeFields({
   attachments,
   isLocked,
   onEdit,
-}: {
+}: Readonly<{
   recipients: RecipientMap;
   onEditField: (field: RecipientField) => void;
   subject: string | null;
@@ -180,7 +182,7 @@ function ComposeFields({
   attachments?: AttachmentDisplay[];
   isLocked: boolean;
   onEdit: () => void;
-}) {
+}>) {
   return (
     <Box className="flex flex-col gap-1 px-6">
       {RECIPIENT_FIELDS.map(({ field, label, addLabel }) => (
@@ -192,13 +194,13 @@ function ComposeFields({
             isLocked={isLocked}
             onEdit={() => onEditField(field)}
           />
-          <Separator className="my-1.5 bg-zinc-700" />
+          <Separator className="my-1.5 bg-control" />
         </Box>
       ))}
-      <Box className="flex w-full items-center justify-between text-sm text-gray-400">
+      <Box className="flex w-full items-center justify-between text-sm text-ink-muted">
         <Box className="flex items-center gap-2">
           <Text>Subject:</Text>
-          <Text className="font-medium text-gray-200">{subject}</Text>
+          <Text className="font-medium text-ink">{subject}</Text>
         </Box>
 
         {!isLocked && (
@@ -209,11 +211,11 @@ function ComposeFields({
             isIconOnly
             onPress={onEdit}
           >
-            <PencilEdit01Icon className="h-5 w-5 text-zinc-500" />
+            <PencilEdit01Icon className="h-5 w-5 text-ink-faint" />
           </Button>
         )}
       </Box>
-      <Separator className="my-1.5 bg-zinc-700" />
+      <Separator className="my-1.5 bg-control" />
 
       <EmailBodyPreview html={body ?? ""} isLocked={isLocked} onEdit={onEdit} />
 
@@ -230,17 +232,17 @@ function RecipientRow({
   emails,
   isLocked,
   onEdit,
-}: {
+}: Readonly<{
   label: string;
   addLabel: string;
   emails: string[];
   isLocked: boolean;
   onEdit: () => void;
-}) {
+}>) {
   return (
-    <Box className="flex items-center gap-2 text-sm text-zinc-400">
+    <Box className="flex items-center gap-2 text-sm text-ink-muted">
       <Text>{label}:</Text>
-      <Box className="flex min-w-0 flex-1 items-center justify-between font-medium text-zinc-200">
+      <Box className="flex min-w-0 flex-1 items-center justify-between font-medium text-ink">
         {emails.join(", ") || ""}
         {!isLocked && (
           <Button
@@ -251,7 +253,7 @@ function RecipientRow({
             isIconOnly={emails.length !== 0}
           >
             {emails.length !== 0 && (
-              <PencilEdit01Icon className="h-5 w-5 text-zinc-500" />
+              <PencilEdit01Icon className="h-5 w-5 text-ink-faint" />
             )}
             {emails.length === 0 ? addLabel : ``}
           </Button>
@@ -276,7 +278,7 @@ function EditEmailSheet({
   onSave,
   initialData,
   errors,
-}: EditEmailSheetProps) {
+}: Readonly<EditEmailSheetProps>) {
   const [draft, setDraft] = useState({
     subject: initialData.subject ?? "",
     body: initialData.body ?? "",
@@ -311,9 +313,9 @@ function EditEmailSheet({
 
 function RecipientSheet({
   selection,
-}: {
+}: Readonly<{
   selection: ReturnType<typeof useRecipientSelection>;
-}) {
+}>) {
   const { activeFieldConfig, activeSuggestions, draftEmails } = selection;
 
   const toggle = (email: string) =>
@@ -377,11 +379,14 @@ function RecipientSheet({
   );
 }
 
-export function EmailComposeCard({ emailData }: EmailComposeCardProps) {
+export function EmailComposeCard({
+  emailData,
+}: Readonly<EmailComposeCardProps>) {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   // Card starts expanded; users can collapse it to a compact header.
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isSending, setIsSending] = useState(false);
+  const sendLabel = emailData.draft_id ? "Send Draft" : "Send";
   const [errors, setErrors] = useState<Record<string, string>>({});
   // Bumped every time the edit modal opens so it remounts with a fresh draft.
   const [editSession, setEditSession] = useState(0);
@@ -477,7 +482,7 @@ export function EmailComposeCard({ emailData }: EmailComposeCardProps) {
   return (
     <>
       {/* Main Email Card */}
-      <Box className="w-full max-w-xl overflow-hidden rounded-3xl bg-zinc-800">
+      <Box className="w-full max-w-xl overflow-hidden rounded-3xl bg-card">
         <ComposeHeader
           isDraft={isLocked}
           hasThread={!!emailData.thread_id}
@@ -513,11 +518,7 @@ export function EmailComposeCard({ emailData }: EmailComposeCardProps) {
               className="font-medium"
               variant="primary"
             >
-              {isSending
-                ? "Sending..."
-                : emailData.draft_id
-                  ? "Send Draft"
-                  : "Send"}
+              {isSending ? "Sending..." : sendLabel}
             </Button>
           </Box>
         </Collapse>

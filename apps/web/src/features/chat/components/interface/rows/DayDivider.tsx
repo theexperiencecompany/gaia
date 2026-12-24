@@ -8,7 +8,7 @@ export function DayDivider({ at }: Readonly<{ at: Date }>) {
       <Separator className="min-w-0 flex-1" />
       <time
         dateTime={at.toISOString()}
-        className="shrink-0 text-xs font-medium text-zinc-500"
+        className="shrink-0 text-xs font-medium text-ink-faint"
         suppressHydrationWarning
       >
         {formatDay(at, "fullDay")}

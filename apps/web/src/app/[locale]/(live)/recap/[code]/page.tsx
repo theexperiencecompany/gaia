@@ -7,7 +7,9 @@ interface RecapRouteProps {
   params: Promise<{ code: string }>;
 }
 
-export default async function RecapRoute({ params }: RecapRouteProps) {
+export default async function RecapRoute({
+  params,
+}: Readonly<RecapRouteProps>) {
   const { code } = await params;
   return <RecapPage code={code} />;
 }

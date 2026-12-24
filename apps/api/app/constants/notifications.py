@@ -2,7 +2,6 @@
 
 from datetime import timedelta
 from enum import StrEnum
-import re
 from typing import Final, Literal
 
 # Maximum devices a user can register for push notifications
@@ -12,7 +11,7 @@ MAX_DEVICES_PER_USER = 10
 NOTIFICATION_RETENTION: Final = timedelta(days=90)
 
 # Expo push token format: ExponentPushToken[xxx] or ExpoPushToken[xxx]
-EXPO_TOKEN_PATTERN = re.compile(r"^Expo(nent)?PushToken\[[a-zA-Z0-9_-]+\]$")
+EXPO_TOKEN_PATTERN: Final = r"^Expo(nent)?PushToken\[[a-zA-Z0-9_-]+\]$"
 
 
 class NotificationChannel(StrEnum):
@@ -30,15 +29,16 @@ class NotificationChannel(StrEnum):
     SLACK = "slack"
     IMESSAGE = "imessage"
     EMAIL = "email"
+    #: The GAIA app on the user's phones, by push.
+    MOBILE = "mobile"
 
 
-# Internal delivery routes, never named by the user or the notify tool, so they are
-# not NotificationChannel members (that enum is what preferences and the tool expose).
-#: Expo push to the user's registered phones.
+# Stored on old deliveries only: nothing sends on these now.
+#: A push recorded before the phone became a channel of its own.
 CHANNEL_TYPE_PUSH: Final = "push"
-#: Stored on deliveries recorded before the conversation channel was retired; nothing sends on it now.
+#: A delivery into the conversation the news came from.
 CHANNEL_TYPE_CONVERSATION: Final = "conversation"
-#: A channel a notification's delivery is recorded under: a user-facing channel or an internal route.
+#: A channel a notification's delivery is recorded under: a channel, or one since retired.
 DeliveryChannelType = NotificationChannel | Literal["push", "conversation"]
 #: Every DeliveryChannelType value, for the column CHECK.
 DELIVERY_CHANNEL_TYPES: Final = (*NotificationChannel, CHANNEL_TYPE_PUSH, CHANNEL_TYPE_CONVERSATION)
@@ -48,6 +48,28 @@ APPROVAL_PUSH_CATEGORY: Final = "hil_approval"
 EXPO_PUSH_SEND_URL: Final = "https://exp.host/--/api/v2/push/send"
 EXPO_PUSH_RECEIPTS_URL: Final = "https://exp.host/--/api/v2/push/getReceipts"
 EXPO_PUSH_TIMEOUT_SECONDS: Final = 10.0
+#: A phone that has not opened the app for this long no longer counts as reachable: iOS never says that
+#: its notifications were switched off, and the app renews its registration each time it opens.
+PHONE_REACHABLE_FOR: Final = timedelta(days=30)
+#: The standing chat that keeps what GAIA told the phone when no listed chat already holds it.
+FROM_GAIA_CONVERSATION_TITLE: Final = "From GAIA"
+#: The lock its first message is logged under, and that lock's timing in seconds.
+FROM_GAIA_LOCK_PREFIX: Final = "from_gaia_chat:"
+FROM_GAIA_LOCK_TIMING: Final[dict[str, float]] = {
+    "lease_seconds": 10,
+    "acquire_timeout_seconds": 10,
+    "renew_seconds": 3,
+    "max_hold_seconds": 30,
+}
+#: How much of a message a push carries; the chat it opens has the rest.
+PUSH_BODY_MAX_CHARS: Final = 240
+#: One sound a minute: what arrives within it is shown without one, unless it must interrupt.
+PUSH_SOUND_KEY: Final = "push_sound:{user_id}"
+PUSH_SOUND_GAP_SECONDS: Final = 60
+#: How long a push that was not delivered yet is still worth delivering.
+PUSH_TTL: Final = timedelta(hours=24)
+PUSH_TTL_EXPIRING: Final = timedelta(minutes=10)
+PUSH_TTL_USER_TIMED: Final = timedelta(hours=12)
 #: Expo's code for a phone that uninstalled the app or turned its token over.
 EXPO_DEVICE_GONE_ERROR: Final = "DeviceNotRegistered"
 #: The job that sends a push, the prefix of its per-notification id, and its retries: 15 s doubling over 5 tries.
@@ -59,6 +81,13 @@ PUSH_SEND_RETRY_DELAY: Final = timedelta(seconds=15)
 PUSH_RECEIPTS_TASK: Final = "check_push_receipts"
 PUSH_RECEIPTS_DELAY: Final = timedelta(minutes=15)
 PUSH_RECEIPTS_MAX_TRIES: Final = 4
+#: How long the user has to read news in a chat of GAIA's own apps before their phone rings for it.
+PHONE_RING_DELAY: Final = timedelta(seconds=5)
+#: The jobs that ring for a reply, and for an approval, still unread by then.
+RING_FOR_REPLY_TASK: Final = "ring_for_reply"
+RING_FOR_APPROVAL_TASK: Final = "ring_for_approval"
+#: The job that sets the app icon's count after a chat was read on another device.
+PUSH_BADGE_TASK: Final = "send_badge"
 #: The wide event's reason when Expo stayed away through every try.
 PUSH_FAILED_REASON: Final = "expo_unavailable"
 
@@ -73,10 +102,15 @@ EXTERNAL_NOTIFICATION_CHANNELS = (
 
 # Every channel type a notification may name explicitly (the tool validates
 # against this). One naming none is routed by ``NotificationOrchestrator._route``.
-NOTIFICATION_CHANNEL_TYPES = (NotificationChannel.INAPP, *EXTERNAL_NOTIFICATION_CHANNELS)
+NOTIFICATION_CHANNEL_TYPES = (
+    NotificationChannel.INAPP,
+    NotificationChannel.MOBILE,
+    *EXTERNAL_NOTIFICATION_CHANNELS,
+)
 
 # Channels the user can switch on and off. inapp is excluded: it is always
-# delivered, so it has no preference to store.
+# delivered, so it has no preference to store. The phone's switch is its own
+# push registration, so turning it off on one phone leaves the others on.
 USER_CONFIGURABLE_CHANNELS = (*EXTERNAL_NOTIFICATION_CHANNELS, NotificationChannel.EMAIL)
 
 # Default enabled state for every user-configurable channel
@@ -84,10 +118,11 @@ DEFAULT_CHANNEL_PREFERENCES: dict[str, bool] = {
     channel.value: True for channel in USER_CONFIGURABLE_CHANNELS
 }
 
-# Default order in which a proactive message picks its ONE chat platform. It
-# lands on the first platform in this list that the user has linked and enabled,
-# never on every linked platform (``users.chat_channel_priority`` overrides it).
+# Default order in which a proactive message picks its ONE place, the first that reaches
+# the user (``users.chat_channel_priority`` overrides it). The phone leads: it only does
+# once its notifications are on.
 DEFAULT_CHAT_CHANNEL_PRIORITY: tuple[str, ...] = (
+    NotificationChannel.MOBILE,
     NotificationChannel.TELEGRAM,
     NotificationChannel.WHATSAPP,
     NotificationChannel.IMESSAGE,
@@ -242,6 +277,20 @@ class NotificationKind(StrEnum):
     APPROVAL = "approval"
     #: A run waits on the user's answer to its question.
     QUESTION = "question"
+    #: Several things wait on the user, told as one message.
+    ASKS = "asks"
+    #: A step in the browser waits on the user.
+    BROWSER_STEP = "browser_step"
+    #: A brief failed every try.
+    BRIEF_FAILED = "brief_failed"
+    #: Results held for a brief that will not run, sent now.
+    HELD_RESULTS = "held_results"
+    #: Most of the month's allowance is used.
+    ALLOWANCE_LOW = "allowance_low"
+    #: The allowance is used up, so tracked todos wait.
+    TODOS_PAUSED = "todos_paused"
+    #: What GAIA chose to tell the user, or was asked to.
+    AGENT_MESSAGE = "agent_message"
 
 
 #: The kinds a brief's notification takes.

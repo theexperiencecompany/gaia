@@ -225,13 +225,7 @@ class RegressionSuite(Suite):
                         for msg in payload.get("messages", []) if isinstance(payload, dict) else []:
                             content = getattr(msg, "content", None)
                             msg_type = getattr(msg, "type", "?")
-                            role = (
-                                "assistant"
-                                if msg_type == "ai"
-                                else "human"
-                                if msg_type == "human"
-                                else msg_type
-                            )
+                            role = "assistant" if msg_type == "ai" else msg_type
                             if content:
                                 messages.append({"role": role, "content": str(content)})
                             for call in getattr(msg, "tool_calls", []) or []:

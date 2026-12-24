@@ -152,7 +152,7 @@ _AT_TIME_RE = re.compile(
 _SENTENCE_END_RE = re.compile(r"(?<=[.!?])\s+|\n+")
 _SENTENCE_BREAK_RE = re.compile(rf"({_SENTENCE_END_RE.pattern})")
 # A meridiem the prose writes itself, as "[[fact:N.time]] PM" does after a time that holds one.
-_MERIDIEM_RE = re.compile(r"\s*([AaPp](?:\.[Mm]\.|[Mm]\b))")
+_MERIDIEM_RE = re.compile(r"\s{0,4}([AaPp](?:\.[Mm]\.|[Mm]\b))")
 # What a sentence wraps around a word it quotes from a title ("the Q3 interviews,").
 _WORD_EDGES = "()\"'.,;:!?"
 #: The forms a fact slot takes: its title, and each field.

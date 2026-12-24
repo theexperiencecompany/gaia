@@ -1,6 +1,7 @@
 "use client";
 
 import { Cancel01Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useQuery } from "@tanstack/react-query";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -42,7 +43,7 @@ function platformIconStack(size: number) {
 
 export function NotificationConnectBanner({
   variant = "compact",
-}: NotificationConnectBannerProps) {
+}: Readonly<NotificationConnectBannerProps>) {
   const router = useRouter();
   const isDismissed = useNotificationBannerStore((s) => s.isDismissed);
   const dismiss = useNotificationBannerStore((s) => s.dismiss);
@@ -60,10 +61,17 @@ export function NotificationConnectBanner({
   if (variant === "compact") {
     return (
       <div className="w-full px-3">
-        <div className="flex w-full items-center justify-between gap-3 rounded-2xl bg-zinc-900 px-3 py-2">
+        <div
+          className={surfaceVariants({
+            tone: "panel",
+            pad: "none",
+            className:
+              "flex w-full items-center justify-between gap-3 px-3 py-2",
+          })}
+        >
           <div className="flex min-w-0 items-center gap-3">
             {platformIconStack(26)}
-            <span className="min-w-0 text-xs text-zinc-400">
+            <span className="min-w-0 text-xs text-ink-muted">
               Get notified in the apps you already use
             </span>
           </div>
@@ -85,7 +93,7 @@ export function NotificationConnectBanner({
               onPress={dismiss}
               aria-label="Dismiss"
               tone="faint"
-              hoverTone="white"
+              hoverTone="strong"
               className="h-6 w-6 min-w-6"
             >
               <Cancel01Icon className="h-3 w-3" />
@@ -97,14 +105,19 @@ export function NotificationConnectBanner({
   }
 
   return (
-    <div className="flex items-center justify-between gap-4 rounded-2xl bg-zinc-800/60 p-4">
+    <div
+      className={surfaceVariants({
+        tone: "panel",
+        className: "flex items-center justify-between gap-4",
+      })}
+    >
       <div className="flex items-center gap-4">
         {platformIconStack(32)}
         <div>
-          <p className="text-sm font-medium text-zinc-100">
+          <p className="text-sm font-medium text-ink">
             Stay notified on your devices
           </p>
-          <p className="mt-0.5 text-xs text-zinc-400">
+          <p className="mt-0.5 text-xs text-ink-muted">
             Connect {PLATFORM_CHOICES} to get GAIA notifications anywhere.
           </p>
         </div>
@@ -127,7 +140,7 @@ export function NotificationConnectBanner({
           onPress={dismiss}
           aria-label="Dismiss"
           tone="faint"
-          hoverTone="white"
+          hoverTone="strong"
           className="h-6 w-6 min-w-6"
         >
           <Cancel01Icon className="h-3 w-3" />
