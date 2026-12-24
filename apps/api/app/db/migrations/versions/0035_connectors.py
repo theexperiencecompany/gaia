@@ -3,8 +3,8 @@
 The spec lives on the integration row, each user's approved copy on their link so it outlives
 its publisher's, and the connector's credential sealed on the user's credential row.
 
-Revision ID: 0033_connectors
-Revises: 0032_push_token_phone_index
+Revision ID: 0035_connectors
+Revises: 0034_repair_profile_phrases
 Create Date: 2026-12-25
 """
 
@@ -14,8 +14,8 @@ from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
-revision: str = "0033_connectors"
-down_revision: str | Sequence[str] | None = "0032_push_token_phone_index"
+revision: str = "0035_connectors"
+down_revision: str | Sequence[str] | None = "0034_repair_profile_phrases"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

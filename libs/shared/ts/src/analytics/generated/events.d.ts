@@ -24,6 +24,7 @@ export type ServerEventName =
   | "browser:handoff_resolved"
   | "browser:import_token_minted"
   | "browser:logins_imported"
+  | "browser:reopen_requested"
   | "browser:task_finished"
   | "calendar:event_created"
   | "calendar:event_deleted"
@@ -552,6 +553,11 @@ export interface EventProperties {
     "host_count": number;
     "cookie_count": number;
     "source_browser"?: string;
+  };
+  "browser:reopen_requested": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
   };
   "browser:task_finished": {
     "actor": "user" | "staff" | "agent";
