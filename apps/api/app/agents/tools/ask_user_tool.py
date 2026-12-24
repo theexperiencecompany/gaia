@@ -127,7 +127,7 @@ async def ask_user(
 
     asked, connection = await ask()
     try:
-        await notify_question_pending(asked, connection)
+        await notify_question_pending(asked, connection, task_run_id=run.task_run_id)
     except Exception:
         # Undelivered, it must not hold its owner's runs for days; the run's failure retries the ask.
         await _withdraw(asked, connection)

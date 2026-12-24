@@ -12,6 +12,8 @@ from app.constants.mail_threads import MAIL_THREAD_LABEL
 from app.models.mail_thread_models import DraftChange, MailDecision, ReplyNeeds, ThreadState
 from app.services.checked_call import CheckedCall, Rejected, checked_structured_call
 from app.services.hil.utils import untrusted_fence
+from app.services.mail.own_mail import mailbox
+from app.services.tasks.jobs.mail_thread.drafts import participants
 from app.services.tasks.jobs.mail_thread.facts import MailFacts, written_out, written_times
 from app.services.tasks.jobs.mail_thread.standing import DraftStanding
 from app.services.tasks.jobs.shape import JobRun
@@ -27,6 +29,20 @@ _STANDINGS = {
     DraftStanding.THEIRS: "The unsent draft on the thread is the user's own: it stays as it is, so keep.",
     DraftStanding.TURNED_DOWN: (
         "The user threw away the draft GAIA wrote for the newest message: they want none, so keep."
+    ),
+}
+#: The same for a new mail GAIA drafted because the thread sent the user on to somebody else.
+_NEW_MAIL_STANDINGS = {
+    DraftStanding.OURS: (
+        "The new mail GAIA drafted for this, below, waits unsent and the user has not touched it."
+    ),
+    DraftStanding.THEIRS: (
+        "The new mail GAIA drafted for this, below, waits unsent. The user changed it: it stays as "
+        "it is, so keep."
+    ),
+    DraftStanding.SENT: (
+        "The user has sent the new mail GAIA drafted for this, below. What comes of it is followed "
+        "on its own, so judge what is left on this thread alone."
     ),
 }
 
@@ -49,7 +65,7 @@ async def decide(wake: JobRun, facts: MailFacts) -> MailDecision:
         if facts.open_question
         else "",
         "THEY WANT A LOOK NOW: tell them where it stands." if facts.was_asked_for else "",
-        f"THE DRAFT\n{_STANDINGS[facts.standing]}",
+        f"THE DRAFT\n{_draft_as_it_stands(facts)}",
         "A NUDGE IS DUE: nobody has answered the user's last message."
         if facts.nudge_due
         else "No nudge is due.",
@@ -58,7 +74,10 @@ async def decide(wake: JobRun, facts: MailFacts) -> MailDecision:
         if facts.next_brief is not None
         else "They get no brief; take tomorrow 9:00 for it.",
         f"WHEN THEY ARE FREE, on their clock\n{written_times(facts.free)}",
-        f"THE THREAD, oldest first\n{fence}\n{written_out(facts)}\n{fence}",
+        f"THE THREAD, oldest first\n{fence}\n{written_out(facts.messages)}\n{fence}",
+        f"THE NEW MAIL, on a thread of its own\n{fence}\n{written_out(facts.new_mail)}\n{fence}"
+        if facts.new_mail
+        else "",
     ]
     prompt = MAIL_THREAD_PROMPT + "\n\n".join(part for part in parts if part)
 
@@ -87,6 +106,11 @@ async def decide(wake: JobRun, facts: MailFacts) -> MailDecision:
     )
 
 
+def _draft_as_it_stands(facts: MailFacts) -> str:
+    said = _NEW_MAIL_STANDINGS.get(facts.standing) if facts.new_mail else None
+    return said or _STANDINGS[facts.standing]
+
+
 def _has_their_word(facts: MailFacts) -> bool:
     """Whether the user wrote last and nothing gives GAIA something new to say after it."""
     has_more = facts.nudge_due or facts.answers or facts.was_asked_for
@@ -101,6 +125,7 @@ def problems_with(decision: MailDecision, facts: MailFacts, *, signs_as: str | N
     is_owed_a_reply = decision.state is ThreadState.NEEDS_REPLY and not users_word_is_last
     needs_answer = is_owed_a_reply and decision.reply_needs is ReplyNeeds.THEIR_ANSWER
     asks = bool(decision.question.strip())
+    is_reply = writes and not decision.write_to.strip()
     rules = {
         "draft is write but draft_text is empty": writes and not decision.draft_text.strip(),
         "the user wrote last, so nobody waits for a reply from you to write or ask about: keep or "
@@ -114,9 +139,9 @@ def problems_with(decision: MailDecision, facts: MailFacts, *, signs_as: str | N
         and bool(decision.announced_but_missing.strip()),
         "draft_text has a blank for someone to fill; ask for what is missing in question instead": writes
         and _PLACEHOLDER.search(decision.draft_text) is not None,
-        f"a {decision.state} thread gets no reply draft": writes
+        f"a {decision.state} thread gets no reply draft": is_reply
         and decision.state in (ThreadState.DONE, ThreadState.ACTION_NEEDED),
-        "no nudge is due, so a waiting thread gets no draft": writes
+        "no nudge is due, so a waiting thread gets no draft": is_reply
         and decision.state is ThreadState.WAITING_FOR_REPLY
         and not facts.nudge_due,
         "a reply is owed that needs their_answer: write no draft, and ask for it in question": needs_answer
@@ -127,15 +152,42 @@ def problems_with(decision: MailDecision, facts: MailFacts, *, signs_as: str | N
         f"a reply is owed that needs {decision.reply_needs}, and there is no draft: write it": is_owed_a_reply
         and not needs_answer
         and not writes
-        and facts.standing is DraftStanding.NONE,
+        and facts.standing in (DraftStanding.NONE, DraftStanding.SENT),
         "tell_now is true but message is empty": decision.tell_now and not decision.message.strip(),
         "a done thread asks nothing of the user, so tell_now is false": decision.tell_now
         and decision.state is ThreadState.DONE
         and not (facts.answers or facts.was_asked_for),
         "now_true is empty": not decision.now_true.strip(),
         "log is empty": not decision.log.strip(),
-    }
+    } | _rules_of_a_new_mail(decision, facts)
     return [problem for problem, broken in rules.items() if broken]
+
+
+def _rules_of_a_new_mail(decision: MailDecision, facts: MailFacts) -> dict[str, bool]:
+    """Return what does not hold of a draft to somebody the thread sent the user on to."""
+    is_written = decision.draft is DraftChange.WRITE and bool(decision.write_to.strip())
+    is_waiting = (
+        bool(facts.new_mail)
+        and facts.standing is not DraftStanding.SENT
+        and decision.draft is not DraftChange.REMOVE
+    )
+    address = mailbox(decision.write_to)
+    return {
+        "the new mail is not sent yet, so this is needs_reply until it is": (
+            is_written or is_waiting
+        )
+        and decision.state is not ThreadState.NEEDS_REPLY,
+        f"write_to is no address you were given ({decision.write_to}): ask for it in question": is_written
+        and ("@" not in address or address not in _all_that_was_said(facts)),
+        f"{address} is on this thread, so a reply reaches them: leave write_to empty": is_written
+        and address in participants(facts),
+    }
+
+
+def _all_that_was_said(facts: MailFacts) -> str:
+    """Return every word a look was given, for finding an address in."""
+    said = (written_out(facts.messages), *facts.instructions, *facts.answers, facts.notes)
+    return "\n".join((*said, facts.about_user)).casefold()
 
 
 def _ends_on_an_announcement(text: str, signs_as: str | None) -> bool:

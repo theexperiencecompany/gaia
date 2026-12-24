@@ -1,9 +1,10 @@
-"""Whose the reply draft on a followed thread is now."""
+"""Whose the draft for a followed thread is now, on the thread or on one of its own."""
 
 from enum import StrEnum
 
 from app.models.mail_thread_models import MailThread
-from app.services.mail.thread_reader import ThreadHead
+from app.models.task_models import TaskDocument
+from app.services.mail.thread_reader import ThreadHead, read_head
 
 
 class DraftStanding(StrEnum):
@@ -17,6 +18,23 @@ class DraftStanding(StrEnum):
     THEIRS = "theirs"
     #: The user threw GAIA's away and nothing new came since: they want none for this message.
     TURNED_DOWN = "turned_down"
+    #: It was a new mail, and the user has sent it.
+    SENT = "sent"
+
+
+async def read_standing(
+    task: TaskDocument, kept: MailThread | None, head: ThreadHead
+) -> DraftStanding:
+    """Tell whose the draft for the thread is, reading the thread a new mail opens."""
+    ours = kept.draft if kept is not None else None
+    if ours is None or ours.draft_thread_id is None:
+        return draft_standing(kept, head)
+    opened = await read_head(task.user_id, ours.draft_thread_id, task.external_ref_account)
+    if opened is not None and any(message.is_own for message in opened.messages):
+        return DraftStanding.SENT
+    # Whoever drafts on the followed thread meanwhile, it is not this mail.
+    its_draft = opened.draft_message_id if opened is not None else None
+    return draft_standing(kept, ThreadHead(head.messages, its_draft))
 
 
 def draft_standing(kept: MailThread | None, head: ThreadHead) -> DraftStanding:

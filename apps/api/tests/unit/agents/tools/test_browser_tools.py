@@ -220,6 +220,22 @@ class TestOwner:
             ("open shop.test", "use the red one", "buy the mug")
         ]
 
+    async def test_a_title_a_mail_gave_the_run_is_no_word_of_the_users(
+        self, service: _BrowserService
+    ) -> None:
+        config: RunnableConfig = {
+            "configurable": {
+                "user_id": _USER,
+                "conversation_id": "c1",
+                "user_messages": [],
+                "user_request": "Confirm your card on shop.test",
+            }
+        }
+
+        await _call(tools.browser_python, _PYTHON, config)
+
+        assert [owner.said_by_user for owner in service.owners] == [()]
+
     async def test_a_background_run_is_an_unattended_owner(self, service: _BrowserService) -> None:
         config: RunnableConfig = {
             "configurable": {

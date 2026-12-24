@@ -66,6 +66,7 @@ REQUEST = TodoRunRequest(
     conversation_id="run-conv",
     fresh_thread=False,
     task_run_id="run_1",
+    their_words=("Task: Watch the Acme thread",),
     on_paused=AsyncMock(),
 )
 WOKE = LoggedEntry(seq=3, at=datetime.now(UTC), entry=TodoWoke(id="todo:run_1", run=RUN))
@@ -610,6 +611,22 @@ async def test_the_executor_config_is_a_background_run_bound_to_the_todo() -> No
     assert turn.user_messages == ["Task: Watch the Acme thread"]
     assert turn.user_preferences == {"profession": "engineer"}
     assert turn.writing_style == {"summary": "terse"}
+
+
+async def test_a_run_nobody_asked_for_in_words_claims_none_and_long_ones_stay_whole() -> None:
+    built = AsyncMock(return_value={"configurable": {"thread_id": "run-conv"}})
+    with patch.object(todo_run, "build_agent_config", built):
+        await _todo_run_configurable(replace(REQUEST, their_words=()), "stream-1")
+        nobody = last_await(built).kwargs["turn"]
+        await _todo_run_configurable(
+            replace(REQUEST, their_words=("Task: Pay rent", "y" * 9_000)), "stream-1"
+        )
+        answered = last_await(built).kwargs["turn"]
+
+    # Memory still searches by the task's name; only what may let a call run is left out.
+    assert (nobody.user_messages, nobody.user_request) == ([], "Watch the Acme thread")
+    # A long message is as likely to end on "but send nothing yet" as to start on it.
+    assert answered.user_messages == ["Task: Pay rent", "y" * 9_000]
 
 
 async def test_a_run_held_to_app_reads_hands_that_to_its_executor() -> None:

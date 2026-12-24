@@ -28,6 +28,7 @@ from app.db.repositories.outbox import outbox_repository
 from app.db.repositories.task_triggers import task_trigger_repository
 from app.db.repositories.tasks import new_task_id, task_repository
 from app.db.unit_of_work import unit_of_work
+from app.models.external_ref_models import ExternalRefSource
 from app.models.outbox_models import Owed, TaskOffer
 from app.models.scheduler_models import DeactivationReason
 from app.models.task_models import (
@@ -56,6 +57,7 @@ from app.schemas.tasks import (
 )
 from app.services.briefing.errors import refuse_a_missing_brief
 from app.services.conversation_service import delete_task_conversations
+from app.services.hil.their_words import words_end_at
 from app.services.runtime.secrets_store import seal
 from app.services.tasks.clocks import next_time
 from app.services.tasks.engine.arriving import tell_followers
@@ -116,6 +118,10 @@ async def create_task(
         is_dated=request.due is not None,
     )
     ref = extras.external_ref
+    # GAIA words what it makes in a chat, and names a mail thread after the mail.
+    is_worded_by_gaia = extras.origin is TaskOrigin.CHAT or (
+        ref is not None and ref.source is ExternalRefSource.GMAIL_THREAD
+    )
     draft = TaskDocument.model_validate(
         {
             **extras.model_dump(exclude={"external_ref", "notes"}),
@@ -126,6 +132,9 @@ async def create_task(
             **_due_columns(request.due, timezone),
             "id": new_task_id(),
             "user_id": user_id,
+            "worded_through_seq": await words_end_at(extras.source_conversation_id, user_id)
+            if is_worded_by_gaia
+            else None,
             "external_ref_source": ref.source if ref is not None else None,
             "external_ref_id": ref.id if ref is not None else None,
             "external_ref_account": ref.account if ref is not None else None,
@@ -178,11 +187,18 @@ async def update_task(
     request: TaskUpdateRequest,
     timezone: str,
     by: TaskCompleter = TaskCompleter.USER,
+    *,
+    is_worded_by_gaia: bool = False,
 ) -> None:
     """Apply an edit: fields left out stay, fields sent as null are cleared; by names who ticked it."""
     task = await _lock(user_id, task_id)
     sent = request.model_fields_set
     changes = _edited_columns(request, timezone)
+    if changes.get("title", task.title) != task.title:
+        # What it was made from stands however often GAIA renames it; the user's own title had no such source.
+        changes["worded_through_seq"] = (
+            (task.worded_through_seq or 0) if is_worded_by_gaia else None
+        )
     await _tell_differently(task, request.delivery)
     if request.assignee is not None and request.assignee is not task.assignee:
         changes |= _handover(request.assignee)
