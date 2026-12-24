@@ -10,13 +10,14 @@ import json
 import re
 import ssl
 import time
-from typing import TypeVar, cast, override
+from typing import Final, TypeVar, cast, override
 from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 
 from sqlalchemy import MetaData, event
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
 from sqlalchemy.pool import AsyncAdaptedQueuePool, ConnectionPoolEntry
+from sqlalchemy.pool.base import _ConnectionRecord
 
 from app.config.settings import settings
 from app.constants.log_tags import LogTag
@@ -24,9 +25,13 @@ from app.core.lazy_loader import MissingKeyStrategy, lazy_provider, providers
 from app.db.metrics import POOL_WAIT_SECONDS
 from app.db.schema_migrations import require_schema_not_behind, upgrade_to_head
 from app.db.store_timing import instrument_postgres
+from app.utils.background_tasks import drain_background_tasks
 from shared.py.wide_events import log
 
 _T = TypeVar("_T")
+
+#: How long a script waits, once its work is done, for the writes that work detached.
+_SCRIPT_TAIL_SECONDS = 30.0
 
 #: Postgres's own default names, so the tables create_all built before Alembic owned
 #: the schema (which left naming to the server) match what migrations name now.
@@ -147,16 +152,35 @@ def create_postgres_engine(url: str, **options: object) -> AsyncEngine:
     return engine
 
 
+#: A connection used more recently than this is handed out without the pre-ping. The ping
+#: costs three round trips (BEGIN, ";", ROLLBACK): 18 of a one-row read's 34 ms on production.
+PING_AFTER_IDLE_SECONDS: Final = 5.0
+_RETURNED_AT = "returned_at"
+
+
 class TimedQueuePool(AsyncAdaptedQueuePool):
-    """The app engine's pool, reporting how long each checkout waited for a connection."""
+    """The app engine's pool: it times each checkout's wait, and pre-pings only a connection that sat idle."""
 
     @override
     def _do_get(self) -> ConnectionPoolEntry:
         started = time.perf_counter()
         try:
-            return super()._do_get()
+            entry = super()._do_get()
         finally:
             POOL_WAIT_SECONDS.observe(time.perf_counter() - started)
+        returned_at = entry.info.get(_RETURNED_AT)
+        if (
+            isinstance(entry, _ConnectionRecord)
+            and returned_at is not None
+            and time.monotonic() - returned_at < PING_AFTER_IDLE_SECONDS
+        ):
+            entry.fresh = True  # what SQLAlchemy sets on a connection it has just opened
+        return entry
+
+    @override
+    def _do_return_conn(self, record: ConnectionPoolEntry) -> None:
+        record.info[_RETURNED_AT] = time.monotonic()
+        super()._do_return_conn(record)
 
 
 @lazy_provider(
@@ -237,9 +261,10 @@ async def close_postgresql_db() -> None:
 
 
 async def run_with_postgres(work: Awaitable[_T]) -> _T:
-    """Await a standalone script's work with the Postgres engine its repositories use, closed after."""
+    """Await a standalone script's work, and what it detached, with the Postgres engine its repositories use, closed after."""
     init_postgresql_engine()
     try:
         return await work
     finally:
+        await drain_background_tasks(_SCRIPT_TAIL_SECONDS)
         await close_postgresql_db()

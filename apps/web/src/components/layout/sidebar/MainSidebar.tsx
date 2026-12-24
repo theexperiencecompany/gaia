@@ -54,7 +54,7 @@ export default function Sidebar() {
           <Tooltip.Content placement="right">
             <span className="flex items-center gap-2">
               New Chat
-              <Kbd className="text-[10px]">C</Kbd>
+              <Kbd className="text-3xs">C</Kbd>
             </span>
           </Tooltip.Content>
         </Tooltip>

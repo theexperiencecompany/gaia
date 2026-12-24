@@ -82,6 +82,14 @@ def _charge(payment: DodoPaymentData) -> Charge:
     )
 
 
+def _payment_data(event: DodoWebhookEvent) -> DodoPaymentData:
+    """Return the payment an event is about; a payment event without one is malformed."""
+    payment = event.get_payment_data()
+    if not payment:
+        raise ValueError(f"{event.type} carried no payment")
+    return payment
+
+
 class PaymentWebhookService:
     """Clean service for handling Dodo payment webhooks."""
 
@@ -219,9 +227,7 @@ class PaymentWebhookService:
     @unit_of_work
     async def _handle_payment_succeeded(self, event: DodoWebhookEvent) -> PaymentDeliveryResult:
         """Handle successful payment - just log, subscription activation handles the rest."""
-        payment_data = event.get_payment_data()
-        if not payment_data:
-            raise ValueError("Invalid payment data")
+        payment_data = _payment_data(event)
 
         log.info(f"{LogTag.PAYMENT} Payment succeeded", payment_id=payment_data.payment_id)
 
@@ -237,9 +243,7 @@ class PaymentWebhookService:
 
     @unit_of_work
     async def _handle_payment_failed(self, event: DodoWebhookEvent) -> PaymentDeliveryResult:
-        payment_data = event.get_payment_data()
-        if not payment_data:
-            raise ValueError("Invalid payment data")
+        payment_data = _payment_data(event)
 
         log.warning(f"{LogTag.PAYMENT} Payment failed", payment_id=payment_data.payment_id)
 
@@ -255,9 +259,7 @@ class PaymentWebhookService:
 
     async def _handle_payment_processing(self, event: DodoWebhookEvent) -> PaymentDeliveryResult:
         """Handle payment processing status."""
-        payment_data = event.get_payment_data()
-        if not payment_data:
-            raise ValueError("Invalid payment data")
+        payment_data = _payment_data(event)
 
         return PaymentDeliveryResult(
             event_type=event.type,
@@ -268,9 +270,7 @@ class PaymentWebhookService:
         )
 
     async def _handle_payment_cancelled(self, event: DodoWebhookEvent) -> PaymentDeliveryResult:
-        payment_data = event.get_payment_data()
-        if not payment_data:
-            raise ValueError("Invalid payment data")
+        payment_data = _payment_data(event)
 
         return PaymentDeliveryResult(
             event_type=event.type,

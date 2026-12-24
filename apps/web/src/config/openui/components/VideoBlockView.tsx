@@ -29,7 +29,6 @@ export function VideoBlockView(props: z.infer<typeof videoBlockSchema>) {
     <iframe
       src={embedSrc}
       className="w-full max-w-2xl rounded-2xl aspect-video"
-      style={{ border: "none" }}
       sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
       allowFullScreen
       title={props.title ?? "video"}

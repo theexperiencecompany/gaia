@@ -189,6 +189,8 @@ class TestCumulativeUsageIsNotSummed:
             "output_tokens": WIRE_OUTPUT,
             "cached_tokens": WIRE_CACHED,
             "reasoning_tokens": 0,
+            "cache_write_tokens": 0,
+            "cache_write_12h_tokens": 0,
         }
 
     @pytest.mark.asyncio
@@ -241,6 +243,8 @@ class TestSingleUsageFrameIsUnchanged:
             "output_tokens": 39,
             "cached_tokens": 0,
             "reasoning_tokens": 33,
+            "cache_write_tokens": 0,
+            "cache_write_12h_tokens": 0,
         }
 
 

@@ -8,6 +8,7 @@
 
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import { useQueryClient } from "@tanstack/react-query";
 import * as m from "motion/react-m";
 import { SignupForm } from "@/features/auth/components/SignupForm";
@@ -23,7 +24,7 @@ export function AccountStep({ onCreated }: Readonly<AccountStepProps>) {
   const queryClient = useQueryClient();
   return (
     <m.div className="w-full" {...MOTION_FADE_UP}>
-      <div className="w-full rounded-2xl bg-zinc-900 p-4">
+      <div className={surfaceVariants({ tone: "panel", className: "w-full" })}>
         <SignupForm
           onCreated={() => {
             void queryClient.invalidateQueries({ queryKey: setupKeys.status });

@@ -1,0 +1,12 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// Tailwind and every linter read whole class names, so one glued together from a variable escapes both.
+JsTemplateChunkElement() as $value where {
+  $value <: r"(?:[\s\S]*[^\w-])?(?:bg|text|border|from|via|to|ring|fill|stroke|divide|outline|shadow|rounded|p|px|py|m|mx|my|gap|z)-",
+  register_diagnostic(
+    span = $value,
+    message = "Write the whole class name and pick between them; use bg-picked with --picked for a colour only known at run time.",
+    severity = "error"
+  )
+}

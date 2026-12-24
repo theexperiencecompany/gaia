@@ -23,15 +23,15 @@ const RUN_OUTCOME: Record<
 > = {
   success: {
     label: "Done",
-    icon: <Tick02Icon className="size-4 text-zinc-500" />,
+    icon: <Tick02Icon className="size-4 text-ink-faint" />,
   },
   failed: {
     label: "Failed",
-    icon: <AlertCircleIcon className="size-4 text-red-400" />,
+    icon: <AlertCircleIcon className="size-4 text-danger" />,
   },
   skipped: {
     label: "Skipped",
-    icon: <NextIcon className="size-3.5 text-zinc-600" />,
+    icon: <NextIcon className="size-3.5 text-ink-ghost" />,
   },
   running: { label: "Running", icon: <Spinner size="sm" /> },
 };
@@ -86,14 +86,14 @@ function RunLine({
           <p
             dir="auto"
             className={cn(
-              "min-w-0 flex-1 text-sm leading-5 text-zinc-200",
+              "min-w-0 flex-1 text-sm leading-5 text-ink",
               !isOpen && "truncate",
             )}
           >
             {isOpen ? run.at : words}
           </p>
           {!isOpen && (
-            <span className="shrink-0 text-[13px] leading-5 tabular-nums text-zinc-500">
+            <span className="shrink-0 text-xs leading-5 tabular-nums text-ink-faint">
               {shortWhen(run.at)}
             </span>
           )}
@@ -106,7 +106,7 @@ function RunLine({
             className="text-sm leading-6"
           />
           {run.error && (
-            <p className="text-[13px] leading-5 text-red-400">{run.error}</p>
+            <p className="text-sm leading-5 text-danger">{run.error}</p>
           )}
           {run.trace.length > 0 && (
             <ol className="space-y-1">
@@ -114,8 +114,8 @@ function RunLine({
                 <li
                   key={call.id}
                   className={cn(
-                    "flex items-start gap-2 text-[13px] leading-5",
-                    call.hasFailed ? "text-red-400" : "text-zinc-400",
+                    "flex items-start gap-2 text-sm leading-5",
+                    call.hasFailed ? "text-danger" : "text-ink-muted",
                   )}
                 >
                   <span className="flex h-5 shrink-0 items-center">
@@ -146,10 +146,10 @@ function Runs({ taskId, count }: { taskId: string; count: number }) {
       variant="text"
       inset="none"
       tone="faint"
-      hoverTone="bright"
+      hoverTone="ink"
       isDisabled={isFetchingNextPage}
       onPress={onPress}
-      className="h-7 min-w-0 text-[13px]"
+      className="h-7 min-w-0 text-sm"
     >
       {label}
     </GaiaButton>
@@ -204,7 +204,7 @@ export default function TaskRecord({
             <>
               {/* A failure you haven't looked at; opening the runs clears it. */}
               {latestRun.isUnseenFailure && RUN_OUTCOME.failed.icon}
-              <span className="font-normal tabular-nums text-zinc-500">
+              <span className="font-normal tabular-nums text-ink-faint">
                 {task.runCount}
               </span>
             </>

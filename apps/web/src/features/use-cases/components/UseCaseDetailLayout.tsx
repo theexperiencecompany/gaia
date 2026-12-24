@@ -36,7 +36,7 @@ export default function UseCaseDetailLayout({
 }: Readonly<UseCaseDetailLayoutProps>) {
   const { title, summary, slug } = template;
   return (
-    <div className="flex min-h-screen w-full justify-center overflow-y-auto pt-34 pb-20 relative z-[1]">
+    <div className="flex min-h-screen w-full justify-center overflow-y-auto pt-34 pb-20 relative z-1">
       {/* max-w-7xl + px matches FinalSection's container so the page content
           and the CTA below it share one edge. */}
       <div className="mx-auto w-full max-w-7xl space-y-5 px-4 sm:px-6">
@@ -48,7 +48,7 @@ export default function UseCaseDetailLayout({
               {icon}
               <h1 className="text-5xl font-normal text-foreground">{title}</h1>
             </div>
-            <p className="text-lg leading-relaxed text-zinc-500 max-w-5xl mt-6">
+            <p className="text-lg leading-relaxed text-ink-faint max-w-5xl mt-6">
               {summary}
             </p>
           </div>
@@ -56,7 +56,6 @@ export default function UseCaseDetailLayout({
           <div className="flex items-center gap-3">
             <ShareButton id={slug} />
             <RaisedButton
-              color="#00bbff"
               className="shrink-0"
               onClick={() => {
                 track("use_cases:clicked", {

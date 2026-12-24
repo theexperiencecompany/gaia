@@ -52,7 +52,7 @@ export const CONFIG: BestHubConfig = {
         enforces{" "}
         <Link
           href="/learn/buffer-time"
-          className="underline underline-offset-2 hover:text-zinc-100"
+          className="underline underline-offset-2 hover:text-ink"
         >
           buffer time
         </Link>

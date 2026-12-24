@@ -46,7 +46,7 @@ export default function TaskNote({
         rows={1}
         className={inputVariants({
           variant: "inline",
-          placeholder: "subtle",
+          placeholder: "faint",
           className: toneVariants({
             tone: "faint",
             className: cn(
@@ -62,10 +62,10 @@ export default function TaskNote({
           variant="text"
           inset="none"
           tone="muted"
-          hoverTone="bright"
+          hoverTone="ink"
           aria-expanded={isOpen}
           onPress={() => setIsOpen(!isOpen)}
-          className="h-7 min-w-0 text-[13px]"
+          className="h-7 min-w-0 text-sm"
         >
           {isOpen ? "Show less" : "Show more"}
         </GaiaButton>

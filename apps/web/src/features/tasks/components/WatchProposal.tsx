@@ -30,7 +30,7 @@ import { cn } from "@/lib/utils";
 /** A fact that is read, not set: on the line a control would take, text where a control's text starts. */
 function Reading({ children }: { children: ReactNode }) {
   return (
-    <span className="flex h-9 w-52 min-w-0 items-center gap-2 px-2 text-sm text-zinc-100">
+    <span className="flex h-9 w-52 min-w-0 items-center gap-2 px-2 text-sm text-ink">
       {children}
     </span>
   );
@@ -60,7 +60,7 @@ function TellMe({
             className={inputVariants({ variant: "sunken", className: "w-52" })}
           >
             <InputGroup.Prefix>
-              <span className="text-sm text-zinc-500">
+              <span className="text-sm text-ink-faint">
                 {condition.direction === "above" ? "Over" : "Under"}
               </span>
             </InputGroup.Prefix>
@@ -73,7 +73,7 @@ function TellMe({
                 onChange({ ...condition, value });
               }}
               className={toneVariants({
-                tone: "white",
+                tone: "strong",
                 className: "text-sm tabular-nums",
               })}
             />
@@ -255,7 +255,7 @@ export default function WatchProposal({
       </div>
       <div className="min-h-7">
         {footnote ?? (
-          <p className="px-1 pt-1 text-xs leading-5 text-zinc-500">
+          <p className="px-1 pt-1 text-xs leading-5 text-ink-faint">
             {finePrint(watch, ends)}
           </p>
         )}

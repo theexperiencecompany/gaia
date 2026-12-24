@@ -43,7 +43,7 @@ interface Frame {
 
 export class Tunnel {
   private ws: WebSocket | null = null;
-  private sessions = new Map<string, ServerSession>();
+  private readonly sessions = new Map<string, ServerSession>();
   private reconnectDelay = RECONNECT_MIN_MS;
   private stopped = false;
 

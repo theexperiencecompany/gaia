@@ -11,7 +11,7 @@ const CopyButton: React.FC<CopyButtonProps> = ({ copied, onPress }) => (
   <GaiaButton
     aria-label="Copy code"
     className="text-xs"
-    hoverTone="dim"
+    hoverTone="body"
     size="sm"
     isIconOnly
     variant="ghost"

@@ -2,12 +2,12 @@ import { Alert01Icon } from "@icons";
 import { SlackDemoBase } from "../SlackDemoBase";
 
 const phase1Content = (
-  <p className="text-sm text-zinc-300">
+  <p className="text-sm text-ink-body">
     Sprint 24, Day 6: 14/22 done. 3 blocked.{" "}
     <Alert01Icon
       width={14}
       height={14}
-      className="inline-block align-middle text-amber-400"
+      className="inline-block align-middle text-warning"
     />{" "}
     PR #214 needs review · Dev K. out until Thursday
   </p>
