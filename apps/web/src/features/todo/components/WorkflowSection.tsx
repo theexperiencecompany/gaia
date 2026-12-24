@@ -257,9 +257,7 @@ export default function WorkflowSection({
         <div className="text-ink-muted">
           <SparklesIcon className="mx-auto mb-2 h-8 w-8 text-ink-faint" />
           {error ? (
-            <p className="text-sm text-danger">
-              Generation failed. Try again?
-            </p>
+            <p className="text-sm text-danger">Generation failed. Try again?</p>
           ) : (
             <p className="text-sm">No workflow generated yet</p>
           )}

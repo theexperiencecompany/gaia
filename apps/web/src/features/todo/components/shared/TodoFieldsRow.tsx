@@ -40,10 +40,7 @@ export default function TodoFieldsRow({
         projects={projects}
         onChange={onProjectChange}
       />
-      <PriorityFieldChip
-        value={priority}
-        onChange={onPriorityChange}
-      />
+      <PriorityFieldChip value={priority} onChange={onPriorityChange} />
       <DateFieldChip
         value={todo.due_date ?? undefined}
         onChange={onDateChange}

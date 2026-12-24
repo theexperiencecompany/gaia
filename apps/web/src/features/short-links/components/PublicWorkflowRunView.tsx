@@ -1,7 +1,7 @@
 "use client";
 
-import type { ReactNode } from "react";
 import { surfaceVariants } from "@shared/cards/surface";
+import type { ReactNode } from "react";
 import { RichContentRenderer } from "@/features/chat/components/interface/RichContentRenderer";
 import { ExecutionStatusBadge } from "@/features/workflows/components/ExecutionStatusBadge";
 import type { PublicWorkflowRun } from "@/types/features/shortLinkTypes";
@@ -26,7 +26,9 @@ export function PublicWorkflowRunView({
     );
   } else {
     runSummary = (
-      <p className="text-sm text-ink-faint">This run didn't record a summary.</p>
+      <p className="text-sm text-ink-faint">
+        This run didn't record a summary.
+      </p>
     );
   }
 

@@ -2,8 +2,8 @@
 
 import { Modal } from "@heroui/react";
 import { Tag01Icon } from "@icons";
-import type { ReactNode } from "react";
 import { toneVariants } from "@shared/cards/tone";
+import type { ReactNode } from "react";
 import {
   fillVariants,
   modalVariants,

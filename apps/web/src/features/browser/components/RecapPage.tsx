@@ -52,8 +52,7 @@ export function RecapPage({ code }: Readonly<{ code: string }>) {
         className={surfaceVariants({
           tone: "inset",
           pad: "none",
-          className:
-            "flex flex-col items-center gap-2 px-6 py-16 text-center",
+          className: "flex flex-col items-center gap-2 px-6 py-16 text-center",
         })}
       >
         <AiWebBrowsingIcon className="size-6 text-ink-faint" />

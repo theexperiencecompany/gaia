@@ -224,9 +224,7 @@ export function PublicWorkspaceFileView({
           )}
         </div>
       </header>
-      <div className="overflow-hidden rounded-2xl bg-card">
-        {filePreview}
-      </div>
+      <div className="overflow-hidden rounded-2xl bg-card">{filePreview}</div>
     </article>
   );
 }
