@@ -6,6 +6,7 @@ import {
   createLiveConversationStore,
 } from "@gaia/shared/conversation/live";
 import { create } from "zustand";
+import { takeChatToReopen } from "@/lib/kept-over-reload";
 import { chatDb } from "./chat-db";
 
 /** A message this device sent: the request it POSTs (resent unchanged on retry) and its UI state. */
@@ -17,7 +18,7 @@ export interface MobileSend {
   failed: boolean;
 }
 
-const reportStorageError = (error: unknown) =>
+export const reportStorageError = (error: unknown) =>
   console.error("[chat] could not save chats on this phone:", error);
 
 /** The chat list, starting from what this phone saved. */
@@ -25,6 +26,7 @@ export const useConversationListStore = create<ConversationListState>(
   (set) => ({
     ...conversationListSlice(set),
     conversations: chatDb.conversations(),
+    activeConversationId: takeChatToReopen(),
   }),
 );
 

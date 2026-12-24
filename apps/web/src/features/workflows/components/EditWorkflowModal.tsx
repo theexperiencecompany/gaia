@@ -15,7 +15,7 @@ export default function EditWorkflowModal({
   onWorkflowUpdated,
   onWorkflowDeleted,
   workflow,
-}: EditWorkflowModalProps) {
+}: Readonly<EditWorkflowModalProps>) {
   return (
     <WorkflowModal
       isOpen={isOpen}

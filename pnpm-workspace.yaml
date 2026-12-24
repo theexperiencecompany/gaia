@@ -6,6 +6,7 @@ packages:
   - libs/shared/*
   - tools/artifact-validate
   - tools/heroui-migration
+  - tools/web-review
   - verification/typescript
 
 # ─── Supply-chain hardening ───────────────────────────────────────────────────

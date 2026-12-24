@@ -12,7 +12,7 @@ interface BarsViewProps {
 
 // A vertical axis drops labels that overlap, so a narrow figure lays its bars sideways,
 // one labelled row per category.
-export function BarsView({ data, palette, variant }: BarsViewProps) {
+export function BarsView({ data, palette, variant }: Readonly<BarsViewProps>) {
   const frame = useRef<HTMLDivElement>(null);
   const width = useElementWidth(frame);
   const labels = data.map((point) => String(point.category));

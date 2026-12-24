@@ -191,7 +191,6 @@ class Settings(BrowserHostSettings):
     # Sender of notification and brief email. Unset on a self-host, it is
     # brief@<FRONTEND_URL's host>: a domain its own Resend account must verify.
     EMAIL_FROM: str = BRIEF_SENDER
-    DUMMY_IP: str = "8.8.8.8"
     ENABLE_LAZY_LOADING: bool = True
     # Code mode — bash-injected `gaia.execute` client letting sandbox scripts
     # call GAIA tools back server-side. On by default; off mints no token
@@ -565,6 +564,19 @@ class Settings(BrowserHostSettings):
     # ----------------------------------------------
     DODO_PAYMENTS_API_KEY: str | None = None
     DODO_PAYMENTS_BASE_URL: str | None = None
+    # The app's numeric Apple ID, from App Store Connect; unset, nothing Apple signed is accepted.
+    APPLE_APP_ID: int | None = None
+    # The In-App Purchase key App Store Connect issues, which asks Apple for the notifications GAIA
+    # missed. Needed once APPLE_APP_ID is set.
+    APPLE_IAP_KEY_ID: str | None = None
+    APPLE_IAP_ISSUER_ID: str | None = None
+    APPLE_IAP_PRIVATE_KEY: str | None = None
+    # The certificate (base64 DER) Xcode's local test store signs with. Development only: set, a
+    # purchase made in that store turns Pro on.
+    APPLE_LOCAL_STORE_CERTIFICATE: str | None = None
+    # The key (base64 PKCS#8 DER) of that certificate, for a server that plays the store itself, so
+    # a phone can try buying with nobody paying (/dev/store). Development only.
+    APPLE_LOCAL_STORE_KEY: str | None = None
 
     # ----------------------------------------------
     # Monitoring & Analytics
@@ -816,6 +828,8 @@ class Settings(BrowserHostSettings):
             "DEV_UNLIMITED_RATE_LIMITS": self.DEV_UNLIMITED_RATE_LIMITS,
             "OPENROUTER_BASE_URL": bool(self.OPENROUTER_BASE_URL),
             "GAIA_SIM_MODE": self.GAIA_SIM_MODE,
+            "APPLE_LOCAL_STORE_CERTIFICATE": bool(self.APPLE_LOCAL_STORE_CERTIFICATE),
+            "APPLE_LOCAL_STORE_KEY": bool(self.APPLE_LOCAL_STORE_KEY),
         }
 
     model_config = SettingsConfigDict(

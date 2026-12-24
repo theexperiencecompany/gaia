@@ -12,13 +12,16 @@ interface WhatsNewSlideProps {
   isFirst: boolean;
 }
 
-export function WhatsNewSlide({ release, isFirst }: WhatsNewSlideProps) {
+export function WhatsNewSlide({
+  release,
+  isFirst,
+}: Readonly<WhatsNewSlideProps>) {
   const heroImage = release.imageUrl ?? FALLBACK_IMAGE;
 
   return (
     <div className="flex flex-col gap-4 pb-2 pr-2">
       {/* Hero — full aspect-video height */}
-      <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-zinc-800">
+      <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-card">
         <Image
           src={heroImage}
           alt={release.title}
@@ -29,12 +32,12 @@ export function WhatsNewSlide({ release, isFirst }: WhatsNewSlideProps) {
         />
       </div>
 
-      <span className="text-xs text-zinc-500">
+      <span className="text-xs text-ink-faint">
         {formatReleaseDate(release.date)}
       </span>
 
       {/* Title — biggest element on the slide */}
-      <h2 className="text-3xl font-semibold leading-snug text-white">
+      <h2 className="text-3xl font-semibold leading-snug text-ink-strong">
         {release.title}
       </h2>
 

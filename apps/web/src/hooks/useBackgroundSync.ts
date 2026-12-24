@@ -22,7 +22,7 @@ function pushedConversationId(message: unknown): string {
       ? message.conversation_id
       : undefined;
   if (typeof conversationId !== "string") {
-    throw new Error(
+    throw new TypeError(
       `${CONVERSATION_LIST_CHANGED_EVENT} push without a conversation_id`,
     );
   }
@@ -96,7 +96,7 @@ export const useBackgroundSync = (enabled: boolean) => {
     };
 
     // Initial sync on mount
-    runSync();
+    void runSync();
 
     // A push is never throttled: it names the row that changed now, so only that
     // row is synced. Pushes that land while a sync runs coalesce into one more sync after it.
@@ -122,7 +122,7 @@ export const useBackgroundSync = (enabled: boolean) => {
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === "visible") {
-        runSync();
+        void runSync();
       }
     };
 
@@ -133,7 +133,7 @@ export const useBackgroundSync = (enabled: boolean) => {
     };
 
     const handleOnline = () => {
-      runSync();
+      void runSync();
     };
 
     document.addEventListener("visibilitychange", handleVisibilityChange);

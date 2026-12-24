@@ -31,7 +31,12 @@ async function openChat(conversationId: string): Promise<boolean> {
     toast("That chat is gone.");
     return false;
   }
-  await conversationActions.open(conversationId);
+  try {
+    await conversationActions.open(conversationId);
+  } catch (error) {
+    // It is on screen all the same, and marked read once the server can be reached.
+    console.warn("[notifications] could not mark a chat as read:", error);
+  }
   return true;
 }
 

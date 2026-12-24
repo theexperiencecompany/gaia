@@ -29,6 +29,8 @@ from typing import Any
 from .client import GaiaClient
 from .observe import Observation, Store
 
+FIRST_CREATE_TODO = "create_todo#1"
+
 
 @dataclass(frozen=True)
 class Context:
@@ -256,13 +258,13 @@ REFUSALS: list[tuple[str, str, list[dict[str, Any]], str]] = [
     (
         "X3",
         "a marked value that never changes",
-        [{"call": "create_todo#1", "vary": {"title": ""}}],
+        [{"call": FIRST_CREATE_TODO, "vary": {"title": ""}}],
         "holds no placeholder",
     ),
     (
         "X4",
         "$item outside a for_each",
-        [{"call": "create_todo#1", "vary": {"title": "$item.id"}}],
+        [{"call": FIRST_CREATE_TODO, "vary": {"title": ITEM_ID}}],
         "$item",
     ),
     (
@@ -270,26 +272,26 @@ REFUSALS: list[tuple[str, str, list[dict[str, Any]], str]] = [
         "for_each over a non-list",
         [
             LS_PICK,
-            {"call": "create_todo#1", "for_each": "$steps.ls.count", "vary": {"title": "$item.id"}},
+            {"call": FIRST_CREATE_TODO, "for_each": "$steps.ls.count", "vary": {"title": ITEM_ID}},
         ],
         "needs a list",
     ),
     (
         "X7",
         "$steps into a field the result lacks",
-        [LS_PICK, {"call": "create_todo#1", "vary": {"title": "$steps.ls.nope"}}],
+        [LS_PICK, {"call": FIRST_CREATE_TODO, "vary": {"title": "$steps.ls.nope"}}],
         "nope",
     ),
     (
         "X8",
         "one call picked twice",
-        [{"call": "create_todo#1"}, {"call": "create_todo#1", "id": "again"}],
+        [{"call": FIRST_CREATE_TODO}, {"call": FIRST_CREATE_TODO, "id": "again"}],
         "picked twice",
     ),
     (
         "X21",
         "an arg the call was not sent",
-        [{"call": "create_todo#1", "vary": {"due": "$today"}}],
+        [{"call": FIRST_CREATE_TODO, "vary": {"due": "$today"}}],
         "its arg paths are",
     ),
 ]
@@ -301,7 +303,7 @@ SCENARIOS: list[Scenario] = [
     Scenario(
         key="S1",
         title="write then replay, then an edit discards",
-        script=script(_todo("drive one"), write([{"call": "create_todo#1"}])),
+        script=script(_todo("drive one"), write([{"call": FIRST_CREATE_TODO}])),
         fires=[
             Fire("agent run writes the playbook", authored, "playbook stored, exec success"),
             Fire("second run replays it", replayed_ok, "mode replay, pb success"),
@@ -398,7 +400,7 @@ SCENARIOS: list[Scenario] = [
         title="disable inside the run that wrote",
         script=script(
             _todo("drive x"),
-            write([{"call": "create_todo#1"}]),
+            write([{"call": FIRST_CREATE_TODO}]),
             tool("disable_playbook", {"reason": "drive"}),
         ),
         fires=[
@@ -435,13 +437,13 @@ SCENARIOS: list[Scenario] = [
         key="X9",
         title="order_branches without branch_on is not a decision",
         script=script(decline("order_branches")),
-        fires=[Fire("still active", still_active(), WHY_STILL_ACTIVE)],
+        fires=[Fire(WHY_STILL_ACTIVE, still_active(), WHY_STILL_ACTIVE)],
     ),
     Scenario(
         key="X10",
         title="blocked without integrations is not a decision",
         script=script(decline("blocked_missing_integration")),
-        fires=[Fire("still active", still_active(), WHY_STILL_ACTIVE)],
+        fires=[Fire(WHY_STILL_ACTIVE, still_active(), WHY_STILL_ACTIVE)],
     ),
     Scenario(
         key="X11",
@@ -453,7 +455,7 @@ SCENARIOS: list[Scenario] = [
         key="X13",
         title="blocked_no_budget is free",
         script=script(decline("blocked_no_budget")),
-        fires=[Fire("still active", still_active(), WHY_STILL_ACTIVE)],
+        fires=[Fire(WHY_STILL_ACTIVE, still_active(), WHY_STILL_ACTIVE)],
     ),
     Scenario(
         key="X14",
@@ -468,7 +470,7 @@ SCENARIOS: list[Scenario] = [
         key="X16",
         title="a write after a decline in the same run stores the playbook",
         script=script(
-            decline("unstable_discovery"), _todo("drive x16"), write([{"call": "create_todo#1"}])
+            decline("unstable_discovery"), _todo("drive x16"), write([{"call": FIRST_CREATE_TODO}])
         ),
         fires=[Fire("stored", authored, "playbook stored")],
     ),
@@ -477,7 +479,7 @@ SCENARIOS: list[Scenario] = [
         title="placeholders rendered at replay",
         script=script(
             _todo("Run at 2026-01-01 for someone"),
-            write([{"call": "create_todo#1", "vary": {"title": "Run at $today for $user.name"}}]),
+            write([{"call": FIRST_CREATE_TODO, "vary": {"title": "Run at $today for $user.name"}}]),
         ),
         fires=[
             Fire("accepted at the write", authored, "stored"),
@@ -498,7 +500,13 @@ SCENARIOS: list[Scenario] = [
         script=script(
             _todo("drive ask"),
             write(
-                [{"call": "create_todo#1", "id": "a", "vary": {"title": {"$ask": "a fresh title"}}}]
+                [
+                    {
+                        "call": FIRST_CREATE_TODO,
+                        "id": "a",
+                        "vary": {"title": {"$ask": "a fresh title"}},
+                    }
+                ]
             ),
         ),
         fires=[

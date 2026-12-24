@@ -2,6 +2,7 @@
 
 import { Chip, Spinner } from "@heroui/react";
 import { Clock01Icon, Tag01Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { formatDistanceToNow } from "date-fns";
 import Link from "next/link";
 import { GaiaButton } from "@/components/shared/GaiaButton";
@@ -16,7 +17,7 @@ interface SubTodosSectionProps {
 export function SubTodosSection({
   parentTodoId,
   openCount,
-}: SubTodosSectionProps) {
+}: Readonly<SubTodosSectionProps>) {
   const {
     data,
     isLoading,
@@ -32,19 +33,22 @@ export function SubTodosSection({
 
   return (
     <section className="space-y-2" aria-label="Sub-todos">
-      <p className="text-xs font-medium text-zinc-400">
+      <p className="text-xs font-medium text-ink-muted">
         Sub-todos ({openCount} open)
       </p>
       {isLoading && <Spinner size="sm" />}
       {isError && (
-        <p className="text-xs text-zinc-500">Couldn't load the sub-todos.</p>
+        <p className="text-xs text-ink-faint">Couldn't load the sub-todos.</p>
       )}
       <ul className="flex flex-col gap-2">
         {subTodos?.map((subTodo) => (
-          <li key={subTodo.id} className="rounded-2xl bg-zinc-800 px-3 py-2">
+          <li
+            key={subTodo.id}
+            className={surfaceVariants({ pad: "none", className: "px-3 py-2" })}
+          >
             <Link
               href={`/todos?todoId=${subTodo.id}`}
-              className="text-sm text-zinc-200 hover:underline"
+              className="text-sm text-ink hover:underline"
             >
               {subTodo.title}
             </Link>
@@ -86,7 +90,9 @@ export function SubTodosSection({
                 </Chip>
               )}
             </div>
-            <p className="mt-1 font-mono text-xs text-zinc-500">{subTodo.id}</p>
+            <p className="mt-1 font-mono text-xs text-ink-faint">
+              {subTodo.id}
+            </p>
           </li>
         ))}
       </ul>

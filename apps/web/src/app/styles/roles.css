@@ -1,0 +1,225 @@
+/*
+ * What a colour role does beyond its one property (values: libs/shared/ts/src/styles/colors.css).
+ *
+ * Words take the readable colour and icons keep the full one. A coloured text role hands its
+ * full colour down as --icon, which every icon below it wears however deep it sits (base.css);
+ * an ink role hands down nothing, so an icon under it matches its words again.
+ */
+@utility text-accent {
+  --icon: var(--color-accent);
+  &:is(svg) {
+    color: var(--icon);
+  }
+}
+@utility text-success {
+  --icon: var(--color-success);
+  &:is(svg) {
+    color: var(--icon);
+  }
+}
+@utility text-warning {
+  --icon: var(--color-warning);
+  &:is(svg) {
+    color: var(--icon);
+  }
+}
+@utility text-danger {
+  --icon: var(--color-danger);
+  &:is(svg) {
+    color: var(--icon);
+  }
+}
+@utility text-reddit {
+  --icon: var(--color-reddit);
+  &:is(svg) {
+    color: var(--icon);
+  }
+}
+@utility text-x-blue {
+  --icon: var(--color-x-blue);
+  &:is(svg) {
+    color: var(--icon);
+  }
+}
+@utility text-discord {
+  --icon: var(--color-discord);
+  &:is(svg) {
+    color: var(--icon);
+  }
+}
+@utility text-whatsapp {
+  --icon: var(--color-whatsapp);
+  &:is(svg) {
+    color: var(--icon);
+  }
+}
+@utility text-tag-red {
+  --icon: var(--color-tag-red);
+  &:is(svg) {
+    color: var(--icon);
+  }
+}
+@utility text-tag-orange {
+  --icon: var(--color-tag-orange);
+  &:is(svg) {
+    color: var(--icon);
+  }
+}
+@utility text-tag-yellow {
+  --icon: var(--color-tag-yellow);
+  &:is(svg) {
+    color: var(--icon);
+  }
+}
+@utility text-tag-green {
+  --icon: var(--color-tag-green);
+  &:is(svg) {
+    color: var(--icon);
+  }
+}
+@utility text-tag-teal {
+  --icon: var(--color-tag-teal);
+  &:is(svg) {
+    color: var(--icon);
+  }
+}
+@utility text-tag-cyan {
+  --icon: var(--color-tag-cyan);
+  &:is(svg) {
+    color: var(--icon);
+  }
+}
+@utility text-tag-blue {
+  --icon: var(--color-tag-blue);
+  &:is(svg) {
+    color: var(--icon);
+  }
+}
+@utility text-tag-indigo {
+  --icon: var(--color-tag-indigo);
+  &:is(svg) {
+    color: var(--icon);
+  }
+}
+@utility text-tag-violet {
+  --icon: var(--color-tag-violet);
+  &:is(svg) {
+    color: var(--icon);
+  }
+}
+@utility text-tag-fuchsia {
+  --icon: var(--color-tag-fuchsia);
+  &:is(svg) {
+    color: var(--icon);
+  }
+}
+@utility text-tag-pink {
+  --icon: var(--color-tag-pink);
+  &:is(svg) {
+    color: var(--icon);
+  }
+}
+@utility text-ink {
+  --icon: initial;
+}
+@utility text-ink-strong {
+  --icon: initial;
+}
+@utility text-ink-body {
+  --icon: initial;
+}
+@utility text-ink-muted {
+  --icon: initial;
+}
+@utility text-ink-faint {
+  --icon: initial;
+}
+@utility text-ink-ghost {
+  --icon: initial;
+}
+@utility text-foreground {
+  --icon: initial;
+}
+@utility text-background {
+  --icon: initial;
+}
+@utility text-muted {
+  --icon: initial;
+}
+@utility text-accent-foreground {
+  --icon: initial;
+}
+@utility text-on-contrast {
+  --icon: initial;
+}
+@utility text-on-bright {
+  --icon: initial;
+}
+@utility text-on-dark {
+  --icon: initial;
+}
+@utility text-current {
+  --icon: initial;
+}
+@utility text-inherit {
+  --icon: initial;
+}
+
+/* Buttons on the sidebar are one step quieter. What sits on a surface: surfaces.css. */
+@utility bg-sidebar {
+  --color-control: light-dark(#ece9e5, #3f3f46);
+  --default: light-dark(#ece9e5, #3f3f46);
+}
+/* Drawn on the page though it sits in a surface's markup: the strip above the message box. */
+@utility on-page {
+  --color-panel: light-dark(#f7f6f4, #18181b);
+}
+/* What floats is the same sheet as what it may float over, so in light a gap of page white parts them. */
+@utility floats {
+  outline: 3px solid var(--color-gap);
+}
+
+/* Onboarding: GAIA's bubbles are white on the sky. */
+@utility bg-sky {
+  --chat-bubble: light-dark(#ffffff, #27272a);
+}
+
+/* A colour somebody picked (a calendar, a project, a workflow icon) reaches an element as
+   style={{ "--picked": color }}. Words deepen in light; the icon keeps the colour. */
+@utility bg-picked {
+  background-color: var(--picked);
+}
+@utility bg-picked-soft {
+  background-color: color-mix(
+    in oklab,
+    var(--picked) var(--picked-share, 20%),
+    light-dark(white, transparent)
+  );
+}
+@utility text-picked {
+  color: light-dark(
+    color-mix(in oklab, var(--picked) 60%, black),
+    var(--picked)
+  );
+  --icon: var(--picked);
+  &:is(svg) {
+    color: var(--icon);
+  }
+}
+@utility border-picked {
+  border-color: var(--picked);
+}
+
+/* The bright sweep over dim text that marks work in progress. */
+@utility text-shimmer {
+  background-image: linear-gradient(
+    90deg,
+    color-mix(in oklab, var(--color-ink-strong) 30%, transparent) 20%,
+    var(--color-ink-strong) 50%,
+    color-mix(in oklab, var(--color-ink-strong) 30%, transparent) 80%
+  );
+  background-size: 200% 100%;
+  background-clip: text;
+  color: transparent;
+  animation: var(--animate-shine);
+}

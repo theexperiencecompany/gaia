@@ -3,12 +3,13 @@
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { useDeployment } from "@/features/settings/hooks/useSetupStatus";
 
-import type { CheckoutSource, Plan } from "../api/pricingApi";
+import type { Plan } from "../api/pricingApi";
 import { MONTHS_PER_YEAR } from "../constants";
 import {
   useIsSubscriptionStatusUnknown,
   usePricing,
 } from "../hooks/usePricing";
+import type { WebCheckoutSource } from "../types";
 import { getPlanViewerState } from "../types";
 import { isMonthlyTwin } from "../utils/annualSavings";
 import {
@@ -53,7 +54,7 @@ interface PricingCardsProps {
    * competing for the decision. */
   hideEnterprise?: boolean;
   /** Forwarded to every priced card's checkout. */
-  checkoutSource?: CheckoutSource;
+  checkoutSource?: WebCheckoutSource;
   /** Forwarded to every priced card; see PricingCard. */
   hideHeader?: boolean;
 }
@@ -64,7 +65,7 @@ export function PricingCards({
   hideEnterprise = false,
   checkoutSource,
   hideHeader = false,
-}: PricingCardsProps) {
+}: Readonly<PricingCardsProps>) {
   const { plans, isLoading, error, subscriptionStatus } =
     usePricing(initialPlans);
   const user = useCurrentUser();
@@ -79,7 +80,9 @@ export function PricingCards({
 
   // With no plans yet, a load in flight wins over an error, and an error over "none".
   if (!plans || plans.length === 0) {
-    const state = isLoading ? "loading" : error ? "error" : "empty";
+    let state: "loading" | "error" | "empty" = "empty";
+    if (isLoading) state = "loading";
+    else if (error) state = "error";
     return (
       <PricingCardsFallback state={state} hideEnterprise={hideEnterprise} />
     );
@@ -142,12 +145,11 @@ export function PricingCards({
           // current_plan can be null even for an active subscription (product not
           // in the active plan list), so use plan_type instead: pro is the only
           // paid tier, with a name-match fallback for a future paid tier.
+          const isSubscribedPlan = isPro
+            ? subscriptionStatus?.plan_type === "pro"
+            : subscriptionStatus?.current_plan?.name === plan.name;
           const isCurrentPlan =
-            user?.user_id && subscriptionStatus
-              ? isPro
-                ? subscriptionStatus.plan_type === "pro"
-                : subscriptionStatus.current_plan?.name === plan.name
-              : false;
+            !!user?.user_id && !!subscriptionStatus && isSubscribedPlan;
 
           // Only consider truly active subscriptions when user is logged in
           const hasActiveSubscription = user?.user_id
@@ -160,7 +162,7 @@ export function PricingCards({
           const planViewerState = getPlanViewerState({
             isSubscriptionStatusUnknown:
               !!user?.user_id && isSubscriptionStatusUnknown,
-            isCurrentPlan: !!isCurrentPlan,
+            isCurrentPlan,
             hasActiveSubscription,
           });
 

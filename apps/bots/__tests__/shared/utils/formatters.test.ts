@@ -673,3 +673,30 @@ describe("formatBotError", () => {
     consoleSpy.mockRestore();
   });
 });
+
+describe("text with a very long run of one character", () => {
+  const withinASecond = (run: () => void): void => {
+    const started = performance.now();
+    run();
+    expect(performance.now() - started).toBeLessThan(1000);
+  };
+
+  it("does not hold up the bot while blank lines are formatted", () => {
+    withinASecond(() => convertToTelegramHtml("\n".repeat(100_000)));
+  });
+
+  it("does not hold up the bot on a code block that never closes", () => {
+    for (const run of ["a", " "])
+      withinASecond(() =>
+        convertToTelegramHtml(`\`\`\`${run.repeat(100_000)}`),
+      );
+  });
+
+  it("does not hold up the bot while tags are stripped", () => {
+    withinASecond(() => htmlToPlainText("<".repeat(100_000)));
+  });
+
+  it("keeps the indent of a nested bullet after a blank line", () => {
+    expect(convertToTelegramHtml("- a\n\n  - b")).toBe("• a\n\n  • b");
+  });
+});

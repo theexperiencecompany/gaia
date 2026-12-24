@@ -11,11 +11,15 @@ To add a new trigger:
 """
 
 import re
-from typing import Annotated, Final, Literal, Union, get_args
+from typing import Annotated, Final, Literal, get_args
 
 from pydantic import BaseModel, Discriminator, Field, StringConstraints
 
 from app.constants.triggers import GAIA_EVENT_TRIGGERS
+
+REPOS_DESCRIPTION = "List of repositories in owner/repo format"
+LINEAR_TEAM_DESCRIPTION = "Linear team ID to monitor (optional)"
+
 
 # Upper bound for the Gmail polling interval. Allows day-scale intervals (e.g.
 # a weekly digest) while staying within a sane range Composio will accept.
@@ -104,7 +108,7 @@ class GitHubCommitEventConfig(BaseTriggerConfigData):
     trigger_name: Literal["github_commit_event"] = "github_commit_event"
     repos: list[str] = Field(
         default_factory=list,
-        description="List of repositories in owner/repo format",
+        description=REPOS_DESCRIPTION,
     )
 
 
@@ -114,7 +118,7 @@ class GitHubPrEventConfig(BaseTriggerConfigData):
     trigger_name: Literal["github_pr_event"] = "github_pr_event"
     repos: list[str] = Field(
         default_factory=list,
-        description="List of repositories in owner/repo format",
+        description=REPOS_DESCRIPTION,
     )
 
 
@@ -124,7 +128,7 @@ class GitHubStarAddedConfig(BaseTriggerConfigData):
     trigger_name: Literal["github_star_added"] = "github_star_added"
     repos: list[str] = Field(
         default_factory=list,
-        description="List of repositories in owner/repo format",
+        description=REPOS_DESCRIPTION,
     )
 
 
@@ -134,7 +138,7 @@ class GitHubIssueAddedConfig(BaseTriggerConfigData):
     trigger_name: Literal["github_issue_added"] = "github_issue_added"
     repos: list[str] = Field(
         default_factory=list,
-        description="List of repositories in owner/repo format",
+        description=REPOS_DESCRIPTION,
     )
 
 
@@ -201,7 +205,7 @@ class LinearIssueCreatedConfig(BaseTriggerConfigData):
     trigger_name: Literal["linear_issue_created"] = "linear_issue_created"
     team_id: str = Field(
         default="",
-        description="Linear team ID to monitor (optional)",
+        description=LINEAR_TEAM_DESCRIPTION,
     )
 
 
@@ -211,7 +215,7 @@ class LinearIssueUpdatedConfig(BaseTriggerConfigData):
     trigger_name: Literal["linear_issue_updated"] = "linear_issue_updated"
     team_id: str = Field(
         default="",
-        description="Linear team ID to monitor (optional)",
+        description=LINEAR_TEAM_DESCRIPTION,
     )
 
 
@@ -221,7 +225,7 @@ class LinearCommentAddedConfig(BaseTriggerConfigData):
     trigger_name: Literal["linear_comment_added"] = "linear_comment_added"
     team_id: str = Field(
         default="",
-        description="Linear team ID to monitor (optional)",
+        description=LINEAR_TEAM_DESCRIPTION,
     )
 
 
@@ -346,33 +350,31 @@ class AsanaTaskTriggerConfig(BaseTriggerConfigData):
 # =============================================================================
 
 TriggerConfigData = Annotated[
-    Union[
-        CalendarEventCreatedConfig,
-        CalendarEventStartingSoonConfig,
-        GmailNewMessageConfig,
-        GmailEmailSentConfig,
-        GmailPollInboxConfig,
-        GitHubCommitEventConfig,
-        GitHubPrEventConfig,
-        GitHubStarAddedConfig,
-        GitHubIssueAddedConfig,
-        GoogleDocsNewDocumentConfig,
-        GoogleDocsDocumentDeletedConfig,
-        GoogleDocsDocumentUpdatedConfig,
-        GoogleSheetsNewRowConfig,
-        GoogleSheetsNewSheetConfig,
-        LinearIssueCreatedConfig,
-        LinearIssueUpdatedConfig,
-        LinearCommentAddedConfig,
-        NotionNewPageInDbConfig,
-        NotionPageUpdatedConfig,
-        NotionAllPageEventsConfig,
-        NotionPageContentUpdatedConfig,
-        SlackNewMessageConfig,
-        SlackChannelCreatedConfig,
-        TodoistNewTaskCreatedConfig,
-        AsanaTaskTriggerConfig,
-    ],
+    CalendarEventCreatedConfig
+    | CalendarEventStartingSoonConfig
+    | GmailNewMessageConfig
+    | GmailEmailSentConfig
+    | GmailPollInboxConfig
+    | GitHubCommitEventConfig
+    | GitHubPrEventConfig
+    | GitHubStarAddedConfig
+    | GitHubIssueAddedConfig
+    | GoogleDocsNewDocumentConfig
+    | GoogleDocsDocumentDeletedConfig
+    | GoogleDocsDocumentUpdatedConfig
+    | GoogleSheetsNewRowConfig
+    | GoogleSheetsNewSheetConfig
+    | LinearIssueCreatedConfig
+    | LinearIssueUpdatedConfig
+    | LinearCommentAddedConfig
+    | NotionNewPageInDbConfig
+    | NotionPageUpdatedConfig
+    | NotionAllPageEventsConfig
+    | NotionPageContentUpdatedConfig
+    | SlackNewMessageConfig
+    | SlackChannelCreatedConfig
+    | TodoistNewTaskCreatedConfig
+    | AsanaTaskTriggerConfig,
     Discriminator("trigger_name"),
 ]
 

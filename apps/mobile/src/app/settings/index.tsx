@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import Constants from "expo-constants";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
@@ -18,36 +17,48 @@ import {
 } from "@/components/icons";
 import { useAppIconStore } from "@/features/app-icon/app-icon-store";
 import { APP_ICONS } from "@/features/app-icon/catalog";
+import { usePlan } from "@/features/billing/usePlan";
 import { MascotStill } from "@/features/mascot/components/MascotStill";
 import { useMyMascot } from "@/features/mascot/hooks/useMyMascot";
 import { SettingsGroup } from "@/features/settings/components/SettingsGroup";
 import { SettingsRow } from "@/features/settings/components/SettingsRow";
 import { SettingsScreen } from "@/features/settings/components/SettingsScreen";
-import {
-  planName,
-  subscriptionStatusQuery,
-} from "@/features/settings/settings-api";
 import { useSessionStore } from "@/lib/session";
 
 const ICON = { size: 22, className: "text-zinc-300" } as const;
 
 function PlanRow() {
-  const { data, isPending, isError, refetch } = useQuery(
-    subscriptionStatusQuery,
-  );
+  const router = useRouter();
+  const { plan, status, isError, refetch } = usePlan();
+  // A self-hosted server sells nothing: there is no plan to open.
+  const isIncluded = status?.plan_type === "pro" && !status.subscription;
+  const open = () => router.push("/settings/plan");
   return (
     <SettingsRow
       label="Plan"
       icon={<CreditCardIcon {...ICON} />}
-      detail={isError ? "Couldn't load. Tap to try again." : undefined}
-      onPress={isError ? () => void refetch() : undefined}
-      trailing={
-        isPending ? (
-          <Skeleton className="h-4 w-20 rounded-full" />
-        ) : data ? (
-          <Text className="text-zinc-400">{planName(data)}</Text>
-        ) : null
+      detail={
+        plan?.problem ??
+        (isError && !plan ? "Couldn't load. Tap to try again." : undefined)
       }
+      pushes={Boolean(plan) && !isIncluded}
+      onPress={
+        plan
+          ? isIncluded
+            ? undefined
+            : open
+          : isError
+            ? () => void refetch()
+            : undefined
+      }
+      trailing={
+        plan ? (
+          <Text className="text-zinc-400">{plan.summary}</Text>
+        ) : isError ? null : (
+          <Skeleton className="h-4 w-20 rounded-full" />
+        )
+      }
+      testID="settings-plan"
     />
   );
 }

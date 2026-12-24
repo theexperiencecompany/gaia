@@ -30,6 +30,7 @@ __all__ = [
     "SettingsNotificationsToggled",
     "SettingsPreferencesChanged",
     "SettingsQuietHoursUpdated",
+    "SettingsThemeChanged",
 ]
 
 #: Which kind of scope a set of standing instructions covers; never the integration's own id.
@@ -166,6 +167,15 @@ class SettingsDesktopPreferenceChanged(WebEvent):
     setting: Literal["popup_shortcut", "app_icon", "wake_word"]
     app_icon_id: Identifier | None = None
     enabled: bool | None = None
+
+
+class SettingsThemeChanged(WebEvent):
+    """A user picked a theme in Settings; it is kept on the device, so the API never sees it."""
+
+    event: ClassVar[str] = "settings:theme_changed"
+    budget_per_user_day: ClassVar[int] = 50
+
+    theme: Literal["system", "light", "dark"]
 
 
 class ProfileUpdated(ServerEvent):

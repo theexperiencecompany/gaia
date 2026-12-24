@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, type TextInput, View } from "react-native";
 import { toast } from "sonner-native";
 import { PlusSignIcon, StopIcon, ToolsIcon } from "@/components/icons";
 import { pickFiles, pickPhotos, takePhoto } from "@/features/chat/attachments";
-import { useDraftStore } from "@/features/chat/draft-store";
+import { useDraftStore, useWritten } from "@/features/chat/draft-store";
 import { AskPanel } from "@/features/chat/gaia/AskPanel";
 import { type Decide, useAnswer } from "@/features/chat/gaia/asks";
 import { GaiaSlot, SLOT_SIZES } from "@/features/chat/gaia/slots";
@@ -65,10 +65,8 @@ export function Composer({
 }: ComposerProps) {
   const ask = asks.at(0);
   const answer = useAnswer(ask, onDecide);
-  const replyTo = useDraftStore((state) => state.replyTo);
+  const { replyTo, attachments, tool } = useWritten();
   const setReplyTo = useDraftStore((state) => state.setReplyTo);
-  const attachments = useDraftStore((state) => state.attachments);
-  const tool = useDraftStore((state) => state.tool);
   const setTool = useDraftStore((state) => state.setTool);
   const [isPickingTool, setIsPickingTool] = useState(false);
   const hasContent =

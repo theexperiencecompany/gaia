@@ -10,8 +10,15 @@ const sqlite: typeof import("node:sqlite") = createRequire(import.meta.url)(
 export const keychain = new Map<string, string>();
 export const settings = new Map<string, string>();
 
-function openDatabase() {
-  const database: DatabaseSync = new sqlite.DatabaseSync(":memory:");
+/** Kept when the app is closed, as its file is. */
+const databases = new Map<string, DatabaseSync>();
+
+/** A phone the app was never on. */
+export const eraseDatabases = () => databases.clear();
+
+function openDatabase(name: string) {
+  const database = databases.get(name) ?? new sqlite.DatabaseSync(":memory:");
+  databases.set(name, database);
   const first = (sql: string, ...values: SQLInputValue[]) =>
     database.prepare(sql).get(...values) ?? null;
   return {
@@ -19,7 +26,10 @@ function openDatabase() {
     getFirstSync: first,
     getFirstAsync: async (sql: string, ...values: SQLInputValue[]) =>
       first(sql, ...values),
-    getAllSync: (sql: string) => database.prepare(sql).all(),
+    getAllSync: (sql: string, ...values: SQLInputValue[]) =>
+      database.prepare(sql).all(...values),
+    runSync: (sql: string, ...values: SQLInputValue[]) =>
+      database.prepare(sql).run(...values),
     runAsync: async (sql: string, ...values: SQLInputValue[]) =>
       database.prepare(sql).run(...values),
   };

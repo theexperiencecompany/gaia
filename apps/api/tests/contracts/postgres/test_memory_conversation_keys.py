@@ -2,17 +2,13 @@
 
 from __future__ import annotations
 
-from datetime import date
-
 import pytest
-from sqlalchemy import func, select, text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from tests.helpers import ensure_postgres_conversation, ensure_postgres_user
 
 from app.constants.memory import MemoryKind, MemorySourceType
-from app.db.tables.memory import MemoryConversationChunk, MemoryRecord
-from app.db.vector import memory_vectors
-from app.db.vector.memory_vectors import ConversationChunk
+from app.db.tables.memory import MemoryRecord
 from app.memory import pg_store
 
 pytestmark = pytest.mark.usefixtures("pg_engine")
@@ -33,16 +29,6 @@ def _record(conversation_id: str | None) -> MemoryRecord:
     )
 
 
-def _chunk(index: int) -> ConversationChunk:
-    return ConversationChunk(
-        id=f"{USER}:{CHAT}:{index}",
-        conversation_id=CHAT,
-        date=date(2026, 12, 1),
-        content=f"user: turn {index}",
-        embedding=[0.5, 0.25],
-    )
-
-
 async def _delete_chat(engine: AsyncEngine) -> None:
     async with engine.begin() as connection:
         await connection.execute(
@@ -50,36 +36,9 @@ async def _delete_chat(engine: AsyncEngine) -> None:
         )
 
 
-async def _chunks(engine: AsyncEngine) -> int:
-    async with AsyncSession(engine) as session:
-        return (
-            await session.execute(select(func.count()).select_from(MemoryConversationChunk))
-        ).scalar_one()
-
-
 async def _sources(engine: AsyncEngine) -> list[str | None]:
     async with AsyncSession(engine) as session:
         return list(await session.scalars(select(MemoryRecord.source_conversation_id)))
-
-
-async def test_deleting_a_conversation_deletes_its_verbatim_chunks(pg_engine: AsyncEngine) -> None:
-    await ensure_postgres_conversation(pg_engine, CHAT, USER)
-    await memory_vectors.upsert_conversation_chunks(USER, MODEL, [_chunk(0), _chunk(1)])
-    assert await _chunks(pg_engine) == 2
-
-    await _delete_chat(pg_engine)
-
-    assert await _chunks(pg_engine) == 0
-
-
-async def test_chunks_of_a_conversation_deleted_before_they_land_are_not_stored(
-    pg_engine: AsyncEngine,
-) -> None:
-    await ensure_postgres_user(pg_engine, USER)
-
-    await memory_vectors.upsert_conversation_chunks(USER, MODEL, [_chunk(0)])
-
-    assert await _chunks(pg_engine) == 0
 
 
 async def test_a_memory_outlives_its_conversation_without_the_link(pg_engine: AsyncEngine) -> None:

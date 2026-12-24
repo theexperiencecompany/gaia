@@ -253,7 +253,12 @@ def _tell(user_id: str, place: ProactiveTarget, asks: list[_Ask]) -> Tell:
         user_id=user_id,
         conversation_id=_conversation_of(asks),
         facts=tuple(ask.fact for ask in asks),
-        links=tuple(ask.link for ask in asks if ask.link is not None),
+        # A phone's tap opens the first: the live browser, when there is one.
+        links=tuple(
+            ask.link
+            for ask in sorted(asks, key=lambda ask: not _opens_browser(ask))
+            if ask.link is not None
+        ),
         source=NotificationSourceEnum.BACKGROUND_JOB,
         channels=tuple(ChannelConfig(channel_type=channel) for channel in channels),
         details=_details_of(asks),
@@ -266,14 +271,21 @@ def _tell(user_id: str, place: ProactiveTarget, asks: list[_Ask]) -> Tell:
     )
 
 
+def _opens_browser(ask: _Ask) -> bool:
+    return ask.link is not None and ask.link.purpose is LinkPurpose.LIVE_BROWSER
+
+
 def _details_of(asks: list[_Ask]) -> NotificationDetails:
-    """Say what the message is about: the one question or browser step it asks, else several asks."""
+    """Say what the message is about: a live browser, the one question it asks, else several asks.
+
+    A browser step with no live browser is a question: the user answers it in its chat.
+    """
     conversation_id = _conversation_of(asks)
-    if any(ask.handoff_ids for ask in asks):
+    if any(_opens_browser(ask) for ask in asks):
         return BrowserStepNotification(
             kind=NotificationKind.BROWSER_STEP, conversation_id=conversation_id
         )
-    if len(asks) == 1 and isinstance(asks[0].fact, QuestionAsk):
+    if len(asks) == 1 and (isinstance(asks[0].fact, QuestionAsk) or asks[0].handoff_ids):
         return QuestionNotification(kind=NotificationKind.QUESTION, conversation_id=conversation_id)
     return AsksNotification(kind=NotificationKind.ASKS)
 

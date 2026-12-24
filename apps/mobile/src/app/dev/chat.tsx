@@ -58,6 +58,7 @@ function MadeUpChat({ state }: { state: StateName }) {
         setDraft("");
       }}
       onStop={stop}
+      onReload={() => undefined}
       onRetry={() => send("Try again")}
       onFollowUp={(action) => {
         if (tapOnFirstChip(action, moment.rows) === "send") send(action);

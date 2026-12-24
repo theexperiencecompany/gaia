@@ -1,11 +1,19 @@
 const { getDefaultConfig } = require("expo/metro-config");
 const { withUniwindConfig } = require("uniwind/metro");
 const path = require("path");
+const {
+  writeNativeTheme,
+} = require("../../libs/shared/ts/src/styles/native-theme.cjs");
 
 const projectRoot = __dirname;
 const workspaceRoot = path.resolve(projectRoot, "../..");
 // Each dev transform worker retains 300-450 MB after a bundle; Expo starts one per spare core.
 const DEV_SERVER_MAX_WORKERS = 4;
+
+writeNativeTheme(
+  [path.join(workspaceRoot, "libs/shared/ts/src/styles/colors.css")],
+  path.join(projectRoot, "generated/theme.css"),
+);
 
 const config = getDefaultConfig(projectRoot);
 

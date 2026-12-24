@@ -32,7 +32,7 @@ interface AsanaConfig extends TriggerConfigDraft {
 export function AsanaSettings({
   triggerConfig,
   onConfigChange,
-}: TriggerSettingsProps) {
+}: Readonly<TriggerSettingsProps>) {
   const { integrations } = useIntegrations();
   const config = triggerConfig as AsanaConfig;
   const triggerData = config.trigger_data;
@@ -42,7 +42,7 @@ export function AsanaSettings({
   const isConnected = integration?.status === "connected";
 
   const updateTriggerData = (updates: Partial<AsanaTriggerData>) => {
-    const currentTriggerData = triggerData || {
+    const currentTriggerData = triggerData ?? {
       trigger_name: config.trigger_name || "",
     };
     onConfigChange({

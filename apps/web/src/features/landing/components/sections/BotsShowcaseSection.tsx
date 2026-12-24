@@ -370,14 +370,14 @@ function FloatingCTA({
   iconSrc,
   onPrev,
   onNext,
-}: {
+}: Readonly<{
   isFloating: boolean;
   action: ActionLink;
   actionKey: string;
   iconSrc: string;
   onPrev: () => void;
   onNext: () => void;
-}) {
+}>) {
   // Reserve the static-flow slot so layout never jumps when the button pops
   // into a fixed position. Rendered twice: in-flow (invisible while floating,
   // to reserve space) and fixed at the bottom while floating (fades in via opacity).
@@ -404,7 +404,7 @@ function FloatingCTA({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18, ease: "easeOut" }}
-            className="pointer-events-none fixed inset-x-0 bottom-6 z-[1001] flex justify-center px-4"
+            className="pointer-events-none fixed inset-x-0 bottom-6 z-top flex justify-center px-4"
           >
             <div className="pointer-events-auto">
               <CTAGroup
@@ -428,15 +428,15 @@ function CTAGroup({
   iconSrc,
   onPrev,
   onNext,
-}: {
+}: Readonly<{
   actionKey: string;
   action: ActionLink;
   iconSrc: string;
   onPrev: () => void;
   onNext: () => void;
-}) {
+}>) {
   return (
-    <div className="relative flex w-[390px] max-w-full items-center justify-center sm:w-[429px]">
+    <div className="relative flex w-97.5 max-w-full items-center justify-center sm:w-107.25">
       <div className="-left-24 -translate-y-1/2 absolute top-1/2 flex items-center gap-2">
         <GaiaButton
           shape="pill"
@@ -445,7 +445,7 @@ function CTAGroup({
           aria-label="Previous platform"
           onPress={onPrev}
           tone="faint"
-          hoverTone="bright"
+          hoverTone="ink"
           className="min-w-10 h-10 w-10 transition-colors"
         >
           <ArrowLeft02Icon size={24} />
@@ -457,7 +457,7 @@ function CTAGroup({
           aria-label="Next platform"
           onPress={onNext}
           tone="faint"
-          hoverTone="bright"
+          hoverTone="ink"
           className="min-w-10 h-10 w-10 transition-colors"
         >
           <ArrowRight02Icon size={24} />
@@ -476,11 +476,11 @@ function PlatformCTASwitcher({
   actionKey,
   action,
   iconSrc,
-}: {
+}: Readonly<{
   actionKey: string;
   action: ActionLink;
   iconSrc: string;
-}) {
+}>) {
   return (
     <AnimatePresence mode="wait" initial={false}>
       <m.div
@@ -535,11 +535,11 @@ function PlatformChips({
   platforms,
   activeId,
   onSelect,
-}: {
+}: Readonly<{
   platforms: Platform[];
   activeId: ChatPlatform;
   onSelect: (id: ChatPlatform) => void;
-}) {
+}>) {
   return (
     <div
       role="tablist"
@@ -578,25 +578,20 @@ function PlatformChips({
 function PhoneFrame({
   platform,
   messages,
-}: {
+}: Readonly<{
   platform: Platform;
   messages: ChatMessageItem[];
-}) {
+}>) {
   return (
-    <div className="relative isolate sm:pb-[82px]">
+    <div className="relative isolate sm:pb-20.5">
       <div
         aria-hidden
-        className="-z-10 pointer-events-none absolute -inset-x-[28rem] -inset-y-[20rem]"
-        style={{
-          backgroundImage:
-            "radial-gradient(closest-side, rgba(0,187,255,0.7), rgba(0,187,255,0.25) 35%, rgba(0,187,255,0.06) 65%, transparent 80%)",
-          filter: "blur(18px)",
-        }}
+        className="-z-10 pointer-events-none absolute -inset-x-[28rem] -inset-y-[20rem] bg-accent-glow blur-lg"
       />
       <IPhoneMockup
         screenBackground={platform.phone.screenBackground}
         statusBarTone={platform.phone.statusBarTone}
-        className="scale-[0.75] origin-top sm:scale-[1.1] sm:origin-top"
+        className="scale-75 origin-top sm:scale-110 sm:origin-top"
       >
         <AnimatePresence mode="wait" initial={false}>
           <m.div
@@ -623,10 +618,10 @@ function PhoneFrame({
 function PrimaryCTA({
   action,
   iconSrc,
-}: {
+}: Readonly<{
   action: ActionLink;
   iconSrc: string;
-}) {
+}>) {
   const buttonContent = (
     <span className="flex items-center gap-2">
       <Image
@@ -645,8 +640,7 @@ function PrimaryCTA({
   if (action.external) {
     return (
       <RaisedButton
-        color="#00bbff"
-        className="h-10 rounded-full pr-4 pl-1.5 before:rounded-full"
+        shape="pill"
         onClick={() =>
           window.open(action.href, "_blank", "noopener,noreferrer")
         }
@@ -658,12 +652,7 @@ function PrimaryCTA({
 
   return (
     <SiteLink href={action.href}>
-      <RaisedButton
-        color="#00bbff"
-        className="h-10 rounded-full pr-4 pl-1.5 before:rounded-full"
-      >
-        {buttonContent}
-      </RaisedButton>
+      <RaisedButton shape="pill">{buttonContent}</RaisedButton>
     </SiteLink>
   );
 }

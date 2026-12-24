@@ -279,16 +279,6 @@ async def test_exists_only_for_the_owner_of_an_existing_conversation(
     assert await repo.exists(_cid(), user_id=owner) is False
 
 
-async def test_any_exist_is_false_until_a_conversation_is_created(
-    repo: ConversationRepository, owner: str
-) -> None:
-    assert await repo.any_exist() is False
-
-    await repo.create(_doc(owner))
-
-    assert await repo.any_exist() is True
-
-
 @pytest.mark.parametrize(
     "kind",
     [
@@ -332,6 +322,18 @@ async def test_a_linked_chat_app_counts_once_they_write_there_themselves(
     assert await repo.has_used_gaia(owner) is False
     await _say(doc, UserMessage(id="u1", text="book it", surface=ConversationSource.TELEGRAM))
     assert await repo.has_used_gaia(owner) is True
+
+
+async def test_words_in_a_thread_gaia_opened_do_not_count_for_a_linked_chat_app(
+    repo: ConversationRepository, owner: str
+) -> None:
+    await repo.create(_doc(owner, source=ConversationSource.TELEGRAM))
+    thread = _doc(
+        owner, system_purpose=next(iter(SystemPurpose)), source=ConversationSource.WORKFLOW_SYSTEM
+    )
+    await repo.create(thread)
+    await _say(thread, _asked("run this workflow"))
+    assert await repo.has_used_gaia(owner) is False
 
 
 async def test_owner_ids_names_the_one_holder_of_an_id(

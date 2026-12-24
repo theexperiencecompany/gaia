@@ -27,7 +27,12 @@ import { Toaster } from "sonner-native";
 import { ActionSheetHost } from "@/components/card-kit/show-actions";
 import { restoreSession, verifySession } from "@/features/auth/auth-store";
 import { settleSignOuts } from "@/features/auth/owed-sign-outs";
+import { usePurchaseUpdates } from "@/features/billing/purchases";
+import { useSellsPro } from "@/features/billing/usePlanOptions";
 import { NotificationHost } from "@/features/notifications/components/NotificationHost";
+import { ServerMark } from "@/features/test-people/ServerMark";
+import { SelfUpdate } from "@/features/updates/SelfUpdate";
+import { noteTouch } from "@/features/updates/self-updater";
 import { queryClient } from "@/lib/query-client";
 import { useSessionStore } from "@/lib/session";
 import { colors } from "@/ui/theme";
@@ -39,6 +44,12 @@ SplashScreen.preventAutoHideAsync().catch(() => undefined);
 SystemUI.setBackgroundColorAsync(colors.bg).catch(() => undefined);
 
 const HEROUI = { devInfo: { stylingPrinciples: false } };
+
+/** Mounted inside the query client, which decides whether this server sells anything. */
+function PurchaseUpdates() {
+  usePurchaseUpdates(useSellsPro());
+  return null;
+}
 
 /** Without one, the navigator is white behind screens that fade into each other. */
 const THEME = {
@@ -97,7 +108,10 @@ export default function RootLayout() {
   if (!fontsLoaded) return null;
 
   return (
-    <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>
+    <GestureHandlerRootView
+      style={{ flex: 1, backgroundColor: colors.bg }}
+      onStartShouldSetResponderCapture={noteTouch}
+    >
       {/* Preloading raises a hidden keyboard at launch, which our own listeners would hear. */}
       <KeyboardProvider preload={false}>
         <SafeAreaProvider>
@@ -141,12 +155,19 @@ export default function RootLayout() {
                     name="file"
                     options={{ presentation: "modal" }}
                   />
+                  <Stack.Screen
+                    name="plans"
+                    options={{ presentation: "modal" }}
+                  />
                 </Stack>
               </ThemeProvider>
+              <PurchaseUpdates />
+              <ServerMark />
               <StatusBar style="light" />
               <NotificationHost />
               <ActionSheetHost />
               <Toaster theme="dark" position="top-center" />
+              <SelfUpdate />
             </HeroUINativeProviderRaw>
           </QueryClientProvider>
         </SafeAreaProvider>

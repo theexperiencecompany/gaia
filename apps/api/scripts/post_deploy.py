@@ -18,21 +18,19 @@ the next run retries it.
 import asyncio
 from collections.abc import Awaitable, Callable
 
-from sqlalchemy import exists, select, text
+from sqlalchemy import text
 from sqlalchemy.pool import NullPool
 
 from app.config.settings import settings
 from app.core.provider_registration import boot_process
 from app.db.deploy_steps import release_lock
 from app.db.postgresql import create_postgres_engine, run_with_postgres
-from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.deploy_steps import deploy_steps_repository
 from app.db.role_timeouts import LOGIN_ROLE, apply_role_timeouts, role_timeouts
 from app.db.schema_migrations import not_valid_constraints, validate_constraints
 from app.db.schema_release import migrate_schema
-from app.db.tables.memory import MemoryRecord
 from app.db.vector.memory_fill import fill_memory_vectors
-from app.memory.pg_store._session import memory_session
+from app.memory.chat_index import index_missing_chats
 from app.services.workflow.scheduler import workflow_scheduler
 from scripts._cli import apply_requested
 from scripts.backfill_last_active_at import backfill as backfill_last_active_at
@@ -42,35 +40,11 @@ from scripts.drain_browser_jobs import migrate as drain_browser_jobs
 from scripts.provision_daily_briefings import rollout as provision_daily_briefings
 from scripts.reindex_vectors import run as fill_user_vectors
 
-#: The release step that copied conversation chunks out of ChromaDB, which this release no longer ships.
-CHUNK_MIGRATION_MARKER = "fill_memory_vectors"
-CHUNK_MIGRATION_MESSAGE = (
-    "This install has data but skipped the release that moved conversation history out of "
-    "ChromaDB, and this release can no longer read it. Install the last release that still "
-    "includes ChromaDB, run it once, then update: "
-    "`npm install -g @heygaia/cli@<that version> && gaia update`, then update to the latest "
-    "CLI and run `gaia update` again."
-)
 
-
-async def _has_memories() -> bool:
-    async with memory_session() as session:
-        return bool(
-            (await session.execute(select(exists().where(MemoryRecord.id.is_not(None))))).scalar()
-        )
-
-
-async def _has_data_to_migrate() -> bool:
-    """Whether the install holds any memory or conversation, so a fresh install has nothing to carry over."""
-    return await _has_memories() or await conversation_repository.any_exist()
-
-
-async def require_chunk_migration(**_: bool) -> None:
-    """Refuse to release over an existing install that never ran the step that moved its chunks off ChromaDB."""
-    if CHUNK_MIGRATION_MARKER in await deploy_steps_repository.applied_names():
-        return
-    if await _has_data_to_migrate():
-        raise RuntimeError(CHUNK_MIGRATION_MESSAGE)
+async def index_past_chats(*, apply: bool) -> None:
+    """Build the chat search index from the conversation log, before the release that reads it serves."""
+    if apply:
+        print(f"  {await index_missing_chats()} passages written")
 
 
 async def validate_not_valid_constraints(*, apply: bool) -> None:
@@ -123,8 +97,8 @@ POST_DEPLOY_STEPS: tuple[tuple[str, Callable[..., Awaitable[object]]], ...] = (
     ("backfill_last_active_at", backfill_last_active_at),
     ("provision_daily_briefings", provision_daily_briefings),
     ("clear_email_derived_names", clear_email_derived_names),
-    ("require_chunk_migration", require_chunk_migration),
     ("fill_postgres_memory_vectors", fill_memory_vectors),
+    ("index_past_chats", index_past_chats),
     ("fill_user_vectors", fill_user_vectors),
     ("drain_browser_jobs", drain_browser_jobs),
     ("clear_default_reminder_cutoffs", clear_default_reminder_cutoffs),

@@ -1,7 +1,7 @@
+import { EventEmitter } from "node:events";
 import type { ScreenItem } from "@shared/conversation";
 import type { ConversationRecord } from "@shared/conversation/live";
 import Dexie, { type IndexableType, type Table } from "dexie";
-import { EventEmitter } from "events";
 import type { LocalSend } from "@/features/chat/live/liveConversationStore";
 
 export type IConversation = ConversationRecord;

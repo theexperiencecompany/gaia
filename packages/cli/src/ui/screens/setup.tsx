@@ -5,7 +5,6 @@ import { localApiUrl } from "../../lib/endpoints.js";
 import type { SetupMode } from "../../lib/env-parser.js";
 import { SETUP_STEPS, Shell } from "../components/Shell.js";
 import {
-  EnvSetupSpinnerStep,
   ErrorStep,
   InstallConfirmStep,
   PortConflictStep,
@@ -15,10 +14,9 @@ import { BOX_BORDER, THEME_COLOR } from "../constants.js";
 import type { CLIStore } from "../store.js";
 import { useCLIState } from "../use-cli-state.js";
 import {
-  AlternativeGroupSelectionStep,
   DependencyInstallStep,
-  EnvConfigStep,
-  EnvGroupConfigStep,
+  dependencyProgress,
+  EnvironmentStep,
   EnvMethodSelectionStep,
   InfisicalSetupStep,
   SetupModeSelectionStep,
@@ -81,51 +79,15 @@ export const SetupScreen: React.FC<{ store: CLIStore }> = ({ store }) => {
         />
       )}
 
-      {state.step === "Environment Setup" &&
-        state.inputRequest?.id === "env_var" &&
-        state.data.currentEnvVar && (
-          <EnvConfigStep
-            currentVar={state.data.currentEnvVar}
-            currentIndex={state.data.envVarIndex || 0}
-            totalCount={state.data.envVarTotal || 0}
-            onSubmit={(value) => store.submitInput("env_var", value)}
-            onSkip={() => store.submitInput("env_var", "")}
-          />
-        )}
-
-      {state.step === "Environment Setup" &&
-        state.inputRequest?.id === "env_group" &&
-        state.data.currentEnvGroup && (
-          <EnvGroupConfigStep
-            category={state.data.currentEnvGroup}
-            currentIndex={state.data.envGroupIndex || 0}
-            totalGroups={state.data.envGroupTotal || 0}
-            onSubmit={(values) => store.submitInput("env_group", values)}
-          />
-        )}
-
-      {state.step === "Environment Setup" &&
-        state.inputRequest?.id === "env_alternatives" &&
-        state.data.alternativeGroups && (
-          <AlternativeGroupSelectionStep
-            alternatives={state.data.alternativeGroups}
-            onSubmit={(selectedGroups, values) =>
-              store.submitInput("env_alternatives", { selectedGroups, values })
-            }
-          />
-        )}
-
-      {state.step === "Environment Setup" && !state.inputRequest && (
-        <EnvSetupSpinnerStep status={state.status} />
+      {state.step === "Environment Setup" && (
+        <EnvironmentStep store={store} state={state} />
       )}
 
       {state.step === "Project Setup" && (
         <DependencyInstallStep
           title="Project Setup"
-          phase={state.data.dependencyPhase || ""}
-          progress={state.data.dependencyProgress || 0}
+          {...dependencyProgress(state)}
           isComplete={state.data.dependencyComplete || false}
-          logs={state.data.dependencyLogs || []}
         />
       )}
 

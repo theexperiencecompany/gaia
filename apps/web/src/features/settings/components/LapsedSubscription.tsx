@@ -1,6 +1,7 @@
 "use client";
 
 import { Chip } from "@heroui/react";
+import { surfaceVariants } from "@shared/cards/surface";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import type { Subscription } from "@/features/pricing/api/pricingApi";
 import { ManageBillingButton } from "@/features/settings/components/ManageBillingButton";
@@ -20,21 +21,44 @@ interface LapsedSubscriptionProps {
   refetchStatus: () => Promise<unknown>;
 }
 
+function lapsedMessage(
+  status: LapsedSubscriptionProps["latest"]["status"],
+): string {
+  switch (status) {
+    case "on_hold":
+      return "Your last payment didn't go through. Update your payment method, and GAIA picks up right where you left off.";
+    case "pending":
+      return "Your subscription hasn't been activated yet. Complete checkout or manage billing below.";
+    case "failed":
+      return "Your payment didn't go through, so this subscription is over. Subscribe again to get GAIA back.";
+    default:
+      return "Your subscription has ended. Your invoices and history are below.";
+  }
+}
+
 /** The plan page of someone whose subscription is not paying now: on hold and fixable, or over. */
 export function LapsedSubscription({
   latest,
   refetchStatus,
-}: LapsedSubscriptionProps) {
+}: Readonly<LapsedSubscriptionProps>) {
   const openUpgradeModal = useUpgradeModalStore((s) => s.openModal);
   // Only a held subscription comes back when the card is fixed; a failed one is over.
   const needsRecovery = latest.status === "on_hold";
   return (
     <SettingsPage>
-      <div className="rounded-2xl bg-zinc-900/60 px-5 py-4">
+      <div
+        className={surfaceVariants({
+          tone: "panel",
+          pad: "none",
+          className: "px-5 py-4",
+        })}
+      >
         <div className="flex items-start justify-between">
           <div>
-            <p className="text-xs font-medium text-zinc-500">Current Plan</p>
-            <p className="mt-1 text-2xl font-semibold text-white">GAIA Pro</p>
+            <p className="text-xs font-medium text-ink-faint">Current Plan</p>
+            <p className="mt-1 text-2xl font-semibold text-ink-strong">
+              GAIA Pro
+            </p>
           </div>
           <Chip
             color={getStatusColor(latest.status ?? "unknown")}
@@ -45,14 +69,8 @@ export function LapsedSubscription({
             {getStatusText(latest.status ?? "unknown")}
           </Chip>
         </div>
-        <p className="mt-3 text-sm text-zinc-400">
-          {needsRecovery
-            ? "Your last payment didn't go through. Update your payment method, and GAIA picks up right where you left off."
-            : latest.status === "pending"
-              ? "Your subscription hasn't been activated yet. Complete checkout or manage billing below."
-              : latest.status === "failed"
-                ? "Your payment didn't go through, so this subscription is over. Subscribe again to get GAIA back."
-                : "Your subscription has ended. Your invoices and history are below."}
+        <p className="mt-3 text-sm text-ink-muted">
+          {lapsedMessage(latest.status)}
         </p>
         {needsRecovery && (
           <div className="mt-4">

@@ -1,5 +1,6 @@
 import contextlib
 from datetime import UTC, datetime, timedelta
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
@@ -28,6 +29,7 @@ from app.models.calendar_models import (
     EventUpdateRequest,
     GoogleCalendarEventResource,
 )
+from app.schemas.errors import error_responses
 from app.services import calendar_service
 from app.services.analytics_service import capture
 from app.services.calendar_service import (
@@ -43,12 +45,21 @@ from shared.py.analytics.catalog.calendars import (
 )
 from shared.py.wide_events import log
 
+INVALID_START_DATE = "Invalid start_date format. Use YYYY-MM-DD"
+INVALID_END_DATE = "Invalid end_date format. Use YYYY-MM-DD"
+BATCH_ITEM_FAILED = "calendar batch item failed"
+
+
 router = APIRouter()
 
 
-@router.get("/calendar/list", summary="Get Calendar List")
+@router.get(
+    "/calendar/list",
+    summary="Get Calendar List",
+    responses=error_responses({500: "Internal Server Error"}),
+)
 async def get_calendar_list(
-    user_id: str = Depends(require_integration_user_id("calendar")),
+    user_id: Annotated[str, Depends(require_integration_user_id("calendar"))],
 ) -> CalendarListResponse:
     """Retrieve the list of calendars for the authenticated user."""
     try:
@@ -68,35 +79,27 @@ async def get_calendar_list(
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 
-@router.post("/calendar/events/query", summary="Query Events from Selected Calendars")
+@router.post(
+    "/calendar/events/query",
+    summary="Query Events from Selected Calendars",
+    responses=error_responses({400: "Bad Request", 500: "Internal Server Error"}),
+)
 async def query_events(
     request: CalendarEventsQueryRequest,
-    user_id: str = Depends(require_integration_user_id("calendar")),
+    user_id: Annotated[str, Depends(require_integration_user_id("calendar"))],
 ) -> CalendarEventsResponse:
     """
     Query events from selected calendars using POST to avoid URL length limits.
     """
     try:
+        # The request model already refused any date that is not YYYY-MM-DD.
         time_min = None
         time_max = None
         if request.start_date:
-            try:
-                start_dt = datetime.strptime(request.start_date, "%Y-%m-%d").replace(tzinfo=UTC)
-                time_min = start_dt.isoformat()
-            except ValueError as e:
-                raise HTTPException(
-                    status_code=400, detail="Invalid start_date format. Use YYYY-MM-DD"
-                ) from e
-
+            time_min = datetime.fromisoformat(request.start_date).replace(tzinfo=UTC).isoformat()
         if request.end_date:
-            try:
-                end_dt = datetime.strptime(request.end_date, "%Y-%m-%d").replace(tzinfo=UTC)
-                end_dt = end_dt + timedelta(days=1)
-                time_max = end_dt.isoformat()
-            except ValueError as e:
-                raise HTTPException(
-                    status_code=400, detail="Invalid end_date format. Use YYYY-MM-DD"
-                ) from e
+            last_day = datetime.fromisoformat(request.end_date).replace(tzinfo=UTC)
+            time_max = (last_day + timedelta(days=1)).isoformat()
 
         time_range_days = None
         if time_min and time_max:
@@ -135,14 +138,18 @@ async def query_events(
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 
-@router.get("/calendar/events", summary="Get Calendar Events (Simple Queries)")
+@router.get(
+    "/calendar/events",
+    summary="Get Calendar Events (Simple Queries)",
+    responses=error_responses({400: "Bad Request", 500: "Internal Server Error"}),
+)
 async def get_events(
-    selected_calendars: list[str] | None = Query(None),
+    user_id: Annotated[str, Depends(require_integration_user_id("calendar"))],
+    selected_calendars: Annotated[list[str] | None, Query()] = None,
     start_date: str | None = None,
     end_date: str | None = None,
-    max_results: int = Query(100, ge=1, le=250),
-    fetch_all: bool = Query(False, description="Fetch ALL events in date range"),
-    user_id: str = Depends(require_integration_user_id("calendar")),
+    max_results: Annotated[int, Query(ge=1, le=250)] = 100,
+    fetch_all: Annotated[bool, Query(description="Fetch ALL events in date range")] = False,
 ) -> CalendarEventsResponse:
     """Get calendar events using GET — ideal for simple queries with few parameters."""
     try:
@@ -154,9 +161,7 @@ async def get_events(
                 start_dt = datetime.strptime(start_date, "%Y-%m-%d").replace(tzinfo=UTC)
                 time_min = start_dt.isoformat()
             except ValueError as e:
-                raise HTTPException(
-                    status_code=400, detail="Invalid start_date format. Use YYYY-MM-DD"
-                ) from e
+                raise HTTPException(status_code=400, detail=INVALID_START_DATE) from e
 
         if end_date:
             try:
@@ -164,9 +169,7 @@ async def get_events(
                 end_dt = end_dt + timedelta(days=1)
                 time_max = end_dt.isoformat()
             except ValueError as e:
-                raise HTTPException(
-                    status_code=400, detail="Invalid end_date format. Use YYYY-MM-DD"
-                ) from e
+                raise HTTPException(status_code=400, detail=INVALID_END_DATE) from e
 
         time_range_days = None
         if time_min and time_max:
@@ -205,13 +208,17 @@ async def get_events(
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 
-@router.get("/calendar/{calendar_id}/events", summary="Get Events by Calendar ID")
+@router.get(
+    "/calendar/{calendar_id}/events",
+    summary="Get Events by Calendar ID",
+    responses=error_responses({400: "Bad Request", 500: "Internal Server Error"}),
+)
 async def get_events_by_calendar(
     calendar_id: str,
+    user_id: Annotated[str, Depends(require_integration_user_id("calendar"))],
     start_date: str | None = None,
     end_date: str | None = None,
     page_token: str | None = None,
-    user_id: str = Depends(require_integration_user_id("calendar")),
 ) -> CalendarEventPageResponse:
     """Fetch events for a specific calendar identified by its ID."""
     try:
@@ -223,9 +230,7 @@ async def get_events_by_calendar(
                 start_dt = datetime.strptime(start_date, "%Y-%m-%d").replace(tzinfo=UTC)
                 time_min = start_dt.isoformat()
             except ValueError as e:
-                raise HTTPException(
-                    status_code=400, detail="Invalid start_date format. Use YYYY-MM-DD"
-                ) from e
+                raise HTTPException(status_code=400, detail=INVALID_START_DATE) from e
 
         if end_date:
             try:
@@ -233,9 +238,7 @@ async def get_events_by_calendar(
                 end_dt = end_dt + timedelta(days=1)
                 time_max = end_dt.isoformat()
             except ValueError as e:
-                raise HTTPException(
-                    status_code=400, detail="Invalid end_date format. Use YYYY-MM-DD"
-                ) from e
+                raise HTTPException(status_code=400, detail=INVALID_END_DATE) from e
 
         time_range_days = None
         if time_min and time_max:
@@ -273,11 +276,15 @@ async def get_events_by_calendar(
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 
-@router.post("/calendar/event", summary="Create a Calendar Event")
+@router.post(
+    "/calendar/event",
+    summary="Create a Calendar Event",
+    responses=error_responses({500: "Internal Server Error"}),
+)
 @tiered_rate_limit("calendar_management")
 async def create_event(
     event: EventCreateRequest,
-    user_id: str = Depends(require_integration_user_id("calendar")),
+    user_id: Annotated[str, Depends(require_integration_user_id("calendar"))],
 ) -> GoogleCalendarEventResource:
     """Create a new calendar event."""
     try:
@@ -308,9 +315,13 @@ async def create_event(
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 
-@router.get("/calendar/preferences", summary="Get User Calendar Preferences")
+@router.get(
+    "/calendar/preferences",
+    summary="Get User Calendar Preferences",
+    responses=error_responses({500: "Internal Server Error"}),
+)
 async def get_calendar_preferences(
-    user_id: str = Depends(require_integration_user_id("calendar")),
+    user_id: Annotated[str, Depends(require_integration_user_id("calendar"))],
 ) -> CalendarPreferencesResponse:
     """Retrieve the user's selected calendar preferences from the database."""
     try:
@@ -322,11 +333,15 @@ async def get_calendar_preferences(
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 
-@router.put("/calendar/preferences", summary="Update User Calendar Preferences")
+@router.put(
+    "/calendar/preferences",
+    summary="Update User Calendar Preferences",
+    responses=error_responses({500: "Internal Server Error"}),
+)
 @tiered_rate_limit("calendar_management")
 async def update_calendar_preferences(
     preferences: CalendarPreferencesUpdateRequest,
-    user_id: str = Depends(require_integration_user_id("calendar")),
+    user_id: Annotated[str, Depends(require_integration_user_id("calendar"))],
 ) -> CalendarPreferencesUpdateResponse:
     """Update the user's selected calendar preferences in the database."""
     try:
@@ -340,11 +355,15 @@ async def update_calendar_preferences(
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 
-@router.delete("/calendar/event", summary="Delete a Calendar Event")
+@router.delete(
+    "/calendar/event",
+    summary="Delete a Calendar Event",
+    responses=error_responses({500: "Internal Server Error"}),
+)
 @tiered_rate_limit("calendar_management")
 async def delete_event(
     event: EventDeleteRequest,
-    user_id: str = Depends(require_integration_user_id("calendar")),
+    user_id: Annotated[str, Depends(require_integration_user_id("calendar"))],
 ) -> EventDeleteResponse:
     """Delete a calendar event."""
     try:
@@ -359,11 +378,15 @@ async def delete_event(
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 
-@router.put("/calendar/event", summary="Update a Calendar Event")
+@router.put(
+    "/calendar/event",
+    summary="Update a Calendar Event",
+    responses=error_responses({500: "Internal Server Error"}),
+)
 @tiered_rate_limit("calendar_management")
 async def update_event(
     event: EventUpdateRequest,
-    user_id: str = Depends(require_integration_user_id("calendar")),
+    user_id: Annotated[str, Depends(require_integration_user_id("calendar"))],
 ) -> GoogleCalendarEventResource:
     """Update a calendar event."""
     try:
@@ -378,11 +401,15 @@ async def update_event(
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 
-@router.post("/calendar/events/batch", summary="Create Multiple Calendar Events")
+@router.post(
+    "/calendar/events/batch",
+    summary="Create Multiple Calendar Events",
+    responses=error_responses({500: "Internal Server Error"}),
+)
 @tiered_rate_limit("calendar_management")
 async def create_events_batch(
     batch_request: BatchEventCreateRequest,
-    user_id: str = Depends(require_integration_user_id("calendar")),
+    user_id: Annotated[str, Depends(require_integration_user_id("calendar"))],
 ) -> BatchEventCreateResponse:
     """Create multiple calendar events in a batch operation."""
     try:
@@ -396,7 +423,7 @@ async def create_events_batch(
                 created_event = await calendar_service.create_calendar_event(event, user_id)
             except Exception as e:
                 log.warning(
-                    "calendar batch item failed",
+                    BATCH_ITEM_FAILED,
                     operation="batch_create",
                     error_type=type(e).__name__,
                 )
@@ -419,11 +446,15 @@ async def create_events_batch(
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 
-@router.put("/calendar/events/batch", summary="Update Multiple Calendar Events")
+@router.put(
+    "/calendar/events/batch",
+    summary="Update Multiple Calendar Events",
+    responses=error_responses({500: "Internal Server Error"}),
+)
 @tiered_rate_limit("calendar_management")
 async def update_events_batch(
     batch_request: BatchEventUpdateRequest,
-    user_id: str = Depends(require_integration_user_id("calendar")),
+    user_id: Annotated[str, Depends(require_integration_user_id("calendar"))],
 ) -> BatchEventUpdateResponse:
     """Update multiple calendar events in a batch operation."""
     try:
@@ -437,7 +468,7 @@ async def update_events_batch(
                 updated_event = await update_calendar_event(event, user_id)
             except Exception as e:
                 log.warning(
-                    "calendar batch item failed",
+                    BATCH_ITEM_FAILED,
                     operation="batch_update",
                     event_id=event.event_id,
                     error_type=type(e).__name__,
@@ -461,11 +492,15 @@ async def update_events_batch(
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 
-@router.delete("/calendar/events/batch", summary="Delete Multiple Calendar Events")
+@router.delete(
+    "/calendar/events/batch",
+    summary="Delete Multiple Calendar Events",
+    responses=error_responses({500: "Internal Server Error"}),
+)
 @tiered_rate_limit("calendar_management")
 async def delete_events_batch(
     batch_request: BatchEventDeleteRequest,
-    user_id: str = Depends(require_integration_user_id("calendar")),
+    user_id: Annotated[str, Depends(require_integration_user_id("calendar"))],
 ) -> BatchEventDeleteResponse:
     """Delete multiple calendar events in a batch operation."""
     try:
@@ -482,7 +517,7 @@ async def delete_events_batch(
                 )
             except Exception as e:
                 log.warning(
-                    "calendar batch item failed",
+                    BATCH_ITEM_FAILED,
                     operation="batch_delete",
                     event_id=event.event_id,
                     error_type=type(e).__name__,

@@ -18,11 +18,11 @@ export function HostedSignupActions() {
       >
         Sign up
       </LinkButton>
-      <p className="mt-4 text-center text-sm text-zinc-400">
+      <p className="mt-4 text-center text-sm text-ink-body">
         Already have an account?{" "}
         <Link
           href={`${apiBaseUrl}/oauth/login/workos`}
-          className="text-primary"
+          className="text-ink-strong underline underline-offset-2"
         >
           Sign in
         </Link>

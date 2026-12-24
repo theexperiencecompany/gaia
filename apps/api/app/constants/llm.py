@@ -554,9 +554,9 @@ DEV_MODEL_OPTIONS: dict[str, DevModelOption] = {
         model=None,
         reasoning=False,
     ),
-    "gemini-3.1-flash-lite": DevModelOption(
+    DEFAULT_GEMINI_MODEL_NAME: DevModelOption(
         provider=LLMProviderName.GEMINI,
-        model="gemini-3.1-flash-lite",
+        model=DEFAULT_GEMINI_MODEL_NAME,
         reasoning=False,
     ),
 }

@@ -116,7 +116,12 @@ def system_subtree_available() -> bool:
     """Whether the shared _system subtree exists on the host mount."""
     try:
         return (_mount_root() / SYSTEM_SUBDIR).is_dir()
-    except Exception:
+    except Exception as e:
+        log.warning(
+            f"{LogTag.STORAGE} system subtree unreadable on the mount",
+            error=str(e),
+            error_type=type(e).__name__,
+        )
         return False
 
 

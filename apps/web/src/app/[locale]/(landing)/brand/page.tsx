@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import "../../../styles/marketing.css";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -77,10 +78,8 @@ export default function BrandPage() {
               <h1 className="mb-6 text-4xl font-medium tracking-tight md:text-5xl">
                 GAIA Logo and Brand Assets
               </h1>
-              <p className="mb-4 text-lg text-zinc-300 dark:text-zinc-500">
-                {BRAND_INTRO.lead}
-              </p>
-              <p className="mb-8 text-sm text-zinc-400">{BRAND_INTRO.note}</p>
+              <p className="mb-4 text-lg text-ink-body">{BRAND_INTRO.lead}</p>
+              <p className="mb-8 text-sm text-ink-muted">{BRAND_INTRO.note}</p>
               <DownloadAll />
             </div>
           </section>
@@ -106,7 +105,7 @@ export default function BrandPage() {
                     <h3 className="mb-3 text-xl font-semibold">
                       {group.heading}
                     </h3>
-                    <div className="space-y-3 text-zinc-300 dark:text-zinc-500">
+                    <div className="space-y-3 text-ink-body">
                       {group.paragraphs.map((paragraph) => (
                         <p key={paragraph}>{paragraph}</p>
                       ))}
@@ -114,23 +113,23 @@ export default function BrandPage() {
                   </div>
                 ))}
 
-                <div className="rounded-2xl bg-warning-50 p-4 dark:border-warning-900">
+                <div className="rounded-2xl bg-warning-soft p-4">
                   <h3 className="mb-2 text-lg font-semibold text-warning">
                     Don'ts
                   </h3>
-                  <ul className="list-inside list-disc space-y-1 text-warning-800 dark:text-warning-300 text-sm">
+                  <ul className="list-inside list-disc space-y-1 text-warning text-sm">
                     {BRAND_DONTS.map((item) => (
                       <li key={item}>{item}</li>
                     ))}
                   </ul>
                 </div>
 
-                <div className="rounded-3xl bg-zinc-800 p-4 dark:border-zinc-100">
+                <div className={surfaceVariants()}>
                   <p className="mb-3">
-                    <strong className="text-zinc-300">Important:</strong>{" "}
+                    <strong className="text-ink-body">Important:</strong>{" "}
                     {BRAND_LEGAL_NOTICE}
                   </p>
-                  <p className="text-zinc-300">
+                  <p className="text-ink-body">
                     For questions or special requests, please{" "}
                     <Link
                       href="/contact"

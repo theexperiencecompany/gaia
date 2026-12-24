@@ -54,6 +54,7 @@ CTX: ArqJobContext = {"job_id": "batch-1"}
 LAST_TRY: ArqJobContext = {"job_id": "batch-1", "job_try": ASK_BATCH_MAX_TRIES}
 CHAT = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg-1")
 BROWSER_LINK = TellLink(purpose=LinkPurpose.LIVE_BROWSER, url="https://live.test/u")
+CHAT_LINK = TellLink(purpose=LinkPurpose.OPEN_CHAT, url="https://gaia.test/c/chat-1")
 
 
 def wid(n: int) -> str:
@@ -472,6 +473,32 @@ async def test_a_sign_in_and_the_question_about_it_are_one_item(world: World) ->
     )
     assert world.announced == [wid(1)]
     assert world.handoffs == {}
+
+
+async def test_a_browser_step_answered_in_words_opens_its_chat(world: World) -> None:
+    """It has no live browser, so a tap must not open one on the chat's own page."""
+    world.handoffs = {"h1": _step(conversation="chat-1").model_copy(update={"link": CHAT_LINK})}
+
+    await deliver_ask_batch(CTX, USER)
+
+    tell = _tell(world)
+    assert tell.details == QuestionNotification(
+        kind=NotificationKind.QUESTION, conversation_id="chat-1"
+    )
+    assert tell.message_class is ProactiveMessageClass.EXPIRING
+
+
+async def test_a_live_browser_is_the_first_link_whatever_was_asked_first(world: World) -> None:
+    world.handoffs = {
+        "h1": _step(conversation="chat-1").model_copy(update={"link": CHAT_LINK}),
+        "h2": _step(conversation="chat-2"),
+    }
+
+    await deliver_ask_batch(CTX, USER)
+
+    tell = _tell(world)
+    assert tell.links == (BROWSER_LINK, CHAT_LINK)
+    assert isinstance(tell.details, BrowserStepNotification)
 
 
 async def test_a_browser_step_with_no_question_is_still_told(world: World) -> None:

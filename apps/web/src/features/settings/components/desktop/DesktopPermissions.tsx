@@ -3,7 +3,6 @@
 import { Chip } from "@heroui/react";
 import type { DesktopPermissionStatus } from "@shared/desktop-tools";
 import { useCallback, useEffect, useState } from "react";
-import { chipVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { SettingsRow } from "@/features/settings/components/ui/SettingsRow";
 import { getElectronAPI } from "@/lib/electron/api";
@@ -54,24 +53,11 @@ function statusChip(granted: boolean, known: boolean) {
     );
   }
   return granted ? (
-    <Chip
-      size="sm"
-      variant="soft"
-      color="success"
-      className={chipVariants({
-        tint: "light",
-        className: "text-xs text-emerald-400",
-      })}
-    >
+    <Chip size="sm" variant="soft" color="success" className="text-xs">
       Granted
     </Chip>
   ) : (
-    <Chip
-      size="sm"
-      variant="soft"
-      color="danger"
-      className="bg-red-500/15 text-xs text-red-400"
-    >
+    <Chip size="sm" variant="soft" color="danger" className="text-xs">
       Not granted
     </Chip>
   );
@@ -153,7 +139,7 @@ export function DesktopPermissions() {
                   shape="md"
                   variant="default-soft"
                   onPress={() => {
-                    handleRequest(row);
+                    void handleRequest(row);
                   }}
                 >
                   {row.promptable ? "Allow" : "Open Settings"}

@@ -73,9 +73,6 @@ export const subscriptionStatusQuery = {
     api.get<UserSubscriptionStatus>("/payments/subscription-status"),
 };
 
-export const planName = ({ current_plan, plan_type }: UserSubscriptionStatus) =>
-  current_plan?.name || (plan_type === "pro" ? "GAIA Pro" : "GAIA Free");
-
 export const profileApi = {
   updateName: (name: string) =>
     api.patch("/user/me", undefined, { form: { name } }),

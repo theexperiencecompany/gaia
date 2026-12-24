@@ -125,16 +125,16 @@ describe("generateBreadcrumbSchema", () => {
 
 describe("generateArticleSchema", () => {
   it("carries distinct datePublished/dateModified when a revision exists", () => {
-    const schema = generateArticleSchema(
-      "Title",
-      "Description",
-      "https://heygaia.io/blog/slug",
-      "https://heygaia.io/images/blog/x.webp",
-      "2025-12-04",
-      "2026-02-10",
-      [{ name: "Aryan Randeriya" }],
-      "Engineering",
-    );
+    const schema = generateArticleSchema({
+      title: "Title",
+      description: "Description",
+      url: "https://heygaia.io/blog/slug",
+      image: "https://heygaia.io/images/blog/x.webp",
+      publishedDate: "2025-12-04",
+      modifiedDate: "2026-02-10",
+      authors: [{ name: "Aryan Randeriya" }],
+      category: "Engineering",
+    });
 
     expect(schema["@type"]).toBe("BlogPosting");
     expect(schema.datePublished).toBe("2025-12-04");
@@ -142,15 +142,15 @@ describe("generateArticleSchema", () => {
   });
 
   it("falls back to the publish date when never revised", () => {
-    const schema = generateArticleSchema(
-      "Title",
-      "Description",
-      "https://heygaia.io/blog/slug",
-      "https://heygaia.io/images/blog/x.webp",
-      "2025-12-04",
-      "2025-12-04",
-      [{ name: "Aryan Randeriya" }],
-    );
+    const schema = generateArticleSchema({
+      title: "Title",
+      description: "Description",
+      url: "https://heygaia.io/blog/slug",
+      image: "https://heygaia.io/images/blog/x.webp",
+      publishedDate: "2025-12-04",
+      modifiedDate: "2025-12-04",
+      authors: [{ name: "Aryan Randeriya" }],
+    });
 
     expect(schema.datePublished).toBe(schema.dateModified);
   });
@@ -182,15 +182,15 @@ function everySchemaNode(): unknown[] {
     generateWebSiteSchema(),
     generateWebPageSchema("Title", "Description", "https://heygaia.io/x"),
     generateProductSchema(),
-    generateArticleSchema(
-      "Title",
-      "Description",
-      "https://heygaia.io/blog/slug",
-      "https://heygaia.io/images/blog/x.webp",
-      "2025-12-04",
-      "2025-12-04",
-      [{ name: "Aryan Randeriya", url: "https://linkedin.com/in/x" }],
-    ),
+    generateArticleSchema({
+      title: "Title",
+      description: "Description",
+      url: "https://heygaia.io/blog/slug",
+      image: "https://heygaia.io/images/blog/x.webp",
+      publishedDate: "2025-12-04",
+      modifiedDate: "2025-12-04",
+      authors: [{ name: "Aryan Randeriya", url: "https://linkedin.com/in/x" }],
+    }),
     generateContactPageSchema(),
     generateAboutPageSchema(),
     generateUseCaseStructuredData({

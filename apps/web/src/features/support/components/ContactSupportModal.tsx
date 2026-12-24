@@ -57,14 +57,14 @@ const formatFileSize = (bytes: number): string => {
   const k = 1024;
   const sizes = ["Bytes", "KB", "MB", "GB"];
   const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return `${parseFloat((bytes / k ** i).toFixed(2))} ${sizes[i]}`;
+  return `${Number.parseFloat((bytes / k ** i).toFixed(2))} ${sizes[i]}`;
 };
 
 /**
  * Thumbnail for one attached image. Owns its object URL lifecycle: the URL is
  * created per file and revoked when the file is replaced or removed.
  */
-function AttachmentPreview({ file }: { file: File }) {
+function AttachmentPreview({ file }: Readonly<{ file: File }>) {
   const [url, setUrl] = useState<string | null>(null);
 
   useEffect(() => {
@@ -112,7 +112,7 @@ export default function ContactSupportModal(props: ContactSupportModalProps) {
 function SelfHostedSupportModal({
   isOpen,
   onOpenChange,
-}: Pick<ContactSupportModalProps, "isOpen" | "onOpenChange">) {
+}: Readonly<Pick<ContactSupportModalProps, "isOpen" | "onOpenChange">>) {
   return (
     <Modal isOpen={isOpen} onOpenChange={onOpenChange}>
       <Modal.Backdrop variant="blur">
@@ -141,7 +141,7 @@ function SupportRequestModal({
   isOpen,
   onOpenChange,
   initialValues,
-}: ContactSupportModalProps) {
+}: Readonly<ContactSupportModalProps>) {
   const {
     formData,
     isSubmitting,
@@ -313,7 +313,7 @@ function SupportRequestModal({
                 />
                 <button
                   type="button"
-                  className={`w-full cursor-pointer rounded-2xl border-2 border-dashed p-5 text-center transition-all duration-200 ${dragActive ? "scale-[1.02] border-accent bg-blue-50 shadow-lg" : "hover:bg-zinc-700 border-zinc-700 bg-zinc-800 hover:border-accent"}`}
+                  className={`w-full cursor-pointer rounded-2xl border-2 border-dashed p-5 text-center transition-all duration-200 ${dragActive ? "scale-102 border-accent bg-accent-soft" : "hover:bg-card-hover border-line-strong bg-card hover:border-accent"}`}
                   onDragEnter={handleDrag}
                   onDragLeave={handleDrag}
                   onDragOver={handleDrag}
@@ -322,37 +322,37 @@ function SupportRequestModal({
                 >
                   <div className="flex flex-col items-center space-y-2">
                     <div
-                      className={`rounded-full p-4 ${dragActive ? "bg-blue-100" : "bg-zinc-700"} transition-colors`}
+                      className={`rounded-full p-4 ${dragActive ? "bg-accent-soft" : "bg-control"} transition-colors`}
                     >
                       <Upload01Icon
-                        className={`h-8 w-8 ${dragActive ? "text-blue-600" : "text-gray-400"} transition-colors`}
+                        className={`h-8 w-8 ${dragActive ? "text-accent" : "text-ink-muted"} transition-colors`}
                       />
                     </div>
 
                     <div className="space-y-1">
                       <p
-                        className={`font-medium ${dragActive ? "text-blue-600" : "text-zinc-200"} transition-colors`}
+                        className={`font-medium ${dragActive ? "text-accent" : "text-ink"} transition-colors`}
                       >
                         {dragActive
                           ? "Drop your images here"
                           : "Upload Images (Optional)"}
                       </p>
-                      <p className="text-sm text-zinc-400">
+                      <p className="text-sm text-ink-muted">
                         {dragActive
                           ? "Release to upload"
                           : "Click here or drag & drop your images"}
                       </p>
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-zinc-400">
-                      <span className="rounded-full bg-zinc-700 px-3 py-1">
+                    <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-ink-muted">
+                      <span className="rounded-full bg-control px-3 py-1">
                         Max {FORM_VALIDATION.MAX_ATTACHMENTS} images
                       </span>
-                      <span className="rounded-full bg-zinc-700 px-3 py-1">
+                      <span className="rounded-full bg-control px-3 py-1">
                         Up to {FORM_VALIDATION.MAX_FILE_SIZE / (1024 * 1024)}MB
                         each
                       </span>
-                      <span className="rounded-full bg-zinc-700 px-3 py-1">
+                      <span className="rounded-full bg-control px-3 py-1">
                         JPG, PNG, WebP
                       </span>
                     </div>
@@ -362,7 +362,7 @@ function SupportRequestModal({
                 {/* File List */}
                 {formData.attachments.length > 0 && (
                   <div className="space-y-3">
-                    <p className="text-sm font-medium text-zinc-300">
+                    <p className="text-sm font-medium text-ink-body">
                       Attached Images ({formData.attachments.length}/
                       {FORM_VALIDATION.MAX_ATTACHMENTS})
                     </p>
@@ -370,17 +370,17 @@ function SupportRequestModal({
                       {formData.attachments.map((file, index) => (
                         <div
                           key={file.name + file.size}
-                          className="group relative overflow-hidden rounded-xl bg-zinc-800"
+                          className="group relative overflow-hidden rounded-xl bg-card"
                         >
                           <AttachmentPreview file={file} />
 
                           {/* Overlay with file info */}
-                          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 transition-opacity group-hover:opacity-100">
+                          <div className="on-media absolute inset-0 bg-gradient-to-t from-scrim/80 via-transparent to-transparent opacity-0 transition-opacity group-hover:opacity-100">
                             <div className="absolute right-2 bottom-2 left-2">
-                              <p className="truncate text-xs font-medium text-white">
+                              <p className="truncate text-xs font-medium text-ink-strong">
                                 {file.name}
                               </p>
-                              <p className="text-xs text-zinc-300">
+                              <p className="text-xs text-ink-body">
                                 {formatFileSize(file.size)}
                               </p>
                             </div>
@@ -391,7 +391,7 @@ function SupportRequestModal({
                             type="button"
                             onClick={() => removeFile(index)}
                             aria-label={`Remove ${file.name}`}
-                            className="absolute top-2 right-2 rounded-full bg-red-500 p-1 text-white opacity-0 transition-opacity group-hover:opacity-100 hover:bg-red-600"
+                            className="absolute top-2 right-2 rounded-full bg-danger-solid p-1 text-on-dark opacity-0 transition-opacity group-hover:opacity-100"
                           >
                             <Cancel01Icon className="h-3 w-3" />
                           </button>

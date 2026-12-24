@@ -4,6 +4,7 @@ import { CheckmarkCircle02Icon, ComputerIcon } from "@icons";
 import { useState } from "react";
 import type { DeviceApprovalCard as DeviceApproval } from "../api/generated";
 import { BRIDGE_UP_COMMAND } from "./pairing-code";
+import { surfaceVariants } from "./surface";
 
 interface DeviceApprovalCardProps {
   device_approval_required: DeviceApproval;
@@ -11,7 +12,7 @@ interface DeviceApprovalCardProps {
 
 export function DeviceApprovalCard({
   device_approval_required,
-}: DeviceApprovalCardProps) {
+}: Readonly<DeviceApprovalCardProps>) {
   const { code, message } = device_approval_required;
   const [isApproving, setIsApproving] = useState(false);
   const [approvedName, setApprovedName] = useState<string | null>(null);
@@ -33,7 +34,11 @@ export function DeviceApprovalCard({
 
   if (approvedName) {
     return (
-      <Box className="w-fit max-w-md rounded-2xl bg-zinc-800 p-4 text-white">
+      <Box
+        className={surfaceVariants({
+          className: "w-fit max-w-md text-ink-strong",
+        })}
+      >
         <Box className="flex items-start gap-3">
           <CheckmarkCircle02Icon
             width={22}
@@ -42,9 +47,9 @@ export function DeviceApprovalCard({
           />
           <Box className="flex min-w-0 flex-col gap-1">
             <Text className="text-sm font-medium">Device linked</Text>
-            <Paragraph className="text-xs font-light text-zinc-400">
+            <Paragraph className="text-xs font-light text-ink-muted">
               &ldquo;{approvedName}&rdquo; is connected to your account. Run{" "}
-              <Text className="font-mono text-zinc-300">
+              <Text className="font-mono text-ink-body">
                 {BRIDGE_UP_COMMAND}
               </Text>{" "}
               on it to bring it online.
@@ -56,7 +61,11 @@ export function DeviceApprovalCard({
   }
 
   return (
-    <Box className="w-full max-w-sm rounded-2xl bg-zinc-800 p-4 text-white">
+    <Box
+      className={surfaceVariants({
+        className: "w-full max-w-sm text-ink-strong",
+      })}
+    >
       <Box className="flex flex-col gap-3">
         <Box className="flex items-start gap-3">
           <Box className="shrink-0 pt-0.5">
@@ -64,13 +73,19 @@ export function DeviceApprovalCard({
           </Box>
           <Box className="flex min-w-0 flex-1 flex-col gap-1">
             <Text className="text-sm font-medium">Approve this device</Text>
-            <Paragraph className="text-xs font-light text-zinc-400">
+            <Paragraph className="text-xs font-light text-ink-muted">
               {message}
             </Paragraph>
           </Box>
         </Box>
 
-        <Box className="flex items-center justify-between gap-3 rounded-2xl bg-zinc-900 p-3">
+        <Box
+          className={surfaceVariants({
+            tone: "inset",
+            size: "sm",
+            className: "flex items-center justify-between gap-3",
+          })}
+        >
           <Chip variant="soft" color="accent" className="font-mono">
             {code}
           </Chip>

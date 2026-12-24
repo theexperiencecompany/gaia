@@ -1,9 +1,4 @@
-import type {
-  Priority,
-  SubTask,
-  Todo,
-  TodoUpdate,
-} from "@/types/features/todoTypes";
+import type { SubTask, Todo, TodoUpdate } from "@/types/features/todoTypes";
 
 interface UseTodoSidebarArgs {
   todo: Todo | null;
@@ -38,7 +33,7 @@ export function useTodoSidebar({
     },
     handleFieldChange: (
       field: keyof TodoUpdate,
-      value: string | string[] | Priority | undefined,
+      value: string | string[] | undefined,
     ) => update({ [field]: value } as TodoUpdate),
     handleWorkflowLinked: (workflowId: string) =>
       update({ workflow_id: workflowId }),

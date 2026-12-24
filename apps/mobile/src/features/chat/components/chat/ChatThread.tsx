@@ -5,6 +5,7 @@ import type { RefObject } from "react";
 import { useRef } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { ArrowDown02Icon } from "@/components/icons";
+import { PlanNotice } from "@/features/billing/PlanNotice";
 import type { Decide } from "@/features/chat/gaia/asks";
 import { WorkingRow } from "@/features/chat/gaia/WorkingRow";
 import { useFollowEnd } from "@/features/chat/hooks/useFollowEnd";
@@ -31,8 +32,9 @@ import { UserBubble } from "./UserBubble";
 export interface ChatThreadProps {
   rows: readonly ChatListRow[];
   emptyMode: EmptyChat;
-  /** Why it did not come, and the way to ask again. */
-  failure?: { error: unknown; onRetry: () => void };
+  /** Why its messages did not come. */
+  failure?: unknown;
+  onReload: () => void;
   draft: string;
   onChangeDraft: (text: string) => void;
   onSend: () => void;
@@ -51,6 +53,7 @@ export function ChatThread({
   rows,
   emptyMode,
   failure,
+  onReload,
   draft,
   onChangeDraft,
   onSend,
@@ -190,8 +193,8 @@ export function ChatThread({
         <View style={styles.center}>
           <GaiaNote
             testID="chat-failed"
-            {...failureNote(failure?.error)}
-            action={failure && { label: "Try again", onPress: failure.onRetry }}
+            {...failureNote(failure)}
+            action={{ label: "Try again", onPress: onReload }}
           />
         </View>
       ) : hasRows ? (
@@ -231,6 +234,7 @@ export function ChatThread({
             />
           </View>
         ) : null}
+        <PlanNotice />
         <Composer
           value={draft}
           onChangeText={onChangeDraft}

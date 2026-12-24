@@ -7,18 +7,19 @@ altered when it grows.
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import Enum, StrEnum
 import types
 from typing import Literal, TypedDict, TypeVar, Union, Unpack, cast, get_args, get_origin, override
 
-from pgvector.sqlalchemy import Vector
+from pgvector.sqlalchemy import HALFVEC, Vector
 from pydantic import BaseModel
 from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
+    Interval,
     Table,
     Text,
     TypeDecorator,
@@ -30,6 +31,7 @@ from sqlalchemy.engine import Dialect
 from sqlalchemy.orm import Mapped, MappedColumn, mapped_column as untyped_mapped_column
 from sqlalchemy.schema import FetchedValue, SchemaItem
 from sqlalchemy.sql.elements import ColumnElement, TextClause
+from sqlalchemy.sql.operators import OperatorType
 from sqlalchemy.types import TypeEngine
 
 from app.models.field_types import CURRENCY_SHAPE, EMAIL_SHAPE, MEDIA_TYPE_SHAPE
@@ -81,6 +83,13 @@ class AwareDateTime(TypeDecorator[datetime]):
             raise ValueError(f"naive datetime {value.isoformat()} bound to a timestamptz column")
         return value
 
+    @override
+    def coerce_compared_value(
+        self, op: OperatorType | None, value: object
+    ) -> TypeEngine[datetime] | TypeEngine[timedelta]:
+        """Bind a timedelta added to the column as an interval; anything else is a time like the column."""
+        return Interval() if isinstance(value, timedelta) else self
+
 
 class ColumnOptions(TypedDict, total=False):
     """The keyword arguments a table passes to mapped_column."""
@@ -118,6 +127,11 @@ def array_of(element: type[TypeEngine[T]] | TypeEngine[T]) -> TypeEngine[list[T]
 def vector() -> TypeEngine[list[float]]:
     """Return a pgvector type of any dimension."""
     return cast(TypeEngine[list[float]], Vector())
+
+
+def half_vector() -> TypeEngine[list[float]]:
+    """Return a half-precision pgvector type of any dimension."""
+    return cast(TypeEngine[list[float]], HALFVEC())
 
 
 class OnDelete(StrEnum):

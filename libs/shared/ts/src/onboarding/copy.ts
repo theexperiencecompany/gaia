@@ -2,12 +2,21 @@ import type { BotPlatform } from "../constants/platforms";
 
 // ── Stage copy ────────────────────────────────────────────────────────────────
 
-export function paymentIntroLines(firstName: string | undefined): string[] {
+const WEB_COST_LINE =
+  "A person doing all this costs a salary. I cost about a dollar a day.";
+/** The app's prices are the store's, in the buyer's own money, so its words name none. */
+export const APP_COST_LINE =
+  "A person doing all this costs a salary. I cost a lot less.";
+
+export function paymentIntroLines(
+  firstName: string | undefined,
+  costLine = WEB_COST_LINE,
+): string[] {
   return [
     firstName
       ? `So ${firstName}, quick thing before we go on. I'm not an app you're buying, I'm someone you're hiring.`
       : "Quick thing before we go on. I'm not an app you're buying, I'm someone you're hiring.",
-    "A person doing all this costs a salary. I cost about a dollar a day.",
+    costLine,
     "So, monthly or yearly?",
   ];
 }
@@ -25,7 +34,7 @@ export const FINISH_RETRY_LABEL = "Try again";
 const ANSWERS_SAVED_LINE =
   "That's everything I need, and your answers are saved.";
 
-/** Said in the phone app until plans can be bought there. */
+/** Said in an app that sells no plans: on Android, or before the App Store has them. */
 export const PLANS_SOON_LINES = [
   ANSWERS_SAVED_LINE,
   "Plans aren't in the app yet, so I can't start work for you here today.",

@@ -19,6 +19,19 @@ The rebuilt GAIA iOS app: a clean Expo SDK 57 (React Native 0.86) client focused
 - **QR (local-first)**: web Settings → Link mobile (`POST /api/v1/mobile-auth/qr`) shows a QR inline pointing at `{web}/connect-phone?code=...&api={apiOrigin}`. The app claims it (also recording its device in `mobile_devices`), and Settings lists it under **Linked devices** (`GET /api/v1/mobile-auth/devices`) with **Link another device** to show the QR again. Scanning with the iPhone Camera opens that page, which opens `gaiamobile://auth/qr?code=...&api=...`; the app claims it once (`POST /api/v1/mobile-auth/qr/claim`, Redis, 120s TTL, GETDEL). The claim returns the phone's own bearer token (`gmd_...`), which unlinking revokes. The deep link also switches the app's API origin, so a local QR signs into the local stack.
 - Bundle id `io.heygaia.gaiamobile`; scheme `gaiamobile` (production cloud accepts only `gaiamobile://auth/callback`).
 
+## Test people (GAIA Dev only)
+
+One tap signs in as a made-up person on a test server, with no password and no browser: **New person** (starts onboarding), **Paying**, **Plan ended**, **Paid on another account**. "Start over" deletes that person and makes them new. The list is under the sign-in buttons and in the account menu; a line under the status bar says which server the app is on. Real sign-in still talks to live GAIA.
+
+As a test person, Subscribe opens a pretend App Store marked TEST STORE: Pay, Declined, Needs approval, Paid but GAIA unreachable, Cancel. What it sells is signed by the test server and goes through the real purchase desk and the real billing code.
+
+1. On a Linux machine of the tailnet: `scripts/dev/phone-test-server.sh up`. It keeps running, on the scripted model, with its own database.
+2. Put the address it prints in `apps/mobile/.env.local` as `EXPO_PUBLIC_TEST_SERVER_URL`, and restart Metro with `--clear`.
+
+Without the address, or in a release build, none of it exists. The server half is the dev router and `APPLE_LOCAL_STORE_KEY`, which production has no route for and refuses to start with.
+
+`GAIA_API_ORIGIN=http://localhost:<port> pnpm test:server test/server/test-people` buys through the real screens against such a server.
+
 ## Build (local Xcode, no EAS)
 
 Apple team `7N4H4A28DG`. `ios/` is generated and gitignored.

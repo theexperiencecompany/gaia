@@ -24,7 +24,7 @@ function renderIntegrationItem(integration: MyIntegrationItem) {
       className="justify-start text-start text-sm"
       variant="ghost"
       tone="faint"
-      hoverTone="dim"
+      hoverTone="body"
       inset="tight"
       size="sm"
     >
@@ -76,7 +76,7 @@ export default function IntegrationsSidebar() {
         <Tooltip.Content placement="right">
           <span className="flex items-center gap-2">
             Create Integration
-            <Kbd className="text-[10px]">C</Kbd>
+            <Kbd className="text-3xs">C</Kbd>
           </span>
         </Tooltip.Content>
       </Tooltip>

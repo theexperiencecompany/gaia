@@ -182,7 +182,7 @@ class TestIsConnected:
         self,
         publisher: RabbitMQPublisher,
     ):
-        result = await publisher.is_connected()
+        result = publisher.is_connected()
         assert result is False
 
     async def test_is_connected_returns_true_after_connect(
@@ -194,7 +194,7 @@ class TestIsConnected:
         with _patch_connect_robust(mock_connection):
             await publisher.connect()
 
-        result = await publisher.is_connected()
+        result = publisher.is_connected()
         assert result is True
 
     async def test_is_connected_returns_false_when_connection_closed(
@@ -208,7 +208,7 @@ class TestIsConnected:
             await publisher.connect()
 
         mock_connection.is_closed = True
-        result = await publisher.is_connected()
+        result = publisher.is_connected()
         assert result is False
 
     async def test_is_connected_returns_false_when_channel_closed(
@@ -222,7 +222,7 @@ class TestIsConnected:
             await publisher.connect()
 
         mock_channel.is_closed = True
-        result = await publisher.is_connected()
+        result = publisher.is_connected()
         assert result is False
 
     async def test_ensure_connected_reconnects_when_connection_lost(

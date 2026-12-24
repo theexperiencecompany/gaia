@@ -82,9 +82,8 @@ async def get_latest_desktop_release() -> LatestDesktopRelease:
 @Cacheable(
     key_pattern=DESKTOP_RELEASE_CACHE_KEY,
     ttl=DESKTOP_RELEASE_CACHE_TTL,
-    model=DesktopReleaseResponse,
 )
-@ServeStale(key=DESKTOP_RELEASE_STALE_KEY, errors=(httpx.HTTPError,), model=DesktopReleaseResponse)
+@ServeStale(key=DESKTOP_RELEASE_STALE_KEY, errors=(httpx.HTTPError,))
 async def _published_desktop_release() -> DesktopReleaseResponse:
     """Return the newest non-draft, non-prerelease desktop-* release and its assets."""
     async with httpx.AsyncClient(timeout=GITHUB_RELEASES_TIMEOUT_SECONDS) as client:

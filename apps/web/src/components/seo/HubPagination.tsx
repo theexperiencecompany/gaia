@@ -2,9 +2,9 @@ import { SiteLink } from "@/components/seo/SiteLink";
 import { hubPageHref } from "@/lib/hubPagination";
 
 const PAGE_LINK =
-  "flex h-8 min-w-8 items-center justify-center rounded-lg bg-zinc-800 px-2 text-sm font-medium text-zinc-400 transition hover:bg-zinc-700 hover:text-white";
+  "flex h-8 min-w-8 items-center justify-center rounded-lg bg-card px-2 text-sm font-medium text-ink-muted transition hover:bg-tint hover:text-ink-strong";
 const CURRENT_PAGE =
-  "flex h-8 min-w-8 items-center justify-center rounded-lg bg-zinc-700 px-2 text-sm font-medium text-white";
+  "flex h-8 min-w-8 items-center justify-center rounded-lg bg-control px-2 text-sm font-medium text-ink-strong";
 
 interface HubPaginationProps {
   readonly pathname: string;

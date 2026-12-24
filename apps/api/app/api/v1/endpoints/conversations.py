@@ -1,3 +1,5 @@
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, Query, Request, status
 from fastapi.responses import StreamingResponse
 
@@ -66,7 +68,7 @@ router = APIRouter()
 
 @router.post("/conversations")
 async def create_conversation_endpoint(
-    conversation: ConversationModel, user: AuthenticatedUser = Depends(get_current_user)
+    conversation: ConversationModel, user: Annotated[AuthenticatedUser, Depends(get_current_user)]
 ) -> CreateConversationResponse:
     """
     Create a new conversation.
@@ -88,21 +90,15 @@ async def create_conversation_endpoint(
 
 @router.get("/conversations")
 async def get_conversations_endpoint(
-    user: AuthenticatedUser = Depends(get_current_user),
-    page: int = Query(
-        1,
-        alias="page",
-        ge=1,
-        le=MAX_PAGE_NUMBER,
-        description="Page number (starting from 1)",
-    ),
-    limit: int = Query(
-        10,
-        alias="limit",
-        ge=1,
-        le=100,
-        description="Number of conversations per page (1-100)",
-    ),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    page: Annotated[
+        int,
+        Query(alias="page", ge=1, le=MAX_PAGE_NUMBER, description="Page number (starting from 1)"),
+    ] = 1,
+    limit: Annotated[
+        int,
+        Query(alias="limit", ge=1, le=100, description="Number of conversations per page (1-100)"),
+    ] = 10,
 ) -> ConversationListResponse:
     """
     Retrieve paginated conversations for the authenticated user.
@@ -126,7 +122,7 @@ async def get_conversations_endpoint(
 
 @router.post("/conversations/batch-sync")
 async def batch_sync_conversations_endpoint(
-    request: BatchSyncRequest, user: AuthenticatedUser = Depends(get_current_user)
+    request: BatchSyncRequest, user: Annotated[AuthenticatedUser, Depends(get_current_user)]
 ) -> BatchSyncResponse:
     """Return the conversations the client holds stale, each with its newest page of items."""
     log.set(
@@ -138,7 +134,7 @@ async def batch_sync_conversations_endpoint(
 
 @router.get("/conversations/{conversation_id}", response_model_exclude={"id"})
 async def get_conversation_endpoint(
-    conversation_id: str, user: AuthenticatedUser = Depends(get_current_user)
+    conversation_id: str, user: Annotated[AuthenticatedUser, Depends(get_current_user)]
 ) -> LoadedConversation:
     """Retrieve a conversation's head fields with the newest page of its screen."""
     log.set(
@@ -151,11 +147,11 @@ async def get_conversation_endpoint(
 @router.get("/conversations/{conversation_id}/entries")
 async def get_entries_before_endpoint(
     conversation_id: str,
-    before_seq: int = Query(ge=1, description="Return entries with a seq below this one"),
-    limit: int = Query(
-        default=CONVERSATION_READ_LIMIT, ge=1, le=CONVERSATION_READ_LIMIT, description="Page size"
-    ),
-    user: AuthenticatedUser = Depends(get_current_user),
+    before_seq: Annotated[int, Query(ge=1, description="Return entries with a seq below this one")],
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    limit: Annotated[
+        int, Query(ge=1, le=CONVERSATION_READ_LIMIT, description="Page size")
+    ] = CONVERSATION_READ_LIMIT,
 ) -> ConversationEntriesPage:
     """Page a conversation's log back from before_seq, never starting inside an open reply, task or approval."""
     log.set(
@@ -172,7 +168,7 @@ async def send_message_endpoint(
     request: Request,
     conversation_id: str,
     body: SendMessageRequest,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> MessageAccepted:
     """Accept a message into a conversation the step runs; its reply arrives on the events stream."""
     log.set(
@@ -189,7 +185,7 @@ async def retry_message_endpoint(
     request: Request,
     conversation_id: str,
     body: RetryMessageRequest,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> MessageAccepted:
     """Answer one of the conversation's user messages again; the new reply arrives on the events stream."""
     log.set(
@@ -205,7 +201,7 @@ async def retry_message_endpoint(
 async def barge_in_endpoint(
     conversation_id: str,
     body: BargeInRequest,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> BargeInAccepted:
     """Record that the user spoke over a voice reply and how much of it they heard."""
     log.set(
@@ -224,13 +220,13 @@ async def barge_in_endpoint(
 async def conversation_events_endpoint(
     request: Request,
     conversation_id: str,
-    after: int = Query(
-        default=0, ge=0, description="The log head the client's copy of the screen reached"
-    ),
-    wire: EventsWire = Query(
-        default=EventsWire.ITEMS, description="The newest frame shapes the client reads"
-    ),
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    after: Annotated[
+        int, Query(ge=0, description="The log head the client's copy of the screen reached")
+    ] = 0,
+    wire: Annotated[
+        EventsWire, Query(description="The newest frame shapes the client reads")
+    ] = EventsWire.ITEMS,
 ) -> StreamingResponse:
     """Stream the conversation's screen as SSE: what a client at entry after lacks, then patches and live deltas.
 
@@ -264,7 +260,7 @@ async def conversation_events_endpoint(
 async def star_conversation_endpoint(
     conversation_id: str,
     body: StarredUpdate,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> StarConversationResponse:
     """
     Star or unstar a conversation.
@@ -283,7 +279,7 @@ async def star_conversation_endpoint(
 @router.post("/conversations/{conversation_id}/stop")
 async def stop_conversation_endpoint(
     conversation_id: str,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> ConversationStopResponse:
     """Stop everything running for a conversation: its reply in flight, executor, subagents, approvals and browser job."""
     log.set(
@@ -298,7 +294,7 @@ async def stop_conversation_endpoint(
 
 @router.delete("/conversations")
 async def delete_all_conversations_endpoint(
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> DeleteAllConversationsResponse:
     """
     Delete all conversations for the authenticated user.
@@ -312,7 +308,7 @@ async def delete_all_conversations_endpoint(
 
 @router.delete("/conversations/{conversation_id}")
 async def delete_conversation_endpoint(
-    conversation_id: str, user: AuthenticatedUser = Depends(get_current_user)
+    conversation_id: str, user: Annotated[AuthenticatedUser, Depends(get_current_user)]
 ) -> ConversationActionResponse:
     """
     Delete a specific conversation by its ID.
@@ -329,7 +325,7 @@ async def pin_message_endpoint(
     conversation_id: str,
     message_id: str,
     body: PinnedUpdate,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> PinMessageResponse:
     """
     Pin or unpin a message within a conversation.
@@ -343,7 +339,7 @@ async def pin_message_endpoint(
 
 @router.get("/messages/pinned")
 async def get_starred_messages_endpoint(
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> PinnedMessagesResponse:
     """
     Retrieve all pinned messages across all conversations.
@@ -359,7 +355,7 @@ async def get_starred_messages_endpoint(
 async def update_conversation_description_endpoint(
     conversation_id: str,
     body: UpdateDescriptionRequest,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> UpdateDescriptionResponse:
     """
     Update the description of a specific conversation.
@@ -374,7 +370,7 @@ async def update_conversation_description_endpoint(
 @router.patch("/conversations/{conversation_id}/read")
 async def mark_as_read_endpoint(
     conversation_id: str,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> ConversationActionResponse:
     """
     Mark a conversation as read.
@@ -389,7 +385,7 @@ async def mark_as_read_endpoint(
 @router.patch("/conversations/{conversation_id}/unread")
 async def mark_as_unread_endpoint(
     conversation_id: str,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> ConversationActionResponse:
     """
     Mark a conversation as unread.

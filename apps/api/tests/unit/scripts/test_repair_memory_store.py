@@ -250,13 +250,13 @@ def store() -> Iterator[SimpleNamespace]:
     """Every edge the driver touches, so only its own plan and order are real."""
     mocks = SimpleNamespace(
         get_all_live_memories=AsyncMock(return_value=[]),
-        forget_memory=AsyncMock(return_value=True),
+        retire_memory=AsyncMock(return_value=True),
         render_agenda_document=AsyncMock(return_value=None),
         consolidate=AsyncMock(return_value=[]),
     )
     with (
         patch.object(pg_store, "get_all_live_memories", mocks.get_all_live_memories),
-        patch.object(repair_memory_store, "forget_memory", mocks.forget_memory),
+        patch.object(repair_memory_store, "retire_memory", mocks.retire_memory),
         patch.object(repair_memory_store, "render_agenda_document", mocks.render_agenda_document),
         patch.object(repair_memory_store, "consolidate", mocks.consolidate),
     ):
@@ -300,7 +300,7 @@ class TestRepairUserPlan:
         )
         store.get_all_live_memories.return_value = [parent, child, stale]
 
-        assert await _repair_user("u1", make_args()) == 0
+        await _repair_user("u1", make_args())
 
         assert capsys.readouterr().out == (
             f"\n{RULE}\nUser u1: 3 live memories\n{RULE}\n"
@@ -314,7 +314,7 @@ class TestRepairUserPlan:
             "user.md/people.md rebuilt and agenda.md re-rendered.\n"
             "\nDry run only. Re-run with --apply to commit.\n"
         )
-        store.forget_memory.assert_not_awaited()
+        store.retire_memory.assert_not_awaited()
         store.render_agenda_document.assert_not_awaited()
         store.consolidate.assert_not_awaited()
 
@@ -368,9 +368,9 @@ class TestRepairUserApply:
         manual = make_row(content="a fact a human judged wrong")
         store.get_all_live_memories.return_value = [parent, child, stale, manual]
 
-        assert await _repair_user("u1", make_args(apply=True, retire_ids=[str(manual.id)])) == 0
+        await _repair_user("u1", make_args(apply=True, retire_ids=[str(manual.id)]))
 
-        assert [call.args for call in store.forget_memory.await_args_list] == [
+        assert [call.args for call in store.retire_memory.await_args_list] == [
             ("u1", str(parent.id), EXTENDS_REASON),
             ("u1", str(stale.id), STATE_REASON),
             ("u1", str(manual.id), MANUAL_REASON),
@@ -390,7 +390,7 @@ class TestRepairUserApply:
 
             return note
 
-        store.forget_memory.side_effect = record("forget", True)
+        store.retire_memory.side_effect = record("forget", True)
         store.render_agenda_document.side_effect = record("agenda", None)
         store.consolidate.side_effect = record("consolidate", [])
         stale = make_row(shelf_life=MemoryShelfLife.STATE, age_days=90)
@@ -427,7 +427,7 @@ class TestRunAllUsers:
         args = make_args()
         args.user = ["u1", "u2"]
 
-        with patch.object(repair_memory_store, "_repair_user", AsyncMock(return_value=0)) as repair:
+        with patch.object(repair_memory_store, "_repair_user", AsyncMock()) as repair:
             assert await _run(args) == 0
 
         assert [call.args for call in repair.await_args_list] == [("u1", args), ("u2", args)]

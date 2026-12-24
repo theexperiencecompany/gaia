@@ -1,5 +1,5 @@
-import * as fs from "fs";
-import * as path from "path";
+import * as fs from "node:fs";
+import * as path from "node:path";
 import { runInteractiveCommand } from "../../lib/child-process.js";
 import { DEV_PID_FILE } from "../../lib/dev-processes.js";
 import { detectSetupMode, findRepoRoot } from "../../lib/install-root.js";
@@ -18,7 +18,7 @@ export async function runDev(profile?: string): Promise<void> {
     );
   }
 
-  const setupMode = await detectSetupMode(repoPath);
+  const setupMode = detectSetupMode(repoPath);
   if (!setupMode) {
     throw new Error(
       "This repo isn't set up for development: apps/api/.env is missing or names no SETUP_MODE.\nRun 'gaia setup' to configure it, or 'gaia init' for a fresh copy.",

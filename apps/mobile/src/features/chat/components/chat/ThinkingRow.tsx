@@ -15,7 +15,7 @@ const DIM = 0.25;
 /** Every dot's cycle, whatever its delay, so the three stay in step. */
 const REST_MS = 300;
 
-function Dot({ delay }: { delay: number }) {
+function Dot({ delay, color }: { delay: number; color: string }) {
   const opacity = useSharedValue(DIM);
   useEffect(() => {
     opacity.set(
@@ -31,16 +31,18 @@ function Dot({ delay }: { delay: number }) {
     return () => cancelAnimation(opacity);
   }, [delay, opacity]);
   const style = useAnimatedStyle(() => ({ opacity: opacity.get() }));
-  return <Animated.View style={[styles.dot, style]} />;
+  return (
+    <Animated.View style={[styles.dot, { backgroundColor: color }, style]} />
+  );
 }
 
 /** Three pulsing dots: GAIA is on it. */
-export function ThinkingDots() {
+export function ThinkingDots({ color = colors.accent }: { color?: string }) {
   return (
     <View style={styles.dots}>
-      <Dot delay={0} />
-      <Dot delay={150} />
-      <Dot delay={300} />
+      <Dot delay={0} color={color} />
+      <Dot delay={150} color={color} />
+      <Dot delay={300} color={color} />
     </View>
   );
 }
@@ -55,6 +57,5 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: colors.accent,
   },
 });

@@ -31,8 +31,8 @@ export interface ConversationSyncPorts<Origin> {
     origin?: Origin,
   ) => Promise<BatchSyncResponse>;
   markRead: (conversationId: string) => Promise<unknown>;
-  /** Whether the user can be looking at the app now: a chat in a hidden tab or on a locked phone is not being read. */
-  isVisible: () => boolean;
+  /** Whether the user can be looking at this chat now: one in a hidden tab, on a locked phone or left for another screen is not being read. */
+  isVisible: (conversationId: string) => boolean;
   /** Take the newest messages of many conversations into the live view, in one write. */
   applyPages: (
     pages: { conversationId: string; page: ConversationPage }[],
@@ -105,7 +105,7 @@ export function createConversationSync<Origin = undefined>({
     if (
       !record.isUnread ||
       list().activeConversationId !== record.id ||
-      !isVisible()
+      !isVisible(record.id)
     )
       return record;
     markRead(record.id).catch((error: unknown) =>
@@ -117,10 +117,12 @@ export function createConversationSync<Origin = undefined>({
   /** Read the conversation on screen once the user looks at the app again: its news may have come while they did not. */
   async function readOnReturn(): Promise<void> {
     const conversationId = list().activeConversationId;
-    const record = conversationId && (await storage.get(conversationId));
-    if (!record) return;
-    const read = readIfViewed(record);
-    if (read !== record) await storage.put([read]);
+    if (!conversationId || !isVisible(conversationId)) return;
+    const record = await storage.get(conversationId);
+    if (!record?.isUnread) return;
+    // Saved only once the server has it: a read that failed is tried again on the next return.
+    await markRead(conversationId);
+    await storage.update(conversationId, { isUnread: false });
   }
 
   /** Store synced rows and fold their newest messages into the live view, one write per store for all of them. */

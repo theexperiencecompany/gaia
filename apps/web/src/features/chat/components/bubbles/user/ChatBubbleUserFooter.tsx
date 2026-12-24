@@ -27,7 +27,7 @@ export function ChatBubbleUserFooter({
   isRetrying,
   disableActions,
   hideAvatar,
-}: ChatBubbleUserFooterProps) {
+}: Readonly<ChatBubbleUserFooterProps>) {
   if (disableActions) return null;
 
   // Queued: show a persistent "Queued" label, no date or actions.
@@ -36,7 +36,7 @@ export function ChatBubbleUserFooter({
       <div
         className={`flex flex-col items-end gap-1 ${hideAvatar ? "pr-1" : "pr-13"} pb-1`}
       >
-        <span className="text-xs text-zinc-400 select-none">Queued</span>
+        <span className="text-xs text-ink-muted select-none">Queued</span>
       </div>
     );
 
@@ -47,7 +47,7 @@ export function ChatBubbleUserFooter({
       <div
         className={`flex items-center gap-2 ${hideAvatar ? "pr-1" : "pr-13"} pb-1`}
       >
-        <span className="text-xs text-zinc-400 select-none">
+        <span className="text-xs text-ink-muted select-none">
           {SEND_NOT_DELIVERED}
         </span>
         {onRetry && (
@@ -76,7 +76,7 @@ export function ChatBubbleUserFooter({
     >
       {date && (
         <span
-          className="flex flex-col text-xs text-zinc-400 select-text"
+          className="flex flex-col text-xs text-ink-muted select-text"
           suppressHydrationWarning
         >
           {formatMessageTime(date)}

@@ -58,24 +58,22 @@ export const CustomSidebarTrigger = ({
       }
     >
       {open ? (
-        <SidebarLeft01Icon className="max-h-5 min-h-5 max-w-5 min-w-5 text-zinc-500 transition group-hover/btn:text-accent" />
+        <SidebarLeft01Icon className="max-h-5 min-h-5 max-w-5 min-w-5 text-ink-faint transition group-hover/btn:text-accent" />
       ) : (
-        <SidebarRight01Icon className="max-h-5 min-h-5 max-w-5 min-w-5 text-zinc-500 transition group-hover/btn:text-accent" />
+        <SidebarRight01Icon className="max-h-5 min-h-5 max-w-5 min-w-5 text-ink-faint transition group-hover/btn:text-accent" />
       )}
     </SidebarHeaderButton>
   );
 };
 
-export default function SidebarLayout({ children }: SidebarLayoutProps) {
+export default function SidebarLayout({
+  children,
+}: Readonly<SidebarLayoutProps>) {
   const { isElectron } = useElectron();
   const { isMac } = usePlatform();
 
   return (
-    <Sidebar
-      variant="sidebar"
-      collapsible="offcanvas"
-      className="sidebar border-none!"
-    >
+    <Sidebar variant="sidebar" collapsible="offcanvas" className="sidebar">
       {/* In the desktop app the window chrome owns the top-left corner:
           no logo, and on macOS extra top padding clears the traffic
           lights (hiddenInset title bar, lights at y=16). The empty strip
@@ -103,7 +101,7 @@ export default function SidebarLayout({ children }: SidebarLayoutProps) {
         </SidebarGroup>
       </SidebarContent>
 
-      <SidebarFooter className="relative z-[4] p-2 px-3 pb-3">
+      <SidebarFooter className="relative z-4 p-2 px-3 pb-3">
         <WhatsNewCard />
         <ContactSupport />
         <UserContainer />

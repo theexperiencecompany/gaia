@@ -38,7 +38,7 @@ interface WorkflowChannelFieldProps {
 export default function WorkflowChannelField({
   control,
   isDisabled = false,
-}: WorkflowChannelFieldProps) {
+}: Readonly<WorkflowChannelFieldProps>) {
   const delivery = useWatch({ control, name: "delivery" });
   const saved = useWatch({ control, name: "delivery_channel" });
   const { data: links } = useQuery(platformLinksQuery());

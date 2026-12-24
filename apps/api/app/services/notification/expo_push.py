@@ -5,7 +5,7 @@ receipt, ready about 15 minutes later, says whether it reached Apple or Google, 
 where an uninstalled app usually shows up.
 """
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping, Sequence
 
 import httpx
 
@@ -27,6 +27,7 @@ from app.models.push_models import (
     ExpoTickets,
     PushMessage,
 )
+from app.services.delivery.chat_channel import phones_in_reach
 from shared.py.wide_events import log
 
 
@@ -52,7 +53,7 @@ async def send_to_phones(message: PushMessage) -> dict[str, str]:
 
     A resent message replaces the first on the phone, since both carry the notification's id.
     """
-    tokens = await device_token_repository.list_active_tokens(message.data.user_id)
+    tokens = await phones_in_reach(message.data.user_id)
     if not tokens:
         return {}
     unread = await conversation_repository.count_unread(message.data.user_id)
@@ -65,7 +66,7 @@ async def set_badge(user_id: str) -> int:
 
     Android has no such count: its icon shows the notifications still in the list.
     """
-    tokens = await device_token_repository.list_active_tokens(user_id, platform=PlatformType.IOS)
+    tokens = await phones_in_reach(user_id, platform=PlatformType.IOS)
     if not tokens:
         return 0
     unread = await conversation_repository.count_unread(user_id)
@@ -106,15 +107,14 @@ async def fetch_receipts(tickets: dict[str, str]) -> dict[str, ExpoReceipt]:
 
 
 async def settle_receipts(tickets: dict[str, str], receipts: dict[str, ExpoReceipt]) -> bool:
-    """Retire the phones Apple or Google say are gone, and report every other refusal; True when one was gone."""
-    return await _settle((tickets[ticket_id], receipt) for ticket_id, receipt in receipts.items())
+    """Retire the phones Apple or Google say are gone, and report every other refusal; True when any phone took it."""
+    return await _settle([(tickets[ticket_id], receipt) for ticket_id, receipt in receipts.items()])
 
 
-async def _settle(answers: Iterable[tuple[str, ExpoTicket | ExpoReceipt]]) -> bool:
+async def _settle(answers: Sequence[tuple[str, ExpoTicket | ExpoReceipt]]) -> bool:
     gone: list[str] = []
-    for token, answer in answers:
-        if answer.status != "error":
-            continue
+    refused = [(token, answer) for token, answer in answers if answer.status == "error"]
+    for token, answer in refused:
         code = answer.details.error if answer.details else None
         if code == EXPO_DEVICE_GONE_ERROR:
             gone.append(token)
@@ -124,4 +124,4 @@ async def _settle(answers: Iterable[tuple[str, ExpoTicket | ExpoReceipt]]) -> bo
             )
     if gone:
         await device_token_repository.deactivate(gone)
-    return bool(gone)
+    return len(refused) < len(answers)

@@ -1,7 +1,7 @@
 """The one writer of a subscription's local state.
 
-Every source of a billing change (Dodo's webhooks, the user's own cancel, payment
-verification reconciling with Dodo) is reduced to a SubscriptionEvent and applied here, so
+Every source of a billing change (a seller's webhooks, the user's own cancel, payment
+verification asking the seller) is reduced to a SubscriptionEvent and applied here, so
 nothing else writes status, billing dates, the plan-cache drop, subscription:* analytics or
 the automation pause and resume: three call sites each doing their own version left a
 recovered subscription lapsed and double-counted a replayed activation.
@@ -28,23 +28,25 @@ from app.db.repositories.subscriptions import subscription_repository
 from app.db.repositories.users import user_repository
 from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.outbox_models import (
+    AppleEndedEmail,
     InboxDeskProvision,
     Owed,
     PaidPersonSync,
+    SellerOverlap,
     SubscriptionAutomationSync,
     SubscriptionWelcomeEmail,
 )
 from app.models.payment_models import (
     PlanType,
+    Seller,
     SubscriptionDocument,
     SubscriptionStatus,
     SubscriptionUpdate,
 )
-from app.models.webhook_models import DodoSubscriptionData
+from app.models.subscription_snapshot import SubscriptionSnapshot
 from app.services.analytics_service import identify_user, track_subscription_event
 from app.services.payments.plan_cache import invalidate_plan_cache
 from app.services.payments.revenue_properties import subscription_revenue_properties
-from app.utils.money import to_major_units
 from app.utils.timezone import as_utc
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.billing import (
@@ -85,13 +87,13 @@ class SubscriptionEventKind(StrEnum):
 class SubscriptionEvent:
     """One reported change.
 
-    occurred_at is the source's clock (Dodo's event timestamp, or the moment
-    Dodo answered a direct call), which is what orders it against the row.
+    occurred_at is the source's clock (the seller's event timestamp, or the moment
+    it answered a direct call), which is what orders it against the row.
     """
 
     kind: SubscriptionEventKind
     occurred_at: datetime
-    data: DodoSubscriptionData
+    data: SubscriptionSnapshot
 
 
 class SubscriptionEventOutcome(StrEnum):
@@ -113,7 +115,7 @@ class SubscriptionEventResult:
     user_id: str | None
 
 
-async def resolve_subscription_owner(sub_data: DodoSubscriptionData) -> str | None:
+async def resolve_subscription_owner(data: SubscriptionSnapshot) -> str | None:
     """Return the GAIA user this subscription belongs to.
 
     Checkout stamps the user id into metadata; the customer email is the
@@ -121,37 +123,48 @@ async def resolve_subscription_owner(sub_data: DodoSubscriptionData) -> str | No
     Callers acting on a client-supplied subscription id must compare this
     against the authenticated user before activating anything.
     """
-    if sub_data.metadata.user_id:
-        return sub_data.metadata.user_id
+    if data.user_id:
+        return data.user_id
+    if data.payer_email is None:
+        return None
 
-    user = await user_repository.get_by_email(sub_data.customer.email)
+    user = await user_repository.get_by_email(data.payer_email)
     return str(user.id) if user else None
 
 
-def _active_state(data: DodoSubscriptionData) -> SubscriptionUpdate:
+def _active_state(data: SubscriptionSnapshot) -> SubscriptionUpdate:
     """Active with the billing dates the event carries.
 
     A date is set only when the event carries it: the repository writes only the
     update's set fields, so a date the event omits must stay out of the update
     rather than write null over the stored value.
     """
-    desired = SubscriptionUpdate(
-        status=SubscriptionStatus.ACTIVE, customer_id=data.customer.customer_id
-    )
+    desired = SubscriptionUpdate(status=SubscriptionStatus.ACTIVE, customer_id=data.customer_id)
+    if data.seller is Seller.APPLE:
+        # Bought again on a second GAIA account, it is that one's from now on.
+        desired.user_id = data.user_id
     if data.next_billing_date is not None:
         desired.next_billing_date = data.next_billing_date
     if data.previous_billing_date is not None:
         desired.previous_billing_date = data.previous_billing_date
     if data.discount_id is not None:
         desired.discount_id = data.discount_id
-    if "cancel_at_next_billing_date" in data.model_fields_set:
+    if data.cancel_at_next_billing_date is not None:
         # A renewal after a cancel was taken back is what tells us it no longer ends.
         desired.cancel_at_next_billing_date = data.cancel_at_next_billing_date
         desired.cancelled_at = data.cancelled_at
+        desired.next_product_id = data.next_product_id
+        desired.grace_until = data.grace_until
+    if data.price_amount is not None:
+        # The seller says what this period cost, so it is also what this period is on.
+        desired.price_amount = data.price_amount
+        desired.product_id = data.product_id
+        desired.payment_frequency_interval = data.payment_frequency_interval
+        desired.subscription_period_interval = data.subscription_period_interval
     return desired
 
 
-def _cancelled_state(data: DodoSubscriptionData) -> SubscriptionUpdate:
+def _cancelled_state(data: SubscriptionSnapshot) -> SubscriptionUpdate:
     """Build the update for a cancel: scheduled cancels keep Pro until expiry.
 
     A cancel scheduled for period end keeps the user on Pro until
@@ -159,11 +172,12 @@ def _cancelled_state(data: DodoSubscriptionData) -> SubscriptionUpdate:
     payload's own status is never trusted here — a scheduled cancel reporting
     "cancelled" would downgrade early.
     """
+    is_scheduled = bool(data.cancel_at_next_billing_date)
     desired = SubscriptionUpdate(
-        cancel_at_next_billing_date=data.cancel_at_next_billing_date,
-        customer_id=data.customer.customer_id,
+        cancel_at_next_billing_date=is_scheduled,
+        customer_id=data.customer_id,
     )
-    if not data.cancel_at_next_billing_date:
+    if not is_scheduled:
         desired.status = SubscriptionStatus.CANCELLED
     if data.cancelled_at:
         desired.cancelled_at = data.cancelled_at
@@ -172,30 +186,30 @@ def _cancelled_state(data: DodoSubscriptionData) -> SubscriptionUpdate:
     return desired
 
 
-def _lapsed_state(status: SubscriptionStatus, data: DodoSubscriptionData) -> SubscriptionUpdate:
-    return SubscriptionUpdate(status=status, customer_id=data.customer.customer_id)
+def _lapsed_state(status: SubscriptionStatus, data: SubscriptionSnapshot) -> SubscriptionUpdate:
+    return SubscriptionUpdate(status=status, customer_id=data.customer_id)
 
 
-def _plan_changed_state(data: DodoSubscriptionData) -> SubscriptionUpdate:
+def _plan_changed_state(data: SubscriptionSnapshot) -> SubscriptionUpdate:
     return SubscriptionUpdate(
         product_id=data.product_id,
         quantity=data.quantity,
         recurring_pre_tax_amount=data.recurring_pre_tax_amount,
-        customer_id=data.customer.customer_id,
+        customer_id=data.customer_id,
     )
 
 
-def _cancel_withdrawn_state(data: DodoSubscriptionData) -> SubscriptionUpdate:
+def _cancel_withdrawn_state(data: SubscriptionSnapshot) -> SubscriptionUpdate:
     """Build the update for a scheduled cancel taken back; the status never moved, so it stays out."""
     return SubscriptionUpdate(
         cancel_at_next_billing_date=False,
         cancelled_at=None,
-        customer_id=data.customer.customer_id,
+        customer_id=data.customer_id,
     )
 
 
 # What each event kind says the row should now have.
-DESIRED_STATE: dict[SubscriptionEventKind, Callable[[DodoSubscriptionData], SubscriptionUpdate]] = {
+DESIRED_STATE: dict[SubscriptionEventKind, Callable[[SubscriptionSnapshot], SubscriptionUpdate]] = {
     SubscriptionEventKind.ACTIVATED: _active_state,
     SubscriptionEventKind.RENEWED: _active_state,
     SubscriptionEventKind.CANCELLED: _cancelled_state,
@@ -233,17 +247,20 @@ def _capture_transition(
     is not counted again when Dodo's webhook reports the same flag.
     """
     data = event.data
+    if data.is_test:
+        return
     match event.kind:
         case SubscriptionEventKind.ACTIVATED if changes.status == SubscriptionStatus.ACTIVE.value:
             revenue = subscription_revenue_properties(data)
             track_subscription_event(
                 UserId(user_id),
                 SubscriptionActivated(
+                    seller=data.seller.value,
                     subscription_id=data.subscription_id,
                     plan_name="Pro",
                     product_id=data.product_id,
                     billing_interval=data.payment_frequency_interval,
-                    amount=float(to_major_units(data.recurring_pre_tax_amount, data.currency)),
+                    amount=revenue.amount,
                     currency=data.currency,
                     amount_charged_pre_tax=revenue.amount_charged_pre_tax,
                     currency_charged=revenue.currency_charged,
@@ -254,6 +271,7 @@ def _capture_transition(
             track_subscription_event(
                 UserId(user_id),
                 SubscriptionRenewed(
+                    seller=data.seller.value,
                     subscription_id=data.subscription_id,
                     product_id=data.product_id,
                     billing_interval=data.payment_frequency_interval,
@@ -269,6 +287,7 @@ def _capture_transition(
             track_subscription_event(
                 UserId(user_id),
                 SubscriptionCancelled(
+                    seller=data.seller.value,
                     subscription_id=data.subscription_id,
                     product_id=data.product_id,
                     billing_interval=data.payment_frequency_interval,
@@ -278,6 +297,7 @@ def _capture_transition(
             track_subscription_event(
                 UserId(user_id),
                 SubscriptionExpired(
+                    seller=data.seller.value,
                     subscription_id=data.subscription_id,
                     product_id=data.product_id,
                     billing_interval=data.payment_frequency_interval,
@@ -289,6 +309,7 @@ def _capture_transition(
             track_subscription_event(
                 UserId(user_id),
                 SubscriptionLapsed(
+                    seller=data.seller.value,
                     subscription_id=data.subscription_id,
                     status="failed" if event.kind is SubscriptionEventKind.FAILED else "on_hold",
                     product_id=data.product_id,
@@ -327,13 +348,15 @@ async def sync_paid_person_properties(request: PaidPersonSync) -> None:
     one this change lapsed. Raises RepositoryError when a read fails, for the
     caller to retry; a changed row that is gone is logged, since no retry brings it back.
     """
-    current = await subscription_repository.get_active_for_user(
-        request.user_id
-    ) or await subscription_repository.get_by_dodo_id(request.dodo_subscription_id)
+    current = await subscription_repository.get_active_for_user(request.user_id)
+    if current is None or current.is_test_purchase:
+        current = await subscription_repository.get_by_seller_id(
+            request.seller, request.subscription_id
+        )
     if current is None:
         log.error(
             f"{LogTag.PAYMENT} Paid person properties not synced: the row is gone",
-            subscription_id=request.dodo_subscription_id,
+            subscription_id=request.subscription_id,
             user_id=request.user_id,
         )
         return
@@ -361,9 +384,12 @@ async def _create_row(event: SubscriptionEvent) -> SubscriptionEventResult | Non
     now = datetime.now(UTC)
     created = await subscription_repository.create_if_absent(
         SubscriptionDocument(
-            dodo_subscription_id=data.subscription_id,
+            dodo_subscription_id=data.subscription_id if data.seller is Seller.DODO else None,
+            apple_original_transaction_id=data.subscription_id
+            if data.seller is Seller.APPLE
+            else None,
             user_id=user_id,
-            customer_id=data.customer.customer_id,
+            customer_id=data.customer_id,
             product_id=data.product_id,
             status=SubscriptionStatus.ACTIVE,
             quantity=data.quantity,
@@ -376,6 +402,11 @@ async def _create_row(event: SubscriptionEvent) -> SubscriptionEventResult | Non
             next_billing_date=data.next_billing_date,
             previous_billing_date=data.previous_billing_date,
             discount_id=data.discount_id,
+            price_amount=data.price_amount,
+            cancel_at_next_billing_date=bool(data.cancel_at_next_billing_date),
+            next_product_id=data.next_product_id,
+            grace_until=data.grace_until,
+            is_test_purchase=data.is_test,
             last_event_at=event.occurred_at,
             created_at=now,
             updated_at=now,
@@ -428,12 +459,16 @@ def _owed_automation(event: SubscriptionEvent, user_id: str, status: str | None)
 
 
 def _owed_by_activation(event: SubscriptionEvent, user_id: str) -> list[Owed]:
-    """Return what a newly created subscription owes: the welcome, and its automation back on."""
+    """Return what a newly created subscription owes: its automation, and the welcome when it was paid for."""
+    owed = _owed_automation(event, user_id, SubscriptionStatus.ACTIVE.value)
+    if event.data.is_test:
+        return owed
     subscription_id = event.data.subscription_id
-    welcome = SubscriptionWelcomeEmail(user_id=user_id, dodo_subscription_id=subscription_id)
+    welcome = SubscriptionWelcomeEmail(user_id=user_id, subscription_id=subscription_id)
     return [
         Owed(payload=welcome, key=subscription_id),
-        *_owed_automation(event, user_id, SubscriptionStatus.ACTIVE.value),
+        *owed,
+        Owed(payload=SellerOverlap(user_id=user_id), key=_event_key(event)),
     ]
 
 
@@ -442,8 +477,17 @@ def _owed_by_transition(
 ) -> list[Owed]:
     """Return what an applied change owes: its automation, and the paid state it moved."""
     owed = _owed_automation(event, user_id, changes.status)
+    if event.data.is_test:
+        return owed
+    if changes.status == SubscriptionStatus.ACTIVE.value:
+        owed.append(Owed(payload=SellerOverlap(user_id=user_id), key=_event_key(event)))
+    if event.data.seller is Seller.APPLE and changes.status == SubscriptionStatus.EXPIRED.value:
+        ended = AppleEndedEmail(user_id=user_id, subscription_id=event.data.subscription_id)
+        owed.append(Owed(payload=ended, key=_event_key(event)))
     if {"status", "cancel_at_next_billing_date"} & changes.model_fields_set:
-        paid = PaidPersonSync(user_id=user_id, dodo_subscription_id=event.data.subscription_id)
+        paid = PaidPersonSync(
+            user_id=user_id, seller=event.data.seller, subscription_id=event.data.subscription_id
+        )
         owed.append(Owed(payload=paid, key=_event_key(event)))
     return owed
 
@@ -468,6 +512,9 @@ async def _run_every_step(*steps: Callable[[], Awaitable[None] | None]) -> None:
 
 async def _after_activation(event: SubscriptionEvent, user_id: str) -> None:
     """Drop the plan cache and fire the analytics a newly created subscription owes, once it committed."""
+    if event.data.is_test:
+        await invalidate_plan_cache(user_id)
+        return
     await _run_every_step(
         partial(
             _capture_transition,
@@ -494,13 +541,17 @@ async def apply_subscription_event(event: SubscriptionEvent) -> SubscriptionEven
     not, so the caller can decide whether the activation may still be on its way.
     """
     data = event.data
-    row = await subscription_repository.get_by_dodo_id(data.subscription_id, lock=True)
+    row = await subscription_repository.get_by_seller_id(
+        data.seller, data.subscription_id, lock=True
+    )
     if row is None and event.kind is SubscriptionEventKind.ACTIVATED:
         created = await _create_row(event)
         if created is not None:
             return created
         # The webhook and the payment's own confirmation arrive together: the other one won.
-        row = await subscription_repository.get_by_dodo_id(data.subscription_id, lock=True)
+        row = await subscription_repository.get_by_seller_id(
+            data.seller, data.subscription_id, lock=True
+        )
     if row is None:
         # Whether a missing row is an error is the caller's call: it may still be on its way.
         log.set_ns(
@@ -527,7 +578,8 @@ async def apply_subscription_event(event: SubscriptionEvent) -> SubscriptionEven
     changes = _changes(row, DESIRED_STATE[event.kind](event.data))
     if not changes.model_fields_set:
         # Without this, an older event arriving next would look newer than the row and win.
-        await subscription_repository.apply_update_by_dodo_id(
+        await subscription_repository.apply_update_by_seller_id(
+            data.seller,
             data.subscription_id,
             SubscriptionUpdate(last_event_at=event.occurred_at),
             if_not_newer_than=event.occurred_at,
@@ -540,16 +592,16 @@ async def apply_subscription_event(event: SubscriptionEvent) -> SubscriptionEven
         )
         return SubscriptionEventResult(SubscriptionEventOutcome.UNCHANGED, row.user_id)
 
+    owner = changes.user_id or row.user_id
     # The staleness rule again, as a condition on the write itself.
-    applied = await subscription_repository.apply_update_by_dodo_id(
+    applied = await subscription_repository.apply_update_by_seller_id(
+        data.seller,
         data.subscription_id,
         changes.model_copy(update={"last_event_at": event.occurred_at}),
         if_not_newer_than=event.occurred_at,
     )
     if applied:
-        await outbox_repository.add(
-            _owed_by_transition(event, row.user_id, changes), user_id=row.user_id
-        )
+        await outbox_repository.add(_owed_by_transition(event, owner, changes), user_id=owner)
     if not applied:
         log.warning(
             f"{LogTag.PAYMENT} Stale subscription event ignored at write time",
@@ -558,7 +610,7 @@ async def apply_subscription_event(event: SubscriptionEvent) -> SubscriptionEven
             event_at=event.occurred_at.strftime(EVENT_TIME_FORMAT),
         )
         return SubscriptionEventResult(SubscriptionEventOutcome.STALE, row.user_id)
-    current_unit().after_commit(partial(_after_transition, event, row.user_id, changes))
+    current_unit().after_commit(partial(_after_transition, event, owner, changes))
 
     log.info(
         f"{LogTag.PAYMENT} Subscription event applied",
@@ -566,7 +618,7 @@ async def apply_subscription_event(event: SubscriptionEvent) -> SubscriptionEven
         subscription_id=data.subscription_id,
         changed_fields=sorted(changes.model_fields_set),
     )
-    return SubscriptionEventResult(SubscriptionEventOutcome.APPLIED, row.user_id)
+    return SubscriptionEventResult(SubscriptionEventOutcome.APPLIED, owner)
 
 
 async def _after_transition(

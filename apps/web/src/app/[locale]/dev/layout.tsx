@@ -13,7 +13,9 @@ import LazyMotionProvider from "@/features/landing/components/LazyMotionProvider
  * is required for dev pages' `motion/react-m` `<m.*>` to animate; Toaster is
  * mounted here too since /dev is a sibling of (main)/(landing), which own theirs.
  */
-export default function DevLayout({ children }: { children: ReactNode }) {
+export default function DevLayout({
+  children,
+}: Readonly<{ children: ReactNode }>) {
   if (process.env.NODE_ENV !== "development") {
     notFound();
   }

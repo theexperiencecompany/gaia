@@ -34,11 +34,11 @@ type TimelineItem =
 function StackedIcons({
   icons,
   dropIn,
-}: {
+}: Readonly<{
   icons: { category: string; iconUrl?: string }[];
   /** Each one pops in as it joins the row. */
   dropIn: boolean;
-}) {
+}>) {
   const display = icons.slice(0, SHOW_ICONS);
   if (display.length === 0) return null;
 
@@ -65,7 +65,7 @@ function StackedIcons({
         );
       })}
       {icons.length > SHOW_ICONS && (
-        <Box className="z-0 flex size-7 min-h-7 min-w-7 items-center justify-center rounded-lg bg-zinc-700/60 text-xs text-zinc-400 font-normal">
+        <Box className="z-0 flex size-7 min-h-7 min-w-7 items-center justify-center rounded-lg bg-control text-xs text-ink-muted font-normal">
           {`+${icons.length - SHOW_ICONS}`}
         </Box>
       )}
@@ -117,7 +117,8 @@ function threadLabel(
   // "Used 0 tools" is a nonsense label for it.
   if (count === 0) return "Thinking";
   if (progress === "running") return `${count} done`;
-  return `Used ${count} tool${count === 1 ? "" : "s"}`;
+  const word = count === 1 ? "tool" : "tools";
+  return `Used ${count} ${word}`;
 }
 
 /** What GAIA did for a message: "Used N tools", opening to every step in order. */
@@ -125,7 +126,7 @@ export function ToolThread({
   timeline,
   isStreaming,
   progress,
-}: ToolThreadProps) {
+}: Readonly<ToolThreadProps>) {
   const steps = timeline.steps as readonly TimelineItem[];
   const approvals = useMemo(() => approvalsByCall(timeline), [timeline]);
   const [isExpanded, setIsExpanded] = useState(false);
@@ -198,7 +199,7 @@ export function ToolThread({
                 className: "cursor-pointer",
               })}
             >
-              <Box className="flex items-center hover:text-white text-zinc-500">
+              <Box className="flex items-center hover:text-ink-strong text-ink-faint">
                 {hasIcons && (
                   <StackedIcons icons={uniqueIcons} dropIn={filledLive} />
                 )}
