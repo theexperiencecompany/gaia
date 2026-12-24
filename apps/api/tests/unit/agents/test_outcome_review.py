@@ -261,6 +261,17 @@ class TestReviewOutcome:
 
         assert review_outcome([_task(), *opening, *_finish("done")]).verified
 
+    def test_a_finish_called_beside_other_work_declares_nothing(self) -> None:
+        """It was refused unread; a run cut short right after it must not be reported as done."""
+        [step, read] = _call("read", {"path": "canvas.md"}, "c1")
+        assert isinstance(step, AIMessage)
+        finish = {"name": FINISH_TASK_NAME, "args": {"outcome": "done"}, "id": "f1"}
+        beside = step.model_copy(update={"tool_calls": [*step.tool_calls, finish]})
+        refused = ToolMessage(content="no", tool_call_id="f1", name="finish_task", status="error")
+
+        for before in ([], _finish("done")):
+            assert review_outcome([_task(), *before, beside, read, refused]).declared is None
+
     def test_subscribe_needs_a_trigger_watch(self) -> None:
         unbacked = review_outcome([_task(), *_call("create_task", {}, "c1"), *_finish("subscribe")])
         backed = review_outcome(
@@ -575,6 +586,46 @@ class TestARunOfATaskEndsWithARecord:
 
         assert review.problem == "done was declared but no work call succeeded"
         assert review.record is None
+
+    @pytest.mark.parametrize("asks", [True, False], ids=["with a question", "with none"])
+    def test_a_record_sent_beside_other_calls_is_never_kept(self, asks: bool) -> None:
+        """Its finish was refused, so keeping it could close a task over a question still open."""
+        finish = {"outcome": "done", "record": {**RECORD, "done": "Booked"}}
+        turn = [
+            *([_call(ASK_USER_TOOL_NAME, {"question": "Which night?"}, "a1")] if asks else []),
+            _call("read", {"path": "canvas.md"}, "c2"),
+            _call(FINISH_TASK_NAME, finish, "f1", error=True),
+        ]
+        calls = [
+            call for step, _ in turn if isinstance(step, AIMessage) for call in step.tool_calls
+        ]
+        results = [result for _, result in turn]
+
+        review = review_outcome(
+            [_briefed(TASK_REARM_BRIEF), *READ, AIMessage(content="", tool_calls=calls), *results]
+        )
+
+        assert review == OutcomeReview(None, None, asked="ok" if asks else None)
+
+    @pytest.mark.parametrize("asked_to_connect", [True, False])
+    def test_an_app_code_opened_backs_a_record_only_when_it_is_the_whole_job(
+        self, asked_to_connect: bool
+    ) -> None:
+        step, result = _call("activate_integration", {"integration_id": "notion"}, "c1")
+        opened = None if asked_to_connect else {"activated_integration": "notion"}
+        opening = [
+            step.model_copy(update={"response_metadata": {OPENING_STEP_METADATA_KEY: True}}),
+            result.model_copy(update={"artifact": opened}),
+        ]
+        said = {**RECORD, "done": "Asked them to connect it"}
+
+        review = review_outcome([_briefed(TASK_REARM_BRIEF), *opening, *_finish("done", said)])
+
+        assert (review.record is not None) is asked_to_connect
+        unfinished = review_outcome(
+            [_briefed(TASK_REARM_BRIEF), *opening, *_finish("done", RECORD)]
+        )
+        assert unfinished.problem == LEFT_ASLEEP
 
     def test_a_run_that_asks_the_user_leaves_its_task_to_the_answer(self) -> None:
         ask = _call(ASK_USER_TOOL_NAME, {"question": "Share the database?"}, "a1")

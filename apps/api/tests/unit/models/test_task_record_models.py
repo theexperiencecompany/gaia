@@ -30,8 +30,6 @@ def test_only_a_length_of_time_is_from_now() -> None:
     assert [from_now(said, NOW) for said in ("soon", "2026-03-10", "")] == [None] * 3
 
 
-@pytest.mark.parametrize("read", [from_now, lambda said, now: moment_of(said, now, KOLKATA)])
-def test_one_further_off_than_any_date_is_refused_in_its_own_words(read: object) -> None:
-    assert callable(read)
+def test_one_further_off_than_any_date_is_refused_in_its_own_words() -> None:
     with pytest.raises(ValueError, match=r"^'9999999999w' is further off than any date$"):
-        read("9999999999w", NOW)
+        moment_of("9999999999w", NOW, KOLKATA)

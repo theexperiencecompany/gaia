@@ -244,26 +244,30 @@ class _FinishArgs(BaseModel):
 
 
 def _finish_args(delegation: Sequence[AnyMessage]) -> _FinishArgs | None:
-    """Return what the delegation's last finish_task call declared; None when it made none."""
+    """Return what the delegation's last finish_task call declared; None when it made none.
+
+    One called beside other calls declares nothing: it was refused before their results were read.
+    """
     for message in reversed(delegation):
         if not isinstance(message, AIMessage):
             continue
-        for call in message.tool_calls:
-            if _is_finish_task(call):
-                return _FinishArgs.of(call)
+        finishes = [call for call in message.tool_calls if _is_finish_task(call)]
+        if finishes:
+            is_alone = len(finishes) == len(message.tool_calls)
+            return _FinishArgs.of(finishes[0]) if is_alone else None
     return None
 
 
 def _asked(delegation: Sequence[AnyMessage]) -> str | None:
-    """Return the question the delegation ended on, None when it asked none or went on after it."""
+    """Return the question the delegation ended on, None when it asked none or went on after it.
+
+    The turn ends on its question whatever ran beside it, and the results come back in any order.
+    """
     for message in reversed(delegation):
         if not isinstance(message, ToolMessage):
             return None
         if message.name == ASK_USER_TOOL_NAME and message.status != "error":
             return extract_text_content(message.content)
-        # A finish refused for being called beside the question answers after it.
-        if message.name != FINISH_TASK_NAME or message.status != "error":
-            return None
     return None
 
 
