@@ -10,6 +10,7 @@ import {
 import { surfaceVariants } from "@shared/cards/surface";
 import { useRouter } from "next/navigation";
 import { memo, useCallback, useMemo } from "react";
+import { Press } from "@/components/card-kit/press";
 import type { CardAction } from "@/features/chat/components/interface/BaseCardView";
 import BaseCardView from "@/features/chat/components/interface/BaseCardView";
 import { useAppendToInput } from "@/stores/composerStore";
@@ -30,15 +31,14 @@ const WorkflowRow = memo(
     }, [onClick, workflow.id]);
 
     return (
-      <button
-        type="button"
+      <Press
         className={surfaceVariants({
           tone: "panel",
           size: "sm",
           className:
             "flex w-full cursor-pointer items-center gap-3 text-left transition-colors hover:bg-card-hover",
         })}
-        onClick={handleClick}
+        onPress={handleClick}
       >
         {/* Stacked Icons matching workflow cards */}
         <div className="relative flex h-10 shrink-0 items-center justify-center">
@@ -56,7 +56,7 @@ const WorkflowRow = memo(
             </p>
           )}
         </div>
-      </button>
+      </Press>
     );
   },
 );

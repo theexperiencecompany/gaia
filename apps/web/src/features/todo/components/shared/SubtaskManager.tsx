@@ -3,6 +3,7 @@
 import { Checkbox } from "@heroui/react";
 import { Cancel01Icon, PlusSignIcon, Tick02Icon } from "@icons";
 import { useState } from "react";
+import { Press } from "@/components/card-kit/press";
 import { shapeVariants } from "@/components/shared/shape";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -177,16 +178,15 @@ export default function SubtaskManager({
                 </div>
               ) : (
                 <>
-                  <button
-                    type="button"
-                    onClick={() => handleStartEdit(subtask)}
+                  <Press
+                    onPress={() => handleStartEdit(subtask)}
                     className={cn(
                       "flex-1 cursor-pointer p-0 text-left text-sm text-ink select-none",
                       subtask.completed && "text-ink-faint line-through",
                     )}
                   >
                     {subtask.title}
-                  </button>
+                  </Press>
                   <Button
                     size="mini"
                     variant="quiet-danger"
