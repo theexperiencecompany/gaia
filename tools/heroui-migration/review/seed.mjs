@@ -82,6 +82,11 @@ const CHAT_GROUPS = [
   { key: "system", title: "Integrations and approvals", tools: ["integration_connection_required", "integration_list_data", "connection_status_data", "connect_options", "approval_request", "device_onboarding_required", "device_approval_required", "rate_limit_data", "memory_data", "mcp_app", "tool_calls_data", "chart_data", "screenshot_data", "browser_task_data"] },
 ];
 
+// A card removed from the fixtures leaves its chat, and a new one is shown in the last without being named here.
+const named = new Set(CHAT_GROUPS.flatMap((g) => g.tools));
+for (const group of CHAT_GROUPS) group.tools = group.tools.filter((t) => fixtureByName.has(t));
+CHAT_GROUPS.at(-1).tools.push(...[...fixtureByName.keys()].filter((t) => !named.has(t)));
+
 const MARKDOWN_REPLY = [
   "## Your week at a glance",
   "",
