@@ -9,7 +9,7 @@ from datetime import datetime
 
 from sqlalchemy import or_
 
-from app.db.repositories.postgres_base import DESCENDING, PostgresRepository
+from app.db.repositories.postgres_base import ASCENDING, DESCENDING, PostgresRepository
 from app.db.tables.billing import SubscriptionRow
 from app.models.payment_models import (
     Seller,
@@ -23,6 +23,9 @@ _SELLER_ID = {
     Seller.DODO: SubscriptionRow.dodo_subscription_id,
     Seller.APPLE: SubscriptionRow.apple_original_transaction_id,
 }
+
+#: A purchase made in a seller's sandbox never stands in front of one somebody pays for.
+_REAL_THEN_NEWEST = [("is_test_purchase", ASCENDING), ("created_at", DESCENDING)]
 
 
 class SubscriptionsRepository(PostgresRepository[SubscriptionDocument, SubscriptionUpdate]):
@@ -38,13 +41,13 @@ class SubscriptionsRepository(PostgresRepository[SubscriptionDocument, Subscript
     async def get_active_for_user(
         self, user_id: str, *, seller: Seller | None = None
     ) -> SubscriptionDocument | None:
-        """Return the newest active subscription, of one seller when given."""
+        """Return the active subscription that counts, of one seller when given: a real one before a test one."""
         sold_by = () if seller is None else (_SELLER_ID[seller].is_not(None),)
         return await self._find_one(
             SubscriptionRow.user_id == user_id,
             _ACTIVE,
             *sold_by,
-            sort=[("created_at", DESCENDING)],
+            sort=_REAL_THEN_NEWEST,
         )
 
     async def active_user_ids(self) -> list[str]:
@@ -52,10 +55,8 @@ class SubscriptionsRepository(PostgresRepository[SubscriptionDocument, Subscript
         return await self._distinct("user_id", _ACTIVE)
 
     async def get_latest_for_user(self, user_id: str) -> SubscriptionDocument | None:
-        """Newest subscription in any status. Index: (user_id, created_at)."""
-        return await self._find_one(
-            SubscriptionRow.user_id == user_id, sort=[("created_at", DESCENDING)]
-        )
+        """Newest subscription in any status, a test one only when nothing real was ever bought."""
+        return await self._find_one(SubscriptionRow.user_id == user_id, sort=_REAL_THEN_NEWEST)
 
     async def list_for_user(self, user_id: str) -> list[SubscriptionDocument]:
         """Every subscription this user has ever had, newest first.

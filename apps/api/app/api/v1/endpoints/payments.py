@@ -43,6 +43,7 @@ from app.services.payments.apple.purchases import (
     record_purchase,
 )
 from app.services.payments.apple.signed_data import (
+    ApplePayloadUnreadable,
     AppleSignatureError,
     AppleVerificationUnavailable,
 )
@@ -531,7 +532,7 @@ async def prepare_apple_purchase_endpoint(
     "/apple/transactions",
     responses=error_responses(
         {
-            400: "Apple did not sign this purchase",
+            400: "Apple did not sign this purchase, or it lacks something GAIA needs",
             404: "Pro is not sold in the app here",
             503: "Apple could not be reached",
         }
@@ -553,6 +554,9 @@ async def record_apple_purchase_endpoint(
     except AppleVerificationUnavailable as error:
         log.warning(f"{LogTag.PAYMENT} Apple purchase not verified yet", error=str(error))
         raise HTTPException(status_code=503, detail="Apple could not be reached") from error
+    except ApplePayloadUnreadable as error:
+        log.error(f"{LogTag.PAYMENT} Apple purchase is missing a field", error=str(error))
+        raise HTTPException(status_code=400, detail="This purchase could not be read") from error
     log.audit(
         "app store purchase recorded",
         actor=user_id,
@@ -566,6 +570,7 @@ async def record_apple_purchase_endpoint(
     "/webhooks/apple",
     responses=error_responses(
         {
+            400: "Apple sent a notification without something GAIA needs",
             401: "Invalid webhook signature",
             404: "Pro is not sold in the app here",
             409: "Conflict",
@@ -585,6 +590,10 @@ async def handle_apple_webhook(payload: AppleWebhookPayload) -> PaymentWebhookAc
     except AppleVerificationUnavailable as error:
         log.warning(f"{LogTag.PAYMENT} Webhook not verified; asking for it again", error=str(error))
         raise HTTPException(status_code=503, detail="Could not verify the signature") from error
+    except ApplePayloadUnreadable as error:
+        observe_payment_webhook(Seller.APPLE, PaymentWebhookRejection.ERROR)
+        log.error(f"{LogTag.PAYMENT} Apple notification is missing a field", error=str(error))
+        raise HTTPException(status_code=400, detail="Unreadable notification") from error
     observe_payment_webhook(Seller.APPLE, result.status)
     log.set_ns("payment", event_type=result.event_type)
     log.audit(

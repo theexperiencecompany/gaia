@@ -100,6 +100,23 @@ class PaidPersonSync(OutboxPayload):
     seller: Seller = Seller.DODO
 
 
+class SellerOverlap(OutboxPayload):
+    """Check whether a user now pays, or could be charged by, both sellers, and settle it."""
+
+    effect: ClassVar[OutboxEffect] = OutboxEffect.SELLER_OVERLAP
+
+    user_id: str
+
+
+class AppleEndedEmail(OutboxPayload):
+    """Tell someone their Pro through Apple ended, and that they can subscribe on the web."""
+
+    effect: ClassVar[OutboxEffect] = OutboxEffect.APPLE_ENDED_EMAIL
+
+    user_id: str
+    subscription_id: str
+
+
 class SupportEmails(OutboxPayload):
     """Queue a stored support request's emails: one per support address, then the user's confirmation."""
 

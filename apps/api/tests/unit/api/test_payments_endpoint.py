@@ -19,6 +19,8 @@ from httpx import AsyncClient
 from prometheus_client import REGISTRY
 import pytest
 
+from app.config.deployment import DeploymentKind, baseline_profile
+from app.config.settings import settings
 from app.constants.log_tags import LogTag
 from app.models.apple_purchase_models import (
     ApplePurchaseOutcome,
@@ -41,6 +43,7 @@ from app.models.payment_models import (
 )
 from app.models.webhook_models import PaymentDeliveryResult, WebhookProcessingStatus
 from app.services.payments.apple.signed_data import (
+    ApplePayloadUnreadable,
     AppleSignatureError,
     AppleVerificationUnavailable,
 )
@@ -1311,6 +1314,7 @@ class TestApplePurchases:
         [
             (AppleSignatureError("forged"), 400, "Apple did not sign this purchase"),
             (AppleVerificationUnavailable("down"), 503, "Apple could not be reached"),
+            (ApplePayloadUnreadable("no price"), 400, "This purchase could not be read"),
         ],
     )
     async def test_a_purchase_apple_did_not_sign_or_cannot_be_checked_is_refused(
@@ -1349,6 +1353,7 @@ class TestApplePurchases:
         [
             (AppleSignatureError("forged"), 401),
             (AppleVerificationUnavailable("down"), 503),
+            (ApplePayloadUnreadable("no uuid"), 400),
             (WebhookProcessingStatus.PROCESSED, 200),
             (WebhookProcessingStatus.IGNORED, 200),
             (WebhookProcessingStatus.ABANDONED, 200),
@@ -1374,6 +1379,7 @@ class TestApplePurchases:
         counted_as = {
             AppleSignatureError: "invalid_signature",
             AppleVerificationUnavailable: None,
+            ApplePayloadUnreadable: "error",
         }.get(type(outcome), outcome)
         before = _webhook_count(str(counted_as), Seller.APPLE)
         with patch(f"{ENDPOINTS}.process_notification", process):
@@ -1391,6 +1397,7 @@ class TestApplePurchases:
         [
             (AppleSignatureError("forged"), "Invalid webhook signature"),
             (AppleVerificationUnavailable("down"), "Could not verify the signature"),
+            (ApplePayloadUnreadable("no uuid"), "Unreadable notification"),
         ],
     )
     async def test_a_refused_notification_says_why(
@@ -1401,3 +1408,28 @@ class TestApplePurchases:
                 f"{BASE_URL}/webhooks/apple", json={"signedPayload": "jws"}
             )
         assert response.json()["message"] == message
+
+
+class TestAppleSwitchedOff:
+    """No App Store app id is set in production: the state this ships in."""
+
+    @pytest.mark.parametrize(
+        ("path", "body"),
+        [
+            ("apple/prepare", {"billing_cycle": "monthly", "source": "mobile_settings"}),
+            ("apple/transactions", {"signed_transaction": "jws"}),
+            ("webhooks/apple", {"signedPayload": "jws"}),
+        ],
+    )
+    async def test_every_apple_route_answers_as_if_it_did_not_exist(
+        self, client: AsyncClient, path: str, body: dict[str, str]
+    ):
+        profile = baseline_profile(DeploymentKind.PRODUCTION)
+        with (
+            patch.object(type(settings), "deployment", profile),
+            patch.object(settings, "APPLE_APP_ID", None),
+        ):
+            response = await client.post(f"{BASE_URL}/{path}", json=body)
+
+        assert response.status_code == 404
+        assert response.json()["message"] == "Pro is not sold in the app here"

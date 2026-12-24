@@ -235,9 +235,11 @@ Self-hosted memory runs on PostgreSQL (pgvector) and a local embedding model tha
 | ------------------------------ | ------------------------- |
 | `DODO_PAYMENTS_API_KEY`        | Dodo Payments API key     |
 | `DODO_WEBHOOK_PAYMENTS_SECRET` | Dodo webhook verification |
+| `APPLE_APP_ID`                 | The app's numeric Apple ID; unset, Pro is not sold through Apple |
+| `APPLE_IAP_KEY_ID`, `APPLE_IAP_ISSUER_ID`, `APPLE_IAP_PRIVATE_KEY` | In-App Purchase key from App Store Connect; needed once `APPLE_APP_ID` is set |
 
 <Note>
-  Self-host never contacts Dodo, so no payment keys are needed.
+  Self-host never contacts Dodo or Apple, so no payment keys are needed.
 </Note>
 
 ---
