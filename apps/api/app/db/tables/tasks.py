@@ -1084,7 +1084,13 @@ class TaskTemplateRow(Base):
         CheckConstraint(f"icon_color ~ {_COLOR}", name="icon_color_hex"),
         CheckConstraint("user_id IS NULL OR NOT is_featured", name="only_gaia_is_featured"),
         UniqueConstraint("slug"),
-        Index("ix_task_templates_published_at", text("published_at DESC")),
+        # Explore's own order, whole or narrowed to GAIA's or to everyone else's.
+        Index(
+            "ix_task_templates_is_featured_published_at",
+            text("is_featured DESC"),
+            text("published_at DESC"),
+            "id",
+        ),
     )
 
 

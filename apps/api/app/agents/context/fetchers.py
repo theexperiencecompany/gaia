@@ -488,21 +488,23 @@ async def _account_rows(user_id: str) -> dict[str, str]:
     }
 
 
-#: How many tool names the row of an app GAIA has no description of shows. Enough for the
+#: How many tool names the row of an app we wrote no description of shows. Enough for the
 #: model to see what it is for ("create issue, list pull requests, ..."), few enough that
 #: ten connected integrations stay a screen, not a catalogue.
 MANIFEST_TOOL_SAMPLE_SIZE = 5
 
 
 async def _what_it_does(integration_id: str) -> str:
-    """Return ": " and what a connected integration can do: its written capabilities, else a tool sample.
+    """Return ": " and what a connected integration can do: what we wrote about it, else a tool sample.
 
     Never how many tools: the registry grows when a run activates the integration, and a changed
     count moved every later request of the conversation off its cached prefix. A listing failure
     keeps the bare row, since the connection is real.
     """
     integration = get_integration_by_id(integration_id)
-    if integration is not None and integration.subagent_config is not None:
+    # A toolkit an admin or a user added carries its provider's own text, which may be empty.
+    is_ours = integration is not None and integration.origin == "code"
+    if is_ours and integration.subagent_config is not None:
         return f": {integration.subagent_config.capabilities}"
     try:
         tools = await get_integration_tool_list(integration_id)

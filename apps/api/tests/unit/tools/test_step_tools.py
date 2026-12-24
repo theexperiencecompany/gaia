@@ -46,6 +46,7 @@ async def test_a_plan_is_streamed_and_starts_on_its_first_step() -> None:
     )
     (message,) = update["messages"]
     assert isinstance(message, ToolMessage)
+    assert message.name == "plan_steps"
     first, second = (t["id"] for t in todos)
     assert message.content == (
         "Planned 2 steps. Starting: Draft the brief\n\n"
@@ -138,6 +139,7 @@ async def test_an_empty_batch_is_refused() -> None:
     update = await _update([], [])
 
     assert update["messages"][0].content.startswith("Updated nothing: the updates list was empty.")
+    assert update["messages"][0].name == "update_steps"
 
 
 async def test_added_steps_start_pending_with_a_short_id_and_a_utc_timestamp() -> None:
@@ -149,6 +151,7 @@ async def test_added_steps_start_pending_with_a_short_id_and_a_utc_timestamp() -
     assert added[0]["id"] != added[1]["id"]
     assert all(datetime.fromisoformat(t["created_at"]).utcoffset() == timedelta(0) for t in added)
     assert update["messages"][0].content.startswith("Updated steps: added: A, B\n\n")
+    assert update["messages"][0].name == "update_steps"
 
 
 async def test_a_completed_step_keeps_the_id_of_what_it_made_through_the_plan() -> None:
