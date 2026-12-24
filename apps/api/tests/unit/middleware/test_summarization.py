@@ -66,7 +66,7 @@ from app.services.storage import JuiceFSUnavailable
 from shared.py.wide_events import log
 from tests.helpers import SilentAfterStream, sse_response, workers_ai_over
 
-MAX_INPUT_TOKENS = 1000
+MAX_INPUT_TOKENS = 1_300
 
 
 @pytest.fixture(autouse=True)
@@ -254,40 +254,6 @@ def test_a_failing_token_counter_surfaces_instead_of_silently_skipping() -> None
     mw = _middleware(token_counter=broken)
     with pytest.raises(RuntimeError, match="token counter unavailable"):
         mw.should_fold({"messages": _humans(5)})
-
-
-# --- excluded tools ----------------------------------------------------------- #
-
-
-def test_excluded_tool_output_does_not_push_the_archive_gate_over() -> None:
-    # 3 real messages + 10 excluded tool results. Counting everything would clear
-    # a threshold of 5; counting only what is not excluded must not.
-    mw = _middleware(trigger=("messages", 5), excluded_tools={"noisy"})
-    mixed: list[AnyMessage] = [
-        *_humans(3),
-        *[ToolMessage(content="x", tool_call_id=str(i), name="noisy") for i in range(10)],
-    ]
-    assert mw.should_fold({"messages": mixed}) is False
-
-
-def test_a_history_of_nothing_but_excluded_output_never_triggers() -> None:
-    mw = _middleware(trigger=("messages", 5), excluded_tools={"noisy"})
-    noisy: list[AnyMessage] = [
-        ToolMessage(content="x", tool_call_id=str(i), name="noisy") for i in range(10)
-    ]
-    assert mw.should_fold({"messages": noisy}) is False
-
-
-def test_other_tool_output_still_counts_towards_the_archive_gate() -> None:
-    mw = _middleware(trigger=("messages", 5), excluded_tools={"noisy"})
-    quiet: list[AnyMessage] = [
-        ToolMessage(content="x", tool_call_id=str(i), name="quiet") for i in range(10)
-    ]
-    assert mw.should_fold({"messages": quiet}) is True
-
-
-def test_no_exclusions_are_configured_by_default() -> None:
-    assert _middleware().excluded_tools == set()
 
 
 # --- _archive ----------------------------------------------------------------- #
@@ -934,7 +900,12 @@ async def test_a_long_running_turn_folds_its_steps_but_never_its_request() -> No
     assert "task" not in removed
     assert {"call1", "res1", "call2", "res2"} <= removed
     assert "earlier work" in model.prompts[0]
-    assert "the task" not in model.prompts[0]
+    assert "the task" not in _folded_part(model.prompts[0])
+
+
+def _folded_part(prompt: str) -> str:
+    """Return what the prompt gives to be summarized, past the request it is only shown for judgement."""
+    return prompt[prompt.rindex("<messages>") :]
 
 
 def _section(prompt: str, tag: str) -> str:
@@ -1019,7 +990,7 @@ async def test_a_presence_note_ahead_of_the_task_is_not_history_that_stops_the_s
     assert summary.id == "call1"
     assert {"res1", "call2", "res2"} <= removed
     assert {"note", "task"}.isdisjoint(removed)
-    assert "the task" not in model.prompts[0]
+    assert "the task" not in _folded_part(model.prompts[0])
 
 
 @pytest.mark.parametrize(
@@ -1102,7 +1073,7 @@ async def test_a_result_narration_turn_is_not_the_running_turn() -> None:
     summary, *removals = result["messages"]
     assert summary.id == "call1"
     assert {r.id for r in removals} == {"res1"}
-    assert "create a todo" not in model.prompts[0]
+    assert "create a todo" not in _folded_part(model.prompts[0])
     # The result being delivered is this run's ground truth: it stays verbatim.
     assert "created the todo" not in model.prompts[0]
 
@@ -1235,7 +1206,7 @@ async def test_a_prefix_too_big_for_the_summary_model_folds_only_what_fits() -> 
         archive=None,
         token_counter=_approx,
     )
-    history = _sized(12, 400)  # ~100 tokens each, ~1.1k in total against a 1k window
+    history = _sized(12, 400)  # ~100 tokens each, ~1.1k in total, over the window with the prompt
 
     result = await mw.afold({"messages": history}, _config())
 

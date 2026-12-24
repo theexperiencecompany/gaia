@@ -24,7 +24,11 @@ from app.constants.briefing import (
     BRIEF_VOICE_LABEL,
 )
 from app.constants.browser import BROWSER_PAGE_CHECK_LABEL
-from app.constants.llm import AUDIO_TRANSCRIPTION_LABEL, IMAGE_GENERATION_LABEL
+from app.constants.llm import (
+    AUDIO_TRANSCRIPTION_LABEL,
+    HISTORY_FOLD_LABEL,
+    IMAGE_GENERATION_LABEL,
+)
 from app.constants.notifications import TELL_TASK
 from app.constants.platform_links import DAY_ZERO_HELLO_TASK
 from app.constants.scouts import SCOUT_LEARN_LABEL
@@ -128,6 +132,8 @@ class AIFeature(StrEnum):
     TITLE_GENERATION = "title_generation", ("chatbot",)
     #: A message GAIA writes to a user from facts (services/conversation/tell.py).
     TELL = "tell", (TELL_TASK,)
+    #: Summarizing the history a long run or chat no longer fits.
+    HISTORY_FOLD = "history_fold", (HISTORY_FOLD_LABEL,)
     # A caller whose label no member claims.
     UNATTRIBUTED = "unattributed"
 

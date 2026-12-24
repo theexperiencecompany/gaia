@@ -246,13 +246,13 @@ class TestStackConfigurationPropagation:
                 summarization_trigger=("fraction", 0.42),
                 summarization_keep=("tokens", 123),
                 archive=None,
-                summarization_excluded_tools={"tool_b"},
+                summarization_prepare_at=77,
             ),
         )
         assert present(summarizer).trigger == ("fraction", 0.42)
         assert present(summarizer).keep == ("tokens", 123)
         assert present(summarizer).archive is None
-        assert present(summarizer).excluded_tools == {"tool_b"}
+        assert present(summarizer).run.prepare_at == 77
 
     def test_accounting_identity_per_agent(self) -> None:
         from app.agents.middleware.accounting import LLMAccountingMiddleware
@@ -566,6 +566,8 @@ class TestCommsAndSubagentDelegation:
                 archive="executor",
                 summarization_trigger=("tokens", COMMS_SUMMARIZATION_CEILING_TOKENS),
                 summarization_keep=("tokens", COMMS_SUMMARIZATION_KEEP_TOKENS),
+                summarization_prepare_at=None,
+                summarization_append_up_to=None,
             ),
         }
 

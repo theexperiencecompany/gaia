@@ -29,6 +29,8 @@ class PausedBrowser(BaseModel):
     secret_names: list[str] = Field(default_factory=list)
     #: The record's user_step, kept so a reopened browser still names the step it waited on.
     user_step: UserStep | None = None
+    #: The hand-off it waited on, so that hand-off's lapsed link can ask for the browser back.
+    handoff_id: str | None = None
     #: The step the run stopped on for approval, so the user's approval carries to the reopened page.
     stopped: StoppedStep | None = None
 
