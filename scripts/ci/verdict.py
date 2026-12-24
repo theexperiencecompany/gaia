@@ -1019,7 +1019,7 @@ def _read_junit(path: str, path_prefix: str = "") -> list[JUnitCase]:
         cases.append(
             JUnitCase(
                 name=f"{case.get('classname', '')}::{case.get('name', '')}".lstrip(":"),
-                file=f"{path_prefix}{location[0]}",
+                file=f"{path_prefix}{location[0]}" if location[0] else "",
                 line=location[1],
                 failed=case.find("failure") is not None,
                 errored=case.find("error") is not None,
@@ -1509,7 +1509,7 @@ def cmd_regression_proof_verdict(args: list[str]) -> int:
             {
                 "file": where[name][0],
                 "line": where[name][1],
-                "message": f"{label} on base — a regression test must go red without its fix",
+                "message": f"{label} on base — {name} must go red without its fix",
             }
             for name in names
         ]
