@@ -1,10 +1,10 @@
-import { ALL_CATEGORIES, getCategoryLabel } from "@gaia/shared/integrations";
+import type { IntegrationCategory } from "@gaia/shared/integrations";
 import { Pressable, ScrollView, Text } from "react-native";
 import { haptics } from "@/ui/haptics";
 import { fonts, layout, themedStyles } from "@/ui/theme";
 
 interface CategoryPickerProps {
-  categories: readonly string[];
+  categories: readonly IntegrationCategory[];
   selected: string;
   onSelect: (category: string) => void;
 }
@@ -24,22 +24,22 @@ export function CategoryPicker({
       style={styles.strip}
       contentContainerStyle={styles.row}
     >
-      {[ALL_CATEGORIES, ...categories].map((category) => {
-        const isSelected = category === selected;
+      {categories.map(({ key, label }) => {
+        const isSelected = key === selected;
         return (
           <Pressable
-            key={category}
-            testID={`category-${category}`}
+            key={key}
+            testID={`category-${key}`}
             accessibilityRole="button"
             accessibilityState={{ selected: isSelected }}
             onPress={() => {
               haptics.selection();
-              onSelect(category);
+              onSelect(key);
             }}
             style={[styles.pill, isSelected && styles.selected]}
           >
             <Text style={[styles.label, isSelected && styles.selectedLabel]}>
-              {getCategoryLabel(category)}
+              {label}
             </Text>
           </Pressable>
         );

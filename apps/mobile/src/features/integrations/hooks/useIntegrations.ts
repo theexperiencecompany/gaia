@@ -21,7 +21,7 @@ export const INTEGRATIONS_QUERY = {
 };
 const NONE: MyIntegrationItem[] = [];
 
-interface ConnectOptions {
+export interface ConnectOptions {
   bearerToken?: string;
   accountId?: string;
 }
@@ -144,7 +144,10 @@ export function useIntegrations() {
     oneSignIn(async () => finish(id, await postAdd(id, bearerToken)));
   const removeIntegration = async (id: string) => {
     await deleteIntegration(id);
-    await queryClient.invalidateQueries(INTEGRATIONS_QUERY);
+    void queryClient.invalidateQueries({
+      queryKey: INTEGRATIONS_QUERY.queryKey,
+      exact: true,
+    });
     refreshTools(id);
   };
 
