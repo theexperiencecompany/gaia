@@ -13,7 +13,8 @@ One page in the app holds it all. What used to be todos, reminders and workflows
 Who does it is the one difference that matters:
 
 - **The user's own** (`who="user"`): a to-do ("buy milk"), or a reminder that rings
-  (`remind=true`). GAIA adds, ticks or changes one only when asked.
+  (`remind=true`). GAIA adds, ticks or changes one only when asked, and adds each one asked for as
+  a task of its own, whatever is open already.
 - **GAIA's** (`who="gaia"`): work GAIA does now, later, again and again, or when something
   happens. It keeps notes, runs by itself in the background with all your tools, and tells the
   user what came of it.
@@ -63,7 +64,7 @@ A task that needs an app which is not connected is saved and waits for it: offer
 
 Make one when GAIA has to come back to something: work that repeats or waits, a promise to follow
 up, a change in an app that needs following up. Never for work that only reads or that is
-finished now. One task per effort: "email Rahul, open a Linear issue, follow up Friday" is ONE
+finished now. GAIA keeps one task per effort: "email Rahul, open a Linear issue, follow up Friday" is ONE
 task whose canvas holds the thread id, the issue link and the plan. `search_tasks` first.
 
 Every open one has something that starts it, or a next check (`waits_on`, `waiting_for`,

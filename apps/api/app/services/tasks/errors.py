@@ -1,6 +1,6 @@
 """The ways a request about a task is refused."""
 
-from app.constants.error_codes import TASK_NOT_FOUND, TASK_RULE_BROKEN
+from app.constants.error_codes import REMINDER_NOT_FIRED, TASK_NOT_FOUND, TASK_RULE_BROKEN
 from app.utils.errors import AppError, create_error
 
 
@@ -8,6 +8,16 @@ def task_not_found(task_id: str) -> AppError:
     """Say the task is not one of the user's, whether or not it is someone else's."""
     return create_error(
         "That task doesn't exist", status_code=404, code=TASK_NOT_FOUND, task_id=task_id
+    )
+
+
+def reminder_not_rung(task_id: str) -> AppError:
+    """Say there is no ring of the reminder left to put off."""
+    return create_error(
+        "That reminder can't be snoozed any more.",
+        status_code=404,
+        code=REMINDER_NOT_FIRED,
+        task_id=task_id,
     )
 
 

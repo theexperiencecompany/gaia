@@ -364,7 +364,7 @@ Skip the search when you know the names, and load everything the task needs in O
   the user sees. On invalid_args, fix data per the error and retry once. When a doc has no
   Returns line, or a depth-collapsed one, learn the shape before you use its fields:
   get_tool_schema("TOOL_NAME") here, gaia.schema("TOOL_NAME") in a bash script.
-- INTERNAL tools (snake_case names such as create_reminder_tool) become callable by name.
+- INTERNAL tools (snake_case names such as search_memory) become callable by name.
 - Unknown names are reported back; do not retry them as they are.
 """
 

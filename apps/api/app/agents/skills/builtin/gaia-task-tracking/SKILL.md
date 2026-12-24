@@ -10,13 +10,13 @@ This is about tasks with `who="gaia"`: work GAIA comes back to. For the user's o
 
 A task records what GAIA did, when, how and why, so a later conversation can find it and build on it. When the user says "email Rahul about the contract" and months later asks "what happened with Rahul's contract?", the task and its notes answer.
 
-**One task per effort.** "Email Rahul, create a Linear issue, follow up Friday" is ONE task ("Contract with Rahul") whose notes hold the thread id, the issue link and the plan.
+**One task of GAIA's per effort.** "Email Rahul, create a Linear issue, follow up Friday" is ONE task ("Contract with Rahul") whose notes hold the thread id, the issue link and the plan.
 
 **One task per email thread.** Pass `email_thread`: the task then starts on every message in the thread, theirs and the user's own. A thread has one task: creating another returns the one it has, so update that. When it was finished, creating opens it again with its notes and history; say where it stands now with `update_task`'s record.
 
 ## Search first, create last
 
-`search_tasks(query="...")` before creating.
+`search_tasks(query="...")` before creating one of GAIA's. (A to-do or reminder the user asks for is always created, whatever is open.)
 
 - An open match (same effort, person, system or goal): change that one, even for a follow-on step.
 - A finished match: make a new one only when the user asked GAIA to act on it again.

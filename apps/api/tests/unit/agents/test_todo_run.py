@@ -66,9 +66,9 @@ REQUEST = TodoRunRequest(
     conversation_id="run-conv",
     fresh_thread=False,
     task_run_id="run_1",
+    on_paused=AsyncMock(),
     their_words=("Task: Watch the Acme thread",),
     answered="The one on Hill Road",
-    on_paused=AsyncMock(),
 )
 WOKE = LoggedEntry(seq=3, at=datetime.now(UTC), entry=TodoWoke(id="todo:run_1", run=RUN))
 

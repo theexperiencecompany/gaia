@@ -25,7 +25,7 @@ lane without grepping the workflow first.
 | Turning a run's output into a verdict | `verdict.py` | `emit`, `consolidate`, `dir`, `check-ownership`, `pytest-verdict`, `regression-proof-scope`, `regression-proof-select`, `regression-proof-verdict`, `check`, `sarif`, `post-statuses`, `reuse-plan`, `passed-jobs`, `queue-verified`, `flaky-tests`, `flaky-issues` |
 | Publishing what a green master produced | `release.sh` | `mirror-semgrep`, `image-tag`, `image`, `published`, `promote-latest`, `dispatch-cli-publish`, `cli-release-images`, `pin-selfhost-release`, `cli-beta-release`, `selfhost-bots-arm64`, `selfhost-bots-manifest`, `connect-cross-check`, `connect-binaries`, `selfhost-bundle`, `disable-cf-builds` |
 | The release-metadata guards | `release.mjs` | `validate-manifest`, `verify-cli` |
-| Shipping to production | `deploy.sh` | `plan`, `stack`, `migrate`, `verify`, `smoke`, `retag`, `notify`, `failing-checks`, `keep-web-static`, `served-commit`, `verify-commit`, `changelog`, `unwedge` |
+| Shipping to production | `deploy.sh` | `plan`, `stack`, `migrate`, `verify`, `smoke`, `web-smoke`, `retag`, `notify`, `failing-checks`, `keep-web-static`, `served-commit`, `verify-commit`, `changelog`, `unwedge` |
 | What search engines see of, and are told about, the live marketing site, and whether its pages come from the edge cache | `smoke-web.sh` | `audit`, `squirrel`, `tighten`, `edge-cache`, `indexnow` |
 | Did the merge queue or a deploy get slower | `speed.py` | `check` |
 | The ratchet baselines, which only shrink | `baselines.py` | `growth` |
@@ -114,7 +114,7 @@ Render template generator behind `checks.mjs deploy-templates`; Python for
 PyYAML, run through the apps/api environment), `prod_smoke.py` (the anonymous
 post-deploy read of production behind `deploy.sh smoke`: retries, the hard/soft
 classification, the rate-limit burst sized from the API's `ANONYMOUS_VIEWER_PER_MINUTE`;
-its targets are `prod-smoke-targets.toml`, one line each, held to `apps/api/openapi.json`
+`web-smoke` reads the website the same way after its own deploy, from `web-smoke-targets.toml`; its targets are `prod-smoke-targets.toml`, one line each, held to `apps/api/openapi.json`
 by `tests/test_prod_smoke_contract.py`), `seo_audit.py` (the sitemap
 crawler behind `smoke-web.sh audit`), `squirrel.py` (the pages a squirrelscan run
 audits, the one ignore list of squirrel's own bugs, and the per-page, per-check,

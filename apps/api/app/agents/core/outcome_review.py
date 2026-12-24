@@ -32,13 +32,13 @@ from app.constants.agents import (
     TASK_WAKES_AGAIN_TAG,
     OutcomeState,
 )
-from app.constants.execute import OPENING_CALL_ID_PREFIX
 from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
 from app.constants.hil import HIL_STATUS_KWARG
 from app.constants.llm import (
     COMPLETION_NON_WORK_TOOLS,
     COMPLETION_PROMISE_MARKERS,
     LOOP_GUARD_POINTER_KWARG,
+    OPENING_STEP_METADATA_KEY,
 )
 from app.constants.tasks import TaskAssignee
 from app.models.task_record_models import RunRecord
@@ -92,11 +92,12 @@ def _live_work(messages: Sequence[AnyMessage]) -> list[_Work]:
         if isinstance(m, ToolMessage)
         and is_successful_work(m)
         and m.additional_kwargs.get(LOOP_GUARD_POINTER_KWARG) is not True
-        and not m.tool_call_id.startswith(OPENING_CALL_ID_PREFIX)
     }
     work: list[_Work] = []
     for message in messages:
-        if not isinstance(message, AIMessage):
+        if not isinstance(message, AIMessage) or message.response_metadata.get(
+            OPENING_STEP_METADATA_KEY
+        ):
             continue
         call: ToolCall
         for call in message.tool_calls:

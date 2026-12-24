@@ -314,7 +314,7 @@ Save one at the END of a multi-step task when all three hold:
 When a listed skill covers the task but this run showed it is wrong, outdated
 or missing a step, revise that skill with `update_skill`.
 
-## Saving and revising (always available)
+## Saving and revising (load both by name)
 
 - `save_learned_skill(spec)`: records a run that worked as a skill. The spec
   holds the name (kebab-case), a description naming when to use it, the

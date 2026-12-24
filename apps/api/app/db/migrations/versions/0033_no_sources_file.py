@@ -1,7 +1,7 @@
 """Keep no file of how far a task read each app: a run's record holds it with the task's other details.
 
-Revision ID: 0032_no_sources_file
-Revises: 0031_meeting_jobs
+Revision ID: 0033_no_sources_file
+Revises: 0032_meeting_jobs
 Create Date: 2026-12-23
 """
 
@@ -9,8 +9,8 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "0032_no_sources_file"
-down_revision: str | Sequence[str] | None = "0031_meeting_jobs"
+revision: str = "0033_no_sources_file"
+down_revision: str | Sequence[str] | None = "0032_meeting_jobs"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

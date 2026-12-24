@@ -18,16 +18,20 @@ from app.agents.core.delegation_window import running_turn_start
 from app.agents.core.subagents.integration_activation import still_active
 from app.agents.middleware.executor import ModelCallHandler
 from app.agents.middleware.runtime_adapter import GaiaAgentState
-from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME, OPENING_CALL_ID_PREFIX
+from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
+from app.constants.llm import OPENING_STEP_METADATA_KEY
 from shared.py.wide_events import log
 
 
 def _to_open(opens_with: Sequence[str], messages: Sequence[AnyMessage]) -> list[str]:
-    """Return the integrations a run that has not taken a step yet still has to activate."""
+    """Return the integrations a run that has not taken a step yet still has to activate.
+
+    Sorted, so two runs handed the same ones open on the same guides.
+    """
     running = messages[running_turn_start(messages) or 0 :]
     if any(isinstance(message, AIMessage) for message in running):
         return []
-    return [name for name in dict.fromkeys(opens_with) if not still_active(messages, name)]
+    return [name for name in sorted(set(opens_with)) if not still_active(messages, name)]
 
 
 class OpeningActivationsMiddleware(AgentMiddleware):
@@ -46,8 +50,11 @@ class OpeningActivationsMiddleware(AgentMiddleware):
             ToolCall(
                 name=ACTIVATE_INTEGRATION_TOOL_NAME,
                 args={"integration_id": integration_id},
-                id=f"{OPENING_CALL_ID_PREFIX}{uuid4().hex}",
+                id=f"call_{uuid4().hex}",
             )
             for integration_id in opening
         ]
-        return ModelResponse(result=[AIMessage(content="", tool_calls=calls)])
+        step = AIMessage(
+            content="", tool_calls=calls, response_metadata={OPENING_STEP_METADATA_KEY: True}
+        )
+        return ModelResponse(result=[step])
