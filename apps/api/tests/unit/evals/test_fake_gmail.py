@@ -12,6 +12,9 @@ from scripts.evals.core import fake_gmail
 from scripts.evals.core.fake_gmail import Draft, Mailbox, mailbox_of
 from scripts.evals.core.mail_search import Letter, search
 
+from app.agents.tools.execute.effect import declared_effect
+from app.models.execute_models import ToolEffect
+
 NOW = datetime.now(UTC)
 LETTERS = [
     Letter(
@@ -202,3 +205,10 @@ def test_the_committed_mail_is_from_this_week() -> None:
 
     assert timedelta(0) <= datetime.now(UTC) - newest < timedelta(days=1)
     assert not any("{+" in letter.body for letter in fake_gmail.corpus())
+
+
+@pytest.mark.parametrize(
+    ("name", "effect"), [("GMAIL_FETCH_MESSAGES", ToolEffect.READ), ("GMAIL_SEND_EMAIL", None)]
+)
+def test_a_reading_tool_says_so_as_in_production(name: str, effect: ToolEffect | None) -> None:
+    assert declared_effect(fake_gmail.gmail_tool(name)) is effect
