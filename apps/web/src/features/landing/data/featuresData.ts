@@ -19,11 +19,11 @@ export const CATEGORY_COLORS: Record<
   FeatureCategory,
   { icon: string; bg: string }
 > = {
-  "AI Intelligence": { icon: "#a855f7", bg: "rgba(168,85,247,0.12)" },
-  Productivity: { icon: "#22c55e", bg: "rgba(34,197,94,0.12)" },
-  Automation: { icon: "#f97316", bg: "rgba(249,115,22,0.12)" },
-  Integrations: { icon: "#3b82f6", bg: "rgba(59,130,246,0.12)" },
-  "Multi-Platform": { icon: "#ec4899", bg: "rgba(236,72,153,0.12)" },
+  "AI Intelligence": { icon: "text-tag-violet", bg: "bg-tag-violet-soft" },
+  Productivity: { icon: "text-tag-green", bg: "bg-tag-green-soft" },
+  Automation: { icon: "text-tag-orange", bg: "bg-tag-orange-soft" },
+  Integrations: { icon: "text-tag-blue", bg: "bg-tag-blue-soft" },
+  "Multi-Platform": { icon: "text-tag-pink", bg: "bg-tag-pink-soft" },
 };
 
 export const FEATURES: FeatureData[] = [

@@ -171,7 +171,7 @@ EXPLORER.blocks = (() => {
     const all = chart.series.flatMap((s) => s.values);
     const ticks = niceTicksBetween(Math.min(...all), Math.max(...all));
     const lo = ticks[0];
-    const hi = ticks[ticks.length - 1];
+    const hi = ticks.at(-1);
     const gutter = st.gutter ?? Math.ceil(st.size * 1.9);
     const top = Math.ceil(st.size * 1.2);
     const bottom = Math.ceil(st.size * 1.9);

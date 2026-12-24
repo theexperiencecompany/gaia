@@ -203,3 +203,6 @@ export function BrainIcon(props: Readonly<IconProps>) {
     </Svg>
   );
 }
+
+/** Reddit's orange, for its icon in a card header; a native svg cannot read a CSS variable. */
+export const REDDIT_ORANGE = "#FF4500";

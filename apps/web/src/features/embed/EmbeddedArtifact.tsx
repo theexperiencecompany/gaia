@@ -9,7 +9,7 @@ export function EmbeddedArtifact() {
   const content = useReportedHeight();
   if (!data) return null;
   return (
-    <main className="min-h-dvh bg-zinc-900">
+    <main className="min-h-dvh bg-panel">
       <div ref={content}>
         <ArtifactRenderer {...data} />
       </div>

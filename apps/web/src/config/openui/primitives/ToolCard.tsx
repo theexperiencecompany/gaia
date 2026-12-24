@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import type React from "react";
 import { cn } from "@/lib/utils";
 
@@ -31,18 +32,16 @@ export function ToolCard({
   return (
     <div
       className={cn(
-        "rounded-2xl bg-zinc-800 p-4 w-full",
+        surfaceVariants({ className: "w-full" }),
         SIZE_MAX_W[size],
         className,
       )}
     >
       {hasHeader && (
         <div className="mb-3">
-          {title && (
-            <p className="text-sm font-semibold text-zinc-100">{title}</p>
-          )}
+          {title && <p className="text-sm font-semibold text-ink">{title}</p>}
           {subtitle && (
-            <p className="text-xs text-zinc-400 mt-0.5">{subtitle}</p>
+            <p className="text-xs text-ink-muted mt-0.5">{subtitle}</p>
           )}
         </div>
       )}

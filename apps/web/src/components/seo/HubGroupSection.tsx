@@ -15,7 +15,7 @@ interface HubGroupSectionProps {
 export function HubGroupSection({
   heading,
   children,
-  headingClassName = "text-3xl font-semibold text-white",
+  headingClassName = "text-3xl font-semibold text-ink-strong",
   id,
   allLink,
 }: HubGroupSectionProps) {
@@ -26,7 +26,7 @@ export function HubGroupSection({
         {allLink && (
           <SiteLink
             href={allLink.href}
-            className="text-sm text-zinc-400 hover:text-white"
+            className="text-sm text-ink-muted hover:text-ink-strong"
           >
             {allLink.label}
           </SiteLink>

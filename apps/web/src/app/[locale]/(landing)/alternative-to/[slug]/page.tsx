@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import "../../../../styles/content.css";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -79,7 +80,7 @@ export async function generateMetadata({
 function FitScorePip({ filled }: { readonly filled: boolean }) {
   return (
     <span
-      className={`inline-block h-3 w-3 rounded-full ${filled ? "bg-emerald-400" : "bg-zinc-700"}`}
+      className={`inline-block h-3 w-3 rounded-full ${filled ? "bg-success" : "bg-control"}`}
     />
   );
 }
@@ -90,7 +91,7 @@ function FitScoreRow({ score }: { readonly score: number }) {
       {[0, 1, 2, 3, 4].map((i) => (
         <FitScorePip key={`pip-${i}`} filled={i < score} />
       ))}
-      <span className="ml-1 text-sm text-zinc-400">{score}/5</span>
+      <span className="ml-1 text-sm text-ink-muted">{score}/5</span>
     </div>
   );
 }
@@ -145,17 +146,17 @@ function AlternativeArticle({
             size="lg"
           />
         </div>
-        <h1 className="mb-4 font-serif text-5xl font-normal text-white md:text-6xl">
+        <h1 className="mb-4 font-serif text-5xl font-normal text-ink-strong md:text-6xl">
           {t("alternatives.best_alternative_year", { name: data.name })}
         </h1>
-        <p className="text-xl leading-relaxed text-zinc-400">{data.tagline}</p>
+        <p className="text-xl leading-relaxed text-ink-muted">{data.tagline}</p>
       </header>
 
       {/* Why people look */}
       <section className="mb-16">
         <ProseParagraphs
           text={data.whyPeopleLook}
-          className="text-lg leading-relaxed text-zinc-300"
+          className="text-lg leading-relaxed text-ink-body"
         />
         {data.sponsoredPlacement && (
           <div className="mt-8">
@@ -177,16 +178,18 @@ function AlternativeArticle({
 
       {/* Pain points */}
       <section className="mb-16">
-        <h2 className="mb-6 text-3xl font-semibold text-white">
+        <h2 className="mb-6 text-3xl font-semibold text-ink-strong">
           {t("alternatives.why_people_look", { name: data.name })}
         </h2>
         <ul className="space-y-4">
           {data.painPoints.map((point) => (
             <li
               key={point}
-              className="flex items-start gap-3 rounded-2xl bg-zinc-800 p-4 text-zinc-300"
+              className={surfaceVariants({
+                className: "flex items-start gap-3 text-ink-body",
+              })}
             >
-              <span className="mt-0.5 text-red-400 shrink-0">&#x2212;</span>
+              <span className="mt-0.5 text-danger shrink-0">&#x2212;</span>
               <span>{point}</span>
             </li>
           ))}
@@ -194,11 +197,11 @@ function AlternativeArticle({
       </section>
 
       {/* GAIA fit score */}
-      <section className="mb-16 rounded-3xl bg-zinc-800 p-8">
-        <h2 className="mb-2 text-2xl font-semibold text-white">
+      <section className={surfaceVariants({ size: "lg", className: "mb-16" })}>
+        <h2 className="mb-2 text-2xl font-semibold text-ink-strong">
           {t("alternatives.how_well_replace", { name: data.name })}
         </h2>
-        <p className="mb-4 text-sm text-zinc-500">
+        <p className="mb-4 text-sm text-ink-faint">
           {t("alternatives.honest_fit_score")}
         </p>
         <FitScoreRow score={data.gaiaFitScore} />
@@ -206,13 +209,13 @@ function AlternativeArticle({
 
       {/* What GAIA replaces */}
       <section className="mb-16">
-        <h2 className="mb-6 text-3xl font-semibold text-white">
+        <h2 className="mb-6 text-3xl font-semibold text-ink-strong">
           {t("alternatives.what_gaia_replaces", { name: data.name })}
         </h2>
         <ul className="space-y-3">
           {data.gaiaReplaces.map((item) => (
-            <li key={item} className="flex items-start gap-3 text-zinc-300">
-              <span className="mt-1 text-emerald-400 shrink-0">&#x2714;</span>
+            <li key={item} className="flex items-start gap-3 text-ink-body">
+              <span className="mt-1 text-success shrink-0">&#x2714;</span>
               <span>{item}</span>
             </li>
           ))}
@@ -222,7 +225,7 @@ function AlternativeArticle({
       {/* Comparison table */}
       {data.comparisonRows && data.comparisonRows.length > 0 && (
         <section className="mb-16">
-          <h2 className="mb-6 text-3xl font-semibold text-white">
+          <h2 className="mb-6 text-3xl font-semibold text-ink-strong">
             {t("alternatives.feature_comparison", { name: data.name })}
           </h2>
           <GaiaVsTable
@@ -236,16 +239,16 @@ function AlternativeArticle({
 
       {/* GAIA advantages */}
       <section className="mb-16">
-        <h2 className="mb-6 text-3xl font-semibold text-white">
+        <h2 className="mb-6 text-3xl font-semibold text-ink-strong">
           {t("alternatives.where_gaia_further")}
         </h2>
         <ul className="space-y-3">
           {data.gaiaAdvantages.map((advantage) => (
             <li
               key={advantage}
-              className="flex items-start gap-3 text-zinc-300"
+              className="flex items-start gap-3 text-ink-body"
             >
-              <span className="mt-1 text-emerald-400 shrink-0">+</span>
+              <span className="mt-1 text-success shrink-0">+</span>
               <span>{advantage}</span>
             </li>
           ))}
@@ -254,19 +257,21 @@ function AlternativeArticle({
 
       {/* Migration steps */}
       <section className="mb-16">
-        <h2 className="mb-6 text-3xl font-semibold text-white">
+        <h2 className="mb-6 text-3xl font-semibold text-ink-strong">
           {t("alternatives.how_to_migrate", { name: data.name })}
         </h2>
         <ol className="space-y-4">
           {data.migrationSteps.map((step, index) => (
             <li
               key={step}
-              className="flex items-start gap-4 rounded-2xl bg-zinc-800 p-5"
+              className={surfaceVariants({
+                className: "flex items-start gap-4",
+              })}
             >
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-400/10 text-sm font-semibold text-emerald-400">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-success-soft text-sm font-semibold text-success">
                 {index + 1}
               </span>
-              <span className="mt-1 text-zinc-300">{step}</span>
+              <span className="mt-1 text-ink-body">{step}</span>
             </li>
           ))}
         </ol>
@@ -274,7 +279,7 @@ function AlternativeArticle({
 
       {/* FAQ */}
       <section className="mb-16">
-        <h2 className="mb-6 text-3xl font-semibold text-white">
+        <h2 className="mb-6 text-3xl font-semibold text-ink-strong">
           {t("common.faq")}
         </h2>
         <FAQAccordion faqs={data.faqs} />
@@ -282,18 +287,20 @@ function AlternativeArticle({
 
       {/* Connect CTA: only rendered when the marketplace page exists */}
       {marketplacePath && (
-        <section className="mb-16 rounded-3xl bg-zinc-800 p-8">
-          <h2 className="mb-3 flex items-center gap-2.5 text-2xl font-semibold text-white">
+        <section
+          className={surfaceVariants({ size: "lg", className: "mb-16" })}
+        >
+          <h2 className="mb-3 flex items-center gap-2.5 text-2xl font-semibold text-ink-strong">
             <BrandIcon name={data.name} slug={data.slug} size={22} decorative />
             <span>Connect {data.name} to GAIA</span>
           </h2>
-          <p className="mb-6 leading-relaxed text-zinc-400">
+          <p className="mb-6 leading-relaxed text-ink-muted">
             Use {data.name} with your AI assistant: connect it in under two
             minutes, then automate {data.name} workflows in plain English.
           </p>
           <SiteLink
             href={marketplacePath}
-            className="inline-flex items-center rounded-full bg-accent px-6 py-3 text-sm font-medium text-black transition-opacity hover:opacity-90"
+            className="inline-flex items-center rounded-full bg-accent px-6 py-3 text-sm font-medium text-on-bright transition-opacity hover:opacity-90"
           >
             Connect {data.name}
           </SiteLink>
@@ -313,12 +320,12 @@ function AlternativeArticle({
 
       {/* Cross-link to comparison page */}
       {hasComparisonPage && (
-        <section className="mb-16 border-t border-zinc-800 pt-8">
-          <p className="text-sm text-zinc-500">
+        <section className="mb-16 border-t border-line pt-8">
+          <p className="text-sm text-ink-faint">
             {t("alternatives.want_comparison")}{" "}
             <SiteLink
               href={`/compare/${slug}`}
-              className="text-zinc-400 underline underline-offset-2 hover:text-zinc-200"
+              className="text-ink-muted underline underline-offset-2 hover:text-ink"
             >
               {t("alternatives.see_comparison", { name: data.name })} &rarr;
             </SiteLink>
@@ -328,7 +335,7 @@ function AlternativeArticle({
 
       {/* Explore more */}
       <section className="mb-16">
-        <h2 className="mb-6 text-3xl font-semibold text-white">
+        <h2 className="mb-6 text-3xl font-semibold text-ink-strong">
           {t("common.explore_more")}
         </h2>
         <div className="grid gap-4 sm:grid-cols-3">

@@ -88,7 +88,7 @@ interface DoctorContext {
 async function resolveContext(): Promise<DoctorContext> {
   const repoPath = findInstallRoot();
   const overrides = repoPath ? readDockerComposePortOverrides(repoPath) : {};
-  const mode = repoPath ? await detectSetupMode(repoPath) : null;
+  const mode = repoPath ? detectSetupMode(repoPath) : null;
 
   return {
     repoPath,
@@ -120,6 +120,12 @@ export async function runDoctorChecks(
   // 1. Docker usable by this user.
   add(await checkDockerDaemon(dockerAccess));
 
+  const envFile = ctx.repoPath
+    ? path.relative(
+        ctx.repoPath,
+        dockerComposeEnvPath(ctx.repoPath, ctx.mode ?? "selfhost"),
+      )
+    : undefined;
   // 1b. Host port conflicts (respects the compose env file's overrides).
   add(
     dockerAccess === "ready"
@@ -127,12 +133,7 @@ export async function runDoctorChecks(
           ctx.mode ?? "selfhost",
           ctx.overrides,
           ctx.domain,
-          ctx.repoPath
-            ? path.relative(
-                ctx.repoPath,
-                dockerComposeEnvPath(ctx.repoPath, ctx.mode ?? "selfhost"),
-              )
-            : undefined,
+          envFile,
         )
       : {
           id: "port-conflict",

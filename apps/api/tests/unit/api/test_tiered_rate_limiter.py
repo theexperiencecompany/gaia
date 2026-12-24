@@ -392,7 +392,7 @@ class TestCheckAndIncrement:
         self.redis.get = AsyncMock(return_value="5")
         self.redis.redis = None
 
-        with pytest.raises(Exception, match="Redis connection not available"):
+        with pytest.raises(Exception, match=r"^Redis connection not available$"):
             await self.limiter.check_and_increment(USER_ID, "chat_messages", PlanType.FREE)
 
     @patch("app.api.v1.middleware.tiered_rate_limiter.get_reset_time")

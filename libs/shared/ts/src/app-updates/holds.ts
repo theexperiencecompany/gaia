@@ -6,7 +6,9 @@ export function createHolds() {
     hold: (): (() => void) => {
       const mine = Symbol();
       held.add(mine);
-      return () => void held.delete(mine);
+      return () => {
+        held.delete(mine);
+      };
     },
     isHeld: (): boolean => held.size > 0,
   };

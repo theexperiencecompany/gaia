@@ -70,7 +70,7 @@ const IntegrationItem: React.FC<{
 
   return (
     <div
-      className={`flex min-h-12 items-center overflow-hidden ${ITEM_SIZE_CLASSES[size]} bg-zinc-800/40 transition hover:bg-zinc-700`}
+      className={`flex min-h-12 items-center overflow-hidden ${ITEM_SIZE_CLASSES[size]} bg-panel transition hover:bg-tint`}
     >
       <button
         type="button"
@@ -89,7 +89,7 @@ const IntegrationItem: React.FC<{
         {size !== "small" ? (
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <div className="text-sm font-medium">{integration.name}</div>
-            <div className="truncate text-xs font-light text-zinc-400">
+            <div className="truncate text-xs font-light text-ink-muted">
               {integration.description}
             </div>
           </div>
@@ -146,7 +146,7 @@ export const IntegrationsCard: React.FC<IntegrationsCardProps> = ({
   ).length;
 
   return (
-    <div className="mx-2 mb-3 border-b-1 border-zinc-800">
+    <div className="mx-2 mb-3 border-b-1 border-line">
       <Accordion
         variant="default"
         expandedKeys={expandedKeys}
@@ -159,10 +159,10 @@ export const IntegrationsCard: React.FC<IntegrationsCardProps> = ({
               <div className="flex items-center gap-3 pt-1">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-normal text-zinc-400">
+                    <span className="text-xs font-normal text-ink-muted">
                       Integrations
                     </span>
-                    <span className="text-xs font-light text-zinc-400">
+                    <span className="text-xs font-light text-ink-muted">
                       {connectedCount}/{myIntegrations.length}
                     </span>
                   </div>

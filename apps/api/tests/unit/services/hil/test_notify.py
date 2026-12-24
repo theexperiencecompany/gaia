@@ -140,14 +140,33 @@ async def test_an_approval_a_bot_already_asks_in_its_chat_is_told_nowhere_else()
 async def test_an_approval_in_the_apps_own_chat_wakes_the_phone_whatever_leads_the_order(
     source: ConversationSource,
 ) -> None:
-    """The user asked for this just now, so their quiet hours do not hush it."""
-    with _user_reached_on(source) as tell:
+    """Only once nobody has read it there. The user asked for this just now, so quiet hours do not hush it."""
+    with (
+        _user_reached_on(source) as tell,
+        patch(f"{MODULE}.ring_for_approval", new=AsyncMock()) as ring,
+    ):
+        await notify_approval_pending(APPROVAL)
+
+    ring.assert_awaited_once_with(
+        CONVERSATION_ID,
+        "ap_1",
+        _tell(NotificationChannel.MOBILE, AskedWhere.IN_GAIA, ProactiveMessageClass.USER_TRIGGERED),
+    )
+    tell.assert_not_awaited()
+    tell.address.assert_not_awaited()
+
+
+async def test_background_works_approval_is_told_at_once_even_with_no_place_in_reach() -> None:
+    with (
+        _user_reached_on(ConversationSource.BACKGROUND, place=InApp()) as tell,
+        patch(f"{MODULE}.ring_for_approval", new=AsyncMock()) as ring,
+    ):
         await notify_approval_pending(APPROVAL)
 
     tell.assert_awaited_once_with(
         _tell(NotificationChannel.MOBILE, AskedWhere.IN_GAIA, ProactiveMessageClass.USER_TRIGGERED)
     )
-    tell.address.assert_not_awaited()
+    ring.assert_not_awaited()
 
 
 @time_machine.travel(datetime(2026, 11, 14, 12, 0, tzinfo=UTC), tick=False)

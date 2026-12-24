@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import "../../../styles/marketing.css";
 import { CircleArrowRight02Icon } from "@icons";
 import type { Metadata } from "next";
@@ -91,17 +92,17 @@ export default async function PersonasHubPage({ params }: PageProps) {
 
       <div className="mx-auto max-w-5xl px-6 pt-36 pb-24">
         <header className="mb-16 text-center">
-          <h1 className="mb-4 font-serif text-5xl font-normal text-white md:text-6xl">
+          <h1 className="mb-4 font-serif text-5xl font-normal text-ink-strong md:text-6xl">
             {t("hub_title")}
           </h1>
-          <p className="mx-auto max-w-2xl text-xl text-zinc-400">
+          <p className="mx-auto max-w-2xl text-xl text-ink-muted">
             {t("hub_subtitle")}
           </p>
         </header>
 
         {/* Featured Experiences */}
         <section className="mb-16">
-          <p className="mb-4 text-[11px] font-semibold uppercase tracking-widest text-zinc-500">
+          <p className="mb-4 text-2xs font-semibold uppercase tracking-widest text-ink-faint">
             {t("featured_experiences")}
           </p>
 
@@ -109,14 +110,14 @@ export default async function PersonasHubPage({ params }: PageProps) {
           {heroPersona && (
             <SiteLink
               href="/for/startup-founders"
-              className="group mb-4 flex flex-col gap-3 rounded-3xl bg-accent/10 p-6 transition-colors hover:bg-accent/15"
+              className="group mb-4 flex flex-col gap-3 rounded-3xl bg-accent-wash p-6 transition-colors hover:bg-accent-soft"
             >
               <div className="flex items-center gap-3">
                 <h2 className="text-2xl font-semibold text-accent">
                   {heroPersona.role}
                 </h2>
               </div>
-              <p className="max-w-2xl text-sm leading-relaxed text-zinc-300">
+              <p className="max-w-2xl text-sm leading-relaxed text-ink-body">
                 {heroPersona.metaDescription}
               </p>
               <span className="flex items-center gap-1.5 text-sm font-medium text-accent">
@@ -132,12 +133,12 @@ export default async function PersonasHubPage({ params }: PageProps) {
               <SiteLink
                 key={persona.slug}
                 href={`/for/${persona.slug}`}
-                className="group flex flex-col gap-2 rounded-3xl bg-accent/10 p-5 transition-colors hover:bg-accent/15"
+                className="group flex flex-col gap-2 rounded-3xl bg-accent-wash p-5 transition-colors hover:bg-accent-soft"
               >
                 <h2 className="text-xl font-semibold text-accent transition-colors">
                   {persona.role}
                 </h2>
-                <p className="flex-1 text-sm leading-relaxed text-zinc-300">
+                <p className="flex-1 text-sm leading-relaxed text-ink-body">
                   {persona.metaDescription}
                 </p>
                 <span className="mt-1 flex items-center gap-1.5 text-sm font-medium text-accent">
@@ -152,7 +153,7 @@ export default async function PersonasHubPage({ params }: PageProps) {
         {/* All other roles */}
         {otherPersonas.length > 0 && (
           <section>
-            <p className="mb-4 text-[11px] font-semibold uppercase tracking-widest text-zinc-500">
+            <p className="mb-4 text-2xs font-semibold uppercase tracking-widest text-ink-faint">
               {t("all_roles")}
             </p>
             <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
@@ -160,15 +161,19 @@ export default async function PersonasHubPage({ params }: PageProps) {
                 <SiteLink
                   key={persona.slug}
                   href={`/for/${persona.slug}`}
-                  className="group flex flex-col gap-2 rounded-3xl bg-zinc-800 p-5 transition-colors hover:bg-zinc-700/50"
+                  className={surfaceVariants({
+                    size: "lg",
+                    className:
+                      "group flex flex-col gap-2 transition-colors hover:bg-card-hover",
+                  })}
                 >
-                  <h2 className="text-base font-semibold text-white transition-colors group-hover:text-accent">
+                  <h2 className="text-base font-semibold text-ink-strong transition-colors group-hover:text-accent">
                     {persona.role}
                   </h2>
-                  <p className="flex-1 text-sm leading-relaxed text-zinc-400">
+                  <p className="flex-1 text-sm leading-relaxed text-ink-muted">
                     {persona.metaDescription}
                   </p>
-                  <span className="mt-1 flex items-center gap-1 text-xs text-zinc-500 transition-colors group-hover:text-zinc-300">
+                  <span className="mt-1 flex items-center gap-1 text-xs text-ink-faint transition-colors group-hover:text-ink-body">
                     {t("read_more")}
                     <CircleArrowRight02Icon width={14} height={14} />
                   </span>

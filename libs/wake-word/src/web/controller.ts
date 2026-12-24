@@ -38,7 +38,7 @@ export class WakeWordController {
   private context: AudioContext | null = null;
   private node: AudioWorkletNode | null = null;
   private stream: MediaStream | null = null;
-  private listeners = new Map<
+  private readonly listeners = new Map<
     keyof EventMap,
     Set<(payload: unknown) => void>
   >();

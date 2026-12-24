@@ -14,18 +14,16 @@ from fastapi import (
 )
 from fastapi.responses import HTMLResponse
 
-from app.api.v1.dependencies.oauth_dependencies import get_current_user
+from app.api.v1.dependencies.oauth_dependencies import get_current_user, get_user_id
 from app.constants.log_tags import LogTag
 from app.constants.notifications import (
-    EXPO_TOKEN_PATTERN,
-    MAX_DEVICES_PER_USER,
     DeliveryChannelType,
     NotificationChannel,
 )
 from app.db.repositories.users import user_repository
 from app.models.device_token_models import (
     PushTokenRequest,
-    PushTokenResponse,
+    PushUnregisterRequest,
 )
 from app.models.notification.notification_models import (
     ChannelPreferences,
@@ -60,6 +58,9 @@ from shared.py.analytics.catalog.notifications import (
 )
 from shared.py.analytics.catalog.settings import SettingsNotificationsToggled
 from shared.py.wide_events import NotificationContext, log
+
+USER_NOT_AUTHENTICATED = "User not authenticated or user_id not found"
+
 
 router = APIRouter()
 
@@ -129,9 +130,7 @@ async def _disable_email_channel(user_id: str) -> None:
 
 @router.get(
     "/notifications",
-    responses=error_responses(
-        {401: "User not authenticated or user_id not found", 500: "Failed to get notifications"}
-    ),
+    responses=error_responses({401: USER_NOT_AUTHENTICATED, 500: "Failed to get notifications"}),
 )
 async def get_notifications(
     current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
@@ -146,9 +145,6 @@ async def get_notifications(
 ) -> PaginatedNotificationsResponse:
     """Get user's notifications with pagination."""
     user_id = current_user.user_id
-
-    if not user_id:
-        raise HTTPException(status_code=401, detail="User not authenticated or user_id not found")
 
     log.set(
         user={"id": user_id},
@@ -190,7 +186,7 @@ async def get_notifications(
     "/notifications/preferences/channels",
     responses=error_responses(
         {
-            401: "User not authenticated or user_id not found",
+            401: USER_NOT_AUTHENTICATED,
             500: "Failed to get channel preferences",
         }
     ),
@@ -200,8 +196,6 @@ async def get_channel_preferences(
 ) -> ChannelPreferences:
     """Get user's notification channel preferences."""
     user_id = current_user.user_id
-    if not user_id:
-        raise HTTPException(status_code=401, detail="User not authenticated or user_id not found")
 
     log.set(user={"id": user_id})
 
@@ -223,7 +217,7 @@ async def get_channel_preferences(
     "/notifications/preferences/channels",
     responses=error_responses(
         {
-            401: "User not authenticated or user_id not found",
+            401: USER_NOT_AUTHENTICATED,
             500: "Failed to update channel preferences",
         }
     ),
@@ -234,8 +228,6 @@ async def update_channel_preferences(
 ) -> ChannelPreferences:
     """Update user's notification channel preferences."""
     user_id = current_user.user_id
-    if not user_id:
-        raise HTTPException(status_code=401, detail="User not authenticated or user_id not found")
 
     log.set(
         user={"id": user_id},
@@ -275,7 +267,7 @@ async def update_channel_preferences(
     responses=error_responses(
         {
             400: "Bad Request",
-            401: "User not authenticated or user_id not found",
+            401: USER_NOT_AUTHENTICATED,
             500: "Failed to execute action",
         }
     ),
@@ -292,8 +284,6 @@ async def execute_action(
     produced (``ActionResult.data``), which is open by design.
     """
     user_id = current_user.user_id
-    if not user_id:
-        raise HTTPException(status_code=401, detail="User not authenticated or user_id not found")
 
     log.set(
         user={"id": user_id},
@@ -335,7 +325,7 @@ async def execute_action(
     "/notifications/{notification_id}/read",
     responses=error_responses(
         {
-            401: "User not authenticated or user_id not found",
+            401: USER_NOT_AUTHENTICATED,
             404: "Notification not found",
             500: "Failed to mark notification as read",
         }
@@ -352,8 +342,6 @@ async def mark_as_read(
     different shapes under the same key.
     """
     user_id = current_user.user_id
-    if not user_id:
-        raise HTTPException(status_code=401, detail="User not authenticated or user_id not found")
 
     log.set(
         user={"id": user_id},
@@ -393,7 +381,7 @@ async def mark_as_read(
     responses=error_responses(
         {
             400: "No notification IDs provided",
-            401: "User not authenticated or user_id not found",
+            401: USER_NOT_AUTHENTICATED,
             500: "Failed to perform bulk actions",
         }
     ),
@@ -404,8 +392,6 @@ async def bulk_actions(
 ) -> NotificationResponse[BulkActionSummary]:
     """Perform bulk actions on multiple notifications."""
     user_id = current_user.user_id
-    if not user_id:
-        raise HTTPException(status_code=401, detail="User not authenticated or user_id not found")
 
     notification_ids = request.notification_ids or []
     log.set(
@@ -455,7 +441,7 @@ async def bulk_actions(
     "/notifications/mark-all-read",
     responses=error_responses(
         {
-            401: "User not authenticated or user_id not found",
+            401: USER_NOT_AUTHENTICATED,
             500: "Failed to mark all notifications as read",
         }
     ),
@@ -473,8 +459,6 @@ async def mark_all_read(
     beyond the first page a paginated client has fetched.
     """
     user_id = current_user.user_id
-    if not user_id:
-        raise HTTPException(status_code=401, detail="User not authenticated or user_id not found")
 
     log.set(
         user={"id": user_id},
@@ -509,118 +493,39 @@ async def mark_all_read(
 
 @router.post(
     "/notifications/register-device",
-    responses=error_responses(
-        {
-            400: "Bad Request",
-            401: "User not authenticated or user_id not found",
-            500: "Failed to register device token",
-        }
-    ),
+    status_code=204,
+    responses=error_responses({409: "Notifications are already on for as many phones as allowed"}),
 )
 async def register_device_token(
-    request: Annotated[PushTokenRequest, Body()],
-    current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
-) -> PushTokenResponse:
-    """Register a device token for push notifications."""
-    user_id = current_user.user_id
-
-    if not user_id:
-        raise HTTPException(status_code=401, detail="User not authenticated or user_id not found")
-
+    phone: PushTokenRequest, user_id: Annotated[str, Depends(get_user_id)]
+) -> None:
+    """Turn notifications on for one phone, or renew them: the app calls this on every open."""
     log.set(
+        operation="register_device",
         user={"id": user_id},
-        device={"platform": request.platform, "device_id": request.device_id},
+        device={"platform": phone.platform, "device_id": phone.device_id},
     )
-
-    # Validate token format
-    if not EXPO_TOKEN_PATTERN.match(request.token):
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid push token format. Expected ExponentPushToken[...]",
-        )
-
-    try:
-        # Check device limit
-        device_count = await device_token_service.get_user_device_count(user_id)
-        if device_count >= MAX_DEVICES_PER_USER:
-            # Check if this token already exists (update is OK)
-            if not await device_token_service.verify_token_ownership(request.token, user_id):
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"Maximum {MAX_DEVICES_PER_USER} devices allowed per user",
-                )
-
-        success = await device_token_service.register_device_token(
-            user_id=user_id,
-            token=request.token,
-            platform=request.platform,
-            device_id=request.device_id,
-        )
-
-        if success:
-            log.set(operation="register_device", outcome="success")
-            return PushTokenResponse(success=True, message="Device registered successfully")
-        raise HTTPException(status_code=500, detail="Failed to register device token")
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        log.error(
-            f"{LogTag.NOTIFICATION} Failed to register device token",
-            user_id=user_id,
-            error_type=type(e).__name__,
-            error=str(e),
-        )
-        raise HTTPException(status_code=500, detail="Failed to register device token") from e
+    await device_token_service.turn_on(user_id, phone)
 
 
-@router.post(
-    "/notifications/unregister-device",
-    responses=error_responses(
-        {
-            401: "User not authenticated or user_id not found",
-            500: "Failed to unregister device token",
-        }
-    ),
-)
+@router.post("/notifications/unregister-device", status_code=204)
 async def unregister_device_token(
-    token: Annotated[str, Body(embed=True)],
-    current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
-) -> PushTokenResponse:
-    """Unregister a device token."""
-    user_id = current_user.user_id
-
-    if not user_id:
-        raise HTTPException(status_code=401, detail="User not authenticated or user_id not found")
-
-    log.set(user={"id": user_id})
-
-    try:
-        # Unregister token (service verifies ownership via user_id filter)
-        success = await device_token_service.unregister_device_token(token, user_id)
-
-        if success:
-            log.set(operation="unregister_device", outcome="success")
-            return PushTokenResponse(success=True, message="Device unregistered successfully")
-        return PushTokenResponse(success=False, message="Device token not found")
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        log.error(
-            f"{LogTag.NOTIFICATION} Failed to unregister device token",
-            user_id=user_id,
-            error_type=type(e).__name__,
-            error=str(e),
-        )
-        raise HTTPException(status_code=500, detail="Failed to unregister device token") from e
+    phone: PushUnregisterRequest, user_id: Annotated[str, Depends(get_user_id)]
+) -> None:
+    """Turn notifications off for one phone."""
+    log.set(
+        operation="unregister_device",
+        user={"id": user_id},
+        device={"device_id": phone.device_id},
+    )
+    await device_token_service.turn_off(user_id, phone.device_id)
 
 
 @router.get(
     "/notifications/{notification_id}",
     responses=error_responses(
         {
-            401: "User not authenticated or user_id not found",
+            401: USER_NOT_AUTHENTICATED,
             404: "Notification not found",
             500: "Failed to get notification",
         }
@@ -632,8 +537,6 @@ async def get_notification(
 ) -> NotificationResponse[NotificationView]:
     """Get a specific notification."""
     user_id = current_user.user_id
-    if not user_id:
-        raise HTTPException(status_code=401, detail="User not authenticated or user_id not found")
 
     log.set(
         user={"id": user_id},

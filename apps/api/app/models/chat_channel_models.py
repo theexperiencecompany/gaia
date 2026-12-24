@@ -39,3 +39,5 @@ class ChatChannelOrder(ChannelPriorityList):
     """The order as settings show it, with whether a phone can be reached now."""
 
     phone_reachable: bool
+    #: The chat app GAIA messages the user on today, when a phone would take its place; None when none would.
+    phone_replaces: ChatChannel | None = None

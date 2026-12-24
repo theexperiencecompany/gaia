@@ -1,38 +1,57 @@
 import { tv } from "tailwind-variants";
 
-/** light is v2's 15% status tint on a soft Chip or Button (the soft tokens default to v2's 20%); gaia-tint-light in gaia.css. */
-export const SOFT_TINT_CLASSES = {
-  default: "",
-  light: "gaia-tint-light",
-} as const;
+/**
+ * The one background dimension for a HeroUI part that has no variant for it (a track, a
+ * tab list, a card): the surface roles, at rest, on hover and on focus.
+ */
+export const fillVariants = tv({
+  variants: {
+    fill: {
+      panel: "bg-panel",
+      card: "bg-card",
+      raised: "bg-raised",
+      control: "bg-control",
+      tint: "bg-tint",
+      glass: "bg-glass",
+    },
+    hoverFill: { tint: "hover:bg-tint" },
+    focusFill: { tint: "focus:bg-tint" },
+  },
+});
+
+/** A thin line on a HeroUI part: around it, or under it as a rule. */
+export const hairlineVariants = tv({
+  variants: {
+    side: { all: "border", bottom: "border-b" },
+    tone: { default: "border-line", strong: "border-line-strong" },
+  },
+  defaultVariants: { side: "all", tone: "default" },
+});
 
 /**
- * A selected chip lifts on a shadow tinted by its own fill (v2's Chip variant="shadow");
  * isBordered is v2's bordered chip, a hairline on the variant's own fill (v3 documents
- * a border on secondary but ships none); hue secondary repaints an accent chip as v2's
- * purple secondary, a colour v3 dropped, and hue brand gives it v2's text-primary label
- * (#00bbff, not the soft #66aaf9).
+ * a border on secondary but ships none); hue secondary repaints an accent chip violet,
+ * a colour v3 dropped, and streak orange.
  */
 export const chipVariants = tv({
   variants: {
-    isSelected: { true: "gaia-chip-selected", false: "" },
     isBordered: { true: "gaia-chip-bordered", false: "" },
-    tint: SOFT_TINT_CLASSES,
+    /** Keeps a chip readable on a GlowBackdrop in light. */
+    isOnGlow: { true: "gaia-chip-on-glow", false: "" },
     hue: {
       default: "",
       secondary: "gaia-hue-secondary",
-      brand: "gaia-hue-brand",
+      streak: "bg-tag-orange-soft [&>.chip__label]:text-tag-orange",
     },
   },
   defaultVariants: {
-    isSelected: false,
     isBordered: false,
-    tint: "default",
+    isOnGlow: false,
     hue: "default",
   },
 });
 
-/** v2's Avatar isBordered: a 2px zinc-700 ring outside a 2px background gap; gaia-avatar-bordered in base.css. tile is a rounded-square zinc-900 app logo (connected apps). */
+/** v2's Avatar isBordered: a 2px line-strong ring outside a 2px background gap; gaia-avatar-bordered in base.css. tile is a rounded-square inset app logo (connected apps). */
 export const avatarVariants = tv({
   variants: {
     isBordered: { true: "gaia-avatar-bordered", false: "" },
@@ -45,8 +64,13 @@ export const avatarVariants = tv({
 export const modalVariants = tv({
   variants: {
     inset: { none: "p-0" },
-    /** bare, on Backdrop, Container and Dialog alike: a dialog that is its own surface and animates itself (a letter): no body, chrome or built-in motion. */
-    surface: { bare: "gaia-modal-bare" },
+    /** bare, on Backdrop, Container and Dialog alike: a dialog that is its own surface and animates itself (a letter): no body, chrome or built-in motion. glass blurs the page behind it; sunken is a backdrop for a picture. */
+    surface: {
+      bare: "gaia-modal-bare",
+      glass: "border-0 bg-glass outline-0 backdrop-blur-3xl",
+      inset: "bg-inset",
+      sunken: "bg-sunken",
+    },
     size: {
       xl: "gaia-modal-xl",
       "2xl": "gaia-modal-2xl",
@@ -70,7 +94,7 @@ export const sliderVariants = tv({
  * A text field's size (sm is v2's 32px field on a TextField root or Input), its
  * fill and its placeholder colour. variant goes on the Input, TextArea, InputGroup
  * or Select.Trigger itself: bare drops fill, inset and ring; transparent drops only
- * the fill; underlined is v2's focus underline; translucent and subtle are zinc-800
+ * the fill; underlined is v2's focus underline; translucent and subtle are card
  * at 50% and 30% (lifting on hover). placeholder takes the tone scale (tone.ts).
  */
 export const inputVariants = tv({
@@ -86,17 +110,16 @@ export const inputVariants = tv({
     },
     placeholder: {
       default: "",
-      dim: "placeholder:text-zinc-300",
-      muted: "placeholder:text-zinc-400",
-      faint: "placeholder:text-zinc-500",
-      subtle: "placeholder:text-zinc-600",
-      ghost: "placeholder:text-zinc-700",
+      body: "placeholder:text-ink-body",
+      muted: "placeholder:text-ink-muted",
+      faint: "placeholder:text-ink-faint",
+      ghost: "placeholder:text-ink-ghost",
     },
   },
   defaultVariants: { size: "md", variant: "default", placeholder: "default" },
 });
 
-/** A Table root's surface: card is v2's default wrapper (16px padded zinc-900 card), plain v2's removeWrapper; gaia.css. */
+/** A Table root's surface: card is v2's default wrapper (16px padded inset card), plain v2's removeWrapper; gaia.css. */
 export const tableVariants = tv({
   variants: {
     surface: { card: "gaia-table-card", plain: "gaia-table-plain" },
@@ -106,7 +129,7 @@ export const tableVariants = tv({
   defaultVariants: { surface: "card" },
 });
 
-/** surface raised: v2's quieter divider on a raised (zinc-800) surface, zinc-700 at 50%; gaia-separator-raised in gaia.css. */
+/** surface raised: v2's quieter divider on a card; gaia-separator-raised in gaia.css. */
 export const separatorVariants = tv({
   variants: { surface: { default: "", raised: "gaia-separator-raised" } },
   defaultVariants: { surface: "default" },
@@ -114,8 +137,7 @@ export const separatorVariants = tv({
 
 /**
  * An overlay's surface on Popover.Content, Tooltip.Content, Select.Popover or
- * Dropdown.Popover: raised is v2's zinc-800 off a zinc-900 page, secondary the
- * #1a1a1a sidebar surface; accent, foreground and danger are v2's coloured
+ * Dropdown.Popover. Every one is the sheet colour; accent, foreground and danger are v2's coloured
  * tooltips (color="primary" | "foreground" | "danger"), arrow included.
  * backdrop opaque dims the page behind it (v2's backdrop="opaque").
  */
@@ -123,8 +145,6 @@ export const overlayVariants = tv({
   variants: {
     surface: {
       default: "",
-      raised: "gaia-overlay-raised",
-      secondary: "gaia-overlay-secondary",
       accent: "gaia-overlay-accent",
       foreground: "gaia-overlay-foreground",
       danger: "gaia-overlay-danger",

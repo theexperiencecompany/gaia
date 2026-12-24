@@ -111,30 +111,30 @@ class HilTransport:
         start = time.monotonic()
 
         try:
-            async with asyncio.timeout(CASE_TIMEOUT_S):
-                async with httpx.AsyncClient(timeout=self._timeout) as client:
-                    await self._mint_user(client, email, provider)
-                    client.headers[DEV_USER_HEADER] = email
-                    await self._arm_gate(client, case, provider)
-                    conversation_id = str(uuid.uuid4())
-                    readers = [
-                        await self._send(client, conversation_id, turn_text)
-                        for turn_text in self._turns(case, provider)
-                    ]
-                    await self._decide(client, case, conversation_id, readers, raw)
-                    for reader in readers:
-                        turn = reader.turn()
-                        transcript.append({"role": "user", "content": turn.message})
-                        answer = "\n".join(
-                            [*([] if turn.is_empty else [turn.reply]), *turn.delivered]
-                        )
-                        if answer:
-                            transcript.append({"role": "assistant", "content": answer})
-                            texts.append(answer)
-                        tool_calls.extend(called_tools(turn.tool_data))
-                        cards.extend(seen.model_dump() for seen in turn.approvals)
-                        error = error or turn.error
-                    end_state = await self._end_state(client, case, cards, texts)
+            async with (
+                asyncio.timeout(CASE_TIMEOUT_S),
+                httpx.AsyncClient(timeout=self._timeout) as client,
+            ):
+                await self._mint_user(client, email, provider)
+                client.headers[DEV_USER_HEADER] = email
+                await self._arm_gate(client, case, provider)
+                conversation_id = str(uuid.uuid4())
+                readers = [
+                    await self._send(client, conversation_id, turn_text)
+                    for turn_text in self._turns(case, provider)
+                ]
+                await self._decide(client, case, conversation_id, readers, raw)
+                for reader in readers:
+                    turn = reader.turn()
+                    transcript.append({"role": "user", "content": turn.message})
+                    answer = "\n".join([*([] if turn.is_empty else [turn.reply]), *turn.delivered])
+                    if answer:
+                        transcript.append({"role": "assistant", "content": answer})
+                        texts.append(answer)
+                    tool_calls.extend(called_tools(turn.tool_data))
+                    cards.extend(seen.model_dump() for seen in turn.approvals)
+                    error = error or turn.error
+                end_state = await self._end_state(client, case, cards, texts)
         except TimeoutError:
             error = f"case timed out after {CASE_TIMEOUT_S:.0f}s"
             end_state = None

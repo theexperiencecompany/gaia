@@ -23,7 +23,7 @@ function initialsOf(name: string) {
 export function AuthorTooltip({
   author,
   avatarSize = "sm",
-  avatarClassName = "h-8 w-8 cursor-help border-2 border-zinc-700",
+  avatarClassName = "h-8 w-8 cursor-help border-2 border-line-strong",
 }: Readonly<AuthorTooltipProps>) {
   const initials = initialsOf(author.name);
   return (
@@ -56,7 +56,7 @@ export function AuthorTooltip({
           </Avatar>
           <div className="flex flex-col">
             <span className="text-base">{author.name}</span>
-            <span className="text-xs text-zinc-400">{author.role}</span>
+            <span className="text-xs text-ink-muted">{author.role}</span>
           </div>
           <div className="mt-1 ml-6 flex gap-2">
             {author.linkedin && (

@@ -20,7 +20,7 @@ from app.db.tables.columns import not_blank
 _T = TypeVar("_T")
 
 _STRING_LITERAL = re.compile(r"'(?:[^']|'')*'")
-_NOT_NULL_TERM = re.compile(r"(\w+) IS NOT NULL")
+_NOT_NULL_TERM = re.compile(r"\b(\w+) IS NOT NULL")
 
 
 def _is_text(column_type: TypeEngine[_T]) -> bool:
