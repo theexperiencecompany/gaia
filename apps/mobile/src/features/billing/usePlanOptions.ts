@@ -63,6 +63,13 @@ export function useSellsPro(): boolean {
   return Boolean(useSoldPlans().data?.length);
 }
 
+const NO_FEATURES: string[] = [];
+
+/** What Pro includes, in the server's words; empty where the app sells nothing. */
+export function useProFeatures(): string[] {
+  return useSoldPlans().data?.[0]?.features ?? NO_FEATURES;
+}
+
 /** Whether plans can be bought here; not on a self-hosted server, on Android, or before the App Store has them. */
 export type PlansStatus = "loading" | "ready" | "unreachable" | "not-sold";
 
@@ -112,7 +119,7 @@ export function usePlanOptions() {
   };
   return {
     status: status(),
-    features: plans.data?.[0]?.features ?? [],
+    features: plans.data?.[0]?.features ?? NO_FEATURES,
     options: options.sort((a) => (a.cycle === "monthly" ? -1 : 1)),
     retry: () => void (plans.isError ? plans.refetch() : products.refetch()),
   };

@@ -481,6 +481,7 @@
 @source "../../../../../../libs/shared/ts/src/settings/index.ts";
 @source "../../../../../../libs/shared/ts/src/settings/instructions.ts";
 @source "../../../../../../libs/shared/ts/src/settings/memories.ts";
+@source "../../../../../../libs/shared/ts/src/settings/planFacts.ts";
 @source "../../../../../../libs/shared/ts/src/settings/planScreen.ts";
 @source "../../../../../../libs/shared/ts/src/settings/platformLinks.ts";
 @source "../../../../../../libs/shared/ts/src/settings/queries.ts";

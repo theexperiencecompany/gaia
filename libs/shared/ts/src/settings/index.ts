@@ -18,6 +18,8 @@ export { getHouseImage, type House, normalizeHouse } from "./houses";
 export { useInstructionsDraft } from "./instructions";
 export type { MemoryListApi } from "./memories";
 export { MEMORY_PAGE_SIZE, useMemoryList } from "./memories";
+export type { PlanFact } from "./planFacts";
+export { chargeCountdown, planFacts } from "./planFacts";
 export type { PlanAction, PlanScreen } from "./planScreen";
 export { planScreen } from "./planScreen";
 export {
