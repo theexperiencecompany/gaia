@@ -1,10 +1,12 @@
 import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
+import { AppState } from "react-native";
 import { clearChats } from "@/features/chat/chat-stores";
-import { useDraftStore } from "@/features/chat/draft-store";
+import { forgetDrafts } from "@/features/chat/draft-store";
 import { ApiError, apiRequest } from "@/lib/api";
 import { AUTH_REDIRECT_URI, CLOUD_API_ORIGIN } from "@/lib/constants";
 import { getDeviceInfo } from "@/lib/device-info";
+import { holdWhile } from "@/lib/holds";
 import { queryClient } from "@/lib/query-client";
 import {
   currentSession,
@@ -36,7 +38,7 @@ WebBrowser.maybeCompleteAuthSession();
 function forgetPerson(): void {
   queryClient.clear();
   clearChats();
-  useDraftStore.setState(useDraftStore.getInitialState(), true);
+  forgetDrafts();
 }
 
 // In the same tick as the change, so nothing of the last person's is fetched or saved in between.
@@ -58,9 +60,33 @@ async function persist(session: Session): Promise<Session> {
   return session;
 }
 
+/** Resolves the next time the app is in front, which is only ever on an unlocked phone. */
+const nextInFront = () =>
+  new Promise<void>((resolve) => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state !== "active") return;
+      subscription.remove();
+      resolve();
+    });
+  });
+
+/** Read the saved session; an app started behind a locked screen waits, or its owner would find themselves signed out. */
+async function readSessionOnceUnlocked(): Promise<Session | null> {
+  try {
+    return await readStoredSession();
+  } catch (error) {
+    console.warn("[auth] could not read the saved sign-in:", error);
+    if (AppState.currentState === "active") return null;
+  }
+  await nextInFront();
+  return readSessionOnceUnlocked();
+}
+
 /** Load the saved session at launch, then refresh the profile in the background. */
-export async function restoreSession(): Promise<void> {
-  const stored = await readStoredSession();
+export const restoreSession = (): Promise<void> => holdWhile(restore());
+
+async function restore(): Promise<void> {
+  const stored = await readSessionOnceUnlocked();
   if (!stored) {
     useSessionStore.getState().setSignedOut();
     return;

@@ -7,6 +7,7 @@ import {
   KeyboardAvoidingView,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
+  Pressable,
   StyleSheet,
   Text,
   View,
@@ -28,7 +29,9 @@ interface ChatThreadProps {
   rows: readonly ChatListRow[];
   topInset: number;
   bottomInset: number;
-  emptyMode: "new" | "loading";
+  /** What stands where the messages would be. */
+  emptyMode: "new" | "loading" | "failed";
+  onReload: () => void;
   draft: string;
   onChangeDraft: (text: string) => void;
   onSend: () => void;
@@ -49,6 +52,7 @@ export function ChatThread({
   topInset,
   bottomInset,
   emptyMode,
+  onReload,
   draft,
   onChangeDraft,
   onSend,
@@ -237,6 +241,17 @@ export function ChatThread({
             <View style={[styles.center, { paddingTop: topInset }]}>
               <ActivityIndicator color={colors.textMuted} />
             </View>
+          ) : emptyMode === "failed" ? (
+            <Pressable
+              accessibilityRole="button"
+              testID="chat-reload"
+              onPress={onReload}
+              style={[styles.center, { paddingTop: topInset }]}
+            >
+              <Text style={styles.unloaded}>
+                Couldn't load this chat. Tap to try again.
+              </Text>
+            </Pressable>
           ) : (
             <View style={[styles.flex, { paddingTop: topInset }]}>
               <NewChatHero onSuggestion={handleSuggestion} />
@@ -285,6 +300,13 @@ export function ChatThread({
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
+  unloaded: {
+    paddingHorizontal: 32,
+    color: colors.textMuted,
+    fontFamily: fonts.regular,
+    fontSize: 15,
+    textAlign: "center",
+  },
   dayRow: {
     alignItems: "center",
     paddingTop: 10,

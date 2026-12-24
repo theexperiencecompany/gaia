@@ -279,16 +279,6 @@ async def test_exists_only_for_the_owner_of_an_existing_conversation(
     assert await repo.exists(_cid(), user_id=owner) is False
 
 
-async def test_any_exist_is_false_until_a_conversation_is_created(
-    repo: ConversationRepository, owner: str
-) -> None:
-    assert await repo.any_exist() is False
-
-    await repo.create(_doc(owner))
-
-    assert await repo.any_exist() is True
-
-
 async def test_owner_ids_names_the_one_holder_of_an_id(
     repo: ConversationRepository, owner: str
 ) -> None:

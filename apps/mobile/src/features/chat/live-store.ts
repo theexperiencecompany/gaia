@@ -118,7 +118,9 @@ function returnToComposer(
     useLiveConversationStore.getState().withdrawSend(conversationId, messageId);
     chatPersistence.persist(conversationId, { immediately: true });
   }
-  useDraftStore.getState().giveBack(message);
+  useDraftStore
+    .getState()
+    .giveBack(message, { conversationId, isGone: isNewChat });
   void queryClient.invalidateQueries({
     queryKey: subscriptionStatusQuery.queryKey,
   });
