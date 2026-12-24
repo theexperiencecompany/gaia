@@ -18,7 +18,7 @@ from sqlalchemy import (
 )
 
 from app.db.day_buckets import day_of, in_window, per_day
-from app.db.repositories.postgres_base import DESCENDING, UserScopedPostgresRepository
+from app.db.repositories.postgres_base import ASCENDING, DESCENDING, UserScopedPostgresRepository
 from app.db.tables.tasks import TaskRow, TaskRunRow
 from app.models.brief_pool_models import RunsPerDay
 from app.models.task_models import LatestRun, TaskRunDocument, TaskRunUpdate

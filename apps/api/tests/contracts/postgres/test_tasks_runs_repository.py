@@ -15,7 +15,7 @@ from app.db.repositories.tasks import task_repository as tasks
 from app.models.brief_pool_models import RunsPerDay
 from app.models.external_ref_models import ExternalRefSource
 from app.models.task_models import LatestRun, TaskDocument, TaskRunDocument, TaskRunUpdate
-from app.models.workflow_execution_models import RunEndReason
+from app.models.workflow_execution_models import RunEndReason, RunMode
 from shared.py.ids import new_object_id
 
 ME, OTHER = "6812f0b3c9a14e2b7d5a9b01", "6812f0b3c9a14e2b7d5a9b02"
@@ -28,6 +28,8 @@ CALLED = {"trace": [{"tool_name": "GMAIL_SEND_EMAIL", "args": {}}]}
 LIVE = {"status": "running", "completed_at": None, "lease_expires_at": NOW}
 FAILED = {"status": "failed", "end_reason": RunEndReason.AGENT_ERROR}
 RETRY = {**FAILED, "changed_something": False}
+WORDS = "the hash of its words"
+WHOLE = {**CALLED, "task_hash": WORDS}
 THEIR_RUN = {"task_id": THEIRS, "user_id": OTHER}
 
 
@@ -95,13 +97,18 @@ READS = {
         ],
         is_limited=True,
     ),
-    "that called a tool": Find(
-        lambda _: runs.calling_since("GMAIL_SEND_EMAIL", NOW - DAY),
-        [{**CALLED, "started_at": NOW - DAY}, {**CALLED, **THEIR_RUN}],
+    "done well by the agent": Find(
+        lambda limit: runs.done_by_agent(MINE, ME, WORDS, limit=limit),
+        [WHOLE, {**WHOLE, "run_mode": RunMode.REPLAY_FALLBACK, "started_at": NOW - DAY}],
         [
-            {"started_at": NOW - DAY - MINUTE},
-            {"trace": [{"tool_name": "GMAIL_FETCH_EMAILS", "args": {}}]},
+            {"task_id": MINE_TOO},
+            {"task_hash": "other words"},
+            {"task_hash": None},
+            FAILED,
+            {"run_mode": RunMode.REPLAY},
+            {"trace": []},
         ],
+        is_limited=True,
     ),
     "gone quiet": Find(
         lambda limit: runs.lost(NOW, limit=limit),
@@ -127,10 +134,11 @@ async def test_a_read_finds_what_its_name_says_and_nothing_like_it(find: Find) -
 
 
 async def test_nobody_reads_another_persons_runs() -> None:
-    await _ran(**CALLED)
+    await _ran(**WHOLE)
 
     assert await runs.page(OTHER, MINE, limit=5) == []
     assert await runs.recent_with_trace(MINE, OTHER, limit=5) == []
+    assert await runs.done_by_agent(MINE, OTHER, WORDS, limit=5) == []
 
 
 async def test_the_newest_run_of_each_task_is_read_with_how_many_there_were() -> None:
@@ -223,3 +231,12 @@ async def test_a_waiting_retry_is_forgotten_for_its_task_alone() -> None:
     await runs.drop_retry(MINE)
 
     assert [run.id for run in await runs.due_retries(NOW, limit=10)] == [kept]
+
+
+async def test_the_runs_a_playbook_is_written_from_are_counted_as_they_are_read() -> None:
+    await _ran(**WHOLE)
+    await _ran(**WHOLE, started_at=NOW - DAY)
+    await _ran(**{**WHOLE, "task_hash": "other words"})
+
+    assert await runs.count_done_by_agent(MINE, ME, WORDS) == 2
+    assert await runs.count_done_by_agent(MINE, OTHER, WORDS) == 0
