@@ -34,18 +34,6 @@ export type NotificationAction = NotificationActionView;
 
 export type InAppNotificationContent = NotificationContentView;
 
-// Only mobile reads this: its notification normaliser fills the fields the
-// API's NotificationView types as enums with free strings.
-export interface InAppNotification {
-  id: string;
-  status: NotificationStatus;
-  source?: string;
-  type?: string;
-  created_at: string;
-  read_at?: string | null;
-  content: InAppNotificationContent;
-}
-
 export type PlatformLink = PlatformLinkEntry;
 
 export type PlatformLinksResponse = GetPlatformLinksResponse;

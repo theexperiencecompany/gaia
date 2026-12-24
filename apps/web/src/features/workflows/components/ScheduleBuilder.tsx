@@ -100,14 +100,14 @@ function CompactSelect({
   className,
   placeholder,
   options,
-}: {
+}: Readonly<{
   ariaLabel: string;
   value: string;
   onChange: (value: string) => void;
   className?: string;
   placeholder?: string;
   options: { value: string; label: string }[];
-}) {
+}>) {
   return (
     <Select
       aria-label={ariaLabel}
@@ -196,10 +196,10 @@ const AM_PM_OPTIONS = [
 function DayOfWeekSelect({
   value,
   onSelect,
-}: {
+}: Readonly<{
   value: string;
   onSelect: (day: string) => void;
-}) {
+}>) {
   return (
     <CompactSelect
       ariaLabel="Select day of the week"
@@ -214,10 +214,10 @@ function DayOfWeekSelect({
 function DayOfMonthSelect({
   value,
   onSelect,
-}: {
+}: Readonly<{
   value: string;
   onSelect: (day: string) => void;
-}) {
+}>) {
   return (
     <CompactSelect
       ariaLabel="Select day of the month"
@@ -246,7 +246,7 @@ function TimeOfDayInput({
   onHour12Change,
   onMinuteChange,
   onAmpmChange,
-}: TimeOfDayInputProps) {
+}: Readonly<TimeOfDayInputProps>) {
   return (
     <div className="flex shrink-0 items-center gap-1">
       <Input
@@ -282,11 +282,11 @@ function CronPreview({
   description,
   error,
   showError,
-}: {
+}: Readonly<{
   description?: string;
   error?: string;
   showError: boolean;
-}) {
+}>) {
   return (
     <div className="mt-2 flex items-center gap-1.5 text-xs">
       {description && !showError ? (

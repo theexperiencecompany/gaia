@@ -13,6 +13,7 @@ dependencies = [
   "beartype>=0.21.0",
   "orjson>=3.11.6",
   "httpx==0.28.1",
+  "httpcore>=1.0.9",
   "slowapi>=0.1.9",
   "fastapi-cache2[redis]>=0.1.8",
   "aiolimiter>=1.2.1",
@@ -239,7 +240,7 @@ backend = [
   "sqlalchemy[asyncio]>=2.0.45",
 ]
 # The TLA+ protocol models under verification/python-protocols: tla-py translates them and runs TLC.
-verification = ["tla-python==0.4.0"]
+verification = ["tla-python==0.6.0"]
 
 # CrossHair proves the properties under verification/python-contracts; exact pin so a re-lock never changes what is proven.
 contracts = ["crosshair-tool==0.0.118"]

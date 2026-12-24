@@ -185,7 +185,7 @@ function UseCaseMetaInfo({
   integrationLabel,
   runCountText,
   triggerInfo,
-}: UseCaseMetaInfoProps) {
+}: Readonly<UseCaseMetaInfoProps>) {
   return (
     <>
       {showCreator && (
@@ -337,7 +337,7 @@ export default function UseCaseDetailClient({
   slug,
   relatedUseCases,
   heroIconElement,
-}: UseCaseDetailClientProps) {
+}: Readonly<UseCaseDetailClientProps>) {
   const { isCreating, handleCreateWorkflow } = useCreateFromUseCase(
     useCase,
     communityWorkflow,

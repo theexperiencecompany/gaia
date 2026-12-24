@@ -15,7 +15,7 @@ interface DiscountBannerProps {
 export function DiscountBanner({
   discountCode,
   discountPercent,
-}: DiscountBannerProps) {
+}: Readonly<DiscountBannerProps>) {
   if (!discountCode) return null;
 
   return (

@@ -84,7 +84,7 @@ function ToolCategoryIcon({
   index,
   total,
   siteBaseUrl,
-}: ToolCategoryIconProps) {
+}: Readonly<ToolCategoryIconProps>) {
   const iconConfig = getToolIconConfig(category.toLowerCase());
   const iconPath = getOgIconPath(category.toLowerCase());
 

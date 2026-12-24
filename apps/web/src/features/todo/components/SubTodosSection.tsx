@@ -16,7 +16,7 @@ interface SubTodosSectionProps {
 export function SubTodosSection({
   parentTodoId,
   openCount,
-}: SubTodosSectionProps) {
+}: Readonly<SubTodosSectionProps>) {
   const {
     data,
     isLoading,

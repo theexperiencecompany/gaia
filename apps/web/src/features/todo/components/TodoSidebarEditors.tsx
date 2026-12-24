@@ -21,7 +21,7 @@ export function TodoSidebarTitle({
   priority,
   onToggleComplete,
   onSave,
-}: TodoSidebarTitleProps) {
+}: Readonly<TodoSidebarTitleProps>) {
   const [isEditing, setIsEditing] = useState(false);
   const save = (value: string) => {
     onSave(value);
@@ -92,7 +92,7 @@ export function TodoSidebarDescription({
   description,
   completed,
   onSave,
-}: TodoSidebarDescriptionProps) {
+}: Readonly<TodoSidebarDescriptionProps>) {
   const [isEditing, setIsEditing] = useState(false);
 
   if (isEditing) {

@@ -87,7 +87,7 @@ export default function RightSide({
   selectedTool,
   setvoiceModeActive,
   onVoiceModeHover,
-}: RightSideProps) {
+}: Readonly<RightSideProps>) {
   const { selectedWorkflow } = useWorkflowSelection();
   const { selectedCalendarEvent } = useCalendarEventSelection();
   const { uploadedFiles } = useComposerFiles();

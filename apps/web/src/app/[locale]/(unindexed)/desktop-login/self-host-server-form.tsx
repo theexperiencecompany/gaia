@@ -19,7 +19,7 @@ interface SelfHostServerFormProps {
 export function SelfHostServerForm({
   currentOrigin,
   unreachable,
-}: SelfHostServerFormProps) {
+}: Readonly<SelfHostServerFormProps>) {
   const [address, setAddress] = useState(currentOrigin ?? "");
   const [isConnecting, setIsConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);

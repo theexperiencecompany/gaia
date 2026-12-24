@@ -21,7 +21,9 @@ const WAKE_ICONS = {
 } satisfies Record<TodoRunWake["kind"], typeof Clock01Icon>;
 
 /** The user's side of a tracked todo's run: what woke it, as a workflow run shows its card. */
-export function TodoRunWakeIndicator({ wake }: TodoRunWakeIndicatorProps) {
+export function TodoRunWakeIndicator({
+  wake,
+}: Readonly<TodoRunWakeIndicatorProps>) {
   const Icon = WAKE_ICONS[wake.kind];
   return (
     <Chip

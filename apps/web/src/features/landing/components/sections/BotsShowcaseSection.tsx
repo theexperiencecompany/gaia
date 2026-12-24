@@ -370,14 +370,14 @@ function FloatingCTA({
   iconSrc,
   onPrev,
   onNext,
-}: {
+}: Readonly<{
   isFloating: boolean;
   action: ActionLink;
   actionKey: string;
   iconSrc: string;
   onPrev: () => void;
   onNext: () => void;
-}) {
+}>) {
   // Reserve the static-flow slot so layout never jumps when the button pops
   // into a fixed position. Rendered twice: in-flow (invisible while floating,
   // to reserve space) and fixed at the bottom while floating (fades in via opacity).
@@ -428,13 +428,13 @@ function CTAGroup({
   iconSrc,
   onPrev,
   onNext,
-}: {
+}: Readonly<{
   actionKey: string;
   action: ActionLink;
   iconSrc: string;
   onPrev: () => void;
   onNext: () => void;
-}) {
+}>) {
   return (
     <div className="relative flex w-[390px] max-w-full items-center justify-center sm:w-[429px]">
       <div className="-left-24 -translate-y-1/2 absolute top-1/2 flex items-center gap-2">
@@ -476,11 +476,11 @@ function PlatformCTASwitcher({
   actionKey,
   action,
   iconSrc,
-}: {
+}: Readonly<{
   actionKey: string;
   action: ActionLink;
   iconSrc: string;
-}) {
+}>) {
   return (
     <AnimatePresence mode="wait" initial={false}>
       <m.div
@@ -535,11 +535,11 @@ function PlatformChips({
   platforms,
   activeId,
   onSelect,
-}: {
+}: Readonly<{
   platforms: Platform[];
   activeId: ChatPlatform;
   onSelect: (id: ChatPlatform) => void;
-}) {
+}>) {
   return (
     <div
       role="tablist"
@@ -578,10 +578,10 @@ function PlatformChips({
 function PhoneFrame({
   platform,
   messages,
-}: {
+}: Readonly<{
   platform: Platform;
   messages: ChatMessageItem[];
-}) {
+}>) {
   return (
     <div className="relative isolate sm:pb-[82px]">
       <div
@@ -623,10 +623,10 @@ function PhoneFrame({
 function PrimaryCTA({
   action,
   iconSrc,
-}: {
+}: Readonly<{
   action: ActionLink;
   iconSrc: string;
-}) {
+}>) {
   const buttonContent = (
     <span className="flex items-center gap-2">
       <Image

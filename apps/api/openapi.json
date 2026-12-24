@@ -27609,6 +27609,22 @@
         "title": "SlackNewMessageConfig",
         "type": "object"
       },
+      "SnoozeReminderRequest": {
+        "description": "Which firing of the reminder to put off.",
+        "properties": {
+          "notification_id": {
+            "description": "The notification the reminder arrived as",
+            "minLength": 1,
+            "title": "Notification Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "notification_id"
+        ],
+        "title": "SnoozeReminderRequest",
+        "type": "object"
+      },
       "SocialProfile": {
         "description": "One social account belonging to the user, as stored and sent to the client.",
         "properties": {
@@ -36625,7 +36641,7 @@
     "contact": {
       "email": "hi@heygaia.io",
       "name": "The Experience Company",
-      "url": "http://heygaia.io/"
+      "url": "https://heygaia.io/"
     },
     "description": "Backend for General-purpose AI assistant (GAIA)",
     "title": "GAIA API",
@@ -53150,6 +53166,79 @@
           }
         },
         "summary": "Resume Reminder Endpoint",
+        "tags": [
+          "Reminders"
+        ]
+      }
+    },
+    "/api/v1/reminders/{reminder_id}/snooze": {
+      "post": {
+        "description": "Send a reminder that just fired again an hour later; asking twice about one firing sends it once.",
+        "operationId": "reminders_snooze_reminder_endpoint",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "reminder_id",
+            "required": true,
+            "schema": {
+              "title": "Reminder Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SnoozeReminderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReminderResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Snooze Reminder Endpoint",
         "tags": [
           "Reminders"
         ]

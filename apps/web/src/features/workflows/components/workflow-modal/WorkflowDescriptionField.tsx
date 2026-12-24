@@ -50,7 +50,7 @@ export default function WorkflowDescriptionField({
   setValue,
   isPreview = false,
   selectedIntegrationSlugs,
-}: WorkflowDescriptionFieldProps) {
+}: Readonly<WorkflowDescriptionFieldProps>) {
   const [isGenerating, setIsGenerating] = useState(false);
 
   const { integrations } = useIntegrations();

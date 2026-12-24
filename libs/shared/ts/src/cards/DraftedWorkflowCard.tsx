@@ -13,7 +13,7 @@ interface DraftedWorkflowCardProps {
 export function DraftedWorkflowCard({
   data,
   disabled,
-}: DraftedWorkflowCardProps) {
+}: Readonly<DraftedWorkflowCardProps>) {
   const parsed = useMemo(
     () => DraftedWorkflowSchema.safeParse(data.args_preview),
     [data.args_preview],

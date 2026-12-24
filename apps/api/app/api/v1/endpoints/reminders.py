@@ -8,8 +8,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status as http_sta
 
 from app.api.v1.dependencies.oauth_dependencies import (
     get_current_user,
+    get_user_id,
     get_user_timezone_from_preferences,
 )
+from app.constants.error_codes import REMINDER_NOT_FIRED
 from app.constants.log_tags import LogTag
 from app.constants.scheduling import SCHEDULE_REJECTION_MESSAGES
 from app.decorators import tiered_rate_limit
@@ -20,11 +22,13 @@ from app.models.reminder_models import (
     ReminderResponse,
     ReminderStatus,
     ReminderUpdate,
+    SnoozeReminderRequest,
     UpdateReminderRequest,
 )
 from app.models.user_models import AuthenticatedUser
 from app.services.reminder_service import reminder_scheduler
 from app.utils.cron_utils import calculate_next_occurrences
+from app.utils.errors import AppError
 from app.utils.schedule import InvalidScheduleError, schedule_rejection
 from shared.py.wide_events import ReminderContext, log
 
@@ -365,6 +369,24 @@ async def list_reminders_endpoint(
             status_code=http_status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to list reminders",
         ) from e
+
+
+@router.post("/{reminder_id}/snooze")
+async def snooze_reminder_endpoint(
+    reminder_id: str,
+    firing: SnoozeReminderRequest,
+    user_id: str = Depends(get_user_id),
+) -> ReminderResponse:
+    """Send a reminder that just fired again an hour later; asking twice about one firing sends it once."""
+    log.set(user={"id": user_id}, reminder=ReminderContext(operation="snooze", id=reminder_id))
+    again = await reminder_scheduler.snooze(reminder_id, firing.notification_id, user_id)
+    if again is None:
+        raise AppError(
+            message="That reminder can't be snoozed any more.",
+            status_code=http_status.HTTP_404_NOT_FOUND,
+            code=REMINDER_NOT_FIRED,
+        )
+    return ReminderResponse.model_validate(again)
 
 
 @router.post("/{reminder_id}/pause", response_model=ReminderResponse)

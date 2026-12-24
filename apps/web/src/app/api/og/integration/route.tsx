@@ -61,7 +61,7 @@ function IntegrationIcon({
   externalIconBase64,
   iconConfig,
   siteBaseUrl,
-}: IntegrationIconProps) {
+}: Readonly<IntegrationIconProps>) {
   if (!knownIconPath && !iconPathData && !externalIconBase64) {
     return null;
   }

@@ -11,7 +11,7 @@ interface OpenPlatformChatButtonProps {
 /** Opens a linked Telegram, WhatsApp or iMessage bot's DM chat in the web app. */
 export function OpenPlatformChatButton({
   platform,
-}: OpenPlatformChatButtonProps) {
+}: Readonly<OpenPlatformChatButtonProps>) {
   const { openChat, isOpening } = useOpenPlatformChat(platform);
 
   return (
