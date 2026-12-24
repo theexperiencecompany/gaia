@@ -20,7 +20,7 @@ work behind a runner's setup.
   `test-mutation` on the changed modules (a survivor ejects the PR from its batch), the
   integration, bridge and browser slices (the regression-proof of a test that
   needs services rides integration, so it stays queue-only; a test only the
-  service-free slices own is proven by lint-python's `ci:regression-proof` on
+  service-free slices own is proven by verify-contracts' `ci:regression-proof` on
   every push, `pytest.sh regression-proof --services false|true` either way,
   with the same outcomes, including "cannot run on base" for a test tree that
   does not collect there), `web-e2e-screen` and `bot-harness-e2e` (the
