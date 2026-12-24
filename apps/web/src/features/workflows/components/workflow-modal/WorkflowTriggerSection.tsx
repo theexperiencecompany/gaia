@@ -21,7 +21,7 @@ interface WorkflowTriggerSectionProps {
   activeTab: WorkflowFormData["activeTab"];
   selectedTrigger: WorkflowFormData["selectedTrigger"];
   triggerConfig: WorkflowFormData["trigger_config"];
-  onActiveTabChange: (tab: "manual" | "schedule" | "trigger") => void;
+  onActiveTabChange: (tab: WorkflowFormData["activeTab"]) => void;
   onSelectedTriggerChange: (
     trigger: WorkflowFormData["selectedTrigger"],
   ) => void;

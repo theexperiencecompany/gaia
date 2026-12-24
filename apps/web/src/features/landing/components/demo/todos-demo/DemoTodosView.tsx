@@ -325,6 +325,8 @@ function DemoTodoFieldChips({ todo }: Readonly<{ todo: DemoTodo }>) {
     none: undefined,
   }[todo.priority];
 
+  const labelWord = todo.labels.length > 1 ? "labels" : "label";
+
   return (
     <div className="flex flex-wrap gap-1.5 py-2">
       <DemoFieldChip
@@ -366,7 +368,7 @@ function DemoTodoFieldChips({ todo }: Readonly<{ todo: DemoTodo }>) {
         icon={<Tag01Icon width={16} height={16} />}
         label={
           todo.labels.length > 0
-            ? `${todo.labels.length} label${todo.labels.length > 1 ? "s" : ""}`
+            ? `${todo.labels.length} ${labelWord}`
             : undefined
         }
         color={todo.labels.length > 0 ? "var(--color-tag-blue)" : undefined}

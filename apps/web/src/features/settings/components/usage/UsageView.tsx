@@ -458,10 +458,11 @@ function buildTrendSeries(
     .sort((a, b) => a[0] - b[0])
     .map(([dom, used]) => ({ dom, actual: used, projected: null }));
   const cap = limit;
-  const cum = rows[rows.length - 1].actual ?? 0;
-  const lastDom = rows[rows.length - 1].dom;
+  const last = rows.at(-1);
+  const cum = last?.actual ?? 0;
+  const lastDom = last?.dom ?? 0;
   const perDay = cum / Math.max(1, lastDom);
-  rows[rows.length - 1].projected = cum; // bridge the two series visually
+  if (last) last.projected = cum; // bridge the two series visually
   let runOutDom: number | null = null;
   for (let dom = lastDom + 1; dom <= daysInMonth; dom++) {
     const proj = Math.round((cum + perDay * (dom - lastDom)) * 10) / 10;

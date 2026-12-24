@@ -51,8 +51,9 @@ export function TriggerTagInput({
       if (e.nativeEvent.isComposing) return;
       e.preventDefault();
       handleAdd();
-    } else if (e.key === "Backspace" && !input && values.length > 0) {
-      handleRemove(values[values.length - 1]);
+    } else if (e.key === "Backspace" && !input) {
+      const last = values.at(-1);
+      if (last !== undefined) handleRemove(last);
     }
   };
 

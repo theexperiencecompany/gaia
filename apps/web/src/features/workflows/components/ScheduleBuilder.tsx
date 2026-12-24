@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaListBoxItem } from "@/components/shared/GaiaListBoxItem";
 import { GaiaSelectValue } from "@/components/shared/GaiaSelectValue";
-import { getTimezoneList, normalizeTimezone } from "@/utils/timezoneUtils";
+import { getAllTimezones, normalizeTimezone } from "@/utils/timezoneUtils";
 import { useCronValidation } from "../hooks/useCronValidation";
 import {
   buildCronExpression,
@@ -339,7 +339,7 @@ export const ScheduleBuilder = ({
   // Every IANA zone (not just the popular shortlist) so any user can pick their
   // exact zone; the active one is guaranteed to be present.
   const timezoneOptions = useMemo(() => {
-    const options = getTimezoneList(true).map((tz) => ({
+    const options = getAllTimezones().map((tz) => ({
       value: tz.value,
       label: tz.label,
       offset: tz.offset,
@@ -376,13 +376,6 @@ export const ScheduleBuilder = ({
     // Convert to cron expression
     let cronSchedule: CronSchedule;
     switch (newSchedule.interval) {
-      case "day":
-        cronSchedule = {
-          type: "daily",
-          hour: Number.parseInt(newSchedule.hour, 10),
-          minute: Number.parseInt(newSchedule.minute, 10),
-        };
-        break;
       case "week":
         cronSchedule = {
           type: "weekly",

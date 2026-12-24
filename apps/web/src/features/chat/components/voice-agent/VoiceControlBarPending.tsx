@@ -13,13 +13,12 @@ export function VoiceControlBarPending({
   return (
     <div className="relative z-10 flex w-full flex-col items-center p-3">
       <VoiceControlPill>
-        <div
-          role="status"
+        <output
           aria-label="Preparing voice mode"
           className="flex h-12 w-14 items-center justify-center text-ink-body"
         >
           <Spinner size="sm" color="current" />
-        </div>
+        </output>
         <EndCallButton onPress={onEndCall} />
       </VoiceControlPill>
     </div>

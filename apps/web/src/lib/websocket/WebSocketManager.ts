@@ -17,10 +17,11 @@ interface WebSocketManagerConfig {
 
 class WebSocketManager {
   private ws: WebSocket | null = null;
-  private messageHandlers: Map<string, Set<MessageHandler>> = new Map();
-  private connectionHandlers: Set<ConnectionHandler> = new Set();
-  private disconnectionHandlers: Set<ConnectionHandler> = new Set();
-  private errorHandlers: Set<ErrorHandler> = new Set();
+  private readonly messageHandlers: Map<string, Set<MessageHandler>> =
+    new Map();
+  private readonly connectionHandlers: Set<ConnectionHandler> = new Set();
+  private readonly disconnectionHandlers: Set<ConnectionHandler> = new Set();
+  private readonly errorHandlers: Set<ErrorHandler> = new Set();
   private reconnectAttempts = 0;
   private maxReconnectAttempts = 5;
   private baseReconnectDelay = 1000;

@@ -152,7 +152,7 @@ export function GoogleSheetsSettings({
     nextSpreadsheetIds: string[],
     nextSheetKeys: string[],
   ) => {
-    const currentTriggerData = triggerData || {
+    const currentTriggerData = triggerData ?? {
       trigger_name: config.trigger_name || "",
     };
     onConfigChange({
@@ -180,10 +180,7 @@ export function GoogleSheetsSettings({
       );
     } else {
       // Store the composite keys directly
-      updateSelections(
-        spreadsheetIds,
-        Array.from(keys).map((key) => String(key)),
-      );
+      updateSelections(spreadsheetIds, Array.from(keys, String));
     }
   };
 

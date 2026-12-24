@@ -43,7 +43,6 @@ export function IntegrationsPageClient() {
   const [nativeIntegrations, setNativeIntegrations] = useState<
     CommunityIntegration[]
   >([]);
-  const [, setNativeLoading] = useState(false);
   const nativeFetched = useRef(false);
 
   const totalPages = useMemo(() => Math.ceil(total / ITEMS_PER_PAGE), [total]);
@@ -82,15 +81,12 @@ export function IntegrationsPageClient() {
   const loadNativeIntegrations = useCallback(async () => {
     if (nativeFetched.current) return;
     nativeFetched.current = true;
-    setNativeLoading(true);
     try {
       const result = await integrationsApi.getNativeIntegrations();
       setNativeIntegrations(result);
     } catch (error) {
       console.error("Failed to load native integrations:", error);
       nativeFetched.current = false;
-    } finally {
-      setNativeLoading(false);
     }
   }, []);
 
