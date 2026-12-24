@@ -77,6 +77,7 @@ export default function ChatPreview() {
         onChangeDraft={setDraft}
         onSend={() => setDraft("")}
         onStop={nothing}
+        onReload={nothing}
         onRetry={nothing}
         onFollowUp={setDraft}
         onSuggestion={setDraft}

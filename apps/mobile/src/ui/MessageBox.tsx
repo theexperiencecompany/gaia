@@ -11,11 +11,8 @@ import Animated, {
   useAnimatedStyle,
 } from "react-native-reanimated";
 import { ArrowUp02Icon } from "@/components/icons";
-import {
-  GlassSurface,
-  type GlassSurfaceProps,
-  liquidGlassAvailable,
-} from "./glass";
+import { GlassSurface, type GlassSurfaceProps } from "./glass";
+import { liquidGlassAvailable } from "./glass-support";
 import { haptics } from "./haptics";
 import { messageBoxButton } from "./message-box-button";
 import { colors, fonts } from "./theme";
@@ -23,6 +20,8 @@ import { colors, fonts } from "./theme";
 export const MESSAGE_BOX_RADIUS = 28;
 const MIN_INPUT = 44;
 const MAX_INPUT = 160;
+/** Any larger, and the hint and the third line no longer fit in it over a keyboard. */
+const MAX_TEXT_SCALE = 2;
 
 interface SendButtonProps {
   isReady: boolean;
@@ -104,6 +103,7 @@ export function MessageBox({
             ref={inputRef}
             placeholderTextColor={colors.textMuted}
             multiline
+            maxFontSizeMultiplier={MAX_TEXT_SCALE}
             selectionColor={colors.accent}
             cursorColor={colors.accent}
             style={styles.input}

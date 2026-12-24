@@ -77,7 +77,7 @@ PERSONALIZATION_URL = f"{BASE_URL}/personalization"
 
 # Patch targets
 _COMPLETE_ONBOARDING = "app.api.v1.endpoints.onboarding.complete_onboarding"
-_GET_STATUS = "app.api.v1.endpoints.onboarding.get_user_onboarding_status"
+_GET_STATUS = "app.api.v1.endpoints.onboarding.get_own_onboarding_status"
 _REPO = "app.api.v1.endpoints.onboarding.user_repository"
 _GET_USER = _REPO + ".get"
 _COUNT_BEFORE = _REPO + ".count_created_before"

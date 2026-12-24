@@ -44,9 +44,11 @@ vi.mock("uniwind", () => ({
   useResolveClassNames: () => ({ color: "#fff", width: 16, height: 16 }),
   withUniwind: <T>(component: T) => component,
 }));
-vi.mock("@/ui/glass", () => ({
+vi.mock("@/ui/glass-support", () => ({
   liquidGlassAvailable: true,
   withGlass: (isShown: boolean) => (isShown ? 1 : 0),
+}));
+vi.mock("@/ui/glass", () => ({
   GlassSurface: ({ children }: { children: unknown }) => children,
 }));
 vi.mock("@/ui/SystemMenu", () => ({ SystemMenu: () => null }));
@@ -77,6 +79,9 @@ vi.mock("expo-web-browser", () => ({
 }));
 vi.mock("expo-constants", () => ({ default: { deviceName: "Test phone" } }));
 vi.mock("expo-crypto", () => ({ randomUUID: () => crypto.randomUUID() }));
+vi.mock("sonner-native", () => ({
+  toast: Object.assign(() => undefined, { error: () => undefined }),
+}));
 vi.mock("react-native-sse", () => ({ default: class {} }));
 vi.mock("@/components/BootScreen", () => ({ BootScreen: () => null }));
 // The chat has its own tests; here it only matters that it opened, and on which chat.

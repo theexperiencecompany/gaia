@@ -10,7 +10,7 @@ import { Keyboard, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
 import { Cancel01Icon } from "@/components/icons";
 import { FloatingFooter, type FooterSpace } from "@/ui/FloatingFooter";
-import { withGlass } from "@/ui/glass";
+import { withGlass } from "@/ui/glass-support";
 import { haptics } from "@/ui/haptics";
 import { MessageBox, SendButton } from "@/ui/MessageBox";
 import { messageBoxButton } from "@/ui/message-box-button";

@@ -32,7 +32,8 @@ interface Surroundings {
   footerRest: number;
   /** Room kept for a button that is not there yet, so its coming moves nothing. */
   reservedFooter: number;
-  onReading: (isReading: boolean) => void;
+  /** They are reading what was said before, and may want the way back down. */
+  onReading: (isReadingBack: boolean) => void;
 }
 
 /**
@@ -54,6 +55,9 @@ export class RestingThread {
   private isReading = false;
   private isCheckDue = false;
   private isPutAway = false;
+  private isDragged = false;
+  /** How much of the end the footer covers at rest. */
+  private hidden = 0;
 
   surroundWith = (around: Surroundings) => {
     this.around = around;
@@ -131,16 +135,26 @@ export class RestingThread {
   };
 
   onDragStart = () => {
+    this.isDragged = true;
     this.isPutAway = true;
     this.isReading = true;
     this.around?.mover.stop();
     this.around?.mover.setReveal(true, this.around.motion);
   };
+  /** Whether a finger is moving the thread: then what is under it was not tapped. */
+  isBeingDragged = () => this.isDragged;
+  onLetGo = () => {
+    this.isDragged = false;
+  };
+  /** The thread stands still again after a drag. */
   onDragEnd = () => {
     if (!this.isReading || !this.around) return;
     const { offset, rest } = this.around.mover;
-    if (Math.abs(offset.get() - rest.get()) < NEARLY_THERE) this.returnToRest();
-    else this.around.onReading(true);
+    const distance = offset.get() - rest.get();
+    // Scrolled towards what the footer covers, however little that is, they came to read it.
+    const isReadingOn = this.hidden > 0 && distance > 0;
+    if (Math.abs(distance) < NEARLY_THERE && !isReadingOn) this.returnToRest();
+    else this.around.onReading(distance < 0);
   };
   returnToRest = () => {
     this.around?.onReading(false);
@@ -176,7 +190,7 @@ export class RestingThread {
       this.around;
     const rows = this.measure();
     if (rows.length === 0) return;
-    const { lift, isReading } = this;
+    const { lift } = this;
     const isWriting = this.floating === OWN_WORDS_FOOTER;
     const buttonHeight = this.floating === null ? 0 : this.footerHeight;
     const footer =
@@ -190,8 +204,16 @@ export class RestingThread {
     const height = this.viewport - headerSpace;
     const place = restingPlace(rows, height - footer);
     if (!place) return;
+    this.hidden = place.hidden;
     const shape = { height, footer, lift };
-    if (isReading) {
+    // What they scrolled on to read has gone, and there is nothing where they are.
+    if (
+      this.isReading &&
+      !this.isDragged &&
+      mover.offset.get() > place.anchorTop + place.hidden + 1
+    )
+      this.stopReading();
+    if (this.isReading) {
       mover.go("here", shape, motion, false);
       return;
     }

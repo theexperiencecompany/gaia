@@ -1,11 +1,8 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import {
-  SafeAreaInsetsContext,
-  useSafeAreaInsets,
-} from "react-native-safe-area-context";
+import { useEffect, useState } from "react";
+import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { SafeAreaView } from "@/components/safe-area-view";
 import { answering } from "@/features/billing/dev/preview-client";
 import { PLAN_STATES } from "@/features/billing/dev/states";
@@ -26,6 +23,8 @@ import { colors, fonts } from "@/ui/theme";
 
 /** Lets the screen finish arriving before anything asks for the keyboard. */
 const ARRIVE_MS = 600;
+/** An iPhone with a home button, held upright. */
+const SHORT_PHONE_INSETS = { top: 20, bottom: 0, left: 0, right: 0 };
 
 function useRehearsal({
   slowness = 1,
@@ -61,12 +60,6 @@ interface PreviewProps {
 function Preview({ preview, onLeave }: PreviewProps) {
   const rehearsal = useRehearsal(preview);
   const ports = useFakePorts(preview, onLeave);
-  const { left, right } = useSafeAreaInsets();
-  // An iPhone with a home button.
-  const insets = useMemo(
-    () => ({ top: 20, bottom: 0, left, right }),
-    [left, right],
-  );
   const [selling] = useState(() => answering(PLAN_STATES.offer));
   const flow = (
     <RehearsalContext.Provider value={rehearsal}>
@@ -78,7 +71,7 @@ function Preview({ preview, onLeave }: PreviewProps) {
   if (!preview.height) return flow;
   return (
     <View style={styles.shorter}>
-      <SafeAreaInsetsContext.Provider value={insets}>
+      <SafeAreaInsetsContext.Provider value={SHORT_PHONE_INSETS}>
         <View style={{ height: preview.height }}>{flow}</View>
       </SafeAreaInsetsContext.Provider>
     </View>
@@ -119,10 +112,12 @@ export default function OnboardingPreviews() {
     );
   return (
     <SafeAreaView className="flex-1 bg-[#111111]">
-      <ScrollView contentContainerStyle={styles.list}>
-        {ONBOARDING_PREVIEWS.map(({ id, title }) => (
+      <FlatList
+        contentContainerStyle={styles.list}
+        data={ONBOARDING_PREVIEWS}
+        keyExtractor={({ id }) => id}
+        renderItem={({ item: { id, title } }) => (
           <Pressable
-            key={id}
             accessibilityRole="link"
             onPress={() => router.replace(`/dev/onboarding?screen=${id}`)}
             style={styles.row}
@@ -130,8 +125,8 @@ export default function OnboardingPreviews() {
             <Text style={styles.title}>{title}</Text>
             <Text style={styles.id}>{id}</Text>
           </Pressable>
-        ))}
-      </ScrollView>
+        )}
+      />
     </SafeAreaView>
   );
 }

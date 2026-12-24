@@ -5,6 +5,7 @@ import {
   useAnimatedReaction,
   useScrollOffset,
   useSharedValue,
+  withRepeat,
   withSpring,
   withTiming,
 } from "react-native-reanimated";
@@ -16,8 +17,10 @@ import type { Motion } from "../motion";
 const ON_ITS_WAY = 20;
 /** A move sent back halfway may run this far past its place before it settles. */
 const PAST_ITS_PLACE = 80;
-/** Long enough for new room under the thread to be laid out before the view stands on it. */
-const INSTANT_MS = 60;
+/** One try at standing on a place. The next one starts by itself. */
+const TRY_MS = 60;
+/** The view is where it should be, give or take what a screen rounds off. */
+const IS_THERE = 1;
 
 export interface ThreadShape {
   /** What can be seen of the thread, from under the header to the edge of the screen. */
@@ -79,6 +82,8 @@ export function useThreadMover(
   const beforeKeyboard = useSharedValue<number | null>(null);
   const isMoving = useSharedValue(false);
   const isTravelling = useSharedValue(false);
+  /** Jumping to `rest`, which works only once the room under the thread has been laid out. */
+  const isLanding = useSharedValue(false);
   const travelled = useSharedValue(0);
   const leg = useSharedValue<Leg | null>(null);
   /** Where the last frame of a move put the view. */
@@ -88,12 +93,21 @@ export function useThreadMover(
     "worklet";
     isMoving.set(false);
     isTravelling.set(false);
+    // Ends the tries, which would otherwise go on for good.
+    if (isLanding.get()) travelled.set(rest.get());
+    isLanding.set(false);
     leg.set(null);
     floor.set(floorAtRest.get());
   };
 
   useAnimatedReaction(
     () => {
+      if (isLanding.get()) {
+        // Read so that every frame of a try runs this again.
+        travelled.get();
+        const to = rest.get();
+        return { to, isThere: Math.abs(offset.get() - to) < IS_THERE };
+      }
       const now = lift.get();
       const under = leg.get();
       if (under) {
@@ -128,19 +142,17 @@ export function useThreadMover(
     "worklet";
     leg.set(null);
     isMoving.set(true);
-    isTravelling.set(true);
+    isTravelling.set(false);
+    isLanding.set(true);
     travelled.set(to - 0.5);
-    travelled.set(
-      withTiming(to, { duration: INSTANT_MS }, (isDone) => {
-        if (isDone) arrive();
-      }),
-    );
+    travelled.set(withRepeat(withTiming(to, { duration: TRY_MS }), -1));
   };
 
   const followKeyboard = (from: number, to: number, toLift: number) => {
     "worklet";
     isMoving.set(true);
     isTravelling.set(false);
+    isLanding.set(false);
     // Ends a spring still settling, whose end would be taken for the end of this.
     travelled.set(from);
     at.set(from);
@@ -154,6 +166,7 @@ export function useThreadMover(
     at.set(here);
     leg.set(null);
     isMoving.set(true);
+    isLanding.set(false);
     isTravelling.set(true);
     travelled.set(
       withSpring(to, motion.travel, (isDone) => {
@@ -181,7 +194,8 @@ export function useThreadMover(
         ? to + shape.height
         : Math.max(to, here) + shape.height + PAST_ITS_PLACE,
     );
-    if (isInstant) {
+    // Not there yet, it has nowhere to glide from: the jump goes to the new place instead.
+    if (isInstant || isLanding.get()) {
       standOn(to);
       return;
     }
@@ -198,6 +212,7 @@ export function useThreadMover(
     "worklet";
     isMoving.set(false);
     isTravelling.set(false);
+    isLanding.set(false);
     leg.set(null);
     travelled.set(offset.get());
   };

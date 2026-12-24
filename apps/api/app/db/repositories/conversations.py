@@ -24,6 +24,7 @@ from sqlalchemy import (
     Select,
     and_,
     delete,
+    exists,
     func,
     inspect,
     or_,
@@ -177,15 +178,10 @@ class ConversationRepository(
         with GAIA's greeting, so it counts once the user writes there: the text a link sends
         for them (first_contact) is not theirs.
         """
-        wrote = (
-            select(ENTRIES.id)
-            .where(
-                ENTRIES.conversation_id == _Head.conversation_id,
-                ENTRIES.user_id == user_id,
-                ENTRIES.kind == EntryKind.USER_MESSAGE.value,
-                ENTRIES.body[_FIRST_CONTACT].as_boolean().is_not(True),
-            )
-            .exists()
+        wrote = exists().where(
+            ENTRIES.conversation_id == _Head.conversation_id,
+            ENTRIES.kind == EntryKind.USER_MESSAGE.value,
+            ENTRIES.body[_FIRST_CONTACT].as_boolean().is_not(True),
         )
         return await self._exists(
             _Head.user_id == user_id,
@@ -236,10 +232,6 @@ class ConversationRepository(
     async def exists(self, conversation_id: str, *, user_id: str) -> bool:
         """Whether the user owns a conversation with this id."""
         return await self._exists(*head_is(conversation_id, user_id))
-
-    async def any_exist(self) -> bool:
-        """Whether the install holds any conversation at all, of any user."""
-        return await self._exists()
 
     # ---- conversation-level writes ----
 
