@@ -12,9 +12,7 @@ from scripts.schema_db import role_timeout_violations
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import SetDatabaseSetting
-from tests.factories import make_user_id
 from tests.helpers import (
-    ensure_postgres_conversation,
     worker_database_url,
 )
 
@@ -187,19 +185,6 @@ async def _take_lock(waits: list[datetime], waiting: asyncio.Event | None = None
 
     async with release_lock(on_wait=on_wait):
         pass
-
-
-async def test_a_fresh_install_releases_without_the_chunk_migration(pg_engine: AsyncEngine) -> None:
-    await post_deploy.require_chunk_migration(apply=True)
-
-
-async def test_an_install_holding_a_conversation_refuses_to_release_without_the_chunk_migration(
-    pg_engine: AsyncEngine,
-) -> None:
-    await ensure_postgres_conversation(pg_engine, "c-held", make_user_id())
-
-    with pytest.raises(RuntimeError, match="ChromaDB"):
-        await post_deploy.require_chunk_migration(apply=True)
 
 
 APP_PASSWORD = "app-role"

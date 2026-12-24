@@ -635,8 +635,13 @@ cmd_trivy() {
   docker run --rm -v "$work/src:/src:ro" -v "$cache:/cache" "$TRIVY_IMAGE" \
     fs --cache-dir /cache --skip-version-check --severity CRITICAL,HIGH --ignore-unfixed=false \
     --ignorefile /src/.trivyignore.yaml --exit-code "$TRIVY_FINDINGS_EXIT" --format table /src \
-    || status=$?
+    2> "$work/stderr" || status=$?
+  cat "$work/stderr" >&2
   ci_endgroup
+  # trivy only warns when it cannot read a lockfile, then reports the rest of the tree clean.
+  if grep -i "failed to parse" "$work/stderr" >&2; then
+    ci_die "trivy: it could not read the lockfile above, so nothing in it was scanned; bump TRIVY_IMAGE in scripts/ci/lib/service-images.sh to a release that reads it"
+  fi
   case "$status" in
     0) ci_ok "trivy: OK (no CRITICAL or HIGH finding outside .trivyignore.yaml)" ;;
     "$TRIVY_FINDINGS_EXIT") ci_die "trivy: findings (above); bump the package, or add a reasoned, expiring entry to .trivyignore.yaml" ;;

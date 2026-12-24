@@ -42,7 +42,7 @@ def _is_leaked_driver(proc: psutil.Process, now: float) -> bool:
         if now - proc.create_time() < BROWSER_REAPER_MAX_AGE_SECONDS:
             return False
         cmdline = " ".join(proc.cmdline())
-    except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+    except (psutil.NoSuchProcess, psutil.AccessDenied):
         return False
     return any(marker in cmdline for marker in _DRIVER_CMDLINE_MARKERS)
 

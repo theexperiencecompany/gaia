@@ -484,7 +484,13 @@ async def _publish_artifacts(
     links: dict[str, str] = {}
     try:
         res = await sbx.commands.run(enumerate_cmd, timeout=ARTIFACT_ENUMERATE_TIMEOUT_SECONDS)
-    except Exception:
+    except Exception as e:
+        log.warning(
+            f"{LogTag.SANDBOX} could not list the files a command wrote; none are shown",
+            user_id=user_id,
+            error=str(e),
+            error_type=type(e).__name__,
+        )
         return links
 
     # What follows the last NUL is never a field; a partial trailing record means find was cut short.

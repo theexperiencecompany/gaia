@@ -21,9 +21,9 @@ function EmptyTools() {
 /** Every tool, rendered on the server: the markdown parser never ships to the browser. */
 export function IntegrationToolsCard({
   integration,
-}: {
+}: Readonly<{
   integration: PublicIntegrationResponse;
-}) {
+}>) {
   const hasTools = Boolean(integration.tools && integration.tools.length > 0);
 
   return (

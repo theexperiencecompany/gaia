@@ -6,9 +6,9 @@ import type { PublicWorkflowRun } from "@/types/features/shortLinkTypes";
 
 export function ExecutionStatusBadge({
   status,
-}: {
+}: Readonly<{
   status: PublicWorkflowRun["status"];
-}) {
+}>) {
   switch (status) {
     case "success":
       return (

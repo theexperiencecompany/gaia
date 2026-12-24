@@ -25,8 +25,8 @@ from tests.contracts.postgres.test_payment_webhook_claim import (
 )
 
 from app.db.repositories.subscriptions import subscription_repository
-from app.models.payment_models import PaymentVerificationResponse
-from app.models.webhook_models import DodoWebhookProcessingResult, WebhookProcessingStatus
+from app.models.payment_models import PaymentVerificationResponse, Seller
+from app.models.webhook_models import PaymentDeliveryResult, WebhookProcessingStatus
 from app.services.payments.payment_service import payment_service
 from app.services.payments.payment_webhook_service import payment_webhook_service
 from shared.py.ids import new_object_id
@@ -42,7 +42,7 @@ STATE = "SELECT status, to_char(last_event_at AT TIME ZONE 'UTC', 'HH24:MI') FRO
 
 async def _deliver(
     user_id: str, kind: str, minute: int, **data: JsonValue
-) -> DodoWebhookProcessingResult:
+) -> PaymentDeliveryResult:
     body = _delivery(user_id, kind)
     fields = body["data"]
     assert isinstance(fields, dict)
@@ -55,7 +55,7 @@ async def _deliver(
 async def _while_the_first_is_uncommitted(
     engine: AsyncEngine,
     write: str,
-    first: Callable[[], Coroutine[object, object, DodoWebhookProcessingResult]],
+    first: Callable[[], Coroutine[object, object, PaymentDeliveryResult]],
     second: Callable[[], Coroutine[object, object, object]],
 ) -> tuple[object, object]:
     """Hold first between its write and its commit until second is waiting on it."""
@@ -102,13 +102,13 @@ async def test_a_renewal_racing_an_older_hold_leaves_the_payer_active(
 
     held, renewed = await _while_the_first_is_uncommitted(
         pg_engine,
-        "apply_update_by_dodo_id",
+        "apply_update_by_seller_id",
         lambda: _deliver(user_id, "subscription.on_hold", 1),
         lambda: _deliver(user_id, "subscription.renewed", 2, next_billing_date=LATER_PERIOD),
     )
 
-    assert isinstance(held, DodoWebhookProcessingResult)
-    assert isinstance(renewed, DodoWebhookProcessingResult)
+    assert isinstance(held, PaymentDeliveryResult)
+    assert isinstance(renewed, PaymentDeliveryResult)
     assert (held.status, renewed.status) == ("processed", "processed")
     assert await _rows(pg_engine, STATE) == [("active", "10:02")]
 
@@ -139,7 +139,7 @@ async def test_confirming_a_payment_while_its_webhook_lands_succeeds(
             lambda: payment_service.verify_payment_completion(user_id, subscription_id=DODO_ID),
         )
 
-    assert isinstance(webhook, DodoWebhookProcessingResult)
+    assert isinstance(webhook, PaymentDeliveryResult)
     assert webhook.status is WebhookProcessingStatus.PROCESSED
     assert isinstance(confirmed, PaymentVerificationResponse)
     assert confirmed.payment_completed
@@ -160,7 +160,7 @@ async def test_two_activations_at_once_are_both_accepted_and_leave_one_row(
         lambda: _deliver(user_id, "subscription.active", 2),
     )
 
-    assert [o.message for o in outcomes if isinstance(o, DodoWebhookProcessingResult)] == [
+    assert [o.message for o in outcomes if isinstance(o, PaymentDeliveryResult)] == [
         "Subscription activated",
         "Subscription already in this state",
     ]
@@ -179,6 +179,6 @@ async def test_reading_a_subscription_waits_for_nobody_unless_asked_to(
     async with pg_engine.begin() as webhook:
         await webhook.execute(text("SELECT 1 FROM subscriptions FOR UPDATE"))
         async with asyncio.timeout(5):
-            row = await subscription_repository.get_by_dodo_id(DODO_ID)
+            row = await subscription_repository.get_by_seller_id(Seller.DODO, DODO_ID)
 
     assert row is not None and row.user_id == user_id

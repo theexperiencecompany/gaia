@@ -41,8 +41,5 @@ apps/web/src/types/features/calendarTypes.ts:GoogleCalendarEvent=GoogleCalendarE
 libs/shared/ts/src/bots/types/index.ts:ChatRequest=BotChatRequest
 libs/shared/ts/src/chat/types.ts:CalendarEditOptions=EventDeleteRequest
 libs/shared/ts/src/chat/types.ts:SearchResults=WebSearchResult
-libs/shared/ts/src/types/integrations.ts:CommunityIntegration=CommunityIntegrationItem
 libs/shared/ts/src/types/integrations.ts:Integration=IntegrationConfigItem
-libs/shared/ts/src/types/integrations.ts:MarketplaceIntegration=CommunityIntegrationItem
-libs/shared/ts/src/types/notification.ts:InAppNotification=NotificationView
 

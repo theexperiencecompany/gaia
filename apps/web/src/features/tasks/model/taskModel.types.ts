@@ -5,6 +5,7 @@ import type {
   BlindReason,
   ChecklistItem,
   EventTriggerInput,
+  NotificationChannel,
   Priority,
   TaskAskResponse,
   TaskDelivery,
@@ -30,9 +31,6 @@ export type {
 export type Assignee = "you" | "gaia";
 
 export type Delivery = TaskDelivery;
-
-/** The one chat app a "now" result goes to; unset is the user's default one. */
-export type ChatApp = "telegram" | "whatsapp" | "slack" | "discord";
 
 /** follow: when another task finishes. */
 export type WhenKind =
@@ -212,7 +210,8 @@ export interface Task {
   latestRun?: { id: string; isUnseenFailure: boolean };
   runCount: number;
   delivery: Delivery;
-  channel?: ChatApp;
+  /** The one place a "now" result goes to; unset is the user's usual one. */
+  channel?: NotificationChannel;
   /** GAIA may look in the apps but never change anything there. */
   isReadOnly: boolean;
   related: TaskLink[];

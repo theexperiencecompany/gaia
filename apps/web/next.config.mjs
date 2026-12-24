@@ -1,10 +1,10 @@
 import bundleAnalyzer from "@next/bundle-analyzer";
 import createMDX from "@next/mdx";
 import { withSentryConfig } from "@sentry/nextjs";
-import fs from "fs";
+import fs from "node:fs";
 import createNextIntlPlugin from "next-intl/plugin";
-import path from "path";
-import { fileURLToPath } from "url";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   expandCanonicalRedirects,
   RETIRED_PAGE_PAIRS,
@@ -106,8 +106,6 @@ const nextConfig = {
   // managed block's text differs; the docs pointer lives there as plain text instead.
   agentRules: false,
   reactStrictMode: true,
-  // next dev otherwise writes a managed block into the tracked CLAUDE.md (AGENTS.md links to it).
-  agentRules: false,
   // Enable standalone output for Electron desktop app bundling
   // This creates a minimal production server with all dependencies
   output: "standalone",

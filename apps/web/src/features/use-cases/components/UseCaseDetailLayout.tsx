@@ -33,7 +33,7 @@ export default function UseCaseDetailLayout({
   metaInfo,
   detailedContent,
   relatedUseCases,
-}: UseCaseDetailLayoutProps) {
+}: Readonly<UseCaseDetailLayoutProps>) {
   const { title, summary, slug } = template;
   return (
     <div className="flex min-h-screen w-full justify-center overflow-y-auto pt-34 pb-20 relative z-[1]">

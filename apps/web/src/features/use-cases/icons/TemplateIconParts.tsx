@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 import { useIntegrationLookup } from "@/features/integrations/hooks/useIntegrationLookup";
 import { TASK_ICON_BG_ALPHA } from "@/features/tasks/icons/taskIconStyle";
+import { iconTilt } from "@/utils/iconTilt";
 
 export interface StepCategoryIconsProps {
   steps: Array<{ category: string }>;
@@ -22,12 +23,12 @@ export function CustomIconTile({
   iconColor,
   className,
   showBackground,
-}: {
+}: Readonly<{
   iconElement: ReactNode;
   iconColor?: string | null;
   className: string;
   showBackground: boolean;
-}) {
+}>) {
   return (
     <div className={`flex min-h-8 items-center ${className}`}>
       <div className="relative flex min-w-8 items-center justify-center">
@@ -62,7 +63,7 @@ export function StepCategoryIcons({
   spacing,
   showBackground,
   loading,
-}: StepCategoryIconsProps) {
+}: Readonly<StepCategoryIconsProps>) {
   const { getIntegrationIconUrl } = useIntegrationLookup();
   // De-duplicate categories, preserving first-seen order.
   const categories = [...new Set(steps.map((step) => step.category))];
@@ -76,12 +77,7 @@ export function StepCategoryIcons({
             key={category}
             className="relative flex min-w-8 items-center justify-center"
             style={{
-              rotate:
-                displayIcons.length > 1
-                  ? index % 2 === 0
-                    ? "8deg"
-                    : "-8deg"
-                  : "0deg",
+              rotate: iconTilt(index, displayIcons.length),
               zIndex: index,
             }}
           >

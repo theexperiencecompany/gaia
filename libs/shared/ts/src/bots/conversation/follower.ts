@@ -280,7 +280,7 @@ export class ConversationFollower {
       this.stale = true;
       return Promise.reject(new StaleScreen());
     }
-    if (outcome.view !== before) this.enqueue(() => this.render(frame));
+    if (outcome.view !== before) void this.enqueue(() => this.render(frame));
     return this.rendered();
   }
 

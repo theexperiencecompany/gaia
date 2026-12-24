@@ -192,12 +192,11 @@ export function advanceSubstep(
   const startedAt =
     running?.id === at ? (running.startedAt ?? Date.now()) : Date.now();
   updateStep(store, id, {
-    substeps: stages.map((stage, i) => ({
-      ...stage,
-      state: i < index ? "done" : i === index ? "active" : "pending",
-      ...(i === index ? { startedAt } : {}),
-      ...(i === index && note ? { note } : {}),
-    })),
+    substeps: stages.map((stage, i) =>
+      i === index
+        ? { ...stage, state: "active", startedAt, ...(note ? { note } : {}) }
+        : { ...stage, state: i < index ? "done" : "pending" },
+    ),
   });
 }
 

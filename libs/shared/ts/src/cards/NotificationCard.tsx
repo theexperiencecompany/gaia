@@ -36,7 +36,7 @@ const ACTION_BUTTON_VARIANT = {
 const BRIEF_LABEL = "Briefing";
 
 /** Done actions show a check; a redirect shows whether it leaves GAIA. */
-function ActionIcon({ action }: { action: NotificationActionView }) {
+function ActionIcon({ action }: Readonly<{ action: NotificationActionView }>) {
   if (action.executed) return <CheckmarkCircle02Icon className="size-3.5" />;
   if (action.type !== "redirect" || !action.config?.redirect) return null;
   return leavesApp(action) ? (
@@ -57,7 +57,7 @@ export function NotificationCard({
   clampBody = false,
   onMarkAsRead,
   onRefresh,
-}: NotificationCardProps) {
+}: Readonly<NotificationCardProps>) {
   const { executeAction, loading, dialog } = useNotificationActions({
     onSuccess: onRefresh,
   });

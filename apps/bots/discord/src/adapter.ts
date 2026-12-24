@@ -87,7 +87,7 @@ export class DiscordAdapter extends BaseBotAdapter {
   private client!: Client;
   private token!: string;
   private statusRotationTimer: ReturnType<typeof setInterval> | null = null;
-  private statusIndex = Math.floor(Math.random() * ROTATING_STATUSES.length);
+  private statusIndex = Math.floor(Math.random() * ROTATING_STATUSES.length); // NOSONAR typescript:S2245
   private readonly adapterLogger = createBotLogger("discord", "adapter");
 
   // ---------------------------------------------------------------------------

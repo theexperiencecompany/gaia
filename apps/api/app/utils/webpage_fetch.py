@@ -33,7 +33,7 @@ from app.services.providers.provider_credentials_service import (
 from app.utils.configured import configured
 from app.utils.crawl4ai_utils import CrawlBatchParams, batch_fetch_with_crawl4ai
 from app.utils.exceptions import FetchError
-from app.utils.url_safety import assert_public_http_url, open_public_http_url
+from app.utils.url_safety import assert_public_http_url, checked_transport, open_public_http_url
 from shared.py.wide_events import log
 
 _BROWSER_HEADERS = {
@@ -168,7 +168,10 @@ class HttpxFetcher(WebpageFetcher):
     async def fetch(self, url: str) -> str:
         """Fetch the page over HTTP and convert its main content to markdown."""
         async with httpx.AsyncClient(
-            timeout=_HTTPX_TIMEOUT, follow_redirects=False, headers=_BROWSER_HEADERS
+            transport=checked_transport(),
+            timeout=_HTTPX_TIMEOUT,
+            follow_redirects=False,
+            headers=_BROWSER_HEADERS,
         ) as client:
             try:
                 async with open_public_http_url(

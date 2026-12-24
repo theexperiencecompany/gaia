@@ -18,7 +18,7 @@ export function parseJwt(token: string): JwtPayload | null {
     }
 
     const base64Payload = parts[1];
-    const base64 = base64Payload.replace(/-/g, "+").replace(/_/g, "/");
+    const base64 = base64Payload.replaceAll("-", "+").replaceAll("_", "/");
     const padded = base64.padEnd(
       base64.length + ((4 - (base64.length % 4)) % 4),
       "=",

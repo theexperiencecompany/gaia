@@ -26,7 +26,6 @@ from typing import (
     Protocol,
     TypedDict,
     TypeVar,
-    Union,
     Unpack,
     cast,
     overload,
@@ -74,7 +73,7 @@ class LazyLoader(Generic[T]):
 
     def __init__(
         self,
-        loader_func: Union[Callable[[], T], Callable[[], Awaitable[T]]],
+        loader_func: Callable[[], T] | Callable[[], Awaitable[T]],
         provider_name: str | None = None,
         **options: Unpack[ProviderOptions],
     ) -> None:
@@ -166,7 +165,7 @@ class LazyLoader(Generic[T]):
             if self.strategy == MissingKeyStrategy.WARN_ONCE:
                 self._warned_indices.update(missing_indices)
 
-    def get(self) -> Union[T, bool] | None:
+    def get(self) -> T | bool | None:
         """Get the provider instance synchronously. Only works for sync loader functions."""
         if self.is_async and not self.auto_initialize:
             raise RuntimeError(
@@ -188,7 +187,7 @@ class LazyLoader(Generic[T]):
 
             return self._initialize_sync()
 
-    async def aget(self) -> Union[T, bool] | None:
+    async def aget(self) -> T | bool | None:
         """Get the provider instance asynchronously. Works for both sync and async loader functions."""
         # Quick check without lock for already initialized instances
         if self.is_global_context and self._is_configured:
@@ -220,7 +219,7 @@ class LazyLoader(Generic[T]):
 
                 return self._initialize_sync()
 
-    def _initialize_sync(self) -> Union[T, bool] | None:
+    def _initialize_sync(self) -> T | bool | None:
         """Initialize the provider instance or configure global context synchronously."""
         if self.is_async:
             raise RuntimeError(
@@ -233,9 +232,8 @@ class LazyLoader(Generic[T]):
             return self._handle_missing_values_on_get(missing_indices)
 
         # Validate values if custom validator provided
-        if self.validate_values_func:
-            if not self.validate_values_func():
-                return self._handle_validation_failure_on_get()
+        if self.validate_values_func and not self.validate_values_func():
+            return self._handle_validation_failure_on_get()
 
         try:
             result = self.loader_func()
@@ -262,7 +260,7 @@ class LazyLoader(Generic[T]):
                 raise ConfigurationError(error_msg) from e
             return None
 
-    async def _initialize_async(self) -> Union[T, bool] | None:
+    async def _initialize_async(self) -> T | bool | None:
         """Initialize an async provider instance or configure its global context."""
         # Check if required values are valid
         missing_indices = self._check_required_keys()
@@ -270,9 +268,8 @@ class LazyLoader(Generic[T]):
             return self._handle_missing_values_on_get(missing_indices)
 
         # Validate values if custom validator provided
-        if self.validate_values_func:
-            if not self.validate_values_func():
-                return self._handle_validation_failure_on_get()
+        if self.validate_values_func and not self.validate_values_func():
+            return self._handle_validation_failure_on_get()
 
         try:
             result = self.loader_func()
@@ -298,7 +295,7 @@ class LazyLoader(Generic[T]):
                 raise ConfigurationError(error_msg) from e
             return None
 
-    def _store_loaded(self, result: object) -> Union[T, bool]:
+    def _store_loaded(self, result: object) -> T | bool:
         """Record a successful load: a global provider is configured, any other keeps its instance."""
         if self.is_global_context:
             self._is_configured = True
@@ -326,7 +323,7 @@ class LazyLoader(Generic[T]):
         """Check if a value is considered missing/invalid."""
         return value is None or (isinstance(value, str) and value.strip() == "")
 
-    def _handle_missing_values_on_get(self, missing_indices: set[int]) -> Union[T, bool] | None:
+    def _handle_missing_values_on_get(self, missing_indices: set[int]) -> T | bool | None:
         """Handle missing values when get() is called."""
         if self.strategy == MissingKeyStrategy.ERROR:
             indices_str = ", ".join(f"index {i}" for i in missing_indices)
@@ -352,7 +349,7 @@ class LazyLoader(Generic[T]):
                 reason=self.warning_message or error.message,
             )
 
-    def _handle_validation_failure_on_get(self) -> Union[T, bool] | None:
+    def _handle_validation_failure_on_get(self) -> T | bool | None:
         """Handle custom validation failure when get() is called."""
         if self.strategy == MissingKeyStrategy.ERROR:
             raise ConfigurationError(
@@ -462,7 +459,7 @@ class ProviderRegistry:
     def register(
         self,
         name: str,
-        loader_func: Union[Callable[[], T], Callable[[], Awaitable[T]]],
+        loader_func: Callable[[], T] | Callable[[], Awaitable[T]],
         **options: Unpack[ProviderOptions],
     ) -> LazyLoader[T]:
         """Register a new provider; strategy defaults to WARN."""
@@ -726,7 +723,7 @@ def lazy_provider(name: str, **options: Unpack[ProviderOptions]) -> _ProviderDec
     """
 
     def decorator(
-        func: Union[Callable[[], T], Callable[[], Awaitable[T]]],
+        func: Callable[[], T] | Callable[[], Awaitable[T]],
     ) -> Callable[[], LazyLoader[T]]:
         def register_provider() -> LazyLoader[T]:
             return providers.register(

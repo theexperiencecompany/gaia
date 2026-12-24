@@ -1,16 +1,19 @@
 import { Download01Icon } from "@icons";
+import { formatWholeOrCents } from "@shared/utils/money";
 import { useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import {
   pricingApi,
   type Subscription,
 } from "@/features/pricing/api/pricingApi";
-import { formatWholeOrCents } from "@/features/pricing/utils/money";
 import { ManageBillingButton } from "@/features/settings/components/ManageBillingButton";
 import { SettingsRow } from "@/features/settings/components/ui/SettingsRow";
 import { SettingsSection } from "@/features/settings/components/ui/SettingsSection";
 import { usePaymentHistory } from "@/features/settings/hooks/usePaymentHistory";
 import { formatDate } from "@/features/settings/utils/subscriptionSummary";
+
+/** How Dodo names a charge the card turned down. */
+const FAILED = "failed";
 
 interface SubscriptionBillingSectionProps {
   subscription?: Subscription;
@@ -34,7 +37,7 @@ export function SubscriptionBillingSection({
   subscription,
   billingCycle,
   nextBillingLabel,
-}: SubscriptionBillingSectionProps) {
+}: Readonly<SubscriptionBillingSectionProps>) {
   const { data: history } = usePaymentHistory(!!subscription);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
@@ -117,15 +120,19 @@ export function SubscriptionBillingSection({
             <span className="text-sm text-zinc-300">
               {formatWholeOrCents(entry.amount, entry.currency)}
             </span>
-            <GaiaButton
-              variant="ghost"
-              size="sm"
-              isPending={downloadingId === entry.payment_id}
-              onPress={() => void downloadInvoice(entry.payment_id)}
-            >
-              <Download01Icon size={14} />
-              Download
-            </GaiaButton>
+            {entry.status === FAILED ? (
+              <span className="text-sm text-red-400">Failed</span>
+            ) : (
+              <GaiaButton
+                variant="ghost"
+                size="sm"
+                isPending={downloadingId === entry.payment_id}
+                onPress={() => void downloadInvoice(entry.payment_id)}
+              >
+                <Download01Icon size={14} />
+                Download
+              </GaiaButton>
+            )}
           </span>
         </SettingsRow>
       ))}

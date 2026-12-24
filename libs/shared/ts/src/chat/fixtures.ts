@@ -781,7 +781,7 @@ const notificationFixture: ToolPayloadMap["notification_data"] = {
       read_at: "2026-04-17T09:50:00Z",
       content: {
         title: "Reconnect Notion",
-        body: "Notion signed GAIA out, so 2 workflows are paused.",
+        body: "Notion signed GAIA out, so 2 tasks are paused.",
         actions: [
           {
             id: "reconnect",

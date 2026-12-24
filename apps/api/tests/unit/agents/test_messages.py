@@ -303,13 +303,11 @@ class TestContentPriority:
             p["format_files"],
         ):
             await comms_turn_messages(
-                query="search",
+                query="find flights",
                 attachments=MessageAttachments(selected_tool="web_search", tool_category="search"),
             )
 
-        args = mock_tool.call_args[0]
-        assert args[0] == "web_search"
-        assert args[2] == "search"
+        mock_tool.assert_called_once_with("web_search", "find flights", "search")
 
     @pytest.mark.asyncio
     async def test_user_content_fallback(self) -> None:

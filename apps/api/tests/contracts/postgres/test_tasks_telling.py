@@ -139,7 +139,7 @@ async def test_it_rings_in_the_users_words_where_they_asked_for_it(
             source=NotificationSourceEnum.AI_REMINDER,
             priority=1,
             content=NotificationContent(title="Call mum", body="About Sunday"),
-            details=TaskNotification(kind=NotificationKind.TASK, task_id=task.id),
+            details=TaskNotification(kind=NotificationKind.REMINDER, task_id=task.id),
             message="Call mum\nAbout Sunday",
             message_class=ProactiveMessageClass.USER_TIMED,
             channels=[

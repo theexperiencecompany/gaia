@@ -34,7 +34,7 @@ export default function ChatBubble_Actions({
   messageRole = "assistant",
   onRetry,
   isRetrying = false,
-}: ChatBubbleActionsProps) {
+}: Readonly<ChatBubbleActionsProps>) {
   const { id: convoIdParam } = useParams<{ id: string }>();
   const { setReplyToMessage } = useReplyToMessage();
 

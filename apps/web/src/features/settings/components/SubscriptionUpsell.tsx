@@ -15,7 +15,7 @@ interface SubscriptionUpsellProps {
 /** The settings plan page for someone without an active subscription. */
 export function SubscriptionUpsell({
   hasEverSubscribed,
-}: SubscriptionUpsellProps) {
+}: Readonly<SubscriptionUpsellProps>) {
   const openUpgradeModal = useUpgradeModalStore((s) => s.openModal);
   const copy = paywallCopyFor({ hasEverSubscribed });
 
@@ -40,8 +40,8 @@ export function SubscriptionUpsell({
       <SettingsSection title={`${copy.cta} to GAIA Pro`}>
         <div className="px-4 py-4 space-y-3">
           <p className="text-sm text-zinc-400">
-            Subscribe and you get chat, workflows, priority support and the
-            private Discord.
+            Subscribe and you get chat, tasks GAIA does for you, priority
+            support and the private Discord.
           </p>
           <GaiaButton
             className="w-full font-semibold"

@@ -33,6 +33,7 @@ from app.models.oauth_models import (
     OAuthClientMetadataResponse,
     OAuthStateData,
 )
+from app.schemas.errors import error_responses
 from app.services.oauth.composio_callback import ConnectionCompleted, ConnectionRejected
 from app.services.oauth.connect_finish import (
     HandedBack,
@@ -123,7 +124,11 @@ async def get_client_metadata() -> OAuthClientMetadataResponse:
     )
 
 
-@router.get("/login/workos", response_class=RedirectResponse)
+@router.get(
+    "/login/workos",
+    response_class=RedirectResponse,
+    responses=error_responses({400: "Invalid return_url"}),
+)
 # evlog-map-disable-next-line audit -- pre-auth redirect; the auth event is audited at the callback
 async def login_workos(
     return_url: str | None = None, screen_hint: ScreenHintType | None = None

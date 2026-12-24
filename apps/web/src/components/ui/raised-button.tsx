@@ -114,11 +114,9 @@ const RaisedButton = React.forwardRef<HTMLButtonElement, ButtonProps>(
       ? "before:hidden hover:scale-[0.98] hover:bg-transparent dark:bg-transparent dark:text-inherit"
       : "";
 
-    const flatStyle: React.CSSProperties = mode
-      ? mode === "black"
-        ? FLAT_BLACK_STYLE
-        : FLAT_WHITE_STYLE
-      : {};
+    let flatStyle: React.CSSProperties = {};
+    if (mode)
+      flatStyle = mode === "black" ? FLAT_BLACK_STYLE : FLAT_WHITE_STYLE;
 
     // flatNeutraliserClass goes BEFORE the cva/className output so caller-
     // provided classes (e.g. a custom `hover:scale-*`) win the merge.

@@ -28,7 +28,7 @@ export function SetupSummaryCard({
   searchLabel,
   connectedTools,
   hasAdminAccount,
-}: SetupSummaryCardProps) {
+}: Readonly<SetupSummaryCardProps>) {
   return (
     <m.div
       variants={CARD_VARIANTS}
@@ -79,12 +79,12 @@ function SummaryRow({
   label,
   value,
   done,
-}: {
+}: Readonly<{
   label: string;
   value: ReactNode;
   /** null = informational row without a done/pending verdict */
   done: boolean | null;
-}) {
+}>) {
   return (
     <div className="flex items-center justify-between gap-3 rounded-2xl bg-zinc-900 p-3">
       <span className="text-sm font-medium text-zinc-200">{label}</span>

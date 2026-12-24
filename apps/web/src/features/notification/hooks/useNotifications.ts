@@ -303,11 +303,11 @@ export function useNotifications(
   return {
     notifications,
     loading: query.isPending,
-    error: query.error
-      ? query.error instanceof Error
+    error:
+      query.error &&
+      (query.error instanceof Error
         ? query.error.message
-        : "Failed to fetch notifications"
-      : null,
+        : "Failed to fetch notifications"),
     refetch,
     markAsRead,
     archiveNotification,

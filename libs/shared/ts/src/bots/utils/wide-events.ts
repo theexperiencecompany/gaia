@@ -206,6 +206,13 @@ function mergeFields(
   }
 }
 
+/** The log level a finished event's line is written at. */
+const LINE_LEVEL: Record<WideEventState["maxLevel"], BotLogLevel> = {
+  INFO: "info",
+  WARNING: "warn",
+  ERROR: "error",
+};
+
 function bump(state: WideEventState, level: "WARNING" | "ERROR"): void {
   if (LEVEL_ORDER[level] > LEVEL_ORDER[state.maxLevel]) {
     state.maxLevel = level;
@@ -308,14 +315,8 @@ function emitWideEvent(state: WideEventState, durationMs: number): void {
   if (state.errors.length > 0) event.errors = state.errors;
   if (state.warnings.length > 0) event.warnings = state.warnings;
   if (state.audit.length > 0) event.audit = state.audit;
-  const level: BotLogLevel =
-    state.maxLevel === "ERROR"
-      ? "error"
-      : state.maxLevel === "WARNING"
-        ? "warn"
-        : "info";
   emitBotLogLine(
-    level,
+    LINE_LEVEL[state.maxLevel],
     state.platform,
     state.component,
     WIDE_EVENT_MESSAGE,

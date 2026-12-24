@@ -51,17 +51,15 @@ const COUNTED: Record<
 /** Where a newly chosen date limit starts: a month from today. */
 const FIRST_DATE_DAYS = 30;
 
-const modeOf = (ends?: TaskEnds): EndMode =>
-  ends?.afterRuns ? "runs" : ends?.onDate ? "date" : "never";
+function modeOf(ends?: TaskEnds): EndMode {
+  if (ends?.afterRuns) return "runs";
+  return ends?.onDate ? "date" : "never";
+}
 
-const watchModeOf = (ends?: TaskEnds): WatchEndMode =>
-  ends?.afterRuns === 1
-    ? "told"
-    : ends?.afterRuns
-      ? "several"
-      : ends?.onDate
-        ? "date"
-        : "never";
+function watchModeOf(ends?: TaskEnds): WatchEndMode {
+  if (ends?.afterRuns) return ends.afterRuns === 1 ? "told" : "several";
+  return ends?.onDate ? "date" : "never";
+}
 
 /**
  * When a repeating task or a watch stops on its own: never, after a number of
