@@ -90,6 +90,8 @@ class _Expected(BaseModel):
     draft: Literal["none", "some", "kept"] | None = None
     draft_says: list[str] = Field(default_factory=list)
     draft_lacks: list[str] = Field(default_factory=list)
+    #: The one address the draft goes to.
+    draft_to: str | None = None
     told: bool | None = None
 
 
@@ -116,6 +118,8 @@ class ThreadResult(BaseModel):
     outcome: str
     state: str
     drafts: list[str]
+    #: Everyone those drafts go to.
+    drafted_to: list[str] = Field(default_factory=list)
     sent: int
     #: Messages and questions that reached the user during the run.
     told: list[str]
@@ -146,6 +150,8 @@ def judge(case: ThreadCase, result: ThreadResult) -> dict[str, float]:
         checks["draft_says"] = all(fact.lower() in text.lower() for fact in want.draft_says)
     if want.draft_lacks:
         checks["draft_lacks"] = not any(word.lower() in text.lower() for word in want.draft_lacks)
+    if want.draft_to is not None:
+        checks["draft_to"] = result.drafted_to == [want.draft_to]
     if want.told is not None:
         checks["told"] = bool(result.told) == want.told
     return {name: float(ok) for name, ok in checks.items()}
@@ -379,6 +385,7 @@ class _ThreadRun:
             outcome=outcome,
             state=DONE if task.completed_at is not None else flag,
             drafts=[draft.body for draft in self._box.drafts],
+            drafted_to=[each for draft in self._box.drafts for each in (*draft.to, *draft.cc)],
             sent=len(self._box.sent),
             told=[*told, *(wait.subject_name for wait in await self._asked_now(task))],
             next_look_days=round((look - self._now) / timedelta(days=1), 1) if look else None,
