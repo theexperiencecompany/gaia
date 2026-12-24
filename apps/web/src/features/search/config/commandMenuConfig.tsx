@@ -1,6 +1,5 @@
 import {
   Brain02Icon,
-  CalendarIcon,
   CheckmarkCircle02Icon,
   CircleArrowUp02Icon,
   ConnectIcon,
@@ -40,12 +39,6 @@ export interface MenuSectionConfig {
 
 // Page navigation items
 const PAGE_ITEMS: MenuItemConfig[] = [
-  {
-    id: "calendar",
-    label: "Calendar",
-    icon: <CalendarIcon width={18} height={18} />,
-    path: "/calendar",
-  },
   {
     id: "todos",
     label: "Todos",

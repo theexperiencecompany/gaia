@@ -101,7 +101,6 @@
 @source "../../../lib/url-safety.ts";
 @source "../../../lib/utils.ts";
 @source "../../../services/syncService.ts";
-@source "../../../stores/calendarStore.ts";
 @source "../../../stores/chatStore.ts";
 @source "../../../stores/composerStore.ts";
 @source "../../../stores/layoutStore.ts";
@@ -536,7 +535,6 @@
 @source "../../[locale]/dev/layout.tsx";
 @source "../../connect/[code]/route.ts";
 @source "../../../components/layout/headers/BriefingsHeader.tsx";
-@source "../../../components/layout/headers/CalendarHeader.tsx";
 @source "../../../components/layout/headers/ChatHeader.tsx";
 @source "../../../components/layout/headers/HeaderManager.tsx";
 @source "../../../components/layout/headers/HeaderTitle.tsx";
@@ -1174,7 +1172,6 @@
 @source "../../[locale]/(main)/c/layout.tsx";
 @source "../../[locale]/(main)/c/loading.tsx";
 @source "../../[locale]/(main)/c/page.tsx";
-@source "../../[locale]/(main)/calendar/page.tsx";
 @source "../../[locale]/(main)/dashboard/page.tsx";
 @source "../../[locale]/(main)/integrations/page.tsx";
 @source "../../[locale]/(main)/onboarding/page.tsx";
