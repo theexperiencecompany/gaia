@@ -8,7 +8,7 @@ from collections.abc import Callable
 
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.integrations import GOOGLE_CALENDAR_INTEGRATION_ID
-from app.constants.tasks import TaskAssignee, TaskDelivery
+from app.constants.tasks import TaskAssignee
 from app.models.playbook_models import AskSlot, ForEachStep, PlaybookBody, ToolStep
 from app.models.trigger_configs import CalendarEventStartingSoonConfig
 from app.schemas.tasks import EventTriggerInput, TaskCreateRequest
@@ -18,6 +18,7 @@ from app.services.system_workflows.behaviour import SystemTask
 def _before_a_meeting(
     key: str, title: str, description: str, body: str, *, minutes: int
 ) -> SystemTask:
+    """Make a task told at once, as every task is by default: it is no use after the meeting."""
     return SystemTask(
         key=key,
         description=description,
@@ -25,14 +26,12 @@ def _before_a_meeting(
             title=title,
             body=body,
             assignee=TaskAssignee.GAIA,
-            # Only useful before the meeting starts.
-            delivery=TaskDelivery.NOW,
             app_ids=[GOOGLE_CALENDAR_INTEGRATION_ID],
             triggers=[
                 EventTriggerInput(
                     trigger_name="calendar_event_starting_soon",
                     config=CalendarEventStartingSoonConfig(
-                        calendar_ids=["all"], minutes_before_start=minutes, include_all_day=False
+                        calendar_ids=["all"], minutes_before_start=minutes
                     ).model_dump(),
                 )
             ],
