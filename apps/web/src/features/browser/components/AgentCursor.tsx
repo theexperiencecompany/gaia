@@ -19,10 +19,10 @@ const GLIDE =
 export function AgentCursor({
   cursor,
   press,
-}: {
+}: Readonly<{
   cursor: LiveCursor | null;
   press: LivePress | null;
-}) {
+}>) {
   return (
     <>
       {press && (

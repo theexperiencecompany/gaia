@@ -2,10 +2,13 @@ import { ApiError, REQUEST_ID_HEADER } from "@gaia/shared/api/apiError";
 import { getUserTimezone } from "@gaia/shared/api/timezone";
 import { File } from "expo-file-system";
 import { apiUrl, CLIENT_TYPE_HEADERS, CLOUD_API_ORIGIN } from "./constants";
-import { currentSession, useSessionStore } from "./session";
-import { deleteStoredSession } from "./session-storage";
+import { hold } from "./holds";
+import { currentSession, isSamePerson } from "./session";
+import { endRefusedSession } from "./session-storage";
 
 export { ApiError };
+
+const HTTP_UNAUTHORIZED = 401;
 
 interface Credentials {
   token?: string | null;
@@ -88,18 +91,50 @@ function requestBody({ form, body }: ApiRequestOptions) {
   return body === undefined ? undefined : JSON.stringify(body);
 }
 
+const NEVER = new Promise<never>(() => undefined);
+
+/**
+ * Ask the server. A request made as the signed-in person never answers, not even with an
+ * error, once someone else or no one is signed in: whoever waits for it would store, show
+ * or undo the last person's data on the next one's screens. Explicit credentials are exempt.
+ */
 export async function apiRequest<T = unknown>(
   path: string,
   options: ApiRequestOptions = {},
 ): Promise<T> {
-  const {
-    method = "GET",
-    body,
-    signal,
-    credentials,
-    skipAuthFailure = false,
-    timeoutMs,
-  } = options;
+  if (options.credentials) return send<T>(path, options);
+  const asked = currentSession();
+  try {
+    const answer = await send<T>(path, options);
+    return isSamePerson(asked, currentSession()) ? answer : NEVER;
+  } catch (error) {
+    if (!isSamePerson(asked, currentSession())) return NEVER;
+    if (
+      asked &&
+      error instanceof ApiError &&
+      error.status === HTTP_UNAUTHORIZED &&
+      !options.skipAuthFailure
+    )
+      await endRefusedSession(asked.token);
+    throw error;
+  }
+}
+
+async function send<T>(path: string, options: ApiRequestOptions): Promise<T> {
+  // A change cut off half way may or may not have reached the server.
+  const letGo = options.method && options.method !== "GET" ? hold() : null;
+  try {
+    return await request<T>(path, options);
+  } finally {
+    letGo?.();
+  }
+}
+
+async function request<T>(
+  path: string,
+  options: ApiRequestOptions,
+): Promise<T> {
+  const { method = "GET", body, signal, credentials, timeoutMs } = options;
   const origin = options.origin ?? getApiOrigin();
   const headers = buildAuthHeaders(credentials);
   if (body !== undefined) headers["Content-Type"] = "application/json";
@@ -135,10 +170,6 @@ export async function apiRequest<T = unknown>(
   }
 
   if (!response.ok) {
-    if (response.status === 401 && !skipAuthFailure && !credentials) {
-      await deleteStoredSession();
-      useSessionStore.getState().setSignedOut();
-    }
     const errorText = await response.text();
     let parsed: unknown = errorText;
     try {

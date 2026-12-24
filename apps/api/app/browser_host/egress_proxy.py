@@ -235,7 +235,7 @@ class EgressProxy:
                     status = _status_of(await reader.readuntil(_HEAD_END))
                 finally:
                     await _close(writer)
-        except (OSError, TimeoutError, asyncio.IncompleteReadError) as exc:
+        except (OSError, asyncio.IncompleteReadError) as exc:
             raise EgressProxyError(
                 f"the egress proxy at {self._upstream.address} did not answer: {type(exc).__name__}"
             ) from exc
@@ -276,7 +276,7 @@ class EgressProxy:
         try:
             async with asyncio.timeout(_ANSWER_TIMEOUT_SECONDS):
                 upstream, to_upstream = await self._dial()
-        except (OSError, TimeoutError) as exc:
+        except OSError as exc:
             log.warning(
                 f"{LogTag.BROWSER} egress proxy unreachable",
                 error_type=type(exc).__name__,

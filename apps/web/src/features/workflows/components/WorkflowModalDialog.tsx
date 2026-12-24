@@ -60,7 +60,7 @@ export default function WorkflowModalDialog({
   draftApproval,
   predefinedSteps,
   createAndSend = false,
-}: WorkflowModalProps) {
+}: Readonly<WorkflowModalProps>) {
   const hasPredefinedSteps = !!predefinedSteps && predefinedSteps.length > 0;
   // Two-column (form + side panel) for edit/preview and community-step create;
   // plain create is a single comfortable column.

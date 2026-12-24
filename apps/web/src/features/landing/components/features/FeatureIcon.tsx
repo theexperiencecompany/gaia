@@ -242,7 +242,7 @@ export function FeatureIcon({
   name,
   size = 18,
   color = "#00bbff",
-}: FeatureIconProps) {
+}: Readonly<FeatureIconProps>) {
   const Icon = ICON_MAP[name] ?? ZapIcon;
   return (
     <span style={{ color, display: "flex", alignItems: "center" }}>

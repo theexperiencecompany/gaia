@@ -40,7 +40,7 @@ export default function ComposerLeft({
   handleSelectionChange,
   onOpenSlashCommandDropdown,
   isSlashCommandDropdownOpen = false,
-}: SearchbarLeftDropdownProps) {
+}: Readonly<SearchbarLeftDropdownProps>) {
   // Locked only during the initial response (send → main_response_complete),
   // matching the send button — unlocks once the agent acknowledges the task.
   const currentMode = React.useMemo(

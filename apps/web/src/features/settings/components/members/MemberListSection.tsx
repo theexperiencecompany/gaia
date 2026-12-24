@@ -26,7 +26,7 @@ export function MemberListSection({
   members,
   onRemove,
   removingUserId,
-}: MemberListSectionProps) {
+}: Readonly<MemberListSectionProps>) {
   const { confirm, confirmationProps } = useConfirmation();
 
   const remove = async (member: MemberResponse) => {

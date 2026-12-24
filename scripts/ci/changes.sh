@@ -29,13 +29,18 @@
 #                            and release_groups to
 #                            $GITHUB_OUTPUT, and each task's files to
 #                            $TASK_FILES_PATH when set. Every task on a
-#                            dispatch, unless --since-last-success.
+#                            dispatch with no base, unless --since-last-success.
+#   manual-scope             Stop a manual run that names no checks ($ONLY_CHECKS)
+#                            and does not ask for all of them ($ALL_CHECKS=true),
+#                            or names checks but no base ($QUEUE_BASE_REF).
 #   shipped-base             On a master push, widen NX_BASE (via $GITHUB_ENV)
 #                            back to the ci/shipped tag when that is older, so
 #                            a run that went green without deploying cannot
 #                            hide its change. See SHIPPED_TAG below.
 #   mark-shipped             Move ci/shipped to $GITHUB_SHA if it is still
 #                            master's tip. ci.yml's mark-shipped job only.
+#   stranded <sha>           stranded=true when <sha> is master's tip and not
+#                            marked shipped: nothing newer will deploy it.
 #
 # `base` — WHY THIS EXISTS. For a PR in a native GitHub stack, the
 # `pull_request` event payload carries the STACK'S TRUNK as base.ref, not the
@@ -162,6 +167,21 @@ _resolved_base() {
     base="${base#origin/}"
   fi
   printf '%s' "$base"
+}
+
+# Full runs started by hand took 62% of all machine time on 2026-12-23, repeating what the queue
+# runs for every PR anyway, while merges waited for machines.
+cmd_manual_scope() {
+  if [[ -n "${ONLY_CHECKS:-}" && -z "${QUEUE_BASE_REF:-}" ]]; then
+    echo "::error title=Name the base too::Without -f base=master there is no diff, so mutation and every diff-scoped check would pass on nothing."
+    return 1
+  fi
+  if [[ -n "${ONLY_CHECKS:-}" || "${ALL_CHECKS:-}" == "true" ]]; then
+    ci_ok "manual-scope: ${ONLY_CHECKS:-every check}"
+    return 0
+  fi
+  echo "::error title=Name the checks you need::This run would repeat everything the merge queue runs for your PR. Start it again with the checks you want to see, as GitHub names them: gh workflow run ci.yml --ref ${GITHUB_REF_NAME:-<branch>} -f base=master -f only='[\"mutation\",\"test-python (unit-a)\"]'. To land the PR, mise pr:ship is enough: a check that fails there only removes the PR that broke it. For the rare run that needs every check: -f all=true"
+  return 1
 }
 
 cmd_base_rev() {
@@ -412,6 +432,8 @@ cmd_affected() {
   # build.yml measures every event from nx-set-shas: a dispatched redeploy
   # ships what changed since the last good run, not every image.
   [[ "${1:-}" == "--since-last-success" ]] && event=push
+  # A dispatch given a base asks what the queue would: only the checks the branch reaches.
+  [[ "$event" == workflow_dispatch && -n "${GAIA_PR_BASE:-}" ]] && event=merge_group
   case "$event" in
     workflow_dispatch)
       python3 "$(dirname "$0")/lib/nx_affected.py" --all
@@ -485,6 +507,17 @@ cmd_mark_shipped() {
   echo "changes.sh: ${SHIPPED_TAG} -> ${sha}"
 }
 
+# A failed read fails the step: "not stranded" is never a guess.
+cmd_stranded() {
+  local repo="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is required}" sha="${1:?usage: changes.sh stranded <sha>}" tip shipped stranded=false
+  : "${GITHUB_OUTPUT:?GITHUB_OUTPUT is required}"
+  tip="$(gh api "repos/${repo}/git/ref/heads/master" --jq .object.sha)"
+  shipped="$(gh api "repos/${repo}/git/ref/tags/${SHIPPED_TAG}" --jq .object.sha)"
+  [[ "$tip" == "$sha" && "$shipped" != "$sha" ]] && stranded=true
+  echo "stranded=$stranded" >> "$GITHUB_OUTPUT"
+  echo "changes.sh: ${sha:0:8} stranded=$stranded (master ${tip:0:8}, ${SHIPPED_TAG} ${shipped:0:8})"
+}
+
 usage() {
   sed -n '2,39p' "$0" >&2
 }
@@ -498,9 +531,11 @@ main() {
     files)         cmd_files "$@" ;;
     py-source)     cmd_py_source "$@" ;;
     affected)      cmd_affected "$@" ;;
+    manual-scope)  cmd_manual_scope "$@" ;;
     scoped)        cmd_scoped "$@" ;;
     shipped-base)  cmd_shipped_base "$@" ;;
     mark-shipped)  cmd_mark_shipped "$@" ;;
+    stranded)      cmd_stranded "$@" ;;
     *)
       echo "changes.sh: unknown subcommand '${sub}'" >&2
       usage

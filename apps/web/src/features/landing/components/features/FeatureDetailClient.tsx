@@ -27,7 +27,7 @@ const HERO_WALLPAPER = getImageDimensions(
 
 const ease = [0.22, 1, 0.36, 1] as const;
 
-function SectionLabel({ children }: { children: React.ReactNode }) {
+function SectionLabel({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <p className="mb-4 text-xs font-medium uppercase tracking-widest text-accent">
       {children}
@@ -35,7 +35,7 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
   );
 }
 
-function SectionHeading({ children }: { children: React.ReactNode }) {
+function SectionHeading({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <h2 className="font-serif mb-4 text-4xl font-normal text-white md:text-5xl">
       {children}
@@ -43,7 +43,9 @@ function SectionHeading({ children }: { children: React.ReactNode }) {
   );
 }
 
-function SectionSubtitle({ children }: { children: React.ReactNode }) {
+function SectionSubtitle({
+  children,
+}: Readonly<{ children: React.ReactNode }>) {
   return (
     <p className="mb-12 text-base font-light leading-relaxed text-zinc-400">
       {children}
@@ -51,7 +53,7 @@ function SectionSubtitle({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function FeatureDetailClient({ feature }: Props) {
+export function FeatureDetailClient({ feature }: Readonly<Props>) {
   const categoryColor = CATEGORY_COLORS[feature.category];
 
   return (

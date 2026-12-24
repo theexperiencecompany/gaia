@@ -15,7 +15,7 @@ interface ComboBoxInputProps {
 }
 
 /** The clear (x) button; slot={null} keeps it from becoming a second popover trigger. */
-function ComboBoxClearButton({ onClear }: { onClear?: () => void }) {
+function ComboBoxClearButton({ onClear }: Readonly<{ onClear?: () => void }>) {
   const state = useContext(ComboBoxStateContext);
   if (!state?.inputValue) return null;
   return (
@@ -39,7 +39,7 @@ export function ComboBoxInput({
   endContent,
   isClearable = false,
   onClear,
-}: ComboBoxInputProps) {
+}: Readonly<ComboBoxInputProps>) {
   return (
     <ComboBox.InputGroup>
       {startContent ? (

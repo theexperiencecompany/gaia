@@ -20,7 +20,7 @@ export default function WorkflowLoadingState({
   workflow,
   onClose,
   onRetry,
-}: WorkflowLoadingStateProps) {
+}: Readonly<WorkflowLoadingStateProps>) {
   if (phase === "error") {
     return (
       <div className="flex min-h-[280px] flex-col items-center justify-center gap-4 py-8 text-center">

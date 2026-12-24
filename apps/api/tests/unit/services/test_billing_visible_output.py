@@ -295,12 +295,14 @@ class TestAgentBillingAnswers:
             "  - 2026-08-01 0.00 INR (succeeded)"
         )
 
-    async def test_a_non_subscriber_hears_the_free_tier_line(
+    async def test_a_non_subscriber_hears_there_is_no_free_plan(
         self, billing_backends: MagicMock, payment_service: DodoPaymentService
     ) -> None:
         result = await get_subscription_details.ainvoke({}, config=_cfg())
 
-        assert result == "Plan: Free\nSubscribed: no, this user is on the free tier."
+        assert result == (
+            "Plan: none\nSubscribed: no. There is no free plan: GAIA needs Pro to chat or start new work."
+        )
 
     @pytest.mark.parametrize(
         ("cycle", "price_line"),

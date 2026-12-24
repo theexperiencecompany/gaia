@@ -8,6 +8,7 @@ WorkOSAuthMiddleware and assert the limiter actually fired.
 """
 
 from collections.abc import Awaitable, Callable
+from typing import Annotated
 from unittest.mock import AsyncMock, patch
 
 from fastapi import Depends, FastAPI, Request, Response
@@ -40,26 +41,28 @@ def _build_app() -> FastAPI:
 
     @app.get("/named-user")
     @tiered_rate_limit("generate_image")
-    async def named_user(user: AuthenticatedUser = Depends(get_current_user)) -> dict[str, str]:
+    async def named_user(
+        user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    ) -> dict[str, str]:
         return {"ok": "1"}
 
     @app.get("/named-current-user")
     @tiered_rate_limit("generate_image")
     async def named_current_user(
-        current_user: AuthenticatedUser = Depends(get_current_user),
+        current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
     ) -> dict[str, str]:
         return {"ok": "1"}
 
     @app.get("/named-underscore-user")
     @tiered_rate_limit("generate_image")
     async def named_underscore_user(
-        _user: AuthenticatedUser = Depends(get_current_user),
+        _user: Annotated[AuthenticatedUser, Depends(get_current_user)],
     ) -> dict[str, str]:
         return {"ok": "1"}
 
     @app.get("/named-user-id")
     @tiered_rate_limit("generate_image")
-    async def named_user_id(user_id: str = Depends(get_user_id)) -> dict[str, str]:
+    async def named_user_id(user_id: Annotated[str, Depends(get_user_id)]) -> dict[str, str]:
         return {"ok": "1"}
 
     @app.get("/public")

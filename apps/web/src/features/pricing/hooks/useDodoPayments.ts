@@ -3,19 +3,20 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "@/lib/toast";
 
-import { type CheckoutSource, pricingApi } from "../api/pricingApi";
+import { pricingApi } from "../api/pricingApi";
 import { LAST_CHECKOUT_PRODUCT_KEY } from "../constants";
 import {
   type CheckoutBillingCycle,
   useCheckoutOverlayStore,
 } from "../stores/checkoutOverlayStore";
+import type { WebCheckoutSource } from "../types";
 import { useUserSubscriptionStatus } from "./usePricing";
 
 interface CheckoutOptions {
   /** Where this checkout was started from. Required at every call site: it
    *  rides to the server, which is what splits gate-driven revenue from
    *  pricing-page revenue on `payment:checkout_started`. */
-  source: CheckoutSource;
+  source: WebCheckoutSource;
   discountCode?: string;
 }
 

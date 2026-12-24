@@ -12,11 +12,15 @@ headless Chromium, with no browser fake. Two shipped failure modes are pinned:
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 import io
+from pathlib import Path
+import pickle
 import re
 import struct
 from typing import Any
 
+from filelock import FileLock
 from PIL import Image, ImageStat
 from playwright.async_api import ViewportSize
 import pytest
@@ -34,7 +38,7 @@ from app.services.briefing.edition_email import render_edition_png
 from app.services.briefing.editions import EXPLORER_RENDERER, edition_frame, explorer_render
 from app.services.briefing.editions.artworks import artwork_catalogue
 from app.services.render.chromium import chromium_page
-from app.services.render.image import ImageRenderOptions, render_html_to_image
+from app.services.render.image import ImageRenderOptions, RenderedImage, render_html_to_image
 from tests.briefing_factories import make_brief_item
 
 pytestmark = pytest.mark.asyncio(loop_scope="package")
@@ -367,15 +371,42 @@ def _shipped(family: str, payload: dict[str, Any]) -> BriefingPayload:
     )
 
 
+Shipped = Callable[[str, str], Awaitable[RenderedImage]]
+
+
+@pytest.fixture(scope="session")
+def _renders(tmp_path_factory: pytest.TempPathFactory, worker_id: str) -> Path:
+    """Return the directory every worker of this run keeps its shipped renders in."""
+    base = tmp_path_factory.getbasetemp()
+    renders = (base if worker_id == "master" else base.parent) / "shipped-renders"
+    renders.mkdir(exist_ok=True)
+    return renders
+
+
+@pytest.fixture
+def shipped(_renders: Path) -> Shipped:
+    """Render a family at a density as delivery does, once per run: several tests read the same image."""
+
+    async def render(family: str, density: str) -> RenderedImage:
+        kept = _renders / f"{family}-{density}"
+        with FileLock(f"{kept}.lock"):
+            if not kept.exists():
+                rendered = await render_edition_png(_shipped(family, _DENSITIES[density]), _LINK)
+                kept.write_bytes(pickle.dumps(rendered))
+            return pickle.loads(kept.read_bytes())
+
+    return render
+
+
 @pytest.mark.integration
 @pytest.mark.parametrize("density", sorted(_DENSITIES))
 @pytest.mark.parametrize("family", _ON_A_DESK)
 async def test_a_paper_on_a_desk_is_cropped_tight_with_an_even_margin(
-    family: EditionFamily, density: str
+    family: EditionFamily, density: str, shipped: Shipped
 ) -> None:
     frame = edition_frame(family)
 
-    png = (await render_edition_png(_shipped(family, _DENSITIES[density]), _LINK)).image
+    png = (await shipped(family, density)).image
 
     paper = _clear_margins(png, frame.device_scale_factor, _OPAQUE - 1)
     shadow = _clear_margins(png, frame.device_scale_factor, 0)
@@ -387,10 +418,10 @@ async def test_a_paper_on_a_desk_is_cropped_tight_with_an_even_margin(
 
 @pytest.mark.integration
 @pytest.mark.parametrize("family", _ON_A_DESK)
-async def test_a_paper_on_a_desk_ships_without_its_desk_or_a_cut_shadow(family: str) -> None:
-    image = Image.open(
-        io.BytesIO((await render_edition_png(_shipped(family, _DAILY), _LINK)).image)
-    )
+async def test_a_paper_on_a_desk_ships_without_its_desk_or_a_cut_shadow(
+    family: str, shipped: Shipped
+) -> None:
+    image = Image.open(io.BytesIO((await shipped(family, "normal")).image))
 
     assert image.mode == "RGBA"
     alpha = image.getchannel("A")
@@ -406,10 +437,8 @@ async def test_a_paper_on_a_desk_ships_without_its_desk_or_a_cut_shadow(family: 
 
 @pytest.mark.integration
 @pytest.mark.parametrize("family", _FULL_BLEED)
-async def test_a_full_bleed_family_ships_opaque(family: str) -> None:
-    image = Image.open(
-        io.BytesIO((await render_edition_png(_shipped(family, _DAILY), _LINK)).image)
-    )
+async def test_a_full_bleed_family_ships_opaque(family: str, shipped: Shipped) -> None:
+    image = Image.open(io.BytesIO((await shipped(family, "normal")).image))
 
     assert ImageStat.Stat(image.convert("RGBA").getchannel("A")).extrema == [(_OPAQUE, _OPAQUE)]
 
@@ -418,12 +447,12 @@ async def test_a_full_bleed_family_ships_opaque(family: str) -> None:
 @pytest.mark.parametrize("density", sorted(_DENSITIES))
 @pytest.mark.parametrize("family", _FULL_BLEED)
 async def test_a_full_bleed_family_ships_its_whole_page_and_nothing_more(
-    family: EditionFamily, density: str
+    family: EditionFamily, density: str, shipped: Shipped
 ) -> None:
     frame = edition_frame(family)
     payload = _shipped(family, _DENSITIES[density])
 
-    png = (await render_edition_png(payload, _LINK)).image
+    png = (await shipped(family, density)).image
     page = (
         await render_html_to_image(
             _render_html(family, payload.model_dump()),
@@ -550,9 +579,9 @@ async def test_an_empty_brief_draws_no_block_and_no_heading(family: EditionFamil
 
 @pytest.mark.integration
 @pytest.mark.parametrize("family", _FAMILIES)
-async def test_every_family_marks_where_its_letter_folds(family: str) -> None:
+async def test_every_family_marks_where_its_letter_folds(family: str, shipped: Shipped) -> None:
     """The chat letter folds at the template's marker, a gap after the header, not mid-line."""
-    rendered = await render_edition_png(_shipped(family, _DENSITIES[sorted(_DENSITIES)[0]]), _LINK)
+    rendered = await shipped(family, "busy")
 
     assert rendered.fold is not None, f"{family} has no fold marker"
     assert 0.05 < rendered.fold < 0.8, f"{family} folds at {rendered.fold:.2f} of its height"
@@ -560,9 +589,11 @@ async def test_every_family_marks_where_its_letter_folds(family: str) -> None:
 
 @pytest.mark.integration
 @pytest.mark.parametrize("family", _ON_A_DESK)
-async def test_a_family_on_a_desk_records_where_its_paper_lies(family: str) -> None:
+async def test_a_family_on_a_desk_records_where_its_paper_lies(
+    family: str, shipped: Shipped
+) -> None:
     """The letter and the unfold crop to this box, so no desk shows around the paper."""
-    rendered = await render_edition_png(_shipped(family, _DENSITIES[sorted(_DENSITIES)[0]]), _LINK)
+    rendered = await shipped(family, "busy")
 
     assert rendered.paper is not None, f"{family} has no paper marker"
     left, top, right, bottom = rendered.paper
@@ -582,9 +613,11 @@ _ONE_SHEET = sorted(set(_ON_A_DESK) - {EditionFamily.POSTAL})
 
 @pytest.mark.integration
 @pytest.mark.parametrize("family", _ONE_SHEET)
-async def test_a_turned_sheets_paper_box_holds_no_desk_along_its_edges(family: str) -> None:
+async def test_a_turned_sheets_paper_box_holds_no_desk_along_its_edges(
+    family: str, shipped: Shipped
+) -> None:
     """A sheet set at an angle is cut to the level box inside it, not the box around it."""
-    rendered = await render_edition_png(_shipped(family, _DAILY), _LINK)
+    rendered = await shipped(family, "normal")
     assert rendered.paper is not None
     alpha = Image.open(io.BytesIO(rendered.image)).convert("RGBA").getchannel("A")
     left, top, right, bottom = (

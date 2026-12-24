@@ -27,7 +27,7 @@ interface FirstCellProps {
   onToggle: () => void;
 }
 
-function FirstCell({ row, isOpen, onToggle }: FirstCellProps) {
+function FirstCell({ row, isOpen, onToggle }: Readonly<FirstCellProps>) {
   const label = row.cells[0]?.value ?? "";
   if (row.kind === "child") return <span className="pl-6">{label}</span>;
   if (!row.hasDetails) return <>{label}</>;

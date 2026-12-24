@@ -193,7 +193,9 @@ interface FounderLetterProps {
   hidden?: boolean;
 }
 
-export function FounderLetter({ hidden = false }: FounderLetterProps) {
+export function FounderLetter({
+  hidden = false,
+}: Readonly<FounderLetterProps>) {
   const {
     firstName,
     dismissed,

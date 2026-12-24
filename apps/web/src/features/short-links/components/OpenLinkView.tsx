@@ -16,10 +16,10 @@ import { PublicLinkView } from "./PublicLinkView";
 export function OpenLinkView({
   slug,
   envelope,
-}: {
+}: Readonly<{
   slug: string;
   envelope: LinkEnvelope;
-}) {
+}>) {
   const [ownerEnvelope, setOwnerEnvelope] = useState<LinkEnvelope | null>(null);
 
   useEffect(() => {

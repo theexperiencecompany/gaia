@@ -12,7 +12,7 @@ from collections.abc import (
     Sequence,
 )
 from contextlib import ExitStack, asynccontextmanager, contextmanager
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, tzinfo
 import hashlib
 import hmac
 from http.cookies import Morsel, SimpleCookie
@@ -26,7 +26,7 @@ import socket
 import sys
 import time
 from types import ModuleType, SimpleNamespace
-from typing import Any, ClassVar, ParamSpec, TypedDict, TypeVar, cast
+from typing import Any, ClassVar, ParamSpec, Self, TypedDict, TypeVar, cast, override
 from unittest.mock import AsyncMock, MagicMock, NonCallableMock, _Call, patch
 from urllib.parse import urlsplit, urlunsplit
 import zoneinfo
@@ -77,6 +77,7 @@ from app.constants.chat import ConversationSource
 from app.constants.db import LANGGRAPH_SETUP_LOCK_ID
 from app.constants.trigger_gates import GateKind
 import app.db.postgresql as postgresql_module
+from app.db.redis import redis_cache
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.conversations import conversation_repository
@@ -150,6 +151,22 @@ def arq_over(server: fakeredis.aioredis.FakeRedis) -> ArqRedis:
 async def disconnect_pool(client: fakeredis.aioredis.FakeRedis) -> None:
     """Disconnect an async client's connection pool."""
     await cast(ConnectionPool, client.connection_pool).disconnect()
+
+
+def clock_at(moment: datetime) -> type[datetime]:
+    """Build a datetime class whose now() is always moment, for a module that must ask for it in UTC.
+
+    freezegun walks every loaded module to do this, which takes minutes with the app imported.
+    """
+
+    class _Clock(datetime):
+        @classmethod
+        @override
+        def now(cls, tz: tzinfo | None = None) -> Self:
+            assert tz is UTC
+            return cls.fromtimestamp(moment.timestamp(), tz)
+
+    return _Clock
 
 
 def last_await(mock: AsyncMock) -> _Call:
@@ -1411,3 +1428,42 @@ def overlapping(
         return result
 
     return meet
+
+
+class DroppingPubSub:
+    """A subscription that acknowledges, hands out its queued messages, then loses its connection."""
+
+    def __init__(self, messages: list[object], *, hang: bool = False) -> None:
+        self._messages = [{"type": "subscribe", "data": 1}, *messages]
+        self._hang = hang
+        self.subscribed: list[str] = []
+        self.closed = False
+
+    async def subscribe(self, channel: str) -> None:
+        self.subscribed.append(channel)
+
+    async def get_message(self, *, timeout: float | None) -> object:
+        # A real read that waits forever suspends; one that polls would starve this test.
+        assert timeout is None
+        if self._messages:
+            return self._messages.pop(0)
+        if self._hang:
+            await asyncio.Event().wait()
+        raise ConnectionError("connection lost")
+
+    async def aclose(self) -> None:
+        self.closed = True
+        raise RuntimeError("socket already closed")
+
+
+@contextmanager
+def subscriptions(*pubsubs: DroppingPubSub) -> Generator[None]:
+    """Hand out one of pubsubs per subscribe, in order."""
+    queue = list(pubsubs)
+
+    class Client:
+        def pubsub(self) -> DroppingPubSub:
+            return queue.pop(0)
+
+    with patch.object(redis_cache, "redis", Client()):
+        yield

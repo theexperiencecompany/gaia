@@ -7,11 +7,12 @@
 "use client";
 
 import { Spinner } from "@heroui/react";
+import { LINE_CHOREOGRAPHY } from "@shared/onboarding/hooks/useTypedLines";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 
 import { EASE_OUT_QUART } from "../constants/motion";
-import { LINE_CHOREOGRAPHY, useTypedLines } from "../hooks/useTypedLines";
+import { useTypedLines } from "../hooks/useTypedLines";
 import { OnboardingBotBubble } from "./OnboardingBotBubble";
 
 interface OnboardingPacedBubblesProps {
@@ -26,7 +27,7 @@ export function OnboardingPacedBubbles({
   lines,
   revealKey,
   instant = false,
-}: OnboardingPacedBubblesProps) {
+}: Readonly<OnboardingPacedBubblesProps>) {
   const phase = useTypedLines(lines.length, revealKey, instant);
   const showLines = phase !== "typing";
   return (

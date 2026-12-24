@@ -1,6 +1,6 @@
 import type {
   CreateSubscriptionResponse,
-  DodoWebhookAckResponse,
+  PaymentWebhookAckResponse,
   PlanResponse,
   SubscriptionDocument,
   UserSubscriptionStatus,
@@ -24,7 +24,7 @@ export type SubscriptionRow = Pick<
   "dodo_subscription_id" | "user_id" | "status" | "product_id"
 >;
 
-export type WebhookAck = DodoWebhookAckResponse;
+export type WebhookAck = PaymentWebhookAckResponse;
 
 export interface WebhookDelivery {
   httpStatus: number;

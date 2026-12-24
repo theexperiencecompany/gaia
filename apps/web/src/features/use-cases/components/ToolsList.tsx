@@ -15,7 +15,7 @@ interface ToolsListProps {
   tools: Tool[];
 }
 
-export default function ToolsList({ tools }: ToolsListProps) {
+export default function ToolsList({ tools }: Readonly<ToolsListProps>) {
   const [isExpanded, setIsExpanded] = useState(false);
 
   if (!tools || tools.length === 0) return null;

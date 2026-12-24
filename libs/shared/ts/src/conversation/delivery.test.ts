@@ -62,6 +62,17 @@ describe("delivering messages", () => {
     phone = device();
   });
 
+  it("sends at once after a reset, though a message from before it was never answered", async () => {
+    phone.say("one");
+    await settle();
+
+    phone.delivery.reset();
+    phone.say("two");
+    await settle();
+
+    expect(phone.posts.map(({ id }) => id)).toEqual(["one-1", "two-2"]);
+  });
+
   it("holds a second quick message until the server has the first", async () => {
     phone.say("one");
     phone.say("two");

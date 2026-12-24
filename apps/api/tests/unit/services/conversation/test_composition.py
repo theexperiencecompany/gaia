@@ -273,3 +273,17 @@ async def test_a_cancel_carries_who_asked_for_the_stop_to_the_run() -> None:
         )
 
     cancelled.assert_awaited_once_with("c1", USER_ID, ("t1",), approval_ids=("a1",), by=StopBy.GAIA)
+
+
+async def test_a_settled_exchange_is_indexed_beside_the_step() -> None:
+    index, spawned = AsyncMock(), MagicMock()
+    with (
+        patch.object(composition, "index_chat", index),
+        patch.object(composition, "spawn_logged_task", spawned),
+    ):
+        await _effects().remember("c-1", USER_ID)
+        await spawned.call_args.args[1]
+
+    index.assert_awaited_once_with("c-1", USER_ID)
+    assert spawned.call_args.args[0] == "memory_index_chat"
+    assert spawned.call_args.kwargs == {"conversation_id": "c-1"}

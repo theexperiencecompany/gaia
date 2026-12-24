@@ -26,7 +26,7 @@ export function DraftEditor({
   approval,
   isOpen,
   onOpenChange,
-}: DraftEditorProps) {
+}: Readonly<DraftEditorProps>) {
   if (!isOpen) return null;
   return (
     <WorkflowModal

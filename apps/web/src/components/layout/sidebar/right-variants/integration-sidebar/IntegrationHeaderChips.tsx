@@ -31,7 +31,7 @@ export function IntegrationHeaderChips({
   isConnected,
   isOwnIntegration,
   isForkedIntegration,
-}: IntegrationHeaderChipsProps) {
+}: Readonly<IntegrationHeaderChipsProps>) {
   const currentUser = useCurrentUser();
 
   return (

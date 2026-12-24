@@ -8,7 +8,7 @@ import { type FAQItem, getAllFAQs } from "@/lib/faq";
 
 const accordionStyles = accordionVariants();
 
-export function FAQAccordion({ faqs }: { faqs?: FAQItem[] }) {
+export function FAQAccordion({ faqs }: Readonly<{ faqs?: FAQItem[] }>) {
   const faqItems = faqs ?? getAllFAQs();
 
   return (

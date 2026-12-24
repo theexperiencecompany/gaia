@@ -5,6 +5,7 @@ import { Tag01Icon } from "@icons";
 import { modalVariants } from "@/components/shared/controlVariants";
 import { useUpgradeModal } from "../hooks/useUpgradeModal";
 import { UpgradeModalOffer, UpgradeModalPlanPicker } from "./UpgradeModalModes";
+import { UpgradeModalPaymentFailed } from "./UpgradeModalPaymentFailed";
 
 interface DiscountBannerProps {
   discountCode: string | null | undefined;
@@ -14,7 +15,7 @@ interface DiscountBannerProps {
 export function DiscountBanner({
   discountCode,
   discountPercent,
-}: DiscountBannerProps) {
+}: Readonly<DiscountBannerProps>) {
   if (!discountCode) return null;
 
   return (
@@ -61,10 +62,14 @@ export function UpgradeModal() {
     checkoutPhase,
     handleSubscribe,
     logout,
-    isOnboardingRoute,
+    paymentFailed,
+    isHidden,
   } = useUpgradeModal();
 
-  if (isOnboardingRoute) return null;
+  if (isHidden) return null;
+
+  // Whatever opened it, someone with a failed payment is never shown plans to buy.
+  const showsPlans = dismissible && !paymentFailed;
 
   const discountBanner = (
     <DiscountBanner
@@ -86,13 +91,13 @@ export function UpgradeModal() {
         isKeyboardDismissDisabled={!dismissible}
       >
         <Modal.Container
-          size={dismissible ? "full" : "lg"}
-          className={dismissible ? "overflow-hidden" : undefined}
+          size={showsPlans ? "full" : "lg"}
+          className={showsPlans ? "overflow-hidden" : undefined}
         >
           <Modal.Dialog
             className={modalVariants({
-              size: dismissible ? undefined : "xl",
-              className: `outline-none${dismissible ? "" : " p-4"}`,
+              size: showsPlans ? undefined : "xl",
+              className: `outline-none${showsPlans ? "" : " p-4"}`,
             })}
           >
             {dismissible && (
@@ -101,11 +106,17 @@ export function UpgradeModal() {
                 className="top-3 right-3 hover:bg-zinc-800 hover:text-white"
               />
             )}
-            {dismissible ? (
+            {showsPlans ? (
               <UpgradeModalPlanPicker
                 offerMessage={offerMessage}
                 discountBanner={discountBanner}
                 plans={plans}
+              />
+            ) : paymentFailed ? (
+              <UpgradeModalPaymentFailed
+                copy={copy}
+                onFix={handleSubscribe}
+                onLogout={logout}
               />
             ) : (
               <UpgradeModalOffer

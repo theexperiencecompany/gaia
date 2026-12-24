@@ -17,11 +17,11 @@ from app.constants.log_tags import LogTag
 from app.constants.payments import WEBHOOK_ROW_WAIT_MAX, SubscriptionWorkflowSync
 from app.db.unit_of_work import AfterCommitError, unit_of_work
 from app.models.outbox_models import SubscriptionAutomationSync, SubscriptionWelcomeEmail
-from app.models.payment_models import ProcessedWebhookUpdate, SubscriptionDocument
+from app.models.payment_models import ProcessedWebhookUpdate, Seller, SubscriptionDocument
 from app.models.webhook_models import (
     DodoWebhookEvent,
     DodoWebhookEventType,
-    DodoWebhookProcessingResult,
+    PaymentDeliveryResult,
     WebhookProcessingStatus,
 )
 from app.services.payments.payment_webhook_service import PaymentWebhookService
@@ -53,6 +53,7 @@ from tests.unit.services.conftest import (
 )
 
 MODULE = "app.services.payments.payment_webhook_service"
+DELIVERY_MODULE = "app.services.payments.webhook_delivery"
 #: A real-shaped id with no users row, so a lookup would miss it.
 UNRESOLVED_USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 
@@ -61,7 +62,7 @@ def _now_iso() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-OWED_WELCOME = SubscriptionWelcomeEmail(user_id=FAKE_USER_ID, dodo_subscription_id="sub_xyz789")
+OWED_WELCOME = SubscriptionWelcomeEmail(user_id=FAKE_USER_ID, subscription_id="sub_xyz789")
 OWED_PAUSE = SubscriptionAutomationSync(user_id=FAKE_USER_ID, sync=SubscriptionWorkflowSync.PAUSE)
 
 
@@ -322,7 +323,7 @@ class TestProcessWebhookIdempotency:
     def test_the_recorded_outcome_carries_every_field_of_the_result(self):
         from app.services.payments.payment_webhook_service import _outcome_of
 
-        result = DodoWebhookProcessingResult(
+        result = PaymentDeliveryResult(
             event_type="payment.succeeded",
             status="processed",
             message="ok",
@@ -352,7 +353,9 @@ class TestProcessWebhookIdempotency:
         """Drift guard: an unknown Dodo event type failed validation live (subscription.updated, 2026-09-06)."""
         sdk_types = set(get_args(WebhookEventType))
         ours = {member.value for member in DodoWebhookEventType}
-        assert ours == sdk_types
+        # Dodo sends this one; the pinned SDK predates it.
+        assert ours - sdk_types == {"subscription.reactivated"}
+        assert sdk_types <= ours
 
     async def test_an_event_we_do_not_act_on_is_ignored_not_failed(
         self,
@@ -427,7 +430,7 @@ class TestProcessWebhookLogFields:
     ):
         event_data = _make_webhook_event("payment.succeeded", PAYMENT_DATA_PAYLOAD)
 
-        with patch(f"{MODULE}.schedule_account_sync"):
+        with patch(f"{DELIVERY_MODULE}.schedule_account_sync"):
             async with captured_wide_event() as wide:
                 await webhook_service.process_webhook(event_data, "wh_log_pay")
 
@@ -472,7 +475,7 @@ class TestProcessWebhookLogFields:
     ):
         event_data = _make_webhook_event("payment.succeeded", PAYMENT_DATA_PAYLOAD)
 
-        with patch(f"{MODULE}.schedule_account_sync") as sync:
+        with patch(f"{DELIVERY_MODULE}.schedule_account_sync") as sync:
             result = await webhook_service.process_webhook(event_data, "wh_sync")
 
         assert result.status == "processed"
@@ -488,7 +491,7 @@ class TestProcessWebhookLogFields:
         payload = {key: value for key, value in PAYMENT_DATA_PAYLOAD.items() if key != "metadata"}
         event_data = _make_webhook_event("payment.succeeded", payload)
 
-        with patch(f"{MODULE}.schedule_account_sync") as sync:
+        with patch(f"{DELIVERY_MODULE}.schedule_account_sync") as sync:
             result = await webhook_service.process_webhook(event_data, "wh_no_meta")
 
         assert result.status == "processed"
@@ -533,6 +536,7 @@ class TestHandlePaymentSucceeded:
         mock_payment_capture.assert_called_once_with(
             UserId(FAKE_USER_ID),
             PaymentSucceeded(
+                seller="dodo",
                 payment_id="pay_001",
                 amount=PAYMENT_DATA_PAYLOAD["total_amount"] / 100,
                 currency=PAYMENT_DATA_PAYLOAD["currency"],
@@ -620,6 +624,7 @@ class TestHandlePaymentSucceeded:
         mock_payment_capture.assert_called_once_with(
             UserId(FAKE_USER_ID),
             PaymentSucceeded(
+                seller="dodo",
                 payment_id="pay_001",
                 amount=10.0,
                 currency="USD",
@@ -769,7 +774,7 @@ class TestHandleSubscriptionActive:
 
     @pytest.fixture(autouse=True)
     def _no_row_yet(self, mock_webhook_subscription_repository):
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(return_value=None)
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(return_value=None)
 
     async def test_creates_subscription_record(
         self,
@@ -786,9 +791,9 @@ class TestHandleSubscriptionActive:
         assert result.status == "processed"
         assert result.message == "Subscription activated"
         assert result.subscription_id == "sub_xyz789"
-        mock_webhook_subscription_repository.create.assert_awaited_once()
+        mock_webhook_subscription_repository.create_if_absent.assert_awaited_once()
 
-    async def test_a_redelivery_for_the_recorded_state_writes_nothing(
+    async def test_a_redelivery_for_the_recorded_state_moves_only_the_clock(
         self,
         webhook_service,
         mock_processed_webhook_repository,
@@ -797,7 +802,7 @@ class TestHandleSubscriptionActive:
         owed,
         mock_track_subscription,
     ):
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(
             return_value=_row(
                 customer_id=SUBSCRIPTION_DATA_PAYLOAD["customer"]["customer_id"],
                 next_billing_date=datetime.fromisoformat(
@@ -814,8 +819,9 @@ class TestHandleSubscriptionActive:
 
         assert result.status == "processed"
         assert result.message == "Subscription already in this state"
-        mock_webhook_subscription_repository.create.assert_not_awaited()
-        mock_webhook_subscription_repository.apply_update_by_dodo_id.assert_not_awaited()
+        mock_webhook_subscription_repository.create_if_absent.assert_not_awaited()
+        update = mock_webhook_subscription_repository.apply_update_by_seller_id.await_args.args[2]
+        assert update.model_fields_set == {"last_event_at"}
 
     async def test_finds_user_by_email_when_user_id_missing(
         self,
@@ -899,7 +905,7 @@ class TestHandleSubscriptionActive:
         mock_track_subscription,
     ):
         """If the repository create fails, the webhook returns a failed result."""
-        mock_webhook_subscription_repository.create = AsyncMock(
+        mock_webhook_subscription_repository.create_if_absent = AsyncMock(
             side_effect=Exception("insert failed")
         )
         event_data = _make_webhook_event("subscription.active", SUBSCRIPTION_DATA_PAYLOAD)
@@ -942,9 +948,9 @@ class TestHandleSubscriptionRenewed:
 
         assert result.status == "processed"
         assert result.message == "Subscription renewed"
-        mock_webhook_subscription_repository.apply_update_by_dodo_id.assert_awaited_once()
-        update_call = mock_webhook_subscription_repository.apply_update_by_dodo_id.call_args
-        set_data = update_call.args[1].model_dump(exclude_unset=True)
+        mock_webhook_subscription_repository.apply_update_by_seller_id.assert_awaited_once()
+        update_call = mock_webhook_subscription_repository.apply_update_by_seller_id.call_args
+        set_data = update_call.args[2].model_dump(exclude_unset=True)
         assert set_data["next_billing_date"] == datetime.fromisoformat(
             SUBSCRIPTION_DATA_PAYLOAD["next_billing_date"]
         )
@@ -962,7 +968,7 @@ class TestHandleSubscriptionRenewed:
         mock_track_subscription,
     ):
         """Passing None still marks the field in model_fields_set, so exclude_unset=True would emit it as null anyway."""
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(
             return_value=_row(status="on_hold")
         )
         payload = {
@@ -975,8 +981,8 @@ class TestHandleSubscriptionRenewed:
         result = await webhook_service.process_webhook(event_data, "wh_renew_nulls")
 
         assert result.status == "processed"
-        update_call = mock_webhook_subscription_repository.apply_update_by_dodo_id.call_args
-        set_data = update_call.args[1].model_dump(exclude_unset=True)
+        update_call = mock_webhook_subscription_repository.apply_update_by_seller_id.call_args
+        set_data = update_call.args[2].model_dump(exclude_unset=True)
         assert set_data["status"] == "active"
         assert "next_billing_date" not in set_data
         assert "previous_billing_date" not in set_data
@@ -989,7 +995,7 @@ class TestHandleSubscriptionRenewed:
         mock_track_subscription,
     ):
         """A renewal with no matching row is a mirror failure, not a renewal — see TestAFailedHandlerReleasesItsClaim for the cost."""
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(return_value=None)
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(return_value=None)
         event_data = _make_webhook_event("subscription.renewed", SUBSCRIPTION_DATA_PAYLOAD)
         event_data["timestamp"] = _now_iso()
 
@@ -1012,8 +1018,8 @@ class TestHandleSubscriptionRenewed:
         # WHICH subscription was read: the owner comes off that row, so a lost
         # id would attribute the renewal to whatever a None lookup returns.
         assert {
-            c.args for c in mock_webhook_subscription_repository.get_by_dodo_id.await_args_list
-        } == {("sub_xyz789",)}
+            c.args for c in mock_webhook_subscription_repository.get_by_seller_id.await_args_list
+        } == {(Seller.DODO, "sub_xyz789")}
         mock_track_subscription.assert_called_once()
         user_id, event = mock_track_subscription.call_args.args
         assert user_id == UserId(FAKE_USER_ID)
@@ -1036,8 +1042,8 @@ class TestHandleSubscriptionCancelled:
 
         assert result.status == "processed"
         assert "cancelled" in result.message.lower()
-        update_call = mock_webhook_subscription_repository.apply_update_by_dodo_id.call_args
-        set_data = update_call.args[1].model_dump(exclude_unset=True)
+        update_call = mock_webhook_subscription_repository.apply_update_by_seller_id.call_args
+        set_data = update_call.args[2].model_dump(exclude_unset=True)
         assert set_data["status"] == "cancelled"
 
     async def test_includes_cancelled_at_when_present(
@@ -1055,8 +1061,8 @@ class TestHandleSubscriptionCancelled:
 
         await webhook_service.process_webhook(event_data, "wh_cancel_sub_002")
 
-        update_call = mock_webhook_subscription_repository.apply_update_by_dodo_id.call_args
-        set_data = update_call.args[1].model_dump(exclude_unset=True)
+        update_call = mock_webhook_subscription_repository.apply_update_by_seller_id.call_args
+        set_data = update_call.args[2].model_dump(exclude_unset=True)
         assert set_data["cancelled_at"] == datetime(2025, 6, 15, tzinfo=UTC)
 
     async def test_no_cancelled_at_when_absent(
@@ -1071,8 +1077,8 @@ class TestHandleSubscriptionCancelled:
 
         await webhook_service.process_webhook(event_data, "wh_cancel_sub_003")
 
-        update_call = mock_webhook_subscription_repository.apply_update_by_dodo_id.call_args
-        set_data = update_call.args[1].model_dump(exclude_unset=True)
+        update_call = mock_webhook_subscription_repository.apply_update_by_seller_id.call_args
+        set_data = update_call.args[2].model_dump(exclude_unset=True)
         assert "cancelled_at" not in set_data
 
     async def test_tracks_cancellation_analytics(
@@ -1087,13 +1093,16 @@ class TestHandleSubscriptionCancelled:
         await webhook_service.process_webhook(event_data, "wh_cancel_sub_004")
 
         assert {
-            c.args for c in mock_webhook_subscription_repository.get_by_dodo_id.await_args_list
-        } == {("sub_xyz789",)}
+            c.args for c in mock_webhook_subscription_repository.get_by_seller_id.await_args_list
+        } == {(Seller.DODO, "sub_xyz789")}
         mock_track_subscription.assert_called_once()
         mock_track_subscription.assert_called_once_with(
             UserId(FAKE_USER_ID),
             SubscriptionCancelled(
-                subscription_id="sub_xyz789", product_id="prod_abc123", billing_interval="month"
+                seller="dodo",
+                subscription_id="sub_xyz789",
+                product_id="prod_abc123",
+                billing_interval="month",
             ),
         )
 
@@ -1115,8 +1124,8 @@ class TestHandleSubscriptionCancelled:
 
         await webhook_service.process_webhook(event_data, "wh_cancel_sub_005")
 
-        update_call = mock_webhook_subscription_repository.apply_update_by_dodo_id.call_args
-        set_data = update_call.args[1].model_dump(exclude_unset=True)
+        update_call = mock_webhook_subscription_repository.apply_update_by_seller_id.call_args
+        set_data = update_call.args[2].model_dump(exclude_unset=True)
         # Status is deliberately NOT in the update — only the flag records the
         # scheduled cancellation. A later `subscription.expired` flips status.
         assert "status" not in set_data
@@ -1140,8 +1149,8 @@ class TestHandleSubscriptionCancelled:
 
         await webhook_service.process_webhook(event_data, "wh_cancel_sub_006")
 
-        update_call = mock_webhook_subscription_repository.apply_update_by_dodo_id.call_args
-        set_data = update_call.args[1].model_dump(exclude_unset=True)
+        update_call = mock_webhook_subscription_repository.apply_update_by_seller_id.call_args
+        set_data = update_call.args[2].model_dump(exclude_unset=True)
         assert "status" not in set_data
         assert set_data["cancel_at_next_billing_date"] is True
 
@@ -1192,8 +1201,8 @@ class TestHandleSubscriptionExpired:
 
         assert result.status == "processed"
         assert "expired" in result.message.lower()
-        update_call = mock_webhook_subscription_repository.apply_update_by_dodo_id.call_args
-        set_data = update_call.args[1].model_dump(exclude_unset=True)
+        update_call = mock_webhook_subscription_repository.apply_update_by_seller_id.call_args
+        set_data = update_call.args[2].model_dump(exclude_unset=True)
         assert set_data["status"] == "expired"
 
     async def test_tracks_expiry_analytics(
@@ -1208,13 +1217,16 @@ class TestHandleSubscriptionExpired:
         await webhook_service.process_webhook(event_data, "wh_expire_002")
 
         assert {
-            c.args for c in mock_webhook_subscription_repository.get_by_dodo_id.await_args_list
-        } == {("sub_xyz789",)}
+            c.args for c in mock_webhook_subscription_repository.get_by_seller_id.await_args_list
+        } == {(Seller.DODO, "sub_xyz789")}
         mock_track_subscription.assert_called_once()
         mock_track_subscription.assert_called_once_with(
             UserId(FAKE_USER_ID),
             SubscriptionExpired(
-                subscription_id="sub_xyz789", product_id="prod_abc123", billing_interval="month"
+                seller="dodo",
+                subscription_id="sub_xyz789",
+                product_id="prod_abc123",
+                billing_interval="month",
             ),
         )
 
@@ -1240,7 +1252,7 @@ class TestHandleSubscriptionExpired:
         owed,
     ):
         """With no user to resolve, nothing is deactivated instead of raising on a None id."""
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(return_value=None)
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(return_value=None)
         event_data = _make_webhook_event("subscription.expired", SUBSCRIPTION_DATA_PAYLOAD)
 
         await webhook_service.process_webhook(event_data, "wh_expire_004")
@@ -1263,8 +1275,8 @@ class TestHandleSubscriptionFailed:
 
         assert result.status == "processed"
         assert "failed" in result.message.lower()
-        update_call = mock_webhook_subscription_repository.apply_update_by_dodo_id.call_args
-        set_data = update_call.args[1].model_dump(exclude_unset=True)
+        update_call = mock_webhook_subscription_repository.apply_update_by_seller_id.call_args
+        set_data = update_call.args[2].model_dump(exclude_unset=True)
         assert set_data["status"] == "failed"
 
     async def test_deactivates_this_users_workflows(
@@ -1295,8 +1307,8 @@ class TestHandleSubscriptionOnHold:
 
         assert result.status == "processed"
         assert "on hold" in result.message.lower()
-        update_call = mock_webhook_subscription_repository.apply_update_by_dodo_id.call_args
-        set_data = update_call.args[1].model_dump(exclude_unset=True)
+        update_call = mock_webhook_subscription_repository.apply_update_by_seller_id.call_args
+        set_data = update_call.args[2].model_dump(exclude_unset=True)
         assert set_data["status"] == "on_hold"
 
     async def test_deactivates_this_users_workflows(
@@ -1321,7 +1333,7 @@ class TestHandleSubscriptionPlanChanged:
         mock_processed_webhook_repository,
         mock_webhook_subscription_repository,
     ):
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(
             return_value=_row(product_id="prod_old", quantity=2, recurring_pre_tax_amount=1)
         )
         event_data = _make_webhook_event("subscription.plan_changed", SUBSCRIPTION_DATA_PAYLOAD)
@@ -1329,8 +1341,8 @@ class TestHandleSubscriptionPlanChanged:
 
         assert result.status == "processed"
         assert "plan changed" in result.message.lower()
-        update_call = mock_webhook_subscription_repository.apply_update_by_dodo_id.call_args
-        set_data = update_call.args[1].model_dump(exclude_unset=True)
+        update_call = mock_webhook_subscription_repository.apply_update_by_seller_id.call_args
+        set_data = update_call.args[2].model_dump(exclude_unset=True)
         assert set_data["product_id"] == "prod_abc123"
         assert set_data["quantity"] == 1
         assert set_data["recurring_pre_tax_amount"] == 999
@@ -1382,6 +1394,7 @@ class TestPaymentWebhookServiceInit:
             DodoWebhookEventType.SUBSCRIPTION_FAILED,
             DodoWebhookEventType.SUBSCRIPTION_ON_HOLD,
             DodoWebhookEventType.SUBSCRIPTION_PLAN_CHANGED,
+            DodoWebhookEventType.SUBSCRIPTION_REACTIVATED,
         }
 
 
@@ -1390,9 +1403,7 @@ class TestWebhookAccountSync:
 
     @pytest.fixture
     def mock_schedule_sync(self):
-        with patch(
-            "app.services.payments.payment_webhook_service.schedule_account_sync"
-        ) as mock_fn:
+        with patch("app.services.payments.webhook_delivery.schedule_account_sync") as mock_fn:
             yield mock_fn
 
     async def test_processed_event_schedules_sync_for_the_metadata_user(
@@ -1418,7 +1429,7 @@ class TestWebhookAccountSync:
         mock_schedule_sync,
     ):
         """Only processed billing changes refresh the projection — a failed handler must not, even with a user id in the payload."""
-        failed = DodoWebhookProcessingResult(
+        failed = PaymentDeliveryResult(
             event_type=DodoWebhookEventType.PAYMENT_SUCCEEDED.value,
             status="failed",
             message="handler declined",
@@ -1475,7 +1486,7 @@ class TestAnEffectThatFailsAfterTheCommit:
         event_data = _make_webhook_event("payment.succeeded", PAYMENT_DATA_PAYLOAD)
         webhook_service.handlers = {}
 
-        with patch(f"{MODULE}.unit_of_work", _unit_whose_effects_fail):
+        with patch(f"{DELIVERY_MODULE}.unit_of_work", _unit_whose_effects_fail):
             result = await webhook_service.process_webhook(event_data, "wh_effect_fails")
 
         assert result.status == WebhookProcessingStatus.IGNORED
@@ -1487,7 +1498,7 @@ class TestAnEffectThatFailsAfterTheCommit:
         mock_processed_webhook_repository.claim = AsyncMock(return_value=False)
         event_data = _make_webhook_event("payment.succeeded", PAYMENT_DATA_PAYLOAD)
 
-        with patch(f"{MODULE}.unit_of_work", _unit_whose_effects_fail):
+        with patch(f"{DELIVERY_MODULE}.unit_of_work", _unit_whose_effects_fail):
             with pytest.raises(AfterCommitError):
                 await webhook_service.process_webhook(event_data, "wh_effect_fails_early")
 
@@ -1496,7 +1507,7 @@ class TestAHandlerThatFailedIsOnTheRecord:
     async def test_a_failed_handler_is_logged_with_its_reason_for_the_retry(
         self, webhook_service, mock_processed_webhook_repository, mock_payment_capture
     ):
-        failed = DodoWebhookProcessingResult(
+        failed = PaymentDeliveryResult(
             event_type=DodoWebhookEventType.PAYMENT_SUCCEEDED.value,
             status=WebhookProcessingStatus.FAILED,
             message="handler declined",
@@ -1573,6 +1584,7 @@ class TestAFailedHandlerReleasesItsClaim:
             "subscription.failed",
             "subscription.on_hold",
             "subscription.plan_changed",
+            "subscription.reactivated",
         ],
     )
     @pytest.mark.regression
@@ -1587,7 +1599,7 @@ class TestAFailedHandlerReleasesItsClaim:
     ):
         """Sentry GAIA-BACKEND-44T/44V: Dodo sends subscription.renewed ~270ms before subscription.active; asking for the redelivery is the plan, not an error."""
         webhook_id = f"wh_{event_type}_unmatched"
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(return_value=None)
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(return_value=None)
         event_data = _make_webhook_event(event_type, SUBSCRIPTION_DATA_PAYLOAD)
         event_data["timestamp"] = _now_iso()
 
@@ -1601,7 +1613,7 @@ class TestAFailedHandlerReleasesItsClaim:
         assert "errors" not in wide
         assert wide["warnings"] == [
             {
-                "msg": f"{LogTag.PAYMENT} Webhook arrived before its subscription was activated; nothing kept for Dodo's redelivery",
+                "msg": f"{LogTag.PAYMENT} Webhook arrived before its subscription was activated; nothing kept for the redelivery",
                 "webhook_id": webhook_id,
                 "event_type": event_type,
             },
@@ -1730,7 +1742,7 @@ class TestAPermanentFailureIsAbandonedNotRetried:
         mock_webhook_subscription_repository,
         mock_webhook_user_repository,
     ) -> None:
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(return_value=None)
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(return_value=None)
         mock_webhook_user_repository.get_by_email = AsyncMock(return_value=None)
         payload = {**SUBSCRIPTION_DATA_PAYLOAD, "metadata": {}}
         event_data = _make_webhook_event("subscription.active", payload)
@@ -1748,7 +1760,7 @@ class TestAPermanentFailureIsAbandonedNotRetried:
         mock_webhook_subscription_repository,
     ) -> None:
         """subscription.active is its own delivery with its own retries, so a row-less renewal is still owed a retry."""
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(return_value=None)
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(return_value=None)
         event_data = _make_webhook_event("subscription.renewed", SUBSCRIPTION_DATA_PAYLOAD)
         event_data["timestamp"] = _now_iso()
 
@@ -1764,12 +1776,12 @@ class TestAPermanentFailureIsAbandonedNotRetried:
         mock_webhook_subscription_repository,
     ) -> None:
         """The bound is strictly "older than"; an event exactly one hour old still gets its retry."""
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(return_value=None)
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(return_value=None)
         now = datetime(2025, 6, 1, 12, 0, 0, tzinfo=UTC)
         event_data = _make_webhook_event("subscription.renewed", SUBSCRIPTION_DATA_PAYLOAD)
         event_data["timestamp"] = (now - WEBHOOK_ROW_WAIT_MAX).strftime("%Y-%m-%dT%H:%M:%SZ")
 
-        with patch(f"{MODULE}.datetime") as frozen:
+        with patch(f"{DELIVERY_MODULE}.datetime") as frozen:
             frozen.now.return_value = now
             result = await webhook_service.process_webhook(event_data, "wh_renew_edge")
 
@@ -1781,7 +1793,7 @@ class TestAPermanentFailureIsAbandonedNotRetried:
         mock_processed_webhook_repository,
         mock_webhook_subscription_repository,
     ) -> None:
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(return_value=None)
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(return_value=None)
         event_data = _make_webhook_event("subscription.renewed", SUBSCRIPTION_DATA_PAYLOAD)
         event_data["timestamp"] = "2025-01-01T00:00:00Z"
 
@@ -1818,7 +1830,7 @@ class TestAPermanentFailureIsAbandonedNotRetried:
         mock_webhook_subscription_repository,
     ) -> None:
         """Postgres being down is the one failure a retry does fix."""
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(
             side_effect=ConnectionError("db down")
         )
         event_data = _make_webhook_event("subscription.renewed", SUBSCRIPTION_DATA_PAYLOAD)

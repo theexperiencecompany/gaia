@@ -10,14 +10,17 @@
 
 "use client";
 
+import {
+  getProgress,
+  PROGRESS_TOTAL_STEPS,
+} from "@shared/onboarding/state/derive";
+import type { OnboardingState, Stage } from "@shared/onboarding/state/types";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import BlurStack, { type BlurLayer } from "@/components/ui/blur-stack";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { useLogout } from "@/features/auth/hooks/useLogout";
 import { useIsMobile } from "@/hooks/ui/useMobile";
-import { getProgress, PROGRESS_TOTAL_STEPS } from "../state/derive";
-import type { OnboardingState, Stage } from "../state/types";
 import { DevSkipOnboarding } from "./DevSkipOnboarding";
 import { OnboardingProgress } from "./OnboardingProgress";
 
@@ -60,7 +63,7 @@ export function OnboardingShell({
   onRestart,
   children,
   composer,
-}: OnboardingShellProps) {
+}: Readonly<OnboardingShellProps>) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLDivElement>(null);

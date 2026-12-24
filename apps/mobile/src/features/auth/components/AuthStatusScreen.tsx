@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -5,41 +6,57 @@ import {
   Text,
   View,
 } from "react-native";
+import { RaisedButton } from "@/components/card-kit/raised-button";
 import { Alert01Icon } from "@/components/icons";
 import { GlassSurface } from "@/ui/glass";
 import { colors, fonts, radii } from "@/ui/theme";
 
 interface AuthStatusScreenProps {
   testID: string;
-  phase: "working" | "error";
+  phase: "confirm" | "working" | "error";
+  /** Stands for the way of signing in while the card asks. */
+  icon?: ReactNode;
   title: string;
   message: string;
   onBack: () => void;
+  /** What "Sign in" does while the card asks. */
+  onConfirm?: () => void;
 }
 
-/** Shared card for the QR / OAuth deep-link landing routes while they sign in. */
+/** Shared card for the QR / OAuth deep-link landing routes: asks, signs in, or says what went wrong. */
 export function AuthStatusScreen({
   testID,
   phase,
+  icon,
   title,
   message,
   onBack,
+  onConfirm,
 }: AuthStatusScreenProps) {
   return (
     <View style={styles.root} testID={testID}>
       <GlassSurface glassStyle="regular" style={styles.card}>
         <View style={styles.iconWrap}>
-          {phase === "working" ? (
+          {phase === "working" && (
             <ActivityIndicator size="small" color={colors.accent} />
-          ) : (
-            <Alert01Icon size={24} color={colors.danger} />
           )}
+          {phase === "error" && <Alert01Icon size={24} color={colors.danger} />}
+          {phase === "confirm" && icon}
         </View>
         <Text style={styles.title}>{title}</Text>
         <Text style={styles.message} testID={`${testID}-message`}>
           {message}
         </Text>
-        {phase === "error" ? (
+        {onConfirm && phase === "confirm" && (
+          <View style={styles.confirm}>
+            <RaisedButton
+              testID={`${testID}-confirm`}
+              label="Sign in"
+              onPress={onConfirm}
+            />
+          </View>
+        )}
+        {phase !== "working" && (
           <Pressable
             testID={`${testID}-back`}
             accessibilityRole="button"
@@ -49,9 +66,11 @@ export function AuthStatusScreen({
               pressed && { opacity: 0.8 },
             ]}
           >
-            <Text style={styles.buttonLabel}>Back to sign in</Text>
+            <Text style={styles.buttonLabel}>
+              {phase === "confirm" ? "Not now" : "Back to sign in"}
+            </Text>
           </Pressable>
-        ) : null}
+        )}
       </GlassSurface>
     </View>
   );
@@ -96,6 +115,7 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     textAlign: "center",
   },
+  confirm: { alignSelf: "stretch", marginTop: 8 },
   button: {
     marginTop: 8,
     paddingHorizontal: 18,

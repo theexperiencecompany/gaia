@@ -11,7 +11,8 @@ Dodo collecting none, so the whole amount is pre-tax.
 from dataclasses import dataclass
 
 from app.constants.log_tags import LogTag
-from app.models.webhook_models import DodoPaymentData, DodoSubscriptionData
+from app.models.subscription_snapshot import SubscriptionSnapshot
+from app.models.webhook_models import DodoPaymentData
 from app.utils.money import to_major_units
 from shared.py.wide_events import log
 
@@ -29,10 +30,17 @@ class PaymentRevenue:
 
 @dataclass(frozen=True)
 class SubscriptionRevenue:
-    """A subscription's pre-tax recurring price in its own currency."""
+    """A subscription's recurring price in its own currency."""
 
-    amount_charged_pre_tax: float
+    #: The price as the seller states it: before tax for Dodo, what the buyer pays for Apple.
+    amount: float | None
+    #: None where the seller does not say how much of the price is tax.
+    amount_charged_pre_tax: float | None
     currency_charged: str
+
+
+def _major(amount_minor: int | None, currency: str) -> float | None:
+    return None if amount_minor is None else float(to_major_units(amount_minor, currency))
 
 
 def payment_revenue_properties(payment: DodoPaymentData) -> PaymentRevenue:
@@ -57,9 +65,11 @@ def payment_revenue_properties(payment: DodoPaymentData) -> PaymentRevenue:
     )
 
 
-def subscription_revenue_properties(data: DodoSubscriptionData) -> SubscriptionRevenue:
-    """Pre-tax recurring price in the subscription's own currency."""
+def subscription_revenue_properties(data: SubscriptionSnapshot) -> SubscriptionRevenue:
+    """Read a subscription's recurring price, before tax only where the seller says so."""
+    pre_tax = _major(data.recurring_pre_tax_amount, data.currency)
     return SubscriptionRevenue(
-        amount_charged_pre_tax=float(to_major_units(data.recurring_pre_tax_amount, data.currency)),
+        amount=pre_tax if pre_tax is not None else _major(data.price_amount, data.currency),
+        amount_charged_pre_tax=pre_tax,
         currency_charged=data.currency,
     )

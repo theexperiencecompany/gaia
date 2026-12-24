@@ -263,7 +263,7 @@ function TodoModalTrigger({
   buttonText,
   buttonClassName,
   onOpen,
-}: TodoModalTriggerProps) {
+}: Readonly<TodoModalTriggerProps>) {
   return (
     <Tooltip>
       <GaiaButton
@@ -298,7 +298,7 @@ function TodoTextInputFields({
   description,
   onTitleChange,
   onDescriptionChange,
-}: TodoTextInputFieldsProps) {
+}: Readonly<TodoTextInputFieldsProps>) {
   return (
     <div className="flex flex-col pt-4">
       <Input
@@ -343,7 +343,7 @@ export default function TodoModal({
   initialProjectId,
   buttonText = "Add Task",
   buttonClassName = "w-full justify-start text-sm text-accent",
-}: TodoModalProps) {
+}: Readonly<TodoModalProps>) {
   const user = useCurrentUser();
   const { isMac, modifierKeyName } = usePlatform();
   const {

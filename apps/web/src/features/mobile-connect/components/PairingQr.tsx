@@ -10,7 +10,7 @@ interface PairingQrProps {
 }
 
 /** A dotted QR with GAIA's mark in the middle, or a spinner until there is a value. */
-export function PairingQr({ value, label }: PairingQrProps) {
+export function PairingQr({ value, label }: Readonly<PairingQrProps>) {
   return (
     <div
       role="img"

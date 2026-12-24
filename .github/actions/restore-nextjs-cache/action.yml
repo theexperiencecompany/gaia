@@ -1,15 +1,19 @@
 name: Restore Next.js build cache
 description: >
   Persist apps/web/.next/cache across runs so `next build` compiles warm.
-  Single source of truth for the cache key — used by ci.yml (ts-build-test),
-  deploy-web.yml (build) and desktop-pr-build.yml (prepare). The runner is
-  thrown away after the job, so the cache travels through actions/cache
-  (measured 3m45s restore).
+  Used by web-build.yml, the one job that builds the website.
 
 runs:
   using: composite
   steps:
-    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    # Only master saves (its deploy builds the website); a branch's copy serves that branch alone.
+    - if: github.ref == 'refs/heads/master'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: apps/web/.next/cache
+        key: nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml','apps/web/next.config.mjs','apps/web/open-next.config.ts','apps/web/wrangler.jsonc') }}
+    - if: github.ref != 'refs/heads/master'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: apps/web/.next/cache
         key: nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml','apps/web/next.config.mjs','apps/web/open-next.config.ts','apps/web/wrangler.jsonc') }}

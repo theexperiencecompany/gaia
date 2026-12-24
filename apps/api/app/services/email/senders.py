@@ -1,9 +1,7 @@
 """Domain senders for every platform email GAIA delivers."""
 
-from datetime import UTC, datetime, timedelta
-
-from app.config.rate_limits import derive_pro_benefits, get_feature_info
 from app.config.settings import settings
+from app.constants.apple_purchases import APPLE_SUBSCRIPTIONS_URL
 from app.constants.email import (
     CONTACT_EMAIL,
     DISCORD_URL,
@@ -16,9 +14,8 @@ from app.constants.email import (
     WHATSAPP_URL,
 )
 from app.constants.log_tags import LogTag
-from app.db.repositories.users import user_repository
+from app.constants.notifications import SUBSCRIPTION_SETTINGS_PATH
 from app.models.support_models import SupportEmailNotification, SupportRequestType
-from app.models.user_models import UserDocument
 from app.services.email.models import EmailMessage
 from app.services.email.providers import get_email_provider
 from app.services.email.providers.base import MarketingContactsProvider
@@ -130,6 +127,50 @@ async def send_pro_subscription_email(
             error_type=type(e).__name__,
         )
         raise
+
+
+async def send_apple_ended_email(
+    *, user_name: str | None, user_email: str, price: str, idempotency_key: str
+) -> None:
+    """Tell someone their Pro through Apple ended, and what it costs on the web."""
+    await send_email(
+        EmailMessage(
+            sender=FOUNDER_SENDER,
+            to=[user_email],
+            subject="Your GAIA Pro through Apple has ended",
+            html=render_email_template(
+                "apple_ended.html",
+                user_name=user_name,
+                price=price,
+                pricing_url=f"{settings.FRONTEND_URL}/pricing",
+                contact_email=CONTACT_EMAIL,
+            ),
+            reply_to=CONTACT_EMAIL,
+            idempotency_key=idempotency_key,
+        )
+    )
+
+
+async def send_paying_twice_email(
+    *, user_name: str | None, user_email: str, idempotency_key: str
+) -> None:
+    """Tell someone they pay both Apple and the web for Pro, and how to end either."""
+    await send_email(
+        EmailMessage(
+            sender=FOUNDER_SENDER,
+            to=[user_email],
+            subject="You're paying for GAIA twice",
+            html=render_email_template(
+                "paying_twice.html",
+                user_name=user_name,
+                plan_url=f"{settings.FRONTEND_URL}{SUBSCRIPTION_SETTINGS_PATH}",
+                apple_url=APPLE_SUBSCRIPTIONS_URL,
+                contact_email=CONTACT_EMAIL,
+            ),
+            reply_to=CONTACT_EMAIL,
+            idempotency_key=idempotency_key,
+        )
+    )
 
 
 async def send_welcome_email(
@@ -268,116 +309,3 @@ async def send_badge_earned_email(
         )
     )
     log.info(f"{LogTag.MAIL} Badge earned email sent", tier=tier)
-
-
-#: One limit email of any kind per user per week, shared by both senders.
-LIMIT_EMAIL_WINDOW = timedelta(days=7)
-
-
-async def _limit_email_recipient(user_id: str) -> UserDocument | None:
-    """Return the user a limit email may go to, or None (missing/no email/weekly dedupe).
-
-    Both limit emails — the interactive upsell and the background
-    workflows-paused note — share this one weekly window via
-    last_limit_email_sent, so a user never gets more than one limit email
-    of any kind in a 7-day span.
-    """
-    user = await user_repository.get(user_id)
-    if user is None:
-        log.warning(
-            f"{LogTag.MAIL} Limit email skipped — user not found",
-            user={"id": user_id},
-        )
-        return None
-
-    # The window is CLAIMED via a conditional update, not read-then-stamped after
-    # the send — that let two concurrent hits both pass and both send. Exactly
-    # one caller wins the claim; the loser returns None and sends nothing.
-    claimed = await user_repository.claim_limit_email_slot(
-        user_id, stale_before=datetime.now(UTC) - LIMIT_EMAIL_WINDOW
-    )
-    if not claimed:
-        return None
-    return user
-
-
-async def send_limit_reached_email(
-    user_id: str,
-    hit_feature: str,
-) -> bool:
-    """Upsell email when a FREE user hits a usage wall, deduped to 1/week.
-
-    The benefits list is derived live from FEATURE_LIMITS — the same config
-    that enforces the limits — so the email can never promise something the
-    plan doesn't deliver. Returns True if sent, False if skipped (dedupe or
-    missing user/email).
-    """
-    user = await _limit_email_recipient(user_id)
-    if user is None:
-        return False
-
-    feature_title = get_feature_info(hit_feature).title
-    html_content = render_email_template(
-        "limit_reached.html",
-        user_name=user.name,
-        hit_feature_title=feature_title,
-        benefits=derive_pro_benefits(hit_feature),
-        pricing_url=f"{settings.FRONTEND_URL}/pricing",
-        contact_email=CONTACT_EMAIL,
-    )
-
-    try:
-        await send_email(
-            EmailMessage(
-                sender=FOUNDER_SENDER,
-                to=[user.email],
-                subject="You hit your GAIA limit today, here's what Pro unlocks",
-                html=html_content,
-                reply_to=CONTACT_EMAIL,
-            )
-        )
-    except Exception:
-        # The slot was claimed before sending; hand it back so a failed
-        # send does not silence this user for the rest of the week.
-        await user_repository.release_limit_email_slot(user_id, user.last_limit_email_sent)
-        raise
-    log.info(f"{LogTag.MAIL} Limit-reached upsell email sent", user={"id": user_id})
-    return True
-
-
-async def send_workflows_paused_email(user_id: str) -> bool:
-    """Tell a FREE user their background workflows are taking a break today.
-
-    Sent when a workflow run, not a user action, hits the daily usage wall, so the
-    copy explains what happened to their background work rather than claiming they
-    personally hit a limit. Shares the weekly dedupe window with the upsell email.
-    """
-    user = await _limit_email_recipient(user_id)
-    if user is None:
-        return False
-
-    html_content = render_email_template(
-        "workflows_paused.html",
-        user_name=user.name,
-        workflows_url=f"{settings.FRONTEND_URL}/workflows",
-        pricing_url=f"{settings.FRONTEND_URL}/pricing",
-        contact_email=CONTACT_EMAIL,
-    )
-
-    try:
-        await send_email(
-            EmailMessage(
-                sender=FOUNDER_SENDER,
-                to=[user.email],
-                subject="GAIA is taking a break until tomorrow",
-                html=html_content,
-                reply_to=CONTACT_EMAIL,
-            )
-        )
-    except Exception:
-        # The slot was claimed before sending; hand it back so a failed
-        # send does not silence this user for the rest of the week.
-        await user_repository.release_limit_email_slot(user_id, user.last_limit_email_sent)
-        raise
-    log.info(f"{LogTag.MAIL} Workflows-paused email sent", user={"id": user_id})
-    return True

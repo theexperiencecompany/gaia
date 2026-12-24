@@ -410,6 +410,57 @@
         "title": "ApiCallConfig",
         "type": "object"
       },
+      "ApplePurchaseOutcome": {
+        "description": "What a purchase did for the signed-in user.",
+        "enum": [
+          "active",
+          "not_active",
+          "belongs_to_other_account"
+        ],
+        "title": "ApplePurchaseOutcome",
+        "type": "string"
+      },
+      "ApplePurchaseResponse": {
+        "description": "Whether a purchase unlocked Pro for the signed-in user, and who has it if not.",
+        "properties": {
+          "other_account": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Masked email of the account that has it",
+            "title": "Other Account"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/ApplePurchaseOutcome",
+            "description": "What the purchase did for this user"
+          }
+        },
+        "required": [
+          "outcome",
+          "other_account"
+        ],
+        "title": "ApplePurchaseResponse",
+        "type": "object"
+      },
+      "AppleWebhookPayload": {
+        "description": "The body Apple posts: one signed payload.",
+        "properties": {
+          "signedPayload": {
+            "title": "Signedpayload",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signedPayload"
+        ],
+        "title": "AppleWebhookPayload",
+        "type": "object"
+      },
       "ApprovalDecider": {
         "description": "Who approved or denied: the user, or auto mode's intent judge.",
         "enum": [
@@ -2461,7 +2512,6 @@
       "Body_support_submit_support_request_with_attachments": {
         "properties": {
           "attachments": {
-            "default": [],
             "items": {
               "contentMediaType": "application/octet-stream",
               "type": "string"
@@ -6237,7 +6287,11 @@
           "pricing_card",
           "payment_retry",
           "checkout_resume",
-          "onboarding"
+          "onboarding",
+          "mobile_onboarding",
+          "mobile_settings",
+          "mobile_paywall",
+          "mobile_limit_card"
         ],
         "title": "CheckoutSource",
         "type": "string"
@@ -6835,6 +6889,35 @@
         "title": "ConfirmedSocialProfile",
         "type": "object"
       },
+      "ConnectHandbackRequest": {
+        "description": "The one-time code a finished sign-in handed the phone app.",
+        "properties": {
+          "code": {
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "ConnectHandbackRequest",
+        "type": "object"
+      },
+      "ConnectHandbackResponse": {
+        "description": "The integration a sign-in handed back to the phone app connected.",
+        "properties": {
+          "integrationId": {
+            "title": "Integrationid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "integrationId"
+        ],
+        "title": "ConnectHandbackResponse",
+        "type": "object"
+      },
       "ConnectIntegrationRequest": {
         "description": "Request to connect an integration.",
         "properties": {
@@ -6865,6 +6948,17 @@
             "default": "/integrations",
             "description": "Frontend path to redirect after OAuth completes",
             "title": "Redirect Path",
+            "type": "string"
+          },
+          "return_to": {
+            "default": "web",
+            "description": "What the sign-in opens in: this browser, ending at redirect_path; the phone app's sheet, ending back in the app; or, for the desktop app, the system browser, through GAIA's own connect link",
+            "enum": [
+              "web",
+              "phone",
+              "desktop"
+            ],
+            "title": "Return To",
             "type": "string"
           }
         },
@@ -6996,13 +7090,26 @@
           "integration_name": {
             "title": "Integration Name",
             "type": "string"
+          },
+          "signed_in_as": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The visitor's own email, when signed in to a GAIA account the link is not for",
+            "title": "Signed In As"
           }
         },
         "required": [
           "integration_id",
           "integration_name",
           "icon_url",
-          "account_email"
+          "account_email",
+          "signed_in_as"
         ],
         "title": "ConnectLinkPreviewResponse",
         "type": "object"
@@ -10247,36 +10354,6 @@
         ],
         "title": "DisplayState",
         "type": "string"
-      },
-      "DodoWebhookAckResponse": {
-        "description": "Acknowledgement returned to Dodo once a webhook has been accepted.",
-        "properties": {
-          "event_type": {
-            "title": "Event Type",
-            "type": "string"
-          },
-          "message": {
-            "title": "Message",
-            "type": "string"
-          },
-          "processing_status": {
-            "title": "Processing Status",
-            "type": "string"
-          },
-          "status": {
-            "const": "success",
-            "default": "success",
-            "title": "Status",
-            "type": "string"
-          }
-        },
-        "required": [
-          "event_type",
-          "processing_status",
-          "message"
-        ],
-        "title": "DodoWebhookAckResponse",
-        "type": "object"
       },
       "DormantTodosNotification": {
         "additionalProperties": false,
@@ -17323,31 +17400,26 @@
         "type": "object"
       },
       "MemoryForgetCard": {
-        "description": "A memory forgotten, and why.",
+        "description": "What the user had GAIA forget.",
         "properties": {
+          "about": {
+            "title": "About",
+            "type": "string"
+          },
           "action": {
             "const": "forget",
             "default": "forget",
             "title": "Action",
             "type": "string"
           },
-          "memory_id": {
-            "title": "Memory Id",
-            "type": "string"
-          },
           "message": {
             "title": "Message",
-            "type": "string"
-          },
-          "reason": {
-            "title": "Reason",
             "type": "string"
           }
         },
         "required": [
           "action",
-          "memory_id",
-          "reason",
+          "about",
           "message"
         ],
         "title": "MemoryForgetCard",
@@ -20120,6 +20192,13 @@
           },
           "preferences": {
             "$ref": "#/components/schemas/OnboardingPreferences"
+          },
+          "steps_reached": {
+            "items": {
+              "$ref": "#/components/schemas/OnboardingStep"
+            },
+            "title": "Steps Reached",
+            "type": "array"
           }
         },
         "required": [
@@ -20670,6 +20749,36 @@
         "title": "PaymentVerificationResponse",
         "type": "object"
       },
+      "PaymentWebhookAckResponse": {
+        "description": "Acknowledgement returned to a seller once a webhook has been accepted.",
+        "properties": {
+          "event_type": {
+            "title": "Event Type",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "processing_status": {
+            "title": "Processing Status",
+            "type": "string"
+          },
+          "status": {
+            "const": "success",
+            "default": "success",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_type",
+          "processing_status",
+          "message"
+        ],
+        "title": "PaymentWebhookAckResponse",
+        "type": "object"
+      },
       "PendingApprovalRef": {
         "description": "A live approval parked against this todo \u2014 the UI's jump link to the\nconversation holding the card. Oldest live row wins; terminal rows never\nappear here.",
         "properties": {
@@ -21035,6 +21144,71 @@
         "title": "PersonalizationWritingStyle",
         "type": "object"
       },
+      "PhoneIdentity": {
+        "description": "What a phone says about itself, which Settings lists it by.",
+        "properties": {
+          "device_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Device Id",
+            "type": "string"
+          },
+          "device_model": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device Model"
+          },
+          "device_name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Device Name",
+            "type": "string"
+          },
+          "os_version": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Os Version"
+          },
+          "platform": {
+            "$ref": "#/components/schemas/PlatformType"
+          }
+        },
+        "required": [
+          "device_id",
+          "device_name",
+          "platform"
+        ],
+        "title": "PhoneIdentity",
+        "type": "object"
+      },
+      "PhoneLinkResponse": {
+        "description": "The token the phone signs in with from now on.",
+        "properties": {
+          "token": {
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "PhoneLinkResponse",
+        "type": "object"
+      },
       "PinMessageResponse": {
         "description": "Acknowledgement echoing a message's new pinned state.",
         "properties": {
@@ -21144,6 +21318,18 @@
             "title": "Amount",
             "type": "integer"
           },
+          "apple_product_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "App Store product, or null where it is not sold in the app",
+            "title": "Apple Product Id"
+          },
           "created_at": {
             "description": "Creation timestamp",
             "format": "date-time",
@@ -21234,6 +21420,7 @@
           "max_users",
           "features",
           "is_active",
+          "apple_product_id",
           "created_at",
           "updated_at"
         ],
@@ -21489,6 +21676,47 @@
           "postmarks"
         ],
         "title": "PostmarksResponse",
+        "type": "object"
+      },
+      "PrepareApplePurchaseRequest": {
+        "description": "What the user chose before Apple's sheet opens.",
+        "properties": {
+          "billing_cycle": {
+            "$ref": "#/components/schemas/PlanDuration",
+            "description": "Billing cycle to buy"
+          },
+          "source": {
+            "$ref": "#/components/schemas/CheckoutSource",
+            "description": "Where in the app the purchase was started"
+          }
+        },
+        "required": [
+          "billing_cycle",
+          "source"
+        ],
+        "title": "PrepareApplePurchaseRequest",
+        "type": "object"
+      },
+      "PreparedApplePurchase": {
+        "description": "What the phone hands Apple to buy Pro for this user.",
+        "properties": {
+          "account_token": {
+            "description": "Names the buyer to Apple; pass it unchanged",
+            "format": "uuid",
+            "title": "Account Token",
+            "type": "string"
+          },
+          "product_id": {
+            "description": "App Store product to buy",
+            "title": "Product Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "product_id",
+          "account_token"
+        ],
+        "title": "PreparedApplePurchase",
         "type": "object"
       },
       "Priority": {
@@ -22866,16 +23094,11 @@
         "description": "Request model for registering a device token",
         "properties": {
           "device_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Optional device identifier",
-            "title": "Device Id"
+            "description": "The phone's install id, the one it was linked with",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Device Id",
+            "type": "string"
           },
           "platform": {
             "$ref": "#/components/schemas/PlatformType",
@@ -22889,7 +23112,8 @@
         },
         "required": [
           "token",
-          "platform"
+          "platform",
+          "device_id"
         ],
         "title": "PushTokenRequest",
         "type": "object"
@@ -22916,7 +23140,7 @@
         "type": "object"
       },
       "QrClaimRequest": {
-        "description": "The scanned code and the phone's own identity, which Settings lists as linked.",
+        "description": "The scanned code and the phone that scanned it.",
         "properties": {
           "code": {
             "maxLength": 256,
@@ -22965,15 +23189,16 @@
           }
         },
         "required": [
-          "code",
           "device_id",
           "device_name",
-          "platform"
+          "platform",
+          "code"
         ],
         "title": "QrClaimRequest",
         "type": "object"
       },
       "QrClaimResponse": {
+        "description": "The phone's own token and the account it is signed in to.",
         "properties": {
           "token": {
             "title": "Token",
@@ -22991,6 +23216,7 @@
         "type": "object"
       },
       "QrCreateResponse": {
+        "description": "A fresh sign-in code for the web to show, and how many seconds it lives.",
         "properties": {
           "code": {
             "title": "Code",
@@ -23009,6 +23235,7 @@
         "type": "object"
       },
       "QrDevice": {
+        "description": "One linked phone, as Settings lists it.",
         "properties": {
           "id": {
             "title": "Id",
@@ -23072,6 +23299,7 @@
         "type": "object"
       },
       "QrDevicesResponse": {
+        "description": "The user's linked phones.",
         "properties": {
           "devices": {
             "items": {
@@ -23088,6 +23316,7 @@
         "type": "object"
       },
       "QrUnlinkResponse": {
+        "description": "Whether the phone was unlinked.",
         "properties": {
           "ok": {
             "title": "Ok",
@@ -23101,6 +23330,7 @@
         "type": "object"
       },
       "QrUser": {
+        "description": "The account a code signs in to, as kept in Redis and returned to the phone.",
         "properties": {
           "email": {
             "title": "Email",
@@ -23562,6 +23792,21 @@
           "name"
         ],
         "title": "ReconnectAccount",
+        "type": "object"
+      },
+      "RecordApplePurchaseRequest": {
+        "description": "A purchase as the phone holds it.",
+        "properties": {
+          "signed_transaction": {
+            "description": "The transaction Apple signed (JWS)",
+            "title": "Signed Transaction",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signed_transaction"
+        ],
+        "title": "RecordApplePurchaseRequest",
         "type": "object"
       },
       "RecordTarget": {
@@ -26362,6 +26607,15 @@
         "title": "SelfPairResponse",
         "type": "object"
       },
+      "Seller": {
+        "description": "Who charges for a subscription.",
+        "enum": [
+          "dodo",
+          "apple"
+        ],
+        "title": "Seller",
+        "type": "string"
+      },
       "SendDraftResponse": {
         "description": "Response for ``POST /gmail/drafts/{draft_id}/send``.",
         "properties": {
@@ -27482,6 +27736,22 @@
         "title": "SlackNewMessageConfig",
         "type": "object"
       },
+      "SnoozeReminderRequest": {
+        "description": "Which firing of the reminder to put off.",
+        "properties": {
+          "notification_id": {
+            "description": "The notification the reminder arrived as",
+            "minLength": 1,
+            "title": "Notification Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "notification_id"
+        ],
+        "title": "SnoozeReminderRequest",
+        "type": "object"
+      },
       "SocialProfile": {
         "description": "One social account belonging to the user, as stored and sent to the client.",
         "properties": {
@@ -28121,8 +28391,20 @@
         "type": "object"
       },
       "SubscriptionDocument": {
-        "description": "A subscription as stored in the subscriptions table.\n\nGlobal (webhook updates key on dodo_subscription_id with no user in scope); user_id is a\nplain field. id is the row id the status endpoint has always returned. Every field Dodo\nhands the reducer that GAIA keeps is declared here, since a table stores no undeclared field.",
+        "description": "A subscription as stored in the subscriptions table.\n\nGlobal (webhook updates key on the seller's id with no user in scope); user_id is a\nplain field. id is the row id the status endpoint has always returned. Every field a seller\nhands the reducer that GAIA keeps is declared here, since a table stores no undeclared field.",
         "properties": {
+          "apple_original_transaction_id": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Apple Original Transaction Id"
+          },
           "cancel_at_next_billing_date": {
             "default": false,
             "title": "Cancel At Next Billing Date",
@@ -28180,15 +28462,39 @@
             "title": "Discount Id"
           },
           "dodo_subscription_id": {
-            "minLength": 1,
-            "title": "Dodo Subscription Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dodo Subscription Id"
+          },
+          "grace_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grace Until"
           },
           "id": {
             "default": "",
             "pattern": "^(?:[0-9a-f]{24})?$",
             "title": "Id",
             "type": "string"
+          },
+          "is_test_purchase": {
+            "default": false,
+            "title": "Is Test Purchase",
+            "type": "boolean"
           },
           "last_event_at": {
             "anyOf": [
@@ -28213,6 +28519,17 @@
               }
             ],
             "title": "Next Billing Date"
+          },
+          "next_product_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Product Id"
           },
           "payment_frequency_count": {
             "anyOf": [
@@ -28249,6 +28566,19 @@
               }
             ],
             "title": "Previous Billing Date"
+          },
+          "price_amount": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": -2147483648.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Amount"
           },
           "product_id": {
             "anyOf": [
@@ -28333,10 +28663,35 @@
           }
         },
         "required": [
-          "dodo_subscription_id",
           "user_id"
         ],
         "title": "SubscriptionDocument",
+        "type": "object"
+      },
+      "SubscriptionPrice": {
+        "description": "What this person pays each period, in their own currency.",
+        "properties": {
+          "amount": {
+            "description": "Price in the currency's minor unit",
+            "title": "Amount",
+            "type": "integer"
+          },
+          "billing_cycle": {
+            "$ref": "#/components/schemas/PlanDuration",
+            "description": "How often it is charged"
+          },
+          "currency": {
+            "description": "ISO 4217 currency code",
+            "title": "Currency",
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "currency",
+          "billing_cycle"
+        ],
+        "title": "SubscriptionPrice",
         "type": "object"
       },
       "SubscriptionResolution": {
@@ -34034,6 +34389,17 @@
       "UserSubscriptionStatus": {
         "description": "Response model for user subscription status.",
         "properties": {
+          "also_paying": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Seller"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A second seller this person is paying at the same time"
+          },
           "can_downgrade": {
             "default": true,
             "description": "Whether user can downgrade",
@@ -34104,6 +34470,17 @@
             ],
             "description": "Newest subscription in any status; the recovery surface for on_hold/failed users, whose active ``subscription`` stays null"
           },
+          "next_billing_cycle": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanDuration"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The cycle a pending plan change moves to at the renewal"
+          },
           "plan_type": {
             "anyOf": [
               {
@@ -34114,6 +34491,28 @@
               }
             ],
             "description": "Legacy field - check current_plan"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubscriptionPrice"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What this person pays, which can differ from the catalogue"
+          },
+          "seller": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Seller"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who charges for the current or latest subscription"
           },
           "status": {
             "anyOf": [
@@ -34153,6 +34552,10 @@
           "can_downgrade",
           "has_ever_subscribed",
           "latest_subscription",
+          "seller",
+          "price",
+          "next_billing_cycle",
+          "also_paying",
           "has_subscription",
           "plan_type",
           "status"
@@ -36498,7 +36901,7 @@
     "contact": {
       "email": "hi@heygaia.io",
       "name": "The Experience Company",
-      "url": "http://heygaia.io/"
+      "url": "https://heygaia.io/"
     },
     "description": "Backend for General-purpose AI assistant (GAIA)",
     "title": "GAIA API",
@@ -37554,6 +37957,16 @@
             },
             "description": "Successful Response"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -37615,6 +38028,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Platform in body does not match X-Bot-Platform header"
           },
           "422": {
             "content": {
@@ -37678,6 +38101,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Token not found or expired"
           },
           "422": {
             "content": {
@@ -38358,6 +38791,16 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Briefing not found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -38852,6 +39295,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Briefing not found"
           },
           "422": {
             "content": {
@@ -39668,6 +40121,16 @@
             },
             "description": "Client Error"
           },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
           "5XX": {
             "content": {
               "application/json": {
@@ -39728,6 +40191,16 @@
             },
             "description": "Client Error"
           },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
           "5XX": {
             "content": {
               "application/json": {
@@ -39787,6 +40260,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal Server Error"
           },
           "5XX": {
             "content": {
@@ -39897,6 +40380,16 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -39916,6 +40409,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal Server Error"
           },
           "5XX": {
             "content": {
@@ -39979,6 +40482,16 @@
             },
             "description": "Client Error"
           },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
           "5XX": {
             "content": {
               "application/json": {
@@ -40038,6 +40551,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal Server Error"
           },
           "5XX": {
             "content": {
@@ -40099,6 +40622,16 @@
             },
             "description": "Client Error"
           },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
           "5XX": {
             "content": {
               "application/json": {
@@ -40141,6 +40674,16 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -40160,6 +40703,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal Server Error"
           },
           "5XX": {
             "content": {
@@ -40213,6 +40766,16 @@
             },
             "description": "Client Error"
           },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
           "5XX": {
             "content": {
               "application/json": {
@@ -40264,6 +40827,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal Server Error"
           },
           "5XX": {
             "content": {
@@ -40324,6 +40897,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal Server Error"
           },
           "5XX": {
             "content": {
@@ -40416,6 +40999,16 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -40435,6 +41028,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal Server Error"
           },
           "5XX": {
             "content": {
@@ -42217,6 +42820,16 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -42360,6 +42973,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           },
           "5XX": {
             "content": {
@@ -42612,6 +43235,16 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -42631,6 +43264,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Token exchange is temporarily unavailable, retry"
           },
           "5XX": {
             "content": {
@@ -42674,6 +43317,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Device not found"
           },
           "422": {
             "content": {
@@ -42945,6 +43598,16 @@
             },
             "description": "Client Error"
           },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
           "5XX": {
             "content": {
               "application/json": {
@@ -43185,6 +43848,16 @@
             },
             "description": "Client Error"
           },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
           "5XX": {
             "content": {
               "application/json": {
@@ -43246,6 +43919,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal Server Error"
           },
           "5XX": {
             "content": {
@@ -43719,6 +44402,16 @@
             },
             "description": "Client Error"
           },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to fetch community integrations"
+          },
           "5XX": {
             "content": {
               "application/json": {
@@ -43788,6 +44481,68 @@
         ]
       }
     },
+    "/api/v1/integrations/connect-handback": {
+      "post": {
+        "description": "Finish a sign-in the phone app started, with the one-time code its callback handed the app.",
+        "operationId": "integrations_connect_handback_endpoint",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectHandbackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectHandbackResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Connect Handback Endpoint",
+        "tags": [
+          "Integrations"
+        ]
+      }
+    },
     "/api/v1/integrations/connect-link": {
       "post": {
         "description": "Login-free entry point for bot / non-UI users: spend the code, 303 into OAuth.\n\nPOST-only because spending the code is a state change: link-preview\ncrawlers (Telegram, Slack) GET every link in a message and would burn it\nbefore the user taps. The web /connect/<code> page posts here from a button.\nExcluded from auth (the code is the credential) and per-IP rate limited\nso the short code can't be brute forced online.",
@@ -43845,7 +44600,7 @@
     },
     "/api/v1/integrations/connect-link/preview": {
       "post": {
-        "description": "Show what a connect link connects, and for which account, without spending the code.\n\nSame credential and rate limit as /connect-link; answers only the integration\nand a masked email, so a guessed code learns nothing it could not use anyway.",
+        "description": "Show what a connect link connects, and for which account, without spending the code.\n\nSame credential and rate limit as /connect-link; answers only the integration\nand a masked email, so a guessed code learns nothing it could not use anyway. A visitor signed\nin to another account is told so, as the callback will refuse that browser.",
         "operationId": "integrations_connect_link_preview_endpoint",
         "requestBody": {
           "content": {
@@ -43867,6 +44622,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "invalid_or_expired_link"
           },
           "422": {
             "content": {
@@ -43941,6 +44706,26 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "User ID not found"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -44002,6 +44787,16 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -44021,6 +44816,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to create integration"
           },
           "5XX": {
             "content": {
@@ -44064,6 +44869,16 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Integration not found or you are not the owner"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -44083,6 +44898,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to delete integration"
           },
           "5XX": {
             "content": {
@@ -44134,6 +44959,26 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Integration not found or you are not the owner"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -44153,6 +44998,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to update integration"
           },
           "5XX": {
             "content": {
@@ -44216,6 +45071,16 @@
             },
             "description": "Client Error"
           },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to publish integration"
+          },
           "5XX": {
             "content": {
               "application/json": {
@@ -44277,6 +45142,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to unpublish integration"
           },
           "5XX": {
             "content": {
@@ -44347,6 +45222,16 @@
             },
             "description": "Client Error"
           },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to fetch integrations"
+          },
           "5XX": {
             "content": {
               "application/json": {
@@ -44388,6 +45273,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Integration not found"
           },
           "422": {
             "content": {
@@ -44504,6 +45399,16 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Integration not found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -44523,6 +45428,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to fetch integration"
           },
           "5XX": {
             "content": {
@@ -44670,6 +45585,16 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Integration not found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -44689,6 +45614,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to add integration"
           },
           "5XX": {
             "content": {
@@ -44753,6 +45688,16 @@
             },
             "description": "Client Error"
           },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to search integrations"
+          },
           "5XX": {
             "content": {
               "application/json": {
@@ -44795,6 +45740,16 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -44814,6 +45769,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to add integration"
           },
           "5XX": {
             "content": {
@@ -44858,6 +45823,16 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Integration not found in workspace"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -44877,6 +45852,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to remove integration"
           },
           "5XX": {
             "content": {
@@ -44921,6 +45906,26 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -44940,6 +45945,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to disconnect integration"
           },
           "5XX": {
             "content": {
@@ -46401,7 +47416,7 @@
     },
     "/api/v1/mcp/oauth/callback": {
       "get": {
-        "description": "Handle OAuth callback from MCP server, for the user its state was minted for.\n\nThe flow must come back to a browser that started it: one signed in as that user, or,\nwith no session (a chat app's connect link), the browser the connect link was opened in.\nHandles both success (with code) and error responses from OAuth server.",
+        "description": "Handle OAuth callback from MCP server, for the user its state was minted for.\n\nThe flow must come back to a browser that started it: one signed in as that user, or, with\nno session, the one their connect link was opened in. The phone's is neither, so its sign-in is\nhanded to the app.\nHandles both success (with code) and error responses from OAuth server.",
         "operationId": "mcp_mcp_oauth_callback",
         "parameters": [
           {
@@ -46528,6 +47543,16 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "User ID not found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -46547,6 +47572,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal Server Error"
           },
           "5XX": {
             "content": {
@@ -46590,6 +47625,16 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "User ID not found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -46609,6 +47654,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal Server Error"
           },
           "5XX": {
             "content": {
@@ -46652,6 +47707,16 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "User ID not found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -46671,6 +47736,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal Server Error"
           },
           "5XX": {
             "content": {
@@ -46714,6 +47789,16 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "User ID not found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -46733,6 +47818,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal Server Error"
           },
           "5XX": {
             "content": {
@@ -46776,6 +47871,16 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "User ID not found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -46795,6 +47900,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal Server Error"
           },
           "5XX": {
             "content": {
@@ -46838,6 +47953,26 @@
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "User ID not found"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Integration not found"
           },
           "422": {
             "content": {
@@ -48232,7 +49367,7 @@
     },
     "/api/v1/mobile-auth/devices/{device_id}": {
       "delete": {
-        "description": "Unlink a phone; its bearer token stops authenticating on the next request.",
+        "description": "Unlink a phone: its bearer token and its pushes stop at once.",
         "operationId": "mobile_auth_unlink_mobile_device",
         "parameters": [
           {
@@ -48251,6 +49386,79 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/QrUnlinkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Unlink Mobile Device",
+        "tags": [
+          "Mobile Auth",
+          "Mobile Auth"
+        ]
+      }
+    },
+    "/api/v1/mobile-auth/link": {
+      "post": {
+        "description": "Link the phone an Apple or Google sign-in was made on and return the token it signs in with.",
+        "operationId": "mobile_auth_link_signed_in_phone",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneIdentity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneLinkResponse"
                 }
               }
             },
@@ -48287,7 +49495,7 @@
             "description": "Server Error"
           }
         },
-        "summary": "Unlink Mobile Device",
+        "summary": "Link Signed In Phone",
         "tags": [
           "Mobile Auth",
           "Mobile Auth"
@@ -48371,6 +49579,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Gone"
           },
           "422": {
             "content": {
@@ -48801,6 +50019,16 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "User not authenticated or user_id not found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -48820,6 +50048,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to get notifications"
           },
           "5XX": {
             "content": {
@@ -48863,6 +50101,26 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No notification IDs provided"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "User not authenticated or user_id not found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -48882,6 +50140,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to perform bulk actions"
           },
           "5XX": {
             "content": {
@@ -48942,6 +50210,16 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "User not authenticated or user_id not found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -48961,6 +50239,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to mark all notifications as read"
           },
           "5XX": {
             "content": {
@@ -48994,6 +50282,16 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "User not authenticated or user_id not found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -49013,6 +50311,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to get channel preferences"
           },
           "5XX": {
             "content": {
@@ -49054,6 +50362,16 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "User not authenticated or user_id not found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -49073,6 +50391,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to update channel preferences"
           },
           "5XX": {
             "content": {
@@ -49116,6 +50444,26 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "User not authenticated or user_id not found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -49135,6 +50483,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to register device token"
           },
           "5XX": {
             "content": {
@@ -49178,6 +50536,16 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "User not authenticated or user_id not found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -49197,6 +50565,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to unregister device token"
           },
           "5XX": {
             "content": {
@@ -49380,6 +50758,26 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "User not authenticated or user_id not found"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Notification not found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -49399,6 +50797,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to get notification"
           },
           "5XX": {
             "content": {
@@ -49456,6 +50864,26 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "User not authenticated or user_id not found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -49475,6 +50903,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to execute action"
           },
           "5XX": {
             "content": {
@@ -49521,6 +50959,26 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "User not authenticated or user_id not found"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Notification not found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -49540,6 +50998,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to mark notification as read"
           },
           "5XX": {
             "content": {
@@ -49612,7 +51080,7 @@
     },
     "/api/v1/oauth/composio/callback": {
       "get": {
-        "description": "Handle Composio OAuth callback after successful/failed connection.\n\nArgs:\n    status: Connection status from Composio ('success' or 'failed')\n    state: Secure state token for CSRF protection and redirect path\n    background_tasks: FastAPI background tasks for async operations\n    connectedAccountId: Unique identifier for the connected account (optional for failures)\n    error: Error code from OAuth provider (optional)\n\nReturns:\n    RedirectResponse: Redirects user to frontend with appropriate status",
+        "description": "Handle Composio OAuth callback after successful/failed connection.\n\nArgs:\n    status: Connection status from Composio ('success' or 'failed')\n    state: Secure state token for CSRF protection and redirect path\n    background_tasks: FastAPI background tasks for async operations\n    browser: The browser the provider sent back\n    connectedAccountId: Unique identifier for the connected account (optional for failures)\n    error: Error code from OAuth provider (optional)\n\nReturns:\n    RedirectResponse: Redirects user to frontend with appropriate status",
         "operationId": "oauth_composio_callback",
         "parameters": [
           {
@@ -49752,6 +51220,16 @@
         "responses": {
           "307": {
             "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid return_url"
           },
           "422": {
             "content": {
@@ -50278,6 +51756,16 @@
             },
             "description": "Client Error"
           },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to complete onboarding"
+          },
           "5XX": {
             "content": {
               "application/json": {
@@ -50372,6 +51860,26 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid user_id"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "User not found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -50391,6 +51899,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to fetch personalization data"
           },
           "5XX": {
             "content": {
@@ -50515,6 +52033,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to update preferences"
           },
           "5XX": {
             "content": {
@@ -50702,6 +52230,16 @@
             },
             "description": "Client Error"
           },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to get onboarding status"
+          },
           "5XX": {
             "content": {
               "application/json": {
@@ -50873,6 +52411,180 @@
         ]
       }
     },
+    "/api/v1/payments/apple/prepare": {
+      "post": {
+        "description": "Return what the phone needs to open Apple's sheet; 409 when the user already pays.",
+        "operationId": "payments_prepare_apple_purchase_endpoint",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrepareApplePurchaseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreparedApplePurchase"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Pro is not sold in the app here"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Active subscription exists"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Prepare Apple Purchase Endpoint",
+        "tags": [
+          "Payments"
+        ]
+      }
+    },
+    "/api/v1/payments/apple/transactions": {
+      "post": {
+        "description": "Take a purchase from the phone that made or restored it.",
+        "operationId": "payments_record_apple_purchase_endpoint",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordApplePurchaseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplePurchaseResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Apple did not sign this purchase, or it lacks something GAIA needs"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Pro is not sold in the app here"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Apple could not be reached"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Record Apple Purchase Endpoint",
+        "tags": [
+          "Payments"
+        ]
+      }
+    },
     "/api/v1/payments/checkout-session": {
       "post": {
         "description": "Mint the Dodo checkout session the embedded overlay opens.\n\nAuthenticated but deliberately not gated behind Pro \u2014 a user without a\nsubscription calling this is the whole point of the paid-only flow.",
@@ -50969,6 +52681,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to open billing portal"
           },
           "5XX": {
             "content": {
@@ -51078,6 +52800,16 @@
             },
             "description": "Client Error"
           },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to download invoice"
+          },
           "5XX": {
             "content": {
               "application/json": {
@@ -51145,6 +52877,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to read payment history"
           },
           "5XX": {
             "content": {
@@ -51214,6 +52956,16 @@
             },
             "description": "Client Error"
           },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to get plans"
+          },
           "5XX": {
             "content": {
               "application/json": {
@@ -51265,6 +53017,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to get subscription status"
           },
           "5XX": {
             "content": {
@@ -51328,6 +53090,16 @@
             },
             "description": "Client Error"
           },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to create subscription"
+          },
           "5XX": {
             "content": {
               "application/json": {
@@ -51379,6 +53151,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to cancel subscription"
           },
           "5XX": {
             "content": {
@@ -51442,6 +53224,16 @@
             },
             "description": "Client Error"
           },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to verify payment"
+          },
           "5XX": {
             "content": {
               "application/json": {
@@ -51454,6 +53246,118 @@
           }
         },
         "summary": "Verify Payment Endpoint",
+        "tags": [
+          "Payments"
+        ]
+      }
+    },
+    "/api/v1/payments/webhooks/apple": {
+      "post": {
+        "description": "Handle an App Store server notification; Apple's signature is what authenticates it.",
+        "operationId": "payments_handle_apple_webhook",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppleWebhookPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentWebhookAckResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Apple sent a notification without something GAIA needs"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid webhook signature"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Pro is not sold in the app here"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Could not verify the signature"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Handle Apple Webhook",
         "tags": [
           "Payments"
         ]
@@ -51497,11 +53401,41 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DodoWebhookAckResponse"
+                  "$ref": "#/components/schemas/PaymentWebhookAckResponse"
                 }
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid JSON payload"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid webhook signature"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "422": {
             "content": {
@@ -51522,6 +53456,26 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Webhook processing failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           },
           "5XX": {
             "content": {
@@ -51745,6 +53699,16 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -51796,6 +53760,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
           },
           "422": {
             "content": {
@@ -51859,6 +53833,26 @@
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid platform"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
           },
           "422": {
             "content": {
@@ -51930,6 +53924,26 @@
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
           },
           "422": {
             "content": {
@@ -52903,6 +54917,79 @@
         ]
       }
     },
+    "/api/v1/reminders/{reminder_id}/snooze": {
+      "post": {
+        "description": "Send a reminder that just fired again an hour later; asking twice about one firing sends it once.",
+        "operationId": "reminders_snooze_reminder_endpoint",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "reminder_id",
+            "required": true,
+            "schema": {
+              "title": "Reminder Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SnoozeReminderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReminderResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Snooze Reminder Endpoint",
+        "tags": [
+          "Reminders"
+        ]
+      }
+    },
     "/api/v1/sandbox/execute": {
       "post": {
         "operationId": "sandbox_sandbox_execute",
@@ -53096,6 +55183,16 @@
             },
             "description": "Client Error"
           },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Search failed"
+          },
           "5XX": {
             "content": {
               "application/json": {
@@ -53158,6 +55255,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Search failed or returned no results"
           },
           "5XX": {
             "content": {
@@ -55240,6 +57347,16 @@
             },
             "description": "Client Error"
           },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
           "5XX": {
             "content": {
               "application/json": {
@@ -55282,6 +57399,16 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "User authentication required"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -55301,6 +57428,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal Server Error"
           },
           "5XX": {
             "content": {
@@ -55401,6 +57538,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal Server Error"
           },
           "5XX": {
             "content": {
@@ -55506,6 +57653,26 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "User authentication required"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -55525,6 +57692,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal Server Error"
           },
           "5XX": {
             "content": {
@@ -57256,6 +59433,16 @@
             },
             "description": "Client Error"
           },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
           "5XX": {
             "content": {
               "application/json": {
@@ -57312,6 +59499,16 @@
             },
             "description": "Client Error"
           },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
           "5XX": {
             "content": {
               "application/json": {
@@ -57355,6 +59552,16 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -57374,6 +59581,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal Server Error"
           },
           "5XX": {
             "content": {
@@ -57480,6 +59697,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Handler not found for trigger"
           },
           "422": {
             "content": {
@@ -57705,6 +59932,16 @@
             },
             "description": "Client Error"
           },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to get usage activity"
+          },
           "5XX": {
             "content": {
               "application/json": {
@@ -57775,6 +60012,16 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -57794,6 +60041,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to get usage history"
           },
           "5XX": {
             "content": {
@@ -57846,6 +60103,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to get usage summary"
           },
           "5XX": {
             "content": {
@@ -58115,6 +60382,26 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Opacity must be between 0 and 100"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "User not found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -58134,6 +60421,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to update holo card colors"
           },
           "5XX": {
             "content": {
@@ -58178,6 +60475,26 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid card ID"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Card not found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -58197,6 +60514,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to fetch holo card data"
           },
           "5XX": {
             "content": {
@@ -58248,6 +60575,16 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -58267,6 +60604,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Logout failed"
           },
           "5XX": {
             "content": {
@@ -58373,6 +60720,16 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -58435,6 +60792,16 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid user ID"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -58454,6 +60821,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to update name"
           },
           "5XX": {
             "content": {
@@ -58609,6 +60986,16 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -58628,6 +61015,16 @@
               }
             },
             "description": "Client Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Failed to update timezone"
           },
           "5XX": {
             "content": {

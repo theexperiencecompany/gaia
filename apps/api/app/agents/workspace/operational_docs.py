@@ -452,7 +452,7 @@ every turn; read the others (and `journal/`, `facts/`) when you need depth:
 - `add_memory`: store a new fact the user told you to remember.
 - `search_memory`: indexed semantic recall when walking files is too slow.
 - `update_memory`: correct an existing fact by id (chains a new version).
-- `forget_memory`: soft-delete a fact by id, with a reason.
+- `forget_memory`: forget a fact everywhere it is kept: notes, past chats, journal.
 - `search_journal`: "when did we last talk about X" across journal days.
 - `get_journal`: read one day's journal page by date (YYYY-MM-DD).
 - `read_memory_document` / `update_memory_document`: read or rewrite one of
@@ -751,14 +751,15 @@ as a downloadable card in chat; you do not run the compile toolchain yourself.
 
 BILLING_DOC: Final[str] = """# Billing: plans, what the user pays, and upgrading them to Pro
 
-GAIA has two tiers: **Free** and **Pro**. Free is a real product with real
-walls; Pro raises them. Enterprise exists but is a sales conversation, not
-something you can sell in chat; point those users at the pricing page.
+GAIA has one plan: **Pro**. There is no free plan and no trial. Without Pro, you
+can't chat with GAIA, and it won't start new work for you. Enterprise exists but
+is a sales conversation, not something you can sell in chat; point those users
+at the pricing page.
 
 ## Never guess about money
 
 Plan, price, renewal date and past charges are the facts you must ALWAYS read
-from a tool and never infer. Telling a paying customer they are on Free, or
+from a tool and never infer. Telling a paying customer they have no plan, or
 quoting a price that has since changed, is a mistake they will screenshot.
 
 - `get_subscription_details`: their actual plan, whether it is active, what
@@ -769,7 +770,7 @@ quoting a price that has since changed, is a mistake they will screenshot.
   what Pro includes. The price and feature list come from the plan catalogue, so
   quoting them from this tool's output is always safe.
 
-A free user having no billing history is a normal answer, not an error.
+Someone who never paid has no billing history: a normal answer, not an error.
 
 ## Upgrading someone
 
@@ -797,10 +798,20 @@ Pro, there is nothing to sell: tell them when it resets and leave it there.
 
 - **Never cancel, refund, change, or pause a subscription.** You have no tool
   for it, and money moving without the user doing it themselves is not
-  something to improvise. Send them to Settings{support_route}.
+  something to improvise. Send them to Settings, or open a support
+  ticket.
 - Never promise a discount, a trial, a refund, or an exception. You cannot
   grant one.
 - Never quote a price, a limit, or a feature you did not read from a tool.
+"""
+
+
+# What the billing topic says where nobody pays for GAIA (a self-hosted server).
+UNBILLED_DOC: Final[str] = """# Billing: there is none on this server
+
+Everything is included on this server. Nobody subscribes, upgrades or pays here,
+so there is no plan, price, renewal date or charge to look up, and nothing to
+sell. When someone asks what plan they are on, tell them exactly that.
 """
 
 
@@ -1292,21 +1303,17 @@ def manual_topics() -> list[ManualDoc]:
     return list(MANUAL_DOCS.values())
 
 
-# Where the support route sits in a doc; filled per deployment at read time.
-_SUPPORT_ROUTE_SLOT: Final[str] = "{support_route}"
-_SUPPORT_ROUTE: Final[str] = ", or open a support ticket"
-
-
 def get_manual(name: str) -> ManualDoc | None:
     """Return one manual doc by name, or None if unknown.
 
-    A deployment without GAIA's support desk (self-host) gets no support route.
+    Where no plan is sold (self-host), the billing topic says so instead of how to sell one.
     """
     doc = MANUAL_DOCS.get(name.strip().lower())
     if doc is None:
         return None
-    route = _SUPPORT_ROUTE if settings.deployment.gaia_support else ""
-    return doc._replace(body=doc.body.replace(_SUPPORT_ROUTE_SLOT, route))
+    if doc.name == "billing" and not settings.deployment.enforces_plans:
+        return doc._replace(body=UNBILLED_DOC)
+    return doc
 
 
 def manual_index_text() -> str:

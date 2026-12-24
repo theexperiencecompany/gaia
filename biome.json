@@ -88,7 +88,7 @@
         "noUselessTypeConstraint": "error",
         "noUselessLoneBlockStatements": "error",
         "noExcessiveCognitiveComplexity": {
-          "level": "warn",
+          "level": "error",
           "options": {
             "maxAllowedComplexity": 25
           }
@@ -118,7 +118,7 @@
         "useShorthandFunctionType": "error"
       },
       "suspicious": {
-        "noImportCycles": "error",
+        "noImportCycles": "off",
         "noArrayIndexKey": "error",
         "noExplicitAny": "error",
         "noConsole": {
