@@ -1,6 +1,7 @@
 import { ScrollShadow } from "@heroui/react";
 import { GridIcon } from "@icons";
 import { getToolDisplayName } from "@shared/icons";
+import { Press } from "@/components/card-kit/press";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 
 import { CategoryIntegrationStatus } from "./CategoryIntegrationStatus";
@@ -25,17 +26,16 @@ export function CategoryTabs({
     <ScrollShadow orientation="horizontal" className="overflow-x-auto">
       <div className="flex min-w-max gap-1 px-2 py-2">
         {categories.map((category) => (
-          <button
-            type="button"
+          <Press
             key={category}
-            onClick={(e) => {
+            onPress={(e) => {
               e.stopPropagation();
               onCategoryChange(category);
             }}
-            className={`flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${selectedCategory === category ? "bg-zinc-700/40 text-white" : "text-zinc-400 hover:bg-white/10 hover:text-zinc-300"}`}
+            className={`flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${selectedCategory === category ? "bg-control text-ink-strong" : "text-ink-muted hover:bg-tint hover:text-ink-body"}`}
           >
             {category === "all" ? (
-              <GridIcon size={16} strokeWidth={2} className="text-gray-400" />
+              <GridIcon size={16} strokeWidth={2} className="text-ink-muted" />
             ) : (
               <IntegrationIcon
                 integrationId={category}
@@ -54,7 +54,7 @@ export function CategoryTabs({
               category={category}
               lockedCount={lockedCountByCategory[category] ?? 0}
             />
-          </button>
+          </Press>
         ))}
       </div>
     </ScrollShadow>

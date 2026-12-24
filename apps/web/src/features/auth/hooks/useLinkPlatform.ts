@@ -4,7 +4,6 @@ import { ApiError } from "@shared/api";
 import { useIsRestoring } from "@tanstack/react-query";
 import confetti from "canvas-confetti";
 import { useEffect, useState } from "react";
-
 import {
   BOT_PLATFORM_ICONS,
   BOT_PLATFORM_LABELS,
@@ -12,6 +11,7 @@ import {
 } from "@/config/botPlatforms";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { api } from "@/lib/api/typed";
+import { LINKED_CONFETTI } from "@/lib/confettiColors";
 import { toast } from "@/lib/toast";
 
 /** Copy for a failure the backend did not describe itself. */
@@ -49,7 +49,7 @@ function useLinkConfetti(isLinked: boolean) {
       gravity: 1,
       decay: 0.92,
       startVelocity: 32,
-      colors: ["#00bbff", "#3effa6", "#ffffff", "#a78bfa"],
+      colors: LINKED_CONFETTI,
     };
     confetti({ ...defaults, particleCount: 60, origin: { x: 0.5, y: 0.45 } });
     confetti({ ...defaults, particleCount: 30, origin: { x: 0.5, y: 0.45 } });

@@ -2,9 +2,15 @@
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.constants.notifications import NotificationKind
-from app.constants.push_policy import Loudness, PushCategory, PushChannel, PushScreen
+from app.constants.push_policy import (
+    Loudness,
+    PushCategory,
+    PushChannel,
+    PushKind,
+    PushScreen,
+)
 from app.models.arq_payload import ArqPayload
+from app.models.tell_models import Tell
 
 
 class PushData(BaseModel):
@@ -15,7 +21,7 @@ class PushData(BaseModel):
     notification_id: str
     #: The account it is for; a phone signed in to another one opens nothing.
     user_id: str
-    kind: NotificationKind
+    kind: PushKind
     opens: PushScreen
     conversation_id: str | None = None
     approval_id: str | None = None
@@ -38,6 +44,31 @@ class PushMessage(ArqPayload):
     channel: PushChannel
     ttl_seconds: int
     data: PushData
+    #: A newer push with the same one takes this one's place; None replaces only a resend of itself.
+    replaces: str | None = None
+
+
+class ReplyRing(ArqPayload):
+    """A settled reply the user has not read yet, in a chat of GAIA's own apps."""
+
+    model_config = ConfigDict(frozen=True)
+
+    conversation_id: str
+    user_id: str
+    reply_id: str
+    #: The reply to a message the user sent from their phone, rather than news of GAIA's own.
+    answers_phone: bool
+    failed: bool
+
+
+class ApprovalRing(ArqPayload):
+    """An approval waiting in a chat of GAIA's own apps, and the message that asks for it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    approval_id: str
+    conversation_id: str
+    tell: Tell
 
 
 class PushTickets(ArqPayload):

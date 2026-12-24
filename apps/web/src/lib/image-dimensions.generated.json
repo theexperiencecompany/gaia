@@ -1055,6 +1055,14 @@
     "width": 2968,
     "height": 866
   },
+  "/images/logos/wordmark_on_dark.webp": {
+    "width": 480,
+    "height": 140
+  },
+  "/images/logos/wordmark_on_light.webp": {
+    "width": 480,
+    "height": 140
+  },
   "/images/readme/cloud.webp": {
     "width": 2400,
     "height": 1350
@@ -1095,9 +1103,17 @@
     "width": 870,
     "height": 494
   },
+  "/images/wallpapers/bands_gradient_1_light.webp": {
+    "width": 768,
+    "height": 512
+  },
   "/images/wallpapers/bands_gradient_1.webp": {
     "width": 1536,
     "height": 1024
+  },
+  "/images/wallpapers/bands_gradient_black_light.webp": {
+    "width": 768,
+    "height": 512
   },
   "/images/wallpapers/bands_gradient_black.png": {
     "width": 1536,
@@ -1146,6 +1162,10 @@
   "/images/wallpapers/holo/mistgrove.png": {
     "width": 673,
     "height": 1200
+  },
+  "/images/wallpapers/subtle_glow_deep_blues_light.webp": {
+    "width": 768,
+    "height": 432
   },
   "/images/wallpapers/subtle_glow_deep_blues.webp": {
     "width": 1672,

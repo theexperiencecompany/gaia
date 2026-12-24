@@ -245,7 +245,7 @@ ${grain("pf-g", 0.8)}${skin.watermark.id === "on" ? `<div class="wm" aria-hidden
 <p class="deck">${esc(ed.deck)}</p>
 ${EXPLORER.fold(secs).join("")}
 ${figs}
-<p class="col">Edition No ${ed.editionNo} · set by GAIA at ${esc(ed.time)}${s && s.you && s.gaia ? ` · yesterday ${s.you} by you, ${s.gaia} by GAIA` : ""}</p>
+<p class="col">Edition No ${ed.editionNo} · set by GAIA at ${esc(ed.time)}${s?.you && s.gaia ? ` · yesterday ${s.you} by you, ${s.gaia} by GAIA` : ""}</p>
 ${ed.sources.length ? `<div class="src" data-block="sources"><p class="logos">${ed.sources.map((x) => EXPLORER.blocks.logo(x.logo, { cls: "" })).join("")}</p><p class="col">Made from your ${esc(EXPLORER.blocks.appList(ed.sources))}</p></div>` : ""}
 </article>`;
     },

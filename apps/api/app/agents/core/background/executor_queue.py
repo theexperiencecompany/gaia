@@ -424,6 +424,7 @@ async def prepare_run_from_item(
     session.executor_spawned = True
 
     configurable = {**configurable, "stream_id": queued_stream_id}
+    stored_dispatch = item.get("dispatched_at")
     run = ExecutorRun.from_configurable(
         configurable,
         identity=RunIdentity(
@@ -435,9 +436,7 @@ async def prepare_run_from_item(
             bot_message_id=queued_bot_message_id,
             # An item stored before dispatch times were kept is dispatched now.
             dispatched_at=(
-                datetime.fromisoformat(stored_dispatch)
-                if (stored_dispatch := item.get("dispatched_at"))
-                else datetime.now(UTC)
+                datetime.fromisoformat(stored_dispatch) if stored_dispatch else datetime.now(UTC)
             ),
             resumes=item.get("resumes", False),
         ),

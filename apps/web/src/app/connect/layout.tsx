@@ -2,6 +2,7 @@ import "../styles/app.css";
 import type { ReactNode } from "react";
 
 import { defaultFont, getAllFontVariables } from "@/app/fonts";
+import { THEME_BOOT_SCRIPT } from "@/lib/theme/bootScript";
 
 /**
  * Bare shell for the bot connect-link page. It loads none of the locale
@@ -12,8 +13,15 @@ export default function ConnectLinkLayout({
   children,
 }: Readonly<{ children: ReactNode }>) {
   return (
-    <html lang="en" className={`${getAllFontVariables()} dark`}>
-      <body className={`dark ${defaultFont.className}`}>{children}</body>
+    <html
+      lang="en"
+      className={`${getAllFontVariables()} dark`}
+      suppressHydrationWarning
+    >
+      <head>
+        <script>{THEME_BOOT_SCRIPT}</script>
+      </head>
+      <body className={defaultFont.className}>{children}</body>
     </html>
   );
 }

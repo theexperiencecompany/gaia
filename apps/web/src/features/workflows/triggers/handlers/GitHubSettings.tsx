@@ -9,6 +9,7 @@
 
 import { ListBox, Select } from "@heroui/react";
 import { useState } from "react";
+import { Press } from "@/components/card-kit/press";
 import { fieldVariants } from "@/components/shared/fieldVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { GaiaListBoxItem } from "@/components/shared/GaiaListBoxItem";
@@ -170,11 +171,11 @@ export function GitHubSettings({
                       id={item.value}
                       textValue={item.label}
                       isDisabled={item.isLoader}
-                      className={item.isLoader ? "h-unit-8" : ""}
+                      className={item.isLoader ? "h-8" : ""}
                     >
                       {item.isLoader ? (
                         <div className="flex justify-center w-full">
-                          <span className="text-xs text-zinc-500">
+                          <span className="text-xs text-ink-faint">
                             {item.label}
                           </span>
                         </div>
@@ -187,16 +188,15 @@ export function GitHubSettings({
               </Select.Popover>
             </Select>
             <div className="flex justify-between items-center">
-              <span className="text-xs text-zinc-500">
+              <span className="text-xs text-ink-faint">
                 {repoOptions.length} loaded
               </span>
-              <button
-                type="button"
-                onClick={() => setUseManualInput(true)}
+              <Press
+                onPress={() => setUseManualInput(true)}
                 className="text-xs text-accent hover:underline cursor-pointer"
               >
                 Or enter manually
-              </button>
+              </Press>
             </div>
             {hasNextPage && !isLoading && (
               <GaiaButton
@@ -219,13 +219,12 @@ export function GitHubSettings({
             placeholder="octocat/hello-world"
             emptyPlaceholder="octocat/hello-world"
             description={
-              <button
-                type="button"
-                onClick={() => setUseManualInput(false)}
+              <Press
+                onPress={() => setUseManualInput(false)}
                 className="cursor-pointer font-medium text-accent hover:underline"
               >
                 Back to list
-              </button>
+              </Press>
             }
           />
         )}

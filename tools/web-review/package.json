@@ -1,0 +1,16 @@
+{
+  "name": "@gaia/web-review",
+  "version": "0.0.0",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "screens": "bash run.sh screens",
+    "review": "bash run.sh",
+    "test": "node --test __tests__/*.test.mjs"
+  },
+  "dependencies": {
+    "pixelmatch": "^8.0.0",
+    "playwright": "^1.62.1",
+    "pngjs": "^7.0.0"
+  }
+}

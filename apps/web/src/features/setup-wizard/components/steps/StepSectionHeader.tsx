@@ -17,12 +17,12 @@ export function StepSectionHeader({
 }: Readonly<StepSectionHeaderProps>) {
   return (
     <div className="mb-3 flex items-start gap-3">
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-zinc-900 text-zinc-300">
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-panel text-ink-body">
         {icon}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium text-zinc-100">{title}</p>
-        <p className="text-xs text-zinc-500">{description}</p>
+        <p className="text-sm font-medium text-ink">{title}</p>
+        <p className="text-xs text-ink-faint">{description}</p>
       </div>
       {accessory}
     </div>

@@ -74,6 +74,11 @@ from scripts.evals.core.providers import EvalConfig, ProviderConfig
 from scripts.evals.core.runner import Suite, register_suite
 from scripts.evals.core.types import Case, CaseRun
 
+FINAL_ANSWER = "Final answer"
+ATTACHMENT_INLINED = "attachment:inlined"
+EXAMPLE_NUMBER = "3,676"
+
+
 DATASET_REPO = "gaia-benchmark/GAIA"
 METADATA_REPO_PATH = "2023/validation/metadata.parquet"
 METADATA_URL = f"https://huggingface.co/datasets/{DATASET_REPO}/resolve/main/{METADATA_REPO_PATH}"
@@ -128,7 +133,7 @@ if _UNSHIPPED_TYPES:
 # ingestion path, and tagged so no report treats them as upload evidence.
 INLINE_EXTS = {".xml", ".jsonld", ".py"}
 
-REQUIRED_COLUMNS = ("task_id", "Question", "Level", "Final answer")
+REQUIRED_COLUMNS = ("task_id", "Question", "Level", FINAL_ANSWER)
 
 
 # Official GAIA scorer — bug-for-bug port of leaderboard scorer.py (do not
@@ -503,7 +508,7 @@ def _real_case(row: dict[str, object], index: int) -> Case:
     task_id = _as_str(row.get("task_id")) or f"real-{index:03d}"
     question = _as_str(row.get("Question"))
     level = _as_int(row.get("Level"))
-    ground_truth = _as_str(row.get("Final answer"))
+    ground_truth = _as_str(row.get(FINAL_ANSWER))
     file_name = _as_str(row.get("file_name")) or None
     file_path = _as_str(row.get("file_path")) or None
     gaia: dict[str, object] = {
@@ -551,7 +556,7 @@ def _real_case(row: dict[str, object], index: int) -> Case:
                 if truncated:
                     content = content + "\n...[attachment truncated]"
                 prompt = f"{question}\n\n[Attachment: {display_name}]\n{content}\n[/Attachment]"
-                tags.append("attachment:inlined")
+                tags.append(ATTACHMENT_INLINED)
                 attachment["delivery"] = "inlined"
                 attachment["truncated"] = truncated
                 gaia["attachment"] = attachment
@@ -629,7 +634,7 @@ def _print_load_report(cases: list[Case]) -> None:
     """
     skipped = [case for case in cases if "skip" in case.tags]
     uploaded = sum(1 for case in cases if "attachment:uploaded" in case.tags)
-    inlined = sum(1 for case in cases if "attachment:inlined" in case.tags)
+    inlined = sum(1 for case in cases if ATTACHMENT_INLINED in case.tags)
     print(
         f"[gaia_bench] {len(cases)} real GAIA validation cases: "
         f"{len(cases) - len(skipped)} runnable, {len(skipped)} skipped. "
@@ -707,7 +712,7 @@ class DevExecutorTransport:
             await self._mint_user(client, email)
             if attachment is not None:
                 attachment_record = await self._attach(client, email, conversation_id, attachment)
-            elif "attachment:inlined" in case.tags:
+            elif ATTACHMENT_INLINED in case.tags:
                 attachment_record = {"kind": "attachment", "delivery": "inlined"}
             payload = await self._run_executor(client, email, task, conversation_id)
         text = self._extract_message(payload)
@@ -913,10 +918,14 @@ def _skip_reason_names_the_allowlist(suffix: str) -> bool:
 
 def _run_self_test() -> int:
     checks: list[tuple[str, object, object]] = [
-        ("list: identical '3,676' vs '3,676'", question_scorer("3,676", "3,676"), True),
+        (
+            "list: identical '3,676' vs '3,676'",
+            question_scorer(EXAMPLE_NUMBER, EXAMPLE_NUMBER),
+            True,
+        ),
         (
             "number: '3,676' vs '3676' (numeric GT strips the comma)",
-            question_scorer("3,676", "3676"),
+            question_scorer(EXAMPLE_NUMBER, "3676"),
             True,
         ),
         ("number: '4.6%' vs '4.6'", question_scorer("4.6%", "4.6"), True),
@@ -995,7 +1004,7 @@ def _run_self_test() -> int:
         for row in rows:
             if checked >= 3:
                 break
-            ground_truth = _as_str(row.get("Final answer"))
+            ground_truth = _as_str(row.get(FINAL_ANSWER))
             task_id = _as_str(row.get("task_id")) or "?"
             if not ground_truth:
                 continue

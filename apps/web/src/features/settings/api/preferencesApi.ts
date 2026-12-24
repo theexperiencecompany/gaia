@@ -2,13 +2,12 @@ import type { ChannelPlatform } from "@gaia/shared/types";
 import type { ChatChannelOrder, QuietHours } from "@shared/api/generated";
 import {
   channelPreferencesOptions,
+  chatChannelPriorityOptions,
   quietHoursOptions,
 } from "@shared/settings/queries";
 import { queryOptions } from "@tanstack/react-query";
 
 import { api } from "@/lib/api/typed";
-
-import { preferenceKeys } from "./queryKeys";
 
 /** Where and when GAIA may reach the user: channels, the place it uses first, quiet hours. */
 export const preferencesApi = {
@@ -47,10 +46,7 @@ export const channelPreferencesQuery = () =>
   queryOptions(channelPreferencesOptions(preferencesApi));
 
 export const chatChannelPriorityQuery = () =>
-  queryOptions({
-    queryKey: preferenceKeys.chatChannelPriority,
-    queryFn: preferencesApi.fetchChatChannelPriority,
-  });
+  queryOptions(chatChannelPriorityOptions(preferencesApi));
 
 export const quietHoursQuery = () =>
   queryOptions(quietHoursOptions(preferencesApi));

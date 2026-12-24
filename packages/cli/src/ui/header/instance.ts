@@ -45,7 +45,7 @@ function chatProvider(
 /** Ask the local instance whether it is up, within PROBE_TIMEOUT_MS. */
 export async function probeInstance(): Promise<InstanceStatus> {
   const repoPath = findInstallRoot();
-  const mode = repoPath ? await detectSetupMode(repoPath) : null;
+  const mode = repoPath ? detectSetupMode(repoPath) : null;
   if (!repoPath || !mode) return { running: false, installed: false };
   const overrides = readDockerComposePortOverrides(repoPath);
   const apiUrl = localApiUrl(mode, overrides);

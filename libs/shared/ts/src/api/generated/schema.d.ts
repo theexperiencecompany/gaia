@@ -3549,7 +3549,7 @@ export interface paths {
         put?: never;
         /**
          * Register Device Token
-         * @description Register a device token for push notifications.
+         * @description Turn notifications on for one phone, or renew them: the app calls this on every open.
          */
         post: operations["notification_register_device_token"];
         delete?: never;
@@ -3569,7 +3569,7 @@ export interface paths {
         put?: never;
         /**
          * Unregister Device Token
-         * @description Unregister a device token.
+         * @description Turn notifications off for one phone.
          */
         post: operations["notification_unregister_device_token"];
         delete?: never;
@@ -3648,7 +3648,7 @@ export interface paths {
          *         state: Secure state token for CSRF protection and redirect path
          *         background_tasks: FastAPI background tasks for async operations
          *         browser: The browser the provider sent back
-         *         connectedAccountId: Unique identifier for the connected account (optional for failures)
+         *         connected_account_id: Unique identifier for the connected account (optional for failures)
          *         error: Error code from OAuth provider (optional)
          *
          *     Returns:
@@ -6328,8 +6328,8 @@ export interface paths {
          * @description Handle incoming Composio webhooks — trigger messages and connection lifecycle.
          *
          *     Routes events to the appropriate handler based on event type.
-         *     Returns 200 immediately; workflow matching and queueing, and the connection
-         *     expiry transition, happen in a fire-and-forget background task.
+         *     Returns 200 once the work is queued; workflow matching and queueing, and the
+         *     connection expiry transition, happen in the queue's own worker.
          */
         post: operations["composio_webhook_webhook_composio"];
         delete?: never;
@@ -7769,11 +7769,6 @@ export interface components {
         Body_integrations_connect_link_endpoint: {
             /** Code */
             code: string;
-        };
-        /** Body_notification_unregister_device_token */
-        Body_notification_unregister_device_token: {
-            /** Token */
-            token: string;
         };
         /** Body_support_submit_support_request_with_attachments */
         Body_support_submit_support_request_with_attachments: {
@@ -9451,9 +9446,17 @@ export interface components {
         ChatChannelOrder: {
             /** Phone Reachable */
             phone_reachable: boolean;
+            /** Phone Replaces */
+            phone_replaces?: ("mobile" | "whatsapp" | "telegram" | "discord" | "slack" | "imessage") | null;
             /** Priority */
             priority: ("mobile" | "whatsapp" | "telegram" | "discord" | "slack" | "imessage")[];
         };
+        /**
+         * ChatNews
+         * @description News of a chat in GAIA's own apps, which is no notification: the chat itself keeps it.
+         * @enum {string}
+         */
+        ChatNews: "chat_reply" | "chat_reply_failed";
         /**
          * CheckoutSource
          * @description Where in the product a checkout was started.
@@ -15403,6 +15406,12 @@ export interface components {
             tool_name: "notification_data";
         };
         /**
+         * NotificationKind
+         * @description What a notification is about, stored as its details' kind; a channel may render each its own way.
+         * @enum {string}
+         */
+        NotificationKind: "briefing_daily" | "briefing_weekly" | "briefing_note" | "todo" | "todo_failed" | "todo_trigger_fired" | "dormant_todos" | "reminder" | "workflow_completed" | "workflow_failed" | "workflow_paused" | "integration_expired" | "system_workflows_provisioned" | "memory_ready" | "gmail_personalized" | "approval" | "question" | "asks" | "browser_step" | "brief_failed" | "held_results" | "allowance_low" | "todos_paused" | "agent_message";
+        /**
          * NotificationListCard
          * @description The notification_data card: the notifications a list or search matched.
          */
@@ -17299,6 +17308,45 @@ export interface components {
             workflow_id: string;
         };
         /**
+         * PushData
+         * @description What the app reads off a tapped push: ids and where to go, never words or a secret.
+         */
+        PushData: {
+            /**
+             * Approval Id
+             * @default null
+             */
+            approval_id?: string | null;
+            /**
+             * Conversation Id
+             * @default null
+             */
+            conversation_id?: string | null;
+            /** Kind */
+            kind: components["schemas"]["NotificationKind"] | components["schemas"]["ChatNews"];
+            /**
+             * Link
+             * @default null
+             */
+            link?: string | null;
+            /** Notification Id */
+            notification_id: string;
+            opens: components["schemas"]["PushScreen"];
+            /**
+             * Reminder Id
+             * @default null
+             */
+            reminder_id?: string | null;
+            /** User Id */
+            user_id: string;
+        };
+        /**
+         * PushScreen
+         * @description What a tap on the push opens in the app.
+         * @enum {string}
+         */
+        PushScreen: "chat" | "connected_apps" | "usage" | "memories" | "browser";
+        /**
          * PushTokenRequest
          * @description Request model for registering a device token
          */
@@ -17312,25 +17360,20 @@ export interface components {
             platform: components["schemas"]["PlatformType"];
             /**
              * Token
-             * @description Expo push token
+             * @description The phone's Expo push token, as ExponentPushToken[...]
              */
             token: string;
         };
         /**
-         * PushTokenResponse
-         * @description Response model for device token operations
+         * PushUnregisterRequest
+         * @description The phone that wants no more notifications.
          */
-        PushTokenResponse: {
+        PushUnregisterRequest: {
             /**
-             * Message
-             * @description Response message
+             * Device Id
+             * @description The phone's install id, the one it was linked with
              */
-            message: string;
-            /**
-             * Success
-             * @description Operation success status
-             */
-            success: boolean;
+            device_id: string;
         };
         /**
          * QrClaimRequest
@@ -23321,7 +23364,6 @@ export type Body_bot_transcribe_bot_audio = components['schemas']['Body_bot_tran
 export type Body_file_upload_file_endpoint = components['schemas']['Body_file_upload_file_endpoint'];
 export type Body_image_image_to_text = components['schemas']['Body_image_image_to_text'];
 export type Body_integrations_connect_link_endpoint = components['schemas']['Body_integrations_connect_link_endpoint'];
-export type Body_notification_unregister_device_token = components['schemas']['Body_notification_unregister_device_token'];
 export type Body_support_submit_support_request_with_attachments = components['schemas']['Body_support_submit_support_request_with_attachments'];
 export type Body_user_update_holo_card_colors = components['schemas']['Body_user_update_holo_card_colors'];
 export type Body_user_update_me = components['schemas']['Body_user_update_me'];
@@ -23422,6 +23464,7 @@ export type ChannelPriorityList = components['schemas']['ChannelPriorityList'];
 export type ChartBlock = components['schemas']['ChartBlock'];
 export type ChartKind = components['schemas']['ChartKind'];
 export type ChatChannelOrder = components['schemas']['ChatChannelOrder'];
+export type ChatNews = components['schemas']['ChatNews'];
 export type CheckoutSource = components['schemas']['CheckoutSource'];
 export type CliInstallCommands = components['schemas']['CliInstallCommands'];
 export type CommunityIntegrationCreator = components['schemas']['CommunityIntegrationCreator'];
@@ -23759,6 +23802,7 @@ export type NotificationChannelView = components['schemas']['NotificationChannel
 export type NotificationContent = components['schemas']['NotificationContent'];
 export type NotificationContentView = components['schemas']['NotificationContentView'];
 export type NotificationDataCard = components['schemas']['NotificationDataCard'];
+export type NotificationKind = components['schemas']['NotificationKind'];
 export type NotificationListCard = components['schemas']['NotificationListCard'];
 export type NotificationRecord = components['schemas']['NotificationRecord'];
 export type NotificationRequest = components['schemas']['NotificationRequest'];
@@ -23858,8 +23902,10 @@ export type PublicWorkflowStep = components['schemas']['PublicWorkflowStep'];
 export type PublicWorkspaceFile = components['schemas']['PublicWorkspaceFile'];
 export type PublishIntegrationResponse = components['schemas']['PublishIntegrationResponse'];
 export type PublishWorkflowResponse = components['schemas']['PublishWorkflowResponse'];
+export type PushData = components['schemas']['PushData'];
+export type PushScreen = components['schemas']['PushScreen'];
 export type PushTokenRequest = components['schemas']['PushTokenRequest'];
-export type PushTokenResponse = components['schemas']['PushTokenResponse'];
+export type PushUnregisterRequest = components['schemas']['PushUnregisterRequest'];
 export type QrClaimRequest = components['schemas']['QrClaimRequest'];
 export type QrClaimResponse = components['schemas']['QrClaimResponse'];
 export type QrCreateResponse = components['schemas']['QrCreateResponse'];
@@ -24661,6 +24707,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Invalid email or password */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -25990,6 +26045,15 @@ export interface operations {
                     "image/png": unknown;
                 };
             };
+            /** @description Edition not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -26191,6 +26255,15 @@ export interface operations {
                 };
                 content: {
                     "image/webp": unknown;
+                };
+            };
+            /** @description Stamp not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -34996,25 +35069,14 @@ export interface operations {
                 };
             };
             /** @description Successful Response */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["PushTokenResponse"];
-                };
+                content?: never;
             };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description User not authenticated or user_id not found */
-            401: {
+            /** @description Notifications are already on for as many phones as allowed */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -35024,15 +35086,6 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Failed to register device token */
-            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -35051,7 +35104,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Body_notification_unregister_device_token"];
+                "application/json": components["schemas"]["PushUnregisterRequest"];
             };
         };
         responses: {
@@ -35074,34 +35127,14 @@ export interface operations {
                 };
             };
             /** @description Successful Response */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["PushTokenResponse"];
-                };
-            };
-            /** @description User not authenticated or user_id not found */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
+                content?: never;
             };
             /** @description Unprocessable Entity */
             422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Failed to unregister device token */
-            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -35362,6 +35395,15 @@ export interface operations {
                     "application/json": components["schemas"]["MobileLoginUrlResponse"];
                 };
             };
+            /** @description Invalid redirect_uri */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -35513,6 +35555,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MobileLoginUrlResponse"];
+                };
+            };
+            /** @description Invalid redirect_uri */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Unprocessable Entity */

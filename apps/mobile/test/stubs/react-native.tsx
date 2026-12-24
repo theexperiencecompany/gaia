@@ -95,11 +95,19 @@ export const View = (props: HostProps) => <Host tag="div" {...props} />;
 export const ScrollView = (props: HostProps) => <Host tag="div" {...props} />;
 export const Pressable = (props: HostProps) => <Host tag="div" {...props} />;
 export const Text = (props: HostProps) => <Host tag="span" {...props} />;
+export const ActivityIndicator = () => <progress />;
 export const TextInput = (props: HostProps) => (
   <Host tag="textarea" {...props} />
 );
 export const Keyboard = keyboard;
 export const Platform = { OS: "ios", Version: "26.0" };
+export const Modal = ({
+  visible,
+  children,
+}: {
+  visible: boolean;
+  children: ReactNode;
+}) => (visible ? children : null);
 export const BackHandler = {
   addEventListener: () => ({ remove: () => undefined }),
 };
@@ -111,6 +119,8 @@ export const AccessibilityInfo = {
 };
 export const StyleSheet = {
   create: (styles: Styles) => styles,
+  flatten: (style: unknown): Styles =>
+    Object.assign({}, ...[style].flat(Number.POSITIVE_INFINITY)),
   absoluteFill: {},
   hairlineWidth: 1,
 };

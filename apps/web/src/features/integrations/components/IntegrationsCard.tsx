@@ -9,6 +9,7 @@ import {
 } from "@shared/utils";
 import type React from "react";
 import type { ReactNode } from "react";
+import { Press } from "@/components/card-kit/press";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { InstanceSetupNotice } from "@/features/integrations/components/InstanceSetupNotice";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
@@ -70,12 +71,11 @@ const IntegrationItem: React.FC<{
 
   return (
     <div
-      className={`flex min-h-12 items-center overflow-hidden ${ITEM_SIZE_CLASSES[size]} bg-zinc-800/40 transition hover:bg-zinc-700`}
+      className={`flex min-h-12 items-center overflow-hidden ${ITEM_SIZE_CLASSES[size]} bg-panel transition hover:bg-tint`}
     >
-      <button
-        type="button"
+      <Press
         className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left"
-        onClick={handleClick}
+        onPress={handleClick}
       >
         <div className="shrink-0">
           <IntegrationIcon
@@ -89,7 +89,7 @@ const IntegrationItem: React.FC<{
         {size !== "small" ? (
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <div className="text-sm font-medium">{integration.name}</div>
-            <div className="truncate text-xs font-light text-zinc-400">
+            <div className="truncate text-xs font-light text-ink-muted">
               {integration.description}
             </div>
           </div>
@@ -98,7 +98,7 @@ const IntegrationItem: React.FC<{
             {integration.name}
           </div>
         )}
-      </button>
+      </Press>
 
       {/* Inline status: a colored dot when connected, otherwise the action
           button (pending reads as Retry, expired as Reconnect, never Connect). */}
@@ -146,7 +146,7 @@ export const IntegrationsCard: React.FC<IntegrationsCardProps> = ({
   ).length;
 
   return (
-    <div className="mx-2 mb-3 border-b-1 border-zinc-800">
+    <div className="mx-2 mb-3 border-b-1 border-line">
       <Accordion
         variant="default"
         expandedKeys={expandedKeys}
@@ -159,10 +159,10 @@ export const IntegrationsCard: React.FC<IntegrationsCardProps> = ({
               <div className="flex items-center gap-3 pt-1">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-normal text-zinc-400">
+                    <span className="text-xs font-normal text-ink-muted">
                       Integrations
                     </span>
-                    <span className="text-xs font-light text-zinc-400">
+                    <span className="text-xs font-light text-ink-muted">
                       {connectedCount}/{myIntegrations.length}
                     </span>
                   </div>

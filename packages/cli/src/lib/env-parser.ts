@@ -155,15 +155,15 @@ export function applyPortOverrides(
 }
 
 export function getCoreVariables(categories: EnvCategory[]): EnvVar[] {
-  const coreGroupNames = [
+  const coreGroupNames = new Set([
     "Redis Connection",
     "PostgreSQL Connection",
     "RabbitMQ Connection",
     "WorkOS Authentication",
-  ];
+  ]);
 
   return categories
-    .filter((c) => coreGroupNames.includes(c.name))
+    .filter((c) => coreGroupNames.has(c.name))
     .flatMap((c) => c.variables);
 }
 

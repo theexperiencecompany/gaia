@@ -74,6 +74,9 @@ from shared.py.analytics.catalog.todos import (
 )
 from shared.py.wide_events import TodoContext, log
 
+SUBTASK_NOT_FOUND = "Subtask not found"
+
+
 router = APIRouter()
 
 
@@ -781,7 +784,7 @@ async def toggle_subtask_completion(
 
         subtask = next((s for s in todo.subtasks if s.id == subtask_id), None)
         if not subtask:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subtask not found")
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=SUBTASK_NOT_FOUND)
 
         updated_todo = await todo_repository.set_subtask_fields(
             todo_id,

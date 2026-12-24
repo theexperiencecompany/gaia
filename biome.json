@@ -328,6 +328,36 @@
       }
     },
     {
+      "includes": [
+        "apps/web/src/**/*.tsx",
+        "!**/*.test.tsx",
+        "!apps/web/src/__tests__/**",
+        "!apps/web/src/**/dev/**",
+        "!apps/web/src/components/ui/**",
+        "!apps/web/src/components/card-kit/press.tsx",
+        "!apps/web/src/components/card-kit/OptionToggle.tsx",
+        "!apps/web/src/features/landing/components/demo/**",
+        "!apps/web/src/features/landing/components/features/demos/**",
+        "!apps/web/src/features/landing/components/iphone/**"
+      ],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noRestrictedElements": {
+              "level": "error",
+              "options": {
+                "elements": {
+                  "button": "Use GaiaButton for a button, or Press (@/components/card-kit/press) for a clickable row or card.",
+                  "textarea": "Use HeroUI's TextArea.",
+                  "select": "Use HeroUI's Select."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "includes": ["apps/web/src/features/desktop-popup/desktop-popup.css"],
       "linter": {
         "rules": {
@@ -370,8 +400,147 @@
       "plugins": ["./config/biome-rules/no-barrel-reexport.grit"]
     },
     {
+      "includes": [
+        "apps/web/src/**",
+        "libs/shared/ts/src/**",
+        "!**/__tests__/**",
+        "!**/*.test.*",
+        "!apps/web/src/app/api/og/**",
+        "!apps/web/src/app/*/dev/**",
+        "!apps/web/src/components/shared/LetterModal.tsx",
+        "!apps/web/src/components/shared/buttonVariants.ts",
+        "!apps/web/src/components/ui/holo-card/**",
+        "!apps/web/src/components/ui/map.tsx",
+        "!apps/web/src/config/openui/components/MapBlockView.tsx",
+        "!apps/web/src/features/briefing/components/**",
+        "!apps/web/src/features/browser/components/AgentCursor.tsx",
+        "!apps/web/src/features/chat/components/interface/founder-letter/**",
+        "!apps/web/src/features/landing/components/features/demos/MobileDemo.tsx",
+        "!apps/web/src/features/landing/components/iphone/**",
+        "!apps/web/src/features/landing/components/sections/TiredBoringAssistants.tsx",
+        "!apps/web/src/features/pricing/components/receipt-printer/**",
+        "!apps/web/src/features/settings/components/usage/UsageHeatmap.tsx"
+      ],
+      "plugins": ["./config/biome-rules/no-shadow.grit"]
+    },
+    {
+      "includes": [
+        "apps/web/src/**",
+        "libs/shared/ts/src/**",
+        "!**/__tests__/**",
+        "!**/*.test.*",
+        "!apps/web/src/app/api/og/**",
+        "!libs/shared/ts/src/cards/WeatherCard.tsx"
+      ],
+      "plugins": ["./config/biome-rules/no-shade-class.grit"]
+    },
+    {
+      "includes": [
+        "apps/web/src/**",
+        "libs/shared/ts/src/**",
+        "!**/__tests__/**",
+        "!**/*.test.*",
+        "!apps/web/src/app/api/og/**",
+        "!libs/shared/ts/src/cards/native-classes.ts"
+      ],
+      "plugins": ["./config/biome-rules/no-built-class.grit"]
+    },
+    {
+      "includes": [
+        "apps/web/src/**",
+        "libs/shared/ts/src/**",
+        "!**/__tests__/**",
+        "!**/*.test.*",
+        "!apps/web/src/app/api/og/**",
+        "!apps/web/src/features/landing/components/iphone/**"
+      ],
+      "plugins": ["./config/biome-rules/no-theme-fork.grit"]
+    },
+    {
+      "includes": [
+        "apps/web/src/**",
+        "libs/shared/ts/src/**",
+        "!**/__tests__/**",
+        "!**/*.test.*",
+        "!apps/web/src/app/api/og/**",
+        "!apps/web/src/app/*/dev/**",
+        "!apps/web/src/app/*/layout.tsx",
+        "!apps/web/src/app/*/(landing)/brand/**",
+        "!apps/web/src/app/*/(unindexed)/profile/**",
+        "!apps/web/src/app/styles/holo-card.styles.ts",
+        "!apps/web/src/components/navigation/FooterWordmark.tsx",
+        "!apps/web/src/components/shared/LetterModal.tsx",
+        "!apps/web/src/components/ui/blur-stack.tsx",
+        "!apps/web/src/components/ui/holo-card/**",
+        "!apps/web/src/components/ui/map.tsx",
+        "!apps/web/src/components/ui/orb/**",
+        "!apps/web/src/config/appConfig.tsx",
+        "!apps/web/src/config/openui/examples/**",
+        "!apps/web/src/features/briefing/components/postmarks/**",
+        "!apps/web/src/features/briefing/hooks/useNightGlobeBasemap.ts",
+        "!apps/web/src/features/briefing/paperMaterial.ts",
+        "!apps/web/src/features/browser/components/platformGlyphs.ts",
+        "!apps/web/src/features/calendar/utils/eventColors.ts",
+        "!apps/web/src/features/chat/components/files/FileTypeIcon.tsx",
+        "!apps/web/src/features/chat/components/interface/founder-letter/**",
+        "!apps/web/src/features/landing/components/demo/**/*DemoConstants.ts",
+        "!apps/web/src/features/landing/components/demo/DemoFinalCards.tsx",
+        "!apps/web/src/features/landing/components/demo/DemoSidebar.tsx",
+        "!apps/web/src/features/landing/components/features/demos/DiscordBotDemo.tsx",
+        "!apps/web/src/features/landing/components/features/demos/MobileDemo.tsx",
+        "!apps/web/src/features/landing/components/features/demos/TelegramBotDemo.tsx",
+        "!apps/web/src/features/landing/components/iphone/**",
+        "!apps/web/src/features/landing/components/sections/BotsShowcaseSection.tsx",
+        "!apps/web/src/features/landing/components/sections/TiredBoringAssistants.tsx",
+        "!apps/web/src/features/landing/data/brandContent.ts",
+        "!apps/web/src/features/settings/components/usage/shareActivityCard.ts",
+        "!apps/web/src/features/todo/components/AddProjectModal.tsx",
+        "!apps/web/src/features/workflows/constants/workflowIconStyle.ts",
+        "!apps/web/src/lib/confettiColors.ts",
+        "!libs/shared/ts/src/cards/WeatherCard.tsx",
+        "!libs/shared/ts/src/cards/brand-icons.tsx",
+        "!libs/shared/ts/src/cards/calendar-events.ts",
+        "!libs/shared/ts/src/cards/file-types.ts",
+        "!libs/shared/ts/src/cards/thread/**",
+        "!libs/shared/ts/src/chat/fixtures.ts",
+        "!libs/shared/ts/src/icons/**"
+      ],
+      "plugins": ["./config/biome-rules/no-color-value.grit"]
+    },
+    {
       "includes": ["apps/web/src/**", "!apps/web/src/lib/clipboard.ts"],
       "plugins": ["./config/biome-rules/no-direct-clipboard.grit"]
+    },
+    {
+      "includes": [
+        "apps/web/src/**",
+        "libs/shared/ts/src/**",
+        "!libs/shared/ts/src/cards/WeatherCard.tsx",
+        "!apps/web/src/app/api/og/**",
+        "!**/__tests__/**"
+      ],
+      "plugins": [
+        "./config/biome-rules/no-faded-surface.grit",
+        "./config/biome-rules/no-forced-dark.grit",
+        "./config/biome-rules/no-ink-surface.grit",
+        "./config/biome-rules/no-faded-ink.grit",
+        "./config/biome-rules/no-loose-layer.grit"
+      ]
+    },
+    {
+      "includes": [
+        "apps/web/src/**",
+        "libs/shared/ts/src/cards/**",
+        "!libs/shared/ts/src/cards/WeatherCard.tsx",
+        "!apps/web/src/components/ui/**",
+        "!apps/web/src/components/shared/tabsVariants.ts",
+        "!apps/web/src/app/api/og/**",
+        "!apps/web/src/app/**/dev/**",
+        "!apps/web/src/features/landing/components/iphone/**",
+        "!apps/web/src/features/landing/components/features/demos/MobileDemo.tsx",
+        "!**/__tests__/**"
+      ],
+      "plugins": ["./config/biome-rules/no-handmade-card.grit"]
     },
     {
       "includes": [

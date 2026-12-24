@@ -621,7 +621,7 @@ export function useWorkflowModalActions({
   };
 
   // Handle workflow execution
-  const handleRunWorkflow = async () => {
+  const handleRunWorkflow = () => {
     if (mode !== "edit" || !existingWorkflow) return;
 
     // Check if workflow has steps before allowing execution
