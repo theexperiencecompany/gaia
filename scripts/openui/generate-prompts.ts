@@ -17,11 +17,7 @@ import {
   generatePrompt,
   type PromptSpec,
 } from "@openuidev/react-lang";
-import {
-  openuiAdditionalRules,
-  openuiExamples,
-  openuiLibrary,
-} from "@openuidev/react-ui/genui-lib";
+import { openuiExamples, openuiLibrary } from "@openuidev/react-ui/genui-lib";
 import { GAIA_COMPONENT_SPECS } from "../../apps/web/src/config/openui/promptSpecs";
 import { artifactPromptSpec } from "../../libs/artifacts/src/prompts";
 import { ARTIFACT_KINDS } from "../../libs/shared/ts/src/artifacts/schema";
@@ -53,6 +49,62 @@ function write(path: string, prompt: string): void {
   console.log(`Wrote ${prompt.length} chars to ${path}`);
 }
 
+/** What a card, a tab or an accordion section can hold, named once instead of listed in each signature. */
+const CONTENT_UNION = /\((?:[A-Z]\w+ \| ){9,}[A-Z]\w+\)/g;
+const CONTENT_NOTE =
+  "`Content` in a signature is any component except a layout's own item (TabItem, StepsItem, Col, Series and the like).";
+/** The validation rules every form input takes, named once for the same reason. */
+const INPUT_RULES = /\{required\?: boolean, email\?: boolean[^}]*\}/g;
+/** Two-way binding: the state a `$variable` holds is a part of the language comms is not taught. */
+const BINDING = /\$binding<((?:[^<>]|<[^<>]*>)*)>/g;
+/** What only runs with that state, an expression or a query: chat teaches none of them and has no tool provider. */
+const NEEDS_STATE =
+  /\$\w|@(?!ToAssistant|OpenUrl)[A-Z]|\b(?:data|rows)\.|Query| == |Modal/;
+// react-ui's note counts Form's buttons as its third argument; the signature has them second.
+const FORM_BUTTONS_NOTE = "as the third Form argument";
+/** Opens and closes only through a `$variable`. */
+const STATEFUL_COMPONENTS = new Set(["Modal"]);
+
+/** Text up to its first sentence that does not hold in a chat reply; what follows one builds on it. */
+function runnable(text: string): string {
+  const sentences = text
+    .replace(FORM_BUTTONS_NOTE, "as the second Form argument")
+    .split(/(?<=[.;]) /);
+  const stop = sentences.findIndex((sentence) => NEEDS_STATE.test(sentence));
+  return (stop < 0 ? sentences : sentences.slice(0, stop))
+    .join(" ")
+    .replace(/;$/, "");
+}
+
+/** react-ui's spec with only what a chat reply can run, each repeated type spelled once. */
+function staticSpec(spec: PromptSpec): PromptSpec {
+  return {
+    ...spec,
+    components: Object.fromEntries(
+      Object.entries(spec.components)
+        .filter(([name]) => !STATEFUL_COMPONENTS.has(name))
+        .map(([name, component]) => [
+          name,
+          {
+            description:
+              component.description && runnable(component.description),
+            signature: component.signature
+              .replace(CONTENT_UNION, "Content")
+              .replace(INPUT_RULES, "Rules")
+              .replace(BINDING, "$1"),
+          },
+        ]),
+    ),
+    componentGroups: spec.componentGroups?.map((group) => ({
+      ...group,
+      components: group.components.filter(
+        (name) => !STATEFUL_COMPONENTS.has(name),
+      ),
+      notes: group.notes?.map(runnable).filter(Boolean),
+    })),
+  };
+}
+
 /** react-ui's library merged with GAIA's specs; a spec's component fn never feeds the prompt. */
 function commsSpec(): PromptSpec {
   const gaiaSpec = createLibrary({
@@ -72,19 +124,19 @@ function commsSpec(): PromptSpec {
     ],
   }).toSpec();
   const reactUiSpec = openuiLibrary.toSpec();
-  return {
+  return staticSpec({
     ...reactUiSpec,
     components: { ...reactUiSpec.components, ...gaiaSpec.components },
     componentGroups: [
       ...(reactUiSpec.componentGroups ?? []),
       ...(gaiaSpec.componentGroups ?? []),
     ],
-    examples: openuiExamples,
-    additionalRules: openuiAdditionalRules,
+    examples: openuiExamples.slice(0, 3),
+    additionalRules: [CONTENT_NOTE],
     // comms writes OpenUI inside :::openui fences mixed with prose, framed by
     // OPENUI_SURFACE_POLICY (Python); react-ui's "your ENTIRE response" preamble would contradict it.
     preamble: "",
-  };
+  });
 }
 
 write(resolve(PROMPTS_DIR, "openui_generated.txt"), render(commsSpec()));

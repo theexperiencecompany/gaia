@@ -55,6 +55,8 @@ agent (`openui_prompts.py`) reads that artifact and prepends GAIA's SURFACE POLI
 `OPENUI_SUPPRESSED_TOOLS` (derived from `tool_fields` in `chat_models.py`).
 
 - Regenerate: `mise openui:prompts`.
+- The generator leaves out what a chat reply cannot run (`$variables`, expressions, queries, `Modal`)
+  and names a type repeated in many signatures once: every web chat call re-reads this file.
 - A **prek pre-commit hook** regenerates and fails if `openui_generated.txt` is stale, so the
   prompt can never drift from the library. `openui_generated.txt` is committed.
 
