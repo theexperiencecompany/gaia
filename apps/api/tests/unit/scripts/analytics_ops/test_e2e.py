@@ -96,6 +96,30 @@ CLEAN: list[tuple[str, dict[str, object]]] = [
     ("onboarding:phase_completed", {**WEB, "phase": "paywall_reached"}),
     ("onboarding:phase_completed", {**WEB, "phase": "paid_reveal_seen"}),
     ("onboarding:phase_completed", {**WEB, "phase": "first_chat_opened"}),
+    (
+        "settings:mascot_updated",
+        {
+            **PHONE,
+            "is_first": True,
+            "is_renamed": True,
+            "skin": "mint",
+            "accessory_count": 0,
+            "eye_style": "smooth",
+            "has_eye_colour": False,
+        },
+    ),
+    (
+        "settings:mascot_updated",
+        {
+            **PHONE,
+            "is_first": False,
+            "is_renamed": False,
+            "skin": "mint",
+            "accessory_count": 1,
+            "eye_style": "smooth",
+            "has_eye_colour": False,
+        },
+    ),
     ("paywall:blocked", {**WEB, "feature": "/api/v1/conversations/{conversation_id}/messages"}),
     (
         "subscription:activated",

@@ -11,6 +11,7 @@ import { webUrl } from "@/lib/constants";
 import { haptics } from "@/ui/haptics";
 import { MainButton } from "@/ui/MainButton";
 import { fonts, themedStyles } from "@/ui/theme";
+import type { Pitch } from "../pitch";
 import { REACTIONS } from "../reactions";
 import { useStage } from "../stage";
 import { WORDS } from "../words";
@@ -64,34 +65,15 @@ function PlanBox({ offer, isPicked, onPick }: PlanBoxProps) {
   );
 }
 
-/** What GAIA has done for people so far. */
-function Proof() {
-  const styles = useStyles();
-  return (
-    <View style={styles.proof}>
-      {paywall.proof.map(({ number, what }, nth) => (
-        <View
-          key={what}
-          accessible
-          accessibilityLabel={`${number} ${what}`}
-          style={[styles.fact, nth > 0 && styles.nextFact]}
-        >
-          <Text style={styles.number}>{number}</Text>
-          <Text style={styles.what}>{what}</Text>
-        </View>
-      ))}
-    </View>
-  );
-}
-
 interface PaywallProps {
+  pitch: Pitch;
   titleTop: number;
   scale: number;
   store: PlanStore;
 }
 
-/** Hiring GAIA: one sentence, two plans, and what it takes to change your mind. */
-export function Paywall({ titleTop, scale, store }: PaywallProps) {
+/** Hiring GAIA: the job they handed it first, two plans, and what it takes to change your mind. */
+export function Paywall({ pitch, titleTop, scale, store }: PaywallProps) {
   const styles = useStyles();
   const { react } = useStage();
   const [picked, setPicked] = useState<PlanLength>("yearly");
@@ -139,7 +121,8 @@ export function Paywall({ titleTop, scale, store }: PaywallProps) {
       <FloatingApps scale={scale} />
       <StepFrame
         titleTop={titleTop}
-        title={paywall.headline}
+        title={pitch.headline}
+        line={pitch.line}
         isHeadline
         footer={
           <>
@@ -171,7 +154,15 @@ export function Paywall({ titleTop, scale, store }: PaywallProps) {
           </>
         }
       >
-        <View accessibilityRole="radiogroup" style={styles.plans}>
+        <Text style={styles.name}>{paywall.name}</Text>
+        <Text testID="plan-includes" style={styles.includes}>
+          {paywall.includes}
+        </Text>
+        <View
+          accessibilityRole="radiogroup"
+          accessibilityLabel={paywall.name}
+          style={styles.plans}
+        >
           {store.offers.map((offer) => (
             <PlanBox
               key={offer.length}
@@ -188,14 +179,31 @@ export function Paywall({ titleTop, scale, store }: PaywallProps) {
             />
           ))}
         </View>
-        <Proof />
       </StepFrame>
     </>
   );
 }
 
 const useStyles = themedStyles((colors) => ({
-  plans: { flexDirection: "row", gap: 10, marginTop: 10, marginHorizontal: 4 },
+  name: {
+    marginTop: 12,
+    color: colors.text,
+    fontFamily: fonts.medium,
+    fontSize: 14,
+    lineHeight: 18,
+    textAlign: "center",
+  },
+  includes: {
+    marginTop: 2,
+    paddingHorizontal: 16,
+    color: colors.textSecondary,
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    lineHeight: 17,
+    textAlign: "center",
+  },
+  // The saving stands out above its box, and must stay clear of the words.
+  plans: { flexDirection: "row", gap: 10, marginTop: 24, marginHorizontal: 4 },
   plan: {
     flex: 1,
     minHeight: 92,
@@ -239,20 +247,6 @@ const useStyles = themedStyles((colors) => ({
     color: colors.textSecondary,
     fontFamily: fonts.regular,
     fontSize: 13,
-  },
-  proof: { flexDirection: "row", justifyContent: "center", marginTop: 26 },
-  fact: { width: 142, alignItems: "center" },
-  nextFact: { borderLeftWidth: 1, borderLeftColor: colors.hairline },
-  number: {
-    color: colors.text,
-    fontFamily: fonts.title,
-    fontSize: 23,
-    letterSpacing: -0.6,
-  },
-  what: {
-    color: colors.textSecondary,
-    fontFamily: fonts.regular,
-    fontSize: 14,
   },
   problem: {
     marginBottom: 8,

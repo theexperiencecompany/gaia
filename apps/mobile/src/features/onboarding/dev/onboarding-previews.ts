@@ -233,6 +233,15 @@ export const ONBOARDING_PREVIEWS: readonly OnboardingPreview[] = [
     draft: SOURCE,
     height: SE_HEIGHT,
   },
+  {
+    id: "se-plan",
+    title: "iPhone SE: the plans",
+    draft: SAVED,
+    passed: DRESSED,
+    hasStore: true,
+    canReach: true,
+    height: SE_HEIGHT,
+  },
   { id: "still", title: "Reduced motion", isStill: true },
   { id: "slow", title: "Everything four times slower", slowness: 4 },
 ];

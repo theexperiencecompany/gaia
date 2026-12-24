@@ -1,13 +1,14 @@
 import { Pressable, View } from "react-native";
 import Animated, {
   interpolate,
+  interpolateColor,
   type SharedValue,
   useAnimatedStyle,
   useDerivedValue,
 } from "react-native-reanimated";
-import type { GaiaIconComponent } from "@/components/icons";
+import { GlassPanel } from "@/ui/GlassPanel";
 import { haptics } from "@/ui/haptics";
-import { themedStyles, useColors } from "@/ui/theme";
+import { fonts, themedStyles, useColors } from "@/ui/theme";
 import {
   firstPageOf,
   KINDS,
@@ -15,14 +16,16 @@ import {
   pageOfKind,
   TAB_OF_PAGE,
   TABS,
+  type TabIcon,
 } from "./pages";
 
-const TAB_WIDTH = 66;
+const ICON_PT = 24;
+const TAB = { width: 78, height: 52 };
 const EVERY_PAGE = PAGES.map((_page, index) => index);
 const LAST_KIND = KINDS.length - 1;
 
 interface IconProps {
-  icon: GaiaIconComponent;
+  icon: TabIcon;
   /** One when the finger is on it, less as it leaves. */
   nearness: SharedValue<number>;
   nth: number;
@@ -30,19 +33,49 @@ interface IconProps {
   lit: string;
 }
 
-/** Drawn twice, the lit one over the other, so its colour follows the finger too. */
-function FollowingIcon({ icon: Icon, nearness, nth, rest, lit }: IconProps) {
+/** Drawn twice, in lines and filled, so it fills as the finger comes. */
+function FollowingIcon({ icon, nearness, nth, rest, lit }: IconProps) {
   const styles = useStyles();
-  const over = useAnimatedStyle(() => ({
-    opacity: Math.max(0, 1 - Math.abs(nearness.get() - nth)),
-  }));
+  const { outline: Outline, filled: Filled } = icon;
+  const near = useDerivedValue(() =>
+    Math.max(0, 1 - Math.abs(nearness.get() - nth)),
+  );
+  const under = useAnimatedStyle(() => ({ opacity: 1 - near.get() }));
+  const over = useAnimatedStyle(() => ({ opacity: near.get() }));
   return (
     <View>
-      <Icon size={24} color={rest} />
+      <Animated.View style={under}>
+        <Outline size={ICON_PT} color={rest} />
+      </Animated.View>
       <Animated.View style={[styles.over, over]}>
-        <Icon size={24} color={lit} />
+        <Filled size={ICON_PT} color={lit} />
       </Animated.View>
     </View>
+  );
+}
+
+interface TabLabelProps extends Omit<IconProps, "icon"> {
+  label: string;
+}
+
+/** What the tab is called, as bright as its icon. */
+function TabLabel({ label, nearness, nth, rest, lit }: TabLabelProps) {
+  const styles = useStyles();
+  const colour = useAnimatedStyle(() => ({
+    color: interpolateColor(
+      Math.abs(nearness.get() - nth),
+      [0, 1],
+      [lit, rest],
+    ),
+  }));
+  return (
+    <Animated.Text
+      numberOfLines={1}
+      maxFontSizeMultiplier={1.1}
+      style={[styles.label, colour]}
+    >
+      {label}
+    </Animated.Text>
   );
 }
 
@@ -52,7 +85,7 @@ interface BarProps {
   onGo: (page: number) => void;
 }
 
-/** The four tabs, in a pill that floats over the sheet. */
+/** The four tabs, in glass that floats over the sheet; the one on screen is under a pill of glass that follows the finger. */
 export function TabBar({ position, page, onGo }: BarProps & { page: number }) {
   const styles = useStyles();
   const colors = useColors();
@@ -60,11 +93,17 @@ export function TabBar({ position, page, onGo }: BarProps & { page: number }) {
     interpolate(position.get(), EVERY_PAGE, TAB_OF_PAGE, "clamp"),
   );
   const pill = useAnimatedStyle(() => ({
-    transform: [{ translateX: at.get() * TAB_WIDTH }],
+    transform: [{ translateX: at.get() * TAB.width }],
   }));
   return (
-    <View accessibilityRole="tablist" style={styles.tabs}>
-      <Animated.View style={[styles.pill, pill]} />
+    <GlassPanel
+      accessibilityRole="tablist"
+      solid={colors.control}
+      style={styles.tabs}
+    >
+      <Animated.View pointerEvents="none" style={[styles.pill, pill]}>
+        <GlassPanel solid="transparent" style={styles.pillGlass} />
+      </Animated.View>
       {TABS.map(({ tab, label, icon }, nth) => (
         <Pressable
           key={tab}
@@ -83,11 +122,18 @@ export function TabBar({ position, page, onGo }: BarProps & { page: number }) {
             nearness={at}
             nth={nth}
             rest={colors.textSecondary}
-            lit={colors.onContrast}
+            lit={colors.text}
+          />
+          <TabLabel
+            label={label}
+            nearness={at}
+            nth={nth}
+            rest={colors.textSecondary}
+            lit={colors.text}
           />
         </Pressable>
       ))}
-    </View>
+    </GlassPanel>
   );
 }
 
@@ -145,26 +191,29 @@ export function KindBar({
 const useStyles = themedStyles((colors) => ({
   tabs: {
     flexDirection: "row",
-    padding: 7,
+    padding: 5,
     borderRadius: 31,
-    backgroundColor: colors.control,
+    borderCurve: "continuous",
   },
   pill: {
     position: "absolute",
-    left: 7,
-    top: 7,
-    width: TAB_WIDTH,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: colors.contrast,
+    left: 5,
+    top: 5,
+    ...TAB,
+    borderRadius: 26,
+    borderCurve: "continuous",
+    // Under the glass too, so the picked tab stands out on any system.
+    backgroundColor: colors.surfaceStrong,
   },
+  pillGlass: { flex: 1, borderRadius: 26, borderCurve: "continuous" },
   tab: {
-    width: TAB_WIDTH,
-    height: 48,
+    ...TAB,
+    gap: 2,
     alignItems: "center",
     justifyContent: "center",
   },
   over: { position: "absolute" },
+  label: { fontFamily: fonts.medium, fontSize: 10.5, lineHeight: 13 },
   kinds: {
     position: "absolute",
     top: 0,

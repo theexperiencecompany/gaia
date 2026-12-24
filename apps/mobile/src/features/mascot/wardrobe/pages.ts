@@ -1,28 +1,49 @@
 import type { AccessorySlot } from "@gaia/shared/mascot/options";
 import {
   BowTieIcon,
-  EyeIcon,
+  CapIcon,
   type GaiaIconComponent,
-  HatIcon,
+  GlassesIcon,
   HeadphonesIcon,
   MaskTheater01Icon,
-  PaintBrush01Icon,
+  PaintBoardIcon,
   PuzzleIcon,
   SparklesIcon,
   SunglassesIcon,
 } from "@/components/icons";
+import { type OutlineIcon, outlineIcon } from "@/components/icons/outlines";
 
 export type Tab = "colour" | "accessories" | "eyes" | "looks";
+
+/** In lines at rest, filled once picked. */
+export interface TabIcon {
+  outline: OutlineIcon;
+  filled: GaiaIconComponent;
+}
+
+const CAP: TabIcon = { outline: outlineIcon("CapIcon"), filled: CapIcon };
 
 export const TABS: readonly {
   tab: Tab;
   label: string;
-  icon: GaiaIconComponent;
+  icon: TabIcon;
 }[] = [
-  { tab: "colour", label: "Colour", icon: PaintBrush01Icon },
-  { tab: "accessories", label: "Accessories", icon: HatIcon },
-  { tab: "eyes", label: "Eyes", icon: EyeIcon },
-  { tab: "looks", label: "Looks", icon: SparklesIcon },
+  {
+    tab: "colour",
+    label: "Colour",
+    icon: { outline: outlineIcon("PaintBoardIcon"), filled: PaintBoardIcon },
+  },
+  { tab: "accessories", label: "Accessories", icon: CAP },
+  {
+    tab: "eyes",
+    label: "Eyes",
+    icon: { outline: outlineIcon("SunglassesIcon"), filled: SunglassesIcon },
+  },
+  {
+    tab: "looks",
+    label: "Looks",
+    icon: { outline: outlineIcon("SparklesIcon"), filled: SparklesIcon },
+  },
 ];
 
 /** The places for something to wear, in the order they are swiped through. */
@@ -30,33 +51,41 @@ export const KINDS: readonly {
   slot: AccessorySlot;
   label: string;
   none: string;
-  icon: GaiaIconComponent;
+  icon: TabIcon;
 }[] = [
-  { slot: "headwear", label: "Hats", none: "No hat", icon: HatIcon },
+  { slot: "headwear", label: "Hats", none: "No hat", icon: CAP },
   {
     slot: "eyewear",
     label: "Glasses",
     none: "No glasses",
-    icon: SunglassesIcon,
+    icon: { outline: outlineIcon("GlassesIcon"), filled: GlassesIcon },
   },
   {
     slot: "earwear",
     label: "Ears",
     none: "Nothing on its ears",
-    icon: HeadphonesIcon,
+    icon: { outline: outlineIcon("HeadphonesIcon"), filled: HeadphonesIcon },
   },
   {
     slot: "neckwear",
     label: "Neck",
     none: "Nothing round its neck",
-    icon: BowTieIcon,
+    icon: { outline: outlineIcon("BowTieIcon"), filled: BowTieIcon },
   },
-  { slot: "companion", label: "Extras", none: "No extras", icon: PuzzleIcon },
+  {
+    slot: "companion",
+    label: "Extras",
+    none: "No extras",
+    icon: { outline: outlineIcon("PuzzleIcon"), filled: PuzzleIcon },
+  },
   {
     slot: "gag",
     label: "Silly",
     none: "Nothing silly",
-    icon: MaskTheater01Icon,
+    icon: {
+      outline: outlineIcon("MaskTheater01Icon"),
+      filled: MaskTheater01Icon,
+    },
   },
 ];
 

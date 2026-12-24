@@ -182,6 +182,12 @@ describe("their own GAIA", () => {
 describe("the plans", () => {
   it("buys the plan that is picked, and goes on once it is paid", async () => {
     await open("plan");
+    expect(document.body.textContent).toContain("GAIA Pro");
+    // The first of what this person picked.
+    expect(screen.getByText("Your inbox, handled")).toBeTruthy();
+    expect(screen.getByTestId("plan-includes").textContent).toBe(
+      "Research, bookings, spreadsheets, emails, that job you hate every week.",
+    );
     await tap("plan-monthly");
     expect(screen.getByText("Renews monthly")).toBeTruthy();
     await tap("onboarding-buy", 3_000);

@@ -109,6 +109,8 @@ export const AppState = {
 };
 export const AccessibilityInfo = {
   announceForAccessibility: () => undefined,
+  isReduceTransparencyEnabled: async () => false,
+  addEventListener: () => ({ remove: () => undefined }),
 };
 export const StyleSheet = {
   create: (styles: Styles) => styles,

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { type GestureResponderEvent, Pressable } from "react-native";
+import { useSafeAreaFrame } from "react-native-safe-area-context";
 import { haptics } from "@/ui/haptics";
 import { themedStyles } from "@/ui/theme";
 
@@ -7,6 +8,10 @@ export type Touch = Pick<
   GestureResponderEvent["nativeEvent"],
   "pageX" | "pageY"
 >;
+
+const COLUMNS = 4;
+/** Beside the tiles, to the edge of the screen. */
+export const PAGE_SIDE = 14;
 
 interface TileProps {
   label: string;
@@ -19,6 +24,8 @@ interface TileProps {
 /** One thing to pick: a small GAIA with it on. */
 export function Tile({ label, isPicked, onPick, children, testID }: TileProps) {
   const styles = useStyles();
+  // In points: a share of the row with a fixed shape is laid out too low, and what is in it off its middle.
+  const side = (useSafeAreaFrame().width - 2 * PAGE_SIDE) / COLUMNS;
   return (
     <Pressable
       testID={testID}
@@ -31,6 +38,7 @@ export function Tile({ label, isPicked, onPick, children, testID }: TileProps) {
       }}
       style={({ pressed }) => [
         styles.tile,
+        { width: side, height: side },
         isPicked && styles.picked,
         pressed && styles.pressed,
       ]}
@@ -42,8 +50,6 @@ export function Tile({ label, isPicked, onPick, children, testID }: TileProps) {
 
 const useStyles = themedStyles((colors) => ({
   tile: {
-    width: "25%",
-    aspectRatio: 1,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 26,

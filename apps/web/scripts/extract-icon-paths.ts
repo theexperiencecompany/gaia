@@ -53,6 +53,7 @@ import {
   Call02Icon,
   Camera01Icon,
   Cancel01Icon,
+  CapIcon,
   Chart02Icon,
   ChartBarLineIcon,
   ChartIcon,
@@ -124,12 +125,12 @@ import {
   Github01Icon,
   GithubIcon,
   GitPullRequestIcon,
+  GlassesIcon,
   GlobalIcon,
   Globe02Icon,
   GlobeIcon,
   GoogleIcon,
   GridIcon,
-  HatIcon,
   HeadphonesIcon,
   HelpCircleIcon,
   HourglassIcon,
@@ -266,6 +267,18 @@ import {
   YoutubeIcon,
   ZapIcon,
 } from "@theexperiencecompany/gaia-icons/solid-rounded";
+// biome-ignore lint/plugin/no-direct-gaia-icons-import: offline generator reads the icon package's path data directly
+import {
+  BowTieIcon as BowTieOutline,
+  CapIcon as CapOutline,
+  GlassesIcon as GlassesOutline,
+  HeadphonesIcon as HeadphonesOutline,
+  MaskTheater01Icon as MaskTheater01Outline,
+  PaintBoardIcon as PaintBoardOutline,
+  PuzzleIcon as PuzzleOutline,
+  SparklesIcon as SparklesOutline,
+  SunglassesIcon as SunglassesOutline,
+} from "@theexperiencecompany/gaia-icons/stroke-rounded";
 
 import * as fs from "fs";
 import * as path from "path";
@@ -344,6 +357,7 @@ const solidIcons: Record<string, IconComponent> = {
   Briefcase01Icon,
   BubbleChatQuestionIcon,
   CalendarCheckIn01Icon,
+  CapIcon,
   ChartBarLineIcon,
   CheckListIcon,
   CircleArrowRight02Icon,
@@ -363,9 +377,9 @@ const solidIcons: Record<string, IconComponent> = {
   Github01Icon,
   GitPullRequestIcon,
   GithubIcon,
+  GlassesIcon,
   GlobalIcon,
   GoogleIcon,
-  HatIcon,
   HeadphonesIcon,
   HourglassIcon,
   Image02Icon,
@@ -591,6 +605,50 @@ const strokeIcons: Record<string, IconComponent> = {
   Xml01Icon,
 };
 
+/** The same icon in lines, for the phone's tabs at rest; picked, they show the filled one. */
+const outlineIcons: Record<string, IconComponent> = {
+  BowTieIcon: BowTieOutline,
+  CapIcon: CapOutline,
+  GlassesIcon: GlassesOutline,
+  HeadphonesIcon: HeadphonesOutline,
+  MaskTheater01Icon: MaskTheater01Outline,
+  PaintBoardIcon: PaintBoardOutline,
+  PuzzleIcon: PuzzleOutline,
+  SparklesIcon: SparklesOutline,
+  SunglassesIcon: SunglassesOutline,
+};
+
+interface OutlineIcon {
+  viewBox: string;
+  lines: { d: string; width: number }[];
+}
+
+const attribute = (element: string, name: string): string | undefined =>
+  element.match(new RegExp(`\\s${name}="([^"]+)"`))?.[1];
+
+/** A circle as a path, so an outline is one kind of shape. */
+function circlePath(element: string): string {
+  const [cx, cy, r] = ["cx", "cy", "r"].map((name) =>
+    Number(attribute(element, name)),
+  );
+  return `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
+}
+
+function extractOutline(IconComponent: IconComponent): OutlineIcon {
+  const html = ReactDOMServer.renderToStaticMarkup(
+    React.createElement(IconComponent, { size: 24, color: "currentColor" }),
+  );
+  const [, svg = "", shapes = ""] =
+    html.match(/^(<svg[^>]*>)([\s\S]*)<\/svg>$/) ?? [];
+  const lines = [...shapes.matchAll(/<(\w+)[^>]*>/g)].map(([element, kind]) => {
+    const d = kind === "circle" ? circlePath(element) : attribute(element, "d");
+    if (!d)
+      throw new Error(`An outline icon has a shape not known here: ${kind}`);
+    return { d, width: Number(attribute(element, "stroke-width") ?? 1.5) };
+  });
+  return { viewBox: attribute(svg, "viewBox") ?? "0 0 24 24", lines };
+}
+
 // Extract paths from all icons
 const iconPaths: Record<string, ExtractedSvgData> = {};
 
@@ -624,6 +682,21 @@ const sharedOutputPath = path.join(
 fs.mkdirSync(path.dirname(sharedOutputPath), { recursive: true });
 fs.writeFileSync(sharedOutputPath, JSON.stringify(iconPaths, null, 2));
 console.log(`Wrote icon paths to ${sharedOutputPath}`);
+
+const outlines = Object.fromEntries(
+  Object.entries(outlineIcons).map(([name, component]) => [
+    name,
+    extractOutline(component),
+  ]),
+);
+const outlinesPath = path.join(
+  __dirname,
+  "../../../libs/shared/ts/src/icons/icon-outlines.generated.json",
+);
+fs.writeFileSync(outlinesPath, JSON.stringify(outlines, null, 2));
+console.log(
+  `Wrote ${Object.keys(outlines).length} outlines to ${outlinesPath}`,
+);
 
 // Also output TypeScript file for type safety
 const tsContent = `/**

@@ -12,7 +12,7 @@ const MAX_WIDTH = 560;
 export interface StepFrameProps {
   titleTop: number;
   title: string;
-  /** One big sentence on two lines, instead of a title. */
+  /** Larger than a title, and as large as its one line allows. */
   isHeadline?: boolean;
   line?: string;
   /** What they answer with, under the title. */
@@ -55,7 +55,7 @@ export function StepFrame({
           <Animated.View entering={arrives(motion, 0)}>
             <Text
               accessibilityRole="header"
-              numberOfLines={isHeadline ? 2 : 1}
+              numberOfLines={1}
               adjustsFontSizeToFit
               maxFontSizeMultiplier={1.3}
               style={[styles.title, isHeadline && styles.headline]}
