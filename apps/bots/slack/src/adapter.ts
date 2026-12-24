@@ -105,7 +105,7 @@ interface SlackWebClient {
 }
 
 /** What someone wrote to GAIA in Slack, and where. */
-interface SlackInbound {
+export interface SlackInbound {
   channelId: string;
   userId: string;
   message: string;
