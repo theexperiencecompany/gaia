@@ -252,7 +252,7 @@ export function ActivityBadge({
                       <span className="font-semibold text-ink">
                         {activity.streak}
                       </span>
-                      -day streak
+                      {"-day streak"}
                     </span>
                   </div>
                   <GaiaButton

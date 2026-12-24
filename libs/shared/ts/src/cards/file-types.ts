@@ -135,8 +135,8 @@ export function getFileTypeExtension(
 }
 
 const getFileExtension = (fileName: string): string => {
-  const parts = fileName.split(".");
-  return parts.length > 1 ? parts[parts.length - 1] : "";
+  const dot = fileName.lastIndexOf(".");
+  return dot === -1 ? "" : fileName.slice(dot + 1);
 };
 
 /** Format the file type more clearly, for chip labels. */
