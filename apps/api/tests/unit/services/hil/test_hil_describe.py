@@ -173,6 +173,43 @@ class TestCalendar:
             "Mail to guests": "none",
         }
 
+    def test_a_change_to_everything_leaves_nothing_out(self) -> None:
+        """A fact cut off the card is one the user approves without seeing it."""
+        args: dict[str, object] = {
+            "event_id": "e1",
+            "summary": "Lunch",
+            "start_datetime": "2026-09-25T15:00:00+05:30",
+            "end_datetime": "2026-09-25T16:00:00+05:30",
+            "location": "Cafe Luna",
+            "attendees": ["ravi@a.example"],
+            "send_updates": "all",
+            "description": "New place",
+        }
+
+        described = describe("GOOGLECALENDAR_CUSTOM_PATCH_EVENT", args, "Google Calendar")
+
+        assert described.headline == "Change an event in your calendar to “Lunch” at Cafe Luna"
+        labels = [detail.label for detail in described.details]
+        assert labels == ["Guests", "Starts", "Ends", "Mail to guests", "Notes"]
+
+    def test_a_repeat_says_its_whole_rule(self) -> None:
+        args: dict[str, object] = {
+            "event_id": "e1",
+            "frequency": "WEEKLY",
+            "interval": 2,
+            "by_day": ["TU", "TH"],
+            "count": 10,
+        }
+
+        described = describe("GOOGLECALENDAR_CUSTOM_ADD_RECURRENCE", args, "Google Calendar")
+
+        assert {d.label: d.value for d in described.details} == {
+            "How often": "WEEKLY",
+            "Every": "2",
+            "Days": "TU, TH",
+            "Times": "10",
+        }
+
 
 class TestDescribeAction:
     def test_a_curated_tool_is_named_by_what_it_does_whatever_its_arguments(self) -> None:
