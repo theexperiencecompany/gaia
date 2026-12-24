@@ -108,6 +108,7 @@ class ComposioService:
         self.composio = Composio(
             provider=LangchainProvider(),
             api_key=api_key,
+            base_url=settings.COMPOSIO_BASE_URL,
             timeout=120,
             toolkit_versions=toolkit_versions or None,
         )
@@ -371,8 +372,15 @@ class ComposioService:
 
     async def check_connection_status(self, providers: list[str], user_id: str) -> dict[str, bool]:
         """Check if a user has active connections for given providers."""
+        active = await self.list_active_account_ids(providers, user_id)
+        return {provider: bool(ids) for provider, ids in active.items()}
+
+    async def list_active_account_ids(
+        self, providers: list[str], user_id: str
+    ) -> dict[str, set[str]]:
+        """Return the ids of the user's authorized accounts per provider; an unreadable list reads as empty."""
         log.set(composio_user_id=user_id, composio_providers=providers)
-        result = dict.fromkeys(providers, False)
+        result: dict[str, set[str]] = {provider: set() for provider in providers}
         resolved = await resolve_auth_configs()
         auth_config_provider_map: dict[str, str] = {}
         for provider in providers:
@@ -399,7 +407,7 @@ class ComposioService:
                 if not account.auth_config.is_disabled and account.status == "ACTIVE":
                     account_auth_config_id = account.auth_config.id
                     if account_auth_config_id in auth_config_provider_map:
-                        result[auth_config_provider_map[account_auth_config_id]] = True
+                        result[auth_config_provider_map[account_auth_config_id]].add(account.id)
 
             return result
 

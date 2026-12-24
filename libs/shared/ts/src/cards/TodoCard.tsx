@@ -19,11 +19,11 @@ function StatTile({
   value,
   label,
   color,
-}: {
+}: Readonly<{
   value: number;
   label: string;
   color: string;
-}) {
+}>) {
   return (
     <Box className="rounded-xl bg-zinc-900 p-3 text-center">
       <Paragraph className={`text-xl font-semibold ${color}`}>
@@ -37,10 +37,10 @@ function StatTile({
 function TodoStatsView({
   stats,
   counts,
-}: {
+}: Readonly<{
   stats: TodoStats;
   counts: TodoCounts | null;
-}) {
+}>) {
   const always = [
     { label: "Total", value: stats.total, color: "text-zinc-100" },
     { label: "Done", value: stats.completed, color: "text-green-500" },
@@ -71,10 +71,10 @@ function TodoStatsView({
 function TodoProjectsView({
   projects,
   completion,
-}: {
+}: Readonly<{
   projects: ProjectResponse[];
   completion: TodoCardData["project_completion"];
-}) {
+}>) {
   const openPath = useOpenPath();
   return (
     <Box className={CARD}>
@@ -119,10 +119,10 @@ function TodoProjectsView({
 function TodoList({
   todos,
   projects,
-}: {
+}: Readonly<{
   todos: TodoResponse[];
   projects: ProjectResponse[] | null;
-}) {
+}>) {
   const openPath = useOpenPath();
   const timezone = useUserTimezone();
   // The card keeps the tool's own copy, so a tick made here is laid over it.
@@ -159,7 +159,7 @@ function TodoList({
   );
 }
 
-export function TodoCard({ card }: { card: TodoCardData }) {
+export function TodoCard({ card }: Readonly<{ card: TodoCardData }>) {
   const { todos, projects, stats, action, message } = card;
   if (action === "stats" && stats)
     return <TodoStatsView stats={stats} counts={card.counts} />;

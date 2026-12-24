@@ -26,7 +26,7 @@ export function SlackDemoBase({
   phase3Time,
   phase3Response,
   eagerFirstLogo = false,
-}: SlackDemoBaseProps) {
+}: Readonly<SlackDemoBaseProps>) {
   const ref = useRef<HTMLDivElement>(null);
   const inView = useInView(ref, { once: true, amount: 0.3 });
   const [phase, setPhase] = useState(1);

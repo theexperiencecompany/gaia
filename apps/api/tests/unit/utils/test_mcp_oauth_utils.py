@@ -165,6 +165,7 @@ class TestIsLocalhostUrl:
 
     def test_malformed_url_returns_false(self) -> None:
         assert is_localhost_url("not a url at all") is False
+        assert is_localhost_url("http://[::1") is False
 
     def test_0_0_0_0_is_localhost(self) -> None:
         # 0.0.0.0 is "unspecified" / all interfaces — treated as localhost

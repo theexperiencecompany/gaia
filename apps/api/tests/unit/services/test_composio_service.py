@@ -53,6 +53,7 @@ class TestComposioServiceInit:
         mock_composio_cls.assert_called_once_with(
             provider=mock_provider,
             api_key="test-key",
+            base_url="https://backend.composio.dev",
             timeout=120,
             toolkit_versions=None,
         )
@@ -569,6 +570,21 @@ class TestCheckConnectionStatus:
             statuses=["ACTIVE"],
             limit=COMPOSIO_ACCOUNT_LIST_LIMIT,
         )
+
+    async def test_names_every_authorized_account(self):
+        svc = _make_service()
+        accounts = [
+            MagicMock(id=account_id, status="ACTIVE", auth_config=MagicMock(is_disabled=False))
+            for account_id in ("ca_1", "ca_2")
+        ]
+        for account in accounts:
+            account.auth_config.id = GMAIL_AC
+        svc.composio.connected_accounts.list = MagicMock(return_value=MagicMock(items=accounts))
+
+        with patch.object(settings, "COMPOSIO_AUTH_CONFIG_OVERRIDES", {"gmail": GMAIL_AC}):
+            result = await svc.list_active_account_ids(["gmail", "unknown"], "user1")
+
+        assert result == {"gmail": {"ca_1", "ca_2"}, "unknown": set()}
 
     @pytest.mark.asyncio
     async def test_returns_false_for_disabled(self):

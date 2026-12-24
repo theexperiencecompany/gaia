@@ -18,6 +18,7 @@ from app.agents.context.sections import Section
 from app.agents.context.slots import PromptSlot
 from app.agents.context.tiers import AgentTier
 from app.agents.core.background.executor_progress import RunProgress
+from app.db.vector.memory_chats import ChatPassage
 from app.models.executor_activity_models import ExecutorActivity, ExecutorActivitySnapshot
 from app.models.integration_models import UserIntegrationDocument
 from app.models.memory_models import MemoryEntry, MemorySearchResult
@@ -44,6 +45,8 @@ class ContextSources:
 
     core_memory: str = ""
     memories: list[MemoryEntry] = field(default_factory=list)
+    #: What the user said in past chats that comes closest to the request.
+    said: list[ChatPassage] = field(default_factory=list)
     gaia_knowledge: list[str] = field(default_factory=list)
     tracked_todos: str = ""
     skills: str = ""
@@ -99,20 +102,27 @@ def _fence(name: str) -> AsyncMock:
 
 
 @contextmanager
+def unhurried_context_sections() -> Generator[None]:
+    """Keep every context section in the prompt however slow the runner is."""
+    sections_for = assemble.sections_for
+
+    def unhurried(tier: AgentTier, slot: PromptSlot) -> list[Section]:
+        return [replace(s, budget_seconds=_UNHURRIED_SECONDS) for s in sections_for(tier, slot)]
+
+    with patch.object(assemble, "sections_for", unhurried):
+        yield
+
+
+@contextmanager
 def fake_context_sources(sources: ContextSources) -> Generator[None]:
     """Pin every context IO edge, and fence the clients beneath them."""
     recalled = MemorySearchResult(
         memories=list(sources.memories), total_count=len(sources.memories)
     )
 
-    sections_for = assemble.sections_for
-
-    def unhurried(tier: AgentTier, slot: PromptSlot) -> list[Section]:
-        return [replace(s, budget_seconds=_UNHURRIED_SECONDS) for s in sections_for(tier, slot)]
-
     with ExitStack() as stack:
         enter = stack.enter_context
-        enter(patch.object(assemble, "sections_for", unhurried))
+        enter(unhurried_context_sections())
         enter(patch("app.memory.engine.memory_engine.recall", AsyncMock(return_value=recalled)))
         enter(
             patch(
@@ -120,6 +130,7 @@ def fake_context_sources(sources: ContextSources) -> Generator[None]:
                 AsyncMock(return_value=list(sources.memories)),
             )
         )
+        enter(patch("app.memory.retrieval.said_before", AsyncMock(return_value=list(sources.said))))
         enter(
             patch(
                 "app.memory.engine.memory_engine.get_core_context",

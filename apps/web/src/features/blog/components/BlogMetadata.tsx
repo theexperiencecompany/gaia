@@ -18,7 +18,7 @@ export default function BlogMetadata({
   date,
   updated,
   className = "",
-}: BlogMetadataProps) {
+}: Readonly<BlogMetadataProps>) {
   const showUpdated = updated !== undefined && updated !== date;
   return (
     <div className={`flex items-center justify-center space-x-4 ${className}`}>

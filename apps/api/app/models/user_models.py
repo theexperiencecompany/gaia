@@ -465,8 +465,6 @@ class UserDocument(StoredDocument, HoldsQuietHours):
     memory_backfilled: datetime | None = None
     last_inactive_email_sent: datetime | None = None
     inactive_email_count: Int32 = 0
-    # Usage-limit upsell email dedupe (1/week — see send_limit_reached_email).
-    last_limit_email_sent: datetime | None = None
     # Best activity-badge tier ever reached (monotonic; drives first-time
     # promotion emails — see usage_activity.sync_activity_tiers).
     highest_activity_tier: BadgeTier | None = None
@@ -564,7 +562,6 @@ class AuthenticatedUser(BaseModel):
     memory_backfilled: datetime | None = None
     last_inactive_email_sent: datetime | None = None
     inactive_email_count: int | None = None
-    last_limit_email_sent: datetime | None = None
     highest_activity_tier: BadgeTier | None = None
     highest_activity_tier_at: datetime | None = None
     nurture: NurtureState | None = None
@@ -605,6 +602,15 @@ class OnboardingStatusResponse(BaseModel):
     # The "Getting started" conversation seeded at completion — what the web
     # redirects into once the wizard closes.
     getting_started_conversation_id: str | None = None
+    # How far this run got on any device, so a screen seen on one is not repeated on another.
+    steps_reached: list[OnboardingStep] = Field(default_factory=list)
+
+
+class OwnOnboardingStatus(OnboardingStatusResponse):
+    """GET /onboarding/status: the same, and whether the user has ever used GAIA."""
+
+    # Someone who has, but never finished onboarding, is not asked the new-person questions.
+    has_used_gaia: bool
 
 
 class OnboardingUser(BaseModel):

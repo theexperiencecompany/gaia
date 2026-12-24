@@ -2,6 +2,8 @@
 Usage tracking API endpoints.
 """
 
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.api.v1.dependencies.oauth_dependencies import get_current_user, get_user_id
@@ -12,6 +14,7 @@ from app.models.usage_models import (
     UsageHistoryEntry,
 )
 from app.models.user_models import AuthenticatedUser
+from app.schemas.errors import error_responses
 from app.schemas.usage import UsageActivityResponse, UsageSummary
 from app.services.analytics_service import capture
 from app.services.usage_activity import get_activity
@@ -26,9 +29,9 @@ router = APIRouter(prefix="/usage")
 usage_service = UsageService()
 
 
-@router.get("/summary")
+@router.get("/summary", responses=error_responses({500: "Failed to get usage summary"}))
 # evlog-map-disable-next-line audit -- read-only usage lookup, no state change to audit
-async def get_usage_summary(user_id: str = Depends(get_user_id)) -> UsageSummary:
+async def get_usage_summary(user_id: Annotated[str, Depends(get_user_id)]) -> UsageSummary:
     """Get real-time usage summary for the current user."""
     log.set(operation="get_usage_summary")
 
@@ -49,12 +52,14 @@ async def get_usage_summary(user_id: str = Depends(get_user_id)) -> UsageSummary
         raise HTTPException(status_code=500, detail="Failed to get usage summary") from e
 
 
-@router.get("/history")
+@router.get(
+    "/history", responses=error_responses({400: "Bad Request", 500: "Failed to get usage history"})
+)
 # evlog-map-disable-next-line audit -- read-only usage/plan history lookup, no state change to audit
 async def get_usage_history(
-    days: int = Query(default=7, ge=1, le=90, description="Number of days to retrieve"),
-    feature_key: str | None = Query(default=None, description="Specific feature to filter by"),
-    user_id: str = Depends(get_user_id),
+    user_id: Annotated[str, Depends(get_user_id)],
+    days: Annotated[int, Query(ge=1, le=90, description="Number of days to retrieve")] = 7,
+    feature_key: Annotated[str | None, Query(description="Specific feature to filter by")] = None,
 ) -> list[UsageHistoryEntry]:
     """Get usage history for the current user."""
     log.set(operation="get_usage_history", period=f"{days}d")
@@ -102,12 +107,12 @@ async def get_usage_history(
         raise HTTPException(status_code=500, detail="Failed to get usage history") from e
 
 
-@router.get("/activity")
+@router.get("/activity", responses=error_responses({500: "Failed to get usage activity"}))
 # evlog-map-disable-next-line audit -- read-only activity lookup, no state change to audit
 async def get_usage_activity(
-    days: int = Query(default=365, ge=1, le=366, description="Trailing window in days"),
-    user_id: str = Depends(get_user_id),
-    user: AuthenticatedUser = Depends(get_current_user),
+    user_id: Annotated[str, Depends(get_user_id)],
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    days: Annotated[int, Query(ge=1, le=366, description="Trailing window in days")] = 365,
 ) -> UsageActivityResponse:
     """Daily activity for the heatmap: per-day actions and tokens, streak, and standing."""
     log.set(operation="get_usage_activity", period=f"{days}d")

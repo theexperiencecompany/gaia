@@ -166,7 +166,7 @@ trigger function in a table module `INSERT`s. **Counts as read:** a column a res
 `openapi.json` carries (the client reads it), and a prefix family spelled from a model's fields
 (`f"snapshot_{field}"` over `Model.model_fields`, or a module-level `"mcp_"` constant).
 
-**Declared exception:** a column written to record a fact for operators to query, with no code reader, takes `**recorded_fact(Reader.X)` (`app/db/tables/column_kinds.py`) naming who reads it. A column the self-host CLI reads and writes over psql before any app container runs (the `upgrade_steps` record) takes `**cli_owned("<meaning>")`.
+**Declared exception:** a column written to record a fact for operators to query, with no code reader, takes `**recorded_fact(Reader.X)` (`app/db/tables/column_kinds.py`) naming who reads it. A column the self-host CLI reads and writes over psql before any app container runs (the `upgrade_steps` record) takes `**cli_owned("<meaning>")`. A column whose last use this release removes takes `**leaving()`, and the next release drops it: migrations run while the old release still serves, and it selects the column by name.
 
 **Fix:** delete the column: its entry in `0002_schema.py`, the model field and the repository code.
 
@@ -619,10 +619,7 @@ propagate. If the empty value genuinely *is* the right answer, catch the specifi
 exception that means that — `except ValueError` is a decision; `except Exception`
 is a blanket.
 
-**Allowlist:** keyed `<path>::<enclosing function>`, so an unrelated edit above a
-handler does not shift it and fire a false alarm. It grandfathers ten probe/parse
-sites that predate the rule. Like the `no-service-classes` allowlist it is a
-ratchet — remove an entry when the site is fixed, never add one.
+**No allowlist.**
 
 ---
 

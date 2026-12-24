@@ -5,7 +5,7 @@ The UNIQUE token column is what decides who holds a token.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import text
@@ -13,8 +13,10 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 
 from app.db.repositories.device_tokens import DeviceTokensRepository
+from app.db.repositories.mobile_devices import mobile_devices_repository
 from app.db.repositories.users import UserRepository
 from app.models.device_token_models import DeviceTokenUpdate, PlatformType
+from app.models.mobile_device_models import MobileDeviceLink
 from app.utils.errors import EmptyUpdateError
 
 USER = "6812f0b3c9a14e2b7d5a91cc"
@@ -44,12 +46,20 @@ async def _register(
     token: str = TOKEN,
     user_id: str = USER,
     platform: PlatformType = PlatformType.IOS,
-    device_id: str | None = None,
+    device_id: str = "iphone-15",
 ) -> bool:
     return await repo.register(user_id=user_id, token=token, platform=platform, device_id=device_id)
 
 
 pytestmark = pytest.mark.usefixtures("pg_engine")
+
+
+async def _active(repo: DeviceTokensRepository, user_id: str) -> list[str]:
+    held = [
+        await repo.get(token, user_id=user_id)
+        for token in (TOKEN, SECOND_TOKEN, "ExponentPushToken[cccccccccccccccccccccc]")
+    ]
+    return [device.token for device in held if device is not None and device.is_active]
 
 
 class TestDeviceTokensRepository:
@@ -65,7 +75,7 @@ class TestDeviceTokensRepository:
             " FROM device_tokens WHERE token = :token",
             token=TOKEN,
         )
-        assert (user_id, platform, device_id, is_active) == (USER, "ios", None, True)
+        assert (user_id, platform, device_id, is_active) == (USER, "ios", "iphone-15", True)
         assert isinstance(created_at, datetime)
         assert isinstance(updated_at, datetime)
         assert before <= created_at == updated_at <= datetime.now(UTC)
@@ -168,15 +178,6 @@ class TestDeviceTokensRepository:
         assert await repo.count_for_user(OTHER) == 1
         assert await repo.count_for_user(NOBODY) == 0
 
-    async def test_list_active_tokens_returns_only_that_users_active_tokens(self, repo):
-        await _register(repo, TOKEN)
-        await _register(repo, SECOND_TOKEN)
-        await _register(repo, "ExponentPushToken[cccccccccccccccccccccc]", user_id=OTHER)
-        await repo.deactivate([SECOND_TOKEN])
-
-        assert await repo.list_active_tokens(USER) == [TOKEN]
-        assert await repo.list_active_tokens(NOBODY) == []
-
     async def test_deactivate_marks_the_named_tokens_inactive_across_users(self, repo):
         third = "ExponentPushToken[cccccccccccccccccccccc]"
         await _register(repo, TOKEN)
@@ -185,19 +186,19 @@ class TestDeviceTokensRepository:
 
         await repo.deactivate([SECOND_TOKEN, third, "ExponentPushToken[never-registered]"])
 
-        assert await repo.list_active_tokens(USER) == [TOKEN]
-        assert await repo.list_active_tokens(OTHER) == []
+        assert await _active(repo, USER) == [TOKEN]
+        assert await _active(repo, OTHER) == []
         kept = await repo.get(third, user_id=OTHER)
         assert kept is not None and kept.is_active is False
 
     async def test_registering_a_deactivated_token_again_reactivates_it(self, repo):
         await _register(repo)
         await repo.deactivate([TOKEN])
-        assert await repo.list_active_tokens(USER) == []
+        assert await _active(repo, USER) == []
 
         await _register(repo)
 
-        assert await repo.list_active_tokens(USER) == [TOKEN]
+        assert await _active(repo, USER) == [TOKEN]
 
     async def test_deleting_the_user_takes_their_tokens(self, repo):
         await _register(repo)
@@ -205,3 +206,32 @@ class TestDeviceTokensRepository:
         await UserRepository().delete(USER)
 
         assert await repo.count_for_user(USER) == 0
+
+    @pytest.mark.parametrize(
+        ("linked_to", "linked_as", "on", "in_reach"),
+        [
+            pytest.param(USER, "iphone-15", True, True, id="their-linked-phone"),
+            pytest.param(USER, "another-install", True, False, id="registered-and-never-linked"),
+            pytest.param(OTHER, "iphone-15", True, False, id="linked-to-someone-else"),
+            pytest.param(USER, "iphone-15", False, False, id="turned-off"),
+        ],
+    )
+    async def test_only_a_linked_phone_with_notifications_on_is_in_reach(
+        self, repo, linked_to, linked_as, on, in_reach
+    ):
+        await mobile_devices_repository.record_link(
+            MobileDeviceLink(
+                user_id=linked_to, device_id=linked_as, name="Test iPhone", token_hash="hash"
+            )
+        )
+        await _register(repo, device_id="iphone-15")
+        if not on:
+            await repo.deactivate([TOKEN])
+        now = datetime.now(UTC)
+
+        reached = await repo.list_active_since(USER, now - timedelta(minutes=1))
+        assert reached == ([TOKEN] if in_reach else [])
+        held = await repo.get(TOKEN, user_id=USER)
+        assert held is not None
+        assert await repo.list_active_since(USER, held.updated_at) == []
+        assert await repo.list_active_since(OTHER, now - timedelta(minutes=1)) == []

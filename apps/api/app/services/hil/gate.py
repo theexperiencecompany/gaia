@@ -854,7 +854,7 @@ async def ask_on_ledger(ask: Ask) -> str | ApprovalLedgerDocument:
             tool_call_id=ask.call.id,
             gated_tool_name=ask.call.name,
             integration_name=ask.integration_name,
-            args_preview=to_jsonable_python(ask.call.args),
+            args_preview=to_jsonable_python(ask.call.args),  # NOSONAR python:S8966
             auto_reason=ask.auto_reason,
             always_asks=asks_every_time(ask.call.name, ask.call.args),
         ),

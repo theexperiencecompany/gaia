@@ -17,7 +17,7 @@ interface UseCasesPageClientProps {
 
 export default function UseCasesPageClient({
   communityWorkflows,
-}: UseCasesPageClientProps) {
+}: Readonly<UseCasesPageClientProps>) {
   const contentRef = useRef(null);
 
   return (

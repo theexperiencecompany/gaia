@@ -90,7 +90,11 @@ interface ToolbarButtonProps {
   children: React.ReactNode;
 }
 
-function ToolbarButton({ active, onClick, children }: ToolbarButtonProps) {
+function ToolbarButton({
+  active,
+  onClick,
+  children,
+}: Readonly<ToolbarButtonProps>) {
   return (
     <GaiaButton
       variant="ghost"

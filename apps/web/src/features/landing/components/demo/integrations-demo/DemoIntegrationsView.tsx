@@ -31,10 +31,10 @@ import {
 function DemoIntegrationRow({
   integration,
   onClick,
-}: {
+}: Readonly<{
   integration: DemoIntegration;
   onClick: (id: string) => void;
-}) {
+}>) {
   const isConnected = integration.status === "connected";
   const isPublic = integration.isPublic;
 
@@ -95,10 +95,10 @@ function DemoIntegrationRow({
 function DemoIntegrationSidebar({
   integration,
   onClose,
-}: {
+}: Readonly<{
   integration: DemoIntegration;
   onClose: () => void;
-}) {
+}>) {
   const isConnected = integration.status === "connected";
   const isPublic = integration.isPublic;
   const isCustom = integration.source === "custom";

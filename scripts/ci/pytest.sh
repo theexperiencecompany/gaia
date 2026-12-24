@@ -2,7 +2,11 @@
 # pytest.sh — everything about RUNNING the Python suite in CI.
 #
 # Subcommands:
-#   slices                   Print the test-python slice matrices (lib/test-slices.json)
+#   timings                  Download the seconds per test file recent merge queue runs
+#                            recorded, for `slices` (detect runs it in the background).
+#   slices                   Plan the pooled slices (lib/test_slices.py: unit-*,
+#                            contracts-*) by the newest of those timings, then print
+#                            the matrices (lib/test-slices.json)
 #                            as GITHUB_OUTPUT lines: `python_slices=<json names>` for
 #                            the slices that need no browser engine,
 #                            `engine_slices=<json names>` for those that do (they
@@ -38,9 +42,12 @@
 #                            every changed file. --lane names the verdict.
 #
 # Env contract:
+#   timings           TEST_TIMINGS_DIR, GITHUB_REPOSITORY, GH_TOKEN.
+#   slices            TEST_TIMINGS_DIR holds what `timings` downloaded (without it the
+#                     pools split by file count); CI_TIER other than full reads none.
 #   files             TEST_FILES, and XDIST_N (the slice's own requirements) to run.
 #   slice             SLICE_NAME, SLICE_PATHS, XDIST_N (all required);
-#                     SLICE_IGNORE, COVERAGE, COV_CONTEXT, RUNNER_TEMP,
+#                     SLICE_SERVICES (a test's time limit), SLICE_IGNORE, COVERAGE, COV_CONTEXT, RUNNER_TEMP,
 #                     GITHUB_EVENT_NAME and GITHUB_RUN_ID (the queue's retry).
 #   flake-gate        FLAKE_REPORT=<file> receives the JSON list of tests that passed
 #                     only on the rerun (verdict.py flaky-tests).
@@ -65,14 +72,15 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 #     runtime probe sees zero neighbours and each took 16 (measured 2026-08-28).
 #   * integration's wall is flat from 6 to 16 workers (it waits on services);
 #     its share went to unit-b (~30 s fixed + ~270 CPU-s / n).
-#   * unit is four slices of about 165 s of test time each. One slice in two parts
-#     took 370 s on a runner, 100 s of it loading the app before the first test.
+#   * slices with a "pool" share that pool's folders, and each run packs the files
+#     into them by measured seconds. unit is four: one slice in two parts took
+#     370 s on a runner, 100 s of it loading the app before the first test.
 #   * render is integration's ~450 Chromium renders (tests/integration/render),
 #     split out because they are CPU-bound: 11 min serial on an M5, which
 #     doubled integration's wall. services "true" keeps their regression-proof
 #     in the services tier, whose integration slice installs Chromium.
 #   * bridge is serial (workers 0): the device-bridge e2e TRUNCATEs a shared
-#     Postgres table, which another xdist worker's fixture would wipe mid-test.
+#     Postgres table, which another worker's fixture would wipe mid-test.
 #   * contexts "false" (unit): coverage on sys.monitoring, which keeps no per-test
 #     map, so the queue's unmapped retry never applies: a flaky unit test gets fixed.
 #   * packages: the pnpm filter of the Node packages a slice runs, "" for none: bridge
@@ -85,18 +93,16 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 #     VM a slow boot and a flake-gate rerun. Building Obscura is not in it: ci.yml's
 #     obscura-bin job builds it (cold: tens of minutes) and the engine slices
 #     wait on that job.
-SLICES_FILE="$SCRIPT_DIR/lib/test-slices.json"
 # A test file moved with its module keeps under half its old text (scout extract -> reader: 47%),
 # below git's default 50% rename cut; its marks must still be read against the old path.
 MOVED_TEST_SIMILARITY="40%"
 
+cmd_timings() {
+  PYTHONPATH="$SCRIPT_DIR" python3 -m lib.test_slices history
+}
+
 cmd_slices() {
-  python3 -c 'import json, sys
-slices = json.load(open(sys.argv[1]))["slices"]
-for key, engines in (("python_slices", "false"), ("engine_slices", "true")):
-    chosen = [s["name"] for s in slices if s["engines"] == engines]
-    print(key + "=" + json.dumps(chosen, separators=(",", ":")))
-print("slice_defs=" + json.dumps({s["name"]: s for s in slices}, separators=(",", ":")))' "$SLICES_FILE"
+  PYTHONPATH="$SCRIPT_DIR" python3 -m lib.test_slices
 }
 
 # ── slice ─────────────────────────────────────────────────────────────────
@@ -155,14 +161,12 @@ cmd_slice() {
     # shellcheck disable=SC2206 # same: SLICE_IGNORE is a flag list, not one argument
     EXTRA=(${SLICE_IGNORE})
   fi
-  # Plugin auto-discovery off, explicit list on. Every xdist worker imports every
-  # installed pytest plugin at startup; measured on the box for tests/unit:
-  # collection 116s with a cold bytecode cache and all 16 auto-loaded plugins,
-  # 52s warm, 24s warm with only the plugins the suite uses. opik alone is ~4s
-  # of import per worker, schemathesis ~2s; neither is used by these lanes.
-  # If a fixture goes missing after a dependency change, the plugin belongs in
-  # this list — that is a visible error, unlike the silent per-worker cost.
+  # Plugin auto-discovery off, explicit list on: opik alone is ~4 s of import and
+  # schemathesis ~2 s, and no slice uses either. A fixture that goes missing after a
+  # dependency change means its plugin belongs in this list.
   export PYTEST_DISABLE_PLUGIN_AUTOLOAD=1
+  # A plugin named by -p loads before pytest puts apps/api on sys.path.
+  export PYTHONPATH="${PYTHONPATH:+$PYTHONPATH:}$PWD"
   EXTRA+=(-p asyncio -p xdist -p timeout -p pytest_mock -p randomly -p pytest_rerunfailures
           -p hypothesis.extra.pytestplugin -p respx.plugin -p time_machine -p anyio.pytest_plugin -p pytest_check)
   # One shuffle, and on master one Hypothesis draw, per commit: unseeded, both
@@ -176,7 +180,12 @@ cmd_slice() {
   local CACHE="$SCRATCH/pytest-cache-$SLICE"
   rm -rf "$CACHE"
   EXTRA+=(-o "cache_dir=$CACHE")
-  # Under pytest.ini's 300 s: a test stuck where that cannot interrupt it still says where.
+  # One test's limit, fixtures included, over twice the slowest seen: 13 s without services,
+  # 40 s with them. A test marked with its own timeout keeps it.
+  local TEST_SECONDS=30
+  [ "${SLICE_SERVICES:-false}" = "true" ] && TEST_SECONDS=90
+  EXTRA+=(--timeout="$TEST_SECONDS")
+  # Before the job's cap: a test stuck where that cannot interrupt it still says where.
   EXTRA+=(-o faulthandler_timeout=240)
   # The retry below runs without coverage: it must not erase the slice's data.
   local RETRY_EXTRA=(${EXTRA[@]+"${EXTRA[@]}"})
@@ -185,8 +194,6 @@ cmd_slice() {
   # meaningless), and tracing costs ~35 CPU-points per lane — pure waste there.
   if [ -n "${COVERAGE:-}" ]; then
     # The libraries load before the tracer starts, or it slows every one of their imports.
-    # A plugin named here loads before pytest puts apps/api on sys.path.
-    export PYTHONPATH="${PYTHONPATH:+$PYTHONPATH:}$PWD"
     EXTRA+=(-p tests.preload_libraries -p pytest_cov --cov=app --cov-report= --cov-fail-under=0)
     if [ -n "${COV_CONTEXT:-}" ]; then
       EXTRA+=(--cov-context="${COV_CONTEXT}")
@@ -205,7 +212,7 @@ cmd_slice() {
   set +e
   FLAKE_GATE_SELECTION="$([ "$SELECTION" = "FILE" ] && echo 1)" \
     "${measure[@]}" bash "$SCRIPT_DIR/pytest.sh" flake-gate \
-    uv run --frozen pytest -n "$WORKERS" --dist worksteal \
+    uv run --frozen pytest -p tests._harness.forks --forks "$WORKERS" \
     "${TARGETS[@]}" ${EXTRA[@]+"${EXTRA[@]}"} \
     --tb=short -q \
     --junitxml="$JUNIT" --durations=30 2>&1 \
@@ -256,10 +263,11 @@ cmd_slice() {
   # renders nowhere.
   uv run --no-project "$SCRIPT_DIR/verdict.py" pytest-verdict \
     "$JUNIT" --lane "test-python/$SLICE" \
-    --path-prefix apps/api/ --exit-code "$rc" ${RETRIED[@]+"${RETRIED[@]}"}
+    --path-prefix apps/api/ --exit-code "$rc" ${RETRIED[@]+"${RETRIED[@]}"} \
+    --timings "$SCRATCH/test-timings-$SLICE.json"
 
   [ "$rc" -eq 0 ] || exit "$rc"
-  ci_ok "Python tests ($SLICE): OK (xdist=$XDIST_N coverage=${COVERAGE:-off})"
+  ci_ok "Python tests ($SLICE): OK (workers=$XDIST_N coverage=${COVERAGE:-off})"
 }
 
 # ── files ─────────────────────────────────────────────────────────────────
@@ -696,6 +704,7 @@ main() {
   local sub="${1:-}"
   shift || true
   case "$sub" in
+    timings)          cmd_timings "$@" ;;
     slices)           cmd_slices "$@" ;;
     slice)            cmd_slice "$@" ;;
     files)            cmd_files "$@" ;;

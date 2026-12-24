@@ -26,7 +26,7 @@ export function PanelRowContent({
   end,
   isMuted = false,
   hasDisclosure = true,
-}: PanelRowContentProps) {
+}: Readonly<PanelRowContentProps>) {
   return (
     <>
       <Icon className="size-4 shrink-0 text-zinc-400" />

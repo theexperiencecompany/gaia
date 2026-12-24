@@ -66,7 +66,7 @@ def set_session_hint_cookie(
     response: Response, connection: HTTPConnection, *, max_age: int
 ) -> None:
     """Tell the web app a session exists, so a signed-out visitor is never sent to /user/me."""
-    response.set_cookie(
+    response.set_cookie(  # NOSONAR python:S3330 the web app reads it; it holds no credential
         key=SESSION_HINT_COOKIE,
         value=_SESSION_HINT_VALUE,
         max_age=max_age,
@@ -204,7 +204,6 @@ def build_user_context(
         memory_backfilled=user_doc.memory_backfilled,
         last_inactive_email_sent=user_doc.last_inactive_email_sent,
         inactive_email_count=user_doc.inactive_email_count,
-        last_limit_email_sent=user_doc.last_limit_email_sent,
         highest_activity_tier=user_doc.highest_activity_tier,
         highest_activity_tier_at=user_doc.highest_activity_tier_at,
         nurture=user_doc.nurture,

@@ -20,7 +20,7 @@ interface CalendarEditCardProps {
 
 export function CalendarEditCard({
   calendar_edit_options,
-}: CalendarEditCardProps) {
+}: Readonly<CalendarEditCardProps>) {
   const [eventStatuses, setEventStatuses] = useState<
     Record<string, EventStatus>
   >({});
@@ -137,10 +137,8 @@ export function CalendarEditCard({
               <Tick02Icon width={22} />
               All Updated
             </>
-          ) : hasCompletedEvents ? (
-            "Update Remaining"
           ) : (
-            "Update All Events"
+            `Update ${hasCompletedEvents ? "Remaining" : "All Events"}`
           )}
         </Button>
       )}

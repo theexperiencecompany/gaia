@@ -10,7 +10,10 @@ interface BlogFiltersProps {
   onFilterChange: (filteredBlogs: BlogPostMeta[]) => void;
 }
 
-export function BlogFilters({ blogs, onFilterChange }: BlogFiltersProps) {
+export function BlogFilters({
+  blogs,
+  onFilterChange,
+}: Readonly<BlogFiltersProps>) {
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
   const [searchQuery, setSearchQuery] = useState("");
 

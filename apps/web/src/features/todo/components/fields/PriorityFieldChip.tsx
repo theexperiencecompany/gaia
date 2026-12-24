@@ -13,17 +13,41 @@ interface PriorityFieldChipProps {
 }
 
 const priorityOptions = [
-  { value: Priority.NONE, label: "None", color: "default" as const },
-  { value: Priority.LOW, label: "Low", color: "primary" as const },
-  { value: Priority.MEDIUM, label: "Medium", color: "warning" as const },
-  { value: Priority.HIGH, label: "High", color: "danger" as const },
+  {
+    value: Priority.NONE,
+    label: "None",
+    color: "default" as const,
+    shortcut: null,
+    flagClass: "text-zinc-500",
+  },
+  {
+    value: Priority.LOW,
+    label: "Low",
+    color: "primary" as const,
+    shortcut: "P3",
+    flagClass: "text-blue-400",
+  },
+  {
+    value: Priority.MEDIUM,
+    label: "Medium",
+    color: "warning" as const,
+    shortcut: "P2",
+    flagClass: "text-yellow-400",
+  },
+  {
+    value: Priority.HIGH,
+    label: "High",
+    color: "danger" as const,
+    shortcut: "P1",
+    flagClass: "text-red-400",
+  },
 ];
 
 export default function PriorityFieldChip({
   value = Priority.NONE,
   onChange,
   className,
-}: PriorityFieldChipProps) {
+}: Readonly<PriorityFieldChipProps>) {
   const selectedOption = priorityOptions.find(
     (option) => option.value === value,
   );
@@ -43,15 +67,6 @@ export default function PriorityFieldChip({
       {({ onClose }) => (
         <div className="p-1">
           {priorityOptions.map((option) => {
-            const shortcut =
-              option.value === Priority.HIGH
-                ? "P1"
-                : option.value === Priority.MEDIUM
-                  ? "P2"
-                  : option.value === Priority.LOW
-                    ? "P3"
-                    : null;
-
             return (
               <FieldChipOption
                 key={option.value}
@@ -65,13 +80,13 @@ export default function PriorityFieldChip({
                   <Flag02Icon
                     width={20}
                     height={20}
-                    className={`${option.value === Priority.HIGH ? "text-red-400" : option.value === Priority.MEDIUM ? "text-yellow-400" : option.value === Priority.LOW ? "text-blue-400" : "text-zinc-500"}`}
+                    className={option.flagClass}
                   />
                   <span>{option.label}</span>
                 </div>
-                {shortcut && (
+                {option.shortcut && (
                   <span className="font-mono text-xs text-zinc-500">
-                    {shortcut}
+                    {option.shortcut}
                   </span>
                 )}
               </FieldChipOption>

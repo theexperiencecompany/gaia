@@ -25,7 +25,7 @@ jobs:
   e2e:
     name: e2e (web)
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 16
     env:
       CI: "true"
       E2E_TELEMETRY_DISABLED: "1"
@@ -60,12 +60,6 @@ jobs:
       # sees a broken fixture or locator contract before the browser runs.
       - name: Type-check the e2e suite
         run: pnpm exec tsc -p tests/tsconfig.json --noEmit
-
-      - name: Cache the e2e browser
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: e2e-playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
 
       # Longest test files first, so a fresh runner does not spend its tail on
       # them. A rerun saves a new entry; a new branch starts from its own

@@ -10,7 +10,9 @@ interface TableOfContentsProps {
   headings: Heading[];
 }
 
-export default function TableOfContents({ headings }: TableOfContentsProps) {
+export default function TableOfContents({
+  headings,
+}: Readonly<TableOfContentsProps>) {
   const [activeId, setActiveId] = useState<string>("");
 
   const headingsRef = useRef(headings);
@@ -63,11 +65,7 @@ export default function TableOfContents({ headings }: TableOfContentsProps) {
                 }}
                 className={cn(
                   "block border-l py-1 text-[13px] leading-snug transition-colors duration-150",
-                  heading.level === 1
-                    ? "pl-3"
-                    : heading.level === 2
-                      ? "pl-3"
-                      : "pl-6",
+                  heading.level <= 2 ? "pl-3" : "pl-6",
                   isActive
                     ? "border-l-zinc-400 text-zinc-100"
                     : "border-l-transparent text-zinc-500 hover:border-l-zinc-700 hover:text-zinc-300",

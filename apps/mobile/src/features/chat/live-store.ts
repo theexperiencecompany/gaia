@@ -1,11 +1,15 @@
-import type { FileData, ReplyToMessageData } from "@gaia/shared/api/generated";
+import { ApiError } from "@gaia/shared/api/apiError";
 import {
   createConversationDelivery,
   createConversationFollower,
 } from "@gaia/shared/conversation/live";
+import { SUBSCRIPTION_REQUIRED_CODE } from "@gaia/shared/types/subscription";
 import { randomUUID } from "expo-crypto";
 import { useEffect, useState } from "react";
 import { AppState } from "react-native";
+import { subscriptionStatusQuery } from "@/features/settings/settings-api";
+import { queryClient } from "@/lib/query-client";
+import { onPersonChange } from "@/lib/session";
 import {
   ConversationEventsRefusedError,
   ConversationNotFoundError,
@@ -19,7 +23,7 @@ import {
   useLiveConversationStore,
 } from "./chat-stores";
 import { conversationSync } from "./conversation-sync";
-import type { ChosenTool } from "./draft-store";
+import { type TakenDraft, useDraftStore } from "./draft-store";
 
 /** The live state of one conversation; the empty view for one not opened. */
 export const useLiveConversation = (conversationId: string | null) =>
@@ -72,6 +76,8 @@ const delivery = createConversationDelivery<MobileSend>({
     chatPersistence.persist(conversationId, { immediately: true }),
 });
 
+onPersonChange(delivery.reset);
+
 /** Mint a conversation and show it as the open chat before its first message is accepted. */
 function startConversation() {
   const conversationId = randomUUID();
@@ -97,11 +103,32 @@ function abandonConversation(conversationId: string): void {
   useConversationListStore.getState().removeConversation(conversationId);
 }
 
-interface OutgoingMessage {
-  text: string;
-  replyTo: ReplyToMessageData | null;
-  files: readonly FileData[];
-  tool: ChosenTool | null;
+/** New chats GAIA has accepted no message in yet. */
+const unaccepted = new Set<string>();
+
+/** Whether GAIA refused a message because its sender has no Pro. */
+const needsPro = (error: unknown): boolean =>
+  error instanceof ApiError && error.code === SUBSCRIPTION_REQUIRED_CODE;
+
+/** Take a refused message off the chat and give it back to the composer, so nothing written is lost. */
+function returnToComposer(
+  conversationId: string,
+  messageId: string,
+  message: TakenDraft,
+): void {
+  const { giveBack, moveToNewChat } = useDraftStore.getState();
+  useLiveConversationStore.getState().withdrawSend(conversationId, messageId);
+  giveBack(message, conversationId);
+  const { sends } = liveStore.liveConversation(conversationId);
+  // A new chat goes with its last message: one still on its way needs the chat it was sent in.
+  if (unaccepted.has(conversationId) && Object.keys(sends).length === 0) {
+    unaccepted.delete(conversationId);
+    moveToNewChat(conversationId);
+    abandonConversation(conversationId);
+  } else chatPersistence.persist(conversationId, { immediately: true });
+  void queryClient.invalidateQueries({
+    queryKey: subscriptionStatusQuery.queryKey,
+  });
 }
 
 /**
@@ -110,14 +137,17 @@ interface OutgoingMessage {
  */
 export function sendMessage(
   conversationId: string | null,
-  { text, replyTo, files, tool }: OutgoingMessage,
+  message: TakenDraft,
 ): void {
+  const { text, replyTo, attachments, tool } = message;
+  const files = attachments.flatMap(({ uploaded }) => uploaded ?? []);
+  const messageId = randomUUID();
   const { conversationId: target, delivered } = delivery.send(
     conversationId,
     () => ({
       body: {
-        message_id: randomUUID(),
-        text: text.trim(),
+        message_id: messageId,
+        text,
         reply_to: replyTo?.id ?? null,
         reply_to_message: replyTo,
         file_ids: files.map(({ fileId }) => fileId),
@@ -130,9 +160,16 @@ export function sendMessage(
     }),
     { start: startConversation, abandon: abandonConversation },
   );
+  if (conversationId === null) unaccepted.add(target);
   delivered.then(
-    () => conversationSync.syncPushed([target]),
-    (error: unknown) => console.warn("[chat] send failed:", error),
+    () => {
+      unaccepted.delete(target);
+      return conversationSync.syncPushed([target]);
+    },
+    (error: unknown) => {
+      if (needsPro(error)) returnToComposer(target, messageId, message);
+      else console.warn("[chat] send failed:", error);
+    },
   );
 }
 

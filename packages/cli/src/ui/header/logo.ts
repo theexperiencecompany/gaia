@@ -46,36 +46,26 @@ function colourCell(top: Pixel, bottom: Pixel): Cell {
 
 /** Without colour the mark is its silhouette. */
 function silhouetteCell(top: Pixel, bottom: Pixel): Cell {
-  const ch =
-    top !== null && bottom !== null
-      ? FULL_BLOCK
-      : top !== null
-        ? UPPER_HALF
-        : bottom !== null
-          ? LOWER_HALF
-          : " ";
-  return { ch, fg: null, bg: null };
+  const lower = bottom === null ? " " : LOWER_HALF;
+  const upper = bottom === null ? UPPER_HALF : FULL_BLOCK;
+  return { ch: top === null ? lower : upper, fg: null, bg: null };
 }
 
 function paint(chalk: ChalkInstance, { fg, bg }: Cell): ChalkInstance {
-  let style = chalk;
-  if (fg !== null) {
-    style =
-      chalk.level === 3
-        ? style.hex(LOGO_TRUECOLOR[fg])
-        : chalk.level === 2
-          ? style.ansi256(LOGO_ANSI256[fg])
-          : style[ANSI16_FG[fg]];
-  }
-  if (bg !== null) {
-    style =
-      chalk.level === 3
-        ? style.bgHex(LOGO_TRUECOLOR[bg])
-        : chalk.level === 2
-          ? style.bgAnsi256(LOGO_ANSI256[bg])
-          : style[ANSI16_BG[bg]];
-  }
-  return style;
+  const front = fg === null ? chalk : paintFront(chalk, fg);
+  return bg === null ? front : paintBack(front, bg);
+}
+
+function paintFront(style: ChalkInstance, fill: Fill): ChalkInstance {
+  if (style.level === 3) return style.hex(LOGO_TRUECOLOR[fill]);
+  if (style.level === 2) return style.ansi256(LOGO_ANSI256[fill]);
+  return style[ANSI16_FG[fill]];
+}
+
+function paintBack(style: ChalkInstance, fill: Fill): ChalkInstance {
+  if (style.level === 3) return style.bgHex(LOGO_TRUECOLOR[fill]);
+  if (style.level === 2) return style.bgAnsi256(LOGO_ANSI256[fill]);
+  return style[ANSI16_BG[fill]];
 }
 
 /** Paint a row, one escape sequence per run of identical cells. */

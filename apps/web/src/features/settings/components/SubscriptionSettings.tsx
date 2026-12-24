@@ -12,12 +12,13 @@ import { SettingsRow } from "@/features/settings/components/ui/SettingsRow";
 import { SettingsSection } from "@/features/settings/components/ui/SettingsSection";
 import {
   formatDate,
-  getStatusColor,
-  getStatusText,
   getSubscriptionSummary,
 } from "@/features/settings/utils/subscriptionSummary";
 import { useUpgradeModalStore } from "@/stores/upgradeModalStore";
+import { AppleSubscription } from "./AppleSubscription";
 import { CancelSubscriptionAction } from "./CancelSubscriptionAction";
+import { LapsedSubscription } from "./LapsedSubscription";
+import { OpenAppleSubscriptions } from "./OpenAppleSubscriptions";
 import { SubscriptionBillingSection } from "./SubscriptionBillingSection";
 import { SubscriptionUpsell } from "./SubscriptionUpsell";
 
@@ -45,6 +46,8 @@ export function SubscriptionSettings() {
     );
   }
 
+  if (status?.seller === "apple") return <AppleSubscription status={status} />;
+
   const latest = status?.latest_subscription;
 
   if (!status?.is_subscribed) {
@@ -54,76 +57,7 @@ export function SubscriptionSettings() {
       );
     }
 
-    const needsRecovery =
-      latest.status === "on_hold" || latest.status === "failed";
-    return (
-      <SettingsPage>
-        <div className="rounded-2xl bg-zinc-900/60 px-5 py-4">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-xs font-medium text-zinc-500">Current Plan</p>
-              <p className="mt-1 text-2xl font-semibold text-white">GAIA Pro</p>
-            </div>
-            <Chip
-              color={getStatusColor(latest.status ?? "unknown")}
-              variant="soft"
-              size="sm"
-              className="mt-1 text-xs"
-            >
-              {getStatusText(latest.status ?? "unknown")}
-            </Chip>
-          </div>
-          <p className="mt-3 text-sm text-zinc-400">
-            {needsRecovery
-              ? "Your subscription is on hold because the last payment didn't go through. Update your payment method to reactivate."
-              : latest.status === "pending"
-                ? "Your subscription hasn't been activated yet. Complete checkout or manage billing below."
-                : "Your subscription has ended. Your invoices and history are below."}
-          </p>
-        </div>
-
-        <SubscriptionBillingSection
-          subscription={latest}
-          billingCycle="monthly"
-          nextBillingLabel={null}
-        />
-
-        {needsRecovery && latest.cancel_at_next_billing_date !== true ? (
-          <SettingsSection>
-            <SettingsRow
-              label="Cancel subscription"
-              description="Your subscription will be cancelled. You can resubscribe anytime."
-              variant="danger"
-            >
-              <CancelSubscriptionAction
-                subscription={latest}
-                refetchStatus={refetchStatus}
-              />
-            </SettingsRow>
-          </SettingsSection>
-        ) : (
-          <SettingsSection title="Actions">
-            <SettingsRow
-              label="Plans"
-              description="Monthly and yearly Pro, side by side."
-            >
-              <GaiaButton
-                variant="accent-soft"
-                size="sm"
-                onPress={() =>
-                  openUpgradeModal(undefined, {
-                    dismissible: true,
-                    source: "settings_subscription",
-                  })
-                }
-              >
-                View plans
-              </GaiaButton>
-            </SettingsRow>
-          </SettingsSection>
-        )}
-      </SettingsPage>
-    );
+    return <LapsedSubscription latest={latest} refetchStatus={refetchStatus} />;
   }
 
   const plan = status.current_plan;
@@ -227,6 +161,14 @@ export function SubscriptionSettings() {
             View plans
           </GaiaButton>
         </SettingsRow>
+        {status.also_paying === "apple" && (
+          <SettingsRow
+            label="You also pay through Apple"
+            description="You only need one. Turn off renewal with Apple, or cancel this one below."
+          >
+            <OpenAppleSubscriptions />
+          </SettingsRow>
+        )}
         {subscription && !cancellationScheduled && (
           <SettingsRow
             label="Cancel subscription"

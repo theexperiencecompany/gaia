@@ -8,7 +8,7 @@ interface PostmarkCardProps {
 }
 
 /** A stamp's details: its art, its city, and the morning it arrived. */
-export function PostmarkCard({ postmark }: PostmarkCardProps) {
+export function PostmarkCard({ postmark }: Readonly<PostmarkCardProps>) {
   return (
     <div className="flex items-center gap-3 rounded-2xl bg-zinc-800 p-2 pr-4 shadow-xl shadow-black/40">
       <Image

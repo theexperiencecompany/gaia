@@ -34,10 +34,10 @@ const LINK_CLASS =
 function MobileMenuLink({
   link,
   onNavigate,
-}: {
+}: Readonly<{
   link: AppLink;
   onNavigate: () => void;
-}) {
+}>) {
   if (link.commented) {
     return (
       <span className="cursor-not-allowed py-1.5 text-sm text-zinc-600 opacity-50 select-none">

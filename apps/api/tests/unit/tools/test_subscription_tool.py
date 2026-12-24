@@ -9,6 +9,7 @@ the tool's contract with the model, and the mutation gate treats every
 surviving string mutant as a fact the suite never checked.
 """
 
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
 
@@ -16,6 +17,7 @@ from langchain_core.tools import StructuredTool
 import pytest
 
 from app.agents.tools.subscription_tool import create_upgrade_link, get_subscription_details
+from app.config.settings import settings
 
 assert (
     isinstance(get_subscription_details, StructuredTool)
@@ -32,6 +34,7 @@ from app.models.payment_models import (
     PlanTier,
     PlanType,
     ProCheckout,
+    Seller,
     SubscriptionDetails,
     SubscriptionStatus,
     UserSubscriptionStatus,
@@ -41,6 +44,11 @@ from shared.py.wide_events import log
 MODULE = "app.agents.tools.subscription_tool"
 FAKE_USER_ID = "507f1f77bcf86cd799439011"
 NOW = datetime(2026, 3, 14, 12, 0, tzinfo=UTC)
+PHONE_RULE = (
+    "This user is in the phone app: never quote a web price, send a payment link or mention the "
+    "website for paying. If they ask about other ways to buy, say you can't go into other ways "
+    "to buy from inside the app. Never say there is no other way."
+)
 NO_USER_TEXT = "Could not identify the user, so their billing state is unavailable."
 
 
@@ -49,8 +57,10 @@ def _clean_wide_event() -> None:
     log.reset()
 
 
-def _cfg(user_id: str | None = FAKE_USER_ID) -> dict[str, dict[str, str | None]]:
-    return {"configurable": {"user_id": user_id}}
+def _cfg(
+    user_id: str | None = FAKE_USER_ID, source: str | None = None
+) -> dict[str, dict[str, str | None]]:
+    return {"configurable": {"user_id": user_id, "conversation_source": source}}
 
 
 def _pro_plan(duration: PlanDuration = PlanDuration.MONTHLY, amount: int = 3000) -> PlanResponse:
@@ -83,8 +93,25 @@ def _pro_checkout(duration: PlanDuration = PlanDuration.MONTHLY, amount: int = 3
     )
 
 
+class TestOnASelfHostedServer:
+    """Regression: it answered "Plan: Pro" and "free tier" in one breath, and could offer a checkout."""
+
+    @pytest.mark.parametrize("tool", [_get_subscription_details, _create_upgrade_link])
+    async def test_everything_is_included_and_nothing_is_sold(
+        self, tool: Callable[..., Awaitable[str]], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(settings, "ENV", "selfhost")
+        with patch(f"{MODULE}.payment_service") as payments:
+            result = await tool(config=_cfg())
+
+        assert result == (
+            "Everything is included on this server: there is no plan to buy and nothing to pay for."
+        )
+        assert payments.mock_calls == []
+
+
 class TestGetSubscriptionDetails:
-    async def test_free_user_is_reported_as_unsubscribed(self) -> None:
+    async def test_someone_without_pro_hears_there_is_no_free_plan(self) -> None:
         details = SubscriptionDetails(plan_type=PlanType.FREE, is_subscribed=False)
 
         with patch(
@@ -92,7 +119,9 @@ class TestGetSubscriptionDetails:
         ):
             result = await _get_subscription_details(config=_cfg())
 
-        assert result == "Plan: Free\nSubscribed: no, this user is on the free tier."
+        assert result == (
+            "Plan: none\nSubscribed: no. There is no free plan: GAIA needs Pro to chat or start new work."
+        )
 
     async def test_a_charge_reads_in_its_own_currencys_minor_unit(self) -> None:
         """Regression: every amount was divided by 100, so 1000 JPY read as 10.00 JPY."""
@@ -116,6 +145,8 @@ class TestGetSubscriptionDetails:
         ):
             result = await _get_subscription_details(config=_cfg())
 
+        # No catalogue row names this plan, so its type does.
+        assert result.startswith("Plan: Pro\n")
         assert result.endswith("  - 2026-03-14 1000 JPY (succeeded)")
 
     async def test_pro_user_gets_price_renewal_and_charges(self) -> None:
@@ -262,7 +293,7 @@ class TestGetSubscriptionDetails:
             "Price: 30.00 USD per month\n"
             "Cancels on: 2026-04-14\n"
             "Cancellation is scheduled: Pro access continues until the date above, "
-            "then the account returns to Free.\n"
+            "then GAIA stops until they subscribe again.\n"
             "Recent charges: none recorded yet."
         )
 
@@ -274,8 +305,90 @@ class TestGetSubscriptionDetails:
         assert result == NO_USER_TEXT
         assert service.await_count == 0
 
+    @pytest.mark.parametrize("source", ["mobile", "telegram"])
+    async def test_what_apple_sold_is_sent_to_apple_everywhere(self, source: str) -> None:
+        details = SubscriptionDetails(
+            plan_type=PlanType.PRO,
+            is_subscribed=True,
+            status=SubscriptionStatus.ACTIVE,
+            seller=Seller.APPLE,
+            plan_name="Pro",
+            amount=3399,
+            currency="USD",
+            billing_cycle=PlanDuration.MONTHLY,
+        )
+        with patch(
+            f"{MODULE}.payment_service.get_subscription_details", AsyncMock(return_value=details)
+        ):
+            result = await _get_subscription_details(config=_cfg(source=source))
+
+        assert result == (
+            "Plan: Pro\n"
+            "Subscribed: yes (status: active)\n"
+            "Sold by: Apple. Only Apple can change, cancel or refund it, or show its invoices: "
+            "https://apps.apple.com/account/subscriptions\n"
+            "Price: 33.99 USD per month"
+        )
+
+    async def test_a_web_buyers_money_is_never_shown_in_the_phone_app(self) -> None:
+        details = SubscriptionDetails(
+            plan_type=PlanType.PRO,
+            is_subscribed=True,
+            status=SubscriptionStatus.ACTIVE,
+            seller=Seller.DODO,
+            plan_name="Pro",
+            amount=3000,
+            currency="USD",
+            next_billing_date=datetime(2026, 4, 14, 12, tzinfo=UTC),
+            payments=[
+                PaymentHistoryEntry(
+                    payment_id="pay_1",
+                    status="succeeded",
+                    amount=3000,
+                    currency="USD",
+                    created_at=NOW,
+                )
+            ],
+        )
+        with patch(
+            f"{MODULE}.payment_service.get_subscription_details", AsyncMock(return_value=details)
+        ):
+            result = await _get_subscription_details(config=_cfg(source="mobile"))
+
+        assert result == (
+            "Plan: Pro\n"
+            "Subscribed: yes (status: active)\n"
+            "Bought on the web, and changed or cancelled there.\n"
+            "Renews on: 2026-04-14\n" + PHONE_RULE
+        )
+
 
 class TestCreateUpgradeLink:
+    @pytest.mark.parametrize(
+        ("sold", "how"),
+        [
+            (True, "Tell them to open Settings, then Plan, to get GAIA Pro. "),
+            (False, "GAIA Pro can't be bought inside the phone app yet. "),
+        ],
+    )
+    async def test_no_payment_link_is_ever_made_in_the_phone_app(
+        self, sold: bool, how: str
+    ) -> None:
+        checkout = AsyncMock()
+        free = UserSubscriptionStatus(user_id=FAKE_USER_ID, is_subscribed=False)
+        with (
+            patch(
+                f"{MODULE}.payment_service.get_user_subscription_status",
+                AsyncMock(return_value=free),
+            ),
+            patch(f"{MODULE}.payment_service.create_pro_checkout", checkout),
+            patch(f"{MODULE}.is_sold_through_apple", return_value=sold),
+        ):
+            result = await _create_upgrade_link(config=_cfg(source="mobile"))
+
+        assert result == how + PHONE_RULE
+        checkout.assert_not_awaited()
+
     async def test_free_user_gets_a_checkout_link_with_the_live_price(self) -> None:
         status = AsyncMock(
             return_value=UserSubscriptionStatus(user_id=FAKE_USER_ID, is_subscribed=False)
