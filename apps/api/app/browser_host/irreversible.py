@@ -12,7 +12,7 @@ from enum import StrEnum
 import re
 
 from app.browser_host.elements import PASSWORD_INPUT_TYPE, PageElement, PageForm
-from app.constants.browser import IrreversibleKind
+from app.constants.browser import ALWAYS_ASKED_KINDS, IrreversibleKind
 
 LINK_TAG = "a"
 BUTTON_TAG = "button"
@@ -240,7 +240,11 @@ def accepted_terms(element: PageElement) -> tuple[str, ...]:
 def _classify_click(element: PageElement) -> IrreversibleKind | None:
     """Return what a click commits; one that accepts terms is AGREE unless its label or form says more."""
     agrees = IrreversibleKind.AGREE if accepted_terms(element) else None
-    if _is_toggle(element) or _is_field(element):
+    if _is_toggle(element):
+        # Drawn as a button, a box's label can pay or delete the moment it is ticked.
+        named = label_kind(element.clicked_label)
+        return named if named in ALWAYS_ASKED_KINDS else agrees
+    if _is_field(element):
         return agrees
     return _control_kind(element) or agrees
 

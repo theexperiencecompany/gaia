@@ -188,7 +188,7 @@ def _substitute_python_argument_names(
         return schema, {}
 
     renames: dict[str, _RenamedArgument] = {}
-    for p_name in list(schema["properties"]):
+    for p_name in tuple(schema["properties"]):
         p_name_clean = _python_name(p_name)
         if p_name_clean == p_name and p_name.isidentifier():
             continue

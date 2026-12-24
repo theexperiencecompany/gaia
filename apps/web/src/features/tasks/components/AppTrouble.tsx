@@ -42,7 +42,7 @@ export default function AppTrouble({
           size="sm"
           variant="primary"
           onPress={() => connectIntegration(app.id)}
-          className="text-[13px] font-medium"
+          className="text-sm font-medium"
         >
           {isLost ? "Reconnect" : "Connect"}
         </GaiaButton>

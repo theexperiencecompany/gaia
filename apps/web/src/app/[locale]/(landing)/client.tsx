@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import Image from "next/image";
 import { useEffect } from "react";
 import { HydrateOnVisible } from "@/components/shared/HydrateOnVisible";
+import { GlowBackdrop } from "@/components/ui/GlowBackdrop";
 import ProgressiveImage from "@/components/ui/ProgressiveImage";
 import HeroSection from "@/features/landing/components/hero/HeroSection";
 import LazyMotionProvider from "@/features/landing/components/LazyMotionProvider";
@@ -19,9 +20,9 @@ function SectionLoader() {
   return (
     <div className="w-full animate-pulse py-20">
       <div className="mx-auto max-w-4xl space-y-4 px-6">
-        <div className="h-8 w-1/3 rounded-lg bg-white/10" />
-        <div className="h-4 w-2/3 rounded bg-white/10" />
-        <div className="h-4 w-1/2 rounded bg-white/10" />
+        <div className="h-8 w-1/3 rounded-lg bg-tint" />
+        <div className="h-4 w-2/3 rounded bg-tint" />
+        <div className="h-4 w-1/2 rounded bg-tint" />
       </div>
     </div>
   );
@@ -93,7 +94,10 @@ export default function LandingPageClient({
     <LazyMotionProvider>
       <div className="relative overflow-hidden">
         {/* Hero — alpine-valley wallpaper behind the headline */}
-        <section className="relative flex min-h-screen w-full flex-col items-center justify-center">
+        <section
+          data-photo-hero
+          className="on-media relative flex min-h-screen w-full flex-col items-center justify-center"
+        >
           <div className="absolute inset-0 z-0 h-full w-full">
             {/* Webp loads first for the LCP; the higher-quality PNG then
                 fades in on top (lazy + low priority, never blocks the LCP). */}
@@ -104,12 +108,11 @@ export default function LandingPageClient({
               sizes="100vw"
             />
           </div>
-          <div className="pointer-events-none absolute inset-0 z-0 bg-black/0" />
           {/* Top fade under the fixed navbar so nav text stays legible
               over the bright sky */}
-          <div className="pointer-events-none absolute inset-x-0 top-0 z-0 h-[20vh] bg-linear-to-b from-black/70 to-transparent" />
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-0 h-[20vh] bg-linear-to-b from-scrim/70 to-transparent" />
           {/* Bottom fade into the demo section below */}
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-0 h-[20vh] bg-linear-to-t from-black to-transparent" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-0 hidden h-[20vh] bg-linear-to-t from-background dark:block to-transparent" />
 
           <HeroSection isDark latestRelease={latestRelease} />
         </section>
@@ -117,15 +120,17 @@ export default function LandingPageClient({
         {/* Live demo — its own section over the bands-gradient wallpaper */}
         <HydrateOnVisible>
           <section className="relative z-20 w-full py-16 sm:py-12 mb-12 sm:mb-16">
-            <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-[10vh] bg-linear-to-b from-black to-transparent" />
-            <Image
-              src="/images/wallpapers/bands_gradient_1.webp"
-              alt=""
-              width={DEMO_WALLPAPER.width}
-              height={DEMO_WALLPAPER.height}
-              sizes="100vw"
-              className="absolute inset-0 z-0 h-full w-full object-cover"
-            />
+            <div className="pointer-events-none absolute inset-x-0 top-0 z-10 hidden h-[10vh] bg-linear-to-b from-background dark:block to-transparent" />
+            <GlowBackdrop glow="bands">
+              <Image
+                src="/images/wallpapers/bands_gradient_1.webp"
+                alt=""
+                width={DEMO_WALLPAPER.width}
+                height={DEMO_WALLPAPER.height}
+                sizes="100vw"
+                className="absolute inset-0 z-0 h-full w-full object-cover"
+              />
+            </GlowBackdrop>
             <div className="relative z-10">
               <ChatDemoSection />
             </div>

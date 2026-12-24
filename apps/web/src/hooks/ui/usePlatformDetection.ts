@@ -257,9 +257,7 @@ const subscribeToPlatform = (): (() => void) => noopUnsubscribe;
 let cachedPlatform: Platform | null = null;
 
 function getPlatformSnapshot(): Platform {
-  if (cachedPlatform === null) {
-    cachedPlatform = detectPlatform();
-  }
+  cachedPlatform ??= detectPlatform();
   return cachedPlatform;
 }
 

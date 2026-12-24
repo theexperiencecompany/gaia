@@ -27,6 +27,7 @@
       "AIRTABLE_UPLOAD_ATTACHMENT",
       "AIRTABLE_UPLOAD_ATTACHMENT2"
     ],
+    "unreviewed": [],
     "version": "20260130_00"
   },
   "ASANA": {
@@ -119,6 +120,7 @@
       "ASANA_UPDATE_TAG",
       "ASANA_UPDATE_TEAM"
     ],
+    "unreviewed": [],
     "version": "20260107_00"
   },
   "CAL": {
@@ -299,6 +301,7 @@
       "CAL_UPDATE_WEBHOOK_BY_ID",
       "CAL_UPDATE_WEBHOOK_FOR_ORGANIZATION"
     ],
+    "unreviewed": [],
     "version": "20260721_00"
   },
   "CALENDLY": {
@@ -361,6 +364,7 @@
       "CALENDLY_UPDATE_EVENT_TYPE_AVAILABILITY",
       "CALENDLY_WHO_AM_I"
     ],
+    "unreviewed": [],
     "version": "20260929_00"
   },
   "CLICKUP": {
@@ -494,6 +498,7 @@
       "CLICKUP_UPDATE_VIEW",
       "CLICKUP_UPDATE_WEBHOOK"
     ],
+    "unreviewed": [],
     "version": "20260107_00"
   },
   "DROPBOX": {
@@ -677,6 +682,7 @@
       "DROPBOX_UPLOAD_FILE",
       "DROPBOX_WHO_AM_I"
     ],
+    "unreviewed": [],
     "version": "20261001_00"
   },
   "GITHUB": {
@@ -1471,6 +1477,7 @@
       "GITHUB_UPLOAD_RELEASE_ASSET",
       "GITHUB_VERIFY_DEV_CONTAINER_PERMISSIONS_ACCEPTED"
     ],
+    "unreviewed": [],
     "version": "20260107_00"
   },
   "GMAIL": {
@@ -1539,6 +1546,7 @@
       "GMAIL_UPDATE_VACATION_SETTINGS",
       "GMAIL_WHO_AM_I"
     ],
+    "unreviewed": [],
     "version": "20261105_00"
   },
   "GOOGLECALENDAR": {
@@ -1590,6 +1598,7 @@
       "GOOGLECALENDAR_UPDATE_ACL_RULE",
       "GOOGLECALENDAR_UPDATE_EVENT"
     ],
+    "unreviewed": [],
     "version": "20260107_00"
   },
   "GOOGLEDOCS": {
@@ -1628,6 +1637,7 @@
       "GOOGLEDOCS_UPDATE_EXISTING_DOCUMENT",
       "GOOGLEDOCS_UPDATE_TABLE_ROW_STYLE"
     ],
+    "unreviewed": [],
     "version": "20260107_00"
   },
   "GOOGLEDRIVE": {
@@ -1723,6 +1733,7 @@
       "GOOGLEDRIVE_WATCH_CHANGES",
       "GOOGLEDRIVE_WATCH_FILE"
     ],
+    "unreviewed": [],
     "version": "20260826_00"
   },
   "GOOGLEMEET": {
@@ -1738,6 +1749,7 @@
       "GOOGLEMEET_LIST_PARTICIPANT_SESSIONS",
       "GOOGLEMEET_UPDATE_SPACE"
     ],
+    "unreviewed": [],
     "version": "20260107_00"
   },
   "GOOGLESHEETS": {
@@ -1787,6 +1799,7 @@
       "GOOGLESHEETS_VALUES_GET",
       "GOOGLESHEETS_VALUES_UPDATE"
     ],
+    "unreviewed": [],
     "version": "20260107_00"
   },
   "GOOGLETASKS": {
@@ -1809,6 +1822,7 @@
       "GOOGLETASKS_UPDATE_TASK",
       "GOOGLETASKS_UPDATE_TASK_LIST"
     ],
+    "unreviewed": [],
     "version": "20260107_00"
   },
   "GOOGLE_MAPS": {
@@ -1835,6 +1849,7 @@
       "GOOGLE_MAPS_TEXT_SEARCH",
       "GOOGLE_MAPS_TILES_CREATE_SESSION"
     ],
+    "unreviewed": [],
     "version": "20260107_00"
   },
   "HUBSPOT": {
@@ -2072,6 +2087,7 @@
       "HUBSPOT_UPDATE_TOKEN_ON_EVENT_TEMPLATE",
       "HUBSPOT_UPDATE_VIDEO_CONFERENCE_APP_SETTINGS"
     ],
+    "unreviewed": [],
     "version": "20260107_00"
   },
   "INSTAGRAM": {
@@ -2109,6 +2125,7 @@
       "INSTAGRAM_SEND_IMAGE",
       "INSTAGRAM_SEND_TEXT_MESSAGE"
     ],
+    "unreviewed": [],
     "version": "20260107_00"
   },
   "JIRA": {
@@ -2217,6 +2234,7 @@
       "JIRA_UPDATE_COMMENT",
       "JIRA_WHO_AM_I"
     ],
+    "unreviewed": [],
     "version": "20261001_00"
   },
   "LINEAR": {
@@ -2252,6 +2270,7 @@
       "LINEAR_UPDATE_LINEAR_COMMENT",
       "LINEAR_UPDATE_LINEAR_PROJECT"
     ],
+    "unreviewed": [],
     "version": "20260107_00"
   },
   "LINKEDIN": {
@@ -2281,6 +2300,7 @@
       "LINKEDIN_REGISTER_IMAGE_UPLOAD",
       "LINKEDIN_SEARCH_AD_TARGETING_ENTITIES"
     ],
+    "unreviewed": [],
     "version": "20260225_00"
   },
   "MICROSOFT_TEAMS": {
@@ -2318,6 +2338,7 @@
       "MICROSOFT_TEAMS_UPDATE_CHAT_MESSAGE",
       "MICROSOFT_TEAMS_UPDATE_TEAM"
     ],
+    "unreviewed": [],
     "version": "20260107_00"
   },
   "NOTION": {
@@ -2370,6 +2391,7 @@
       "NOTION_UPDATE_SCHEMA_DATABASE",
       "NOTION_UPSERT_ROW_DATABASE"
     ],
+    "unreviewed": [],
     "version": "20260225_01"
   },
   "OUTLOOK": {
@@ -2681,6 +2703,7 @@
       "OUTLOOK_UPDATE_USER_MESSAGE_EXTENSION",
       "OUTLOOK_WHO_AM_I"
     ],
+    "unreviewed": [],
     "version": "20261002_00"
   },
   "REDDIT": {
@@ -2705,6 +2728,7 @@
       "REDDIT_RETRIEVE_SPECIFIC_COMMENT",
       "REDDIT_SEARCH_ACROSS_SUBREDDITS"
     ],
+    "unreviewed": [],
     "version": "20260107_00"
   },
   "SLACK": {
@@ -2865,6 +2889,7 @@
       "SLACK_UPLOAD_OR_CREATE_A_FILE_IN_SLACK",
       "SLACK_USERS_SET_ACTIVE"
     ],
+    "unreviewed": [],
     "version": "20260204_00"
   },
   "TODOIST": {
@@ -2981,6 +3006,7 @@
       "TODOIST_UPDATE_WORKSPACE_LOGO",
       "TODOIST_UPLOAD_FILE"
     ],
+    "unreviewed": [],
     "version": "20260227_00"
   },
   "TRELLO": {
@@ -3309,6 +3335,7 @@
       "TRELLO_UPDATE_WEBHOOKS_DESCRIPTION_BY_ID_WEBHOOK",
       "TRELLO_UPDATE_WEBHOOKS_ID_MODEL_BY_ID_WEBHOOK"
     ],
+    "unreviewed": [],
     "version": "20260107_00"
   },
   "TWITTER": {
@@ -3389,6 +3416,7 @@
       "TWITTER_USER_LOOKUP_BY_USERNAMES",
       "TWITTER_USER_LOOKUP_ME"
     ],
+    "unreviewed": [],
     "version": "20260130_00"
   },
   "ZOOM": {
@@ -3413,6 +3441,7 @@
       "ZOOM_LIST_WEBINAR_PARTICIPANTS",
       "ZOOM_UPDATE_A_MEETING"
     ],
+    "unreviewed": [],
     "version": "20260130_00"
   }
 }

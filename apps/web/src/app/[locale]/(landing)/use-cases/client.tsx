@@ -28,7 +28,7 @@ export default function UseCasesPageClient({
           <h1 className="mb-1 font-serif text-4xl sm:text-6xl md:text-8xl font-normal">
             See what's Possible
           </h1>
-          <p className="mx-auto max-w-3xl text-lg text-zinc-300/80">
+          <p className="mx-auto max-w-3xl text-lg text-ink-body">
             Practical use cases showing how GAIA works for you
           </p>
         </div>
@@ -41,13 +41,13 @@ export default function UseCasesPageClient({
             <h2 className="mb-1 font-serif text-3xl sm:text-5xl md:text-6xl font-normal">
               Published by The Community
             </h2>
-            <p className="mx-auto max-w-3xl text-lg text-zinc-300/80">
+            <p className="mx-auto max-w-3xl text-lg text-ink-body">
               Discover what others are building with GAIA
             </p>
           </div>
           {community.length === 0 ? (
             <div className="flex h-48 items-center justify-center">
-              <div className="text-zinc-400">
+              <div className="text-ink-muted">
                 No community workflows available yet
               </div>
             </div>

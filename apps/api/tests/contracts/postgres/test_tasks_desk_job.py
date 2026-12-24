@@ -73,7 +73,7 @@ UTC_ZONE = "UTC"
 NOW = datetime.now(UTC).replace(microsecond=0)
 HOUR, DAY = timedelta(hours=1), timedelta(days=1)
 RULES = ["Never bring up Ahrefs", "Count the threads under Clients"]
-migration = import_module("app.db.migrations.versions.0039_mail_senders")
+migration = import_module("app.db.migrations.versions.0040_mail_senders")
 
 
 @pytest.fixture

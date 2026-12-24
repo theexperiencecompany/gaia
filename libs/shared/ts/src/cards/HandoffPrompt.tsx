@@ -17,6 +17,7 @@ import {
   HANDOFF_TAKE_OVER,
 } from "../conversation/browser-cards.types";
 import type { LiveSurface } from "./browser-task";
+import { surfaceVariants } from "./surface";
 import {
   type PostHandoffDecision,
   type SettledHandoffStatus,
@@ -96,20 +97,20 @@ export function HandoffPrompt({
   const { screen, pageUrl } = useHandoffView(handoff, surface);
 
   return (
-    <Box className="rounded-2xl bg-zinc-900 p-3.5">
+    <Box className={surfaceVariants({ tone: "inset", size: "sm" })}>
       <Box className="flex items-center gap-2">
-        <Icon className="size-4 shrink-0 text-[#00bbff]" />
-        <Paragraph className="text-sm font-semibold text-zinc-100">
+        <Icon className="size-4 shrink-0 text-accent" />
+        <Paragraph className="text-sm font-semibold text-ink">
           {title}
         </Paragraph>
       </Box>
-      <Paragraph className="mt-1 line-clamp-2 text-[13px] leading-relaxed text-zinc-400">
+      <Paragraph className="mt-1 line-clamp-2 text-sm leading-relaxed text-ink-muted">
         {handoff.reason}
       </Paragraph>
 
       {/* Only when the run will really keep the sign-in. */}
       {handoff.saves_login && (
-        <Paragraph className="mt-1 text-[12px] text-zinc-500">
+        <Paragraph className="mt-1 text-xs text-ink-faint">
           Saved encrypted so next time skips the login.
         </Paragraph>
       )}
@@ -161,7 +162,7 @@ export function HandoffDecision({
     const resolved = RESOLVED_META[settled];
     const ResolvedIcon = resolved.icon;
     return (
-      <Box className="flex items-center gap-2 px-0.5 text-xs text-zinc-300">
+      <Box className="flex items-center gap-2 px-0.5 text-xs text-ink-body">
         <ResolvedIcon className="size-4" />
         {resolved.label}
       </Box>
@@ -169,7 +170,7 @@ export function HandoffDecision({
   }
   if (decided) {
     return (
-      <Box className="flex items-center gap-2 px-0.5 text-xs text-zinc-300">
+      <Box className="flex items-center gap-2 px-0.5 text-xs text-ink-body">
         <Spinner size="sm" color="current" />
         {decided === "continue" ? "Continuing…" : "Stopping…"}
       </Box>
@@ -182,7 +183,7 @@ export function HandoffDecision({
       {resumable && (
         <Button
           variant={primary ? "tertiary" : "primary"}
-          tone={primary ? "strong" : "default"}
+          tone={primary ? "ink" : "default"}
           className="flex-1 font-semibold"
           onPress={() => decide("continue")}
         >

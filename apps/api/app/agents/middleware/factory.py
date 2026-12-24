@@ -309,9 +309,8 @@ def create_subagent_middleware(
     below the executor.
     """
     # Only the executor spawns; whatever a caller passed, a subagent's stack
-    # never carries the spawn middleware (see the docstring). Annotated so the
-    # dataclasses.replace return type is explicit at the call site below.
-    child_subagent: SubagentStackOptions = replace(subagent, enabled=False)
+    # never carries the spawn middleware (see the docstring).
+    child_subagent = replace(subagent, enabled=False)
     return create_middleware_stack(
         agent_name=agent_name,
         chat_llm=chat_llm,

@@ -113,7 +113,7 @@ export function formatNumber(num: number): string {
 }
 
 const URL_REGEX =
-  /https?:\/\/(?:[-\w]+\.)+[a-z]{2,}(?:\/[-\w%_.~+]*)*(?:\?[-\w%_.~+=&]*)?(?:#[-\w]*)?/gi;
+  /https?:\/\/(?:[-\w]+\.)+[a-z]{2,}(?:\/[-\w%.~+]*)*(?:\?[-\w%.~+=&]*)?(?:#[-\w]*)?/gi;
 
 /**
  * Extract all HTTP/HTTPS URLs found in the given text.

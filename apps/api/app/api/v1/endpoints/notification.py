@@ -59,6 +59,9 @@ from shared.py.analytics.catalog.notifications import (
 from shared.py.analytics.catalog.settings import SettingsNotificationsToggled
 from shared.py.wide_events import NotificationContext, log
 
+USER_NOT_AUTHENTICATED = "User not authenticated or user_id not found"
+
+
 router = APIRouter()
 
 _UNSUBSCRIBE_INVALID_HTML = (
@@ -127,9 +130,7 @@ async def _disable_email_channel(user_id: str) -> None:
 
 @router.get(
     "/notifications",
-    responses=error_responses(
-        {401: "User not authenticated or user_id not found", 500: "Failed to get notifications"}
-    ),
+    responses=error_responses({401: USER_NOT_AUTHENTICATED, 500: "Failed to get notifications"}),
 )
 async def get_notifications(
     current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
@@ -144,9 +145,6 @@ async def get_notifications(
 ) -> PaginatedNotificationsResponse:
     """Get user's notifications with pagination."""
     user_id = current_user.user_id
-
-    if not user_id:
-        raise HTTPException(status_code=401, detail="User not authenticated or user_id not found")
 
     log.set(
         user={"id": user_id},
@@ -188,7 +186,7 @@ async def get_notifications(
     "/notifications/preferences/channels",
     responses=error_responses(
         {
-            401: "User not authenticated or user_id not found",
+            401: USER_NOT_AUTHENTICATED,
             500: "Failed to get channel preferences",
         }
     ),
@@ -198,8 +196,6 @@ async def get_channel_preferences(
 ) -> ChannelPreferences:
     """Get user's notification channel preferences."""
     user_id = current_user.user_id
-    if not user_id:
-        raise HTTPException(status_code=401, detail="User not authenticated or user_id not found")
 
     log.set(user={"id": user_id})
 
@@ -221,7 +217,7 @@ async def get_channel_preferences(
     "/notifications/preferences/channels",
     responses=error_responses(
         {
-            401: "User not authenticated or user_id not found",
+            401: USER_NOT_AUTHENTICATED,
             500: "Failed to update channel preferences",
         }
     ),
@@ -232,8 +228,6 @@ async def update_channel_preferences(
 ) -> ChannelPreferences:
     """Update user's notification channel preferences."""
     user_id = current_user.user_id
-    if not user_id:
-        raise HTTPException(status_code=401, detail="User not authenticated or user_id not found")
 
     log.set(
         user={"id": user_id},
@@ -273,7 +267,7 @@ async def update_channel_preferences(
     responses=error_responses(
         {
             400: "Bad Request",
-            401: "User not authenticated or user_id not found",
+            401: USER_NOT_AUTHENTICATED,
             500: "Failed to execute action",
         }
     ),
@@ -290,8 +284,6 @@ async def execute_action(
     produced (``ActionResult.data``), which is open by design.
     """
     user_id = current_user.user_id
-    if not user_id:
-        raise HTTPException(status_code=401, detail="User not authenticated or user_id not found")
 
     log.set(
         user={"id": user_id},
@@ -333,7 +325,7 @@ async def execute_action(
     "/notifications/{notification_id}/read",
     responses=error_responses(
         {
-            401: "User not authenticated or user_id not found",
+            401: USER_NOT_AUTHENTICATED,
             404: "Notification not found",
             500: "Failed to mark notification as read",
         }
@@ -350,8 +342,6 @@ async def mark_as_read(
     different shapes under the same key.
     """
     user_id = current_user.user_id
-    if not user_id:
-        raise HTTPException(status_code=401, detail="User not authenticated or user_id not found")
 
     log.set(
         user={"id": user_id},
@@ -391,7 +381,7 @@ async def mark_as_read(
     responses=error_responses(
         {
             400: "No notification IDs provided",
-            401: "User not authenticated or user_id not found",
+            401: USER_NOT_AUTHENTICATED,
             500: "Failed to perform bulk actions",
         }
     ),
@@ -402,8 +392,6 @@ async def bulk_actions(
 ) -> NotificationResponse[BulkActionSummary]:
     """Perform bulk actions on multiple notifications."""
     user_id = current_user.user_id
-    if not user_id:
-        raise HTTPException(status_code=401, detail="User not authenticated or user_id not found")
 
     notification_ids = request.notification_ids or []
     log.set(
@@ -453,7 +441,7 @@ async def bulk_actions(
     "/notifications/mark-all-read",
     responses=error_responses(
         {
-            401: "User not authenticated or user_id not found",
+            401: USER_NOT_AUTHENTICATED,
             500: "Failed to mark all notifications as read",
         }
     ),
@@ -471,8 +459,6 @@ async def mark_all_read(
     beyond the first page a paginated client has fetched.
     """
     user_id = current_user.user_id
-    if not user_id:
-        raise HTTPException(status_code=401, detail="User not authenticated or user_id not found")
 
     log.set(
         user={"id": user_id},
@@ -539,7 +525,7 @@ async def unregister_device_token(
     "/notifications/{notification_id}",
     responses=error_responses(
         {
-            401: "User not authenticated or user_id not found",
+            401: USER_NOT_AUTHENTICATED,
             404: "Notification not found",
             500: "Failed to get notification",
         }
@@ -551,8 +537,6 @@ async def get_notification(
 ) -> NotificationResponse[NotificationView]:
     """Get a specific notification."""
     user_id = current_user.user_id
-    if not user_id:
-        raise HTTPException(status_code=401, detail="User not authenticated or user_id not found")
 
     log.set(
         user={"id": user_id},

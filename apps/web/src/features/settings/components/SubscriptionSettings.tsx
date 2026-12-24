@@ -2,6 +2,7 @@
 
 import { Chip, Skeleton } from "@heroui/react";
 import { Tick02Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import {
   useIsSubscriptionStatusUnknown,
@@ -75,13 +76,23 @@ export function SubscriptionSettings() {
   return (
     <SettingsPage>
       {/* Plan summary header */}
-      <div className="rounded-2xl bg-zinc-900/60 px-5 py-4">
+      <div
+        className={surfaceVariants({
+          tone: "panel",
+          pad: "none",
+          className: "px-5 py-4",
+        })}
+      >
         <div className="flex items-start justify-between">
           <div>
-            <p className="text-xs font-medium text-zinc-500">Current Plan</p>
-            <p className="mt-1 text-2xl font-semibold text-white">{planName}</p>
+            <p className="text-xs font-medium text-ink-faint">Current Plan</p>
+            <p className="mt-1 text-2xl font-semibold text-ink-strong">
+              {planName}
+            </p>
             {plan?.description && (
-              <p className="mt-0.5 text-sm text-zinc-500">{plan.description}</p>
+              <p className="mt-0.5 text-sm text-ink-faint">
+                {plan.description}
+              </p>
             )}
           </div>
           <Chip
@@ -93,11 +104,11 @@ export function SubscriptionSettings() {
             {statusText}
           </Chip>
         </div>
-        <p className="mt-3 text-sm text-zinc-400">
+        <p className="mt-3 text-sm text-ink-muted">
           {priceFormatted}{" "}
-          <span className="text-zinc-600">/ {billingCycle}</span>
+          <span className="text-ink-ghost">/ {billingCycle}</span>
           {cancellationScheduled ? (
-            <span className="ml-3 text-xs text-amber-500">
+            <span className="ml-3 text-xs text-warning">
               Cancellation scheduled · access until{" "}
               {subscription?.next_billing_date
                 ? formatDate(subscription.next_billing_date)
@@ -105,7 +116,7 @@ export function SubscriptionSettings() {
             </span>
           ) : (
             nextBillingLabel && (
-              <span className="ml-3 text-xs text-zinc-600">
+              <span className="ml-3 text-xs text-ink-ghost">
                 Next billing {nextBillingLabel}
               </span>
             )
@@ -127,10 +138,10 @@ export function SubscriptionSettings() {
               {plan.features.map((feature) => (
                 <li
                   key={feature}
-                  className="flex items-start gap-2 text-sm text-zinc-400"
+                  className="flex items-start gap-2 text-sm text-ink-muted"
                 >
                   <Tick02Icon
-                    className="mt-0.5 shrink-0 text-emerald-400"
+                    className="mt-0.5 shrink-0 text-success"
                     width={16}
                     height={16}
                   />

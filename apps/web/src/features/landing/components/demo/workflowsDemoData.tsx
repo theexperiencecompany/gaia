@@ -229,8 +229,8 @@ export const AGENCY_WORKFLOW_CONFIG: WorkflowsDemoConfig = {
     },
   ],
   fallbackIcon: () => (
-    <div className="flex h-5.5 w-5.5 items-center justify-center rounded-full bg-purple-400/30">
-      <div className="h-2 w-2 rounded-full bg-purple-400" />
+    <div className="flex h-5.5 w-5.5 items-center justify-center rounded-full bg-tag-violet-soft">
+      <div className="h-2 w-2 rounded-full bg-tag-violet" />
     </div>
   ),
 };

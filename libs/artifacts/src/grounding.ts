@@ -58,7 +58,7 @@ function pick<T>(
 }
 
 const sum = (values: number[]): number => values.reduce((a, b) => a + b, 0);
-const last = <T>(values: readonly T[]): T => values[values.length - 1];
+const last = <T>(values: readonly T[]): T => values.at(-1) as T;
 
 type Series = [string, number[]];
 
@@ -289,7 +289,8 @@ export function resolveText(
       const offered = node ? SLOTS[node.typeName ?? ""]?.includes(key) : false;
       const value = node && offered ? compute(node, key, arg) : undefined;
       if (value === undefined) {
-        unknown.push(`${id}.${key}${arg ? `:${arg}` : ""}`);
+        const suffix = arg ? `:${arg}` : "";
+        unknown.push(`${id}.${key}${suffix}`);
         return whole;
       }
       return show(value, tilde === "~");

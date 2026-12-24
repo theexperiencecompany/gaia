@@ -22,7 +22,7 @@ function pushedConversationId(message: unknown): string {
       ? message.conversation_id
       : undefined;
   if (typeof conversationId !== "string") {
-    throw new Error(
+    throw new TypeError(
       `${CONVERSATION_LIST_CHANGED_EVENT} push without a conversation_id`,
     );
   }

@@ -153,12 +153,10 @@ export default function TasksBoard({
 
   return (
     <SelectedTask.Provider value={openId ?? undefined}>
-      <main className="h-full w-full overflow-y-auto text-zinc-100">
+      <main className="h-full w-full overflow-y-auto text-ink">
         <div className="mx-auto w-full max-w-[46rem] space-y-11 px-5 pb-32 pt-16">
           <div className="flex items-center justify-between px-2">
-            <h1 className="text-xl leading-7 font-medium text-zinc-100">
-              Tasks
-            </h1>
+            <h1 className="text-xl leading-7 font-medium text-ink">Tasks</h1>
             <div className="flex items-center gap-1">
               <ViewMenu view={view} apps={appsIn(tasks)} onChange={setView} />
               <LinkButton
@@ -166,18 +164,18 @@ export default function TasksBoard({
                 size="sm"
                 variant="quiet"
                 tone="muted"
-                hoverTone="bright"
-                className="text-[13px]"
+                hoverTone="ink"
+                className="text-sm"
               >
                 Explore
               </LinkButton>
               <GaiaButton
                 size="sm"
                 variant="tertiary"
-                tone="strong"
+                tone="ink"
                 onPress={() => compose()}
                 data-keyboard-shortcut="create-task"
-                className="text-[13px]"
+                className="text-sm"
               >
                 <PlusSignIcon className="size-4" />
                 New task
@@ -191,7 +189,7 @@ export default function TasksBoard({
 
           {isError && tasks.length === 0 && (
             <div className="flex items-center gap-3 px-2">
-              <p className="text-sm leading-5 text-zinc-500">
+              <p className="text-sm leading-5 text-ink-faint">
                 Your tasks didn't load.
               </p>
               <GaiaButton
@@ -221,7 +219,7 @@ export default function TasksBoard({
           )}
 
           {search && !isPending && needsYou.length + topLevel.length === 0 && (
-            <p className="px-2 text-sm leading-5 text-zinc-500">
+            <p className="px-2 text-sm leading-5 text-ink-faint">
               No task mentions "{search}".
             </p>
           )}
@@ -275,7 +273,7 @@ export default function TasksBoard({
                   tone="muted"
                   isPending={isFetchingNextPage}
                   onPress={() => void fetchNextPage()}
-                  className="text-[13px]"
+                  className="text-sm"
                 >
                   Show older finished tasks
                 </GaiaButton>

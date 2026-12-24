@@ -1,6 +1,7 @@
 "use client";
 
 import { Tabs, Tooltip } from "@heroui/react";
+import { surfaceVariants } from "@shared/cards/surface";
 import { CLI_INSTALL_COMMANDS } from "@shared/cli/command-manifest";
 import Image from "next/image";
 import Link from "next/link";
@@ -37,7 +38,14 @@ function CodeBlock({ code }: Readonly<{ code: string }>) {
   };
 
   return (
-    <div className="relative flex items-center gap-2 rounded-2xl bg-zinc-900 p-1 px-4 hover:bg-zinc-800/80 transition-colors">
+    <div
+      className={surfaceVariants({
+        tone: "panel",
+        pad: "none",
+        className:
+          "relative flex items-center gap-2 p-1 px-4 hover:bg-tint transition-colors",
+      })}
+    >
       <Tooltip closeDelay={0}>
         <Tooltip.Trigger className="flex-1">
           <button
@@ -64,7 +72,7 @@ function InstallTab({
   return (
     <div className="flex flex-col space-y-3 py-1">
       <CodeBlock code={code} />
-      <p className="text-sm text-zinc-400">{hint}</p>
+      <p className="text-sm text-ink-muted">{hint}</p>
     </div>
   );
 }
@@ -151,7 +159,7 @@ const steps = [
       <ul className="mt-2 space-y-2">
         {SELFHOST_REQUIREMENTS.map((requirement) => (
           <li key={requirement.label}>
-            <span className="text-zinc-200">{requirement.label}.</span>{" "}
+            <span className="text-ink">{requirement.label}.</span>{" "}
             {requirement.detail}
           </li>
         ))}
@@ -184,7 +192,7 @@ const steps = [
             href={CLI_REFERENCE_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-zinc-200 underline underline-offset-4 hover:text-white"
+            className="text-ink underline underline-offset-4 hover:text-ink-strong"
           >
             CLI reference
           </Link>
@@ -199,7 +207,7 @@ export function InstallPageClient() {
   return (
     <div className="relative flex min-h-screen w-full flex-col items-center">
       <div className="mx-auto mt-24 w-full max-w-4xl px-4 sm:mt-32 sm:px-6">
-        <div className="relative aspect-video w-full overflow-hidden rounded-4xl bg-zinc-900">
+        <div className="relative aspect-video w-full overflow-hidden rounded-4xl bg-panel">
           <Image
             src="/images/readme/self-host-installer.jpg"
             alt="The GAIA installer: Node.js, the GAIA CLI and Docker installed, then GAIA downloading with a progress bar and a row per service"
@@ -213,10 +221,10 @@ export function InstallPageClient() {
       </div>
 
       <section className="relative z-10 mt-5 flex w-full max-w-5xl flex-col items-center gap-4 px-6">
-        <h1 className="mt-8 text-center font-serif text-4xl font-medium text-white sm:text-7xl">
+        <h1 className="mt-8 text-center font-serif text-4xl font-medium text-ink-strong sm:text-7xl">
           Your own GAIA, on your own machine
         </h1>
-        <p className="max-w-xl text-center text-lg text-zinc-400">
+        <p className="max-w-xl text-center text-lg text-ink-muted">
           One command sets it up. Your data stays in Docker volumes on your
           machine, and your AI keys stay yours.
         </p>
@@ -232,7 +240,7 @@ export function InstallPageClient() {
       </section>
 
       <section className="relative z-10 w-full max-w-3xl px-6 pt-20">
-        <h2 className="mb-8 text-center font-serif text-4xl font-normal text-white sm:text-5xl">
+        <h2 className="mb-8 text-center font-serif text-4xl font-normal text-ink-strong sm:text-5xl">
           Questions, answered
         </h2>
         <FAQAccordion faqs={CLI_FAQS} />

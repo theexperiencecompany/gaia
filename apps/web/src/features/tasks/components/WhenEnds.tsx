@@ -151,12 +151,12 @@ export default function WhenEnds({
                 onChange({ afterRuns: count >= least ? count : counted.first });
               }}
               className={toneVariants({
-                tone: "white",
+                tone: "strong",
                 className: "text-sm tabular-nums",
               })}
             />
             <InputGroup.Suffix>
-              <span className="pe-2 text-sm text-zinc-500">
+              <span className="pe-2 text-sm text-ink-faint">
                 {ends?.afterRuns === 1 ? counted.one : counted.many}
               </span>
             </InputGroup.Suffix>

@@ -2,8 +2,12 @@
 
 import { Modal } from "@heroui/react";
 import { Tag01Icon } from "@icons";
+import { toneVariants } from "@shared/cards/tone";
 import type { ReactNode } from "react";
-import { modalVariants } from "@/components/shared/controlVariants";
+import {
+  fillVariants,
+  modalVariants,
+} from "@/components/shared/controlVariants";
 import { useUpgradeModal } from "../hooks/useUpgradeModal";
 import { UpgradeModalOffer, UpgradeModalPlanPicker } from "./UpgradeModalModes";
 import { UpgradeModalPaymentFailed } from "./UpgradeModalPaymentFailed";
@@ -20,7 +24,7 @@ export function DiscountBanner({
   if (!discountCode) return null;
 
   return (
-    <div className="flex items-center gap-2.5 rounded-2xl bg-success/10 px-4 py-2.5 text-success">
+    <div className="flex items-center gap-2.5 rounded-2xl bg-success-soft px-4 py-2.5 text-success">
       <Tag01Icon width={18} height={18} aria-hidden />
       <p className="text-sm font-normal">
         {discountPercent ? (
@@ -136,7 +140,13 @@ export function UpgradeModal() {
             {dismissible && (
               <Modal.CloseTrigger
                 aria-label="Close"
-                className="top-3 right-3 hover:bg-zinc-800 hover:text-white"
+                className={fillVariants({
+                  hoverFill: "tint",
+                  className: toneVariants({
+                    interactive: true,
+                    className: "top-3 right-3",
+                  }),
+                })}
               />
             )}
             {modalBody}

@@ -6,15 +6,10 @@ changing callers.
 
 from __future__ import annotations
 
-import io
 from typing import Final
 
-from openai import AsyncOpenAI
-from openai.types.audio.transcription import UsageDuration
-
-from app.constants.llm import AUDIO_TRANSCRIPTION_LABEL, WHISPER_MODEL_NAME
+from app.agents.llm.openai_sdk import AudioClip, OpenAIAccess, transcribe
 from app.constants.providers import CredentialProviderName
-from app.services.llm_metering import LLMCallContext, record_audio_call
 from app.services.providers.provider_credentials_service import (
     ProviderConfig,
     resolve as resolve_openai_config,
@@ -95,24 +90,11 @@ async def transcribe_audio(
             "OpenAI is not configured: store an OpenAI credential in Settings "
             "or set OPENAI_API_KEY to transcribe audio."
         )
-    client = AsyncOpenAI(api_key=api_key)
-    file_obj = io.BytesIO(audio_bytes)
-    file_obj.name = filename  # OpenAI SDK reads .name for the multipart filename
-
-    response = await client.audio.transcriptions.create(
-        model=WHISPER_MODEL_NAME,
-        file=(filename, file_obj, content_type),
-    )
-    # A transcription the user sent, booked as auxiliary COGS like every one-shot.
-    await record_audio_call(
+    text = await transcribe(
+        OpenAIAccess(api_key),
+        AudioClip(filename=filename, content=audio_bytes, content_type=content_type),
         user_id=user_id,
-        model_name=WHISPER_MODEL_NAME,
-        seconds=response.usage.seconds if isinstance(response.usage, UsageDuration) else 0.0,
-        context=LLMCallContext(
-            agent_name=AUDIO_TRANSCRIPTION_LABEL, background=True, charge_to_budget=False
-        ),
     )
-
-    text = (response.text or "").strip()
+    text = text.strip()
     log.set(outcome="success", transcript_length=len(text))
     return text

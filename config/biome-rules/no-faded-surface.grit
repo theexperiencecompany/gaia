@@ -1,0 +1,16 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// A surface at some opacity is a new, unnamed colour: over black it looks like depth, over white it
+// vanishes. If no role fits, add one to libs/shared/ts/src/styles/colors.css.
+or {
+  JsxString() as $value where { $value <: r"(?:[\s\S]*[^\w-])?bg-(?:page|sidebar|panel|card|card-hover|inset|raised|chip|input|control|control-hover|tint|glass)/[0-9][\s\S]*" },
+  JsStringLiteralExpression() as $value where { $value <: r"(?:[\s\S]*[^\w-])?bg-(?:page|sidebar|panel|card|card-hover|inset|raised|chip|input|control|control-hover|tint|glass)/[0-9][\s\S]*" },
+  JsTemplateChunkElement() as $value where { $value <: r"(?:[\s\S]*[^\w-])?bg-(?:page|sidebar|panel|card|card-hover|inset|raised|chip|input|control|control-hover|tint|glass)/[0-9][\s\S]*" }
+} where {
+  register_diagnostic(
+    span = $value,
+    message = "A surface role takes no opacity. Use the role that fits, or add one in libs/shared/ts/src/styles/colors.css.",
+    severity = "error"
+  )
+}

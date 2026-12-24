@@ -81,6 +81,6 @@ export function groupFetchedByDay(
     start_time.includes("T") ? utcDay(start_time) : start_time,
   ).map(([day, dayEvents]) => [
     day,
-    dayEvents.sort((a, b) => startsAt(a) - startsAt(b)),
+    [...dayEvents].sort((a, b) => startsAt(a) - startsAt(b)),
   ]);
 }

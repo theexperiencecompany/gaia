@@ -18,6 +18,7 @@ from typing import Final
 
 from app.constants.desk_buckets import DESK_BUCKET_SKIP_REASONS
 from app.constants.integrations import EVENT_ACCOUNT_ID_KEY
+from app.constants.llm_ledger import TRIGGER_GATE_LABEL
 from app.constants.trigger_gates import (
     AUTHORED_GATE_QUESTION,
     AUTHORED_GATE_RUN_LABEL,
@@ -371,11 +372,11 @@ def _thread_facts(event: _GateEvent) -> ThreadFacts:
 
 
 async def _ask_authored(
-    gate: AuthoredGate, event: _GateEvent, automation: str, *, hold: GateHold | None
+    gate: AuthoredGate, event: _GateEvent, job: GatedJob, *, hold: GateHold | None
 ) -> _Decision:
-    state, questions = gate_request(gate, event.fields, automation, quiet=hold is not None)
+    state, questions = gate_request(gate, event.fields, job.automation, quiet=hold is not None)
     async with asyncio.timeout(TRIGGER_GATE_JEV_TIMEOUT_SECONDS):
-        body = await post_decisions(state, questions)
+        body = await post_decisions(state, questions, label=TRIGGER_GATE_LABEL, user_id=job.user_id)
     return _settle(gate, body, event, hold=hold)
 
 
@@ -395,7 +396,7 @@ async def _ask_jev(
             )
             decision = _settle_verdict(verdict, event, hold=hold)
         else:
-            decision = await _ask_authored(gate, event, job.automation, hold=hold)
+            decision = await _ask_authored(gate, event, job, hold=hold)
     except Exception as e:
         # The one degradation a gate has: run as if it were not there, or wait for the morning.
         reason = GateReason(jev_failure(e))

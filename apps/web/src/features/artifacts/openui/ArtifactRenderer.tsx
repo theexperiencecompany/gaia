@@ -67,7 +67,7 @@ export function ArtifactRenderer({
 
   if (appearance === "dark") return tree;
   return (
-    <div className="light bg-background text-foreground">
+    <div className="light bg-sheet text-foreground">
       <ThemeProvider mode="light" lightTheme={lightTheme}>
         {tree}
       </ThemeProvider>

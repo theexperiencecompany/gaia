@@ -26,9 +26,9 @@ export function NewTodoRow({
   };
 
   return (
-    <div className="flex gap-3 rounded-xl bg-white/[0.04] px-2 py-2">
+    <div className="flex gap-3 rounded-xl bg-tint px-2 py-2">
       <span className="flex size-7 shrink-0 -translate-y-0.5 items-center justify-center">
-        <span className="size-5 rounded-full border-2 border-dashed border-zinc-600" />
+        <span className="size-5 rounded-full border-2 border-dashed border-line-strong" />
       </span>
       <Input
         ref={input}
@@ -51,7 +51,7 @@ export function NewTodoRow({
           variant: "inline",
           placeholder: "faint",
           className: toneVariants({
-            tone: "strong",
+            tone: "ink",
             className: "h-7 min-w-0 flex-1 text-sm",
           }),
         })}

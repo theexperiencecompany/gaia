@@ -698,6 +698,32 @@
             "title": "Feature",
             "type": "string"
           },
+          "job": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Job"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Step"
+          },
           "agent_name": {
             "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Agent Name",
@@ -754,6 +780,11 @@
             "title": "Cached Tokens",
             "type": "integer"
           },
+          "cache_write_tokens": {
+            "default": 0,
+            "title": "Cache Write Tokens",
+            "type": "integer"
+          },
           "reasoning_tokens": {
             "title": "Reasoning Tokens",
             "type": "integer"
@@ -769,7 +800,9 @@
           "cost_source": {
             "enum": [
               "provider",
-              "table"
+              "table",
+              "estimated",
+              "unpriced"
             ],
             "title": "Cost Source",
             "type": "string"
@@ -7497,6 +7530,37 @@
           "end_hour"
         ],
         "title": "SettingsQuietHoursUpdated",
+        "type": "object"
+      }
+    },
+    {
+      "event": "settings:theme_changed",
+      "class": "SettingsThemeChanged",
+      "owner": "web",
+      "domain": "settings",
+      "description": "A user picked a theme in Settings; it is kept on the device, so the API never sees it.",
+      "previous_names": [],
+      "budget_per_user_day": 50,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": null,
+      "properties": {
+        "additionalProperties": false,
+        "description": "A user picked a theme in Settings; it is kept on the device, so the API never sees it.",
+        "properties": {
+          "theme": {
+            "enum": [
+              "system",
+              "light",
+              "dark"
+            ],
+            "title": "Theme",
+            "type": "string"
+          }
+        },
+        "required": [
+          "theme"
+        ],
+        "title": "SettingsThemeChanged",
         "type": "object"
       }
     },

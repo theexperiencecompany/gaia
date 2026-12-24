@@ -17,9 +17,6 @@ export const TASK_ICON_COLORS = [
 
 export const DEFAULT_TASK_ICON_COLOR = TASK_ICON_COLORS[6]; // blue
 
-/** Alpha suffix appended to a swatch hex for the icon's tinted background. */
-export const TASK_ICON_BG_ALPHA = "26"; // ~15%
-
 /** The size UnifiedWorkflowCard draws its custom icon at. */
 export const TEMPLATE_CARD_ICON_SIZE = 25;
 

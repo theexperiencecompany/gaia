@@ -20,8 +20,8 @@ interface MemoryRowProps {
 
 function importanceColor(importance: number): string {
   if (importance >= 0.7) return "bg-accent";
-  if (importance >= 0.4) return "bg-zinc-400";
-  return "bg-zinc-600";
+  if (importance >= 0.4) return "bg-ink-muted";
+  return "bg-ink-ghost";
 }
 
 export function MemoryRow({
@@ -61,23 +61,23 @@ export function MemoryRow({
   } else if (history && history.length > 0) {
     versionHistory = (
       <div className="relative ml-1.5">
-        <div className="absolute left-0 top-0 h-full w-px bg-zinc-700" />
+        <div className="absolute left-0 top-0 h-full w-px bg-control" />
         {history.map((older, i) => (
           <div key={older.id} className="relative mb-3 pl-4 last:mb-0">
             <span
-              className={`absolute left-[-3px] top-1.5 size-[7px] rounded-full border border-zinc-600 ${i === 0 ? "bg-zinc-500" : "bg-zinc-800"}`}
+              className={`absolute left-[-3px] top-1.5 size-1.75 rounded-full border border-line-strong ${i === 0 ? "bg-ink-faint" : "bg-card"}`}
             />
             <div className="flex items-baseline gap-2">
-              <span className="shrink-0 text-xs font-medium text-zinc-500">
+              <span className="shrink-0 text-xs font-medium text-ink-faint">
                 v{older.version}
               </span>
               {older.relation_type && (
-                <span className="shrink-0 rounded bg-zinc-800 px-1 py-0.5 text-[10px] text-zinc-600">
+                <span className="shrink-0 rounded bg-card px-1 py-0.5 text-3xs text-ink-ghost">
                   {older.relation_type}
                 </span>
               )}
             </div>
-            <p className="mt-0.5 text-xs leading-relaxed text-zinc-500">
+            <p className="mt-0.5 text-xs leading-relaxed text-ink-faint">
               {older.content}
             </p>
           </div>
@@ -86,12 +86,12 @@ export function MemoryRow({
     );
   } else {
     versionHistory = (
-      <p className="text-xs text-zinc-600">No earlier versions.</p>
+      <p className="text-xs text-ink-ghost">No earlier versions.</p>
     );
   }
 
   return (
-    <div className="group flex items-start gap-3 px-4 py-3 transition-colors hover:bg-white/5">
+    <div className="group flex items-start gap-3 px-4 py-3 transition-colors hover:bg-tint">
       <Tooltip closeDelay={0}>
         <Tooltip.Trigger className="mt-1.5 shrink-0">
           <span
@@ -107,8 +107,8 @@ export function MemoryRow({
       </Tooltip>
 
       <div className="min-w-0 flex-1">
-        <p className="text-sm text-zinc-100">{memory.content}</p>
-        <div className="mt-1 flex items-center gap-2 text-xs text-zinc-500">
+        <p className="text-sm text-ink">{memory.content}</p>
+        <div className="mt-1 flex items-center gap-2 text-xs text-ink-faint">
           {timestamp && (
             <span>
               {formatDistanceToNow(new Date(timestamp), { addSuffix: true })}
@@ -159,7 +159,7 @@ export function MemoryRow({
           aria-label="Edit memory"
           onPress={() => onEdit(memory)}
         >
-          <PencilEdit02Icon className="size-4 text-zinc-400" />
+          <PencilEdit02Icon className="size-4 text-ink-muted" />
         </GaiaButton>
         <GaiaButton
           isIconOnly
