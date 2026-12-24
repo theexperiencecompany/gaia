@@ -177,7 +177,7 @@ class UserIntegrationsRepository(
         if stored is None:
             return None
         if not doc.accounts:
-            await self._after_write([stored], [])
+            await self._after_write([stored])
             return stored
         await self._insert_accounts(doc.user_id, doc.integration_id, doc.accounts)
         return await self._refresh(doc.user_id, doc.integration_id)
@@ -259,7 +259,7 @@ class UserIntegrationsRepository(
         stored = await self._find_one(*_record_of(user_id, integration_id))
         if stored is None:
             raise RepositoryError(f"user_integrations record {integration_id} vanished mid-write")
-        await self._after_write([stored], [])
+        await self._after_write([stored])
         return stored
 
     @unit_of_work
@@ -284,7 +284,7 @@ class UserIntegrationsRepository(
         stored = await self._one(statement)
         if stored is None:
             raise RepositoryError(f"user_integrations upsert returned no row for {integration_id}")
-        await self._after_write([stored], [])
+        await self._after_write([stored])
         return stored
 
     @unit_of_work
@@ -299,7 +299,7 @@ class UserIntegrationsRepository(
         )
         stored = await self._one(statement)
         if stored is not None:
-            await self._after_write([stored], [])
+            await self._after_write([stored])
         return stored
 
     # ------------------------------------------------- reads

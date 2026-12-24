@@ -13,9 +13,11 @@ import type {
   SupportRequestSubmissionResponse,
 } from "@gaia/shared/api/generated";
 import { normalizeCategoryName } from "@gaia/shared/icons";
+import { readIntegrationsPath } from "@gaia/shared/utils/connectReturn";
 import { useRouter } from "expo-router";
 import { Linking } from "react-native";
 import { toast } from "sonner-native";
+import { useConnectApp } from "@/features/integrations/hooks/useConnectApp";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import { api, apiRequest } from "@/lib/api";
 import { webUrl } from "@/lib/constants";
@@ -102,9 +104,16 @@ export function useArrowKeys(
   // nothing to listen to
 }
 
-/** App paths are web's; one the phone has no screen for opens on the web. */
+/** App paths are web's: the phone has its own connect flow and apps list, and opens the rest on the web. */
 export function useOpenPath() {
-  return (path: string) => void Linking.openURL(webUrl(path));
+  const router = useRouter();
+  const connectApp = useConnectApp();
+  return (path: string) => {
+    const target = readIntegrationsPath(path);
+    if (!target) void Linking.openURL(webUrl(path));
+    else if (target.connect) void connectApp({ id: target.connect });
+    else router.push("/settings/connected-apps");
+  };
 }
 
 export function useOpenImage() {

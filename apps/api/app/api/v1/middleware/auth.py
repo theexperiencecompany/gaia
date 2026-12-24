@@ -58,7 +58,7 @@ from app.utils.local_auth_utils import (
     LocalSessionFailure,
     authenticate_local_session,
 )
-from app.utils.mobile_device_tokens import hash_mobile_device_token, is_mobile_device_token
+from app.utils.mobile_device_tokens import hash_mobile_device_token, mobile_device_bearer
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.catalog.properties import Identifier
 from shared.py.analytics.context import AnalyticsContext, analytics_context, worker_context
@@ -302,6 +302,8 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
             "/api/v1/auth/login",
             "/api/v1/setup/status",
             "/api/v1/setup/catalog",
+            # Its /preview reads who is signed in, if anyone.
+            "/api/v1/integrations/connect-link",
             *AUTHORIZATION_SERVER_PATHS,
         }
         self._exclude_exact: set[str] = _exact_candidates.intersection(self.exclude_paths)
@@ -344,7 +346,7 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
 
         # A linked phone presents its own bearer token (gmd_...): honour it in every mode,
         # including the dev bypass, so unlinking on the web signs that phone out at once.
-        device_token = _mobile_device_bearer(request)
+        device_token = mobile_device_bearer(request.headers.get("Authorization"))
         if device_token is not None:
             return await self._dispatch_mobile_device(request, call_next, device_token)
 
@@ -606,12 +608,3 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
         the task inherits the context as it stands at that moment.
         """
         set_authenticated_user(get_current_user(request))
-
-
-def _mobile_device_bearer(request: Request) -> str | None:
-    """Return the mobile device bearer token when the request carries one."""
-    auth_header = request.headers.get("Authorization")
-    if not auth_header or not auth_header.startswith("Bearer "):
-        return None
-    token = auth_header.removeprefix("Bearer ").strip()
-    return token if is_mobile_device_token(token) else None

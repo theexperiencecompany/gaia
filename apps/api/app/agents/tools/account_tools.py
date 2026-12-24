@@ -28,11 +28,13 @@ from app.constants.hil import (
     ApprovalRule,
     PermissionScope,
 )
+from app.constants.integrations import ConnectEntry
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.decorators import enforce_rate_limit
 from app.models.agent_models import read_agent_configurable
 from app.models.brief_preference_models import BriefPreferenceKind
 from app.models.brief_settings_models import BriefFreeDelivery, BriefingSchedule
+from app.models.oauth_models import ConnectStart
 from app.services.account_fs import schedule_account_sync
 from app.services.account_settings import (
     select_voice,
@@ -282,7 +284,13 @@ async def _manage_linked_account(
 ) -> str:
     if action == "generate_link":
         await enforce_rate_limit(user_id, LINK_GENERATION_FEATURE_KEY)
-        flow = await start_platform_connect(user_id, platform, phone=phone)
+        # The link is opened wherever the chat is, so it goes through GAIA's own page.
+        flow = await start_platform_connect(
+            user_id,
+            platform,
+            phone=phone,
+            start=ConnectStart(entry=ConnectEntry.LINK, through_link=True),
+        )
         parts = [f"To connect your {platform} account:"]
         if flow.instructions:
             parts.append(flow.instructions)

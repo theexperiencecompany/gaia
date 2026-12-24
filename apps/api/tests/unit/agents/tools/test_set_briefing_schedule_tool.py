@@ -86,7 +86,7 @@ class TestSetBriefingSchedule:
         assert result == (
             f"Briefing schedule updated: a daily brief every day at 9:{MINUTE} AM, plus the "
             f"weekly digest on Sunday at 5:{MINUTE} PM. None of these run yet: briefs on a schedule need Pro, "
-            "and the user is on the free plan."
+            "and this user does not have it."
         )
         paid.assert_awaited_once_with(USER_ID)
 

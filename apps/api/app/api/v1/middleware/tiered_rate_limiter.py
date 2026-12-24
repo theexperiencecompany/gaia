@@ -38,11 +38,10 @@ from app.models.usage_models import (
     UserUsageSnapshot,
 )
 from app.services.cost_budget import format_reset_date
-from app.services.limit_upsell import (
+from app.services.limit_hits import (
     LimitHitOrigin,
     capture_limit_hit,
     current_limit_origin,
-    schedule_limit_upsell,
 )
 from app.services.usage_service import UsageService
 from shared.py.analytics import UserId
@@ -170,26 +169,23 @@ class TieredRateLimiter:
         """Enforce all limits for a feature, then atomically count this use.
 
         Raises RateLimitExceededException when exhausted or the plan lacks
-        access. Every exceed for a FREE user also fires upsell side effects
-        (analytics + weekly-deduped email); origin picks interactive upsell
-        vs background tasks-paused note.
+        access. Every refusal records one analytics event, which says whether
+        the user or a background run (origin) hit the wall.
         """
         origin = origin or current_limit_origin()
         # Checked here rather than inside `_check_and_increment` so the bypass
-        # also skips the upsell side effects: a dev run must not fire analytics
-        # or send a user an upgrade email.
+        # also skips the analytics event a refusal records.
         if settings.DEV_UNLIMITED_RATE_LIMITS:
             return {}
         try:
             return await self._check_and_increment(user_id, feature_key, user_plan)
         except RateLimitExceededException:
             capture_limit_hit(UserId(user_id), feature_key, user_plan, origin=origin)
-            schedule_limit_upsell(user_id, feature_key, user_plan, origin)
             raise
 
     @staticmethod
     def _plan_required(feature_key: str, user_plan: PlanType) -> str | None:
-        """Return "pro" when a FREE user needs the paid tier to reach this feature."""
+        """Return "pro" when someone without Pro needs it to reach this feature."""
         paid_limits = get_feature_limits(feature_key).pro
         paid_has_access = paid_limits.day > 0 or paid_limits.month > 0
         return "pro" if (user_plan == PlanType.FREE and paid_has_access) else None

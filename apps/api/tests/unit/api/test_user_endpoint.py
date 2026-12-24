@@ -737,6 +737,28 @@ class TestLogout:
         assert event["outcome"] == "success"
         assert event["audit"] == [{"msg": "logged out", "actor": FAKE_USER_ID, "mode": "local"}]
 
+    @pytest.mark.parametrize("auth_mode", ["workos", "local"])
+    async def test_a_phone_signs_out_with_its_own_token_and_no_cookie(
+        self, client: AsyncClient, monkeypatch: pytest.MonkeyPatch, auth_mode: str
+    ):
+        """A self-hosted server used to answer a phone's sign-out with success and end nothing."""
+        monkeypatch.setattr(settings, "AUTH_MODE", auth_mode)
+        with (
+            patch("app.api.v1.endpoints.user.sign_out_phone", AsyncMock()) as sign_out,
+            patch("app.api.v1.endpoints.user.capture") as mock_capture,
+        ):
+            async with captured_wide_event() as live:
+                response = await client.post(
+                    f"{USER_BASE}/logout", headers={"Authorization": "Bearer gmd_a-phone"}
+                )
+                event = dict(live)
+
+        assert (response.status_code, response.json()) == (200, {"logout_url": None})
+        sign_out.assert_awaited_once_with("gmd_a-phone")
+        mock_capture.assert_called_once_with(UserId(FAKE_USER_ID), UserLoggedOut())
+        assert event["operation"] == "logout"
+        assert event["audit"] == [{"msg": "logged out", "actor": FAKE_USER_ID, "mode": "phone"}]
+
     @patch("app.api.v1.endpoints.user.get_workos_client")
     async def test_logout_success(self, mock_workos: MagicMock, client: AsyncClient):
         session = MagicMock()

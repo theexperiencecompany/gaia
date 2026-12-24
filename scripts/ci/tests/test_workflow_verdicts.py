@@ -18,7 +18,7 @@ from pathlib import Path
 import re
 from typing import Any
 
-from doc_shape import mapping
+from doc_shape import job_steps, mapping
 from lib import nx_affected
 import pytest
 import verdict
@@ -83,7 +83,7 @@ def _is_partial(step: dict[str, Any]) -> bool:
 
 def test_every_gated_job_uploads_its_verdict(workflow: dict[str, Any]) -> None:
     for name in _reporting_jobs(workflow):
-        steps = [s for s in workflow["jobs"][name]["steps"] if s.get("uses") == UPLOAD_VERDICT]
+        steps = [s for s in job_steps(workflow["jobs"][name]) if s.get("uses") == UPLOAD_VERDICT]
         assert steps, (
             f"job '{name}' is in quality-gate.needs but never runs {UPLOAD_VERDICT} — "
             "its verdict cannot reach the gate, and the gate will read it as NO VERDICT"
@@ -94,7 +94,7 @@ def test_the_upload_runs_even_when_the_lane_failed(workflow: dict[str, Any]) -> 
     # The whole point is the red lane. Without always() the upload is skipped
     # exactly when its findings matter.
     for name in _reporting_jobs(workflow):
-        for step in workflow["jobs"][name]["steps"]:
+        for step in job_steps(workflow["jobs"][name]):
             if step.get("uses") == UPLOAD_VERDICT:
                 assert "always()" in str(step.get("if", "")), (
                     f"job '{name}': the verdict upload must be `if: always()` — "
@@ -169,7 +169,7 @@ def test_a_reporting_job_can_actually_reach_the_composite(workflow: dict[str, An
     # or one pinned to another revision, cannot see it. Such a job must be
     # declared result-only rather than handed a step that cannot run.
     for name in _reporting_jobs(workflow):
-        steps = workflow["jobs"][name]["steps"]
+        steps = job_steps(workflow["jobs"][name])
         checkouts = [s for s in steps if "actions/checkout" in str(s.get("uses", ""))]
         assert checkouts, (
             f"job '{name}' has no checkout, so it cannot run {UPLOAD_VERDICT}. "
@@ -200,7 +200,7 @@ def test_every_upload_passes_the_calling_jobs_status(workflow: dict[str, Any]) -
     # `setup-python-test-env` and uploaded {"status": "pass"} because of it, and
     # a false pass is the one outcome this whole contract exists to prevent.
     for name, job in workflow["jobs"].items():
-        for step in job.get("steps", []):
+        for step in job_steps(job):
             if step.get("uses") != UPLOAD_VERDICT:
                 continue
             given = str(step.get("with", {}).get("status", ""))
@@ -296,7 +296,7 @@ def test_the_mutation_shard_declares_the_namespace_it_owns(workflow: dict[str, A
     # shard's own lane, so without this the ownership check would reject every
     # one of them.
     for name, job in workflow["jobs"].items():
-        for step in job.get("steps", []):
+        for step in job_steps(job):
             if step.get("uses") != UPLOAD_VERDICT:
                 continue
             lane = str(step["with"].get("lane", ""))
@@ -381,7 +381,7 @@ def test_every_step_that_posts_statuses_is_told_its_own_job_id(workflow: dict[st
     posting = [
         (name, step)
         for name, job in workflow["jobs"].items()
-        for step in job.get("steps", [])
+        for step in job_steps(job)
         if POST in str(step.get("run", "")) or "runner.py run-job" in str(step.get("run", ""))
     ]
     assert posting, "found no step that posts statuses"
@@ -415,7 +415,7 @@ def test_a_partial_upload_runs_only_when_a_failing_verdict_is_waiting(
     pending = f"env.{verdict.PENDING_UPLOAD_ENV} == '1'"
     partials = 0
     for name, job in workflow["jobs"].items():
-        for step in job.get("steps", []):
+        for step in job_steps(job):
             if step.get("uses") == UPLOAD_VERDICT and _is_partial(step):
                 partials += 1
                 assert pending in str(step.get("if", "")), (name, step.get("if"))
@@ -447,7 +447,7 @@ def test_a_steps_shell_script_resolves_from_its_working_directory(path: Path) ->
     unresolved = []
     for job_id, job in (mapping(yaml.safe_load(path.read_text())).get("jobs") or {}).items():
         default = ((job.get("defaults") or {}).get("run") or {}).get("working-directory", ".")
-        for step in job.get("steps", []):
+        for step in job_steps(job):
             script = re.match(r"python3 (\S+\.py)", str(step.get("shell", "")))
             cwd = REPO_ROOT / str(step.get("working-directory", default))
             if script and not (cwd / script.group(1)).is_file():
@@ -460,7 +460,7 @@ def test_a_steps_shell_script_resolves_from_its_working_directory(path: Path) ->
 def test_every_job_that_reads_the_checks_installs_node_first(workflow: dict[str, Any]) -> None:
     """Regression: scan's post-statuses asks nx for the check list and found no pnpm (merge queue only)."""
     for name, job in workflow["jobs"].items():
-        steps = job.get("steps", [])
+        steps = job_steps(job)
         readers = [
             i for i, s in enumerate(steps)
             if "verdict.py post-statuses" in str(s.get("run", ""))

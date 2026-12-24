@@ -6,6 +6,7 @@ VERDICT_FILES = (
     "lib/github.py",
     "lib/output_findings.py",
     "lib/nx_affected.py",
+    "lib/only_checks.py",
     "lib/test_slices.py",
     "lib/test-slices.json",
 )

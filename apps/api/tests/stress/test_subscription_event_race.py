@@ -104,7 +104,9 @@ class _RacingSubscriptionRepository:
         self._turn_changed = asyncio.Condition()
         self._reads = 0
 
-    async def get_by_dodo_id(self, dodo_subscription_id: str) -> SubscriptionDocument | None:
+    async def get_by_dodo_id(
+        self, dodo_subscription_id: str, *, lock: bool = False
+    ) -> SubscriptionDocument | None:
         # Only each reducer's first read is held at the barrier; later reads see the row as it is.
         self._reads += 1
         if self._reads <= self._both_read.parties:
