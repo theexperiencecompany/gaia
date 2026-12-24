@@ -1,5 +1,7 @@
-import type { ChatChannelOrder } from "@shared/api/generated";
-import type { NotificationPlatform } from "@/features/notification/constants";
+import type { ChatChannelOrder } from "../api/generated";
+import type { BotPlatform } from "../constants/platforms";
+import type { PreferencesApi, SettingsCache } from "./ports";
+import { settingsKeys } from "./queries";
 
 /** A place GAIA can reach the user: a chat app, or the GAIA app on their phone. */
 export type ReachPlace = ChatChannelOrder["priority"][number];
@@ -7,7 +9,7 @@ export type ReachPlace = ChatChannelOrder["priority"][number];
 /** The places GAIA can really reach the user on: the linked chat apps, and a phone with notifications on. */
 export const usablePlaces = (
   { phone_reachable }: ChatChannelOrder,
-  linked: readonly NotificationPlatform[],
+  linked: readonly BotPlatform[],
 ): ReachPlace[] => (phone_reachable ? ["mobile", ...linked] : [...linked]);
 
 /**
@@ -46,4 +48,40 @@ export function withPlaceFirst(
     ...usableInPriorityOrder(order, usable).filter((place) => place !== first),
     ...order.filter((place) => !isUsable.has(place) && place !== "mobile"),
   ];
+}
+
+interface FirstPlacePorts {
+  api: Pick<PreferencesApi, "updateChatChannelPriority">;
+  cache: SettingsCache;
+  onError: (message: string) => void;
+}
+
+/** The order shows at once and goes back if the save fails. */
+export function chatChannelOrderMutation({
+  api,
+  cache,
+  onError,
+}: FirstPlacePorts) {
+  const queryKey = settingsKeys.chatChannelPriority;
+  return {
+    mutationFn: ({ priority }: ChatChannelOrder) =>
+      api.updateChatChannelPriority(priority),
+    onMutate: async (next: ChatChannelOrder) => {
+      await cache.cancelQueries({ queryKey });
+      const previous = cache.getQueryData(queryKey);
+      cache.setQueryData(queryKey, next);
+      return { previous };
+    },
+    onError: (
+      _error: unknown,
+      _next: ChatChannelOrder,
+      context: { previous: unknown } | undefined,
+    ) => {
+      cache.setQueryData(queryKey, context?.previous);
+      onError("Couldn't save where GAIA messages you.");
+    },
+    onSuccess: (saved: ChatChannelOrder) => {
+      cache.setQueryData(queryKey, saved);
+    },
+  };
 }

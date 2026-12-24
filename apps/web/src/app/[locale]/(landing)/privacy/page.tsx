@@ -323,6 +323,12 @@ function DataSharingAndGoogleData() {
             Telegram, Kapso (WhatsApp Business), Photon (iMessage).
           </li>
           <li>
+            <strong>Phone notifications:</strong> Expo, Apple (iPhone) and
+            Google (Android) deliver the notifications you turn on in the GAIA
+            app. Their text, such as the first lines of a reply or a reminder,
+            passes through them.
+          </li>
+          <li>
             <strong>Integrations you connect:</strong> Composio (OAuth and tool
             execution), Google Workspace (Gmail, Calendar, Drive), Notion,
             Figma, GitHub. When you connect any other marketplace integration,
