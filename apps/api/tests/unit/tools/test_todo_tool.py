@@ -34,7 +34,7 @@ from app.models.todo_models import (
     TodoSearchParams,
     TodoStats,
 )
-from app.services.todos.errors import TodoNotFoundError
+from app.services.todos.errors import SubtaskNotFoundError, TodoNotFoundError
 from app.services.todos.todo_bulk_service import BulkCompletion
 from app.utils.timezone import Timezone
 from tests.helpers import captured_wide_event, last_await, present
@@ -1265,18 +1265,13 @@ class TestAddChecklistItem:
 class TestUpdateChecklistItem:
     @patch(f"{MODULE}.current_stream_writer")
     @patch(f"{MODULE}.edit_subtask", new_callable=AsyncMock)
-    @patch(f"{MODULE}.get_todo_service", new_callable=AsyncMock)
     async def test_edits_only_the_target_item_streams_the_todo_and_stamps_the_wide_event(
         self,
-        mock_get_todo: AsyncMock,
         mock_edit: AsyncMock,
         mock_writer_factory: MagicMock,
     ) -> None:
         writer = _writer_mock()
         mock_writer_factory.return_value = writer
-        mock_get_todo.return_value = _make_todo_response(
-            subtasks=[_checklist_item("sub-1", "Original"), _checklist_item("sub-2", "Other")]
-        )
         updated = _make_todo_response(title="Groceries")
         mock_edit.return_value = updated
 
@@ -1306,13 +1301,13 @@ class TestUpdateChecklistItem:
         )
 
     @patch(f"{MODULE}.current_stream_writer")
-    @patch(f"{MODULE}.get_todo_service", new_callable=AsyncMock)
+    @patch(f"{MODULE}.edit_subtask", new_callable=AsyncMock)
     async def test_item_not_found(
         self,
-        mock_get_todo: AsyncMock,
+        mock_edit: AsyncMock,
         mock_writer_factory: MagicMock,
     ) -> None:
-        mock_get_todo.return_value = _make_todo_response(subtasks=[])
+        mock_edit.side_effect = SubtaskNotFoundError("nonexistent")
 
         result = await tool_coroutine(update_checklist_item)(
             config=_make_config(), todo_id="todo-1", item_id="nonexistent"
@@ -1321,13 +1316,13 @@ class TestUpdateChecklistItem:
         assert result == {"error": "Checklist item nonexistent not found", "todo": None}
 
     @patch(f"{MODULE}.current_stream_writer")
-    @patch(f"{MODULE}.get_todo_service", new_callable=AsyncMock)
+    @patch(f"{MODULE}.edit_subtask", new_callable=AsyncMock)
     async def test_service_failure_returns_the_error(
         self,
-        mock_get_todo: AsyncMock,
+        mock_edit: AsyncMock,
         mock_writer_factory: MagicMock,
     ) -> None:
-        mock_get_todo.side_effect = RuntimeError("db down")
+        mock_edit.side_effect = RuntimeError("db down")
 
         result = await tool_coroutine(update_checklist_item)(
             config=_make_config(), todo_id="todo-1", item_id="sub-1", completed=True

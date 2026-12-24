@@ -90,7 +90,7 @@ _MULTI_SITE_EVENTS: dict[str, tuple[int, str]] = {
     "skill:installed": (2, "install from GitHub and write inline"),
     "todos:deleted": (2, "delete one and bulk delete; props say which"),
     "todos:toggled": (3, "a todo, a bulk selection, a subtask"),
-    "todos:updated": (6, "a todo, a bulk edit, a bulk move, and three subtask routes"),
+    "todos:updated": (4, "a todo, a bulk edit, a bulk move, a subtask change"),
     "tool:used": (
         3,
         "bound tools, the execute proxy, the MCP app proxy; via and source split them",

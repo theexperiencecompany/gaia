@@ -61,6 +61,7 @@ from app.models.trigger_subscription_models import (
 from app.services.todos.errors import (
     ExternalRefReopenedTwiceError,
     ExternalRefTakenError,
+    SubtaskNotFoundError,
     SubTodoParentError,
     TodoNotFoundError,
     TrackedLabelChangeError,
@@ -1280,6 +1281,15 @@ class TestSubtaskWrites:
         assert event["warnings"] == [
             {"msg": "todo.index_update_failed", "todo_id": FAKE_TODO_ID, "error": "no vectors"}
         ]
+
+    async def test_an_edit_of_a_subtask_the_todo_lacks_changes_nothing_else(
+        self, mock_todo_repo, mock_sync, mock_vector_utils, written
+    ):
+        with pytest.raises(SubtaskNotFoundError, match="Checklist item s9 not found"):
+            await edit_subtask(FAKE_TODO_ID, "s9", FAKE_USER_ID, title="New", completed=None)
+
+        mock_sync.assert_not_called()
+        mock_vector_utils["store_embedding"].assert_not_awaited()
 
     async def test_a_missing_todo_is_named(self, mock_todo_repo, mock_sync):
         mock_todo_repo.add_subtask = AsyncMock(return_value=None)

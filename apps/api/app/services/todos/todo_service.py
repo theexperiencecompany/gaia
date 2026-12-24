@@ -66,6 +66,7 @@ from app.services.todo_activity import ActivityFacts, actor, record_todo_activit
 from app.services.todos.errors import (
     ExternalRefReopenedTwiceError,
     ExternalRefTakenError,
+    SubtaskNotFoundError,
     SubTodoParentError,
     TodoNotFoundError,
     TrackedLabelChangeError,
@@ -1017,13 +1018,12 @@ async def edit_subtask(
     todo_id: str, subtask_id: str, user_id: str, *, title: str | None, completed: bool | None
 ) -> TodoResponse:
     """Change one subtask's title, completion or both."""
-    return await _after_subtask_write(
-        await todo_repository.set_subtask_fields(
-            todo_id, user_id=user_id, subtask_id=subtask_id, title=title, completed=completed
-        ),
-        todo_id,
-        user_id,
+    todo = await todo_repository.set_subtask_fields(
+        todo_id, user_id=user_id, subtask_id=subtask_id, title=title, completed=completed
     )
+    if todo is not None and all(subtask.id != subtask_id for subtask in todo.subtasks):
+        raise SubtaskNotFoundError(subtask_id)
+    return await _after_subtask_write(todo, todo_id, user_id)
 
 
 async def remove_subtask(todo_id: str, subtask_id: str, user_id: str) -> TodoResponse:

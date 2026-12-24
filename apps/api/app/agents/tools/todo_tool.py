@@ -42,7 +42,7 @@ from app.models.todo_models import (
     UpdateProjectRequest,
 )
 from app.models.tool_card_registry import tool_card
-from app.services.todos.errors import TodoNotFoundError
+from app.services.todos.errors import SubtaskNotFoundError, TodoNotFoundError
 from app.services.todos.todo_bulk_service import (
     bulk_complete_todos as bulk_complete_service,
     bulk_delete_todos as bulk_delete_service,
@@ -1071,10 +1071,6 @@ async def update_checklist_item(
             f"{LogTag.TOOL} Todo Tool: Updating checklist item", item_id=item_id, todo_id=todo_id
         )
 
-        todo = await get_todo_service(todo_id, user_id)
-        if all(item.id != item_id for item in todo.subtasks):
-            return {"error": f"Checklist item {item_id} not found", "todo": None}
-
         result = await edit_subtask(todo_id, item_id, user_id, title=title, completed=completed)
         todo_dict = result.model_dump(mode="json")
 
@@ -1089,6 +1085,8 @@ async def update_checklist_item(
 
         return {"todo": todo_dict, "error": None}
 
+    except SubtaskNotFoundError as e:
+        return {"error": str(e), "todo": None}
     except Exception as e:
         error_msg = f"Error updating checklist item: {e!s}"
         log.error(
@@ -1118,7 +1116,7 @@ async def delete_checklist_item(
 
         todo = await get_todo_service(todo_id, user_id)
         if all(item.id != item_id for item in todo.subtasks):
-            return {"error": f"Checklist item {item_id} not found", "todo": None}
+            return {"error": str(SubtaskNotFoundError(item_id)), "todo": None}
 
         result = await remove_subtask(todo_id, item_id, user_id)
         todo_dict = result.model_dump(mode="json")

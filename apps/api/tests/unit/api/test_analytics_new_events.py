@@ -1020,7 +1020,9 @@ class TestTodoNewEvents:
     async def test_subtask_add_captures(self, client: AsyncClient) -> None:
         with (
             patch(f"{TODOS}.todo_repository.add_subtask", new_callable=AsyncMock) as m,
-            patch(_TODOS_CAPTURE) as mock_capture,
+            patch("app.services.todos.todo_service.store_todo_embedding", new=AsyncMock()),
+            patch("app.services.todos.todo_service.schedule_user_todos_sync"),
+            patch("app.services.todos.todo_service.capture") as mock_capture,
         ):
             m.return_value = self._doc()
             resp = await client.post(
