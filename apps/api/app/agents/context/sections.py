@@ -28,6 +28,7 @@ from app.agents.context.fetchers import (
     build_memory_recall_block,
     build_new_user_guidance_block,
     build_open_items_block,
+    build_said_before_block,
     build_tracked_todos_block,
     build_workspace_session_banner,
 )
@@ -51,10 +52,15 @@ from app.agents.workspace.system_docs import integration_skills_block
 from app.constants.chat import USER_CHAT_SOURCES
 from app.constants.context import (
     CONTEXT_SECTION_BUDGET_SECONDS,
+    CONTEXT_SECTION_MAX_CHARS,
     NEEDED_SECTION_BUDGET_SECONDS,
 )
 from app.constants.log_tags import LogTag
-from app.constants.memory import FAST_RECALL_BUDGET_SECONDS, MEMORY_RECALL_BUDGET_SECONDS
+from app.constants.memory import (
+    FAST_RECALL_BUDGET_SECONDS,
+    MEMORY_RECALL_BUDGET_SECONDS,
+    SAID_BEFORE_BUDGET_SECONDS,
+)
 from app.constants.skills import EXECUTOR_SUBAGENT_ID
 from app.models.chat_models import BOT_CONVERSATION_SOURCES, ConversationSource
 from app.models.user_instructions_models import GLOBAL_INSTRUCTIONS_SCOPE
@@ -84,6 +90,7 @@ class SectionId(StrEnum):
     AGENDA_ACTIVITY = "agenda_activity"
     MEMORY_RECALL = "memory_recall"
     FAST_MEMORY_RECALL = "fast_memory_recall"
+    SAID_BEFORE = "said_before"
     GAIA_KNOWLEDGE = "gaia_knowledge"
     TRACKED_TODOS = "tracked_todos"
     EXECUTOR_STATUS = "executor_status"
@@ -105,6 +112,8 @@ class Section:
     #: Longest the assembly waits on fetch; past it the section renders empty,
     #: counted and logged, and the turn goes on without it.
     budget_seconds: float = CONTEXT_SECTION_BUDGET_SECONDS
+    #: Longest text a per-turn section puts in the thread; the rest is cut, marked and logged.
+    max_chars: int = CONTEXT_SECTION_MAX_CHARS
 
     def applies(self, tier: AgentTier) -> bool:
         return tier in self.applies_to
@@ -354,13 +363,21 @@ SECTIONS: tuple[Section, ...] = (
     # The memory core's documents, not the whole core: the agenda and the
     # activity journal are split off into their own volatile section, because
     # they are rewritten every turn and would otherwise churn the cached prefix.
-    Section(SectionId.CORE_MEMORY, PromptSlot.MEMORY_RECALL, ALL_TIERS, 5, build_core_memory_block),
+    Section(
+        SectionId.CORE_MEMORY,
+        PromptSlot.MEMORY_RECALL,
+        ALL_TIERS,
+        5,
+        build_core_memory_block,
+        max_chars=8_500,
+    ),
     Section(
         SectionId.AGENDA_ACTIVITY,
         PromptSlot.MEMORY_RECALL,
         ALL_TIERS,
         10,
         build_agenda_and_activity_block,
+        max_chars=6_000,
     ),
     # Comms answers the user, so its memories come from the fast lane and never
     # hold up the reply; the worker tiers run off that path and keep deep recall.
@@ -379,6 +396,14 @@ SECTIONS: tuple[Section, ...] = (
         20,
         build_memory_recall_block,
         budget_seconds=MEMORY_RECALL_BUDGET_SECONDS,
+    ),
+    Section(
+        SectionId.SAID_BEFORE,
+        PromptSlot.MEMORY_RECALL,
+        ALL_TIERS,
+        25,
+        build_said_before_block,
+        budget_seconds=SAID_BEFORE_BUDGET_SECONDS,
     ),
     Section(
         SectionId.GAIA_KNOWLEDGE,

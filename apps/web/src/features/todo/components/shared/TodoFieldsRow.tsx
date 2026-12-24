@@ -11,6 +11,13 @@ import {
   type Project,
 } from "@/types/features/todoTypes";
 
+const PRIORITY_CHIP_CLASS: Record<PriorityType, string> = {
+  [Priority.HIGH]: "text-red-400 bg-red-400/20",
+  [Priority.MEDIUM]: "text-yellow-400 bg-yellow-400/20",
+  [Priority.LOW]: "text-blue-400 bg-blue-400/20",
+  [Priority.NONE]: "text-zinc-500",
+};
+
 interface TodoFieldsRowProps {
   todo: Pick<TodoModel, "priority" | "project_id" | "due_date" | "labels">;
   projects: Project[];
@@ -31,7 +38,7 @@ export default function TodoFieldsRow({
   onLabelsChange,
   className,
   userTimezone,
-}: TodoFieldsRowProps) {
+}: Readonly<TodoFieldsRowProps>) {
   const priority = todo.priority ?? Priority.NONE;
   return (
     <div className={`flex flex-wrap gap-2 ${className || ""}`}>
@@ -43,7 +50,7 @@ export default function TodoFieldsRow({
       <PriorityFieldChip
         value={priority}
         onChange={onPriorityChange}
-        className={`${priority === Priority.HIGH ? "text-red-400 bg-red-400/20" : priority === Priority.MEDIUM ? "text-yellow-400 bg-yellow-400/20" : priority === Priority.LOW ? "text-blue-400 bg-blue-400/20" : "text-zinc-500"}`}
+        className={PRIORITY_CHIP_CLASS[priority]}
       />
       <DateFieldChip
         value={todo.due_date ?? undefined}

@@ -20,7 +20,7 @@ export function CategoryTabs({
   categoryDisplayMap,
   lockedCountByCategory,
   onCategoryChange,
-}: CategoryTabsProps) {
+}: Readonly<CategoryTabsProps>) {
   return (
     <ScrollShadow orientation="horizontal" className="overflow-x-auto">
       <div className="flex min-w-max gap-1 px-2 py-2">

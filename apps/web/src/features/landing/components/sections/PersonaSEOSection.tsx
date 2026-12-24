@@ -39,7 +39,7 @@ export default function PersonaSEOSection({
   stats,
   faqs,
   relatedRoles,
-}: PersonaSEOSectionProps) {
+}: Readonly<PersonaSEOSectionProps>) {
   return (
     <div className="mx-auto max-w-4xl px-6 pb-24 pt-4">
       {/* Stats */}

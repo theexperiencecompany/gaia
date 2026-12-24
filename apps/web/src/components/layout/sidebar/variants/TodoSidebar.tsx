@@ -12,7 +12,7 @@ import {
   Tag01Icon,
 } from "@icons";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import Spinner from "@/components/ui/spinner";
 import AddProjectModal from "@/features/todo/components/AddProjectModal";
@@ -51,7 +51,7 @@ const LowPriorityIcon = () => (
 
 const LabelTagIcon = () => <Tag01Icon width={18} height={18} />;
 
-function ProjectIcon({ color }: { color?: string }) {
+function ProjectIcon({ color }: Readonly<{ color?: string }>) {
   return (
     <div className="flex items-center">
       <Folder02Icon className="w-[20px]" style={{ color }} />
@@ -110,7 +110,44 @@ function SidebarSection({
   onItemClick,
   action,
   emptyState,
-}: SidebarSectionProps) {
+}: Readonly<SidebarSectionProps>) {
+  let sectionBody: ReactNode = null;
+  if (items.length > 0) {
+    sectionBody = items.map((item) => (
+      <GaiaButton
+        key={item.href}
+        fullWidth
+        className="justify-start text-start text-sm"
+        variant={activeItem === item.href ? "tertiary" : "ghost"}
+        tone={activeItem === item.href ? "dim" : "faint"}
+        hoverTone={activeItem === item.href ? "none" : "dim"}
+        inset="tight"
+        size="sm"
+        onPress={() => onItemClick(item)}
+      >
+        <item.icon className="w-[20px]" color={item.iconColor} />
+        {item.label}
+        {item.count !== undefined && (
+          <span className="ml-auto text-xs">{item.count}</span>
+        )}
+      </GaiaButton>
+    ));
+  } else if (emptyState) {
+    if (emptyState.loading) {
+      sectionBody = (
+        <div className="flex justify-center py-4">
+          <Spinner />
+        </div>
+      );
+    } else {
+      sectionBody = (
+        <div className="text-center text-xs text-zinc-500 italic">
+          {emptyState.message}
+        </div>
+      );
+    }
+  }
+
   return (
     <div className="pb-1">
       {title && (
@@ -119,37 +156,7 @@ function SidebarSection({
           {action}
         </div>
       )}
-      {items.length > 0 ? (
-        items.map((item) => (
-          <GaiaButton
-            key={item.href}
-            fullWidth
-            className="justify-start text-start text-sm"
-            variant={activeItem === item.href ? "tertiary" : "ghost"}
-            tone={activeItem === item.href ? "dim" : "faint"}
-            hoverTone={activeItem === item.href ? "none" : "dim"}
-            inset="tight"
-            size="sm"
-            onPress={() => onItemClick(item)}
-          >
-            <item.icon className="w-[20px]" color={item.iconColor} />
-            {item.label}
-            {item.count !== undefined && (
-              <span className="ml-auto text-xs">{item.count}</span>
-            )}
-          </GaiaButton>
-        ))
-      ) : emptyState ? (
-        emptyState.loading ? (
-          <div className="flex justify-center py-4">
-            <Spinner />
-          </div>
-        ) : (
-          <div className="text-center text-xs text-zinc-500 italic">
-            {emptyState.message}
-          </div>
-        )
-      ) : null}
+      {sectionBody}
     </div>
   );
 }
@@ -182,7 +189,7 @@ export default function TodoSidebar() {
       if (!cancelled) setIsInitialLoad(false);
     };
 
-    loadData();
+    void loadData();
     return () => {
       cancelled = true;
     };

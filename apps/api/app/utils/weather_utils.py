@@ -79,8 +79,8 @@ async def fetch_weather_data(
     lat: float, lon: float, api_key: str
 ) -> tuple[OpenWeatherCurrent, OpenWeatherForecast]:
     """Fetch weather and forecast data in parallel; returns (current_weather, forecast_data)."""
-    weather_url = f"http://api.openweathermap.org/data/2.5/weather?lat={lat}&lon={lon}&appid={api_key}&units=metric"
-    forecast_url = f"http://api.openweathermap.org/data/2.5/forecast?lat={lat}&lon={lon}&appid={api_key}&units=metric"
+    weather_url = f"https://api.openweathermap.org/data/2.5/weather?lat={lat}&lon={lon}&appid={api_key}&units=metric"
+    forecast_url = f"https://api.openweathermap.org/data/2.5/forecast?lat={lat}&lon={lon}&appid={api_key}&units=metric"
 
     weather_task = http_async_client.get(weather_url)
     forecast_task = http_async_client.get(forecast_url)

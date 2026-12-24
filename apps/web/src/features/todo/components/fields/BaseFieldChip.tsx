@@ -45,10 +45,13 @@ export default function BaseFieldChip({
   onOpenChange,
   children,
   className,
-}: BaseFieldChipProps) {
+}: Readonly<BaseFieldChipProps>) {
   const [isOpen, setIsOpen] = useState(false);
 
   const hasValue = value !== undefined && value !== null && value !== "";
+
+  let valueLabel = "none selected";
+  if (hasValue) valueLabel = typeof value === "string" ? value : "selected";
 
   const valueTextClass = hasValue ? VALUE_TEXT_CLASS[variant] : "";
 
@@ -65,7 +68,7 @@ export default function BaseFieldChip({
         tone={hasValue ? "bright" : "faint"}
         hoverTone={hasValue ? "none" : "muted"}
         size="sm"
-        aria-label={`${label} selection. Current value: ${hasValue ? (typeof value === "string" ? value : "selected") : "none selected"}`}
+        aria-label={`${label} selection. Current value: ${valueLabel}`}
         className={cn(
           "h-8 min-w-0 gap-1 border-0 font-normal shadow-none ring-0 transition-all outline-none focus:ring-0 focus:outline-none",
           valueTextClass,

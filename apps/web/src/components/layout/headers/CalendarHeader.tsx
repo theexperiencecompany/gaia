@@ -69,7 +69,7 @@ export default function CalendarHeader() {
           selectedKey={daysToShow ? daysToShow.toString() : "1"}
           onSelectionChange={(key) => {
             if (key != null) {
-              setDaysToShow(parseInt(String(key), 10));
+              setDaysToShow(Number.parseInt(String(key), 10));
             }
           }}
           className="w-34"

@@ -1,5 +1,7 @@
 """Serve self-hosted blobs (uploads, generated images, avatars) to whoever their kind allows."""
 
+from typing import Annotated
+
 from fastapi import APIRouter, Depends
 from fastapi.responses import FileResponse, Response
 
@@ -14,7 +16,7 @@ router = APIRouter()
 
 @router.get("/blobs/{owner_id}/{key}", response_class=FileResponse)
 async def get_blob(
-    owner_id: str, key: str, user: AuthenticatedUser = Depends(get_current_user)
+    owner_id: str, key: str, user: Annotated[AuthenticatedUser, Depends(get_current_user)]
 ) -> Response:
     """Return a blob the caller may read (BLOB_AUDIENCE); local blobs honour Range requests."""
     log.set(user={"id": user.user_id}, blob={"operation": "read", "owner_id": owner_id})

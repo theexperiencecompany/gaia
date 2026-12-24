@@ -63,7 +63,7 @@ export function OnboardingShell({
   onRestart,
   children,
   composer,
-}: OnboardingShellProps) {
+}: Readonly<OnboardingShellProps>) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLDivElement>(null);

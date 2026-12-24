@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from httpx import AsyncClient
 import pytest
 
+from app.constants.auth import MOBILE_CONNECT_RETURN_PATH
 from app.constants.integrations import IntegrationStatus
 from app.helpers.integration_helpers import ParsedIntegrationSlug
 from app.models.integration_models import (
@@ -309,8 +310,14 @@ class TestAddPublicIntegration:
         assert resp.json()["status"] == "error"
         assert resp.json()["error"] == "bearer_required"
 
+    @pytest.mark.parametrize(
+        ("return_to", "ends_at", "through_link"),
+        [("phone", MOBILE_CONNECT_RETURN_PATH, False), ("desktop", "/integrations", True)],
+    )
     @pytest.mark.asyncio
-    async def test_successful_add_new_integration(self, client: AsyncClient) -> None:
+    async def test_successful_add_new_integration(
+        self, client: AsyncClient, return_to: str, ends_at: str, through_link: bool
+    ) -> None:
         """New integration is added, clone count incremented, and connected."""
         original_doc = {
             "integration_id": "integ3",
@@ -357,7 +364,7 @@ class TestAddPublicIntegration:
 
             resp = await client.post(
                 f"{BASE}/public/integ3/add",
-                json={"redirect_path": "/settings", "bearer_token": "tok-1"},
+                json={"return_to": return_to, "bearer_token": "tok-1"},
             )
 
         assert resp.status_code == 200
@@ -369,10 +376,11 @@ class TestAddPublicIntegration:
             integration_id="integ3",
             integration_name="New Integ",
             requires_auth=False,
-            redirect_path="/settings",
+            redirect_path=ends_at,
             server_url="https://mcp.example.com",
             is_platform=False,
             bearer_token="tok-1",
+            through_link=through_link,
         )
         mock_capture.assert_called_once_with(
             UserId(FAKE_USER.user_id),

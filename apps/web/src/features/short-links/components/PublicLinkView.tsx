@@ -18,7 +18,7 @@ function LinkPage<T extends ShortLinkTargetType>({
   content,
   downloadable,
   ownerTarget,
-}: {
+}: Readonly<{
   slug: string;
   targetType: T;
   view: LinkViewOf<T>;
@@ -26,7 +26,7 @@ function LinkPage<T extends ShortLinkTargetType>({
   downloadable: boolean;
   /** Set only when the viewer owns the link: the target its share settings act on. */
   ownerTarget: LinkTarget | null;
-}) {
+}>) {
   const entry = LINK_VIEWS[targetType];
   const View = entry.component;
   const Actions = entry.actions;
@@ -57,10 +57,10 @@ function LinkPage<T extends ShortLinkTargetType>({
 export function PublicLinkView({
   slug,
   envelope,
-}: {
+}: Readonly<{
   slug: string;
   envelope: LinkEnvelope;
-}) {
+}>) {
   return (
     <LinkPage
       slug={slug}

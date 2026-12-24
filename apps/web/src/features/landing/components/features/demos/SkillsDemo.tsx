@@ -2,7 +2,7 @@
 
 import { AnimatePresence, useInView } from "motion/react";
 import * as m from "motion/react-m";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 
@@ -59,7 +59,10 @@ interface AnimatingBadgeProps {
   onComplete: () => void;
 }
 
-function AnimatingBadge({ started, onComplete }: AnimatingBadgeProps) {
+function AnimatingBadge({
+  started,
+  onComplete,
+}: Readonly<AnimatingBadgeProps>) {
   return (
     <div className="shrink-0 w-24 h-4 rounded-full bg-zinc-700 overflow-hidden">
       {started && (
@@ -91,7 +94,30 @@ function SkillRow({
   animationStarted,
   onBarComplete,
   showDone,
-}: SkillRowProps) {
+}: Readonly<SkillRowProps>) {
+  let badge: ReactNode;
+  if (skill.status === "installed") {
+    badge = <InstalledBadge key="badge" />;
+  } else if (showDone) {
+    badge = (
+      <m.span
+        key="done"
+        className="shrink-0 text-xs font-medium text-emerald-400"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.3 }}
+      >
+        ✓ Installed
+      </m.span>
+    );
+  } else {
+    badge = (
+      <m.div key="bar" exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
+        <AnimatingBadge started={animationStarted} onComplete={onBarComplete} />
+      </m.div>
+    );
+  }
+
   return (
     <div
       className={`flex items-center gap-3 py-3 ${!isLast ? "border-b border-zinc-800" : ""}`}
@@ -105,28 +131,7 @@ function SkillRow({
         <p className="text-sm font-medium text-zinc-200">{skill.name}</p>
         <p className="text-xs text-zinc-500">{skill.description}</p>
       </div>
-      <AnimatePresence mode="wait">
-        {skill.status === "installed" ? (
-          <InstalledBadge key="badge" />
-        ) : showDone ? (
-          <m.span
-            key="done"
-            className="shrink-0 text-xs font-medium text-emerald-400"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.3 }}
-          >
-            ✓ Installed
-          </m.span>
-        ) : (
-          <m.div key="bar" exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
-            <AnimatingBadge
-              started={animationStarted}
-              onComplete={onBarComplete}
-            />
-          </m.div>
-        )}
-      </AnimatePresence>
+      <AnimatePresence mode="wait">{badge}</AnimatePresence>
     </div>
   );
 }

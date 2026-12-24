@@ -42,7 +42,7 @@ export function StandalonePage({
   width = "reading",
   actions,
   back = BACK_TO_CHATS,
-}: StandalonePageProps) {
+}: Readonly<StandalonePageProps>) {
   const { isAuthenticated } = useAuth();
   return (
     <main className="min-h-dvh w-full bg-primary-bg px-4 py-6">

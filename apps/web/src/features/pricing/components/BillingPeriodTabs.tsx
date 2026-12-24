@@ -41,7 +41,7 @@ export function BillingPeriodTabs({
   onChange,
   initialPlans,
   children,
-}: BillingPeriodTabsProps) {
+}: Readonly<BillingPeriodTabsProps>) {
   const savings = useAnnualSavings({ initialPlans });
   const period = isYearly ? "yearly" : "monthly";
 

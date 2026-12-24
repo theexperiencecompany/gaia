@@ -122,6 +122,7 @@ class TestTheTableIsWellFormed:
             "agenda_activity",
             # Comms reads memories from the fast lane; deep recall is worker-tier only.
             "fast_memory_recall",
+            "said_before",
             "gaia_knowledge",
             "tracked_todos",
             # Live work beside the chat, comms-only: the executor IS that work.
@@ -174,6 +175,7 @@ class TestTheTableIsWellFormed:
             "core_memory",
             "agenda_activity",
             "memory_recall",
+            "said_before",
             "gaia_knowledge",
             "tracked_todos",
             "bg_banner",

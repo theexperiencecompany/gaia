@@ -16,7 +16,7 @@ export default function GeneratedImageSheet({
   openImage,
   setOpenImage,
   imageData,
-}: GeneratedImageSheetProps) {
+}: Readonly<GeneratedImageSheetProps>) {
   // Create a standard image_data object from imageData
   const image_data: ImageData = imageData
     ? {

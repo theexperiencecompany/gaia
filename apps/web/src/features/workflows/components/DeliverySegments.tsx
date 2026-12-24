@@ -29,7 +29,7 @@ export function DeliverySegments<D extends WorkflowDelivery>({
   firstRef,
   isInvalid = false,
   className,
-}: DeliverySegmentsProps<D>) {
+}: Readonly<DeliverySegmentsProps<D>>) {
   return (
     <fieldset
       aria-label={label}

@@ -12,7 +12,7 @@ from collections.abc import (
     Sequence,
 )
 from contextlib import ExitStack, asynccontextmanager, contextmanager
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, tzinfo
 import hashlib
 import hmac
 from http.cookies import Morsel, SimpleCookie
@@ -26,7 +26,7 @@ import socket
 import sys
 import time
 from types import ModuleType, SimpleNamespace
-from typing import Any, ClassVar, ParamSpec, TypedDict, TypeVar, cast
+from typing import Any, ClassVar, ParamSpec, Self, TypedDict, TypeVar, cast, override
 from unittest.mock import AsyncMock, MagicMock, NonCallableMock, _Call, patch
 from urllib.parse import urlsplit, urlunsplit
 import zoneinfo
@@ -151,6 +151,22 @@ def arq_over(server: fakeredis.aioredis.FakeRedis) -> ArqRedis:
 async def disconnect_pool(client: fakeredis.aioredis.FakeRedis) -> None:
     """Disconnect an async client's connection pool."""
     await cast(ConnectionPool, client.connection_pool).disconnect()
+
+
+def clock_at(moment: datetime) -> type[datetime]:
+    """Build a datetime class whose now() is always moment, for a module that must ask for it in UTC.
+
+    freezegun walks every loaded module to do this, which takes minutes with the app imported.
+    """
+
+    class _Clock(datetime):
+        @classmethod
+        @override
+        def now(cls, tz: tzinfo | None = None) -> Self:
+            assert tz is UTC
+            return cls.fromtimestamp(moment.timestamp(), tz)
+
+    return _Clock
 
 
 def last_await(mock: AsyncMock) -> _Call:

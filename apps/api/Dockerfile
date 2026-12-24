@@ -89,10 +89,9 @@ ENV UV_DEFAULT_INDEX=${UV_DEFAULT_INDEX}
 # Copy workspace structure for uv to resolve dependencies
 COPY pyproject.toml uv.lock ./
 COPY apps/api/pyproject.toml ./apps/api/
-# Only libs' manifest is COPIED into the layer; the sources are bind-mounted
-# into the uv sync step below. A COPY here made every edit under libs/shared
-# invalidate the sync — and with it crawl4ai-setup and the runtime COPY
-# --from layers, ~420s for a one-line library change (measured).
+# Manifests only. Our own packages are installed in the runtime stage, so an edit under libs
+# keeps this step cached. Bind-mounting their sources here does not: BuildKit keys the step on
+# what it mounts, and one shared-code edit reinstalled everything (200 s, run 51470545670).
 COPY libs/pyproject.toml ./libs/
 COPY tools/db-migration/pyproject.toml ./tools/db-migration/
 
@@ -101,10 +100,8 @@ COPY tools/db-migration/pyproject.toml ./tools/db-migration/
 # No --no-build: cloudinary, pysher and standardwebhooks ship only sdists; --frozen builds only hash-pinned
 # ones. Sonar docker:S8541 does not honour NOSONAR, so it is resolved as Accepted in the SonarCloud UI.
 RUN --mount=type=cache,target=/root/.cache/uv \
-    --mount=type=bind,source=libs,target=/app/libs,rw \
-    --mount=type=bind,source=tools/db-migration,target=/app/tools/db-migration,rw \
-    uv sync --frozen --no-dev --package gaia --group backend \
-    && uv sync --frozen --no-dev --inexact --package gaia-db-migration
+    uv sync --frozen --no-dev --no-install-workspace --package gaia --group backend \
+    && uv sync --frozen --no-dev --no-install-workspace --inexact --package gaia-db-migration
 
 # Vendored test suites (pandas, scipy, numpy, pyarrow, ...) are never imported at
 # runtime; dropping them before the runtime COPY saves ~120 MB.
@@ -295,6 +292,13 @@ COPY libs/shared/assets ./libs/shared/assets
 # upgrade runs in the migrate service; an editable install, and decisions.yaml is read beside src.
 COPY tools/db-migration/pyproject.toml tools/db-migration/decisions.yaml ./tools/db-migration/
 COPY tools/db-migration/src ./tools/db-migration/src
+# Our own packages, editable, onto the third-party ones the builder installed. Those are compiled
+# already, so this adds a few links and commands.
+ARG UV_DEFAULT_INDEX=https://pypi.org/simple
+RUN --mount=type=cache,target=/root/.cache/uv \
+    export UV_COMPILE_BYTECODE=0 UV_DEFAULT_INDEX=${UV_DEFAULT_INDEX} \
+    && uv sync --frozen --no-dev --inexact --package gaia --group backend \
+    && uv sync --frozen --no-dev --inexact --package gaia-db-migration
 
 # Setup non-root user and permissions
 # - libs needs to be writable so setuptools can create gaia_shared.egg-info during editable install
