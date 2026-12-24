@@ -19,6 +19,7 @@ from app.agents.core.subagents.integration_activation import still_active
 from app.agents.middleware.executor import ModelCallHandler
 from app.agents.middleware.runtime_adapter import GaiaAgentState
 from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
+from app.constants.executor import INBOX_ENTRY_ID
 from app.constants.llm import OPENING_STEP_METADATA_KEY
 from shared.py.wide_events import log
 
@@ -28,7 +29,11 @@ def _to_open(opens_with: Sequence[str], messages: Sequence[AnyMessage]) -> list[
 
     Sorted, so two runs handed the same ones open on the same guides.
     """
-    running = messages[running_turn_start(messages) or 0 :]
+    start = running_turn_start(messages)
+    # What the user adds mid-run reads as a request, but the run it lands in is under way.
+    while start is not None and INBOX_ENTRY_ID in messages[start].additional_kwargs:
+        start = running_turn_start(messages[:start])
+    running = messages[start or 0 :]
     if any(isinstance(message, AIMessage) for message in running):
         return []
     return [name for name in sorted(set(opens_with)) if not still_active(messages, name)]

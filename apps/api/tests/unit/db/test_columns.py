@@ -8,7 +8,16 @@ from typing import Literal, TypeVar, cast
 from pgvector.sqlalchemy import Vector
 from pydantic import BaseModel
 import pytest
-from sqlalchemy import CheckConstraint, Column, DateTime, DefaultClause, MetaData, Table, Text
+from sqlalchemy import (
+    CheckConstraint,
+    Column,
+    Computed,
+    DateTime,
+    DefaultClause,
+    MetaData,
+    Table,
+    Text,
+)
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import MappedColumn
 from sqlalchemy.sql import ClauseElement
@@ -30,6 +39,7 @@ from app.db.tables.columns import (
     not_blank,
     object_id,
     one_of,
+    only_of_kind,
     owned_reference,
     owner_key,
     system_owned_user_id_column,
@@ -149,6 +159,18 @@ def test_an_owned_reference_defaults_to_the_parents_id_inline() -> None:
 
     assert [element.target_fullname for element in key.elements] == ["todos.id", "todos.user_id"]
     assert (key.ondelete, key.use_alter) == ("NO ACTION", False)
+
+
+def test_a_side_table_holds_only_rows_of_the_kind_it_is_for() -> None:
+    kind, key = only_of_kind(Colour.RED, key="trigger_id", parent="triggers")
+    column = _column(kind)
+
+    assert isinstance(column.server_default, Computed)
+    assert (str(column.server_default.sqltext), column.server_default.persisted) == ("'red'", True)
+    assert (column.nullable, isinstance(column.type, Text)) == (False, True)
+    assert key.column_keys == ["trigger_id", "kind"]
+    assert [element.target_fullname for element in key.elements] == ["triggers.id", "triggers.kind"]
+    assert key.ondelete == "CASCADE"
 
 
 def test_a_users_row_owns_its_rows_and_takes_them_when_it_goes() -> None:

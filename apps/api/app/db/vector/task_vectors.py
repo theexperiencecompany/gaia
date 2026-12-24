@@ -98,7 +98,7 @@ async def index_task(user_id: str, task_id: str) -> None:
 
 
 async def search_tasks(
-    user_id: str, query: str, *, limit: int, include_done: bool = True
+    user_id: str, query: str, *, limit: int, include_done: bool
 ) -> list[TaskMatch]:
     """Return the user's tasks nearest in meaning to query, best first."""
     score = cosine_similarity(TaskEmbedding.embedding, await embed_query(query))
@@ -107,10 +107,7 @@ async def search_tasks(
         select(
             TaskEmbedding.task_id, TaskRow.title, TaskEmbedding.snippet, TaskRow.completed_at, score
         )
-        .join(
-            TaskRow,
-            (TaskRow.id == TaskEmbedding.task_id) & (TaskRow.user_id == TaskEmbedding.user_id),
-        )
+        .join(TaskRow)
         .where(
             TaskEmbedding.user_id == user_id,
             TaskEmbedding.model == active_model().name,

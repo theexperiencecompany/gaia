@@ -39,6 +39,12 @@ def test_gaia_finding_its_tools_and_keeping_its_notes_is_left_out() -> None:
     ) == ["Sending the email"]
 
 
+def test_a_step_in_an_app_names_the_app_and_not_again_in_its_words() -> None:
+    [step] = steps_of([_call("SPOTIFY_ADD_TO_QUEUE", tool_category="spotify")])
+
+    assert (step.app, step.label) == ("spotify", "Add To Queue")
+
+
 def test_a_file_that_is_not_its_notes_is_work() -> None:
     assert _said(_call("write", args={"path": "/workspace/report.md"}), _call("read")) == [
         "Writing a file",

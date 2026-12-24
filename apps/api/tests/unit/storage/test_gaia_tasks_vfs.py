@@ -342,7 +342,6 @@ def test_editing_only_one_body_still_rewrites_the_folder(
     # that can notice; Postgres moves it on every write to the task.
     materialize_gaia_tasks(tmp_path, [task(ID_A, "Alpha")], GUIDE)
     edited = task(ID_A, "Alpha", updated_at=LATER)
-    assert edited["files"] is not None
     edited["files"][f"{field}.md"] = value
 
     written = materialize_gaia_tasks(tmp_path, [edited], GUIDE)
@@ -413,7 +412,7 @@ def test_the_signature_follows_the_meta_never_the_bodies(
 
 def test_a_stale_folder_without_its_bodies_fails_loudly(tmp_path: Path) -> None:
     unloaded = task(ID_A, "Alpha")
-    unloaded["files"] = None
+    del unloaded["files"]
 
     with pytest.raises(ValueError, match="files were not loaded"):
         materialize_gaia_tasks(tmp_path, [unloaded], GUIDE)

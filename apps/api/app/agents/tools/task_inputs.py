@@ -132,21 +132,27 @@ Starts = Annotated[
 ]
 
 
+def _from_now(said: str) -> datetime | None:
+    """Return the moment a duration like '30m' names, or None for anything else."""
+    if duration := NEXT_CHECK_DURATION.fullmatch(said):
+        return datetime.now(UTC) + NEXT_CHECK_DURATION_UNITS[duration[2]] * int(duration[1])
+    return None
+
+
 def read_time(value: str, field: str, timezone: str) -> datetime:
     """Read a future moment: ISO, in the user's own time when it names no offset, or a duration."""
-    now = datetime.now(UTC)
-    if duration := NEXT_CHECK_DURATION.fullmatch(value.strip()):
-        moment = now + NEXT_CHECK_DURATION_UNITS[duration[2]] * int(duration[1])
-    else:
+    said = value.strip()
+    moment = _from_now(said)
+    if moment is None:
         try:
-            moment = datetime.fromisoformat(value.strip())
+            moment = datetime.fromisoformat(said)
         except ValueError as unreadable:
             raise rule_broken(
                 f"{field} '{value}' is not a time. {FUTURE_TIME_FORMAT_HINT}"
             ) from unreadable
         if moment.tzinfo is None:
             moment = moment.replace(tzinfo=Timezone.parse_strict(timezone).tzinfo)
-    if moment <= now:
+    if moment <= datetime.now(UTC):
         raise rule_broken(f"{field} has already passed; give a time in the future")
     return moment
 
@@ -160,9 +166,9 @@ def read_due(value: str, timezone: str) -> DueInput:
     """Read a due day, with its time when it has one, or how long from now; a past one is overdue, not wrong."""
     said = value.strip()
     try:
-        if NEXT_CHECK_DURATION.fullmatch(said):
+        if until := _from_now(said):
             # A due time is a whole minute: rounded up, so it is never sooner than they asked.
-            until = read_time(said, "due", timezone) + timedelta(seconds=59)
+            until += timedelta(seconds=59)
             moment = until.astimezone(Timezone.parse_strict(timezone).tzinfo)
         elif _DAY_ONLY.fullmatch(said):
             return DueInput(on=datetime.fromisoformat(said).date())

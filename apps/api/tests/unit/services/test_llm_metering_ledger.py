@@ -294,7 +294,7 @@ async def test_a_call_made_inside_a_worker_task_is_attributed_to_its_job_and_tas
     finally:
         log.reset()
 
-    assert doc.task_run_id == "run-1"
+    assert (doc.task_id, doc.task_run_id) == ("task-1", "run-1")
     assert doc.job_id == "job-9"
     assert doc.task_name == "execute_task_run"
 
@@ -321,7 +321,7 @@ async def test_a_call_outside_any_boundary_invents_no_worker_identity() -> None:
     finally:
         log.reset()
 
-    assert doc.task_run_id is None
+    assert (doc.task_id, doc.task_run_id) == (None, None)
     assert doc.job_id is None
     assert doc.task_name is None
 

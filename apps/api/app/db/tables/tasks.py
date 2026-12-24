@@ -68,6 +68,7 @@ from app.db.tables.columns import (
     members,
     not_blank,
     one_of,
+    only_of_kind,
     owned_reference,
     owner_key,
     system_owned_user_id_column,
@@ -675,19 +676,10 @@ class TaskTriggerRow(Base):
     )
 
 
-def _extends(kind: TriggerKind) -> tuple[Mapped[str], ForeignKeyConstraint]:
-    """Return a constant kind column and the key that holds a side table to triggers of that kind."""
-    column: Mapped[str] = mapped_column(
-        Text, Computed(f"'{kind.value}'", persisted=True), nullable=False
-    )
-    key = ForeignKeyConstraint(
-        ["trigger_id", "kind"], [TASK_TRIGGERS_ID, "task_triggers.kind"], ondelete="CASCADE"
-    )
-    return column, key
-
-
-_watch_kind, _watch_key = _extends(TriggerKind.WATCH)
-_webhook_kind, _webhook_key = _extends(TriggerKind.WEBHOOK)
+_watch_kind, _watch_key = only_of_kind(TriggerKind.WATCH, key="trigger_id", parent="task_triggers")
+_webhook_kind, _webhook_key = only_of_kind(
+    TriggerKind.WEBHOOK, key="trigger_id", parent="task_triggers"
+)
 
 
 class TaskWatchRow(Base):

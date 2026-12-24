@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncGenerator, Generator, Mapping
+from collections.abc import AsyncGenerator, Awaitable, Callable, Generator, Mapping
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta, tzinfo
@@ -50,6 +50,22 @@ async def resume_paused_for(
     for task in paused:
         await resume_one(task, zone, now)
     return len(paused)
+
+
+@asynccontextmanager
+async def changed_meanwhile(
+    repository: object, finder: str, change: Callable[[], Awaitable[None]]
+) -> AsyncGenerator[None]:
+    """Have something change between a look's list of what is due and its handling of it."""
+    read: Callable[..., Awaitable[list[Any]]] = getattr(repository, finder)
+
+    async def _then_changed(*args: Any, **kwargs: Any) -> list[Any]:
+        found = await read(*args, **kwargs)
+        await change()
+        return found
+
+    with patch.object(repository, finder, _then_changed):
+        yield
 
 
 @dataclass

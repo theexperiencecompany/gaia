@@ -15,13 +15,13 @@ from app.constants.tasks import TriggerSetter
 from app.db.repositories.task_triggers import task_trigger_repository
 from app.db.unit_of_work import unit_of_work
 from app.decorators.entitlements import is_paid
-from app.memory.user_time import resolve_user_timezone
 from app.models.task_models import TaskDocument, TaskTriggerDocument
 from app.models.trigger_configs import SANDBOX_RUN_TRIGGER
 from app.schemas.tasks import EventTriggerInput
 from app.services.agent_lab.agents_home import AGENTS_RUNS_DIR
 from app.services.feature_flags import is_agent_lab_enabled
 from app.services.tasks import making
+from app.utils.timezone import Timezone
 
 #: Key in the trigger's config naming the run it hears.
 RUN_ID_KEY: Final[str] = "run_id"
@@ -96,17 +96,16 @@ async def lab_run_status(user_id: str) -> RunCapStatus:
 @unit_of_work
 async def hear_run(task: TaskDocument, run_id: str) -> str:
     """Have every event of a run start the task, until no run can last longer; return what hears it."""
-    hears = await making.add_trigger(
-        task.user_id,
-        task.id,
-        EventTriggerInput(
-            trigger_name=SANDBOX_RUN_TRIGGER,
-            config={RUN_ID_KEY: run_id},
-            expires_at=datetime.now(UTC) + timedelta(seconds=SANDBOX_LAB_MAX_RUN_SECONDS),
-        ),
-        (await resolve_user_timezone(task.user_id)).value,
-        TriggerSetter.GAIA,
+    until_its_cap = EventTriggerInput(
+        trigger_name=SANDBOX_RUN_TRIGGER,
+        config={RUN_ID_KEY: run_id},
+        expires_at=datetime.now(UTC) + timedelta(seconds=SANDBOX_LAB_MAX_RUN_SECONDS),
     )
+    # pragma: no mutate start — an event has no clock time to read in a zone
+    hears = await making.add_trigger(
+        task.user_id, task.id, until_its_cap, Timezone.utc().value, TriggerSetter.GAIA
+    )
+    # pragma: no mutate end
     return hears.id
 
 
