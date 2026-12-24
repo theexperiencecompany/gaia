@@ -106,7 +106,7 @@ from app.services.conversation.log_store import ConversationLogStore
 from app.services.conversation_service import get_or_create_task_conversation
 from app.services.delivery.chat_channel import ChatChannel
 from app.services.hil import notify
-from app.services.hil.their_words import ByGaia
+from app.services.hil.their_words import ByGaia, TheirWords
 from app.services.mail import thread_reader
 from app.services.question_service import (
     ask_for_task,
@@ -2032,7 +2032,7 @@ async def test_the_agent_starts_on_what_was_left_with_nothing_else_to_do(
     assert "Execute this task" not in request.task
     # What its mail needs is in its hands from the first step.
     assert request.integration_ids == ["gmail"]
-    assert (request.their_words, request.answered) == ((), None)
+    assert (request.their_words, request.answered) == (TheirWords(), None)
 
     # News nobody waited for comes on top of the task, not in its place.
     (answered,) = await task_event_repository.of_run(run.id)
@@ -2043,13 +2043,13 @@ async def test_the_agent_starts_on_what_was_left_with_nothing_else_to_do(
     request = asked.pop()
     assert request.task.startswith("They connected Notion\n\nExecute this task: ")
     # A stranger's mail named the task, and code wrote both notes: neither is the user's word.
-    assert (request.their_words, request.answered) == ((), None)
+    assert (request.their_words, request.answered) == (TheirWords(), None)
 
     yes = TaskAnswer(note="The user answered: yes, do", conversation_id="c1", answered="yes, do")
     payload = {"payload": yes.model_dump(mode="json")}
     await agent.do_with_agent(await _task(task), run, [answered.model_copy(update=payload)])
     request = asked.pop()
-    assert (request.their_words, request.answered) == ((), "yes, do")
+    assert (request.their_words, request.answered) == (TheirWords(), "yes, do")
 
 
 async def test_what_the_user_called_their_own_task_is_their_word(
@@ -2064,15 +2064,17 @@ async def test_what_the_user_called_their_own_task_is_their_word(
     request = TaskCreateRequest(title=" Book the plumber ", assignee=TaskAssignee.GAIA)
     task = await writing.create_task(ME, request, KOLKATA)
     await _run_by_hand(task.id)
-    assert asked.pop().their_words == ("Task: Book the plumber",)
+    assert asked.pop().their_words == TheirWords(("Task: Book the plumber",))
 
-    # Renamed by GAIA it is no longer theirs; renamed by them it is again.
-    for title, is_gaias in (("Email the plumber", True), ("Call the plumber", False)):
+    # GAIA's name for it is not their word, and does not take back what they asked for.
+    for title, by_gaia, theirs in (
+        ("Email the plumber", ByGaia(None), "Task: Book the plumber"),
+        ("Call the plumber", None, "Task: Call the plumber"),
+    ):
         renamed = TaskUpdateRequest(title=title)
-        by_gaia = ByGaia(None) if is_gaias else None
         await writing.update_task(ME, task.id, renamed, KOLKATA, by_gaia=by_gaia)
         await _run_by_hand(task.id)
-        assert asked.pop().their_words == (() if is_gaias else ("Task: Call the plumber",))
+        assert asked.pop().their_words == TheirWords((theirs,))
 
 
 async def test_a_task_gaia_makes_in_a_chat_stands_on_what_they_typed_there(
@@ -2111,8 +2113,9 @@ async def test_a_task_gaia_makes_in_a_chat_stands_on_what_they_typed_there(
     await writing.update_task(ME, task.id, renamed, KOLKATA, by_gaia=ByGaia(None))
     await _run_by_hand(task.id)
     words = asked.pop().their_words
-    assert len(words) == HIL_JUDGE_MAX_USER_TURNS
-    assert (words[0], words[-1]) == ("before 1", "chase the plumber")
+    assert len(words.typed) == HIL_JUDGE_MAX_USER_TURNS
+    assert (words.typed[0], words.typed[-1]) == ("before 1", "chase the plumber")
+    assert words.chat[-1] == {"speaker": "user", "text": "chase the plumber"}
 
 
 async def test_a_thread_code_closes_is_closed_once(db: AsyncEngine) -> None:
