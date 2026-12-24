@@ -1,10 +1,13 @@
 """Reading what a watch watches, with plain code: a value, a list, whether a site answers, or why not."""
 
-from collections.abc import Iterator
+from collections.abc import AsyncGenerator, Iterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from html import unescape
+from http import HTTPMethod
 import json
 import re
+from typing import cast
 from xml.etree.ElementTree import Element  # nosec B405 -- the type of a node; defusedxml parses
 
 from bs4 import BeautifulSoup, Tag
@@ -23,7 +26,7 @@ from app.constants.tasks import (
     WatchTemplate,
 )
 from app.models.task_models import TaskWatch, WatchPick
-from app.utils.favicon_utils import BROWSER_UA
+from app.utils.favicon_utils import BROWSER_HEADERS
 from app.utils.url_safety import open_public_http_url
 
 UP = "up"
@@ -42,6 +45,9 @@ _PATH_STEP = re.compile(r"([^.\[\]]+)|\[(\d+)\]")
 _GRAPH = "@graph"
 _META_TEXT = "content"
 _HREF = "href"
+_LINKS = "a[href]"
+#: Where a page describes itself to programs.
+JSON_LD_SCRIPTS = 'script[type="application/ld+json"]'
 _SPACES = re.compile(r"\s+")
 
 
@@ -72,44 +78,47 @@ class Unseen:
 Reading = Seen | Unseen
 
 
+@asynccontextmanager
+async def open_page(url: str) -> AsyncGenerator[httpx.Response]:
+    """Open a public address the way a browser would, its body not read yet."""
+    async with (
+        httpx.AsyncClient(timeout=WATCH_READ_SECONDS, headers=BROWSER_HEADERS) as client,
+        open_public_http_url(url, lambda hop: client.stream(HTTPMethod.GET, hop)) as response,
+    ):
+        yield response
+
+
+async def text_of(response: httpx.Response) -> str:
+    """Read what a page says, as much of it as GAIA ever looks at."""
+    body = bytearray()
+    async for chunk in response.aiter_bytes():
+        body += chunk
+        if len(body) >= WATCH_READ_MAX_BYTES:
+            break
+    # Typed optional, but httpx falls back to utf-8 itself.
+    encoding = cast(str, response.encoding)
+    return body[:WATCH_READ_MAX_BYTES].decode(encoding, errors="replace")
+
+
 async def read(watch: TaskWatch) -> Reading:
     """Read a watch's source once."""
     url = watch.source.url
     if url is None:
         raise ValueError(f"the watch on {watch.source.label} names no address to read")
     try:
-        async with (
-            httpx.AsyncClient(
-                timeout=WATCH_READ_SECONDS, headers={"User-Agent": BROWSER_UA}
-            ) as client,
-            open_public_http_url(url, lambda hop: client.stream("GET", hop)) as response,
-        ):
+        async with open_page(url) as response:
             status = response.status_code
             if watch.template is WatchTemplate.UPTIME:
                 return Seen(value=DOWN if status >= httpx.codes.INTERNAL_SERVER_ERROR else UP)
             if status >= httpx.codes.BAD_REQUEST:
                 return Unseen(_why(status))
-            body = await _body(response)
-            encoding = response.encoding or "utf-8"
+            text = await text_of(response)
     except (httpx.HTTPError, ValueError):
         # A site that cannot be reached is down when that is the question, and unseen otherwise.
         if watch.template is WatchTemplate.UPTIME:
             return Seen(value=DOWN)
         return Unseen(BlindReason.UNREACHABLE)
-    try:
-        text = body.decode(encoding, errors="replace")
-    except LookupError:
-        text = body.decode("utf-8", errors="replace")
     return pick_out(watch, text)
-
-
-async def _body(response: httpx.Response) -> bytes:
-    body = bytearray()
-    async for chunk in response.aiter_bytes():
-        body += chunk
-        if len(body) >= WATCH_READ_MAX_BYTES:
-            break
-    return bytes(body[:WATCH_READ_MAX_BYTES])
 
 
 def _why(status: int) -> BlindReason:
@@ -155,7 +164,10 @@ def _find(pick: WatchPick, text: str) -> list[object]:
                 return []
             return _at(document, pick.at)
         case PickKind.JSON_LD:
-            return next((found for data in _json_ld(text) if (found := _at(data, pick.at))), [])
+            for described in _json_ld(text):
+                if found := _at(described, pick.at):
+                    return found
+            return []
         case PickKind.CSS:
             return list(BeautifulSoup(text, "html.parser").select(pick.at))
 
@@ -180,9 +192,7 @@ def _at(document: object, path: str) -> list[object]:
 
 def _json_ld(text: str) -> Iterator[object]:
     """Yield every object a page describes itself with, the nested graphs unfolded."""
-    for script in BeautifulSoup(text, "html.parser").find_all(
-        "script", attrs={"type": "application/ld+json"}
-    ):
+    for script in BeautifulSoup(text, "html.parser").select(JSON_LD_SCRIPTS):
         try:
             data = json.loads(unescape(script.get_text()))
         except ValueError:
@@ -210,26 +220,24 @@ def _worded(found: object) -> str | None:
 def _listed(pick: WatchPick, found: list[object]) -> tuple[Item, ...] | None:
     """Return the items of a found list; None when what was found is not a list at all."""
     if pick.kind is PickKind.CSS:
-        return (
-            tuple(_linked(tag) for tag in found if isinstance(tag, Tag))[:WATCH_ITEMS_MAX] or None
-        )
+        linked = (_linked(tag) for tag in found if isinstance(tag, Tag))
+        return tuple(item for item in linked if item.key)[:WATCH_ITEMS_MAX] or None
     if not found or not isinstance(found[0], list):
         return None
     items = []
     for entry in found[0][:WATCH_ITEMS_MAX]:
         if isinstance(entry, dict):
-            key = _worded(entry.get(pick.id_key)) if pick.id_key else None
-            title = _worded(entry.get(pick.title_key)) if pick.title_key else None
-            if key or title:
-                items.append(Item(key or title or "", title or key or ""))
+            title = _worded(entry.get(pick.title_key))
+            if key := _worded(entry.get(pick.id_key)) or title:
+                items.append(Item(key, title or key))
         elif (word := _worded(entry)) is not None:
             items.append(Item(word, word))
     return tuple(items)
 
 
 def _linked(tag: Tag) -> Item:
-    link = tag if tag.name == "a" else tag.find("a", href=True)
-    href = str(link.get(_HREF)) if isinstance(link, Tag) and link.get(_HREF) else None
+    link = tag if tag.get(_HREF) else tag.select_one(_LINKS)
+    href = str(link[_HREF]) if link else None
     title = _worded(tag) or href or ""
     return Item(href or title, title, href)
 
@@ -247,10 +255,9 @@ def _feed(text: str) -> tuple[Item, ...] | None:
     for entry in entries[:WATCH_ITEMS_MAX]:
         link = _part(entry, "link")
         url = None if link is None else (link.get(_HREF) or _text(link))
-        title = _text(_part(entry, "title")) or url or ""
-        key = _text(_part(entry, "guid")) or _text(_part(entry, "id")) or url or title
-        if key:
-            items.append(Item(key, title, url))
+        title = _text(_part(entry, "title")) or url
+        if key := _text(_part(entry, "guid")) or _text(_part(entry, "id")) or url or title:
+            items.append(Item(key, title or key, url))
     return tuple(items)
 
 
