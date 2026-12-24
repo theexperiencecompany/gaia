@@ -111,6 +111,7 @@ class TestUpdateNote:
             await update_note(FAKE_NOTE_ID, note, FAKE_USER_ID)
 
         assert exc_info.value.status_code == 404
+        assert exc_info.value.detail == "Note not found"
 
 
 class TestDeleteNote:
@@ -128,6 +129,7 @@ class TestDeleteNote:
             await delete_note(FAKE_NOTE_ID, FAKE_USER_ID)
 
         assert exc_info.value.status_code == 404
+        assert exc_info.value.detail == "Note not found"
 
 
 class TestCreateNoteService:

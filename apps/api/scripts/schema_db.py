@@ -84,21 +84,16 @@ FLOAT_COLUMNS = frozenset(
 )
 
 PG_INDEX_HEALTH = Path(__file__).resolve().parent / "pg_index_health"
+_NO_DELIVERY_PLAN = "NULL is a brief with no delivery plan; the delivery_whole CHECK ties it to the plan's other members"
 #: pg-index-health findings that are deliberate, each as it prints up to its volatile part (an
 #: index size), with the reason.
 PG_INDEX_HEALTH_EXEMPT: dict[str, str] = {
     "columns_with_nullable_boolean: task_triggers | False | boolean | needs_live": (
         "Derived: true while a time is scheduled, else NULL, which is how the key to a live task is skipped"
     ),
-    "columns_with_nullable_boolean: briefings | False | boolean | delivery_push": (
-        "NULL is a brief with no delivery plan; the delivery_whole CHECK ties it to the plan's other members"
-    ),
-    "columns_with_nullable_boolean: briefings | False | boolean | delivery_settlement_asked_goal": (
-        "NULL is a brief with no delivery plan; the delivery_whole CHECK ties it to the plan's other members"
-    ),
-    "columns_with_nullable_boolean: briefings | False | boolean | delivery_settlement_winds_down": (
-        "NULL is a brief with no delivery plan; the delivery_whole CHECK ties it to the plan's other members"
-    ),
+    "columns_with_nullable_boolean: briefings | False | boolean | delivery_push": _NO_DELIVERY_PLAN,
+    "columns_with_nullable_boolean: briefings | False | boolean | delivery_settlement_asked_goal": _NO_DELIVERY_PLAN,
+    "columns_with_nullable_boolean: briefings | False | boolean | delivery_settlement_winds_down": _NO_DELIVERY_PLAN,
     "columns_with_nullable_boolean: integrations | False | boolean | mcp_requires_auth": (
         "NULL is an integration with no MCP server; the mcp_config_whole CHECK ties it to mcp_server_url"
     ),

@@ -17,7 +17,6 @@ import {
 } from "@/features/tasks/icons/taskIconCatalog";
 import {
   DEFAULT_TASK_ICON_COLOR,
-  TASK_ICON_BG_ALPHA,
   TASK_ICON_COLORS,
 } from "@/features/tasks/icons/taskIconStyle";
 import type { Task } from "@/features/tasks/model/taskModel.types";
@@ -45,7 +44,7 @@ function IconGrid({ icons, selectedName, onPick }: Readonly<IconGridProps>) {
             isIconOnly
             size="sm"
             variant={selectedName === def.name ? "default-solid" : "ghost"}
-            tone="dim"
+            tone="body"
             aria-label={taskIconLabel(def.name)}
             onPress={() => onPick(def)}
           >
@@ -82,7 +81,6 @@ export default function TaskIconPicker({
 
   const selected = icon?.name ? TASK_ICON_MAP.get(icon.name) : undefined;
   const color = icon?.color ?? DEFAULT_TASK_ICON_COLOR;
-  const tintedBg = { backgroundColor: `${color}${TASK_ICON_BG_ALPHA}` };
 
   const pickIcon = (def: TaskIconDef) => onChange({ name: def.name, color });
 
@@ -96,22 +94,30 @@ export default function TaskIconPicker({
     >
       <GaiaButton
         isIconOnly
-        variant={icon ? "default-soft" : "tertiary"}
+        variant={icon ? "picked-soft" : "tertiary"}
         shape="sm"
         aria-label={selected ? "Change icon" : "Add icon"}
         className="-mt-0.5 size-10 min-w-10 shrink-0"
-        style={icon ? tintedBg : undefined}
+        style={{ "--picked": color }}
       >
-        {selected ? <selected.Icon size={20} style={{ color }} /> : emptyIcon}
+        {selected ? (
+          <selected.Icon
+            size={20}
+            className="text-picked"
+            style={{ "--picked": color }}
+          />
+        ) : (
+          emptyIcon
+        )}
       </GaiaButton>
       <Popover.Content
         placement="bottom start"
-        className={overlayVariants({ surface: "raised", className: "w-80" })}
+        className={overlayVariants({ className: "w-80" })}
       >
         <div className="flex w-full flex-col gap-3 p-3">
           <InputGroup className={inputVariants({ variant: "sunken" })}>
             <InputGroup.Prefix>
-              <Search01Icon className="size-4 shrink-0 text-zinc-500" />
+              <Search01Icon className="size-4 shrink-0 text-ink-faint" />
             </InputGroup.Prefix>
             <InputGroup.Input
               autoFocus
@@ -119,7 +125,7 @@ export default function TaskIconPicker({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search icons..."
-              className={toneVariants({ tone: "white", className: "text-sm" })}
+              className={toneVariants({ tone: "strong", className: "text-sm" })}
             />
           </InputGroup>
 
@@ -127,35 +133,28 @@ export default function TaskIconPicker({
             {TASK_ICON_COLORS.map((swatch) => (
               <GaiaButton
                 shape="pill"
-                variant="default-solid"
+                variant="picked"
                 key={swatch}
                 isIconOnly
                 aria-label={`Use color ${swatch}`}
-                className={cn(
-                  "size-6 min-w-6 shrink-0",
-                  color === swatch &&
-                    "ring-2 ring-white/80 ring-offset-2 ring-offset-zinc-800",
-                )}
+                isSelected={color === swatch}
+                className="size-6 min-w-6 shrink-0"
+                style={{ "--picked": swatch }}
                 onPress={() => onChange({ name: icon?.name, color: swatch })}
-              >
-                <span
-                  className="size-full rounded-full"
-                  style={{ backgroundColor: swatch }}
-                />
-              </GaiaButton>
+              />
             ))}
           </div>
 
           <div className="flex max-h-64 flex-col gap-2 overflow-y-auto">
             {!isSearching && (
               <>
-                <p className="text-xs font-medium text-zinc-500">Suggested</p>
+                <p className="text-xs font-medium text-ink-faint">Suggested</p>
                 <IconGrid
                   icons={suggested}
                   selectedName={icon?.name}
                   onPick={pickIcon}
                 />
-                <p className="text-xs font-medium text-zinc-500">All icons</p>
+                <p className="text-xs font-medium text-ink-faint">All icons</p>
               </>
             )}
             <IconGrid
@@ -166,7 +165,7 @@ export default function TaskIconPicker({
           </div>
 
           {results.length === 0 && (
-            <p className="py-4 text-center text-xs text-zinc-500">
+            <p className="py-4 text-center text-xs text-ink-faint">
               No icons match your search
             </p>
           )}

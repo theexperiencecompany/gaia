@@ -4,7 +4,7 @@ import { SITE_URL } from "@/config/site";
 import { ALL_SITEMAP_IDS } from "@/lib/sitemapData";
 import { sitemapIndexToXml } from "@/lib/sitemapXml";
 
-export async function GET() {
+export function GET() {
   const baseUrl = SITE_URL;
 
   // No lastmod: stamping the request time on every segment is a fake

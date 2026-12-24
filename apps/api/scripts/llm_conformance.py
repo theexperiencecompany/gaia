@@ -45,6 +45,9 @@ from app.constants.providers import LLM_MODEL_PROFILES, LLM_PROVIDER_PRIORITY
 from app.services.llm_metering import classify_error_family
 from app.utils.callables import callable_name
 
+NOT_CUT = "not cut at the cap"
+
+
 _CHECK_TIMEOUT_SECONDS = 90
 _CAP = 20
 _SENTENCE = "The quarterly report shows revenue grew twelve percent while costs fell by three."
@@ -171,21 +174,19 @@ async def _held_cap(model: BaseChatModel) -> Result:
             await structured_runnable(model, Headline, held=True).ainvoke(_ASK_SENTENCE),
         )
     except MalformedStructuredOutputError:
-        return Result("held schema, maxLength", "not cut at the cap", "whole, sent back", True)
+        return Result("held schema, maxLength", NOT_CUT, "whole, sent back", True)
     observed = f"{len(answer.headline)} characters, {len(answer.tags)} tags"
-    return Result(
-        "held schema, maxLength", "not cut at the cap", observed, not _cut(answer.headline)
-    )
+    return Result("held schema, maxLength", NOT_CUT, observed, not _cut(answer.headline))
 
 
 async def _forced_cap(model: BaseChatModel) -> Result:
     """A forced tool call that is not strict, which Workers AI has cut too (2026-11-24, after a strict one)."""
     reply = await model.bind_tools([Headline], tool_choice=True).ainvoke(_ASK_SENTENCE)  # ty: ignore[invalid-argument-type]  # providers take True; langchain-core types the name only
     if not reply.tool_calls:
-        return Result("forced tool, maxLength", "not cut at the cap", "no tool call", False)
+        return Result("forced tool, maxLength", NOT_CUT, "no tool call", False)
     headline = str(reply.tool_calls[0]["args"].get("headline", ""))
     observed = f"{len(headline)} characters"
-    return Result("forced tool, maxLength", "not cut at the cap", observed, not _cut(headline))
+    return Result("forced tool, maxLength", NOT_CUT, observed, not _cut(headline))
 
 
 def _drifted_thread() -> list[AnyMessage]:

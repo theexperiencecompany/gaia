@@ -180,7 +180,7 @@ function previewOpenBubble(draft: Draft, config: DeliveryConfig): void {
   let text = untaken(draft, open);
   while (text) {
     const { live } = draft;
-    if (live && text === live.shown) return;
+    if (live?.shown === text) return;
     if (fits(text, config)) {
       const limit = PLATFORM_LIMITS[config.platform];
       if (!live) {

@@ -485,7 +485,7 @@ async def record_audio_call(
     )
 
 
-async def record_failed_llm_call(
+def record_failed_llm_call(
     *,
     user_id: str | None,
     model_name: str,

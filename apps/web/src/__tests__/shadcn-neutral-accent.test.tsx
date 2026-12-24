@@ -14,7 +14,7 @@ const brandAccentClasses = (classes: string) =>
   classes.split(/\s+/).filter((token) => BRAND_ACCENT.test(token));
 
 describe("shadcn's neutral states", () => {
-  it.each(["ghost", "outline"] as const)(
+  it.each(["ghost", "quiet"] as const)(
     "a %s button takes no brand accent",
     (variant) => {
       expect(brandAccentClasses(buttonVariants({ variant }))).toEqual([]);

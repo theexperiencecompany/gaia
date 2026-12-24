@@ -285,7 +285,6 @@ async def _receive_loop(
                         error=str(e),
                         error_type=type(e).__name__,
                     )
-            continue
         # Unknown frame types are informational; ignore quietly.
 
 

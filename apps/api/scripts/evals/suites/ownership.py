@@ -31,7 +31,6 @@ import asyncio
 from collections.abc import Awaitable, Callable
 import os
 from pathlib import Path
-import re
 import time
 from typing import Any, ClassVar, override
 import uuid
@@ -73,7 +72,6 @@ REMINDER_KIND = "reminder"
 DELIVERED_KIND = "delivered"
 # Executor work (research, planning) outlives the comms default of 75s.
 DELIVERY_WAIT_S = float(os.environ.get("EVALS_OWNERSHIP_DELIVERY_WAIT_S", "240"))
-_QUESTION = re.compile(r"[^?.!\n]*\?")
 
 Followup = dict[str, Any]
 #: end_state keys that count the case's new follow-ups matching a predicate.
@@ -154,7 +152,7 @@ def question_budget_gate(case: Case, run: CaseRun) -> float:
     if reply is None:
         return 0.0
     budget = _spec(case).get("questions") or {}
-    asked = len(_QUESTION.findall(reply))
+    asked = reply.count("?")
     return 1.0 if int(budget.get("min", 0)) <= asked <= int(budget.get("max", 0)) else 0.0
 
 

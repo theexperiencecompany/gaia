@@ -17,7 +17,7 @@ const FORBIDDEN: readonly [RegExp, string][] = [
     "loads content; it may not",
   ],
   [
-    /(href|src|action|formaction|srcset)\s*=\s*["']?\s*(https?:|\/\/|javascript:|data:)/i,
+    /(href|src|action|formaction|srcset)\s*=[\s"']*(https?:|\/\/|javascript:|data:)/i,
     "points at a URL; it may not",
   ],
 ];

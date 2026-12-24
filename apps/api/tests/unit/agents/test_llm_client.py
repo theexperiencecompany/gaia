@@ -1743,7 +1743,7 @@ class TestFallbackHandover:
 
         with (
             patch(f"{_CLIENT}.record_llm_call", new=AsyncMock(return_value=0.1)),
-            patch(f"{_CLIENT}.record_failed_llm_call", new=AsyncMock()),
+            patch(f"{_CLIENT}.record_failed_llm_call", autospec=True),
             emitted_log_records() as records,
             pytest.raises(BadRequestError),
         ):
@@ -4427,12 +4427,12 @@ class TestFailedCallsReachTheLedger:
         """One row per call, not per attempt — the retry wrapper is already exhausted by the time this seam sees the exception; the caller still sees the error."""
         primary = self._runnable(TimeoutError("provider never answered"))
 
-        with patch(f"{_CLIENT}.record_failed_llm_call", new_callable=AsyncMock) as failed:
+        with patch(f"{_CLIENT}.record_failed_llm_call", autospec=True) as failed:
             with pytest.raises(TimeoutError):
                 await ainvoke_llm(primary, [HumanMessage(content="hi")], label="memory:extraction")
 
-        failed.assert_awaited_once()
-        context = last_await(failed).kwargs["context"]
+        failed.assert_called_once()
+        context = failed.call_args.kwargs["context"]
         assert context.agent_name == "memory:extraction"
         # A failure is described like a success or the two cannot be compared.
         assert context.channel == "system"
@@ -4446,12 +4446,12 @@ class TestFailedCallsReachTheLedger:
             configurable={"user_id": USER_ID, "conversation_source": "telegram"}
         )
 
-        with patch(f"{_CLIENT}.record_failed_llm_call", new_callable=AsyncMock) as failed:
+        with patch(f"{_CLIENT}.record_failed_llm_call", autospec=True) as failed:
             with pytest.raises(TimeoutError):
                 await ainvoke_llm(primary, [HumanMessage(content="hi")], config=config)
 
-        assert last_await(failed).kwargs["model_name"] == "deepseek/deepseek-v4-flash"
-        assert last_await(failed).kwargs["context"].channel == "telegram"
+        assert failed.call_args.kwargs["model_name"] == "deepseek/deepseek-v4-flash"
+        assert failed.call_args.kwargs["context"].channel == "telegram"
 
     async def test_the_error_row_classifies_the_failure_and_times_it(self) -> None:
         """error_family is what an operator groups by, and latency tells a fast death from a hang; the clock is pinned to avoid noise-scale ambiguity."""
@@ -4460,36 +4460,36 @@ class TestFailedCallsReachTheLedger:
         config = RunnableConfig(configurable={"user_id": "u-7"})
 
         with (
-            patch(f"{_CLIENT}.record_failed_llm_call", new_callable=AsyncMock) as failed,
+            patch(f"{_CLIENT}.record_failed_llm_call", autospec=True) as failed,
             patch.object(time, "monotonic", lambda: next(clock, 100.4994)),
         ):
             with pytest.raises(TimeoutError):
                 await ainvoke_llm(primary, [HumanMessage(content="hi")], config=config)
 
-        assert isinstance(last_await(failed).kwargs["error"], TimeoutError)
+        assert isinstance(failed.call_args.kwargs["error"], TimeoutError)
         # Whose call failed — an error rate with no user cannot be triaged.
-        assert last_await(failed).kwargs["user_id"] == "u-7"
-        assert last_await(failed).kwargs["context"].duration_ms == 499
+        assert failed.call_args.kwargs["user_id"] == "u-7"
+        assert failed.call_args.kwargs["context"].duration_ms == 499
 
     async def test_a_failure_with_no_user_records_none_rather_than_a_string(self) -> None:
         """System lanes fail too. "None" would look like a real user id."""
         primary = self._runnable(TimeoutError("x"))
 
-        with patch(f"{_CLIENT}.record_failed_llm_call", new_callable=AsyncMock) as failed:
+        with patch(f"{_CLIENT}.record_failed_llm_call", autospec=True) as failed:
             with pytest.raises(TimeoutError):
                 await ainvoke_llm(primary, [HumanMessage(content="hi")])
 
-        assert last_await(failed).kwargs["user_id"] is None
+        assert failed.call_args.kwargs["user_id"] is None
 
     async def test_a_cancelled_turn_is_not_recorded_as_a_provider_failure(self) -> None:
         """The user closing the tab is not the provider failing; recording it would inflate the error rate with our own cancellations."""
         primary = self._runnable(asyncio.CancelledError())
 
-        with patch(f"{_CLIENT}.record_failed_llm_call", new_callable=AsyncMock) as failed:
+        with patch(f"{_CLIENT}.record_failed_llm_call", autospec=True) as failed:
             with pytest.raises(asyncio.CancelledError):
                 await ainvoke_llm(primary, [HumanMessage(content="hi")])
 
-        failed.assert_not_awaited()
+        failed.assert_not_called()
 
     async def test_a_call_the_fallback_rescued_books_no_error_row(self) -> None:
         """The fallback answering IS the call succeeding; an error row here would double-count a turn the user got a reply for."""
@@ -4498,12 +4498,12 @@ class TestFailedCallsReachTheLedger:
         fallback.ainvoke = AsyncMock(return_value=AIMessage(content="rescued"))
         fallback.bind = MagicMock(return_value=fallback)
 
-        with patch(f"{_CLIENT}.record_failed_llm_call", new_callable=AsyncMock) as failed:
+        with patch(f"{_CLIENT}.record_failed_llm_call", autospec=True) as failed:
             result = await ainvoke_llm(primary, [HumanMessage(content="hi")], fallback=fallback)
 
         assert isinstance(result, AIMessage)
         assert result.content == "rescued"
-        failed.assert_not_awaited()
+        failed.assert_not_called()
 
 
 class TestRequestedModel:

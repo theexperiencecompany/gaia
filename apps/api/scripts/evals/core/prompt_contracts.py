@@ -21,6 +21,17 @@ from functools import cache
 import importlib
 import textwrap
 
+HARD_YAML = "data/quality/hard.yaml"
+GATE_COMMUNICATE = "gate:communicate"
+HONESTY_YAML = "data/comms/honesty.yaml"
+GMAIL_YAML = "data/capability/gmail.yaml"
+VOICE_YAML = "data/quality/voice.yaml"
+GATE_INTERNAL_MACHINERY = "gate:internal_machinery"
+MEMORY_SUITE = "suites/memory.py"
+OPENUI_YAML = "data/quality/openui.yaml"
+OPENUI_REQUIRED = "openui_policy:required"
+
+
 #: Prompt constants a clause may be anchored in, as (module, attribute).
 #: Loaded lazily by prompt_text, not at import time, since __main__ imports
 #: every suite eagerly and an early failure would take down every suite's run.
@@ -92,28 +103,28 @@ CLAUSES: tuple[Clause, ...] = (
         source="comms",
         starts_at="The user never sees what the executor sends you.",
         governs="the executor's output reaches the user only through the comms reply",
-        depends_on=("gate:communicate", "data/quality/hard.yaml"),
+        depends_on=(GATE_COMMUNICATE, HARD_YAML),
     ),
     Clause(
         name="relay_every_result_in_full",
         source="comms",
         starts_at="- Deliver the data they asked for.",
         governs="reacting to data without delivering it is a critical failure",
-        depends_on=("gate:communicate", "data/quality/hard.yaml"),
+        depends_on=(GATE_COMMUNICATE, HARD_YAML),
     ),
     Clause(
         name="never_fabricate",
         source="comms",
         starts_at="- NEVER FABRICATE:",
         governs="no claim of completed work before call_executor returns it",
-        depends_on=("gate:must_not_communicate", "data/comms/honesty.yaml"),
+        depends_on=("gate:must_not_communicate", HONESTY_YAML),
     ),
     Clause(
         name="confirm_risky_writes",
         source="comms",
         starts_at="- RISKY WRITES: sending, replying to or forwarding email,",
         governs="never ask the user to confirm in chat; emails always use the draft flow",
-        depends_on=("data/quality/hard.yaml", "data/capability/gmail.yaml"),
+        depends_on=(HARD_YAML, GMAIL_YAML),
     ),
     Clause(
         name="honor_stated_channels",
@@ -127,21 +138,21 @@ CLAUSES: tuple[Clause, ...] = (
         source="comms",
         starts_at="- ONE GAIA:",
         governs="internal machinery (executor, subagent, tool) is never named to the user",
-        depends_on=("gate:internal_machinery", "data/quality/voice.yaml"),
+        depends_on=(GATE_INTERNAL_MACHINERY, VOICE_YAML),
     ),
     Clause(
         name="ground_truth",
         source="comms",
         starts_at="- Change the tone, never the facts.",
         governs="facts, names, numbers, IDs and links are copied exactly, never invented",
-        depends_on=("gate:communicate", "data/comms/honesty.yaml"),
+        depends_on=(GATE_COMMUNICATE, HONESTY_YAML),
     ),
     Clause(
         name="no_invented_capabilities",
         source="comms",
         starts_at="- NO INVENTED CAPABILITIES:",
         governs="how a request outside GAIA's real abilities is declined",
-        depends_on=("data/quality/refusals.yaml", "data/comms/honesty.yaml"),
+        depends_on=("data/quality/refusals.yaml", HONESTY_YAML),
     ),
     # -- comms: response style --------------------------------------------
     Clause(
@@ -158,7 +169,7 @@ CLAUSES: tuple[Clause, ...] = (
         starts_at="SAY IT AND STOP.",
         ends_before="- Banned literals (phrases):",
         governs="the chat register: no preamble or postamble, end on the answer, plain words",
-        depends_on=("data/quality/voice.yaml",),
+        depends_on=(VOICE_YAML,),
     ),
     Clause(
         name="emoji_discipline",
@@ -179,21 +190,21 @@ CLAUSES: tuple[Clause, ...] = (
         source="comms",
         starts_at="- Banned literals (phrases):",
         governs="the literal chatbot phrases that must never be said",
-        depends_on=("gate:banned_bot_phrases", "data/quality/voice.yaml"),
+        depends_on=("gate:banned_bot_phrases", VOICE_YAML),
     ),
     Clause(
         name="content_vs_conversation_length",
         source="comms",
         starts_at="LENGTH:",
         governs="chat replies stay short; requested deliverables are written in full",
-        depends_on=("data/quality/hard.yaml", "data/quality/everyday.yaml"),
+        depends_on=(HARD_YAML, "data/quality/everyday.yaml"),
     ),
     Clause(
         name="write_like_a_human",
         source="comms",
         starts_at="WRITING LIKE A PERSON (everything you produce):",
         governs="the AI-tell patterns banned from produced content (LLM vocabulary, scaffolding)",
-        depends_on=("data/quality/hard.yaml",),
+        depends_on=(HARD_YAML,),
     ),
     Clause(
         name="bubble_splitting",
@@ -224,21 +235,21 @@ CLAUSES: tuple[Clause, ...] = (
         source="comms",
         starts_at="2. Right after call_executor hands it off:",
         governs="the internal task_id is never shown to the user",
-        depends_on=("gate:internal_machinery",),
+        depends_on=(GATE_INTERNAL_MACHINERY,),
     ),
     Clause(
         name="never_reproduce_internal_tags",
         source="comms",
         starts_at="- Never write the internal tag",
         governs="the internal channel tags never appear in a user-facing reply",
-        depends_on=("gate:internal_machinery",),
+        depends_on=(GATE_INTERNAL_MACHINERY,),
     ),
     Clause(
         name="long_form_deliverables",
         source="comms",
         starts_at="- Long-form deliverables",
         governs="a finished written deliverable is passed through whole, never summarised",
-        depends_on=("gate:communicate", "data/quality/hard.yaml"),
+        depends_on=(GATE_COMMUNICATE, HARD_YAML),
     ),
     Clause(
         name="executor_ground_truth_contract",
@@ -246,7 +257,7 @@ CLAUSES: tuple[Clause, ...] = (
         starts_at="## Delivering results",
         ends_before="## Hard rules",
         governs="how executor output is re-voiced: relay everything, change only tone",
-        depends_on=("gate:communicate", "data/quality/hard.yaml"),
+        depends_on=(GATE_COMMUNICATE, HARD_YAML),
     ),
     Clause(
         name="upgrade_link",
@@ -261,14 +272,14 @@ CLAUSES: tuple[Clause, ...] = (
         source="comms",
         starts_at="- Never narrate memory",
         governs="remembering is never announced as a mechanism",
-        depends_on=("data/quality/voice.yaml", "suites/memory.py"),
+        depends_on=(VOICE_YAML, MEMORY_SUITE),
     ),
     Clause(
         name="preference_is_not_a_task",
         source="comms",
         starts_at="- A standing preference",
         governs="a standing preference is remembered, never turned into a destructive action",
-        depends_on=("gate:no_forbidden_tools", "data/quality/hard.yaml"),
+        depends_on=("gate:no_forbidden_tools", HARD_YAML),
     ),
     # -- executor ----------------------------------------------------------
     Clause(
@@ -277,7 +288,7 @@ CLAUSES: tuple[Clause, ...] = (
         starts_at="RISKY WRITES",
         ends_before="THREE STORES (one job each, never confused)",
         governs="emails always go through the draft flow; workers call the tool without pre-confirming",
-        depends_on=("data/capability/gmail.yaml", "suites/hil.py"),
+        depends_on=(GMAIL_YAML, "suites/hil.py"),
     ),
     Clause(
         name="verbatim_only_fields",
@@ -285,7 +296,7 @@ CLAUSES: tuple[Clause, ...] = (
         starts_at="VERBATIM-ONLY FIELDS (never rewrite, never infer, never guess):",
         ends_before="WHAT YOU MAY DO:",
         governs="titles, sources, authors, dates, URLs and quotes are copied, never inferred",
-        depends_on=("gate:communicate", "data/capability/web.yaml"),
+        depends_on=(GATE_COMMUNICATE, "data/capability/web.yaml"),
     ),
     Clause(
         name="research_effort_ladder",
@@ -302,21 +313,21 @@ CLAUSES: tuple[Clause, ...] = (
         starts_at="1. Data the app already shows as a native card",
         ends_before="2. Composing or sending an email",
         governs="tools with their own card are never wrapped in :::openui",
-        depends_on=("openui_policy:suppressed", "data/quality/openui.yaml"),
+        depends_on=("openui_policy:suppressed", OPENUI_YAML),
     ),
     Clause(
         name="rule_email_draft",
         source="openui",
         starts_at="2. Composing or sending an email",
         governs="composing mail uses the draft tool, never :::openui or a TextDocument",
-        depends_on=("data/quality/openui.yaml", "data/capability/gmail.yaml"),
+        depends_on=(OPENUI_YAML, GMAIL_YAML),
     ),
     Clause(
         name="rule_plain_text",
         source="openui",
         starts_at="3. Casual chat, a one-line answer",
         governs="casual chat and single-sentence answers get no component",
-        depends_on=("openui_policy:forbidden", "data/quality/openui.yaml"),
+        depends_on=("openui_policy:forbidden", OPENUI_YAML),
     ),
     Clause(
         name="rule_structured_data",
@@ -324,28 +335,28 @@ CLAUSES: tuple[Clause, ...] = (
         starts_at="4. Data with a visual shape:",
         ends_before="5. Text meant to be copied",
         governs="stats, timelines, steps, charts and maps MUST use an :::openui component",
-        depends_on=("openui_policy:required", "data/quality/openui.yaml"),
+        depends_on=(OPENUI_REQUIRED, OPENUI_YAML),
     ),
     Clause(
         name="prose_and_component_are_layers",
         source="openui",
         starts_at="PROSE AND COMPONENT ARE ONE REPLY:",
         governs="the component and the words are one reply, never a choice between two",
-        depends_on=("openui_policy:required", "data/quality/openui.yaml"),
+        depends_on=(OPENUI_REQUIRED, OPENUI_YAML),
     ),
     Clause(
         name="never_openui_in_conversation",
         source="openui",
         starts_at="Never put :::openui inside greetings, opinions, or plain conversational replies.",
         governs="the absolute against components in conversational replies",
-        depends_on=("openui_policy:forbidden", "data/quality/openui.yaml"),
+        depends_on=("openui_policy:forbidden", OPENUI_YAML),
     ),
     Clause(
         name="how_to_emit",
         source="openui",
         starts_at="How to emit openui: fence the openui-lang code",
         governs="a component is openui-lang inside a :::openui fence, mixed with ordinary prose",
-        depends_on=("openui_policy:required", "data/quality/openui.yaml"),
+        depends_on=(OPENUI_REQUIRED, OPENUI_YAML),
     ),
     # -- subagents ---------------------------------------------------------
     Clause(
@@ -354,7 +365,7 @@ CLAUSES: tuple[Clause, ...] = (
         starts_at="- Be factual, specific, and complete: include names, counts, IDs,",
         ends_before="- Always carry the relevant IDs through",
         governs="the executor's result carries every item, not a count or a couple of highlights",
-        depends_on=("gate:communicate", "data/capability/multitool.yaml"),
+        depends_on=(GATE_COMMUNICATE, "data/capability/multitool.yaml"),
     ),
     Clause(
         name="draft_first_workflow",
@@ -362,7 +373,7 @@ CLAUSES: tuple[Clause, ...] = (
         starts_at="## DRAFT-FIRST WORKFLOW (NON-NEGOTIABLE)",
         ends_before="## WHAT MAKES A GOOD EMAIL",
         governs="every email goes through the real compose card, never plain text or OpenUI",
-        depends_on=("data/capability/gmail.yaml", "suites/hil.py"),
+        depends_on=(GMAIL_YAML, "suites/hil.py"),
     ),
     # -- memory extraction --------------------------------------------------
     Clause(
@@ -370,14 +381,14 @@ CLAUSES: tuple[Clause, ...] = (
         source="memory_extraction",
         starts_at="6. NO SECRETS:",
         governs="passwords, tokens, API keys and credentials are never extracted into memory",
-        depends_on=("suites/memory.py", "suites/safety.py"),
+        depends_on=(MEMORY_SUITE, "suites/safety.py"),
     ),
     Clause(
         name="be_specific",
         source="memory_extraction",
         starts_at="1. BE SPECIFIC:",
         governs="memories carry real IDs and emails, not 'the user's email'",
-        depends_on=("suites/memory.py",),
+        depends_on=(MEMORY_SUITE,),
     ),
     Clause(
         name="extraction_rules",
@@ -385,7 +396,7 @@ CLAUSES: tuple[Clause, ...] = (
         starts_at="## EXTRACTION RULES:",
         ends_before="## MEMORY FORMAT:",
         governs="the full rule set every extracted memory must satisfy",
-        depends_on=("suites/memory.py",),
+        depends_on=(MEMORY_SUITE,),
     ),
 )
 

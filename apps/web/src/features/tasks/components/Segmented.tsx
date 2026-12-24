@@ -1,5 +1,6 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import type { ReactNode } from "react";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
@@ -19,7 +20,12 @@ export default function Segmented<Key extends string>({
   return (
     <fieldset
       aria-label={label}
-      className="mx-0 flex h-9 min-w-0 gap-1 rounded-xl border-0 bg-zinc-900 p-1"
+      className={surfaceVariants({
+          tone: "inset",
+          size: "sm",
+          pad: "none",
+          className: "mx-0 flex h-9 min-w-0 gap-1 border-0 p-1",
+        })}
     >
       {options.map((option) => {
         const isOn = option.key === value;

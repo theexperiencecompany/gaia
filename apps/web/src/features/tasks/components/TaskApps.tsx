@@ -38,7 +38,7 @@ export default function TaskApps({ task }: { task: Task }) {
           </span>
         )}
         {apps.length > MAX_LOGOS && (
-          <span className="text-zinc-500">+{apps.length - MAX_LOGOS}</span>
+          <span className="text-ink-faint">+{apps.length - MAX_LOGOS}</span>
         )}
       </Property>
       <Popover.Content
@@ -55,14 +55,14 @@ export default function TaskApps({ task }: { task: Task }) {
             {apps.map((app) => (
               <li
                 key={app.id}
-                className="flex h-8 items-center gap-2 px-2 text-sm text-zinc-200"
+                className="flex h-8 items-center gap-2 px-2 text-sm text-ink"
               >
                 <span className={dim(app)}>
                   <AppIcon id={app.id} size={16} />
                 </span>
                 {app.name}
                 {!app.isConnected && (
-                  <span className="ml-auto text-[13px] text-amber-400">
+                  <span className="ml-auto text-[13px] text-warning">
                     Not connected
                   </span>
                 )}

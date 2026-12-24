@@ -1,5 +1,6 @@
 """Unit tests for subagent_runner.py."""
 
+import asyncio
 from collections.abc import Iterator
 from contextlib import contextmanager
 import json
@@ -3498,6 +3499,24 @@ class TestARunsTimeSlot:
         outcome = await _run_segments(graph, slot_ends_at=0.0)
 
         assert (outcome.paused, outcome.stalled, outcome.text) == (True, False, "")
+
+    @pytest.mark.parametrize("has_slot", [True, False])
+    async def test_a_stopping_process_pauses_only_a_run_another_job_continues(
+        self, has_slot: bool
+    ) -> None:
+        """Regression: a deploy cut agent runs off instead of handing them to the next server."""
+        graph = _SegmentedGraph(([_turn("look"), _reply("done")], False))
+        stopping = asyncio.Event()
+        stopping.set()
+
+        with patch(
+            "app.agents.core.subagents.subagent_runner.shutdown_requested", return_value=stopping
+        ):
+            outcome = await _run_segments(
+                graph, slot_ends_at=time.monotonic() + 3600 if has_slot else None
+            )
+
+        assert outcome.paused is has_slot
 
     async def test_a_run_inside_its_slot_runs_on(self) -> None:
         graph = _SegmentedGraph(([_turn("look"), _reply("done")], False))

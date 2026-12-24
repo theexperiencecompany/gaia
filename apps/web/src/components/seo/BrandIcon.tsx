@@ -3,7 +3,7 @@ import { brandLogoPath } from "@/config/brandLogos";
 import { cn } from "@/lib/utils";
 
 /** One corner radius for every brand mark, proportional so a 16px and a 44px logo read as the same shape. */
-const BRAND_MARK_SHAPE = "shrink-0 overflow-hidden rounded-[22%]";
+const BRAND_MARK_SHAPE = "shrink-0 overflow-hidden rounded-app-icon";
 
 interface BrandIconProps {
   readonly name: string;
@@ -35,7 +35,7 @@ export function BrandIcon({
           : { role: "img", "aria-label": alt })}
         className={cn(
           BRAND_MARK_SHAPE,
-          "inline-flex items-center justify-center bg-zinc-700 font-semibold uppercase text-zinc-300",
+          "inline-flex items-center justify-center bg-control font-semibold uppercase text-ink-body",
           className,
         )}
         style={{

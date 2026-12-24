@@ -212,6 +212,7 @@ export type WebEventName =
   | "search:global_opened"
   | "search:result_clicked"
   | "settings:desktop_preference_changed"
+  | "settings:theme_changed"
   | "skill:searched"
   | "subscription:failed"
   | "subscription:page_viewed"
@@ -1393,6 +1394,9 @@ export interface EventProperties {
     "enabled": boolean;
     "start_hour": number;
     "end_hour": number;
+  };
+  "settings:theme_changed": {
+    "theme": "system" | "light" | "dark";
   };
   "short_link:access_changed": {
     "actor": "user" | "staff" | "agent";

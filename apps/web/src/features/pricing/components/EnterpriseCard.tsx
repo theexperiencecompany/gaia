@@ -26,7 +26,7 @@ export function EnterpriseCard({
   const router = useRouter();
 
   return (
-    <div className="relative flex h-full w-full flex-col overflow-hidden rounded-3xl bg-zinc-800/50 backdrop-blur-lg">
+    <div className="relative flex h-full w-full flex-col overflow-hidden rounded-3xl bg-pane backdrop-blur-lg">
       <PricingCardHeader
         title={plan.name}
         description={plan.description ?? undefined}
@@ -40,18 +40,14 @@ export function EnterpriseCard({
           <span className="text-5xl font-semibold tracking-tight">Custom</span>
         </div>
         <div className="mt-1.5 flex min-h-6 items-center gap-2">
-          <span className="text-sm font-normal text-zinc-400">
+          <span className="text-sm font-normal text-ink-muted">
             {ENTERPRISE_PRICE_SUB_LINE}
           </span>
         </div>
       </div>
 
       <div className="px-6 pb-4">
-        <RaisedButton
-          className="w-full"
-          color="#00bbff"
-          onClick={() => router.push(ctaHref)}
-        >
+        <RaisedButton className="w-full" onClick={() => router.push(ctaHref)}>
           {ENTERPRISE_CTA_COPY}
         </RaisedButton>
       </div>

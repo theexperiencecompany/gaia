@@ -4,6 +4,7 @@ import { Skeleton } from "@heroui/react";
 import { AiWebBrowsingIcon } from "@icons";
 import { ApiError } from "@shared/api";
 import { RecapSlideshow } from "@shared/cards/RecapSlideshow";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useQuery } from "@tanstack/react-query";
 import Image from "next/image";
 import { type ReactNode, useMemo } from "react";
@@ -47,12 +48,18 @@ export function RecapPage({ code }: Readonly<{ code: string }>) {
     recapBody = <RecapSlideshow shots={shots} enableKeyboard />;
   } else {
     recapBody = (
-      <div className="flex flex-col items-center gap-2 rounded-2xl bg-zinc-900 px-6 py-16 text-center">
-        <AiWebBrowsingIcon className="size-6 text-zinc-500" />
-        <p className="text-sm font-medium text-zinc-200">
+      <div
+        className={surfaceVariants({
+          tone: "inset",
+          pad: "none",
+          className: "flex flex-col items-center gap-2 px-6 py-16 text-center",
+        })}
+      >
+        <AiWebBrowsingIcon className="size-6 text-ink-faint" />
+        <p className="text-sm font-medium text-ink">
           This recap is no longer available
         </p>
-        <p className="text-[13px] text-zinc-500">
+        <p className="text-sm text-ink-faint">
           Recaps open for a week after the task ends.
         </p>
       </div>
@@ -60,7 +67,7 @@ export function RecapPage({ code }: Readonly<{ code: string }>) {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col bg-zinc-950 text-zinc-200">
+    <div className="flex min-h-dvh flex-col bg-sunken text-ink">
       <header className="flex items-center gap-3 px-4 py-3">
         <Image
           src="/brand/gaia_wordmark_white.png"
@@ -70,10 +77,15 @@ export function RecapPage({ code }: Readonly<{ code: string }>) {
           priority
           className="h-6 w-auto"
         />
-        <span className="text-sm text-zinc-500">Browser recap</span>
+        <span className="text-sm text-ink-faint">Browser recap</span>
       </header>
       <main className="flex flex-1 items-start justify-center px-3.5 pb-6">
-        <div className="w-full max-w-4xl rounded-2xl bg-zinc-800 p-4">
+        <div
+          className={surfaceVariants({
+            tone: "raised",
+            className: "w-full max-w-4xl",
+          })}
+        >
           {recapBody}
         </div>
       </main>

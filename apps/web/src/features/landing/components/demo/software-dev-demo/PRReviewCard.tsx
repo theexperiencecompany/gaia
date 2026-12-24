@@ -1,10 +1,11 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 
 const PR_ITEMS = [
   {
     id: "pr-1",
     branch: "feat/auth-refactor",
-    number: "#214",
+    number: 214,
     author: "Sarah K.",
     age: "3d old",
     urgent: true,
@@ -13,7 +14,7 @@ const PR_ITEMS = [
   {
     id: "pr-2",
     branch: "fix/rate-limit-bypass",
-    number: "#218",
+    number: 218,
     author: "Alex M.",
     age: "1d old",
     urgent: false,
@@ -22,7 +23,7 @@ const PR_ITEMS = [
   {
     id: "pr-3",
     branch: "chore/update-deps",
-    number: "#221",
+    number: 221,
     author: "Bot",
     age: "12h old",
     urgent: false,
@@ -31,7 +32,7 @@ const PR_ITEMS = [
   {
     id: "pr-4",
     branch: "feat/settings-modal",
-    number: "#222",
+    number: 222,
     author: "Maya R.",
     age: "8h old",
     urgent: false,
@@ -41,7 +42,7 @@ const PR_ITEMS = [
 
 export default function PRReviewCard() {
   return (
-    <div className="rounded-2xl bg-zinc-800 p-4">
+    <div className={surfaceVariants()}>
       <div className="mb-3 flex items-center justify-between">
         <div className="flex items-center gap-2">
           {getToolCategoryIcon("github", {
@@ -49,32 +50,35 @@ export default function PRReviewCard() {
             height: 16,
             showBackground: false,
           })}
-          <span className="text-[11px] font-medium text-zinc-400">
+          <span className="text-2xs font-medium text-ink-muted">
             4 PRs need your review
           </span>
         </div>
-        <span className="text-[11px] text-zinc-500">oldest: 3 days ago</span>
+        <span className="text-2xs text-ink-faint">oldest: 3 days ago</span>
       </div>
       <div className="space-y-2">
         {PR_ITEMS.map((item) => (
-          <div key={item.id} className="rounded-xl bg-zinc-900 p-3">
+          <div
+            key={item.id}
+            className={surfaceVariants({ tone: "inset", size: "sm" })}
+          >
             <div className="flex items-center justify-between">
               <span className="text-sm font-medium text-accent">
                 {item.branch}{" "}
-                <span className="font-mono text-xs text-zinc-500">
-                  ({item.number})
+                <span className="font-mono text-xs text-ink-faint">
+                  (#{item.number})
                 </span>
               </span>
               {item.urgent && (
-                <span className="rounded-full bg-red-500/15 px-2 py-0.5 text-[10px] text-red-400">
+                <span className="rounded-full bg-danger-soft px-2 py-0.5 text-3xs text-danger">
                   Urgent
                 </span>
               )}
             </div>
-            <p className="mt-1 text-[11px] text-zinc-500">
+            <p className="mt-1 text-2xs text-ink-faint">
               {item.author} · {item.age}
             </p>
-            <p className="mt-1 text-xs text-zinc-400">{item.stats}</p>
+            <p className="mt-1 text-xs text-ink-muted">{item.stats}</p>
           </div>
         ))}
       </div>

@@ -41,7 +41,7 @@ class PromptResponse:
 
 async def _generate_description_from_message(
     last_message: MessageDict | None,
-    selectedTool: str | None,
+    selected_tool: str | None,
     user_id: str,
 ) -> str:
     """Generate a conversation description from message context, metered to user_id."""
@@ -55,7 +55,7 @@ async def _generate_description_from_message(
         response = await do_prompt_no_stream(
             prompt=CONVERSATION_DESCRIPTION_GENERATOR.format(
                 user_message=user_message,
-                selectedTool=selectedTool,
+                selectedTool=selected_tool,
             ),
             user_id=user_id,
         )
@@ -75,10 +75,12 @@ async def generate_and_update_description(
     conversation_id: str,
     last_message: MessageDict | None,
     user: AuthenticatedUser,
-    selectedTool: str | None,
+    selected_tool: str | None,
 ) -> str:
     """Generate a description for an existing conversation and update it."""
-    description = await _generate_description_from_message(last_message, selectedTool, user.user_id)
+    description = await _generate_description_from_message(
+        last_message, selected_tool, user.user_id
+    )
 
     try:
         await update_conversation_description(conversation_id, description, user)

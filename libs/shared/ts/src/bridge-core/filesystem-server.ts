@@ -122,11 +122,9 @@ export function buildFilesystemServer(config: FilesystemServer): McpServer {
   // root is compared against its real location.
   let rootsPromise: Promise<string[]> | null = null;
   const roots = (): Promise<string[]> => {
-    if (!rootsPromise) {
-      rootsPromise = Promise.all(config.allow.map(realpathOrNull)).then(
-        (resolved) => resolved.filter((r): r is string => r !== null),
-      );
-    }
+    rootsPromise ??= Promise.all(config.allow.map(realpathOrNull)).then(
+      (resolved) => resolved.filter((r): r is string => r !== null),
+    );
     return rootsPromise;
   };
 

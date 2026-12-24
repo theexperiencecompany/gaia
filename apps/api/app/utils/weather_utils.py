@@ -131,7 +131,7 @@ async def get_location_data(
         geolocation = IpApiGeolocation.model_validate(geo_response.json())
 
         if geolocation.status != "success" or geolocation.lat is None or geolocation.lon is None:
-            raise Exception("Failed to get location from IP address")
+            raise RuntimeError("Failed to get location from IP address")
 
         lat = geolocation.lat
         lon = geolocation.lon
@@ -286,7 +286,7 @@ async def geocode_location(location_name: str) -> GeocodedLocation:
         results = response.json()
 
         if not results:
-            raise Exception(f"Location '{location_name}' not found")
+            raise ValueError(f"Location '{location_name}' not found")
 
         location_data = NominatimPlace.model_validate(results[0])
 
@@ -306,4 +306,4 @@ async def geocode_location(location_name: str) -> GeocodedLocation:
             error=str(e),
             error_type=type(e).__name__,
         )
-        raise Exception(f"Failed to geocode location: {e!s}") from e
+        raise RuntimeError(f"Failed to geocode location: {e!s}") from e

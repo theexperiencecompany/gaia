@@ -127,7 +127,7 @@ function ReadOnlyRow({ task, update }: { task: Task; update: Update }) {
         render={(props) => (
           <div
             {...props}
-            className="-mx-2 rounded-lg transition-colors hover:bg-zinc-800"
+            className="-mx-2 rounded-lg transition-colors hover:bg-tint"
           />
         )}
       >
@@ -139,10 +139,10 @@ function ReadOnlyRow({ task, update }: { task: Task; update: Update }) {
         >
           <Switch.Content className="w-full">
             <span className="flex h-8 w-full items-center gap-3 px-2 text-sm font-normal">
-              <span className="flex size-5 shrink-0 items-center justify-center text-zinc-500">
+              <span className="flex size-5 shrink-0 items-center justify-center text-ink-faint">
                 <SquareLock01Icon className="size-4" />
               </span>
-              <span className={isOn ? "text-zinc-200" : "text-zinc-500"}>
+              <span className={isOn ? "text-ink" : "text-ink-faint"}>
                 Only read from apps
               </span>
               <span className="ml-auto flex">

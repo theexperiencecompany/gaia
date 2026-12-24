@@ -58,52 +58,52 @@ import {
 import type { OptionValue } from "../onboarding/options.types";
 
 export interface OptionTint {
-  /** Resting look: translucent pastel fill, tinted text and icon. */
+  /** Resting look: translucent pastel fill, tinted text and icon. Solid in light: a see-through pastel is mud on the blue. */
   idle: string;
   /** Picked look: solid pastel fill, dark text and icon. */
   active: string;
 }
 
 const TINTS = {
-  rose: {
-    idle: "bg-rose-400/15 text-rose-200",
-    active: "bg-rose-300 text-rose-950",
+  red: {
+    idle: "bg-tag-red-soft text-tag-red",
+    active: "bg-tag-red text-on-bright",
   },
-  amber: {
-    idle: "bg-amber-400/15 text-amber-200",
-    active: "bg-amber-300 text-amber-950",
+  yellow: {
+    idle: "bg-tag-yellow-soft text-tag-yellow",
+    active: "bg-tag-yellow text-on-bright",
   },
-  emerald: {
-    idle: "bg-emerald-400/15 text-emerald-200",
-    active: "bg-emerald-300 text-emerald-950",
+  green: {
+    idle: "bg-tag-green-soft text-tag-green",
+    active: "bg-tag-green text-on-bright",
   },
   violet: {
-    idle: "bg-violet-400/15 text-violet-200",
-    active: "bg-violet-300 text-violet-950",
+    idle: "bg-tag-violet-soft text-tag-violet",
+    active: "bg-tag-violet text-on-bright",
   },
   pink: {
-    idle: "bg-pink-400/15 text-pink-200",
-    active: "bg-pink-300 text-pink-950",
+    idle: "bg-tag-pink-soft text-tag-pink",
+    active: "bg-tag-pink text-on-bright",
   },
-  sky: {
-    idle: "bg-sky-400/15 text-sky-200",
-    active: "bg-sky-300 text-sky-950",
+  blue: {
+    idle: "bg-tag-blue-soft text-tag-blue",
+    active: "bg-tag-blue text-on-bright",
   },
   orange: {
-    idle: "bg-orange-400/15 text-orange-200",
-    active: "bg-orange-300 text-orange-950",
+    idle: "bg-tag-orange-soft text-tag-orange",
+    active: "bg-tag-orange text-on-bright",
   },
   teal: {
-    idle: "bg-teal-400/15 text-teal-200",
-    active: "bg-teal-300 text-teal-950",
+    idle: "bg-tag-teal-soft text-tag-teal",
+    active: "bg-tag-teal text-on-bright",
   },
   indigo: {
-    idle: "bg-indigo-400/15 text-indigo-200",
-    active: "bg-indigo-300 text-indigo-950",
+    idle: "bg-tag-indigo-soft text-tag-indigo",
+    active: "bg-tag-indigo text-on-bright",
   },
   fuchsia: {
-    idle: "bg-fuchsia-400/15 text-fuchsia-200",
-    active: "bg-fuchsia-300 text-fuchsia-950",
+    idle: "bg-tag-fuchsia-soft text-tag-fuchsia",
+    active: "bg-tag-fuchsia text-on-bright",
   },
 } satisfies Record<string, OptionTint>;
 
@@ -114,61 +114,61 @@ export interface OptionStyle {
 
 export const OPTION_STYLE: Record<OptionValue, OptionStyle> = {
   // professions
-  founder: { icon: Rocket01Icon, tint: TINTS.rose },
-  executive: { icon: Briefcase01Icon, tint: TINTS.amber },
-  sales: { icon: UserMultipleIcon, tint: TINTS.emerald },
+  founder: { icon: Rocket01Icon, tint: TINTS.red },
+  executive: { icon: Briefcase01Icon, tint: TINTS.yellow },
+  sales: { icon: UserMultipleIcon, tint: TINTS.green },
   product: { icon: PuzzleIcon, tint: TINTS.violet },
   creative: { icon: PaintBoardIcon, tint: TINTS.pink },
-  engineering: { icon: CodeIcon, tint: TINTS.sky },
+  engineering: { icon: CodeIcon, tint: TINTS.blue },
   marketing: { icon: Megaphone01Icon, tint: TINTS.orange },
   finance: { icon: ChartIncreaseIcon, tint: TINTS.teal },
   student: { icon: Mortarboard01Icon, tint: TINTS.indigo },
   other: { icon: SparklesIcon, tint: TINTS.fuchsia },
 
   // needs
-  inbox: { icon: InboxIcon, tint: TINTS.sky },
+  inbox: { icon: InboxIcon, tint: TINTS.blue },
   calendar: { icon: Calendar01Icon, tint: TINTS.violet },
-  mornings: { icon: SunriseIcon, tint: TINTS.amber },
-  reminders: { icon: AlarmClockIcon, tint: TINTS.emerald },
+  mornings: { icon: SunriseIcon, tint: TINTS.yellow },
+  reminders: { icon: AlarmClockIcon, tint: TINTS.green },
   grunt_work: { icon: WorkflowSquare01Icon, tint: TINTS.orange },
   tools: { icon: Layers01Icon, tint: TINTS.teal },
   something_else: { icon: PencilEdit01Icon, tint: TINTS.indigo },
 
   // role needs
-  founder_team_updates: { icon: UserGroupIcon, tint: TINTS.rose },
+  founder_team_updates: { icon: UserGroupIcon, tint: TINTS.red },
   founder_competitors: { icon: TelescopeIcon, tint: TINTS.fuchsia },
-  executive_reports: { icon: File01Icon, tint: TINTS.amber },
-  executive_decisions: { icon: Flag01Icon, tint: TINTS.rose },
-  sales_leads: { icon: Target01Icon, tint: TINTS.emerald },
+  executive_reports: { icon: File01Icon, tint: TINTS.yellow },
+  executive_decisions: { icon: Flag01Icon, tint: TINTS.red },
+  sales_leads: { icon: Target01Icon, tint: TINTS.green },
   sales_call_research: { icon: Search01Icon, tint: TINTS.teal },
   product_feedback: { icon: Comment01Icon, tint: TINTS.violet },
   product_specs: { icon: TaskEdit01Icon, tint: TINTS.pink },
   marketing_content: { icon: PencilEdit02Icon, tint: TINTS.orange },
-  marketing_reports: { icon: ChartBarLineIcon, tint: TINTS.amber },
-  engineering_prs: { icon: GitPullRequestIcon, tint: TINTS.sky },
-  engineering_notifications: { icon: Notification01Icon, tint: TINTS.rose },
+  marketing_reports: { icon: ChartBarLineIcon, tint: TINTS.yellow },
+  engineering_prs: { icon: GitPullRequestIcon, tint: TINTS.blue },
+  engineering_notifications: { icon: Notification01Icon, tint: TINTS.red },
   finance_numbers: { icon: UserCheck01Icon, tint: TINTS.teal },
-  finance_reports: { icon: Analytics01Icon, tint: TINTS.emerald },
+  finance_reports: { icon: Analytics01Icon, tint: TINTS.green },
   creative_revisions: { icon: Message01Icon, tint: TINTS.pink },
   creative_deadlines: { icon: HourglassIcon, tint: TINTS.orange },
   student_assignments: { icon: CheckListIcon, tint: TINTS.indigo },
   student_exams: { icon: BookOpen01Icon, tint: TINTS.violet },
 
   // where they heard about GAIA
-  friend: { icon: UserLove01Icon, tint: TINTS.rose },
-  twitter: { icon: NewTwitterIcon, tint: TINTS.sky },
+  friend: { icon: UserLove01Icon, tint: TINTS.red },
+  twitter: { icon: NewTwitterIcon, tint: TINTS.blue },
   linkedin: { icon: Linkedin01Icon, tint: TINTS.indigo },
-  youtube: { icon: YoutubeIcon, tint: TINTS.rose },
+  youtube: { icon: YoutubeIcon, tint: TINTS.red },
   tiktok: { icon: TiktokIcon, tint: TINTS.fuchsia },
   instagram: { icon: InstagramIcon, tint: TINTS.pink },
   reddit: { icon: RedditIcon, tint: TINTS.orange },
-  product_hunt: { icon: Award01Icon, tint: TINTS.amber },
+  product_hunt: { icon: Award01Icon, tint: TINTS.yellow },
   hacker_news: { icon: Comment01Icon, tint: TINTS.orange },
-  google: { icon: GoogleIcon, tint: TINTS.emerald },
+  google: { icon: GoogleIcon, tint: TINTS.green },
   ai_assistant: { icon: AiChat02Icon, tint: TINTS.teal },
   newsletter: { icon: News01Icon, tint: TINTS.violet },
-  podcast: { icon: PodcastIcon, tint: TINTS.amber },
-  github: { icon: GithubIcon, tint: TINTS.sky },
+  podcast: { icon: PodcastIcon, tint: TINTS.yellow },
+  github: { icon: GithubIcon, tint: TINTS.blue },
   discord: { icon: DiscordIcon, tint: TINTS.indigo },
   somewhere_else: { icon: SparklesIcon, tint: TINTS.fuchsia },
 };

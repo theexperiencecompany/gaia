@@ -1,0 +1,15 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// A hand-picked z-index starts a race with the next one.
+or {
+  JsxString() as $value where { $value <: r"(?:[\s\S]*[^\w-])?z-(?:\[|[5-9][0-9]|[0-9]{3})[\s\S]*" },
+  JsStringLiteralExpression() as $value where { $value <: r"(?:[\s\S]*[^\w-])?z-(?:\[|[5-9][0-9]|[0-9]{3})[\s\S]*" },
+  JsTemplateChunkElement() as $value where { $value <: r"(?:[\s\S]*[^\w-])?z-(?:\[|[5-9][0-9]|[0-9]{3})[\s\S]*" }
+} where {
+  register_diagnostic(
+    span = $value,
+    message = "Content layers are z-0 to z-40. Above that, use z-nav, z-modal, z-menu or z-top.",
+    severity = "error"
+  )
+}

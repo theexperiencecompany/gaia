@@ -1,12 +1,12 @@
 "use client";
 
 import type { TaskTemplateResponse } from "@shared/api/generated";
+import { surfaceVariants } from "@shared/cards/surface";
 import type { ReactNode } from "react";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 import FinalSection from "@/features/landing/components/sections/FinalSection";
 import {
   DEFAULT_TASK_ICON_COLOR,
-  TASK_ICON_BG_ALPHA,
 } from "@/features/tasks/icons/taskIconStyle";
 import { onEvent, onSchedule } from "@/features/tasks/model/whenModel";
 import MetaInfoCard from "@/features/use-cases/components/MetaInfoCard";
@@ -58,10 +58,8 @@ export default function UseCaseDetailClient({
         icon={
           heroIconElement && (
             <div
-              className="flex size-12 shrink-0 items-center justify-center rounded-xl"
-              style={{
-                backgroundColor: `${icon_color ?? DEFAULT_TASK_ICON_COLOR}${TASK_ICON_BG_ALPHA}`,
-              }}
+              className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-picked-soft"
+              style={{ "--picked": icon_color ?? DEFAULT_TASK_ICON_COLOR }}
             >
               {heroIconElement}
             </div>
@@ -99,11 +97,17 @@ export default function UseCaseDetailClient({
           </>
         }
         detailedContent={
-          <div className="h-full rounded-3xl bg-zinc-900 p-6">
-            <h2 className="mb-2 text-sm font-medium text-zinc-500">
+          <div
+            className={surfaceVariants({
+              tone: "panel",
+              size: "lg",
+              className: "h-full",
+            })}
+          >
+            <h2 className="mb-2 text-sm font-medium text-ink-faint">
               What GAIA does
             </h2>
-            <p className="whitespace-pre-wrap text-zinc-300">{body}</p>
+            <p className="whitespace-pre-wrap text-ink-body">{body}</p>
           </div>
         }
         relatedUseCases={relatedUseCases}

@@ -77,7 +77,7 @@ export default function WatchPane({
           variant: "sunken",
           placeholder: "subtle",
           className: toneVariants({
-            tone: "white",
+            tone: "strong",
             className: "block w-full resize-none text-sm leading-5",
           }),
         })}
@@ -85,13 +85,13 @@ export default function WatchPane({
 
       {phase.kind === "writing" && (
         <div className="flex h-9 items-center justify-between gap-3">
-          <p className="px-1 text-xs leading-4 text-zinc-500">
+          <p className="px-1 text-xs leading-4 text-ink-faint">
             A price, a new post, a reply.
           </p>
           <GaiaButton
             size="sm"
             variant="default-solid"
-            tone="strong"
+            tone="ink"
             isDisabled={!sentence.trim()}
             onPress={() => void check()}
             className="h-9 shrink-0"
@@ -106,7 +106,7 @@ export default function WatchPane({
           {phase.kind === "checking" && (
             <WatchProposalSkeleton
               footnote={
-                <p className="flex items-center gap-2 px-1 pt-1 text-xs leading-5 text-zinc-500">
+                <p className="flex items-center gap-2 px-1 pt-1 text-xs leading-5 text-ink-faint">
                   <Spinner size="sm" />
                   Checking it now, before saving
                 </p>
@@ -134,8 +134,8 @@ export default function WatchPane({
 
           {phase.kind === "question" && (
             <div className="space-y-3">
-              <p className="flex gap-2 px-1 text-sm leading-5 text-zinc-100">
-                <BubbleChatIcon className="mt-0.5 size-4 shrink-0 text-zinc-400" />
+              <p className="flex gap-2 px-1 text-sm leading-5 text-ink">
+                <BubbleChatIcon className="mt-0.5 size-4 shrink-0 text-ink-muted" />
                 {phase.question}
               </p>
               <InputGroup
@@ -156,7 +156,7 @@ export default function WatchPane({
                   className={inputVariants({
                     placeholder: "subtle",
                     className: toneVariants({
-                      tone: "white",
+                      tone: "strong",
                       className: "text-sm",
                     }),
                   })}
@@ -172,7 +172,7 @@ export default function WatchPane({
                     onPress={() => void check(answer)}
                     className="size-7 min-w-7"
                   >
-                    <ArrowUp02Icon className="size-4 text-black" />
+                    <ArrowUp02Icon className="size-4 text-on-bright" />
                   </GaiaButton>
                 </InputGroup.Suffix>
               </InputGroup>
@@ -181,8 +181,8 @@ export default function WatchPane({
 
           {phase.kind === "failed" && (
             <div className="space-y-2">
-              <p className="flex gap-2 px-1 text-sm leading-5 text-zinc-100">
-                <ViewOffIcon className="mt-0.5 size-4 shrink-0 text-amber-400" />
+              <p className="flex gap-2 px-1 text-sm leading-5 text-ink">
+                <ViewOffIcon className="mt-0.5 size-4 shrink-0 text-warning" />
                 {phase.line}
               </p>
               <div className="flex flex-col items-start">

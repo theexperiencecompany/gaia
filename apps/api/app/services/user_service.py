@@ -12,6 +12,8 @@ from app.services.blob_store import blob_store
 from app.utils.errors import AppError, create_error
 from shared.py.wide_events import log
 
+USER_NOT_FOUND = "User not found"
+
 
 async def get_user_by_id(user_id: str) -> UserDocument | None:
     """Get user by ID from database."""
@@ -21,13 +23,13 @@ async def get_user_by_id(user_id: str) -> UserDocument | None:
         return user
     except Exception as e:
         log.error("Error fetching user", user_id=user_id, error=str(e), error_type=type(e).__name__)
-        raise HTTPException(status_code=404, detail="User not found") from e
+        raise HTTPException(status_code=404, detail=USER_NOT_FOUND) from e
 
 
 def user_not_found(user_id: str) -> AppError:
     """Return the 404 a change to a user raises when the id has no users row."""
     return create_error(
-        message="User not found",
+        message=USER_NOT_FOUND,
         why=f"User {user_id} does not exist",
         fix="Sign in again",
         status_code=404,
@@ -56,7 +58,7 @@ async def update_user_profile(
     try:
         user = await user_repository.get(user_id)
         if not user:
-            raise HTTPException(status_code=404, detail="User not found")
+            raise HTTPException(status_code=404, detail=USER_NOT_FOUND)
 
         update_fields: dict[str, str] = {}
 

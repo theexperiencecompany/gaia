@@ -191,7 +191,6 @@ class Settings(BrowserHostSettings):
     # Sender of notification and brief email. Unset on a self-host, it is
     # brief@<FRONTEND_URL's host>: a domain its own Resend account must verify.
     EMAIL_FROM: str = BRIEF_SENDER
-    DUMMY_IP: str = "8.8.8.8"
     ENABLE_LAZY_LOADING: bool = True
     # Code mode — bash-injected `gaia.execute` client letting sandbox scripts
     # call GAIA tools back server-side. On by default; off mints no token

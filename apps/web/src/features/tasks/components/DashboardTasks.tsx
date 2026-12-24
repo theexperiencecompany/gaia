@@ -27,7 +27,7 @@ import { useAppendToInput } from "@/stores/composerStore";
 
 /** Rows a card shows; the page has the rest. */
 const SHOWN = 5;
-const ICON = "size-4 text-zinc-400";
+const ICON = "size-4 text-ink-muted";
 
 type Prompt = Pick<CardAction, "key" | "label" | "description" | "icon"> & {
   prompt: string;
@@ -128,12 +128,12 @@ const CARDS: Record<
   you: {
     title: "On your plate",
     empty: "Nothing on your plate",
-    icon: <CheckmarkCircle02Icon className="size-6 text-zinc-500" />,
+    icon: <CheckmarkCircle02Icon className="size-6 text-ink-faint" />,
   },
   gaia: {
     title: "On GAIA's plate",
     empty: "Nothing on GAIA's plate",
-    icon: <ZapIcon className="size-6 text-zinc-500" />,
+    icon: <ZapIcon className="size-6 text-ink-faint" />,
   },
 };
 

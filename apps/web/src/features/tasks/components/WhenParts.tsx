@@ -16,9 +16,9 @@ export function TextAction({
     <GaiaButton
       size="sm"
       variant="text"
-      inset="snug"
+      inset="hug"
       tone="faint"
-      hoverTone="bright"
+      hoverTone="ink"
       onPress={onPress}
       className="h-7 min-w-0 justify-start text-[13px]"
     >
@@ -37,7 +37,7 @@ export function Field({
 }) {
   return (
     <div className="flex min-h-9 items-center justify-between gap-3">
-      <span className="self-start pl-1 text-[13px] leading-9 text-zinc-400">
+      <span className="self-start pl-1 text-[13px] leading-9 text-ink-muted">
         {label}
       </span>
       {children}

@@ -409,6 +409,29 @@ class TestACancelledJob:
         assert run.ended == [stream_id, "finalized"]
 
     @pytest.mark.regression
+    async def test_a_deploy_hands_the_run_to_the_next_server_instead_of_stopping_it(
+        self, seams: _Seams
+    ) -> None:
+        run, stop, handed = _RunMidCall(), AsyncMock(), AsyncMock()
+        run.release.set()
+        stopping = asyncio.Event()
+        with (
+            self._seamed(run, stop),
+            patch.object(todo_run, "shutdown_requested", return_value=stopping),
+        ):
+            job = asyncio.create_task(run_on_executor(replace(REQUEST, on_paused=handed)))
+            await run.mid_call.wait()
+            stopping.set()
+            job.cancel()
+            assert await job is None
+
+        stop.assert_not_awaited()
+        # Cut off before it is handed on, so two servers never work on one task.
+        assert run.ended[-1] == "finalized"
+        (paused,) = last_await(handed).args
+        assert (paused.task_id, paused.paused_stream_id) == (seams.task_ids[0], run.ended[0])
+
+    @pytest.mark.regression
     async def test_a_finalize_that_hangs_does_not_hold_the_job_past_its_bound(
         self, seams: _Seams
     ) -> None:

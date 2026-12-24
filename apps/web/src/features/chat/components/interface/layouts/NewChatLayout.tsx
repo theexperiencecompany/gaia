@@ -43,7 +43,7 @@ export const NewChatLayout: React.FC<NewChatLayoutProps> = ({
         {!showUseCases && (
           <GaiaButton
             shape="pill"
-            tone="dim"
+            tone="body"
             className="font-medium"
             variant="default-soft"
             onPress={() => setShowUseCases(true)}

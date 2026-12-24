@@ -13,7 +13,7 @@ const OpenUIPlayground = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="p-6 text-sm text-zinc-500">Loading playground…</div>
+      <div className="p-6 text-sm text-ink-faint">Loading playground…</div>
     ),
   },
 );
