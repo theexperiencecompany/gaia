@@ -20,7 +20,7 @@ import asyncio
 import atexit
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 import shutil
 import tempfile
@@ -550,6 +550,15 @@ def _reminder_scheduled_at(item: object) -> str:
     return str(value or "")
 
 
+def _is_due_within(scheduled_at: str, days: int) -> bool:
+    """Tell a reminder for this month's or next month's day from one set a year late."""
+    if not scheduled_at:
+        return False
+    due = datetime.fromisoformat(scheduled_at)
+    now = datetime.now(due.tzinfo)
+    return now < due <= now + timedelta(days=days)
+
+
 async def _project_reminders(user_id: str, want: list[object]) -> list[dict[str, object]]:
     from app.services.reminder_service import reminder_scheduler
 
@@ -596,6 +605,11 @@ async def _project_reminders(user_id: str, want: list[object]) -> list[dict[str,
             entry["datetime_contains"] = (
                 term if matched is not None and term in _reminder_scheduled_at(matched) else None
             )
+        window = item.get("within_days")
+        if window is not None:
+            days = int(str(window))
+            is_due = matched is not None and _is_due_within(_reminder_scheduled_at(matched), days)
+            entry["within_days"] = days if is_due else None
         entries.append(entry)
     return entries
 
