@@ -149,7 +149,7 @@ async def test_the_first_three_links_open_their_page_at_once_and_it_records_itse
     text = unescape(response.text)
     assert shown in text and "<form" not in text
     assert f'href="{settings.FRONTEND_URL}{target}"' in text
-    assert 'fetch(window.location.href, { method: "POST"' in text
+    assert 'fetch("", { method: "POST"' in text
 
 
 async def test_who_finds_it_too_expensive_is_offered_the_student_discount_under_the_prices(

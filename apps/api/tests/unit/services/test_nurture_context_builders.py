@@ -29,7 +29,7 @@ class TestGoogleConnectionStatus:
     )
     async def test_both_connected_returns_flags_without_cta_override(self, mock_check) -> None:
         mock_check.return_value = _statuses(gmail=True, calendar=True)
-        assert await google_connection_status(_user()) == {
+        assert (await google_connection_status(_user())).variables == {
             "gmail_connected": True,
             "calendar_connected": True,
         }
@@ -40,7 +40,7 @@ class TestGoogleConnectionStatus:
     )
     async def test_neither_connected_returns_flags_without_cta_override(self, mock_check) -> None:
         mock_check.return_value = _statuses(gmail=False, calendar=False)
-        assert await google_connection_status(_user()) == {
+        assert (await google_connection_status(_user())).variables == {
             "gmail_connected": False,
             "calendar_connected": False,
         }
@@ -51,7 +51,7 @@ class TestGoogleConnectionStatus:
     )
     async def test_calendar_missing_asks_to_connect_calendar(self, mock_check) -> None:
         mock_check.return_value = _statuses(gmail=True, calendar=False)
-        assert await google_connection_status(_user()) == {
+        assert (await google_connection_status(_user())).variables == {
             "gmail_connected": True,
             "calendar_connected": False,
             "cta_label": "Connect Google Calendar",
@@ -63,7 +63,7 @@ class TestGoogleConnectionStatus:
     )
     async def test_gmail_missing_asks_to_connect_gmail(self, mock_check) -> None:
         mock_check.return_value = _statuses(gmail=False, calendar=True)
-        assert await google_connection_status(_user()) == {
+        assert (await google_connection_status(_user())).variables == {
             "gmail_connected": False,
             "calendar_connected": True,
             "cta_label": "Connect Gmail",

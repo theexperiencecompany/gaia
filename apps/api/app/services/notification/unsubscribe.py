@@ -15,7 +15,10 @@ from app.db.repositories.outbox import outbox_repository
 from app.db.repositories.users import user_repository
 from app.db.unit_of_work import unit_of_work
 from app.models.outbox_models import MarketingContactRemoval, Owed
+from app.services.analytics_service import capture
 from app.utils.configured import configured
+from shared.py.analytics import UserId
+from shared.py.analytics.catalog.notifications import NotificationUnsubscribed
 
 _SALT = "email-unsubscribe"
 
@@ -60,3 +63,8 @@ async def stop_all_emails(user_id: str) -> None:
     await outbox_repository.add(
         [Owed(payload=MarketingContactRemoval(user_id=user_id), key=user_id)], user_id=user_id
     )
+
+
+def report_unsubscribed(user_id: str) -> None:
+    """Capture that a user turned GAIA's email off; call once their write has landed."""
+    capture(UserId(user_id), NotificationUnsubscribed())

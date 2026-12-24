@@ -559,6 +559,7 @@ class TestImageNewEvents:
 # ---------------------------------------------------------------------------
 
 NOTIF = "app.api.v1.endpoints.notification"
+UNSUB = "app.services.notification.unsubscribe"
 
 
 def _notif_record() -> NotificationRecord:
@@ -636,7 +637,7 @@ class TestNotificationNewEvents:
         with (
             patch(f"{NOTIF}.verify_unsubscribe_token", return_value=UID),
             patch(f"{NOTIF}.stop_all_emails", new_callable=AsyncMock) as stop,
-            patch(f"{NOTIF}.capture") as mock_capture,
+            patch(f"{UNSUB}.capture") as mock_capture,
         ):
             resp = await client.post("/api/v1/notifications/unsubscribe?token=tok")
         assert resp.status_code == 200

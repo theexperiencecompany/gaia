@@ -92,15 +92,18 @@ async def _send_step(user: UserDocument, step: NurtureStep) -> None:
         context["cta_url"] = f"{settings.FRONTEND_URL}{step.cta_path}?{utm}"
         context["cta_label"] = step.cta_label
 
-    # Last so a builder can override base keys (cta_label) and the subject.
+    subject = step.subject
+    # Last so a builder can override base keys (cta_label).
     if step.context_builder:
-        context.update(await CONTEXT_BUILDERS[step.context_builder](user))
+        built = await CONTEXT_BUILDERS[step.context_builder](user)
+        context.update(built.variables)
+        subject = built.subject or subject
 
     await send_email(
         EmailMessage(
             sender=FOUNDER_SENDER,
             to=[user.email],
-            subject=str(context.get("subject", step.subject)),
+            subject=subject,
             html=render_email_template(step.template, **context),
             reply_to=CONTACT_EMAIL,
             headers=build_unsubscribe_headers(user.id),

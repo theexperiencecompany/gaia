@@ -13,8 +13,6 @@ from http_stub import serve
 import pytest
 from test_csp_soak import analytics
 
-from shared.py.analytics.catalog.onboarding import WhyLeftReason
-
 
 def _run(monkeypatch: pytest.MonkeyPatch, rows: Sequence[tuple[str, int]]) -> tuple[int, list[str]]:
     def client(_scopes: Sequence[str]) -> object:
@@ -48,4 +46,7 @@ def test_a_day_without_answers_posts_nothing(monkeypatch: pytest.MonkeyPatch) ->
 
 
 def test_every_answer_the_app_can_record_has_a_line() -> None:
-    assert set(analytics.why_left.LABELS) == {reason.value for reason in WhyLeftReason}
+    events = json.loads(analytics.CATALOG_JSON.read_text(encoding="utf-8"))["events"]
+    [event] = [event for event in events if event["event"] == analytics.why_left.EVENT]
+    reasons = event["properties"]["$defs"]["WhyLeftReason"]["enum"]
+    assert set(analytics.why_left.LABELS) == set(reasons)

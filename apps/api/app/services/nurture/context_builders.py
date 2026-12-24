@@ -2,10 +2,11 @@
 
 Run after the skip predicate passes, so a step's copy can adapt to what the
 user has already set up. Returned keys merge over the engine's base context,
-so a builder may also override cta_label.
+so a builder may also override cta_label and the subject.
 """
 
 from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass
 
 from app.config.settings import settings
 from app.constants.integrations import GMAIL_INTEGRATION_ID, GOOGLE_CALENDAR_INTEGRATION_ID
@@ -21,7 +22,15 @@ from app.utils.user_display import display_first_name
 from shared.py.onboarding_needs import NEED_LABELS
 
 
-async def google_connection_status(user: UserDocument) -> Mapping[str, object]:
+@dataclass(frozen=True)
+class StepContext:
+    """What one builder adds to a step's email: template variables, and a subject of its own."""
+
+    variables: Mapping[str, object]
+    subject: str | None = None
+
+
+async def google_connection_status(user: UserDocument) -> StepContext:
     """Gmail/Calendar connection flags; overrides cta_label when only one is missing."""
     statuses = await check_multiple_integrations_status(
         [GMAIL_INTEGRATION_ID, GOOGLE_CALENDAR_INTEGRATION_ID], user.id
@@ -33,16 +42,16 @@ async def google_connection_status(user: UserDocument) -> Mapping[str, object]:
         context["cta_label"] = "Connect Google Calendar"
     elif calendar and not gmail:
         context["cta_label"] = "Connect Gmail"
-    return context
+    return StepContext(context)
 
 
 # Async without await is intentional: uniform CONTEXT_BUILDERS interface.
-async def first_name(user: UserDocument) -> Mapping[str, object]:  # NOSONAR python:S7503
+def _greeting(user: UserDocument) -> dict[str, object]:
     """Return the name the recovery emails greet by."""
     return {"first_name": display_first_name(user)}
 
 
-async def picked_need(user: UserDocument) -> Mapping[str, object]:
+async def picked_need(user: UserDocument) -> StepContext:
     """Return the first email's words for the first need they picked, and today's monthly price."""
     preferences = user.onboarding.preferences if user.onboarding else None
     needs = preferences.needs if preferences else None
@@ -56,43 +65,40 @@ async def picked_need(user: UserDocument) -> Mapping[str, object]:
         if preferences and preferences.other_need:
             said = "told me what you want off your plate"
     plan = await payment_service.get_pro_plan(PlanDuration.MONTHLY)
-    return {
-        **await first_name(user),
-        "subject": version.subject,
+    variables = {
+        **_greeting(user),
         "said": said,
         "version": version,
         "monthly_price": price_label(plan.amount, plan.currency),
     }
+    return StepContext(variables, subject=version.subject)
 
 
-async def questions_left(user: UserDocument) -> Mapping[str, object]:
+async def questions_left(user: UserDocument) -> StepContext:  # NOSONAR python:S7503
     """Return how many questions they stopped short of, and what GAIA would start on."""
     preferences = user.onboarding.preferences if user.onboarding else None
     needs = preferences.needs if preferences else None
     answered = bool(preferences and (needs or preferences.other_need))
     left = "one question" if answered else "two questions"
     start = (NEED_VERSIONS[needs[0]] if needs else ANYTHING).start if answered else None
-    return {
-        **await first_name(user),
-        "subject": f"finish setting up GAIA, {left} left",
-        "left": left,
-        "start": start,
-    }
+    variables = {**_greeting(user), "left": left, "start": start}
+    return StepContext(variables, subject=f"finish setting up GAIA, {left} left")
 
 
-async def why_left_links(user: UserDocument) -> Mapping[str, object]:
+async def why_left_links(user: UserDocument) -> StepContext:
     """One link per answer, carrying a token that says nothing about who it belongs to."""
     token = await why_left_repository.token_for(user.id)
-    return {
-        **await first_name(user),
+    variables = {
+        **_greeting(user),
         "answers": [
             (label, why_left_url(settings.HOST, token, reason))
             for reason, label in ANSWER_LABELS.items()
         ],
     }
+    return StepContext(variables)
 
 
-CONTEXT_BUILDERS: Mapping[str, Callable[[UserDocument], Awaitable[Mapping[str, object]]]] = {
+CONTEXT_BUILDERS: Mapping[str, Callable[[UserDocument], Awaitable[StepContext]]] = {
     "google_connection_status": google_connection_status,
     "questions_left": questions_left,
     "picked_need": picked_need,

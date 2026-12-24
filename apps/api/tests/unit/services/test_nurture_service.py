@@ -19,6 +19,7 @@ from app.constants.nurture import (
 )
 from app.models.nurture_models import NurtureHistoryEntry, NurtureStepStatus
 from app.models.user_models import OnboardingSubdocument, UserDocument
+from app.services.nurture.context_builders import StepContext
 from app.services.nurture.service import (
     _process_user,
     _select_step,
@@ -248,7 +249,7 @@ class TestSendStep:
                 "app.services.nurture.service.CONTEXT_BUILDERS",
                 {
                     "google_connection_status": AsyncMock(
-                        return_value={"cta_label": "Connect Gmail"}
+                        return_value=StepContext({"cta_label": "Connect Gmail"})
                     )
                 },
             ),

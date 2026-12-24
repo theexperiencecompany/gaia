@@ -77,7 +77,8 @@
     {% if record %}
     <script>
       // Run by a browser, not by a scanner that only fetches the link.
-      fetch(window.location.href, { method: "POST", keepalive: true });
+      // An empty URL is this page, query included.
+      fetch("", { method: "POST", keepalive: true });
     </script>
     {% endif %}
   </body>
