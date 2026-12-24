@@ -241,14 +241,14 @@ A new user-facing event gets an `Expect` in its journey in `apps/api/scripts/ana
 ## Design System
 
 The full design system is documented in **[`DESIGN.md`](./DESIGN.md)** at the repo root. It covers:
-- Color tokens, zinc scale, semantic status colors, dark/light CSS variables
+- Colour roles (one table, light and dark values), semantic status colours
 - Typography (Inter, PP Editorial New, Anonymous Pro) and heading scale
 - Spacing, border radius decision table, shadows
 - Icon library usage (`@icons` — never raw SVGs)
 - Animation tokens, Framer Motion conventions, easing functions
 - Toast/notification system (Sileo — never sonner or react-hot-toast)
 - Chat bubble architecture and the TextBubble/CARD_RENDERERS system
-- **Chat tool card styling contract** (outer `rounded-2xl bg-zinc-800 p-4`, inner `rounded-2xl bg-zinc-900 p-3`, no borders)
+- **Chat tool card styling contract** (outer `rounded-2xl bg-card p-4`, inner `rounded-2xl bg-inset p-3`, no borders)
 - Adding new tool cards vs OpenUI primitives (decision tree)
 - Copy-paste card template and pre-commit checklist
 

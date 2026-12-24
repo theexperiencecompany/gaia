@@ -63,7 +63,7 @@ const BLOG_MARKDOWN: Components = {
   h1: ({ children, ...props }) => (
     <h1
       id={headingId(children)}
-      className="mt-14 mb-5 text-5xl font-semibold tracking-tight text-zinc-100 scroll-mt-28"
+      className="mt-14 mb-5 text-5xl font-semibold tracking-tight text-ink scroll-mt-28"
       {...props}
     >
       {children}
@@ -72,7 +72,7 @@ const BLOG_MARKDOWN: Components = {
   h2: ({ children, ...props }) => (
     <h2
       id={headingId(children)}
-      className="mt-12 mb-4 text-4xl font-semibold tracking-tight text-zinc-100 scroll-mt-28"
+      className="mt-12 mb-4 text-4xl font-semibold tracking-tight text-ink scroll-mt-28"
       {...props}
     >
       {children}
@@ -81,7 +81,7 @@ const BLOG_MARKDOWN: Components = {
   h3: ({ children, ...props }) => (
     <h3
       id={headingId(children)}
-      className="mt-10 mb-3 text-3xl font-semibold tracking-tight text-zinc-200 scroll-mt-28"
+      className="mt-10 mb-3 text-3xl font-semibold tracking-tight text-ink scroll-mt-28"
       {...props}
     >
       {children}
@@ -100,17 +100,17 @@ const BLOG_MARKDOWN: Components = {
   ),
   blockquote: ({ ...props }) => (
     <blockquote
-      className="my-6 border-l-2 border-t-0 border-gray-300 bg-gray-300/10 py-4 pl-5 not-italic"
+      className="my-6 border-l-2 border-t-0 border-ink-muted bg-panel py-4 pl-5 not-italic"
       {...props}
     />
   ),
   hr: ({ ...props }) => (
-    <hr className="my-12 border-t border-zinc-800" {...props} />
+    <hr className="my-12 border-t border-line" {...props} />
   ),
   p: ({ ...props }) => (
-    <p className="my-5 leading-[1.8] first:mt-0 last:mb-0" {...props} />
+    <p className="my-5 leading-relaxed first:mt-0 last:mb-0" {...props} />
   ),
-  li: ({ ...props }) => <li className="leading-[1.7]" {...props} />,
+  li: ({ ...props }) => <li className="leading-relaxed" {...props} />,
   img: BlogImage,
   pre: ({ ...props }) => (
     <pre className="my-8 font-serif! text-wrap" {...props} />
@@ -118,24 +118,26 @@ const BLOG_MARKDOWN: Components = {
   table: ({ ...props }) => (
     <div className="my-8 overflow-x-auto">
       <table
-        className="min-w-full border-collapse border-zinc-600"
+        className="min-w-full border-collapse border-line-strong"
         {...props}
       />
     </div>
   ),
   thead: ({ ...props }) => (
-    <thead className="border border-zinc-700 bg-zinc-700/20" {...props} />
+    <thead className="border border-line-strong bg-control" {...props} />
   ),
   tbody: ({ ...props }) => <tbody {...props} />,
-  tr: ({ ...props }) => <tr className="border-b border-zinc-600" {...props} />,
+  tr: ({ ...props }) => (
+    <tr className="border-b border-line-strong" {...props} />
+  ),
   th: ({ ...props }) => (
     <th
-      className="border border-zinc-600 px-4 py-2 text-left font-bold"
+      className="border border-line-strong px-4 py-2 text-left font-bold"
       {...props}
     />
   ),
   td: ({ ...props }) => (
-    <td className="border border-zinc-700 px-4 py-2" {...props} />
+    <td className="border border-line-strong px-4 py-2" {...props} />
   ),
 };
 
@@ -151,7 +153,7 @@ export default function MarkdownWrapper({
   return (
     <div
       className={cn(
-        "prose dark:prose-invert max-w-none text-[17px] leading-relaxed font-light text-zinc-300",
+        "max-w-none text-lg leading-relaxed font-light text-ink-body",
       )}
     >
       <ReactMarkdown

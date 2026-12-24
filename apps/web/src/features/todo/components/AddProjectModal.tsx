@@ -110,7 +110,7 @@ export default function AddProjectModal({
                 {/* Color */}
                 <div>
                   <label
-                    className="mb-2 block text-sm font-medium text-zinc-300"
+                    className="mb-2 block text-sm font-medium text-ink-body"
                     htmlFor="radiogroupcolorpicker"
                   >
                     Project Color
@@ -133,8 +133,8 @@ export default function AddProjectModal({
                             </Radio.Control>
                             <div className="flex h-full w-full items-center">
                               <div
-                                className="h-7 w-7 rounded-full"
-                                style={{ backgroundColor: option.value }}
+                                className="h-7 w-7 rounded-full bg-picked"
+                                style={{ "--picked": option.value }}
                               />
                             </div>
                           </Radio.Content>

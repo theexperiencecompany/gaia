@@ -23,8 +23,8 @@ export function TriggerToggleRow({
   return (
     <div className="flex items-center justify-between gap-4 px-4 py-3.5">
       <div className="flex min-w-0 flex-col gap-0.5">
-        <span className="text-sm font-medium text-zinc-200">{label}</span>
-        {hint ? <span className="text-xs text-zinc-500">{hint}</span> : null}
+        <span className="text-sm font-medium text-ink">{label}</span>
+        {hint ? <span className="text-xs text-ink-faint">{hint}</span> : null}
       </div>
       <Switch
         size="sm"

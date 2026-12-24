@@ -1,8 +1,10 @@
 "use client";
 
 import { Modal } from "@heroui/react";
+import { surfaceVariants } from "@shared/cards/surface";
 import { modalVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { IconTile } from "@/components/shared/IconTile";
 import { MarkdownRenderer } from "@/features/chat";
 import { SkillTargetIcon } from "./SkillTargetIcon";
 
@@ -44,18 +46,18 @@ export function SkillPreviewModal({
             {skill && (
               <>
                 <Modal.Header className="flex items-center gap-3">
-                  <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-zinc-800">
+                  <IconTile>
                     <SkillTargetIcon
                       value={skill.icon}
                       icon={skill.icon}
                       size={20}
                     />
-                  </div>
+                  </IconTile>
                   <div className="min-w-0">
-                    <p className="truncate text-base font-medium text-white">
+                    <p className="truncate text-base font-medium text-ink-strong">
                       {skill.name}
                     </p>
-                    <p className="text-xs font-normal text-zinc-500">
+                    <p className="text-xs font-normal text-ink-faint">
                       {skill.badge
                         ? `${skill.badge} · ${skill.groupLabel}`
                         : skill.groupLabel}
@@ -64,15 +66,13 @@ export function SkillPreviewModal({
                 </Modal.Header>
                 <Modal.Body>
                   {skill.description && (
-                    <p className="text-sm text-zinc-400">{skill.description}</p>
+                    <p className="text-sm text-ink-muted">
+                      {skill.description}
+                    </p>
                   )}
                   {skill.body && (
-                    <div className="rounded-xl bg-zinc-900/60 p-4">
-                      <MarkdownRenderer
-                        content={skill.body}
-                        hideCodeToolbar
-                        className="prose-sm prose-p:text-zinc-300 prose-li:text-zinc-300"
-                      />
+                    <div className={surfaceVariants({ tone: "panel" })}>
+                      <MarkdownRenderer content={skill.body} hideCodeToolbar />
                     </div>
                   )}
                 </Modal.Body>

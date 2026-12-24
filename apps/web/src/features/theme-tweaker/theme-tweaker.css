@@ -1,0 +1,15 @@
+/* The dev-only tweaker's own sheet, so its colour picker never ships in the app bundle. */
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@import "../../app/styles/theme.css";
+@import "@heroui/styles/components/color-area.css" layer(components);
+@import "@heroui/styles/components/color-field.css" layer(components);
+@import "@heroui/styles/components/color-input-group.css" layer(components);
+@import "@heroui/styles/components/color-picker.css" layer(components);
+@import "@heroui/styles/components/color-slider.css" layer(components);
+@import "@heroui/styles/components/color-swatch.css" layer(components);
+@reference "@heroui/styles/themes/default";
+@reference "@heroui/styles/utilities";
+@reference "@heroui/styles/variants";
+@source "./ThemeTweaker.tsx";
+@source "../../app/[[]locale]/dev/theme/SeededChat.tsx";

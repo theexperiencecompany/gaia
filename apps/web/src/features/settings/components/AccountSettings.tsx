@@ -7,6 +7,7 @@ import {
   PencilEdit02Icon,
   UserCircle02Icon,
 } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useQueryClient } from "@tanstack/react-query";
 import Image from "next/image";
 import type React from "react";
@@ -88,7 +89,7 @@ export default function AccountSection({
               type="button"
               onClick={() => fileInputRef.current?.click()}
               disabled={isLoading}
-              className="relative h-14 w-14 cursor-pointer overflow-hidden rounded-full bg-zinc-800 transition-shadow duration-200 hover:ring-2 hover:ring-accent hover:ring-offset-2 hover:ring-offset-zinc-900"
+              className="relative h-14 w-14 cursor-pointer overflow-hidden rounded-full bg-card transition-shadow duration-200 hover:ring-2 hover:ring-accent hover:ring-offset-2 hover:ring-offset-panel"
             >
               {user?.picture ? (
                 <Image
@@ -101,11 +102,11 @@ export default function AccountSection({
                 />
               ) : (
                 <div className="flex h-full w-full items-center justify-center">
-                  <UserCircle02Icon className="h-8 w-8 text-zinc-400" />
+                  <UserCircle02Icon className="h-8 w-8 text-ink-muted" />
                 </div>
               )}
-              <div className="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
-                <Camera01Icon className="h-6 w-6 text-white" />
+              <div className="absolute inset-0 flex items-center justify-center bg-scrim/50 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
+                <Camera01Icon className="h-6 w-6 text-ink-strong" />
               </div>
             </button>
             <input
@@ -155,19 +156,24 @@ export default function AccountSection({
             <button
               type="button"
               onClick={() => setIsEditing(true)}
-              className="group flex w-full items-center justify-between rounded-xl bg-zinc-800 px-3 py-2.5 text-sm text-white transition-colors duration-200 hover:bg-zinc-700"
+              className={surfaceVariants({
+                size: "sm",
+                pad: "none",
+                className:
+                  "group flex w-full items-center justify-between px-3 py-2.5 text-sm text-ink-strong transition-colors duration-200 hover:bg-tint",
+              })}
             >
               <span>
                 {user?.name || (user?.user_id ? "Add your name" : "Loading...")}
               </span>
-              <PencilEdit02Icon className="h-4 w-4 text-zinc-400 transition-colors duration-200 group-hover:text-white" />
+              <PencilEdit02Icon className="h-4 w-4 text-ink-muted transition-colors duration-200 group-hover:text-ink-strong" />
             </button>
           )}
         </SettingsRow>
 
         {/* Email */}
         <SettingsRow label="Email">
-          <span className="text-sm text-zinc-400">{user?.email}</span>
+          <span className="text-sm text-ink-muted">{user?.email}</span>
         </SettingsRow>
       </SettingsSection>
 

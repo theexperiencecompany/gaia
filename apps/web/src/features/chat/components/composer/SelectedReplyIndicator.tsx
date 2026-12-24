@@ -38,7 +38,7 @@ const ReplyConnectorLine: React.FC = () => (
       height="20"
       viewBox="0 0 14 20"
       fill="none"
-      className="text-zinc-700"
+      className="text-ink-ghost"
     >
       <title>Reply Connector Line</title>
       <path
@@ -100,18 +100,18 @@ const SelectedReplyIndicator: React.FC<SelectedReplyIndicatorProps> = ({
       <div className="relative mr-6">
         <button
           type="button"
-          className="flex w-full cursor-pointer items-center gap-2 rounded-2xl border-zinc-700 border-2 px-2.5 py-1.5 text-left transition-colors hover:bg-zinc-700/50 max-w-70"
+          className="flex w-full cursor-pointer items-center gap-2 rounded-2xl border-line-strong border-2 px-2.5 py-1.5 text-left transition-colors hover:bg-tint max-w-70"
           onClick={handleClick}
         >
-          <div className="shrink-0 text-zinc-400">
+          <div className="shrink-0 text-ink-muted">
             <LinkBackwardIcon width={19} height={19} />
           </div>
 
           <div className="flex flex-col gap-0.5 overflow-hidden">
-            <span className="text-xs text-zinc-400 font-semibold">
+            <span className="text-xs text-ink-muted font-semibold">
               {replyToMessage.role === "user" ? "You" : "GAIA"}
             </span>
-            <span className="truncate text-sm text-zinc-200">
+            <span className="truncate text-sm text-ink">
               {truncateContent(replyToMessage.content, 40)}
             </span>
           </div>
@@ -134,19 +134,19 @@ const SelectedReplyIndicator: React.FC<SelectedReplyIndicatorProps> = ({
               damping: 20,
               stiffness: 300,
             }}
-            className="relative flex mt-2 w-full items-center cursor-pointer justify-between rounded-2xl px-3 py-2 hover:bg-zinc-700/70 border-dashed border-zinc-500 bg-zinc-700/40 border group overflow-hidden"
+            className="relative flex mt-2 w-full items-center cursor-pointer justify-between rounded-2xl px-3 py-2 hover:bg-control-hover border-dashed border-ink-ghost bg-control border group overflow-hidden"
             onClick={handleClick}
           >
             <div className="flex items-center gap-2">
-              <div className="shrink-0 text-zinc-400">
+              <div className="shrink-0 text-ink-muted">
                 <LinkBackwardIcon width={18} height={18} />
               </div>
 
               <div className="flex flex-col gap-0.5 overflow-hidden w-fit">
-                <span className="text-xs text-zinc-400 font-semibold">
+                <span className="text-xs text-ink-muted font-semibold">
                   {replyToMessage.role === "user" ? "You" : "GAIA"}
                 </span>
-                <span className="truncate text-sm text-zinc-200 w-fit">
+                <span className="truncate text-sm text-ink w-fit">
                   {truncateContent(replyToMessage.content)}
                 </span>
               </div>

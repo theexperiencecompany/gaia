@@ -14,6 +14,7 @@ import {
   WorkflowSquare05Icon,
   ZapIcon,
 } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { toneVariants } from "@shared/cards/tone";
 import { FIXED_LOCALE, formatDay } from "@shared/utils";
 import { useInView } from "motion/react";
@@ -53,11 +54,11 @@ function DemoBaseCard({
       <div className="flex flex-shrink-0 items-center justify-between px-4 py-3">
         <div className="flex items-center gap-2">
           {icon}
-          <h3 className="font-medium text-zinc-300">{title}</h3>
+          <h3 className="font-medium text-ink-body">{title}</h3>
         </div>
       </div>
       <div className="h-full flex-1 px-4 pb-4">
-        <div className="h-full max-h-[40vh] min-h-[40vh] w-full overflow-y-auto rounded-2xl bg-zinc-900/80">
+        <div className="h-full max-h-[40vh] min-h-[40vh] w-full overflow-y-auto rounded-2xl bg-panel">
           {children}
         </div>
       </div>
@@ -69,7 +70,7 @@ function DemoEmailsCard() {
   return (
     <DemoBaseCard
       title="Unread emails"
-      icon={<InboxUnreadIcon className="h-6 w-6 text-zinc-500" />}
+      icon={<InboxUnreadIcon className="h-6 w-6 text-ink-faint" />}
     >
       <ScrollShadow className="h-full">
         {DUMMY_EMAILS.map((email) => {
@@ -78,18 +79,18 @@ function DemoEmailsCard() {
           return (
             <div
               key={email.id}
-              className="flex cursor-pointer items-start gap-3 border-b border-zinc-800/50 px-4 py-3 transition-colors hover:bg-zinc-800/50"
+              className="flex cursor-pointer items-start gap-3 border-b border-line px-4 py-3 transition-colors hover:bg-tint"
             >
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-medium text-zinc-200 truncate">
+                  <span className="text-sm font-medium text-ink truncate">
                     {fromName}
                   </span>
-                  <span className="text-xs text-zinc-500 shrink-0">
+                  <span className="text-xs text-ink-faint shrink-0">
                     {timeAgo}
                   </span>
                 </div>
-                <p className="mt-0.5 text-sm text-zinc-400 line-clamp-1">
+                <p className="mt-0.5 text-sm text-ink-muted line-clamp-1">
                   {email.subject}
                 </p>
               </div>
@@ -114,7 +115,7 @@ function DemoEventsCard() {
   return (
     <DemoBaseCard
       title="Upcoming events"
-      icon={<CalendarUpload01Icon className="h-6 w-6 text-zinc-500" />}
+      icon={<CalendarUpload01Icon className="h-6 w-6 text-ink-faint" />}
     >
       <div className="space-y-6 p-4">
         {Object.entries(eventsByDay).map(([dateString, events], index) => {
@@ -126,7 +127,7 @@ function DemoEventsCard() {
               <div className="w-1/5 flex-shrink-0">
                 <div className="sticky top-0 z-10 px-2 pt-1">
                   <span
-                    className={`text-sm ${index === 0 ? "text-accent" : "text-zinc-400"}`}
+                    className={`text-sm ${index === 0 ? "text-accent" : "text-ink-muted"}`}
                   >
                     {label}
                   </span>
@@ -136,7 +137,7 @@ function DemoEventsCard() {
                 {events.map((event) => {
                   const color =
                     DUMMY_CALENDARS.find((c) => c.id === event.calendarId)
-                      ?.backgroundColor || "#00bbff";
+                      ?.backgroundColor || "var(--color-accent)";
                   const startTime = formatEventTime(
                     event.start.dateTime || "",
                     event.end.dateTime || "",
@@ -145,20 +146,20 @@ function DemoEventsCard() {
                   return (
                     <div
                       key={event.id}
-                      className="relative flex cursor-pointer items-start gap-2 rounded-lg p-2 pl-5 transition-colors hover:bg-zinc-700/30"
-                      style={{ backgroundColor: `${color}10` }}
+                      className="relative flex cursor-pointer items-start gap-2 rounded-lg p-2 pl-5 transition-colors hover:bg-tint bg-picked-soft"
+                      style={{ "--picked": color }}
                     >
                       <div className="absolute top-0 left-1 flex h-full items-center">
                         <div
-                          className="mt-0.5 h-[80%] w-1 flex-shrink-0 rounded-full"
-                          style={{ backgroundColor: color }}
+                          className="mt-0.5 h-[80%] w-1 flex-shrink-0 rounded-full bg-picked"
+                          style={{ "--picked": color }}
                         />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="text-base leading-tight font-medium text-white">
+                        <div className="text-base leading-tight font-medium text-ink-strong">
                           {event.summary}
                         </div>
-                        <div className="mt-0.5 text-xs text-zinc-400">
+                        <div className="mt-0.5 text-xs text-ink-muted">
                           {startTime}
                         </div>
                       </div>
@@ -176,31 +177,31 @@ function DemoEventsCard() {
 
 function DemoTodosCard() {
   const priorityColors: Record<string, string> = {
-    high: "border-red-500",
-    medium: "border-yellow-500",
-    low: "border-blue-500",
+    high: "border-tag-red",
+    medium: "border-tag-yellow",
+    low: "border-tag-blue",
   };
 
   return (
     <DemoBaseCard
       title="Inbox Todos"
-      icon={<CheckmarkCircle02Icon className="h-6 w-6 text-zinc-500" />}
+      icon={<CheckmarkCircle02Icon className="h-6 w-6 text-ink-faint" />}
     >
       <div className="space-y-0">
         {DUMMY_TODOS.map((todo) => (
           <div
             key={todo.id}
-            className="flex cursor-pointer items-start gap-3 px-4 py-3 transition-colors hover:bg-zinc-700/30"
+            className="flex cursor-pointer items-start gap-3 px-4 py-3 transition-colors hover:bg-tint"
           >
             <div
-              className={`mt-1 h-4 w-4 shrink-0 rounded-full border-2 border-dashed ${priorityColors[todo.priority] || "border-zinc-600"}`}
+              className={`mt-1 h-4 w-4 shrink-0 rounded-full border-2 border-dashed ${priorityColors[todo.priority] || "border-line-strong"}`}
             />
             <div className="min-w-0 flex-1">
-              <h4 className="text-sm font-medium text-white line-clamp-1">
+              <h4 className="text-sm font-medium text-ink-strong line-clamp-1">
                 {todo.title}
               </h4>
               {todo.description && (
-                <p className="mt-0.5 text-xs text-zinc-500 line-clamp-1">
+                <p className="mt-0.5 text-xs text-ink-faint line-clamp-1">
                   {todo.description}
                 </p>
               )}
@@ -240,7 +241,7 @@ function DemoWorkflowsCard() {
   return (
     <DemoBaseCard
       title="Workflows"
-      icon={<WorkflowSquare05Icon className="h-6 w-6 text-zinc-500" />}
+      icon={<WorkflowSquare05Icon className="h-6 w-6 text-ink-faint" />}
     >
       <div className="space-y-2 p-4">
         {DUMMY_WORKFLOWS.map((workflow) => {
@@ -250,7 +251,12 @@ function DemoWorkflowsCard() {
           return (
             <div
               key={workflow.id}
-              className="flex cursor-pointer items-center gap-3 rounded-2xl bg-zinc-800/50 p-3 transition-colors hover:bg-zinc-700/50"
+              className={surfaceVariants({
+                tone: "panel",
+                size: "sm",
+                className:
+                  "flex cursor-pointer items-center gap-3 transition-colors hover:bg-card-hover",
+              })}
             >
               <div className="relative flex h-10 shrink-0 items-center justify-center">
                 <div className="flex min-h-8 items-center -space-x-1.5">
@@ -272,10 +278,10 @@ function DemoWorkflowsCard() {
                 </div>
               </div>
               <div className="min-w-0 flex-1">
-                <h4 className="font-medium text-white line-clamp-1">
+                <h4 className="font-medium text-ink-strong line-clamp-1">
                   {workflow.title}
                 </h4>
-                <p className="mt-0.5 text-xs text-zinc-400 line-clamp-1">
+                <p className="mt-0.5 text-xs text-ink-muted line-clamp-1">
                   {workflow.description}
                 </p>
               </div>
@@ -291,7 +297,7 @@ function DemoGoalsCard() {
   return (
     <DemoBaseCard
       title="Goals"
-      icon={<Target02Icon className="h-6 w-6 text-zinc-500" />}
+      icon={<Target02Icon className="h-6 w-6 text-ink-faint" />}
     >
       <div className="space-y-0">
         {DUMMY_GOALS.map((goal) => {
@@ -304,14 +310,14 @@ function DemoGoalsCard() {
           return (
             <div
               key={goal.id}
-              className="flex cursor-pointer items-start gap-3 p-4 transition-colors hover:bg-zinc-700/30"
+              className="flex cursor-pointer items-start gap-3 p-4 transition-colors hover:bg-tint"
             >
               <div className="min-w-0 flex-1">
-                <h4 className="text-base font-medium text-white">
+                <h4 className="text-base font-medium text-ink-strong">
                   {goal.title}
                 </h4>
                 {goal.description && (
-                  <p className="mt-1 text-xs text-zinc-400 line-clamp-2">
+                  <p className="mt-1 text-xs text-ink-muted line-clamp-2">
                     {goal.description}
                   </p>
                 )}
@@ -319,12 +325,12 @@ function DemoGoalsCard() {
                   <div className="mt-2 flex items-center gap-2">
                     <div className="relative h-2 flex-1 rounded-full">
                       <div
-                        className="absolute top-0 left-0 z-[2] h-2 rounded-full bg-accent"
+                        className="absolute top-0 left-0 z-2 h-2 rounded-full bg-accent"
                         style={{ width: `${goal.progress}%` }}
                       />
-                      <div className="absolute top-0 left-0 h-2 w-full rounded-full bg-zinc-900" />
+                      <div className="absolute top-0 left-0 h-2 w-full rounded-full bg-panel" />
                     </div>
-                    <span className="text-xs text-zinc-400 min-w-[2.5rem]">
+                    <span className="text-xs text-ink-muted min-w-[2.5rem]">
                       {goal.progress}%
                     </span>
                   </div>
@@ -366,30 +372,30 @@ function DemoConversationsCard() {
   return (
     <DemoBaseCard
       title="Recent Conversations"
-      icon={<MessageMultiple02Icon className="h-6 w-6 text-zinc-500" />}
+      icon={<MessageMultiple02Icon className="h-6 w-6 text-ink-faint" />}
     >
       <div className="space-y-0">
         {DUMMY_CONVERSATIONS.map((conversation) => (
           <div
             key={conversation.conversation_id}
-            className="flex cursor-pointer items-start gap-3 p-4 transition-colors hover:bg-zinc-700/30"
+            className="flex cursor-pointer items-start gap-3 p-4 transition-colors hover:bg-tint"
           >
             <div className="min-w-0 flex-1 flex justify-between">
               <div>
                 <div className="flex items-start justify-between gap-2">
-                  <h4 className="text-base font-medium text-white line-clamp-1">
+                  <h4 className="text-base font-medium text-ink-strong line-clamp-1">
                     {conversation.title}
                   </h4>
                   {conversation.starred && (
                     <StarIcon
-                      className="flex-shrink-0 text-yellow-500"
+                      className="flex-shrink-0 text-tag-yellow"
                       width={14}
                       height={14}
                     />
                   )}
                 </div>
                 {conversation.description && (
-                  <p className="mt-1 text-xs text-zinc-400 line-clamp-2">
+                  <p className="mt-1 text-xs text-ink-muted line-clamp-2">
                     {conversation.description}
                   </p>
                 )}
@@ -467,32 +473,32 @@ export default function DemoDashboardView() {
 
   const sections = [
     {
-      icon: <Calendar03Icon className="w-7 h-7 text-blue-400" />,
+      icon: <Calendar03Icon className="w-7 h-7 text-tag-blue" />,
       count: 3,
       label: "meetings",
     },
     {
-      icon: <CheckmarkCircle02Icon className="w-7 h-7 text-emerald-400" />,
+      icon: <CheckmarkCircle02Icon className="w-7 h-7 text-tag-green" />,
       count: 4,
       label: "tasks due",
     },
     {
-      icon: <Alert01Icon className="w-7 h-7 text-red-500" />,
+      icon: <Alert01Icon className="w-7 h-7 text-tag-red" />,
       count: 1,
       label: "overdue task",
     },
     {
-      icon: <Mail01Icon className="w-7 h-7 text-sky-400" />,
+      icon: <Mail01Icon className="w-7 h-7 text-tag-blue" />,
       count: 5,
       label: "unread emails",
     },
     {
-      icon: <ZapIcon className="w-7 h-7 text-amber-500" />,
+      icon: <ZapIcon className="w-7 h-7 text-tag-yellow" />,
       count: 2,
       label: "workflows",
     },
     {
-      icon: <Target02Icon className="w-7 h-7 text-indigo-500" />,
+      icon: <Target02Icon className="w-7 h-7 text-tag-indigo" />,
       count: 3,
       label: "goals",
     },
@@ -522,21 +528,21 @@ export default function DemoDashboardView() {
         className="flex flex-col p-3 mb-10 space-y-1"
       >
         <div className="flex items-center gap-3 mb-5">
-          <h2 className="text-4xl font-medium text-zinc-700">Good morning</h2>
-          <h1 className="font-medium text-4xl text-zinc-700">
+          <h2 className="text-4xl font-medium text-ink-ghost">Good morning</h2>
+          <h1 className="font-medium text-4xl text-ink-ghost">
             Aryan
             <span className="ml-4">:)</span>
           </h1>
         </div>
 
         <div className="flex flex-col gap-1">
-          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-2 text-3xl text-zinc-500">
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-2 text-3xl text-ink-faint">
             <span>You have</span>
             {firstLine.map((section, index) => (
               <span key={section.label}>
                 <span className="inline-flex items-center gap-1.5">
                   {section.icon}
-                  <span className="font-medium text-white">
+                  <span className="font-medium text-ink-strong">
                     {section.count}
                   </span>
                   <span>{section.label}</span>
@@ -546,12 +552,12 @@ export default function DemoDashboardView() {
               </span>
             ))}
           </div>
-          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-2 text-3xl text-zinc-500">
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-2 text-3xl text-ink-faint">
             {secondLine.map((section, index) => (
               <span key={section.label}>
                 <span className="inline-flex items-center gap-1.5">
                   {section.icon}
-                  <span className="font-medium text-white">
+                  <span className="font-medium text-ink-strong">
                     {section.count}
                   </span>
                   <span>{section.label}</span>

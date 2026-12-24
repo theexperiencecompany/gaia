@@ -12,11 +12,13 @@
 "use client";
 
 import { ListBox, NumberField, Select, Tabs } from "@heroui/react";
+import { surfaceVariants } from "@shared/cards/surface";
 import { toneVariants } from "@shared/cards/tone";
 import { useState } from "react";
 import { fieldVariants } from "@/components/shared/fieldVariants";
 import { GaiaListBoxItem } from "@/components/shared/GaiaListBoxItem";
 import { GaiaSelectValue } from "@/components/shared/GaiaSelectValue";
+import { tabsVariants } from "@/components/shared/tabsVariants";
 
 const UNIT_FACTOR = { minutes: 1, hours: 60, days: 1440 } as const;
 type TimeUnit = keyof typeof UNIT_FACTOR;
@@ -57,6 +59,8 @@ interface IntervalPickerProps {
   presets?: number[];
   maxMinutes?: number;
 }
+
+const TABS = tabsVariants({ variant: "solid" });
 
 export function IntervalPicker({
   value,
@@ -101,7 +105,12 @@ export function IntervalPicker({
       >
         <Tabs.List
           aria-label="Interval"
-          className="rounded-xl bg-zinc-800/60 p-1"
+          className={surfaceVariants({
+            tone: "panel",
+            size: "sm",
+            pad: "none",
+            className: "p-1",
+          })}
         >
           {presets.map((p) => (
             <Tabs.Tab
@@ -109,22 +118,24 @@ export function IntervalPicker({
               id={String(p)}
               className={toneVariants({
                 tone: "muted",
-                className: "font-medium data-[selected=true]:text-white",
+                selectedTone: "strong",
+                className: "font-medium",
               })}
             >
               {presetLabel(p)}
-              <Tabs.Indicator className="rounded-lg bg-zinc-700 shadow-sm" />
+              <Tabs.Indicator className={TABS.tabIndicator()} />
             </Tabs.Tab>
           ))}
           <Tabs.Tab
             id="custom"
             className={toneVariants({
               tone: "muted",
-              className: "font-medium data-[selected=true]:text-white",
+              selectedTone: "strong",
+              className: "font-medium",
             })}
           >
             Custom
-            <Tabs.Indicator className="rounded-lg bg-zinc-700 shadow-sm" />
+            <Tabs.Indicator className={TABS.tabIndicator()} />
           </Tabs.Tab>
         </Tabs.List>
       </Tabs>

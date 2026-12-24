@@ -10,9 +10,8 @@ export function WaveSpinnerSquare() {
               <div
                 // biome-ignore lint/suspicious/noArrayIndexKey: static array for spinner
                 key={idx}
-                className="w-1.5 h-1.5"
+                className="w-1.5 h-1.5 bg-accent"
                 style={{
-                  backgroundColor: "#00bbff",
                   animation: "waveDiagTLAnimation 0.7s ease-out infinite",
                   animationDelay: `${delays[idx]}s`,
                 }}

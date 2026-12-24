@@ -36,7 +36,7 @@ export const IntegrationPermissionsModal = ({
           <Modal.Header className="flex-col items-start gap-1 pb-3">
             <Modal.Heading
               className={toneVariants({
-                tone: "strong",
+                tone: "ink",
                 className: "text-base font-semibold",
               })}
             >
@@ -44,7 +44,7 @@ export const IntegrationPermissionsModal = ({
             </Modal.Heading>
             {/* Someone opening this for the first time has no idea GAIA acts on
                 its own, which is the fact both cards below depend on. */}
-            <span className="text-sm font-normal text-zinc-400">
+            <span className="text-sm font-normal text-ink-muted">
               GAIA uses {name} on its own. Tell it when to stop and ask you
               first.
             </span>

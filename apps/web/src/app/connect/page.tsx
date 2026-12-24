@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import { trimTrailingSlashes } from "@shared/utils";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
@@ -28,8 +29,14 @@ export default async function ConnectLinkPage() {
   const action = `${trimTrailingSlashes(apiBaseUrl)}/integrations/connect-link`;
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-black p-4">
-      <div className="w-full max-w-md rounded-3xl bg-zinc-900 p-8 text-center">
+    <div className="flex min-h-screen items-center justify-center bg-background p-4">
+      <div
+        className={surfaceVariants({
+          tone: "panel",
+          size: "lg",
+          className: "w-full max-w-md text-center",
+        })}
+      >
         {code ? (
           <ConnectLinkCard code={code} action={action} />
         ) : (

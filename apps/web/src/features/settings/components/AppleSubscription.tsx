@@ -1,6 +1,7 @@
 "use client";
 
 import { Chip } from "@heroui/react";
+import { surfaceVariants } from "@shared/cards/surface";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import type { UserSubscriptionStatus } from "@/features/pricing/api/pricingApi";
 import { usePricing } from "@/features/pricing/hooks/usePricing";
@@ -26,11 +27,19 @@ export function AppleSubscription({
 
   return (
     <SettingsPage>
-      <div className="rounded-2xl bg-zinc-900/60 px-5 py-4">
+      <div
+        className={surfaceVariants({
+          tone: "panel",
+          pad: "none",
+          className: "px-5 py-4",
+        })}
+      >
         <div className="flex items-start justify-between">
           <div>
-            <p className="text-xs font-medium text-zinc-500">Current Plan</p>
-            <p className="mt-1 text-2xl font-semibold text-white">GAIA Pro</p>
+            <p className="text-xs font-medium text-ink-faint">Current Plan</p>
+            <p className="mt-1 text-2xl font-semibold text-ink-strong">
+              GAIA Pro
+            </p>
           </div>
           <Chip
             color={summary.statusColor}
@@ -42,9 +51,9 @@ export function AppleSubscription({
           </Chip>
         </div>
         {summary.priceLine && (
-          <p className="mt-3 text-sm text-zinc-400">{summary.priceLine}</p>
+          <p className="mt-3 text-sm text-ink-muted">{summary.priceLine}</p>
         )}
-        <p className="mt-3 text-sm text-zinc-400">{summary.explanation}</p>
+        <p className="mt-3 text-sm text-ink-muted">{summary.explanation}</p>
       </div>
 
       <SettingsSection title="Actions">

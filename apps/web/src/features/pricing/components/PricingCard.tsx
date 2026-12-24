@@ -74,15 +74,13 @@ export function PricingCard({
     <div
       className={[
         "relative flex h-full w-full flex-col overflow-hidden rounded-3xl",
-        "bg-zinc-800/50 backdrop-blur-lg",
+        "bg-pane backdrop-blur-lg",
         className,
       ]
         .filter(Boolean)
         .join(" ")}
     >
-      {isPro && (
-        <ShineBorder borderWidth={1} shineColor={["#00bbff", "#A7F3FF"]} />
-      )}
+      {isPro && <ShineBorder borderWidth={1} />}
       {hideHeader ? (
         <div className="pt-6" />
       ) : (

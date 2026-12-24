@@ -21,15 +21,15 @@ import { useTodoData } from "@/features/todo/hooks/useTodoData";
 import { priorityTextColors } from "@/features/todo/utils/priorityColors";
 import { usePathname } from "@/i18n/navigation";
 import { track } from "@/lib/analytics";
-import { cn } from "@/lib/utils";
 import { Priority } from "@/types/features/todoTypes";
-import { accordionItemStyles } from "../constants";
+import { SIDEBAR_HEADING_CLASS } from "../constants";
 
 const HighPriorityIcon = () => (
   <Flag02Icon
     width={18}
     height={18}
-    style={{ color: priorityTextColors[Priority.HIGH] }}
+    className="text-picked"
+    style={{ "--picked": priorityTextColors[Priority.HIGH] }}
   />
 );
 
@@ -37,7 +37,8 @@ const MediumPriorityIcon = () => (
   <Flag02Icon
     width={18}
     height={18}
-    style={{ color: priorityTextColors[Priority.MEDIUM] }}
+    className="text-picked"
+    style={{ "--picked": priorityTextColors[Priority.MEDIUM] }}
   />
 );
 
@@ -45,7 +46,8 @@ const LowPriorityIcon = () => (
   <Flag02Icon
     width={18}
     height={18}
-    style={{ color: priorityTextColors[Priority.LOW] }}
+    className="text-picked"
+    style={{ "--picked": priorityTextColors[Priority.LOW] }}
   />
 );
 
@@ -54,7 +56,7 @@ const LabelTagIcon = () => <Tag01Icon width={18} height={18} />;
 function ProjectIcon({ color }: Readonly<{ color?: string }>) {
   return (
     <div className="flex items-center">
-      <Folder02Icon className="w-[20px]" style={{ color }} />
+      <Folder02Icon className="w-5 text-picked" style={{ "--picked": color }} />
     </div>
   );
 }
@@ -119,13 +121,13 @@ function SidebarSection({
         fullWidth
         className="justify-start text-start text-sm"
         variant={activeItem === item.href ? "tertiary" : "ghost"}
-        tone={activeItem === item.href ? "dim" : "faint"}
-        hoverTone={activeItem === item.href ? "none" : "dim"}
+        tone={activeItem === item.href ? "body" : "faint"}
+        hoverTone={activeItem === item.href ? "none" : "body"}
         inset="tight"
         size="sm"
         onPress={() => onItemClick(item)}
       >
-        <item.icon className="w-[20px]" color={item.iconColor} />
+        <item.icon className="w-5" color={item.iconColor} />
         {item.label}
         {item.count !== undefined && (
           <span className="ml-auto text-xs">{item.count}</span>
@@ -141,7 +143,7 @@ function SidebarSection({
       );
     } else {
       sectionBody = (
-        <div className="text-center text-xs text-zinc-500 italic">
+        <div className="text-center text-xs text-ink-faint italic">
           {emptyState.message}
         </div>
       );
@@ -152,7 +154,7 @@ function SidebarSection({
     <div className="pb-1">
       {title && (
         <div className="mb-1 flex items-center justify-between">
-          <span className={cn(accordionItemStyles.trigger)}>{title}</span>
+          <span className={SIDEBAR_HEADING_CLASS}>{title}</span>
           {action}
         </div>
       )}
@@ -272,25 +274,9 @@ export default function TodoSidebar() {
         <TodoModal mode="add" />
 
         {/* TODO: fix implementation on backend then integrate. */}
-        {/* <form onSubmit={handleSearch} className="mb-4">
-          <Input
-            placeholder="search tasks..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            startContent={
-              <SearchIcon className="h-4 w-4 text-zinc-500" />
-            }
-            size="sm"
-            radius="sm"
-            classNames={{
-              input: "text-xs",
-              inputWrapper: "h-8",
-            }}
-          />
-        </form> */}
 
         {isInitialLoad && loading ? (
-          <div className="flex h-[400px] w-full items-center justify-center">
+          <div className="flex h-100 w-full items-center justify-center">
             <Spinner />
           </div>
         ) : (

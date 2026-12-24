@@ -138,7 +138,7 @@ function DemoCta({ platform }: Readonly<{ platform: ChatPlatform }>) {
   const { label, href, accent } = DEMO_CTA[platform];
   return (
     <SiteLink href={href} className="chat-bubble-pop mt-1 w-fit">
-      <RaisedButton color={accent} size="sm" className="px-4 text-sm">
+      <RaisedButton tone="picked" style={{ "--picked": accent }} size="sm">
         <DemoCtaIcon platform={platform} color="currentColor" />
         {label}
       </RaisedButton>
@@ -580,6 +580,7 @@ function IMessageDemo({
   const scrollRef = useAutoScroll(messages);
   return (
     <div
+      data-replica
       className={cn("flex h-full flex-col", className)}
       style={{ background: "#ffffff", fontFamily: SF_STACK, color: "#000" }}
     >
@@ -762,7 +763,7 @@ function IMessageDemo({
             <button
               type="button"
               aria-label="Audio"
-              className="chat-demo-tap size-6 ml-2 flex cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-black/[0.06]"
+              className="chat-demo-tap size-6 ml-2 flex cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-scrim/[0.06]"
               style={{ color: "rgba(60,60,67,0.7)" }}
             >
               <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
@@ -820,6 +821,7 @@ function WhatsAppDemo({
 
   return (
     <div
+      data-replica
       className={cn("flex h-full flex-col", className)}
       style={{ background: bg, fontFamily: SF_STACK, color: textColor }}
     >
@@ -1000,7 +1002,7 @@ function WhatsAppDemo({
           <button
             type="button"
             aria-label="Camera"
-            className="chat-demo-tap size-8 flex cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-black/[0.06]"
+            className="chat-demo-tap size-8 flex cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-scrim/[0.06]"
             style={{ color: "#3C3C43" }}
           >
             <CameraIcon />
@@ -1034,7 +1036,7 @@ function WhatsAppDemo({
             <button
               type="button"
               aria-label="Emoji"
-              className="chat-demo-tap size-6 flex shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-black/[0.06]"
+              className="chat-demo-tap size-6 flex shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-scrim/[0.06]"
               style={{ color: "#8E8E93" }}
             >
               <EmojiIcon size={18} />
@@ -1043,7 +1045,7 @@ function WhatsAppDemo({
           <button
             type="button"
             aria-label="Voice message"
-            className="chat-demo-tap size-8 flex cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-black/[0.06]"
+            className="chat-demo-tap size-8 flex cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-scrim/[0.06]"
             style={{ color: "#3C3C43" }}
           >
             <MicIcon />
@@ -1189,6 +1191,7 @@ function TelegramDemo({
 
   return (
     <div
+      data-replica
       className={cn("flex h-full flex-col", className)}
       style={{ fontFamily: SF_STACK, color: textColor, background: chromeBg }}
     >
@@ -1339,7 +1342,7 @@ function TelegramDemo({
           <button
             type="button"
             aria-label="Attach"
-            className="chat-demo-tap size-7.5 flex cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-black/[0.06]"
+            className="chat-demo-tap size-7.5 flex cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-scrim/[0.06]"
             style={{ color: accent }}
           >
             <AttachmentIcon />
@@ -1373,7 +1376,7 @@ function TelegramDemo({
             <button
               type="button"
               aria-label="Emoji"
-              className="chat-demo-tap size-6 flex shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-black/[0.06]"
+              className="chat-demo-tap size-6 flex shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-scrim/[0.06]"
               style={{ color: metaColor }}
             >
               <EmojiIcon size={18} />
@@ -1382,7 +1385,7 @@ function TelegramDemo({
           <button
             type="button"
             aria-label="Voice"
-            className="chat-demo-tap size-7.5 flex cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-black/[0.06]"
+            className="chat-demo-tap size-7.5 flex cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-scrim/[0.06]"
             style={{ color: accent }}
           >
             <MicIcon />
@@ -1482,6 +1485,7 @@ function SlackDemo({
 
   return (
     <div
+      data-replica
       className={cn("flex h-full flex-col", className)}
       style={{
         background: colors.bg,
@@ -1563,7 +1567,7 @@ function SlackHeader({
         <button
           type="button"
           aria-label="Activity"
-          className="chat-demo-tap size-8 flex cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-black/[0.06]"
+          className="chat-demo-tap size-8 flex cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-scrim/[0.06]"
         >
           <svg
             width="22"
@@ -1578,7 +1582,7 @@ function SlackHeader({
         <button
           type="button"
           aria-label="Search"
-          className="chat-demo-tap size-8 flex cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-black/[0.06]"
+          className="chat-demo-tap size-8 flex cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-scrim/[0.06]"
         >
           <svg
             width="22"
@@ -1895,7 +1899,7 @@ function SlackComposer({
               type="button"
               aria-label="Send"
               onClick={onComposerSend}
-              className="chat-demo-tap w-6 h-5.5 flex cursor-pointer items-center justify-center transition-colors hover:bg-black/[0.06] dark:hover:bg-white/[0.08]"
+              className="chat-demo-tap w-6 h-5.5 flex cursor-pointer items-center justify-center transition-colors hover:bg-scrim/[0.06] dark:hover:bg-gleam/[0.08]"
               style={{ color: muted }}
             >
               <svg width="14" height="14" viewBox="0 0 20 20" aria-hidden>
@@ -1914,7 +1918,7 @@ function SlackComposer({
             <button
               type="button"
               aria-label="Schedule"
-              className="chat-demo-tap w-5 h-5.5 flex cursor-pointer items-center justify-center transition-colors hover:bg-black/[0.06] dark:hover:bg-white/[0.08]"
+              className="chat-demo-tap w-5 h-5.5 flex cursor-pointer items-center justify-center transition-colors hover:bg-scrim/[0.06] dark:hover:bg-gleam/[0.08]"
               style={{ color: muted }}
             >
               <svg width="12" height="12" viewBox="0 0 20 20" aria-hidden>
@@ -1944,7 +1948,7 @@ function SlackToolbarButton({
     <button
       type="button"
       aria-label={label}
-      className="chat-demo-tap w-6.5 h-6 flex cursor-pointer items-center justify-center rounded transition-colors hover:bg-black/[0.06] dark:hover:bg-white/[0.08]"
+      className="chat-demo-tap w-6.5 h-6 flex cursor-pointer items-center justify-center rounded transition-colors hover:bg-scrim/[0.06] dark:hover:bg-gleam/[0.08]"
     >
       <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden>
         {children}
@@ -2054,6 +2058,7 @@ function DiscordDemo({
 
   return (
     <div
+      data-replica
       className={cn("flex h-full flex-col", className)}
       style={{ background: bg, color: fg, fontFamily: DISCORD_STACK }}
     >
@@ -2071,7 +2076,7 @@ function DiscordDemo({
           <button
             type="button"
             aria-label="Back"
-            className="chat-demo-tap size-7 flex cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-white/[0.06]"
+            className="chat-demo-tap size-7 flex cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-gleam/[0.06]"
             style={{ color: fg }}
           >
             <svg

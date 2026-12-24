@@ -1,6 +1,6 @@
 import Image from "next/image";
 import { Suspense } from "react";
-import ReactMarkdown, { type Components } from "react-markdown";
+import ReactMarkdown from "react-markdown";
 
 import JsonLd from "@/components/seo/JsonLd";
 import { AuthorTooltip } from "@/features/blog/components/AuthorTooltip";
@@ -34,43 +34,14 @@ const ABOUT_DATA: { content: string; authors: Author[] } = {
   ],
 };
 
-const ABOUT_MARKDOWN: Components = {
-  h1: ({ children }) => (
-    <h1 className="mb-6 text-center text-3xl font-bold">{children}</h1>
-  ),
-  h2: ({ children }) => (
-    <h2 className="mt-8 mb-4 text-2xl font-semibold">{children}</h2>
-  ),
-  h3: ({ children }) => (
-    <h3 className="mt-6 mb-3 text-xl font-semibold">{children}</h3>
-  ),
-  p: ({ children }) => (
-    <p className="mb-4 text-left text-lg font-light tracking-tight text-zinc-300">
-      {children}
-    </p>
-  ),
-  ul: ({ children }) => (
-    <ul className="mb-4 ml-6 list-disc space-y-2">{children}</ul>
-  ),
-  li: ({ children }) => <li className="text-zinc-300">{children}</li>,
-  strong: ({ children }) => (
-    <strong className="font-semibold text-foreground">{children}</strong>
-  ),
-  a: ({ href, children }) => (
-    <a className="cursor-pointer text-accent hover:underline" href={href}>
-      {children}
-    </a>
-  ),
-};
-
-export default function About() {
+export default async function About() {
   const aboutPageSchema = generateAboutPageSchema();
   const logo = getImageDimensions("/images/logos/logo.webp");
 
   return (
     <>
       <JsonLd data={aboutPageSchema} />
-      <div className="flex min-h-screen w-screen justify-center bg-black px-6 py-28">
+      <div className="flex min-h-screen w-screen justify-center bg-background px-6 py-28">
         <div className="fixed top-0 left-0 z-0 flex h-screen w-full items-center justify-center opacity-5">
           <Image
             src="/images/logos/logo.webp"
@@ -101,7 +72,7 @@ export default function About() {
                 height={80}
               />
             </div>
-            <div className="prose prose-zinc dark:prose-invert max-w-2xl">
+            <div className="max-w-2xl">
               <ReactMarkdown components={ABOUT_MARKDOWN}>
                 {ABOUT_DATA.content}
               </ReactMarkdown>
@@ -119,7 +90,7 @@ export default function About() {
                 />
               ))}
             </div>
-            <div className="text-zinc-400">
+            <div className="text-ink-muted">
               Founders, The Experience Company
             </div>
           </div>

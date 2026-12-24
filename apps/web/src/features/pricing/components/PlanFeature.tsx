@@ -30,7 +30,7 @@ const FAN_ROTATIONS: Record<number, string[]> = {
   5: ["-rotate-12", "-rotate-6", "rotate-0", "rotate-6", "rotate-12"],
 };
 
-const STACK_ORDER = ["z-[1]", "z-[2]", "z-[3]", "z-[4]", "z-[5]"];
+const STACK_ORDER = ["z-1", "z-2", "z-3", "z-4", "z-5"];
 
 interface PlatformRun {
   platforms: BotPlatform[];
@@ -81,7 +81,7 @@ function PlatformIcons({ platforms }: Readonly<PlatformIconsProps>) {
           width={18}
           height={18}
           aria-hidden
-          className="inline-block size-[18px] shrink-0 rounded-[5px]"
+          className="inline-block size-4.5 shrink-0 rounded-md"
         />
         {BOT_PLATFORM_LABELS[platform]}
       </span>
@@ -110,7 +110,7 @@ function PlatformIcons({ platforms }: Readonly<PlatformIconsProps>) {
               height={icon.height}
               sizes="48px"
               aria-hidden
-              className="absolute inset-0 h-full w-full object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.55)] transition hover:-translate-y-0.5 hover:scale-110"
+              className="absolute inset-0 h-full w-full object-contain transition hover:-translate-y-0.5 hover:scale-110"
             />
           </span>
         );
@@ -127,13 +127,11 @@ export function PlanFeature({ feature }: Readonly<PlanFeatureProps>) {
   const { segments, runs } = parseFeature(feature);
 
   if (runs.length === 0) {
-    return (
-      <span className="text-zinc-300 sm:whitespace-nowrap">{feature}</span>
-    );
+    return <span className="text-ink-body">{feature}</span>;
   }
 
   return (
-    <span className="text-zinc-300">
+    <span className="text-ink-body">
       {segments[0]}
       {runs.map(({ platforms, at }, index) => (
         <span key={at}>

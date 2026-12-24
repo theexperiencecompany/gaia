@@ -41,14 +41,13 @@ function AddButton({
 }: Readonly<AddButtonProps>) {
   if (alreadyHasIntegration) {
     return (
-      <RaisedButton color="#00bbff" className="shrink-0" onClick={onView}>
+      <RaisedButton className="shrink-0" onClick={onView}>
         View Integration
       </RaisedButton>
     );
   }
   return (
     <RaisedButton
-      color="#00bbff"
       className="shrink-0"
       onClick={onAdd}
       disabled={isAdding || isAdded}
@@ -78,7 +77,7 @@ export function IntegrationHeader({
               },
               integration.iconUrl || undefined,
             ) || (
-              <div className="flex h-16 w-16 aspect-square items-center justify-center rounded-xl bg-zinc-700 font-medium text-zinc-300">
+              <div className="flex h-16 w-16 aspect-square items-center justify-center rounded-xl bg-control font-medium text-ink-body">
                 <PackageOpenIcon width={48} height={48} />
               </div>
             )}
@@ -87,7 +86,7 @@ export function IntegrationHeader({
             {integration.name}
           </h1>
         </div>
-        <p className="text-lg leading-relaxed text-zinc-500 max-w-5xl mt-6">
+        <p className="text-lg leading-relaxed text-ink-faint max-w-5xl mt-6">
           {integration.description ||
             `Connect ${integration.name} to your AI assistant and automate your ${integration.category} workflows.`}
         </p>

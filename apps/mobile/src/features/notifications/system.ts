@@ -1,4 +1,5 @@
 import type { PushData } from "@gaia/shared/api/generated";
+import { PUSH_ACTION } from "@gaia/shared/notifications/pushActions";
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 import { useConversationListStore } from "@/features/chat/chat-stores";
@@ -54,12 +55,44 @@ const CHANNELS = {
   "quiet-1": { name: "Quiet updates", importance: AndroidImportance.LOW },
 } as const;
 
-/** What iOS shows in place of the text while previews are hidden, by the server's PushCategory. */
+/**
+ * Every button opens the app, which finishes the action: expo-notifications tells an iPhone
+ * app nothing about a button that leaves it closed. The phone must be unlocked for any of them.
+ */
+const button = (
+  identifier: string,
+  buttonTitle: string,
+  extra: Pick<Notifications.NotificationAction, "options" | "textInput"> = {},
+): Notifications.NotificationAction => ({
+  identifier,
+  buttonTitle,
+  ...extra,
+  options: {
+    ...extra.options,
+    opensAppToForeground: true,
+    isAuthenticationRequired: true,
+  },
+});
+
+const REPLY = button(PUSH_ACTION.REPLY, "Reply", {
+  textInput: { submitButtonTitle: "Send", placeholder: "Message GAIA" },
+});
+
+/** By the server's PushCategory: its buttons, and what iOS shows in place of the text while previews are hidden. */
 const CATEGORIES = {
-  approval: "Needs your OK",
-  reminder: "Reminder",
-  reply: "New message",
-  plain: "Update",
+  approval: {
+    previewPlaceholder: "Needs your OK",
+    actions: [
+      button(PUSH_ACTION.APPROVE, "Approve"),
+      button(PUSH_ACTION.DENY, "Deny", { options: { isDestructive: true } }),
+    ],
+  },
+  reminder: {
+    previewPlaceholder: "Reminder",
+    actions: [button(PUSH_ACTION.SNOOZE, "Snooze 1 Hour"), REPLY],
+  },
+  reply: { previewPlaceholder: "New message", actions: [REPLY] },
+  plain: { previewPlaceholder: "Update", actions: [] },
 } as const;
 
 /** Tell the system about GAIA's kinds of notification, before the first one can arrive. */
@@ -74,11 +107,12 @@ export async function describeNotifications(): Promise<void> {
         }),
       ),
     );
-    return;
   }
   // One at a time: each call reads the system's list and writes it back whole.
-  for (const [id, previewPlaceholder] of Object.entries(CATEGORIES))
-    await Notifications.setNotificationCategoryAsync(id, [], {
+  for (const [id, { actions, previewPlaceholder }] of Object.entries(
+    CATEGORIES,
+  ))
+    await Notifications.setNotificationCategoryAsync(id, [...actions], {
       previewPlaceholder,
     });
 }
