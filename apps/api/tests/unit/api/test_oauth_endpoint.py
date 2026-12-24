@@ -20,7 +20,12 @@ from app.api.v1.endpoints.oauth import (
     _validate_mobile_redirect,
 )
 from app.config.settings import settings
-from app.constants.auth import MOBILE_DEEP_LINK, WOS_SESSION_COOKIE, WOS_SESSION_MAX_AGE_SECONDS
+from app.constants.auth import (
+    MOBILE_CONNECT_RETURN_PATH,
+    MOBILE_DEEP_LINK,
+    WOS_SESSION_COOKIE,
+    WOS_SESSION_MAX_AGE_SECONDS,
+)
 from app.constants.cache import LOGIN_STATE_TTL
 from app.constants.integrations import AccountConnectOutcome
 from app.constants.log_tags import LogTag
@@ -849,6 +854,59 @@ class TestComposioCallback:
         assert response.status_code == 307
         assert response.headers["location"] == f"{FRONTEND}/settings?oauth_error=failed"
         completed_connection.assert_not_awaited()
+
+    @pytest.mark.parametrize(
+        ("query", "completion", "ending"),
+        [
+            (
+                "status=success&connectedAccountId=acc1",
+                ConnectionCompleted(
+                    user_id=USER_ID,
+                    integration_id="gmail",
+                    provider="google",
+                    outcome=AccountConnectOutcome.ADDED,
+                ),
+                "oauth_success=true&integration=gmail&account_outcome=added",
+            ),
+            ("status=failed&error=access_denied", None, "oauth_error=cancelled"),
+            ("status=failed", None, "oauth_error=failed"),
+            (
+                "status=success&connectedAccountId=acc1",
+                ConnectionRejected(reason="account_limit"),
+                "oauth_error=account_limit",
+            ),
+            (
+                "status=success&connectedAccountId=acc1",
+                ConnectionRejected(reason="account_not_found"),
+                "oauth_error=failed",
+            ),
+            (
+                "status=success&connectedAccountId=acc1",
+                RuntimeError("composio is down"),
+                "oauth_error=failed",
+            ),
+        ],
+    )
+    async def test_a_connect_started_on_the_phone_always_ends_back_in_the_app(
+        self,
+        composio_state: AsyncMock,
+        completed_connection: AsyncMock,
+        client: AsyncClient,
+        query: str,
+        completion: ConnectionCompleted | ConnectionRejected | RuntimeError | None,
+        ending: str,
+    ):
+        composio_state.return_value = {
+            **composio_state.return_value,
+            "redirect_path": MOBILE_CONNECT_RETURN_PATH,
+        }
+        completed_connection.side_effect = [completion]
+
+        response = await client.get(
+            f"{OAUTH_BASE}/composio/callback?state=tok&{query}", follow_redirects=False
+        )
+
+        assert response.headers["location"] == f"gaiamobile://integrations/connected?{ending}"
 
     async def test_the_callback_consumes_the_state_token_it_was_given(
         self, composio_state: AsyncMock, completed_connection: AsyncMock, client: AsyncClient

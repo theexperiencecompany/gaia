@@ -11,6 +11,7 @@ from unittest.mock import ANY, AsyncMock, MagicMock, call, patch
 from httpx import AsyncClient
 import pytest
 
+from app.constants.auth import MOBILE_CONNECT_RETURN_PATH
 from app.constants.integrations import NOT_SET_UP_ON_INSTANCE
 from app.constants.log_tags import LogTag
 from app.constants.mcp import MCP_OAUTH_CALLBACK_PATH
@@ -342,7 +343,7 @@ class TestConnectIntegration:
         ):
             resp = await client.post(
                 f"{API}/connect/github",
-                json={"redirect_path": "/integrations", "account_id": "ca_expired"},
+                json={"return_to": "phone", "account_id": "ca_expired"},
             )
         assert resp.status_code == 200
         assert resp.json() == {
@@ -359,7 +360,7 @@ class TestConnectIntegration:
             integration_id="github",
             integration_name="GitHub",
             provider="GITHUB",
-            redirect_path="/integrations",
+            redirect_path=MOBILE_CONNECT_RETURN_PATH,
             reconnect_account_id="ca_expired",
         )
         mock_capture.assert_called_once_with(

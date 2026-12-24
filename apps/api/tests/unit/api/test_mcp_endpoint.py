@@ -15,6 +15,7 @@ import pytest
 
 from app.api.v1.dependencies.oauth_dependencies import get_optional_user
 from app.api.v1.endpoints.mcp import mcp_oauth_callback
+from app.constants.auth import MOBILE_CONNECT_RETURN_PATH
 from app.constants.log_tags import LogTag
 from app.services.mcp import mcp_token_store
 from app.services.mcp.mcp_token_store import MCPTokenStore
@@ -309,6 +310,20 @@ class TestMCPOAuthCallback:
             resp.headers["location"]
             == "http://frontend/settings/integrations?id=github&status=connected&name=GitHub"
         )
+
+    async def test_a_connect_started_on_the_phone_ends_back_in_the_app(
+        self, client: AsyncClient
+    ) -> None:
+        state = f"tok:github:{MOBILE_CONNECT_RETURN_PATH}"
+        with _callback_seams(_mcp_client(), _resolved("GitHub")):
+            connected = await client.get(
+                CALLBACK_URL, params={"state": state, "code": "code1"}, follow_redirects=False
+            )
+            failed = await client.get(CALLBACK_URL, params={"state": state}, follow_redirects=False)
+
+        app = "gaiamobile://integrations/connected?id=github"
+        assert connected.headers["location"] == f"{app}&status=connected&name=GitHub"
+        assert failed.headers["location"] == f"{app}&status=failed&error=missing_code"
 
     async def test_success_defaults_the_redirect_path_and_name(self, client: AsyncClient) -> None:
         # Two-part state: no redirect path. Unresolvable integration: the id

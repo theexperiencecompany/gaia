@@ -14,6 +14,7 @@ from typing import TypedDict, cast
 
 from pydantic import TypeAdapter, ValidationError
 
+from app.constants.auth import MOBILE_CONNECT_DEEP_LINK, MOBILE_CONNECT_RETURN_PATH
 from app.constants.cache import STATE_KEY_PREFIX, STATE_TOKEN_TTL
 from app.constants.log_tags import LogTag
 from app.db.redis import redis_cache
@@ -138,6 +139,13 @@ async def validate_and_consume_oauth_state(
             error_type=type(e).__name__,
         )
         return None
+
+
+def connect_return_url(frontend_url: str, redirect_path: str) -> str:
+    """Return where a connect callback sends the browser: the web page at redirect_path, or the phone app."""
+    if redirect_path == MOBILE_CONNECT_RETURN_PATH:
+        return MOBILE_CONNECT_DEEP_LINK
+    return f"{frontend_url}{redirect_path}"
 
 
 def is_safe_redirect_path(path: str) -> bool:

@@ -1,0 +1,33 @@
+import { describe, expect, it } from "vitest";
+
+import { readConnectReturn, readIntegrationsPath } from "./connectReturn";
+
+const APP = "gaiamobile://integrations/connected";
+
+describe("readConnectReturn", () => {
+  it.each([
+    [
+      `${APP}?oauth_success=true&integration=gmail&account_outcome=added`,
+      "connected",
+    ],
+    [`${APP}?id=github&status=connected&name=GitHub`, "connected"],
+    [`${APP}?oauth_error=cancelled`, "dismissed"],
+    [`${APP}?oauth_error=account_limit`, "error"],
+    [`${APP}?id=github&status=failed&error=expired_state`, "error"],
+    [APP, "error"],
+  ])("reads %s as %s", (url, outcome) => {
+    expect(readConnectReturn(url)).toBe(outcome);
+  });
+});
+
+describe("readIntegrationsPath", () => {
+  it.each([
+    ["/integrations?connect=gmail", { connect: "gmail" }],
+    ["/integrations", { connect: null }],
+    ["/integrations?id=gmail", { connect: null }],
+    ["/integrations/gmail?connect=gmail", null],
+    ["/todos", null],
+  ])("reads %s", (path, target) => {
+    expect(readIntegrationsPath(path)).toEqual(target);
+  });
+});

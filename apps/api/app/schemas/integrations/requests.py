@@ -9,6 +9,7 @@ from typing import Literal, Self
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app.constants.auth import MOBILE_CONNECT_RETURN_PATH
 from app.helpers.mcp_helpers import dialable_mcp_server_url
 
 
@@ -78,11 +79,20 @@ class ConnectIntegrationRequest(BaseModel):
         default="/integrations",
         description="Frontend path to redirect after OAuth completes",
     )
+    return_to: Literal["web", "phone"] = Field(
+        "web",
+        description="Where the sign-in ends: the web page at redirect_path, or back in the phone app",
+    )
     bearer_token: str | None = Field(None)
     account_id: str | None = Field(
         None,
         description="An expired account to sign back in, in place, instead of adding one",
     )
+
+    @property
+    def return_path(self) -> str:
+        """The path the OAuth state carries to the callback."""
+        return MOBILE_CONNECT_RETURN_PATH if self.return_to == "phone" else self.redirect_path
 
 
 class ConnectLinkPreviewRequest(BaseModel):

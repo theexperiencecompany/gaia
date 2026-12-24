@@ -7,12 +7,14 @@ from unittest.mock import AsyncMock, PropertyMock, patch
 import fakeredis
 import pytest
 
+from app.constants.auth import MOBILE_CONNECT_RETURN_PATH
 from app.constants.cache import STATE_KEY_PREFIX, STATE_TOKEN_TTL
 from app.constants.log_tags import LogTag
 from app.db.redis import AsyncRedisCommands
 from app.models.oauth_models import OAuthStateData
 from app.services.oauth.oauth_state_service import (
     attach_connected_account,
+    connect_return_url,
     create_oauth_state,
     is_safe_redirect_path,
     validate_and_consume_oauth_state,
@@ -33,6 +35,18 @@ def mock_redis_client():
     with patch("app.services.oauth.oauth_state_service.redis_cache") as mock_cache:
         type(mock_cache).client = PropertyMock(return_value=mock_client)
         yield mock_client
+
+
+class TestConnectReturnUrl:
+    def test_a_phone_sign_in_returns_to_the_app(self) -> None:
+        assert (
+            connect_return_url("https://web.example", MOBILE_CONNECT_RETURN_PATH)
+            == "gaiamobile://integrations/connected"
+        )
+
+    @pytest.mark.parametrize("path", ["/integrations", f"{MOBILE_CONNECT_RETURN_PATH}/x"])
+    def test_any_other_path_stays_on_the_web(self, path: str) -> None:
+        assert connect_return_url("https://web.example", path) == f"https://web.example{path}"
 
 
 # ---------------------------------------------------------------------------
