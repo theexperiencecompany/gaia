@@ -11,6 +11,8 @@ import { createPassedSteps } from "../steps";
 import type { Answering, OnboardingPreview } from "./onboarding-previews";
 
 const QUICK_MS = 700;
+/** GAIA celebrates before the next step comes. */
+const PAID_MS = 1300;
 
 const wait = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -115,6 +117,29 @@ export function useFakePorts(
       },
     },
     plan: { state: planState, check },
+    planStore: preview.hasStore
+      ? {
+          offers: [
+            { length: "monthly", price: "$33.99" },
+            {
+              length: "yearly",
+              price: "$339.99",
+              perMonth: "$28.33",
+              saving: "2 months free",
+            },
+          ],
+          buy: async () => {
+            await wait(QUICK_MS);
+            if (preview.buyingFails) return "failed";
+            setTimeout(() => setPlanState("active"), PAID_MS);
+            return "bought";
+          },
+          restore: async () => {
+            await wait(QUICK_MS);
+            return "nothing";
+          },
+        }
+      : undefined,
     reach: {
       canAsk: async () => preview.canReach ?? false,
       accept: () => wait(QUICK_MS),

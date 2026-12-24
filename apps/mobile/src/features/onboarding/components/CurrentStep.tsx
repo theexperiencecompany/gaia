@@ -13,6 +13,7 @@ import { useStage } from "../stage";
 import { WORDS } from "../words";
 import { CustomiseStep } from "./CustomiseStep";
 import { InboxStep } from "./InboxStep";
+import { Paywall } from "./Paywall";
 import { JobStep, NeedsStep, SourceStep } from "./QuestionSteps";
 import { ReachStep } from "./ReachStep";
 import { StepFrame } from "./StepFrame";
@@ -29,7 +30,7 @@ interface StepProps {
 function PlanStep({
   flow: { state, answersSave },
   ports,
-  layout: { titleTop },
+  layout: { titleTop, scale },
 }: StepProps) {
   const planCheck = useAsking(ports.plan.check);
   if (!state.preferencesPersisted) {
@@ -51,6 +52,10 @@ function PlanStep({
       />
     );
   }
+  if (ports.plan.state === "none" && ports.planStore)
+    return (
+      <Paywall titleTop={titleTop} scale={scale} store={ports.planStore} />
+    );
   if (ports.plan.state === "none")
     return (
       <PaymentStep

@@ -7,6 +7,7 @@ import type {
 import type { ReportedOnboardingStep } from "@gaia/shared/onboarding/hooks/useStepReports";
 import type { OnboardingProgress } from "@gaia/shared/onboarding/state/persist";
 import type { OnboardingState } from "@gaia/shared/onboarding/state/types";
+import type { PlanStore } from "@/features/billing/offers";
 import type { UserProfile } from "@/lib/session";
 import type { PassedSteps } from "./steps";
 
@@ -49,6 +50,8 @@ export interface OnboardingPorts {
   report: (step: ReportedOnboardingStep) => Promise<unknown>;
   inbox: InboxPort;
   plan: PlanStatus;
+  /** What can be bought here; undefined where plans are not sold. */
+  planStore: PlanStore | undefined;
   reach: ReachPort;
   complete: (request: OnboardingRequest) => Promise<OnboardingResponse>;
   onFinished: () => void;

@@ -12,6 +12,8 @@ const MAX_WIDTH = 560;
 export interface StepFrameProps {
   titleTop: number;
   title: string;
+  /** One big sentence on two lines, instead of a title. */
+  isHeadline?: boolean;
   line?: string;
   /** What they answer with, under the title. */
   children?: ReactNode;
@@ -23,6 +25,7 @@ export interface StepFrameProps {
 export function StepFrame({
   titleTop,
   title,
+  isHeadline = false,
   line,
   children,
   footer,
@@ -52,10 +55,10 @@ export function StepFrame({
           <Animated.View entering={arrives(motion, 0)}>
             <Text
               accessibilityRole="header"
-              numberOfLines={1}
+              numberOfLines={isHeadline ? 2 : 1}
               adjustsFontSizeToFit
               maxFontSizeMultiplier={1.3}
-              style={styles.title}
+              style={[styles.title, isHeadline && styles.headline]}
             >
               {title}
             </Text>
@@ -100,6 +103,7 @@ const useStyles = themedStyles((colors) => ({
     letterSpacing: -0.8,
     textAlign: "center",
   },
+  headline: { fontSize: 32, lineHeight: 37, letterSpacing: -1.1 },
   line: {
     color: colors.textSecondary,
     fontFamily: fonts.regular,

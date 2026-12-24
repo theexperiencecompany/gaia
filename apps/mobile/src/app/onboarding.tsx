@@ -96,6 +96,7 @@ function Onboarding({ user, account }: OnboardingProps) {
           void cache.invalidateQueries({ queryKey: accountQuery.queryKey }),
         inbox,
         plan,
+        planStore: undefined,
         reach: reachPort,
         onFinished: () => void openChat(),
         onSignOut: () => void signOut(),

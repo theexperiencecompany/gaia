@@ -25,6 +25,9 @@ export interface OnboardingPreview {
   plan?: PlanStatus["state"];
   /** What the plan turns out to be when it is checked again. */
   planOnCheck?: PlanStatus["state"];
+  /** Plans can be bought, at made-up prices. */
+  hasStore?: boolean;
+  buyingFails?: boolean;
   /** The phone may still ask about notifications. */
   canReach?: boolean;
   /** How many times slower than real. The keyboard is the system's and keeps its own pace. */
@@ -74,7 +77,7 @@ export const ONBOARDING_PREVIEWS: readonly OnboardingPreview[] = [
     id: "all",
     title: "The whole way through",
     canReach: true,
-    planOnCheck: "active",
+    hasStore: true,
   },
   { id: "hello", title: "Hello" },
   { id: "job", title: "What do you do?", draft: JOB },
@@ -94,7 +97,28 @@ export const ONBOARDING_PREVIEWS: readonly OnboardingPreview[] = [
     passed: PAST_INBOX,
     isDressing: true,
   },
-  { id: "plan", title: "The plan", draft: SAVED, passed: DRESSED },
+  {
+    id: "plan",
+    title: "The plans",
+    draft: SAVED,
+    passed: DRESSED,
+    hasStore: true,
+    canReach: true,
+  },
+  {
+    id: "plan-fails",
+    title: "The plans, buying fails",
+    draft: SAVED,
+    passed: DRESSED,
+    hasStore: true,
+    buyingFails: true,
+  },
+  {
+    id: "plan-elsewhere",
+    title: "No plan, and none sold here",
+    draft: SAVED,
+    passed: DRESSED,
+  },
   {
     id: "reach",
     title: "Notifications",

@@ -95,6 +95,10 @@ export const REACTIONS = {
   /** It likes how it is, and how it turned out. */
   keptAsIs: { mood: "beam", ms: 700 },
   kept: { state: "done", ms: 1400 },
+  /** As pleased with a month as with a year. */
+  yearPicked: { mood: "excited", ms: 800 },
+  monthPicked: { mood: "happy", ms: 800 },
+  paid: { state: "celebrating", ms: 1300 },
   /** Rings its bell, and is pleased. */
   notified: [
     { state: "reminding", ms: 700 },

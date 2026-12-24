@@ -93,7 +93,12 @@ export function OnboardingFlow({
   const { state, step, dispatch, unpass, answersSave, submission } = flow;
   const dressing = useDressing(ports, startsDressing);
   const isDressing = step === "customise" && dressing.draft !== null;
-  const scene = isDressing ? "wardrobe" : step;
+  const isSelling =
+    step === "plan" &&
+    state.preferencesPersisted &&
+    ports.plan.state === "none" &&
+    ports.planStore !== undefined;
+  const scene = isDressing ? "wardrobe" : isSelling ? "paywall" : step;
   const layout = useMemo(
     () => layoutOf(scene, { width, height, insetTop: top }),
     [scene, width, height, top],

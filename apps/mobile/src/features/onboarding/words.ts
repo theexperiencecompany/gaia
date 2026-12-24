@@ -52,6 +52,27 @@ export const WORDS = {
     failedLine: "Check your connection and try again.",
     retry: "Try again",
   },
+  paywall: {
+    /** The one line to change or test. */
+    headline: "Your day, handled by your own assistant",
+    monthly: "Monthly",
+    yearly: "Yearly",
+    aMonth: "a month",
+    aYear: "a year",
+    proof: [
+      { number: "51,000", what: "emails read" },
+      { number: "26,000", what: "jobs done" },
+    ],
+    go: "Start",
+    promise: "No commitment. Cancel anytime.",
+    renews: { monthly: "Renews monthly", yearly: "Renews yearly" },
+    restore: "Restore",
+    terms: "Terms",
+    privacy: "Privacy",
+    failed: "That didn't go through. You haven't been charged.",
+    restoreFailed: "I couldn't check with the store. Try again?",
+    nothingToRestore: "There's no plan to restore on this store account.",
+  },
   plan: {
     checking: "One sec",
     checkingLine: "I'm checking your plan.",

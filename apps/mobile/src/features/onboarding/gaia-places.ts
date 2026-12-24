@@ -32,12 +32,13 @@ const DRAWN: Partial<Record<Scene, Drawn>> = {
   hello: { y: 281, size: 230, title: 437 },
   customise: { y: 279, size: 142, title: 507 },
   wardrobe: { y: 177, size: 186, title: 293 },
+  paywall: { y: 131, size: 158, title: 231 },
 };
 /** Where the wardrobe's sheet starts, under its name and what is picked. */
 const SHEET_TOP = 367;
 
-/** A step, or the wardrobe over one. */
-export type Scene = Step | "wardrobe";
+/** A step, or what a step opened: the wardrobe, or the plans. */
+export type Scene = Step | "wardrobe" | "paywall";
 
 export interface Screen {
   width: number;

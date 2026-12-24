@@ -130,7 +130,7 @@ describe("their own GAIA", () => {
     expect(saveMascot).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ name: "GAIA", skin: "gaia" }),
     );
-    expect(isThere("onboarding-check-plan")).toBe(true);
+    expect(isThere("onboarding-customise")).toBe(false);
   });
 
   it("wears each pick at once, says what it is, and keeps it all with its name", async () => {
@@ -176,6 +176,30 @@ describe("their own GAIA", () => {
     });
     await tap("wardrobe-done");
     expect(saveMascot).not.toHaveBeenCalled();
+  });
+});
+
+describe("the plans", () => {
+  it("buys the plan that is picked, and goes on once it is paid", async () => {
+    await open("plan");
+    await tap("plan-monthly");
+    expect(screen.getByText("Renews monthly")).toBeTruthy();
+    await tap("onboarding-buy", 3_000);
+    expect(isThere("onboarding-buy")).toBe(false);
+    expect(isThere("onboarding-reach-yes")).toBe(true);
+  });
+
+  it("says nothing was charged when buying fails, and can be tried again", async () => {
+    await open("plan-fails");
+    await tap("onboarding-buy", 2_000);
+    expect(screen.getByText(/You haven't been charged/)).toBeTruthy();
+    expect(isThere("onboarding-buy")).toBe(true);
+  });
+
+  it("sells nothing where there is nothing to buy", async () => {
+    await open("plan-elsewhere");
+    expect(isThere("onboarding-buy")).toBe(false);
+    expect(isThere("onboarding-check-plan")).toBe(true);
   });
 });
 
