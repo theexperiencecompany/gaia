@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { UserSubscriptionStatus } from "../api/generated";
 import { planScreen } from "./planScreen";
 
@@ -7,7 +7,7 @@ type Row = NonNullable<UserSubscriptionStatus["latest_subscription"]>;
 const row = (overrides: Partial<Row>): Row => ({
   user_id: "user-1",
   status: "active",
-  next_billing_date: "2027-01-04T00:00:00Z",
+  next_billing_date: "2027-01-04T12:00:00Z",
   ...overrides,
 });
 
@@ -137,6 +137,8 @@ describe("the plan screen for a plan bought on the web", () => {
 });
 
 describe("the plan screen for everyone else", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
   it.each(["apple", "dodo"] as const)(
     "lets someone paying twice end either one, %s being the newer",
     (seller) => {
@@ -162,6 +164,16 @@ describe("the plan screen for everyone else", () => {
       summary: "Not subscribed",
       lines: ["You'll need GAIA Pro to chat."],
     });
+  });
+
+  it("names the day it is where they are", async () => {
+    vi.stubEnv("TZ", "America/Los_Angeles");
+    vi.resetModules();
+    const { planScreen } = await import("./planScreen");
+    const midnight = { next_billing_date: "2027-01-04T00:00:00Z" };
+    expect(planScreen(paying("dodo", midnight)).lines[0]).toBe(
+      "Bought on the web. Renews Jan 3.",
+    );
   });
 
   it("claims no date it was not given", () => {
