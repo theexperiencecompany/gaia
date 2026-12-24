@@ -18,7 +18,7 @@ import type {
 import {
   approvalAgeSeconds,
   formatApprovalAge,
-  RECONFIRM_AGE_SECONDS,
+  needsReconfirm,
 } from "../chat/approvals";
 import { endAfterDecision } from "../utils/approvalSettle";
 import { flattenArgsPreview } from "../utils/argsPreview";
@@ -94,7 +94,7 @@ export function ApprovalRequestCard({
   const locked = submitting !== null || disabled || phase === "submitting";
 
   const ageSeconds = approvalAgeSeconds(data.asked_at, openedAt);
-  const needsReconfirm = (ageSeconds ?? 0) >= RECONFIRM_AGE_SECONDS;
+  const isOld = needsReconfirm(ageSeconds);
   const { description } = data;
   const facts = description.details.filter((detail) => !detail.expandable);
   const longText = description.details.filter((detail) => detail.expandable);
@@ -135,7 +135,7 @@ export function ApprovalRequestCard({
   };
 
   const onApproveTap = () => {
-    if (needsReconfirm && phase === "idle") {
+    if (isOld && phase === "idle") {
       setPhase("reconfirm");
       return;
     }

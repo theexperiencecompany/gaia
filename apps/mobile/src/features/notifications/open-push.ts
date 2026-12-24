@@ -13,8 +13,8 @@ const isKnown = (conversationId: string) =>
     .getState()
     .conversations.some(({ id }) => id === conversationId);
 
-/** Show a chat this phone may not have yet, or that may be gone by now. */
-async function openChat(conversationId: string): Promise<void> {
+/** Show a chat this phone may not have yet; false, and a toast, for one that is gone or cannot be read. */
+async function openChat(conversationId: string): Promise<boolean> {
   try {
     await conversationSync.syncPushed([conversationId]);
   } catch (error) {
@@ -22,38 +22,35 @@ async function openChat(conversationId: string): Promise<void> {
       toast.error("Couldn't open that chat", {
         description: "Check your connection and try again.",
       });
-      return;
+      return false;
     }
     // Offline, the copy on this phone still opens.
     console.warn("[notifications] opening a chat without a sync:", error);
   }
   if (!isKnown(conversationId)) {
     toast("That chat is gone.");
-    return;
+    return false;
   }
   await conversationActions.open(conversationId);
+  return true;
 }
 
-/** Go where a tapped notification points, for the person it was sent to. */
-export async function openPush(push: PushData, userId: string): Promise<void> {
-  if (push.user_id !== userId) {
-    toast("That was for another account.");
-    return;
-  }
+/** Go where a notification points; whether its chat is now on screen. */
+export async function openPush(push: PushData): Promise<boolean> {
   switch (push.opens) {
     case "connected_apps":
       router.push("/settings/connected-apps");
-      return;
+      return false;
     case "usage":
       router.push("/settings/usage");
-      return;
+      return false;
     case "memories":
       router.push("/settings/memories");
-      return;
+      return false;
     case "browser":
       if (push.link) {
         await WebBrowser.openBrowserAsync(push.link);
-        return;
+        return false;
       }
       break;
     case "chat":
@@ -65,5 +62,5 @@ export async function openPush(push: PushData, userId: string): Promise<void> {
     }
   }
   router.dismissTo("/");
-  if (push.conversation_id) await openChat(push.conversation_id);
+  return push.conversation_id ? openChat(push.conversation_id) : false;
 }
