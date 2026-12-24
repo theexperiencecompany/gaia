@@ -22,7 +22,7 @@ from pydantic import (
 from app.constants.notifications import NotificationChannel
 from app.constants.workflows import WorkflowDelivery
 from app.models.document_models import StoredDocument
-from app.models.field_types import NonBlankStr
+from app.models.field_types import Int32, NonBlankStr
 from app.models.scheduler_models import (
     BaseScheduledTask,
     DeactivationReason,
@@ -883,7 +883,7 @@ class WorkflowDocument(Workflow, StoredDocument):
     #: The chat GAIA last wrote its title and description in.
     source_conversation_id: str | None = None
     #: That chat's last log entry then; None while they are as the user or our code wrote them.
-    worded_through_seq: int | None = None
+    worded_through_seq: Int32 | None = None
     #: When an event last matched its integration trigger, to within the write throttle.
     trigger_last_event_at: datetime | None = None
 
@@ -963,7 +963,7 @@ class WorkflowUpdate(BaseModel):
     blocked_on_integrations: list[str] | None = None
     last_playbook_discard: PlaybookDiscard | None = None
     source_conversation_id: str | None = None
-    worded_through_seq: int | None = None
+    worded_through_seq: Int32 | None = None
 
 
 @dataclass(slots=True, frozen=True)
