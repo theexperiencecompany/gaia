@@ -259,60 +259,14 @@ class TestGetMyTasks:
                 _TOOLS["CUSTOM_GET_MY_TASKS"](GetMyTasksInput(), EXECUTE_REQUEST, AUTH)
 
     @pytest.mark.composio
-    def test_filter_high_priority(self):
-        """Only P1/P2 issues returned when filter='high_priority'."""
-        low_issue = {
-            **ISSUE_NODE,
-            "id": "issue-low",
-            "identifier": "ENG-2",
-            "priority": 4,
-        }
-        issues_response = {"issues": {"nodes": [ISSUE_NODE, low_issue]}}
-        result, _ = _call(
+    def test_views_are_sent_to_linear(self):
+        """A view narrows the issues on Linear's side, before it cuts the page."""
+        _, proxy = _call(
             "CUSTOM_GET_MY_TASKS",
             GetMyTasksInput(filter="high_priority"),
-            return_values=[VIEWER_RESPONSE, issues_response],
+            return_values=[VIEWER_RESPONSE, {"issues": {"nodes": []}}],
         )
-        assert all(i["priority"] in ("urgent", "high") for i in result["issues"])
-
-    @pytest.mark.composio
-    def test_filter_overdue(self):
-        """Only past-due issues are returned when filter='overdue'."""
-        overdue_issue = {
-            **ISSUE_NODE,
-            "id": "issue-od",
-            "identifier": "ENG-3",
-            "dueDate": "2000-01-01",
-            "priority": 0,
-        }
-        issues_response = {"issues": {"nodes": [ISSUE_NODE, overdue_issue]}}
-        result, _ = _call(
-            "CUSTOM_GET_MY_TASKS",
-            GetMyTasksInput(filter="overdue"),
-            return_values=[VIEWER_RESPONSE, issues_response],
-        )
-        identifiers = [i["identifier"] for i in result["issues"]]
-        assert "ENG-3" in identifiers
-        # ENG-1 has no dueDate so it must not appear in overdue
-        assert "ENG-1" not in identifiers
-
-    @pytest.mark.composio
-    def test_completed_issues_excluded_by_default(self):
-        """Completed/canceled issues are filtered out when include_completed=False."""
-        completed_issue = {
-            **ISSUE_NODE,
-            "id": "issue-done",
-            "identifier": "ENG-4",
-            "state": {"id": "s2", "name": "Done", "type": "completed"},
-        }
-        issues_response = {"issues": {"nodes": [ISSUE_NODE, completed_issue]}}
-        result, _ = _call(
-            "CUSTOM_GET_MY_TASKS",
-            GetMyTasksInput(include_completed=False),
-            return_values=[VIEWER_RESPONSE, issues_response],
-        )
-        identifiers = [i["identifier"] for i in result["issues"]]
-        assert "ENG-4" not in identifiers
+        assert _variables(proxy.call_args_list[1])["filter"]["priority"] == {"in": [1, 2]}
 
     @pytest.mark.composio
     def test_limit_respected(self):
@@ -339,7 +293,7 @@ class TestGetMyTasks:
         )
         # Second call contains the variables dict
         variables = _variables(mock_gql.call_args_list[1])
-        assert variables["assigneeId"] == "user-1"
+        assert variables["filter"]["assignee"] == {"id": {"eq": "user-1"}}
 
 
 # ===========================================================================
