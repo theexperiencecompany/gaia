@@ -36,7 +36,7 @@ export const homepageFAQs: FAQItem[] = [
   {
     question: "Is my personal data safe?",
     answer:
-      "Yes. We never sell your data or train AI on it. GAIA does run on AI models from outside companies, so whatever a task needs is sent to them to get it done, and our privacy policy lists each one. The code is public, so you can check how your data is handled. And if you want total control, you can self-host the whole thing.",
+      "Yes. We never sell your data or train AI on it. GAIA does run on AI models from outside companies, so whatever a task needs is sent to them to get it done, and our privacy policy lists each one. GAIA is open source, so every line of code that touches your data is inspectable. And if you want total control, you can self-host the whole thing.",
   },
   {
     question: "Can I talk to a real human?",
