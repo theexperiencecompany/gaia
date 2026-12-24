@@ -51,6 +51,7 @@ from app.services.conversation.work_log import (
     record_work_started,
 )
 from app.services.delivery.chat_channel import InApp
+from app.services.hil.their_words import TheirWords
 from app.services.llm_attribution import CallSubject, calling_with
 from app.services.llm_metering import TokenUsage, recorded_call
 from tests.factories import make_authenticated_user
@@ -313,6 +314,9 @@ async def test_a_tasks_run_and_the_turn_reporting_it_are_one_request(
         task="Reply to Sam",
         conversation_id=CONVERSATION,
         fresh_thread=True,
+        their_words=TheirWords(),
+        task_run_id="run_1",
+        on_paused=AsyncMock(),
     )
 
     await _log_the_wake(request, "t1")

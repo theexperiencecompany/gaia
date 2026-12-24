@@ -26,6 +26,7 @@ USER = "6a40d2f0c1b2a3d4e5f60718"
 
 def _stored(source: ExternalRefSource | None = None, system_key: str | None = None) -> TaskDocument:
     return TaskDocument(
+        id="task-1",
         user_id=USER,
         assignee=TaskAssignee.GAIA,
         title="T",
