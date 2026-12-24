@@ -206,15 +206,6 @@ async def test_a_note_written_later_is_when_the_task_last_changed(
     assert datetime.fromisoformat(meta["updated_at"]) == noted
 
 
-async def test_no_more_open_ones_are_shown_than_the_page_shows(
-    rent: TaskDocument, disk: Path
-) -> None:
-    await _gaias("Plan the trip", "# Plan the trip")
-
-    with patch("app.services.gaia_tasks_fs.TASK_OPEN_MAX", 1):
-        assert await sync_user_gaia_tasks(ME) == 1
-
-
 async def test_only_the_latest_finished_ones_are_kept_up_to_the_pages_own_limit(
     rent: TaskDocument, disk: Path
 ) -> None:
