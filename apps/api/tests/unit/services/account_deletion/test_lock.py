@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -27,7 +27,8 @@ from app.services.links.access import LinkDenial
 from app.services.notification.orchestrator import NotificationOrchestrator
 from app.services.nurture import service as nurture
 from app.services.reminder_service import reminder_scheduler
-from app.services.triggers import subscription_dispatch
+from app.services.triggers import base as trigger_base, subscription_dispatch
+from app.services.triggers.base import TriggerHandler
 from app.tasks import reminder_tasks
 from app.utils import auth_utils
 from app.utils.auth_utils import build_user_context
@@ -65,7 +66,7 @@ pytestmark = pytest.mark.unit
 
 @pytest.fixture
 def leaving(account_owner: AsyncMock) -> AsyncMock:
-    account_owner.return_value = LEAVING
+    account_owner.side_effect = {UID: LEAVING}.get
     return account_owner
 
 
@@ -200,23 +201,41 @@ class TestNothingRuns:
             )
 
         assert result == f"skipped:{todo.id} (account being deleted)"
-        assert advance.await_args is not None and advance.await_args.args == (todo, "UTC")
+        rerun = datetime.now(UTC) + tracked_todo_tasks.PAUSED_RUN_RECHECK
+        moved = last_await(advance)
+        assert moved.args == (todo, "UTC")
+        assert abs(moved.kwargs["one_time_rerun_at"] - rerun) < timedelta(seconds=5)
 
     async def test_an_event_fires_no_todo(self) -> None:
-        todo = make_todo("Reply to Ana", user_id=UID)
+        todo, staying = make_todo("Reply to Ana", user_id=UID), make_todo("Pay", user_id="b" * 24)
         repository = MagicMock(
             find_active_watches=AsyncMock(return_value=[MagicMock(todo_id=todo.id)]),
-            find_open_by_ids=AsyncMock(return_value=[todo]),
+            find_open_by_ids=AsyncMock(return_value=[todo, staying]),
         )
         with (
             patch.object(subscription_dispatch, "todo_repository", repository),
             patch.object(subscription_dispatch, "_watch_matches", return_value=True),
-            patch.object(subscription_dispatch, "dispatch_to_todo", AsyncMock()) as dispatch,
+            patch.object(
+                subscription_dispatch, "dispatch_to_todo", AsyncMock(return_value=1)
+            ) as dispatch,
         ):
             fired = await subscription_dispatch.dispatch_to_subscribed_todos("t", "id", UID, {})
 
-        assert fired == 0
-        dispatch.assert_not_awaited()
+        assert fired == 1
+        assert last_await(dispatch).args[0] is staying
+        dispatch.assert_awaited_once()
+
+    async def test_an_event_fires_no_workflow_of_theirs(self) -> None:
+        mine, other = MagicMock(id="w1", owner_id=UID), MagicMock(id="w2", owner_id="b" * 24)
+        handler = MagicMock(spec=TriggerHandler)
+        handler.find_workflows = AsyncMock(return_value=[mine, other])
+        handler.event_signals.return_value = {}
+        handler._gate_workflow = AsyncMock()
+        handler._queue_one_workflow = AsyncMock(return_value=True)
+        with patch.object(trigger_base.workflow_repository, "note_trigger_event", AsyncMock()) as n:
+            await TriggerHandler.process_event(handler, "GMAIL_NEW_GMAIL_MESSAGE", None, UID, {})
+        n.assert_awaited_once_with(["w2"])
+        assert last_await(handler._queue_one_workflow).args[0] is other
 
     async def test_a_notification_reaches_the_inbox_alone(self) -> None:
         request = MagicMock(user_id=UID, channels=[])

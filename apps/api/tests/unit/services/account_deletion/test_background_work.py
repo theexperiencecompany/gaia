@@ -114,7 +114,7 @@ def _takes_a_user(coroutine: Callable[..., object]) -> bool:
 
 @pytest.fixture
 def leaving(account_owner: AsyncMock) -> AsyncMock:
-    account_owner.return_value = LEAVING
+    account_owner.side_effect = {UID: LEAVING}.get
     return account_owner
 
 
