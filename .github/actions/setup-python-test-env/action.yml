@@ -77,7 +77,7 @@ runs:
       working-directory: apps/api
       run: uv run --frozen --no-sync playwright install chromium-headless-shell
     - name: Save headless Chromium
-      if: inputs.chromium == 'true' && steps.chromium-cache.outputs.cache-hit != 'true'
+      if: inputs.chromium == 'true' && steps.chromium-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/master'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/ms-playwright
@@ -167,7 +167,7 @@ runs:
     # Only reached when the prefetch above succeeded, so a poisoned partial
     # download is never what gets cached for every later run.
     - name: Save embedding models
-      if: inputs.models == 'true' && steps.model-cache.outputs.cache-hit != 'true'
+      if: inputs.models == 'true' && steps.model-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/master'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ env.MODEL_CACHE_DIR }}

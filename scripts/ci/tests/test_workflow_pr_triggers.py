@@ -271,7 +271,6 @@ BATCH_ONLY_GUARDS = {
     "package-hygiene",
     "formal-ts",
     "go-connect",
-    "circular",
 }
 
 

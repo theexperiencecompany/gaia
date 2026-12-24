@@ -3,15 +3,22 @@
 Covers the Discord/Slack OAuth callback success path and its analytics capture.
 """
 
+import hashlib
 from typing import ClassVar
 from unittest.mock import AsyncMock, patch
 
+from fastapi import FastAPI
 from httpx import AsyncClient
 import pytest
 
+from app.api.v1.dependencies.oauth_dependencies import get_optional_user
 from app.api.v1.endpoints.platform_auth import _SlackAuthedUser, _TokenResponse, _UserInfoResponse
+from app.config.settings import settings
 from app.constants.platform_links import Platform
+from app.models.oauth_models import OAuthStateData
 from app.models.platform_models import PlatformLinkCompletion, PlatformLinkResult
+from app.models.user_models import AuthenticatedUser
+from app.services.mcp.mcp_token_store import oauth_browser_cookie
 from app.utils.errors import create_error
 from app.utils.log_identifiers import hash_platform_user_id
 from tests.helpers import last_await
@@ -55,6 +62,18 @@ class _FakeAsyncClient:
         return _FakeUserInfoResponse()
 
 
+def _state(user_id: str = "uid1", browser_proof: str = "") -> OAuthStateData:
+    return {
+        "user_id": user_id,
+        "redirect_path": "/settings",
+        "integration_id": "discord",
+        "connected_account_id": "",
+        "started_from": "web",
+        "browser_proof": browser_proof,
+        "replaces_account_id": "",
+    }
+
+
 class TestPlatformOAuthCallback:
     """GET /api/v1/platform-auth/{platform}/callback."""
 
@@ -73,7 +92,7 @@ class TestPlatformOAuthCallback:
             patch(
                 "app.services.oauth.oauth_state_service.validate_and_consume_oauth_state",
                 new_callable=AsyncMock,
-                return_value={"user_id": "uid1", "redirect_path": "/settings"},
+                return_value=_state(),
             ) as mock_validate,
             patch(f"{_MODULE}.httpx.AsyncClient", new=_FakeAsyncClient),
             patch(
@@ -107,7 +126,7 @@ class TestPlatformOAuthCallback:
             patch(
                 "app.services.oauth.oauth_state_service.validate_and_consume_oauth_state",
                 new_callable=AsyncMock,
-                return_value={"user_id": "uid1", "redirect_path": "/settings"},
+                return_value=_state(),
             ),
             patch(f"{_MODULE}.httpx.AsyncClient", new=_FakeAsyncClient),
             patch(
@@ -629,7 +648,7 @@ class TestCallbackRedirectTargets:
             patch(
                 "app.services.oauth.oauth_state_service.validate_and_consume_oauth_state",
                 new_callable=AsyncMock,
-                return_value={"user_id": "uid1", "redirect_path": "/settings"},
+                return_value=_state(),
             ),
             patch(f"{_MODULE}.httpx.AsyncClient", new=_FakeAsyncClient),
             patch(
@@ -661,7 +680,7 @@ class TestCallbackRedirectTargets:
             patch(
                 "app.services.oauth.oauth_state_service.validate_and_consume_oauth_state",
                 new_callable=AsyncMock,
-                return_value={"user_id": "uid1", "redirect_path": "/settings"},
+                return_value=_state(),
             ),
             patch(
                 f"{_MODULE}._exchange_code",
@@ -695,7 +714,7 @@ class TestCallbackHandsEachStepWhatItNeeds:
             patch(
                 "app.services.oauth.oauth_state_service.validate_and_consume_oauth_state",
                 new_callable=AsyncMock,
-                return_value={"user_id": "uid1", "redirect_path": "/settings"},
+                return_value=_state(),
             ),
             patch(
                 f"{_MODULE}._exchange_code",
@@ -723,4 +742,87 @@ class TestCallbackHandsEachStepWhatItNeeds:
             PLATFORM_CONFIGS[Platform.DISCORD],
             "DISC1",
             {"username": "user", "display_name": "User"},
+        )
+
+
+class TestWhoMayFinishLinking:
+    """A chat account is linked only by the person whose GAIA account it goes to."""
+
+    @pytest.fixture(autouse=True)
+    def check_is_on(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(settings, "CONNECT_STARTER_CHECK", True)
+
+    async def _arrive(
+        self,
+        app: FastAPI,
+        client: AsyncClient,
+        visitor: str | None,
+        *,
+        platform: str = "discord",
+        cookie: str | None = None,
+    ) -> tuple[str, AsyncMock, AsyncMock]:
+        """Finish uid1's sign-in as visitor; where it ends, and the code exchange and link it reached."""
+        user = AuthenticatedUser(user_id=visitor) if visitor else None
+        if cookie:
+            client.cookies.set(oauth_browser_cookie(platform), cookie)
+        proof = hashlib.sha256(b"opened").hexdigest()
+        state: OAuthStateData = {**_state(browser_proof=proof), "integration_id": platform}
+        with (
+            patch.dict(app.dependency_overrides, {get_optional_user: lambda: user}),
+            patch(
+                "app.services.oauth.oauth_state_service.validate_and_consume_oauth_state",
+                AsyncMock(return_value=state),
+            ),
+            patch(f"{_MODULE}._exchange_code", AsyncMock()) as exchange,
+            patch(f"{_MODULE}._resolve_platform_user", AsyncMock(return_value=("U1", {}))),
+            patch(f"{_MODULE}._link_platform_account", AsyncMock()) as link,
+        ):
+            resp = await client.get(
+                f"{BASE}/{platform}/callback",
+                params={"code": "c1", "state": "s1"},
+                follow_redirects=False,
+            )
+        return resp.headers["location"], exchange, link
+
+    @pytest.mark.parametrize("platform", ["discord", "slack"])
+    @pytest.mark.parametrize(
+        ("visitor", "cookie"),
+        [(None, None), (None, "guessed"), ("someone-else", None), ("someone-else", "opened")],
+    )
+    async def test_anyone_else_is_refused_before_the_code_is_spent(
+        self,
+        test_app: FastAPI,
+        client: AsyncClient,
+        platform: str,
+        visitor: str | None,
+        cookie: str | None,
+    ) -> None:
+        location, exchange, link = await self._arrive(
+            test_app, client, visitor, platform=platform, cookie=cookie
+        )
+
+        assert location == _frontend("/settings?oauth_error=not_started_here")
+        exchange.assert_not_awaited()
+        link.assert_not_awaited()
+
+    @pytest.mark.parametrize(("visitor", "cookie"), [("uid1", None), (None, "opened")])
+    async def test_the_starter_finishes_signed_in_or_where_their_link_was_opened(
+        self, test_app: FastAPI, client: AsyncClient, visitor: str | None, cookie: str | None
+    ) -> None:
+        location, _, link = await self._arrive(test_app, client, visitor, cookie=cookie)
+
+        assert "oauth_success=true" in location
+        link.assert_awaited_once()
+
+    async def test_with_the_check_off_everyone_finishes_and_it_is_noted(
+        self, test_app: FastAPI, client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(settings, "CONNECT_STARTER_CHECK", False)
+        with patch("app.services.oauth.connect_finish.note_unrecognised") as noted:
+            location, _, link = await self._arrive(test_app, client, None)
+
+        assert "oauth_success=true" in location
+        link.assert_awaited_once()
+        noted.assert_called_once_with(
+            entry="web", integration_id="discord", signed_in=False, refused=False
         )

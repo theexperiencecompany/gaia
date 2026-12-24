@@ -18,6 +18,8 @@ export function webUrl(path: string): string {
 }
 
 export const AUTH_REDIRECT_URI = "gaiamobile://auth/callback";
+/** Where the server ends the sign-in of an app connected from this phone. */
+export const CONNECT_RETURN_URI = "gaiamobile://integrations/connected";
 export const QR_AUTH_URL = "gaiamobile://auth/qr";
 
 export const CLIENT_TYPE_HEADERS: Readonly<Record<string, string>> = {
