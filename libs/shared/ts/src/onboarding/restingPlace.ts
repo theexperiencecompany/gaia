@@ -9,8 +9,8 @@ export interface Row {
 export interface RestingPlace {
   /** The top of the row the view starts at. */
   anchorTop: number;
-  /** Room needed under the last row for the thread to scroll that far. */
-  tail: number;
+  /** How much of the last row is left below `room`, to be scrolled to. */
+  hidden: number;
 }
 
 /**
@@ -29,6 +29,6 @@ export function restingPlace(
   if (!anchor) return null;
   return {
     anchorTop: anchor.top,
-    tail: Math.max(0, room - (end - anchor.top)),
+    hidden: Math.max(0, end - anchor.top - room),
   };
 }
