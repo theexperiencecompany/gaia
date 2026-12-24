@@ -102,13 +102,23 @@ CLEAN: list[tuple[str, dict[str, object]]] = [
         "subscription:activated",
         {
             **WEBHOOK,
+            "seller": "dodo",
             "subscription_id": "sub_e2e_1",
             "plan_name": "Pro",
             "currency": "USD",
             "amount": 20,
         },
     ),
-    ("payment:succeeded", {**WEBHOOK, "payment_id": "pay_e2e_1", "currency": "USD", "amount": 20}),
+    (
+        "payment:succeeded",
+        {
+            **WEBHOOK,
+            "seller": "dodo",
+            "payment_id": "pay_e2e_1",
+            "currency": "USD",
+            "amount": 20,
+        },
+    ),
     (
         "chat:message_submitted",
         {

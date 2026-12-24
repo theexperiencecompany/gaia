@@ -50,6 +50,7 @@ from app.services.account_deletion.ends import deletion_ends
 from app.services.account_deletion.erase import STEPS, ErasureIncompleteError, erase_account
 from app.services.account_deletion.job import erase_due_accounts
 from app.services.account_deletion.metrics import ErasureOutcome
+from app.services.payments.dodo_snapshot import dodo_snapshot
 from app.services.payments.payment_service import DodoPaymentService, payment_service
 from app.services.payments.subscription_events import (
     SubscriptionEvent,
@@ -420,7 +421,9 @@ async def test_a_restore_brings_the_paid_days_back_and_not_the_renewal(
         SubscriptionEvent(
             kind=SubscriptionEventKind.EXPIRED,
             occurred_at=datetime.now(UTC),
-            data=DodoSubscriptionData.model_validate(dodo_subscription(user, "expired")),
+            data=dodo_snapshot(
+                DodoSubscriptionData.model_validate(dodo_subscription(user, "expired"))
+            ),
         )
     )
     after = await DodoPaymentService.get_user_subscription_status(payment_service, user.id)

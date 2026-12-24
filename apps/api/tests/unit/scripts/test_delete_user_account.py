@@ -91,7 +91,7 @@ async def test_a_dry_run_shows_what_would_go_and_erases_nothing(
         script.subscription_repository.list_for_user,
     ):
         assert isinstance(read, AsyncMock)
-        read.assert_awaited_once_with(UID)
+        assert {asked.args for asked in read.await_args_list} == {(UID,)}
 
     found.assert_awaited_once_with("user@example.com")
     erased.assert_not_awaited()
@@ -102,7 +102,7 @@ async def test_a_dry_run_shows_what_would_go_and_erases_nothing(
         "",
         "=== mode: DRY-RUN ===",
         "",
-        "billing: [('sub_1', 'on_hold')]",
+        "billing: [('dodo', 'sub_1', 'on_hold')]",
         "postgres: {'users': 1}",
         "conversations: 1",
         "e2b sandboxes: ['sbx']",
@@ -112,6 +112,24 @@ async def test_a_dry_run_shows_what_would_go_and_erases_nothing(
         "",
         "DRY-RUN complete. To delete, rerun with:",
         f"  --execute --uid {UID} --confirm-email user@example.com",
+    ]
+
+
+@pytest.mark.usefixtures("found")
+async def test_the_operator_is_warned_that_apple_keeps_charging(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    apple = SubscriptionDocument.model_validate(
+        {"apple_original_transaction_id": "2000000001", "user_id": UID, "status": "active"}
+    )
+    user = UserDocument(id=UID, email="user@example.com", name="U")
+    with patch.object(
+        script.subscription_repository, "list_for_user", AsyncMock(return_value=[apple])
+    ):
+        await script._print_inventory(user)
+    assert capsys.readouterr().out.splitlines()[:2] == [
+        "billing: [('apple', '2000000001', 'active')]",
+        "  WARNING: Apple keeps charging until the buyer cancels with Apple; tell them first",
     ]
 
 

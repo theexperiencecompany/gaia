@@ -160,7 +160,8 @@ def activation(row: SubscriptionDocument) -> Backfill:
     return Backfill(
         UserId(row.user_id),
         SubscriptionActivated(
-            subscription_id=row.dodo_subscription_id,
+            seller=row.seller.value,
+            subscription_id=row.seller_id,
             plan_name=PRO_PLAN_NAME,
             currency=row.currency,
             amount=amount,
@@ -168,7 +169,7 @@ def activation(row: SubscriptionDocument) -> Backfill:
             currency_charged=row.currency if amount is not None else None,
             backfilled=True,
         ),
-        Dedupe(key=row.dodo_subscription_id, occurred_at=row.created_at),
+        Dedupe(key=row.seller_id, occurred_at=row.created_at),
     )
 
 
@@ -192,7 +193,7 @@ def plan_activations(read: PostHogReader, facts: HistoryFacts) -> tuple[list[Bac
             USERS_WITH_UNMATCHED_ACTIVATION_HOGQL,
             {
                 "ids": sorted({row.user_id for row in rows}),
-                "known": sorted({row.dodo_subscription_id for row in rows}),
+                "known": sorted({row.seller_id for row in rows}),
                 "event": SubscriptionActivated.event,
                 "since": since,
             },
@@ -204,7 +205,7 @@ def plan_activations(read: PostHogReader, facts: HistoryFacts) -> tuple[list[Bac
         try:
             planned.append(activation(row))
         except ValueError as error:
-            unbuildable.append(f"subscription {row.dodo_subscription_id}: {error}")
+            unbuildable.append(f"subscription {row.seller_id}: {error}")
     return planned, unbuildable
 
 
@@ -219,7 +220,7 @@ def untracked_activations(
     """
     untracked: defaultdict[str, list[SubscriptionDocument]] = defaultdict(list)
     for row in rows:
-        if row.dodo_subscription_id not in tracked_ids:
+        if row.seller_id not in tracked_ids:
             untracked[row.user_id].append(row)
     to_backfill: list[SubscriptionDocument] = []
     review: list[str] = []
@@ -227,7 +228,7 @@ def untracked_activations(
         if user_id not in owners_tracked:
             to_backfill += owned
         elif len(owned) > 1:
-            ids = ", ".join(row.dodo_subscription_id for row in owned)
+            ids = ", ".join(row.seller_id for row in owned)
             review.append(
                 f"user {user_id}: {len(owned)} subscriptions have no activation by id and one "
                 f"is on the person; which one it reports is unknown ({ids})"
