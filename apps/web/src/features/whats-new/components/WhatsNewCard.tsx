@@ -55,7 +55,7 @@ export function WhatsNewCard() {
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") handleOpen();
       }}
-      className="group mb-1 w-full cursor-pointer overflow-hidden rounded-2xl bg-panel text-left transition hover:bg-card-hover"
+      className="group mb-1 w-full cursor-pointer overflow-hidden rounded-2xl bg-card text-left transition hover:bg-card-hover"
     >
       {/* Hero image */}
       <div className="relative h-28 w-full overflow-hidden bg-tint">

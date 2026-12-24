@@ -6,7 +6,7 @@ import { expect, it } from "vitest";
 /** The linters read TypeScript only, so a colour written in a stylesheet would slip past them. */
 const WEB_DIR = path.resolve(__dirname, "../..");
 // The palette itself: every value here has a name and, where it needs one, a light and a dark side.
-const PALETTE = /styles\/(tokens|theme|roles)\.css$/;
+const PALETTE = /styles\/(tokens|theme|roles|surfaces)\.css$/;
 const COLOR =
   /#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab)\(\s*[\d.]|(?<![\w-])(?:white|black)(?![\w-])/i;
 

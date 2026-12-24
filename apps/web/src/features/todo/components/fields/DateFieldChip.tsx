@@ -63,7 +63,7 @@ export default function DateFieldChip({
     >
       {({ onClose }) => (
         <div className="p-1">
-          <div className="border-0 bg-panel p-3">
+          <div className="p-3">
             <Input
               type="date"
               value={value ? isoToDateTimeLocal(value).split("T")[0] : ""}

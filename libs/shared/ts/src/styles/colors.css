@@ -6,8 +6,8 @@
  */
 @theme {
   /*
-   * Surfaces. Light has one sheet for everything that holds content (sidebar, panel, card, menu)
-   * and white for what sits inside it. Dark lifts a card one step above a panel, so the two keep
+   * Surfaces. Light has one sheet for everything that holds content, on white; inside a sheet
+   * the same names turn white, and so on down (web: surfaces.css). Dark lifts a card one step above a panel, so the two keep
    * their names. Roles that look alike in dark must look alike in light (theme-roles.test.ts):
    * dark hides a second name for one job, and light then shows it as a second grey.
    */
@@ -17,8 +17,8 @@
   --color-card: light-dark(#f7f6f4, #27272a);
   --color-card-hover: light-dark(#ece9e5, #323236);
   /* Inside a card, and inside a panel. */
-  --color-inset: light-dark(#ffffff, #18181b);
-  --color-raised: light-dark(#ffffff, #27272a);
+  --color-inset: light-dark(#f7f6f4, #18181b);
+  --color-raised: light-dark(#f7f6f4, #27272a);
   /* Things to press and type into. */
   --color-input: light-dark(#ece9e5, #27272a);
   --color-control: light-dark(#dbd7d0, #3f3f46);

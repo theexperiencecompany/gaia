@@ -80,10 +80,6 @@ const FILLS = [
   "control-hover",
 ];
 const APART_ON_PURPOSE = new Set([
-  // White on the sheet in light: the only way to show a box inside a card without a shadow.
-  "panel inset",
-  "sidebar inset",
-  "card raised",
   // A field and the message box have no edge but their fill, so light gives them the next step.
   "card input",
   "raised input",

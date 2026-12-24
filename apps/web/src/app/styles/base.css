@@ -10,6 +10,7 @@
 @import "@heroui/styles/base" layer(base);
 @import "./theme.css";
 @import "./roles.css";
+@import "./surfaces.css";
 @import "./tokens.css";
 @import "./generated/image-tones.css";
 @import "./gaia.css";

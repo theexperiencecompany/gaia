@@ -581,6 +581,10 @@
     margin-block: calc((var(--gaia-slider-sm-thumb) - var(--gaia-slider-sm-track)) / 2);
   }
 
+  /* What is loading shows on every surface: v3's shade is a card's own. */
+  .skeleton {
+    --surface-tertiary: var(--color-card-hover);
+  }
   .modal__dialog--full {
     border-radius: 0;
     box-shadow: none;
@@ -865,18 +869,13 @@
     line-height: 1rem;
   }
 
-  /* A menu, popover or tooltip is the sheet everything else is, and what sits in it is white in
-     light, as on a card. With no shadow, a gap of page white parts it from a sheet it opens over. */
+  /* A menu, popover or tooltip is the sheet everything else is. With no shadow,
+     a gap of page white parts it from a sheet it opens over. */
   .popover,
   .dropdown__popover,
   .select__popover,
   .combo-box__popover {
     outline: 3px solid var(--color-gap);
-  }
-  :where(.tooltip, .popover, .dropdown__popover, .select__popover, .combo-box__popover, .modal__dialog) {
-    --color-card: var(--gaia-overlay-input);
-    --color-input: var(--gaia-overlay-input);
-    --field-background: var(--gaia-overlay-input);
   }
   .tooltip [data-slot="overlay-arrow"],
   .popover [data-slot="popover-overlay-arrow"] {
