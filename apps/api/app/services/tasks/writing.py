@@ -194,7 +194,7 @@ async def update_task(
     task = await _lock(user_id, task_id)
     sent = request.model_fields_set
     changes = _edited_columns(request, timezone)
-    if changes.get("title", task.title) != task.title:
+    if request.title is not None and request.title != task.title:
         # What it was made from stands however often GAIA renames it; the user's own title had no such source.
         changes["worded_through_seq"] = (
             (task.worded_through_seq or 0) if is_worded_by_gaia else None
