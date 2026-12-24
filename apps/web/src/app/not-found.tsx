@@ -22,7 +22,9 @@ export default function PageNotFound() {
       <div className="absolute z-0 mx-auto w-full text-center text-watermark font-bold text-ink-strong opacity-3">
         404
       </div>
-      <span className="relative z-1 text-center text-6xl font-medium">Page Not Found</span>
+      <span className="relative z-1 text-center text-6xl font-medium">
+        Page Not Found
+      </span>
       <span className="relative z-1 text-sm font-light text-ink-muted">
         This page could not be found
       </span>
