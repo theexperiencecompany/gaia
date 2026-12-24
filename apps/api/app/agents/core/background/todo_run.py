@@ -56,7 +56,7 @@ from app.helpers.agent_helpers import (
     AgentTurn,
     build_agent_config,
 )
-from app.models.agent_config import AgentConfigurable, AgentConfigurableView
+from app.models.agent_config import AgentConfigurable, AgentConfigurableView, ConversationLine
 from app.models.agent_models import agent_user_context
 from app.models.conversation_log_models import LoggedEntry, TodoRun, TodoWoke, WorkOutcome
 from app.models.user_models import AuthenticatedUser
@@ -66,6 +66,7 @@ from app.services.conversation.log import accept
 from app.services.conversation.outcome import EntryOutcome, await_outcome
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.work_log import record_work_carried
+from app.services.hil.their_words import TheirWords
 from app.utils.background_tasks import spawn_background_task
 from app.utils.errors import ConversationNotFoundError
 from app.utils.user_preferences_utils import onboarding_preferences
@@ -141,8 +142,8 @@ class TodoRunRequest:
     #: A new run starts from an empty executor thread; an approval resume
     #: continues the thread the parked run left.
     fresh_thread: bool
-    #: What the user typed for this work, oldest first, which may let a call run unasked; empty when they typed nothing.
-    their_words: tuple[str, ...]
+    #: What the user typed for this work, which may let a call run unasked.
+    their_words: TheirWords
     #: The task run the calls are recorded under.
     task_run_id: str
     #: Queues the job that continues a run past its time slot.
@@ -378,6 +379,7 @@ async def _todo_run_configurable(request: TodoRunRequest, stream_id: str) -> Age
     """Build the root configurable the executor inherits, as a comms turn would have."""
     user = request.user
     user_preferences, writing_style = onboarding_preferences(user.onboarding)
+    answered = [request.answered] if request.answered else []
     config = await build_agent_config(
         identity=AgentIdentity(
             conversation_id=request.conversation_id,
@@ -392,7 +394,11 @@ async def _todo_run_configurable(request: TodoRunRequest, stream_id: str) -> Age
             task_run_id=request.task_run_id,
             # These authorize gated calls the way a live turn's words would; the brief is
             # generated and never does.
-            user_messages=[*request.their_words, *([request.answered] if request.answered else [])],
+            user_messages=[*request.their_words.typed, *answered],
+            recent_conversation=[
+                *request.their_words.chat,
+                *(ConversationLine(speaker="user", text=text) for text in answered),
+            ],
             answered=request.answered,
             # Memory recall's query: the generated brief runs 8-20k chars, and recalling on it
             # cost a median 5.2s in prod (an 8K-context reranker) against ~0.6s on a title.

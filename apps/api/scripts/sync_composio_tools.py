@@ -35,7 +35,7 @@ import os
 from pathlib import Path
 import re
 import sys
-from typing import Any
+from typing import Any, TypedDict, cast
 
 import yaml
 
@@ -448,18 +448,40 @@ def _fetch_inventory(
 def write_pinned_catalogue(
     composio_tools_by_toolkit: dict[str, list[dict[str, str]]], versions: dict[str, str]
 ) -> None:
-    """Record which tools each toolkit has at the version we pin it to."""
-    write_json(
-        PINNED_CATALOGUE,
-        {
-            toolkit: {
-                "version": versions.get(toolkit.lower()),
-                "tools": [tool["slug"] for tool in tools],
-            }
-            for toolkit, tools in composio_tools_by_toolkit.items()
-        },
-    )
+    """Record which tools each toolkit has at the version we pin it to, and which of them are new."""
+    before = cast("dict[str, PinnedToolkit]", json.loads(PINNED_CATALOGUE.read_text()))
+    pinned = {
+        toolkit: pinned_toolkit(
+            before.get(toolkit), versions.get(toolkit.lower()), [tool["slug"] for tool in tools]
+        )
+        for toolkit, tools in composio_tools_by_toolkit.items()
+    }
+    write_json(PINNED_CATALOGUE, pinned)
     print(f"Pinned catalogue written: {PINNED_CATALOGUE}")
+    for toolkit, now in pinned.items():
+        if new := now["unreviewed"]:
+            print(f"{toolkit}: put on its ask-first list or not, then clear unreviewed: {new}")
+
+
+class PinnedToolkit(TypedDict):
+    """What one app has at the version we pin it to."""
+
+    version: str | None
+    tools: list[str]
+    #: Tools nobody has weighed for the ask-first list; a test fails while there are any.
+    unreviewed: list[str]
+
+
+def pinned_toolkit(
+    before: PinnedToolkit | None, version: str | None, tools: list[str]
+) -> PinnedToolkit:
+    """Return an app's entry: a tool it did not have, or that still waits for a review, is unreviewed."""
+    reviewed = set() if before is None else set(before["tools"]) - set(before["unreviewed"])
+    return {
+        "version": version,
+        "tools": tools,
+        "unreviewed": [tool for tool in tools if tool not in reviewed],
+    }
 
 
 @dataclass(frozen=True)

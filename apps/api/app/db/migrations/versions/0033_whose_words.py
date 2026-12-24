@@ -56,6 +56,16 @@ def upgrade() -> None:
         ),
     )
     op.add_column(
+        "workflows",
+        sa.Column(
+            "titled_by_gaia",
+            sa.Boolean(),
+            server_default="false",
+            nullable=False,
+            comment="GAIA has reworded the title of a description that is the user's",
+        ),
+    )
+    op.add_column(
         "todos",
         sa.Column(
             "worded_through_seq",
@@ -85,4 +95,5 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.drop_column("approval_ledger", "answered")
     op.drop_column("todos", "worded_through_seq")
+    op.drop_column("workflows", "titled_by_gaia")
     op.drop_column("workflows", "worded_through_seq")

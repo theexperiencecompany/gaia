@@ -135,7 +135,7 @@ _WORKFLOWS = """
 INSERT INTO tasks (
     id, user_id, assignee, title, body, parent_id, completed_at, completed_by, paused_at,
     pause_reason, delivery, delivery_channel, icon, icon_color, origin, system_key,
-    source_conversation_id, worded_through_seq, created_at, updated_at, activity_at
+    source_conversation_id, worded_through_seq, title_they_wrote, created_at, updated_at, activity_at
 )
 SELECT w.id, w.user_id, 'gaia',
        left(w.title, 200),
@@ -150,7 +150,11 @@ SELECT w.id, w.user_id, 'gaia',
        CASE w.created_via WHEN 'user_created' THEN 'app' WHEN 'todo_requested' THEN 'app'
             WHEN 'chat_agent' THEN 'chat' WHEN 'todo_converted' THEN 'chat'
             WHEN 'system' THEN 'system' END,
-       w.system_workflow_key, w.source_conversation_id, w.worded_through_seq,
+       w.system_workflow_key, w.source_conversation_id,
+       -- One GAIA only renamed still says, in its description, what they asked for.
+       CASE WHEN w.titled_by_gaia THEN coalesce(w.worded_through_seq, 0) ELSE w.worded_through_seq END,
+       CASE WHEN w.titled_by_gaia AND w.worded_through_seq IS NULL
+            THEN nullif(btrim(w.description), '') END,
        w.created_at, w.updated_at, w.updated_at
 FROM workflows w JOIN kept_workflow k ON k.id = w.id
 """

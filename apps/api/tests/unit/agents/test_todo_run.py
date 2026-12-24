@@ -36,6 +36,7 @@ from app.constants.cache import BACKGROUND_EXECUTOR_WAIT_TIMEOUT
 from app.constants.log_tags import LogTag
 from app.constants.notifications import ProactiveMessageClass
 from app.db.repositories.conversation_entries import EMPTY_LOG_STATE
+from app.models.agent_config import ConversationLine
 from app.models.conversation_log_models import (
     ConversationState,
     LiveWork,
@@ -49,6 +50,7 @@ from app.models.conversation_log_models import (
 from app.models.user_models import AuthenticatedUser, OnboardingSubdocument
 from app.services.checkpoint_thread_reset import ThreadReset
 from app.services.conversation.outcome import EntryOutcome
+from app.services.hil.their_words import TheirWords
 from app.utils import background_tasks
 from app.utils.errors import ConversationNotFoundError
 from shared.py.conversation_wire import ReplyOutcome
@@ -66,7 +68,7 @@ REQUEST = TodoRunRequest(
     fresh_thread=False,
     task_run_id="run_1",
     on_paused=AsyncMock(),
-    their_words=("Task: Watch the Acme thread",),
+    their_words=TheirWords(("Task: Watch the Acme thread",)),
     answered="The one on Hill Road",
 )
 WOKE = LoggedEntry(seq=3, at=datetime.now(UTC), entry=TodoWoke(id="todo:run_1", run=RUN))
@@ -609,11 +611,18 @@ class TestTheExecutorThreadReset:
 
 async def test_a_run_nobody_asked_for_in_words_claims_none_and_long_ones_stay_whole() -> None:
     built = AsyncMock(return_value={"configurable": {"thread_id": "run-conv"}})
+    chat: tuple[ConversationLine, ...] = (
+        {"speaker": "user", "text": "pay the rent"},
+        {"speaker": "assistant", "text": "From which account?"},
+    )
     with patch.object(todo_run, "build_agent_config", built):
-        await _todo_run_configurable(replace(REQUEST, their_words=(), answered=None), "stream-1")
+        await _todo_run_configurable(
+            replace(REQUEST, their_words=TheirWords(), answered=None), "stream-1"
+        )
         nobody = last_await(built).kwargs["turn"]
         await _todo_run_configurable(
-            replace(REQUEST, their_words=("pay the rent",), answered="y" * 9_000), "stream-1"
+            replace(REQUEST, their_words=TheirWords(("pay the rent",), chat), answered="y" * 9_000),
+            "stream-1",
         )
         answered = last_await(built).kwargs["turn"]
 
@@ -622,6 +631,9 @@ async def test_a_run_nobody_asked_for_in_words_claims_none_and_long_ones_stay_wh
     assert (nobody.user_messages, nobody.user_request) == ([], "Watch the Acme thread")
     assert answered.user_messages == ["pay the rent", "y" * 9_000]
     assert (nobody.answered, answered.answered) == (None, "y" * 9_000)
+    # GAIA's own lines say what a bare "yes" answers; they come beside the user's words, never as them.
+    assert nobody.recent_conversation == []
+    assert answered.recent_conversation == [*chat, {"speaker": "user", "text": "y" * 9_000}]
 
 
 async def test_the_executor_config_is_a_background_run_bound_to_the_todo() -> None:

@@ -590,6 +590,35 @@ async def test_a_reminder_becomes_your_todo_with_a_bell(db: AsyncEngine) -> None
     assert (never_ends["expires_at"], ends["expires_at"]) == (None, MADE + timedelta(days=180))
 
 
+async def test_whose_words_a_workflow_stood_on_go_with_it(db: AsyncEngine) -> None:
+    """One GAIA only renamed stands on the description they wrote; one whose writer is unknown on nothing."""
+    async with db.begin() as connection:
+        await _workflow(connection, "wf_theirs", worded_through_seq=None)
+        for workflow_id, said in (("wf_renamed", " Mail me the news "), ("wf_bare", " ")):
+            await _workflow(
+                connection,
+                workflow_id,
+                worded_through_seq=None,
+                titled_by_gaia=True,
+                description=said,
+            )
+        await _workflow(
+            connection, "wf_gaias", worded_through_seq=4, titled_by_gaia=True, description="GAIA's"
+        )
+    await _upgrade(db)
+    stands_on = {}
+    for workflow_id in ("wf_theirs", "wf_renamed", "wf_bare", "wf_gaias"):
+        task = await _task(db, workflow_id)
+        assert task is not None
+        stands_on[workflow_id] = (task["worded_through_seq"], task["title_they_wrote"])
+    assert stands_on == {
+        "wf_theirs": (None, None),
+        "wf_renamed": (0, "Mail me the news"),
+        "wf_bare": (0, None),
+        "wf_gaias": (4, None),
+    }
+
+
 async def test_a_title_too_long_for_a_row_is_kept_whole_in_the_body(db: AsyncEngine) -> None:
     title = "word " * 60
     async with db.begin() as connection:
