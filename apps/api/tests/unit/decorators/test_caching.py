@@ -302,6 +302,20 @@ class TestCacheableModelSerialization:
         assert await bases() == [_Base(answer="a")]
         assert await bases() == [_Base(answer="a")]
 
+    async def test_a_return_type_written_as_a_string_is_resolved(
+        self, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        """A module with postponed annotations hands the decorator every type as a string."""
+
+        async def base():
+            return _Base(answer="a")
+
+        base.__annotations__["return"] = "_Base"
+        cached = Cacheable(key_pattern="base", ttl=60)(base)
+
+        assert await cached() == _Base(answer="a")
+        assert await cached() == _Base(answer="a")
+
     def test_a_function_without_a_return_type_cannot_be_cached(self) -> None:
         async def untyped():
             return 1
