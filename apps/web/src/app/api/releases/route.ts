@@ -10,16 +10,14 @@ const RSS_URL = "https://docs.heygaia.io/release-notes/rss.xml";
 function extractTag(xml: string, tag: string): string {
   // Escape colons for regex safety (e.g. "content:encoded")
   const escaped = tag.replace(/:/g, "\\:");
-  const cdataMatch = xml.match(
-    new RegExp(
-      `<${escaped}[^>]*><!\\[CDATA\\[([\\s\\S]*?)\\]\\]><\\/${escaped}>`,
-    ),
-  );
+  const cdataMatch = new RegExp(
+    `<${escaped}[^>]*><!\\[CDATA\\[([\\s\\S]*?)\\]\\]><\\/${escaped}>`,
+  ).exec(xml);
   if (cdataMatch) return cdataMatch[1].trim();
 
-  const plainMatch = xml.match(
-    new RegExp(`<${escaped}[^>]*>([\\s\\S]*?)<\\/${escaped}>`),
-  );
+  const plainMatch = new RegExp(
+    `<${escaped}[^>]*>([\\s\\S]*?)<\\/${escaped}>`,
+  ).exec(xml);
   return plainMatch ? plainMatch[1].trim() : "";
 }
 
@@ -44,7 +42,7 @@ function decodeEntities(input: string): string {
 }
 
 function stripTags(html: string): string {
-  return decodeEntities(html.replace(/<[^>]+>/g, " "))
+  return decodeEntities(html.replace(/<[^<>]+>/g, " "))
     .replace(/\s+/g, " ")
     .trim();
 }

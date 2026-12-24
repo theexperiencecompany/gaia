@@ -3,7 +3,7 @@ export function WaveSpinnerSquare() {
     <div className="flex items-center justify-center w-fit">
       <div className="relative flex items-center justify-center">
         <div className="relative grid grid-cols-3 gap-0.5">
-          {[...Array(9)].map((_, idx) => {
+          {Array.from({ length: 9 }, (_, idx) => {
             const delays = [0, 0.12, 0.24, 0.12, 0.24, 0.36, 0.24, 0.36, 0.48];
 
             return (

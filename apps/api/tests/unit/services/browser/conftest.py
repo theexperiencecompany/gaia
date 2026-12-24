@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from playwright.sync_api import StorageState
 import pytest
 
 from app.browser_host.sandbox_wire import RefusalKind
 from app.browser_host.wire import (
-    BrowserHolder,
     ConflictReason,
     CreatedSession,
     FieldValue,
@@ -32,6 +31,9 @@ from app.services.browser.live import BrowserOwner, LiveBrowser
 from app.services.browser.secrets import RunSecrets
 from app.services.browser.session import BrowserHostSession
 from app.services.browser.store import BrowserRecord
+
+if TYPE_CHECKING:
+    from app.browser_host.wire import BrowserHolder
 
 
 class FakeHostClient:

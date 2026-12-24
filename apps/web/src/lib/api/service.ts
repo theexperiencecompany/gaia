@@ -67,7 +67,7 @@ export const apiService = {
     request<T>("PATCH", url, data, options),
   delete: <T = unknown>(
     url: string,
-    dataOrOptions?: unknown | ApiOptions,
+    dataOrOptions?: unknown,
     options?: ApiOptions,
   ) => {
     // Handle both delete(url, options) and delete(url, data, options)

@@ -43,7 +43,7 @@ export function useLiveBrowser(
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   // State, not a ref: the keyboard input mounts later than the canvas, and
   // useLiveKeyboard binds to it when it does.
-  const [keyboard, keyboardRef] = useState<HTMLInputElement | null>(null);
+  const [keyboard, setKeyboard] = useState<HTMLInputElement | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   // Page CSS size — the coordinate space CDP input expects. The frame bitmap can
   // be a downscaled rendering of it, so pointer math must use THIS, never the
@@ -87,7 +87,7 @@ export function useLiveBrowser(
 
   const send = useCallback((msg: BrowserLiveInputMessage) => {
     const ws = wsRef.current;
-    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
+    if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
   }, []);
 
   const enabled = interactive && !!socketUrl;
@@ -262,7 +262,7 @@ export function useLiveBrowser(
 
   return {
     canvasRef,
-    keyboardRef,
+    keyboardRef: setKeyboard,
     openKeyboard,
     fitTo,
     status,

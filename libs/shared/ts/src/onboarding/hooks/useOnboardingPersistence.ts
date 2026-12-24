@@ -46,7 +46,7 @@ export function useOnboardingPersistence(
     // does it is `null`, and the page renders neither the intro nor the flow.
     dispatch({
       type: "hydrate",
-      partial: { ...(partial ?? {}), introSeen: loadIntroSeen(userId) },
+      partial: { ...partial, introSeen: loadIntroSeen(userId) },
     });
     dispatch({ type: "hydrated", userId });
     awaitingHydratedStateRef.current = true;

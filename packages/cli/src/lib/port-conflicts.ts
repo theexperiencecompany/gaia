@@ -87,8 +87,9 @@ export function resolvePortConflicts(
   }
   const unresolvable = conflicts.filter((result) => !result.alternative);
   if (unresolvable.length > 0) {
+    const stuck = unresolvable.map((r) => `${r.port} (${r.service})`);
     return {
-      error: `Cannot find free alternative ports for: ${unresolvable.map((r) => `${r.port} (${r.service})`).join(", ")}. Free these ports and try again.`,
+      error: `Cannot find free alternative ports for: ${stuck.join(", ")}. Free these ports and try again.`,
     };
   }
   const overrides = { ...plan.planned };

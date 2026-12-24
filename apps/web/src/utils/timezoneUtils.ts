@@ -65,11 +65,9 @@ const getCurrentTime = (timezone: string): string => {
  * e.g. "Asia/Kolkata" -> "Kolkata".
  */
 const getTimezoneDisplayName = (timezone: string): string => {
-  const parts = timezone.split("/");
-  if (parts.length >= 2) {
-    return parts[parts.length - 1].replace(/_/g, " ");
-  }
-  return timezone;
+  const slash = timezone.lastIndexOf("/");
+  if (slash === -1) return timezone;
+  return timezone.slice(slash + 1).replaceAll("_", " ");
 };
 
 /**

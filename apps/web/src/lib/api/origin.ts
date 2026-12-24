@@ -1,3 +1,5 @@
+import { trimTrailingSlashes } from "@shared/utils";
+
 /** The schema's own path prefix; every generated `paths` key carries it. */
 const SCHEMA_PREFIX = "/api/v1";
 
@@ -8,7 +10,7 @@ const SCHEMA_PREFIX = "/api/v1";
  * outside it, so a typed client joins them to the origin, not the base.
  */
 export function toApiOrigin(baseUrl: string): string {
-  const base = baseUrl.replace(/\/+$/, "");
+  const base = trimTrailingSlashes(baseUrl);
   return base.endsWith(SCHEMA_PREFIX)
     ? base.slice(0, -SCHEMA_PREFIX.length)
     : base;
