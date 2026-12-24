@@ -27,7 +27,7 @@ A bug ships a failing-then-passing test in the *natural* file for the tier that 
 2. **Behavior, not implementation.** Assert outcomes and contract, never internal call order.
 3. **Includes the failure path.** The error branch is behavior too.
 4. **Not a duplicate.** If a tier already proves it, extend there — don't re-prove it in a new file.
-5. **No theater.** Never mock the thing under test — mock its seams (repositories, clients). A caller mocking a service means that service's logic has never run: un-mock it instead.
+5. **No theater.** Never mock the thing under test — mock its seams (repositories, clients). A caller mocking a service means that service's logic has never run: un-mock it instead. Call it the way the app does: `inspect.unwrap(fn)` or `fn.__wrapped__` also skips the mutation run's copy, so every mutant in it survives (for a `@Cacheable` function, use the `fake_redis` fixture).
 6. **Deterministic.** No real sleeps, no wall-clock races, no machine-speed dependence.
    The one exception is the browser stack, where real processes and a real engine do
    the work: it waits only by polling a condition against a deadline that fails with

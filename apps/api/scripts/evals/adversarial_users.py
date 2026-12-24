@@ -1117,11 +1117,9 @@ def _print_per_persona(graded: list[Graded], conversations: list[Conversation]) 
         if not rows:
             continue
         ok = sum(1 for r in rows if not r.failed)
-        back = (
-            "?"
-            if not conversation.comeback
-            else ("yes" if conversation.comeback.would_come_back else "no")
-        )
+        back = "?"
+        if conversation.comeback:
+            back = "yes" if conversation.comeback.would_come_back else "no"
         print(
             f"{conversation.persona.slug[:45]:<46} {len(rows):>5} {100.0 * ok / len(rows):>5.0f}% {back:>5}"
         )

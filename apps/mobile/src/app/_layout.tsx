@@ -13,7 +13,7 @@ import {
   useFonts,
 } from "@expo-google-fonts/inter";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { Stack } from "expo-router";
+import { DarkTheme, Stack, ThemeProvider } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
@@ -27,6 +27,8 @@ import { ActionSheetHost } from "@/components/card-kit/show-actions";
 import { restoreSession, verifySession } from "@/features/auth/auth-store";
 import { settleSignOuts } from "@/features/auth/owed-sign-outs";
 import { NotificationHost } from "@/features/notifications/components/NotificationHost";
+import { SelfUpdate } from "@/features/updates/SelfUpdate";
+import { noteTouch } from "@/features/updates/self-updater";
 import { queryClient } from "@/lib/query-client";
 import { useSessionStore } from "@/lib/session";
 import { colors } from "@/ui/theme";
@@ -35,6 +37,12 @@ SplashScreen.preventAutoHideAsync().catch(() => undefined);
 SystemUI.setBackgroundColorAsync(colors.bg).catch(() => undefined);
 
 const HEROUI = { devInfo: { stylingPrinciples: false } };
+
+/** Without one, the navigator is white behind screens that fade into each other. */
+const THEME = {
+  ...DarkTheme,
+  colors: { ...DarkTheme.colors, background: colors.bg },
+};
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
@@ -87,41 +95,51 @@ export default function RootLayout() {
   if (!fontsLoaded) return null;
 
   return (
-    <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>
+    <GestureHandlerRootView
+      style={{ flex: 1, backgroundColor: colors.bg }}
+      onStartShouldSetResponderCapture={noteTouch}
+    >
       <SafeAreaProvider>
         <QueryClientProvider client={queryClient}>
           <HeroUINativeProviderRaw config={HEROUI}>
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                contentStyle: { backgroundColor: colors.bg },
-                animation: "fade",
-                animationDuration: 220,
-              }}
-            >
-              <Stack.Screen name="index" />
-              <Stack.Screen name="login" />
-              <Stack.Screen name="auth/qr" />
-              <Stack.Screen name="auth/scan" />
-              <Stack.Screen name="auth/callback" />
-              <Stack.Screen
-                name="settings"
-                options={{ animation: "default" }}
-              />
-              <Stack.Screen
-                name="image"
-                options={{ presentation: "fullScreenModal" }}
-              />
-              <Stack.Screen
-                name="artifact"
-                options={{ presentation: "modal" }}
-              />
-              <Stack.Screen name="file" options={{ presentation: "modal" }} />
-            </Stack>
+            <ThemeProvider value={THEME}>
+              <Stack
+                screenOptions={{
+                  headerShown: false,
+                  contentStyle: { backgroundColor: colors.bg },
+                  animation: "fade",
+                  animationDuration: 220,
+                }}
+              >
+                <Stack.Screen name="index" />
+                <Stack.Screen name="login" />
+                <Stack.Screen
+                  name="onboarding"
+                  options={{ gestureEnabled: false }}
+                />
+                <Stack.Screen name="auth/qr" />
+                <Stack.Screen name="auth/scan" />
+                <Stack.Screen name="auth/callback" />
+                <Stack.Screen
+                  name="settings"
+                  options={{ animation: "default" }}
+                />
+                <Stack.Screen
+                  name="image"
+                  options={{ presentation: "fullScreenModal" }}
+                />
+                <Stack.Screen
+                  name="artifact"
+                  options={{ presentation: "modal" }}
+                />
+                <Stack.Screen name="file" options={{ presentation: "modal" }} />
+              </Stack>
+            </ThemeProvider>
             <StatusBar style="light" />
             <NotificationHost />
             <ActionSheetHost />
             <Toaster theme="dark" position="top-center" />
+            <SelfUpdate />
           </HeroUINativeProviderRaw>
         </QueryClientProvider>
       </SafeAreaProvider>

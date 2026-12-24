@@ -331,6 +331,10 @@ class Effects(Protocol):
         """Fold the settled comms thread past its budget beside the step, one fold per conversation at a time."""
         ...
 
+    async def remember(self, conversation_id: str, user_id: str) -> None:
+        """Make what was just said searchable, beside the step."""
+        ...
+
 
 @dataclass(frozen=True)
 class PlainReplyAnswer:

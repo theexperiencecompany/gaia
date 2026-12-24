@@ -131,6 +131,12 @@ function SignInButton({
 }: Readonly<SignInButtonProps>) {
   const router = useRouter();
   const { isElectron } = useElectron();
+
+  let destination: "/desktop-login" | "/login" | "workos_oauth" =
+    "workos_oauth";
+  if (isElectron) destination = "/desktop-login";
+  else if (isLocalAuth) destination = "/login";
+
   return (
     <RaisedButton
       color="#00bbff"
@@ -138,11 +144,7 @@ function SignInButton({
       onClick={() => {
         track("navigation:cta_clicked", {
           location: "login_modal",
-          destination: isElectron
-            ? "/desktop-login"
-            : isLocalAuth
-              ? "/login"
-              : "workos_oauth",
+          destination,
         });
         // The desktop app signs in through the browser and its gaia:// callback.
         if (isElectron) {

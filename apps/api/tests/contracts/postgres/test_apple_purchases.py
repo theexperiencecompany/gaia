@@ -20,7 +20,13 @@ from tests.contracts.postgres.test_payment_webhook_claim import _delivery, _rows
 
 from app.config.deployment import DeploymentKind, baseline_profile
 from app.models.apple_purchase_models import ApplePurchaseOutcome
-from app.models.payment_models import PlanDuration, PlanTier, Seller, SubscriptionPrice
+from app.models.payment_models import (
+    PlanDuration,
+    PlanResponse,
+    PlanTier,
+    Seller,
+    SubscriptionPrice,
+)
 from app.models.webhook_models import WebhookProcessingStatus
 from app.services.payments.apple import products, purchases
 from app.services.payments.apple.account_token import account_token
@@ -286,6 +292,53 @@ async def test_the_status_says_who_charges_how_much_and_that_two_do(
     assert status.price == SubscriptionPrice(
         amount=299900, currency="INR", billing_cycle=PlanDuration.MONTHLY
     )
+
+
+@pytest.mark.parametrize(
+    ("ending", "stays"), [(Seller.DODO, Seller.APPLE), (Seller.APPLE, Seller.DODO)]
+)
+@pytest.mark.parametrize("newer", list(Seller))
+async def test_someone_who_ended_one_of_two_is_shown_the_one_that_goes_on(
+    make_user: MakeUser, apple: FakeApple, ending: Seller, stays: Seller, newer: Seller
+) -> None:
+    """Regression: the screen kept saying they pay twice, and offered the same cancel again."""
+    user_id = await make_user(new_object_id())
+    web = _delivery(user_id, is_ending=ending is Seller.DODO)
+    renews = renewal_info(autoRenewStatus=0 if ending is Seller.APPLE else 1)
+    if newer is Seller.APPLE:
+        await payment_webhook_service.process_webhook(web, "wh_web")
+    await _notify(apple, user_id, "SUBSCRIBED", 1, renewal=renews)
+    if newer is Seller.DODO:
+        await payment_webhook_service.process_webhook(web, "wh_web")
+
+    # The web row carries 3000 a month; what GAIA tells a web buyer is the catalogue's price.
+    on_the_web = PlanResponse(
+        id="plan-pro",
+        name="Pro",
+        plan_type=PlanTier.PRO,
+        dodo_product_id="pdt_pro",
+        amount=2900,
+        currency="USD",
+        duration=PlanDuration.MONTHLY,
+        max_users=None,
+        features=[],
+        is_active=True,
+        created_at=NOW,
+        updated_at=NOW,
+    )
+    billing = DodoPaymentService()
+    with (
+        patch.object(billing, "get_plans", AsyncMock(return_value=[on_the_web])),
+        patch.object(billing, "get_payment_history", AsyncMock(return_value=[])),
+    ):
+        status = await billing.get_user_subscription_status(user_id)
+        details = await billing.get_subscription_details(user_id)
+
+    assert (status.seller, status.also_paying) == (stays, None)
+    assert status.subscription is not None
+    assert not status.subscription.cancel_at_next_billing_date
+    assert (details.seller, details.cancel_at_next_billing_date) == (stays, False)
+    assert details.amount == (3399 if stays is Seller.APPLE else 2900)
 
 
 async def test_gaia_never_tries_to_cancel_what_apple_sold(
@@ -558,6 +611,49 @@ async def test_a_refund_of_the_first_accounts_purchase_does_not_move_it_back(
     assert await _rows(pg_engine, "SELECT user_id FROM subscriptions") == [(second,)]
     told = "SELECT user_id FROM processed_webhooks WHERE event_type = 'REFUND'"
     assert await _rows(pg_engine, told) == [(second,)]
+
+
+@pytest.mark.parametrize(
+    "left_over",
+    [
+        ("DID_FAIL_TO_RENEW", 4, {"gracePeriodExpiresDate": ms(ENDS)}),
+        ("DID_CHANGE_RENEWAL_STATUS", 1, {"autoRenewStatus": 0}),
+        ("DID_CHANGE_RENEWAL_PREF", 1, {"autoRenewProductId": YEARLY}),
+    ],
+    ids=["a grace period", "a cancel", "a change of cycle"],
+)
+@pytest.mark.parametrize("ended", [True, False])
+async def test_a_newly_paid_period_drops_what_was_said_about_the_last_one(
+    pg_engine: AsyncEngine,
+    make_user: MakeUser,
+    apple: FakeApple,
+    left_over: tuple[str, int, dict[str, object]],
+    ended: bool,
+) -> None:
+    """The phone reports it before Apple does, and used to leave "your last payment failed" up."""
+    kind, status, renewal = left_over
+    user_id = await make_user(new_object_id())
+    await _notify(apple, user_id, "SUBSCRIBED", 1)
+    await _notify(apple, user_id, kind, 2, status, renewal=renewal_info(**renewal))
+    if ended:
+        await _notify(apple, user_id, "EXPIRED", 3, status=2)
+
+    await purchases.record_purchase(user_id, apple.sign(_bought(user_id, 4, **NEXT)))
+
+    assert await _rows(pg_engine, STATE) == [("active", False, False, None)]
+
+
+async def test_restoring_the_same_period_keeps_the_cancel(
+    pg_engine: AsyncEngine, make_user: MakeUser, apple: FakeApple
+) -> None:
+    user_id = await make_user(new_object_id())
+    await _notify(apple, user_id, "SUBSCRIBED", 1)
+    off = renewal_info(autoRenewStatus=0)
+    await _notify(apple, user_id, "DID_CHANGE_RENEWAL_STATUS", 2, renewal=off)
+
+    await purchases.record_purchase(user_id, apple.sign(_bought(user_id, 3)))
+
+    assert await _rows(pg_engine, STATE) == [("active", True, False, None)]
 
 
 async def test_a_renewal_the_phone_reports_first_is_counted_once(

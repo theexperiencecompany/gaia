@@ -63,28 +63,37 @@ export function FileCard({
       : getFormattedFileType(mimeType, name);
   const meta = isUploading ? "Uploading" : sizeLabel;
 
+  let fileIcon: ReactNode;
+  if (isUploading) {
+    fileIcon = (
+      <span className="flex size-9 shrink-0 items-center justify-center">
+        <Spinner size="sm" />
+      </span>
+    );
+  } else if (thumbnailUrl) {
+    fileIcon = (
+      <Image
+        src={thumbnailUrl}
+        unoptimized={isPrivateBlobUrl(thumbnailUrl)}
+        alt={name}
+        width={ICON_SIZE}
+        height={ICON_SIZE}
+        className="size-9 shrink-0 rounded-lg object-cover outline outline-1 -outline-offset-1 outline-white/10"
+      />
+    );
+  } else {
+    fileIcon = (
+      <FileTypeIcon
+        extension={extension}
+        size={ICON_SIZE}
+        isHovered={isHovered}
+      />
+    );
+  }
+
   const body = (
     <>
-      {isUploading ? (
-        <span className="flex size-9 shrink-0 items-center justify-center">
-          <Spinner size="sm" />
-        </span>
-      ) : thumbnailUrl ? (
-        <Image
-          src={thumbnailUrl}
-          unoptimized={isPrivateBlobUrl(thumbnailUrl)}
-          alt={name}
-          width={ICON_SIZE}
-          height={ICON_SIZE}
-          className="size-9 shrink-0 rounded-lg object-cover outline outline-1 -outline-offset-1 outline-white/10"
-        />
-      ) : (
-        <FileTypeIcon
-          extension={extension}
-          size={ICON_SIZE}
-          isHovered={isHovered}
-        />
-      )}
+      {fileIcon}
       <span className="flex min-w-0 flex-1 flex-col text-left">
         <span className="truncate text-sm font-medium text-zinc-100">
           {name}

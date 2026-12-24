@@ -10,8 +10,9 @@ import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import { toast } from "sonner-native";
 import { ApiError } from "@/lib/api";
+import { holdWhile } from "@/lib/holds";
 import { chatApi } from "./chat-api";
-import { useDraftStore } from "./draft-store";
+import { openAttachments, useDraftStore } from "./draft-store";
 
 interface PickedFile {
   uri: string;
@@ -23,7 +24,11 @@ interface PickedFile {
 const BYTES_PER_MB = 1024 * 1024;
 
 const draft = () => useDraftStore.getState();
-const openSlots = () => MAX_FILES - draft().attachments.length;
+const held = (key: string) =>
+  Object.values(draft().extras)
+    .flatMap(({ attachments }) => attachments)
+    .find((file) => file.key === key);
+const openSlots = () => MAX_FILES - openAttachments().length;
 
 function refusal({ name, mimeType, size = 0 }: PickedFile): string | null {
   if (!ALLOWED_FILE_TYPES.includes(mimeType))
@@ -35,8 +40,8 @@ function refusal({ name, mimeType, size = 0 }: PickedFile): string | null {
 
 /** Drop an attachment; one the server already holds is deleted there too. */
 export function removeAttachment(key: string): void {
-  const removed = draft().attachments.find((file) => file.key === key);
-  draft().setAttachments((files) => files.filter((file) => file.key !== key));
+  const removed = held(key);
+  draft().changeAttachment(key, () => null);
   if (removed?.uploaded) discard(removed.uploaded);
 }
 
@@ -49,15 +54,13 @@ function discard({ fileId }: FileData): void {
 async function upload(key: string, file: PickedFile): Promise<void> {
   try {
     const uploaded = await chatApi.uploadFile(file);
-    if (!draft().attachments.some((held) => held.key === key)) {
+    if (!held(key)) {
       discard(uploaded);
       return;
     }
-    draft().setAttachments((files) =>
-      files.map((held) => (held.key === key ? { ...held, uploaded } : held)),
-    );
+    draft().changeAttachment(key, (waiting) => ({ ...waiting, uploaded }));
   } catch (error) {
-    draft().setAttachments((files) => files.filter((held) => held.key !== key));
+    draft().changeAttachment(key, () => null);
     toast.error(
       error instanceof ApiError
         ? error.message
@@ -78,16 +81,13 @@ function attach(picked: readonly PickedFile[]): void {
       continue;
     }
     const key = randomUUID();
-    draft().setAttachments((files) => [
-      ...files,
-      {
-        key,
-        name: file.name,
-        mimeType: file.mimeType,
-        previewUri: file.mimeType.startsWith("image/") ? file.uri : null,
-        uploaded: null,
-      },
-    ]);
+    draft().addAttachment({
+      key,
+      name: file.name,
+      mimeType: file.mimeType,
+      previewUri: file.mimeType.startsWith("image/") ? file.uri : null,
+      uploaded: null,
+    });
     void upload(key, file);
   }
 }
@@ -111,11 +111,13 @@ const PHOTO_OPTIONS = {
 export async function pickPhotos(): Promise<void> {
   attach(
     fromPhotos(
-      await ImagePicker.launchImageLibraryAsync({
-        ...PHOTO_OPTIONS,
-        allowsMultipleSelection: true,
-        selectionLimit: Math.max(1, openSlots()),
-      }),
+      await holdWhile(
+        ImagePicker.launchImageLibraryAsync({
+          ...PHOTO_OPTIONS,
+          allowsMultipleSelection: true,
+          selectionLimit: Math.max(1, openSlots()),
+        }),
+      ),
     ),
   );
 }
@@ -126,14 +128,18 @@ export async function takePhoto(): Promise<void> {
     toast.error("Allow the camera in Settings to take a photo.");
     return;
   }
-  attach(fromPhotos(await ImagePicker.launchCameraAsync(PHOTO_OPTIONS)));
+  attach(
+    fromPhotos(await holdWhile(ImagePicker.launchCameraAsync(PHOTO_OPTIONS))),
+  );
 }
 
 export async function pickFiles(): Promise<void> {
-  const { assets } = await DocumentPicker.getDocumentAsync({
-    type: ALLOWED_FILE_TYPES,
-    multiple: true,
-  });
+  const { assets } = await holdWhile(
+    DocumentPicker.getDocumentAsync({
+      type: ALLOWED_FILE_TYPES,
+      multiple: true,
+    }),
+  );
   attach(
     (assets ?? []).map(({ uri, name, mimeType, size }) => ({
       uri,

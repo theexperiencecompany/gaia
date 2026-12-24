@@ -2,6 +2,7 @@ import * as Notifications from "expo-notifications";
 import { useEffect } from "react";
 import { AppState, Platform } from "react-native";
 import { useConversationListStore } from "@/features/chat/chat-stores";
+import { holdWhile, useHold } from "@/lib/holds";
 import { useSessionStore } from "@/lib/session";
 import { openPush } from "../open-push";
 import {
@@ -70,13 +71,16 @@ export function NotificationHost() {
       .catch(report("could not clear what was read"));
   }, [isAllowed, unread]);
 
+  const push = response ? pushDataOf(response.notification) : null;
+  // A reload would forget the tap, also while the session is still being restored.
+  useHold(push !== null);
+
   // Tapped while signed out, it waits here until someone signs in.
   useEffect(() => {
-    const push = response ? pushDataOf(response.notification) : null;
     if (!push || !userId) return;
     Notifications.clearLastNotificationResponse();
-    openPush(push, userId).catch(report("could not be opened"));
-  }, [response, userId]);
+    holdWhile(openPush(push, userId)).catch(report("could not be opened"));
+  }, [push, userId]);
 
   return userId ? <OfferSheet /> : null;
 }

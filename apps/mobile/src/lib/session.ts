@@ -15,6 +15,8 @@ export interface Session {
   origin: string;
   token: string;
   user: UserProfile;
+  /** Known to have finished onboarding, so opening the app need not ask the server. */
+  onboarded?: boolean;
 }
 
 const PHONE_TOKEN_PREFIX = "gmd_";
@@ -26,6 +28,10 @@ export const isPhoneToken = (token: string): boolean =>
 /** Whether two sessions are the same person on the same server; a renewed token changes nothing. */
 export const isSamePerson = (a: Session | null, b: Session | null): boolean =>
   a?.origin === b?.origin && a?.user.id === b?.user.id;
+
+/** Names the person a session is of, for telling whose something saved on this phone is. */
+export const personOf = ({ origin, user }: Session): string =>
+  `${origin} ${user.id}`;
 
 /** Call back in the same tick another person, or no one, takes the session's place; returns the stop. */
 export const onPersonChange = (changed: () => void): (() => void) =>
