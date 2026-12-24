@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { layOut } from "./layout";
+import { EDGE_RADIUS, layOut } from "./layout";
 import {
   advance,
   BEATS,
@@ -67,12 +67,14 @@ describe.each(Object.keys(SCREENS) as (keyof typeof SCREENS)[])(
       expect(highest).toBeGreaterThan(SCREENS[name].screen.insets.top);
     });
 
-    it("keeps the whole window on the screen", () => {
+    it("fills the screen from side to side and to its foot, with a proper fall above", () => {
       const { screen } = SCREENS[name];
-      const { box } = openOn(name).layout;
-      expect(box.x).toBeGreaterThan(0);
-      expect(box.h).toBeGreaterThan(200);
-      expect(box.y + box.h).toBeLessThan(screen.height - screen.insets.bottom);
+      const { box, ball, high } = openOn(name).layout;
+      expect([box.x, box.w]).toEqual([0, screen.width]);
+      // Its lower corners are round too, and must be out of sight.
+      expect(box.y + box.h).toBeGreaterThanOrEqual(screen.height + EDGE_RADIUS);
+      expect(screen.height - box.y).toBeGreaterThan(200);
+      expect(box.y - ball / 2 - high).toBeGreaterThanOrEqual(40);
     });
 
     it("ends the same whether it was played or not", () => {
@@ -94,12 +96,20 @@ it("stays on the beat on a phone that drops frames", () => {
   expect(heard.get("land")).toBeCloseTo(BEATS.land, 0);
 });
 
-it("closes the line into the window with no gap", () => {
+it("runs the line off the foot of the screen on both sides, and hands it to the glass", () => {
   const world = openOn("iPhone 17 Pro");
-  play(world, BEATS.closed + 0.05);
+  const { width, height } = world.layout;
+  play(world, BEATS.closed - 0.02);
   const { points } = world.line;
-  const [first, last] = [points[0], points[points.length - 1]];
-  expect(Math.hypot(first.x - last.x, first.y - last.y)).toBeLessThan(2);
+  const ends = [points[0], points[points.length - 1]];
+  expect(ends.map(({ x }) => Math.round(x))).toEqual([0, width]);
+  for (const { y } of ends) expect(y).toBeGreaterThan(height);
+  expect(world.rim).toBe(0);
+
+  play(world, BEATS.closed + 0.02);
+  // From here on it costs no stroke.
+  expect(world.line.points).toEqual([]);
+  expect(world.rim).toBe(1);
 });
 
 it("skips to just before the landing, once, and never past it", () => {
@@ -110,6 +120,37 @@ it("skips to just before the landing, once, and never past it", () => {
   expect(world.cues).toEqual([]);
   expect(play(world, 8).heard.has("land")).toBe(true);
   expect(skip(world)).toBe(false);
+});
+
+it("answers a flurry of touches with one more hop at most, not one for each", () => {
+  const world = openOn("iPhone 17 Pro");
+  finish(world);
+  const seat = world.gaia.y.now;
+  let highest = seat;
+  for (let i = 0; i < 12; i++) {
+    hop(world);
+    highest = Math.min(highest, play(world, world.t + 0.05).highest);
+  }
+  // They never add up: it goes as high as for one touch.
+  expect(seat - world.layout.ball / 2 - highest).toBeLessThan(40);
+  const { heard } = play(world, world.t + 3);
+  const [lastLanding] = [heard.get("hop") ?? 0];
+  expect(world.t - lastLanding).toBeGreaterThan(2.4);
+  expect(world.phase).toBe("sit");
+});
+
+it("goes again for a touch in the air as soon as it is down, and then rests", () => {
+  const world = openOn("iPhone 17 Pro");
+  finish(world);
+  hop(world);
+  play(world, world.t + 0.1);
+  hop(world);
+  let landings = 0;
+  for (const until = world.t + 2; world.t < until; ) {
+    advance(world, FRAME_S);
+    landings += world.cues.splice(0).filter((cue) => cue === "hop").length;
+  }
+  expect(landings).toBe(2);
 });
 
 it("hops when it is touched, and comes down where it was", () => {

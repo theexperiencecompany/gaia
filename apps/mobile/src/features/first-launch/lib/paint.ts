@@ -12,7 +12,7 @@ import {
   TileMode,
 } from "@shopify/react-native-skia";
 import { EDGE_RADIUS, type Layout } from "./layout";
-import { boxOf, dipWidth, type World } from "./opening";
+import { boxOf, dipWidth, EDGE_WIDTH, type World } from "./opening";
 import { PANE } from "./pane";
 import { type Point, WORD_SIZE } from "./shapes";
 
@@ -99,6 +99,7 @@ export function makeBrushes({ left, top, scale }: Layout["word"]): Brushes {
 function drawRoom(canvas: SkCanvas, world: World, brushes: Brushes): void {
   "worklet";
   const { t, layout, look, gaia, lamp, sag } = world;
+  const { word } = layout;
   const { x, y, w, h } = boxOf(world);
   const clamp = (v: number) => Math.min(1, Math.max(0, v));
   const comesUp = clamp(t / 0.8);
@@ -123,6 +124,12 @@ function drawRoom(canvas: SkCanvas, world: World, brushes: Brushes): void {
     lamp.x,
     lamp.y,
     clamp(look.lamp.now) * early,
+    world.rim,
+    EDGE_WIDTH,
+    word.left,
+    word.top,
+    WORD_SIZE.width * word.scale,
+    WORD_SIZE.height * word.scale,
   ]);
   brushes.room.setShader(shader);
   canvas.drawPaint(brushes.room);

@@ -14,6 +14,16 @@ import { settings } from "../../../test/phone";
 import { useRoute } from "../../../test/router";
 import { sendAppTo } from "../../../test/stubs/react-native";
 
+interface FakePlayer {
+  volume: number;
+  rate: number;
+  calls: string[];
+  isGone: boolean;
+  playing: boolean;
+  currentTime: number;
+  hear?: (status: { currentTime: number; isLoaded: boolean }) => void;
+}
+
 type OnFrame = (info: { timeSincePreviousFrame: number }) => void;
 
 const phone = vi.hoisted(() => ({
@@ -25,12 +35,12 @@ const phone = vi.hoisted(() => ({
   hasSound: true,
   isCalm: false,
   signIn: undefined as unknown as ReturnType<typeof vi.fn>,
-  players: [] as {
-    source: unknown;
-    volume: number;
-    calls: string[];
-    isGone: boolean;
-  }[],
+  pictures: 0,
+  /** How long the player takes to go back to a sound's start. */
+  seekMs: 0,
+  players: [] as FakePlayer[],
+  /** The app keeps the players of its small sounds for good, so they outlive a test. */
+  bells: [] as FakePlayer[],
   audioMode: undefined as unknown,
 }));
 phone.signIn = vi.fn();
@@ -74,7 +84,10 @@ vi.mock("@shopify/react-native-skia", () => {
   );
   return {
     Skia,
-    createPicture: () => ({}),
+    createPicture: () => {
+      phone.pictures++;
+      return {};
+    },
     Canvas: ({ children }: { children: unknown }) => {
       if (!phone.hasCanvas) throw new Error("No canvas on this phone");
       return children;
@@ -106,26 +119,50 @@ vi.mock("expo-audio", () => ({
   setAudioModeAsync: async (mode: unknown) => {
     phone.audioMode = mode;
   },
-  createAudioPlayer: (source: unknown) => {
+  createAudioPlayer: (
+    _source: unknown,
+    options: { keepAudioSessionActive?: boolean } = {},
+  ) => {
     if (!phone.hasSound) throw new Error("No sound on this phone");
     const player = {
-      source,
       volume: 1,
+      rate: 1,
       calls: [] as string[],
       isGone: false,
       isLoaded: true,
       playing: false,
-      addListener: () => ({ remove: () => undefined }),
-      setPlaybackRate: () => undefined,
-      play: () => player.calls.push("play"),
-      seekTo: async (at: number) => player.calls.push(`to ${at.toFixed(2)}`),
+      currentTime: 0,
+      hear: undefined as FakePlayer["hear"],
+      addListener: (_event: string, hear: FakePlayer["hear"]) => {
+        player.hear = hear;
+        return { remove: () => undefined };
+      },
+      setPlaybackRate: (rate: number) => {
+        player.rate = rate;
+      },
+      play: () => {
+        player.calls.push("play");
+        player.playing = true;
+      },
+      seekTo: async (at: number) => {
+        player.calls.push(`to ${at.toFixed(2)}`);
+        player.currentTime = at;
+        if (phone.seekMs > 0)
+          await new Promise((resolve) => setTimeout(resolve, phone.seekMs));
+      },
       remove: () => {
         player.isGone = true;
+        player.playing = false;
       },
     };
-    phone.players.push(player);
+    (options.keepAudioSessionActive ? phone.bells : phone.players).push(player);
     return player;
   },
+}));
+vi.mock("@/features/mascot/components/Mascot", () => ({
+  Mascot: ({ isTouchable }: { isTouchable?: boolean }) => (
+    <i data-testid="mascot-file" data-touchable={isTouchable} />
+  ),
 }));
 vi.mock("@/features/auth/auth-store", () => ({
   signInWithProvider: phone.signIn,
@@ -150,6 +187,12 @@ async function live(seconds: number) {
   for (let i = 0; i < seconds * 60; i++) {
     if (phone.hasFrames)
       act(() => phone.frame?.({ timeSincePreviousFrame: 1000 / 60 }));
+    for (const player of phone.players.filter(({ playing }) => playing)) {
+      player.currentTime += 1 / 60;
+      const { currentTime } = player;
+      if (i % 30 === 0)
+        act(() => player.hear?.({ currentTime, isLoaded: true }));
+    }
     await vi.advanceTimersByTimeAsync(1000 / 60);
   }
   await wait(0);
@@ -179,7 +222,11 @@ beforeEach(() => {
     hasSound: true,
     isCalm: false,
     players: [],
+    pictures: 0,
+    seekMs: 0,
   });
+  for (const bell of phone.bells)
+    Object.assign(bell, { calls: [], playing: false });
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -298,22 +345,78 @@ it("fades the music out over four seconds once they are in", async () => {
   expect(phone.players[0].isGone).toBe(true);
 });
 
-it("answers five quick touches and no more, until it is left alone", async () => {
+it("ends the music by itself once the last title has settled, and never plays it again", async () => {
+  await openApp();
+  await live(18.2);
+  expect(title()).toBe("Hand me anything");
+  expect(phone.players[0].volume).toBeCloseTo(0.7);
+  expect(screen.queryByTestId("first-launch-mute")).not.toBeNull();
+
+  await live(4);
+  expect(phone.players[0].volume).toBeLessThan(0.45);
+  expect(phone.players[0].volume).toBeGreaterThan(0.2);
+  await live(2.5);
+  expect(phone.players[0].isGone).toBe(true);
+  expect(screen.queryByTestId("first-launch-mute")).toBeNull();
+
+  await live(40);
+  expect(phone.players).toHaveLength(1);
+  // The small sounds stay.
+  fireEvent.pointerDown(screen.getByTestId("first-launch-gaia"));
+  await wait(0);
+  expect(phone.bells.flatMap(({ calls }) => calls)).toContain("play");
+});
+
+it("mutes without being taken to the landing", async () => {
+  await openApp();
+  await live(1);
+  const mute = screen.getByTestId("first-launch-mute");
+  fireEvent.pointerDown(mute);
+  fireEvent.click(mute);
+  await wait(0);
+  expect(phone.players[0].volume).toBe(0);
+  expect(phone.players[0].calls).toEqual(["play"]);
+  fireEvent.click(mute);
+  expect(phone.players[0].volume).toBeCloseTo(0.7);
+});
+
+it("does no more work for a burst of touches than it can show, and ends on the last one", async () => {
   settings.set("gaia.first-launch.seen", "1");
   await openApp();
-  const touch = async (times: number) => {
-    for (let i = 0; i < times; i++) {
-      fireEvent.pointerDown(screen.getByTestId("first-launch-gaia"));
-      await wait(100);
-    }
-  };
-  const played = () =>
-    phone.players.flatMap(({ calls }) => calls).filter((c) => c === "play");
-  await touch(8);
-  expect(played()).toHaveLength(5);
+  await live(4);
+  // As slow as the real player was measured to be.
+  phone.seekMs = 60;
+  phone.pictures = 0;
+  const gaia = screen.getByTestId("first-launch-gaia");
+  const TOUCHES = 12;
+  for (let i = 0; i < TOUCHES; i++) fireEvent.pointerDown(gaia);
+  // A touch waits for the next frame, and that draws once for all of them.
+  expect(phone.pictures).toBe(0);
+  await live(1 / 60);
+  expect(phone.pictures).toBe(1);
+
   await wait(1000);
-  await touch(1);
-  expect(played()).toHaveLength(6);
+  const [bell] = phone.bells.filter(({ calls }) => calls.length > 0);
+  // The first and the newest are heard; the ten between them are not played late.
+  expect(bell.calls).toEqual(["to 0.00", "play", "to 0.00"]);
+  expect(bell.rate).toBeCloseTo(2 ** ((9 + 3) / 12));
+});
+
+it("lets five quick touches through to the animated file, which would spin with more", async () => {
+  settings.set("gaia.first-launch.seen", "1");
+  await openApp();
+  const touch = () => {
+    fireEvent.pointerDown(screen.getByTestId("first-launch-gaia"));
+    return wait(100);
+  };
+  const isLetThrough = () =>
+    screen.getByTestId("mascot-file").dataset.touchable === "true";
+  for (let i = 0; i < 4; i++) await touch();
+  expect(isLetThrough()).toBe(true);
+  await touch();
+  expect(isLetThrough()).toBe(false);
+  await wait(1000);
+  expect(isLetThrough()).toBe(true);
 });
 
 describe("from the first open to the first question", () => {

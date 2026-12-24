@@ -3,6 +3,7 @@ import {
   createAudioPlayer,
   setAudioModeAsync,
 } from "expo-audio";
+import { useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 
 const MUSIC = require("@/assets/sounds/dream.m4a");
@@ -19,11 +20,27 @@ const MUSIC_VOLUME = 0.7;
 const FADE_STEP_MS = 50;
 /** The picture does not wait longer than this for the music. */
 const PATIENCE_MS = 700;
+/**
+ * Seconds of the music. The last title has settled at 18.2; from 23.4 the music breathes out
+ * by itself, and at 24 its next chord would come in.
+ */
+export const MUSIC_ENDS = { fadesFrom: 20, at: 24 } as const;
+
+interface Music {
+  player: AudioPlayer;
+  /** How far it has faded, from 1 down to 0. */
+  gain: number;
+  fading?: ReturnType<typeof setInterval>;
+}
 
 let isMuted = false;
-let music: AudioPlayer | null = null;
-let fading: ReturnType<typeof setInterval> | undefined;
-const touches = new Map<Touch, AudioPlayer>();
+let music: Music | null = null;
+const listeners = new Set<() => void>();
+
+function setMusic(next: Music | null): void {
+  music = next;
+  for (const tell of listeners) tell();
+}
 
 /** Sound is never worth a screen: without it the opening is only silent. */
 function quietly(play: () => void): void {
@@ -42,11 +59,18 @@ const joinTheRoom = () =>
     shouldPlayInBackground: false,
   });
 
+function tuneVolume({ player, gain }: Music): void {
+  quietly(() => {
+    player.volume = isMuted ? 0 : MUSIC_VOLUME * gain;
+  });
+}
+
 export function stopMusic(): void {
+  if (!music) return;
+  const { player, fading } = music;
   clearInterval(fading);
-  const player = music;
-  music = null;
-  if (player) quietly(() => player.remove());
+  setMusic(null);
+  quietly(() => player.remove());
 }
 
 // The system pauses it and would bring it back with the app; once they have left, it is over.
@@ -76,11 +100,14 @@ export async function loadMusic(): Promise<void> {
   stopMusic();
   try {
     await joinTheRoom();
+    prepareTouches();
     const player = createAudioPlayer(MUSIC);
-    music = player;
-    player.volume = isMuted ? 0 : MUSIC_VOLUME;
-    player.addListener("playbackStatusUpdate", ({ didJustFinish }) => {
-      if (didJustFinish && music === player) stopMusic();
+    const mine: Music = { player, gain: 1 };
+    setMusic(mine);
+    tuneVolume(mine);
+    player.addListener("playbackStatusUpdate", ({ currentTime }) => {
+      if (music === mine && currentTime >= MUSIC_ENDS.fadesFrom)
+        fadeOutMusic((MUSIC_ENDS.at - currentTime) * 1000);
     });
     await isLoaded(player);
   } catch (error) {
@@ -90,14 +117,14 @@ export async function loadMusic(): Promise<void> {
 
 /** Play from a moment of the opening. */
 export function playMusic(from = 0): void {
-  const player = music;
-  if (!player) return;
+  if (!music) return;
+  const { player } = music;
   if (from === 0) quietly(() => player.play());
   else
     player
       .seekTo(from)
       .then(() => {
-        if (music === player) player.play();
+        if (music?.player === player) player.play();
       })
       .catch((error: unknown) =>
         console.warn("[first-launch] the music did not move on:", error),
@@ -106,52 +133,108 @@ export function playMusic(from = 0): void {
 
 /** Which second of the music is heard now; null while there is none. */
 export const musicTime = (): number | null =>
-  music?.playing ? music.currentTime : null;
+  music?.player.playing ? music.player.currentTime : null;
 
+/** One that is on its way out already goes on as it was. */
 export function fadeOutMusic(ms = 4000): void {
-  clearInterval(fading);
-  const player = music;
-  if (!player) return;
-  const by = (player.volume * FADE_STEP_MS) / ms;
-  fading = setInterval(() => {
-    const left = player.volume - by;
-    if (left <= 0) stopMusic();
-    else player.volume = left;
+  const mine = music;
+  if (!mine || mine.fading) return;
+  const by = FADE_STEP_MS / Math.max(FADE_STEP_MS, ms);
+  mine.fading = setInterval(() => {
+    mine.gain -= by;
+    if (mine.gain <= 0) stopMusic();
+    else tuneVolume(mine);
   }, FADE_STEP_MS);
 }
+
+/** Whether there is any music to mute. */
+export const useHasMusic = (): boolean =>
+  useSyncExternalStore(
+    (tell) => {
+      listeners.add(tell);
+      return () => listeners.delete(tell);
+    },
+    () => music !== null,
+  );
 
 export const isSoundMuted = (): boolean => isMuted;
 
 export function setMuted(shouldMute: boolean): void {
   isMuted = shouldMute;
-  const player = music;
-  if (player)
-    quietly(() => {
-      player.volume = shouldMute ? 0 : MUSIC_VOLUME;
-    });
+  if (music) tuneVolume(music);
+}
+
+interface Note {
+  semitones: number;
+  volume: number;
+}
+
+interface Bell {
+  player: AudioPlayer;
+  isBeingStruck: boolean;
+  /** The newest note asked for meanwhile; the ones before it are not worth hearing late. */
+  next: Note | null;
+}
+
+const bells = new Map<Touch, Bell>();
+
+/**
+ * Its session stays open: opening one holds up everything else in the app while the system
+ * answers, and by itself the player would close and open it around every touch.
+ */
+function bellOf(name: Touch): Bell {
+  const kept = bells.get(name);
+  if (kept) return kept;
+  const player = createAudioPlayer(TOUCHES[name], {
+    keepAudioSessionActive: true,
+  });
+  player.shouldCorrectPitch = false;
+  const bell: Bell = { player, isBeingStruck: false, next: null };
+  bells.set(name, bell);
+  return bell;
+}
+
+async function strike(bell: Bell, note: Note): Promise<void> {
+  const { player } = bell;
+  bell.isBeingStruck = true;
+  try {
+    player.volume = note.volume;
+    player.setPlaybackRate(2 ** ((note.semitones + TUNE) / 12));
+    await player.seekTo(0);
+    // One that still sounds goes on from its start by itself.
+    if (!player.playing) player.play();
+  } catch (error) {
+    console.warn("[first-launch] a sound did not play:", error);
+  }
+  bell.isBeingStruck = false;
+  const { next } = bell;
+  bell.next = null;
+  if (next) void strike(bell, next);
 }
 
 /** One small sound, so many semitones up from its first note. */
 export function playTouch(name: Touch, semitones: number, volume: number) {
   if (isMuted) return;
   quietly(() => {
-    const player = touches.get(name) ?? createAudioPlayer(TOUCHES[name]);
-    touches.set(name, player);
-    player.volume = volume;
-    player.shouldCorrectPitch = false;
-    player.setPlaybackRate(2 ** ((semitones + TUNE) / 12));
-    player
-      .seekTo(0)
-      .then(() => player.play())
-      .catch((error: unknown) =>
-        console.warn("[first-launch] a sound did not play:", error),
-      );
+    const bell = bellOf(name);
+    const note = { semitones, volume };
+    if (bell.isBeingStruck) bell.next = note;
+    else void strike(bell, note);
   });
 }
 
-/** The small sounds play by themselves on later visits too, by the same manners. */
+/** Read the small sounds before they are needed, so the first touch does not wait for its own. */
 export function prepareTouches(): void {
-  joinTheRoom().catch((error: unknown) =>
-    console.warn("[first-launch] sound is not available:", error),
-  );
+  quietly(() => {
+    for (const name of Object.keys(TOUCHES) as Touch[]) bellOf(name);
+  });
+}
+
+/** For a visit without music: the small sounds alone, by the same manners. */
+export function prepareSilence(): void {
+  joinTheRoom()
+    .then(prepareTouches)
+    .catch((error: unknown) =>
+      console.warn("[first-launch] sound is not available:", error),
+    );
 }

@@ -6,7 +6,8 @@ import { useTitleFont } from "../lib/title-font";
 import type { Title } from "../words";
 import { MeltingLine } from "./MeltingLine";
 
-const SIZE = 34;
+/** As large as the longest line fits: 44 on most iPhones, 40 on the smallest. */
+const SIZE = 46;
 const LINE = 1.16;
 const LARGEST_SCALE = 1.2;
 /** The longest line, "dinner on Friday", in letters' own size. */

@@ -24,7 +24,8 @@ import {
   fadeOutMusic,
   loadMusic,
   playTouch,
-  prepareTouches,
+  prepareSilence,
+  useHasMusic,
 } from "../lib/sound";
 import { LaunchGaia } from "./LaunchGaia";
 import { MeltingTitle } from "./MeltingTitle";
@@ -32,7 +33,7 @@ import { MuteButton } from "./MuteButton";
 import { WINDOW_GUTTER, WindowContent } from "./WindowContent";
 
 /** How tall the window is before what is in it was measured; nobody sees the difference. */
-const USUAL_CONTENT = 460;
+const USUAL_CONTENT = 510;
 /** When no landing was heard of this long after it was due, the ways in come anyway. */
 const PATIENCE_S = 2;
 /** The screen before this one has faded out by then. */
@@ -47,7 +48,7 @@ export interface LaunchProps {
   onBegin?: () => void;
   /** The ways in. */
   children: ReactNode;
-  /** Something small, bottom left, once the window has settled. */
+  /** Something small, top left, once the window has settled. */
   corner?: ReactNode;
   rehearsal?: { at?: number; slowness?: number; isStill?: boolean };
 }
@@ -139,13 +140,13 @@ export function LivingLaunch({
   });
   useEffect(() => {
     if (!plays) {
-      prepareTouches();
+      prepareSilence();
       begin();
       return;
     }
     let hasLeft = false;
     const isReady = Promise.all([
-      slowness === 1 ? loadMusic() : prepareTouches(),
+      slowness === 1 ? loadMusic() : prepareSilence(),
       new Promise((resolve) => setTimeout(resolve, ARRIVES_MS)),
     ]);
     void isReady.then(() => {
@@ -181,8 +182,9 @@ export function LivingLaunch({
   const windowStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: top.get() }],
   }));
-  const { box, ball } = layout;
+  const { box, column, ball } = layout;
   const isThere = !plays;
+  const hasMusic = useHasMusic();
 
   return (
     <View style={styles.room} onTouchStart={onTouchStart} testID="first-launch">
@@ -192,20 +194,24 @@ export function LivingLaunch({
       <Animated.View
         pointerEvents={isOpen ? "box-none" : "none"}
         testID={isOpen ? "first-launch-open" : "first-launch-closed"}
-        style={[styles.window, { left: box.x, width: box.w }, windowStyle]}
+        style={[
+          styles.window,
+          { left: (width - column) / 2, width: column },
+          windowStyle,
+        ]}
       >
         <WindowContent
           title={
             <MeltingTitle
               title={isOpen ? title : null}
               isThere={isThere}
-              width={box.w - 2 * WINDOW_GUTTER}
+              width={column - 2 * WINDOW_GUTTER}
               slowness={slowness}
             />
           }
           isOpen={isOpen}
           isThere={isThere}
-          height={box.h}
+          height={height - box.y}
           screenHeight={height}
           onHeight={setContent}
           onReach={settle}
@@ -223,12 +229,16 @@ export function LivingLaunch({
         onHop={opening.hop}
       />
       {isOpen && corner ? (
-        <View style={[styles.corner, styles.left, { bottom: insets.bottom }]}>
+        <View style={[styles.corner, styles.left, { top: insets.top }]}>
           {corner}
         </View>
       ) : null}
-      {plays ? (
-        <View style={[styles.corner, styles.right, { bottom: insets.bottom }]}>
+      {hasMusic ? (
+        <View
+          // Muting is not asking to be taken to the end.
+          onTouchStart={(event) => event.stopPropagation()}
+          style={[styles.corner, styles.right, { top: insets.top }]}
+        >
           <MuteButton />
         </View>
       ) : null}

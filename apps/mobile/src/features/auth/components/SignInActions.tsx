@@ -1,12 +1,12 @@
 import { Image } from "expo-image";
 import { useState } from "react";
 import { Linking, StyleSheet, Text, View } from "react-native";
-import { QrCode01Icon } from "@/components/icons";
 import type { LoginProvider } from "@/features/auth/auth-api";
 import { AppleLogo } from "@/features/auth/components/AppleLogo";
 import { SignInButton } from "@/features/auth/components/SignInButton";
 import { webUrl } from "@/lib/constants";
 import { haptics } from "@/ui/haptics";
+import { ScanIcon } from "@/ui/ScanIcon";
 import { colors, fonts } from "@/ui/theme";
 
 interface SignInActionsProps {
@@ -72,7 +72,7 @@ export function SignInActions({ signIn, onScan, onBusy }: SignInActionsProps) {
       <SignInButton
         testID="login-qr-scan-button"
         label="Scan from your computer"
-        icon={<QrCode01Icon size={22} color={colors.text} />}
+        icon={<ScanIcon size={24} color={colors.text} />}
         disabled={busy !== null}
         onPress={onScan}
       />

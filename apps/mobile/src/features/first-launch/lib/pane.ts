@@ -9,6 +9,8 @@ uniform float2 R;
 uniform float T, night, fill, radius, glow, sag, dipw;
 uniform float4 box;
 uniform float3 orb, lamp;
+uniform float rim, rimw;
+uniform float4 ink;
 
 const float3 ROOM = float3(.00064, .00785, .02545);
 
@@ -73,5 +75,14 @@ half4 main(float2 p) {
     c += (float3(.56, .91, 1.) * exp(-pow(front / 4.5, 2.)) * .85 + float3(.022, .468, 1.) * exp(-max(front, 0.) / 46.) * step(0., front) * .34) * inside * (1. - smoothstep(.75, 1., fill));
   }
   c = pow(c / (1. + c * .12), float3(1. / 2.2)) + (h(p * 3. + fract(T) * 61.) - .5) * .012 * night;
+  // the line, once it is the edge: what the pen's coats come to on a straight line, without a stroke to blur
+  if (rim > 0.) {
+    float3 halo = float3(.102, .608, .902);
+    c = mix(c, halo, rim * .50 * rimw * 1.15 / 42.6 * exp(-d * d / 578.));
+    c = mix(c, halo, rim * .55 * rimw * 1.05 / 15.0 * exp(-d * d / 72.));
+    float along = clamp(dot(p - ink.xy, ink.zw) / dot(ink.zw, ink.zw), 0., 1.);
+    float3 line = along < .5 ? mix(float3(1), float3(.769, .957, 1.), along * 2.) : mix(float3(.769, .957, 1.), float3(.161, .714, 1.), along * 2. - 1.);
+    c = mix(c, line, rim * smoothstep(.5, -.5, abs(d) - rimw * .5));
+  }
   return half4(half3(clamp(c, 0., 1.)), 1);
 }`.replace("BEHIND", "0.12");
