@@ -1118,6 +1118,7 @@
 @source "../../../features/tasks/icons/taskIconCatalog.ts";
 @source "../../../features/tasks/icons/taskIconStyle.ts";
 @source "../../../features/tasks/model/checklist.ts";
+@source "../../../features/tasks/model/filledSections.ts";
 @source "../../../features/tasks/model/firstTriggerData.ts";
 @source "../../../features/tasks/model/matchTemplate.ts";
 @source "../../../features/tasks/model/newTaskModel.ts";
