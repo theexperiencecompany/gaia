@@ -2577,6 +2577,26 @@ class TestAFireCutOffByTheJobTimeoutIsBookedAgainstTheRightIds:
         assert recorded.args[2].status is PlaybookRunStatus.FAILED
         assert recorded.args[2].reason == str(WorkflowFireTimedOut(WORKER_JOB_TIMEOUT_SECONDS))
 
+    async def test_the_owner_is_told_even_when_the_record_cannot_be_closed(self):
+        workflow = _make_workflow()
+        seams = _FirePatches(workflow)
+        seams.chat.side_effect = asyncio.CancelledError()
+        seams.complete_execution.side_effect = RuntimeError("database away")
+
+        with (
+            ExitStack() as stack,
+            patch(
+                "app.workers.tasks.workflow_tasks._notify_workflow_failed", new_callable=AsyncMock
+            ) as told,
+        ):
+            seams.enter(stack)
+            with pytest.raises(asyncio.CancelledError):
+                await execute_workflow_by_id({}, workflow.id, SCHEDULED_FIRE)
+
+        assert last_await(told).args[1:] == (workflow, "exec_1")
+        unclosed = seams.log.warning.call_args_list[-1].kwargs
+        assert (unclosed["workflow_id"], unclosed["execution_id"]) == (workflow.id, "exec_1")
+
     async def test_a_rearm_failure_after_a_timeout_names_the_workflow(self):
         workflow = _make_workflow()
         seams = _FirePatches(workflow)
