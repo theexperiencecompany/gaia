@@ -66,7 +66,10 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
     with analytics_context(analytics):
         texts = [message.text for message in said]
         query = "\n\n".join(texts)
-        source = await _reply_surface(claim, said)
+        chat = await _chat_surface(claim, said)
+        # A task's conversation has no surface of its own: its reply is sent on to wherever the
+        # user is reached, the same target delivery uses.
+        source = chat or proactive_surface(await resolve_proactive_target(claim.user_id))
         pinned = next((message for message in reversed(said) if message.selected_tool), None)
         # Work that finished with no one asking switched no surface, so it gets no presence note.
         presence = await presence_before(claim.user_id, said[-1]) if said else None
@@ -118,6 +121,7 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
         )
         configurable = cast(AgentConfigurable, config[CONF])
         configurable["conversation_step"] = step_turn_ref(claim, batch)
+        configurable["reports_automation"] = chat is None
         # Whoever spoke last, a turn in a conversation an app opened serves that app's asks.
         if grant_id := await conversation_repository.connected_app_grant_id(
             claim.conversation_id, user_id=claim.user_id
@@ -220,17 +224,14 @@ def _analytics(said: list[UserMessage]) -> AnalyticsContext:
     return UNPROMPTED
 
 
-async def _reply_surface(claim: StepClaim, said: list[UserMessage]) -> ConversationSource:
-    """Return the surface the reply is read on, which picks its prompt.
+async def _chat_surface(claim: StepClaim, said: list[UserMessage]) -> ConversationSource | None:
+    """Return the chat surface the reply is read on, which picks its prompt; None when no chat asked for it.
 
-    The newest message's, else the conversation's own. A task's conversation has no
-    surface of its own: its reply is sent on to wherever the user is reached, the same target delivery uses.
+    The newest message's, else the conversation's own.
     """
     if said:
         return said[-1].surface
     stored = await conversation_repository.get_source(claim.conversation_id, user_id=claim.user_id)
     if stored is None:
         raise not_found(claim.conversation_id)
-    if stored in USER_CHAT_SOURCES:
-        return stored
-    return proactive_surface(await resolve_proactive_target(claim.user_id))
+    return stored if stored in USER_CHAT_SOURCES else None

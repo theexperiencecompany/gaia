@@ -179,7 +179,25 @@ def test_a_discarded_nudge_is_not_drafted_again_for_the_same_follow_up() -> None
     guidance = _thread_guidance()
 
     assert "draft no nudge for that follow-up" in guidance
-    assert "unless Current State says the user discarded the nudge for it" in guidance
+    assert "one Current State says the user discarded is not drafted again" in guidance
+
+
+@pytest.mark.regression
+def test_a_reply_that_only_lacks_the_users_yes_is_drafted_as_that_yes() -> None:
+    """Regression: a flat was held for two hours and GAIA only asked, with no confirmation ready to send."""
+    assert (
+        "When the other side only wants the user to confirm what the user asked for, draft that "
+        "confirmation."
+    ) in inbox_desk_prompts.REPLY_DRAFT_RULE
+
+
+@pytest.mark.regression
+def test_a_scheduled_check_drafts_the_nudge_once_and_leaves_one_already_there() -> None:
+    """Regression: checks deleted a waiting nudge to save the same one again, or left without drafting any."""
+    guidance = _thread_guidance()
+
+    assert "this run is done only once the thread holds a nudge" in guidance
+    assert "A nudge already there stays exactly as it is" in guidance
 
 
 def test_the_findings_are_lines_never_a_log_of_the_run() -> None:

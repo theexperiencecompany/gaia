@@ -589,7 +589,7 @@ async def test_the_executor_config_is_a_background_run_bound_to_the_todo() -> No
             {"preferences": {"profession": "engineer"}, "writing_style": {"summary": "terse"}}
         ),
     )
-    request = replace(REQUEST, user=user, task="brief")
+    request = replace(REQUEST, user=user, task="brief", integration_ids=("gmail",))
     built = AsyncMock(return_value={"configurable": {"thread_id": "run-conv"}})
     with patch.object(todo_run, "build_agent_config", built):
         configurable = await _todo_run_configurable(request, "stream-1")
@@ -597,6 +597,7 @@ async def test_the_executor_config_is_a_background_run_bound_to_the_todo() -> No
     assert configurable == {
         "thread_id": "run-conv",
         "stream_id": "stream-1",
+        "integration_ids": ["gmail"],
     }
     kwargs = last_await(built).kwargs
     assert kwargs["identity"].conversation_id == "run-conv"

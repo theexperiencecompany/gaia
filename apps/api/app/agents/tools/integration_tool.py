@@ -192,8 +192,8 @@ def _distinct_names(integration_ids: list[str] | str) -> list[str]:
 async def connect_integration(
     integration_ids: Annotated[
         list[str],
-        "Names or ids of the apps to connect (e.g., ['gmail', 'notion', 'twitter']). With "
-        "server_url: exactly one entry, the server's display name.",
+        "The apps' own names or ids ('Gmail', 'notion', 'DeepWiki'), never a description such as "
+        "'DeepWiki MCP server'. With server_url: exactly one entry, the server's display name.",
     ],
     config: RunnableConfig,
     mode: Annotated[

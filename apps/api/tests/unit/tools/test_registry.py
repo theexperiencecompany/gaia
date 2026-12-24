@@ -193,6 +193,19 @@ class TestDynamicToolDict:
 
         assert set(dtd) == {"x", "y", "z"}
 
+    @pytest.mark.regression
+    def test_its_names_follow_the_registry_after_they_were_asked_for(self):
+        """Regression: keys() was a copy, so an app activated later was not the executor's to load."""
+        registry = self._make_registry_with_tools(["x"])
+        dtd = DynamicToolDict(registry)
+        dtd.update({"z": _make_mock_tool("z")})
+        names = dtd.keys()
+
+        registry._add_category("late", tools=[_make_mock_tool("y")], risk=_UNDECLARED)
+
+        assert "y" in names
+        assert set(names) == {"x", "y", "z"}
+
     def test_iter_no_duplicates(self):
         registry = self._make_registry_with_tools(["a"])
         dtd = DynamicToolDict(registry)
@@ -1065,7 +1078,7 @@ class TestInitializeCategories:
     ) -> None:
         names = {tool.name for tool in registry._categories["playbooks"].tools}
 
-        assert names == PLAYBOOK_TOOL_NAMES
+        assert names == set(PLAYBOOK_TOOL_NAMES)
         assert "read_run_record" in names
 
     def test_playbook_tools_are_curated_as_non_destructive(self, registry: ToolRegistry) -> None:

@@ -197,7 +197,7 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
         order: list[str] = []
         boundaries.logged.side_effect = lambda *_a, **_k: order.append("logged")
         settled = AsyncMock(side_effect=lambda *_a, **_k: order.append("browser"))
-        work = _tool_turn("create_todo", {"title": "visa"}, "c1")
+        work = _tool_turn("create_task", {"title": "visa"}, "c1")
         if waits:
             asked = _tool_turn(ASK_USER_TOOL_NAME, {"question": "Signed in?"}, "ask")
             asked[-1] = ToolMessage(
@@ -234,7 +234,7 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
         create_session("s1", RunKind.QUEUED)
         settled = AsyncMock()
         card: ToolDataEntry = {"tool_name": "approval_request", "data": {"approval_id": "a1"}}
-        thread = _delegation(_tool_turn("create_todo", {"title": "visa"}, "c1"), outcome="done")
+        thread = _delegation(_tool_turn("create_task", {"title": "visa"}, "c1"), outcome="done")
         with (
             patch.object(er, "after_run", settled),
             patch.object(er, "session_approval_cards", return_value=(card,)),
@@ -250,7 +250,7 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
     ) -> None:
         """B6: an after_run error skipped _log_work_finished, so the work showed as running forever."""
         failed = AsyncMock(side_effect=RuntimeError("host down"))
-        thread = _delegation(_tool_turn("create_todo", {"title": "visa"}, "c1"), outcome="done")
+        thread = _delegation(_tool_turn("create_task", {"title": "visa"}, "c1"), outcome="done")
         with patch.object(er, "after_run", failed), pytest.raises(RuntimeError, match="host down"):
             await self._finalize(boundaries, thread)
 
@@ -297,7 +297,7 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
     ) -> None:
         """Founder: the draft's text never reached the chat agent, whose report said only "done"."""
         made = (MadeInApp(tool="GMAIL_CREATE_EMAIL_DRAFT", arguments={"body": "Can't."}),)
-        thread = _delegation(_tool_turn("create_todo", {"title": "visa"}, "c1"), outcome="done")
+        thread = _delegation(_tool_turn("create_task", {"title": "visa"}, "c1"), outcome="done")
         read = AsyncMock(return_value=made)
 
         with patch.object(er, "made_in_apps", read):
@@ -310,7 +310,7 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
     async def test_a_reading_of_what_was_made_that_fails_keeps_the_review(
         self, boundaries: _Boundaries
     ) -> None:
-        thread = _delegation(_tool_turn("create_todo", {"title": "visa"}, "c1"), outcome="done")
+        thread = _delegation(_tool_turn("create_task", {"title": "visa"}, "c1"), outcome="done")
         failing = AsyncMock(side_effect=TimeoutError("classifier timed out"))
 
         with patch.object(er, "made_in_apps", failing):
@@ -323,7 +323,7 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
     async def test_a_verified_done_is_not_taken_for_a_question_to_the_user(
         self, boundaries: _Boundaries
     ) -> None:
-        thread = _delegation(_tool_turn("create_todo", {"title": "visa"}, "c1"), outcome="done")
+        thread = _delegation(_tool_turn("create_task", {"title": "visa"}, "c1"), outcome="done")
 
         review, event = await self._finalize(boundaries, thread)
 
@@ -443,7 +443,7 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
         self, boundaries: _Boundaries
     ) -> None:
         finish = {"result": "report", "outcome": "done", "nothing_for_user": True}
-        work = _tool_turn("create_todo", {"title": "visa"}, "c1")
+        work = _tool_turn("create_task", {"title": "visa"}, "c1")
         thread = [
             HumanMessage(content=TASK),
             *work,

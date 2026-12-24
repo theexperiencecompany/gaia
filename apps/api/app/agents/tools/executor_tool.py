@@ -146,6 +146,12 @@ async def call_executor(
         "With answer_words: every part of the same message that asks for something new, copied "
         "exactly, such as 'add Dune 3 to my calendar'. Those words never answer the question.",
     ] = None,
+    integration_ids: Annotated[
+        list[str] | None,
+        "The apps the task works in, so the executor starts holding their tools: each by its id "
+        "in your connected integrations (['gmail', 'googlecalendar']). Omit any you are not sure "
+        "it needs.",
+    ] = None,
     active_task_id: Annotated[
         str | None,
         "The id of the user's task this work is about, when it is clearly about one they already "
@@ -170,6 +176,8 @@ async def call_executor(
     configurable: AgentConfigurable = {**base_configurable}
     if active_task_id:
         configurable["active_task_id"] = active_task_id
+    if integration_ids:
+        configurable["integration_ids"] = integration_ids
     conversation_id = configurable.get("thread_id", "")
 
     if not conversation_id:
@@ -342,7 +350,11 @@ async def _dispatch_executor(
                 handoff=handoff,
             ):
                 return _NOT_STARTED_STOPPED
-            await ExecutorInbox(conversation_id).append(task_id, task)
+            # The live run is past its opening step, so it activates these itself.
+            needs = ", ".join(configurable.get("integration_ids") or [])
+            await ExecutorInbox(conversation_id).append(
+                task_id, f"{task}\n\nIntegrations it needs: {needs}" if needs else task
+            )
             log.info(
                 f"{LogTag.TOOL} Executor busy — task handed to the live run",
                 task_id=task_id,

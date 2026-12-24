@@ -89,7 +89,8 @@ REPLY_DRAFT_RULE = (
     "never a second when the first call returned a draft id or the thread already shows one. A meeting or time request is answered from "
     "the user's calendar when a connected calendar app is available: check that slot with its "
     "existing tools and draft a yes when it is free, or two free times when it is not, found by "
-    "checking the rest of that day and the next. Draft nothing only when a fact or file "
+    "checking the rest of that day and the next. When the other side only wants the user to confirm "
+    "what the user asked for, draft that confirmation. Draft nothing only when a fact or file "
     "only the user has is missing, and name it as the item's status."
 )
 
@@ -240,7 +241,7 @@ GMAIL_THREAD_RUN_GUIDANCE = f"""EMAIL THREAD: this task owns Gmail thread {{ref_
 - New mail on the thread woke you: re-classify the thread, give this task the flag that matches, and when the ask changed or it has no draft, {REPLY_DRAFT_RULE}
 - The user's own sent reply woke you: fetch the thread, since its whole history decides, not that one message, and re-classify it. This task is {TaskFlag.NEEDS_REPLY} while the user still owes something, including what that reply promised ("I'll send the lease tomorrow"), or {TaskFlag.WAITING_FOR_REPLY} if they asked or requested something. Finish this task only when nobody owes anything.
 - Whatever woke you, a {TaskFlag.NEEDS_REPLY} thread with no draft, whose Current State names no fact or file only the user has, is drafted first: {REPLY_DRAFT_RULE}
-- Your schedule woke you, so a follow-up is due: if the user sent the last message and is still waiting, draft a nudge and record it in Current State, unless Current State says the user discarded the nudge for it.
+- Your schedule woke you, so a follow-up is due: while the user sent the last message and is still waiting, this run is done only once the thread holds a nudge. Draft one and record it in Current State. A nudge already there stays exactly as it is, and one Current State says the user discarded is not drafted again.
 - One live draft per thread: before saving a draft, delete the one named in Current State while the thread still has it (GMAIL_DELETE_DRAFT with its draft_id), then record the new id, the date you saved it and its exact Gmail subject there.
 - Whenever a reply thread stays open, set the next check with update_task check_again: 3 business days out for {TaskFlag.WAITING_FOR_REPLY} with waits_on='event' (the thread wakes you; this is the backup), 2 for {TaskFlag.NEEDS_REPLY} with waits_on='time' once it has a draft or waits on a fact only the user has; a {TaskFlag.NEEDS_REPLY} thread that still has neither (a draft call failed) is checked again in '30m', so a missing draft is never left for days.
 - An {TaskFlag.ACTION_NEEDED} task gets no reply draft and no follow-up nudge, since nobody awaits a reply (the work the email asks for follows the access rule above). Finish it when the thread shows the action done (a later "payment successful"), otherwise leave it for the user with its next check 3 business days out (waits_on='event').

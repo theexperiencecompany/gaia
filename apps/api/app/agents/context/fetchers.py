@@ -495,11 +495,12 @@ MANIFEST_TOOL_SAMPLE_SIZE = 5
 
 
 async def _tool_summary(integration_id: str) -> str:
-    """Return ": N tools, e.g. a, b, c" for a connected integration, or "" when it has none.
+    """Return ": e.g. a, b, c", what a connected integration is for, or "" when it has no tools.
 
-    Read from the registry (the same catalogue retrieve_tools searches). A
-    listing failure keeps the bare row: the connection is real even when
-    its tool list isn't readable right now.
+    Never how many: the registry grows when a run activates the integration, and a changed
+    count here moved every later request of the conversation off its cached prefix.
+    A listing failure keeps the bare row: the connection is real even when its tool list
+    isn't readable right now.
     """
     try:
         tools = await get_integration_tool_list(integration_id)
@@ -517,7 +518,7 @@ async def _tool_summary(integration_id: str) -> str:
         humanize_tool_name(tool.name, integration_id).lower()
         for tool in tools[:MANIFEST_TOOL_SAMPLE_SIZE]
     )
-    return f": {len(tools)} tools, e.g. {sample}"
+    return f": e.g. {sample}"
 
 
 async def build_connected_devices_manifest(user_id: str, header: str) -> str:
