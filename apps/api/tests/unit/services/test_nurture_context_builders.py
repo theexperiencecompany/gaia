@@ -98,5 +98,10 @@ def test_every_need_is_in_exactly_one_group() -> None:
         "inbox",
         "meetings",
         "reminders",
-        "week",
+        "morning",
+        "competitors",
+        "reports",
+        "drafts",
+        "exam prep",
+        "follow-ups",
     }

@@ -373,9 +373,39 @@ class TestWhatTheEmailSays:
             ),
             (
                 "founder_competitors",
-                "What GAIA would do with your week",
+                "What GAIA would do with your competitors",
                 'You picked "Competitors I never track".',
-                "Do this with my week",
+                "Do this with my competitors",
+            ),
+            (
+                "tools",
+                "What GAIA would do with your morning",
+                'You picked "Too many tools to juggle".',
+                "Do this with my morning",
+            ),
+            (
+                "finance_reports",
+                "What GAIA would do with your reports",
+                'You picked "Same report every week".',
+                "Do this with my reports",
+            ),
+            (
+                "product_specs",
+                "What GAIA would do with your drafts",
+                'You picked "Specs that take forever".',
+                "Do this with my drafts",
+            ),
+            (
+                "student_exams",
+                "What GAIA would do with your exam prep",
+                'You picked "Exams I\'m not ready for".',
+                "Do this with my exam prep",
+            ),
+            (
+                "finance_numbers",
+                "What GAIA would do with your follow-ups",
+                'You picked "Chasing people for numbers".',
+                "Do this with my follow-ups",
             ),
         ],
     )
@@ -396,14 +426,35 @@ class TestWhatTheEmailSays:
         world.preferences = {"profession": "founder", "other_need": "<b>taxes</b>"}
         await world.run_at(_morning(1))
         [message] = world.sent
-        assert message.subject == "What GAIA would do with your week"
+        assert message.subject == "What GAIA would do with your inbox"
         assert "You told me what you want off your plate." in message.html
+        assert "47 emails came in overnight" in message.html
         assert "taxes" not in message.html
 
     async def test_without_a_name_the_greeting_drops_it(self, world: World) -> None:
         world.name = None
         await world.run_at(_morning(1))
         assert "Hey," in world.sent[0].html and "None" not in world.sent[0].html
+
+    async def test_all_three_greet_by_name_and_are_signed(self, world: World) -> None:
+        await world.run_at(_morning(1))
+        await world.run_at(_morning(3))
+        first, second = world.sent
+        world.sent.clear()
+        world.history = []
+        world.stop_after_q1()
+        await world.run_at(_morning(1))
+        for message in (first, second, world.sent[0]):
+            text = " ".join(message.html.split())
+            assert "Hey Priya," in text, message.subject
+            assert ">Aryan</p>" in text or "> Aryan </p>" in text, message.subject
+
+    async def test_not_now_is_the_quiet_button(self, world: World) -> None:
+        await world.run_at(_morning(1))
+        await world.run_at(_morning(3))
+        buttons = [part.split("</a>")[0] for part in world.sent[1].html.split("<a")[1:]]
+        answers = [button for button in buttons if "why-left" in button]
+        assert ["#00bbff" in button for button in answers] == [True, True, True, False]
 
     @pytest.mark.parametrize(
         ("saved", "subject", "line"),

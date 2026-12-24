@@ -11,7 +11,10 @@ from itsdangerous import BadSignature, URLSafeSerializer
 
 from app.config.settings import settings
 from app.constants.notifications import NotificationChannel
+from app.db.repositories.outbox import outbox_repository
 from app.db.repositories.users import user_repository
+from app.db.unit_of_work import unit_of_work
+from app.models.outbox_models import MarketingContactRemoval, Owed
 from app.utils.configured import configured
 
 _SALT = "email-unsubscribe"
@@ -48,6 +51,12 @@ def verify_unsubscribe_token(token: str) -> str | None:
     return decoded if isinstance(decoded, str) else None
 
 
-async def disable_email_channel(user_id: str) -> None:
-    """Turn the user's email channel off: the write behind every "stop emailing me"."""
+@unit_of_work
+async def stop_all_emails(user_id: str) -> None:
+    """Turn the email channel off and owe the marketing list removal: every "stop emailing me"."""
+    if await user_repository.get(user_id) is None:
+        return
     await user_repository.set_channel_preferences(user_id, {NotificationChannel.EMAIL.value: False})
+    await outbox_repository.add(
+        [Owed(payload=MarketingContactRemoval(user_id=user_id), key=user_id)], user_id=user_id
+    )

@@ -1,5 +1,6 @@
 {% extends "_base_email.html" %}
 {% block content %}
+Hey{% if first_name %} {{ first_name }}{% endif %},<br /><br />
 {% if picked %}
 You picked &quot;{{ picked }}&quot; and stopped there. One question left, then GAIA can start
 {{ starts }}.
@@ -7,4 +8,7 @@ You picked &quot;{{ picked }}&quot; and stopped there. One question left, then G
 You told me what you do and stopped there. Two questions left, then GAIA can start working for
 you.
 {% endif %}
+{% endblock %}
+{% block signature %}
+<p style="font-weight: 300; font-size: 14px; line-height: 24px">Aryan</p>
 {% endblock %}

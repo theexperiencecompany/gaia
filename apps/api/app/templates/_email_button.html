@@ -1,5 +1,5 @@
 {#- The one button of the lifecycle emails. -#}
-{% macro button(url, label) -%}
+{% macro button(url, label, quiet=False) -%}
 <table
   align="center"
   width="100%"
@@ -20,9 +20,12 @@
             display: inline-block;
             max-width: 100%;
             mso-padding-alt: 0px;
-            background-color: #00bbff;
+            {% if quiet %}background-color: #ffffff;
+            color: #6b7280;
+            border: 1px solid #d1d5db;
+            {% else %}background-color: #00bbff;
             color: #ffffff;
-            padding: 8px 16px;
+            {% endif %}padding: 8px 16px;
             border-radius: 4px;
             font-weight: normal;
             font-size: 14px;

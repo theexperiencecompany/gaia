@@ -16,3 +16,7 @@ class MarketingContactsProvider(Protocol):
     """Optional capability: providers that also manage a marketing audience."""
 
     async def add_contact(self, user_email: str, user_name: str | None = None) -> None: ...
+
+    async def remove_contact(self, user_email: str) -> None:
+        """Remove the address; one that is not there is already removed."""
+        ...

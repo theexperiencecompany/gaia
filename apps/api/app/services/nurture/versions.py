@@ -72,43 +72,99 @@ REMINDERS = RecoveryVersion(
     footer="It tells you when, nothing to keep in your head",
     starts="keeping track of it for you",
 )
-WEEK = RecoveryVersion(
-    topic="week",
-    intro="This is what it looks like to hand it to GAIA:",
-    card_title="You ask once: do this every Monday",
+MORNING = RecoveryVersion(
+    topic="morning",
+    intro="This is what it looks like one morning with GAIA:",
+    card_title="3 things need you this morning",
     rows=(
-        CardRow("GAIA does the first pass", "draft ready"),
-        CardRow("You read it and fix what is off"),
+        CardRow("GitHub: Sam is waiting on your review of PR 214", "adds CSV export"),
+        CardRow("Slack: the launch moved to Thursday", "your demo moves with it"),
+        CardRow("Gmail: Priya needs the budget signed by Friday", "reply ready"),
     ),
-    footer="It runs again next week without asking",
-    starts="working on it",
+    footer="Everything else can wait",
+    starts="putting your mornings in one summary",
+)
+COMPETITORS = RecoveryVersion(
+    topic="competitors",
+    intro="This is what it looks like on a Monday with GAIA:",
+    card_title="2 competitors changed something this week",
+    rows=(
+        CardRow("Northwind cut its starter plan from $29 to $19", "now cheaper than you"),
+        CardRow("Acme launched a Slack app", "your customers asked you for one"),
+    ),
+    footer="The other 3 you named had no news",
+    starts="watching your competitors",
+)
+REPORTS = RecoveryVersion(
+    topic="reports",
+    intro="This is what it looks like on report day with GAIA:",
+    card_title="Last week, on one page",
+    rows=(
+        CardRow("Signups 212, up 18% on the week before", "from your sheet"),
+        CardRow("Refunds 3, all from one billing error", "worth fixing first"),
+    ),
+    footer="Written from your numbers every Monday, you check it",
+    starts="on your reports",
+)
+DRAFTS = RecoveryVersion(
+    topic="drafts",
+    intro="This is what it looks like with GAIA:",
+    card_title="2 first drafts are ready",
+    rows=(
+        CardRow("Spec: CSV export, built from 6 customer emails", "ready to edit"),
+        CardRow("Post: what shipped this week", "ready to edit"),
+    ),
+    footer="Nothing goes out until you say",
+    starts="on your drafts",
+)
+EXAM_PREP = RecoveryVersion(
+    topic="exam prep",
+    intro="This is what it looks like the night you ask GAIA:",
+    card_title="12 practice questions from your lecture notes",
+    rows=(
+        CardRow("6 on cell respiration", "with answers"),
+        CardRow("6 on enzymes", "with answers"),
+    ),
+    footer="Made from the notes you upload",
+    starts="on your exam prep",
+)
+FOLLOW_UPS = RecoveryVersion(
+    topic="follow-ups",
+    intro="This is what it looks like with GAIA:",
+    card_title="2 people still owe you a reply",
+    rows=(
+        CardRow("Sam has not sent the Q3 numbers, asked Monday", "follow-up drafted"),
+        CardRow("Priya went quiet on your proposal 5 days ago", "follow-up drafted"),
+    ),
+    footer="Nothing sends until you say",
+    starts="chasing those replies",
 )
 
 NEED_VERSIONS: Mapping[OnboardingNeed, RecoveryVersion] = {
     OnboardingNeed.INBOX: INBOX,
-    OnboardingNeed.SALES_LEADS: INBOX,
+    OnboardingNeed.SALES_LEADS: FOLLOW_UPS,
     OnboardingNeed.CREATIVE_REVISIONS: INBOX,
     OnboardingNeed.CALENDAR: MEETINGS,
     OnboardingNeed.SALES_CALL_RESEARCH: MEETINGS,
     OnboardingNeed.REMINDERS: REMINDERS,
     OnboardingNeed.CREATIVE_DEADLINES: REMINDERS,
     OnboardingNeed.STUDENT_ASSIGNMENTS: REMINDERS,
-    OnboardingNeed.MORNINGS: WEEK,
-    OnboardingNeed.GRUNT_WORK: WEEK,
-    OnboardingNeed.TOOLS: WEEK,
-    OnboardingNeed.FOUNDER_TEAM_UPDATES: WEEK,
-    OnboardingNeed.FOUNDER_COMPETITORS: WEEK,
-    OnboardingNeed.EXECUTIVE_REPORTS: WEEK,
-    OnboardingNeed.EXECUTIVE_DECISIONS: WEEK,
-    OnboardingNeed.PRODUCT_FEEDBACK: WEEK,
-    OnboardingNeed.PRODUCT_SPECS: WEEK,
-    OnboardingNeed.MARKETING_CONTENT: WEEK,
-    OnboardingNeed.MARKETING_REPORTS: WEEK,
-    OnboardingNeed.ENGINEERING_PRS: WEEK,
-    OnboardingNeed.ENGINEERING_NOTIFICATIONS: WEEK,
-    OnboardingNeed.FINANCE_NUMBERS: WEEK,
-    OnboardingNeed.FINANCE_REPORTS: WEEK,
-    OnboardingNeed.STUDENT_EXAMS: WEEK,
+    OnboardingNeed.MORNINGS: MORNING,
+    OnboardingNeed.GRUNT_WORK: REPORTS,
+    OnboardingNeed.TOOLS: MORNING,
+    OnboardingNeed.FOUNDER_TEAM_UPDATES: MORNING,
+    OnboardingNeed.FOUNDER_COMPETITORS: COMPETITORS,
+    OnboardingNeed.EXECUTIVE_REPORTS: REPORTS,
+    OnboardingNeed.EXECUTIVE_DECISIONS: MORNING,
+    OnboardingNeed.PRODUCT_FEEDBACK: MORNING,
+    OnboardingNeed.PRODUCT_SPECS: DRAFTS,
+    OnboardingNeed.MARKETING_CONTENT: DRAFTS,
+    OnboardingNeed.MARKETING_REPORTS: REPORTS,
+    OnboardingNeed.ENGINEERING_PRS: MORNING,
+    OnboardingNeed.ENGINEERING_NOTIFICATIONS: MORNING,
+    OnboardingNeed.FINANCE_NUMBERS: FOLLOW_UPS,
+    OnboardingNeed.FINANCE_REPORTS: REPORTS,
+    OnboardingNeed.STUDENT_EXAMS: EXAM_PREP,
 }
 
 #: The two needs whose opening is worded for them; the rest quote the chip.

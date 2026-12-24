@@ -241,6 +241,15 @@ async def add_marketing_contact(
         raise
 
 
+async def remove_marketing_contact(user_email: str, *, user_id: str) -> None:
+    """Take a user off the marketing audience, if the provider keeps one."""
+    provider = get_email_provider()
+    if not isinstance(provider, MarketingContactsProvider):
+        return
+    await provider.remove_contact(user_email)
+    log.info(f"{LogTag.MAIL} Contact removed from marketing audience", user={"id": user_id})
+
+
 async def send_inactive_user_email(
     user_email: str, user_id: str, user_name: str | None = None
 ) -> None:

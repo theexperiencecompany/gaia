@@ -8,7 +8,7 @@ from app.constants.nurture import WHY_LEFT_PATH
 from app.db.repositories.why_left import why_left_repository
 from app.db.unit_of_work import unit_of_work
 from app.services.analytics_service import capture
-from app.services.notification.unsubscribe import disable_email_channel
+from app.services.notification.unsubscribe import stop_all_emails
 from shared.py.analytics import Dedupe, UserId
 from shared.py.analytics.catalog.notifications import NotificationUnsubscribed
 from shared.py.analytics.catalog.onboarding import NurtureReasonGiven, WhyLeftReason
@@ -21,6 +21,7 @@ class Answer:
 
     label: str
     leads_to: str
+    quiet: bool = False
 
 
 ANSWERS: Mapping[WhyLeftReason, Answer] = {
@@ -29,7 +30,7 @@ ANSWERS: Mapping[WhyLeftReason, Answer] = {
     WhyLeftReason.PAYMENT_FAILED: Answer(
         "The payment didn't go through", "Try again, or I'll fix it with you"
     ),
-    WhyLeftReason.NOT_NOW: Answer("Not now", "No more emails from me"),
+    WhyLeftReason.NOT_NOW: Answer("Not now", "No more emails from me", quiet=True),
 }
 
 
@@ -43,7 +44,7 @@ async def _save_answer(token: str, user_id: str, reason: WhyLeftReason) -> bool:
     """Commit the press together; True when this is the person's first answer."""
     # On the press, not the first answer: someone who answered before can still say stop.
     if reason is WhyLeftReason.NOT_NOW:
-        await disable_email_channel(user_id)
+        await stop_all_emails(user_id)
     return await why_left_repository.record_answer(token, reason) is not None
 
 

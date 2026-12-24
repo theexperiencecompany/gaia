@@ -49,7 +49,7 @@ from app.services.account_fs import schedule_account_sync
 from app.services.analytics_service import capture
 from app.services.notification.channel_preferences import fetch_channel_preferences
 from app.services.notification.unsubscribe import (
-    disable_email_channel,
+    stop_all_emails,
     verify_unsubscribe_token,
 )
 from app.services.notification_service import notification_service
@@ -119,7 +119,7 @@ async def unsubscribe_from_emails(token: Annotated[str, Query()]) -> Response:
     log.set(user={"id": user_id}, operation="unsubscribe_email_one_click")
     # Built before the write, so a token signed for a non-user id fails before it unsubscribes anyone.
     user = UserId(user_id)
-    await disable_email_channel(user_id)
+    await stop_all_emails(user_id)
     log.set(outcome="success")
     capture(user, NotificationUnsubscribed())
     return Response(status_code=200)

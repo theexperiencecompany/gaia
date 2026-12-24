@@ -15,6 +15,7 @@ class OutboxEffect(StrEnum):
     PROVIDER_ACCOUNT_REVOKE = "provider_account_revoke"
     SELLER_OVERLAP = "seller_overlap"
     APPLE_ENDED_EMAIL = "apple_ended_email"
+    MARKETING_CONTACT_REMOVAL = "marketing_contact_removal"
 
 
 class OutboxStatus(StrEnum):

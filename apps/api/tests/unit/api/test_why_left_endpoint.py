@@ -118,10 +118,7 @@ def account() -> Iterator[dict[str, AsyncMock]]:
         return MagicMock(amount=3000 if cycle == PlanDuration.MONTHLY else 30000, currency="USD")
 
     with (
-        patch(
-            "app.services.notification.unsubscribe.user_repository.set_channel_preferences",
-            new_callable=AsyncMock,
-        ) as prefs,
+        patch("app.services.nurture.why_left.stop_all_emails", new_callable=AsyncMock) as prefs,
         patch("app.api.v1.endpoints.nurture.payment_service.get_pro_plan", new=plan),
     ):
         yield {"prefs": prefs}
@@ -162,7 +159,7 @@ async def test_not_now_turns_the_emails_off_even_after_another_answer(
     response = await unauthed_client.post(not_now)
 
     assert "No more emails from me" in response.text
-    account["prefs"].assert_awaited_once_with(USER_ID, {"email": False})
+    account["prefs"].assert_awaited_once_with(USER_ID)
 
 
 async def test_part_way_answers_are_stored_for_the_next_device(client: AsyncClient) -> None:

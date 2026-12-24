@@ -1,8 +1,10 @@
 """Resend adapter (https://resend.com)."""
 
 import asyncio
+from http import HTTPStatus
 
 import resend
+from resend.exceptions import ResendError
 
 from app.config.settings import settings
 from app.constants.providers import CredentialProviderName
@@ -76,3 +78,16 @@ class ResendEmailProvider:
             "audience_id": settings.RESEND_AUDIENCE_ID,
         }
         await asyncio.to_thread(resend.Contacts.create, params)
+
+    async def remove_contact(self, user_email: str) -> None:
+        """Remove a contact from the Resend audience; one already gone counts as removed."""
+        await self._apply_api_key()
+        if not settings.RESEND_AUDIENCE_ID:
+            return
+        try:
+            await asyncio.to_thread(
+                resend.Contacts.remove, audience_id=settings.RESEND_AUDIENCE_ID, email=user_email
+            )
+        except ResendError as e:
+            if str(e.code) != str(HTTPStatus.NOT_FOUND.value):
+                raise

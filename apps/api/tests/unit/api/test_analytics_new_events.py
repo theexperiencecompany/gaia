@@ -635,28 +635,22 @@ class TestNotificationNewEvents:
     async def test_unsubscribe_captures_with_user_id(self, client: AsyncClient) -> None:
         with (
             patch(f"{NOTIF}.verify_unsubscribe_token", return_value=UID),
-            patch(
-                f"{NOTIF}.user_repository.set_channel_preferences",
-                new_callable=AsyncMock,
-            ) as set_prefs,
+            patch(f"{NOTIF}.stop_all_emails", new_callable=AsyncMock) as stop,
             patch(f"{NOTIF}.capture") as mock_capture,
         ):
             resp = await client.post("/api/v1/notifications/unsubscribe?token=tok")
         assert resp.status_code == 200
-        set_prefs.assert_awaited_once_with(UID, {"email": False})
+        stop.assert_awaited_once_with(UID)
         mock_capture.assert_called_once_with(UserId(UID), NotificationUnsubscribed())
 
     async def test_a_token_for_a_non_user_id_unsubscribes_nobody(self, client: AsyncClient) -> None:
         with (
             patch(f"{NOTIF}.verify_unsubscribe_token", return_value="system"),
-            patch(
-                f"{NOTIF}.user_repository.set_channel_preferences",
-                new_callable=AsyncMock,
-            ) as mock_set,
+            patch(f"{NOTIF}.stop_all_emails", new_callable=AsyncMock) as stop,
         ):
             resp = await client.post("/api/v1/notifications/unsubscribe?token=tok")
         assert resp.status_code == 500
-        mock_set.assert_not_awaited()
+        stop.assert_not_awaited()
 
 
 # ---------------------------------------------------------------------------

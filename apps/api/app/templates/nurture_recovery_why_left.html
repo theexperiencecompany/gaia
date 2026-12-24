@@ -1,11 +1,12 @@
 {% extends "_base_email.html" %}
 {% from "_email_button.html" import button %}
 {% block content %}
+Hey{% if first_name %} {{ first_name }}{% endif %},<br /><br />
 Tap whichever is true and I'll sort it out:
 {% endblock %}
 {% block signature %}
 {% for answer, url in answers %}
-{{ button(url, answer.label) }}
+{{ button(url, answer.label, answer.quiet) }}
 <p style="font-size: 12px; line-height: 18px; color: #6b7280; margin-top: -1rem">
   {{ answer.leads_to }}
 </p>

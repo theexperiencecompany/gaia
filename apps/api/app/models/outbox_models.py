@@ -133,3 +133,11 @@ class ProviderAccountRevoke(OutboxPayload):
     effect: ClassVar[OutboxEffect] = OutboxEffect.PROVIDER_ACCOUNT_REVOKE
 
     connected_account_id: str
+
+
+class MarketingContactRemoval(OutboxPayload):
+    """Take someone who asked for no more emails off the marketing list."""
+
+    effect: ClassVar[OutboxEffect] = OutboxEffect.MARKETING_CONTACT_REMOVAL
+
+    user_id: str
