@@ -943,7 +943,7 @@ async def test_what_runs_before_a_write_runs_before_every_command_leaves() -> No
     ws = _FakeWebSocket()
     mux = await _started_mux(ws)
     sent_by_then: list[tuple[str, int]] = []
-    mux.before_write = lambda method: sent_by_then.append((method, len(ws.sent)))
+    mux.before_write = lambda command: sent_by_then.append((command["method"], len(ws.sent)))
 
     await mux.forward({"id": 1, "method": "Page.navigate"}, lambda _frame: None)
     call = asyncio.create_task(mux.send_raw("Target.getTargets"))

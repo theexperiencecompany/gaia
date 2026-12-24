@@ -13,7 +13,7 @@ from pydantic import TypeAdapter
 from app.browser_host.cdp_mux import cdp_call
 from app.browser_host.cdp_shapes import Evaluation, LayoutMetrics, Screenshot
 from app.browser_host.focused_page import focused_page
-from app.browser_host.host import BrowserHost, HostSession
+from app.browser_host.host import BrowserHost, HostSession, StepPhoto
 from app.browser_host.wire import FieldValue, PageLoad
 from app.constants.browser import BROWSER_SHOT_QUALITY, BROWSER_SHOT_WIDTH
 
@@ -116,7 +116,23 @@ async def read_load(host: BrowserHost, session: HostSession) -> PageLoad:
 
 
 async def photograph(host: BrowserHost, session: HostSession) -> bytes:
-    """Capture the focused page's visible area at the step-photo width, as JPEG."""
+    """Return the focused page's visible area at the step-photo width, as JPEG.
+
+    The session's own page is not woken for another when nothing has happened to it since its last;
+    what another tab loads is not tracked, so that one is always photographed.
+    """
+    sleeper = session.sleeper
+    if sleeper is None or session.focused_target_id != session.target_id:
+        return await _capture(host, session)
+    last, happened = session.photo, sleeper.last_happened
+    if last is not None and sleeper.asleep and last.happened == happened:
+        return last.jpeg
+    jpeg = await _capture(host, session)
+    session.photo = StepPhoto(happened=happened, jpeg=jpeg)
+    return jpeg
+
+
+async def _capture(host: BrowserHost, session: HostSession) -> bytes:
     async with focused_page(host, session, timeout=_READ_TIMEOUT_SECONDS) as page_session:
         metrics_reply = await cdp_call(
             session.mux,

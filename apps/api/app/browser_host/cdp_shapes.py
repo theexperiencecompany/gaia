@@ -238,6 +238,17 @@ class CommandParams(CdpModel):
     arguments: list[JsonValue] | None = None
 
 
+class _ScriptParams(CdpModel):
+    throw_on_side_effect: bool = False
+
+
+class SentCommand(CdpModel):
+    """A command about to reach the engine: its method, and whether V8 stops its script at a side effect."""
+
+    method: str = ""
+    params: _ScriptParams = Field(default_factory=_ScriptParams)
+
+
 class GatedCommand(CdpModel):
     """A gated command from the sandbox: its method, the session it drives and the params the gate reads."""
 

@@ -138,7 +138,7 @@ class FakeMux:
         self._forwarded: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
         self._reply_sinks: list[Sink] = []
         # What the host's page sleeper reads and sets on a connection (sleeping.py).
-        self.before_write: Callable[[str], None] = lambda _method: None
+        self.before_write: Callable[[dict[str, Any]], None] = lambda _command: None
         self.owes_reply = False
 
     async def _hang(self) -> None:

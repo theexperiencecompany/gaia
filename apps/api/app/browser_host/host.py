@@ -92,6 +92,14 @@ class AgentPointer:
     clicks: int
 
 
+@dataclass(frozen=True, slots=True)
+class StepPhoto:
+    """A step photo of the session's own page: it serves again until something happens there."""
+
+    happened: tuple[float, float]
+    jpeg: bytes
+
+
 @dataclass(eq=False, slots=True)
 class HostSession:
     """A single browser session: one isolated context, its page, and the connection carrying both."""
@@ -121,6 +129,8 @@ class HostSession:
     connection_watch: asyncio.Task[None] | None = None
     # Stops the pages' processes while nobody uses them; None on Obscura, whose pages have none.
     sleeper: PageSleeper | None = None
+    # The last step photo of the session's own page.
+    photo: StepPhoto | None = None
     # Reopens the pages that crash; None on Obscura, which reports no crash.
     recovery: PageRecovery | None = None
     metrics: SessionMetrics = field(default_factory=SessionMetrics)

@@ -22,8 +22,14 @@ from app.browser_host.cdp_mux import (
     CdpMux,
     CDPTimeoutError,
 )
-from app.browser_host.cdp_shapes import EventHead, FrameNavigatedEvent, RequestEvent
+from app.browser_host.cdp_shapes import (
+    EventHead,
+    FrameNavigatedEvent,
+    RequestEvent,
+    SentCommand,
+)
 from app.constants.browser import (
+    BROWSER_SLEEP_IN_USE_CHECK_SECONDS,
     BROWSER_SLEEP_LOADING_SECONDS,
     BROWSER_SLEEP_PROCESSES_SECONDS,
     BROWSER_SLEEP_QUIET_SECONDS,
@@ -34,6 +40,34 @@ from shared.py.wide_events import log
 #: Answered by the browser itself, so a page sleeps through them: every open browser is asked
 #: these six times a minute, by the API's check on it and by the sandbox runner's.
 _NEEDS_NO_PAGE = frozenset({"Target.getTargets", "Target.getTargetInfo"})
+#: Only read the page, which then has nothing to react to: the half second it would stay awake
+#: costs 40 ms of CPU, twice the read.
+_READS = frozenset(
+    {
+        "Accessibility.getFullAXTree",
+        "Accessibility.getPartialAXTree",
+        "Accessibility.queryAXTree",
+        "Accessibility.getChildAXNodes",
+        "DOM.getDocument",
+        "DOM.describeNode",
+        "DOM.querySelector",
+        "DOM.querySelectorAll",
+        "DOM.resolveNode",
+        "DOM.requestNode",
+        "DOM.getBoxModel",
+        "DOM.getContentQuads",
+        "DOM.getNodeForLocation",
+        "DOM.getOuterHTML",
+        "DOM.getFrameOwner",
+        "Page.captureScreenshot",
+        "Page.getFrameTree",
+        "Page.getLayoutMetrics",
+        "Page.getNavigationHistory",
+        "Runtime.getProperties",
+        "Runtime.releaseObject",
+        "Runtime.releaseObjectGroup",
+    }
+)
 _REQUEST_SENT = "Network.requestWillBeSent"
 _REQUEST_ENDED = frozenset({"Network.loadingFinished", "Network.loadingFailed"})
 _FRAME_NAVIGATED = "Page.frameNavigated"
@@ -54,7 +88,7 @@ class PageSleeper:
         # one stopped mid-trace held every lookup up for 10 seconds.
         self._tracing = tracing
         self._now = asyncio.get_running_loop().time
-        self._last_used = self._last_loaded = self._now()
+        self._last_acted = self._last_loaded = self._now()
         # Counts every use, so one during an attempt to sleep calls the attempt off.
         self._uses = 0
         # Set whenever the time to sleep may have moved.
@@ -71,6 +105,11 @@ class PageSleeper:
         mux.before_write = self._before_write
 
     @property
+    def last_happened(self) -> tuple[float, float]:
+        """When the page was last acted on and last finished loading something: unchanged, it shows the same."""
+        return self._last_acted, self._last_loaded
+
+    @property
     def asleep(self) -> bool:
         """Whether the session's pages are stopped."""
         return bool(self._stopped)
@@ -85,13 +124,15 @@ class PageSleeper:
             self._task.cancel()
         self._wake()
 
-    def _before_write(self, method: str) -> None:
-        if method not in _NEEDS_NO_PAGE:
-            self.note_use()
+    def _before_write(self, frame: CdpFrame) -> None:
+        command = SentCommand.model_validate(frame)
+        if command.method in _NEEDS_NO_PAGE:
+            return
+        if command.method not in _READS and not command.params.throw_on_side_effect:
+            self._last_acted = self._now()
+        self._note_use()
 
-    def note_use(self) -> None:
-        """Wake the pages and restart the quiet clock."""
-        self._last_used = self._now()
+    def _note_use(self) -> None:
         self._uses += 1
         self._changed.set()
         self._wake()
@@ -102,18 +143,18 @@ class PageSleeper:
         A cell may wait on the page without sending it anything (a sleep before a read).
         """
         self._cell_until = self._now() + seconds
-        self.note_use()
+        self._note_use()
 
     @contextmanager
     def watched(self) -> Generator[None]:
         """Stay awake while a person watches the page live."""
         self._viewers += 1
-        self.note_use()
+        self._note_use()
         try:
             yield
         finally:
             self._viewers -= 1
-            self.note_use()
+            self._note_use()
 
     def note_page_event(self, frame: CdpFrame) -> None:
         """Track the page's requests in flight, from the host's own page session."""
@@ -138,10 +179,10 @@ class PageSleeper:
     def _quiet_in(self) -> float:
         """Seconds until the session counts as quiet: 0 or less when it already does."""
         if self._in_use():
-            return BROWSER_SLEEP_QUIET_SECONDS
-        quiet_at = self._last_used + BROWSER_SLEEP_LOADING_SECONDS
+            return BROWSER_SLEEP_IN_USE_CHECK_SECONDS
+        quiet_at = self._last_acted + BROWSER_SLEEP_LOADING_SECONDS
         if not self._requests:
-            settled_at = max(self._last_used, self._last_loaded) + BROWSER_SLEEP_QUIET_SECONDS
+            settled_at = max(self._last_acted, self._last_loaded) + BROWSER_SLEEP_QUIET_SECONDS
             quiet_at = min(quiet_at, settled_at)
         return quiet_at - self._now()
 

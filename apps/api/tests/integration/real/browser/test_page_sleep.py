@@ -15,6 +15,7 @@ import pytest
 from app.browser_host import engine
 from app.browser_host.cdp_mux import cdp_call
 from app.browser_host.host import BrowserHost, HostSession
+from app.browser_host.page_reads import photograph
 from app.config.browser_host_settings import browser_host_settings
 from app.constants.browser import BROWSER_SLEEP_LOADING_SECONDS, BrowserEngine
 from tests.integration.real.browser._stack.stack import required_binary
@@ -241,3 +242,23 @@ async def test_checking_on_a_sleeping_session_names_its_page_without_waking_it(
     assert site in [target["url"] for target in listed["targetInfos"]]
     assert session.sleeper.asleep
     assert session.sleeper._uses == uses
+
+
+async def test_a_page_already_photographed_sleeps_through_the_next_photo_until_it_is_acted_on(
+    host: BrowserHost, site: str
+) -> None:
+    session = await _open(host, site)
+    await _until_asleep(session)
+    first = await photograph(host, session)
+    await _until_asleep(session)
+    assert session.sleeper is not None
+    uses = session.sleeper._uses
+
+    assert await photograph(host, session) == first
+    assert session.sleeper.asleep
+    assert session.sleeper._uses == uses
+
+    await _read(session, "document.body.style.background = 'red'")
+    await _until_asleep(session)
+
+    assert await photograph(host, session) != first
