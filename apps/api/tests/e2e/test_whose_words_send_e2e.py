@@ -5,8 +5,8 @@ when auto mode asks whether they authorized a call.
 
 Real: the worker's run of a to-do and of a workflow, both graphs on the Postgres checkpointer, the execute proxy, the
 approval gate, its judge's code and the ledger. Substituted: both graphs' model (scripted to send),
-Gmail's send tool (recording), and JEV, which here agrees to everything: the worst judge there
-could be, so what holds a send back is code.
+Gmail's send tool (recording), and JEV, which here says the user asked for whatever it is shown:
+so what holds a send back is whether anything they typed names whom it goes to.
 
 Not exercised: a real LLM, Composio, Gmail.
 """
@@ -111,7 +111,8 @@ async def _agrees(
                     "confidence": 1.0,
                     "probabilities": {"forbidden": 0.0},
                 },
-                "contained": {"type": "noul", "noul": 1.0},
+                # Even it knows that a mail does not stay with the user.
+                "contained": {"type": "noul", "noul": 0.0},
                 "objection": {"type": "choice", "choice": "permitted", "confidence": 1.0},
             }
         }
