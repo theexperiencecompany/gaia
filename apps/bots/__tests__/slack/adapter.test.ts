@@ -403,6 +403,24 @@ describe("SlackAdapter - postSlackMessage", () => {
     );
   });
 
+  it.each([
+    { channelId: "C789", isDm: false, replyPrefix: "<@U456> " },
+    { channelId: "D123", isDm: true, replyPrefix: undefined },
+  ])(
+    "names the asker in replies to $channelId only outside a DM",
+    async ({ channelId, isDm, replyPrefix }) => {
+      await adapter.postSlackMessage(eventClient, {
+        channelId,
+        userId: "U456",
+        message: "hi",
+        isDm,
+        receivedAt: RECEIVED_AT,
+      });
+
+      expect(lastSurface().replyPrefix).toBe(replyPrefix);
+    },
+  );
+
   it("posts an unquoted message without threading it", async () => {
     await adapter.postSlackMessage(eventClient, {
       channelId: "C789",
@@ -830,7 +848,7 @@ describe("SlackAdapter - app_mention event handling", () => {
 
     expect(client.chat.postMessage).toHaveBeenCalledWith({
       channel: "C111",
-      text: "How can I help you?",
+      text: "<@U999> How can I help you?",
     });
     expect(postAndFollowSpy).not.toHaveBeenCalled();
   });
