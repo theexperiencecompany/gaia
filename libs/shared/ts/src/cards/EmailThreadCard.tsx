@@ -104,7 +104,7 @@ export function EmailThreadCard({
                               <Text className="text-sm text-ink-body">
                                 {senderName}
                               </Text>
-                              <Text className="text-xs font-light text-ink-faint">
+                              <Text className="text-xs text-ink-faint">
                                 {senderEmail}
                               </Text>
                             </Box>

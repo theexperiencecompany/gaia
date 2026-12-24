@@ -39,7 +39,7 @@ export function ToolCard({
     >
       {hasHeader && (
         <div className="mb-3">
-          {title && <p className="text-sm font-semibold text-ink">{title}</p>}
+          {title && <p className="text-sm font-medium text-ink">{title}</p>}
           {subtitle && (
             <p className="text-xs text-ink-muted mt-0.5">{subtitle}</p>
           )}

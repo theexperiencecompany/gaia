@@ -59,7 +59,7 @@ function GuideGroups({
   readonly ariaLabel: (guide: LinkedGuide) => string;
 }) {
   return (
-    <div className="columns-2 gap-6 text-sm leading-loose text-ink-muted sm:columns-3">
+    <div className="columns-2 gap-6 text-sm text-ink-muted sm:columns-3">
       {groupGuides(guides).map((group) => (
         <ul key={group.category} className="contents">
           {group.guides.map((guide) => (

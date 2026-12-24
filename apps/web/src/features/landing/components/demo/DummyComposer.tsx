@@ -152,7 +152,7 @@ const DummyComposer: React.FC<{
                 className={inputVariants({
                   variant: "bare",
                   className:
-                    "field-sizing-content max-h-[17rem] w-full resize-none text-base font-light outline-none focus:ring-0",
+                    "field-sizing-content max-h-[17rem] w-full resize-none text-base outline-none focus:ring-0",
                 })}
                 placeholder="What can I do for you today?"
                 value={message}

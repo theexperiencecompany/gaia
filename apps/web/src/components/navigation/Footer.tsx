@@ -84,7 +84,7 @@ export default function Footer() {
           <div className="mx-auto flex w-full max-w-7xl flex-wrap justify-between gap-10">
             {footerSections.map((section) => (
               <div key={section.title} className="flex flex-col items-start">
-                <div className="mb-3 font-serif text-sm font-medium uppercase tracking-wider text-ink-strong">
+                <div className="mb-3 font-serif text-sm font-medium uppercase tracking-wide text-ink-strong">
                   {section.title}
                 </div>
                 {section.links.map((link) => (

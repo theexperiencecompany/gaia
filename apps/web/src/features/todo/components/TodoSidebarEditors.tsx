@@ -61,13 +61,13 @@ export function TodoSidebarTitle({
               placeholder: "faint",
               className: toneVariants({
                 tone: "ink",
-                className: "border-0 text-2xl font-medium shadow-none",
+                className: "border-0 text-2xl font-semibold shadow-none",
               }),
             })}
           />
         ) : (
           <h1
-            className={`wrap-anywhere text-2xl leading-tight font-medium ${completed ? "text-ink-faint line-through" : "text-ink"}`}
+            className={`wrap-anywhere text-2xl font-semibold ${completed ? "text-ink-faint line-through" : "text-ink"}`}
           >
             <Press
               onPress={() => setIsEditing(true)}

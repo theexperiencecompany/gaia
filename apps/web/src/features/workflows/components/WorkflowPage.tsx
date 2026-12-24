@@ -97,7 +97,7 @@ function renderGrid<T extends { id: string }>(
         })}
       >
         <div className="text-center">
-          <h3 className="text-lg font-medium text-ink-body">{emptyTitle}</h3>
+          <h3 className="text-lg font-semibold text-ink-body">{emptyTitle}</h3>
           <p className="mt-2 text-sm text-ink-faint">{emptyDescription}</p>
         </div>
         {emptyAction}
@@ -124,14 +124,14 @@ function renderSection(
       <div className="flex flex-col space-y-1">
         <div className="flex items-center gap-2">
           {icon && <span> {React.cloneElement(icon)}</span>}
-          <h2 className="text-2xl font-medium text-ink">{title}</h2>
+          <h2 className="text-2xl font-semibold text-ink">{title}</h2>
           {count !== undefined && count > 0 && (
             <span className="rounded-full bg-card px-2.5 py-0.5 text-sm font-medium text-ink-muted">
               {count}
             </span>
           )}
         </div>
-        <p className="font-light text-ink-faint">{description}</p>
+        <p className="text-ink-faint">{description}</p>
       </div>
       {children}
     </div>

@@ -24,7 +24,7 @@ export function PublicBriefingView({
         <span aria-hidden className="size-0.5 rounded-full bg-ink-ghost" />
         {view.date}
       </p>
-      <h1 className="text-2xl font-medium text-pretty text-ink-strong">
+      <h1 className="text-2xl font-semibold text-pretty text-ink-strong">
         {view.headline}
       </h1>
     </article>

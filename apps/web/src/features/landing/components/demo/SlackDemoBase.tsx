@@ -51,8 +51,8 @@ export function SlackDemoBase({
       className="flex flex-col overflow-hidden rounded-3xl bg-panel text-left max-h-140"
     >
       <div className="flex shrink-0 items-center gap-1.5 border-b border-line px-5 py-3">
-        <span className="text-sm font-semibold text-ink-faint">#</span>
-        <span className="text-sm font-semibold text-ink">{channel}</span>
+        <span className="text-sm font-medium text-ink-faint">#</span>
+        <span className="text-sm font-medium text-ink">{channel}</span>
       </div>
 
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5 no-scrollbar">
@@ -75,7 +75,7 @@ export function SlackDemoBase({
             </div>
             <div className="min-w-0 flex-1">
               <div className="mb-1.5 flex items-baseline gap-2">
-                <span className="text-sm font-bold text-ink">GAIA</span>
+                <span className="text-sm font-medium text-ink">GAIA</span>
                 <span className="rounded-sm bg-accent-soft px-1.5 py-0.5 text-3xs font-medium text-accent">
                   App
                 </span>
@@ -104,7 +104,7 @@ export function SlackDemoBase({
             </div>
             <div>
               <div className="mb-1 flex items-baseline gap-2">
-                <span className="text-sm font-bold text-ink">You</span>
+                <span className="text-sm font-medium text-ink">You</span>
                 <span className="text-2xs text-ink-ghost">{phase2Time}</span>
               </div>
               <p className="text-sm text-ink-body">
@@ -133,7 +133,7 @@ export function SlackDemoBase({
             </div>
             <div>
               <div className="mb-1 flex items-baseline gap-2">
-                <span className="text-sm font-bold text-ink">GAIA</span>
+                <span className="text-sm font-medium text-ink">GAIA</span>
                 <span className="rounded-sm bg-accent-soft px-1.5 py-0.5 text-3xs font-medium text-accent">
                   App
                 </span>

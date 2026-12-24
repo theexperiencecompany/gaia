@@ -121,7 +121,7 @@ export function FileTypeIcon({
             <Glyph size={Math.round(size * 0.34)} color="#FFFFFF" />
           </div>
           <div
-            className="font-semibold uppercase tracking-wider text-ink-strong"
+            className="font-semibold uppercase tracking-wide text-ink-strong"
             style={{
               fontSize: Math.max(7, Math.round(size * 0.15)),
               lineHeight: 1,

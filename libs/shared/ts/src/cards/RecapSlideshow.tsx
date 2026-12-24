@@ -52,7 +52,7 @@ export function RecapSlideshow({
           <Paragraph className="text-xs font-medium text-ink-faint">
             Task
           </Paragraph>
-          <Paragraph className="mt-0.5 line-clamp-2 text-sm leading-snug text-ink">
+          <Paragraph className="mt-0.5 line-clamp-2 text-sm text-ink">
             {title}
           </Paragraph>
         </Box>

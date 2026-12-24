@@ -124,7 +124,7 @@ export default function MemoryManagement({
                 {overviewLoading ? (
                   <Skeleton className="mb-1 h-6 w-10 rounded-lg" />
                 ) : (
-                  <p className="text-lg font-medium text-ink-strong">
+                  <p className="text-lg font-semibold text-ink-strong">
                     {stat.value}
                   </p>
                 )}

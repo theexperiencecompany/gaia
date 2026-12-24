@@ -55,7 +55,7 @@ function ReplyQuote({
         className="absolute inset-y-2 left-1.5 w-1 rounded-full bg-ink-muted transition-colors group-hover/quote:bg-accent"
       />
       <div className="flex flex-col overflow-hidden">
-        <span className="text-2xs font-semibold text-ink-muted">
+        <span className="text-2xs font-medium text-ink-muted">
           {replyToMessage.role === "user" ? "You" : "GAIA"}
         </span>
         <span className="truncate text-xs text-ink-faint">{truncated}</span>
@@ -192,7 +192,7 @@ function resolveMarkdownBubbleStyles({
     if (emojiCount === 1) {
       bubbleClassName = "select-none";
       groupedClasses = "";
-      textClass = "text-[4rem] leading-none";
+      textClass = "text-6xl leading-none";
     } else if (emojiCount === 2) {
       textClass = "text-5xl";
     } else if (emojiCount === 3) {

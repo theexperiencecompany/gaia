@@ -45,7 +45,7 @@ const DummyIntegrationsCard: React.FC = () => {
                     <span className="text-xs font-normal text-ink-muted">
                       Integrations
                     </span>
-                    <span className="text-xs font-light text-ink-muted">
+                    <span className="text-xs text-ink-muted">
                       {dummyIntegrations.length}/{dummyIntegrations.length}
                     </span>
                   </div>

@@ -34,7 +34,7 @@ function ComboCard({
     >
       <span className="flex items-center gap-3">
         <ComboAppIcons apps={comboAppsOf(combo)} loading={loading} />
-        <h3 className="text-base font-medium text-ink-strong group-hover:text-accent">
+        <h3 className="text-base font-semibold text-ink-strong group-hover:text-accent">
           {combo.toolA} + {combo.toolB}
         </h3>
       </span>

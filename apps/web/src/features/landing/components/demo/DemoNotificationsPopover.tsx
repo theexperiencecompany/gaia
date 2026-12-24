@@ -87,7 +87,7 @@ export default function DemoNotificationsPopover({
                             <div className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
                           )}
                         </div>
-                        <p className="my-1 line-clamp-2 text-left text-sm font-light text-ink-muted">
+                        <p className="my-1 line-clamp-2 text-left text-sm text-ink-muted">
                           {n.body}
                         </p>
                         <div className="mt-1 flex items-center gap-2 text-xs text-ink-ghost">

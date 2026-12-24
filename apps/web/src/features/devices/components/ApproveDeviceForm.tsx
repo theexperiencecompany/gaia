@@ -70,7 +70,7 @@ export function ApproveDeviceForm() {
       >
         <CheckmarkCircle02Icon className="size-10 text-success" />
         <div className="flex flex-col gap-1">
-          <h2 className="text-lg font-medium">Device paired</h2>
+          <h2 className="text-lg font-semibold">Device paired</h2>
           <p className="text-pretty text-sm text-ink-muted">
             &ldquo;{approved}&rdquo; is now linked. Head back to your terminal
             to finish choosing what it exposes, then run{" "}
@@ -97,7 +97,7 @@ export function ApproveDeviceForm() {
         </div>
         <div className="flex flex-col gap-1 pt-0.5">
           <div className="flex items-center gap-2">
-            <h2 className="text-lg font-medium leading-none">Add a device</h2>
+            <h2 className="text-lg font-semibold leading-none">Add a device</h2>
             <Chip size="sm" variant="soft" color="success">
               Beta
             </Chip>

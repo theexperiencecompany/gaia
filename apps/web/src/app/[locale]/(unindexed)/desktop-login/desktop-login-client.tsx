@@ -266,7 +266,7 @@ export function DesktopLoginClient({
           <h1 className="mb-2 text-center text-4xl font-semibold text-ink-strong">
             Welcome to GAIA Desktop
           </h1>
-          <p className="mb-8 text-center text-ink-body text-xl font-light">
+          <p className="mb-8 text-center text-ink-body text-xl">
             Sign in to your account to continue
           </p>
 
@@ -274,7 +274,7 @@ export function DesktopLoginClient({
         </div>
 
         {/* Footer text */}
-        <p className="mt-6 text-center text-xs text-ink-faint font-light">
+        <p className="mt-6 text-center text-xs text-ink-faint">
           By signing in, you agree to our Terms of Service and Privacy Policy
         </p>
       </div>

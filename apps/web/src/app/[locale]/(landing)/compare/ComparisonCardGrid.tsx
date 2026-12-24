@@ -41,7 +41,7 @@ export function ComparisonCardGrid({
             slug={comparison.slug}
             loading={hubCardLoading(section, index)}
           />
-          <Heading className="text-lg font-medium text-ink-strong transition-colors group-hover:text-accent">
+          <Heading className="text-lg font-semibold text-ink-strong transition-colors group-hover:text-accent">
             {vsLabel(comparison.name)}
           </Heading>
           <p className="text-sm text-ink-faint">{comparison.tagline}</p>

@@ -67,9 +67,7 @@ export default function SelectedCalendarEventIndicator({
         />
         <div className="relative z-1 flex min-w-0 flex-1 items-center gap-2 pl-1">
           <div className="flex min-w-0 flex-col">
-            <span className="truncate text-sm font-light text-ink">
-              {event.summary}
-            </span>
+            <span className="truncate text-sm text-ink">{event.summary}</span>
             <div className="flex items-center gap-1.5">
               <span className="truncate text-xs text-ink-muted">
                 {timeDisplay}

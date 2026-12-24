@@ -12,7 +12,11 @@ interface MentionChipProps {
 
 /** Inline `@tool` mention pill used in the instructions editor and preview. */
 export const MentionChip = ({ name, icon, onClose }: MentionChipProps) => (
-  <Chip size="sm" variant="soft" className={shapeVariants({ shape: "pill" })}>
+  <Chip
+    size="sm"
+    variant="soft"
+    className={shapeVariants({ shape: "pill", className: "my-1" })}
+  >
     {icon ? (
       <span className="mr-1 ml-0.5 inline-flex shrink-0 items-center">
         {icon}

@@ -57,7 +57,7 @@ export default function LoginModal() {
             <Modal.Body>
               <div className="flex flex-col gap-3 p-4">
                 <div className="mb-3 space-y-3 text-center">
-                  <div className="text-5xl font-medium">Login</div>
+                  <div className="text-5xl font-semibold">Login</div>
                   <div className="text-base text-ink-body">
                     Please login to continue your journey with GAIA.
                   </div>

@@ -108,7 +108,7 @@ const SelectedReplyIndicator: React.FC<SelectedReplyIndicatorProps> = ({
           </div>
 
           <div className="flex flex-col gap-0.5 overflow-hidden">
-            <span className="text-xs text-ink-muted font-semibold">
+            <span className="text-xs text-ink-muted font-medium">
               {replyToMessage.role === "user" ? "You" : "GAIA"}
             </span>
             <span className="truncate text-sm text-ink">
@@ -143,7 +143,7 @@ const SelectedReplyIndicator: React.FC<SelectedReplyIndicatorProps> = ({
               </div>
 
               <div className="flex flex-col gap-0.5 overflow-hidden w-fit">
-                <span className="text-xs text-ink-muted font-semibold">
+                <span className="text-xs text-ink-muted font-medium">
                   {replyToMessage.role === "user" ? "You" : "GAIA"}
                 </span>
                 <span className="truncate text-sm text-ink w-fit">

@@ -32,7 +32,7 @@ export default function SectionHeader({
         initial={{ opacity: 0, y: 8 }}
         animate={inView ? { opacity: 1, y: 0 } : {}}
         transition={{ duration: 0.5, ease }}
-        className="mb-4 flex items-center gap-1.5 text-xs font-medium uppercase tracking-widest text-accent"
+        className="mb-4 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-accent"
       >
         {labelIcon}
         {label}
@@ -49,7 +49,7 @@ export default function SectionHeader({
         initial={{ opacity: 0, y: 16 }}
         animate={inView ? { opacity: 1, y: 0 } : {}}
         transition={{ duration: 0.6, ease, delay: 0.16 }}
-        className="mb-4 max-w-2xl text-lg font-light leading-relaxed text-ink-muted"
+        className="mb-4 max-w-2xl text-lg leading-relaxed text-ink-muted"
       >
         {description}
       </m.p>

@@ -187,7 +187,7 @@ export const IntegrationInstructionsModal = ({
                 >
                   Custom instructions for {integration.name}
                 </Modal.Heading>
-                <span className="text-sm font-light text-ink-muted">
+                <span className="text-sm text-ink-muted">
                   Tell GAIA how you use {integration.name}.
                   {canMention ? " Type @ to mention a tool." : ""} Markdown
                   supported.
@@ -232,7 +232,7 @@ export const IntegrationInstructionsModal = ({
                     placeholder={`e.g. Focus on #eng, #design, and #pm.\nNever post to #general.\nDefault to a friendly, concise tone.`}
                   />
 
-                  <div className="mt-2 flex items-center justify-between text-xs font-light text-ink-faint">
+                  <div className="mt-2 flex items-center justify-between text-xs text-ink-faint">
                     <span>
                       {canMention
                         ? "Type @ to mention a tool"

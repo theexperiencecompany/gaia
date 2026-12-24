@@ -29,7 +29,7 @@ export function CheckoutFailed({
           ? CHECKOUT_DECLINED_COPY.heading
           : "We couldn't confirm your payment."}
       </p>
-      <p className="text-balance text-xs font-light text-ink-muted">
+      <p className="text-balance text-xs text-ink-muted">
         {declined
           ? CHECKOUT_DECLINED_COPY.body
           : "If you were charged, everything unlocks the moment it lands. You can also just try again."}

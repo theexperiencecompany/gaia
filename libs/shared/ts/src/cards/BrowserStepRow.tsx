@@ -20,7 +20,7 @@ export function BrowserStepRow({
           {step.index}
         </Box>
         <Box className="min-w-0 flex-1">
-          <Paragraph className="text-sm font-medium leading-snug text-ink">
+          <Paragraph className="text-sm font-medium text-ink">
             {step.goal}
           </Paragraph>
           {step.url && (

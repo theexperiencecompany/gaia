@@ -337,7 +337,7 @@ export function SavedLogins() {
     <section>
       <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-semibold text-ink">Saved sites</h3>
+          <h3 className="text-sm font-medium text-ink">Saved sites</h3>
           <p className="mt-0.5 text-xs text-ink-faint">
             Encrypted session data GAIA keeps for sites it visits, so it stays
             signed in where you've logged in.

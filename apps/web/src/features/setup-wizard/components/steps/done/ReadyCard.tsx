@@ -40,7 +40,7 @@ export function ReadyCard({ connectedLlmCards }: Readonly<ReadyCardProps>) {
       <m.p
         variants={ITEM_VARIANTS}
         transition={{ duration: 0.35, delay: 0.22 }}
-        className="mt-4 text-xl font-semibold tracking-tight text-ink"
+        className="mt-4 text-xl font-semibold text-ink"
       >
         You're ready to chat
       </m.p>

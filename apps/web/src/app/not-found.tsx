@@ -19,13 +19,13 @@ export default function PageNotFound() {
       className={`flex h-screen w-screen flex-col items-center justify-center gap-4 bg-linear-to-b from-panel to-sunken ${defaultFont.className}`}
     >
       <script>{THEME_BOOT_SCRIPT}</script>
-      <div className="absolute z-0 mx-auto w-full text-center text-watermark font-bold text-ink-strong opacity-3">
+      <div className="absolute z-0 mx-auto w-full text-center text-watermark font-semibold text-ink-strong opacity-3">
         404
       </div>
-      <span className="relative z-1 text-center text-6xl font-medium">
+      <span className="relative z-1 text-center text-6xl font-semibold">
         Page Not Found
       </span>
-      <span className="relative z-1 text-sm font-light text-ink-muted">
+      <span className="relative z-1 text-sm text-ink-muted">
         This page could not be found
       </span>
 

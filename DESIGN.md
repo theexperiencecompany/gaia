@@ -47,22 +47,22 @@ typography:
   headline-lg:
     fontFamily: Inter
     fontSize: 30px
-    fontWeight: 700
+    fontWeight: 600
     lineHeight: 1.2
   headline-md:
     fontFamily: Inter
     fontSize: 24px
-    fontWeight: 700
+    fontWeight: 600
     lineHeight: 1.25
   headline-sm:
     fontFamily: Inter
     fontSize: 20px
-    fontWeight: 700
+    fontWeight: 600
     lineHeight: 1.3
   title-lg:
     fontFamily: Inter
     fontSize: 18px
-    fontWeight: 700
+    fontWeight: 600
     lineHeight: 1.4
   title-md:
     fontFamily: Inter
@@ -72,7 +72,7 @@ typography:
   title-sm:
     fontFamily: Inter
     fontSize: 14px
-    fontWeight: 600
+    fontWeight: 500
     lineHeight: 1.4
   body-md:
     fontFamily: Inter
@@ -339,9 +339,9 @@ Always `/10` opacity background with matching text. Never solid color background
 Three families do all the work. **Inter** for every UI surface, **PP Editorial New** for editorial moments only (landing hero, marketing display), and **Anonymous Pro** for code and technical content. Heading styles are set globally — use semantic HTML and styles apply automatically.
 
 - **Display (PP Editorial New, 48px / 200):** Reserved for landing hero text. Never used inside the product.
-- **Headline scale (Inter, 30 → 14px / 700):** `headline-lg` through `title-sm` map to `<h1>` through `<h6>`.
+- **Headline scale (Inter, 30 → 14px / 600, 500 at 14px):** `headline-lg` through `title-sm` map to `<h1>` through `<h6>`.
 - **Body scale (Inter, 16 / 14 / 12px / 400):** Default product text.
-- **Label (Inter, 12px / 500 / uppercase / wider tracking):** Section labels in settings panels and form groups.
+- **Label (Inter, 12px / 500 / uppercase / wide tracking):** Section labels in settings panels and form groups.
 - **Code (Anonymous Pro, 14px):** Inline code and code blocks. Inline code gets `border-radius: 10px` and `padding: 4px` globally.
 
 ### Font Families
@@ -359,20 +359,33 @@ Never set `font-family` inline. Use the Tailwind class.
 Set globally — use semantic HTML tags, styles apply automatically.
 
 ```
-h1 → text-3xl font-bold
-h2 → text-2xl font-bold
-h3 → text-xl font-bold
-h4 → text-lg font-bold
-h5 → text-base font-bold
-h6 → text-sm font-bold
+h1 → text-3xl font-semibold
+h2 → text-2xl font-semibold
+h3 → text-xl font-semibold
+h4 → text-lg font-semibold
+h5 → text-base font-semibold
+h6 → text-sm font-medium
 ```
+
+### Text Styles
+
+A text style is a size and one of its two weights. Nothing else is set where the text is used.
+
+| Size | Quiet | Strong |
+|---|---|---|
+| `text-3xs`, `text-2xs`, `text-xs`, `text-sm` | normal | `font-medium` |
+| `text-base` and up | normal | `font-semibold` |
+
+- Line height and letter spacing come with the size. `leading-relaxed` is for paragraphs, `leading-none` for a lone number or icon, `tracking-wide` for uppercase.
+- The editorial serif (`font-serif`) keeps its own weights, 200 and 400.
+- `config/biome-rules/no-loose-type.grit` rejects any other combination. Printed things (letters, receipts, briefing editions) and mock-ups of other apps are left out in `biome.json`.
 
 ### Text Patterns
 
 **Uppercase section labels** (settings panels, card headers, form groups):
 
 ```tsx
-<p className="text-xs font-medium uppercase tracking-wider text-ink-faint">Section Title</p>
+<p className="text-xs font-medium uppercase tracking-wide text-ink-faint">Section Title</p>
 ```
 
 **Truncation** — always truncate long strings in constrained containers:
@@ -417,7 +430,7 @@ mostly numbers (usage, analytics, billing) — where the difference between
 
 - Hierarchy comes from **weight and tone, not size or case**. Card titles are
   `text-base font-semibold text-white`; supporting copy drops to
-  `text-[13px] text-ink-faint`. Never uppercase-with-letter-spacing labels.
+  `text-sm text-ink-faint`. Never uppercase-with-letter-spacing labels.
 - Sentence case everywhere — "Usage this month", not "USAGE THIS MONTH".
 - Numbers wear `tabular-nums`, and large counts use compact notation
   (`5.2k`, `300K`) — a stat is a glanceable word, not a paragraph of digits.

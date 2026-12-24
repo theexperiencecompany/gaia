@@ -23,7 +23,7 @@ const COMPACT_COMPONENTS: Components = {
   ),
   h2: ({ children, ...props }) => (
     <h2
-      className="mt-2 mb-1 text-sm font-semibold text-ink first:mt-0"
+      className="mt-2 mb-1 text-sm font-medium text-ink first:mt-0"
       {...props}
     >
       {children}
@@ -31,7 +31,7 @@ const COMPACT_COMPONENTS: Components = {
   ),
   h3: ({ children, ...props }) => (
     <h3
-      className="mt-1.5 mb-0.5 text-sm font-semibold text-ink first:mt-0"
+      className="mt-1.5 mb-0.5 text-sm font-medium text-ink first:mt-0"
       {...props}
     >
       {children}
@@ -39,7 +39,7 @@ const COMPACT_COMPONENTS: Components = {
   ),
   h4: ({ children, ...props }) => (
     <h4
-      className="mt-1.5 mb-0.5 text-xs font-semibold text-ink-body first:mt-0"
+      className="mt-1.5 mb-0.5 text-xs font-medium text-ink-body first:mt-0"
       {...props}
     >
       {children}
@@ -47,7 +47,7 @@ const COMPACT_COMPONENTS: Components = {
   ),
   h5: ({ children, ...props }) => (
     <h5
-      className="mt-1.5 mb-0.5 text-2xs font-semibold text-ink-muted first:mt-0"
+      className="mt-1.5 mb-0.5 text-2xs font-medium text-ink-muted first:mt-0"
       {...props}
     >
       {children}
@@ -68,7 +68,7 @@ const COMPACT_COMPONENTS: Components = {
   ol: ({ ...props }) => (
     <ol className="my-1 list-decimal space-y-0.5 pl-4" {...props} />
   ),
-  li: ({ ...props }) => <li className="leading-snug" {...props} />,
+  li: ({ ...props }) => <li className="" {...props} />,
 };
 
 /**

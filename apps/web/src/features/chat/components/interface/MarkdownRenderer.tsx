@@ -91,13 +91,13 @@ function buildMarkdownComponents(
       </ChatCodeBlock>
     ),
     h1: ({ ...props }) => (
-      <h1 className="mt-6 mb-4 text-3xl font-bold" {...props} />
+      <h1 className="mt-6 mb-4 text-3xl font-semibold" {...props} />
     ),
     h2: ({ ...props }) => (
-      <h2 className="mt-5 mb-3 text-2xl font-bold" {...props} />
+      <h2 className="mt-5 mb-3 text-2xl font-semibold" {...props} />
     ),
     h3: ({ ...props }) => (
-      <h3 className="mt-4 mb-2 text-xl font-bold" {...props} />
+      <h3 className="mt-4 mb-2 text-xl font-semibold" {...props} />
     ),
     ul: ({ ...props }) => <ul className="mb-4 list-disc pl-6" {...props} />,
     ol: ({ ...props }) => <ol className="mb-4 list-decimal pl-6" {...props} />,
@@ -142,7 +142,7 @@ function buildMarkdownComponents(
     tr: ({ ...props }) => <tr className="transition-colors" {...props} />,
     th: ({ ...props }) => (
       <th
-        className="px-3 pb-3 pt-1 text-left text-xs font-medium tracking-wide text-ink-faint"
+        className="px-3 pb-3 pt-1 text-left text-xs font-medium text-ink-faint"
         {...props}
       />
     ),

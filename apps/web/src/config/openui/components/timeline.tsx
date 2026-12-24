@@ -82,7 +82,7 @@ function TimelineView(props: z.infer<typeof timelineSchema>) {
                 <div className="flex-1 min-w-0">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="text-sm font-medium text-ink leading-tight">
+                      <p className="text-sm font-medium text-ink">
                         {item.title}
                       </p>
                       {item.actor && (

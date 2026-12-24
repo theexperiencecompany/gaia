@@ -68,10 +68,7 @@ export default function ContactSidebar() {
   return (
     <div className="grid gap-10">
       <section aria-labelledby="email-heading">
-        <h2
-          id="email-heading"
-          className="mb-3 text-base font-semibold tracking-tight"
-        >
+        <h2 id="email-heading" className="mb-3 text-base font-semibold">
           Get in Touch
         </h2>
         {CONTACT_CHANNELS.map(({ href, label, icon, external }) => (
@@ -90,10 +87,7 @@ export default function ContactSidebar() {
       </section>
 
       <section aria-labelledby="follow-heading">
-        <h2
-          id="follow-heading"
-          className="text-base font-semibold tracking-tight"
-        >
+        <h2 id="follow-heading" className="text-base font-semibold">
           Socials
         </h2>
         <div className="mt-3 flex items-center gap-2 text-ink-muted">

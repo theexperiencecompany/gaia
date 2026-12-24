@@ -82,7 +82,7 @@ export const ChatTab = memo(function ChatTab({
     >
       <LinkButton
         href={`/c/${id}`}
-        className={`w-full justify-start font-light text-sm ${isUnread ? "font-normal" : ""}`}
+        className={`w-full justify-start text-sm ${isUnread ? "font-normal" : ""}`}
         size="sm"
         inset="tight"
         tone={isUnread ? "strong" : readTone}

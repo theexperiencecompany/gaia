@@ -220,7 +220,7 @@ export async function AutomateHub({ locale, page }: AutomateHubProps) {
                       loading={hubCardLoading(letterIndex, index)}
                     />
                   </div>
-                  <h3 className="text-base font-medium text-ink-strong transition-colors group-hover:text-accent">
+                  <h3 className="text-base font-semibold text-ink-strong transition-colors group-hover:text-accent">
                     {combo.toolA} + {combo.toolB}
                   </h3>
                   <p className="line-clamp-2 text-sm leading-relaxed text-ink-faint">

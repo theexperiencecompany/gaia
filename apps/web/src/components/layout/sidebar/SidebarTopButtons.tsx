@@ -155,7 +155,7 @@ export default function SidebarTopButtons() {
                 </LinkButton>
                 <Tooltip.Content placement="right" offset={1} showArrow>
                   {shortcut ? (
-                    <span className="flex items-center gap-2 text-sm text-ink-muted font-light py-1 px-2">
+                    <span className="flex items-center gap-2 text-sm text-ink-muted py-1 px-2">
                       <span className="text-xs">Go to {label}</span>
                       <ShortcutKeysDisplay keys={shortcut.keys} />
                     </span>

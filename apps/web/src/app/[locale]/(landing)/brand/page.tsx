@@ -75,7 +75,7 @@ export default function BrandPage() {
         <div className="w-full max-w-(--breakpoint-lg) space-y-16 px-4 sm:px-6 lg:px-8">
           <section>
             <div className="mx-auto max-w-3xl text-center">
-              <h1 className="mb-6 text-4xl font-medium tracking-tight md:text-5xl">
+              <h1 className="mb-6 text-4xl font-semibold md:text-5xl">
                 GAIA Logo and Brand Assets
               </h1>
               <p className="mb-4 text-lg text-ink-body">{BRAND_INTRO.lead}</p>
@@ -98,7 +98,7 @@ export default function BrandPage() {
 
           <section>
             <div className="mx-auto max-w-3xl">
-              <h2 className="mb-8 text-3xl font-medium">Usage Guidelines</h2>
+              <h2 className="mb-8 text-3xl font-semibold">Usage Guidelines</h2>
               <div className="space-y-8">
                 {BRAND_USAGE_GUIDELINES.map((group) => (
                   <div key={group.heading}>

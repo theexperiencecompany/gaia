@@ -35,7 +35,7 @@ function ShortcutCategory({
               {shortcut.icon && (
                 <span className="text-ink-muted">{shortcut.icon}</span>
               )}
-              <span className="text-sm font-light text-ink-body">
+              <span className="text-sm text-ink-body">
                 {shortcut.description}
               </span>
             </div>

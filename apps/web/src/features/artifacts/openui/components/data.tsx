@@ -39,7 +39,7 @@ export const statsDef = defineComponent({
           className="flex flex-col gap-1 rounded-2xl bg-default p-4"
         >
           <span className="text-sm text-muted">{label}</span>
-          <span className="text-3xl font-semibold tracking-tight text-foreground tabular-nums">
+          <span className="text-3xl font-semibold text-foreground tabular-nums">
             <GroundedText text={value} />
           </span>
           {note ? (
@@ -67,7 +67,7 @@ export const kanbanDef = defineComponent({
           key={title}
           className="flex flex-col gap-2 rounded-2xl bg-default p-3"
         >
-          <p className="flex justify-between text-sm font-semibold">
+          <p className="flex justify-between text-sm font-medium">
             {title}
             <span className="text-muted tabular-nums">{cards.length}</span>
           </p>

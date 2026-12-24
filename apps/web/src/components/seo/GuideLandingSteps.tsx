@@ -13,7 +13,7 @@ export function GuideStepList({ steps }: { readonly steps: GuideSteps }) {
       <ol className="space-y-4">
         {steps.items.map((step, index) => (
           <li key={step.name} className={surfaceVariants()}>
-            <h3 className="mb-2 text-lg font-medium text-ink-strong">
+            <h3 className="mb-2 text-lg font-semibold text-ink-strong">
               {index + 1}. {step.name}
             </h3>
             <p className="leading-relaxed text-ink-muted">{step.text}</p>

@@ -44,9 +44,7 @@ export function RateLimitCard({ data }: Readonly<RateLimitCardProps>) {
           </Box>
 
           <Box className="flex flex-col gap-0.5">
-            <Text className="text-sm font-semibold leading-tight text-ink">
-              {featureName}
-            </Text>
+            <Text className="text-sm font-medium text-ink">{featureName}</Text>
             <Text className="text-xs text-ink-faint">{subtitle}</Text>
           </Box>
         </Box>
@@ -55,7 +53,7 @@ export function RateLimitCard({ data }: Readonly<RateLimitCardProps>) {
           size="sm"
           variant="soft"
           color={isUpgradeRequired ? "warning" : "danger"}
-          className="shrink-0 text-xs font-semibold"
+          className="shrink-0 text-xs font-medium"
         >
           {isUpgradeRequired ? planName : "Limit Hit"}
         </Chip>

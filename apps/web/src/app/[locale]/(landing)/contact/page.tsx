@@ -65,7 +65,7 @@ export default async function ContactPage({
       <JsonLd data={[contactSchema, webPageSchema, breadcrumbSchema]} />
       <div className="flex min-h-screen w-full flex-col items-center justify-center bg-linear-to-b from-panel to-background px-4 py-16 sm:px-6 lg:px-8">
         <header className="text-center">
-          <h1 className="font-serif text-4xl sm:text-6xl lg:text-8xl font-light tracking-tight text-balance">
+          <h1 className="font-serif text-4xl sm:text-6xl lg:text-8xl font-light text-balance">
             Contact us
           </h1>
           <p className="mt-3 text-ink-muted">
@@ -80,7 +80,7 @@ export default async function ContactPage({
           </aside>
 
           <section>
-            <h2 id="inquiries-heading" className="mb-4 text-lg font-medium">
+            <h2 id="inquiries-heading" className="mb-4 text-lg font-semibold">
               Send us a message
             </h2>
             <ContactForm

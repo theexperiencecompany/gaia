@@ -1,0 +1,30 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// A size has two weights, and its line height and letter spacing come with it: anything else is a new text style.
+or {
+  JsxString() as $value where { $value <: r"(?:[\s\S]*[^\w-])?font-(?:thin|extralight|light|bold|extrabold|black)(?:[^\w-][\s\S]*)?", !$value <: r"(?:[\s\S]*[^\w-])?font-serif(?:[^\w-][\s\S]*)?" },
+  JsStringLiteralExpression() as $value where { $value <: r"(?:[\s\S]*[^\w-])?font-(?:thin|extralight|light|bold|extrabold|black)(?:[^\w-][\s\S]*)?", !$value <: r"(?:[\s\S]*[^\w-])?font-serif(?:[^\w-][\s\S]*)?" },
+  JsTemplateChunkElement() as $value where { $value <: r"(?:[\s\S]*[^\w-])?font-(?:thin|extralight|light|bold|extrabold|black)(?:[^\w-][\s\S]*)?", !$value <: r"(?:[\s\S]*[^\w-])?font-serif(?:[^\w-][\s\S]*)?" },
+  JsxString() as $value where { $value <: r"(?:[\s\S]*[^\w-])?font-semibold(?:[^\w-][\s\S]*)?", $value <: r"(?:[\s\S]*[^\w-])?text-(?:3xs|2xs|xs|sm)(?:[^\w-][\s\S]*)?", !$value <: r"(?:[\s\S]*[^\w-])?text-(?:base|lg|[0-9]?xl|display|intro|intro-sm)(?:[^\w-][\s\S]*)?", !$value <: r"(?:[\s\S]*[^\w-])?font-serif(?:[^\w-][\s\S]*)?" },
+  JsStringLiteralExpression() as $value where { $value <: r"(?:[\s\S]*[^\w-])?font-semibold(?:[^\w-][\s\S]*)?", $value <: r"(?:[\s\S]*[^\w-])?text-(?:3xs|2xs|xs|sm)(?:[^\w-][\s\S]*)?", !$value <: r"(?:[\s\S]*[^\w-])?text-(?:base|lg|[0-9]?xl|display|intro|intro-sm)(?:[^\w-][\s\S]*)?", !$value <: r"(?:[\s\S]*[^\w-])?font-serif(?:[^\w-][\s\S]*)?" },
+  JsTemplateChunkElement() as $value where { $value <: r"(?:[\s\S]*[^\w-])?font-semibold(?:[^\w-][\s\S]*)?", $value <: r"(?:[\s\S]*[^\w-])?text-(?:3xs|2xs|xs|sm)(?:[^\w-][\s\S]*)?", !$value <: r"(?:[\s\S]*[^\w-])?text-(?:base|lg|[0-9]?xl|display|intro|intro-sm)(?:[^\w-][\s\S]*)?", !$value <: r"(?:[\s\S]*[^\w-])?font-serif(?:[^\w-][\s\S]*)?" },
+  JsxString() as $value where { $value <: r"(?:[\s\S]*[^\w-])?font-medium(?:[^\w-][\s\S]*)?", $value <: r"(?:[\s\S]*[^\w-])?text-(?:base|lg|[0-9]?xl|display|intro|intro-sm)(?:[^\w-][\s\S]*)?", !$value <: r"(?:[\s\S]*[^\w-])?text-(?:3xs|2xs|xs|sm)(?:[^\w-][\s\S]*)?", !$value <: r"(?:[\s\S]*[^\w-])?font-serif(?:[^\w-][\s\S]*)?" },
+  JsStringLiteralExpression() as $value where { $value <: r"(?:[\s\S]*[^\w-])?font-medium(?:[^\w-][\s\S]*)?", $value <: r"(?:[\s\S]*[^\w-])?text-(?:base|lg|[0-9]?xl|display|intro|intro-sm)(?:[^\w-][\s\S]*)?", !$value <: r"(?:[\s\S]*[^\w-])?text-(?:3xs|2xs|xs|sm)(?:[^\w-][\s\S]*)?", !$value <: r"(?:[\s\S]*[^\w-])?font-serif(?:[^\w-][\s\S]*)?" },
+  JsTemplateChunkElement() as $value where { $value <: r"(?:[\s\S]*[^\w-])?font-medium(?:[^\w-][\s\S]*)?", $value <: r"(?:[\s\S]*[^\w-])?text-(?:base|lg|[0-9]?xl|display|intro|intro-sm)(?:[^\w-][\s\S]*)?", !$value <: r"(?:[\s\S]*[^\w-])?text-(?:3xs|2xs|xs|sm)(?:[^\w-][\s\S]*)?", !$value <: r"(?:[\s\S]*[^\w-])?font-serif(?:[^\w-][\s\S]*)?" },
+  JsxString() as $value where { $value <: r"(?:[\s\S]*[^\w-])?tracking-(?:tighter|tight|normal|wider|widest|\[)[\s\S]*" },
+  JsStringLiteralExpression() as $value where { $value <: r"(?:[\s\S]*[^\w-])?tracking-(?:tighter|tight|normal|wider|widest|\[)[\s\S]*" },
+  JsTemplateChunkElement() as $value where { $value <: r"(?:[\s\S]*[^\w-])?tracking-(?:tighter|tight|normal|wider|widest|\[)[\s\S]*" },
+  JsxString() as $value where { $value <: r"(?:[\s\S]*[^\w-])?tracking-wide(?:[^\w-][\s\S]*)?", !$value <: r"(?:[\s\S]*[^\w-])?uppercase(?:[^\w-][\s\S]*)?" },
+  JsStringLiteralExpression() as $value where { $value <: r"(?:[\s\S]*[^\w-])?tracking-wide(?:[^\w-][\s\S]*)?", !$value <: r"(?:[\s\S]*[^\w-])?uppercase(?:[^\w-][\s\S]*)?" },
+  JsTemplateChunkElement() as $value where { $value <: r"(?:[\s\S]*[^\w-])?tracking-wide(?:[^\w-][\s\S]*)?", !$value <: r"(?:[\s\S]*[^\w-])?uppercase(?:[^\w-][\s\S]*)?" },
+  JsxString() as $value where { $value <: r"(?:[\s\S]*[^\w-])?leading-(?:[0-9]|tight|snug|normal|loose|\[)[\s\S]*" },
+  JsStringLiteralExpression() as $value where { $value <: r"(?:[\s\S]*[^\w-])?leading-(?:[0-9]|tight|snug|normal|loose|\[)[\s\S]*" },
+  JsTemplateChunkElement() as $value where { $value <: r"(?:[\s\S]*[^\w-])?leading-(?:[0-9]|tight|snug|normal|loose|\[)[\s\S]*" }
+} where {
+  register_diagnostic(
+    span = $value,
+    message = "Not a text style this app has. Up to text-sm: normal or font-medium. From text-base: normal or font-semibold. Drop tracking-* and leading-* (leading-relaxed for paragraphs, leading-none for a lone number or icon, tracking-wide on uppercase). DESIGN.md, Typography.",
+    severity = "error"
+  )
+}

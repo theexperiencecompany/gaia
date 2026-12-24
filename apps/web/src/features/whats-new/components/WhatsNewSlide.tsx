@@ -37,7 +37,7 @@ export function WhatsNewSlide({
       </span>
 
       {/* Title — biggest element on the slide */}
-      <h2 className="text-3xl font-semibold leading-snug text-ink-strong">
+      <h2 className="text-3xl font-semibold text-ink-strong">
         {release.title}
       </h2>
 

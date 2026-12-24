@@ -37,7 +37,7 @@ export function AlternativeRelatedLinks({
                 })}
               >
                 <VersusLogos name={alt.name} slug={alt.slug} loading="lazy" />
-                <h3 className="text-base font-medium text-ink-strong group-hover:text-accent">
+                <h3 className="text-base font-semibold text-ink-strong group-hover:text-accent">
                   {t("alternatives.best_alternative", { name: alt.name })}
                 </h3>
                 <p className="text-xs text-ink-muted">{alt.tagline}</p>
@@ -63,7 +63,7 @@ export function AlternativeRelatedLinks({
                 })}
               >
                 <VersusLogos name={comp.name} slug={comp.slug} loading="lazy" />
-                <h3 className="text-base font-medium text-ink-strong group-hover:text-accent">
+                <h3 className="text-base font-semibold text-ink-strong group-hover:text-accent">
                   {t("alternatives.gaia_vs_name", { name: comp.name })}
                 </h3>
                 <p className="text-xs text-ink-muted">{comp.tagline}</p>

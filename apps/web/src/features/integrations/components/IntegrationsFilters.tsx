@@ -109,7 +109,7 @@ export const IntegrationsFilters: React.FC<IntegrationsFiltersProps> = ({
               color={category === cat.key ? "accent" : "default"}
               size="lg"
               className={cn(
-                "cursor-pointer font-light! backdrop-blur-2xl!",
+                "cursor-pointer backdrop-blur-2xl!",
                 category !== cat.key &&
                   fillVariants({
                     fill: "tint",

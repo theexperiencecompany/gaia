@@ -156,7 +156,7 @@ function DemoEventsCard() {
                         />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="text-base leading-tight font-medium text-ink-strong">
+                        <div className="text-base font-semibold text-ink-strong">
                           {event.summary}
                         </div>
                         <div className="mt-0.5 text-xs text-ink-muted">
@@ -313,7 +313,7 @@ function DemoGoalsCard() {
               className="flex cursor-pointer items-start gap-3 p-4 transition-colors hover:bg-tint"
             >
               <div className="min-w-0 flex-1">
-                <h4 className="text-base font-medium text-ink-strong">
+                <h4 className="text-base font-semibold text-ink-strong">
                   {goal.title}
                 </h4>
                 {goal.description && (
@@ -383,7 +383,7 @@ function DemoConversationsCard() {
             <div className="min-w-0 flex-1 flex justify-between">
               <div>
                 <div className="flex items-start justify-between gap-2">
-                  <h4 className="text-base font-medium text-ink-strong line-clamp-1">
+                  <h4 className="text-base font-semibold text-ink-strong line-clamp-1">
                     {conversation.title}
                   </h4>
                   {conversation.starred && (
@@ -528,8 +528,10 @@ export default function DemoDashboardView() {
         className="flex flex-col p-3 mb-10 space-y-1"
       >
         <div className="flex items-center gap-3 mb-5">
-          <h2 className="text-4xl font-medium text-ink-ghost">Good morning</h2>
-          <h1 className="font-medium text-4xl text-ink-ghost">
+          <h2 className="text-4xl font-semibold text-ink-ghost">
+            Good morning
+          </h2>
+          <h1 className="font-semibold text-4xl text-ink-ghost">
             Aryan
             <span className="ml-4">:)</span>
           </h1>

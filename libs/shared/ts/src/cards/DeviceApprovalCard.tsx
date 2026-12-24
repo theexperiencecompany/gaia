@@ -47,7 +47,7 @@ export function DeviceApprovalCard({
           />
           <Box className="flex min-w-0 flex-col gap-1">
             <Text className="text-sm font-medium">Device linked</Text>
-            <Paragraph className="text-xs font-light text-ink-muted">
+            <Paragraph className="text-xs text-ink-muted">
               &ldquo;{approvedName}&rdquo; is connected to your account. Run{" "}
               <Text className="font-mono text-ink-body">
                 {BRIDGE_UP_COMMAND}
@@ -73,9 +73,7 @@ export function DeviceApprovalCard({
           </Box>
           <Box className="flex min-w-0 flex-1 flex-col gap-1">
             <Text className="text-sm font-medium">Approve this device</Text>
-            <Paragraph className="text-xs font-light text-ink-muted">
-              {message}
-            </Paragraph>
+            <Paragraph className="text-xs text-ink-muted">{message}</Paragraph>
           </Box>
         </Box>
 

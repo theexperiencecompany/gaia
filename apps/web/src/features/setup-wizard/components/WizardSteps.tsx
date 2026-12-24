@@ -120,7 +120,7 @@ export function WizardSteps({
               transition={{ duration: 0.3, ease: "easeOut" }}
             >
               <div className="flex items-center gap-3">
-                <h1 className="text-2xl font-semibold tracking-tight text-ink-strong">
+                <h1 className="text-2xl font-semibold text-ink-strong">
                   {step.title}
                 </h1>
                 {step.optional && (

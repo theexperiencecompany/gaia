@@ -37,7 +37,7 @@ export function EnterpriseCard({
           price, the button and the feature list sit level with Pro's. */}
       <div className="px-6 pb-5">
         <div className={PRICE_HEADLINE_ROW_CLASS}>
-          <span className="text-5xl font-semibold tracking-tight">Custom</span>
+          <span className="text-5xl font-semibold">Custom</span>
         </div>
         <div className="mt-1.5 flex min-h-6 items-center gap-2">
           <span className="text-sm font-normal text-ink-muted">

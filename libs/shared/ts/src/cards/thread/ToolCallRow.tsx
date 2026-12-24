@@ -62,7 +62,7 @@ function ToolCallIcon({
 
 function BashFailureLine({ failure }: Readonly<{ failure: BashFailure }>) {
   return (
-    <Box className="flex min-w-0 items-center gap-1.5 text-2xs leading-tight text-danger">
+    <Box className="flex min-w-0 items-center gap-1.5 text-2xs text-danger">
       <Text className="shrink-0 font-medium">Failed</Text>
       {failure.exitCode !== null && (
         <Text className="shrink-0">exit {failure.exitCode}</Text>
@@ -117,7 +117,7 @@ function ToolCallHeader({
       </Box>
       {failure && <BashFailureLine failure={failure} />}
       {hasCategoryText && (
-        <Paragraph className="text-2xs text-ink-ghost leading-tight">
+        <Paragraph className="text-2xs text-ink-ghost">
           {display.secondaryLabel}
         </Paragraph>
       )}

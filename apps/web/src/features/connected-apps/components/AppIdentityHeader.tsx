@@ -11,7 +11,7 @@ export function AppIdentityHeader({ app }: Readonly<AppIdentityHeaderProps>) {
     <header className="flex gap-3.5 pb-5">
       <AppLogo name={app.name} logoUri={app.logo_uri} />
       <div className="flex flex-col gap-1 pt-0.5">
-        <h2 className="text-lg font-medium leading-tight">
+        <h2 className="text-lg font-semibold">
           {app.name} wants to connect to your GAIA
         </h2>
         {app.verified ? (

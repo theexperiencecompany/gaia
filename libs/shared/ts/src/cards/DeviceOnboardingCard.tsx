@@ -131,7 +131,7 @@ function CliOnboardingSteps({ data }: Readonly<{ data: DeviceOnboarding }>) {
           </Box>
         ) : (
           <>
-            <Paragraph className="text-xs font-light text-ink-muted">
+            <Paragraph className="text-xs text-ink-muted">
               Paste the code the pairing command printed and approve it here, or
               paste it into the chat and I&apos;ll approve it for you.
             </Paragraph>
@@ -187,7 +187,7 @@ export function DeviceOnboardingCard({
             </Box>
             <Box className="flex min-w-0 flex-1 flex-col gap-1">
               <Text className="text-sm font-medium">Connect a device</Text>
-              <Paragraph className="text-xs font-light text-ink-muted">
+              <Paragraph className="text-xs text-ink-muted">
                 {device_onboarding_required.message}
               </Paragraph>
             </Box>

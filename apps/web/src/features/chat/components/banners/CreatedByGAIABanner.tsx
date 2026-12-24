@@ -33,9 +33,9 @@ export default function CreatedByGAIABanner({
             className="mb-4 opacity-10 grayscale"
           />
 
-          <div className="text-2xl font-medium">New chat unlocked!</div>
+          <div className="text-2xl font-semibold">New chat unlocked!</div>
 
-          <p className="max-w-xl text-center leading-relaxed font-light text-ink-muted">
+          <p className="max-w-xl text-center leading-relaxed text-ink-muted">
             {reason || defaultReason}
           </p>
         </div>

@@ -39,7 +39,7 @@ export function WorkflowDraftCard({
             color="warning"
             className="absolute -top-2 -right-2"
           >
-            <Chip.Label className="text-xs font-semibold">Draft</Chip.Label>
+            <Chip.Label className="text-xs font-medium">Draft</Chip.Label>
           </Chip>
 
           <Press
@@ -52,7 +52,7 @@ export function WorkflowDraftCard({
                   <FlowIcon className="size-5 text-accent" />
                 </Box>
                 <Box className="flex flex-col">
-                  <Text className="line-clamp-2 text-base font-medium leading-tight">
+                  <Text className="line-clamp-2 text-base font-semibold">
                     {draft.title}
                   </Text>
                   <Text className="text-xs text-warning">

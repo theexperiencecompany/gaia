@@ -136,7 +136,7 @@ function ToolkitHeader({
         size={40}
       />
       <div className="min-w-0">
-        <h3 className="truncate text-base font-medium text-ink">
+        <h3 className="truncate text-base font-semibold text-ink">
           {toolkit.name}
         </h3>
         <p className="text-xs text-ink-faint">

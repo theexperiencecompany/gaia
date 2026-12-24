@@ -76,7 +76,7 @@ export default async function About() {
               <ReactMarkdown
                 components={{
                   h1: ({ children }) => (
-                    <h1 className="mb-6 text-center text-3xl font-bold">
+                    <h1 className="mb-6 text-center text-3xl font-semibold">
                       {children}
                     </h1>
                   ),
@@ -91,7 +91,7 @@ export default async function About() {
                     </h3>
                   ),
                   p: ({ children }) => (
-                    <p className="mb-4 text-left text-lg font-light tracking-tight text-ink-body">
+                    <p className="mb-4 text-left text-lg text-ink-body">
                       {children}
                     </p>
                   ),

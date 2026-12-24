@@ -43,9 +43,7 @@ export function CalendarNamesCard({
                 }}
               />
               <Box className="min-w-0">
-                <Box className="text-sm leading-tight text-ink">
-                  {calendar.name}
-                </Box>
+                <Box className="text-sm text-ink">{calendar.name}</Box>
                 {calendar.description && (
                   <Box className="mt-0.5 text-xs text-ink-faint">
                     {calendar.description}

@@ -40,7 +40,7 @@ export default function GetStartedButton({
       </SiteLink>
 
       {small_text && (
-        <div className="text-xs font-light text-on-bright">
+        <div className="text-xs text-on-bright">
           Secure payment · Cancel anytime.
         </div>
       )}

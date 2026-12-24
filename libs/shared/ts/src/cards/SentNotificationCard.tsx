@@ -57,10 +57,10 @@ export function SentNotificationCard({
         )}
 
         <Box className="min-w-0 flex-1">
-          <Paragraph className="truncate text-sm font-semibold text-ink-strong">
+          <Paragraph className="truncate text-sm font-medium text-ink-strong">
             {title}
           </Paragraph>
-          <Paragraph className="mt-0.5 line-clamp-2 text-sm leading-snug text-ink-body">
+          <Paragraph className="mt-0.5 line-clamp-2 text-sm text-ink-body">
             {message}
           </Paragraph>
           {!isDelivered && (

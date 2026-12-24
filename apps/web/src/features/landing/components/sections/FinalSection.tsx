@@ -62,11 +62,11 @@ export default function FinalSection({
           <TextSoftBlurIn
             text="Stop doing everything yourself"
             as="h2"
-            className="z-10 px-2 text-center text-display leading-display font-serif font-normal tracking-tight text-ink-strong md:text-6xl"
+            className="z-10 px-2 text-center text-display leading-display font-serif font-normal text-ink-strong md:text-6xl"
             gradient="var(--gradient-on-dark)"
           />
 
-          <p className="z-1 mb-3 max-w-sm px-4 text-base leading-6 font-light text-ink sm:mb-6 sm:max-w-(--breakpoint-md) sm:px-0 sm:text-xl sm:leading-7 md:text-2xl">
+          <p className="z-1 mb-3 max-w-sm px-4 text-base text-ink sm:mb-6 sm:max-w-(--breakpoint-md) sm:px-0 sm:text-xl md:text-2xl">
             Join thousands of professionals who gave their grunt work to GAIA.
           </p>
 

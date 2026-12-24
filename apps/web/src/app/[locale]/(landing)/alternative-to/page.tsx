@@ -86,7 +86,7 @@ function AlternativeCard({
       })}
     >
       <VersusLogos name={alt.name} slug={alt.slug} loading={loading} />
-      <h3 className="text-lg font-medium text-ink-strong transition-colors group-hover:text-accent">
+      <h3 className="text-lg font-semibold text-ink-strong transition-colors group-hover:text-accent">
         {alt.name}
       </h3>
       <p className="text-sm text-ink-faint">{alt.tagline}</p>

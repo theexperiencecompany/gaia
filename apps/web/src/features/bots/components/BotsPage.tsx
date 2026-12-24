@@ -66,7 +66,7 @@ function BotCard({
             className="h-full w-full object-contain"
           />
         </div>
-        <h2 className="font-medium text-ink-strong text-xl">{name}</h2>
+        <h2 className="font-semibold text-ink-strong text-xl">{name}</h2>
         <p className="text-sm text-ink-muted">{description}</p>
         <p className="text-sm text-ink-faint">{BOT_PLATFORM_REACH[id]}</p>
       </div>

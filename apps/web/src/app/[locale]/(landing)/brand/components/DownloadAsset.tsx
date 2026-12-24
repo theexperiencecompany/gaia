@@ -87,7 +87,7 @@ export function DownloadAsset({
 
       {/* Asset Name */}
       <div className="mt-4 text-center">
-        <h3 className="text-sm font-semibold">{name}</h3>
+        <h3 className="text-sm font-medium">{name}</h3>
       </div>
     </div>
   );

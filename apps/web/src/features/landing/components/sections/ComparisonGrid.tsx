@@ -196,7 +196,7 @@ function BrandLogo({
     );
   }
   return (
-    <div className="flex h-7 w-7 items-center justify-center rounded-md bg-control text-xs font-semibold text-ink">
+    <div className="flex h-7 w-7 items-center justify-center rounded-md bg-control text-xs font-medium text-ink">
       {competitor.logo.char}
     </div>
   );
@@ -210,13 +210,9 @@ function Cell({ value }: Readonly<{ value: CellValue }>) {
     return <Cancel01Icon width={18} className="mx-auto text-ink-ghost" />;
   }
   if (value.type === "partial") {
-    return (
-      <span className="text-2xs leading-snug text-warning">{value.label}</span>
-    );
+    return <span className="text-2xs text-warning">{value.label}</span>;
   }
-  return (
-    <span className="text-2xs leading-snug text-ink-body">{value.label}</span>
-  );
+  return <span className="text-2xs text-ink-body">{value.label}</span>;
 }
 
 export default function ComparisonGrid() {
@@ -233,7 +229,7 @@ export default function ComparisonGrid() {
           <table className="w-full min-w-180 border-collapse">
             <thead>
               <tr>
-                <th className="w-50 px-5 py-3 text-left text-xs font-medium uppercase tracking-widest text-ink-faint">
+                <th className="w-50 px-5 py-3 text-left text-xs font-medium uppercase tracking-wide text-ink-faint">
                   Feature
                 </th>
                 {COMPETITORS.map((c) => (

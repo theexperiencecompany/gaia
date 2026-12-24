@@ -8,7 +8,7 @@ export default function ConnectedAppsSettings() {
   return (
     <SettingsPage>
       <div>
-        <h2 className="text-lg font-medium">Connected apps</h2>
+        <h2 className="text-lg font-semibold">Connected apps</h2>
         <p className="text-sm text-ink-muted">
           Apps like Claude, ChatGPT and Cursor that you let use your GAIA.
           Disconnect an app to cut its access right away.

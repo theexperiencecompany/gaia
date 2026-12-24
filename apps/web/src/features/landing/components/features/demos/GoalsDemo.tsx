@@ -15,7 +15,7 @@ const MILESTONES = [
 function RoadmapCard() {
   return (
     <div className={surfaceVariants({ className: "w-fit min-w-70" })}>
-      <p className="text-sm font-semibold text-ink mb-3">
+      <p className="text-sm font-medium text-ink mb-3">
         Marathon Roadmap: June
       </p>
       <div className="space-y-2">
@@ -23,7 +23,7 @@ function RoadmapCard() {
           <div key={milestone.id} className="flex items-start gap-3">
             <div className="flex flex-col items-center">
               <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-success-soft">
-                <span className="text-3xs font-semibold text-success">
+                <span className="text-3xs font-medium text-success">
                   {index + 1}
                 </span>
               </div>

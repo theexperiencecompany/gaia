@@ -93,7 +93,7 @@ export default function SkillsManagement() {
   return (
     <div className="flex h-full flex-col gap-4">
       <div>
-        <h2 className="text-xl font-medium text-ink-strong">Skills</h2>
+        <h2 className="text-xl font-semibold text-ink-strong">Skills</h2>
         <p className="mt-1 text-sm text-ink-muted">
           Reusable workflows your assistant can follow, scoped to where they
           run.

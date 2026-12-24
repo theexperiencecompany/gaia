@@ -22,10 +22,7 @@ export function PricingCardFeatures({
       )}
       {!!features &&
         features.map((feature) => (
-          <div
-            key={feature}
-            className="flex items-start gap-3 text-sm font-light"
-          >
+          <div key={feature} className="flex items-start gap-3 text-sm">
             <Tick02Icon
               height="15"
               width="15"

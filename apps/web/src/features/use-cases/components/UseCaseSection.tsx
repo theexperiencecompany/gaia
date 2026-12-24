@@ -142,8 +142,7 @@ function CategoryChip({
           fill: isSelected ? undefined : "tint",
           className: toneVariants({
             tone: isSelected ? "default" : "muted",
-            className:
-              "cursor-pointer capitalize font-light! backdrop-blur-2xl!",
+            className: "cursor-pointer capitalize backdrop-blur-2xl!",
           }),
         })}
         size="lg"

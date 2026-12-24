@@ -166,7 +166,7 @@ export function ApprovalRequestCard({
           className: "w-full max-w-md text-ink-strong",
         })}
       >
-        <Box className="text-sm leading-snug text-ink">
+        <Box className="text-sm text-ink">
           {`Asked ${formatApprovalAge(ageSeconds).replace("asked ", "")} ago — still want this?`}
         </Box>
         <Box className="mt-1 text-xs text-ink-muted">
@@ -216,9 +216,7 @@ export function ApprovalRequestCard({
               </Text>
             )}
           </Paragraph>
-          <Box className="text-sm leading-snug text-ink">
-            {description.headline}
-          </Box>
+          <Box className="text-sm text-ink">{description.headline}</Box>
           {ageSeconds != null && (
             <Box className="mt-0.5 text-2xs text-ink-faint">
               {formatApprovalAge(ageSeconds)}
@@ -228,7 +226,7 @@ export function ApprovalRequestCard({
       </Box>
 
       {data.auto_reason?.trim() && (
-        <Box className="mt-2 text-xs leading-snug text-ink-muted">
+        <Box className="mt-2 text-xs text-ink-muted">
           {data.auto_reason.trim()}
         </Box>
       )}

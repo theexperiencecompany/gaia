@@ -80,9 +80,7 @@ function MemoryRow({ memory }: Readonly<{ memory: MemoryEntry }>) {
         className: "flex flex-col gap-0.5",
       })}
     >
-      <Paragraph className="text-sm leading-snug text-ink">
-        {memory.content}
-      </Paragraph>
+      <Paragraph className="text-sm text-ink">{memory.content}</Paragraph>
       <Box className="flex flex-wrap items-center gap-1.5 pt-1">
         {memory.category_path && (
           <Box className="flex items-center gap-1">
@@ -248,7 +246,7 @@ function JournalSection({
                       {entry.time}
                     </Text>
                   )}
-                  <Paragraph className="text-sm leading-snug text-ink">
+                  <Paragraph className="text-sm text-ink">
                     {entry.text}
                   </Paragraph>
                 </Box>

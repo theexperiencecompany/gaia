@@ -67,6 +67,11 @@ const BROKEN: Record<string, string> = {
   "a class nested in a variant":
     '<Chip className={toneVariants({ className: "bg-zinc-800" })}>a</Chip>',
   "a one-off type size": '<div className="text-[13px]" />',
+  "a thin weight": '<p className="font-light" />',
+  "a heavy small label": '<p className="text-xs font-semibold" />',
+  "a half-weight title": '<h2 className="text-xl font-medium" />',
+  "a one-off letter spacing": '<h2 className="tracking-tight" />',
+  "a one-off line height": '<p className="text-sm leading-snug" />',
   "a one-off padding": '<div className="p-[13px]" />',
   "a one-off radius": '<div className="rounded-[13px]" />',
   "a one-off layer": '<div className="z-[999]" />',
@@ -90,6 +95,9 @@ const FINE: Record<string, string> = {
   "a role": '<div className="flex bg-card text-ink-muted" />',
   "a fixed colour over a photo":
     '<div className="on-media bg-scrim/40 text-on-dark" />',
+  "a text style":
+    '<p className="text-sm font-medium leading-relaxed sm:text-base" />',
+  "a printed heading": '<h1 className="font-serif text-5xl font-light" />',
   "a role in a style": '<div style={{ "--picked": "var(--color-accent)" }} />',
   "a layer for this theme's layout": '<div className="z-10 light:hidden" />',
   "an issue number and a channel": '<p title="Never post to #general">#214</p>',

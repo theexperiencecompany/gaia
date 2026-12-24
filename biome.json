@@ -508,6 +508,27 @@
       "plugins": ["./config/biome-rules/no-color-value.grit"]
     },
     {
+      "includes": [
+        "apps/web/src/**",
+        "libs/shared/ts/src/**",
+        "!**/__tests__/**",
+        "!**/*.test.*",
+        "!apps/web/src/app/api/og/**",
+        "!apps/web/src/app/*/dev/**",
+        "!apps/web/src/components/shared/LetterModal.tsx",
+        "!apps/web/src/components/ui/holo-card/**",
+        "!apps/web/src/config/openui/components/DocumentEditor.tsx",
+        "!apps/web/src/features/briefing/components/**",
+        "!apps/web/src/features/chat/components/interface/founder-letter/**",
+        "!apps/web/src/features/landing/components/features/demos/{DiscordBotDemo,MobileDemo,SlackBotDemo,TelegramBotDemo}.tsx",
+        "!apps/web/src/features/landing/components/iphone/**",
+        "!apps/web/src/features/onboarding/components/OnboardingIntro.tsx",
+        "!apps/web/src/features/pricing/components/receipt-printer/**",
+        "!libs/shared/ts/src/cards/native-classes.ts"
+      ],
+      "plugins": ["./config/biome-rules/no-loose-type.grit"]
+    },
+    {
       "includes": ["apps/web/src/**", "!apps/web/src/lib/clipboard.ts"],
       "plugins": ["./config/biome-rules/no-direct-clipboard.grit"]
     },

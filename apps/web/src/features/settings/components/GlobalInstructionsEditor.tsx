@@ -67,7 +67,7 @@ export const GlobalInstructionsEditor = () => {
       )}
 
       <div className="flex items-center justify-between">
-        <span className="text-xs font-light text-ink-faint">
+        <span className="text-xs text-ink-faint">
           {draft.length} / {MAX_INSTRUCTIONS_CHARS}
         </span>
         <GaiaButton

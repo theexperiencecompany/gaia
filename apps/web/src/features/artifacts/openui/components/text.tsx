@@ -66,7 +66,7 @@ function ArtifactRoot({
     >
       <header className={classes.header}>
         <h1
-          className={`m-0 font-serif leading-tight font-bold tracking-tight text-foreground ${classes.title}`}
+          className={`m-0 font-serif font-bold text-foreground ${classes.title}`}
         >
           <GroundedText text={props.title} />
         </h1>
@@ -107,7 +107,7 @@ export const sectionDef = defineComponent({
   component: ({ props, renderNode }) => (
     <section className="mt-10 flex flex-col gap-5">
       <header>
-        <h2 className="text-3xl font-semibold tracking-tight text-foreground">
+        <h2 className="text-3xl font-semibold text-foreground">
           <GroundedText text={props.title} />
         </h2>
         {props.summary ? (
@@ -149,7 +149,7 @@ export const takeawaysDef = defineComponent({
   props: takeawaysSchema,
   component: ({ props }) => (
     <div className="flex flex-col gap-2 rounded-2xl bg-default p-6">
-      <p className="text-sm font-semibold text-muted">In short</p>
+      <p className="text-sm font-medium text-muted">In short</p>
       <ul className="list-disc space-y-2 pl-5 marker:text-accent">
         {props.items.map((item) => (
           <li key={item}>
@@ -183,7 +183,7 @@ export const quoteDef = defineComponent({
   props: quoteSchema,
   component: ({ props }) => (
     <figure className="my-4 pl-6">
-      <blockquote className="text-xl font-medium tracking-tight text-foreground italic">
+      <blockquote className="text-xl font-semibold text-foreground italic">
         <GroundedText text={props.text} />
       </blockquote>
       <figcaption className="mt-2 text-sm text-muted">

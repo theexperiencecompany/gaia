@@ -42,7 +42,7 @@ export default function BlogPostClient({
 
   if (!blog) {
     return (
-      <div className="flex h-screen items-center justify-center text-base font-medium text-ink-muted">
+      <div className="flex h-screen items-center justify-center text-base font-semibold text-ink-muted">
         Blog post not found.
       </div>
     );
@@ -77,7 +77,7 @@ export default function BlogPostClient({
             </div>
           )}
 
-          <h1 className="text-center text-4xl font-medium tracking-tight sm:text-5xl">
+          <h1 className="text-center text-4xl font-semibold sm:text-5xl">
             {blog.title}
           </h1>
 
@@ -111,7 +111,7 @@ export default function BlogPostClient({
         {suggestedPosts.length > 0 && (
           <div className="mx-auto max-w-5xl px-5 my-16">
             <div className="mb-8 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-              <h2 className="text-2xl font-medium">Suggested Posts</h2>
+              <h2 className="text-2xl font-semibold">Suggested Posts</h2>
               <Link
                 href="/blog"
                 className="text-sm text-ink-muted underline underline-offset-2 hover:text-ink"

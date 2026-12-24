@@ -41,7 +41,7 @@ function GitHubAgentCard() {
           <div className="flex h-7 w-7 items-center justify-center rounded-xl bg-tag-blue-soft">
             <ChatBotIcon width={15} height={15} className="text-tag-blue" />
           </div>
-          <span className="text-sm font-semibold text-ink">GitHub Agent</span>
+          <span className="text-sm font-medium text-ink">GitHub Agent</span>
         </div>
         <div className="flex items-center gap-1.5">
           <span className="relative flex h-2 w-2">

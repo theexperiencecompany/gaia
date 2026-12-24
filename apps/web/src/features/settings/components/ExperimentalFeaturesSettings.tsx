@@ -13,7 +13,7 @@ export default function ExperimentalFeaturesSettings() {
   return (
     <SettingsPage>
       <div>
-        <h2 className="text-lg font-medium text-ink-strong">
+        <h2 className="text-lg font-semibold text-ink-strong">
           Experimental features
         </h2>
         <p className="mt-1 text-sm leading-relaxed text-ink-muted">

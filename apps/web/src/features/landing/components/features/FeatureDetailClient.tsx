@@ -30,7 +30,7 @@ const ease = [0.22, 1, 0.36, 1] as const;
 
 function SectionLabel({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <p className="mb-4 text-xs font-medium uppercase tracking-widest text-accent">
+    <p className="mb-4 text-xs font-medium uppercase tracking-wide text-accent">
       {children}
     </p>
   );
@@ -48,9 +48,7 @@ function SectionSubtitle({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <p className="mb-12 text-base font-light leading-relaxed text-ink-muted">
-      {children}
-    </p>
+    <p className="mb-12 text-base leading-relaxed text-ink-muted">{children}</p>
   );
 }
 
@@ -91,7 +89,7 @@ export function FeatureDetailClient({ feature }: Readonly<Props>) {
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5, ease }}
-            className={`text-xs uppercase tracking-widest mb-4 font-medium ${categoryColor.icon}`}
+            className={`text-xs uppercase tracking-wide mb-4 font-medium ${categoryColor.icon}`}
           >
             {feature.category}
           </m.div>
@@ -107,7 +105,7 @@ export function FeatureDetailClient({ feature }: Readonly<Props>) {
             initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.7, ease, delay: 0.2 }}
-            className="text-lg md:text-xl font-light leading-relaxed text-ink-strong max-w-2xl mx-auto mb-10"
+            className="text-lg md:text-xl leading-relaxed text-ink-strong max-w-2xl mx-auto mb-10"
           >
             {feature.subheadline}
           </m.p>
@@ -168,7 +166,7 @@ export function FeatureDetailClient({ feature }: Readonly<Props>) {
               <h3 className="text-sm font-medium text-ink mb-2">
                 {benefit.title}
               </h3>
-              <p className="text-sm font-light text-ink-muted leading-relaxed">
+              <p className="text-sm text-ink-muted leading-relaxed">
                 {benefit.description}
               </p>
             </div>
@@ -197,9 +195,7 @@ export function FeatureDetailClient({ feature }: Readonly<Props>) {
                   {step.number}
                 </span>
                 <h3 className="text-sm font-medium text-ink">{step.title}</h3>
-                <p className="text-sm font-light text-ink-muted">
-                  {step.description}
-                </p>
+                <p className="text-sm text-ink-muted">{step.description}</p>
               </div>
             ))}
           </div>
@@ -224,7 +220,7 @@ export function FeatureDetailClient({ feature }: Readonly<Props>) {
                 <h3 className="text-sm font-medium text-ink mb-2">
                   {uc.title}
                 </h3>
-                <p className="text-sm font-light text-ink-muted leading-relaxed">
+                <p className="text-sm text-ink-muted leading-relaxed">
                   {uc.description}
                 </p>
               </div>
@@ -290,7 +286,7 @@ export function FeatureDetailClient({ feature }: Readonly<Props>) {
                   <h3 className="text-sm font-medium text-ink mb-1">
                     {related.title}
                   </h3>
-                  <p className="text-xs font-light text-ink-faint leading-relaxed">
+                  <p className="text-xs text-ink-faint leading-relaxed">
                     {related.tagline}
                   </p>
                 </Link>

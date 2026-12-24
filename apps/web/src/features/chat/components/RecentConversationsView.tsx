@@ -114,7 +114,7 @@ const RecentConversationsView = memo(() => {
             <div className="min-w-0 flex-1 flex justify-between">
               <div>
                 <div className="flex items-start justify-between gap-2">
-                  <h3 className="text-base font-medium text-ink-strong line-clamp-1">
+                  <h3 className="text-base font-semibold text-ink-strong line-clamp-1">
                     {conversation.title}
                   </h3>
                   {conversation.starred && (

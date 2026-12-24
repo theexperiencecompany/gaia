@@ -61,7 +61,7 @@ function Profile({ user }: Readonly<{ user: TwitterUserData }>) {
 
           <Box className="flex flex-col min-w-0">
             <Box className="flex items-center gap-1">
-              <Text className="font-bold text-foreground text-sm truncate">
+              <Text className="font-medium text-foreground text-sm truncate">
                 {user.name}
               </Text>
               {user.verified && (
@@ -107,13 +107,13 @@ function Profile({ user }: Readonly<{ user: TwitterUserData }>) {
       {/* Stats */}
       <Box className="flex items-center gap-4 text-sm">
         <Box className="flex items-center gap-1">
-          <Text className="font-bold text-foreground">
+          <Text className="font-semibold text-foreground">
             {formatCompactNumber(metrics.following_count ?? 0)}
           </Text>
           <Text className="text-ink-muted">Following</Text>
         </Box>
         <Box className="flex items-center gap-1">
-          <Text className="font-bold text-foreground">
+          <Text className="font-semibold text-foreground">
             {formatCompactNumber(metrics.followers_count ?? 0)}
           </Text>
           <Text className="text-ink-muted">Followers</Text>

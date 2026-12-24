@@ -31,7 +31,7 @@ export const metadata: Metadata = generatePageMetadata({
 function PrivacyIntro() {
   return (
     <>
-      <h1 className="mb-4 text-2xl font-bold">Privacy Policy</h1>
+      <h1 className="mb-4 text-2xl font-semibold">Privacy Policy</h1>
       <p className="mb-4">
         <strong>Effective Date:</strong> August 7, 2026
       </p>

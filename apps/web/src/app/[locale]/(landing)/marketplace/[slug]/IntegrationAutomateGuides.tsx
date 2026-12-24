@@ -24,7 +24,7 @@ export function IntegrationAutomateGuides({
       })}
     >
       <div>
-        <h2 className="mb-2 text-2xl font-medium text-foreground">
+        <h2 className="mb-2 text-2xl font-semibold text-foreground">
           Automate this integration with other tools
         </h2>
         <p className="text-sm leading-relaxed text-ink-muted">
@@ -42,7 +42,7 @@ export function IntegrationAutomateGuides({
                 "group transition-colors select-none hover:bg-card-hover",
             })}
           >
-            <h3 className="mb-1 text-base font-medium text-ink group-hover:text-accent">
+            <h3 className="mb-1 text-base font-semibold text-ink group-hover:text-accent">
               {combo.toolA} + {combo.toolB}
             </h3>
             <p className="line-clamp-2 text-sm leading-relaxed text-ink-muted">

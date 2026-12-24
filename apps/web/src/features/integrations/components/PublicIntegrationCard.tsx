@@ -53,7 +53,7 @@ export const PublicIntegrationCard: React.FC<PublicIntegrationCardProps> = ({
 
           {/* Title + Category */}
           <div className="flex flex-1 flex-col min-w-0">
-            <h3 className="text-base font-medium text-ink truncate">
+            <h3 className="text-base font-semibold text-ink truncate">
               {integration.name}
             </h3>
             <span className="text-xs text-ink-faint">

@@ -128,9 +128,7 @@ export function PostPaymentReceipt({
           <ReceiptPrinter.Screen>
             <div className="space-y-4">
               <div>
-                <p className="text-sm font-semibold leading-snug text-ink">
-                  {displayName}
-                </p>
+                <p className="text-sm font-medium text-ink">{displayName}</p>
                 <p className="text-xs text-ink-muted">
                   {billingPeriodLabel(billingPeriod)}
                 </p>
@@ -138,9 +136,7 @@ export function PostPaymentReceipt({
               {price && (
                 <div className="flex items-baseline justify-between">
                   <span className="text-sm text-ink-body">Total</span>
-                  <strong className="text-base tracking-tight text-ink">
-                    {price}
-                  </strong>
+                  <strong className="text-base text-ink">{price}</strong>
                 </div>
               )}
               <ReceiptPrinter.Status />
@@ -176,9 +172,7 @@ export function PostPaymentReceipt({
             <dl className="space-y-2">
               <div className="flex justify-between gap-4">
                 <dt className="pt-0.5 text-sm">Total</dt>
-                <dd className="text-right text-lg tracking-tight">
-                  {lineTotal}
-                </dd>
+                <dd className="text-right text-lg">{lineTotal}</dd>
               </div>
               <div className="flex justify-between gap-4 text-xs">
                 <dt className="opacity-60">Billing</dt>

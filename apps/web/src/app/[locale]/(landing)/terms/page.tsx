@@ -27,7 +27,9 @@ export const metadata: Metadata = generatePageMetadata({
 function TermsIntro() {
   return (
     <>
-      <h1 className="mb-4 text-3xl font-bold">Terms of Service Agreement</h1>
+      <h1 className="mb-4 text-3xl font-semibold">
+        Terms of Service Agreement
+      </h1>
       <p className="mb-4 text-sm">Effective Date: August 14, 2026</p>
       <p className="mb-4">
         This Terms of Service Agreement (this "Agreement") is entered into by

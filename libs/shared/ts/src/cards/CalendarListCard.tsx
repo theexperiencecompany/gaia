@@ -73,7 +73,7 @@ export function CalendarListCard({
                       {/* Event Details */}
                       <Box className="min-w-0 flex-1">
                         {/* Title */}
-                        <Box className="text-base leading-tight text-ink-strong">
+                        <Box className="text-base text-ink-strong">
                           {event.summary}
                         </Box>
 

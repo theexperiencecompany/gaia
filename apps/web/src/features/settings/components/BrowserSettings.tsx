@@ -8,7 +8,7 @@ export default function BrowserSettings() {
   return (
     <SettingsPage>
       <div>
-        <h2 className="text-lg font-medium text-ink-strong">Browser</h2>
+        <h2 className="text-lg font-semibold text-ink-strong">Browser</h2>
         <p className="mt-1 text-sm leading-relaxed text-ink-muted">
           GAIA can browse the web on your behalf. Review what it has done and
           manage the sites it's kept session data for.

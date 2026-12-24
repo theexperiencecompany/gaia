@@ -151,7 +151,7 @@ export function ApprovalReviewSheet({
                   data-testid="sheet-row"
                   className={surfaceVariants({ tone: "inset", size: "sm" })}
                 >
-                  <Box className="text-sm leading-snug text-ink">
+                  <Box className="text-sm text-ink">
                     {item.description.headline}
                   </Box>
                   {item.asked_at && (

@@ -92,7 +92,7 @@ export const EventContent = ({
 
   return (
     <>
-      <Box className="text-base leading-tight text-ink-strong">{summary}</Box>
+      <Box className="text-base text-ink-strong">{summary}</Box>
       {description && (
         <Box className="mt-1 text-xs text-ink-muted">{description}</Box>
       )}

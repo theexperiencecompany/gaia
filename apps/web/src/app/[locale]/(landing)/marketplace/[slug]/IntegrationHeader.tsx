@@ -82,7 +82,7 @@ export function IntegrationHeader({
               </div>
             )}
           </div>
-          <h1 className="text-5xl font-medium text-foreground">
+          <h1 className="text-5xl font-semibold text-foreground">
             {integration.name}
           </h1>
         </div>

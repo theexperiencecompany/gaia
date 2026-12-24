@@ -120,9 +120,7 @@ function StepListPreview() {
       {STEPS.map((step, i) => (
         <div key={step} className="flex items-center gap-2">
           <div className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-control">
-            <span className="text-3xs font-semibold text-ink-body">
-              {i + 1}
-            </span>
+            <span className="text-3xs font-medium text-ink-body">{i + 1}</span>
           </div>
           <span className="text-3xs text-ink-muted">{step}</span>
         </div>

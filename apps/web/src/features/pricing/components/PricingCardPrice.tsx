@@ -60,7 +60,7 @@ export function PricingCardPrice({
             maximumFractionDigits: 0,
           }}
           willChange
-          className={`text-5xl font-semibold tracking-tight${
+          className={`text-5xl font-semibold${
             offerPerMonthDollars !== null ? " text-success" : ""
           }`}
         />

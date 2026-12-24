@@ -94,7 +94,7 @@ export function IntegrationRelatedWorkflows({
         })}
       >
         <div>
-          <h2 className="text-2xl font-medium text-foreground mb-2">
+          <h2 className="text-2xl font-semibold text-foreground mb-2">
             Workflows that use this integration
           </h2>
           <p className="text-ink-muted text-sm leading-relaxed">

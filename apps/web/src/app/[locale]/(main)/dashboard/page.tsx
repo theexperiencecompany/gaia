@@ -211,7 +211,7 @@ export default function HomePage() {
     <div className="flex flex-col p-6 pt-0 min-h-screen h-fit overflow-y-scroll outline-none">
       <div className="flex flex-col p-3 mb-6 space-y-1">
         <div className="flex items-center gap-3 mb-5">
-          <h2 className="text-4xl font-medium text-ink-ghost">
+          <h2 className="text-4xl font-semibold text-ink-ghost">
             {simpleGreeting}
           </h2>
           <div className="flex items-center gap-2">
@@ -224,7 +224,7 @@ export default function HomePage() {
                 <Avatar.Fallback>{user?.name?.[0] ?? "U"}</Avatar.Fallback>
               </Avatar>
             )}
-            <h1 className="font-medium text-4xl text-ink-ghost">
+            <h1 className="font-semibold text-4xl text-ink-ghost">
               {user?.name?.split(" ")[0]}
               <span className="ml-4">:)</span>
             </h1>

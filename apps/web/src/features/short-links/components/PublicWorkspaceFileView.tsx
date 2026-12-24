@@ -201,7 +201,7 @@ export function PublicWorkspaceFileView({
         })}
       >
         <div className="min-w-0">
-          <h1 className="truncate text-base font-medium text-ink-strong">
+          <h1 className="truncate text-base font-semibold text-ink-strong">
             {view.filename}
           </h1>
           <p className="flex gap-2 text-xs text-ink-faint">

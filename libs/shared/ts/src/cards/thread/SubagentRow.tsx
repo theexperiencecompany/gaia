@@ -199,7 +199,7 @@ function CompletedSubagentHeader({
           />
         </Box>
       </Box>
-      <Paragraph className="text-2xs text-ink-ghost leading-tight">
+      <Paragraph className="text-2xs text-ink-ghost">
         Subagent
         {toolCount > 0 && ` · ${toolCount} tool${toolCount === 1 ? "" : "s"}`}
       </Paragraph>

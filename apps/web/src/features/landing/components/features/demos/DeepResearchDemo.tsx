@@ -109,7 +109,7 @@ function SourceCard({ source, status }: Readonly<SourceCardProps>) {
   return (
     <div className="flex items-center gap-3 rounded-xl bg-control p-3">
       <div
-        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${source.color} text-3xs font-bold text-ink-strong`}
+        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${source.color} text-3xs font-medium text-ink-strong`}
       >
         {source.initials}
       </div>

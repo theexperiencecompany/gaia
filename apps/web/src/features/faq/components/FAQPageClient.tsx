@@ -16,7 +16,7 @@ export default function FAQPageClient({ faqs }: Readonly<FAQPageClientProps>) {
     <div className="flex min-h-screen w-screen justify-center py-28 pt-40">
       <div className="w-full max-w-5xl">
         <div className="mb-16 flex flex-col items-start justify-center gap-4">
-          <h1 className="font-serif text-7xl font-medium tracking-tight">
+          <h1 className="font-serif text-7xl font-medium">
             Frequently Asked Questions
           </h1>
           <p className="text-xl text-ink-muted">
@@ -49,7 +49,7 @@ export default function FAQPageClient({ faqs }: Readonly<FAQPageClientProps>) {
                   className={toneVariants({
                     tone: "muted",
                     className: accordionStyles.content({
-                      className: "mb-6 max-w-[90%] text-xl font-light",
+                      className: "mb-6 max-w-[90%] text-xl",
                     }),
                   })}
                 >

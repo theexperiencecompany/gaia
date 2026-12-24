@@ -81,7 +81,7 @@ function ControlPill({
       <div className="min-w-0">
         <p
           title={control.title}
-          className="truncate text-sm font-semibold text-ink"
+          className="truncate text-sm font-medium text-ink"
         >
           {control.title}
         </p>

@@ -25,7 +25,7 @@ export function CheckoutConfirming({
       <Spinner size="sm" />
       <p className="text-sm font-normal">Confirming your payment…</p>
       {isLate && (
-        <p className="text-balance text-xs font-light text-ink-muted">
+        <p className="text-balance text-xs text-ink-muted">
           This is taking longer than expected — your access unlocks the moment
           payment lands.
         </p>

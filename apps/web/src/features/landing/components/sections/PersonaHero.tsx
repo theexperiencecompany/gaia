@@ -67,7 +67,7 @@ export function PersonaHero({
         initial={{ opacity: 0, y: 24 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.7, ease, delay: 0.2 }}
-        className="relative z-10 mb-10 max-w-2xl text-xl font-light leading-relaxed text-ink-strong"
+        className="relative z-10 mb-10 max-w-2xl text-xl leading-relaxed text-ink-strong"
       >
         {children}
       </m.p>

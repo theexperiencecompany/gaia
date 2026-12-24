@@ -196,7 +196,7 @@ export default function UnifiedWorkflowCard(props: UnifiedWorkflowCardProps) {
 
       <div>
         <div className="flex items-center gap-2">
-          <h3 className="line-clamp-2 text-lg font-medium">{title}</h3>
+          <h3 className="line-clamp-2 text-lg font-semibold">{title}</h3>
         </div>
         {!showDescriptionAsTooltip && (
           <div className="mt-1 line-clamp-2 min-h-8 flex-1 text-xs text-ink-faint">

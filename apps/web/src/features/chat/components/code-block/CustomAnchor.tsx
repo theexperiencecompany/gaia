@@ -75,7 +75,7 @@ function EmailPreview({
           onError={() => onAvatarError(avatar)}
         />
       ) : (
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-control text-lg font-medium text-ink-body">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-control text-lg font-semibold text-ink-body">
           {email[0]?.toUpperCase()}
         </div>
       )}
@@ -220,7 +220,7 @@ function WebsitePreview({
             <GlobalIcon className="h-5 w-5 text-ink-muted" />
           )}
           {metadata.website_name && (
-            <div className="truncate text-sm font-semibold">
+            <div className="truncate text-sm font-medium">
               {metadata.website_name}
             </div>
           )}

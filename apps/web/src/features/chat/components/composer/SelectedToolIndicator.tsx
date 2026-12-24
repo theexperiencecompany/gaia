@@ -88,9 +88,7 @@ const SelectedToolIndicator: React.FC<SelectedToolIndicatorProps> = ({
               showBackground
             />
           </div>
-          <span className="text-sm font-light text-ink">
-            {formatToolName(toolName)}
-          </span>
+          <span className="text-sm text-ink">{formatToolName(toolName)}</span>
           {onRemove && (
             <m.button
               onClick={onRemove}

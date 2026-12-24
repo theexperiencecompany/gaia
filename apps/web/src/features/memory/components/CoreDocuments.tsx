@@ -23,7 +23,7 @@ const MARKDOWN_COMPONENTS: Components = {
     </h1>
   ),
   h2: ({ children }) => (
-    <h2 className="mt-4 mb-2 text-sm font-semibold text-ink-strong first:mt-0">
+    <h2 className="mt-4 mb-2 text-sm font-medium text-ink-strong first:mt-0">
       {children}
     </h2>
   ),

@@ -67,7 +67,7 @@ const IntegrationRow: React.FC<{
             )}
           </div>
           <div className="flex min-w-0 items-center gap-2">
-            <div className="truncate text-sm font-light text-ink-muted">
+            <div className="truncate text-sm text-ink-muted">
               {integration.description}
             </div>
             {disconnectedAgo && (

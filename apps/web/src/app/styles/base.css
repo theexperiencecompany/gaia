@@ -249,7 +249,7 @@
   h4,
   h5,
   h6 {
-    @apply text-2xl font-bold;
+    @apply font-semibold;
   }
   h1 {
     @apply text-3xl;
@@ -267,7 +267,7 @@
     @apply text-base;
   }
   h6 {
-    @apply text-sm;
+    @apply text-sm font-medium;
   }
   .editor ol,
   .editor ul {

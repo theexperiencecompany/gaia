@@ -93,7 +93,7 @@ export default function PersonaSEOSection({
               key={feature.title}
               className={surfaceVariants({ tone: "panel", size: "lg" })}
             >
-              <h3 className="mb-3 text-lg font-medium text-success">
+              <h3 className="mb-3 text-lg font-semibold text-success">
                 {feature.title}
               </h3>
               <p className="leading-relaxed text-ink-muted">
@@ -130,7 +130,7 @@ export default function PersonaSEOSection({
                 className: "group transition-colors hover:bg-card-hover",
               })}
             >
-              <h3 className="mb-2 text-base font-medium text-ink-strong transition-colors group-hover:text-accent">
+              <h3 className="mb-2 text-base font-semibold text-ink-strong transition-colors group-hover:text-accent">
                 {relatedRole.label}
               </h3>
               <p className="text-sm leading-relaxed text-ink-muted">

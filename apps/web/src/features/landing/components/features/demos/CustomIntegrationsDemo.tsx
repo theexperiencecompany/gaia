@@ -121,7 +121,7 @@ export default function CustomIntegrationsDemo() {
           >
             <div className="flex items-center gap-2">
               <span className="text-accent text-base leading-none">✓</span>
-              <span className="text-sm font-semibold text-ink">
+              <span className="text-sm font-medium text-ink">
                 Integration Created
               </span>
             </div>

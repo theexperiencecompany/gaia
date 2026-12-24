@@ -63,7 +63,7 @@ export function GateDetail({
     <div className="flex w-full flex-col gap-4 px-1.5 py-3">
       {draft === null ? (
         <div className="flex flex-col gap-1">
-          <p className="text-sm leading-snug text-pretty text-ink">
+          <p className="text-sm text-pretty text-ink">
             {gateSentence(condition)}
           </p>
           {(editedByUser || editable) && (

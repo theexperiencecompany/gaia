@@ -216,7 +216,7 @@ export default function AiChiefOfStaffClient() {
             {dayInTheLife.map((block, index) => (
               <div key={block.time} className="flex gap-6">
                 <div className="flex flex-col items-center">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-card text-xs font-semibold text-ink-body">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-card text-xs font-medium text-ink-body">
                     {index + 1}
                   </div>
                   {index < dayInTheLife.length - 1 && (

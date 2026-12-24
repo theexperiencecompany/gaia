@@ -23,7 +23,7 @@ export default function FAQAccordion({ faqs }: Readonly<{ faqs: FAQ[] }>) {
           <Accordion.Heading>
             <Accordion.Trigger
               className={accordionStyles.trigger({
-                className: "text-lg font-medium",
+                className: "text-lg font-semibold",
               })}
             >
               {faq.question}
@@ -35,7 +35,7 @@ export default function FAQAccordion({ faqs }: Readonly<{ faqs: FAQ[] }>) {
               className={toneVariants({
                 tone: "muted",
                 className: accordionStyles.content({
-                  className: "text-base font-light",
+                  className: "text-base",
                 }),
               })}
             >

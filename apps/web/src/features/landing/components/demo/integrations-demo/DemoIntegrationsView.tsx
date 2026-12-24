@@ -70,7 +70,7 @@ function DemoIntegrationRow({
               </Chip>
             )}
           </div>
-          <div className="truncate text-sm font-light text-ink-muted">
+          <div className="truncate text-sm text-ink-muted">
             {integration.description}
           </div>
         </div>
@@ -172,7 +172,7 @@ function DemoIntegrationSidebar({
                   shape: "sm",
                   className: toneVariants({
                     tone: "muted",
-                    className: "text-xs font-light",
+                    className: "text-xs",
                   }),
                 })}
               >
@@ -187,7 +187,7 @@ function DemoIntegrationSidebar({
           </h1>
 
           {/* Description */}
-          <p className="text-sm leading-relaxed font-light text-ink-muted">
+          <p className="text-sm leading-relaxed text-ink-muted">
             {integration.description}
           </p>
 
@@ -263,7 +263,7 @@ function DemoIntegrationSidebar({
                       shape: "pill",
                       className: toneVariants({
                         tone: "body",
-                        className: "font-light",
+                        className: "",
                       }),
                     })}
                   >
@@ -365,7 +365,7 @@ export default function DemoIntegrationsView({
                   <ConnectIcon className="h-6 w-6 text-accent" />
                 </IconTile>
                 <div>
-                  <h3 className="text-lg font-medium text-ink-strong">
+                  <h3 className="text-lg font-semibold text-ink-strong">
                     Integration Marketplace
                   </h3>
                   <p className="text-sm text-ink-muted">

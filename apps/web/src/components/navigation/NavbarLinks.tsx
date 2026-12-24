@@ -91,7 +91,7 @@ export function NavbarItems({
             }}
           >
             {hoveredItem === item.menu && (
-              <div className="absolute inset-0 h-full w-full rounded-xl bg-card font-medium!" />
+              <div className="absolute inset-0 h-full w-full rounded-xl bg-card font-medium" />
             )}
             <div className="relative z-10 flex items-center gap-2">
               <span>

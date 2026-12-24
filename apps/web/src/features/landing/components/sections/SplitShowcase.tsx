@@ -33,7 +33,7 @@ export function SplitShowcase({
     <section className="mx-auto grid w-full max-w-7xl grid-cols-1 items-center gap-12 px-4 py-16 sm:px-6 sm:py-24 lg:grid-cols-2 lg:items-stretch lg:gap-20">
       <div className={reverse ? "lg:order-2" : undefined}>
         <h2 className="font-serif text-4xl font-medium sm:text-5xl">{title}</h2>
-        <p className="mt-4 max-w-md text-base font-light leading-relaxed text-ink-muted sm:text-lg">
+        <p className="mt-4 max-w-md text-base leading-relaxed text-ink-muted sm:text-lg">
           {subtitle}
         </p>
 

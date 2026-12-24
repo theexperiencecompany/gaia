@@ -34,7 +34,7 @@ export default function HeroSection({
               className="group inline-flex items-center gap-2 text-sm bg-scrim/40 hover:bg-scrim/50 rounded-full py-1 pr-3 pl-1 transition hover:scale-105"
             >
               <span
-                className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold uppercase tracking-widest ${
+                className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium uppercase tracking-wide ${
                   isDark ? "bg-sheet text-on-bright" : "bg-void text-on-dark"
                 }`}
               >
@@ -83,7 +83,7 @@ export default function HeroSection({
       <div className="relative z-2 mt-8 flex flex-col items-center gap-4 bg-transparent sm:mt-10">
         <SoftBlurInBlock immediate delay={0.35} className="relative">
           <div
-            className={`mb-3 max-w-(--breakpoint-lg) items-center justify-center gap-x-1.5 gap-y-1 px-4 py-0 text-center text-lg leading-7 sm:px-0 sm:text-xl ${isDark ? "text-ink-strong" : "text-on-bright"}`}
+            className={`mb-3 max-w-(--breakpoint-lg) items-center justify-center gap-x-1.5 gap-y-1 px-4 py-0 text-center text-lg sm:px-0 sm:text-xl ${isDark ? "text-ink-strong" : "text-on-bright"}`}
           >
             <span>
               GAIA watches your inbox, calendar, and tools and acts before you

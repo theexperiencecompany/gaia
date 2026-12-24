@@ -29,7 +29,7 @@ export function WorkflowCreatedCard({
               <FlowIcon className="size-5 text-success" />
             </Box>
             <Box className="flex flex-col">
-              <Text className="line-clamp-2 text-base font-medium leading-tight">
+              <Text className="line-clamp-2 text-base font-semibold">
                 {workflow.title}
               </Text>
               <Text className="text-xs text-ink-faint">Workflow Created</Text>

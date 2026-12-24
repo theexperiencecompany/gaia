@@ -53,7 +53,7 @@ export function BrandColors() {
   return (
     <div>
       <div className="mb-8">
-        <h2 className="mb-3 text-3xl font-medium">Brand Colors</h2>
+        <h2 className="mb-3 text-3xl font-semibold">Brand Colors</h2>
         <p className="text-ink-body">
           Our primary brand colors. Click any color to copy its hex or RGB
           value.

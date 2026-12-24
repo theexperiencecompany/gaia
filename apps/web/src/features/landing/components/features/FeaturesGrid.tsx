@@ -100,7 +100,7 @@ export function FeaturesGrid({ children }: Readonly<{ children?: ReactNode }>) {
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.7, ease, delay: 0.2 }}
-          className="relative z-10 mb-10 max-w-2xl text-xl font-light leading-relaxed text-ink-strong"
+          className="relative z-10 mb-10 max-w-2xl text-xl leading-relaxed text-ink-strong"
         >
           Everything GAIA can do across AI intelligence, productivity,
           automation, integrations, and every platform you use.
@@ -164,7 +164,7 @@ export function FeaturesGrid({ children }: Readonly<{ children?: ReactNode }>) {
           if (features.length === 0) return null;
           return (
             <section key={category} className="mb-16">
-              <p className="mb-4 mt-12 text-xs font-medium uppercase tracking-widest text-accent">
+              <p className="mb-4 mt-12 text-xs font-medium uppercase tracking-wide text-accent">
                 {category}
               </p>
               <m.div
@@ -207,7 +207,7 @@ export function FeaturesGrid({ children }: Readonly<{ children?: ReactNode }>) {
                         <p className="mt-3 text-sm font-medium text-ink">
                           {feature.title}
                         </p>
-                        <p className="mt-1 text-xs font-light leading-relaxed text-ink-muted">
+                        <p className="mt-1 text-xs leading-relaxed text-ink-muted">
                           {feature.tagline}
                         </p>
                       </Link>

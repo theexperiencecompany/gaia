@@ -112,7 +112,7 @@ function DemoTodoItem({
         {/* Content */}
         <div className="min-w-0 flex-1">
           <h4
-            className={`text-base font-medium ${todo.completed ? "text-ink-faint line-through" : ""}`}
+            className={`text-base font-semibold ${todo.completed ? "text-ink-faint line-through" : ""}`}
           >
             {todo.title}
           </h4>
@@ -406,7 +406,7 @@ function DemoTodoSidebar({
               )}
             </div>
             <h2
-              className={`cursor-pointer text-2xl leading-tight font-medium transition-colors hover:text-ink ${todo.completed ? "text-ink-faint line-through" : "text-ink"}`}
+              className={`cursor-pointer text-2xl font-semibold transition-colors hover:text-ink ${todo.completed ? "text-ink-faint line-through" : "text-ink"}`}
             >
               {todo.title}
             </h2>

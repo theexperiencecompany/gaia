@@ -66,7 +66,7 @@ export function FAQAccordion({ faqs }: Readonly<{ faqs?: FAQItem[] }>) {
                     tone: "muted",
                     className: accordionStyles.content({
                       className:
-                        "mb-6 max-w-full text-base font-light sm:max-w-[60%] sm:text-xl",
+                        "mb-6 max-w-full text-base sm:max-w-[60%] sm:text-xl",
                     }),
                   })}
                 >

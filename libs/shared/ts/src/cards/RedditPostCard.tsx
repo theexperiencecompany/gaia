@@ -44,12 +44,12 @@ export function RedditPostCard({ post }: Readonly<RedditPostCardProps>) {
             {/* Title */}
             {link ? (
               <ExternalLink {...link} className="block cursor-pointer">
-                <Heading className="text-base leading-snug font-semibold text-ink-strong transition-colors group-hover:text-reddit">
+                <Heading className="text-base font-semibold text-ink-strong transition-colors group-hover:text-reddit">
                   {post.title}
                 </Heading>
               </ExternalLink>
             ) : (
-              <Heading className="text-base leading-snug font-semibold text-ink-strong">
+              <Heading className="text-base font-semibold text-ink-strong">
                 {post.title}
               </Heading>
             )}

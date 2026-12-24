@@ -56,7 +56,7 @@ export function IntegrationHeaderChips({
                 shape: "sm",
                 className: toneVariants({
                   tone: "muted",
-                  className: "text-xs font-light relative",
+                  className: "text-xs relative",
                 }),
               })}
             >
@@ -88,7 +88,7 @@ export function IntegrationHeaderChips({
                 shape: "sm",
                 className: toneVariants({
                   tone: "muted",
-                  className: "text-xs font-light relative right-1",
+                  className: "text-xs relative right-1",
                 }),
               })}
             >

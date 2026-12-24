@@ -53,7 +53,7 @@ function DesktopEnableCard({
         <ComputerIcon width={18} height={18} className="text-accent" />
         <p className="text-sm font-medium text-ink">Connect {noun}</p>
       </div>
-      <p className="text-xs font-light text-ink-muted">
+      <p className="text-xs text-ink-muted">
         Connect the machine you&apos;re on right now — one click, runs inside
         this app.
       </p>

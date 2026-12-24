@@ -89,7 +89,7 @@ const IntegrationItem: React.FC<{
         {size !== "small" ? (
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <div className="text-sm font-medium">{integration.name}</div>
-            <div className="truncate text-xs font-light text-ink-muted">
+            <div className="truncate text-xs text-ink-muted">
               {integration.description}
             </div>
           </div>
@@ -162,7 +162,7 @@ export const IntegrationsCard: React.FC<IntegrationsCardProps> = ({
                     <span className="text-xs font-normal text-ink-muted">
                       Integrations
                     </span>
-                    <span className="text-xs font-light text-ink-muted">
+                    <span className="text-xs text-ink-muted">
                       {connectedCount}/{myIntegrations.length}
                     </span>
                   </div>

@@ -6,25 +6,25 @@ const METRICS = [
   {
     id: "sr-1",
     value: "Velocity: 87%",
-    valueClass: "text-sm font-semibold text-success",
+    valueClass: "text-sm font-medium text-success",
     label: "Sprint performance",
   },
   {
     id: "sr-2",
     value: "Tickets: 19/22 done",
-    valueClass: "text-sm font-semibold text-ink-strong",
+    valueClass: "text-sm font-medium text-ink-strong",
     label: "Completion",
   },
   {
     id: "sr-3",
     value: "Avg PR time: 18.4h",
-    valueClass: "text-sm font-semibold text-warning",
+    valueClass: "text-sm font-medium text-warning",
     label: "Review cycle",
   },
   {
     id: "sr-4",
     value: "Deployments: 4",
-    valueClass: "text-sm font-semibold text-ink-strong",
+    valueClass: "text-sm font-medium text-ink-strong",
     label: "Shipped",
   },
 ];

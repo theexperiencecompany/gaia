@@ -106,7 +106,7 @@ function DemoWorkflowCard({
       </div>
 
       <div>
-        <h3 className="line-clamp-2 text-lg font-medium">{title}</h3>
+        <h3 className="line-clamp-2 text-lg font-semibold">{title}</h3>
         <div className="mt-1 line-clamp-2 min-h-8 flex-1 text-xs text-ink-faint">
           {description}
         </div>
@@ -186,7 +186,7 @@ export default function DemoWorkflowsView() {
                 <UserGroupIcon className="h-6 w-6 text-accent" />
               </IconTile>
               <div>
-                <h3 className="text-lg font-medium text-ink-strong">
+                <h3 className="text-lg font-semibold text-ink-strong">
                   Explore the Community
                 </h3>
                 <p className="text-sm text-ink-muted">
@@ -231,14 +231,14 @@ export default function DemoWorkflowsView() {
       <div className="mt-12 flex flex-col gap-3">
         <div className="flex flex-col space-y-1">
           <div className="flex items-center gap-2">
-            <h2 className="text-2xl font-medium text-ink">
+            <h2 className="text-2xl font-semibold text-ink">
               Community Workflows
             </h2>
             <span className="rounded-full bg-card px-2.5 py-0.5 text-sm font-medium text-ink-muted">
               {DEMO_COMMUNITY_WORKFLOWS.length}
             </span>
           </div>
-          <p className="font-light text-ink-faint">
+          <p className="text-ink-faint">
             Check out what others have built and grab anything that looks
             useful!
           </p>

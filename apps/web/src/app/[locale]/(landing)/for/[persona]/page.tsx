@@ -134,7 +134,7 @@ async function RelatedRoles({
               className: "group transition-colors hover:bg-card-hover",
             })}
           >
-            <h3 className="text-lg font-medium text-ink-strong transition-colors group-hover:text-accent">
+            <h3 className="text-lg font-semibold text-ink-strong transition-colors group-hover:text-accent">
               {t("ai_assistant_for", { role: role.role })}
             </h3>
           </SiteLink>
@@ -294,7 +294,7 @@ export default async function PersonaPage({ params }: PageProps) {
                 key={feature.title}
                 className={surfaceVariants({ size: "lg" })}
               >
-                <h3 className="mb-3 text-lg font-medium text-success">
+                <h3 className="mb-3 text-lg font-semibold text-success">
                   {feature.title}
                 </h3>
                 <p className="leading-relaxed text-ink-muted">
@@ -351,7 +351,7 @@ export default async function PersonaPage({ params }: PageProps) {
                 className: "group transition-colors hover:bg-card-hover",
               })}
             >
-              <h3 className="mb-2 text-lg font-medium text-ink-strong transition-colors group-hover:text-accent">
+              <h3 className="mb-2 text-lg font-semibold text-ink-strong transition-colors group-hover:text-accent">
                 {t("personas.see_how_compares")}
               </h3>
               <p className="text-sm leading-relaxed text-ink-muted">
@@ -364,7 +364,7 @@ export default async function PersonaPage({ params }: PageProps) {
                 className: "group transition-colors hover:bg-card-hover",
               })}
             >
-              <h3 className="mb-2 text-lg font-medium text-ink-strong transition-colors group-hover:text-accent">
+              <h3 className="mb-2 text-lg font-semibold text-ink-strong transition-colors group-hover:text-accent">
                 {t("personas.learn_ai_concepts")}
               </h3>
               <p className="text-sm leading-relaxed text-ink-muted">

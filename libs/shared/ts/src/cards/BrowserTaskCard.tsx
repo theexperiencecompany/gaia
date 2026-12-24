@@ -84,7 +84,7 @@ function ResultFooter({ isSuccess }: Readonly<{ isSuccess: boolean }>) {
         ) : (
           <Alert01Icon className="mt-px size-4 shrink-0 text-ink-faint" />
         )}
-        <Paragraph className="text-sm leading-snug text-ink">
+        <Paragraph className="text-sm text-ink">
           {isSuccess ? "Complete" : "Didn't finish"}
         </Paragraph>
       </Box>
@@ -114,14 +114,14 @@ export function BrowserTaskCard({
       {panel}
       <Box className="flex items-center gap-2">
         <AiWebBrowsingIcon className="size-4 text-ink-muted" />
-        <Text className="text-sm font-semibold text-ink">Browser</Text>
+        <Text className="text-sm font-medium text-ink">Browser</Text>
         <Box className="ml-auto">
           <BrowserStatusChip phase={phase} />
         </Box>
       </Box>
 
       {session?.task && (
-        <Paragraph className="mt-1 line-clamp-1 text-sm leading-snug text-ink-faint">
+        <Paragraph className="mt-1 line-clamp-1 text-sm text-ink-faint">
           {session.task}
         </Paragraph>
       )}

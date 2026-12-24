@@ -56,10 +56,10 @@ export default function Thanks({ toolsMetadata }: Readonly<ThanksProps>) {
           </div>
 
           <div className="space-y-4">
-            <h1 className="text-4xl font-bold tracking-tight text-ink-strong md:text-5xl">
+            <h1 className="text-4xl font-semibold text-ink-strong md:text-5xl">
               Tools We Love
             </h1>
-            <p className="mx-auto max-w-2xl text-lg font-light leading-relaxed text-ink-muted">
+            <p className="mx-auto max-w-2xl text-lg leading-relaxed text-ink-muted">
               GAIA is built on the shoulders of giants. This page exists to
               celebrate open-source culture and the incredible tools that make
               building great software possible. These projects inspire us daily,

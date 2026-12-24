@@ -52,7 +52,7 @@ export function FileDropModal({
                 <Upload01Icon size={36} strokeWidth={1.5} />
               </m.div>
 
-              <h3 className="mb-2 text-2xl font-bold text-foreground">
+              <h3 className="mb-2 text-2xl font-semibold text-foreground">
                 Drop files here
               </h3>
 

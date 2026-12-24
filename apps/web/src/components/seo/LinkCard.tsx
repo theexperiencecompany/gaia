@@ -20,7 +20,7 @@ export function LinkCard({ href, title, description, clamp }: LinkCardProps) {
         className: "group transition-colors hover:bg-card-hover",
       })}
     >
-      <h3 className="mb-2 text-lg font-medium text-ink-strong transition-colors group-hover:text-accent">
+      <h3 className="mb-2 text-lg font-semibold text-ink-strong transition-colors group-hover:text-accent">
         {title}
       </h3>
       <p

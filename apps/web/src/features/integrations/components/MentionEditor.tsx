@@ -33,7 +33,7 @@ interface MentionEditorProps {
   readOnly?: boolean;
 }
 
-const EDITOR_TEXT = "px-3.5 py-3 text-sm leading-8";
+const EDITOR_TEXT = "px-3.5 py-3 text-sm leading-relaxed";
 const DEFAULT_WRAPPER =
   "relative rounded-2xl border border-line bg-panel transition-colors focus-within:border-line-strong";
 const DEFAULT_SURFACE = "max-h-80 min-h-60";

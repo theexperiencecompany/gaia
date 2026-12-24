@@ -100,7 +100,7 @@ export function WhatsNewCard() {
           )}
         </div>
         {latest && (
-          <p className="text-sm font-normal leading-snug text-ink transition group-hover:text-ink-strong">
+          <p className="text-sm font-normal text-ink transition group-hover:text-ink-strong">
             {latest.title}
           </p>
         )}

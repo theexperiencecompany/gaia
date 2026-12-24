@@ -7,9 +7,7 @@ import type { ChatMessage } from "@/features/landing/components/demo/founders-de
 function ReminderConfirmationCard() {
   return (
     <div className={surfaceVariants({ className: "w-fit min-w-75" })}>
-      <p className="text-sm font-semibold text-ink mb-3">
-        Review sales pipeline
-      </p>
+      <p className="text-sm font-medium text-ink mb-3">Review sales pipeline</p>
       <div className="space-y-2">
         <div className={surfaceVariants({ tone: "inset", size: "sm" })}>
           <div className="space-y-2">

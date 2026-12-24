@@ -221,7 +221,7 @@ const UpcomingEventsView: React.FC<UpcomingEventsViewProps> = ({
                       <div className="min-w-0 flex-1">
                         {/* Title */}
                         <div
-                          className={`text-base leading-tight font-medium ${isPassed ? "text-ink-faint" : "text-ink-strong"}`}
+                          className={`text-base font-semibold ${isPassed ? "text-ink-faint" : "text-ink-strong"}`}
                         >
                           {event.summary}
                         </div>

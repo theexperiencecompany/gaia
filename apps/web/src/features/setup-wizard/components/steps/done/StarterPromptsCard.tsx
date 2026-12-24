@@ -27,7 +27,7 @@ export function StarterPromptsCard({
     >
       <div className="mb-3 flex items-center gap-2">
         <SparklesIcon size={14} className="text-ink-faint" />
-        <p className="text-xs font-medium uppercase tracking-wider text-ink-faint">
+        <p className="text-xs font-medium uppercase tracking-wide text-ink-faint">
           Try one to get started
         </p>
       </div>

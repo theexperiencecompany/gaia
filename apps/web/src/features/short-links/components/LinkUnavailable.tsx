@@ -27,7 +27,7 @@ function Message({ state }: Readonly<{ state: LinkUnavailableState }>) {
   if (state.denial === "link_sign_in_required") {
     return (
       <>
-        <h1 className="text-2xl font-medium text-balance text-ink-strong">
+        <h1 className="text-2xl font-semibold text-balance text-ink-strong">
           {LINK_CONSTANTS.pageCopy.link_sign_in_required}
         </h1>
         <LinkButton
@@ -43,7 +43,7 @@ function Message({ state }: Readonly<{ state: LinkUnavailableState }>) {
   if (state.denial === "link_forbidden") {
     return (
       <>
-        <h1 className="text-2xl font-medium text-balance text-ink-strong">
+        <h1 className="text-2xl font-semibold text-balance text-ink-strong">
           {LINK_CONSTANTS.pageCopy.link_forbidden}
         </h1>
         <p className="max-w-sm text-sm text-pretty text-ink-muted">
@@ -60,7 +60,7 @@ function Message({ state }: Readonly<{ state: LinkUnavailableState }>) {
   }
   return (
     <>
-      <h1 className="text-2xl font-medium text-balance text-ink-strong">
+      <h1 className="text-2xl font-semibold text-balance text-ink-strong">
         {LINK_CONSTANTS.pageCopy[state.denial]}
       </h1>
       <LinkButton href="/" variant="primary" className="mt-3">

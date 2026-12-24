@@ -22,12 +22,12 @@ function injectClasses(html: string): string {
       // Handle h2+a combo first (most specific), converting the anchor too
       .replace(
         /<h2([^>]*)>\s*<a\s/g,
-        '<h2 class="mt-5 mb-0.5"><a class="text-[0.8125rem] font-semibold text-ink underline decoration-ink-ghost underline-offset-4 hover:text-ink-strong hover:decoration-ink-muted transition-colors" ',
+        '<h2 class="mt-5 mb-0.5"><a class="text-sm font-medium text-ink underline decoration-ink-ghost underline-offset-4 hover:text-ink-strong hover:decoration-ink-muted transition-colors" ',
       )
       // Any remaining bare h2 (e.g. without anchor)
       .replace(
         /<h2([^>]*)>/g,
-        '<h2 class="mt-5 mb-0.5 text-[0.8125rem] font-semibold text-ink">',
+        '<h2 class="mt-5 mb-0.5 text-sm font-medium text-ink">',
       )
 
       // ── h3 category labels: Features / Bug Fixes / Improvements ──
@@ -47,7 +47,7 @@ function injectClasses(html: string): string {
       )
       .replace(
         /<li([^>]*)>/g,
-        '<li class="text-sm text-ink-muted leading-[1.65] pl-0.5">',
+        '<li class="text-sm leading-relaxed text-ink-muted pl-0.5">',
       )
 
       // ── Bold feature name inside li ───────────────────────────
@@ -65,7 +65,7 @@ function injectClasses(html: string): string {
       // ── Inline code ───────────────────────────────────────────
       .replace(
         /<code([^>]*)>/g,
-        '<code class="rounded bg-card px-1.5 py-0.5 font-mono text-[0.75rem] text-ink">',
+        '<code class="rounded bg-card px-1.5 py-0.5 font-mono text-xs text-ink">',
       )
 
       // ── Code blocks ───────────────────────────────────────────

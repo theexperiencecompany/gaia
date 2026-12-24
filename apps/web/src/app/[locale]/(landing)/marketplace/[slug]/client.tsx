@@ -111,7 +111,7 @@ export function IntegrationDetailClient({
             <DocsGuidesSection
               heading="Guides in the docs"
               guides={docsGuides}
-              headingClassName="mb-2 text-2xl font-medium text-foreground"
+              headingClassName="mb-2 text-2xl font-semibold text-foreground"
             />
           )}
         </div>

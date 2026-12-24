@@ -288,7 +288,7 @@ export function BrowserTaskHistory() {
 
   return (
     <section>
-      <h3 className="mb-3 text-sm font-semibold text-ink">Task history</h3>
+      <h3 className="mb-3 text-sm font-medium text-ink">Task history</h3>
 
       {body}
     </section>

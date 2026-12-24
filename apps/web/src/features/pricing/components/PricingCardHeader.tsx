@@ -25,7 +25,7 @@ export function PricingCardHeader({
       </div>
 
       {/* Description — always reserve two lines to keep cards aligned */}
-      <p className="line-clamp-2 min-h-[2lh] text-sm font-light leading-relaxed text-ink-muted">
+      <p className="line-clamp-2 min-h-[2lh] text-sm leading-relaxed text-ink-muted">
         {description ?? "\u00A0"}
       </p>
     </div>

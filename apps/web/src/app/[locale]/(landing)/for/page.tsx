@@ -102,7 +102,7 @@ export default async function PersonasHubPage({ params }: PageProps) {
 
         {/* Featured Experiences */}
         <section className="mb-16">
-          <p className="mb-4 text-2xs font-semibold uppercase tracking-widest text-ink-faint">
+          <p className="mb-4 text-2xs font-medium uppercase tracking-wide text-ink-faint">
             {t("featured_experiences")}
           </p>
 
@@ -153,7 +153,7 @@ export default async function PersonasHubPage({ params }: PageProps) {
         {/* All other roles */}
         {otherPersonas.length > 0 && (
           <section>
-            <p className="mb-4 text-2xs font-semibold uppercase tracking-widest text-ink-faint">
+            <p className="mb-4 text-2xs font-medium uppercase tracking-wide text-ink-faint">
               {t("all_roles")}
             </p>
             <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">

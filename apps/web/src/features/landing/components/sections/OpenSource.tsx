@@ -174,7 +174,7 @@ export default function OpenSource() {
 
         {/* Contributors Section */}
         <div className="flex w-full flex-col items-center gap-3 pt-4 sm:gap-4 sm:pt-6">
-          <h3 className="w-full text-center text-base font-medium text-ink-body sm:text-lg">
+          <h3 className="w-full text-center text-base font-semibold text-ink-body sm:text-lg">
             Built by engineers who use it every day
           </h3>
           {contributorsBody}

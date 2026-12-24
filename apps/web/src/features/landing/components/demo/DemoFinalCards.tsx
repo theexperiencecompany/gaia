@@ -106,14 +106,14 @@ function SocialContentCard() {
           {/* Author row */}
           <div className="flex items-center gap-2.5">
             <div
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-2xs font-bold text-ink-strong bg-picked"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-2xs font-medium text-ink-strong bg-picked"
               style={{ "--picked": p.platformColor }}
             >
               G
             </div>
             <div className="flex min-w-0 flex-1 flex-col">
               <div className="flex items-center gap-1">
-                <span className="text-sm font-semibold text-ink">{p.name}</span>
+                <span className="text-sm font-medium text-ink">{p.name}</span>
                 {p.verified && (
                   <CheckmarkBadge02Icon className="h-3.5 w-3.5 shrink-0 text-x-blue" />
                 )}
@@ -291,9 +291,7 @@ function MorningBriefingCard() {
                 />
               </div>
               <div className="min-w-0 flex-1">
-                <div className="text-sm leading-tight text-ink-strong">
-                  {ev.title}
-                </div>
+                <div className="text-sm text-ink-strong">{ev.title}</div>
                 <div className="mt-0.5 flex items-center gap-2 text-xs text-ink-muted">
                   <span>{ev.time}</span>
                   <span className="text-ink-faint">·</span>

@@ -50,7 +50,7 @@ export async function RelatedComparisonsGrid({
               className: "group transition-colors hover:bg-card-hover",
             })}
           >
-            <h3 className="mb-1 flex items-center gap-2 text-base font-medium text-ink-strong group-hover:text-accent">
+            <h3 className="mb-1 flex items-center gap-2 text-base font-semibold text-ink-strong group-hover:text-accent">
               <BrandIcon
                 name={comparison.name}
                 slug={comparison.slug}

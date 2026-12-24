@@ -202,8 +202,8 @@ export function ActivityBadge({
         })}
       >
         <Medal tier="locked" className="size-28 opacity-80" />
-        <p className="mt-1 text-sm font-semibold text-ink-muted">Top 25%</p>
-        <p className="text-2xs leading-tight text-ink-ghost">
+        <p className="mt-1 text-sm font-medium text-ink-muted">Top 25%</p>
+        <p className="text-2xs text-ink-ghost">
           Keep using GAIA to earn your first badge
         </p>
       </div>
@@ -221,9 +221,7 @@ export function ActivityBadge({
       >
         <Medal tier={tier} className="size-28" />
         <p className="mt-1 text-lg font-semibold text-ink-strong">{t.label}</p>
-        <p className="text-2xs leading-tight text-ink-faint">
-          of GAIA users by activity
-        </p>
+        <p className="text-2xs text-ink-faint">of GAIA users by activity</p>
       </GaiaButton>
 
       <Modal isOpen={isOpen} onOpenChange={onOpenChange}>

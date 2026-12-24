@@ -120,7 +120,7 @@ export default function ModelSelectorDevControls() {
       <Popover.Content placement="bottom end" offset={8} className="w-65">
         <div className="flex w-full flex-col gap-3 p-3">
           <div className="flex items-center justify-between">
-            <span className="text-2xs font-semibold tracking-wide text-ink-body uppercase">
+            <span className="text-2xs font-medium tracking-wide text-ink-body uppercase">
               Dev models
             </span>
             <Switch

@@ -31,10 +31,8 @@ export function UpgradeModalPlanPicker({
   return (
     <div className="flex flex-col items-center gap-5 py-8 overflow-y-auto">
       <div className="flex flex-col items-center gap-1.5 text-center">
-        <h2 className="font-serif text-5xl font-normal tracking-tight">
-          Level Up
-        </h2>
-        <p className="text-sm font-light text-ink-muted">
+        <h2 className="font-serif text-5xl font-normal">Level Up</h2>
+        <p className="text-sm text-ink-muted">
           {offerMessage ??
             "You've been doing this manually. Let GAIA handle it."}
         </p>
@@ -104,12 +102,8 @@ export function UpgradeModalOffer({
   return (
     <ModalBody>
       <div className="mb-2 flex flex-col items-center gap-1.5 text-center">
-        <h2 className="font-serif text-4xl font-normal tracking-tight">
-          {copy.heading}
-        </h2>
-        <p className="text-sm font-light text-ink-muted">
-          {offerMessage ?? copy.body}
-        </p>
+        <h2 className="font-serif text-4xl font-normal">{copy.heading}</h2>
+        <p className="text-sm text-ink-muted">{offerMessage ?? copy.body}</p>
       </div>
 
       {discountBanner}
@@ -118,10 +112,7 @@ export function UpgradeModalOffer({
         <div className={surfaceVariants({ tone: "panel" })}>
           <div className="flex flex-col gap-2">
             {proPlan.features.map((feature) => (
-              <div
-                key={feature}
-                className="flex items-start gap-2 text-sm font-light"
-              >
+              <div key={feature} className="flex items-start gap-2 text-sm">
                 <span className="mt-1.5 size-1 shrink-0 rounded-full bg-accent" />
                 <PlanFeature feature={feature} />
               </div>

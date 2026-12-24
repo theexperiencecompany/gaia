@@ -41,7 +41,7 @@ export function PublicWorkflowRunView({
             {startedLabel}
           </time>
         </div>
-        <h1 className="text-2xl font-medium text-ink-strong">
+        <h1 className="text-2xl font-semibold text-ink-strong">
           {view.workflow_title}
         </h1>
       </div>

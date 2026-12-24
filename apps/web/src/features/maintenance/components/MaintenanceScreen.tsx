@@ -24,7 +24,7 @@ export function MaintenanceScreen() {
         priority
       />
       <div className="flex max-w-md flex-col gap-3">
-        <h1 className="text-2xl font-medium text-ink">
+        <h1 className="text-2xl font-semibold text-ink">
           GAIA is in maintenance mode
         </h1>
         <p className="text-sm text-ink-muted">

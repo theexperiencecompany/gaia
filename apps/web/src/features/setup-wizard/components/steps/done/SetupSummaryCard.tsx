@@ -36,7 +36,7 @@ export function SetupSummaryCard({
       transition={CARD_TRANSITION}
       className={surfaceVariants({ className: "w-full" })}
     >
-      <p className="mb-3 text-sm font-semibold text-ink">Your setup so far</p>
+      <p className="mb-3 text-sm font-medium text-ink">Your setup so far</p>
       <div className="space-y-2">
         <SummaryRow
           label="AI provider"

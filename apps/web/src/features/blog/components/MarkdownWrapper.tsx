@@ -48,11 +48,7 @@ export default function MarkdownWrapper({
   }, [content]);
 
   return (
-    <div
-      className={cn(
-        "max-w-none text-lg leading-relaxed font-light text-ink-body",
-      )}
-    >
+    <div className={cn("max-w-none text-lg leading-relaxed text-ink-body")}>
       <ReactMarkdown
         components={{
           code: ({ className, children, ...props }) => (
@@ -63,7 +59,7 @@ export default function MarkdownWrapper({
           h1: ({ children, ...props }) => (
             <h1
               id={headingId(children)}
-              className="mt-14 mb-5 text-5xl font-semibold tracking-tight text-ink scroll-mt-28"
+              className="mt-14 mb-5 text-5xl font-semibold text-ink scroll-mt-28"
               {...props}
             >
               {children}
@@ -72,7 +68,7 @@ export default function MarkdownWrapper({
           h2: ({ children, ...props }) => (
             <h2
               id={headingId(children)}
-              className="mt-12 mb-4 text-4xl font-semibold tracking-tight text-ink scroll-mt-28"
+              className="mt-12 mb-4 text-4xl font-semibold text-ink scroll-mt-28"
               {...props}
             >
               {children}
@@ -81,7 +77,7 @@ export default function MarkdownWrapper({
           h3: ({ children, ...props }) => (
             <h3
               id={headingId(children)}
-              className="mt-10 mb-3 text-3xl font-semibold tracking-tight text-ink scroll-mt-28"
+              className="mt-10 mb-3 text-3xl font-semibold text-ink scroll-mt-28"
               {...props}
             >
               {children}
@@ -156,7 +152,7 @@ export default function MarkdownWrapper({
           ),
           th: ({ ...props }) => (
             <th
-              className="border border-line-strong px-4 py-2 text-left font-bold"
+              className="border border-line-strong px-4 py-2 text-left font-semibold"
               {...props}
             />
           ),

@@ -31,9 +31,7 @@ export function GalleryImage({
       />
       {img.caption && (
         <div className="on-media absolute inset-x-0 bottom-0 bg-gradient-to-t from-scrim/80 to-transparent px-3 py-2 pointer-events-none">
-          <p className="text-xs text-ink-strong font-medium leading-snug">
-            {img.caption}
-          </p>
+          <p className="text-xs text-ink-strong font-medium">{img.caption}</p>
         </div>
       )}
     </m.div>

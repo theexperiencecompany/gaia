@@ -65,7 +65,7 @@ export default function PricingPage({
           <h1 className="font-serif text-3xl sm:text-5xl lg:text-7xl font-normal text-center">
             <ProDailyPriceHeading afterPrice="a day to never do busywork again." />
           </h1>
-          <span className="max-w-2xl text-center text-base sm:text-xl font-light text-ink">
+          <span className="max-w-2xl text-center text-base sm:text-xl text-ink">
             The cheapest hire you'll ever make, whether you're running a company
             or just trying to get through your week.
           </span>

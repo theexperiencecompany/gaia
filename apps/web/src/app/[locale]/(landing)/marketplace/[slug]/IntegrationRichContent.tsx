@@ -37,7 +37,7 @@ export function IntegrationRichContent({
           })}
         >
           <div>
-            <h2 className="text-2xl font-medium text-foreground mb-2">
+            <h2 className="text-2xl font-semibold text-foreground mb-2">
               How it works
             </h2>
             <p className="text-ink-muted text-sm leading-relaxed">
@@ -48,7 +48,7 @@ export function IntegrationRichContent({
             {howItWorks.map(({ title, body }, index) => (
               <li key={title} className="flex gap-5">
                 <div className="flex-shrink-0 flex items-start pt-0.5">
-                  <span className="h-8 w-8 rounded-full bg-accent-soft flex items-center justify-center text-accent text-sm font-semibold">
+                  <span className="h-8 w-8 rounded-full bg-accent-soft flex items-center justify-center text-accent text-sm font-medium">
                     {index + 1}
                   </span>
                 </div>
@@ -73,7 +73,7 @@ export function IntegrationRichContent({
           })}
         >
           <div>
-            <h2 className="text-2xl font-medium text-foreground mb-2">
+            <h2 className="text-2xl font-semibold text-foreground mb-2">
               Frequently asked questions
             </h2>
             <p className="text-ink-muted text-sm leading-relaxed">
@@ -92,7 +92,7 @@ export function IntegrationRichContent({
           className: "space-y-4",
         })}
       >
-        <h2 className="text-2xl font-medium text-foreground">
+        <h2 className="text-2xl font-semibold text-foreground">
           GAIA connects this integration with your entire stack
         </h2>
         <p className="text-ink-muted text-sm leading-relaxed max-w-2xl">

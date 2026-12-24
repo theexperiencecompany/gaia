@@ -18,7 +18,7 @@ export function SkippedProviderCard() {
           <Alert01Icon size={18} className="text-warning" />
         </span>
         <div className="min-w-0">
-          <p className="text-sm font-semibold text-ink">
+          <p className="text-sm font-medium text-ink">
             You skipped provider setup
           </p>
           <p className="mt-1 text-sm leading-relaxed text-ink-muted">

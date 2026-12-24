@@ -435,7 +435,7 @@ function WeatherLocationHeader({
           color={"white"}
         />
         <Box>
-          <Heading className="flex items-center text-xl font-bold text-ink-strong">
+          <Heading className="flex items-center text-xl font-semibold text-ink-strong">
             {weatherData.location.city}
             {weatherData.location.region
               ? `, ${weatherData.location.region}`
@@ -489,7 +489,7 @@ function MainWeatherDisplay({
 
       <Box>
         <Box className="flex items-baseline">
-          <Text className="text-4xl font-bold text-ink-strong">
+          <Text className="text-4xl font-semibold text-ink-strong">
             {displayTemp}°
           </Text>
           <Text className="ml-1 text-sm font-medium text-ink-body">

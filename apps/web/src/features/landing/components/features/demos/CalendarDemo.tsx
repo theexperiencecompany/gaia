@@ -157,10 +157,10 @@ export default function CalendarDemo() {
                       }}
                       className="rounded-md px-2 py-1 bg-tag-cyan-soft border border-tag-cyan-soft absolute inset-x-0.5"
                     >
-                      <p className="text-3xs font-semibold text-tag-cyan truncate leading-tight">
+                      <p className="text-3xs font-medium text-tag-cyan truncate">
                         Product Review
                       </p>
-                      <p className="text-3xs text-tag-cyan truncate leading-tight mt-0.5">
+                      <p className="text-3xs text-tag-cyan truncate mt-0.5">
                         Alex, Sam, Jordan · 2:00 PM
                       </p>
                     </m.div>

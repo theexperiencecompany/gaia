@@ -91,8 +91,7 @@ const ComposerInput: React.FC<SearchbarInputProps> = ({
           className={inputVariants({
             variant: "composer",
             placeholder: "muted",
-            className:
-              "max-h-82 w-full resize-none text-base leading-6 font-light",
+            className: "max-h-82 w-full resize-none text-base",
           })}
           rows={1}
           placeholder="What can I do for you today? (Type '/' for tools)"

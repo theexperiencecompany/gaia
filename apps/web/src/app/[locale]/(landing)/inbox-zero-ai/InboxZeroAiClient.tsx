@@ -129,7 +129,7 @@ export default function InboxZeroAiClient() {
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.7, ease, delay: 0.2 }}
-          className="relative z-10 mb-10 max-w-2xl text-xl font-light leading-relaxed text-ink-body"
+          className="relative z-10 mb-10 max-w-2xl text-xl leading-relaxed text-ink-body"
         >
           GAIA reads every email, classifies it by urgency, drafts replies in
           your voice, converts action items to tasks, and archives the noise,
@@ -186,7 +186,7 @@ export default function InboxZeroAiClient() {
                 className: "flex gap-5",
               })}
             >
-              <span className="shrink-0 font-mono text-3xl font-bold text-ink-ghost">
+              <span className="shrink-0 font-mono text-3xl font-semibold text-ink-ghost">
                 {item.number}
               </span>
               <div>
@@ -212,7 +212,7 @@ export default function InboxZeroAiClient() {
         <div className="w-full max-w-3xl">
           <div className="grid gap-4 sm:grid-cols-2">
             <AnimatedCard className="rounded-2xl border border-danger-soft bg-danger-soft p-6 text-left">
-              <p className="mb-4 text-sm font-semibold uppercase tracking-wide text-danger">
+              <p className="mb-4 text-sm font-medium uppercase tracking-wide text-danger">
                 Before
               </p>
               <ul className="space-y-3">
@@ -233,7 +233,7 @@ export default function InboxZeroAiClient() {
               delay={0.1}
               className="rounded-2xl border border-success-soft bg-success-soft p-6 text-left"
             >
-              <p className="mb-4 text-sm font-semibold uppercase tracking-wide text-success">
+              <p className="mb-4 text-sm font-medium uppercase tracking-wide text-success">
                 After
               </p>
               <ul className="space-y-3">
@@ -271,7 +271,7 @@ export default function InboxZeroAiClient() {
                   className: "flex items-start gap-4",
                 })}
               >
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-tag-violet-soft text-sm font-semibold text-tag-violet">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-tag-violet-soft text-sm font-medium text-tag-violet">
                   {index + 1}
                 </span>
                 <div>

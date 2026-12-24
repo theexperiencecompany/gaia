@@ -66,7 +66,7 @@ export function RedditSearchCard({
                         {formatPostTime(post.created_utc)}
                       </Text>
                     </Box>
-                    <Heading className="line-clamp-2 text-sm leading-snug font-medium text-ink-strong group-hover:text-reddit">
+                    <Heading className="line-clamp-2 text-sm font-medium text-ink-strong group-hover:text-reddit">
                       {post.title}
                     </Heading>
                   </Box>

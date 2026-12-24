@@ -186,7 +186,7 @@ function HeroGauge({
         </svg>
       )}
       <div className="absolute inset-0 flex items-center justify-center">
-        <span className="text-2xl font-semibold leading-none tracking-tight text-ink-strong tabular-nums">
+        <span className="text-2xl font-semibold leading-none text-ink-strong tabular-nums">
           {used}%
         </span>
       </div>
@@ -358,7 +358,7 @@ function StatCard({
         <p className="text-xs font-medium text-ink-faint">{label}</p>
         {accent}
       </div>
-      <p className="mt-2 text-2xl font-semibold tracking-tight text-ink-strong tabular-nums">
+      <p className="mt-2 text-2xl font-semibold text-ink-strong tabular-nums">
         {value}
       </p>
       <p className="mt-0.5 text-xs text-ink-faint">{sub}</p>
@@ -857,7 +857,7 @@ function UpgradeBanner({
         <SparklesIcon className="text-accent" size={18} />
       </IconTile>
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold text-ink-strong">
+        <p className="text-sm font-medium text-ink-strong">
           Subscribe to GAIA Pro
         </p>
         <p className="truncate text-sm text-ink-faint">{reason}</p>

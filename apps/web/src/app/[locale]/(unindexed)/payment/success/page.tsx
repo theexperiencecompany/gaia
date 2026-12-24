@@ -156,7 +156,7 @@ export default function PaymentSuccessPage() {
                 <h1 className="mb-2 text-xl font-semibold text-ink-strong">
                   Verifying payment
                 </h1>
-                <p className="text-balance text-sm font-light text-ink-muted">
+                <p className="text-balance text-sm text-ink-muted">
                   Hang tight while we confirm your payment with Dodo.
                 </p>
               </>
@@ -166,7 +166,7 @@ export default function PaymentSuccessPage() {
                 <h1 className="mb-2 text-2xl font-semibold text-ink-strong">
                   Welcome to GAIA
                 </h1>
-                <p className="mb-6 text-balance text-sm font-light text-ink-muted">
+                <p className="mb-6 text-balance text-sm text-ink-muted">
                   You're all set, everything's unlocked. Let's go!
                 </p>
                 <RaisedButton
@@ -211,7 +211,7 @@ export default function PaymentSuccessPage() {
           <h1 className="mb-2 text-2xl font-semibold text-ink-strong">
             Payment not completed
           </h1>
-          <p className="mb-6 text-balance text-sm font-light text-ink-muted">
+          <p className="mb-6 text-balance text-sm text-ink-muted">
             {errorMessage ?? "Something went wrong with your payment."}
           </p>
           <div className="flex flex-col gap-2">

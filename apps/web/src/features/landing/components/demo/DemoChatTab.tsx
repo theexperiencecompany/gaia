@@ -33,7 +33,7 @@ export default function DemoChatTab({
       onBlur={() => setButtonHovered(false)}
     >
       <GaiaButton
-        className="w-full justify-start text-sm font-light"
+        className="w-full justify-start text-sm"
         size="sm"
         variant={active ? "tertiary" : "ghost"}
         tone={active ? "body" : "muted"}

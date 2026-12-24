@@ -58,7 +58,7 @@ function MenuItem({ link }: Readonly<{ link: AppLink }>) {
           )}
         </span>
         {link.description && (
-          <span className="line-clamp-1 text-xs font-light text-ink-muted">
+          <span className="line-clamp-1 text-xs text-ink-muted">
             {link.description}
           </span>
         )}

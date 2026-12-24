@@ -174,7 +174,7 @@ function ConnectPanel({
                 state={state}
               />
             </Box>
-            <Paragraph className="text-xs font-light text-ink-muted">
+            <Paragraph className="text-xs text-ink-muted">
               {isConnected && toolsCount != null
                 ? `${toolsCount} tools available`
                 : integration.description}

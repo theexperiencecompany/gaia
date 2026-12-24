@@ -17,7 +17,7 @@ export default function VoiceSettings() {
     // constrained, the trailing Preview column clips out of view.
     <div className="mx-auto w-full max-w-5xl space-y-6">
       <div>
-        <h1 className="text-lg font-medium text-ink-strong">Voice</h1>
+        <h1 className="text-lg font-semibold text-ink-strong">Voice</h1>
         <p className="mt-1 text-sm text-ink-faint">
           Choose the voice GAIA speaks with in voice mode. Play a sample, then
           select a row to make it yours.

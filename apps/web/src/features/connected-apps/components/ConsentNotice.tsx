@@ -20,7 +20,7 @@ export function ConsentNotice({
       })}
     >
       {icon}
-      <h2 className="text-lg font-medium">{title}</h2>
+      <h2 className="text-lg font-semibold">{title}</h2>
       <p className="text-pretty text-sm text-ink-muted">{body}</p>
     </div>
   );

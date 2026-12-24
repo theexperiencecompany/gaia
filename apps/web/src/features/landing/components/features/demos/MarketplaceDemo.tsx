@@ -100,7 +100,7 @@ export default function MarketplaceDemo() {
             </div>
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-sm font-semibold text-ink">
+                <span className="text-sm font-medium text-ink">
                   {card.name}
                 </span>
                 <span className="rounded-full bg-control px-2 py-0.5 text-3xs text-ink-muted shrink-0">

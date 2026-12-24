@@ -54,7 +54,7 @@ export function SkillPreviewModal({
                     />
                   </IconTile>
                   <div className="min-w-0">
-                    <p className="truncate text-base font-medium text-ink-strong">
+                    <p className="truncate text-base font-semibold text-ink-strong">
                       {skill.name}
                     </p>
                     <p className="text-xs font-normal text-ink-faint">

@@ -58,7 +58,7 @@ export function CalendarOptionsCard({
                   eventColor={option.background_color || DEFAULT_EVENT_COLOR}
                   variant="display"
                 >
-                  <Box className="text-base leading-tight text-ink-strong">
+                  <Box className="text-base text-ink-strong">
                     {option.summary}
                   </Box>
                   {option.description && (

@@ -34,7 +34,7 @@ export function ComboUseCases({ data, t }: ComboSectionProps) {
             })}
           >
             <div className="mb-3 flex items-start gap-3">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent-soft text-sm font-semibold text-accent">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent-soft text-sm font-medium text-accent">
                 {index + 1}
               </span>
               <h3 className="text-base font-semibold text-ink-strong">

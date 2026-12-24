@@ -52,7 +52,7 @@ export default function Pins() {
                     <PinIcon className="h-8 w-8 text-ink-faint" />
                   </div>
                   <div>
-                    <h3 className="text-lg font-medium text-ink-strong">
+                    <h3 className="text-lg font-semibold text-ink-strong">
                       {searchQuery.trim().length > 0
                         ? "No pins match your search"
                         : "No pinned messages yet"}

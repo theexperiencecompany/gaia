@@ -58,7 +58,7 @@ export function PromoBanner({
             {icon}
           </IconTile>
           <div>
-            <h3 className="text-lg font-medium text-ink-strong">{title}</h3>
+            <h3 className="text-lg font-semibold text-ink-strong">{title}</h3>
             <p className="text-sm text-ink-muted">{description}</p>
           </div>
         </div>

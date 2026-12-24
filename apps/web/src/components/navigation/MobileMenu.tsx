@@ -96,7 +96,7 @@ export default function MobileMenu() {
       authLinks.push(
         <Press
           key={link.href}
-          className="text-left text-sm font-semibold text-accent transition-colors"
+          className="text-left text-sm font-medium text-accent transition-colors"
           onPress={() => {
             track("navigation:cta_clicked", {
               is_logged_in: Boolean(isAuthenticated),
@@ -115,7 +115,7 @@ export default function MobileMenu() {
         <Link
           key={link.href}
           href={isSignup ? signupCtaHref() : link.href}
-          className="text-sm font-semibold text-accent transition-colors"
+          className="text-sm font-medium text-accent transition-colors"
           onClick={() => {
             track("navigation:cta_clicked", {
               is_logged_in: Boolean(isAuthenticated),

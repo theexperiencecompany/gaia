@@ -21,7 +21,7 @@ export default function NumberedSteps({
             className: "flex items-start gap-4",
           })}
         >
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-success-soft text-sm font-semibold text-success">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-success-soft text-sm font-medium text-success">
             {index + 1}
           </span>
           <div className="min-w-0 flex-1">

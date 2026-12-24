@@ -33,7 +33,7 @@ function CodeOutputCard() {
       {/* Header */}
       <div className="mb-3 flex items-center gap-2">
         <div className="flex h-5 w-5 items-center justify-center rounded bg-tag-green-soft">
-          <span className="text-3xs font-bold text-tag-green">e2b</span>
+          <span className="text-3xs font-medium text-tag-green">e2b</span>
         </div>
         <span className="text-2xs font-medium text-ink-muted">
           execute_code

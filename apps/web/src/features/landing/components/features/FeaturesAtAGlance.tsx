@@ -14,7 +14,7 @@ export function FeaturesAtAGlance() {
       <h2 className="font-serif mb-4 text-4xl font-normal text-ink-strong">
         GAIA features at a glance
       </h2>
-      <p className="mb-10 max-w-3xl text-base font-light leading-relaxed text-ink-muted">
+      <p className="mb-10 max-w-3xl text-base leading-relaxed text-ink-muted">
         GAIA is a proactive personal AI assistant. This is everything it does
         today, in one list.
       </p>
@@ -24,7 +24,7 @@ export function FeaturesAtAGlance() {
             <h3 className="mb-3 text-sm font-medium text-ink">
               {group.heading}
             </h3>
-            <ul className="space-y-2 text-sm font-light leading-relaxed">
+            <ul className="space-y-2 text-sm leading-relaxed">
               {group.items.map((item) => (
                 <li key={item.text}>
                   <Link href={item.href} className={LINK_CLASS}>
@@ -39,7 +39,7 @@ export function FeaturesAtAGlance() {
           <h3 className="mb-3 text-sm font-medium text-ink">
             What GAIA does not do
           </h3>
-          <ul className="space-y-2 text-sm font-light leading-relaxed text-ink-body">
+          <ul className="space-y-2 text-sm leading-relaxed text-ink-body">
             {LIMITS.map((limit) => (
               <li key={limit}>{limit}</li>
             ))}
@@ -49,7 +49,7 @@ export function FeaturesAtAGlance() {
           <h3 className="mb-3 text-sm font-medium text-ink">
             Pricing and licence
           </h3>
-          <p className="text-sm font-light leading-relaxed text-ink-body">
+          <p className="text-sm leading-relaxed text-ink-body">
             Hosted GAIA is paid: Pro is ${ADVERTISED_PRO_MONTHLY_PRICE} a month
             per person, and GAIA Enterprise is priced on request. The code is
             source-available under the PolyForm Noncommercial license, so you

@@ -29,11 +29,11 @@ function ContactCard() {
       <div className={surfaceVariants({ tone: "inset", size: "sm" })}>
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-control text-sm font-semibold text-ink">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-control text-sm font-medium text-ink">
               AC
             </div>
             <div>
-              <p className="text-sm font-semibold text-ink">Alex Chen</p>
+              <p className="text-sm font-medium text-ink">Alex Chen</p>
               <p className="text-xs text-ink-muted">
                 VP of Engineering at Acme Corp
               </p>

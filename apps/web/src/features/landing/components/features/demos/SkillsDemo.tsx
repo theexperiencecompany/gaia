@@ -124,7 +124,7 @@ function SkillRow({
       className={`flex items-center gap-3 py-3 ${!isLast ? "border-b border-line" : ""}`}
     >
       <div className="rounded-lg bg-control w-8 h-8 shrink-0 flex items-center justify-center">
-        <span className="text-xs font-semibold text-ink-body">
+        <span className="text-xs font-medium text-ink-body">
           {skill.name[0]}
         </span>
       </div>

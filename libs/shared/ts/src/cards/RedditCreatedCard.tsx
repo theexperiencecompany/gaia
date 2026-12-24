@@ -39,7 +39,7 @@ export function RedditCreatedCard({
           <Box key={item.data.id} className="space-y-3 p-3">
             <Box className="flex items-center gap-2">
               <CheckmarkCircle02Icon className="h-5 w-5 text-success" />
-              <Text className="text-sm font-semibold text-success">
+              <Text className="text-sm font-medium text-success">
                 {item.type === "post"
                   ? "Post Created Successfully!"
                   : "Comment Posted Successfully!"}

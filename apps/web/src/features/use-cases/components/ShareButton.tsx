@@ -36,7 +36,7 @@ export default function ShareButton({
     <GaiaButton
       variant="default-soft"
       tone="muted"
-      className="font-light"
+      className=""
       onPress={handleCopyLink}
     >
       {copied ? (

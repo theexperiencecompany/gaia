@@ -44,7 +44,7 @@ function ListSection({
     <Accordion.Item id={id}>
       <Accordion.Heading>
         <Accordion.Trigger
-          className={`cursor-pointer text-xs font-semibold ${toneVariants({ tone: "muted" })} ${accordionStyles.trigger()}`}
+          className={`cursor-pointer text-xs font-medium ${toneVariants({ tone: "muted" })} ${accordionStyles.trigger()}`}
         >
           <Box className="flex items-center gap-2">
             <Text>{title}</Text>

@@ -44,7 +44,7 @@ export function WhatsNewTimelineMenu({
 
   return (
     <div style={{ width: "260px" }} className="py-2">
-      <p className="mb-1.5 px-3 text-2xs font-semibold text-ink-ghost">
+      <p className="mb-1.5 px-3 text-2xs font-medium text-ink-ghost">
         Recent updates
       </p>
 
@@ -75,7 +75,7 @@ export function WhatsNewTimelineMenu({
                 {/* Content */}
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5 py-2 text-left">
                   <span className="flex items-center gap-1.5">
-                    <span className="text-xs font-medium leading-snug text-ink-body transition-colors group-hover:text-ink-strong">
+                    <span className="text-xs font-medium text-ink-body transition-colors group-hover:text-ink-strong">
                       {release.title}
                     </span>
                     {isUnseen && (

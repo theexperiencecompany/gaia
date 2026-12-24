@@ -110,7 +110,7 @@ export const IntegrationSidebar: React.FC<IntegrationSidebarProps> = ({
             {integration.name}
           </h1>
 
-          <p className="text-sm leading-relaxed font-light text-ink-muted">
+          <p className="text-sm leading-relaxed text-ink-muted">
             {integration.description}
           </p>
           {integration.origin === "instance" && (
@@ -181,7 +181,7 @@ export const IntegrationSidebar: React.FC<IntegrationSidebarProps> = ({
                       isBordered: true,
                       className: toneVariants({
                         tone: "body",
-                        className: "font-light",
+                        className: "",
                       }),
                     }),
                   })}
