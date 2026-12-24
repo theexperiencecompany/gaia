@@ -106,6 +106,17 @@ async def test_a_viewer_leaving_comes_after_everything_it_did() -> None:
     assert [await pending.take(), await pending.take()] == [_wheel(10), None]
 
 
+async def test_a_viewer_counts_as_gone_only_once_it_has_left() -> None:
+    """Input still queued when GAIA resumes is dropped for a viewer who left, never for one still there."""
+    pending = PendingInput()
+    pending.add(_wheel(10))
+    assert pending.left is False
+
+    pending.leave()
+
+    assert pending.left is True
+
+
 def test_the_engine_is_told_only_what_the_viewer_said() -> None:
     wheel = _wheel(5, junk=1)
 
