@@ -45,6 +45,7 @@ from app.models.todo_wake_models import TodoRunWake
 from app.models.workflow_execution_models import RecordedCall, RunEndReason
 from app.models.workflow_models import TriggerType
 from app.services.conversation_service import get_or_create_task_conversation
+from app.services.hil.their_words import words_for_task
 from app.services.quiet_hours import message_class
 from app.services.tasks.engine.delivering import deliver
 from app.services.tasks.engine.prompt import brief_run
@@ -143,6 +144,7 @@ async def _go_on_with_answer(
             or await get_or_create_task_conversation(task.user_id, task.id, task.title),
             is_repeating=is_repeating(triggers),
             goes_on=chat_id is not None,
+            answered=answer.answered,
         ),
     )
 
@@ -160,6 +162,7 @@ async def go_on_with_agent(
             chat_id=paused.conversation_id,
             is_repeating=is_repeating(await _triggers(task)),
             paused=paused,
+            answered=paused.answered,
         ),
     )
 
@@ -176,6 +179,8 @@ class _Brief:
     paused: PausedTodoRun | None = None
     #: Keep what the chat's last run had in mind.
     goes_on: bool = False
+    #: What the user typed to answer the run this goes on from.
+    answered: str | None = None
 
 
 async def _run(
@@ -204,6 +209,8 @@ async def _run(
                 integration_ids=_apps_of(task, await _triggers(task)),
                 task_run_id=run.id,
                 on_paused=_hand_on,
+                their_words=await words_for_task(task),
+                answered=brief.answered,
             )
         )
     except ExecutorBusyError:

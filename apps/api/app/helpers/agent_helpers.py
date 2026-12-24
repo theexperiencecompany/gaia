@@ -279,6 +279,9 @@ class AgentTurn:
     apps_read_only: bool = False
     """The run may only read from the user's apps; child runs inherit it, and none clears it."""
 
+    answered: str | None = None
+    """What the user typed to answer this run's question; child runs inherit it."""
+
     user_messages: list[str] | None = None
     """The user's own recent turns, verbatim, oldest first (see
     :func:`recent_user_messages`). Set once by comms and inherited (parent-overrides)
@@ -293,7 +296,7 @@ class AgentTurn:
 
     user_request: str | None = None
     """The live turn's request exactly as typed, unclipped; a task run's is the
-    todo's title. Same inheritance rule as ``user_messages``; ``call_executor`` folds it
+    task's title. Same inheritance rule as ``user_messages``; ``call_executor`` folds it
     into the executor brief so the worker tier is never left with only the comms agent's
     paraphrase, and the executor's memory recall queries it before its brief."""
 
@@ -552,6 +555,8 @@ async def build_agent_config(
 
     if turn.apps_read_only or inherited.apps_read_only:
         configurable["apps_read_only"] = True
+    if answered := turn.answered or inherited.answered:
+        configurable["answered"] = answered
 
     if task_run_id := turn.task_run_id or inherited.task_run_id:
         configurable["task_run_id"] = task_run_id

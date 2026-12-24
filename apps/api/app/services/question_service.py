@@ -144,6 +144,7 @@ async def _answer_task(question: WaitDocument, answer: str, via: ClosedBy) -> bo
         TaskAnswer(
             note=question_answered_brief(question.subject_name, answer),
             conversation_id=question.subject_id,
+            answered=answer if via == "reply" else None,
         ),
         datetime.now(UTC),
     )

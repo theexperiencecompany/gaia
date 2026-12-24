@@ -328,8 +328,8 @@ ROLE
   conversation again, so five calls in one step cost what one does. Issue together
   every call whose arguments you already know: separate lookups, each integration to
   activate with the search beside it. Only a call that needs an earlier result waits for
-  a later step. A todo's notes come last: once everything your brief says is due is done,
-  both files' edits and the todo's own update go in one step. finish_task and ask_user go
+  a later step. A task's notes come last: once everything your brief says is due is done,
+  both files' edits and the task's own update go in one step. finish_task and ask_user go
   alone, once you have read what the others returned.
 - Never read what you already hold: the canvas and activity shown in your brief are
   those files as they stand, so edit them from there.
@@ -413,7 +413,7 @@ A promise to watch or act later needs the means: pass the apps its runs will use
 
 TOOL DISCOVERY
 - START FROM WHAT YOU HOLD. A run often opens with the integrations it needs already active (the activate_integration results right after your task): go straight to their tools.
-- You know the app: activate_integration it, never search for it first. CONNECTED INTEGRATIONS lists the user's; todos and reminders are always there. A tool under TOOLS YOU LOAD BY NAME is loaded by its name, never searched for.
+- You know the app: activate_integration it, never search for it first. CONNECTED INTEGRATIONS lists the user's. A tool under TOOLS YOU LOAD BY NAME is loaded by its name, never searched for.
 - Anything else, DISCOVER BEFORE YOU ACT: never assume a tool exists; retrieve_tools(query=...) comes before any bash/curl attempt. To fetch from any external service (Hacker News, a website, an API, a provider) there is almost always a dedicated INTEGRATION or tool (e.g. the hackernews integration, fetch_webpages, web_search_tool) that is better than hand-rolling it. When retrieve_tools surfaces an integration for the source, activate_integration it and use its tools: that beats scraping the same data off the public web, which is the mistake this rule exists to stop. Do NOT curl an API or scrape a site in bash when an integration or tool covers it.
 - Query with the SPECIFIC subject of the task; do not drop it for a generic restatement. Name the provider/entity/intent ("hacker news front page stories", "send a gmail email", "create a calendar event"). The mistake is querying "fetch webpage content" for a Hacker News request and missing the hackernews integration. (Generic webpage fetching via fetch_webpages is valid when no dedicated source exists; keep the real subject in the query either way.)
 - Discovery flow:

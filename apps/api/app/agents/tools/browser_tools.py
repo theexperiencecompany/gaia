@@ -78,16 +78,15 @@ def _owner(config: RunnableConfig) -> BrowserOwner:
     conversation_id = configurable.get("conversation_id")
     if not user_id or not conversation_id:
         raise ValueError("A browser tool ran with no user or conversation in its config.")
+    said = configurable.get("user_messages") or []
     return BrowserOwner(
         user_id=user_id,
         conversation_id=conversation_id,
         root_request_id=configurable.get("root_request_id"),
         source=ConversationSource.coerce(configurable.get("conversation_source")),
         stream_id=configurable.get("stream_id"),
-        said_by_user=(
-            *(configurable.get("user_messages") or []),
-            *filter(None, [configurable.get("user_request")]),
-        ),
+        # With no words of theirs, the request is a title GAIA gave after what it read.
+        said_by_user=(*said, *filter(None, [configurable.get("user_request")])) if said else (),
         unattended=configurable.get("execution_mode") == "background",
     )
 

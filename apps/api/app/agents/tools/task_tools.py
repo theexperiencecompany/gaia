@@ -54,6 +54,7 @@ from app.schemas.tasks import (
 )
 from app.services.briefing.errors import refuse_a_missing_brief
 from app.services.canvas_markdown import section_body
+from app.services.hil.their_words import ByGaia
 from app.services.links.placeholders import LINK_NOTE, link_placeholder
 from app.services.links.service import attach_link
 from app.services.tasks import making, reading, writing
@@ -404,6 +405,8 @@ class _Edit:
     """Everything one call asks to change about a task."""
 
     fields: Mapping[str, object]
+    #: The chat GAIA makes them in.
+    by_gaia: ByGaia
     #: What only GAIA sets, which the page has no field for.
     hidden: Mapping[str, object]
     step: NextStep | None
@@ -423,6 +426,7 @@ async def _apply(user_id: str, task_id: str, zone: str, edit: _Edit) -> None:
             TaskUpdateRequest.model_validate(edit.fields),
             zone,
             TaskCompleter.GAIA,
+            edit.by_gaia,
         )
     if edit.hidden:
         await writing.update_extras(user_id, task_id, TaskExtrasUpdate.model_validate(edit.hidden))
@@ -514,6 +518,7 @@ async def update_task(
         zone,
         _Edit(
             fields=sent,
+            by_gaia=ByGaia(read_agent_configurable(config).conversation_id),
             hidden=hidden,
             step=_next_step(check_again, waits_on, waiting_for, zone),
             add_steps=add_steps or (),

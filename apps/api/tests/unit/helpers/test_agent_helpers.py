@@ -719,6 +719,24 @@ class TestBuildAgentConfig:
         assert child["apps_read_only"] is True
         assert "apps_read_only" not in unflagged
 
+    async def test_what_the_user_answered_a_run_reaches_every_child(self):
+        """A subagent's approval parks the run too, and the run it resumes goes on with the answer."""
+
+        identity = AgentIdentity(conversation_id=CONV_ID, user=FAKE_USER, agent_name="executor")
+        root = (await build_agent_config(identity=identity, turn=AgentTurn(answered="Both")))[
+            "configurable"
+        ]
+        child = (
+            await build_agent_config(
+                identity=identity,
+                thread=AgentThread(base_configurable=cast(AgentConfigurable, root)),
+            )
+        )["configurable"]
+        unanswered = (await build_agent_config(identity=identity))["configurable"]
+
+        assert root["answered"] == child["answered"] == "Both"
+        assert "answered" not in unanswered
+
     async def test_usage_metadata_callback(self):
         usage_cb = MagicMock()
         config = await build_agent_config(

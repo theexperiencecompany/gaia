@@ -23,6 +23,7 @@ from app.schemas.tasks import (
     TriggerInput,
 )
 from app.services.briefing.run_times import next_brief_at, user_brief_slots
+from app.services.hil.their_words import ByGaia
 from app.services.tasks import writing
 from app.services.tasks.making import make_task
 from app.services.tasks.ref_watch_spec import ref_watch
@@ -89,6 +90,7 @@ async def _open_again(
         task.id,
         TaskUpdateRequest(is_done=False, **{name: getattr(request, name) for name in said}),
         timezone,
+        by_gaia=ByGaia(extras.source_conversation_id),
     )
     await writing.update_extras(
         task.user_id,

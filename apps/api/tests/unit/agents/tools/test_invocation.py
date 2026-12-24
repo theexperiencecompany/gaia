@@ -87,6 +87,38 @@ async def test_a_finished_call_is_recorded_with_its_args_and_result(fake_redis: 
     assert await fake_redis.ttl(f"{RUN_RECORD_PREFIX}{RUN_ID}") == RUN_RECORD_TTL
 
 
+@pytest.mark.parametrize("through_execute", [False, True])
+async def test_the_record_shows_a_calls_args_as_its_card_does(
+    fake_redis: Any, through_execute: bool
+) -> None:
+    """The tool gets what it was sent; the record, which is stored, keeps the shown form."""
+    seen: list[str] = []
+
+    @tool
+    async def signs_in(task: str, secrets: dict[str, dict[str, str]]) -> str:
+        """Sign in to a site."""
+        seen.append(secrets["pw"]["value"])
+        return "in"
+
+    args = {
+        "task": "sign in with hunter22",
+        "secrets": {"pw": {"value": "hunter22", "site": "shop.test"}},
+    }
+    if through_execute:
+        await invoke_tool(signs_in, args, CONFIG, call_args=args, via=ViaExecute(account=None))
+    else:
+        await invoke_tool(signs_in, args, CONFIG)
+
+    (call,) = await read_run_record(STREAM_ID)
+    assert seen == ["hunter22"]
+    assert call.args == {
+        "task": "sign in with <secret>pw</secret>",
+        "secrets": {"pw": {"value": "[hidden]", "site": "shop.test"}},
+    }
+    (stored,) = await fake_redis.lrange(f"{RUN_RECORD_PREFIX}{STREAM_ID}", 0, -1)
+    assert "hunter22" not in stored
+
+
 async def test_a_failed_call_is_recorded_as_failed_and_still_raises(fake_redis: Any) -> None:
     with pytest.raises(RuntimeError, match="no q"):
         await invoke_tool(raises, {"query": "q"}, CONFIG)

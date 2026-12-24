@@ -56,6 +56,7 @@ from app.schemas.tasks import (
 )
 from app.services.briefing.errors import refuse_a_missing_brief
 from app.services.conversation_service import delete_task_conversations
+from app.services.hil.their_words import ByGaia, words_end_at
 from app.services.runtime.secrets_store import seal
 from app.services.tasks.clocks import next_time
 from app.services.tasks.engine.arriving import tell_followers
@@ -116,6 +117,7 @@ async def create_task(
         is_dated=request.due is not None,
     )
     ref = extras.external_ref
+    is_gaias_wording = extras.origin is TaskOrigin.CHAT
     draft = TaskDocument.model_validate(
         {
             **extras.model_dump(exclude={"external_ref", "notes"}),
@@ -130,6 +132,9 @@ async def create_task(
             "external_ref_id": ref.id if ref is not None else None,
             "external_ref_account": ref.account if ref is not None else None,
             "body": request.body or None,
+            "worded_through_seq": await words_end_at(extras.source_conversation_id, user_id)
+            if is_gaias_wording
+            else None,
             # The brief and the task itself are no chat app: only what is told now can go to one.
             "delivery_channel": request.delivery_channel
             if request.delivery is TaskDelivery.NOW
@@ -178,11 +183,15 @@ async def update_task(
     request: TaskUpdateRequest,
     timezone: str,
     by: TaskCompleter = TaskCompleter.USER,
+    by_gaia: ByGaia | None = None,
 ) -> None:
-    """Apply an edit: fields left out stay, fields sent as null are cleared; by names who ticked it."""
+    """Apply an edit: fields left out stay, fields sent as null are cleared.
+
+    by names who ticked it; by_gaia says GAIA made the edit, so a title in it is GAIA's wording.
+    """
     task = await _lock(user_id, task_id)
     sent = request.model_fields_set
-    changes = _edited_columns(request, timezone)
+    changes = _edited_columns(request, timezone) | await _whose_wording(task, request, by_gaia)
     await _tell_differently(task, request.delivery)
     if request.assignee is not None and request.assignee is not task.assignee:
         changes |= _handover(request.assignee)
@@ -217,6 +226,27 @@ async def update_task(
         state_changed(user_id)
     if edited := sorted(sent - {"is_done", "seen_run_id"}):
         count(user_id, TaskUpdated(fields=edited))
+
+
+async def _whose_wording(
+    task: TaskDocument, request: TaskUpdateRequest, by_gaia: ByGaia | None
+) -> dict[str, object]:
+    """Return who an edit leaves the title worded by; nothing when it leaves that be."""
+    is_retitled = request.title is not None and request.title != task.title
+    if by_gaia is not None:
+        return (
+            {
+                "source_conversation_id": by_gaia.conversation_id,
+                "worded_through_seq": await words_end_at(by_gaia.conversation_id, task.user_id),
+            }
+            if is_retitled
+            else {}
+        )
+    # Handing GAIA a task is a choice made with its title in front of them.
+    is_handed_over = (
+        request.assignee is TaskAssignee.GAIA and task.assignee is not TaskAssignee.GAIA
+    )
+    return {"worded_through_seq": None} if is_retitled or is_handed_over else {}
 
 
 async def _tell_differently(task: TaskDocument, delivery: TaskDelivery | None) -> None:

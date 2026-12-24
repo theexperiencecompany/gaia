@@ -8,6 +8,7 @@ kept raises, and the decision's hand-off is retried by the sweeper.
 
 from datetime import UTC, datetime
 
+from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.task_events import task_event_repository
 from app.db.repositories.task_triggers import task_trigger_repository
 from app.models.conversation_log_models import ApprovalDecided
@@ -37,9 +38,12 @@ async def resume_task_after_approval(
             note=approval_ticket(row, decision),
             conversation_id=row.conversation_id,
             approved=row.summary,
+            answered=row.answered,
         ),
         datetime.now(UTC),
     )
+    # The run that goes on carries it from here.
+    await approval_ledger_repository.forget_answer(row.approval_id)
     if kept:
         capture(UserId(row.user_id), HilResumed(approval_id=row.approval_id, owner_run_type="task"))
 

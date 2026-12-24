@@ -189,6 +189,12 @@ class TaskRow(Base):
         Text, ForeignKey("task_templates.id", ondelete="SET NULL")
     )
     source_conversation_id: Mapped[str | None] = mapped_column(Text)
+    worded_through_seq: Mapped[int | None] = mapped_column(
+        Integer,
+        server_default="0",
+        comment="The last log entry of source_conversation_id when GAIA wrote the title; NULL while"
+        " it is the user's or our code's. The default trusts nothing",
+    )
     external_ref_source: Mapped[str | None] = mapped_column(Text)
     external_ref_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.INTEGRATION))
     external_ref_account: Mapped[str | None] = mapped_column(Text)
