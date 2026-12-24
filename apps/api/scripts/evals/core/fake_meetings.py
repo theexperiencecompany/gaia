@@ -13,6 +13,7 @@ import re
 from typing import TYPE_CHECKING, Literal
 from unittest.mock import patch
 from urllib.parse import unquote
+import uuid
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -199,13 +200,21 @@ async def _fetch(url: str) -> str:
     return f"# {page.title}\n\n{page.content}"
 
 
+async def _registered(handler: object, *about: object) -> list[str]:
+    """Take the calendar's word that it will tell of meetings; a case sends the event itself."""
+    del handler, about
+    return [f"ti_{uuid.uuid4().hex[:12]}"]
+
+
 def install() -> None:
     """Put the invented calendar and web behind the real tools, for the life of the process."""
     from importlib import import_module
     from importlib.util import find_spec
 
     from app.agents.tools import webpage_tool
+    from app.services.triggers.handlers.calendar import CalendarTriggerHandler
 
+    patch.object(CalendarTriggerHandler, "register", _registered).start()
     fake_gmail.calendar_rest = _answer
     patch.object(webpage_tool, "perform_search", _search).start()
     patch.object(webpage_tool, "fetch_webpage", _fetch).start()
