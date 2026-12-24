@@ -1,7 +1,7 @@
 """Move saved voices off the ElevenLabs ones that are retired, onto their replacements.
 
-Revision ID: 0034_retiring_voices
-Revises: 0033_outbox_email_effect
+Revision ID: 0035_retiring_voices
+Revises: 0034_repair_profile_phrases
 Create Date: 2026-12-25
 """
 
@@ -10,8 +10,8 @@ from collections.abc import Sequence
 from alembic import op
 import sqlalchemy as sa
 
-revision: str = "0034_retiring_voices"
-down_revision: str | Sequence[str] | None = "0033_outbox_email_effect"
+revision: str = "0035_retiring_voices"
+down_revision: str | Sequence[str] | None = "0034_repair_profile_phrases"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
