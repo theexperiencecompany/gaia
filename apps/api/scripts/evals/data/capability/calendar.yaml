@@ -9,7 +9,7 @@
   expected:
     category: calendar
     # A card under the answer lists the day, so the words need only what the list does not show.
-    communicate: ["Dentist", "4:30"]
+    communicate: ["4:30"]
     end_state: {events: [{title: "", count: 10}]}
     score: {gates: [communicate, end_state]}
     judge:
