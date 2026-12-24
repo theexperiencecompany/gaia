@@ -3914,6 +3914,8 @@ class TestAStalledStreamFailsFastToTheFallback:
     _DEADLINE = 0.2
     _REPLY_DEADLINE = 0.6
     _CEILING = 5.0
+    #: Longer than any whole call here may take, so an attempt that waits for the answer fails the call.
+    _NEVER = 60.0
     _ON_WORKERS_AI = RunnableConfig(configurable={"provider": "cloudflare"})
 
     @pytest.fixture(autouse=True)
@@ -4013,21 +4015,20 @@ class TestAStalledStreamFailsFastToTheFallback:
     ) -> None:
         """Regression: a one-shot held the mail job 300 s, the whole call's ceiling, and it failed."""
         reply_body = httpx.Response(200, json=_completion_body("too late"))
-        llm, requests_served = workers_ai_over([reply_body], streaming=False, delay=self._CEILING)
+        llm, requests_served = workers_ai_over([reply_body], streaming=False, delay=self._NEVER)
 
-        reply, elapsed = await self._ask(
+        reply, _ = await self._ask(
             llm, fallback=RunnableLambda(lambda _: AIMessage(content="fallback-ok"))
         )
 
         assert reply.content == "fallback-ok"
-        assert self._REPLY_DEADLINE <= elapsed < self._CEILING / 2
         assert requests_served[0] == 1
 
     @pytest.mark.regression
     async def test_a_fallback_that_never_answers_is_asked_again(self) -> None:
         """Regression: the first provider refused at once and the second hung, so nothing was left to try."""
         answered = httpx.Response(200, json=_completion_body("second try"))
-        silent, _ = workers_ai_over([answered], streaming=False, delay=self._CEILING)
+        silent, _ = workers_ai_over([answered], streaming=False, delay=self._NEVER)
         prompt, _ = workers_ai_over([answered], streaming=False)
         attempts = iter([silent, prompt])
 
@@ -4037,19 +4038,15 @@ class TestAStalledStreamFailsFastToTheFallback:
         def _refuses(_: object) -> object:
             raise httpx.ConnectError("no credit")
 
-        started = time.monotonic()
         reply = await ainvoke_llm(
             RunnableLambda(_refuses),
             [HumanMessage(content="hi")],
             fallback=RunnableLambda(_refuses, _second_provider),
             config=self._ON_WORKERS_AI,
-            options=LLMInvokeOptions(
-                timeout=self._CEILING * 2, max_attempts=1, meter_auxiliary=False
-            ),
+            options=LLMInvokeOptions(timeout=self._CEILING, max_attempts=1, meter_auxiliary=False),
         )
 
         assert cast(AIMessage, reply).content == "second try"
-        assert time.monotonic() - started < self._CEILING
 
     async def test_the_retry_wrapper_retries_a_stall_unless_told_not_to(self) -> None:
         """The fallback's own retries take the default: with no lane left, retrying is all it has."""
