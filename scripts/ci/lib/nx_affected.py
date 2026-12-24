@@ -24,6 +24,10 @@ import tempfile
 import threading
 from typing import TypedDict, cast
 
+# Started as a file (changes.sh), which leaves scripts/ci off sys.path.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from lib import only_checks
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 # The images build.yml publishes; no ci.yml job runs them, so they carry no ci metadata.
 IMAGE_TARGET = "docker:build"
@@ -471,17 +475,23 @@ def outputs(
     branch: str | None,
     tier: str = "",
     passed_jobs: frozenset[str] = frozenset(),
+    only: list[str] | None = None,
 ) -> dict[str, str]:
     """Build detect's outputs; a job reads each as the same name upper-cased, and ci:local sets them too.
 
-    passed_jobs are the ones a manual run does not start again (verdict.py passed-jobs).
+    passed_jobs are the ones a manual run does not start again (verdict.py passed-jobs);
+    only names the checks to run when the run is limited to some (lib/only_checks.py).
     """
     jobs = job_tasks(selection, event, branch)
     tasks = sorted(selection.tasks)
+    owner = {task: check.job for task, check in checks().items()}
     if passed_jobs:
         jobs = {job: listed for job, listed in jobs.items() if job not in passed_jobs}
-        owner = {task: check.job for task, check in checks().items()}
         tasks = [task for task in tasks if owner.get(task) not in passed_jobs]
+    if only:
+        named = only_checks.jobs(only, set(owner.values()))
+        jobs = {job: listed for job, listed in jobs.items() if job in named}
+        tasks = [task for task in tasks if owner.get(task) in named]
     if tier == RELEASE_TIER:
         jobs, tasks = {}, []
     if tier == VERIFIED_TIER:
@@ -551,6 +561,7 @@ def main() -> int:
         os.environ.get("GITHUB_REF_NAME"),
         os.environ.get("CI_TIER", ""),
         frozenset(json.loads(os.environ.get("PASSED_JOBS") or "[]")),
+        only_checks.requested(),
     )
     lines = "".join(f"{key}={value}\n" for key, value in published.items())
     sink = os.environ.get("GITHUB_OUTPUT")

@@ -108,7 +108,9 @@ const ShellTitleBar = ({ collapsed, showControls }: ShellTitleBarProps) => {
   );
 };
 
-export function MainLayoutShell({ children }: { children: ReactNode }) {
+export function MainLayoutShell({
+  children,
+}: Readonly<{ children: ReactNode }>) {
   const { isOpen, isMobileOpen, setOpen, setMobileOpen } = useLayoutSidebar();
   const isMobile = useIsMobile();
   const [defaultOpen, setDefaultOpen] = useState(true);

@@ -19,7 +19,9 @@ interface LinkedSuccessCardProps {
 }
 
 /** The link landed: send the reader back to the platform they came from. */
-export function LinkedSuccessCard({ platformName }: LinkedSuccessCardProps) {
+export function LinkedSuccessCard({
+  platformName,
+}: Readonly<LinkedSuccessCardProps>) {
   return (
     <LinkCard>
       <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-success/15">

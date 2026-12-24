@@ -28,11 +28,11 @@ function FramedContent({
   slug,
   filename,
   content,
-}: {
+}: Readonly<{
   slug: string;
   filename: string;
   content: LinkContent;
-}) {
+}>) {
   const { url, failed, onLoad, onError } = useLinkContentUrl(slug);
 
   if (failed) return <MetadataCard message="This file couldn't be loaded." />;
@@ -133,7 +133,7 @@ const CANNOT_PREVIEW =
   "This file can't be previewed here. Download it to open it.";
 const CANNOT_OPEN = "This file can't be opened from this link.";
 
-function MetadataCard({ message }: { message: string }) {
+function MetadataCard({ message }: Readonly<{ message: string }>) {
   return (
     <div className="flex flex-col items-center gap-2 p-10 text-center">
       <File01Icon size={24} className="text-zinc-500" />
@@ -145,10 +145,10 @@ function MetadataCard({ message }: { message: string }) {
 function TextContent({
   view,
   text,
-}: {
+}: Readonly<{
   view: PublicWorkspaceFile;
   text: string;
-}) {
+}>) {
   const preview =
     view.content_type !== HTML_CONTENT_TYPE &&
     PREVIEWABLE_CONTENT_TYPES.has(view.content_type);
@@ -175,7 +175,7 @@ export function PublicWorkspaceFileView({
   content,
   downloadable,
   reportAction,
-}: LinkViewProps<"workspace_file">) {
+}: Readonly<LinkViewProps<"workspace_file">>) {
   return (
     <article className="flex flex-col gap-3">
       <header className="sticky top-0 z-10 flex items-center justify-between gap-4 rounded-2xl bg-zinc-800 px-4 py-3">

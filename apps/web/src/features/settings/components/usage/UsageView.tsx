@@ -69,7 +69,7 @@ export function UsageView({
   history,
   activity,
   onUpgrade,
-}: UsageViewProps) {
+}: Readonly<UsageViewProps>) {
   const isPro = summary.plan_type === "pro";
   const primary = summary.primary_feature;
   const [period, setPeriod] = useState<Period>("day");
@@ -130,10 +130,10 @@ function heroGauge(
 function HeroGauge({
   percent,
   gauge,
-}: {
+}: Readonly<{
   percent: number;
   gauge: HeroGaugeState;
-}) {
+}>) {
   const R = useRecharts();
   const { used, showPace, willExceed, cos, sin } = gauge;
   return (
@@ -192,7 +192,10 @@ function HeroGauge({
   );
 }
 
-function Hero({ summary, isPro }: { summary: UsageSummary; isPro: boolean }) {
+function Hero({
+  summary,
+  isPro,
+}: Readonly<{ summary: UsageSummary; isPro: boolean }>) {
   // Free has no monthly allowance to show, so its hero is daily-only.
   const [win, setWin] = useState<Period>(isPro ? "month" : "day");
   const { percent, resetIso } = allowanceWindow(summary, win);
@@ -246,14 +249,14 @@ function Stats({
   history,
   primary,
   streak = 0,
-}: {
+}: Readonly<{
   summary: UsageSummary;
   history: UsageHistoryEntry[];
   /** The feature key whose activity drives the engagement metrics. */
   primary: string;
   /** Current consecutive-active-days streak (from the activity rollup). */
   streak?: number;
-}) {
+}>) {
   const ceiling = summary.budget?.per_request_token_ceiling;
 
   // Engagement metrics for the current month, derived from the daily history.
@@ -340,13 +343,13 @@ function StatCard({
   value,
   sub,
   accent,
-}: {
+}: Readonly<{
   label: string;
   value: string;
   sub: string;
   /** Small highlight rendered at the label row's right edge (e.g. streak). */
   accent?: React.ReactNode;
-}) {
+}>) {
   return (
     <div className={cn(CARD, "flex flex-col p-4")}>
       <div className="flex items-center justify-between">
@@ -366,10 +369,10 @@ function StatCard({
 function Meter({
   percent,
   className,
-}: {
+}: Readonly<{
   percent: number;
   className?: string;
-}) {
+}>) {
   const pct = Math.min(100, Math.max(0, percent));
   return (
     <div
@@ -485,12 +488,12 @@ function TrendTooltip({
   payload,
   label,
   monthName,
-}: {
+}: Readonly<{
   active?: boolean;
   payload?: { dataKey?: string | number; value?: number | null }[];
   label?: number;
   monthName: string;
-}) {
+}>) {
   if (!active || !payload?.length) return null;
   const actual = payload.find((p) => p.dataKey === "actual" && p.value != null);
   const projected = payload.find(
@@ -534,12 +537,12 @@ function Trend({
   history,
   summary,
   primary,
-}: {
+}: Readonly<{
   history: UsageHistoryEntry[];
   summary: UsageSummary;
   /** The feature key whose cumulative monthly activity is plotted. */
   primary: string;
-}) {
+}>) {
   const R = useRecharts();
   const month = summary.features[primary]?.periods.month;
   const limit = month?.limit ?? 0;
@@ -678,11 +681,11 @@ function Tools({
   summary,
   period,
   onPeriod,
-}: {
+}: Readonly<{
   summary: UsageSummary;
   period: Period;
   onPeriod: (p: Period) => void;
-}) {
+}>) {
   const [showAll, setShowAll] = useState(false);
   const rows = useMemo(() => toolUsageRows(summary, period), [summary, period]);
 
@@ -768,12 +771,12 @@ function FeatureRow({
   feature,
   p,
   proLimit,
-}: {
+}: Readonly<{
   feature: FeatureUsage;
   p: PeriodData;
   /** Pro's limit for this period — shown as the upgrade delta on free plans. */
   proLimit?: number;
-}) {
+}>) {
   const showPro = proLimit !== undefined && proLimit > p.limit;
   return (
     <div className="flex items-center gap-4 py-3">
@@ -841,10 +844,10 @@ function upgradeReason(summary: UsageSummary): string {
 function UpgradeBanner({
   reason,
   onUpgrade,
-}: {
+}: Readonly<{
   reason: string;
   onUpgrade: () => void;
-}) {
+}>) {
   return (
     <div className={cn(CARD, "flex items-center gap-3.5 px-4 py-3.5")}>
       <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent/10">

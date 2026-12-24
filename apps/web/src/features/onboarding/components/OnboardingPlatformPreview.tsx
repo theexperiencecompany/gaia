@@ -46,7 +46,7 @@ export function OnboardingPlatformPreview({
   profession,
   hoveredPlatform,
   userFirstName,
-}: OnboardingPlatformPreviewProps) {
+}: Readonly<OnboardingPlatformPreviewProps>) {
   const [rotatingPlatform, setRotatingPlatform] =
     useState<PlatformPreviewPlatform>(PLATFORM_PREVIEW_ORDER[0]);
 

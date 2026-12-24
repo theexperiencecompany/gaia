@@ -2,6 +2,7 @@ import { Image as ExpoImage } from "expo-image";
 import { useState } from "react";
 import { useResolveClassNames } from "uniwind";
 import { fileSource } from "@/lib/api";
+import { BUILT_IN_IMAGES } from "@/lib/channel-images";
 import { webUrl } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import { Box } from "./elements";
@@ -32,7 +33,9 @@ export function Picture({
   const hasSize = style.width !== undefined && style.height !== undefined;
   return (
     <ExpoImage
-      source={isWebAsset ? webUrl(src) : fileSource(src)}
+      source={
+        BUILT_IN_IMAGES.get(src) ?? (isWebAsset ? webUrl(src) : fileSource(src))
+      }
       accessibilityLabel={alt}
       contentFit={className?.includes("object-cover") ? "cover" : "contain"}
       style={[

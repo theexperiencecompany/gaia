@@ -20,10 +20,10 @@ const WorkflowIconElementsContext = createContext<WorkflowIconElements | null>(
 export function WorkflowIconElementsProvider({
   icons,
   children,
-}: {
+}: Readonly<{
   icons: WorkflowIconElements;
   children: ReactNode;
-}) {
+}>) {
   return (
     <WorkflowIconElementsContext.Provider value={icons}>
       {children}

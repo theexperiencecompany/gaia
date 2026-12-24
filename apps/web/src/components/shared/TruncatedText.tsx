@@ -50,7 +50,7 @@ export function TruncatedText({
   fullText = children,
   lines = 1,
   className,
-}: TruncatedTextProps) {
+}: Readonly<TruncatedTextProps>) {
   const clamp = CLAMPS[lines];
   const [textElement, setTextElement] = useState<HTMLSpanElement | null>(null);
   const isTruncated = useIsTruncated(textElement, clamp.overflows, children);

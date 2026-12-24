@@ -25,7 +25,7 @@ export function ChatChannelSelect({
   linkedOrder,
   saving,
   putFirst,
-}: ChatChannelSelectProps) {
+}: Readonly<ChatChannelSelectProps>) {
   return (
     <Select
       className={inputVariants({ size: "sm", className: "w-36" })}

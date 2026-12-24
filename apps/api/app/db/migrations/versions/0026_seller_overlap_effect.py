@@ -1,7 +1,7 @@
 """Let the outbox owe what a second seller brings: the overlap check and the word that Apple's ended.
 
-Revision ID: b61c0a7e94d2
-Revises: dfd3254192b4
+Revision ID: 0026_seller_overlap_effect
+Revises: 0025_apple_as_a_seller
 Create Date: 2026-12-23
 """
 
@@ -9,8 +9,8 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "b61c0a7e94d2"
-down_revision: str | Sequence[str] | None = "dfd3254192b4"
+revision: str = "0026_seller_overlap_effect"
+down_revision: str | Sequence[str] | None = "0025_apple_as_a_seller"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -28,7 +28,7 @@ export function ComposioCatalogModal({
   isOpen,
   onClose,
   initialSlug = null,
-}: ComposioCatalogModalProps) {
+}: Readonly<ComposioCatalogModalProps>) {
   const [search, setSearch] = useState(initialSlug ?? "");
   const [category, setCategory] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(initialSlug);

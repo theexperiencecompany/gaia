@@ -414,6 +414,7 @@ async def test_a_later_row_of_one_ordering_key_cannot_commit_before_the_earlier_
     await await_lock_wait(pg_engine)
     waited_on = (
         "SELECT DISTINCT classid::int FROM pg_locks WHERE locktype = 'advisory' AND NOT granted"
+        " AND database = (SELECT oid FROM pg_database WHERE datname = current_database())"
     )
     assert await _rows(pg_engine, waited_on) == [(OUTBOX_ORDERING_LOCK_CLASS,)]
     await outbox_repository.add(_move(bystander, SubscriptionWorkflowSync.PAUSE), user_id=bystander)

@@ -10,7 +10,9 @@ interface TableOfContentsProps {
   headings: Heading[];
 }
 
-export default function TableOfContents({ headings }: TableOfContentsProps) {
+export default function TableOfContents({
+  headings,
+}: Readonly<TableOfContentsProps>) {
   const [activeId, setActiveId] = useState<string>("");
 
   const headingsRef = useRef(headings);

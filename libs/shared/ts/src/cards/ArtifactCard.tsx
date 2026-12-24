@@ -17,7 +17,7 @@ function failureMessage(card: ArtifactCardData): string {
 }
 
 /** An artifact in chat: its first draft as it streams, then the stored program, with an Open action. */
-export function ArtifactCard({ card }: ArtifactCardProps) {
+export function ArtifactCard({ card }: Readonly<ArtifactCardProps>) {
   const artifactId =
     card.status === "ready" ? (card.artifact_id ?? null) : null;
   const stored = useArtifact(artifactId);

@@ -8,7 +8,7 @@ members when an invite or the open registration policy admits them.
 """
 
 import secrets
-from typing import Never, cast
+from typing import Annotated, Never, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -265,8 +265,8 @@ async def login(request: Request, body: LoginRequest) -> JSONResponse:
 async def change_password(
     request: Request,
     body: ChangePasswordRequest,
-    user_id: str = Depends(get_user_id),
-    _user: AuthenticatedUser = Depends(get_current_user),
+    user_id: Annotated[str, Depends(get_user_id)],
+    _user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> JSONResponse:
     """Rotate the caller's own password after re-verifying the current one.
 

@@ -50,7 +50,7 @@ export function FeatureProviderPicker({
   group,
   catalog,
   status,
-}: FeatureProviderPickerProps) {
+}: Readonly<FeatureProviderPickerProps>) {
   const configs = useProviderConfigs();
   const presets = useMemo(() => customPresetsFromCatalog(catalog), [catalog]);
   // Only an explicit choice is stored: the default follows setup status, which may load after mount.
@@ -185,7 +185,7 @@ export function FeatureProviderPicker({
 }
 
 /** Why this instance cannot run the feature, and where the docs explain it. */
-function UnavailableNotice({ group }: { group: FeatureGroup }) {
+function UnavailableNotice({ group }: Readonly<{ group: FeatureGroup }>) {
   const gap = group.spec.self_host_gap;
   if (!gap) {
     throw new Error(
@@ -212,10 +212,10 @@ function UnavailableNotice({ group }: { group: FeatureGroup }) {
 function SingleProviderHeader({
   row,
   state,
-}: {
+}: Readonly<{
   row: CatalogProvider;
   state: string | null;
-}) {
+}>) {
   return (
     <div className="flex items-center gap-3">
       <ProviderFavicon src={row.favicon_url} size={FAVICON_SIZE} />

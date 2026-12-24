@@ -18,10 +18,10 @@ const DEFAULT_BLUR_CONFIG: BlurLayer[] = [
 export default function BlurStack({
   className,
   config = DEFAULT_BLUR_CONFIG,
-}: {
+}: Readonly<{
   className?: string;
   config?: BlurLayer[];
-}) {
+}>) {
   return (
     <div className={className}>
       <div style={{ position: "absolute", inset: 0, overflow: "hidden" }}>
