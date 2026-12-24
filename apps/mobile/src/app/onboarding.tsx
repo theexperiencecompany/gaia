@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Redirect, useRouter } from "expo-router";
 import { BootScreen } from "@/components/BootScreen";
 import { signOut } from "@/features/auth/auth-store";
+import { usePlanStore } from "@/features/billing/usePlanStore";
 import { conversationActions } from "@/features/chat/conversation-sync";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import { useSaveMascot } from "@/features/mascot/hooks/useMyMascot";
@@ -64,6 +65,8 @@ function Onboarding({ user, account }: OnboardingProps) {
   const plan = usePlan();
   const inbox = useInbox();
   const saveMascot = useSaveMascot();
+  // From the first screen on, so the prices are there before the plans are.
+  const planStore = usePlanStore();
   const openChat = async () => {
     await markOnboarded();
     router.replace("/");
@@ -96,7 +99,7 @@ function Onboarding({ user, account }: OnboardingProps) {
           void cache.invalidateQueries({ queryKey: accountQuery.queryKey }),
         inbox,
         plan,
-        planStore: undefined,
+        planStore,
         reach: reachPort,
         onFinished: () => void openChat(),
         onSignOut: () => void signOut(),

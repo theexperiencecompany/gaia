@@ -1,4 +1,5 @@
 import type { PurchasePhase } from "@gaia/shared/billing";
+import type { PlansStatus } from "./usePlanOptions";
 
 export type PlanLength = "monthly" | "yearly";
 
@@ -15,8 +16,7 @@ export interface PlanOffer {
 
 /** What can be bought here, buying it, and how far that has come. */
 export interface PlanStore {
-  /** Not sold: a self-hosted server, Android, or before the App Store has the plans. */
-  status: "loading" | "ready" | "unreachable" | "not-sold";
+  status: PlansStatus;
   /** Empty until ready. */
   offers: readonly PlanOffer[];
   /** Asks for the plans again once they were unreachable. */

@@ -1,4 +1,5 @@
 import type { CheckoutSource, PlanDuration } from "@gaia/shared/api/generated";
+import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Linking, StyleSheet, Text, View } from "react-native";
 import { RaisedButton } from "@/components/card-kit/raised-button";
@@ -27,8 +28,9 @@ interface PlanOfferProps {
 export function PlanOffer({ source, onClose }: PlanOfferProps) {
   const { buy } = usePurchaseDesk();
   const phase = usePurchasePhase();
+  const router = useRouter();
   const { status } = usePlan();
-  const { options, features, isError, retry } = usePlanOptions();
+  const { options, features, status: plans, retry } = usePlanOptions();
   const { restore, isRestoring } = useRestore();
   const [cycle, setCycle] = useState<PlanDuration>("monthly");
 
@@ -37,7 +39,13 @@ export function PlanOffer({ source, onClose }: PlanOfferProps) {
     phase.name !== "opening" &&
     phase.name !== "failed"
   )
-    return <PurchaseProgress phase={phase} onDone={onClose} />;
+    return (
+      <PurchaseProgress
+        phase={phase}
+        onDone={onClose}
+        onOpen={router.replace}
+      />
+    );
 
   const isBack = Boolean(status?.has_ever_subscribed);
   const chosen: PlanOption | undefined =
@@ -57,7 +65,7 @@ export function PlanOffer({ source, onClose }: PlanOfferProps) {
           ))}
         </View>
       );
-    if (isError)
+    if (plans === "unreachable")
       return (
         <Text style={styles.body}>
           We couldn't load the plans. Check your connection and try again.
@@ -89,7 +97,7 @@ export function PlanOffer({ source, onClose }: PlanOfferProps) {
           />
         </View>
       );
-    return isError ? (
+    return plans === "unreachable" ? (
       <RaisedButton
         isWide
         testID="plans-retry"
