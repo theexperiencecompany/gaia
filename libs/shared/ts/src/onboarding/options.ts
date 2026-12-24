@@ -4,9 +4,9 @@
  * style for a need that no longer exists, fails to compile.
  */
 
-import type { HeardFrom } from "@shared/api/generated";
-import { PROFESSIONS } from "@shared/constants/preferences";
-import type { NeedOption } from "../types";
+import type { HeardFrom } from "../api/generated";
+import { PROFESSIONS } from "../constants/preferences";
+import type { NeedOption } from "./types";
 
 export const professionOptions = PROFESSIONS;
 

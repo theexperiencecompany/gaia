@@ -1,4 +1,4 @@
-import type { OnboardingData } from "@/features/auth/api/authApi";
+import type { OnboardingStatusResponse } from "../../api/generated";
 /**
  * Linear stage cursor over the fixed queue (Q1/Q2 saved, payment, receipt, platform
  * pick, chat handoff) — forward only, never sideways. `getStage` returns the
@@ -13,7 +13,7 @@ import {
   NEEDS_MAX_SELECTION,
   NEEDS_MIN_SELECTION,
   questions,
-} from "../constants";
+} from "../questions";
 import type { OnboardingState, Stage } from "./types";
 
 function isQuestionsComplete(s: OnboardingState): boolean {
@@ -38,7 +38,7 @@ export function canSubmitNeeds(s: OnboardingState): boolean {
 }
 
 /**
- * The answers the account already gave, as a wizard draft — what a browser
+ * How far the account already got, as a wizard draft — what a browser
  * with no cache resumes from, instead of re-asking Q1/Q2 and overwriting them.
  *
  * `null` means the account has answered nothing (also the signal a local
@@ -46,7 +46,7 @@ export function canSubmitNeeds(s: OnboardingState): boolean {
  * onboarding as `preferences: {}`, never a missing field, so presence alone says nothing — a recorded profession is the first thing saved.
  */
 export function draftFromServerPreferences(
-  onboarding: OnboardingData | undefined,
+  onboarding: OnboardingStatusResponse | undefined,
 ): Partial<OnboardingState> | null {
   const preferences = onboarding?.preferences;
   if (!preferences?.profession) return null;
@@ -65,6 +65,8 @@ export function draftFromServerPreferences(
     otherNeed,
     otherNeedOpen: otherNeed !== "",
     preferencesPersisted: true,
+    paidRevealAcked:
+      onboarding?.steps_reached?.includes("paid_reveal_seen") ?? false,
   };
 }
 

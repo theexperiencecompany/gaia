@@ -20,6 +20,7 @@ from app.db.repositories.mobile_devices import mobile_devices_repository
 from app.models.device_token_models import PlatformType
 from app.models.mobile_device_models import MobileDeviceLink
 from app.models.user_models import AuthenticatedUser
+from app.services.mobile_device_service import unlink_phone
 from app.utils.mobile_device_tokens import (
     hash_mobile_device_token,
     new_mobile_device_token,
@@ -159,14 +160,13 @@ async def unlink_mobile_device(
     device_id: str,
     user: AuthenticatedUser = Depends(get_current_user),
 ) -> QrUnlinkResponse:
-    """Unlink a phone; its bearer token stops authenticating on the next request."""
+    """Unlink a phone: its bearer token and its pushes stop at once."""
     log.set(
         operation="mobile_device_unlink",
         user={"id": user.user_id},
         device_id=device_id,
     )
-    deleted = await mobile_devices_repository.delete(device_id, user_id=user.user_id)
-    if not deleted:
+    if not await unlink_phone(device_id, user.user_id):
         raise HTTPException(
             status_code=404,
             detail={

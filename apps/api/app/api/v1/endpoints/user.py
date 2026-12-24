@@ -41,6 +41,7 @@ from app.services.delivery.chat_channel import (
     get_chat_channel_priority,
     set_chat_channel_priority,
 )
+from app.services.mobile_device_service import sign_out_phone
 from app.services.oauth.oauth_state_service import is_safe_redirect_path
 from app.services.onboarding.onboarding_service import get_user_onboarding_status
 from app.services.onboarding.profile_card import account_number, member_since
@@ -52,6 +53,7 @@ from app.utils.auth_utils import clear_session_cookie
 from app.utils.configured import configured
 from app.utils.errors import AppError
 from app.utils.local_auth_utils import LOCAL_SESSION_COOKIE
+from app.utils.mobile_device_tokens import mobile_device_bearer
 from app.utils.timezone import is_valid_timezone
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.auth import UserLoggedOut
@@ -374,6 +376,14 @@ async def logout(
             status_code=422,
             code="invalid_return_url",
         )
+    # A phone holds its own token, in every deployment mode, and no cookie.
+    phone_token = mobile_device_bearer(request.headers.get("Authorization"))
+    if phone_token is not None:
+        log.set(operation="logout")
+        await sign_out_phone(phone_token)
+        capture(UserId(user.user_id), UserLoggedOut())
+        log.audit("logged out", actor=user.user_id, mode="phone")
+        return LogoutResponse(logout_url=None)
     # Local mode: no hosted session to revoke; the JWT dies with the cookie.
     # This route still passes the auth middleware, so a valid session is
     # required to reach this point.

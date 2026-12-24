@@ -32,6 +32,7 @@ def _purchase(**overrides: object) -> ApplePurchase:
             "account_token": None,
             "price_amount": 3399,
             "currency": "USD",
+            "quantity": 1,
             "period_start": START,
             "period_end": END,
             "is_family_shared": False,

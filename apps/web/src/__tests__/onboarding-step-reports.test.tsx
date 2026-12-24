@@ -20,8 +20,8 @@ vi.mock("@/lib/analytics", () => ({
   track: (...args: unknown[]) => track(...args),
 }));
 
+import type { Stage } from "@shared/onboarding/state/types";
 import { useOnboardingStepReports } from "@/features/onboarding/effects/useOnboardingStepReports";
-import type { Stage } from "@/features/onboarding/state/types";
 
 interface Props {
   stage: Stage;

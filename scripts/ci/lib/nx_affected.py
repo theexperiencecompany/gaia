@@ -470,10 +470,18 @@ def outputs(
     event: str,
     branch: str | None,
     tier: str = "",
+    passed_jobs: frozenset[str] = frozenset(),
 ) -> dict[str, str]:
-    """Build detect's outputs; a job reads each as the same name upper-cased, and ci:local sets them too."""
+    """Build detect's outputs; a job reads each as the same name upper-cased, and ci:local sets them too.
+
+    passed_jobs are the ones a manual run does not start again (verdict.py passed-jobs).
+    """
     jobs = job_tasks(selection, event, branch)
     tasks = sorted(selection.tasks)
+    if passed_jobs:
+        jobs = {job: listed for job, listed in jobs.items() if job not in passed_jobs}
+        owner = {task: check.job for task, check in checks().items()}
+        tasks = [task for task in tasks if owner.get(task) not in passed_jobs]
     if tier == RELEASE_TIER:
         jobs, tasks = {}, []
     if tier == VERIFIED_TIER:
@@ -542,6 +550,7 @@ def main() -> int:
         os.environ.get("CI_EVENT") or os.environ.get("GITHUB_EVENT_NAME", LOCAL_EVENT),
         os.environ.get("GITHUB_REF_NAME"),
         os.environ.get("CI_TIER", ""),
+        frozenset(json.loads(os.environ.get("PASSED_JOBS") or "[]")),
     )
     lines = "".join(f"{key}={value}\n" for key, value in published.items())
     sink = os.environ.get("GITHUB_OUTPUT")

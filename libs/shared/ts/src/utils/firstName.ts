@@ -1,4 +1,4 @@
-import type { UserInfo } from "@/features/auth/api/authApi";
+import type { AuthenticatedUserResponse } from "../api/generated";
 
 /**
  * The given name of the signed-in user, for copy that addresses them.
@@ -9,7 +9,7 @@ import type { UserInfo } from "@/features/auth/api/authApi";
  * the copy must read fine without one.
  */
 export function firstNameOf(
-  user: Pick<UserInfo, "name" | "email"> | undefined,
+  user: Pick<AuthenticatedUserResponse, "name" | "email"> | undefined,
 ): string | undefined {
   const trimmed = user?.name?.trim() ?? "";
   if (!trimmed || trimmed.includes("@") || trimmed === user?.email) {

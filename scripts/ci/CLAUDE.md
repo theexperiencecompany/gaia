@@ -14,7 +14,7 @@ lane without grepping the workflow first.
 | Where and how hard a job runs | `runner.py` | `cancel-superseded`, `rescope`, `parallel`, `run-job` |
 | The service containers a suite talks to | `test-services.sh` | `up`, `prepare`, `down`, `exec`, `ports` |
 | The real browsers a lane drives | `browser.sh` | `locate`, `install-chromium`, `install-playwright-chromium` |
-| Running the Python suite | `pytest.sh` | `slices`, `slice`, `flake-gate`, `regression-proof` |
+| Running the Python suite | `pytest.sh` | `timings` and `slices` (the plan, `lib/test_slices.py`), `slice`, `flake-gate`, `regression-proof` |
 | Is the suite strong enough | `mutation.py` | `matrix`, `plan`, `shard`, `module`, `local`, `replay` |
 | Which tests a diff can reach | `test_impact.py` | `record`, `select`, `fetch`, `selection-path`, `retry-scope` |
 | What this PR changed | `changes.sh` | `base`, `base-rev`, `files`, `py-source`, `affected` |
@@ -22,7 +22,7 @@ lane without grepping the workflow first.
 | The sim stack (API, worker, web, LLM stub) a browser e2e lane boots and drives | `sim-stack.sh` | `up` |
 | Standing dependency, pin, secret and SAST gates | `audit.sh` | `pnpm`, `pip`, `playwright-pin`, `model-pin`, `alert-rule-tools`, `db-tools`, `evlog`, `uv-lock`, `secrets`, `semgrep` |
 | The PostHog project: the event catalog contract, the CSP soak its violation reports measure, and real visitors' page speed | `analytics.py` | `check`, `sync-actions`, `sync-loop-alert`, `csp-soak`, `page-speed` |
-| Turning a run's output into a verdict | `verdict.py` | `emit`, `consolidate`, `dir`, `check-ownership`, `pytest-verdict`, `regression-proof-scope`, `regression-proof-select`, `regression-proof-verdict`, `check`, `sarif`, `post-statuses`, `reuse-plan`, `queue-verified`, `flaky-tests`, `flaky-issues` |
+| Turning a run's output into a verdict | `verdict.py` | `emit`, `consolidate`, `dir`, `check-ownership`, `pytest-verdict`, `regression-proof-scope`, `regression-proof-select`, `regression-proof-verdict`, `check`, `sarif`, `post-statuses`, `reuse-plan`, `passed-jobs`, `queue-verified`, `flaky-tests`, `flaky-issues` |
 | Publishing what a green master produced | `release.sh` | `mirror-semgrep`, `image-tag`, `image`, `published`, `promote-latest`, `dispatch-cli-publish`, `cli-release-images`, `pin-selfhost-release`, `cli-beta-release`, `selfhost-bots-arm64`, `selfhost-bots-manifest`, `connect-cross-check`, `connect-binaries`, `selfhost-bundle`, `disable-cf-builds` |
 | The release-metadata guards | `release.mjs` | `validate-manifest`, `verify-cli` |
 | Shipping to production | `deploy.sh` | `plan`, `stack`, `migrate`, `verify`, `smoke`, `retag`, `notify`, `failing-checks`, `keep-web-static`, `served-commit`, `verify-commit`, `changelog`, `unwedge` |
@@ -77,7 +77,8 @@ the founder has approved the growth in so many words.
 `lib/` holds what the entrypoints share or delegate to: `output_findings.py`
 (what a tool printed, read back as findings at file:line — pytest, vitest,
 Playwright, ty, tsc, ruff, biome, the lints, workflow annotations — behind
-`verdict.py check` and `collect`), `github.py` (the one
+`verdict.py check` and `collect`), `test_slices.py` (the slice definitions and
+each run's packing of the pooled ones), `github.py` (the one
 GitHub REST client `runner.py`, `verdict.py` and `test_impact.py` call the API
 through — retries, timeouts, and a raised `GitHubError` instead of an empty
 answer; a caller with a safe fallback catches it at the call site), `log.sh` (the log
@@ -190,7 +191,7 @@ estimated: each shard uploads `mutation-durations-N` (`shard.durations.json`,
 the seconds every started module took), `detect` runs `mutation.py history` to
 download those from the five newest completed runs on `gitea-mq/` batch branches, and `plan` costs a
 measured module at its newest measurement, falling back to the estimate. A
-module an earlier batch already proved clean is not mutated again (a batch the queue rebuilds after an ejection, or a PR re-shipped after a fix, skips what an earlier batch proved): the same artifact
+module an earlier run already proved clean is not mutated again (on a manual run its own branch's earlier manual runs count too; a batch the queue rebuilds after an ejection, or a PR re-shipped after a fix, skips what an earlier batch proved): the same artifact
 carries `shard.proofs.json`, each clean module's `ModuleWork.proof_key()` (a
 hash of the module, its changed lines, its mapped tests and the conftests above
 them, the shared test catalog, `uv.lock` and the mutation engine), and `plan`
@@ -427,7 +428,7 @@ therefore a strict improvement, not a prerequisite. The gate downloads every
 Every check is an nx target whose `metadata.ci` names its ci.yml job, its status
 (`check`, `area`) and, when it is not every event's, its `events`/`branch`
 (tools/ci/project.json for the repo-wide checks, the code projects' targets for
-`api:type-check`, `web:build`, …). detect publishes each job's affected tasks
+`api:type-check`, `desktop:build`, …). detect publishes each job's affected tasks
 (`job_tasks`); `runner.py run-job <job>` runs them through `nx_affected.run`: a
 `parallelism: false` target (it rewrites tracked files) first and alone, targets whose
 `metadata.ci` names the same `shares` (the database gates all take the job's one

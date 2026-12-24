@@ -1,0 +1,45 @@
+# Is the newest merge stranded? A master run that ends cancelled while its commit is still
+# master's tip deployed nothing, or not everything, and nothing newer will deploy it. The
+# alerts inside that run can be cancelled with it, so this one runs outside it.
+name: Deploy stranded
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-stranded:
+    name: Deploy stranded
+    if: github.event.workflow_run.conclusion == 'cancelled' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Most cancelled runs were superseded by a merge that ships their changes, and some
+      # deployed everything and lost only a side job.
+      - name: Is the cancelled run's commit the newest one, and not shipped
+        id: check
+        run: bash scripts/ci/changes.sh stranded "$RUN_SHA"
+      - name: Notify - the newest merge is not deployed
+        if: steps.check.outputs.stranded == 'true'
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+          RUN_LINK: ${{ github.event.workflow_run.html_url }}
+          STATE: deploy_blocked
+          SUBJECT: the newest merge may not be live
+          IMPACT: unchanged, but it may still serve an older commit.
+          CAUSE: master's newest CI run was cancelled and no newer one will deploy its changes.
+          ACTION: re-run the cancelled run, or merge again.
+          CLEARS_WHEN: a run on master's newest commit goes green.
+        run: bash scripts/ci/deploy.sh notify

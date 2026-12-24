@@ -121,11 +121,17 @@ def _subscription_status(value: str | None) -> SubscriptionStatus:
         return SubscriptionStatus.PENDING
 
 
+#: A subscription's billing interval in the sellers' word for it; a day or a week is no cycle GAIA sells.
+_CYCLE_OF_INTERVAL: dict[str | None, PlanDuration] = {
+    "Month": PlanDuration.MONTHLY,
+    "Year": PlanDuration.YEARLY,
+}
+
+
 def _price_paid(subscription: SubscriptionDocument) -> SubscriptionPrice | None:
     """Return what this person pays each period; None for a grant nobody pays for."""
     amount = subscription.price_amount or subscription.recurring_pre_tax_amount
-    interval = (subscription.payment_frequency_interval or "").lower()
-    cycle = {"month": PlanDuration.MONTHLY, "year": PlanDuration.YEARLY}.get(interval)
+    cycle = _CYCLE_OF_INTERVAL.get(subscription.payment_frequency_interval)
     if amount is None or subscription.currency is None or cycle is None:
         return None
     return SubscriptionPrice(amount=amount, currency=subscription.currency, billing_cycle=cycle)
@@ -261,7 +267,7 @@ class DodoPaymentService:
 
         # Check for existing active subscription
         existing = await subscription_repository.get_active_for_user(user_id)
-        if existing:
+        if existing and not existing.is_test_purchase:
             raise HTTPException(409, "Active subscription exists")
 
         # Create hosted checkout session (preferred over deprecated subscriptions.create)
@@ -414,7 +420,7 @@ class DodoPaymentService:
                 occurred_at=datetime.now(UTC),
                 data=dodo_snapshot(
                     DodoSubscriptionData.model_validate(
-                        {**updated.model_dump(mode="json"), "cancel_at_next_billing_date": True}
+                        {**updated.model_dump(), "cancel_at_next_billing_date": True}
                     )
                 ),
             )
@@ -639,8 +645,8 @@ class DodoPaymentService:
                 has_ever_subscribed=True,
                 seller=subscription.seller,
                 price=_price_paid(subscription),
-                next_billing_cycle=APPLE_PLAN_OF_PRODUCT.get(subscription.next_product_id or ""),
-                also_paying=other if second else None,
+                next_billing_cycle=APPLE_PLAN_OF_PRODUCT.get(subscription.next_product_id),
+                also_paying=other if second and not second.is_test_purchase else None,
                 plan_type=PlanType.PRO,
                 status=_subscription_status(subscription.status),
             )
@@ -705,7 +711,7 @@ class DodoPaymentService:
             )
             return None
         if subscription.seller is Seller.APPLE:
-            cycle = APPLE_PLAN_OF_PRODUCT.get(subscription.product_id or "")
+            cycle = APPLE_PLAN_OF_PRODUCT.get(subscription.product_id)
             return next(
                 (p for p in plans if p.plan_type is PlanTier.PRO and p.duration is cycle), None
             )

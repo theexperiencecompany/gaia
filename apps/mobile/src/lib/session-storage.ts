@@ -1,5 +1,5 @@
 import * as SecureStore from "expo-secure-store";
-import type { Session } from "./session";
+import { currentSession, type Session, useSessionStore } from "./session";
 
 const SESSION_KEY = "gaia.mobile.session.v1";
 
@@ -21,6 +21,16 @@ export async function readStoredSession(): Promise<Session | null> {
 
 export async function writeStoredSession(session: Session): Promise<void> {
   await SecureStore.setItemAsync(SESSION_KEY, JSON.stringify(session));
+}
+
+/**
+ * Sign out because the server refused this token. A refusal that arrives late, after
+ * someone signed in again, says nothing about who is signed in now.
+ */
+export async function endRefusedSession(token: string): Promise<void> {
+  if (currentSession()?.token !== token) return;
+  useSessionStore.getState().setSignedOut();
+  await deleteStoredSession();
 }
 
 export async function deleteStoredSession(): Promise<void> {

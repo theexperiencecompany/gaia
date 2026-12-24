@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from dodopayments.types import Subscription
@@ -331,7 +332,9 @@ async def test_a_payment_record_holds_no_card_data_or_customer_email(
         pg_engine,
         "SELECT row_to_json(w)::text FROM processed_webhooks w WHERE webhook_id = 'wh_clean'",
     )
-    assert "4242" not in str(row) and "payer@example.com" not in str(row)
+    # Whole values: four digits also turn up by chance inside an id or a timestamp.
+    assert "4242" not in json.loads(str(row)).values()
+    assert "payer@example.com" not in str(row)
 
 
 async def test_a_subscription_event_records_its_owner_and_no_amount(

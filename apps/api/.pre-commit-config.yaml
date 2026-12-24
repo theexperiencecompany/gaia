@@ -29,9 +29,9 @@ repos:
         # interpreter replaces the system python3 (3.9 on macOS crashes ast.parse
         # on the app's 3.10+ syntax). tools/lints/*.py is outside apps/api and
         # cannot be matched here; the root config must guard that side.
-        # Only the staged files: every rule is per-file, and the whole tree took 99s
-        # (CI's custom-lints check still scans it all).
-        entry: mise exec -- uv run --no-project --isolated python ../../tools/lints/run.py
+        # Only the staged files, and only the rules that read just those: the ones that
+        # index the whole app took 17 s of CPU per commit. pre-push and CI run every rule.
+        entry: mise exec -- uv run --no-project --isolated python ../../tools/lints/run.py --staged
         files: ^(app|tests)/.*\.py$
         require_serial: true
         priority: 0

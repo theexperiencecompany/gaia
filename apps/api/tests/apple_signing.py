@@ -18,6 +18,7 @@ from cryptography.x509 import ocsp
 from cryptography.x509.oid import AuthorityInformationAccessOID, NameOID
 import jwt
 
+from app.config.deployment import DeploymentKind, baseline_profile
 from app.services.payments.apple import signed_data
 from app.services.payments.apple.account_token import account_token
 
@@ -137,6 +138,23 @@ def trusted_apple() -> Generator[FakeApple]:
     ):
         yield apple
     signed_data._verifier.cache_clear()
+
+
+@contextmanager
+def local_store(
+    kind: DeploymentKind = DeploymentKind.DEVELOPMENT, *, named: bool = True
+) -> Generator[FakeApple]:
+    """Stand in for Xcode's local store on a deployment of kind; named puts its certificate in the settings."""
+    store = FakeApple()
+    certificate = b64encode(store.leaf.certificate.public_bytes(Encoding.DER)).decode()
+    with (
+        patch.object(type(signed_data.settings), "deployment", baseline_profile(kind)),
+        patch.object(
+            signed_data.settings, "APPLE_LOCAL_STORE_CERTIFICATE", certificate if named else None
+        ),
+        patch.object(signed_data.settings, "APPLE_APP_ID", APP_ID),
+    ):
+        yield store
 
 
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
