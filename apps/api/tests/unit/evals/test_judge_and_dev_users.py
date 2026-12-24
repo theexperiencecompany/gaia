@@ -21,6 +21,7 @@ import pytest
 from scripts.evals.core import judge as judge_mod
 from scripts.evals.core.dev_users import DEFAULT_NAME, dev_client, grant_pro
 from scripts.evals.core.judge import DEFAULT_MAX_ATTEMPTS, criteria_block, judge, simulate
+from scripts.evals.suites.gaia_bench import DevExecutorTransport
 
 pytestmark = pytest.mark.unit
 
@@ -115,3 +116,20 @@ async def test_a_grant_goes_to_the_api_under_test_and_a_refusal_is_raised() -> N
 
     assert str(asked[0].url) == "http://api.test/api/v1/dev/seed"
     assert json.loads(asked[0].content) == {"email": "a@b.example", "pro": True}
+
+
+async def test_a_benchmark_user_is_put_on_a_plan_before_its_question_runs() -> None:
+    """Regression: a free user ran out of searches and page reads mid-question, scored as GAIA's miss."""
+    seen: list[tuple[str, object]] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        seen.append((request.url.path, json.loads(request.content)))
+        return httpx.Response(201, json={})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as client:
+        await DevExecutorTransport(dataset_available=True)._mint_user(client, "b@evals.local")
+
+    assert seen == [
+        ("/api/v1/dev/users", {"email": "b@evals.local"}),
+        ("/api/v1/dev/seed", {"email": "b@evals.local", "pro": True}),
+    ]
