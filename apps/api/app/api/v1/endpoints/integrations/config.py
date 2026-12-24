@@ -161,8 +161,6 @@ async def connect_integration_endpoint(
 ) -> ConnectIntegrationResponse:
     """Connect an integration for the current user, returning the next-step action."""
     user_id = user.user_id
-    if not user_id:
-        raise HTTPException(status_code=400, detail="User ID not found")
 
     log.set(
         operation="connect_integration",

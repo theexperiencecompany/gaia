@@ -412,6 +412,12 @@ async def _publish_edition(run: Run, pool: FactPool, laid: Laid, composed: Compo
             week=count_week(clock, completed, reads.calendar.events) if spec.recaps_week else None,
         )
     )
+    shown = [
+        seen
+        for picked in laid.chosen.picked
+        for _, c in picked
+        if (seen := sighting(c)) is not None
+    ]
     await publish(
         user,
         clock,
@@ -424,12 +430,7 @@ async def _publish_edition(run: Run, pool: FactPool, laid: Laid, composed: Compo
             held_ids=_carried(reads.gathered),
             draws=edition.draws,
             # Shown whether its message named it or not.
-            shown=[
-                seen
-                for picked in laid.chosen.picked
-                for _, c in picked
-                if (seen := sighting(c)) is not None
-            ],
+            shown=shown,
             settlement=standing.settlement(),
         ),
     )

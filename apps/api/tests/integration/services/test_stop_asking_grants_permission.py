@@ -93,7 +93,7 @@ def store() -> Iterator[UserStore]:
         patch("app.services.hil.gate.get_all_instructions", new=AsyncMock(return_value={})),
         patch("app.services.hil.gate.get_account_record", new=AsyncMock(return_value=None)),
         patch("app.services.hil.gate.record_approval_requested", new=AsyncMock()),
-        patch("app.services.hil.gate.announce_approval", new=AsyncMock()),
+        patch("app.services.hil.gate.announce_approval", autospec=True),
         patch("app.services.hil.gate.new_approval_id", return_value="ap_abc1234567"),
         patch("app.services.hil.gate.JevIntentJudge", new=PermissionReadingJudge),
     ):

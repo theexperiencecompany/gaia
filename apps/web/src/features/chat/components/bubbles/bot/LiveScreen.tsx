@@ -41,7 +41,7 @@ export function LiveScreen({ live, interactive }: Readonly<LiveScreenProps>) {
         {!interactive && <AgentCursor cursor={live.cursor} />}
       </div>
       {live.status !== "live" && (
-        <div className="flex items-center gap-2 px-3 py-2 text-xs text-zinc-400">
+        <div className="flex items-center gap-2 px-3 py-2 text-xs text-ink-muted">
           {live.status === "connecting" && (
             <Spinner size="sm" color="current" />
           )}
@@ -73,7 +73,7 @@ const KeyboardInput = memo(function KeyboardInput({
       tabIndex={-1}
       aria-label="Type into the live browser"
       // 16px stops iOS zooming on focus.
-      className="pointer-events-none absolute top-0 left-0 size-px text-[16px] opacity-0"
+      className="pointer-events-none absolute top-0 left-0 size-px text-base opacity-0"
     />
   );
 });

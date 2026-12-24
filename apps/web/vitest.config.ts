@@ -70,6 +70,8 @@ export default defineConfig({
     // One box, eight neighbouring lanes: tests at tens of ms idle cross 5s
     // under load. 20s still fails a real hang.
     testTimeout: 20_000,
+    // Some set up by loading the whole Next config, which takes over 10s on a busy machine.
+    hookTimeout: 60_000,
     setupFiles: ["./vitest.setup.ts"],
     reporters: ["verbose"],
     // NEXT_PUBLIC_API_BASE_URL: the api client validates it at module load.

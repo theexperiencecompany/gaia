@@ -22,23 +22,21 @@ export const tabsVariants = tv({
     variant: {
       solid: {
         base: "gap-0",
-        tabList: "w-fit min-w-0 gap-2 rounded-xl bg-zinc-800 p-1",
-        tabIndicator:
-          "rounded-lg bg-zinc-700 shadow-[0_0_5px_0_rgb(0_0_0/0.05),0_2px_10px_0_rgb(0_0_0/0.2),inset_0_0_1px_0_rgb(255_255_255/0.15)]",
+        tabList: "w-fit min-w-0 gap-2 rounded-xl bg-card p-1",
+        tabIndicator: "rounded-lg bg-control",
         tabPanel: "mt-0 px-1 py-3",
       },
       light: {
         base: "gap-0",
         tabList: "w-fit min-w-0 gap-2 rounded-xl bg-transparent p-1",
-        tabIndicator:
-          "rounded-lg bg-zinc-700 shadow-[0_0_5px_0_rgb(0_0_0/0.05),0_2px_10px_0_rgb(0_0_0/0.2),inset_0_0_1px_0_rgb(255_255_255/0.15)]",
+        tabIndicator: "rounded-lg bg-control",
         tabPanel: "mt-0 px-1 py-3",
       },
       underlined: {
         base: "gap-0",
         tabList: "w-fit min-w-0 gap-2 rounded-xl bg-transparent p-1",
         tabIndicator:
-          "start-[10%] top-auto bottom-0 h-[2px] w-[80%] rounded-none bg-foreground shadow-[0_1px_0px_0_rgba(0,0,0,0.05)]",
+          "start-[10%] top-auto bottom-0 h-0.5 w-[80%] rounded-none bg-foreground shadow-none",
         tabPanel: "mt-0 px-1 py-3",
       },
     },

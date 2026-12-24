@@ -41,7 +41,7 @@ export default async function About() {
   return (
     <>
       <JsonLd data={aboutPageSchema} />
-      <div className="flex min-h-screen w-screen justify-center bg-black px-6 py-28">
+      <div className="flex min-h-screen w-screen justify-center bg-background px-6 py-28">
         <div className="fixed top-0 left-0 z-0 flex h-screen w-full items-center justify-center opacity-5">
           <Image
             src="/images/logos/logo.webp"
@@ -72,7 +72,7 @@ export default async function About() {
                 height={80}
               />
             </div>
-            <div className="prose prose-zinc dark:prose-invert max-w-2xl">
+            <div className="max-w-2xl">
               <ReactMarkdown
                 components={{
                   h1: ({ children }) => (
@@ -91,7 +91,7 @@ export default async function About() {
                     </h3>
                   ),
                   p: ({ children }) => (
-                    <p className="mb-4 text-left text-lg font-light tracking-tight text-zinc-300">
+                    <p className="mb-4 text-left text-lg font-light tracking-tight text-ink-body">
                       {children}
                     </p>
                   ),
@@ -101,7 +101,7 @@ export default async function About() {
                     </ul>
                   ),
                   li: ({ children }) => (
-                    <li className="text-zinc-300">{children}</li>
+                    <li className="text-ink-body">{children}</li>
                   ),
                   strong: ({ children }) => (
                     <strong className="font-semibold text-foreground">
@@ -134,7 +134,7 @@ export default async function About() {
                 />
               ))}
             </div>
-            <div className="text-zinc-400">
+            <div className="text-ink-muted">
               Founders, The Experience Company
             </div>
           </div>

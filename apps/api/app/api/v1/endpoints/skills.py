@@ -63,11 +63,6 @@ router = APIRouter(prefix="/skills")
 
 def _get_user_id(user: AuthenticatedUser = Depends(get_current_user)) -> str:
     user_id = user.user_id
-    if not user_id:
-        raise HTTPException(
-            status_code=http_status.HTTP_401_UNAUTHORIZED,
-            detail="User not authenticated",
-        )
     return user_id
 
 

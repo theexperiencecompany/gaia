@@ -62,7 +62,7 @@ export {
   DEFAULT_HIL_MODE,
   formatApprovalAge,
   isSettled,
-  RECONFIRM_AGE_SECONDS,
+  needsReconfirm,
   toolAsks,
   toolOverrideValue,
 } from "./approvals";

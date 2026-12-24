@@ -84,7 +84,7 @@ function DrivingGlow({ visible }: Readonly<{ visible: boolean }>) {
           key="glow"
           data-testid="live-driving-glow"
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 shadow-[inset_0_0_48px_8px_color-mix(in_oklab,var(--accent)_55%,transparent)] ring-2 ring-inset ring-accent/60"
+          className="pointer-events-none absolute inset-0 inset-shadow-glow ring-2 ring-inset ring-accent"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -111,7 +111,7 @@ function FloatingBar({
       dragConstraints={areaRef}
       dragElastic={0}
       dragMomentum={false}
-      className="pointer-events-auto flex max-w-full cursor-grab touch-none items-center gap-3 rounded-2xl bg-zinc-900/90 py-2 pr-2 pl-3.5 shadow-lg backdrop-blur-md active:cursor-grabbing"
+      className="pointer-events-auto flex max-w-full cursor-grab touch-none items-center gap-3 rounded-2xl bg-glass py-2 pr-2 pl-3.5 backdrop-blur-md active:cursor-grabbing"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={FADE}
@@ -135,7 +135,7 @@ function DockedBar({
   return (
     <div
       role="status"
-      className="flex shrink-0 flex-col gap-3 rounded-t-2xl bg-zinc-900 px-4 pt-3.5 pb-[max(1rem,env(safe-area-inset-bottom))]"
+      className="flex shrink-0 flex-col gap-3 rounded-t-2xl bg-card px-4 pt-3.5 pb-4"
     >
       <div className="flex items-center gap-3">
         {held && <WhoHoldsIt control={held} />}
@@ -158,7 +158,7 @@ function WhoHoldsIt({ control }: Readonly<{ control: HeldControl }>) {
       <div className="min-w-0 select-none">
         <p
           title={control.title}
-          className="truncate text-sm font-semibold text-zinc-100"
+          className="truncate text-sm font-semibold text-ink"
         >
           {control.title}
         </p>

@@ -30,6 +30,9 @@ from app.services.onboarding.welcome_copy import (
 )
 from shared.py.conversation_wire import ToolDataEntry
 
+YOU_ARE = "you're "
+
+
 INTEGRATIONS_PATH = "/integrations"
 GMAIL_INTEGRATION_ID = "gmail"
 CALENDAR_INTEGRATION_ID = "googlecalendar"
@@ -52,12 +55,12 @@ _VOWELS = ("a", "e", "i", "o", "u")
 #: A typed sentence turned to the second person: "I run a bakery" reads
 #: "you run a bakery", "I'm a plumber" reads "you're a plumber".
 _FIRST_PERSON_TO_SECOND: tuple[tuple[str, str], ...] = (
-    ("i'm ", "you're "),
-    ("i’m ", "you're "),
+    ("i'm ", YOU_ARE),
+    ("i’m ", YOU_ARE),
     ("i am ", "you are "),
     ("i ", "you "),
-    ("we're ", "you're "),
-    ("we’re ", "you're "),
+    ("we're ", YOU_ARE),
+    ("we’re ", YOU_ARE),
     ("we ", "you "),
 )
 

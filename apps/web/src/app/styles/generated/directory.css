@@ -72,7 +72,6 @@
 @source "../../../stores/composerStore.ts";
 @source "../../../stores/loginModalStore.ts";
 @source "../../../stores/uiStore.ts";
-@source "../../../utils/colorUtils.ts";
 @source "../../../utils/formatters.ts";
 @source "../../../utils/iconTilt.ts";
 @source "../../../utils/seoUtils.ts";
@@ -95,6 +94,7 @@
 @source "../../../components/navigation/NavbarLinks.tsx";
 @source "../../../components/navigation/NavbarMenu.tsx";
 @source "../../../components/navigation/SkipToContentLink.tsx";
+@source "../../../components/navigation/StatusBadge.tsx";
 @source "../../../components/seo/DocsGuidesSection.tsx";
 @source "../../../components/seo/FAQAccordion.tsx";
 @source "../../../components/seo/HubPageNav.tsx";
@@ -108,6 +108,7 @@
 @source "../../../components/shared/GaiaButton.tsx";
 @source "../../../components/shared/GaiaListBoxItem.tsx";
 @source "../../../components/shared/GaiaSelectValue.tsx";
+@source "../../../components/shared/GaiaWordmark.tsx";
 @source "../../../components/shared/HydrateOnVisible.tsx";
 @source "../../../components/shared/icons.tsx";
 @source "../../../components/shared/LinkButton.tsx";
@@ -119,6 +120,7 @@
 @source "../../../components/ui/button-variants.ts";
 @source "../../../components/ui/button.tsx";
 @source "../../../components/ui/context-menu.tsx";
+@source "../../../components/ui/GlowBackdrop.tsx";
 @source "../../../components/ui/GrainOverlay.tsx";
 @source "../../../components/ui/raised-button.tsx";
 @source "../../../components/ui/sheet.tsx";
@@ -145,6 +147,8 @@
 @source "../../../lib/docs-links/index.ts";
 @source "../../../lib/electron/api.ts";
 @source "../../../lib/pageMarkdown/markdownPath.ts";
+@source "../../../lib/theme/bootScript.ts";
+@source "../../../lib/theme/theme.ts";
 @source "../../../../../../libs/shared/ts/src/analytics/identity.ts";
 @source "../../../../../../libs/shared/ts/src/api/apiClient.ts";
 @source "../../../../../../libs/shared/ts/src/api/apiError.ts";
@@ -158,6 +162,7 @@
 @source "../../../../../../libs/shared/ts/src/cards/accordionVariants.ts";
 @source "../../../../../../libs/shared/ts/src/cards/brand-icons.tsx";
 @source "../../../../../../libs/shared/ts/src/cards/favicon.ts";
+@source "../../../../../../libs/shared/ts/src/cards/surface.ts";
 @source "../../../../../../libs/shared/ts/src/cards/tone.ts";
 @source "../../../../../../libs/shared/ts/src/chat/approvalCopy.ts";
 @source "../../../../../../libs/shared/ts/src/chat/approvals.ts";
@@ -313,6 +318,7 @@
 @source "../../../features/chat/components/code-block/DownloadButton.tsx";
 @source "../../../features/chat/components/code-block/FlowchartPreview.tsx";
 @source "../../../features/chat/components/code-block/languageIcons.ts";
+@source "../../../features/chat/components/code-block/lightCodeTheme.ts";
 @source "../../../features/chat/components/code-block/MermaidCode.tsx";
 @source "../../../features/chat/components/code-block/MermaidTabs.tsx";
 @source "../../../features/chat/components/code-block/StandardCodeBlock.tsx";

@@ -1,3 +1,5 @@
+import { surfaceVariants } from "@shared/cards/surface";
+
 const CLIENTS = [
   {
     id: "pf-1",
@@ -44,43 +46,43 @@ const CLIENTS = [
 ];
 
 const STATUS_DOT_COLORS: Record<string, string> = {
-  green: "bg-emerald-400",
-  red: "bg-red-400",
-  yellow: "bg-amber-400",
+  green: "bg-success",
+  red: "bg-danger",
+  yellow: "bg-warning",
 };
 
 export default function PortfolioBriefCard() {
   return (
-    <div className="rounded-2xl bg-zinc-800 p-4">
+    <div className={surfaceVariants()}>
       <div className="mb-3 flex items-center justify-between">
-        <span className="text-sm font-medium text-zinc-100">
+        <span className="text-sm font-medium text-ink">
           Portfolio Brief: Thursday, March 6
         </span>
-        <span className="text-[11px] text-zinc-500">6 active clients</span>
+        <span className="text-2xs text-ink-faint">6 active clients</span>
       </div>
       <div>
         {CLIENTS.map((client) => (
           <div
             key={client.id}
-            className="flex items-center gap-2.5 border-b border-zinc-700/40 py-2 last:border-0"
+            className="flex items-center gap-2.5 border-b border-line-strong py-2 last:border-0"
           >
             <div
               className={`h-2 w-2 shrink-0 rounded-full ${STATUS_DOT_COLORS[client.status]}`}
             />
-            <span className="w-20 shrink-0 text-xs font-medium text-zinc-200">
+            <span className="w-20 shrink-0 text-xs font-medium text-ink">
               {client.name}
             </span>
-            <span className="flex-1 text-xs text-zinc-400">
+            <span className="flex-1 text-xs text-ink-muted">
               {client.statusText}
             </span>
-            <span className="shrink-0 text-[10px] text-zinc-500">
+            <span className="shrink-0 text-3xs text-ink-faint">
               {client.action}
             </span>
           </div>
         ))}
       </div>
-      <div className="mt-2 border-t border-zinc-800 pt-2">
-        <p className="text-[11px] text-zinc-500">
+      <div className="mt-2 border-t border-line pt-2">
+        <p className="text-2xs text-ink-faint">
           2 client calls today · 1 proposal due EOD · 3 invoices outstanding
         </p>
       </div>

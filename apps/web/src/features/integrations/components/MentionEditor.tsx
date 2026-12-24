@@ -35,7 +35,7 @@ interface MentionEditorProps {
 
 const EDITOR_TEXT = "px-3.5 py-3 text-sm leading-8";
 const DEFAULT_WRAPPER =
-  "relative rounded-2xl border border-zinc-800 bg-zinc-800/40 transition-colors focus-within:border-zinc-700";
+  "relative rounded-2xl border border-line bg-panel transition-colors focus-within:border-line-strong";
 const DEFAULT_SURFACE = "max-h-80 min-h-60";
 
 /**
@@ -89,7 +89,7 @@ export const MentionEditor = ({
     immediatelyRender: false,
     editorProps: {
       attributes: {
-        class: `block w-full overflow-y-auto whitespace-pre-wrap break-words text-zinc-100 caret-zinc-100 outline-none [&_p]:m-0 ${surfaceClass} ${textClass}`,
+        class: `block w-full overflow-y-auto whitespace-pre-wrap break-words text-ink caret-ink outline-none [&_p]:m-0 ${surfaceClass} ${textClass}`,
       },
     },
     onUpdate: ({ editor: instance }) => {
@@ -133,7 +133,7 @@ export const MentionEditor = ({
       {value.trim() === "" && (
         <div
           aria-hidden="true"
-          className={`pointer-events-none absolute inset-0 whitespace-pre-wrap text-zinc-400 ${textClass}`}
+          className={`pointer-events-none absolute inset-0 whitespace-pre-wrap text-ink-muted ${textClass}`}
         >
           {placeholder}
         </div>

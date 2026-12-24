@@ -350,10 +350,12 @@ class TurnReader:
         if first is not None and first.follow_up_actions:
             self._turn.follow_up_actions = list(first.follow_up_actions)
         tool_data = self._cards()
+        replies = [text for r in own if (text := self._text(r))]
+        delivered = [text for r in self._written_up() if (text := self._text(r))]
         return self._turn.model_copy(
             update={
-                "reply": "\n".join(text for r in own if (text := self._text(r))) or NO_TEXT_REPLY,
-                "delivered": [text for r in self._written_up() if (text := self._text(r))],
+                "reply": "\n".join(replies) or NO_TEXT_REPLY,
+                "delivered": delivered,
                 "tool_data": tool_data,
                 "tools": [
                     name

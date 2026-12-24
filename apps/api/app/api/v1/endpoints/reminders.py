@@ -32,6 +32,10 @@ from app.utils.errors import AppError
 from app.utils.schedule import InvalidScheduleError, schedule_rejection
 from shared.py.wide_events import ReminderContext, log
 
+USER_NOT_AUTHENTICATED = "User not authenticated"
+UPDATED_REMINDER_MISSING = "Failed to retrieve updated reminder"
+
+
 _CRON_PREVIEW_RUNS = 5
 
 router = APIRouter(prefix="/reminders")
@@ -75,12 +79,6 @@ async def create_reminder_endpoint(
     """
     try:
         user_id = user.user_id
-        if not user_id:
-            raise HTTPException(
-                status_code=http_status.HTTP_401_UNAUTHORIZED,
-                detail="User not authenticated",
-            )
-
         log.set(
             user={"id": user_id},
             reminder=ReminderContext(operation="create"),
@@ -141,12 +139,6 @@ async def get_reminder_endpoint(
     """
     try:
         user_id = user.user_id
-        if not user_id:
-            raise HTTPException(
-                status_code=http_status.HTTP_401_UNAUTHORIZED,
-                detail="User not authenticated",
-            )
-
         log.set(
             user={"id": user_id},
             reminder=ReminderContext(operation="get", id=reminder_id),
@@ -202,12 +194,6 @@ async def update_reminder_endpoint(
     """
     try:
         user_id = user.user_id
-        if not user_id:
-            raise HTTPException(
-                status_code=http_status.HTTP_401_UNAUTHORIZED,
-                detail="User not authenticated",
-            )
-
         log.set(
             user={"id": user_id},
             reminder=ReminderContext(operation="update", id=reminder_id),
@@ -231,7 +217,7 @@ async def update_reminder_endpoint(
         if not updated_reminder:
             raise HTTPException(
                 status_code=http_status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Failed to retrieve updated reminder",
+                detail=UPDATED_REMINDER_MISSING,
             )
 
         log.set(reminder=_reminder_context("update", updated_reminder))
@@ -270,12 +256,6 @@ async def cancel_reminder_endpoint(
     """
     try:
         user_id = user.user_id
-        if not user_id:
-            raise HTTPException(
-                status_code=http_status.HTTP_401_UNAUTHORIZED,
-                detail="User not authenticated",
-            )
-
         log.set(
             user={"id": user_id},
             reminder=ReminderContext(operation="delete", id=reminder_id),
@@ -328,12 +308,6 @@ async def list_reminders_endpoint(
     """
     user_id = user.user_id
     try:
-        if not user_id:
-            raise HTTPException(
-                status_code=http_status.HTTP_401_UNAUTHORIZED,
-                detail="User not authenticated",
-            )
-
         log.set(
             user={"id": user_id},
             reminder=ReminderContext(operation="list"),
@@ -407,12 +381,6 @@ async def pause_reminder_endpoint(
     """
     try:
         user_id = user.user_id
-        if not user_id:
-            raise HTTPException(
-                status_code=http_status.HTTP_401_UNAUTHORIZED,
-                detail="User not authenticated",
-            )
-
         log.set(user={"id": user_id}, reminder={"id": reminder_id})
 
         success = await reminder_scheduler.pause(reminder_id, user_id=user_id)
@@ -427,7 +395,7 @@ async def pause_reminder_endpoint(
         if not updated_reminder:
             raise HTTPException(
                 status_code=http_status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Failed to retrieve updated reminder",
+                detail=UPDATED_REMINDER_MISSING,
             )
 
         return ReminderResponse.model_validate(updated_reminder)
@@ -466,12 +434,6 @@ async def resume_reminder_endpoint(
     """
     try:
         user_id = user.user_id
-        if not user_id:
-            raise HTTPException(
-                status_code=http_status.HTTP_401_UNAUTHORIZED,
-                detail="User not authenticated",
-            )
-
         log.set(user={"id": user_id}, reminder={"id": reminder_id})
 
         # Check if reminder exists and user owns it
@@ -503,7 +465,7 @@ async def resume_reminder_endpoint(
         if not updated_reminder:
             raise HTTPException(
                 status_code=http_status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Failed to retrieve updated reminder",
+                detail=UPDATED_REMINDER_MISSING,
             )
 
         return ReminderResponse(**updated_reminder.model_dump())

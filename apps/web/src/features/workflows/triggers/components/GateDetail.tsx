@@ -63,12 +63,12 @@ export function GateDetail({
     <div className="flex w-full flex-col gap-4 px-1.5 py-3">
       {draft === null ? (
         <div className="flex flex-col gap-1">
-          <p className="text-sm leading-snug text-pretty text-zinc-200">
+          <p className="text-sm leading-snug text-pretty text-ink">
             {gateSentence(condition)}
           </p>
           {(editedByUser || editable) && (
             <div className="flex min-h-6 items-center justify-between gap-2">
-              <span className="text-xs text-zinc-500">
+              <span className="text-xs text-ink-faint">
                 {editedByUser && GATE_EDITED_BY_USER}
               </span>
               {editable && (
@@ -76,7 +76,7 @@ export function GateDetail({
                   size="sm"
                   variant="ghost"
                   tone="muted"
-                  hoverTone="bright"
+                  hoverTone="ink"
                   inset="tight"
                   aria-label={GATE_EDIT_LABEL}
                   className="h-6 min-w-0 text-xs"
@@ -127,8 +127,8 @@ export function GateDetail({
 
       <div className="flex items-start justify-between gap-3">
         <div className="flex flex-col gap-0.5">
-          <span className="text-sm text-zinc-200">{copy.switchLabel}</span>
-          <span className="text-xs text-zinc-500">{copy.switchHelper}</span>
+          <span className="text-sm text-ink">{copy.switchLabel}</span>
+          <span className="text-xs text-ink-faint">{copy.switchHelper}</span>
         </div>
         <Switch
           size="sm"

@@ -1,6 +1,7 @@
 "use client";
 
 import { Download01Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useInView } from "motion/react";
 import * as m from "motion/react-m";
 import { useRef } from "react";
@@ -86,7 +87,7 @@ export default function MarketplaceDemo() {
           initial={{ opacity: 0, y: 16 }}
           animate={inView ? { opacity: 1, y: 0 } : { opacity: 0, y: 16 }}
           transition={{ duration: 0.4, delay: index * 0.08, ease: "easeOut" }}
-          className="rounded-2xl bg-zinc-800 p-4 flex flex-col gap-2.5"
+          className={surfaceVariants({ className: "flex flex-col gap-2.5" })}
         >
           {/* Header */}
           <div className="flex items-start gap-3">
@@ -99,19 +100,19 @@ export default function MarketplaceDemo() {
             </div>
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-sm font-semibold text-zinc-100">
+                <span className="text-sm font-semibold text-ink">
                   {card.name}
                 </span>
-                <span className="rounded-full bg-zinc-700/60 px-2 py-0.5 text-[10px] text-zinc-400 shrink-0">
+                <span className="rounded-full bg-control px-2 py-0.5 text-3xs text-ink-muted shrink-0">
                   {card.category}
                 </span>
               </div>
-              <p className="text-[11px] text-zinc-500 mt-0.5">{card.creator}</p>
+              <p className="text-2xs text-ink-faint mt-0.5">{card.creator}</p>
             </div>
           </div>
 
           {/* Description */}
-          <p className="text-xs text-zinc-400 leading-relaxed">
+          <p className="text-xs text-ink-muted leading-relaxed">
             {card.description}
           </p>
 
@@ -121,20 +122,20 @@ export default function MarketplaceDemo() {
               {card.tags.map((tag) => (
                 <span
                   key={tag}
-                  className="rounded-md bg-zinc-700/50 px-1.5 py-0.5 text-[10px] text-zinc-500"
+                  className="rounded-md bg-control px-1.5 py-0.5 text-3xs text-ink-faint"
                 >
                   {tag}
                 </span>
               ))}
             </div>
             <div className="flex items-center gap-3">
-              <span className="text-[11px] text-zinc-500 flex items-center gap-1">
+              <span className="text-2xs text-ink-faint flex items-center gap-1">
                 <Download01Icon className="size-3" />
                 {card.clones}
               </span>
               <button
                 type="button"
-                className="rounded-lg bg-[#00bbff]/10 text-[#00bbff] text-xs px-3 py-1 font-medium hover:bg-[#00bbff]/20 transition-colors"
+                className="rounded-lg bg-accent-soft text-accent text-xs px-3 py-1 font-medium transition-colors hover:bg-accent-soft-hover"
               >
                 Install
               </button>
