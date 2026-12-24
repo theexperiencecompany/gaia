@@ -1,5 +1,5 @@
-import * as fs from "fs";
-import * as path from "path";
+import * as fs from "node:fs";
+import * as path from "node:path";
 import { runInteractiveCommand } from "../../lib/child-process.js";
 import { DEV_PID_FILE } from "../../lib/dev-processes.js";
 import { detectSetupMode, findRepoRoot } from "../../lib/install-root.js";

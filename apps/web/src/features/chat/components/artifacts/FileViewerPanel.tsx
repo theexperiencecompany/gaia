@@ -94,7 +94,7 @@ export default function FileViewerPanel({
     link.rel = "noopener";
     document.body.appendChild(link);
     link.click();
-    document.body.removeChild(link);
+    link.remove();
     if (objectUrl) URL.revokeObjectURL(objectUrl);
   }, [content, contentType, fileUrl, filename, isImage]);
 

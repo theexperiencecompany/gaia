@@ -50,7 +50,7 @@ export default function ChatBubble_Actions_Image({
       downloadLink.click();
 
       // Cleanup
-      document.body.removeChild(downloadLink);
+      downloadLink.remove();
       window.URL.revokeObjectURL(blobUrl);
     } catch (error) {
       console.error("Error downloading image:", error);
