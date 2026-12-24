@@ -208,7 +208,6 @@ export default function WorkflowModalDialog({
                 and the Steps panel doesn't clip. */}
             <Modal.Dialog
               className={overlayVariants({
-                surface: "secondary",
                 className: isTwoColumn
                   ? modalVariants({
                       inset: "none",

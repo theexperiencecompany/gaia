@@ -2,6 +2,7 @@
 
 import { ONE_CLICK_WORKFLOW_DELIVERY } from "@gaia/shared";
 import { PlayIcon, UserCircle02Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { getToolDisplayName } from "@shared/icons";
 import { formatCompactNumber } from "@shared/utils";
 import Image from "next/image";
@@ -20,10 +21,7 @@ import type {
   Workflow,
 } from "@/features/workflows/api/workflowApi";
 import WorkflowSteps from "@/features/workflows/components/shared/WorkflowSteps";
-import {
-  DEFAULT_WORKFLOW_ICON_COLOR,
-  WORKFLOW_ICON_BG_ALPHA,
-} from "@/features/workflows/constants/workflowIconStyle";
+import { DEFAULT_WORKFLOW_ICON_COLOR } from "@/features/workflows/constants/workflowIconStyle";
 import { useWorkflowCreation } from "@/features/workflows/hooks/useWorkflowCreation";
 import { getTriggerDisplayInfo } from "@/features/workflows/triggers/utils";
 import { resolveCreatorAvatar } from "@/features/workflows/utils/creator";
@@ -93,8 +91,8 @@ function renderHeroIcon(
   const color = iconColor ?? DEFAULT_WORKFLOW_ICON_COLOR;
   return (
     <div
-      className="flex size-12 shrink-0 items-center justify-center rounded-xl"
-      style={{ backgroundColor: `${color}${WORKFLOW_ICON_BG_ALPHA}` }}
+      className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-picked-soft"
+      style={{ "--picked": color }}
     >
       {iconElement}
     </div>
@@ -120,18 +118,16 @@ function deriveCreatorInfo(
     communityWorkflow &&
     "creator" in communityWorkflow &&
     communityWorkflow.creator;
-  const creatorName = hasCreatorObject
-    ? communityWorkflow.creator?.name
-    : communityWorkflow?.created_by
-      ? "Community Member"
-      : communityWorkflow
-        ? "GAIA Team"
-        : undefined;
+  let creatorName: string | undefined;
+  if (hasCreatorObject) creatorName = communityWorkflow.creator?.name;
+  else if (communityWorkflow?.created_by) creatorName = "Community Member";
+  else if (communityWorkflow) creatorName = "GAIA Team";
+  const creatorById = communityWorkflow?.created_by
+    ? { id: communityWorkflow.created_by }
+    : null;
   const creatorRecord = hasCreatorObject
     ? communityWorkflow.creator
-    : communityWorkflow?.created_by
-      ? { id: communityWorkflow.created_by }
-      : null;
+    : creatorById;
 
   return {
     creatorName,
@@ -202,7 +198,7 @@ function UseCaseMetaInfo({
                   loading="eager"
                 />
               ) : (
-                <UserCircle02Icon className="h-6 w-6 text-zinc-300" />
+                <UserCircle02Icon className="h-6 w-6 text-ink-body" />
               )}
             </div>
           }
@@ -228,7 +224,7 @@ function UseCaseMetaInfo({
       )}
 
       <MetaInfoCard
-        icon={<PlayIcon className="h-7 w-7 text-zinc-400" />}
+        icon={<PlayIcon className="h-7 w-7 text-ink-muted" />}
         label="Total runs"
         value={runCountText}
       />
@@ -401,11 +397,17 @@ export default function UseCaseDetailClient({
         }
         detailedContent={
           workflowPrompt ? (
-            <div className="h-full rounded-3xl bg-zinc-900 p-6">
-              <div className="mb-2 text-sm font-medium text-zinc-500">
+            <div
+              className={surfaceVariants({
+                tone: "panel",
+                size: "lg",
+                className: "h-full",
+              })}
+            >
+              <div className="mb-2 text-sm font-medium text-ink-faint">
                 Prompt
               </div>
-              <p className="whitespace-pre-wrap text-zinc-300">
+              <p className="whitespace-pre-wrap text-ink-body">
                 {workflowPrompt}
               </p>
             </div>
@@ -414,8 +416,15 @@ export default function UseCaseDetailClient({
         steps={
           steps && steps.length > 0 ? (
             <div className="w-fit shrink-0">
-              <div className="sticky top-8 rounded-3xl bg-zinc-900 p-6 pb-2">
-                <h2 className="mb-2 text-sm font-medium text-zinc-500">
+              <div
+                className={surfaceVariants({
+                  tone: "panel",
+                  size: "lg",
+                  pad: "none",
+                  className: "sticky top-8 p-6 pb-2",
+                })}
+              >
+                <h2 className="mb-2 text-sm font-medium text-ink-faint">
                   Steps
                 </h2>
                 <WorkflowSteps steps={stepsFormatted || []} size="large" />

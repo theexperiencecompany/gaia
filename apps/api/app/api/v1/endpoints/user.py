@@ -23,7 +23,7 @@ from app.config.workos import get_workos_client, with_shared_signing_keys
 from app.constants.auth import WOS_SESSION_COOKIE
 from app.constants.log_tags import LogTag
 from app.db.repositories.users import user_repository
-from app.models.chat_channel_models import ChannelPriorityList
+from app.models.chat_channel_models import ChannelPriorityList, ChatChannelOrder
 from app.models.quiet_hours_models import QuietHours
 from app.models.user_models import (
     AuthenticatedUser,
@@ -40,7 +40,7 @@ from app.schemas.errors import error_responses
 from app.services.account_fs import schedule_account_sync
 from app.services.analytics_service import capture
 from app.services.delivery.chat_channel import (
-    get_chat_channel_priority,
+    read_channel_order,
     set_chat_channel_priority,
 )
 from app.services.mobile_device_service import sign_out_phone
@@ -61,6 +61,10 @@ from shared.py.analytics import UserId
 from shared.py.analytics.catalog.auth import UserLoggedOut
 from shared.py.analytics.catalog.settings import ProfileUpdated
 from shared.py.wide_events import log
+
+PROFILE_UPDATED = "profile updated"
+LOGGED_OUT = "logged out"
+
 
 router = APIRouter()
 
@@ -159,7 +163,7 @@ async def update_me(
         for field, changed in (("name", name is not None), ("picture", picture_upload is not None))
         if changed
     ]
-    log.audit("profile updated", actor=user_id, changed_fields=changed_fields)
+    log.audit(PROFILE_UPDATED, actor=user_id, changed_fields=changed_fields)
     capture(
         UserId(user_id),
         ProfileUpdated(
@@ -189,7 +193,7 @@ async def update_user_name(
             raise HTTPException(status_code=400, detail="Invalid user ID")
 
         updated_user = await update_user_profile(user_id=user_id, name=name)
-        log.audit("profile updated", actor=user_id, changed_fields=["name"])
+        log.audit(PROFILE_UPDATED, actor=user_id, changed_fields=["name"])
         capture(UserId(user_id), ProfileUpdated(changed_field_count=1))
         log.set(outcome="success")
         return updated_user
@@ -238,7 +242,7 @@ async def update_user_timezone(
         await set_user_timezone(user_id, user_timezone.strip())
 
         schedule_account_sync(user_id)
-        log.audit("profile updated", actor=user_id, changed_fields=["timezone"])
+        log.audit(PROFILE_UPDATED, actor=user_id, changed_fields=["timezone"])
         capture(UserId(user_id), ProfileUpdated(changed_field_count=1))
         log.set(outcome="success")
         return UpdateTimezoneResponse(
@@ -354,7 +358,7 @@ async def update_holo_card_colors(
             raise HTTPException(status_code=404, detail="User not found")
 
         log.audit(
-            "profile updated",
+            PROFILE_UPDATED,
             actor=user_id,
             changed_fields=["overlay_color", "overlay_opacity"],
         )
@@ -404,14 +408,14 @@ async def logout(
         log.set(operation="logout")
         await sign_out_phone(phone_token)
         capture(UserId(user.user_id), UserLoggedOut())
-        log.audit("logged out", actor=user.user_id, mode="phone")
+        log.audit(LOGGED_OUT, actor=user.user_id, mode="phone")
         return LogoutResponse(logout_url=None)
     # Local mode: no hosted session to revoke; the JWT dies with the cookie.
     # This route still passes the auth middleware, so a valid session is
     # required to reach this point.
     if settings.deployment.local_auth:
         log.set(operation="logout")
-        log.audit("logged out", actor=user.user_id, mode="local")
+        log.audit(LOGGED_OUT, actor=user.user_id, mode="local")
         # No logout_url: there is no hosted logout page, so the client stays put
         # and drops its state. The cookie still dies here, not client-side.
         clear_session_cookie(response, request, name=LOCAL_SESSION_COOKIE)
@@ -457,7 +461,7 @@ async def logout(
             else await asyncio.to_thread(session.get_logout_url)
         )
 
-        log.audit("logged out", actor=user_id)
+        log.audit(LOGGED_OUT, actor=user_id)
 
         clear_session_cookie(response, request, name=WOS_SESSION_COOKIE)
 
@@ -478,30 +482,26 @@ async def logout(
 @router.get("/chat-channel-priority")
 async def read_chat_channel_priority(
     user_id: Annotated[str, Depends(get_user_id)],
-) -> ChannelPriorityList:
-    """The order GAIA picks the one platform it texts on."""
+) -> ChatChannelOrder:
+    """The order GAIA picks the one place it reaches the user on."""
     log.set(user={"id": user_id}, operation="read_chat_channel_priority")
-    # Validated, not cast: the stored strings are checked against the ChatChannel
-    # set the same way a request body is.
-    return ChannelPriorityList.model_validate(
-        {"priority": await get_chat_channel_priority(user_id)}
-    )
+    return await read_channel_order(user_id)
 
 
 @router.patch("/chat-channel-priority")
 async def update_chat_channel_priority(
     body: ChannelPriorityList,
     user_id: Annotated[str, Depends(get_user_id)],
-) -> ChannelPriorityList:
-    """Reorder where GAIA texts first.
+) -> ChatChannelOrder:
+    """Reorder where GAIA reaches the user first.
 
-    The stored list is the validated one (duplicates collapsed), and it is echoed
+    The stored list is the validated one (duplicates collapsed), and it is read
     back so the UI shows what was saved rather than what was sent.
     """
     log.set(user={"id": user_id}, operation="update_chat_channel_priority")
     await set_chat_channel_priority(user_id, body.priority)
     log.audit("chat channel priority updated", actor=user_id, priority=body.priority)
-    return body
+    return await read_channel_order(user_id)
 
 
 # evlog-map-disable-next-line audit -- read-only preference lookup, no state change to audit

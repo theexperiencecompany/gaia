@@ -1,3 +1,4 @@
+import { trimTrailingSlashes } from "../utils/trailingSlashes";
 export interface ApiClientConfig {
   baseUrl: string;
   getToken: () => Promise<string | null>;
@@ -29,7 +30,7 @@ export function buildUrl(
   path: string,
   params?: Record<string, unknown>,
 ): string {
-  const normalizedBase = base.replace(/\/+$/, "");
+  const normalizedBase = trimTrailingSlashes(base);
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
   const url = new URL(`${normalizedBase}${normalizedPath}`);
 

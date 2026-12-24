@@ -309,6 +309,7 @@ def open_stack(
         *,
         executor: Sequence[Any] | StreamingScriptedModel,
         comms: Sequence[Any] = (),
+        replays: bool = True,
     ) -> AsyncGenerator[Stack]:
         built = Stack(
             checkpointer=checkpointer,
@@ -317,6 +318,8 @@ def open_stack(
             else streaming_model(executor),
             comms_model=streaming_model(comms),
         )
+
+        built.executor_model.replays = built.comms_model.replays = replays
 
         async def record_push(_user_id: str, event: dict[str, Any]) -> None:
             built.pushed.append(event)
@@ -381,6 +384,8 @@ def open_stack(
             finally:
                 # Inside the patches: nothing a run left going may reach the real services.
                 await drain_background_runs()
+            assert built.executor_model.unscripted == []
+            assert built.comms_model.unscripted == []
 
     return opened
 

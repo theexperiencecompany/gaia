@@ -1,5 +1,6 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import { AnimatePresence, useInView } from "motion/react";
 import * as m from "motion/react-m";
 import { useEffect, useRef, useState } from "react";
@@ -25,21 +26,21 @@ const SOURCES: Source[] = [
     id: "s1",
     title: "SaaS Pricing Guide",
     author: "OpenView Partners",
-    color: "bg-blue-500",
+    color: "bg-tag-blue",
     initials: "OV",
   },
   {
     id: "s2",
     title: "Pricing Study",
     author: "Patrick Campbell, ProfitWell",
-    color: "bg-purple-500",
+    color: "bg-tag-violet",
     initials: "PC",
   },
   {
     id: "s3",
     title: "Value-based Pricing",
     author: "HBR",
-    color: "bg-rose-500",
+    color: "bg-tag-red",
     initials: "HB",
   },
 ];
@@ -71,7 +72,7 @@ function StatusLabel({ status }: Readonly<{ status: SourceStatus }>) {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
-          className="text-xs text-zinc-500"
+          className="text-xs text-ink-faint"
         >
           searching...
         </m.span>
@@ -83,7 +84,7 @@ function StatusLabel({ status }: Readonly<{ status: SourceStatus }>) {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
-          className="text-xs text-yellow-400"
+          className="text-xs text-tag-yellow"
         >
           reading...
         </m.span>
@@ -95,7 +96,7 @@ function StatusLabel({ status }: Readonly<{ status: SourceStatus }>) {
           animate={{ opacity: 1, scale: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
-          className="text-xs font-medium text-green-400"
+          className="text-xs font-medium text-tag-green"
         >
           ✓ done
         </m.span>
@@ -106,17 +107,15 @@ function StatusLabel({ status }: Readonly<{ status: SourceStatus }>) {
 
 function SourceCard({ source, status }: Readonly<SourceCardProps>) {
   return (
-    <div className="flex items-center gap-3 rounded-xl bg-zinc-700/50 p-3">
+    <div className="flex items-center gap-3 rounded-xl bg-control p-3">
       <div
-        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${source.color} text-[10px] font-bold text-white`}
+        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${source.color} text-3xs font-bold text-ink-strong`}
       >
         {source.initials}
       </div>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium text-zinc-200">
-          {source.title}
-        </p>
-        <p className="truncate text-xs text-zinc-500">{source.author}</p>
+        <p className="truncate text-sm font-medium text-ink">{source.title}</p>
+        <p className="truncate text-xs text-ink-faint">{source.author}</p>
       </div>
       <StatusLabel status={status} />
     </div>
@@ -225,14 +224,23 @@ export default function DeepResearchDemo() {
   return (
     <div
       ref={ref}
-      className="flex flex-col gap-3 overflow-hidden rounded-3xl bg-zinc-900 p-5"
+      className={surfaceVariants({
+        tone: "panel",
+        size: "lg",
+        className: "flex flex-col gap-3 overflow-hidden",
+      })}
     >
       {/* Search query */}
-      <div className="rounded-xl bg-zinc-800 px-3 py-2.5">
-        <p className="text-xs text-zinc-500">Research query</p>
-        <p className="mt-0.5 text-sm font-medium text-zinc-200">
-          {SEARCH_QUERY}
-        </p>
+      <div
+        className={surfaceVariants({
+          tone: "raised",
+          size: "sm",
+          pad: "none",
+          className: "px-3 py-2.5",
+        })}
+      >
+        <p className="text-xs text-ink-faint">Research query</p>
+        <p className="mt-0.5 text-sm font-medium text-ink">{SEARCH_QUERY}</p>
       </div>
 
       {/* Source cards */}
@@ -259,7 +267,7 @@ export default function DeepResearchDemo() {
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4, ease }}
-            className="rounded-xl border border-[#00bbff]/20 bg-[#00bbff]/10 p-3 text-xs text-[#00bbff]"
+            className="rounded-xl border border-accent-soft bg-accent-soft p-3 text-xs text-accent"
           >
             3 sources analyzed · 12 citations extracted · Synthesis ready
           </m.div>

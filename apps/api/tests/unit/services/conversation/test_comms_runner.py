@@ -795,8 +795,8 @@ async def test_frames_owed_at_the_end_of_the_stream_reach_the_step_before_finish
     owed = Streamed(payload=ResponseEvent(response="owed tail"))
     real_finish = CommsEventMapper.finish
 
-    async def finish_owing(mapper: CommsEventMapper) -> list[RunEvent]:
-        return [owed, *await real_finish(mapper)]
+    def finish_owing(mapper: CommsEventMapper) -> list[RunEvent]:
+        return [owed, *real_finish(mapper)]
 
     async with comms_graph([], model=gated("hello there")) as graph:
         with patched_graph(graph), patch.object(CommsEventMapper, "finish", finish_owing):

@@ -19,6 +19,7 @@ from app.models.user_models import (
     OnboardingStatusResponse,
     OnboardingSubdocument,
     OnboardingUser,
+    OwnOnboardingStatus,
     UserDocument,
 )
 from app.services.analytics_service import capture, identify_user
@@ -49,6 +50,8 @@ from shared.py.analytics.catalog.onboarding import (
     OnboardingStep,
 )
 from shared.py.wide_events import log
+
+USER_NOT_FOUND = "User not found"
 
 
 def _onboarding_status(user: UserDocument) -> OnboardingStatusResponse:
@@ -102,7 +105,7 @@ async def complete_onboarding(
         if updated_user is None:
             existing = await user_repository.get(user_id)
             if existing is None:
-                raise HTTPException(status_code=404, detail="User not found")
+                raise HTTPException(status_code=404, detail=USER_NOT_FOUND)
             log.info(
                 f"{LogTag.ONBOARDING} complete_onboarding replay — onboarding already submitted",
                 user_id=user_id,
@@ -222,7 +225,7 @@ async def get_user_onboarding_status(user_id: str) -> OnboardingStatusResponse:
         user = await user_repository.get(user_id)
 
         if user is None:
-            raise HTTPException(status_code=404, detail="User not found")
+            raise HTTPException(status_code=404, detail=USER_NOT_FOUND)
 
         return _onboarding_status(user)
 
@@ -239,6 +242,14 @@ async def get_user_onboarding_status(user_id: str) -> OnboardingStatusResponse:
         raise HTTPException(status_code=500, detail="An internal error occurred") from e
 
 
+async def get_own_onboarding_status(user_id: str) -> OwnOnboardingStatus:
+    """Get the status with whether they ever used GAIA: a query more, so apart from what each page load asks."""
+    status = await get_user_onboarding_status(user_id)
+    return OwnOnboardingStatus(
+        **dict(status), has_used_gaia=await conversation_repository.has_used_gaia(user_id)
+    )
+
+
 async def update_onboarding_preferences(
     user_id: str, preferences: OnboardingPreferences
 ) -> OnboardingUser:
@@ -249,7 +260,7 @@ async def update_onboarding_preferences(
         # fields) can't clobber each other.
         updated_user = await user_repository.update_onboarding_preferences(user_id, preferences)
         if updated_user is None:
-            raise HTTPException(status_code=404, detail="User not found")
+            raise HTTPException(status_code=404, detail=USER_NOT_FOUND)
 
         log.info(
             f"{LogTag.ONBOARDING} Onboarding preferences updated successfully for user",
@@ -284,7 +295,7 @@ async def save_onboarding_answers(user_id: str, answers: OnboardingAnswers) -> O
     async def save() -> UserDocument:
         updated = await user_repository.update_onboarding_preferences(user_id, preferences)
         if updated is None:
-            raise HTTPException(status_code=404, detail="User not found")
+            raise HTTPException(status_code=404, detail=USER_NOT_FOUND)
         await record_onboarding_step(user_id, OnboardingStep.QUESTIONS_ANSWERED, answers=answers)
         return updated
 
@@ -353,7 +364,7 @@ async def reset_onboarding(
     user = await user_repository.get(user_id)
 
     if user is None:
-        raise HTTPException(status_code=404, detail="User not found")
+        raise HTTPException(status_code=404, detail=USER_NOT_FOUND)
 
     # Abort any in-flight pipeline first so it can't emit stage events after the
     # doc is wiped.

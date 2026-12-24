@@ -12,6 +12,7 @@ import {
   Note01Icon,
 } from "@icons";
 import type { MemoryOverviewResponse } from "@shared/api/generated";
+import { surfaceVariants } from "@shared/cards/surface";
 import dynamic from "next/dynamic";
 import type { ComponentType } from "react";
 import { useCallback, useEffect, useState } from "react";
@@ -35,7 +36,7 @@ const MemoryGraphView = dynamic(
     })),
   {
     ssr: false,
-    loading: () => <Skeleton className="h-[400px] w-full rounded-2xl" />,
+    loading: () => <Skeleton className="h-100 w-full rounded-2xl" />,
   },
 );
 
@@ -100,7 +101,12 @@ export default function MemoryManagement({
     <div className={`flex h-full flex-col gap-4 ${className}`}>
       <MemoryDocsBanner />
 
-      <div className="flex items-center rounded-2xl bg-zinc-800 px-5 py-4">
+      <div
+        className={surfaceVariants({
+          pad: "none",
+          className: "flex items-center px-5 py-4",
+        })}
+      >
         {stats.map((stat, index) => (
           <div key={stat.label} className="flex items-center">
             {index > 0 && (
@@ -113,14 +119,16 @@ export default function MemoryManagement({
               />
             )}
             <div className="flex items-center gap-3">
-              <stat.icon className="size-5 shrink-0 text-zinc-500" />
+              <stat.icon className="size-5 shrink-0 text-ink-faint" />
               <div>
                 {overviewLoading ? (
                   <Skeleton className="mb-1 h-6 w-10 rounded-lg" />
                 ) : (
-                  <p className="text-lg font-medium text-white">{stat.value}</p>
+                  <p className="text-lg font-medium text-ink-strong">
+                    {stat.value}
+                  </p>
                 )}
-                <p className="text-xs text-zinc-500">{stat.label}</p>
+                <p className="text-xs text-ink-faint">{stat.label}</p>
               </div>
             </div>
           </div>

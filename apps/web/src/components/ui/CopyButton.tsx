@@ -31,7 +31,7 @@ export default function CopyButton({
   const [internalCopied, setInternalCopied] = useState(false);
 
   // Use external copied state if provided, otherwise use internal
-  const copied = externalCopied !== undefined ? externalCopied : internalCopied;
+  const copied = externalCopied ?? internalCopied;
 
   const handleCopy = async () => {
     if (onCopy) {

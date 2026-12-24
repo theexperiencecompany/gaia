@@ -46,7 +46,7 @@ export default function TableOfContents({
       aria-label="Table of contents"
       className="sticky top-28 w-full max-w-56"
     >
-      <p className="mb-3 text-sm font-medium text-zinc-500">On this page</p>
+      <p className="mb-3 text-sm font-medium text-ink-faint">On this page</p>
       <ul className="space-y-0.5">
         {headings.map((heading) => {
           const isActive = activeId === heading.id;
@@ -64,15 +64,11 @@ export default function TableOfContents({
                   }
                 }}
                 className={cn(
-                  "block border-l py-1 text-[13px] leading-snug transition-colors duration-150",
-                  heading.level === 1
-                    ? "pl-3"
-                    : heading.level === 2
-                      ? "pl-3"
-                      : "pl-6",
+                  "block border-l py-1 text-sm leading-snug transition-colors duration-150",
+                  heading.level <= 2 ? "pl-3" : "pl-6",
                   isActive
-                    ? "border-l-zinc-400 text-zinc-100"
-                    : "border-l-transparent text-zinc-500 hover:border-l-zinc-700 hover:text-zinc-300",
+                    ? "border-l-ink-faint text-ink"
+                    : "border-l-transparent text-ink-faint hover:border-l-line-strong hover:text-ink-body",
                 )}
               >
                 {heading.text}

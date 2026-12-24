@@ -10,6 +10,7 @@ import {
 } from "@icons";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
+import { Press } from "@/components/card-kit/press";
 import { GridSection } from "@/features/chat/components/interface/sections/GridSection";
 import DummyComposer from "@/features/landing/components/demo/DummyComposer";
 import { useHomePage } from "@/hooks/useHomePage";
@@ -31,10 +32,9 @@ function DashboardComposer() {
         />
       </div>
       {/* Invisible overlay captures all clicks → navigate to chat */}
-      <button
-        type="button"
+      <Press
         className="absolute inset-0 z-10 w-full cursor-text border-0 bg-transparent p-0"
-        onClick={() => router.push("/c")}
+        onPress={() => router.push("/c")}
         aria-label="Start a conversation"
       />
     </div>
@@ -65,35 +65,35 @@ function buildDashboardSections({
   const sections: DashboardSection[] = [];
   if (todaysMeetings > 0) {
     sections.push({
-      icon: <Calendar03Icon className="w-7 h-7 text-blue-400" />,
+      icon: <Calendar03Icon className="w-7 h-7 text-tag-blue" />,
       count: todaysMeetings,
       label: todaysMeetings === 1 ? "meeting" : "meetings",
     });
   }
   if (tasksDue > 0) {
     sections.push({
-      icon: <CheckmarkCircle02Icon className="w-7 h-7 text-emerald-400" />,
+      icon: <CheckmarkCircle02Icon className="w-7 h-7 text-tag-green" />,
       count: tasksDue,
       label: tasksDue === 1 ? "task due" : "tasks due",
     });
   }
   if (overdueTodosCount > 0) {
     sections.push({
-      icon: <Alert01Icon className="w-7 h-7 text-red-500" />,
+      icon: <Alert01Icon className="w-7 h-7 text-tag-red" />,
       count: overdueTodosCount,
       label: overdueTodosCount === 1 ? "overdue task" : "overdue tasks",
     });
   }
   if (unreadEmailsCount > 0) {
     sections.push({
-      icon: <Mail01Icon className="w-7 h-7 text-sky-400" />,
+      icon: <Mail01Icon className="w-7 h-7 text-tag-blue" />,
       count: unreadEmailsCount,
       label: unreadEmailsCount === 1 ? "unread email" : "unread emails",
     });
   }
   if (activeWorkflows > 0) {
     sections.push({
-      icon: <ZapIcon className="w-7 h-7 text-amber-500" />,
+      icon: <ZapIcon className="w-7 h-7 text-tag-yellow" />,
       count: activeWorkflows,
       label: activeWorkflows === 1 ? "workflow" : "workflows",
     });
@@ -105,7 +105,7 @@ function SummaryItem({ icon, count, label }: Readonly<DashboardSection>) {
   return (
     <span className="inline-flex items-center gap-1.5">
       {icon}
-      <span className="font-medium text-white">{count}</span>
+      <span className="font-medium text-ink-strong">{count}</span>
       <span>{label}</span>
     </span>
   );
@@ -123,7 +123,7 @@ function DashboardSummary({
 
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-2 text-3xl text-zinc-500">
+      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-2 text-3xl text-ink-faint">
         <span>You have</span>
         {firstLineSections.map((section, index) => (
           <span key={section.label}>
@@ -142,7 +142,7 @@ function DashboardSummary({
       </div>
 
       {secondLineSections.length > 0 && (
-        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-2 text-3xl text-zinc-500">
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-2 text-3xl text-ink-faint">
           {secondLineSections.map((section, index) => (
             <span key={section.label}>
               <SummaryItem {...section} />
@@ -187,11 +187,31 @@ export default function HomePage() {
   // Build sections array for display
   const sections = buildDashboardSections(counts);
 
+  let summary: ReactNode;
+  if (isLoading) {
+    summary = (
+      <div className="space-y-2">
+        <Skeleton className="h-7 w-[30vw] rounded-lg" />
+        <Skeleton className="h-7 w-[50vw] rounded-lg" />
+      </div>
+    );
+  } else if (hasData) {
+    summary = (
+      <DashboardSummary sections={sections} hasTodayItems={hasTodayItems} />
+    );
+  } else {
+    summary = (
+      <p className="text-lg text-ink-muted">
+        Your day is clear. Time to plan ahead!
+      </p>
+    );
+  }
+
   return (
     <div className="flex flex-col p-6 pt-0 min-h-screen h-fit overflow-y-scroll outline-none">
       <div className="flex flex-col p-3 mb-6 space-y-1">
         <div className="flex items-center gap-3 mb-5">
-          <h2 className="text-4xl font-medium text-zinc-700">
+          <h2 className="text-4xl font-medium text-ink-ghost">
             {simpleGreeting}
           </h2>
           <div className="flex items-center gap-2">
@@ -204,25 +224,14 @@ export default function HomePage() {
                 <Avatar.Fallback>{user?.name?.[0] ?? "U"}</Avatar.Fallback>
               </Avatar>
             )}
-            <h1 className="font-medium text-4xl text-zinc-700">
+            <h1 className="font-medium text-4xl text-ink-ghost">
               {user?.name?.split(" ")[0]}
               <span className="ml-4">:)</span>
             </h1>
           </div>
         </div>
 
-        {isLoading ? (
-          <div className="space-y-2">
-            <Skeleton className="h-7 w-[30vw] rounded-lg" />
-            <Skeleton className="h-7 w-[50vw] rounded-lg" />
-          </div>
-        ) : hasData ? (
-          <DashboardSummary sections={sections} hasTodayItems={hasTodayItems} />
-        ) : (
-          <p className="text-lg text-zinc-400">
-            Your day is clear. Time to plan ahead!
-          </p>
-        )}
+        {summary}
       </div>
 
       <DashboardComposer />

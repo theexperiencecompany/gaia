@@ -54,6 +54,7 @@ async function forgotten(
     }),
     fetchChanged: async () => ({ conversations: [], missing: [] }),
     markRead: async () => undefined,
+    isVisible: () => true,
     applyPages: () => undefined,
   });
   await sync.syncAll();
@@ -76,5 +77,73 @@ describe("a sync of the newest conversations", () => {
     const deleted = local("deleted", 5.5);
 
     expect(await forgotten([...page, old, deleted], page)).toEqual(["deleted"]);
+  });
+});
+
+/** A sync on a device showing c1, whose stored copy is unread. */
+function showingUnread(isVisible: () => boolean) {
+  const markRead = vi.fn(async () => undefined);
+  const stored = new Map([["c1", { ...local("c1", 1), isUnread: true }]]);
+  const sync = createConversationSync({
+    list: () =>
+      ({
+        conversations: [...stored.values()],
+        activeConversationId: "c1",
+        setConversationArtifacts: vi.fn(),
+      }) as unknown as ConversationListState,
+    storage: {
+      getAll: async () => [...stored.values()],
+      get: async (id) => stored.get(id),
+      hasMessages: async () => true,
+      put: async (records) => {
+        for (const record of records)
+          stored.set(record.id, { ...record, isUnread: !!record.isUnread });
+      },
+      update: async (id, updates) => {
+        const record = stored.get(id);
+        if (record)
+          stored.set(id, {
+            ...record,
+            isUnread: updates.isUnread ?? record.isUnread,
+          });
+      },
+      remove: async () => undefined,
+    },
+    fetchConversations: vi.fn(),
+    fetchChanged: vi.fn(),
+    markRead,
+    isVisible,
+    applyPages: () => undefined,
+  });
+  return { sync, markRead, isUnread: () => stored.get("c1")?.isUnread };
+}
+
+describe("the conversation on screen", () => {
+  it("stays unread while nobody can be looking, and is read when they return", async () => {
+    let visible = false;
+    const device = showingUnread(() => visible);
+
+    await device.sync.readOnReturn();
+    expect(device.isUnread()).toBe(true);
+    expect(device.markRead).not.toHaveBeenCalled();
+
+    visible = true;
+    await device.sync.readOnReturn();
+    expect(device.isUnread()).toBe(false);
+    expect(device.markRead.mock.calls).toEqual([["c1"]]);
+
+    await device.sync.readOnReturn();
+    expect(device.markRead).toHaveBeenCalledTimes(1);
+  });
+
+  it("is read on the next return when the server missed the first", async () => {
+    const device = showingUnread(() => true);
+    device.markRead.mockRejectedValueOnce(new Error("offline"));
+
+    await expect(device.sync.readOnReturn()).rejects.toThrow("offline");
+    expect(device.isUnread()).toBe(true);
+
+    await device.sync.readOnReturn();
+    expect(device.isUnread()).toBe(false);
   });
 });

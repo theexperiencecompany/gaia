@@ -1,6 +1,7 @@
 import { Box } from "@card-kit";
 import type { CalendarListFetchData } from "../chat";
 import { DEFAULT_EVENT_COLOR } from "./calendar-events";
+import { surfaceVariants } from "./surface";
 
 interface CalendarNamesCardProps {
   calendars: CalendarListFetchData[];
@@ -12,10 +13,14 @@ export function CalendarNamesCard({
 }: Readonly<CalendarNamesCardProps>) {
   const items = calendars.filter((calendar) => calendar.name);
   return (
-    <Box className="w-full max-w-md rounded-2xl bg-zinc-800 p-4 text-white">
-      <Box className="text-xs font-medium text-zinc-400">Calendars</Box>
+    <Box
+      className={surfaceVariants({
+        className: "w-full max-w-md text-ink-strong",
+      })}
+    >
+      <Box className="text-xs font-medium text-ink-muted">Calendars</Box>
       {items.length === 0 ? (
-        <Box className="mt-2 text-xs text-zinc-500">
+        <Box className="mt-2 text-xs text-ink-faint">
           No calendars in this list.
         </Box>
       ) : (
@@ -23,7 +28,11 @@ export function CalendarNamesCard({
           {items.map((calendar) => (
             <Box
               key={calendar.id || calendar.name}
-              className="flex items-start gap-2 rounded-2xl bg-zinc-900 p-3"
+              className={surfaceVariants({
+                tone: "inset",
+                size: "sm",
+                className: "flex items-start gap-2",
+              })}
             >
               <Box
                 aria-hidden
@@ -34,11 +43,11 @@ export function CalendarNamesCard({
                 }}
               />
               <Box className="min-w-0">
-                <Box className="text-sm leading-tight text-zinc-100">
+                <Box className="text-sm leading-tight text-ink">
                   {calendar.name}
                 </Box>
                 {calendar.description && (
-                  <Box className="mt-0.5 text-xs text-zinc-500">
+                  <Box className="mt-0.5 text-xs text-ink-faint">
                     {calendar.description}
                   </Box>
                 )}

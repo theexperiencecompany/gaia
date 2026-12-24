@@ -1,6 +1,10 @@
 "use client";
 
 import { ListBox, Select } from "@heroui/react";
+import {
+  usableInPriorityOrder,
+  usablePlaces,
+} from "@shared/settings/reachPlaces";
 import { useQuery } from "@tanstack/react-query";
 import { type Control, Controller, useWatch } from "react-hook-form";
 import { inputVariants } from "@/components/shared/controlVariants";
@@ -13,13 +17,12 @@ import {
 } from "@/features/notification/constants";
 import { platformLinksQuery } from "@/features/settings/api/platformLinksApi";
 import { chatChannelPriorityQuery } from "@/features/settings/api/preferencesApi";
-import { linkedInPriorityOrder } from "@/features/settings/utils/chatChannelOrder";
 import type { WorkflowFormData } from "../../schemas/workflowFormSchema";
 import WorkflowSection from "./WorkflowSection";
 
 const FIELD_LABEL = "Send results to";
 const USE_DEFAULT_KEY = "default";
-const USE_DEFAULT_LABEL = "My default chat app";
+const USE_DEFAULT_LABEL = "My default";
 
 interface WorkflowChannelFieldProps {
   control: Control<WorkflowFormData>;
@@ -27,10 +30,10 @@ interface WorkflowChannelFieldProps {
 }
 
 /**
- * Which chat app a "now" result is sent to. Optional: until the user picks one
- * the field holds null and the server picks the default chat app, which the
- * placeholder names without guessing which. Offered only for "now", with a chat
- * app linked or a saved choice to keep in sight, so an unlinked app can be cleared.
+ * Where a "now" result is sent: a chat app or the phone. Optional: until the user
+ * picks one the field holds null and the server picks the default place, which the
+ * placeholder names without guessing which. Offered only for "now", with a place to
+ * send to or a saved choice to keep in sight, so an unlinked app can be cleared.
  */
 export default function WorkflowChannelField({
   control,
@@ -44,13 +47,13 @@ export default function WorkflowChannelField({
   const linked = NOTIFICATION_PLATFORMS.filter(
     (platform) => links?.platform_links?.[platform]?.platformUserId != null,
   );
-  const linkedOrder: NotificationChannel[] = priority
-    ? linkedInPriorityOrder(priority.priority, linked)
+  const placeOrder: NotificationChannel[] = priority
+    ? usableInPriorityOrder(priority.priority, usablePlaces(priority, linked))
     : linked;
   const options =
-    saved != null && !linkedOrder.includes(saved)
-      ? [...linkedOrder, saved]
-      : linkedOrder;
+    saved != null && !placeOrder.includes(saved)
+      ? [...placeOrder, saved]
+      : placeOrder;
   if (delivery !== "now" || options.length === 0) return null;
 
   return (

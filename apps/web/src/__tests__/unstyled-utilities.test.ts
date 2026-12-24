@@ -7,8 +7,8 @@ import {
 
 describe("classesIn", () => {
   it("unescapes the variant, fraction and arbitrary-value characters of a utility", () => {
-    expect(classesIn(".md\\:hover\\:bg-zinc-800\\/40:hover")).toEqual([
-      "md:hover:bg-zinc-800/40",
+    expect(classesIn(".md\\:hover\\:w-1\\/2:hover")).toEqual([
+      "md:hover:w-1/2",
     ]);
     expect(classesIn(".w-\\[37px\\]")).toEqual(["w-[37px]"]);
   });
@@ -33,7 +33,7 @@ describe("tailwindUtilities", () => {
   it("keeps plain, variant, arbitrary-value and theme-token utilities", async () => {
     const candidates = [
       "inline-flex",
-      "md:hover:bg-zinc-800/40",
+      "md:hover:bg-tint",
       "w-[37px]",
       "2xl:grid",
       "before:border-[color:var(--border)]",

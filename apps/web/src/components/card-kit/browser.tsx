@@ -64,11 +64,9 @@ function useBrowserSidePanel({
     openPanel();
   }, [pendingHandoff, isMobile, openPanel]);
 
-  const surface: LiveSurface = inPanel
-    ? { kind: "panel" }
-    : isMobile
-      ? { kind: "mobile" }
-      : { kind: "card", openPanel };
+  let surface: LiveSurface = { kind: "card", openPanel };
+  if (inPanel) surface = { kind: "panel" };
+  else if (isMobile) surface = { kind: "mobile" };
   return { surface, closePanel };
 }
 
@@ -125,7 +123,7 @@ export function useHandoffView(
   );
   return {
     screen: isInline && view.socketUrl && (
-      <div className="mt-3 overflow-hidden rounded-xl bg-zinc-900">
+      <div className="mt-3 overflow-hidden rounded-xl bg-inset">
         <LiveScreen live={live} interactive />
         {isMobile && live.status === "live" && (
           <div className="px-3 py-2">

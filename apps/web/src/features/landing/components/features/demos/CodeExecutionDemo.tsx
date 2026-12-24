@@ -1,6 +1,7 @@
 "use client";
 
 import { Tick01Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import ChatDemo from "../../demo/founders-demo/ChatDemo";
 import type { ChatMessage } from "../../demo/founders-demo/types";
 import type { ToolStep } from "../../demo/types";
@@ -28,79 +29,91 @@ const OUTPUT_ROWS = [
 
 function CodeOutputCard() {
   return (
-    <div className="rounded-2xl bg-zinc-800 p-4">
+    <div className={surfaceVariants()}>
       {/* Header */}
       <div className="mb-3 flex items-center gap-2">
-        <div className="flex h-5 w-5 items-center justify-center rounded bg-emerald-400/10">
-          <span className="text-[9px] font-bold text-emerald-400">e2b</span>
+        <div className="flex h-5 w-5 items-center justify-center rounded bg-tag-green-soft">
+          <span className="text-3xs font-bold text-tag-green">e2b</span>
         </div>
-        <span className="text-[11px] font-medium text-zinc-400">
+        <span className="text-2xs font-medium text-ink-muted">
           execute_code
         </span>
-        <span className="ml-auto flex items-center gap-1 text-[10px] text-emerald-400">
+        <span className="ml-auto flex items-center gap-1 text-3xs text-tag-green">
           <Tick01Icon height={12} />
           done in 1.2s
         </span>
       </div>
 
       {/* Code panel */}
-      <div className="mb-2 rounded-2xl bg-zinc-900 p-3 font-mono text-[11px] leading-relaxed">
+      <div
+        className={surfaceVariants({
+          tone: "inset",
+          size: "sm",
+          className: "mb-2 font-mono text-2xs leading-relaxed",
+        })}
+      >
         <div>
-          <span className="text-blue-400">import</span>{" "}
-          <span className="text-zinc-300">pandas</span>{" "}
-          <span className="text-blue-400">as</span>{" "}
-          <span className="text-zinc-300">pd</span>
+          <span className="text-tag-blue">import</span>{" "}
+          <span className="text-ink-body">pandas</span>{" "}
+          <span className="text-tag-blue">as</span>{" "}
+          <span className="text-ink-body">pd</span>
         </div>
         <div className="mt-1">
-          <span className="text-zinc-300">df</span>{" "}
-          <span className="text-zinc-500">=</span>{" "}
-          <span className="text-zinc-300">pd</span>
-          <span className="text-zinc-500">.</span>
-          <span className="text-amber-400">read_csv</span>
-          <span className="text-zinc-500">(</span>
-          <span className="text-emerald-400">"sales.csv"</span>
-          <span className="text-zinc-500">)</span>
+          <span className="text-ink-body">df</span>{" "}
+          <span className="text-ink-faint">=</span>{" "}
+          <span className="text-ink-body">pd</span>
+          <span className="text-ink-faint">.</span>
+          <span className="text-tag-yellow">read_csv</span>
+          <span className="text-ink-faint">(</span>
+          <span className="text-tag-green">"sales.csv"</span>
+          <span className="text-ink-faint">)</span>
         </div>
         <div>
-          <span className="text-zinc-300">top</span>{" "}
-          <span className="text-zinc-500">=</span>{" "}
-          <span className="text-zinc-300">df</span>
-          <span className="text-zinc-500">.</span>
-          <span className="text-amber-400">groupby</span>
-          <span className="text-zinc-500">(</span>
-          <span className="text-emerald-400">"region"</span>
-          <span className="text-zinc-500">).</span>
-          <span className="text-amber-400">sum</span>
-          <span className="text-zinc-500">().</span>
-          <span className="text-amber-400">sort_values</span>
-          <span className="text-zinc-500">(</span>
-          <span className="text-amber-400">ascending</span>
-          <span className="text-zinc-500">=</span>
-          <span className="text-blue-400">False</span>
-          <span className="text-zinc-500">)</span>
+          <span className="text-ink-body">top</span>{" "}
+          <span className="text-ink-faint">=</span>{" "}
+          <span className="text-ink-body">df</span>
+          <span className="text-ink-faint">.</span>
+          <span className="text-tag-yellow">groupby</span>
+          <span className="text-ink-faint">(</span>
+          <span className="text-tag-green">"region"</span>
+          <span className="text-ink-faint">).</span>
+          <span className="text-tag-yellow">sum</span>
+          <span className="text-ink-faint">().</span>
+          <span className="text-tag-yellow">sort_values</span>
+          <span className="text-ink-faint">(</span>
+          <span className="text-tag-yellow">ascending</span>
+          <span className="text-ink-faint">=</span>
+          <span className="text-tag-blue">False</span>
+          <span className="text-ink-faint">)</span>
         </div>
         <div>
-          <span className="text-amber-400">print</span>
-          <span className="text-zinc-500">(</span>
-          <span className="text-zinc-300">top</span>
-          <span className="text-zinc-500">.</span>
-          <span className="text-amber-400">head</span>
-          <span className="text-zinc-500">(</span>
-          <span className="text-purple-400">3</span>
-          <span className="text-zinc-500">))</span>
+          <span className="text-tag-yellow">print</span>
+          <span className="text-ink-faint">(</span>
+          <span className="text-ink-body">top</span>
+          <span className="text-ink-faint">.</span>
+          <span className="text-tag-yellow">head</span>
+          <span className="text-ink-faint">(</span>
+          <span className="text-tag-violet">3</span>
+          <span className="text-ink-faint">))</span>
         </div>
       </div>
 
       {/* Output panel */}
-      <div className="space-y-1 rounded-2xl bg-zinc-900 p-3 font-mono text-[11px]">
-        <div className="mb-1 flex items-center justify-between text-[10px] text-zinc-500">
+      <div
+        className={surfaceVariants({
+          tone: "inset",
+          size: "sm",
+          className: "space-y-1 font-mono text-2xs",
+        })}
+      >
+        <div className="mb-1 flex items-center justify-between text-3xs text-ink-faint">
           <span>region</span>
           <span>revenue</span>
         </div>
         {OUTPUT_ROWS.map((row) => (
           <div key={row.region} className="flex items-center justify-between">
-            <span className="text-zinc-300">{row.region}</span>
-            <span className={row.up ? "text-emerald-400" : "text-zinc-400"}>
+            <span className="text-ink-body">{row.region}</span>
+            <span className={row.up ? "text-tag-green" : "text-ink-muted"}>
               {row.value}
             </span>
           </div>

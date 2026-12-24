@@ -221,11 +221,13 @@ note: one line on the biggest problem, or "fine".
 
 
 def _transcript(row: Row) -> str:
-    lines = []
+    lines: list[str] = []
     for turn in row.turns:
-        lines.append(f"  user: {turn.message}")
-        lines.append(f"  GAIA: {turn.reply}")
-        lines.append(f"  (tools that ran: {', '.join(turn.tools) or 'none'})")
+        lines += [
+            f"  user: {turn.message}",
+            f"  GAIA: {turn.reply}",
+            f"  (tools that ran: {', '.join(turn.tools) or 'none'})",
+        ]
     return "\n".join(lines)
 
 
@@ -345,12 +347,14 @@ def _markdown(rows: list[Row], label: str) -> str:
         out += [f"> GAIA: {b}" for b in row.welcome.bubbles]
         out += [f"> chips: {', '.join(row.welcome.chips)}", ""]
         for turn in row.turns:
-            out.append(f"**user:** {turn.message}")
-            out.append("")
-            out.append("**GAIA:** " + turn.reply.replace("<NEW_MESSAGE_BREAK>", " / "))
-            out.append("")
-            out.append(f"_tools: {', '.join(turn.tools) or 'none'}_")
-            out.append("")
+            out += [
+                f"**user:** {turn.message}",
+                "",
+                "**GAIA:** " + turn.reply.replace("<NEW_MESSAGE_BREAK>", " / "),
+                "",
+                f"_tools: {', '.join(turn.tools) or 'none'}_",
+                "",
+            ]
     return "\n".join(out)
 
 

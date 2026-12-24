@@ -25,7 +25,6 @@ const NON_DISMISSABLE_ROUTE_PREFIXES = [
   "/settings",
   "/pins",
   "/redirect",
-  "/calendar",
   "/dashboard",
 ];
 
@@ -59,7 +58,7 @@ export default function LoginModal() {
               <div className="flex flex-col gap-3 p-4">
                 <div className="mb-3 space-y-3 text-center">
                   <div className="text-5xl font-medium">Login</div>
-                  <div className="text-base text-zinc-300">
+                  <div className="text-base text-ink-body">
                     Please login to continue your journey with GAIA.
                   </div>
                 </div>
@@ -103,8 +102,8 @@ function InstanceSignIn({
   if (!isError) return <Spinner className="mx-auto" />;
   return (
     <div className="flex flex-col items-center gap-3 text-center">
-      <Alert01Icon size={22} className="text-zinc-500" />
-      <p className="text-sm text-zinc-400">
+      <Alert01Icon size={22} className="text-ink-faint" />
+      <p className="text-sm text-ink-muted">
         Couldn&apos;t reach your GAIA server to start signing in.
       </p>
       <GaiaButton
@@ -131,18 +130,19 @@ function SignInButton({
 }: Readonly<SignInButtonProps>) {
   const router = useRouter();
   const { isElectron } = useElectron();
+
+  let destination: "/desktop-login" | "/login" | "workos_oauth" =
+    "workos_oauth";
+  if (isElectron) destination = "/desktop-login";
+  else if (isLocalAuth) destination = "/login";
+
   return (
     <RaisedButton
-      color="#00bbff"
       className="text-base w-full"
       onClick={() => {
         track("navigation:cta_clicked", {
           location: "login_modal",
-          destination: isElectron
-            ? "/desktop-login"
-            : isLocalAuth
-              ? "/login"
-              : "workos_oauth",
+          destination,
         });
         // The desktop app signs in through the browser and its gaia:// callback.
         if (isElectron) {

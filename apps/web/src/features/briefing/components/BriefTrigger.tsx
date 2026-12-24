@@ -2,9 +2,7 @@
 
 import type { ComponentProps } from "react";
 import { mergeProps } from "react-aria";
-
-import { cn } from "@/lib/utils";
-
+import { Press } from "@/components/card-kit/press";
 import type { BriefTriggerState } from "../hooks/useOpenBrief";
 
 type BriefTriggerProps = Omit<ComponentProps<"button">, "onClick"> & {
@@ -25,8 +23,7 @@ export function BriefTrigger({
   ...props
 }: BriefTriggerProps) {
   return (
-    <button
-      type="button"
+    <Press
       // Chained, so a wrapping tooltip's own focus and pointer handlers still run.
       {...mergeProps(props, {
         onClick: onPress,
@@ -35,10 +32,7 @@ export function BriefTrigger({
         onFocus: trigger.warm,
       })}
       aria-busy={trigger.isBusy}
-      className={cn(
-        "cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-accent",
-        className,
-      )}
+      className={className}
     />
   );
 }

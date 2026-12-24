@@ -26,7 +26,7 @@ export type { AddOptions };
 
 /** Best-guess display name from the command line, e.g. "npx -y my-server@1.2" → "my-server". */
 function suggestNameFromCommand(command: string, args: string[]): string {
-  const candidates = [...args].reverse().filter((a) => !a.startsWith("-"));
+  const candidates = args.filter((a) => !a.startsWith("-")).toReversed();
   const source = candidates[0] ?? command;
   return basename(source).replace(/@[^@]*$/, "");
 }
@@ -204,10 +204,10 @@ async function verifyServer(config: ServerConfig): Promise<boolean> {
     );
     try {
       const tools = await testServer(config);
-      const sample = tools.slice(0, 5).join(", ");
-      console.info(
-        `Connected — ${tools.length} tools found${sample ? ` (${sample}${tools.length > 5 ? ", …" : ""})` : ""}.`,
-      );
+      const sample = tools.slice(0, 5);
+      if (tools.length > 5) sample.push("…");
+      const examples = sample.length > 0 ? ` (${sample.join(", ")})` : "";
+      console.info(`Connected — ${tools.length} tools found${examples}.`);
       return true;
     } catch (e) {
       console.error(`Connection failed: ${e instanceof Error ? e.message : e}`);
@@ -296,14 +296,13 @@ export async function runAdd(opts: AddOptions = {}): Promise<void> {
   }
 }
 
+function serverTarget(server: ServerConfig): string {
+  if (server.type === "url") return server.url;
+  return server.type === "stdio" ? server.command : server.allow.join(", ");
+}
+
 function serverLabel(server: ServerConfig): string {
-  const where =
-    server.type === "url"
-      ? server.url
-      : server.type === "stdio"
-        ? server.command
-        : server.allow.join(", ");
-  return `${server.name} — ${server.type} (${where})`;
+  return `${server.name} — ${server.type} (${serverTarget(server)})`;
 }
 
 // `gaia bridge remove` — pick a configured server to remove. A bare key still

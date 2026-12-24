@@ -35,7 +35,7 @@ export async function runLogs(): Promise<void> {
     );
   }
 
-  const setupMode = await detectSetupMode(repoPath);
+  const setupMode = detectSetupMode(repoPath);
   if (!setupMode) {
     throw new Error(
       "This GAIA install isn't set up yet, so it has no logs.\nFinish it with 'gaia up'.",

@@ -5717,6 +5717,7 @@
               {
                 "enum": [
                   "chat_app",
+                  "phone",
                   "in_app"
                 ],
                 "type": "string"
@@ -5786,6 +5787,54 @@
           "total"
         ],
         "title": "NotificationBulkAction",
+        "type": "object"
+      }
+    },
+    {
+      "event": "notification:push_disabled",
+      "class": "NotificationPushDisabled",
+      "owner": "server",
+      "domain": "notification",
+      "description": "A user turned GAIA's notifications off for one phone, in the app or in the phone's own settings.",
+      "previous_names": [],
+      "budget_per_user_day": 10,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A user turned GAIA's notifications off for one phone, in the app or in the phone's own settings.",
+        "properties": {},
+        "title": "NotificationPushDisabled",
+        "type": "object"
+      }
+    },
+    {
+      "event": "notification:push_enabled",
+      "class": "NotificationPushEnabled",
+      "owner": "server",
+      "domain": "notification",
+      "description": "A user turned GAIA's notifications on for a phone that had none of theirs.",
+      "previous_names": [],
+      "budget_per_user_day": 10,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A user turned GAIA's notifications on for a phone that had none of theirs.",
+        "properties": {
+          "platform": {
+            "enum": [
+              "ios",
+              "android"
+            ],
+            "title": "Platform",
+            "type": "string"
+          }
+        },
+        "required": [
+          "platform"
+        ],
+        "title": "NotificationPushEnabled",
         "type": "object"
       }
     },
@@ -6967,6 +7016,7 @@
               {
                 "enum": [
                   "chat_app",
+                  "phone",
                   "in_app"
                 ],
                 "type": "string"
@@ -7706,6 +7756,37 @@
           "end_hour"
         ],
         "title": "SettingsQuietHoursUpdated",
+        "type": "object"
+      }
+    },
+    {
+      "event": "settings:theme_changed",
+      "class": "SettingsThemeChanged",
+      "owner": "web",
+      "domain": "settings",
+      "description": "A user picked a theme in Settings; it is kept on the device, so the API never sees it.",
+      "previous_names": [],
+      "budget_per_user_day": 50,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": null,
+      "properties": {
+        "additionalProperties": false,
+        "description": "A user picked a theme in Settings; it is kept on the device, so the API never sees it.",
+        "properties": {
+          "theme": {
+            "enum": [
+              "system",
+              "light",
+              "dark"
+            ],
+            "title": "Theme",
+            "type": "string"
+          }
+        },
+        "required": [
+          "theme"
+        ],
+        "title": "SettingsThemeChanged",
         "type": "object"
       }
     },
@@ -9267,6 +9348,7 @@
               {
                 "enum": [
                   "chat_app",
+                  "phone",
                   "in_app"
                 ],
                 "type": "string"
@@ -10964,6 +11046,7 @@
               {
                 "enum": [
                   "chat_app",
+                  "phone",
                   "in_app"
                 ],
                 "type": "string"

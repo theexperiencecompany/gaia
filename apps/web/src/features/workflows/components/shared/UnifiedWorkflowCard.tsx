@@ -158,7 +158,7 @@ export default function UnifiedWorkflowCard(props: UnifiedWorkflowCardProps) {
 
   const cardContent = (
     <div
-      className={`group relative z-1 flex h-full min-h-fit w-full flex-col gap-2 rounded-3xl outline-1 ${useBlurEffect ? "bg-zinc-800/40 outline-zinc-800/50 backdrop-blur-lg" : "bg-zinc-800 outline-zinc-800/70"} p-4 transition-all select-none ${isClickable ? "cursor-pointer hover:bg-zinc-700/50" : ""}`}
+      className={`group relative z-1 flex h-full min-h-fit w-full flex-col gap-2 rounded-3xl ${useBlurEffect ? "bg-glass backdrop-blur-lg" : "bg-panel"} p-4 transition-all select-none ${isClickable ? "cursor-pointer hover:bg-tint" : ""}`}
       onClick={href ? undefined : handleCardClick}
       onKeyDown={
         !href && isClickable
@@ -174,7 +174,7 @@ export default function UnifiedWorkflowCard(props: UnifiedWorkflowCardProps) {
         <SiteLink
           href={href}
           aria-label={title}
-          className="absolute inset-0 z-[1] rounded-3xl"
+          className="absolute inset-0 z-1 rounded-3xl"
         />
       )}
       <div className="flex items-start justify-between">
@@ -199,7 +199,7 @@ export default function UnifiedWorkflowCard(props: UnifiedWorkflowCardProps) {
           <h3 className="line-clamp-2 text-lg font-medium">{title}</h3>
         </div>
         {!showDescriptionAsTooltip && (
-          <div className="mt-1 line-clamp-2 min-h-8 flex-1 text-xs text-zinc-500">
+          <div className="mt-1 line-clamp-2 min-h-8 flex-1 text-xs text-ink-faint">
             {displayDescription}
           </div>
         )}
@@ -233,11 +233,11 @@ export default function UnifiedWorkflowCard(props: UnifiedWorkflowCardProps) {
             )}
 
             {showExecutions && totalExecutions > 0 && (
-              <div className="flex items-center gap-1 text-xs text-zinc-500">
+              <div className="flex items-center gap-1 text-xs text-ink-faint">
                 <PlayIcon
                   width={15}
                   height={15}
-                  className="w-4 text-zinc-500"
+                  className="w-4 text-ink-faint"
                 />
                 <span className="text-nowrap">
                   {formatRunCount(totalExecutions)}
@@ -251,7 +251,7 @@ export default function UnifiedWorkflowCard(props: UnifiedWorkflowCardProps) {
 
             {resolvedAction !== "none" && (
               <span
-                className="relative z-[2]"
+                className="relative z-2"
                 // Keep Run/Create presses from also triggering the card-level
                 // open/select handler via click/key bubbling.
                 onClick={(e) => e.stopPropagation()}
@@ -278,8 +278,7 @@ export default function UnifiedWorkflowCard(props: UnifiedWorkflowCardProps) {
         placement="top"
         showArrow
         className={overlayVariants({
-          surface: "raised",
-          className: "max-w-xs rounded-3xl",
+          className: "max-w-xs",
         })}
       >
         <div className="p-2">{workflow?.prompt || displayDescription}</div>

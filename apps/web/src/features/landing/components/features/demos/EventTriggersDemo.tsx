@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowRight02Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useInView } from "motion/react";
 import * as m from "motion/react-m";
 import { useRef } from "react";
@@ -53,7 +54,10 @@ export default function EventTriggersDemo() {
             delay: index * 0.1,
             ease: [0.22, 1, 0.36, 1],
           }}
-          className="rounded-2xl bg-zinc-800 p-3 flex items-center gap-3"
+          className={surfaceVariants({
+            size: "sm",
+            className: "flex items-center gap-3",
+          })}
         >
           {/* Source icon */}
           <div className="shrink-0">
@@ -66,10 +70,10 @@ export default function EventTriggersDemo() {
 
           {/* Event + action */}
           <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium text-zinc-200 truncate">
+            <p className="text-sm font-medium text-ink truncate">
               {trigger.event}
             </p>
-            <p className="text-xs text-zinc-500 truncate flex items-center gap-1">
+            <p className="text-xs text-ink-faint truncate flex items-center gap-1">
               <ArrowRight02Icon className="size-3 shrink-0" />
               {trigger.action}
             </p>
@@ -77,10 +81,10 @@ export default function EventTriggersDemo() {
 
           {/* Status badge */}
           <span
-            className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${
+            className={`shrink-0 rounded-full px-2 py-0.5 text-3xs font-medium ${
               trigger.status === "active"
-                ? "bg-emerald-400/10 text-emerald-400"
-                : "bg-zinc-700/50 text-zinc-400"
+                ? "bg-success-soft text-success"
+                : "bg-control text-ink-muted"
             }`}
           >
             {trigger.status === "active" ? "Active" : "Paused"}

@@ -18,22 +18,29 @@ import type {
 import {
   approvalAgeSeconds,
   formatApprovalAge,
-  RECONFIRM_AGE_SECONDS,
+  needsReconfirm,
 } from "../chat/approvals";
 import { endAfterDecision } from "../utils/approvalSettle";
 import { flattenArgsPreview } from "../utils/argsPreview";
 import { ShieldAlertIcon } from "./brand-icons";
+import { surfaceVariants } from "./surface";
 
 /** Labelled facts in the card's inner panel. */
 function detailRows(
   rows: readonly ApprovalRequestData["description"]["details"][number][],
 ) {
   return (
-    <Box className="mt-3 space-y-2 rounded-2xl bg-zinc-900 p-3">
+    <Box
+      className={surfaceVariants({
+        tone: "inset",
+        size: "sm",
+        className: "mt-3 space-y-2",
+      })}
+    >
       {rows.map((detail) => (
         <Box key={detail.label} className="text-xs">
-          <Box className="mb-0.5 text-[11px] text-zinc-500">{detail.label}</Box>
-          <Box className="break-words text-zinc-200">{detail.value}</Box>
+          <Box className="mb-0.5 text-2xs text-ink-faint">{detail.label}</Box>
+          <Box className="break-words text-ink">{detail.value}</Box>
         </Box>
       ))}
     </Box>
@@ -53,28 +60,34 @@ function ArgsPreview({ args }: Readonly<{ args: Record<string, unknown> }>) {
   if (rows.length === 0) return null;
   let lastGroup: string | null = null;
   return (
-    <Box className="mt-2 space-y-2 rounded-2xl bg-zinc-900 p-3">
+    <Box
+      className={surfaceVariants({
+        tone: "inset",
+        size: "sm",
+        className: "mt-2 space-y-2",
+      })}
+    >
       {rows.map((row) => {
         const showGroup = row.group !== null && row.group !== lastGroup;
         lastGroup = row.group;
         return (
           <Box key={`${row.group ?? "top"}:${row.key}:${row.value}`}>
             {showGroup && (
-              <Box className="mb-1 text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+              <Box className="mb-1 text-2xs font-medium uppercase tracking-wide text-ink-muted">
                 {row.group}
               </Box>
             )}
             <Box className="text-xs">
-              <Box className="mb-0.5 text-[11px] text-zinc-500">
+              <Box className="mb-0.5 text-2xs text-ink-faint">
                 {row.key.replace(/^./, (char) => char.toUpperCase())}
               </Box>
-              <Box className="text-zinc-200">{row.value}</Box>
+              <Box className="text-ink">{row.value}</Box>
             </Box>
           </Box>
         );
       })}
       {omitted > 0 && (
-        <Box className="text-[11px] text-zinc-500">+{omitted} more</Box>
+        <Box className="text-2xs text-ink-faint">+{omitted} more</Box>
       )}
     </Box>
   );
@@ -94,7 +107,7 @@ export function ApprovalRequestCard({
   const locked = submitting !== null || disabled || phase === "submitting";
 
   const ageSeconds = approvalAgeSeconds(data.asked_at, openedAt);
-  const needsReconfirm = (ageSeconds ?? 0) >= RECONFIRM_AGE_SECONDS;
+  const isOld = needsReconfirm(ageSeconds);
   const { description } = data;
   const facts = description.details.filter((detail) => !detail.expandable);
   const longText = description.details.filter((detail) => detail.expandable);
@@ -135,7 +148,7 @@ export function ApprovalRequestCard({
   };
 
   const onApproveTap = () => {
-    if (needsReconfirm && phase === "idle") {
+    if (isOld && phase === "idle") {
       setPhase("reconfirm");
       return;
     }
@@ -148,11 +161,17 @@ export function ApprovalRequestCard({
 
   if (phase === "reconfirm") {
     return (
-      <Box className="w-full max-w-md rounded-2xl bg-zinc-800 p-4 text-white">
-        <Box className="text-sm leading-snug text-zinc-100">
+      <Box
+        className={surfaceVariants({
+          className: "w-full max-w-md text-ink-strong",
+        })}
+      >
+        <Box className="text-sm leading-snug text-ink">
           {`Asked ${formatApprovalAge(ageSeconds).replace("asked ", "")} ago — still want this?`}
         </Box>
-        <Box className="mt-1 text-xs text-zinc-400">{description.headline}</Box>
+        <Box className="mt-1 text-xs text-ink-muted">
+          {description.headline}
+        </Box>
         <Box className="mt-3 flex items-center gap-2">
           <Button
             size="sm"
@@ -177,31 +196,31 @@ export function ApprovalRequestCard({
   }
 
   return (
-    <Box className="w-full max-w-md rounded-2xl bg-zinc-800 p-4 text-white">
+    <Box
+      className={surfaceVariants({
+        className: "w-full max-w-md text-ink-strong",
+      })}
+    >
       <Box className="flex items-start gap-2.5">
-        <Box className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-zinc-900">
+        <Box className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-inset">
           {integrationIcon ?? (
-            <ShieldAlertIcon
-              width={17}
-              height={17}
-              className="text-amber-400"
-            />
+            <ShieldAlertIcon width={17} height={17} className="text-warning" />
           )}
         </Box>
         <Box className="min-w-0 flex-1">
-          <Paragraph className="text-xs font-medium text-amber-400">
+          <Paragraph className="text-xs font-medium text-warning">
             {APPROVAL_COPY.needsApproval}
             {data.integration_name && (
-              <Text className="font-normal text-zinc-500">
+              <Text className="font-normal text-ink-faint">
                 {APPROVAL_COPY.inIntegration(data.integration_name)}
               </Text>
             )}
           </Paragraph>
-          <Box className="text-sm leading-snug text-zinc-100">
+          <Box className="text-sm leading-snug text-ink">
             {description.headline}
           </Box>
           {ageSeconds != null && (
-            <Box className="mt-0.5 text-[11px] text-zinc-500">
+            <Box className="mt-0.5 text-2xs text-ink-faint">
               {formatApprovalAge(ageSeconds)}
             </Box>
           )}
@@ -209,7 +228,7 @@ export function ApprovalRequestCard({
       </Box>
 
       {data.auto_reason?.trim() && (
-        <Box className="mt-2 text-xs leading-snug text-zinc-400">
+        <Box className="mt-2 text-xs leading-snug text-ink-muted">
           {data.auto_reason.trim()}
         </Box>
       )}
@@ -227,7 +246,7 @@ export function ApprovalRequestCard({
           size="sm"
           variant="ghost"
           inset="none"
-          tone="faint"
+          tone="muted"
           onPress={() => setShowAllArgs(true)}
         >
           {APPROVAL_COPY.showAllDetails}

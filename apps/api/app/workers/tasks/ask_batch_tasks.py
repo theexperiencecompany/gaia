@@ -26,6 +26,7 @@ from app.constants.notifications import (
     ASK_BATCH_RETRY_DELAY,
     LinkPurpose,
     NotificationChannel,
+    NotificationKind,
     ProactiveMessageClass,
 )
 from app.constants.waits import AskAnnouncement, WaitCondition, WaiterKind
@@ -36,6 +37,12 @@ from app.db.repositories.user_integrations import user_integration_repository
 from app.db.repositories.waits import wait_repository
 from app.db.repositories.workflows import workflow_repository
 from app.db.unit_of_work import unit_of_work
+from app.models.notification.details_models import (
+    AsksNotification,
+    BrowserStepNotification,
+    NotificationDetails,
+    QuestionNotification,
+)
 from app.models.notification.notification_models import (
     ChannelConfig,
     NotificationSourceEnum,
@@ -55,6 +62,7 @@ from app.services.browser.store import load_record
 from app.services.conversation.tell_queue import tell_user
 from app.services.delivery.chat_channel import (
     ChatChannel,
+    ProactiveTarget,
     bot_chat_address,
     resolve_proactive_target,
 )
@@ -93,11 +101,11 @@ class _Ask:
 
 @dataclass(frozen=True, slots=True)
 class _Plan:
-    """What a batch does: the asks to tell, the questions the brief carries, and the chat app that reaches the user."""
+    """What a batch does: the asks to tell, the questions the brief carries, and where the user is reached."""
 
     asks: list[_Ask]
     held: list[tuple[HeldSource, str]]
-    chat: ChatChannel | None
+    place: ProactiveTarget
     #: Connection waits that needed no telling because the integration is connected.
     skipped: list[str]
 
@@ -227,7 +235,7 @@ async def _attempt(user_id: str, batch_id: str) -> _Plan:
 async def _hand_over(user_id: str, plan: _Plan) -> None:
     """Hand the asks to tell_user: a browser step with its question as one Tell, the rest as another; nothing when every ask went to the brief."""
     for asks in _deliveries(plan.asks):
-        await tell_user(_tell(user_id, plan.chat, asks))
+        await tell_user(_tell(user_id, plan.place, asks))
 
 
 def _deliveries(asks: list[_Ask]) -> list[list[_Ask]]:
@@ -237,24 +245,23 @@ def _deliveries(asks: list[_Ask]) -> list[list[_Ask]]:
     return [group for group in (lapsing, steady) if group]
 
 
-def _tell(user_id: str, chat: ChatChannel | None, asks: list[_Ask]) -> Tell:
+def _tell(user_id: str, place: ProactiveTarget, asks: list[_Ask]) -> Tell:
     """Build one Tell: every ask as a fact, in order, and the pages the user must go to."""
-    channels = (
-        ChannelConfig(channel_type=NotificationChannel.INAPP),
-        *(
-            [ChannelConfig(channel_type=NotificationChannel(chat.source.value))]
-            if chat is not None
-            else []
-        ),
-    )
+    channels = dict.fromkeys((NotificationChannel.INAPP, place.channel))
     return Tell(
         id=notification_id(user_id, "ask_batch", _asks_key(asks)),
         user_id=user_id,
         conversation_id=_conversation_of(asks),
         facts=tuple(ask.fact for ask in asks),
-        links=tuple(ask.link for ask in asks if ask.link is not None),
+        # A phone's tap opens the first: the live browser, when there is one.
+        links=tuple(
+            ask.link
+            for ask in sorted(asks, key=lambda ask: not _opens_browser(ask))
+            if ask.link is not None
+        ),
         source=NotificationSourceEnum.BACKGROUND_JOB,
-        channels=channels,
+        channels=tuple(ChannelConfig(channel_type=channel) for channel in channels),
+        details=_details_of(asks),
         # A browser step lapses within minutes: quiet hours must not hold it.
         message_class=(
             ProactiveMessageClass.EXPIRING
@@ -262,6 +269,25 @@ def _tell(user_id: str, chat: ChatChannel | None, asks: list[_Ask]) -> Tell:
             else ProactiveMessageClass.ROUTINE
         ),
     )
+
+
+def _opens_browser(ask: _Ask) -> bool:
+    return ask.link is not None and ask.link.purpose is LinkPurpose.LIVE_BROWSER
+
+
+def _details_of(asks: list[_Ask]) -> NotificationDetails:
+    """Say what the message is about: a live browser, the one question it asks, else several asks.
+
+    A browser step with no live browser is a question: the user answers it in its chat.
+    """
+    conversation_id = _conversation_of(asks)
+    if any(_opens_browser(ask) for ask in asks):
+        return BrowserStepNotification(
+            kind=NotificationKind.BROWSER_STEP, conversation_id=conversation_id
+        )
+    if len(asks) == 1 and (isinstance(asks[0].fact, QuestionAsk) or asks[0].handoff_ids):
+        return QuestionNotification(kind=NotificationKind.QUESTION, conversation_id=conversation_id)
+    return AsksNotification(kind=NotificationKind.ASKS)
 
 
 def _asks_key(asks: list[_Ask]) -> str:
@@ -337,7 +363,7 @@ async def _plan(
         if handoff.conversation_id not in asked_about
     )
     asks.extend(sign_ins)
-    return _Plan(asks, held, chat, skipped)
+    return _Plan(asks, held, target, skipped)
 
 
 @unit_of_work
@@ -350,11 +376,11 @@ async def _claim_and_plan(user_id: str, batch_id: str) -> tuple[list[WaitDocumen
     taken = await wait_repository.claim_announcements(user_id, batch_id)
     handoffs = await take_handoff_asks(user_id, batch_id)
     plan = await _plan(user_id, taken, await _still_waiting(handoffs))
-    if plan.chat is not None:
+    if isinstance(plan.place, ChatChannel):
         for wait in (wait for ask in plan.asks for wait in ask.waits):
             if wait.condition is WaitCondition.QUESTION_ANSWERED:
                 await wait_repository.address(
-                    wait.id, reply_to=bot_chat_address(plan.chat.source, user_id)
+                    wait.id, reply_to=bot_chat_address(plan.place.source, user_id)
                 )
     return taken, plan
 

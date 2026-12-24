@@ -18,7 +18,7 @@ import type { MyIntegrationItem } from "@shared/api/generated";
 import shuffle from "lodash/shuffle";
 import type React from "react";
 import { useMemo } from "react";
-
+import { Press } from "@/components/card-kit/press";
 import { ChevronRight } from "@/components/shared/icons";
 import { useFittingIconCount } from "@/features/chat/hooks/useFittingIconCount";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
@@ -53,18 +53,19 @@ const IntegrationsBanner: React.FC<IntegrationsBannerProps> = ({
   return (
     // No z-index here — z-auto means DOM order, so indicators rendered after paint on top.
     // pointer-events-none so only the pill itself catches clicks, never the composer below.
-    <div className="pointer-events-none absolute -top-9 flex w-full justify-center">
+    <div className="on-page pointer-events-none absolute -top-9 flex w-full justify-center">
       <div className="group relative w-[90%]">
-        {/* The 82px arch continues down behind the composer. It is visual only,
-            so the composer keeps every click the old padded button stole. */}
+        {/* The top of an 82px arch, cut off where the composer starts. Visual only:
+            clicks belong to the button. */}
         <div
           aria-hidden="true"
-          className="absolute inset-x-0 top-0 -z-10 h-[82px] rounded-full bg-zinc-800/40 transition-colors duration-200 group-hover:bg-zinc-800/70"
-        />
-        <button
-          type="button"
-          className="relative flex w-full items-center gap-3 rounded-full px-8 py-2 text-xs text-zinc-600 transition-colors hover:text-zinc-400 pointer-events-auto cursor-pointer"
-          onClick={onToggleSlashCommand}
+          className="absolute inset-x-0 top-0 -z-10 h-9 overflow-hidden"
+        >
+          <div className="h-20.5 rounded-full bg-panel transition-colors duration-200 group-hover:bg-card-hover" />
+        </div>
+        <Press
+          className="relative flex w-full items-center gap-3 rounded-full px-8 py-2 text-xs text-ink-ghost transition-colors hover:text-ink-muted pointer-events-auto cursor-pointer"
+          onPress={onToggleSlashCommand}
         >
           <span className="text-xs whitespace-nowrap shrink-0">
             Connect your tools to GAIA
@@ -92,7 +93,7 @@ const IntegrationsBanner: React.FC<IntegrationsBannerProps> = ({
             )}
           </div>
           <ChevronRight width={18} height={18} className="shrink-0" />
-        </button>
+        </Press>
       </div>
     </div>
   );
