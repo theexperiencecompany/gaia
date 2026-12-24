@@ -390,6 +390,11 @@ class FakeEngine(FakeMux):
         )
         return {"targetId": target_id}
 
+    def _Page_navigate(self, params: dict[str, Any], session_id: str | None) -> dict[str, Any]:
+        self._required(params, "url")
+        self._page_for(session_id)["url"] = params["url"]
+        return {}
+
     def _Target_getTargets(self, params: dict[str, Any], _: str | None) -> dict[str, Any]:
         infos = [
             {
@@ -489,6 +494,7 @@ class StubEngine:
         self.kind = kind
         self.fortress = fortress
         self.root_ws_url = FAKE_ROOT_WS_URL
+        self.root_mux = FakeMux()
         self.tracing = asyncio.Lock()
         self.base_memory_mb = 0.0
         self.sampler = MagicMock(sample=MagicMock(return_value=(512.0, 10.0)))

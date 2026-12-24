@@ -1349,3 +1349,72 @@ async def test_however_a_session_ends_its_pages_are_woken_first(
         await host.stop()
 
     assert woken_before_the_engine_stopped == [True]
+
+
+# --- a crashed page comes back ---
+
+
+async def _host_with_crashable_page(engine: FakeEngine) -> tuple[BrowserHost, StubEngine]:
+    stub = StubEngine(kind=BrowserEngine.CHROMIUM)
+    host = make_host(mux=engine, launch=Launcher(stub))
+    await host._launch()
+    host._engine = as_engine(stub)
+    return host, stub
+
+
+def _crash(stub: StubEngine, target_id: str, **info: object) -> None:
+    """Report target_id's crash on the engine's root connection, where info is what it says of it."""
+    stub.root_mux.responses["Target.getTargetInfo"] = {
+        "targetInfo": {"targetId": target_id, "type": "page", **info}
+    }
+    stub.root_mux.emit(
+        {"method": "Target.targetCrashed", "params": {"targetId": target_id, "status": "crashed"}}
+    )
+
+
+async def _recovered(before: set[asyncio.Task[object]]) -> None:
+    async with asyncio.timeout(2):
+        await asyncio.gather(*(asyncio.all_tasks() - before - {asyncio.current_task()}))
+
+
+@pytest.mark.unit
+async def test_a_crashed_page_is_opened_again_and_left_blank_when_it_crashes_again_at_once(
+    engine: FakeEngine,
+) -> None:
+    host, stub = await _host_with_crashable_page(engine)
+    session = await host.create_context(None)
+    url = "https://shop.example/cart"
+
+    opened: list[object] = []
+    for _ in range(2):
+        before = asyncio.all_tasks()
+        _crash(stub, session.target_id, url=url, browserContextId=session.context_id)
+        await _recovered(before)
+        opened = [*engine.params_for("Page.navigate")]
+
+    assert opened == [{"url": url}, {"url": "about:blank"}]
+    assert "Page.reload" not in engine.methods
+    assert host.get(session.session_id) is session
+    await host.stop()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "info", [{"browserContextId": "another"}, {"type": "worker"}], ids=["no session's", "a worker"]
+)
+async def test_a_crash_that_is_not_a_sessions_page_opens_nothing(
+    engine: FakeEngine, info: dict[str, object]
+) -> None:
+    host, stub = await _host_with_crashable_page(engine)
+    session = await host.create_context(None)
+
+    before = asyncio.all_tasks()
+    _crash(
+        stub,
+        session.target_id,
+        **{"url": "https://a.example/", "browserContextId": session.context_id, **info},
+    )
+    await _recovered(before)
+
+    assert "Page.navigate" not in engine.methods
+    await host.stop()

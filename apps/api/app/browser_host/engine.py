@@ -296,6 +296,9 @@ class Engine:
                     f"engine published {root_ws_url} but did not finish the CDP handshake "
                     f"within {CDP_HANDSHAKE_TIMEOUT_SECONDS:.0f}s"
                 ) from exc
+            if kind is BrowserEngine.CHROMIUM:
+                # Reports every page's crash on the root connection (page_recovery.py).
+                await cdp_call(root_mux, "Target.setDiscoverTargets", {"discover": True})
         except BaseException:
             if proc is not None:
                 await stop_process(proc)

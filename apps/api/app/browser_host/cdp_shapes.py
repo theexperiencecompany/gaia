@@ -127,6 +127,16 @@ class TargetList(CdpModel):
     target_infos: list[TargetInfo]
 
 
+class _Crashed(CdpModel):
+    target_id: str
+
+
+class CrashedEvent(CdpModel):
+    """Target.targetCrashed: a target whose process died."""
+
+    params: _Crashed
+
+
 class CreatedTarget(CdpModel):
     """Target.createTarget's reply."""
 

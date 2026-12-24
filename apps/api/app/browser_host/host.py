@@ -44,6 +44,7 @@ from app.browser_host.gate_records import GateRecord, SecretDocument
 from app.browser_host.memory import memory_usage_mb
 from app.browser_host.metrics import SessionMetrics
 from app.browser_host.page_processes import session_page_processes
+from app.browser_host.page_recovery import PageRecovery, crash_sink
 from app.browser_host.sleeping import PageSleeper
 from app.browser_host.storage import dump_storage_state, seed_storage_state
 from app.browser_host.wire import HealthResponse, SessionInfo
@@ -120,6 +121,8 @@ class HostSession:
     connection_watch: asyncio.Task[None] | None = None
     # Stops the pages' processes while nobody uses them; None on Obscura, whose pages have none.
     sleeper: PageSleeper | None = None
+    # Reopens the pages that crash; None on Obscura, which reports no crash.
+    recovery: PageRecovery | None = None
     metrics: SessionMetrics = field(default_factory=SessionMetrics)
     # What the CDP gate stopped and the exact actions since permitted (proxy_gate.py).
     gate: GateRecord = field(default_factory=GateRecord)
@@ -370,6 +373,7 @@ class BrowserHost:
             live_token=secrets.token_urlsafe(),
             focused_target_id=target_id,
             sleeper=sleeper,
+            recovery=PageRecovery(mux) if engine.kind is BrowserEngine.CHROMIUM else None,
             metrics=SessionMetrics(page_count=1),
         )
 
@@ -612,7 +616,40 @@ class BrowserHost:
             None if self._egress is None else self._egress.url,
         )
         self._supervisors[engine] = asyncio.create_task(self._supervise(engine))
+        if engine.kind is BrowserEngine.CHROMIUM:
+            engine.root_mux.subscribe(crash_sink(partial(self._target_crashed, engine)))
         return engine
+
+    def _target_crashed(self, engine: Engine, target_id: str) -> None:
+        spawn_logged_task("browser_page_crashed", self._recover_page(engine, target_id))
+
+    async def _recover_page(self, engine: Engine, target_id: str) -> None:
+        """Reopen a crashed page in its session; workers and frames come back with their page."""
+        target = TargetInfoReply.model_validate(
+            await cdp_call(engine.root_mux, "Target.getTargetInfo", {"targetId": target_id})
+        ).target_info
+        session = next(
+            (
+                session
+                for session in self._sessions.values()
+                if session.engine is engine and session.context_id == target.browser_context_id
+            ),
+            None,
+        )
+        if (
+            session is None
+            or session.recovery is None
+            or target.type != "page"
+            or target.url is None
+        ):
+            return
+        reopened = await session.recovery.reopen(target_id, target.url)
+        log.set(browser={"session_id": session.session_id, "operation": "page_crashed"})
+        log.warning(
+            f"{LogTag.BROWSER} browser page crashed and was "
+            + ("reopened" if reopened else "left blank: it had crashed moments before"),
+            error_type="PageCrash",
+        )
 
     async def _stop_engine(self, engine: Engine, *, graceful: bool = True) -> None:
         """Stop an engine: its supervisor goes first, so a deliberate stop never reads as a crash."""

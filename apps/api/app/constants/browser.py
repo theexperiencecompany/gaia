@@ -128,6 +128,8 @@ BROWSER_SLEEP_LOADING_SECONDS = 10.0
 # How long a session's known page processes are trusted when no frame is seen changing: a frame
 # nested inside another site's frame changes unseen, and only stays awake until the next lookup.
 BROWSER_SLEEP_PROCESSES_SECONDS = 60.0
+# A page that crashes again this soon after being reopened is left blank instead.
+BROWSER_CRASH_LOOP_SECONDS = 60.0
 # How often the process holding a browser checks its deadline and whether its context lives.
 BROWSER_DEADLINE_CHECK_SECONDS = 30.0
 
