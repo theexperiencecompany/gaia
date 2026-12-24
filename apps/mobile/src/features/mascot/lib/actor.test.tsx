@@ -54,3 +54,16 @@ it("plays several in a row", () => {
   vi.advanceTimersByTime(1400);
   expect(seen).toEqual(["connecting", "done", "idle"]);
 });
+
+it("answers a burst of touches with the last one, and leaves nothing waiting", () => {
+  const { actor, seen } = watched();
+  for (let nth = 1; nth <= 12; nth++) {
+    actor.react({ mood: `touch ${nth}`, ms: 600 }, { mood: "beam", ms: 400 });
+    vi.advanceTimersByTime(80);
+  }
+  expect(seen.at(-1)).toBe("touch 12");
+  expect(vi.getTimerCount()).toBe(1);
+  vi.advanceTimersByTime(10_000);
+  expect(seen.slice(11)).toEqual(["touch 12", "beam", "idle"]);
+  expect(vi.getTimerCount()).toBe(0);
+});
