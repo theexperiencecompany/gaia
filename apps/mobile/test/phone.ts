@@ -8,7 +8,7 @@ const sqlite: typeof import("node:sqlite") = createRequire(import.meta.url)(
 );
 
 export const keychain = new Map<string, string>();
-export const settings = new Map<string, string>();
+const settings = new Map<string, string>();
 
 /** Kept when the app is closed, as its file is. */
 const databases = new Map<string, DatabaseSync>();
