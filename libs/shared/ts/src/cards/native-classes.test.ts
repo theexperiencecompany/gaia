@@ -11,10 +11,10 @@ describe("nativeClasses", () => {
 
   it("sends text styles down to the text and keeps box styles on the box", () => {
     expect(
-      nativeClasses("rounded-2xl p-4 text-sm font-medium text-zinc-400"),
+      nativeClasses("rounded-2xl p-4 text-sm font-medium text-ink-muted"),
     ).toEqual({
       box: "rounded-2xl p-4",
-      text: "text-sm font-medium text-zinc-400",
+      text: "text-sm font-medium text-ink-muted",
       lines: undefined,
       columns: undefined,
       overlap: undefined,
@@ -23,17 +23,16 @@ describe("nativeClasses", () => {
   });
 
   it("turns a divided list into a line above each later child", () => {
-    const { box, divider } = nativeClasses("p-2 divide-y divide-zinc-700");
+    const { box, divider } = nativeClasses("p-2 divide-y divide-line-strong");
     expect(box).toBe("p-2");
-    expect(divider).toBe("border-t border-zinc-700");
+    expect(divider).toBe("border-t border-line-strong");
   });
 
   it("drops pointer-only styles", () => {
     expect(
-      nativeClasses(
-        "bg-zinc-800 hover:bg-zinc-700 cursor-pointer transition-colors",
-      ).box,
-    ).toBe("bg-zinc-800");
+      nativeClasses("bg-card hover:bg-tint cursor-pointer transition-colors")
+        .box,
+    ).toBe("bg-card");
   });
 
   it("shows what web reveals on hover, since a phone cannot hover", () => {

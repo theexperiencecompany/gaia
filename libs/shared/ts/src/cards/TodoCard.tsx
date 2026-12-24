@@ -10,26 +10,34 @@ import type {
   TodoStats,
 } from "../api/generated";
 import type { TodoUpdate } from "../types";
+import { surfaceVariants } from "./surface";
 import { TodoRow } from "./TodoRow";
 
-const CARD =
-  "mt-3 w-fit rounded-2xl rounded-bl-none bg-zinc-800 p-4 min-w-[400px]";
+const CARD = surfaceVariants({
+  className: "mt-3 w-fit min-w-100 rounded-bl-none",
+});
 
 function StatTile({
   value,
   label,
   color,
-}: {
+}: Readonly<{
   value: number;
   label: string;
   color: string;
-}) {
+}>) {
   return (
-    <Box className="rounded-xl bg-zinc-900 p-3 text-center">
+    <Box
+      className={surfaceVariants({
+        tone: "inset",
+        size: "sm",
+        className: "text-center",
+      })}
+    >
       <Paragraph className={`text-xl font-semibold ${color}`}>
         {value}
       </Paragraph>
-      <Paragraph className="text-xs text-zinc-500">{label}</Paragraph>
+      <Paragraph className="text-xs text-ink-faint">{label}</Paragraph>
     </Box>
   );
 }
@@ -37,19 +45,19 @@ function StatTile({
 function TodoStatsView({
   stats,
   counts,
-}: {
+}: Readonly<{
   stats: TodoStats;
   counts: TodoCounts | null;
-}) {
+}>) {
   const always = [
-    { label: "Total", value: stats.total, color: "text-zinc-100" },
-    { label: "Done", value: stats.completed, color: "text-green-500" },
-    { label: "Pending", value: stats.pending, color: "text-yellow-500" },
+    { label: "Total", value: stats.total, color: "text-ink" },
+    { label: "Done", value: stats.completed, color: "text-success" },
+    { label: "Pending", value: stats.pending, color: "text-warning" },
   ];
   const whenAny = [
-    { label: "Overdue", value: stats.overdue, color: "text-red-500" },
-    { label: "Today", value: counts?.today, color: "text-blue-500" },
-    { label: "Soon", value: counts?.upcoming, color: "text-purple-500" },
+    { label: "Overdue", value: stats.overdue, color: "text-danger" },
+    { label: "Today", value: counts?.today, color: "text-tag-blue" },
+    { label: "Soon", value: counts?.upcoming, color: "text-tag-violet" },
   ].filter(({ value }) => value);
   return (
     <Box className={CARD}>
@@ -71,10 +79,10 @@ function TodoStatsView({
 function TodoProjectsView({
   projects,
   completion,
-}: {
+}: Readonly<{
   projects: ProjectResponse[];
   completion: TodoCardData["project_completion"];
-}) {
+}>) {
   const openPath = useOpenPath();
   return (
     <Box className={CARD}>
@@ -83,7 +91,12 @@ function TodoProjectsView({
         {projects.map((project) => (
           <Press
             key={project.id}
-            className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl bg-zinc-900 p-3 text-left hover:bg-zinc-900/70"
+            className={surfaceVariants({
+              tone: "inset",
+              size: "sm",
+              className:
+                "flex w-full cursor-pointer items-center justify-between gap-3 text-left hover:bg-tint",
+            })}
             onPress={() => openPath(`/todos/project/${project.id}`)}
           >
             <Box className="flex items-center gap-3">
@@ -93,17 +106,17 @@ function TodoProjectsView({
                   style={{ backgroundColor: project.color }}
                 />
               )}
-              <Text className="text-sm font-medium text-zinc-100">
+              <Text className="text-sm font-medium text-ink">
                 {project.name}
               </Text>
             </Box>
-            <Box className="flex items-center gap-2 text-xs text-zinc-500">
+            <Box className="flex items-center gap-2 text-xs text-ink-faint">
               {project.todo_count !== undefined && (
                 <Text>{project.todo_count} tasks</Text>
               )}
               {completion?.[project.id] !== undefined && (
                 <>
-                  <Box className="h-1 w-1 rounded-full bg-zinc-500" />
+                  <Box className="h-1 w-1 rounded-full bg-ink-faint" />
                   <Text>{completion[project.id]}%</Text>
                 </>
               )}
@@ -119,10 +132,10 @@ function TodoProjectsView({
 function TodoList({
   todos,
   projects,
-}: {
+}: Readonly<{
   todos: TodoResponse[];
   projects: ProjectResponse[] | null;
-}) {
+}>) {
   const openPath = useOpenPath();
   const timezone = useUserTimezone();
   // The card keeps the tool's own copy, so a tick made here is laid over it.
@@ -140,7 +153,7 @@ function TodoList({
   };
 
   return (
-    <ScrollShadow className="mt-3 flex max-h-[400px] w-full max-w-xl flex-col gap-2">
+    <ScrollShadow className="mt-3 flex max-h-100 w-full max-w-xl flex-col gap-2">
       {todos.map((todo) => (
         <TodoRow
           key={todo.id}
@@ -152,14 +165,14 @@ function TodoList({
           onUpdate={(id, updates) => void update(id, updates)}
           onClick={({ id }) => openPath(`/todos?todoId=${id}`)}
           timezone={timezone}
-          className="rounded-2xl bg-zinc-800 hover:bg-zinc-800/80"
+          className="rounded-2xl bg-card hover:bg-card-hover"
         />
       ))}
     </ScrollShadow>
   );
 }
 
-export function TodoCard({ card }: { card: TodoCardData }) {
+export function TodoCard({ card }: Readonly<{ card: TodoCardData }>) {
   const { todos, projects, stats, action, message } = card;
   if (action === "stats" && stats)
     return <TodoStatsView stats={stats} counts={card.counts} />;
@@ -173,13 +186,18 @@ export function TodoCard({ card }: { card: TodoCardData }) {
   if (todos?.length) return <TodoList todos={todos} projects={projects} />;
   if (action === "list")
     return (
-      <Box className="mt-3 w-fit min-w-[300px] rounded-2xl rounded-bl-none bg-zinc-800 p-6 text-center">
-        <CheckmarkCircle02Icon className="mx-auto h-8 w-8 text-zinc-600" />
-        <Paragraph className="mt-2 text-sm text-zinc-300">
+      <Box
+        className={surfaceVariants({
+          size: "lg",
+          className: "mt-3 w-fit min-w-75 rounded-bl-none text-center",
+        })}
+      >
+        <CheckmarkCircle02Icon className="mx-auto h-8 w-8 text-ink-ghost" />
+        <Paragraph className="mt-2 text-sm text-ink-body">
           No tasks found
         </Paragraph>
         {message && (
-          <Paragraph className="mt-1 text-xs text-zinc-500">
+          <Paragraph className="mt-1 text-xs text-ink-faint">
             {message}
           </Paragraph>
         )}
@@ -187,10 +205,12 @@ export function TodoCard({ card }: { card: TodoCardData }) {
     );
   if (message && !todos && !stats && !projects)
     return (
-      <Box className="mt-3 w-fit rounded-2xl rounded-bl-none bg-zinc-800 p-4">
+      <Box
+        className={surfaceVariants({ className: "mt-3 w-fit rounded-bl-none" })}
+      >
         <Box className="flex items-center gap-2">
           <CheckmarkCircle02Icon
-            className={`h-4 w-4 ${action === "delete" ? "text-red-500" : "text-green-500"}`}
+            className={`h-4 w-4 ${action === "delete" ? "text-danger" : "text-success"}`}
           />
           <Paragraph className="text-sm">{message}</Paragraph>
         </Box>

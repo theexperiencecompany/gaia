@@ -133,8 +133,13 @@ async function confirmInstall(
   store.updateData(MISSING_PREREQUISITES_KEY, missing);
   const answer = await store.waitForInput(INSTALL_CONFIRM_INPUT);
   if (answer !== "install") {
+    const them = missing.length > 1 ? "them" : "it";
+    const urls = missing.map((tool) => PREREQUISITE_URLS[tool]).join(", ");
+    const command = options.rerunCommand
+      ? `'${options.rerunCommand}'`
+      : "this command";
     throw new PrerequisiteDeclined(
-      `Skipped installing ${names}. Install ${missing.length > 1 ? "them" : "it"} (${missing.map((tool) => PREREQUISITE_URLS[tool]).join(", ")}), then run ${options.rerunCommand ? `'${options.rerunCommand}'` : "this command"} again.`,
+      `Skipped installing ${names}. Install ${them} (${urls}), then run ${command} again.`,
     );
   }
 }
@@ -424,10 +429,10 @@ export async function ensurePrerequisites(
 
   const report =
     options.onInstallProgress ??
-    ((progress: InstallProgress) =>
-      store.setStatus(
-        `${INSTALL_STAGE_LABELS[progress.stage]}${progress.note ? ` · ${progress.note}` : ""}…`,
-      ));
+    ((progress: InstallProgress) => {
+      const note = progress.note ? ` · ${progress.note}` : "";
+      store.setStatus(`${INSTALL_STAGE_LABELS[progress.stage]}${note}…`);
+    });
   if (options.needGit) {
     await underCheck(store, "git", async () => {
       if (gitMissing) await installGit(report);

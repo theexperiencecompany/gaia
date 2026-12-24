@@ -32,9 +32,9 @@ type TimelineItem =
 
 function StackedIcons({
   icons,
-}: {
+}: Readonly<{
   icons: { category: string; iconUrl?: string }[];
-}) {
+}>) {
   const display = icons.slice(0, SHOW_ICONS);
   if (display.length === 0) return null;
 
@@ -61,7 +61,7 @@ function StackedIcons({
         );
       })}
       {icons.length > SHOW_ICONS && (
-        <Box className="z-0 flex size-7 min-h-7 min-w-7 items-center justify-center rounded-lg bg-zinc-700/60 text-xs text-zinc-400 font-normal">
+        <Box className="z-0 flex size-7 min-h-7 min-w-7 items-center justify-center rounded-lg bg-control text-xs text-ink-muted font-normal">
           {`+${icons.length - SHOW_ICONS}`}
         </Box>
       )}
@@ -101,7 +101,10 @@ interface ToolThreadProps {
 }
 
 /** What GAIA did for a message: "Used N tools", opening to every step in order. */
-export function ToolThread({ timeline, isStreaming }: ToolThreadProps) {
+export function ToolThread({
+  timeline,
+  isStreaming,
+}: Readonly<ToolThreadProps>) {
   const steps = timeline.steps as readonly TimelineItem[];
   const approvals = useMemo(() => approvalsByCall(timeline), [timeline]);
   const [isExpanded, setIsExpanded] = useState(false);
@@ -128,6 +131,7 @@ export function ToolThread({ timeline, isStreaming }: ToolThreadProps) {
     }
     return count;
   }, [steps]);
+  const toolWord = totalToolCount === 1 ? "tool" : "tools";
 
   // Stacked icons — deduplicated by category across all items. Data only; the
   // JSX subtree lives in <StackedIcons>, rendered after the early return.
@@ -171,7 +175,7 @@ export function ToolThread({ timeline, isStreaming }: ToolThreadProps) {
                 className: "cursor-pointer",
               })}
             >
-              <Box className="flex items-center hover:text-white text-zinc-500">
+              <Box className="flex items-center hover:text-ink-strong text-ink-faint">
                 {totalToolCount > 1 && <StackedIcons icons={uniqueIcons} />}
                 <Text
                   className={`text-xs font-medium transition-colors duration-200 ${totalToolCount > 1 ? "ml-2" : ""}`}
@@ -180,7 +184,7 @@ export function ToolThread({ timeline, isStreaming }: ToolThreadProps) {
                       call), and "Used 0 tools" is a nonsense label for it. */}
                   {totalToolCount === 0
                     ? "Thinking"
-                    : `Used ${totalToolCount} tool${totalToolCount === 1 ? "" : "s"}`}
+                    : `Used ${totalToolCount} ${toolWord}`}
                 </Text>
                 <ChevronDown
                   className={`${isExpanded ? "rotate-180" : ""} ml-2 transition-transform duration-200`}

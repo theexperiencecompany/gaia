@@ -62,10 +62,10 @@ export function CategoryHubPage({
           ]}
         />
         <header className="mb-16">
-          <h1 className="mb-4 font-serif text-5xl font-normal text-white md:text-6xl">
+          <h1 className="mb-4 font-serif text-5xl font-normal text-ink-strong md:text-6xl">
             {title}
           </h1>
-          <p className="max-w-2xl text-xl text-zinc-400">{subtitle}</p>
+          <p className="max-w-2xl text-xl text-ink-muted">{subtitle}</p>
         </header>
 
         {children}

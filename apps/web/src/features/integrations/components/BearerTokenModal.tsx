@@ -102,7 +102,7 @@ export const BearerTokenModal: React.FC<BearerTokenModalProps> = ({
               <Modal.Heading className="text-xl font-semibold">
                 Connect {integrationName}
               </Modal.Heading>
-              <p className="text-sm font-normal text-zinc-400">
+              <p className="text-sm font-normal text-ink-muted">
                 Enter your API key / Bearer Token to connect
               </p>
             </Modal.Header>

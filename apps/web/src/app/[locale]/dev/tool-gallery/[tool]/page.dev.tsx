@@ -15,9 +15,9 @@ export default function ToolPage(): JSX.Element {
   if (!fixture) {
     return (
       <div className="flex-1 overflow-y-auto px-8 py-8">
-        <p className="text-sm text-zinc-500">
+        <p className="text-sm text-ink-faint">
           Unknown tool:{" "}
-          <span className="font-mono text-zinc-400">{toolName}</span>
+          <span className="font-mono text-ink-muted">{toolName}</span>
         </p>
       </div>
     );
@@ -26,8 +26,8 @@ export default function ToolPage(): JSX.Element {
   return (
     <div className="flex-1 overflow-y-auto px-8 py-8">
       <div className="mb-6">
-        <h1 className="text-xl font-semibold text-zinc-100">{fixture.label}</h1>
-        <p className="mt-1 text-xs text-zinc-500">
+        <h1 className="text-xl font-semibold text-ink">{fixture.label}</h1>
+        <p className="mt-1 text-xs text-ink-faint">
           <span className="font-mono">{fixture.toolName}</span>
           {" · "}
           {fixture.description}

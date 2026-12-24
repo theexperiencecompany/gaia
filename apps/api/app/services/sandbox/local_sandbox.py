@@ -321,7 +321,7 @@ class LocalDockerSandbox:
 
     # ── low-level docker plumbing ────────────────────────────────────────
 
-    async def _exec_argv(
+    def _exec_argv(
         self,
         cmd_args: list[str],
         *,
@@ -341,7 +341,7 @@ class LocalDockerSandbox:
 
     async def _exec_capture(self, cmd_args: list[str]) -> tuple[int, bytes, str]:
         """Run a command inside the container, capturing (exit_code, stdout, stderr)."""
-        return await _run_docker(*await self._exec_argv(cmd_args))
+        return await _run_docker(*self._exec_argv(cmd_args))
 
     # ── container lifecycle ──────────────────────────────────────────────
 
@@ -577,7 +577,7 @@ class LocalDockerSandbox:
             shell = ["timeout", "--signal=KILL", f"{deadline}s", *shell]
         argv = [
             "docker",
-            *await self._exec_argv(shell, user=request.user, envs=request.envs, cwd=request.cwd),
+            *self._exec_argv(shell, user=request.user, envs=request.envs, cwd=request.cwd),
         ]
         loop = asyncio.get_running_loop()
         started = loop.time()

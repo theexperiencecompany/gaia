@@ -8,7 +8,7 @@
 /** PostHog ingestion host; the app proxies it under /ingest (next.config.mjs rewrites). */
 export const POSTHOG_HOST = (
   process.env.NEXT_PUBLIC_POSTHOG_HOST || "https://us.i.posthog.com"
-).replace(/\/+$/, "");
+).replace(/\/{1,9}$/, "");
 
 export const RYBBIT_HOST =
   process.env.NEXT_PUBLIC_RYBBIT_HOST ?? "https://as.heygaia.io";

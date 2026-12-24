@@ -595,7 +595,7 @@ class BulkMoveRequest(BulkOperationRequest):
 
 class BulkOperationResponse(BaseModel):
     success: list[str] = Field(default_factory=list)
-    # Todo ids, like ``success``: tracked todos whose completion failed in a bulk complete.
+    # Ids, like ``success``: tracked todos whose completion failed in a bulk complete.
     failed: list[str] = Field(default_factory=list)
     total: int
     message: str

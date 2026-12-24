@@ -9,7 +9,7 @@ import {
   Skeleton,
 } from "@heroui/react";
 import { SquareArrowUpRight02Icon } from "@icons";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { inputVariants } from "@/components/shared/controlVariants";
 import { fieldVariants } from "@/components/shared/fieldVariants";
 import { GaiaListBoxItem } from "@/components/shared/GaiaListBoxItem";
@@ -50,7 +50,7 @@ export function FeatureProviderPicker({
   group,
   catalog,
   status,
-}: FeatureProviderPickerProps) {
+}: Readonly<FeatureProviderPickerProps>) {
   const configs = useProviderConfigs();
   const presets = useMemo(() => customPresetsFromCatalog(catalog), [catalog]);
   // Only an explicit choice is stored: the default follows setup status, which may load after mount.
@@ -75,6 +75,33 @@ export function FeatureProviderPicker({
 
   if (group.status?.available === false) {
     return <UnavailableNotice group={group} />;
+  }
+
+  let credentials: ReactNode;
+  if (managedAt) {
+    credentials = (
+      <LinkButton
+        href={managedAt.href}
+        variant="secondary"
+        size="sm"
+        className="self-start"
+      >
+        {managedAt.label}
+      </LinkButton>
+    );
+  } else if (configs.isLoading) {
+    credentials = <Skeleton className="h-14 w-full rounded-xl" />;
+  } else {
+    credentials = picked && (
+      <ProviderCredentialForm
+        key={picked.key}
+        row={picked}
+        presets={presets}
+        stored={configs.data?.[picked.key]}
+        isConfigured={isProviderConfigured(status, picked.key)}
+        overridesEnv={savedCredentialOverridesEnv(status, picked.key)}
+      />
+    );
   }
 
   return (
@@ -114,7 +141,7 @@ export function FeatureProviderPicker({
                       />
                       {picked.label}
                       {stateLabel(picked) && (
-                        <span className="text-xs text-zinc-500">
+                        <span className="text-xs text-ink-faint">
                           {stateLabel(picked)}
                         </span>
                       )}
@@ -139,7 +166,7 @@ export function FeatureProviderPicker({
                       <span className="flex flex-col items-start">
                         <span>{row.label}</span>
                         {stateLabel(row) && (
-                          <span className="text-xs text-zinc-500">
+                          <span className="text-xs text-ink-faint">
                             {stateLabel(row)}
                           </span>
                         )}
@@ -155,29 +182,7 @@ export function FeatureProviderPicker({
             )
           )}
 
-          {managedAt ? (
-            <LinkButton
-              href={managedAt.href}
-              variant="secondary"
-              size="sm"
-              className="self-start"
-            >
-              {managedAt.label}
-            </LinkButton>
-          ) : configs.isLoading ? (
-            <Skeleton className="h-14 w-full rounded-xl" />
-          ) : (
-            picked && (
-              <ProviderCredentialForm
-                key={picked.key}
-                row={picked}
-                presets={presets}
-                stored={configs.data?.[picked.key]}
-                isConfigured={isProviderConfigured(status, picked.key)}
-                overridesEnv={savedCredentialOverridesEnv(status, picked.key)}
-              />
-            )
-          )}
+          {credentials}
         </>
       )}
     </div>
@@ -185,7 +190,7 @@ export function FeatureProviderPicker({
 }
 
 /** Why this instance cannot run the feature, and where the docs explain it. */
-function UnavailableNotice({ group }: { group: FeatureGroup }) {
+function UnavailableNotice({ group }: Readonly<{ group: FeatureGroup }>) {
   const gap = group.spec.self_host_gap;
   if (!gap) {
     throw new Error(
@@ -194,8 +199,8 @@ function UnavailableNotice({ group }: { group: FeatureGroup }) {
   }
   return (
     <div className="flex flex-col gap-1">
-      <p className="text-sm text-zinc-100">Not available on this instance</p>
-      <p className="text-xs text-zinc-500">{gap.reason}</p>
+      <p className="text-sm text-ink">Not available on this instance</p>
+      <p className="text-xs text-ink-faint">{gap.reason}</p>
       <HeroLink
         href={gap.docs_url}
         target="_blank"
@@ -212,16 +217,16 @@ function UnavailableNotice({ group }: { group: FeatureGroup }) {
 function SingleProviderHeader({
   row,
   state,
-}: {
+}: Readonly<{
   row: CatalogProvider;
   state: string | null;
-}) {
+}>) {
   return (
     <div className="flex items-center gap-3">
       <ProviderFavicon src={row.favicon_url} size={FAVICON_SIZE} />
       <div className="min-w-0 flex-1">
-        <p className="text-sm text-zinc-100">{row.label}</p>
-        <p className="text-xs text-zinc-500">{row.description}</p>
+        <p className="text-sm text-ink">{row.label}</p>
+        <p className="text-xs text-ink-faint">{row.description}</p>
       </div>
       {state && <StatusBadge label={state} active />}
     </div>

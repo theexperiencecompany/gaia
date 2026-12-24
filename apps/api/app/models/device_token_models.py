@@ -7,6 +7,7 @@ from enum import Enum
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.constants.notifications import EXPO_TOKEN_PATTERN
 from app.models.document_models import OwnedDocument
 from app.models.field_types import NonBlankStr
 
@@ -21,7 +22,11 @@ class PlatformType(str, Enum):
 class PushTokenRequest(BaseModel):
     """Request model for registering a device token"""
 
-    token: str = Field(..., description="Expo push token")
+    token: str = Field(
+        ...,
+        pattern=EXPO_TOKEN_PATTERN,
+        description="The phone's Expo push token, as ExponentPushToken[...]",
+    )
     platform: PlatformType = Field(..., description="Device platform (ios or android)")
     device_id: str = Field(
         ...,
@@ -31,11 +36,15 @@ class PushTokenRequest(BaseModel):
     )
 
 
-class PushTokenResponse(BaseModel):
-    """Response model for device token operations"""
+class PushUnregisterRequest(BaseModel):
+    """The phone that wants no more notifications."""
 
-    success: bool = Field(..., description="Operation success status")
-    message: str = Field(..., description="Response message")
+    device_id: str = Field(
+        ...,
+        min_length=1,
+        max_length=128,
+        description="The phone's install id, the one it was linked with",
+    )
 
 
 class DeviceTokenDocument(OwnedDocument):

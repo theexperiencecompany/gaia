@@ -4,14 +4,20 @@ Each payload model names its effect, so the row's effect is derived from the pay
 written with and a row can never carry one effect's arguments under another's name.
 """
 
-from typing import ClassVar, override
+from typing import Annotated, ClassVar, override
 
-from pydantic import BaseModel, ConfigDict, JsonValue
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, JsonValue
 
 from app.constants.outbox import OutboxEffect, OutboxStatus
 from app.constants.payments import SubscriptionWorkflowSync
 from app.models.document_models import StoredDocument
 from app.models.field_types import Int32, NonBlankStr
+from app.models.payment_models import Seller
+
+# A row written before Apple was a seller carries the old name, and must still run after a deploy.
+SubscriptionId = Annotated[
+    str, Field(validation_alias=AliasChoices("subscription_id", "dodo_subscription_id"))
+]
 
 
 class OutboxDocument(StoredDocument):
@@ -59,7 +65,7 @@ class SubscriptionWelcomeEmail(OutboxPayload):
     effect: ClassVar[OutboxEffect] = OutboxEffect.SUBSCRIPTION_WELCOME_EMAIL
 
     user_id: str
-    dodo_subscription_id: str
+    subscription_id: SubscriptionId
 
 
 class SubscriptionAutomationSync(OutboxPayload):
@@ -90,7 +96,25 @@ class PaidPersonSync(OutboxPayload):
     effect: ClassVar[OutboxEffect] = OutboxEffect.PAID_PERSON_SYNC
 
     user_id: str
-    dodo_subscription_id: str
+    subscription_id: SubscriptionId
+    seller: Seller = Seller.DODO
+
+
+class SellerOverlap(OutboxPayload):
+    """Check whether a user now pays, or could be charged by, both sellers, and settle it."""
+
+    effect: ClassVar[OutboxEffect] = OutboxEffect.SELLER_OVERLAP
+
+    user_id: str
+
+
+class AppleEndedEmail(OutboxPayload):
+    """Tell someone their Pro through Apple ended, and that they can subscribe on the web."""
+
+    effect: ClassVar[OutboxEffect] = OutboxEffect.APPLE_ENDED_EMAIL
+
+    user_id: str
+    subscription_id: str
 
 
 class SupportEmails(OutboxPayload):

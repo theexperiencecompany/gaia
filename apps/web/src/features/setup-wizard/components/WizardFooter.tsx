@@ -19,7 +19,7 @@ export function WizardFooter({
   onContinue,
   onSkip,
   continueReason,
-}: WizardFooterProps) {
+}: Readonly<WizardFooterProps>) {
   return (
     <m.div
       className="mt-6 flex flex-col items-center gap-3"
@@ -49,7 +49,7 @@ export function WizardFooter({
       <p
         role="status"
         aria-live="polite"
-        className="text-center text-xs leading-relaxed text-amber-400 empty:hidden"
+        className="text-center text-xs leading-relaxed text-warning empty:hidden"
       >
         {continueReason}
       </p>

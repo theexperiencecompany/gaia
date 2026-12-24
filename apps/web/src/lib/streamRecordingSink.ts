@@ -51,24 +51,23 @@ const flush = (): void => {
   // Deliberately not the API client: that targets the FastAPI backend base URL and
   // layers auth headers, toasts and analytics on top. This is a same-origin,
   // dev-only Next route handler that must stay invisible to the user.
-  inFlight = inFlight.then(() =>
-    fetch(ENDPOINT, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body,
-      keepalive: true,
-    })
-      .then((response) => {
-        if (!response.ok) {
-          console.error(
-            `[streamRecording] sink rejected ${response.status} — entries dropped`,
-          );
-        }
-      })
-      .catch((error: unknown) => {
-        console.error("[streamRecording] sink unreachable:", error);
-      }),
-  );
+  inFlight = inFlight.then(async () => {
+    try {
+      const response = await fetch(ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body,
+        keepalive: true,
+      });
+      if (!response.ok) {
+        console.error(
+          `[streamRecording] sink rejected ${response.status} — entries dropped`,
+        );
+      }
+    } catch (error) {
+      console.error("[streamRecording] sink unreachable:", error);
+    }
+  });
 };
 
 const flushOnUnload = (): void => {

@@ -18,7 +18,10 @@ interface ConnectLinkCardProps {
  * The Continue form for a bot connect link, headed by what it connects and for
  * which account. Only Continue spends the code; the preview never does.
  */
-export function ConnectLinkCard({ code, action }: ConnectLinkCardProps) {
+export function ConnectLinkCard({
+  code,
+  action,
+}: Readonly<ConnectLinkCardProps>) {
   const state = useConnectLinkPreview(code);
 
   if (state.kind === "expired") {
@@ -42,28 +45,23 @@ export function ConnectLinkCard({ code, action }: ConnectLinkCardProps) {
       ) : (
         preview && <ConnectLinkLogos preview={preview} />
       )}
-      <h1 className="mb-2 text-xl font-semibold text-white">
+      <h1 className="mb-2 text-xl font-semibold text-ink-strong">
         {preview
           ? `Connect ${preview.integration_name} to GAIA`
           : "Connect your integration"}
       </h1>
       {preview?.account_email && (
-        <p className="mb-4 text-sm text-zinc-300">
+        <p className="mb-4 text-sm text-ink-body">
           For your GAIA account{" "}
-          <span className="font-medium text-white">
+          <span className="font-medium text-ink-strong">
             {preview.account_email}
           </span>
         </p>
       )}
-      <p className="mb-6 text-sm text-zinc-500">
+      <p className="mb-6 text-sm text-ink-faint">
         This link works once and expires an hour after it was sent.
       </p>
-      <RaisedButton
-        type="submit"
-        size="lg"
-        color="#00bbff"
-        className="w-full font-medium"
-      >
+      <RaisedButton type="submit" size="lg" className="w-full font-medium">
         {preview ? `Continue to ${preview.integration_name}` : "Continue"}
       </RaisedButton>
     </form>

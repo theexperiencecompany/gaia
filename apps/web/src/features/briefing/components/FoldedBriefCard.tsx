@@ -23,7 +23,7 @@ const KIND_LABELS = { daily: "Daily", weekly: "Weekly" } as const;
 
 interface FoldedBriefCardProps {
   brief: FoldedBriefSummary;
-  /** "raised" on the page background, "inset" inside a zinc-800 card. */
+  /** "raised" on the page background, "inset" inside a card. */
   tone?: SurfaceTone;
   /** Off where the card is filed under its title alone (the archive). */
   showsWaiting?: boolean;
@@ -46,20 +46,22 @@ function editionLabel(brief: FoldedBriefSummary): string | null {
 function Preview({
   imageUrl,
   tone,
-}: {
+}: Readonly<{
   imageUrl?: string | null;
   tone: SurfaceTone;
-}) {
+}>) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   // The preview sits one step off the card it is in, so the edition reads as its own sheet.
   return (
     <div
       className={surfaceVariants({
         tone: NESTED_TONE[tone],
-        className: "rounded-[10px] p-1.5",
+        size: "sm",
+        pad: "none",
+        className: "p-1.5",
       })}
     >
-      <div className="relative aspect-[3/2] overflow-hidden rounded-[4px] transition-[filter] duration-200 ease-out group-hover:brightness-110">
+      <div className="relative aspect-[3/2] overflow-hidden rounded-sm transition-[filter] duration-200 ease-out group-hover:brightness-110">
         {imageUrl && failedUrl !== imageUrl ? (
           // A signed, per-reader URL: served as is, never through the shared image optimizer.
           <Image
@@ -73,7 +75,7 @@ function Preview({
           />
         ) : (
           <span className="absolute inset-0 flex items-center justify-center">
-            <NewsIcon className="size-6 text-zinc-500" />
+            <NewsIcon className="size-6 text-ink-faint" />
           </span>
         )}
       </div>
@@ -84,10 +86,10 @@ function Preview({
 /** A brief folded to a letter: its edition's masthead, then the date, what it said, and the edition. */
 export function FoldedBriefCard({
   brief,
-  tone = "raised",
+  tone = "card",
   showsWaiting = true,
   trigger,
-}: FoldedBriefCardProps) {
+}: Readonly<FoldedBriefCardProps>) {
   const date = dateLabel(brief);
   const edition = editionLabel(brief);
   const needsYou = showsWaiting ? brief.needsYouCount : 0;
@@ -101,15 +103,15 @@ export function FoldedBriefCard({
       aria-label={`Open brief: ${brief.headline}`}
       aria-describedby={`${id}-meta ${id}-foot`}
       className={cn(
-        "group relative flex h-full w-full min-w-0 flex-col items-stretch justify-start gap-0 rounded-2xl p-1.5 text-left whitespace-normal transition-[scale] duration-200 ease-out after:pointer-events-none after:absolute after:inset-0 after:rounded-2xl after:bg-white/0 after:transition-colors after:duration-200 after:ease-out hover:after:bg-white/5 active:scale-[0.97]",
-        surfaceVariants({ tone }),
+        "group relative flex h-full w-full min-w-0 flex-col items-stretch justify-start gap-0 p-1.5 text-left whitespace-normal transition-[scale] duration-200 ease-out after:pointer-events-none after:absolute after:inset-0 after:rounded-2xl after:bg-transparent after:transition-colors after:duration-200 after:ease-out hover:after:bg-tint active:scale-97",
+        surfaceVariants({ tone, pad: "none" }),
       )}
     >
       <Preview imageUrl={brief.imageUrl} tone={tone} />
       <span className="flex min-w-0 flex-1 flex-col gap-1 px-1.5 pt-2 pb-1">
         <span
           id={`${id}-meta`}
-          className="flex items-baseline justify-between gap-2 text-xs text-zinc-500"
+          className="flex items-baseline justify-between gap-2 text-xs text-ink-faint"
         >
           <span
             className={cn(
@@ -120,13 +122,13 @@ export function FoldedBriefCard({
             {date}
           </span>
           {needsYou >= NOTABLE_NEEDS_YOU && (
-            <span className="shrink-0 text-amber-300/90 tabular-nums">
+            <span className="shrink-0 text-warning tabular-nums">
               {needsYou} waiting
             </span>
           )}
         </span>
         <span
-          className="line-clamp-2 text-sm font-medium leading-snug text-balance text-zinc-100"
+          className="line-clamp-2 text-sm font-medium leading-snug text-balance text-ink"
           title={brief.headline}
         >
           {brief.headline}
@@ -144,7 +146,7 @@ export function FoldedBriefCard({
             <Chip.Label>{KIND_LABELS[brief.kind]}</Chip.Label>
           </Chip>
           {edition && (
-            <span className="truncate text-xs text-zinc-500">{edition}</span>
+            <span className="truncate text-xs text-ink-faint">{edition}</span>
           )}
         </span>
       </span>

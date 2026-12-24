@@ -19,7 +19,10 @@ exclude-newer-package = { certifi = false, tla-python = false }
 # GAIA never builds an UndetectedAdapter; every launch goes through playwright.
 # crawl4ai also vendors an older litellm fork under the same top-level `litellm`
 # namespace; installing both can leave a mixed tree, so the app's real litellm wins.
-exclude-dependencies = ["patchright", "unclecode-litellm"]
+# orjson has unpatched memory-corruption bugs and its maintainer does not answer
+# (CVE-2026-111182, -111189, -120506). langsmith, langgraph and litellm import it, so
+# meteorjson[orjson], Trail of Bits' patched fork (maintained to 2027-05-31), serves those imports.
+exclude-dependencies = ["patchright", "unclecode-litellm", "orjson"]
 # browser-use 1.0.9 pins pillow==12.3.0, but nine pillow 12.x CVEs are fixed only
 # in 13.0.0. The browser sandbox installs it under these settings, so lift the pin.
 # livekit-agents 1.7-1.8.6 caps opentelemetry <1.45, but CVE-2026-114603
@@ -291,8 +294,6 @@ ignore = [
   "ERA001",
   # FastAPI Depends() patterns trigger many false positives:
   "B008",    # function call in default args (Depends(), Query(), etc.)
-  "FAST002", # use Annotated for FastAPI deps (codebase is consistent with Depends())
-  "FAST001", # response_model auto-inferred
   "FAST003", # path parameter not in function signature (false-positives on includes)
   # Pydantic API models use camelCase aliases.
   "N815",    # mixed-case variable in class scope
@@ -671,7 +672,7 @@ all = "error"
 truthiness-test-of-none-union = "ignore"  # bans "if text:" on str | None; nearly every hit treats "" and None alike on purpose
 
 [[tool.ty.overrides]]
-include = ["tools/heroui-migration/**"]
+include = ["tools/web-review/**"]
 [tool.ty.overrides.rules]
 missing-direct-dependency = "ignore"  # it is no package of its own: it runs in the API's environment
 

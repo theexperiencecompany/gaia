@@ -4,7 +4,7 @@ import { Skeleton } from "@heroui/react";
 import type { MyIntegrationItem } from "@shared/api/generated";
 import { useQueries } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ChevronRight } from "@/components/shared/icons";
 import {
@@ -84,6 +84,58 @@ export function IntegrationInstructionsSettings() {
     setIsModalOpen(true);
   };
 
+  let rows: ReactNode;
+  if (isLoading) {
+    rows = SKELETON_KEYS.map((key) => (
+      <div key={key} className="flex items-center gap-3 px-4 py-3.5">
+        <Skeleton className="size-8 rounded-lg" />
+        <div className="flex-1 space-y-1.5">
+          <Skeleton className="h-3.5 w-32 rounded-lg" />
+          <Skeleton className="h-3 w-48 rounded-lg" />
+        </div>
+      </div>
+    ));
+  } else if (connected.length === 0) {
+    rows = (
+      <SettingsRow
+        label="No connected apps"
+        description="Connect an app to start adding custom instructions."
+      >
+        <GaiaButton
+          size="sm"
+          shape="md"
+          variant="default-soft"
+          onPress={() => router.push("/integrations")}
+        >
+          Browse integrations
+        </GaiaButton>
+      </SettingsRow>
+    );
+  } else {
+    rows = connected.map((integration, index) => {
+      const content = instructionQueries[index]?.data?.content ?? "";
+      const preview = instructionsPreview(content);
+      return (
+        <SettingsRow
+          key={integration.id}
+          label={integration.name}
+          description={preview || "No instructions yet"}
+          icon={
+            <IntegrationIcon
+              integrationId={integration.id}
+              iconUrl={integration.iconUrl}
+              category={integration.category}
+              size={22}
+            />
+          }
+          onClick={() => openModal(integration)}
+        >
+          <ChevronRight className="h-4 w-4 text-ink-faint" />
+        </SettingsRow>
+      );
+    });
+  }
+
   return (
     <SettingsPage>
       <GlobalInstructionsEditor />
@@ -92,54 +144,7 @@ export function IntegrationInstructionsSettings() {
         title="Apps"
         description="Tap a connected app to tell GAIA how to use it."
       >
-        {isLoading ? (
-          SKELETON_KEYS.map((key) => (
-            <div key={key} className="flex items-center gap-3 px-4 py-3.5">
-              <Skeleton className="size-8 rounded-lg" />
-              <div className="flex-1 space-y-1.5">
-                <Skeleton className="h-3.5 w-32 rounded-lg" />
-                <Skeleton className="h-3 w-48 rounded-lg" />
-              </div>
-            </div>
-          ))
-        ) : connected.length === 0 ? (
-          <SettingsRow
-            label="No connected apps"
-            description="Connect an app to start adding custom instructions."
-          >
-            <GaiaButton
-              size="sm"
-              shape="md"
-              variant="default-soft"
-              onPress={() => router.push("/integrations")}
-            >
-              Browse integrations
-            </GaiaButton>
-          </SettingsRow>
-        ) : (
-          connected.map((integration, index) => {
-            const content = instructionQueries[index]?.data?.content ?? "";
-            const preview = instructionsPreview(content);
-            return (
-              <SettingsRow
-                key={integration.id}
-                label={integration.name}
-                description={preview || "No instructions yet"}
-                icon={
-                  <IntegrationIcon
-                    integrationId={integration.id}
-                    iconUrl={integration.iconUrl}
-                    category={integration.category}
-                    size={22}
-                  />
-                }
-                onClick={() => openModal(integration)}
-              >
-                <ChevronRight className="h-4 w-4 text-zinc-500" />
-              </SettingsRow>
-            );
-          })
-        )}
+        {rows}
       </SettingsSection>
 
       {selected && (

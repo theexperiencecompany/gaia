@@ -31,7 +31,7 @@ export function TodoCheckbox({
   onChange,
   size,
   className,
-}: TodoCheckboxProps) {
+}: Readonly<TodoCheckboxProps>) {
   return (
     <Checkbox
       aria-label={label}

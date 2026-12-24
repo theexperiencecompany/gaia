@@ -52,6 +52,8 @@ export interface OnboardingState {
 export type Action =
   | { type: "draftChoice"; value: string | null }
   | { type: "answer"; field: string; value: string }
+  /** Undo the last answer: the question before, with what was picked still picked. */
+  | { type: "back" }
   | { type: "toggleNeed"; value: OnboardingNeed }
   | { type: "setOtherNeed"; value: string }
   | { type: "toggleOtherNeed" }

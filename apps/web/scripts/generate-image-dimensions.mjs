@@ -51,7 +51,7 @@ await Promise.all(
       return;
     }
 
-    const key = `/${relative(PUBLIC_DIR, file).split("\\").join("/")}`;
+    const key = `/${relative(PUBLIC_DIR, file).replaceAll("\\", "/")}`;
     dimensions[key] = { width: metadata.width, height: metadata.height };
   }),
 );

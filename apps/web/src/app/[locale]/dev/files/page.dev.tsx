@@ -125,15 +125,15 @@ function Section({
   title,
   note,
   children,
-}: {
+}: Readonly<{
   title: string;
   note: string;
   children: ReactNode;
-}) {
+}>) {
   return (
     <section className="mb-14">
-      <h2 className="text-sm font-semibold text-zinc-200">{title}</h2>
-      <p className="mt-1 mb-5 max-w-2xl text-xs text-zinc-500">{note}</p>
+      <h2 className="text-sm font-semibold text-ink">{title}</h2>
+      <p className="mt-1 mb-5 max-w-2xl text-xs text-ink-faint">{note}</p>
       {children}
     </section>
   );
@@ -144,13 +144,13 @@ export default function FilesShowcasePage() {
 
   return (
     <RightSidebarSlotProvider>
-      <div className="relative flex h-screen w-full bg-primary-bg dark">
-        <main className="min-w-0 flex-1 overflow-y-auto px-10 py-12 text-zinc-100">
+      <div className="relative flex h-screen w-full bg-page">
+        <main className="min-w-0 flex-1 overflow-y-auto px-10 py-12 text-ink">
           <header className="mb-12 max-w-3xl">
-            <h1 className="text-2xl font-semibold tracking-tight text-white">
+            <h1 className="text-2xl font-semibold tracking-tight text-ink-strong">
               Files and attachments
             </h1>
-            <p className="mt-2 text-sm text-zinc-400">
+            <p className="mt-2 text-sm text-ink-muted">
               Every surface renders the same FileCard: composer uploads, the
               user&apos;s sent attachments, and the files GAIA writes.
             </p>
@@ -160,7 +160,7 @@ export default function FilesShowcasePage() {
             title="Composer upload"
             note="The real composer FilePreview: thumbnail for images, spinner while uploading. Hover swaps the size for a click-to-open hint and shows remove; click opens the file viewer."
           >
-            <div className="max-w-2xl rounded-3xl bg-zinc-800 p-1">
+            <div className="max-w-2xl rounded-3xl bg-card p-1">
               <FilePreview
                 files={composerFiles}
                 onRemove={(id) =>

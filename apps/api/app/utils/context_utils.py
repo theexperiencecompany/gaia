@@ -66,7 +66,7 @@ def execute_tool(
     )
 
     if not result.successful:
-        raise Exception(result.error or f"{tool_name} failed")
+        raise RuntimeError(result.error or f"{tool_name} failed")
 
     data = result.data
 

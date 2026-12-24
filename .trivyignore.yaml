@@ -18,30 +18,6 @@ vulnerabilities:
       4.1.0, which cheerio 1.2.0 (the newest) cannot load. Only css-select calls it, on
       the nodes a search starts from, and our users start from the page root alone.
       Mirrors config/pnpm-audit-allowlist.json; drop both once cheerio takes domutils 4.
-  - id: CVE-2026-111182
-    paths: ["uv.lock"]
-    expired_at: 2027-01-22
-    statement: >-
-      orjson loads swaps a key on colliding hashes (GHSA-8w9h-qcf8-jg86); no fixed release exists (3.13.0 is still affected).
-      GAIA never imports orjson: only langgraph's Postgres store on items our code
-      wrote and langsmith's tracing on our own payloads reach it. Mirrors
-      config/pip-audit-allowlist.json; drop both once a fix ships.
-  - id: CVE-2026-111189
-    paths: ["uv.lock"]
-    expired_at: 2027-01-22
-    statement: >-
-      orjson loads use-after-free on a released memoryview (GHSA-xx49-6mph-j9xm); no fixed release exists (3.13.0 is still affected).
-      GAIA never imports orjson: only langgraph's Postgres store on items our code
-      wrote and langsmith's tracing on our own payloads reach it. Mirrors
-      config/pip-audit-allowlist.json; drop both once a fix ships.
-  - id: CVE-2026-120506
-    paths: ["uv.lock"]
-    expired_at: 2027-01-22
-    statement: >-
-      orjson dumps heap overflow closing nested arrays (GHSA-x24x-6cph-g679); no fixed release exists (3.13.0 is still affected).
-      GAIA never imports orjson: only langgraph's Postgres store on items our code
-      wrote and langsmith's tracing on our own payloads reach it. Mirrors
-      config/pip-audit-allowlist.json; drop both once a fix ships.
   - id: CVE-2026-137940
     paths: ["uv.lock"]
     expired_at: 2027-01-22

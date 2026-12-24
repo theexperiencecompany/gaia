@@ -37,6 +37,8 @@ from app.utils.schedule import validate_recurring_schedule
 from app.utils.timezone import Timezone, ValidTimezone
 from shared.py.wide_events import log
 
+HEX_COLOR_PATTERN = r"^#[0-9a-fA-F]{6}$"
+
 
 class TriggerType(str, Enum):
     """What caused a run.
@@ -269,7 +271,7 @@ class Workflow(BaseScheduledTask, ResponseModel):
     )
     icon_color: str | None = Field(
         default=None,
-        pattern=r"^#[0-9a-fA-F]{6}$",
+        pattern=HEX_COLOR_PATTERN,
         description="Hex color for the user-chosen icon.",
     )
     steps: list[WorkflowStep] = Field(
@@ -343,7 +345,7 @@ class Workflow(BaseScheduledTask, ResponseModel):
     total_executions: int = Field(default=0, description="Total number of executions")
     successful_executions: int = Field(default=0, description="Number of successful executions")
 
-    # Todo workflow flags (for auto-generated workflows linked to todos)
+    # Set on workflows generated for a todo
     is_todo_workflow: bool = Field(
         default=False,
         description="Whether this workflow was auto-generated for a todo item",
@@ -443,7 +445,7 @@ class DraftedWorkflow(BaseModel):
     )
     icon_color: str | None = Field(
         default=None,
-        pattern=r"^#[0-9a-fA-F]{6}$",
+        pattern=HEX_COLOR_PATTERN,
         description="Hex color for the user-chosen icon",
     )
     trigger_config: NewTriggerConfig = Field(description="Trigger configuration")
@@ -545,7 +547,7 @@ class UpdateWorkflowRequest(BaseModel):
     description: str | None = Field(default=None)
     prompt: str | None = Field(default=None)
     icon: str | None = Field(default=None, max_length=64)
-    icon_color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    icon_color: str | None = Field(default=None, pattern=HEX_COLOR_PATTERN)
     steps: list[WorkflowStep] | None = Field(default=None)
     trigger_config: NewTriggerConfig | None = Field(default=None)
     gate: GateEdit | None = Field(

@@ -19,8 +19,28 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-
+import { withCartoKey } from "@/lib/cartoKey";
+import { type Theme, useTheme } from "@/lib/theme/theme";
 import { cn } from "@/lib/utils";
+
+type FeatureId = string | number;
+
+/** Marks one feature of a source as hovered at a time, for its paint rules to read. */
+function trackHover(map: MapLibreGL.Map, source: string) {
+  let hovered: FeatureId | null = null;
+  return {
+    isOn: (id: FeatureId | undefined) => id === hovered,
+    set(next: FeatureId | null) {
+      if (next === hovered) return;
+      const sourceExists = !!map.getSource(source);
+      if (hovered != null && sourceExists)
+        map.setFeatureState({ source, id: hovered }, { hover: false });
+      hovered = next;
+      if (next != null && sourceExists)
+        map.setFeatureState({ source, id: next }, { hover: true });
+    },
+  };
+}
 
 // maplibre-gl 6 resolves its tile worker next to its own module URL, which a
 // bundled chunk does not serve, so vector and GeoJSON sources silently never
@@ -71,63 +91,6 @@ function mergeHoverPaint<T extends Record<string, unknown>>(
           ];
   }
   return merged as T;
-}
-
-type Theme = "light" | "dark";
-
-// Check document class for theme (works with next-themes, etc.)
-function getDocumentTheme(): Theme | null {
-  if (typeof document === "undefined") return null;
-  if (document.documentElement.classList.contains("dark")) return "dark";
-  if (document.documentElement.classList.contains("light")) return "light";
-  return null;
-}
-
-// Get system preference
-function getSystemTheme(): Theme {
-  if (typeof window === "undefined") return "light";
-  return window.matchMedia("(prefers-color-scheme: dark)").matches
-    ? "dark"
-    : "light";
-}
-
-function useResolvedTheme(themeProp?: "light" | "dark"): Theme {
-  const [detectedTheme, setDetectedTheme] = useState<Theme>(
-    () => getDocumentTheme() ?? getSystemTheme(),
-  );
-
-  useEffect(() => {
-    if (themeProp) return; // Skip detection if theme is provided via prop
-
-    // Watch for document class changes (e.g., next-themes toggling dark class)
-    const observer = new MutationObserver(() => {
-      const docTheme = getDocumentTheme();
-      if (docTheme) {
-        setDetectedTheme(docTheme);
-      }
-    });
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["class"],
-    });
-
-    // Also watch for system preference changes
-    const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
-    const handleSystemChange = (e: MediaQueryListEvent) => {
-      // Only use system preference if no document class is set
-      if (!getDocumentTheme()) {
-        setDetectedTheme(e.matches ? "dark" : "light");
-      }
-    };
-    mediaQuery.addEventListener("change", handleSystemChange);
-
-    return () => {
-      observer.disconnect();
-      mediaQuery.removeEventListener("change", handleSystemChange);
-    };
-  }, [themeProp]);
-
-  return themeProp ?? detectedTheme;
 }
 
 type MapContextValue = {
@@ -205,9 +168,9 @@ function DefaultLoader() {
   return (
     <div className="bg-background/50 absolute inset-0 z-10 flex items-center justify-center backdrop-blur-xs">
       <div className="flex gap-1">
-        <span className="bg-zinc-400/60 size-1.5 animate-pulse rounded-full" />
-        <span className="bg-zinc-400/60 size-1.5 animate-pulse rounded-full [animation-delay:150ms]" />
-        <span className="bg-zinc-400/60 size-1.5 animate-pulse rounded-full [animation-delay:300ms]" />
+        <span className="bg-ink-muted size-1.5 animate-pulse rounded-full" />
+        <span className="bg-ink-muted size-1.5 animate-pulse rounded-full [animation-delay:150ms]" />
+        <span className="bg-ink-muted size-1.5 animate-pulse rounded-full [animation-delay:300ms]" />
       </div>
     </div>
   );
@@ -250,7 +213,8 @@ const MapView = forwardRef<MapRef, MapProps>(function MapView(
   const currentStyleRef = useRef<MapStyleOption | null>(null);
   const styleTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const internalUpdateRef = useRef(false);
-  const resolvedTheme = useResolvedTheme(themeProp);
+  const pageTheme = useTheme();
+  const resolvedTheme = themeProp ?? pageTheme;
 
   const isControlled = viewport !== undefined && onViewportChange !== undefined;
 
@@ -315,6 +279,7 @@ const MapView = forwardRef<MapRef, MapProps>(function MapView(
       container: containerRef.current,
       style: initialStyle,
       renderWorldCopies: false,
+      transformRequest: withCartoKey,
       attributionControl: {
         compact: true,
       },
@@ -634,11 +599,11 @@ function MarkerContent({ children, className }: MarkerContentProps) {
 
 function DefaultMarkerIcon() {
   return (
-    <div className="relative h-4 w-4 rounded-full border-2 border-white bg-blue-500 shadow-lg" />
+    <div className="relative h-4 w-4 rounded-full border-2 border-gleam bg-tag-blue shadow-object" />
   );
 }
 
-function PopupCloseButton({ onClick }: { onClick: () => void }) {
+function PopupCloseButton({ onClick }: Readonly<{ onClick: () => void }>) {
   return (
     <button
       type="button"
@@ -718,7 +683,7 @@ function MarkerPopup({
   return createPortal(
     <div
       className={cn(
-        "bg-popover text-popover-foreground relative max-w-62 rounded-md border p-3 shadow-md",
+        "bg-card text-ink relative max-w-62 rounded-md border p-3",
         "animate-in fade-in-0 zoom-in-95 duration-200 ease-out",
         className,
       )}
@@ -795,7 +760,7 @@ function MarkerTooltip({
   return createPortal(
     <div
       className={cn(
-        "bg-foreground text-background pointer-events-none rounded-md px-2 py-1 text-xs text-balance shadow-md",
+        "bg-foreground text-background pointer-events-none rounded-md px-2 py-1 text-xs text-balance",
         "animate-in fade-in-0 zoom-in-95 duration-200 ease-out",
         className,
       )}
@@ -824,12 +789,12 @@ function MarkerLabel({
   children,
   className,
   position = "top",
-}: MarkerLabelProps) {
+}: Readonly<MarkerLabelProps>) {
   return (
     <div
       className={cn(
         "absolute left-1/2 -translate-x-1/2 whitespace-nowrap",
-        "text-foreground text-[10px] font-medium",
+        "text-foreground text-3xs font-medium",
         labelPositionClasses[position],
         className,
       )}
@@ -841,7 +806,7 @@ function MarkerLabel({
 
 function _ControlGroup({ children }: { children: React.ReactNode }) {
   return (
-    <div className="border-border bg-background [&>button:not(:last-child)]:border-border flex flex-col overflow-hidden rounded-md border shadow-sm [&>button:not(:last-child)]:border-b">
+    <div className="border-border bg-background [&>button:not(:last-child)]:border-border flex flex-col overflow-hidden rounded-md border [&>button:not(:last-child)]:border-b">
       {children}
     </div>
   );
@@ -917,7 +882,7 @@ function MapPopup({
   // Sync popup position and options when they change.
   useEffect(() => {
     const current = popup.getLngLat();
-    if (!current || current.lng !== longitude || current.lat !== latitude) {
+    if (current?.lng !== longitude || current.lat !== latitude) {
       popup.setLngLat([longitude, latitude]);
     }
     popup.setOffset(offset ?? 16);
@@ -933,7 +898,7 @@ function MapPopup({
   return createPortal(
     <div
       className={cn(
-        "bg-popover text-popover-foreground relative max-w-62 rounded-md border p-3 shadow-md",
+        "bg-card text-ink relative max-w-62 rounded-md border p-3",
         "animate-in fade-in-0 zoom-in-95 duration-200 ease-out",
         className,
       )}
@@ -1231,7 +1196,7 @@ function MapGeoJSON<
   const mergedFillPaint = useMemo(
     () =>
       mergeHoverPaint(
-        { "fill-color": defaults.fill, ...(fillPaint || {}) },
+        { "fill-color": defaults.fill, ...fillPaint },
         fillHoverPaint,
       ),
     [defaults.fill, fillPaint, fillHoverPaint],
@@ -1240,7 +1205,7 @@ function MapGeoJSON<
     () => ({
       "line-color": defaults.line,
       "line-width": 0.5,
-      ...(linePaint || {}),
+      ...linePaint,
     }),
     [defaults.line, linePaint],
   );
@@ -1350,22 +1315,7 @@ function MapGeoJSON<
   useEffect(() => {
     if (!isLoaded || !map || !interactive || !showFill) return;
 
-    let hoveredId: string | number | null = null;
-
-    const setHover = (next: string | number | null) => {
-      if (next === hoveredId) return;
-      const sourceExists = !!map.getSource(sourceId);
-      if (hoveredId != null && sourceExists) {
-        map.setFeatureState(
-          { source: sourceId, id: hoveredId },
-          { hover: false },
-        );
-      }
-      hoveredId = next;
-      if (next != null && sourceExists) {
-        map.setFeatureState({ source: sourceId, id: next }, { hover: true });
-      }
-    };
+    const hover = trackHover(map, sourceId);
 
     const handleMouseMove = (e: MapLibreGL.MapLayerMouseEvent) => {
       const feature = e.features?.[0];
@@ -1373,8 +1323,8 @@ function MapGeoJSON<
       map.getCanvas().style.cursor = "pointer";
 
       const featureId = feature.id;
-      if (featureId === hoveredId) return;
-      setHover(featureId ?? null);
+      if (hover.isOn(featureId)) return;
+      hover.set(featureId ?? null);
       latestRef.current.onHover?.({
         feature: feature as unknown as MapGeoJSONFeature<P>,
         longitude: e.lngLat.lng,
@@ -1384,7 +1334,7 @@ function MapGeoJSON<
     };
 
     const handleMouseLeave = () => {
-      setHover(null);
+      hover.set(null);
       map.getCanvas().style.cursor = "";
       latestRef.current.onHover?.(null);
     };
@@ -1408,7 +1358,7 @@ function MapGeoJSON<
       map.off("mousemove", fillLayerId, handleMouseMove);
       map.off("mouseleave", fillLayerId, handleMouseLeave);
       map.off("click", fillLayerId, handleClick);
-      setHover(null);
+      hover.set(null);
       map.getCanvas().style.cursor = "";
     };
   }, [isLoaded, map, fillLayerId, sourceId, interactive, showFill]);
@@ -1515,7 +1465,9 @@ function buildArcCoordinates(
   // arcs (e.g. Tokyo -> SF) bow the short way. Result may fall outside
   // [-180, 180]; MapLibre renders that correctly on globe/mercator-with-world-copies.
   const rawDx = xTo - x0;
-  const x2 = rawDx > 180 ? xTo - 360 : rawDx < -180 ? xTo + 360 : xTo;
+  let x2 = xTo;
+  if (rawDx > 180) x2 = xTo - 360;
+  else if (rawDx < -180) x2 = xTo + 360;
   const dx = x2 - x0;
   const dy = y2 - y0;
   const distance = Math.hypot(dx, dy);
@@ -1706,24 +1658,9 @@ function MapArc<T extends MapArcDatum = MapArcDatum>({
   useEffect(() => {
     if (!isLoaded || !map || !interactive) return;
 
-    let hoveredId: string | number | null = null;
+    const hover = trackHover(map, sourceId);
 
-    const setHover = (next: string | number | null) => {
-      if (next === hoveredId) return;
-      const sourceExists = !!map.getSource(sourceId);
-      if (hoveredId != null && sourceExists) {
-        map.setFeatureState(
-          { source: sourceId, id: hoveredId },
-          { hover: false },
-        );
-      }
-      hoveredId = next;
-      if (next != null && sourceExists) {
-        map.setFeatureState({ source: sourceId, id: next }, { hover: true });
-      }
-    };
-
-    const findArc = (featureId: string | number | undefined) =>
+    const findArc = (featureId: FeatureId | undefined) =>
       featureId == null
         ? undefined
         : latestRef.current.data.find(
@@ -1731,10 +1668,10 @@ function MapArc<T extends MapArcDatum = MapArcDatum>({
           );
 
     const handleMouseMove = (e: MapLibreGL.MapLayerMouseEvent) => {
-      const featureId = e.features?.[0]?.id as string | number | undefined;
-      if (featureId == null || featureId === hoveredId) return;
+      const featureId = e.features?.[0]?.id as FeatureId | undefined;
+      if (featureId == null || hover.isOn(featureId)) return;
 
-      setHover(featureId);
+      hover.set(featureId);
       map.getCanvas().style.cursor = "pointer";
 
       const arc = findArc(featureId);
@@ -1749,13 +1686,13 @@ function MapArc<T extends MapArcDatum = MapArcDatum>({
     };
 
     const handleMouseLeave = () => {
-      setHover(null);
+      hover.set(null);
       map.getCanvas().style.cursor = "";
       latestRef.current.onHover?.(null);
     };
 
     const handleClick = (e: MapLibreGL.MapLayerMouseEvent) => {
-      const arc = findArc(e.features?.[0]?.id as string | number | undefined);
+      const arc = findArc(e.features?.[0]?.id as FeatureId | undefined);
       if (!arc) return;
       latestRef.current.onClick?.({
         arc: arc as T,
@@ -1773,7 +1710,7 @@ function MapArc<T extends MapArcDatum = MapArcDatum>({
       map.off("mousemove", hitLayerId, handleMouseMove);
       map.off("mouseleave", hitLayerId, handleMouseLeave);
       map.off("click", hitLayerId, handleClick);
-      setHover(null);
+      hover.set(null);
       map.getCanvas().style.cursor = "";
     };
   }, [isLoaded, map, hitLayerId, sourceId, interactive]);

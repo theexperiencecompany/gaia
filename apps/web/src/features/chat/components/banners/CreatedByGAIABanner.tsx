@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import Image from "next/image";
 
 interface CreatedByGAIABannerProps {
@@ -8,7 +9,7 @@ interface CreatedByGAIABannerProps {
 export default function CreatedByGAIABanner({
   reason,
   show,
-}: CreatedByGAIABannerProps) {
+}: Readonly<CreatedByGAIABannerProps>) {
   if (!show) return null;
 
   const defaultReason =
@@ -16,7 +17,13 @@ export default function CreatedByGAIABanner({
 
   return (
     <div className="mx-auto mb-6 max-w-4xl">
-      <div className="rounded-3xl border-1 border-zinc-800 bg-zinc-800/20 p-10">
+      <div
+        className={surfaceVariants({
+          tone: "panel",
+          size: "lg",
+          className: "border-1 border-line",
+        })}
+      >
         <div className="flex flex-col items-center justify-center">
           <Image
             alt="GAIA Logo"
@@ -28,7 +35,7 @@ export default function CreatedByGAIABanner({
 
           <div className="text-2xl font-medium">New chat unlocked!</div>
 
-          <p className="max-w-xl text-center leading-relaxed font-light text-zinc-400">
+          <p className="max-w-xl text-center leading-relaxed font-light text-ink-muted">
             {reason || defaultReason}
           </p>
         </div>

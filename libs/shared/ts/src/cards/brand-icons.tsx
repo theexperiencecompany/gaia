@@ -13,7 +13,7 @@ const LINE_ICON = {
 
 /** Marks the icon set has no equal for, drawn once for the web and the phone. */
 
-export function Gmail(props: IconProps) {
+export function Gmail(props: Readonly<IconProps>) {
   return (
     <Svg
       fill="transparent"
@@ -46,7 +46,7 @@ export function Gmail(props: IconProps) {
   );
 }
 
-export function GoogleCalendarIcon(props: IconProps) {
+export function GoogleCalendarIcon(props: Readonly<IconProps>) {
   return (
     <Svg height="100" viewBox="0 0 256 256" width="100" {...props}>
       <Path d="M195.368 60.632H60.632v134.736h134.736z" fill="#fff" />
@@ -76,7 +76,7 @@ export function GoogleCalendarIcon(props: IconProps) {
   );
 }
 
-export function TwitterIcon(props: IconProps) {
+export function TwitterIcon(props: Readonly<IconProps>) {
   return (
     <Svg
       width="16"
@@ -90,7 +90,7 @@ export function TwitterIcon(props: IconProps) {
   );
 }
 
-export function CloudFogIcon(props: IconProps) {
+export function CloudFogIcon(props: Readonly<IconProps>) {
   return (
     <Svg
       viewBox="0 0 24 24"
@@ -129,7 +129,7 @@ export function CloudFogIcon(props: IconProps) {
   );
 }
 
-export function RedditIcon(props: IconProps) {
+export function RedditIcon(props: Readonly<IconProps>) {
   return (
     <Svg viewBox="0 0 24 24" fill="currentColor" {...props}>
       <Path d="M12 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0zm5.01 4.744c.688 0 1.25.561 1.25 1.249a1.25 1.25 0 0 1-2.498.056l-2.597-.547-.8 3.747c1.824.07 3.48.632 4.674 1.488.308-.309.73-.491 1.207-.491.968 0 1.754.786 1.754 1.754 0 .716-.435 1.333-1.01 1.614a3.111 3.111 0 0 1 .042.52c0 2.694-3.13 4.87-7.004 4.87-3.874 0-7.004-2.176-7.004-4.87 0-.183.015-.366.043-.534A1.748 1.748 0 0 1 4.028 12c0-.968.786-1.754 1.754-1.754.463 0 .898.196 1.207.49 1.207-.883 2.878-1.43 4.744-1.487l.885-4.182a.342.342 0 0 1 .14-.197.35.35 0 0 1 .238-.042l2.906.617a1.214 1.214 0 0 1 1.108-.701zM9.25 12C8.561 12 8 12.562 8 13.25c0 .687.561 1.248 1.25 1.248.687 0 1.248-.561 1.248-1.249 0-.688-.561-1.249-1.249-1.249zm5.5 0c-.687 0-1.248.561-1.248 1.25 0 .687.561 1.248 1.249 1.248.688 0 1.249-.561 1.249-1.249 0-.687-.562-1.249-1.25-1.249zm-5.466 3.99a.327.327 0 0 0-.231.094.33.33 0 0 0 0 .463c.842.842 2.484.913 2.961.913.477 0 2.105-.056 2.961-.913a.361.361 0 0 0 .029-.463.33.33 0 0 0-.464 0c-.547.533-1.684.73-2.512.73-.828 0-1.979-.196-2.512-.73a.326.326 0 0 0-.232-.095z" />
@@ -137,7 +137,7 @@ export function RedditIcon(props: IconProps) {
   );
 }
 
-export function ChevronLeft(props: IconProps) {
+export function ChevronLeft(props: Readonly<IconProps>) {
   return (
     <Svg {...LINE_ICON} {...props}>
       <Path d="m15 18-6-6 6-6" />
@@ -145,7 +145,7 @@ export function ChevronLeft(props: IconProps) {
   );
 }
 
-export function ChevronRight(props: IconProps) {
+export function ChevronRight(props: Readonly<IconProps>) {
   return (
     <Svg {...LINE_ICON} {...props}>
       <Path d="m9 18 6-6-6-6" />
@@ -153,7 +153,7 @@ export function ChevronRight(props: IconProps) {
   );
 }
 
-export function ShieldAlertIcon(props: IconProps) {
+export function ShieldAlertIcon(props: Readonly<IconProps>) {
   return (
     <Svg
       width="24"
@@ -173,7 +173,7 @@ export function ShieldAlertIcon(props: IconProps) {
   );
 }
 
-export function ChevronDown(props: IconProps) {
+export function ChevronDown(props: Readonly<IconProps>) {
   return (
     <Svg {...LINE_ICON} {...props}>
       <Path d="m6 9 6 6 6-6" />
@@ -181,7 +181,7 @@ export function ChevronDown(props: IconProps) {
   );
 }
 
-export function ChevronUp(props: IconProps) {
+export function ChevronUp(props: Readonly<IconProps>) {
   return (
     <Svg {...LINE_ICON} {...props}>
       <Path d="m18 15-6-6-6 6" />
@@ -189,7 +189,7 @@ export function ChevronUp(props: IconProps) {
   );
 }
 
-export function BrainIcon(props: IconProps) {
+export function BrainIcon(props: Readonly<IconProps>) {
   return (
     <Svg {...LINE_ICON} {...props}>
       <Path d="M12 18V5" />
@@ -203,3 +203,6 @@ export function BrainIcon(props: IconProps) {
     </Svg>
   );
 }
+
+/** Reddit's orange, for its icon in a card header; a native svg cannot read a CSS variable. */
+export const REDDIT_ORANGE = "#FF4500";

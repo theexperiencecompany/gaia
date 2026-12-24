@@ -12,7 +12,9 @@ declare module "react-aria-components" {
 }
 
 /** Route HeroUI's href props (Link, Menu.Item, Tabs.Tab) through the Next.js router instead of a full page load. */
-export function HeroUIProvider({ children }: { children: React.ReactNode }) {
+export function HeroUIProvider({
+  children,
+}: Readonly<{ children: React.ReactNode }>) {
   const router = useRouter();
 
   return <RouterProvider navigate={router.push}>{children}</RouterProvider>;

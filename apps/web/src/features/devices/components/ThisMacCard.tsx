@@ -9,6 +9,7 @@ import {
   RedoIcon,
 } from "@icons";
 import type { DeviceServerView } from "@shared/bridge-core/ipc.types";
+import { surfaceVariants } from "@shared/cards/surface";
 import { overlayVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import type { UseBridge } from "../hooks/useBridge";
@@ -19,10 +20,10 @@ import { FileAccessSection } from "./FileAccessSection";
 function StatusChip({
   paired,
   running,
-}: {
+}: Readonly<{
   paired: boolean;
   running: boolean;
-}) {
+}>) {
   if (!paired)
     return (
       <Chip size="sm" variant="soft" color="default">
@@ -44,12 +45,12 @@ function ServerStateIndicator({
   error,
   onRetry,
   disabled,
-}: {
+}: Readonly<{
   state: DeviceServerView["state"];
   error?: string;
   onRetry: () => void;
   disabled: boolean;
-}) {
+}>) {
   if (state === "connecting")
     return <Spinner size="sm" aria-label="Connecting" />;
   if (state === "error")
@@ -83,18 +84,24 @@ function ServerRow({
   onRemove,
   onRetry,
   disabled,
-}: {
+}: Readonly<{
   server: DeviceServerView;
   onRemove: (key: string) => void;
   onRetry: (key: string) => void;
   disabled: boolean;
-}) {
+}>) {
   return (
-    <div className="flex items-center gap-2 rounded-2xl bg-zinc-900 p-3 text-sm">
+    <div
+      className={surfaceVariants({
+        tone: "panel",
+        size: "sm",
+        className: "flex items-center gap-2 text-sm",
+      })}
+    >
       {server.type === "filesystem" ? (
-        <Folder01Icon className="size-4 text-zinc-400" />
+        <Folder01Icon className="size-4 text-ink-muted" />
       ) : (
-        <Link04Icon className="size-4 text-zinc-400" />
+        <Link04Icon className="size-4 text-ink-muted" />
       )}
       <span className="min-w-0 flex-1 truncate">{server.name}</span>
       <ServerStateIndicator
@@ -128,10 +135,10 @@ function ServerRow({
 export function ThisMacCard({
   bridge,
   platform,
-}: {
+}: Readonly<{
   bridge: UseBridge;
   platform: NodeJS.Platform | null;
-}) {
+}>) {
   const {
     status,
     servers,
@@ -146,16 +153,16 @@ export function ThisMacCard({
   const noun = platform === "darwin" ? "this Mac" : "this computer";
 
   return (
-    <div className="rounded-2xl bg-zinc-800 p-4">
+    <div className={surfaceVariants()}>
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-start gap-3">
-          <ComputerIcon className="mt-0.5 size-5 text-zinc-400" />
+          <ComputerIcon className="mt-0.5 size-5 text-ink-muted" />
           <div>
             <div className="flex items-center gap-2">
               <span className="font-medium">{label}</span>
               <StatusChip paired={status.paired} running={status.running} />
             </div>
-            <p className="text-sm text-zinc-500">
+            <p className="text-sm text-ink-faint">
               While connected, GAIA can run commands and use MCP servers on{" "}
               {noun}.
             </p>

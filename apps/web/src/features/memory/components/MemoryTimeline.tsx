@@ -44,7 +44,7 @@ export function MemoryTimeline() {
         if (mounted) setLoading(false);
       }
     };
-    fetchEpisodes();
+    void fetchEpisodes();
     return () => {
       mounted = false;
     };
@@ -88,8 +88,8 @@ export function MemoryTimeline() {
               <Accordion.Heading>
                 <Accordion.Trigger>
                   <div className="flex items-center gap-2">
-                    <Calendar01Icon className="size-4 shrink-0 text-zinc-500" />
-                    <span className="text-sm font-medium text-white">
+                    <Calendar01Icon className="size-4 shrink-0 text-ink-faint" />
+                    <span className="text-sm font-medium text-ink-strong">
                       {format(date, "EEEE, MMM d")}
                     </span>
                     {isToday(date) && (
@@ -104,7 +104,7 @@ export function MemoryTimeline() {
               <Accordion.Panel>
                 <div className="pb-4">
                   {episode.summary && (
-                    <p className="text-sm text-zinc-400">{episode.summary}</p>
+                    <p className="text-sm text-ink-muted">{episode.summary}</p>
                   )}
 
                   {episode.entries.length > 0 && (
@@ -114,10 +114,10 @@ export function MemoryTimeline() {
                           key={`${entry.time}-${entry.text}`}
                           className="flex items-baseline gap-3"
                         >
-                          <span className="shrink-0 text-xs tabular-nums text-zinc-500">
+                          <span className="shrink-0 text-xs tabular-nums text-ink-faint">
                             {entry.time}
                           </span>
-                          <p className="text-sm text-zinc-300">{entry.text}</p>
+                          <p className="text-sm text-ink-body">{entry.text}</p>
                         </div>
                       ))}
                     </div>
@@ -134,7 +134,7 @@ export function MemoryTimeline() {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <p className="text-sm text-zinc-400">
+        <p className="text-sm text-ink-muted">
           {format(rangeStart, "MMM d")} to {format(rangeEnd, "MMM d, yyyy")}
         </p>
         <div className="flex gap-1">

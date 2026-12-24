@@ -67,6 +67,10 @@ from app.models.workflow_execution_models import (
 )
 from app.models.workflow_models import TriggerType, WorkflowOrigin
 
+NEWEST_FIRST = "created_at DESC"
+LATEST_START_FIRST = "started_at DESC"
+
+
 #: The workflows table's key, which steps, runs, playbooks and linked todos reference.
 _WORKFLOWS_ID = "workflows.id"
 #: The predicate of ix_workflow_executions_with_trace; a query reads it verbatim to use the index.
@@ -177,13 +181,13 @@ class WorkflowRow(Base):
             name="todo_workflow_has_its_todo",
         ),
         CheckConstraint("gate_skipped_count >= 0", name="gate_skipped_count_not_negative"),
-        Index("ix_workflows_user_id_created_at", "user_id", text("created_at DESC")),
+        Index("ix_workflows_user_id_created_at", "user_id", text(NEWEST_FIRST)),
         Index("ix_workflows_user_id_updated_at", "user_id", text("updated_at DESC")),
         Index(
             "ix_workflows_user_id_activated_created_at",
             "user_id",
             "activated",
-            text("created_at DESC"),
+            text(NEWEST_FIRST),
         ),
         Index(
             "ix_workflows_user_id_activated_trigger_type",
@@ -197,7 +201,7 @@ class WorkflowRow(Base):
             "trigger_type",
             "trigger_next_run",
         ),
-        Index("ix_workflows_is_public_created_at", "is_public", text("created_at DESC")),
+        Index("ix_workflows_is_public_created_at", "is_public", text(NEWEST_FIRST)),
         Index("ix_workflows_status_updated_at", "status", "updated_at"),
         Index(
             "ix_workflows_trigger_composio_trigger_ids",
@@ -348,16 +352,16 @@ class WorkflowExecutionRow(Base):
             "ix_workflow_executions_workflow_id_user_id_started_at",
             "workflow_id",
             "user_id",
-            text("started_at DESC"),
+            text(LATEST_START_FIRST),
         ),
         Index("ix_workflow_executions_workflow_id_status", "workflow_id", "status"),
-        Index("ix_workflow_executions_user_id_started_at", "user_id", text("started_at DESC")),
+        Index("ix_workflow_executions_user_id_started_at", "user_id", text(LATEST_START_FIRST)),
         # A workflow's runs with a trace: most of a busy workflow's runs have none to skip.
         Index(
             "ix_workflow_executions_with_trace",
             "workflow_id",
             "user_id",
-            text("started_at DESC"),
+            text(LATEST_START_FIRST),
             postgresql_where=text(TRACED_RUN),
         ),
         Index(

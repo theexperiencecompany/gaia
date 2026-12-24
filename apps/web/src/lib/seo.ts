@@ -269,11 +269,9 @@ export function generatePageMetadata({
   // The template appends " | GAIA" only where the brand is absent and the
   // suffix still fits the result snippet; otherwise the title renders as-is.
   const isHomepage = path === "/" || title === siteConfig.name;
-  const pageTitle = isHomepage
-    ? { absolute: siteConfig.homeTitle }
-    : takesBrandSuffix(title)
-      ? title
-      : { absolute: title };
+  let pageTitle: Metadata["title"] = { absolute: title };
+  if (isHomepage) pageTitle = { absolute: siteConfig.homeTitle };
+  else if (takesBrandSuffix(title)) pageTitle = title;
 
   // Full title for OpenGraph, suffixed by the same rule
   const fullTitle = isHomepage ? siteConfig.fullName : brandedTitle(title);
@@ -282,11 +280,7 @@ export function generatePageMetadata({
 
   // Image URL: Return relative path or absolute URL
   // Next.js metadataBase will resolve relative URLs automatically
-  const imageUrl = image.startsWith("http")
-    ? image
-    : image.startsWith("/")
-      ? image
-      : `/${image}`;
+  const imageUrl = /^(http|\/)/.test(image) ? image : `/${image}`;
 
   const metadata: Metadata = {
     title: pageTitle,
@@ -555,16 +549,25 @@ export function generateProductSchema(): WithContext<SoftwareApplication> {
 /**
  * Generate Article/BlogPosting structured data (JSON-LD)
  */
-export function generateArticleSchema(
-  title: string,
-  description: string,
-  url: string,
-  image: string,
-  publishedDate: string,
-  modifiedDate: string,
-  authors: readonly PersonProfile[],
-  category?: string,
-): WithContext<Article> {
+export function generateArticleSchema({
+  title,
+  description,
+  url,
+  image,
+  publishedDate,
+  modifiedDate,
+  authors,
+  category,
+}: Readonly<{
+  title: string;
+  description: string;
+  url: string;
+  image: string;
+  publishedDate: string;
+  modifiedDate: string;
+  authors: readonly PersonProfile[];
+  category?: string;
+}>): WithContext<Article> {
   return {
     "@context": "https://schema.org",
     "@type": "BlogPosting",

@@ -53,7 +53,7 @@ def read_offload(message: ToolMessage) -> OffloadInfo | None:
 def _is_json_object(line: str) -> bool:
     try:
         return isinstance(json.loads(line), dict)
-    except (json.JSONDecodeError, ValueError):
+    except ValueError:
         return False
 
 
@@ -64,7 +64,7 @@ def sniff_offload_fmt(text: str) -> Literal["json", "jsonl", "text"]:
     [ is treated as a JSON array; a file whose first non-empty lines are all
     JSON objects is JSONL; anything else is free text.
     """
-    if text.lstrip()[:1] == "[":
+    if text.lstrip().startswith("["):
         return "json"
     sample = [ln for ln in text.splitlines() if ln.strip()][:5]
     if sample and all(_is_json_object(ln) for ln in sample):
@@ -113,11 +113,11 @@ def extract_offload_records(text: str) -> OffloadRecords | None:
     None for anything else: a top-level array is already queryable as-is, and an
     object holding two collections (or none) has no single record set to split out.
     """
-    if text.lstrip()[:1] != "{":
+    if not text.lstrip().startswith("{"):
         return None
     try:
         payload = json.loads(text)
-    except (json.JSONDecodeError, RecursionError, ValueError):
+    except (RecursionError, ValueError):
         return None
     return _records_in(payload, "")
 

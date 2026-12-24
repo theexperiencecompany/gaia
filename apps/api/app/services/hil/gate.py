@@ -509,6 +509,11 @@ async def _judge(
     judged = _judged_call(call, tool, summary, sent)
     own = await _own_addresses(context.user_id, integration, configurable)
     judged = replace(judged, grounded_targets=(*judged.grounded_targets, *own))
+    standing_rules = tuple(
+        text
+        for scope in (GLOBAL_INSTRUCTIONS_SCOPE, integration)
+        if scope and (text := instructions.get(scope))
+    )
     decision = await judge_intent(
         AutoContext(
             user_id=context.user_id,
@@ -522,11 +527,7 @@ async def _judge(
                 integration=integration,
                 active_todo_id=configurable.get("active_todo_id"),
             ),
-            standing_rules=tuple(
-                text
-                for scope in (GLOBAL_INSTRUCTIONS_SCOPE, integration)
-                if scope and (text := instructions.get(scope))
-            ),
+            standing_rules=standing_rules,
         ),
         user_messages=context.user_messages,
         judge=JevIntentJudge(),
@@ -855,7 +856,7 @@ async def ask_on_ledger(ask: Ask) -> str | ApprovalLedgerDocument:
             tool_call_id=ask.call.id,
             gated_tool_name=ask.call.name,
             integration_name=ask.integration_name,
-            args_preview=to_jsonable_python(ask.call.args),
+            args_preview=to_jsonable_python(ask.call.args),  # NOSONAR python:S8966
             auto_reason=ask.auto_reason,
             always_asks=asks_every_time(ask.call.name, ask.call.args),
         ),
@@ -874,7 +875,7 @@ async def ask_on_ledger(ask: Ask) -> str | ApprovalLedgerDocument:
     log.info(
         f"{LogTag.HIL} Ledger registered gated call", approval_id=ap_id, tool_name=ask.call.name
     )
-    await announce_approval(
+    announce_approval(
         GatedApproval(
             approval_id=ap_id,
             stream_id=ask.stream_id,
