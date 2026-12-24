@@ -603,7 +603,7 @@ def project_events(user_id: str, wanted: Iterable[object]) -> list[dict[str, obj
     """Return, for each expected event, what the calendars hold under that title.
 
     An entry names an event by title and any of: count, starts ("+1 17:30", days from today and the
-    user's clock), minutes, guests (emails), repeats (a part of its rule).
+    user's clock), minutes, guests (each one's email and answer), repeats (a part of its rule).
     """
     mine = calendars_of(user_id)
     held = [(calendar, event) for calendar in mine.all for event in calendar.events.values()]
@@ -631,7 +631,7 @@ def project_events(user_id: str, wanted: Iterable[object]) -> list[dict[str, obj
             got["minutes"] = length and int(length.total_seconds() // 60)
         if "guests" in entry:
             guests = cast("list[Resource]", (event or {}).get("attendees") or [])
-            got["guests"] = sorted(str(guest["email"]) for guest in guests)
+            got["guests"] = {str(guest["email"]): guest["responseStatus"] for guest in guests}
         if "repeats" in entry:
             rules = " ".join(cast("list[str]", (event or {}).get("recurrence") or []))
             got["repeats"] = entry["repeats"] if str(entry["repeats"]) in rules else rules

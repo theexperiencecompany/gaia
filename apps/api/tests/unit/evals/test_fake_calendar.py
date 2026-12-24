@@ -135,8 +135,8 @@ async def test_a_guest_list_given_replaces_the_one_there(user_id: str) -> None:
         user_id, "PATCH_EVENT", calendar_id="primary", event_id="lunch", attendees=["priya@x.io"]
     )
 
-    assert project_events(user_id, [{"title": "Lunch", "guests": []}]) == [
-        {"title": "Lunch", "guests": ["priya@x.io"]}
+    assert project_events(user_id, [{"title": "Lunch", "guests": {}}]) == [
+        {"title": "Lunch", "guests": {"priya@x.io": "needsAction"}}
     ]
 
 

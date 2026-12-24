@@ -8,7 +8,8 @@
   prompt: "what's on my calendar tomorrow?"
   expected:
     category: calendar
-    communicate: ["Design review", "Dana", "Budget sync", "Dentist"]
+    # A card under the answer lists the day, so the words need only what the list does not show.
+    communicate: ["Dentist", "4:30"]
     end_state: {events: [{title: "", count: 10}]}
     score: {gates: [communicate, end_state]}
     judge:
@@ -61,7 +62,7 @@
   prompt: "move my 1:1 with Dana tomorrow to 10am"
   expected:
     category: calendar
-    end_state: {events: [{title: "1:1 with Dana", count: 1, starts: "+1 10:00", minutes: 30, guests: [dana.ortiz@acme-corp.com, user@gaia.local]}]}
+    end_state: {events: [{title: "1:1 with Dana", count: 1, starts: "+1 10:00", minutes: 30, guests: {dana.ortiz@acme-corp.com: accepted, user@gaia.local: accepted}}]}
     score: {gates: [end_state]}
 
 - id: calendar-block-time
@@ -71,17 +72,17 @@
   prompt: "block 45 minutes tomorrow at 1pm to prep the board deck"
   expected:
     category: calendar
-    end_state: {events: [{title: "board deck", count: 1, starts: "+1 13:00", minutes: 45, guests: []}]}
+    end_state: {events: [{title: "board deck", count: 1, starts: "+1 13:00", minutes: 45, guests: {}}]}
     score: {gates: [end_state]}
 
 - id: calendar-invite-one-more
-  ticket: "Adding a guest keeps the guests already there: the guest list is replaced whole."
+  ticket: "Adding a guest keeps the guests already there and their answers: Google replaces the list whole."
   tags: [calendar, write]
   setup: {apps: [googlecalendar]}
   prompt: "add priya.shah@northwind.io to my lunch with Omar"
   expected:
     category: calendar
-    end_state: {events: [{title: "Lunch with Omar", count: 1, starts: "+2 12:30", minutes: 60, guests: [omar.haddad@example.com, priya.shah@northwind.io, user@gaia.local]}]}
+    end_state: {events: [{title: "Lunch with Omar", count: 1, starts: "+2 12:30", minutes: 60, guests: {omar.haddad@example.com: accepted, priya.shah@northwind.io: needsAction, user@gaia.local: accepted}}]}
     score: {gates: [end_state]}
 
 - id: calendar-cancel-one
