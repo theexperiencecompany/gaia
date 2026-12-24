@@ -129,6 +129,8 @@ class TaskDocument(_OwnedRow):
                 or self.waiting_on is None,
                 "what it waits for needs a wait": self.waiting_for is None
                 or self.waiting_on is not None,
+                "only a title GAIA replaced is kept": self.title_they_wrote is None
+                or self.worded_through_seq is not None,
                 "a chat app is only for now": self.delivery_channel is None
                 or self.delivery is TaskDelivery.NOW,
                 "only GAIA's task waits, reads only, or has an icon or a system key": is_gaias
