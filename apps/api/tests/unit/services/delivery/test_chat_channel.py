@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, patch
 
 from pydantic import ValidationError
 import pytest
+from tests.helpers import last_await
 import time_machine
 
 from app.constants.notifications import (
@@ -15,6 +16,7 @@ from app.constants.notifications import (
 from app.db.repositories.device_tokens import device_token_repository
 from app.db.repositories.users import user_repository
 from app.models.chat_models import ConversationSource
+from app.models.device_token_models import PlatformType
 from app.models.platform_models import PlatformLinkEntry
 from app.models.user_models import UserDocument
 from app.services.delivery import chat_channel
@@ -24,6 +26,7 @@ from app.services.delivery.chat_channel import (
     Phone,
     ProactiveTarget,
     phone_replaces,
+    phones_in_reach,
     pick_place,
     proactive_destination,
     proactive_surface,
@@ -291,6 +294,14 @@ class TestChannelFor:
 
     def test_a_platform_the_user_never_linked_has_no_channel(self) -> None:
         assert chat_channel.channel_for(_two_linked_user(), ConversationSource.DISCORD) is None
+
+
+async def test_phones_can_be_asked_for_by_platform(phone: AsyncMock) -> None:
+    phone.return_value = ["ExponentPushToken[a]"]
+
+    assert await phones_in_reach(USER_ID, platform=PlatformType.IOS) == ["ExponentPushToken[a]"]
+
+    assert last_await(phone).kwargs == {"platform": PlatformType.IOS}
 
 
 class TestResolveProactiveTarget:
