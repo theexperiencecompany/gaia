@@ -36,7 +36,7 @@
   --surface-tertiary: var(--color-card);
   --border: light-dark(#e6e3de, hsl(216 34% 17%));
   /* translucent so it reads on any surface */
-  --separator: light-dark(rgb(50 48 44 / 0.12), rgb(255 255 255 / 0.15));
+  --separator: light-dark(rgb(130 110 78 / 0.24), rgb(255 255 255 / 0.15));
   --overlay: var(--color-panel);
 
   /* HeroUI's status names: a filled button is the solid colour, a soft chip or button its tint
@@ -62,8 +62,8 @@
   /* v2's flat default is its control grey at 40% */
   --default: var(--color-control);
   --default-foreground: light-dark(#32302c, #ffffff);
-  --default-soft: light-dark(rgb(50 48 44 / 0.1), rgb(63 63 70 / 0.4));
-  --default-soft-hover: light-dark(rgb(50 48 44 / 0.16), rgb(63 63 70 / 0.6));
+  --default-soft: light-dark(rgb(130 110 78 / 0.16), rgb(63 63 70 / 0.4));
+  --default-soft-hover: light-dark(rgb(130 110 78 / 0.24), rgb(63 63 70 / 0.6));
   --default-soft-foreground: var(--color-ink);
 
   --field-background: var(--color-input);
