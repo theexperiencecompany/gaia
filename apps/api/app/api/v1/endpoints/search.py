@@ -6,8 +6,6 @@ This module contains routes related to search functionality and URL metadata fet
 
 import asyncio
 from collections.abc import Awaitable
-import re
-from typing import cast
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
@@ -18,6 +16,7 @@ from app.api.v1.dependencies.oauth_dependencies import (
     get_user_or_internal_caller,
 )
 from app.api.v1.middleware.rate_limiter import limiter
+from app.constants.email import EMAIL_ADDRESS
 from app.decorators import tiered_rate_limit
 from app.models.search_models import (
     EmailSearchResponse,
@@ -87,8 +86,7 @@ async def search_messages_endpoint(
 
 def extract_emails(text: str) -> list[str]:
     """Extract every email address appearing in ``text``."""
-    email_pattern = r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}"
-    return cast("list[str]", re.findall(email_pattern, text))
+    return [match.group() for match in EMAIL_ADDRESS.finditer(text)]
 
 
 @router.get("/search/email", response_model=EmailSearchResponse)
