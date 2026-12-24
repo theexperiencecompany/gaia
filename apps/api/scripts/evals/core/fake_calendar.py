@@ -206,12 +206,13 @@ class Calendar:
         return event
 
     def patch(self, event_id: str, changes: Resource) -> Resource:
-        """Change the fields named, each whole: a guest list given replaces the one there."""
+        """Change what is named: a start or end is merged and null clears, a guest list is replaced whole."""
         before = self.get(event_id)
         after = before | changes
         for edge in ("start", "end"):
             if edge in changes:
-                after[edge] = self._stamped(cast("Resource", changes[edge]))
+                merged = cast("Resource", before[edge]) | cast("Resource", changes[edge])
+                after[edge] = {key: value for key, value in merged.items() if value is not None}
         if "attendees" in changes:
             after["attendees"] = _guests(changes["attendees"])
         return self.put(event_id, after)

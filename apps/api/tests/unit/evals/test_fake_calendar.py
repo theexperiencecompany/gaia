@@ -11,11 +11,12 @@ from zoneinfo import ZoneInfo
 from langchain_core.runnables.config import RunnableConfig
 import pytest
 from scripts.evals.core import fake_calendar
-from scripts.evals.core.fake_calendar import CALENDAR, TIMEZONE, project_events
+from scripts.evals.core.fake_calendar import CALENDAR, TIMEZONE, calendars_of, project_events
 
 from app.agents.tools.integrations import calendar_tool
 from app.db.repositories.calendar import calendar_repository
 from app.services import calendar_service
+from app.utils.errors import AppError
 
 ZONE = ZoneInfo(TIMEZONE)
 PERSONAL = "personal0c1d@group.calendar.google.com"
@@ -128,6 +129,15 @@ async def test_a_new_start_past_the_old_end_is_refused_as_google_refuses_it(user
     assert project_events(user_id, [{"title": "1:1 with Dana", "starts": ""}]) == [
         {"title": "1:1 with Dana", "starts": "+1 15:30"}
     ]
+
+
+async def test_a_repeating_event_without_a_zone_is_refused(user_id: str) -> None:
+    edges = {
+        "start": {"dateTime": _at(3, "08:00"), "timeZone": None},
+        "end": {"dateTime": _at(3, "08:15"), "timeZone": None},
+    }
+    with pytest.raises(AppError, match="Missing time zone"):
+        calendars_of(user_id).named("primary").patch("standup", edges)
 
 
 async def test_a_guest_list_given_replaces_the_one_there(user_id: str) -> None:
