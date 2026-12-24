@@ -87,6 +87,9 @@ async def deliver_signup_emails(_ctx: ArqJobContext, user_id: str) -> str:
     if user is None:
         log.set(skipped=True)
         return f"skip {user_id}: no user row"
+    if user.deletion is not None:
+        log.set(skipped=True)
+        return f"skip {user_id}: the account is being deleted"
 
     deliveries: list[Coroutine[Any, Any, None]] = []
     if user.welcome_email_sent_at is None:

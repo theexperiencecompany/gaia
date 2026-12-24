@@ -31,6 +31,7 @@ from app.models.notification.notification_models import (
     NotificationUpdate,
     NotificationView,
 )
+from app.services.account_deletion.lock import is_being_deleted
 from app.services.delivery.chat_channel import (
     ChatChannel,
     InApp,
@@ -231,6 +232,8 @@ class NotificationOrchestrator:
         By default: the inbox, the one chat app the user is reached on wherever the
         fact began, and push to the user's phones for an approval.
         """
+        if await is_being_deleted(request.user_id):
+            return [NotificationChannel.INAPP], None
         if request.channels:
             named = [
                 c.channel_type

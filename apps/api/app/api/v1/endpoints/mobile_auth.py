@@ -15,7 +15,7 @@ import secrets
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from app.api.v1.dependencies.oauth_dependencies import get_current_user
+from app.api.v1.dependencies.oauth_dependencies import get_account_holder, get_current_user
 from app.db.redis import redis_cache
 from app.db.repositories.mobile_devices import mobile_devices_repository
 from app.models.device_token_models import PlatformType
@@ -149,7 +149,7 @@ async def claim_qr_login(payload: QrClaimRequest) -> QrClaimResponse:
 @router.post("/link")
 async def link_signed_in_phone(
     phone: PhoneIdentity,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(get_account_holder),
 ) -> PhoneLinkResponse:
     """Link the phone an Apple or Google sign-in was made on and return the token it signs in with."""
     log.set(operation="mobile_phone_link", user={"id": user.user_id})

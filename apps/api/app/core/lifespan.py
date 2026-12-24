@@ -21,6 +21,7 @@ from app.core.provider_registration import (
 )
 from app.core.runtime_config_subscriber import runtime_config_listener
 from app.core.shutdown_signal import install_shutdown_signal, remove_shutdown_signal
+from app.services.account_deletion.metrics import create_erasure_series
 from app.services.briefing.metrics import create_brief_run_series
 from app.services.briefing.scouts.metrics import create_alerted_scout_series
 from app.services.composio.webhook_metrics import create_composio_webhook_series
@@ -83,6 +84,7 @@ def _create_alerted_series() -> None:
     create_link_mint_series()
     create_tell_series()
     create_outbox_series()
+    create_erasure_series()
     create_internal_caller_series()
     create_chat_turn_series()
     create_events_stream_series()

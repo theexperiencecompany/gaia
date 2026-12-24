@@ -68,3 +68,10 @@ ACCESS_NOT_OFFERED = "access_not_offered"
 
 # 404 — the grant is not one of the user's live connected apps.
 CONNECTED_APP_NOT_FOUND = "connected_app_not_found"
+
+# 403 — the account is locked while it waits to be erased; clients show the restore screen.
+ACCOUNT_BEING_DELETED = "ACCOUNT_BEING_DELETED"
+# 409 — erasing has started, so the account can no longer be restored.
+ACCOUNT_ERASURE_STARTED = "account_erasure_started"
+# 404 — account deletion is switched off for this user.
+ACCOUNT_DELETION_UNAVAILABLE = "account_deletion_unavailable"

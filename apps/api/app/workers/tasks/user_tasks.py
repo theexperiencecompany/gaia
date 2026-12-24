@@ -34,6 +34,8 @@ def _emails_sent_this_episode(user: UserDocument) -> int:
 
 def _should_send_inactive_email(user: UserDocument, now: datetime) -> bool:
     """Throttle an idle user's nudges: email on, one per spacing window, at most two per episode."""
+    if user.deletion is not None:
+        return False
     if not normalize_channel_preferences(user.notification_channel_prefs)[
         NotificationChannel.EMAIL
     ]:

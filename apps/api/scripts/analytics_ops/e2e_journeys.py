@@ -203,6 +203,16 @@ def paywall(stack: Stack) -> None:
         _expect(_send(api, stack, str(uuid4())), HTTPStatus.PAYMENT_REQUIRED)
 
 
+def account_deletion(stack: Stack) -> None:
+    """Delete the account and take that back, before anything is paid or linked for it to end."""
+    with stack.client() as api:
+        _expect(
+            api.post("/user/deletion", json={"confirm": "DELETE"}, headers=stack.browser()),
+            HTTPStatus.OK,
+        )
+        _expect(api.delete("/user/deletion", headers=stack.browser()), HTTPStatus.NO_CONTENT)
+
+
 def payment(stack: Stack) -> None:
     """Deliver a signed subscription.active and payment.succeeded for this user to the real route."""
     secret = os.environ.get(WEBHOOK_SECRET_ENV)

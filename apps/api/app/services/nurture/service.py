@@ -131,6 +131,8 @@ async def _select_step(
 
 async def _process_user(user: UserDocument, now: datetime) -> bool:
     """Evaluate one user against the sequence; sends at most one email. Returns True on send."""
+    if user.deletion is not None:
+        return False
     # Send only during the user's local NURTURE_SEND_HOUR_LOCAL hour.
     if not is_within_local_daytime(
         now, user.timezone, NURTURE_SEND_HOUR_LOCAL, NURTURE_SEND_HOUR_LOCAL + 1

@@ -69,6 +69,7 @@ from app.workers.tasks import (
     sweep_idle_sandboxes,
     sweep_undelivered_signup_emails,
 )
+from app.workers.tasks.account_deletion_tasks import account_erasure_cron
 from app.workers.tasks.app_learner_tasks import provision_app_learner_task
 from app.workers.tasks.ask_batch_tasks import deliver_ask_batch
 from app.workers.tasks.briefing_retention_tasks import sweep_expired_briefings
@@ -312,6 +313,8 @@ WorkerSettings.cron_jobs = [
     conversation_sweep_cron(),
     # Every 10s: what a committed change owes (billing follow-ups, emails) runs within seconds.
     outbox_drain_cron(),
+    # Hourly: accounts deleted 14 days ago are erased, and one that failed is tried again.
+    account_erasure_cron(),
     cron(
         _cleanup_expired_reminders,
         hour=0,  # At midnight

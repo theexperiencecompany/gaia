@@ -96,6 +96,8 @@ CLEAN: list[tuple[str, dict[str, object]]] = [
     ("onboarding:phase_completed", {**WEB, "phase": "paid_reveal_seen"}),
     ("onboarding:phase_completed", {**WEB, "phase": "first_chat_opened"}),
     ("paywall:blocked", {**WEB, "feature": "/api/v1/conversations/{conversation_id}/messages"}),
+    ("account:deletion_requested", {**WEB, "asked_on": "web", "plan": "free"}),
+    ("account:restored", WEB),
     (
         "subscription:activated",
         {
