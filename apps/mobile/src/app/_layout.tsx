@@ -26,6 +26,8 @@ import { Toaster } from "sonner-native";
 import { ActionSheetHost } from "@/components/card-kit/show-actions";
 import { restoreSession, verifySession } from "@/features/auth/auth-store";
 import { settleSignOuts } from "@/features/auth/owed-sign-outs";
+import { usePurchaseUpdates } from "@/features/billing/purchases";
+import { useSellsPro } from "@/features/billing/usePlanOptions";
 import { SelfUpdate } from "@/features/updates/SelfUpdate";
 import { noteTouch } from "@/features/updates/self-updater";
 import { queryClient } from "@/lib/query-client";
@@ -36,6 +38,12 @@ SplashScreen.preventAutoHideAsync().catch(() => undefined);
 SystemUI.setBackgroundColorAsync(colors.bg).catch(() => undefined);
 
 const HEROUI = { devInfo: { stylingPrinciples: false } };
+
+/** Mounted inside the query client, which decides whether this server sells anything. */
+function PurchaseUpdates() {
+  usePurchaseUpdates(useSellsPro());
+  return null;
+}
 
 /** Without one, the navigator is white behind screens that fade into each other. */
 const THEME = {
@@ -132,8 +140,13 @@ export default function RootLayout() {
                   options={{ presentation: "modal" }}
                 />
                 <Stack.Screen name="file" options={{ presentation: "modal" }} />
+                <Stack.Screen
+                  name="plans"
+                  options={{ presentation: "modal" }}
+                />
               </Stack>
             </ThemeProvider>
+            <PurchaseUpdates />
             <StatusBar style="light" />
             <ActionSheetHost />
             <Toaster theme="dark" position="top-center" />
