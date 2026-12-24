@@ -13,6 +13,7 @@ from app.constants.account_deletion import (
     ERASE_BATCH_SIZE,
     ERASE_ERROR_MAX_CHARS,
     ERASE_LEASE,
+    ERASE_MINUTE,
     ERASE_RETRY_DELAY,
     ERASE_RUN_BUDGET,
     ERASE_TIMEOUT,
@@ -22,6 +23,8 @@ from app.models.account_deletion_models import AccountDeletionDocument
 from app.models.payment_models import PlanType
 from app.services.account_deletion import job
 from app.services.account_deletion.metrics import ACCOUNT_ERASURE_TOTAL, ErasureOutcome
+from app.workers.tasks.account_deletion_tasks import account_erasure_cron, erase_deleted_accounts
+from tests.helpers import captured_wide_event
 
 ASKED = datetime(2026, 12, 1, 9, tzinfo=UTC)
 USERS = [f"507f1f77bcf86cd7994390{n:02d}" for n in range(ERASE_BATCH_SIZE + 5)]
@@ -133,6 +136,17 @@ async def test_a_failure_is_kept_on_the_account_and_the_next_one_still_goes(
         "attempt": attempts,
         "error": "RuntimeError: away",
     }
+
+
+async def test_the_hourly_cron_reports_how_each_run_ended(run: SimpleNamespace) -> None:
+    run.claim.side_effect = [_claimed(USERS[0]), _claimed(USERS[1]), None]
+    run.erase.side_effect = [RuntimeError("away"), None]
+    async with captured_wide_event() as event:
+        said = await erase_deleted_accounts({})
+        assert event["account_erasure"] == {"erased": 1, "retrying": 1, "stuck": 0}
+    assert said == "erased=1 retrying=1 stuck=0"
+    hourly = account_erasure_cron()
+    assert (hourly.minute, hourly.second, hourly.hour) == (ERASE_MINUTE, 0, None)
 
 
 async def test_a_long_error_is_cut_to_what_the_row_keeps(run: SimpleNamespace) -> None:

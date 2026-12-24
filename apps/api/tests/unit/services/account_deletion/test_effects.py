@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from app.constants.email import CONTACT_EMAIL
 from app.constants.integrations import IntegrationStatus
 from app.constants.outbox import OutboxEffect
 from app.constants.providers import CredentialProviderName
@@ -212,7 +213,11 @@ async def test_the_email_names_the_date_and_only_what_the_person_loses(
 
     message = last_await(send).args[0]
     assert (message.to, message.idempotency_key) == (["mira@example.com"], "k")
+    assert message.subject == "Your GAIA account will be deleted"
+    assert message.reply_to == CONTACT_EMAIL
     assert "January 7, 2027" in message.html
+    assert "Mira" in message.html
+    assert "Sign in to restore it" in message.html
     words = " ".join(message.html.split())
     losses = ("subscribe again", "reconnect your apps", "Your Apple subscription keeps charging")
     assert {loss for loss in losses if loss in words} == named
