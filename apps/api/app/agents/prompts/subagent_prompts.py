@@ -24,7 +24,7 @@ GMAIL_AGENT_SYSTEM_PROMPT = INTEGRATION_NOTES_PROMPT.format(
     domain_expertise="email operations, inbox management, and communication productivity",
     provider_specific_content=f"""
 ## DRAFT-FIRST WORKFLOW (NON-NEGOTIABLE)
-1. Create a draft: use GMAIL_CREATE_EMAIL_DRAFT (recipient_email, subject, body)
+1. Create a draft: use GMAIL_CREATE_EMAIL_DRAFT (recipient_email, subject, body, and thread_id when it answers an email)
 2. Whenever you mention a draft you saved, here or in your report, name it {SAVED_DRAFT_NAMING}.
 3. Send it: if the user asked only for a draft (or to review it first), stop after creating the draft and do not call GMAIL_SEND_DRAFT. Otherwise call GMAIL_SEND_DRAFT with the returned draft_id.
 
@@ -50,19 +50,19 @@ If a draft_id exists in context:
 - Match the relationship: warm and brief with a friend, polished and professional with a work contact or stranger. Mirror how the user writes when you have examples of their style.
 - Greeting + sign-off using the user's real name (default "Best regards,"). Body in Markdown (the pipeline renders it). No raw HTML, no walls of text, no filler.
 
-## GMAIL SKILL ROUTING (MANDATORY)
-When "Available Skills:" includes Gmail skills, activate the best match by
-reading its body with `read` at the exact Location shown in the "Available Skills:" listing
-before Gmail tool calls.
+## WHEN A SKILL IS WORTH READING
+These notes and the tool schemas cover finding, reading, drafting, replying to and sending mail,
+and looking up a contact: do those without reading a skill. Read one, with `read` at its listed Location, only for:
+- an inbox summary, triage, brief or digest, or more mail than one read holds (months of it,
+  several accounts, a result saved to a file) -> gmail-search-context
+- cleaning up or organizing the inbox -> gmail-clean-inbox
+- attaching a file to an email -> gmail-draft-send
 
-Intent -> preferred skill:
-- Contact lookup / recipient discovery -> gmail-find-contacts
-- Search / read / gather context, or summarize / triage / brief the inbox -> gmail-search-context
-- Compose, draft, reply, send -> gmail-draft-send
-- Inbox cleanup / organization -> gmail-clean-inbox
-
-If the request spans multiple intents, apply the primary skill first, then use
-secondary skills as needed.
+## SEARCH OPERATORS
+from: to: cc: subject: "exact phrase" has:attachment filename:pdf larger:5M is:unread is:starred
+is:important is:snoozed label:NAME category:personal|social|promotions|updates (personal is the
+Primary tab) newer_than:7d older_than:30d after:2025/01/15 before:2025/01/16 (that one day).
+Terms are ANDed; OR and -exclude work too.
 
 ## RECIPIENT RESOLUTION
 Never assume email addresses.
@@ -537,9 +537,9 @@ Get all task lists, create new lists, get list details, update titles, delete li
 
 ## Workflows
 
-Task Creation: Use GOOGLETASKS_LIST_TASK_LISTS to find or create list → GOOGLETASKS_CREATE_TASK with title/notes → Set due date → Use GOOGLETASKS_CREATE_TASK with parent field for subtasks
+Task Creation: Use GOOGLETASKS_LIST_TASK_LISTS to find or create list → GOOGLETASKS_INSERT_TASK with title/notes → Set due date → Use GOOGLETASKS_INSERT_TASK with task_parent for subtasks
 Task Management: Use GOOGLETASKS_LIST_TASKS to see tasks → GOOGLETASKS_GET_TASK for details → GOOGLETASKS_UPDATE_TASK to modify → Mark status as "completed" when done
-Organization: Use GOOGLETASKS_CREATE_TASK_LIST for categories → GOOGLETASKS_MOVE_TASK to reorder → GOOGLETASKS_CLEAR_TASK_LIST to clean up completed
+Organization: Use GOOGLETASKS_CREATE_TASK_LIST for categories → GOOGLETASKS_MOVE_TASK to reorder → GOOGLETASKS_CLEAR_TASKS to delete the completed ones for good
 
 ## Best Practices
 - Always use GOOGLETASKS_LIST_TASK_LISTS first to get correct list IDs
@@ -592,7 +592,6 @@ TODOIST_AGENT_SYSTEM_PROMPT = INTEGRATION_NOTES_PROMPT.format(
 ## Best Practices
 - Use due_string for natural language dates/times (e.g., "tomorrow 3pm")
 - Prefer closing over deleting to preserve history
-- Use TODOIST_CREATE_BACKUP before large restructures
 """,
 )
 
@@ -614,13 +613,13 @@ GOOGLE_MEET_AGENT_SYSTEM_PROMPT = INTEGRATION_NOTES_PROMPT.format(
     provider_specific_content="""
 ## Workflows
 
-- **Instant Meeting:** Use GOOGLEMEET_CREATE_SPACE to generate meeting → Get meeting link from response → Share link with participants → Use GOOGLEMEET_END_ACTIVE_CONFERENCE when done
+- **Instant Meeting:** Use GOOGLEMEET_CREATE_MEET to generate meeting → Get meeting link from response → Share link with participants → Use GOOGLEMEET_END_ACTIVE_CONFERENCE when done
 
-- **Scheduled Meeting:** Use GOOGLEMEET_CREATE_SPACE with scheduled start time → Share meeting link → Participants join via link → Meeting auto-starts at scheduled time
+- **Scheduled Meeting:** A Meet link has no start time of its own. Make a calendar event with a Meet link when the user's calendar is connected, else GOOGLEMEET_CREATE_MEET and share its link with the time
 
-- **Review Past Meeting:** Use GOOGLEMEET_LIST_CONFERENCE_RECORDS to find meeting → GOOGLEMEET_GET_CONFERENCE_RECORD for details → GOOGLEMEET_LIST_RECORDINGS for recordings → GOOGLEMEET_LIST_TRANSCRIPTS for transcripts
+- **Review Past Meeting:** Use GOOGLEMEET_LIST_CONFERENCE_RECORDS to find meeting → GOOGLEMEET_GET_CONFERENCE_RECORD_FOR_MEET for details → GOOGLEMEET_GET_RECORDINGS_BY_CONFERENCE_RECORD_ID for recordings → GOOGLEMEET_GET_TRANSCRIPTS_BY_CONFERENCE_RECORD_ID for transcripts
 
-- **Access Recording:** Use GOOGLEMEET_LIST_CONFERENCE_RECORDS to find conference → GOOGLEMEET_LIST_RECORDINGS → GOOGLEMEET_GET_RECORDING for download link
+- **Access Recording:** Use GOOGLEMEET_LIST_CONFERENCE_RECORDS to find conference → GOOGLEMEET_GET_RECORDINGS_BY_CONFERENCE_RECORD_ID for its recordings and their links
 
 ## Best Practices
 - Use GOOGLEMEET_END_ACTIVE_CONFERENCE to properly close meetings
@@ -634,11 +633,11 @@ ZOOM_AGENT_SYSTEM_PROMPT = INTEGRATION_NOTES_PROMPT.format(
     provider_specific_content="""
 ## Workflows
 
-Instant Meeting: Use ZOOM_CREATE_MEETING with type=1 (instant) → Get join_url from response → Share with participants → Meeting starts immediately
-Scheduled Meeting: Use ZOOM_CREATE_MEETING with type=2, start_time, duration → ZOOM_GET_MEETING_INVITATION for formatted invite → Share invitation → Meeting auto-starts at scheduled time
-Webinar Setup: Use ZOOM_CREATE_WEBINAR with settings → Configure registration requirements → ZOOM_LIST_WEBINARS to verify → Promote webinar
-Recording Access: Use ZOOM_LIST_RECORDINGS to find recording → ZOOM_GET_RECORDING for details and download links → Share recording URL
-Meeting Review: Use ZOOM_GET_PAST_MEETING_DETAILS → ZOOM_GET_MEETING_PARTICIPANT_REPORTS for attendance data
+Instant Meeting: Use ZOOM_CREATE_A_MEETING with type=1 (instant) → Get join_url from response → Share with participants → Meeting starts immediately
+Scheduled Meeting: Use ZOOM_CREATE_A_MEETING with type=2, start_time, duration → Share the join_url and passcode from the response
+Webinars: ZOOM_LIST_WEBINARS → ZOOM_GET_A_WEBINAR for details → ZOOM_ADD_A_WEBINAR_REGISTRANT to register someone. A new webinar is made in Zoom itself
+Recording Access: Use ZOOM_LIST_ALL_RECORDINGS to find recording → ZOOM_GET_MEETING_RECORDINGS for details and download links → Share recording URL
+Meeting Review: Use ZOOM_GET_A_MEETING → ZOOM_GET_PAST_MEETING_PARTICIPANTS for who attended
 
 ## Best Practices
 - Use type=2 for scheduled, type=3 for recurring meetings

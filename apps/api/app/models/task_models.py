@@ -101,6 +101,8 @@ class TaskDocument(_OwnedRow):
     origin: TaskOrigin | None = None
     system_key: str | None = None
     source_conversation_id: NonBlankStr | None = None
+    #: Where in that chat the user's words end, when GAIA wrote the title; None while it is theirs or our code's.
+    worded_through_seq: Int32 | None = None
     external_ref_source: ExternalRefSource | None = None
     external_ref_id: NonBlankStr | None = None
     external_ref_account: str | None = None
@@ -235,6 +237,8 @@ class TaskUpdate(BaseModel):
     parent_id: str | None = None
     suggestion: str | None = None
     seen_run_id: str | None = None
+    source_conversation_id: str | None = None
+    worded_through_seq: Int32 | None = None
 
 
 class WatchPick(BaseModel):
@@ -543,6 +547,8 @@ class TaskAnswer(BaseModel):
     conversation_id: str | None = None
     #: What was approved, in a line its chat shows; None for any other answer.
     approved: str | None = None
+    #: What they typed to answer the run that asked, theirs for the run that goes on with it.
+    answered: str | None = None
     #: The task's fixed job found it does not do this itself; note is the whole of the agent's brief.
     is_left_over: bool = False
 

@@ -9,8 +9,8 @@ run become subtasks of their todo.
 Nothing here can ping anyone: migrated to-dos are told in the brief as they are today, and no
 task carries a run the user has not been told about.
 
-Revision ID: 0026_fill_tasks
-Revises: 0025_tasks
+Revision ID: 0027_fill_tasks
+Revises: 0026_tasks
 Create Date: 2026-12-22
 """
 
@@ -18,8 +18,8 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "0026_fill_tasks"
-down_revision: str | Sequence[str] | None = "0025_tasks"
+revision: str = "0027_fill_tasks"
+down_revision: str | Sequence[str] | None = "0026_tasks"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -87,7 +87,7 @@ _TODOS = """
 INSERT INTO tasks (
     id, user_id, assignee, title, body, priority, parent_id, due_on, due_time, due_timezone,
     completed_at, completed_by, paused_at, pause_reason, waiting_on, expires_at,
-    delivery, reads_only_from_apps, flags, source_conversation_id,
+    delivery, reads_only_from_apps, flags, source_conversation_id, worded_through_seq,
     external_ref_source, external_ref_id, external_ref_account, created_at, updated_at, activity_at
 )
 SELECT t.id, t.user_id,
@@ -109,7 +109,8 @@ SELECT t.id, t.user_id,
            CASE WHEN 'needs-reply' = ANY (t.labels) THEN 'needs_reply' END,
            CASE WHEN 'waiting-for-reply' = ANY (t.labels) THEN 'waiting_for_reply' END
        ], NULL),
-       t.source_conversation_id,
+       -- Nobody kept who worded an older todo: nothing of one that names no place counts.
+       t.source_conversation_id, coalesce(t.worded_through_seq, 0),
        t.external_ref_source, t.external_ref_id, t.external_ref_account,
        t.created_at, t.updated_at, t.activity_at
 FROM todos t
@@ -134,7 +135,7 @@ _WORKFLOWS = """
 INSERT INTO tasks (
     id, user_id, assignee, title, body, parent_id, completed_at, completed_by, paused_at,
     pause_reason, delivery, delivery_channel, icon, icon_color, origin, system_key,
-    source_conversation_id, created_at, updated_at, activity_at
+    source_conversation_id, worded_through_seq, created_at, updated_at, activity_at
 )
 SELECT w.id, w.user_id, 'gaia',
        left(w.title, 200),
@@ -149,7 +150,7 @@ SELECT w.id, w.user_id, 'gaia',
        CASE w.created_via WHEN 'user_created' THEN 'app' WHEN 'todo_requested' THEN 'app'
             WHEN 'chat_agent' THEN 'chat' WHEN 'todo_converted' THEN 'chat'
             WHEN 'system' THEN 'system' END,
-       w.system_workflow_key, w.source_conversation_id,
+       w.system_workflow_key, w.source_conversation_id, w.worded_through_seq,
        w.created_at, w.updated_at, w.updated_at
 FROM workflows w JOIN kept_workflow k ON k.id = w.id
 """
@@ -532,7 +533,7 @@ _FILL = (
     "-- squawk-ignore ban-drop-table\nDROP TABLE zone_of, app_of_trigger, due_of, kept_workflow",
 )
 
-#: The tables 0025 made, children before their parents.
+#: The tables 0026 made, children before their parents.
 _TABLES = (
     "task_template_apps",
     "task_trigger_holds",

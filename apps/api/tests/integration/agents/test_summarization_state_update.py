@@ -20,6 +20,7 @@ from typing import Any
 from unittest.mock import patch
 
 from langchain.agents.middleware import SummarizationMiddleware
+from langchain_core.language_models import BaseChatModel
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import (
     AIMessage,
@@ -45,7 +46,7 @@ from app.agents.middleware.summarization import WorkspaceArchivingSummarizationM
 from app.config.settings import settings
 from app.override.langgraph_bigtool.agent_config import AgentConfig, ToolRetrievalConfig
 from app.override.langgraph_bigtool.create_agent import create_agent
-from tests.helpers import BindableToolsFakeModel
+from tests.helpers import BindableToolsFakeModel, is_fold_ask
 
 # Fires summarization on the very first model call for a history this size.
 SUMMARIZATION_TRIGGER_MESSAGES = 6
@@ -62,8 +63,12 @@ class ProviderValidatingFakeModel(BindableToolsFakeModel):
     """
 
     seen_messages: list[list[BaseMessage]] = Field(default_factory=list)
+    #: Answers the fold's ask, which a run puts to its own model.
+    summarizer: BaseChatModel | None = None
 
     def _generate(self, messages: list[BaseMessage], *args: Any, **kwargs: Any) -> ChatResult:
+        if self.summarizer is not None and is_fold_ask(messages[-1]):
+            return self.summarizer._generate(messages, *args, **kwargs)
         self.seen_messages.append(list(messages))
         _parse_chat_history(messages, convert_system_message_to_human=False)
         return super()._generate(messages, *args, **kwargs)
@@ -183,8 +188,10 @@ def _gaia_history() -> list[BaseMessage]:
 @pytest.fixture
 def gaia_summarizing_graph():
     """Build the real bigtool graph with GAIA's own summarization middleware, archive off."""
-    model = ProviderValidatingFakeModel(responses=[AIMessage(content="done")] * 10)
     summarizer = RecordingSummarizer(messages=iter([AIMessage(content="SUMMARY")] * 50))
+    model = ProviderValidatingFakeModel(
+        responses=[AIMessage(content="done")] * 10, summarizer=summarizer
+    )
     middleware = [
         WorkspaceArchivingSummarizationMiddleware(
             model=summarizer,
@@ -230,8 +237,10 @@ class TestGaiaSummarizationKeepsPromptsAndPersists:
         assert any(has_marker(m, TIME_CONTEXT_MARKER) for m in sent)
         assert sent[-1].id == f"a{HISTORY_TURNS - 1}"
 
-    async def test_the_summarizer_never_digests_prompt_slots(self, gaia_summarizing_graph):
-        graph, _, summarizer = gaia_summarizing_graph
+    async def test_the_fold_reads_the_prompt_slots_but_never_replaces_them(
+        self, gaia_summarizing_graph
+    ):
+        graph, model, summarizer = gaia_summarizing_graph
 
         await graph.ainvoke(
             {"messages": _gaia_history(), "selected_tool_ids": [], "todos": []},
@@ -239,11 +248,10 @@ class TestGaiaSummarizationKeepsPromptsAndPersists:
         )
 
         assert len(summarizer.prompts) == 1
-        digested = str(summarizer.prompts[0][-1].content)
-        assert "user turn 0" in digested
-        assert STATIC_PROMPT not in digested
-        assert "dynamic context" not in digested
-        assert "[Current UTC Time]" not in digested
+        *thread, ask = summarizer.prompts[0]
+        assert [m.id for m in thread[:3]] == ["static0", "dyn0", "h0"]
+        assert "GAIA's own operating rules" in str(ask.content)
+        assert [m.id for m in model.seen_messages[0][:2]] == ["static0", "dyn0"]
 
     async def test_the_summary_is_checkpointed_in_place(self, gaia_summarizing_graph):
         graph, _, _ = gaia_summarizing_graph

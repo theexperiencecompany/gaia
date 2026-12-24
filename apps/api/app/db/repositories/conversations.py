@@ -295,6 +295,13 @@ class ConversationRepository(
         found = await self._scalars(select(_Head.source).where(*head_is(conversation_id, user_id)))
         return ConversationSource(str(found[0])) if found else None
 
+    async def log_head(self, conversation_id: str, *, user_id: str) -> int:
+        """Return the number of the conversation's last log entry; 0 when it has none or doesn't exist."""
+        found = await self._scalars(
+            select(_Head.log_head).where(*head_is(conversation_id, user_id))
+        )
+        return int(str(found[0])) if found and found[0] is not None else 0
+
     async def connected_app_grant_id(self, conversation_id: str, *, user_id: str) -> str | None:
         """Return the grant of the connected app that opened the conversation; None when none did or it doesn't exist."""
         found = await self._scalars(
@@ -389,6 +396,24 @@ class ConversationRepository(
         # pragma: no mutate end
         entry = found[0].logged.entry if found else None
         return entry if isinstance(entry, UserMessage) else None
+
+    async def said_by_user(
+        self, user_id: str, conversation_id: str, *, through: int, limit: int
+    ) -> list[str]:
+        """Return the user's last messages in their conversation up to the entry numbered through, oldest first."""
+        last_few = (
+            select(*ENTRY_COLUMNS)
+            .where(
+                ENTRIES.user_id == user_id,
+                ENTRIES.conversation_id == conversation_id,
+                ENTRIES.kind == EntryKind.USER_MESSAGE.value,
+                ENTRIES.seq <= through,
+            )
+            .order_by(ENTRIES.seq.desc())
+            .limit(limit)
+        )
+        said = [logged_from_row(row).entry for row in reversed(await self._rows(last_few))]
+        return [message.text for message in said if isinstance(message, UserMessage)]
 
     async def find_system_conversation(
         self, user_id: str, purpose: SystemPurpose

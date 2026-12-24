@@ -19,7 +19,7 @@ SKILL_SOURCE_FILENAME = "SKILL.md"
 SKILL_BODY_FILENAME = "skill.md"
 
 # Bucket id for general builtin skills not owned by an integration
-# (create-artifacts, task-management, …). NOT a registered subagent: it maps to
+# (create-artifacts, plan-my-day, …). NOT a registered subagent: it maps to
 # itself and materializes under /workspace/skills/, not /workspace/integrations/.
 EXECUTOR_SUBAGENT_ID = "executor"
 

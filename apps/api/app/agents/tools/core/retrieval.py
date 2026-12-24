@@ -10,7 +10,7 @@ This module provides the retrieve_tools function factory that supports:
 
 import asyncio
 from collections import Counter
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence, Set as AbstractSet
 from dataclasses import dataclass, field
 import json
 import textwrap
@@ -25,6 +25,7 @@ from typing import (
 )
 
 from langchain_core.runnables import RunnableConfig
+from langchain_core.utils.function_calling import convert_to_openai_tool
 from langgraph.prebuilt import InjectedStore
 from langgraph.store.base import BaseStore, SearchItem, SearchOp
 from pydantic import Field
@@ -56,6 +57,8 @@ from app.constants.execute import (
     EXPOSED_TOOL_DESCRIPTION_MAX_CHARS,
     EXPOSED_TOOL_SEARCH_LIMIT,
     RETURNS_INLINE_MAX_CHARS,
+    SEARCH_LOADS_MAX_CHARS,
+    SEARCH_LOADS_MAX_TOOLS,
 )
 from app.constants.log_tags import LogTag
 from app.db.vector.catalog_store import get_catalog_store
@@ -341,96 +344,28 @@ def _is_platform_tool_space(tool_space: str) -> bool:
 # ---------------------------------------------------------------------------
 
 _RETRIEVE_TOOLS_BASE_DOC = """\
-Discover and load tools for execution. Supports two modes: discovery and binding.
+Discover and load tools. Pass exactly ONE of `query` or `exact_tool_names`; neither, or both, loads nothing.
 
-REQUIRED: pass exactly ONE of `query` (to discover by intent) or `exact_tool_names`
-(to bind known names). Calling with NEITHER argument is invalid and returns corrective
-guidance instead of binding anything. If you are looking for a capability, pass
-query="what you want to do".
+query: DISCOVER BY INTENT
+Semantic search over tool names and descriptions. Its best few matches come back loaded, ready
+to use, with the names of the rest.
+- Say the action and the integration in plain words: "list github pull requests", "send
+  email". Never an id, uuid or slug: those embed to noise.
+- Several intents fit in one query: "list pull requests, get repo info".
+- One well-formed query is enough. Search again only when the hits are clearly irrelevant,
+  never to be thorough, and never for the same intent in other words.
 
-DISCOVERY MODE (query)
-Semantic search that returns tool names matching your intent. Tools are NOT loaded yet.
-
-Rules:
-- This is semantic vector search over tool names and descriptions. Phrase the query in
-  natural language using the INTEGRATION'S NAME ("github", "gmail", "notion") and the
-  action, NEVER an id, uuid, slug, or internal key. Ids carry no semantic meaning, so
-  they embed to noise and return irrelevant tools. Search "list github pull requests",
-  not the repo/connection id.
-- One well-formed query is enough for most tasks. Do not retry unless results are clearly irrelevant.
-- Do not search repeatedly to be thorough. If the first result looks right, move to binding.
-- Comma-separated intents work: "list pull requests, get repo info"
-
-SCHEMA/BINDING MODE (exact_tool_names)
-Resolves exact names so they can be run. Use this after discovery or when you already know the name. Two outcomes by tool kind:
-- INTEGRATION tools (Gmail, GitHub, Notion, MCP, ... — ALLCAPS names): returns each
-  tool's args schema. They are NEVER bound and CANNOT be called by name. Run them with
-  execute(task_description="...", tool_name="TOOL_NAME", data={...}) where `data`
-  matches the schema exactly. task_description is one short user-facing line.
-  Docs show the args and may inline the return shape. With no Returns line, or a
-  depth-collapsed one, learn the shape before consuming output or chaining on its
-  fields: get_tool_schema("TOOL_NAME") here, or inside bash scripts
-  gaia.schema("TOOL_NAME") / the cached tool-docs file. Never guess fields.
-- INTERNAL tools (snake_case names like plan_steps): bound as callable tools; call
-  them directly.
-
-Rules:
-- Only request tools you are about to use in the next 1-2 steps
-- Unknown names are reported back; do not retry them verbatim
-- If execute returns invalid_args, fix `data` per the error detail and retry once
-
-STANDARD WORKFLOW (integration tools)
-Step 1: retrieve_tools(query="your intent")           → discover tool names
-Step 2: retrieve_tools(exact_tool_names=["TOOL_A"])   → get the args schema
-Step 3: execute(task_description="...", tool_name="TOOL_A", data={...})
-
-Shortcut: If you already know the exact tool name, skip Step 1.
-
-EFFICIENCY RULES (follow these strictly)
-- Do not call retrieve_tools more than twice for a single task unless the first discovery returned completely irrelevant results
-- Do not discover the same intent twice with different wording unless the first returned nothing useful
-- Do not bind tools you are not going to call immediately
-- Once a tool is bound and returns results, use those results. Do not search for alternative tools.
-
-TOOL NAME FORMAT
-Tools follow ALLCAPS_SNAKE_CASE naming: "GITHUB_LIST_PULL_REQUESTS", "GMAIL_SEND_EMAIL"
-Internal tools follow snake_case: "plan_steps", "vfs_read"
-
-ARGS
-query:
-    Natural language description of what you want to do.
-    Be specific about the action and name the integration in plain words
-    ("github", "gmail", "notion"), NOT an id, uuid, or slug. This is semantic
-    vector search; ids do not embed and will not match.
-    Example: "list pull requests", "send email", "create github issue"
-
-exact_tool_names:
-    List of exact tool names to load and make executable.
-    Example: ["GITHUB_LIST_PULL_REQUESTS", "GITHUB_GET_PULL_REQUEST"]
-
-RETURNS
-response: tool names discovered or validated
-tools_to_bind: tools that are now loaded and ready to call
-
-EXAMPLES
-
-Simple read task:
-  retrieve_tools(query="list pull requests")
-  → ["GITHUB_LIST_PULL_REQUESTS", ...]
-  retrieve_tools(exact_tool_names=["GITHUB_LIST_PULL_REQUESTS"])
-  → returns the args schema
-  → execute(task_description="Listing open PRs", tool_name="GITHUB_LIST_PULL_REQUESTS",
-            data={"sort": "updated", "direction": "desc"})
-  → First result is the answer. Stop.
-
-Multi-tool task:
-  retrieve_tools(query="fetch emails, send reply")
-  → ["GMAIL_FETCH_MESSAGES", "GMAIL_REPLY_TO_THREAD", ...]
-  retrieve_tools(exact_tool_names=["GMAIL_FETCH_MESSAGES", "GMAIL_REPLY_TO_THREAD"])
-  → returns both schemas
-  → execute(task_description="Finding the thread", tool_name="GMAIL_FETCH_MESSAGES", data={...})
-  → execute(task_description="Sending the reply", tool_name="GMAIL_REPLY_TO_THREAD", data={...})
-  → Done.
+exact_tool_names: LOAD BY NAME
+Skip the search when you know the names, and load everything the task needs in ONE call.
+- INTEGRATION tools (ALLCAPS names such as GMAIL_SEND_EMAIL, and MCP tools) return their
+  args schema. They are NEVER callable by name: run them with
+  execute(task_description="Listing open PRs", tool_name="GITHUB_LIST_PULL_REQUESTS",
+  data={...}), where data matches the schema exactly and task_description is one short line
+  the user sees. On invalid_args, fix data per the error and retry once. When a doc has no
+  Returns line, or a depth-collapsed one, learn the shape before you use its fields:
+  get_tool_schema("TOOL_NAME") here, gaia.schema("TOOL_NAME") in a bash script.
+- INTERNAL tools (snake_case names such as search_memory) become callable by name.
+- Unknown names are reported back; do not retry them as they are.
 """
 
 
@@ -466,7 +401,10 @@ class _DiscoveredTool(TypedDict):
 
 @dataclass(frozen=True)
 class _RetrievalScope:
-    """Who one retrieve_tools call runs for, from where, and which tool spaces it may reach."""
+    """Who one retrieve_tools call runs for, from where, which tool spaces it may reach, and what it may load.
+
+    bindable is what the caller's graph can call; None when that is the whole registry.
+    """
 
     user_id: str
     tool_space: str
@@ -474,6 +412,7 @@ class _RetrievalScope:
     include_desktop: bool = False
     background: bool = False
     conversation_id: str | None = None
+    bindable: AbstractSet[str] | None = None
 
 
 @dataclass(frozen=True)
@@ -505,12 +444,20 @@ class _BindingTriage:
     pointers: list[str] = field(default_factory=list)
 
 
+class _LoadedMatches(NamedTuple):
+    """The best matches a search loaded: the internal tools it bound, and the integration tools' docs by name."""
+
+    bound: Sequence[str]
+    docs: Mapping[str, str]
+
+
 class _RankedHits(NamedTuple):
-    """The deduplicated top hits of a discovery search, and how many candidates they beat."""
+    """The deduplicated top hits of a discovery search, how many candidates they beat, and those it loaded."""
 
     tools: list[str]
     total_candidates: int
     limit: int
+    loaded: _LoadedMatches = _LoadedMatches((), {})
 
 
 class _SearchHitStats(NamedTuple):
@@ -931,10 +878,43 @@ def _pointer_integration_id(name: str) -> str | None:
     return None
 
 
+async def _load_best_matches(
+    scope: _RetrievalScope,
+    tool_registry: ToolRegistry,
+    hits: Sequence[str],
+    bindable: AbstractSet[str],
+    mcp_tool_names: set[str],
+) -> _LoadedMatches:
+    """Load the top matches whose schemas fit SEARCH_LOADS_MAX_CHARS, passing over one that does not."""
+    best = [name for name in hits if _pointer_integration_id(name) is None]
+    bound: list[str] = []
+    docs: dict[str, str] = {}
+    room = SEARCH_LOADS_MAX_CHARS
+    for name in best[:SEARCH_LOADS_MAX_TOOLS]:
+        proxied = _is_execute_routed(tool_registry, name, mcp_tool_names)
+        meta = tool_registry.get_tool_meta(name)
+        if proxied:
+            rendered = await _render_proxied_docs(scope.user_id, [name])
+            schema = rendered[0] if rendered else None
+        elif meta is not None and name in bindable:
+            schema = json.dumps(convert_to_openai_tool(meta.tool))
+        else:
+            schema = None
+        if schema is None or len(schema) > room:
+            continue
+        room -= len(schema)
+        if proxied:
+            docs[name] = schema
+        else:
+            bound.append(name)
+    return _LoadedMatches(bound, docs)
+
+
 def _discovery_next_step(
     total_candidates: int,
     not_connected_lines: list[str],
     *,
+    loaded: _LoadedMatches,
     has_mcp_integrations: bool,
     has_new_integrations: bool,
 ) -> dict[str, object]:
@@ -954,11 +934,17 @@ def _discovery_next_step(
                 "user the capability is unavailable. Never repeat the same query."
             ),
         }
-    steps = [
-        "Load with retrieve_tools(exact_tool_names=[...]): internal tools bind "
+    steps: list[str] = []
+    if loaded.bound:
+        steps.append(f"Loaded, call directly by name now: {', '.join(loaded.bound)}.")
+    if loaded.docs:
+        steps.append(f"Loaded, run via execute with the schemas below: {', '.join(loaded.docs)}.")
+    steps.append(
+        f"Load {'any other listed ' if steps else ''}with "
+        "retrieve_tools(exact_tool_names=[...]): internal tools bind "
         "and are called by name, integration tools (ALLCAPS) return schemas to "
         "run via execute and are never bound. Act on integrations yourself."
-    ]
+    )
     if has_mcp_integrations:
         steps.append(
             "mcp_integrations are MCP integrations whose tools are not loaded yet: "
@@ -982,7 +968,7 @@ def _render_discovery_response(
     not_connected: Sequence[_UnconnectedIntegration],
     background: bool,
 ) -> str:
-    """Render discovery hits as the JSON the model acts on.
+    """Render discovery hits as the JSON the model acts on, then the docs of the tools it loaded.
 
     Only real tools are listed, plus two pointer kinds the model passes to
     activate_integration: ``mcp_integration:`` (MCP integrations, whose tools
@@ -1035,13 +1021,14 @@ def _render_discovery_response(
         _discovery_next_step(
             hits.total_candidates,
             [_not_connected_line(integration, background) for integration in not_connected],
+            loaded=hits.loaded,
             has_mcp_integrations=bool(mcp),
             has_new_integrations=bool(new),
         )
     )
     if query:
         payload["query"] = query
-    return json.dumps(payload, indent=2)
+    return "\n\n".join([json.dumps(payload, indent=2), *hits.loaded.docs.values()])
 
 
 _NO_USABLE_ARGUMENT_HINT = (
@@ -1055,7 +1042,7 @@ _NO_USABLE_ARGUMENT_HINT = (
 def _triage_exact_names(
     exact_tool_names: list[str],
     tool_registry: ToolRegistry,
-    bindable_set: set[str],
+    bindable_set: AbstractSet[str],
     global_tool_names: set[str],
     mcp_tool_names: set[str],
     include_desktop: bool,
@@ -1170,7 +1157,7 @@ async def _rescue_catalog_slugs(user_id: str, unknown: list[str]) -> tuple[list[
 def _split_proxied(
     tool_registry: ToolRegistry,
     names: list[str],
-    bindable_set: set[str],
+    bindable_set: AbstractSet[str],
     mcp_tool_names: set[str],
 ) -> tuple[list[str], list[str]]:
     """Split validated names into execute-proxied integration tools and bindable internal tools.
@@ -1195,13 +1182,12 @@ async def _bind_exact_tools(
     tool_registry: ToolRegistry,
     global_tool_names: set[str],
     exact_tool_names: list[str],
-    bindable_tool_names: set[str] | None,
 ) -> RetrieveToolsResult:
     """Binding mode: bind internal tools, return schema docs for integration tools."""
     # Validate against the agent's scoped set, not the global registry —
     # else an out-of-scope tool reports a fake bind the graph then rejects,
     # looping the model bind->reject.
-    bindable_set = bindable_tool_names if bindable_tool_names is not None else global_tool_names
+    bindable_set = scope.bindable if scope.bindable is not None else global_tool_names
     mcp_tool_names_set = (
         await _user_mcp_tools(
             scope.user_id, await _active_integration_targets(scope.conversation_id)
@@ -1332,7 +1318,7 @@ async def _discover_tools(
     global_tool_names: set[str],
     limit: int,
 ) -> RetrieveToolsResult:
-    """Discovery mode: semantic search across every tool space the call may reach."""
+    """Discovery mode: semantic search across every tool space the call may reach, its best matches loaded."""
     user_id = scope.user_id
     tool_space = scope.tool_space
     # Get user context (namespaces + connected integrations for labels)
@@ -1373,6 +1359,13 @@ async def _discover_tools(
     # A scoped worker searches its own, connected space; only the main
     # context can be asked about an integration it has not connected.
     not_connected = await _unconnected_named_in(user_id, query) if scope.include_subagents else []
+    loaded = await _load_best_matches(
+        scope,
+        tool_registry,
+        final_tools,
+        scope.bindable if scope.bindable is not None else global_tool_names,
+        user_mcp_tools.names,
+    )
 
     log.set(
         tool_retrieval={
@@ -1383,6 +1376,8 @@ async def _discover_tools(
             "namespaces_searched": sorted(user_namespaces),
             "active_namespaces": sorted(active_namespaces),
             "tools_discovered": len(final_tools),
+            "tools_bound": len(loaded.bound),
+            "tools_proxied": len(loaded.docs),
             "catalog_hits": stats.catalog_hits,
             "public_hits": stats.public_hits,
             "per_namespace_hits": stats.per_namespace_hits,
@@ -1399,10 +1394,10 @@ async def _discover_tools(
         )
 
     return RetrieveToolsResult(
-        tools_to_bind=[],
+        tools_to_bind=list(loaded.bound),
         response=final_tools,
         response_text=_render_discovery_response(
-            _RankedHits(final_tools, len(all_results), limit),
+            _RankedHits(final_tools, len(all_results), limit, loaded),
             tool_registry,
             connected_integrations,
             query,
@@ -1416,7 +1411,7 @@ def get_retrieve_tools_function(
     tool_space: str = "general",
     include_subagents: bool = True,
     limit: int = 25,
-    bindable_tool_names: set[str] | None = None,
+    bindable_tool_names: AbstractSet[str] | None = None,
 ) -> Callable[..., Awaitable[RetrieveToolsResult]]:
     """Get a retrieve_tools function configured for specific context.
 
@@ -1427,7 +1422,7 @@ def get_retrieve_tools_function(
     a parameter list here would describe a call shape that never happens.
 
     This unified function handles both tool discovery (semantic search) and tool binding.
-    - When `query` is provided: Returns tool names for discovery (not bound)
+    - When `query` is provided: Loads the best matches and names the rest
     - When `exact_tool_names` is provided: Binds and returns validated tool names
 
     Args:
@@ -1488,11 +1483,12 @@ def get_retrieve_tools_function(
             # No user is present to connect anything, so an unconnected integration is reported.
             background=configurable.get("execution_mode") == "background",
             conversation_id=configurable.get("conversation_id"),
+            bindable=bindable_tool_names,
         )
 
         if exact_tool_names:
             return await _bind_exact_tools(
-                scope, tool_registry, global_tool_names, exact_tool_names, bindable_tool_names
+                scope, tool_registry, global_tool_names, exact_tool_names
             )
         if query:
             return await _discover_tools(

@@ -231,7 +231,9 @@ class TestLedgerBranch:
     async def test_a_tasks_run_tags_the_ledger_owner(self) -> None:
         """The resume driver needs to know what parked: a task's run stamps its owner on the row; nothing else does."""
         ledger = _ledger()
-        request = _gated_request(execution_mode="background", active_task_id="task-9")
+        request = _gated_request(
+            execution_mode="background", active_task_id="task-9", answered="The one on Hill Road"
+        )
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
@@ -242,11 +244,13 @@ class TestLedgerBranch:
 
         assert last_await(ledger.register).args[0].owner_run_type == "task"
         assert last_await(ledger.register).args[0].owner_id == "task-9"
+        # The run its approval resumes goes on with what the user had answered this one.
+        assert last_await(ledger.register).args[0].answered == "The one on Hill Road"
 
     async def test_live_run_with_ids_tags_no_owner(self) -> None:
         """Owner tagging is resume-scoped: a live run resumes through the executor inbox and must never re-enqueue, even carrying the keys."""
         ledger = _ledger()
-        request = _gated_request(task_run_id="wf-1", active_task_id="task-9")
+        request = _gated_request(task_run_id="wf-1", active_task_id="task-9", answered="Yes")
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
@@ -257,6 +261,7 @@ class TestLedgerBranch:
 
         assert last_await(ledger.register).args[0].owner_run_type is None
         assert last_await(ledger.register).args[0].owner_id is None
+        assert last_await(ledger.register).args[0].answered is None
 
     async def test_live_duplicate_returns_existing_id_without_register(self) -> None:
         live = MagicMock(approval_id="ap_live", summary="Send it")
@@ -869,6 +874,19 @@ class TestLedgerAutoMode:
         )
 
         assert last_await(gate_seams.judge).kwargs["assistant"].conversation == ()
+
+    async def test_the_judge_is_told_what_the_tool_itself_rules_out(
+        self, gate_seams: GateSeams
+    ) -> None:
+        gate_seams.policy.return_value = "auto"
+        await gate.decide_tool_call(gated_request())
+        assert last_await(gate_seams.judge).kwargs["call"].can_be_contained is False
+
+        gate_seams.gated_tool.side_effect = None
+        gate_seams.gated_tool.return_value = make_tool("send_notification")
+        told = {"title": "Done", "message": "Ready"}
+        await gate.decide_tool_call(gated_request(name="send_notification", args=told))
+        assert last_await(gate_seams.judge).kwargs["call"].can_be_contained is True
 
     async def test_the_judge_reads_the_users_global_and_this_integrations_instructions(
         self, gate_seams: GateSeams

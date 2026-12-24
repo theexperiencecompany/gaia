@@ -12,7 +12,7 @@ a run that ran past its time slot: it pauses, and a fresh job resumes its checkp
 """
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, replace
 import time
 from typing import cast
@@ -47,7 +47,6 @@ from app.constants.cache import (
     TODO_RUN_STOP_FINALIZE_SECONDS,
     TODO_RUN_STOP_REQUEST_SECONDS,
 )
-from app.constants.hil import HIL_JUDGE_MAX_TURN_CHARS
 from app.constants.log_tags import LogTag
 from app.constants.notifications import ProactiveMessageClass
 from app.helpers.agent_helpers import (
@@ -68,7 +67,6 @@ from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.work_log import record_work_carried
 from app.utils.background_tasks import spawn_background_task
 from app.utils.errors import ConversationNotFoundError
-from app.utils.general_utils import clip_text
 from app.utils.user_preferences_utils import onboarding_preferences
 from shared.py.conversation_wire import ReplyOutcome
 from shared.py.wide_events import log
@@ -127,6 +125,8 @@ class PausedTodoRun(BaseModel):
     paused_stream_id: str
     #: The run's request id: every slot spends one per-request token ceiling.
     root_request_id: str | None
+    #: What the user answered the run; a job queued before this was kept has none.
+    answered: str | None = None
 
 
 @dataclass(frozen=True)
@@ -140,6 +140,8 @@ class TodoRunRequest:
     #: A new run starts from an empty executor thread; an approval resume
     #: continues the thread the parked run left.
     fresh_thread: bool
+    #: What the user typed for this work, oldest first, which may let a call run unasked; empty when they typed nothing.
+    their_words: tuple[str, ...]
     #: The task run the calls are recorded under.
     task_run_id: str
     #: Queues the job that continues a run past its time slot.
@@ -149,8 +151,12 @@ class TodoRunRequest:
     on_started: Callable[[], Awaitable[object]] | None = None
     #: The paused run this request continues, on its thread and under its work.
     continues: PausedTodoRun | None = None
+    #: What they typed to answer this run's question, theirs for as long as this run goes on.
+    answered: str | None = None
     #: The task only reads from the user's apps, so its whole run tree does.
     apps_read_only: bool = False
+    #: The integrations the run opens holding.
+    integration_ids: Sequence[str] = ()
 
 
 async def run_on_executor(request: TodoRunRequest) -> FinishedTodoRun | None:
@@ -223,6 +229,7 @@ async def run_on_executor(request: TodoRunRequest) -> FinishedTodoRun | None:
                     root_request_id=AgentConfigurableView.model_validate(
                         configurable
                     ).root_request_id,
+                    answered=request.answered,
                 )
             )
         except Exception as e:
@@ -383,11 +390,10 @@ async def _todo_run_configurable(request: TodoRunRequest, stream_id: str) -> Age
             execution_mode="background",
             apps_read_only=request.apps_read_only,
             task_run_id=request.task_run_id,
-            # The task's own title authorizes its gated calls the way a live
-            # turn's words would; the run brief is generated and never does.
-            user_messages=[
-                clip_text(f"Task: {request.todo_run.title.strip()}", HIL_JUDGE_MAX_TURN_CHARS)
-            ],
+            # These authorize gated calls the way a live turn's words would; the brief is
+            # generated and never does.
+            user_messages=[*request.their_words, *([request.answered] if request.answered else [])],
+            answered=request.answered,
             # Memory recall's query: the generated brief runs 8-20k chars, and recalling on it
             # cost a median 5.2s in prod (an 8K-context reranker) against ~0.6s on a title.
             user_request=request.todo_run.title,
@@ -398,4 +404,5 @@ async def _todo_run_configurable(request: TodoRunRequest, stream_id: str) -> Age
     # Indexed, not read via agent_configurable: this bag is written to.
     configurable = cast(AgentConfigurable, config[CONF])
     configurable["stream_id"] = stream_id
+    configurable["integration_ids"] = list(request.integration_ids)
     return configurable

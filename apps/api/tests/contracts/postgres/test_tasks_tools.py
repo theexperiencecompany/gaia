@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Iterator
 from datetime import UTC, datetime
 import json
+from typing import Any
 from unittest.mock import patch
 
 from langchain_core.messages import ToolMessage
@@ -18,8 +20,15 @@ from tests.contracts.postgres.task_world import ME, World
 from tests.helpers import at, ensure_postgres_conversation
 
 from app.agents.tools import task_tools
-from app.agents.tools.task_tools import create_task, get_task, list_tasks, start_task_when
+from app.agents.tools.task_tools import (
+    create_task,
+    get_task,
+    list_tasks,
+    start_task_when,
+    update_task,
+)
 from app.db.repositories.task_triggers import task_trigger_repository
+from app.db.repositories.tasks import TaskRepository, task_repository
 from app.services.tasks import threads
 
 CHAT = "6812f0b3c9a14e2b7d5a9c01"
@@ -120,3 +129,36 @@ async def test_a_task_of_gaias_with_nothing_to_wake_it_is_refused_and_a_blank_th
     ):
         said = await create_task.ainvoke({**call, "args": {"who": "gaia", **asked}}, AS_ME)
         assert why in str(said.content)
+
+
+async def test_lines_added_in_one_step_are_all_kept(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression for #2668: one step made a call for each line, and only the last one was saved."""
+    add = TaskRepository.add_checklist_items
+
+    async def _add_slowly(repository: TaskRepository, *line: Any) -> None:
+        # Its transaction is still open when the next one writes, unless that one has to wait.
+        await add(repository, *line)
+        await asyncio.sleep(0.05)
+
+    monkeypatch.setattr(TaskRepository, "add_checklist_items", _add_slowly)
+    task = await world.make(title="Pack for Lisbon")
+    lines = ["Passport", "Charger", "Sun cream"]
+    await asyncio.gather(*(_says(update_task, task_id=task, add_steps=[line]) for line in lines))
+    kept = await task_repository.checklist(task)
+    assert sorted(line.title for line in kept) == sorted(lines)
+
+
+async def test_a_tick_a_removal_and_a_new_line_in_one_step_do_not_undo_each_other(
+    world: World,
+) -> None:
+    task = await world.make(title="Sort the catering", checklist=["Tick me", "Drop me", "Leave me"])
+    ids = {line.title: line.id for line in await task_repository.checklist(task)}
+    await asyncio.gather(
+        _says(update_task, task_id=task, tick_steps=[ids["Tick me"]]),
+        _says(update_task, task_id=task, remove_steps=[ids["Drop me"]]),
+        _says(update_task, task_id=task, add_steps=["Add me"]),
+    )
+    kept = {line.title: line.completed for line in await task_repository.checklist(task)}
+    assert kept == {"Tick me": True, "Leave me": False, "Add me": False}

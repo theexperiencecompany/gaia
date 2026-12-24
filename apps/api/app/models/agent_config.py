@@ -166,6 +166,9 @@ class AgentConfigurable(TypedDict, total=False):
     #: True for a run (and every agent under it) that may only read from the user's apps: the HIL
     #: gate refuses every app tool not classified read-only; GAIA's own tools still run.
     apps_read_only: bool
+    #: What the user typed when a question of this run's was answered: theirs for this run, over
+    #: its pauses and approvals, and for no later one.
+    answered: str
     subagent_id: str | None
     #: Shared VFS session, held constant across the executor and the
     #: subagents it spawns so all resolve paths against one workspace.
@@ -178,7 +181,13 @@ class AgentConfigurable(TypedDict, total=False):
     #: The execute call a proxied tool runs under: a tool that takes its own call id runs as it.
     execute_call_id: str | None
     active_task_id: str | None
+    #: Integrations the executor run this starts opens holding, set by whoever starts it. Read
+    #: once, by prepare_executor_execution: no child run inherits it.
+    integration_ids: list[str]
     execution_mode: ExecutionMode
+    #: True for a comms turn that reports a todo or workflow run, which no one asked for in
+    #: a chat. It has no exchange to continue, so it offers no follow-up suggestions.
+    reports_automation: bool
     #: Set by the subagent runner on a run it drives in segments: the step limit
     #: ends a segment, not the run, so the model is never told it is out of steps.
     segmented: bool
@@ -276,6 +285,8 @@ class AgentConfigurableView(BaseModel):
     plan_type: str | None = None
     task_run_id: str | None = None
     apps_read_only: bool = False
+    answered: str | None = None
+    reports_automation: bool = False
     langfuse_trace_id: str | None = None
     langfuse_tags: list[str] | None = None
 

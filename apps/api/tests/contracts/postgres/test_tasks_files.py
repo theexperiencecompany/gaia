@@ -198,6 +198,17 @@ async def test_an_entry_copied_back_into_the_log_is_not_added_again(task: TaskDo
     assert await _says(task, "activity.md") == undated
 
 
+async def test_an_entry_added_above_one_logged_meanwhile_goes_last(task: TaskDocument) -> None:
+    """Regression: GAIA logged a line beside the edit, so 95% of email runs had their entry refused."""
+    for entry in (STARTED, FINISHED):
+        await add_to_activity(ME, task.id, entry)
+    above = f"{STARTED}\n{MINE}\n  for the signed quote\n{FINISHED}"
+    assert await write_file(await _open(task, "activity.md"), RUN, above) is None
+    assert await _says(task, "activity.md") == (
+        f"{STARTED}\n{FINISHED}\n{MINE}\n  for the signed quote"
+    )
+
+
 async def test_observations_are_held_to_their_size(task: TaskDocument) -> None:
     whole = "o" * OBSERVATIONS_MAX_CHARS
     refused = await write_file(await _open(task, "observations.md"), RUN, whole + "o")

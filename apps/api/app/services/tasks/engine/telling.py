@@ -116,7 +116,7 @@ async def _follow_up(task: TaskDocument, owed: TaskReminder) -> None:
         await writing.update_task(task.user_id, task.id, TaskUpdateRequest(is_done=True), timezone)
         return
     if read.verdict == "later":
-        await _move(task, read.later_at, timezone)
+        await move(task, read.later_at, timezone)
         return
     if read.message is None or not read.message.strip():
         raise ValueError(f"the follow-up to reminder {task.id} came back with no message")
@@ -144,7 +144,7 @@ async def _read_the_chat(task: TaskDocument, rang_at: datetime, timezone: str) -
     )
 
 
-async def _move(task: TaskDocument, later_at: datetime | None, timezone: str) -> None:
+async def move(task: TaskDocument, later_at: datetime | None, timezone: str) -> None:
     """Move a one-time reminder to the time asked for; one that repeats just comes round again."""
     triggers = await task_trigger_repository.for_tasks(task.user_id, [task.id])
     if is_repeating(triggers.get(task.id, [])):
@@ -165,6 +165,12 @@ async def _move(task: TaskDocument, later_at: datetime | None, timezone: str) ->
     )
 
 
+def reminder_notice_id(task: TaskDocument, rang_at: datetime, *, is_follow_up: bool) -> str:
+    """Return the id of the notification one ring of a reminder is, or its follow-up is."""
+    kind = "follow_up" if is_follow_up else "ring"
+    return notification_id(task.user_id, "task_reminder", f"{task.id}:{rang_at.isoformat()}:{kind}")
+
+
 async def _send(
     task: TaskDocument,
     owed: TaskReminder,
@@ -176,12 +182,9 @@ async def _send(
 
     Its id is this ring's, so an attempt made again sends nothing twice.
     """
-    kind = "follow_up" if owed.is_follow_up else "ring"
     notified = await notification_service.notify(
         NotificationRequest(
-            id=notification_id(
-                task.user_id, "task_reminder", f"{task.id}:{owed.rang_at.isoformat()}:{kind}"
-            ),
+            id=reminder_notice_id(task, owed.rang_at, is_follow_up=owed.is_follow_up),
             user_id=task.user_id,
             source=NotificationSourceEnum.AI_REMINDER,
             priority=1,
