@@ -10,7 +10,7 @@ import { colors, fonts } from "@/ui/theme";
 import { OfferSheet, TITLE_GROWTH } from "./OfferSheet";
 import { PlanCard, PlanCardPlaceholder } from "./PlanCard";
 import { PurchaseProgress } from "./PurchaseProgress";
-import { usePurchaseDesk } from "./purchase-desk";
+import { usePurchaseDesk, usePurchasePhase } from "./purchase-desk";
 import { usePlan } from "./usePlan";
 import { CYCLES, type PlanOption, usePlanOptions } from "./usePlanOptions";
 import { useRestore } from "./useRestore";
@@ -37,8 +37,8 @@ interface PlanOfferProps {
 
 /** The two ways to pay for Pro, and everything that follows the tap on Subscribe. */
 export function PlanOffer({ source, onClose }: PlanOfferProps) {
-  const { usePurchase, buy } = usePurchaseDesk();
-  const phase = usePurchase((state) => state.phase);
+  const { buy } = usePurchaseDesk();
+  const phase = usePurchasePhase();
   const { status } = usePlan();
   const { options, features, isError, retry } = usePlanOptions();
   const { restore, isRestoring } = useRestore();
