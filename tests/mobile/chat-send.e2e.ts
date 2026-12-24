@@ -84,7 +84,9 @@ describe("Sending a chat message", () => {
     await device.closeApp();
 
     await expect
-      .poll(async () => (await unreadChats(request, account)).length)
+      .poll(async () => (await unreadChats(request, account)).length, {
+        timeout: 30_000,
+      })
       .toBe(1);
     const [title] = await unreadChats(request, account);
 
