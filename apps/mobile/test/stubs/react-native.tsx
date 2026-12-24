@@ -83,7 +83,11 @@ function Host({ tag, ...props }: HostProps & { tag: string }) {
         : undefined,
       // A finger going down is felt by everything it is in.
       onPointerDown: onTouchStart
-        ? () => onTouchStart({ nativeEvent: { pageX: 0, pageY: 0 } })
+        ? (event: { stopPropagation: () => void }) =>
+            onTouchStart({
+              nativeEvent: { pageX: 0, pageY: 0 },
+              stopPropagation: () => event.stopPropagation(),
+            })
         : undefined,
       ...(tag === "textarea" && {
         value: props.value,

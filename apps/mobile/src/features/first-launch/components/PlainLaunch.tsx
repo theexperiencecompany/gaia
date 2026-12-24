@@ -19,7 +19,7 @@ export function PlainLaunch({ children }: { children: ReactNode }) {
   const { width, height } = useSafeAreaFrame();
   const insets = useSafeAreaInsets();
   const [content, setContent] = useState(0);
-  const { box, ball } = layOut({ width, height, insets, content });
+  const { box, column, ball } = layOut({ width, height, insets, content });
   return (
     <View style={styles.room} testID="first-launch-plain">
       <LinearGradient
@@ -29,12 +29,12 @@ export function PlainLaunch({ children }: { children: ReactNode }) {
           { left: box.x, top: box.y, width: box.w, height: box.h },
         ]}
       />
-      <View style={{ marginLeft: box.x, marginTop: box.y, width: box.w }}>
+      <View style={{ alignSelf: "center", marginTop: box.y, width: column }}>
         <WindowContent
           title={<Text style={styles.title}>{LAST.join("\n")}</Text>}
           isOpen
           isThere
-          height={box.h}
+          height={height - box.y}
           screenHeight={height}
           onHeight={setContent}
           onReach={() => undefined}
@@ -65,8 +65,8 @@ const styles = StyleSheet.create({
   title: {
     color: "#ffffff",
     fontFamily: fonts.title,
-    fontSize: 32,
-    lineHeight: 39,
+    fontSize: 40,
+    lineHeight: 47,
     textAlign: "center",
   },
 });

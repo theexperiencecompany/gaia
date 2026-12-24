@@ -34,6 +34,8 @@ const GRAVITY = 3900;
 const REST = 7;
 const GIVE = 0.42;
 const HOP_SPEED = 430;
+/** How wide the line is once it is the edge of a window. */
+export const EDGE_WIDTH = 2.2;
 const STRING = { k: 330, c: 9.5 };
 /** The desktop's GAIA, whose dip and sight are drawn for a ball this wide. */
 const DESKTOP_BALL = 172;
@@ -65,7 +67,12 @@ export interface World {
   glance: (Point & { until: number }) | null;
   lamp: Point;
   spark: Point & { alpha: number };
+  /** The line while it is the pen's. */
   line: { points: Point[]; width: number; alpha: number };
+  /** How strong the line is once it is the window's edge, which the glass draws itself. */
+  rim: number;
+  /** They touched GAIA in the air: it goes again as it comes down, once, however often they did. */
+  hopsAgain: boolean;
 }
 
 const clamp = (v: number) => {
@@ -122,6 +129,8 @@ export function createWorld(
     lamp: layout.from,
     spark: { ...layout.from, alpha: 0 },
     line: { points: [], width: 0, alpha: 0 },
+    rim: 0,
+    hopsAgain: false,
   };
 }
 
@@ -201,6 +210,16 @@ function beatTimes({ box, ball, high }: Layout): number[] {
   ];
 }
 
+/** Somebody touched it. */
+export function hop(world: World): void {
+  "worklet";
+  world.hopsAgain = world.phase === "fall" && Number.isFinite(world.landedAt);
+  if (world.phase !== "sit") return;
+  world.phase = "fall";
+  world.fallSpeed = -HOP_SPEED;
+  aim(world.sag, 0);
+}
+
 /** All of the fall goes into the line, and the line gives it back. */
 function land(world: World): void {
   "worklet";
@@ -212,6 +231,7 @@ function land(world: World): void {
   eyes.y.speed += Math.min(26, fallSpeed * 0.016);
   if (Number.isFinite(world.landedAt)) {
     world.cues.push("hop");
+    if (world.hopsAgain) hop(world);
     return;
   }
   world.landedAt = world.t;
@@ -290,13 +310,14 @@ function moveLine(world: World, seconds: number): void {
     world.spark = { ...world.lamp, alpha: smooth((t - 0.05) / 0.25) };
     return;
   }
-  const edge = edgePoints(boxOf(world), EDGE_RADIUS);
   if (turned >= 1) {
-    world.line = {
-      points: edge.map((p) => given(p, world)),
-      width: 2.2,
-      alpha: 1 - 0.82 * smooth(look.fill.now * 1.1),
-    };
+    world.rim = 1 - 0.82 * smooth(look.fill.now * 1.1);
+    // Only the glint still needs the points of the edge.
+    const points =
+      look.glint.now > 0.01
+        ? edgePoints(boxOf(world), EDGE_RADIUS).map((p) => given(p, world))
+        : [];
+    world.line = { points, width: EDGE_WIDTH, alpha: 0 };
     return;
   }
   const stroke = WORD_SIZE.stroke * layout.word.scale;
@@ -314,6 +335,7 @@ function moveLine(world: World, seconds: number): void {
     };
     return;
   }
+  const edge = edgePoints(boxOf(world), EDGE_RADIUS);
   const points = word.map((p, i) => {
     // The start of the line leaves first and the rest is drawn after it.
     const k = eased((turned - (i / POINTS) * 0.34) / 0.66);
@@ -326,7 +348,7 @@ function moveLine(world: World, seconds: number): void {
   const thin = eased(turned);
   world.line = {
     points: relax(points, Math.round(11 * Math.sin(Math.PI * turned))),
-    width: stroke * (1 - thin) + 2.2 * thin,
+    width: stroke * (1 - thin) + EDGE_WIDTH * thin,
     alpha: 1,
   };
   const chase = 1 - 0.94 ** (seconds * 60);
@@ -411,15 +433,6 @@ export function isCalm({ t, landedAt, phase, look, sag }: World): boolean {
     look.glint.goal === 0 &&
     Math.abs(sag.speed) < 1
   );
-}
-
-/** Somebody touched it. */
-export function hop(world: World): void {
-  "worklet";
-  if (world.phase !== "sit") return;
-  world.phase = "fall";
-  world.fallSpeed = -HOP_SPEED;
-  aim(world.sag, 0);
 }
 
 /** A glint runs round the edge while something is being waited for. */

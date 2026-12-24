@@ -157,6 +157,16 @@ export function useOpening({
     [world, publish, isGoing, onBroken],
   );
 
+  /** Something happened. The next frame shows it, so a flurry of touches costs no more than one. */
+  const tell = useCallback(
+    (act: (now: World) => void) => {
+      "worklet";
+      if (isGoing.get()) act(world.get());
+      else change(act);
+    },
+    [isGoing, world, change],
+  );
+
   const onFrame = useCallback(
     ({ timeSincePreviousFrame }: FrameInfo) => {
       "worklet";
@@ -223,14 +233,14 @@ export function useOpening({
     top,
     start,
     skip: skipAhead,
-    hop: () => scheduleOnUI(change, hop),
+    hop: () => scheduleOnUI(tell, hop),
     watch: (at) =>
-      scheduleOnUI(change, (now: World) => {
+      scheduleOnUI(tell, (now: World) => {
         "worklet";
         watch(now, at);
       }),
     setWaiting: (isWaiting) =>
-      scheduleOnUI(change, (now: World) => {
+      scheduleOnUI(tell, (now: World) => {
         "worklet";
         setWaiting(now, isWaiting);
       }),

@@ -6,6 +6,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fonts } from "@/ui/theme";
 import { UNDER_TITLE } from "../words";
 import { Arrives } from "./Arrives";
@@ -14,6 +15,10 @@ import { Arrives } from "./Arrives";
 export const WINDOW_GUTTER = 20;
 /** An iPhone with a home button has less room for air. */
 const SHORT_SCREEN = 700;
+const AIR = {
+  tall: { aboveTitle: 56, aboveActions: 42 },
+  short: { aboveTitle: 42, aboveActions: 30 },
+};
 const UNDER_TITLE_MS = 300;
 const ACTIONS_MS = 410;
 
@@ -21,7 +26,7 @@ interface WindowContentProps {
   title: ReactNode;
   isOpen: boolean;
   isThere: boolean;
-  /** How tall the window can be; more than that scrolls. */
+  /** How much of the window is on the screen; more than that scrolls. */
   height: number;
   screenHeight: number;
   onHeight: (height: number) => void;
@@ -41,7 +46,8 @@ export function WindowContent({
   onReach,
   children,
 }: WindowContentProps) {
-  const isShort = screenHeight < SHORT_SCREEN;
+  const air = screenHeight < SHORT_SCREEN ? AIR.short : AIR.tall;
+  const { bottom } = useSafeAreaInsets();
   const onLayout = ({ nativeEvent }: LayoutChangeEvent) =>
     onHeight(Math.ceil(nativeEvent.layout.height));
   return (
@@ -52,7 +58,14 @@ export function WindowContent({
     >
       <View
         onLayout={onLayout}
-        style={[styles.content, { paddingTop: isShort ? 38 : 52 }]}
+        style={[
+          styles.content,
+          {
+            paddingTop: air.aboveTitle,
+            // A home bar brings room of its own.
+            paddingBottom: Math.max(bottom, 8) + 8,
+          },
+        ]}
       >
         {title}
         <Arrives isShown={isOpen} isThere={isThere} delay={UNDER_TITLE_MS}>
@@ -64,7 +77,7 @@ export function WindowContent({
           delay={ACTIONS_MS}
           onTouchStart={onReach}
         >
-          <View style={{ marginTop: isShort ? 18 : 26 }}>{children}</View>
+          <View style={{ marginTop: air.aboveActions }}>{children}</View>
         </Arrives>
       </View>
     </ScrollView>
@@ -72,13 +85,13 @@ export function WindowContent({
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: WINDOW_GUTTER, paddingBottom: 20 },
+  content: { paddingHorizontal: WINDOW_GUTTER },
   under: {
     marginTop: 12,
     color: "#eaf5ff",
     fontFamily: fonts.regular,
-    fontSize: 16,
-    lineHeight: 23,
+    fontSize: 17,
+    lineHeight: 24,
     textAlign: "center",
   },
 });

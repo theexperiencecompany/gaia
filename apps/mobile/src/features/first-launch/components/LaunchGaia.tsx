@@ -12,7 +12,7 @@ import { haptics } from "@/ui/haptics";
 import type { Pose } from "../hooks/useOpening";
 import { playTouch } from "../lib/sound";
 
-/** Notes of the quick touches, one up from the other. Past the last one its own file would have it spin. */
+/** Notes of the quick touches, one up from the other. */
 const NOTES = [0, 2, 5, 7, 9] as const;
 const QUICK_MS = 900;
 const TOUCH_VOLUME = 0.4;
@@ -56,6 +56,7 @@ export function LaunchGaia({
 
   const touches = useRef(0);
   const calm = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // With one touch more its own file would have it spin, which looks broken. It still hops.
   const [hasEnough, setHasEnough] = useState(false);
   const canTouch = isMoving && isSitting;
   const touch = () => {
@@ -65,8 +66,7 @@ export function LaunchGaia({
       touches.current = 0;
       setHasEnough(false);
     }, QUICK_MS);
-    const note = NOTES[touches.current];
-    if (note === undefined) return;
+    const note = NOTES[Math.min(touches.current, NOTES.length - 1)];
     touches.current++;
     if (touches.current === NOTES.length) setHasEnough(true);
     playTouch("tap", note, TOUCH_VOLUME);

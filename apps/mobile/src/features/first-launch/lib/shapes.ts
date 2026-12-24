@@ -80,27 +80,17 @@ function round(cx: number, cy: number, r: number, angle: number): Point {
   return { x: cx + r * Math.cos(angle), y: cy + r * Math.sin(angle) };
 }
 
-/** A window's edge, from the middle of its foot up the left side and round, the way the word was written. */
+/** A window's edge, from its foot up the left side, over the top and down the right, the way the word was written. */
 export function edgePoints({ x, y, w, h }: Box, r: number): Point[] {
   "worklet";
-  const [half, side, top] = [w / 2 - r, h - 2 * r, w - 2 * r];
+  const [side, top] = [h - r, w - 2 * r];
   const corner = (Math.PI / 2) * r;
-  const long = 2 * half + 2 * side + top + 4 * corner;
+  const long = 2 * side + top + 2 * corner;
   const points: Point[] = [];
   for (let i = 0; i < POINTS; i++) {
     let at = (long * i) / (POINTS - 1);
-    if (at <= half) {
-      points.push({ x: x + w / 2 - at, y: y + h });
-      continue;
-    }
-    at -= half;
-    if (at <= corner) {
-      points.push(round(x + r, y + h - r, r, Math.PI / 2 + at / r));
-      continue;
-    }
-    at -= corner;
     if (at <= side) {
-      points.push({ x, y: y + h - r - at });
+      points.push({ x, y: y + h - at });
       continue;
     }
     at -= side;
@@ -118,17 +108,7 @@ export function edgePoints({ x, y, w, h }: Box, r: number): Point[] {
       points.push(round(x + w - r, y + r, r, -Math.PI / 2 + at / r));
       continue;
     }
-    at -= corner;
-    if (at <= side) {
-      points.push({ x: x + w, y: y + r + at });
-      continue;
-    }
-    at -= side;
-    if (at <= corner) {
-      points.push(round(x + w - r, y + h - r, r, at / r));
-      continue;
-    }
-    points.push({ x: x + w - r - (at - corner), y: y + h });
+    points.push({ x: x + w, y: y + r + at - corner });
   }
   return points;
 }
