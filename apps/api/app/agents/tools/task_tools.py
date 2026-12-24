@@ -307,8 +307,8 @@ async def create_task(
 
     Make one for GAIA when it has to come back to something: work that repeats or waits, a promise
     to follow up, anything it changed in an app that the user may ask about later. Work you finish
-    now and nobody will ask about needs none. One task per effort: search_tasks first, and change
-    the one there is.
+    now and nobody will ask about needs none. GAIA keeps one per effort: search_tasks first,
+    and change the one there is. What the user asks to have on their list is always a new one.
 
     A gaia task always has something that starts it, or a time to look again; only_when_asked is
     for one the user starts. When a detail that changes the outcome is missing, ask_user.
