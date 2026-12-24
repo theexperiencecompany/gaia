@@ -4139,7 +4139,7 @@
     "faqs": [
       {
         "question": "Is GAIA as private as Granola for meeting content?",
-        "answer": "GAIA's self-hosted deployment puts your data entirely on your own infrastructure — no third party processes your meeting content. This provides the same privacy guarantee as Granola's local processing, while also enabling the cross-tool automation and workflow management that Granola does not offer."
+        "answer": "If you self-host GAIA, your meeting data is stored on your own server. The AI model you choose still processes it: a hosted provider receives the content it works on, while a local model keeps it on your own server. Self-hosting also gives you the cross-tool automation and workflow management that Granola does not offer."
       },
       {
         "question": "Does GAIA work on Windows like Granola does not?",
