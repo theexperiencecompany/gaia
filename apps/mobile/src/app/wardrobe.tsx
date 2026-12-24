@@ -17,17 +17,10 @@ export default function WardrobeRoute() {
       mascot={mascot}
       onClose={router.back}
       onDone={(next) => {
-        save(next).then(
-          (saved) =>
-            // The icon only follows: a phone that refuses says why itself, and GAIA is saved.
-            followGaia(saved).catch((error: unknown) =>
-              console.warn("[app-icon] did not follow:", error),
-            ),
-          (error: unknown) => {
-            console.warn("[mascot] GAIA was not saved:", error);
-            toast.error("Your GAIA wasn't saved. Try again in a moment.");
-          },
-        );
+        save(next).then(followGaia, (error: unknown) => {
+          console.warn("[mascot] GAIA was not saved:", error);
+          toast.error("Your GAIA wasn't saved. Try again in a moment.");
+        });
         router.back();
       }}
     />

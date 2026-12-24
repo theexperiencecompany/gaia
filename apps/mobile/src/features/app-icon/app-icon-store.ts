@@ -36,22 +36,24 @@ function setMatching(isMatching: boolean): void {
   useAppIconStore.setState({ isMatching });
 }
 
-/** An icon of their own choice, which stays whatever their GAIA wears. */
-export async function pickIcon(id: string): Promise<void> {
+/** Puts an icon on the home screen, and keeps whether it follows their GAIA from now on. */
+export async function saveIcon(id: string, isMatching: boolean): Promise<void> {
   await change(id);
-  setMatching(false);
-}
-
-/** Has the icon follow their GAIA, or leaves it as it is now. */
-export async function matchMyGaia(
-  isMatching: boolean,
-  look: MascotLook,
-): Promise<void> {
-  if (isMatching) await change(closestIcon(look).id);
   setMatching(isMatching);
 }
 
-/** Their GAIA looks different now, so an icon that follows it does too. */
-export async function followGaia(look: MascotLook): Promise<void> {
-  if (useAppIconStore.getState().isMatching) await change(closestIcon(look).id);
+/** Long enough for the wardrobe to close and their GAIA to be seen in what it wears now. */
+const SEEN_MS = 1500;
+let following: ReturnType<typeof setTimeout> | undefined;
+
+/** Their GAIA was saved, so an icon that follows it changes too, once that has been seen. */
+export function followGaia(look: MascotLook): void {
+  clearTimeout(following);
+  following = setTimeout(() => {
+    if (!useAppIconStore.getState().isMatching) return;
+    // It only follows: GAIA is saved, and the icon's own page still offers this one.
+    change(closestIcon(look).id).catch((error: unknown) =>
+      console.warn("[app-icon] did not follow:", error),
+    );
+  }, SEEN_MS);
 }

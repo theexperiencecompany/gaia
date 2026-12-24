@@ -100,6 +100,14 @@ function Host({ tag, ...props }: HostProps & { tag: string }) {
 export const View = (props: HostProps) => <Host tag="div" {...props} />;
 export const ScrollView = (props: HostProps) => <Host tag="div" {...props} />;
 export const Pressable = (props: HostProps) => <Host tag="div" {...props} />;
+export const Switch = ({
+  value,
+  onValueChange,
+  ...props
+}: Omit<HostProps, "value"> & {
+  value: boolean;
+  onValueChange: (value: boolean) => void;
+}) => <Host tag="div" {...props} onPress={() => onValueChange(!value)} />;
 export const Text = (props: HostProps) => <Host tag="span" {...props} />;
 export const ActivityIndicator = () => <progress />;
 export const TextInput = (props: HostProps) => (
