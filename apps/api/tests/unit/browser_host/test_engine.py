@@ -23,6 +23,7 @@ from app.browser_host.host import BrowserHost
 from app.browser_host.obscura_launch import LaunchedEngine
 from app.browser_host.process import EngineLaunchError, ProcessSampler
 from app.config.browser_host_settings import BrowserHostSettings, browser_host_settings
+from app.constants.ad_hosts import AD_HOSTS
 from app.constants.browser import (
     BROWSER_VIEWPORT_HEIGHT,
     BROWSER_VIEWPORT_WIDTH,
@@ -176,7 +177,14 @@ def test_a_proxied_launch_sends_every_request_and_webrtc_through_the_relay(
 
     assert f"--proxy-server={_RELAY}" in args
     # Chromium's implicit loopback bypass removed: no page reaches the host's own ports direct.
-    assert "--proxy-bypass-list=<-loopback>" in args
+    (bypass,) = [arg for arg in args if arg.startswith("--proxy-bypass-list=")]
+    skipping = bypass.partition("=")[2].split(";")
+    assert skipping[0] == "<-loopback>"
+    # Whatever skips the proxy must be refused, or it would show a site the host's own address.
+    (rules,) = [arg for arg in args if arg.startswith("--host-rules=")]
+    assert [f"MAP {pattern} ~NOTFOUND" for pattern in skipping[1:]] == rules.partition("=")[
+        2
+    ].split(",")
     assert "--force-webrtc-ip-handling-policy=disable_non_proxied_udp" in args
 
 
@@ -720,3 +728,8 @@ def test_only_a_desktop_chromium_gets_the_graphics_card_and_the_timezone(
     assert (desktop["force_gl_vendor"], desktop["TZ"]) == ("Intel", "Europe/Berlin")
     assert "force_gl_vendor" not in plain
     assert "TZ" not in plain
+
+
+@pytest.mark.parametrize("site", ["facebook.com", "bing.com", "tiktok.com", "google.com"])
+def test_a_site_an_agent_may_visit_is_never_refused_as_an_ad(site: str) -> None:
+    assert not [host for host in AD_HOSTS if site == host or site.endswith(f".{host}")]

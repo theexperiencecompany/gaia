@@ -34,6 +34,7 @@ from app.browser_host.process import (
     until_published,
 )
 from app.config.browser_host_settings import browser_host_settings
+from app.constants.ad_hosts import AD_HOSTS
 from app.constants.browser import (
     BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS,
     BROWSER_VIEWPORT_HEIGHT,
@@ -147,6 +148,10 @@ def spki_pin(pem_path: str) -> str:
     return base64.b64encode(hashlib.sha256(key).digest()).decode()
 
 
+def _ad_host_patterns() -> list[str]:
+    return [pattern for host in AD_HOSTS for pattern in (host, f"*.{host}")]
+
+
 def chromium_argv(
     chromium: ChromiumBinary, profile_dir: str, user_agent: str | None, egress_proxy: str | None
 ) -> list[str]:
@@ -168,11 +173,16 @@ def chromium_argv(
         args.append(
             f"--ignore-certificate-errors-spki-list={spki_pin(browser_host_settings.BROWSER_HOST_TEST_CA_FILE)}"
         )
+    # No ad host resolves, so no page reaches one.
+    refusals = ",".join(f"MAP {pattern} ~NOTFOUND" for pattern in _ad_host_patterns())
+    args.append(f"--host-rules={refusals}")
     if user_agent is not None:
         args.append(f"--user-agent={user_agent}")
     if egress_proxy is not None:
         args.append(f"--proxy-server={egress_proxy}")
-        args.append(f"--proxy-bypass-list={_PROXY_EVERYTHING}")
+        # A proxy is handed names unresolved, so ad hosts skip it and meet the refusal above.
+        bypass = ";".join([_PROXY_EVERYTHING, *_ad_host_patterns()])
+        args.append(f"--proxy-bypass-list={bypass}")
         args.append(f"--force-webrtc-ip-handling-policy={_WEBRTC_PROXIED_ONLY}")
     if chromium.desktop:
         # Chromium reads the last of a repeated switch, so these replace the defaults above.

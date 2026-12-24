@@ -24,6 +24,7 @@ from pydantic import SecretStr
 import pytest
 import pytest_asyncio
 
+from app.browser_host import engine as engine_mod
 from app.browser_host.cdp_mux import cdp_call
 from app.browser_host.egress_proxy import EgressProxyError
 from app.browser_host.host import BrowserHost, HostSession
@@ -220,3 +221,30 @@ async def test_a_host_whose_proxy_refuses_its_credential_never_starts(
         await host.start()
 
     assert not host.engine_up
+
+
+async def test_an_ad_host_reaches_neither_the_proxy_nor_the_network(
+    counting_proxy: _CountingProxy, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression: a proxy is handed names unresolved, so refusing to resolve an ad host did not stop it."""
+    _configure(monkeypatch, "chrome")
+    monkeypatch.setattr(engine_mod, "AD_HOSTS", ("ads.test",))
+    monkeypatch.setattr(
+        browser_host_settings,
+        "BROWSER_HOST_EGRESS_PROXY",
+        SecretStr(f"http://gaia:{_PASSWORD}@127.0.0.1:{counting_proxy.port}"),
+    )
+    host = BrowserHost(on_fatal=lambda: None)
+    await host.start()
+    try:
+        session = await host.create_context(None)
+        for url in ("http://ads.test/", "http://cdn.ads.test/"):
+            reply = await cdp_call(
+                session.mux, "Page.navigate", {"url": url}, session_id=session.page_session
+            )
+            assert reply["errorText"] == "net::ERR_NAME_NOT_RESOLVED"
+        assert await _title_after_loading(session, f"http://{_PLAIN_HOST}/") == _PLAIN_TITLE
+    finally:
+        await host.stop()
+
+    assert counting_proxy.requests_to("ads.test") == []

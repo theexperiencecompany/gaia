@@ -8,9 +8,11 @@ import http.server
 import json
 import threading
 from typing import override
+from urllib.parse import urlsplit
 
 import pytest
 
+from app.browser_host import engine
 from app.browser_host.cdp_mux import cdp_call
 from app.browser_host.host import BrowserHost, HostSession
 from app.config.browser_host_settings import browser_host_settings
@@ -19,6 +21,8 @@ from tests.integration.real.browser._stack.stack import required_binary
 
 _DEADLINE_SECONDS = BROWSER_SLEEP_LOADING_SECONDS + 10
 _POLL_SECONDS = 0.1
+#: Chrome resolves every name under localhost to this machine, so only the refusal can stop it.
+_AD_HOST = "ads.localhost"
 #: Counts its own ticks and every sign of being hidden or frozen.
 _PAGE = b"""<!doctype html><title>ticking</title><iframe src="/frame"></iframe><script>
 window.ticks = 0; window.signs = [];
@@ -69,6 +73,7 @@ async def host(monkeypatch: pytest.MonkeyPatch) -> AsyncGenerator[BrowserHost]:
     monkeypatch.setattr(
         browser_host_settings, "CHROMIUM_BIN", required_binary("CHROMIUM_BIN", "google-chrome")
     )
+    monkeypatch.setattr(engine, "AD_HOSTS", (_AD_HOST,))
     running = BrowserHost(on_fatal=lambda: None)
     await running.start()
     yield running
@@ -177,3 +182,27 @@ async def test_a_video_that_starts_itself_is_stopped_and_one_started_by_a_click_
 
     await _until("the clicked video played", plays)
     assert await _read(session, "own.paused") is True
+
+
+async def test_a_page_cannot_reach_an_ad_host_or_its_subdomains_but_reaches_its_own_site(
+    host: BrowserHost, site: str
+) -> None:
+    session = await _open(host, site)
+    port = urlsplit(site).port
+    tried = {
+        "own": f"{site}frame",
+        "ad": f"http://{_AD_HOST}:{port}/",
+        "sub": f"http://cdn.{_AD_HOST}:{port}/",
+    }
+    await _read(
+        session,
+        f"window.reached = {{}}; for (const [name, url] of Object.entries({json.dumps(tried)}))"
+        " fetch(url, {mode: 'no-cors'}).then(() => reached[name] = true, () => reached[name] = false)",
+    )
+
+    async def answered() -> bool:
+        return await _read(session, "Object.keys(reached).length") == len(tried)
+
+    await _until("every request was answered", answered)
+    reached = json.loads(str(await _read(session, "JSON.stringify(reached)")))
+    assert reached == {"own": True, "ad": False, "sub": False}
