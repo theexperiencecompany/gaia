@@ -1,7 +1,6 @@
 import asyncio
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal, NotRequired, TypeAlias, TypedDict
-import uuid
 
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
@@ -33,7 +32,6 @@ from app.models.todo_models import (
     ProjectCreate,
     ProjectResponse,
     SearchMode,
-    SubTask,
     TodoDayWindow,
     TodoListResponse,
     TodoModel,
@@ -44,7 +42,7 @@ from app.models.todo_models import (
     UpdateProjectRequest,
 )
 from app.models.tool_card_registry import tool_card
-from app.services.todos.errors import TodoNotFoundError
+from app.services.todos.errors import SubtaskNotFoundError, TodoNotFoundError
 from app.services.todos.todo_bulk_service import (
     bulk_complete_todos as bulk_complete_service,
     bulk_delete_todos as bulk_delete_service,
@@ -52,15 +50,18 @@ from app.services.todos.todo_bulk_service import (
 )
 from app.services.todos.todo_service import (
     TodoService,
+    add_subtask,
     create_project as create_project_service,
     delete_project as delete_project_service,
     delete_todo as delete_todo_service,
+    edit_subtask,
     get_all_projects as get_all_projects_service,
     get_all_todos as get_all_todos_service,
     get_todo as get_todo_service,
     get_todos_by_date_range,
     get_todos_by_label as get_todos_by_label_service,
     project_completion,
+    remove_subtask,
     search_todos as search_todos_service,
     semantic_search_todos as semantic_search_todos_service,
     todo_responses,
@@ -1028,13 +1029,7 @@ async def add_checklist_item(
         log.set(tool={"name": "add_checklist_item", "action": "create"})
         log.info(f"{LogTag.TOOL} Todo Tool: Adding checklist item", todo_id=todo_id)
 
-        todo = await get_todo_service(todo_id, user_id)
-
-        new_subtask = SubTask(id=str(uuid.uuid4()), title=title, completed=False)
-
-        update_data = TodoUpdateRequest(subtasks=todo.subtasks + [new_subtask])
-
-        result = await update_todo_service(todo_id, update_data, user_id)
+        result = await add_subtask(todo_id, title, user_id)
         todo_dict = result.model_dump(mode="json")
 
         # Stream the updated todo with its new checklist item to the frontend
@@ -1076,27 +1071,7 @@ async def update_checklist_item(
             f"{LogTag.TOOL} Todo Tool: Updating checklist item", item_id=item_id, todo_id=todo_id
         )
 
-        # Get the todo first
-        todo = await get_todo_service(todo_id, user_id)
-
-        # Find and update the subtask
-        updated_subtasks = []
-        subtask_found = False
-        for subtask in todo.subtasks:
-            if subtask.id == item_id:
-                subtask_found = True
-                if title is not None:
-                    subtask.title = title
-                if completed is not None:
-                    subtask.completed = completed
-            updated_subtasks.append(subtask)
-
-        if not subtask_found:
-            return {"error": f"Checklist item {item_id} not found", "todo": None}
-
-        # Update todo with modified subtasks
-        update_data = TodoUpdateRequest(subtasks=updated_subtasks)
-        result = await update_todo_service(todo_id, update_data, user_id)
+        result = await edit_subtask(todo_id, item_id, user_id, title=title, completed=completed)
         todo_dict = result.model_dump(mode="json")
 
         # Stream the updated todo with its edited checklist item to the frontend
@@ -1110,6 +1085,8 @@ async def update_checklist_item(
 
         return {"todo": todo_dict, "error": None}
 
+    except SubtaskNotFoundError as e:
+        return {"error": str(e), "todo": None}
     except Exception as e:
         error_msg = f"Error updating checklist item: {e!s}"
         log.error(
@@ -1137,18 +1114,11 @@ async def delete_checklist_item(
             f"{LogTag.TOOL} Todo Tool: Deleting checklist item", item_id=item_id, todo_id=todo_id
         )
 
-        # Get the todo first
         todo = await get_todo_service(todo_id, user_id)
+        if all(item.id != item_id for item in todo.subtasks):
+            return {"error": str(SubtaskNotFoundError(item_id)), "todo": None}
 
-        # Remove the subtask
-        updated_subtasks = [s for s in todo.subtasks if s.id != item_id]
-
-        if len(updated_subtasks) == len(todo.subtasks):
-            return {"error": f"Checklist item {item_id} not found", "todo": None}
-
-        # Update todo with remaining subtasks
-        update_data = TodoUpdateRequest(subtasks=updated_subtasks)
-        result = await update_todo_service(todo_id, update_data, user_id)
+        result = await remove_subtask(todo_id, item_id, user_id)
         todo_dict = result.model_dump(mode="json")
 
         # Stream the updated todo without the removed checklist item to the frontend

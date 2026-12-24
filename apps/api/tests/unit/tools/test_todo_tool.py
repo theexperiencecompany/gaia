@@ -33,9 +33,8 @@ from app.models.todo_models import (
     TodoResponse,
     TodoSearchParams,
     TodoStats,
-    TodoUpdateRequest,
 )
-from app.services.todos.errors import TodoNotFoundError
+from app.services.todos.errors import SubtaskNotFoundError, TodoNotFoundError
 from app.services.todos.todo_bulk_service import BulkCompletion
 from app.utils.timezone import Timezone
 from tests.helpers import captured_wide_event, last_await, present
@@ -1216,21 +1215,16 @@ def _checklist_item(item_id: str, title: str, completed: bool = False) -> SubTas
 
 class TestAddChecklistItem:
     @patch(f"{MODULE}.current_stream_writer")
-    @patch(f"{MODULE}.update_todo_service", new_callable=AsyncMock)
-    @patch(f"{MODULE}.get_todo_service", new_callable=AsyncMock)
-    async def test_appends_item_streams_the_todo_and_stamps_the_wide_event(
+    @patch(f"{MODULE}.add_subtask", new_callable=AsyncMock)
+    async def test_adds_the_item_streams_the_todo_and_stamps_the_wide_event(
         self,
-        mock_get_todo: AsyncMock,
-        mock_update: AsyncMock,
+        mock_add: AsyncMock,
         mock_writer_factory: MagicMock,
     ) -> None:
         writer = _writer_mock()
         mock_writer_factory.return_value = writer
-        mock_get_todo.return_value = _make_todo_response(
-            subtasks=[_checklist_item("sub-0", "Existing", completed=True)]
-        )
         updated = _make_todo_response(title="Groceries")
-        mock_update.return_value = updated
+        mock_add.return_value = updated
 
         async with captured_wide_event() as event:
             result = await tool_coroutine(add_checklist_item)(
@@ -1249,21 +1243,16 @@ class TestAddChecklistItem:
                 )
             }
         )
-        todo_id, update_data, user_id = last_await(mock_update).args
-        assert (todo_id, user_id) == ("todo-1", FAKE_USER_ID)
-        assert [(s.title, s.completed) for s in update_data.subtasks] == [
-            ("Existing", True),
-            ("Buy milk", False),
-        ]
+        mock_add.assert_awaited_once_with("todo-1", "Buy milk", FAKE_USER_ID)
 
     @patch(f"{MODULE}.current_stream_writer")
-    @patch(f"{MODULE}.get_todo_service", new_callable=AsyncMock)
+    @patch(f"{MODULE}.add_subtask", new_callable=AsyncMock)
     async def test_service_failure_returns_the_error(
         self,
-        mock_get_todo: AsyncMock,
+        mock_add: AsyncMock,
         mock_writer_factory: MagicMock,
     ) -> None:
-        mock_get_todo.side_effect = RuntimeError("db down")
+        mock_add.side_effect = RuntimeError("db down")
 
         result = await tool_coroutine(add_checklist_item)(
             config=_make_config(), todo_id="todo-1", title="Buy milk"
@@ -1275,21 +1264,16 @@ class TestAddChecklistItem:
 
 class TestUpdateChecklistItem:
     @patch(f"{MODULE}.current_stream_writer")
-    @patch(f"{MODULE}.update_todo_service", new_callable=AsyncMock)
-    @patch(f"{MODULE}.get_todo_service", new_callable=AsyncMock)
+    @patch(f"{MODULE}.edit_subtask", new_callable=AsyncMock)
     async def test_edits_only_the_target_item_streams_the_todo_and_stamps_the_wide_event(
         self,
-        mock_get_todo: AsyncMock,
-        mock_update: AsyncMock,
+        mock_edit: AsyncMock,
         mock_writer_factory: MagicMock,
     ) -> None:
         writer = _writer_mock()
         mock_writer_factory.return_value = writer
-        mock_get_todo.return_value = _make_todo_response(
-            subtasks=[_checklist_item("sub-1", "Original"), _checklist_item("sub-2", "Other")]
-        )
         updated = _make_todo_response(title="Groceries")
-        mock_update.return_value = updated
+        mock_edit.return_value = updated
 
         async with captured_wide_event() as event:
             result = await tool_coroutine(update_checklist_item)(
@@ -1312,25 +1296,18 @@ class TestUpdateChecklistItem:
                 )
             }
         )
-        mock_update.assert_awaited_once_with(
-            "todo-1",
-            TodoUpdateRequest(
-                subtasks=[
-                    _checklist_item("sub-1", "Renamed", completed=True),
-                    _checklist_item("sub-2", "Other"),
-                ]
-            ),
-            FAKE_USER_ID,
+        mock_edit.assert_awaited_once_with(
+            "todo-1", "sub-1", FAKE_USER_ID, title="Renamed", completed=True
         )
 
     @patch(f"{MODULE}.current_stream_writer")
-    @patch(f"{MODULE}.get_todo_service", new_callable=AsyncMock)
+    @patch(f"{MODULE}.edit_subtask", new_callable=AsyncMock)
     async def test_item_not_found(
         self,
-        mock_get_todo: AsyncMock,
+        mock_edit: AsyncMock,
         mock_writer_factory: MagicMock,
     ) -> None:
-        mock_get_todo.return_value = _make_todo_response(subtasks=[])
+        mock_edit.side_effect = SubtaskNotFoundError("nonexistent")
 
         result = await tool_coroutine(update_checklist_item)(
             config=_make_config(), todo_id="todo-1", item_id="nonexistent"
@@ -1339,13 +1316,13 @@ class TestUpdateChecklistItem:
         assert result == {"error": "Checklist item nonexistent not found", "todo": None}
 
     @patch(f"{MODULE}.current_stream_writer")
-    @patch(f"{MODULE}.get_todo_service", new_callable=AsyncMock)
+    @patch(f"{MODULE}.edit_subtask", new_callable=AsyncMock)
     async def test_service_failure_returns_the_error(
         self,
-        mock_get_todo: AsyncMock,
+        mock_edit: AsyncMock,
         mock_writer_factory: MagicMock,
     ) -> None:
-        mock_get_todo.side_effect = RuntimeError("db down")
+        mock_edit.side_effect = RuntimeError("db down")
 
         result = await tool_coroutine(update_checklist_item)(
             config=_make_config(), todo_id="todo-1", item_id="sub-1", completed=True
@@ -1357,12 +1334,12 @@ class TestUpdateChecklistItem:
 
 class TestDeleteChecklistItem:
     @patch(f"{MODULE}.current_stream_writer")
-    @patch(f"{MODULE}.update_todo_service", new_callable=AsyncMock)
+    @patch(f"{MODULE}.remove_subtask", new_callable=AsyncMock)
     @patch(f"{MODULE}.get_todo_service", new_callable=AsyncMock)
     async def test_removes_only_the_target_item_streams_the_todo_and_stamps_the_wide_event(
         self,
         mock_get_todo: AsyncMock,
-        mock_update: AsyncMock,
+        mock_remove: AsyncMock,
         mock_writer_factory: MagicMock,
     ) -> None:
         writer = _writer_mock()
@@ -1371,7 +1348,7 @@ class TestDeleteChecklistItem:
             subtasks=[_checklist_item("sub-1", "Drop me"), _checklist_item("sub-2", "Keep me")]
         )
         updated = _make_todo_response(title="Groceries")
-        mock_update.return_value = updated
+        mock_remove.return_value = updated
 
         async with captured_wide_event() as event:
             result = await tool_coroutine(delete_checklist_item)(
@@ -1390,11 +1367,7 @@ class TestDeleteChecklistItem:
                 )
             }
         )
-        mock_update.assert_awaited_once_with(
-            "todo-1",
-            TodoUpdateRequest(subtasks=[_checklist_item("sub-2", "Keep me")]),
-            FAKE_USER_ID,
-        )
+        mock_remove.assert_awaited_once_with("todo-1", "sub-1", FAKE_USER_ID)
 
     @patch(f"{MODULE}.current_stream_writer")
     @patch(f"{MODULE}.get_todo_service", new_callable=AsyncMock)

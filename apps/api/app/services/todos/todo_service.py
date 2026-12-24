@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from http import HTTPStatus
 import math
 from typing import NamedTuple, NoReturn
+import uuid
 
 from app.constants.todos import (
     GAIA_TRACKED_LABEL,
@@ -40,6 +41,7 @@ from app.models.todo_models import (
     ProjectResponse,
     ProjectUpdate,
     SearchMode,
+    SubTask,
     TodoCounts,
     TodoDayWindow,
     TodoDocument,
@@ -64,6 +66,7 @@ from app.services.todo_activity import ActivityFacts, actor, record_todo_activit
 from app.services.todos.errors import (
     ExternalRefReopenedTwiceError,
     ExternalRefTakenError,
+    SubtaskNotFoundError,
     SubTodoParentError,
     TodoNotFoundError,
     TrackedLabelChangeError,
@@ -998,6 +1001,54 @@ async def get_all_todos(
 
     response = await TodoService.list_todos(user_id, params)
     return response.data
+
+
+async def add_subtask(todo_id: str, title: str, user_id: str) -> TodoResponse:
+    """Append one subtask to a todo."""
+    return await _after_subtask_write(
+        await todo_repository.add_subtask(
+            todo_id, user_id=user_id, subtask=SubTask(id=str(uuid.uuid4()), title=title)
+        ),
+        todo_id,
+        user_id,
+    )
+
+
+async def edit_subtask(
+    todo_id: str, subtask_id: str, user_id: str, *, title: str | None, completed: bool | None
+) -> TodoResponse:
+    """Change one subtask's title, completion or both."""
+    todo = await todo_repository.set_subtask_fields(
+        todo_id, user_id=user_id, subtask_id=subtask_id, title=title, completed=completed
+    )
+    if todo is not None and all(subtask.id != subtask_id for subtask in todo.subtasks):
+        raise SubtaskNotFoundError(subtask_id)
+    return await _after_subtask_write(todo, todo_id, user_id)
+
+
+async def remove_subtask(todo_id: str, subtask_id: str, user_id: str) -> TodoResponse:
+    """Remove one subtask from a todo."""
+    return await _after_subtask_write(
+        await todo_repository.remove_subtask(todo_id, user_id=user_id, subtask_id=subtask_id),
+        todo_id,
+        user_id,
+    )
+
+
+async def _after_subtask_write(
+    todo: TodoDocument | None, todo_id: str, user_id: str
+) -> TodoResponse:
+    """Do what every todo edit owes once a subtask's own row is written, and return the todo."""
+    if todo is None:
+        raise TodoNotFoundError(todo_id)
+    try:
+        await store_todo_embedding(todo)
+    except Exception as e:
+        log.warning("todo.index_update_failed", todo_id=todo_id, error=str(e))
+    schedule_user_todos_sync(user_id)
+    capture(UserId(user_id), TodosUpdated(is_subtask=True))
+    (response,) = await todo_responses(user_id, [todo])
+    return response
 
 
 async def update_todo(todo_id: str, updates: TodoUpdateRequest, user_id: str) -> TodoResponse:

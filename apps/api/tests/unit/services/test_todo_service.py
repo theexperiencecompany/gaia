@@ -11,6 +11,7 @@ from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, call, patch
+import uuid
 
 from fastapi import HTTPException
 from pydantic import ValidationError
@@ -60,6 +61,7 @@ from app.models.trigger_subscription_models import (
 from app.services.todos.errors import (
     ExternalRefReopenedTwiceError,
     ExternalRefTakenError,
+    SubtaskNotFoundError,
     SubTodoParentError,
     TodoNotFoundError,
     TrackedLabelChangeError,
@@ -74,12 +76,15 @@ from app.services.todos.todo_service import (
     ProjectService,
     TodoService,
     _get_workflow_categories_for_todos,
+    add_subtask,
     create_project,
     delete_project,
+    edit_subtask,
     get_all_projects,
     get_all_todos,
     get_todo,
     project_completion,
+    remove_subtask,
     require_project,
     update_project,
     user_todo_counts,
@@ -314,8 +319,8 @@ def mock_vector_utils():
 
 @pytest.fixture
 def mock_sync():
-    with patch("app.services.todos.todo_service.schedule_user_todos_sync"):
-        yield
+    with patch("app.services.todos.todo_service.schedule_user_todos_sync") as scheduled:
+        yield scheduled
 
 
 @pytest.fixture
@@ -1213,6 +1218,87 @@ class TestUpdateTodo:
         log.warning.assert_called_once_with(
             "tracked_todo.ui_complete_failed", todo_id=FAKE_TODO_ID, error="vfs down"
         )
+
+
+class TestSubtaskWrites:
+    """Each subtask change is its own row's write, then what any todo edit owes."""
+
+    @pytest.fixture
+    def written(self, mock_todo_repo, mock_vector_utils) -> TodoDocument:
+        todo = _make_todo_doc(
+            todo_id=FAKE_TODO_ID, subtasks=[{"id": "s1", "title": "Buy milk", "completed": True}]
+        )
+        for write in ("add_subtask", "set_subtask_fields", "remove_subtask"):
+            setattr(mock_todo_repo, write, AsyncMock(return_value=todo))
+        return todo
+
+    async def test_an_add_writes_one_open_subtask_with_an_id_of_its_own(
+        self, mock_todo_repo, mock_sync, written
+    ):
+        result = await add_subtask(FAKE_TODO_ID, "Buy milk", FAKE_USER_ID)
+
+        added = last_await(mock_todo_repo.add_subtask)
+        assert added.args == (FAKE_TODO_ID,)
+        assert added.kwargs["user_id"] == FAKE_USER_ID
+        subtask = added.kwargs["subtask"]
+        assert (subtask.title, subtask.completed) == ("Buy milk", False)
+        assert uuid.UUID(subtask.id)
+        assert result.id == FAKE_TODO_ID
+
+    async def test_an_edit_and_a_removal_name_the_one_subtask(
+        self, mock_todo_repo, mock_sync, written
+    ):
+        edited = await edit_subtask(FAKE_TODO_ID, "s1", FAKE_USER_ID, title=None, completed=True)
+        removed = await remove_subtask(FAKE_TODO_ID, "s1", FAKE_USER_ID)
+
+        mock_todo_repo.set_subtask_fields.assert_awaited_once_with(
+            FAKE_TODO_ID, user_id=FAKE_USER_ID, subtask_id="s1", title=None, completed=True
+        )
+        mock_todo_repo.remove_subtask.assert_awaited_once_with(
+            FAKE_TODO_ID, user_id=FAKE_USER_ID, subtask_id="s1"
+        )
+        assert (edited.id, removed.id) == (FAKE_TODO_ID, FAKE_TODO_ID)
+
+    async def test_a_change_reaches_search_the_todo_files_and_analytics(
+        self, mock_sync, mock_vector_utils, written
+    ):
+        with patch("app.services.todos.todo_service.capture") as captured:
+            await remove_subtask(FAKE_TODO_ID, "s1", FAKE_USER_ID)
+
+        mock_vector_utils["store_embedding"].assert_awaited_once_with(written)
+        mock_sync.assert_called_once_with(FAKE_USER_ID)
+        captured.assert_called_once_with(UserId(FAKE_USER_ID), TodosUpdated(is_subtask=True))
+
+    async def test_a_failed_reindex_keeps_the_change_and_is_logged(
+        self, mock_sync, mock_vector_utils, written
+    ):
+        mock_vector_utils["store_embedding"].side_effect = ConnectionError("no vectors")
+
+        async with captured_wide_event() as event:
+            result = await add_subtask(FAKE_TODO_ID, "Buy milk", FAKE_USER_ID)
+
+        assert result.id == FAKE_TODO_ID
+        assert event["warnings"] == [
+            {"msg": "todo.index_update_failed", "todo_id": FAKE_TODO_ID, "error": "no vectors"}
+        ]
+
+    async def test_an_edit_of_a_subtask_the_todo_lacks_changes_nothing_else(
+        self, mock_todo_repo, mock_sync, mock_vector_utils, written
+    ):
+        with pytest.raises(SubtaskNotFoundError, match="Checklist item s9 not found"):
+            await edit_subtask(FAKE_TODO_ID, "s9", FAKE_USER_ID, title="New", completed=None)
+
+        mock_sync.assert_not_called()
+        mock_vector_utils["store_embedding"].assert_not_awaited()
+
+    async def test_a_missing_todo_is_named(self, mock_todo_repo, mock_sync):
+        mock_todo_repo.add_subtask = AsyncMock(return_value=None)
+
+        with pytest.raises(TodoNotFoundError) as raised:
+            await add_subtask(FAKE_TODO_ID, "Buy milk", FAKE_USER_ID)
+
+        assert raised.value.todo_id == FAKE_TODO_ID
+        mock_sync.assert_not_called()
 
 
 class TestDeleteTodo:
