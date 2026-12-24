@@ -26,6 +26,7 @@ __all__ = [
     "SettingsBriefsOffResolved",
     "SettingsChatChannelPriorityUpdated",
     "SettingsDesktopPreferenceChanged",
+    "SettingsMascotUpdated",
     "SettingsNotificationsToggled",
     "SettingsPreferencesChanged",
     "SettingsQuietHoursUpdated",
@@ -58,6 +59,20 @@ class SettingsQuietHoursUpdated(ServerEvent):
     enabled: bool
     start_hour: int
     end_hour: int
+
+
+class SettingsMascotUpdated(ServerEvent):
+    """A user saved their own GAIA: the look they gave it, never the name."""
+
+    event: ClassVar[str] = "settings:mascot_updated"
+    budget_per_user_day: ClassVar[int] = 50
+
+    is_first: bool
+    is_renamed: bool
+    skin: Identifier
+    accessory_count: int
+    eye_style: Literal["smooth", "pixel"]
+    has_eye_colour: bool
 
 
 class SettingsNotificationsToggled(ServerEvent):

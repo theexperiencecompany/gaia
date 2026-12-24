@@ -20,6 +20,18 @@ from sqlalchemy.orm import Mapped
 
 from app.constants.auth import InstanceRole
 from app.constants.hil import PermissionScope
+from app.constants.mascot import (
+    MASCOT_NAME_MAX_LENGTH,
+    MascotCompanion,
+    MascotEarwear,
+    MascotEyeColour,
+    MascotEyeStyle,
+    MascotEyewear,
+    MascotGag,
+    MascotHeadwear,
+    MascotNeckwear,
+    MascotSkin,
+)
 from app.constants.platform_links import Platform
 from app.db.postgresql import Base
 from app.db.tables.column_kinds import IdIssuer, external_id, leaving
@@ -227,6 +239,44 @@ class UserOnboardingRow(Base):
             "updated_at",
             postgresql_where=column("phase") == OnboardingPhase.PERSONALIZATION_PENDING.value,
         ),
+    )
+
+
+class UserMascotRow(Base):
+    """A user's own GAIA: the name they gave it, its skin and what it wears. No row until they meet it."""
+
+    __tablename__ = "user_mascots"
+
+    user_id: Mapped[str] = mapped_column(
+        Text, ForeignKey(USERS_ID, ondelete="CASCADE"), primary_key=True
+    )
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    skin: Mapped[str] = mapped_column(Text, nullable=False)
+    eye_style: Mapped[str] = mapped_column(Text, nullable=False)
+    eye_colour: Mapped[str | None] = mapped_column(Text)
+    headwear: Mapped[str | None] = mapped_column(Text)
+    eyewear: Mapped[str | None] = mapped_column(Text)
+    earwear: Mapped[str | None] = mapped_column(Text)
+    neckwear: Mapped[str | None] = mapped_column(Text)
+    companion: Mapped[str | None] = mapped_column(Text)
+    gag: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = created_at_column()
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (
+        CheckConstraint(
+            f"char_length(name) BETWEEN 1 AND {MASCOT_NAME_MAX_LENGTH} AND name = btrim(name)",
+            name="name_length",
+        ),
+        one_of("skin", members(MascotSkin)),
+        one_of("eye_style", members(MascotEyeStyle)),
+        one_of("eye_colour", members(MascotEyeColour)),
+        one_of("headwear", members(MascotHeadwear)),
+        one_of("eyewear", members(MascotEyewear)),
+        one_of("earwear", members(MascotEarwear)),
+        one_of("neckwear", members(MascotNeckwear)),
+        one_of("companion", members(MascotCompanion)),
+        one_of("gag", members(MascotGag)),
     )
 
 

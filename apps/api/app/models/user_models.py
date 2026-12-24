@@ -23,6 +23,7 @@ from app.models.document_models import StoredDocument
 from app.models.field_types import Int32, StoredEmail
 from app.models.first_steps_models import FirstStepsState
 from app.models.hil_models import HILPreferences
+from app.models.mascot_models import Mascot
 from app.models.nurture_models import NurtureState
 from app.models.quiet_hours_models import HoldsQuietHours, QuietHours
 from app.schemas.common import ResponseModel
@@ -677,6 +678,8 @@ class AuthenticatedUserResponse(BaseModel):
     inactive_email_count: int | None = None
     first_steps: FirstStepsState | None = None
     role: InstanceRole | None = None
+    #: The user's own GAIA; absent until they have met it.
+    mascot: Mascot | None = None
 
 
 class PersonalizationBundle(BaseModel):
