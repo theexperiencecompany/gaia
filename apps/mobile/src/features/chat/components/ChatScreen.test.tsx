@@ -79,6 +79,7 @@ async function openApp(session: Session = ADA) {
   const { sendMessage } = await import("../live-store");
   const { signOut } = await import("@/features/auth/auth-store");
   const { chatDb } = await import("../chat-db");
+  const { useConversationListStore } = await import("../chat-stores");
   const { useDraftStore } = await import("../draft-store");
   useSessionStore.getState().setSession(session);
   render(
@@ -91,6 +92,19 @@ async function openApp(session: Session = ADA) {
     sendMessage,
     append: (text: string) => act(() => useDraftStore.getState().append(text)),
     open: (id: string | null) => act(() => conversationActions.open(id)),
+    remove: (id: string) => act(() => conversationActions.remove(id)),
+    list: (id: string) =>
+      act(() =>
+        useConversationListStore.getState().upsertConversations([
+          {
+            id,
+            title: "Lisbon trip",
+            awaitingApproval: false,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          },
+        ]),
+      ),
     signOut: () => act(signOut),
     signIn: (next: Session) =>
       act(() => useSessionStore.getState().setSession(next)),
@@ -240,15 +254,27 @@ describe("a message being written", () => {
     expect(box().value).toBe("");
   });
 
-  it("goes with its chat", async () => {
+  it("goes with its chat, once the server has deleted it", async () => {
     const app = await openApp();
     await app.open(LISBON);
     type("On my way");
+    answer.mockResolvedValue(new Response(null, { status: 204 }));
+    await app.remove(LISBON);
+    expect(await savedDrafts()).toEqual([]);
+    await app.open(LISBON);
+    expect(box().value).toBe("");
+  });
+
+  it("stays when its chat could not be deleted", async () => {
+    const app = await openApp();
+    await app.list(LISBON);
+    await app.open(LISBON);
+    type("On my way");
+    await expect(app.remove(LISBON)).rejects.toThrow();
     await settle();
-    await app.chatDb.removeConversations([LISBON]);
     const later = await openApp();
     await later.open(LISBON);
-    expect(box().value).toBe("");
+    expect(box().value).toBe("On my way");
   });
 });
 

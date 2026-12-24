@@ -103,6 +103,17 @@ export function hasUnsavedDraft(): boolean {
   return Boolean(unsaved.size > 0 || attachments.length > 0 || tool || replyTo);
 }
 
+/** Forget what was being written in chats that are deleted. */
+export const dropDrafts = (conversationIds: readonly string[]) =>
+  useDraftStore.setState(({ drafts }) => ({
+    drafts: {
+      ...drafts,
+      ...Object.fromEntries(
+        conversationIds.filter((id) => drafts[id]).map((id) => [id, ""]),
+      ),
+    },
+  }));
+
 /** Forget everything being written; the phone's copy goes with the chats. */
 export function forgetDrafts(): void {
   unsaved.clear();

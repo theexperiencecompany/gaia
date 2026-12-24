@@ -79,10 +79,6 @@ export const chatDb = {
       "DELETE FROM screens WHERE conversation_id IN (SELECT value FROM json_each(?))",
       removed,
     );
-    await db.runAsync(
-      "DELETE FROM drafts WHERE conversation_id IN (SELECT value FROM json_each(?))",
-      removed,
-    );
   },
 
   screen: async (conversationId: string): Promise<SavedChat | undefined> => {
