@@ -6,7 +6,7 @@ import { Tick02Icon } from "@/components/icons";
 import { QuietLinks } from "@/features/onboarding/components/QuietLinks";
 import { webUrl } from "@/lib/constants";
 import { colors, fonts } from "@/ui/theme";
-import { OfferSheet } from "./OfferSheet";
+import { OfferSheet, TITLE_GROWTH } from "./OfferSheet";
 import { CYCLES, PlanCard, PlanCardPlaceholder } from "./PlanCard";
 import { PurchaseProgress } from "./PurchaseProgress";
 import { purchaseDesk } from "./purchases";
@@ -108,7 +108,11 @@ export function PlanOffer({ source, onClose }: PlanOfferProps) {
     <OfferSheet testID="plan-offer" onClose={onClose} footer={renderFooter()}>
       <View style={styles.page}>
         <View style={styles.words}>
-          <Text style={styles.title} accessibilityRole="header">
+          <Text
+            style={styles.title}
+            accessibilityRole="header"
+            maxFontSizeMultiplier={TITLE_GROWTH}
+          >
             {isBack ? "Welcome back" : "GAIA Pro"}
           </Text>
           <Text style={styles.body}>

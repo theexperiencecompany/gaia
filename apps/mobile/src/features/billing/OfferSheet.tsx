@@ -14,6 +14,8 @@ import { colors } from "@/ui/theme";
 /** Room for the close button, which the sheet's own drag handle sits above. */
 const TOP_SPACE = 76;
 const GUTTER = 20;
+/** Past this the largest text sizes break the title inside a word. */
+export const TITLE_GROWTH = 1.6;
 
 interface OfferSheetProps {
   onClose: () => void;

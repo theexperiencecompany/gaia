@@ -10,7 +10,7 @@ import { ThinkingDots } from "@/features/chat/components/chat/ThinkingRow";
 import { appears, useMotion } from "@/features/onboarding/motion";
 import { haptics } from "@/ui/haptics";
 import { colors, fonts } from "@/ui/theme";
-import { OfferSheet } from "./OfferSheet";
+import { OfferSheet, TITLE_GROWTH } from "./OfferSheet";
 import { sayOtherAccount } from "./other-account";
 import { purchaseDesk } from "./purchases";
 
@@ -100,7 +100,11 @@ export function PurchaseProgress({ phase, onDone }: PurchaseProgressProps) {
           contentFit="contain"
           accessible={false}
         />
-        <Text style={styles.title} accessibilityRole="header">
+        <Text
+          style={styles.title}
+          accessibilityRole="header"
+          maxFontSizeMultiplier={TITLE_GROWTH}
+        >
           {title}
         </Text>
         <Text style={styles.body}>{body}</Text>
