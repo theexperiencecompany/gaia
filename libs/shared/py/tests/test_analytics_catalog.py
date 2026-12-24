@@ -83,7 +83,6 @@ _MULTI_SITE_EVENTS: dict[str, tuple[int, str]] = {
         4,
         "agent tool, settings route, workspace removal, platform unlink",
     ),
-    "payment:checkout_started": (2, "the redirect checkout and the embedded overlay"),
     "profile:updated": (4, "the full profile, name, timezone and card colour routes"),
     "settings:preferences_changed": (5, "one site per setting; setting says which"),
     "skill:installed": (2, "install from GitHub and write inline"),

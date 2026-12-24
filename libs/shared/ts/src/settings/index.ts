@@ -18,6 +18,8 @@ export { getHouseImage, type House, normalizeHouse } from "./houses";
 export { useInstructionsDraft } from "./instructions";
 export type { MemoryListApi } from "./memories";
 export { MEMORY_PAGE_SIZE, useMemoryList } from "./memories";
+export type { PlanAction, PlanScreen } from "./planScreen";
+export { planScreen } from "./planScreen";
 export {
   BOT_AUTH_COMMAND,
   connectedAsLabel,
@@ -30,11 +32,19 @@ export {
 export type { PlatformLinksApi, PreferencesApi, SettingsCache } from "./ports";
 export {
   channelPreferencesOptions,
+  chatChannelPriorityOptions,
   platformLinksOptions,
   quietHoursOptions,
   settingsKeys,
 } from "./queries";
 export { quietHoursMutation, useQuietHoursDraft } from "./quietHours";
+export type { ReachPlace } from "./reachPlaces";
+export {
+  chatChannelOrderMutation,
+  usableInPriorityOrder,
+  usablePlaces,
+  withPlaceFirst,
+} from "./reachPlaces";
 export type { SkillsApi } from "./skills";
 export { useInstalledSkills } from "./skills";
 export {

@@ -35,9 +35,11 @@ const NAMED_ENTITIES: Record<string, string> = {
 function decodeEntities(input: string): string {
   return input
     .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) =>
-      String.fromCodePoint(parseInt(hex, 16)),
+      String.fromCodePoint(Number.parseInt(hex, 16)),
     )
-    .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(parseInt(dec, 10)))
+    .replace(/&#(\d+);/g, (_, dec) =>
+      String.fromCodePoint(Number.parseInt(dec, 10)),
+    )
     .replace(/&([a-zA-Z]+);/g, (m, name) => NAMED_ENTITIES[name] ?? m);
 }
 
@@ -56,7 +58,7 @@ function parseRssItem(itemXml: string): Release | null {
   if (!content) return null;
 
   // First <h1> is the real release title
-  const h1Match = content.match(/<h1[^>]*>([\s\S]*?)<\/h1>/);
+  const h1Match = /<h1[^>]*>([\s\S]*?)<\/h1>/.exec(content);
   const title = h1Match ? stripTags(h1Match[1]) : label;
 
   // Body = content without the leading H1
@@ -65,12 +67,12 @@ function parseRssItem(itemXml: string): Release | null {
     : content;
 
   // Extract first image as hero, remove from body
-  const imageMatch = body.match(/<img[^>]+src="([^"]+)"/);
+  const imageMatch = /<img[^>]+src="([^"]+)"/.exec(body);
   const imageUrl = imageMatch ? imageMatch[1] : null;
   body = body.replace(/<img[^>]+\/?>/g, "").trim();
 
   // Plain-text summary from first paragraph
-  const paraMatch = body.match(/<p[^>]*>([\s\S]*?)<\/p>/);
+  const paraMatch = /<p[^>]*>([\s\S]*?)<\/p>/.exec(body);
   const summary = paraMatch
     ? stripTags(paraMatch[1]).slice(0, 200)
     : stripTags(body).slice(0, 200) || title;

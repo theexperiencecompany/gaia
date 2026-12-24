@@ -61,8 +61,10 @@ def logged(seq: int, entry: Entry) -> LoggedEntry:
     return LoggedEntry(seq=seq, at=at(seq), entry=entry)
 
 
-def user(entry_id: str, *, voice: bool = False) -> UserMessage:
-    surface = ConversationSource.VOICE if voice else ConversationSource.WEB
+def user(
+    entry_id: str, *, voice: bool = False, surface: ConversationSource = ConversationSource.WEB
+) -> UserMessage:
+    surface = ConversationSource.VOICE if voice else surface
     return UserMessage(id=entry_id, text=f"text of {entry_id}", surface=surface)
 
 

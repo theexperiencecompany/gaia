@@ -1,12 +1,11 @@
-import { LinearGradient } from "expo-linear-gradient";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text } from "react-native";
 import { PencilEdit02Icon, SidebarLeft01Icon } from "@/components/icons";
+import { FloatingHeader } from "@/ui/FloatingHeader";
 import { GlassIconButton } from "@/ui/GlassIconButton";
-import { colors, fonts, layout } from "@/ui/theme";
+import { colors, fonts } from "@/ui/theme";
 
 interface ChatHeaderProps {
   title: string | null;
-  topInset: number;
   onOpenSidebar: () => void;
   onNewChat: () => void;
 }
@@ -14,24 +13,11 @@ interface ChatHeaderProps {
 /** The two round buttons over the thread, and the chat's name between them. */
 export function ChatHeader({
   title,
-  topInset,
   onOpenSidebar,
   onNewChat,
 }: ChatHeaderProps) {
   return (
-    <View
-      pointerEvents="box-none"
-      style={[styles.root, { paddingTop: topInset + 4 }]}
-    >
-      <LinearGradient
-        pointerEvents="none"
-        colors={[colors.bg, "rgba(17,17,17,0.94)", "rgba(17,17,17,0)"]}
-        locations={[0, 0.72, 1]}
-        style={[
-          StyleSheet.absoluteFill,
-          { height: topInset + layout.headerHeight + 28 },
-        ]}
-      />
+    <FloatingHeader>
       <GlassIconButton
         icon={SidebarLeft01Icon}
         accessibilityLabel="Open chats"
@@ -47,22 +33,11 @@ export function ChatHeader({
         testID="chat-new-button"
         onPress={onNewChat}
       />
-    </View>
+    </FloatingHeader>
   );
 }
 
 const styles = StyleSheet.create({
-  root: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    zIndex: 20,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingHorizontal: layout.gutter,
-  },
   title: {
     flex: 1,
     textAlign: "center",

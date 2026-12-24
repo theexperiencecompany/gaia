@@ -158,11 +158,11 @@ def _authored_run(case: Case) -> CaseRun | None:
         return None
     messages = block.get("messages")
     text = str(block.get("text", ""))
+    if not isinstance(messages, list):
+        messages = [{"role": "assistant", "content": text}] if text else []
     return CaseRun(
         case_id=case.id,
-        messages=messages
-        if isinstance(messages, list)
-        else ([{"role": "assistant", "content": text}] if text else []),
+        messages=messages,
         tool_calls=block.get("tool_calls") if isinstance(block.get("tool_calls"), list) else [],
         final_turn_tool_calls=block.get("final_turn_tool_calls")
         if isinstance(block.get("final_turn_tool_calls"), list)

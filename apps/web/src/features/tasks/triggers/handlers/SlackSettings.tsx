@@ -39,7 +39,7 @@ export interface SlackConfig extends TriggerConfigDraft {
 export function SlackSettings({
   triggerConfig,
   onConfigChange,
-}: TriggerSettingsProps) {
+}: Readonly<TriggerSettingsProps>) {
   const { integrations } = useIntegrations();
   const config = triggerConfig as SlackConfig;
   const triggerData = config.trigger_data;

@@ -406,5 +406,6 @@ def user_todos_note(open_count: int, overdue: int = 0, tracked_open: int = 0) ->
     """Say what the user's task list holds: their own tasks, and beside them GAIA's open tracked ones."""
     if not open_count:
         return ONLY_GAIA_TASKS if tracked_open else OWN_TASKS_EMPTY
-    overdue_note = OWN_TASKS_OVERDUE.format(verb="is" if overdue == 1 else "are") if overdue else ""
+    verb = "is" if overdue == 1 else "are"
+    overdue_note = OWN_TASKS_OVERDUE.format(verb=verb) if overdue else ""
     return OWN_TASKS_COUNTED + overdue_note + (TRACKED_BESIDE_OWN if tracked_open else "")

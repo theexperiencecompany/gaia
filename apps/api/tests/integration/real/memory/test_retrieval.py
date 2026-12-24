@@ -8,12 +8,17 @@ ANN and the real fastembed cross-encoder; only ingestion-time LLM calls are
 canned (and none of these tests need one).
 """
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 import time
 
 import pytest
+from sqlalchemy import update
 
+from app.constants.memory import ANN_CANDIDATES
+from app.db.memory_scope import RecallScope, TimeWindow
+from app.db.tables.memory import MemoryRecord
 from app.memory.engine import memory_engine
+from app.memory.pg_store._session import memory_session
 from app.models.memory_models import MemorySearchResult
 from tests.integration.real.memory.conftest import MakeMemoryUser
 from tests.integration.real.memory.store import (
@@ -214,7 +219,9 @@ async def test_keyword_only_id_token_found_via_fts(corpus_user: str) -> None:
 
 
 async def test_category_prefix_filter_scopes_to_subtree(corpus_user: str) -> None:
-    result = await memory_engine.recall(corpus_user, "Italian", limit=12, category_prefix="work")
+    result = await memory_engine.recall(
+        corpus_user, "Italian", limit=12, scope=RecallScope(folder="work")
+    )
     assert result.memories, "category-scoped recall returned nothing"
     for memory in result.memories:
         assert memory.category_path == "work" or memory.category_path.startswith("work/"), (
@@ -336,7 +343,7 @@ async def test_graph_expansion_surfaces_relevant_sibling_not_incidental(
     without = await memory_engine.recall(
         memory_user,
         "what gift should I get my girlfriend for her birthday",
-        category_prefix="relationships",
+        scope=RecallScope(folder="relationships"),
         include_graph_expansion=False,
     )
     assert _contents(without) == [_BIRTHDAY_FACT]
@@ -344,7 +351,7 @@ async def test_graph_expansion_surfaces_relevant_sibling_not_incidental(
     with_expansion = await memory_engine.recall(
         memory_user,
         "what gift should I get my girlfriend for her birthday",
-        category_prefix="relationships",
+        scope=RecallScope(folder="relationships"),
         include_graph_expansion=True,
     )
     contents = _contents(with_expansion)
@@ -452,7 +459,7 @@ async def test_graph_expansion_siblings_respect_kinds_filter(
     result = await memory_engine.recall(
         memory_user,
         "colleague Marco platform team",
-        kinds=[MemoryKind.FACT],
+        scope=RecallScope(kinds=[MemoryKind.FACT]),
         include_graph_expansion=True,
         limit=10,
     )
@@ -497,3 +504,76 @@ async def test_graph_expansion_expired_sibling_never_appears(
     assert "Priya's temporary phone number is +1-416-555-0123." not in _contents(result), (
         "expired sibling appeared in recall via graph expansion"
     )
+
+
+@pytest.mark.regression
+async def test_a_folder_search_finds_matches_outnumbered_by_closer_ones_elsewhere(
+    memory_user: str,
+) -> None:
+    """The folder was applied to the 30 nearest, so a folder with none among them looked empty."""
+    closer_elsewhere: list[MemorySpec] = [
+        {"content": f"Arjun loved the pasta at Italian restaurant {i}.", "category": "food"}
+        for i in range(ANN_CANDIDATES + 5)
+    ]
+    await seed_memories(
+        memory_user,
+        [
+            *closer_elsewhere,
+            {"content": "Arjun's cousin Marco is a chef.", "category": "relationships"},
+        ],
+    )
+
+    result = await memory_engine.recall(
+        memory_user,
+        "the pasta Arjun loved at the Italian restaurant",
+        scope=RecallScope(folder="relationships"),
+        include_graph_expansion=False,
+    )
+
+    assert [memory.content for memory in result.memories] == ["Arjun's cousin Marco is a chef."]
+
+
+@pytest.mark.parametrize(
+    ("window", "found"),
+    [
+        (TimeWindow(date(2026, 3, 1), date(2026, 3, 31)), {"happened in March", "said in March"}),
+        (TimeWindow(date(2026, 3, 10), date(2026, 3, 10)), {"happened in March"}),
+        (TimeWindow(date(2026, 3, 12), date(2026, 3, 14)), {"happened in March"}),
+        (TimeWindow(since=date(2026, 6, 2)), set()),
+        (TimeWindow(until=date(2026, 2, 28)), set()),
+    ],
+    ids=["month", "first day", "inside the span", "after", "before"],
+)
+async def test_a_time_window_matches_when_it_happened_or_when_it_was_said(
+    memory_user: str, window: TimeWindow, found: set[str]
+) -> None:
+    happened, said = await seed_memories(
+        memory_user,
+        [{"content": "Arjun's trip to Lisbon"}, {"content": "Arjun wants another trip to Lisbon"}],
+    )
+    async with memory_session() as session:
+        await session.execute(
+            update(MemoryRecord)
+            .where(MemoryRecord.id == happened.id)
+            .values(
+                occurred_start=datetime(2026, 3, 10, tzinfo=UTC),
+                occurred_end=datetime(2026, 3, 14, tzinfo=UTC),
+                mentioned_at=datetime(2026, 6, 1, 23, tzinfo=UTC),
+            )
+        )
+        await session.execute(
+            update(MemoryRecord)
+            .where(MemoryRecord.id == said.id)
+            .values(mentioned_at=datetime(2026, 3, 31, 23, 30, tzinfo=UTC))
+        )
+        await session.commit()
+    names = {str(happened.id): "happened in March", str(said.id): "said in March"}
+
+    result = await memory_engine.recall(
+        memory_user,
+        "Arjun's Lisbon trip",
+        scope=RecallScope(window=window),
+        include_graph_expansion=False,
+    )
+
+    assert {names[memory.id] for memory in result.memories if memory.id} == found

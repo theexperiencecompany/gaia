@@ -26,6 +26,7 @@ from uuid import uuid4
 import httpx
 from standardwebhooks.webhooks import Webhook
 
+from app.api.v1.middleware.client_type import CLIENT_TYPE_HEADER
 from app.constants.analytics import POSTHOG_SESSION_HEADER
 from app.constants.briefing import BriefChannel, DailyBriefDays
 from app.constants.tasks import TaskAssignee, TaskDelivery
@@ -39,6 +40,11 @@ from app.models.conversation_send_models import (
     MessageAccepted,
     SendMessageRequest,
 )
+from app.models.device_token_models import (
+    PlatformType,
+    PushTokenRequest,
+    PushUnregisterRequest,
+)
 from app.models.user_models import (
     OnboardingAnswers,
     OnboardingNeed,
@@ -47,6 +53,7 @@ from app.models.user_models import (
 from app.schemas.tasks import ScheduleTriggerInput, TaskCreateRequest, TaskRunListResponse
 from scripts.evals.core.live_chat import TurnReader
 from shared.py.analytics import UserId
+from shared.py.analytics.catalog.attribution import EntrySurface
 from shared.py.analytics.catalog.onboarding import HeardFrom, OnboardingStep
 from shared.py.conversation_wire import ReplyOutcome
 
@@ -78,6 +85,9 @@ BRIEFING_SCHEDULE = BriefingScheduleUpdate(
     weekly=WeeklyBriefSettings(enabled=True, channels=[BriefChannel.EMAIL]),
 )
 BRIEFING_SCHEDULE_PATH = "/briefings/schedule"
+PHONE = PushTokenRequest(
+    token="ExponentPushToken[analytics-e2e]", platform=PlatformType.IOS, device_id="analytics-e2e"
+)
 
 
 class JourneyError(RuntimeError):
@@ -391,6 +401,25 @@ def briefing_schedule(stack: Stack) -> None:
             ),
             HTTPStatus.OK,
         )
+
+
+def phone_notifications(stack: Stack) -> None:
+    """Turn a phone's notifications on, open the app again, then turn them off."""
+    off = PushUnregisterRequest(device_id=PHONE.device_id)
+    with stack.client() as api:
+        for path, body in (
+            ("register", PHONE),
+            ("register", PHONE),
+            ("unregister", off),
+        ):
+            _expect(
+                api.post(
+                    f"/notifications/{path}-device",
+                    json=body.model_dump(mode="json"),
+                    headers={CLIENT_TYPE_HEADER: EntrySurface.MOBILE.value},
+                ),
+                HTTPStatus.NO_CONTENT,
+            )
 
 
 def _create_gaias_task(

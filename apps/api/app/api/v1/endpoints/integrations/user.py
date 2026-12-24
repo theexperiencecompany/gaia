@@ -1,11 +1,14 @@
 """User workspace integration routes."""
 
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.api.v1.dependencies.oauth_dependencies import get_user_id
 from app.constants.integrations import IntegrationStatus
 from app.constants.log_tags import LogTag
 from app.db.repositories.user_integrations import user_integration_repository
+from app.schemas.errors import error_responses
 from app.schemas.integrations.requests import AddUserIntegrationRequest
 from app.schemas.integrations.responses import (
     AddUserIntegrationResponse,
@@ -26,10 +29,10 @@ from shared.py.wide_events import log
 router = APIRouter()
 
 
-@router.post("", response_model=AddUserIntegrationResponse)
+@router.post("", responses=error_responses({400: "Bad Request", 500: "Failed to add integration"}))
 async def add_integration_to_workspace(
     request: AddUserIntegrationRequest,
-    user_id: str = Depends(get_user_id),
+    user_id: Annotated[str, Depends(get_user_id)],
 ) -> AddUserIntegrationResponse:
     """Add an integration to the current user's workspace."""
     try:
@@ -67,10 +70,15 @@ async def add_integration_to_workspace(
     )
 
 
-@router.delete("/{integration_id}", response_model=IntegrationSuccessResponse)
+@router.delete(
+    "/{integration_id}",
+    responses=error_responses(
+        {404: "Integration not found in workspace", 500: "Failed to remove integration"}
+    ),
+)
 async def remove_integration_from_workspace(
     integration_id: str,
-    user_id: str = Depends(get_user_id),
+    user_id: Annotated[str, Depends(get_user_id)],
 ) -> IntegrationSuccessResponse:
     """Remove an integration from the current user's workspace."""
     try:

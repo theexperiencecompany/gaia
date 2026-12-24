@@ -72,7 +72,7 @@ export default function RightSide({
   selectedTool,
   setvoiceModeActive,
   onVoiceModeHover,
-}: RightSideProps) {
+}: Readonly<RightSideProps>) {
   const { selectedCalendarEvent } = useCalendarEventSelection();
   const { uploadedFiles } = useComposerFiles();
   const isUploading = useComposerIsUploading();

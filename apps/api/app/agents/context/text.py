@@ -181,6 +181,15 @@ MEMORY_RECALL_HEADER = (
     f"something happened / was last mentioned). {MEMORY_IS_PAST_NOTE}"
 )
 
+SAID_BEFORE_HEADER = (
+    "Things the user said in past chats that come closest to this request (their own words, "
+    "oldest first: where two disagree, the later one holds). Read them before you answer: when one tells you what they like, own, have tried, "
+    "plan or can't do, build the answer on it, the way a friend who remembers would. Advice "
+    "that skips it, or suggests what they already have, reads as if you forgot them. Ignore "
+    "the ones that don't bear on this, and don't recite them. search_conversations has the "
+    f"full chats. {MEMORY_IS_PAST_NOTE}"
+)
+
 CORE_MEMORY_HEADER = "What you remember about this user (memory core):"
 
 GAIA_KNOWLEDGE_HEADER = "About Gaia (your identity and capabilities):"
@@ -195,4 +204,4 @@ APPROVAL_GATE_RULE: Final[str] = (
 #: Tells the model its view is partial when the volatile block overruns the
 #: ceiling in ``assemble``. Fixed text, so the notice does not itself grow with
 #: the content it stands in for.
-VOLATILE_BLOCK_TRUNC_MARKER = "\n…[context truncated to bound prompt size]…\n"
+SECTION_CLIPPED_MARKER = "\n…[cut to bound prompt size]"

@@ -12,7 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeIntegration, MakeUser
 from tests.contracts.postgres.task_world import HOUR, ME, MINUTE, World
-from tests.helpers import at, captured_wide_event, last_await
+from tests.helpers import at, captured_wide_event, connect_postgres_app, last_await
 
 from app.constants.integrations import EVENT_ACCOUNT_ID_KEY
 from app.constants.task_work import TaskCompleter
@@ -154,14 +154,8 @@ async def test_only_mail_of_the_account_and_time_it_listens_to_reaches_it(
     world: World, make_integration: MakeIntegration
 ) -> None:
     await make_integration("gmail")
+    await connect_postgres_app(world.db, ME, "gmail")
     async with world.db.begin() as connection:
-        await connection.execute(
-            text(
-                "INSERT INTO user_integrations (user_id, integration_id, status)"
-                " VALUES (:me, 'gmail', 'connected')"
-            ),
-            {"me": ME},
-        )
         await connection.execute(
             text(
                 "INSERT INTO user_integration_accounts (id, user_id, integration_id, position,"

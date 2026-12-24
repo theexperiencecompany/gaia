@@ -10,7 +10,7 @@ export default function MetaInfoCard({
   icon,
   label,
   value,
-}: MetaInfoCardProps) {
+}: Readonly<MetaInfoCardProps>) {
   return (
     <div className="flex items-center gap-2.5 rounded-2xl bg-zinc-900 px-4 py-2">
       {icon}

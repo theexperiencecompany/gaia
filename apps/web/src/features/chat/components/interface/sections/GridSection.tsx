@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import UpcomingEventsView from "@/features/calendar/components/UpcomingEventsView";
 import RecentConversationsView from "@/features/chat/components/RecentConversationsView";
 import { FirstStepsCard } from "@/features/first-steps";
@@ -46,7 +45,6 @@ export const GridSection = ({
   hasMoreEmails,
   emailsFetchingMore,
 }: GridSectionProps) => {
-  const router = useRouter();
   const { connectIntegration } = useIntegrations();
 
   const handleConnect = async (integrationId: string) => {
@@ -83,8 +81,8 @@ export const GridSection = ({
           isConnected={isCalendarConnected}
           connectLabel={calendarConnectLabel}
           onConnect={handleConnect}
-          onEventClick={(_event) => {
-            router.push("/calendar");
+          onEventClick={(event) => {
+            window.open(event.htmlLink, "_blank", "noopener,noreferrer");
           }}
         />
         <DashboardTasks owner="you" />

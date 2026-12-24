@@ -61,7 +61,9 @@ export async function generateMetadata({
   return generateUseCaseMetadata(template, original?.slug);
 }
 
-export default async function UseCaseDetailPage({ params }: PageProps) {
+export default async function UseCaseDetailPage({
+  params,
+}: Readonly<PageProps>) {
   const { slug } = await params;
   const template = await getTemplateServer(slug);
   if (!template) notFound();

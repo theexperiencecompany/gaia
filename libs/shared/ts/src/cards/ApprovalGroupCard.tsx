@@ -17,7 +17,7 @@ interface ApprovalGroupCardProps {
  * A decision writes back to this message's
  * tool_data via TextBubble's resolver, so it survives reload.
  */
-export function ApprovalGroupCard({ items }: ApprovalGroupCardProps) {
+export function ApprovalGroupCard({ items }: Readonly<ApprovalGroupCardProps>) {
   const [batchSubmitting, setBatchSubmitting] =
     useState<ApprovalDecision | null>(null);
 

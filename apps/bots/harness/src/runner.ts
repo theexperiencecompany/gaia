@@ -159,8 +159,8 @@ async function taskFailures(
       : [],
   );
   if (assertion.createdTasks) {
-    const got = created.map((task) => task.title).sort();
-    const want = [...assertion.createdTasks].sort();
+    const got = created.map((task) => task.title).sort(); // NOSONAR typescript:S2871
+    const want = [...assertion.createdTasks].sort(); // NOSONAR typescript:S2871
     if (JSON.stringify(got) !== JSON.stringify(want)) {
       failures.push(
         `expected tasks created ${JSON.stringify(want)}, got ${JSON.stringify(got)}`,

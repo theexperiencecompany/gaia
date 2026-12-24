@@ -1,5 +1,7 @@
 """Connected apps: the consent decision for an app's OAuth request, and the Settings list."""
 
+from typing import Annotated
+
 from fastapi import APIRouter, Depends
 
 from app.agents.tools.execute.exposure import access_level_categories
@@ -30,7 +32,7 @@ router = APIRouter(prefix="/connected-apps")
 
 @router.get("/consent/{request_id}")
 async def get_consent_prompt(
-    request_id: str, user_id: str = Depends(get_user_id)
+    request_id: str, user_id: Annotated[str, Depends(get_user_id)]
 ) -> ConsentPromptResponse:
     """Describe a pending app connection to the signed-in user; 410 once it expired or was decided."""
     log.set(connected_app={"operation": "consent_prompt"}, user={"id": user_id})
@@ -53,7 +55,7 @@ async def get_consent_prompt(
 
 @router.post("/consent/{request_id}/decline")
 async def decline_consent(
-    request_id: str, user_id: str = Depends(get_user_id)
+    request_id: str, user_id: Annotated[str, Depends(get_user_id)]
 ) -> ConsentRedirectResponse:
     """Refuse a pending connection and hand back where to send the browser."""
     log.set(connected_app={"operation": "consent_decline"}, user={"id": user_id})
@@ -66,7 +68,7 @@ async def decline_consent(
 
 @router.post("/approve")
 async def approve_consent(
-    payload: ApproveConsentRequest, user_id: str = Depends(get_user_id)
+    payload: ApproveConsentRequest, user_id: Annotated[str, Depends(get_user_id)]
 ) -> ConsentRedirectResponse:
     """Approve a pending connection and hand back the app's redirect; the paywall gates this path."""
     log.set(
@@ -87,7 +89,9 @@ async def approve_consent(
 
 
 @router.get("/grants")
-async def list_connected_apps(user_id: str = Depends(get_user_id)) -> ConnectedAppListResponse:
+async def list_connected_apps(
+    user_id: Annotated[str, Depends(get_user_id)],
+) -> ConnectedAppListResponse:
     """List the apps connected to the user's GAIA."""
     log.set(connected_app={"operation": "list"}, user={"id": user_id})
     listed = await grants.list_connected_apps(user_id)
@@ -97,7 +101,7 @@ async def list_connected_apps(user_id: str = Depends(get_user_id)) -> ConnectedA
 
 @router.patch("/grants/{grant_id}")
 async def narrow_connected_app(
-    grant_id: str, payload: NarrowConnectedAppRequest, user_id: str = Depends(get_user_id)
+    grant_id: str, payload: NarrowConnectedAppRequest, user_id: Annotated[str, Depends(get_user_id)]
 ) -> ConnectedAppResponse:
     """Make a connected app read-only; 404 when it is not the user's live connection."""
     log.set(
@@ -111,7 +115,9 @@ async def narrow_connected_app(
 
 
 @router.delete("/grants/{grant_id}", status_code=204)
-async def disconnect_connected_app(grant_id: str, user_id: str = Depends(get_user_id)) -> None:
+async def disconnect_connected_app(
+    grant_id: str, user_id: Annotated[str, Depends(get_user_id)]
+) -> None:
     """Disconnect an app now; its live access token stops on its next request. 404 when not live."""
     log.set(connected_app={"operation": "disconnect", "grant_id": grant_id}, user={"id": user_id})
     if not await grants.revoke_grant(user_id, grant_id):

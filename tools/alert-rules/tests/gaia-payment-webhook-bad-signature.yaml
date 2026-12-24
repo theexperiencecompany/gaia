@@ -6,11 +6,11 @@ tests:
   - name: gaia-payment-webhook-bad-signature fires when five deliveries fail verification and none verifies
     interval: 1m
     input_series:
-      - series: 'gaia_payment_webhook_total{job="gaia-api",outcome="invalid_signature"}'
+      - series: 'gaia_payment_webhook_total{job="gaia-api",outcome="invalid_signature", seller="dodo"}'
         values: '0x10 5x80'
-      - series: 'gaia_payment_webhook_total{job="gaia-api",outcome="processed"}'
+      - series: 'gaia_payment_webhook_total{job="gaia-api",outcome="processed", seller="dodo"}'
         values: '0x90'
-      - series: 'gaia_payment_webhook_total{job="gaia-api",outcome="ignored"}'
+      - series: 'gaia_payment_webhook_total{job="gaia-api",outcome="ignored", seller="dodo"}'
         values: '0x90'
     alert_rule_test:
       - eval_time: 60m
@@ -27,11 +27,11 @@ tests:
   - name: gaia-payment-webhook-bad-signature stays quiet when deliveries fail verification while real ones still verify
     interval: 1m
     input_series:
-      - series: 'gaia_payment_webhook_total{job="gaia-api",outcome="invalid_signature"}'
+      - series: 'gaia_payment_webhook_total{job="gaia-api",outcome="invalid_signature", seller="dodo"}'
         values: '0x10 5x80'
-      - series: 'gaia_payment_webhook_total{job="gaia-api",outcome="processed"}'
+      - series: 'gaia_payment_webhook_total{job="gaia-api",outcome="processed", seller="dodo"}'
         values: '0+1x90'
-      - series: 'gaia_payment_webhook_total{job="gaia-api",outcome="ignored"}'
+      - series: 'gaia_payment_webhook_total{job="gaia-api",outcome="ignored", seller="dodo"}'
         values: '0x90'
     alert_rule_test:
       - eval_time: 60m

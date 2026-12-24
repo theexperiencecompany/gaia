@@ -195,7 +195,7 @@ async def _notice(task_id: str) -> str:
         source=NotificationSourceEnum.AI_REMINDER,
         priority=1,
         content=NotificationContent(title="Call mum", body="Call mum"),
-        details=TaskNotification(kind=NotificationKind.TASK, task_id=task_id),
+        details=TaskNotification(kind=NotificationKind.REMINDER, task_id=task_id),
         created_at=NINE,
     )
     await notification_repository.insert_if_absent(

@@ -26,8 +26,9 @@ async def LATEMAIL_ADD_LABEL(message_id: str) -> str:
     return f"labelled {message_id}"
 
 
-@pytest.mark.regression
-@pytest.mark.parametrize("tier", [AgentTier.EXECUTOR, AgentTier.SPAWN])
+@pytest.mark.parametrize(
+    "tier", [AgentTier.EXECUTOR, pytest.param(AgentTier.SPAWN, marks=pytest.mark.regression)]
+)
 async def test_an_app_first_activated_after_the_graph_was_built_is_loadable(
     tier: AgentTier,
 ) -> None:

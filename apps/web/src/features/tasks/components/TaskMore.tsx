@@ -11,7 +11,11 @@ import Image from "next/image";
 
 import { switchVariants } from "@/components/shared/controlVariants";
 import { shapeVariants } from "@/components/shared/shape";
-import { BOT_PLATFORM_ICONS, BOT_PLATFORM_LABELS } from "@/config/botPlatforms";
+import {
+  NOTIFICATION_CHANNEL_ICONS,
+  NOTIFICATION_CHANNEL_LABELS,
+  type NotificationChannel,
+} from "@/features/notification/constants";
 import {
   type Choice,
   MenuHeading,
@@ -21,8 +25,9 @@ import {
 import { PRIORITIES } from "@/features/tasks/components/priorities";
 import { Section } from "@/features/tasks/components/Section";
 import WhenEnds from "@/features/tasks/components/WhenEnds";
+import { useSendPlaces } from "@/features/tasks/hooks/useSendPlaces";
 import { isRepeating, takesPriority } from "@/features/tasks/model/taskModel";
-import type { ChatApp, Task } from "@/features/tasks/model/taskModel.types";
+import type { Task } from "@/features/tasks/model/taskModel.types";
 import { watchEndsLabel } from "@/features/tasks/model/watchModel";
 import { endsLabel } from "@/features/tasks/model/whenModel";
 
@@ -33,18 +38,20 @@ const smallSwitch = switchVariants({ size: "sm" });
 /** Where updates go unless the task says otherwise: the user's own notification setting. */
 const USUAL = "usual";
 
-const CHAT_APPS: Choice<ChatApp | typeof USUAL>[] = [
+const sendChoices = (
+  places: NotificationChannel[],
+): Choice<NotificationChannel | typeof USUAL>[] => [
   {
     key: USUAL,
-    label: "Your usual chat",
+    label: "Your usual place",
     icon: <Comment01Icon className="size-4" />,
   },
-  ...(["telegram", "whatsapp", "slack", "discord"] as const).map((app) => ({
-    key: app,
-    label: BOT_PLATFORM_LABELS[app],
+  ...places.map((place) => ({
+    key: place,
+    label: NOTIFICATION_CHANNEL_LABELS[place],
     icon: (
       <Image
-        src={BOT_PLATFORM_ICONS[app]}
+        src={NOTIFICATION_CHANNEL_ICONS[place]}
         alt=""
         width={16}
         height={16}
@@ -168,7 +175,8 @@ export default function TaskMore({
   update: Update;
   onOpen: (task: { id: string }) => void;
 }) {
-  const canSend = task.delivery === "now";
+  const places = useSendPlaces(task.channel);
+  const canSend = task.delivery === "now" && places.length > 0;
   const canReadOnly = task.apps.length > 0;
   const canStop = isRepeating(task.when) || task.when.kind === "watch";
   const canPrioritise = takesPriority(task.when);
@@ -210,7 +218,7 @@ export default function TaskMore({
             label="Send to"
             heading="Send updates to"
             prefix="Sends to"
-            choices={CHAT_APPS}
+            choices={sendChoices(places)}
             value={task.channel ?? USUAL}
             onPick={(key) =>
               update({ channel: key === USUAL ? undefined : key })

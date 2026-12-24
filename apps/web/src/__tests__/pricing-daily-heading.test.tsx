@@ -36,6 +36,7 @@ const PRICING_PAGE = "$1 a day to never do busywork again.";
 const MOVED_PRO_MONTHLY: Plan = {
   id: "691d8f37091c87af56990f65",
   dodo_product_id: "pdt_monthly",
+  apple_product_id: null,
   name: "Pro",
   plan_type: "pro",
   description: "Everything GAIA does, in one plan.",

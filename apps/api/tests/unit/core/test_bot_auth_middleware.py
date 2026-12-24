@@ -335,20 +335,19 @@ class TestJWTAuth:
         data = resp.json()
         assert data["authenticated"] is False
 
+    @pytest.mark.parametrize("missing", ["user_id", "platform", "platform_user_id"])
     @patch("app.core.bot_auth_middleware.get_cache", new_callable=AsyncMock)
     @patch("app.core.bot_auth_middleware.verify_bot_session_token")
-    async def test_jwt_missing_user_id_returns_none(
+    async def test_a_jwt_missing_any_claim_never_authenticates(
         self,
         mock_verify: MagicMock,
         mock_get_cache: AsyncMock,
         app: FastAPI,
+        missing: str,
     ) -> None:
-        """Token payload missing required fields should not authenticate."""
-        mock_verify.return_value = BotSessionClaims(
-            user_id=None,
-            platform="discord",
-            platform_user_id="disc_999",
-        )
+        claims = {"user_id": "u1", "platform": "discord", "platform_user_id": "disc_999"}
+        mock_verify.return_value = BotSessionClaims(**{**claims, missing: None})
+        mock_get_cache.return_value = AuthenticatedUser(user_id="u1")
 
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="https://test") as client:

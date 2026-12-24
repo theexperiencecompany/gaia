@@ -8,7 +8,6 @@ import type {
 import { differenceInCalendarDays, format, parseISO } from "date-fns";
 import { DEFAULT_TASK_ICON_COLOR } from "@/features/tasks/icons/taskIconStyle";
 import type {
-  ChatApp,
   Task,
   TaskEnds,
   TaskRun,
@@ -24,16 +23,6 @@ import {
   onSchedule,
   onWebhook,
 } from "@/features/tasks/model/whenModel";
-
-const CHAT_APPS: readonly string[] = [
-  "telegram",
-  "whatsapp",
-  "slack",
-  "discord",
-] satisfies ChatApp[];
-
-const isChatApp = (channel: string | null): channel is ChatApp =>
-  channel !== null && CHAT_APPS.includes(channel);
 
 const toDay = (iso: string) => format(parseISO(iso), "yyyy-MM-dd");
 
@@ -241,9 +230,7 @@ export function toTask(
       : undefined,
     runCount: task.run_count,
     delivery: task.delivery ?? "now",
-    channel: isChatApp(task.delivery_channel)
-      ? task.delivery_channel
-      : undefined,
+    channel: task.delivery_channel ?? undefined,
     isReminder: task.is_reminder,
     isDoneToday:
       task.completed_at !== null &&
@@ -268,8 +255,7 @@ const RUN_SUMMARY: Record<TaskRun["outcome"], string> = {
 function runTime(iso: string): string {
   const at = parseISO(iso);
   const away = differenceInCalendarDays(new Date(), at);
-  const day =
-    away === 0 ? "Today" : away === 1 ? "Yesterday" : format(at, "MMM d");
+  const day = ["Today", "Yesterday"][away] ?? format(at, "MMM d");
   return `${day}, ${format(at, "h:mm a")}`;
 }
 

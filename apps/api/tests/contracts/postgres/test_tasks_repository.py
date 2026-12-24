@@ -10,6 +10,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeIntegration, MakeUser
+from tests.helpers import connect_postgres_app
 
 from app.constants.task_work import InboxDeskAsk
 from app.constants.tasks import (
@@ -342,17 +343,6 @@ async def test_progress_counts_lines_and_subtasks_together() -> None:
     assert await tasks.progress([lines_only]) == {lines_only: TaskProgress(done=1, total=2)}
 
 
-async def _connect(engine: AsyncEngine, user_id: str, app: str, status: str) -> None:
-    async with engine.begin() as connection:
-        await connection.execute(
-            text(
-                "INSERT INTO user_integrations (user_id, integration_id, status)"
-                " VALUES (:who, :app, :status)"
-            ),
-            {"who": user_id, "app": app, "status": status},
-        )
-
-
 async def _listens(task_id: str, app: str, status: TriggerStatus = TriggerStatus.ACTIVE) -> None:
     trigger = await task_trigger_repository.create(
         TaskTriggerDocument(
@@ -376,9 +366,9 @@ async def test_the_apps_a_task_uses_and_whether_each_is_connected(
 ) -> None:
     for app in ("asana", "gmail", "notion", "slack", "todoist"):
         await make_integration(app)
-    await _connect(pg_engine, ME, "slack", "connected")
-    await _connect(pg_engine, ME, "notion", "expired")
-    await _connect(pg_engine, OTHER, "gmail", "connected")
+    await connect_postgres_app(pg_engine, ME, "slack", "connected")
+    await connect_postgres_app(pg_engine, ME, "notion", "expired")
+    await connect_postgres_app(pg_engine, OTHER, "gmail", "connected")
     task, other = await _make(), await _make()
     await tasks.replace_apps(task, ["todoist"])
     await tasks.replace_apps(task, ["slack", "notion", "gmail", "slack"])

@@ -11,7 +11,7 @@ interface FAQPageClientProps {
   faqs: FAQItem[];
 }
 
-export default function FAQPageClient({ faqs }: FAQPageClientProps) {
+export default function FAQPageClient({ faqs }: Readonly<FAQPageClientProps>) {
   return (
     <div className="flex min-h-screen w-screen justify-center py-28 pt-40">
       <div className="w-full max-w-5xl">

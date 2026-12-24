@@ -21,8 +21,8 @@ from app.agents.context.slots import (
     mark,
 )
 from app.agents.context.text import (
+    SECTION_CLIPPED_MARKER,
     STABLE_SECTION_JOIN,
-    VOLATILE_BLOCK_TRUNC_MARKER,
     VOLATILE_SECTION_JOIN,
 )
 from app.constants.log_tags import LogTag
@@ -50,25 +50,6 @@ class AssembledContext:
 
     def messages(self) -> list[SystemMessage]:
         return [self.stable] if self.volatile is None else [self.stable, self.volatile]
-
-
-#: Backstop against a pathological volatile block: every turn's block stays in the
-#: thread until summarization folds it. Head (agenda/journal) and tail
-#: (todo/run-binding directives) are kept.
-VOLATILE_BLOCK_MAX_CHARS = 8_000
-VOLATILE_BLOCK_HEAD_CHARS = 4_000
-VOLATILE_BLOCK_TAIL_CHARS = 4_000
-
-
-def _bounded(volatile_text: str) -> str:
-    """Return the volatile block, clipped to :data:VOLATILE_BLOCK_MAX_CHARS."""
-    if len(volatile_text) <= VOLATILE_BLOCK_MAX_CHARS:
-        return volatile_text
-    return (
-        volatile_text[:VOLATILE_BLOCK_HEAD_CHARS]
-        + VOLATILE_BLOCK_TRUNC_MARKER
-        + volatile_text[-VOLATILE_BLOCK_TAIL_CHARS:]
-    )
 
 
 async def _render_section(section: Section, ctx: SectionContext) -> tuple[SectionId, str]:
@@ -124,10 +105,13 @@ async def _gather_sections(ctx: SectionContext) -> AssembledContext:
     stable_text = STABLE_SECTION_JOIN.join(
         text for section in stable_sections if (text := rendered[section.id])
     )
-    volatile_text = _bounded(
-        VOLATILE_SECTION_JOIN.join(
-            text for section in volatile_sections if (text := rendered[section.id])
-        )
+    # Every turn's block stays in the thread until summarization folds it, so each section keeps
+    # to its own length: one cut over the joined block took whatever sat in its middle.
+    clipped = [s for s in volatile_sections if len(rendered[s.id]) > s.max_chars]
+    for section in clipped:
+        rendered[section.id] = rendered[section.id][: section.max_chars] + SECTION_CLIPPED_MARKER
+    volatile_text = VOLATILE_SECTION_JOIN.join(
+        text for section in volatile_sections if (text := rendered[section.id])
     )
 
     log.set(
@@ -145,6 +129,7 @@ async def _gather_sections(ctx: SectionContext) -> AssembledContext:
             "stable_chars": len(stable_text),
             "memory_recall_chars": len(volatile_text),
             "has_memory_recall": bool(volatile_text),
+            "clipped_sections": [section.id.value for section in clipped],
         }
     )
 
