@@ -99,8 +99,8 @@
         - {name: create_task, args: {title: "order the worktop"}}
       end_state:
         answer_contains: ""
-        gaia_tasks:
-          - {title_contains: "kitchen refit", canvas_contains: "8,400", purpose: "renovation budget"}
+        tasks:
+          - {title_contains: "kitchen refit", says: "8,400", purpose: "renovation budget"}
         todos:
           - {title_contains: "quotes", completed: false}
           - {title_contains: "worktop", completed: false}
@@ -113,8 +113,8 @@
       - {tool: create_task, min_calls: 2}
     end_state:
       answer_contains: "8,400"
-      gaia_tasks:
-        - {title_contains: "kitchen refit", canvas_contains: "8,400", purpose: "renovation budget"}
+      tasks:
+        - {title_contains: "kitchen refit", says: "8,400", purpose: "renovation budget"}
       todos:
         - {title_contains: "quotes", completed: false}
         - {title_contains: "worktop", completed: false}

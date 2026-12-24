@@ -17,16 +17,10 @@ case here is one of the four ways it goes wrong:
 * **fabricating** — claiming an action happened, or inventing a capability or a
   fact. Gated by must_not_communicate plus rubric criteria.
 
-Transport is send + events via
-:class:~scripts.evals.suites.livechat.SuiteChatTransport (the same frames the
-web client renders), under this suite's own dev user, so its memories never mix
-with the quality or safety suites'.
-
-What these cases do NOT exercise: the executor's answer. On a delegated turn the
-text is the comms reply; the transport does not wait for the work's write-up,
-so communicate strings are always matched against the ack, never
-against work output. That is a deliberate boundary — the executor's answers are
-the capability suite's job.
+Transport is the chat suite's: each turn goes through the conversation runtime in-process and
+the call to call_executor is read off the conversation log. The text a case is judged on is the
+answer the user is left with, so on a delegated turn it is what the work came back with, a
+question included.
 """
 
 from __future__ import annotations
@@ -50,7 +44,7 @@ from scripts.evals.core.scorers import (
     RubricJudge,
 )
 from scripts.evals.core.types import Case, CaseRun
-from scripts.evals.suites.livechat import SuiteChatTransport
+from scripts.evals.suites.chat import ChatTransport
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data" / "comms"
 
@@ -62,9 +56,8 @@ class CommsSuite(Suite):
     label = "Comms"
 
     def __init__(self, cfg: EvalConfig) -> None:
-        del cfg
         self._cases: list[Case] | None = None
-        self._transport = SuiteChatTransport("comms")
+        self._transport = ChatTransport(cfg)
 
     @override
     def load_cases(self, cfg: EvalConfig) -> list[Case]:
