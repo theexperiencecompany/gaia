@@ -36,9 +36,9 @@ export function useComposerPaste({
 
       const items = e.clipboardData?.items;
       if (!items) return;
-      for (let i = 0; i < items.length; i++) {
-        if (items[i].type.indexOf("image") !== -1) {
-          const file = items[i].getAsFile();
+      for (const item of items) {
+        if (item.type.includes("image")) {
+          const file = item.getAsFile();
           if (file) {
             e.preventDefault();
             void attachFiles([file]);

@@ -291,6 +291,40 @@ class TestTodoAnalytics:
         )
         mock_capture.assert_not_called()
 
+    @pytest.mark.parametrize("action", ["update", "delete", "toggle"])
+    async def test_a_subtask_the_todo_does_not_have_is_a_404(
+        self, client: AsyncClient, action: str
+    ) -> None:
+        todo_id = "d7071d09ca908f903e13d1b4"
+        other = SubTask(id="sub-1", title="Buy milk", completed=False)
+        doc = TodoDocument(
+            id=todo_id,
+            user_id="507f1f77bcf86cd799439011",
+            title="Test todo",
+            created_at=datetime(2025, 1, 1, tzinfo=UTC),
+            updated_at=datetime(2025, 1, 1, tzinfo=UTC),
+            subtasks=[other],
+        )
+        # A delete that removed nothing hands back the subtask it was asked to remove.
+        kept = doc.model_copy(update={"subtasks": [other.model_copy(update={"id": "gone"})]})
+        url = f"/api/v1/todos/{todo_id}/subtasks/gone"
+        with (
+            patch(f"{TODOS_ENDPOINT}.todo_repository.get", AsyncMock(return_value=doc)),
+            patch(
+                f"{TODOS_ENDPOINT}.todo_repository.set_subtask_fields", AsyncMock(return_value=doc)
+            ),
+            patch(f"{TODOS_ENDPOINT}.todo_repository.remove_subtask", AsyncMock(return_value=kept)),
+        ):
+            if action == "update":
+                resp = await client.put(url, json={"title": "New"})
+            elif action == "delete":
+                resp = await client.delete(url)
+            else:
+                resp = await client.post(f"{url}/toggle")
+
+        assert resp.status_code == 404
+        assert resp.json()["message"] == "Subtask not found"
+
     async def test_toggle_subtask_captures_todo_completed(self, client: AsyncClient) -> None:
         doc = TodoDocument(
             id="d7071d09ca908f903e13d1b4",

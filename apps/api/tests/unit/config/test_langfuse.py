@@ -103,3 +103,20 @@ def test_a_finish_is_recorded_only_when_there_is_a_client(
     if has_client:
         assert client.start_observation.call_args.kwargs["name"] == "finish_task"
         client.start_observation.return_value.end.assert_called_once_with()
+
+
+def test_a_finish_reaches_the_client_the_provider_built(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Regression: the provider handed back True, so every finish span died on an AttributeError."""
+    client = MagicMock()
+    loader = langfuse_config.init_langfuse()
+    monkeypatch.setattr(loader, "loader_func", lambda: client)
+    monkeypatch.setattr(loader, "required_keys", [])
+    monkeypatch.setattr(loader, "_instance", None)
+    monkeypatch.setattr(langfuse_config, "_langfuse_configured", lambda: True)
+    monkeypatch.setattr(
+        langfuse_config, "providers", SimpleNamespace(get=lambda _name: loader.get())
+    )
+
+    langfuse_config.emit_finish_observation(outcome="done", refused=False, agent_name="executor")
+
+    client.start_observation.return_value.end.assert_called_once_with()

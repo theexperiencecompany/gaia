@@ -79,7 +79,7 @@ spurious `isPending` could still exist where a custom prop was named `isLoading`
 
 ```bash
 cd ~/Projects/gaia.heroui-v3
-(cd tools/heroui-migration && pnpm review after <v3-ref>)   # see README section 3a
+bash tools/web-review/run.sh after <v3-ref>
 node tools/heroui-migration/bundle.mjs --compare v2 v3
 open tools/heroui-migration/bundle-report.html
 ```

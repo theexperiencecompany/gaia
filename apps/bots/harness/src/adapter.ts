@@ -459,8 +459,7 @@ export class HarnessAdapter extends BaseBotAdapter {
         }),
     });
     return {
-      send: (text, replyTo) =>
-        new Promise((resolve) => resolve(bubble(record(text, replyTo)))),
+      send: (text, replyTo) => Promise.resolve(bubble(record(text, replyTo))),
       reopen: (id) => ({
         ...bubble(id),
         delete: () => {

@@ -82,7 +82,7 @@ export default function AssistantPopup() {
     // Flex-centered so the pill content is optically dead-center no
     // matter what internal spacing the input renders. Zero frame: the
     // window capsule IS the input bounds.
-    <div className="flex h-screen flex-col justify-center overflow-hidden text-zinc-100">
+    <div className="flex h-screen flex-col justify-center overflow-hidden text-ink">
       <m.div
         key={activationCount}
         initial={{ opacity: 0, scale: 0.97, y: -8 }}

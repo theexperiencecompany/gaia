@@ -367,16 +367,15 @@ class WorkflowSubagentRunner:
             return
         if chunk and isinstance(chunk, AIMessageChunk):
             held.hold(chunk, metadata)
-        elif chunk and isinstance(chunk, ToolMessage):
-            if stream_writer:
-                stream_writer(
-                    {
-                        "tool_output": {
-                            "tool_call_id": chunk.tool_call_id,
-                            "output": chunk.text(),
-                        }
+        elif chunk and isinstance(chunk, ToolMessage) and stream_writer:
+            stream_writer(
+                {
+                    "tool_output": {
+                        "tool_call_id": chunk.tool_call_id,
+                        "output": chunk.text(),
                     }
-                )
+                }
+            )
 
     @staticmethod
     async def _stream_turn(

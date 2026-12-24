@@ -10,8 +10,21 @@ import { api } from "@/lib/api";
 
 /** The signed-in person's plan in the app's words; undefined until known, which is never "not paid". */
 export function usePlan() {
-  const { data, isError, refetch } = useQuery(subscriptionStatusQuery);
-  return { plan: data && planScreen(data), status: data, isError, refetch };
+  const { data, isError, isLoading, refetch } = useQuery(
+    subscriptionStatusQuery,
+  );
+  const plan = data && planScreen(data);
+  return {
+    plan,
+    status: data,
+    /** They have no Pro, or it will end unless they act. */
+    needsAttention: Boolean(
+      plan?.problem || (data && data.plan_type !== "pro"),
+    ),
+    isError,
+    isLoading,
+    refetch,
+  };
 }
 
 /** Does what a plan's button says: opens Apple's own page, or cancels a web plan's renewal. */

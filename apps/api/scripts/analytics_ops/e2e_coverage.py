@@ -221,6 +221,7 @@ UNCOVERED: dict[str, Gap] = {
     "search:global_opened": Gap.WEB_CLIENT,
     "search:result_clicked": Gap.WEB_CLIENT,
     "settings:desktop_preference_changed": Gap.WEB_CLIENT,
+    "settings:theme_changed": Gap.WEB_CLIENT,
     "skill:searched": Gap.WEB_CLIENT,
     "subscription:failed": Gap.WEB_CLIENT,
     "subscription:page_viewed": Gap.WEB_CLIENT,

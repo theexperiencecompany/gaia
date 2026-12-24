@@ -566,7 +566,7 @@ export class DiscordAdapter extends BaseBotAdapter {
     }
 
     if (name === "Add as Todo") {
-      const title = content.slice(0, 200).replaceAll(/\n/g, " ").trim();
+      const title = content.slice(0, 200).replaceAll("\n", " ").trim();
       await this.streamContextMenuReply(
         interaction,
         userId,

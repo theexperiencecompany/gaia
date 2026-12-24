@@ -45,7 +45,7 @@ export function GateRow({
         />
       </GaiaButton>
       <Popover.Content placement="bottom" offset={6}>
-        <Popover.Dialog className="w-80 shadow-xl">
+        <Popover.Dialog className="w-80">
           <GateDetail
             {...rule}
             skips={skips}

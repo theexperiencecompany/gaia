@@ -42,7 +42,7 @@ export function AsanaSettings({
   const isConnected = integration?.status === "connected";
 
   const updateTriggerData = (updates: Partial<AsanaTriggerData>) => {
-    const currentTriggerData = triggerData || {
+    const currentTriggerData = triggerData ?? {
       trigger_name: config.trigger_name || "",
     };
     onConfigChange({

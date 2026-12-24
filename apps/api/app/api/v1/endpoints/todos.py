@@ -69,6 +69,9 @@ from shared.py.analytics.catalog.todos import (
 )
 from shared.py.wide_events import TodoContext, log
 
+SUBTASK_NOT_FOUND = "Subtask not found"
+
+
 router = APIRouter()
 
 
@@ -747,7 +750,7 @@ async def update_subtask(
 
         # Verify subtask exists (a non-matching id updates nothing but still succeeds)
         if not any(s.id == subtask_id for s in updated_todo.subtasks):
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subtask not found")
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=SUBTASK_NOT_FOUND)
 
         capture(UserId(user.user_id), TodosUpdated(is_subtask=True))
         (response,) = await todo_responses(user.user_id, [updated_todo])
@@ -782,7 +785,7 @@ async def delete_subtask(
 
         # If the subtask is still present, nothing was removed → it did not exist.
         if any(s.id == subtask_id for s in updated_todo.subtasks):
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subtask not found")
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=SUBTASK_NOT_FOUND)
 
         capture(UserId(user.user_id), TodosUpdated(is_subtask=True))
         (response,) = await todo_responses(user.user_id, [updated_todo])
@@ -816,7 +819,7 @@ async def toggle_subtask_completion(
 
         subtask = next((s for s in todo.subtasks if s.id == subtask_id), None)
         if not subtask:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subtask not found")
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=SUBTASK_NOT_FOUND)
 
         updated_todo = await todo_repository.set_subtask_fields(
             todo_id,

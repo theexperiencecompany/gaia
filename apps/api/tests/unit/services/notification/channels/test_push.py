@@ -13,6 +13,7 @@ import time_machine
 from app.constants.notifications import NotificationKind, ProactiveMessageClass
 from app.constants.push_policy import (
     PUSH_POLICY,
+    ChatNews,
     Loudness,
     PushCategory,
     PushChannel,
@@ -44,6 +45,7 @@ from app.models.notification.notification_models import (
     RedirectConfig,
 )
 from app.models.push_models import PushMessage
+from app.services.notification import push_manner
 from app.services.notification.channels import push
 from app.services.notification.channels.push import PushChannelAdapter
 
@@ -88,7 +90,7 @@ def _request(
 @pytest.fixture(autouse=True)
 def quiet() -> Iterator[AsyncMock]:
     """Set the user's clock outside quiet hours; a test puts it inside by naming their end."""
-    with patch.object(push, "quiet_hours_end", AsyncMock(return_value=None)) as end:
+    with patch.object(push_manner, "quiet_hours_end", AsyncMock(return_value=None)) as end:
         yield end
 
 
@@ -97,7 +99,7 @@ async def _push(request: NotificationRequest) -> PushMessage:
 
 
 def test_every_kind_says_how_it_behaves_on_a_phone() -> None:
-    assert set(PUSH_POLICY) == set(NotificationKind)
+    assert set(PUSH_POLICY) == {*NotificationKind, *ChatNews}
 
 
 def test_only_news_that_names_its_kind_goes_to_a_phone() -> None:
@@ -281,7 +283,7 @@ def world(fake_redis: FakeRedis) -> Iterator[World]:
         patch.object(push, "conversation_repository", conversations),
         patch.object(push, "log_in_system_conversation", log_notice),
         patch.object(push, "runtime_ports") as ports,
-        patch.object(push.RedisPoolManager, "get_pool", AsyncMock(return_value=pool)),
+        patch.object(push_manner.RedisPoolManager, "get_pool", AsyncMock(return_value=pool)),
     ):
         yield World(
             phones, ports, conversations.find_system_conversation, log_notice, pool.enqueue_job

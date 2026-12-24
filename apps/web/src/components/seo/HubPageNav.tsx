@@ -27,7 +27,7 @@ export function HubPagination({
           <span
             key={page}
             aria-current="page"
-            className={`${NAV_ITEM_CLASS} bg-accent/10 text-accent`}
+            className={`${NAV_ITEM_CLASS} bg-accent-soft text-accent`}
           >
             {page}
           </span>
@@ -36,7 +36,7 @@ export function HubPagination({
             key={page}
             href={hubPagePath(hubPath, page)}
             aria-label={pageLabel(page)}
-            className={`${NAV_ITEM_CLASS} bg-zinc-800 text-zinc-400 hover:bg-zinc-700 hover:text-white`}
+            className={`${NAV_ITEM_CLASS} bg-card text-ink-muted hover:bg-tint hover:text-ink-strong`}
           >
             {page}
           </SiteLink>

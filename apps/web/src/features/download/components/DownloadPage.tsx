@@ -80,7 +80,7 @@ function DownloadSectionLayout({
       <div className="grid grid-cols-1 items-center gap-8 md:grid-cols-2">
         {/* Image */}
         <div
-          className={`relative aspect-video w-full overflow-hidden rounded-4xl bg-zinc-900 ${imagePosition === "right" ? "md:order-2" : ""}`}
+          className={`relative aspect-video w-full overflow-hidden rounded-4xl bg-panel ${imagePosition === "right" ? "md:order-2" : ""}`}
         >
           <ProgressiveImage
             webpSrc={webpSrc}
@@ -100,10 +100,10 @@ function DownloadSectionLayout({
         >
           {chip}
           <div className="flex flex-col gap-2">
-            <h2 className="text-5xl font-medium text-white font-serif">
+            <h2 className="text-5xl font-medium text-ink-strong font-serif">
               {title}
             </h2>
-            <p className="text-sm text-zinc-400">{description}</p>
+            <p className="text-sm text-ink-muted">{description}</p>
           </div>
 
           {actions}
@@ -132,8 +132,6 @@ function DesktopDownloadButton({
   const meta = OS_META[os];
   const available = desktopDownloads[os].filter((v) => v.downloadUrl);
   const buttonVariant = isPrimary ? "default-solid" : "default-soft";
-  // Mac's apple.svg is dark; invert it on the light default-soft buttons.
-  const invertIcon = os === "mac" && !isPrimary;
   const iconSize = getImageDimensions(meta.icon);
 
   const icon = (
@@ -146,11 +144,7 @@ function DesktopDownloadButton({
         sizes="16px"
         // The desktop buttons sit in the page's first section.
         loading="eager"
-        className={
-          invertIcon
-            ? "absolute inset-0 h-full w-full object-contain filter invert"
-            : "absolute inset-0 h-full w-full object-contain"
-        }
+        className="absolute inset-0 h-full w-full object-contain"
       />
     </div>
   );
@@ -253,7 +247,7 @@ function DesktopDownloadButton({
               >
                 <div className="flex flex-col">
                   <span>{variant.label}</span>
-                  <span className="text-xs text-zinc-400">
+                  <span className="text-xs text-ink-muted">
                     {variant.description}
                   </span>
                 </div>
@@ -296,12 +290,12 @@ function DesktopSection() {
         </div>
       }
       extraContent={
-        <div className="flex items-center gap-4 text-sm text-zinc-500">
+        <div className="flex items-center gap-4 text-sm text-ink-faint">
           <Link
             href={GITHUB_RELEASES_BASE}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center gap-1 transition hover:text-zinc-300"
+            className="flex items-center gap-1 transition hover:text-ink-body"
           >
             All releases
             <ArrowRight02Icon className="h-4 w-4" />
@@ -310,7 +304,7 @@ function DesktopSection() {
             href="https://docs.heygaia.io/release-notes"
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center gap-1 transition hover:text-zinc-300"
+            className="flex items-center gap-1 transition hover:text-ink-body"
           >
             Release Notes
             <ArrowRight02Icon className="h-4 w-4" />
@@ -385,12 +379,12 @@ function MobileSection() {
         </div>
       }
       extraContent={
-        <div className="flex items-center gap-4 text-sm text-zinc-500">
+        <div className="flex items-center gap-4 text-sm text-ink-faint">
           <Link
             href="https://docs.heygaia.io/release-notes"
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center gap-1 transition hover:text-zinc-300"
+            className="flex items-center gap-1 transition hover:text-ink-body"
           >
             Release Notes
             <ArrowRight02Icon className="h-4 w-4" />
@@ -415,10 +409,10 @@ function WebSection() {
       description="No download required. Access GAIA directly from your browser."
       actions={<GetStartedButton />}
       extraContent={
-        <div className="flex items-center gap-4 text-sm text-zinc-500">
+        <div className="flex items-center gap-4 text-sm text-ink-faint">
           <Link
             href="/signup"
-            className="flex items-center gap-1 transition hover:text-zinc-300"
+            className="flex items-center gap-1 transition hover:text-ink-body"
           >
             Create your account
             <ArrowRight02Icon className="h-4 w-4" />
@@ -427,7 +421,7 @@ function WebSection() {
             href="https://docs.heygaia.io/release-notes"
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center gap-1 transition hover:text-zinc-300"
+            className="flex items-center gap-1 transition hover:text-ink-body"
           >
             Release Notes
             <ArrowRight02Icon className="h-4 w-4" />
@@ -442,10 +436,10 @@ export default function DownloadPage() {
   return (
     <div className="relative flex min-h-screen w-full flex-col items-center">
       <section className="relative z-10 flex w-full max-w-5xl flex-col items-center gap-4 px-6 pb-8 pt-24 sm:pt-32">
-        <h1 className="text-4xl font-medium text-white sm:text-7xl font-serif mt-8">
+        <h1 className="text-4xl font-medium text-ink-strong sm:text-7xl font-serif mt-8">
           Download GAIA
         </h1>
-        <p className="max-w-xl text-center text-lg text-zinc-400">
+        <p className="max-w-xl text-center text-lg text-ink-muted">
           Available for macOS, Windows and Linux. Choose your platform below.
         </p>
       </section>

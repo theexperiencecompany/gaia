@@ -2,6 +2,7 @@ import type {
   AuthenticatedUserResponse,
   BriefingScheduleState,
   ChannelPreferences,
+  ChatChannelOrder,
   DisconnectPlatformResponse,
   GetPlatformLinksResponse,
   InitiatePlatformConnectResponse,
@@ -35,6 +36,10 @@ export const preferencesApi: PreferencesApi = {
   fetchChannels: () => api.get<ChannelPreferences>(CHANNELS_PATH),
   updateChannel: (channel, enabled) =>
     api.put<ChannelPreferences>(CHANNELS_PATH, { [channel]: enabled }),
+  fetchChatChannelPriority: () =>
+    api.get<ChatChannelOrder>("/user/chat-channel-priority"),
+  updateChatChannelPriority: (priority) =>
+    api.patch<ChatChannelOrder>("/user/chat-channel-priority", { priority }),
   fetchQuietHours: () => api.get<QuietHours>("/user/quiet-hours"),
   updateQuietHours: (hours) =>
     api.patch<QuietHours>("/user/quiet-hours", hours),

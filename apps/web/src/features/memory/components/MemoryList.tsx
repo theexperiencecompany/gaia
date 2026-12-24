@@ -2,6 +2,7 @@
 
 import { InputGroup, Skeleton, TextField } from "@heroui/react";
 import { AiBrain01Icon, PlusSignIcon, Search01Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useMemoryList } from "@shared/settings";
 import { type ReactNode, useCallback, useState } from "react";
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
@@ -105,7 +106,12 @@ export function MemoryList({ onChanged }: Readonly<MemoryListProps>) {
     );
   } else {
     rows = (
-      <div className="overflow-hidden rounded-2xl bg-zinc-800 py-1">
+      <div
+        className={surfaceVariants({
+          pad: "none",
+          className: "overflow-hidden py-1",
+        })}
+      >
         {memories.map((memory) => (
           <MemoryRow
             key={memory.id}
@@ -136,7 +142,7 @@ export function MemoryList({ onChanged }: Readonly<MemoryListProps>) {
         >
           <InputGroup variant="secondary">
             <InputGroup.Prefix>
-              <Search01Icon className="size-4 text-zinc-500" />
+              <Search01Icon className="size-4 text-ink-faint" />
             </InputGroup.Prefix>
             <InputGroup.Input placeholder="Search memories" />
           </InputGroup>
@@ -168,7 +174,7 @@ export function MemoryList({ onChanged }: Readonly<MemoryListProps>) {
 
       {!isSearching && totalPages > 1 && (
         <div className="flex items-center justify-end gap-2">
-          <span className="text-xs text-zinc-500">
+          <span className="text-xs text-ink-faint">
             Page {page} of {totalPages}
           </span>
           <GaiaButton

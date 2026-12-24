@@ -48,7 +48,7 @@ export default function UseCaseDetailLayout({
     workflow.description;
 
   return (
-    <div className="flex min-h-screen w-full justify-center overflow-y-auto pt-34 pb-20 relative z-[1]">
+    <div className="flex min-h-screen w-full justify-center overflow-y-auto pt-34 pb-20 relative z-1">
       {/* max-w-7xl + px matches FinalSection's container so the page content
           and the CTA below it share one edge. */}
       <div className="mx-auto w-full max-w-7xl space-y-5 px-4 sm:px-6">
@@ -63,7 +63,7 @@ export default function UseCaseDetailLayout({
               </h1>
             </div>
             {description && (
-              <p className="text-lg leading-relaxed text-zinc-500 max-w-5xl mt-6">
+              <p className="text-lg leading-relaxed text-ink-faint max-w-5xl mt-6">
                 {description}
               </p>
             )}
@@ -72,7 +72,6 @@ export default function UseCaseDetailLayout({
           <div className="flex items-center gap-3">
             <ShareButton id={slug} />
             <RaisedButton
-              color="#00bbff"
               className="shrink-0"
               onClick={() => {
                 track("use_cases:clicked", {

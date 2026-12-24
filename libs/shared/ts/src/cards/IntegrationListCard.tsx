@@ -15,6 +15,7 @@ import { type ReactNode, useState } from "react";
 import type { SuggestedIntegrationCard } from "../api/generated";
 import { CollapsibleList } from "./CollapsibleList";
 import { IntegrationRow, SuggestedIntegrationRow } from "./IntegrationListRows";
+import { surfaceVariants } from "./surface";
 
 const accordionStyles = accordionVariants({ density: "compact" });
 
@@ -62,7 +63,7 @@ function ListSection({
               <InformationCircleIcon
                 width={18}
                 height={18}
-                className="text-zinc-500"
+                className="text-ink-faint"
               />
             </Hint>
           </Box>
@@ -123,7 +124,11 @@ export function IntegrationListCard({
       label="Integration"
       isCollapsible={true}
     >
-      <Box className="w-full max-w-2xl rounded-3xl bg-zinc-800 p-4 text-white">
+      <Box
+        className={surfaceVariants({
+          className: "w-full max-w-2xl text-ink-strong",
+        })}
+      >
         <Accordion
           allowsMultipleExpanded
           expandedKeys={expandedKeys}
@@ -138,7 +143,7 @@ export function IntegrationListCard({
               count={connected.length}
               tooltip="Your active integrations"
             >
-              <ScrollShadow className="max-h-[150px]">
+              <ScrollShadow className="max-h-37.5">
                 {connected.map((integration) => (
                   <IntegrationRow
                     key={integration.id}
@@ -156,7 +161,7 @@ export function IntegrationListCard({
               count={suggestedIntegrations.length}
               tooltip="Public integrations from the community marketplace"
             >
-              <ScrollShadow className="max-h-[150px] divide-y divide-zinc-700">
+              <ScrollShadow className="max-h-37.5 divide-y divide-line-strong">
                 {suggestedIntegrations.map((suggestion) => (
                   <SuggestedIntegrationRow
                     key={suggestion.id}
@@ -186,7 +191,7 @@ export function IntegrationListCard({
               count={notConnected.length}
               tooltip="Integrations provided natively by GAIA"
             >
-              <ScrollShadow className="max-h-[200px]">
+              <ScrollShadow className="max-h-50">
                 {notConnected.map((integration) => (
                   <IntegrationRow
                     key={integration.id}
