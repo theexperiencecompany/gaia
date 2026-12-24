@@ -39,12 +39,16 @@ export function OfferSheet({
   return (
     <View style={styles.root} testID={testID}>
       <ScrollView
-        contentContainerStyle={[styles.content, isCentered && styles.centered]}
+        contentContainerStyle={[
+          styles.content,
+          isCentered && styles.centered,
+          footer && isCentered ? styles.evened : null,
+        ]}
         showsVerticalScrollIndicator={false}
       >
         {children}
         <FooterSpacer {...space} />
-        {footer && !isCentered ? <View style={styles.clearOfFade} /> : null}
+        {footer ? <View style={styles.clearOfFade} /> : null}
       </ScrollView>
       <EdgeFade edge="top" height={TOP_SPACE} />
       <View style={styles.close}>
@@ -66,6 +70,8 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   content: { flexGrow: 1, paddingTop: TOP_SPACE, paddingHorizontal: GUTTER },
   clearOfFade: { height: HIDING_FADE },
+  /** As much above as the fade takes below, so a short answer keeps its middle. */
+  evened: { paddingTop: TOP_SPACE + HIDING_FADE },
   centered: { justifyContent: "center" },
   close: { position: "absolute", top: 16, right: 16 },
 });

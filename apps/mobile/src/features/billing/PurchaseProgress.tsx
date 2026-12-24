@@ -141,7 +141,7 @@ export function PurchaseProgress({ phase, onDone }: PurchaseProgressProps) {
           <Text
             accessibilityRole="link"
             style={styles.link}
-            onPress={() => router.push(link.to)}
+            onPress={() => router.replace(link.to)}
           >
             {link.label}
           </Text>
@@ -172,6 +172,7 @@ const styles = StyleSheet.create({
     color: colors.accent,
     fontFamily: fonts.medium,
     fontSize: 16,
+    textAlign: "center",
     paddingVertical: 12,
     paddingHorizontal: 20,
   },
