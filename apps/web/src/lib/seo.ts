@@ -549,16 +549,25 @@ export function generateProductSchema(): WithContext<SoftwareApplication> {
 /**
  * Generate Article/BlogPosting structured data (JSON-LD)
  */
-export function generateArticleSchema(
-  title: string,
-  description: string,
-  url: string,
-  image: string,
-  publishedDate: string,
-  modifiedDate: string,
-  authors: readonly PersonProfile[],
-  category?: string,
-): WithContext<Article> {
+export function generateArticleSchema({
+  title,
+  description,
+  url,
+  image,
+  publishedDate,
+  modifiedDate,
+  authors,
+  category,
+}: Readonly<{
+  title: string;
+  description: string;
+  url: string;
+  image: string;
+  publishedDate: string;
+  modifiedDate: string;
+  authors: readonly PersonProfile[];
+  category?: string;
+}>): WithContext<Article> {
   return {
     "@context": "https://schema.org",
     "@type": "BlogPosting",

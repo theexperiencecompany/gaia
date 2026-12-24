@@ -52,7 +52,7 @@ export class CLIStore extends EventEmitter {
     data: {},
     inputRequest: null,
   };
-  private pendingAnswers: PendingAnswers = {};
+  private readonly pendingAnswers: PendingAnswers = {};
   /** Ends the pending wait with the run's error, so no flow carries on past it. */
   private rejectPending: ((error: Error) => void) | null = null;
   private emitTimer: ReturnType<typeof setTimeout> | null = null;

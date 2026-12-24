@@ -254,18 +254,29 @@ function WebsitePreview({
   );
 }
 
-function buildTooltipContent(
-  href: string,
-  isLoading: boolean,
-  error: unknown,
-  metadata: UrlMetadata | null | undefined,
-  isStreaming: boolean | undefined,
-  failedUrls: Set<string>,
-  imageLoading: boolean,
-  onImageLoad: () => void,
-  onImageError: (url: string) => void,
-  target: LinkTarget,
-): ReactNode {
+function AnchorPreview({
+  href,
+  isLoading,
+  error,
+  metadata,
+  isStreaming,
+  failedUrls,
+  imageLoading,
+  onImageLoad,
+  onImageError,
+  target,
+}: Readonly<{
+  href: string;
+  isLoading: boolean;
+  error: unknown;
+  metadata: UrlMetadata | null | undefined;
+  isStreaming: boolean | undefined;
+  failedUrls: Set<string>;
+  imageLoading: boolean;
+  onImageLoad: () => void;
+  onImageError: (url: string) => void;
+  target: LinkTarget;
+}>) {
   if (isEmailHref(href)) {
     if (isLoading) return <EmailPreviewSkeleton />;
     return (
