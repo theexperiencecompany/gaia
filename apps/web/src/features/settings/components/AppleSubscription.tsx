@@ -25,15 +25,19 @@ export function AppleSubscription({ status }: AppleSubscriptionProps) {
 
   return (
     <SettingsPage>
-      <div className={surfaceVariants({
+      <div
+        className={surfaceVariants({
           tone: "panel",
           pad: "none",
           className: "px-5 py-4",
-        })}>
+        })}
+      >
         <div className="flex items-start justify-between">
           <div>
             <p className="text-xs font-medium text-ink-faint">Current Plan</p>
-            <p className="mt-1 text-2xl font-semibold text-ink-strong">GAIA Pro</p>
+            <p className="mt-1 text-2xl font-semibold text-ink-strong">
+              GAIA Pro
+            </p>
           </div>
           <Chip
             color={summary.statusColor}
