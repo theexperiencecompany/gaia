@@ -33,7 +33,7 @@ def _output(*command: str) -> str:
 def main(argv: list[str]) -> None:
     """Replace this process with ty on the files the commit reaches."""
     if not argv:
-        raise SystemExit("ty_commit.py: name the staged files (ty given none checks the whole repo)")
+        raise SystemExit("ty_commit.py: name the staged files; with none, ty checks the whole repo")
     staged = {Path(arg).resolve().relative_to(ROOT).as_posix() for arg in argv}
     if _output("git", "diff", "--cached", "--name-only", "--diff-filter=D", "--", f"{API}/*.py"):
         # The import graph no longer says who imported a deleted file.
