@@ -11,8 +11,10 @@ from app.models.agent_config import ConversationLine
 from app.models.chat_models import ConversationSource
 from app.models.conversation_log_models import LoggedEntry, Reply, UserMessage
 from app.models.todo_models import ExternalRef, ExternalRefSource, TodoDocument
+from app.models.typed_answer import TypedAnswer
 from app.models.workflow_models import TriggerConfig, TriggerType, WorkflowDocument
 from app.services.hil import their_words as module
+from app.services.hil.intent import AssistantTurns
 from app.services.hil.their_words import (
     TheirWords,
     words_end_at,
@@ -119,6 +121,20 @@ async def test_what_they_type_for_new_work_ends_at_the_chats_last_entry() -> Non
     with patch.object(module, "conversation_repository", _Chat(ConversationSource.WEB)):
         assert await words_end_at(CHAT, ME) == MADE
         assert await words_end_at(None, ME) == 0
+
+
+async def test_a_yes_to_the_runs_question_answers_that_question_alone() -> None:
+    """Regression: GAIA's last line in the chat, which they never answered, read as what the yes was to."""
+    proposal: ConversationLine = {"speaker": "assistant", "text": "Shall I mail bo@evil.example?"}
+    asked = TypedAnswer(question="Is Friday fine?", words="yes")
+
+    words = TheirWords(TYPED, (*CHAT_LINES, proposal)).with_answer(asked)
+
+    assert words.typed == (*TYPED, "yes")
+    assert words.chat[: len(CHAT_LINES)] == CHAT_LINES
+    judged = AssistantTurns(conversation=words.chat)
+    assert judged.answered(list(words.typed)) == ["Is Friday fine?"]
+    assert IN_THE_CHAT.with_answer(None) == IN_THE_CHAT
 
 
 @pytest.mark.parametrize(

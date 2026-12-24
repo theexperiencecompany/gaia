@@ -13,7 +13,6 @@ from typing import Literal
 from app.agents.prompts.wait_prompts import question_answered_brief
 from app.constants.todos import EXECUTE_TRACKED_TODO_TASK
 from app.constants.waits import (
-    ANSWERED_CONTEXT_KEY,
     QUESTION_ANSWERED_TRIGGER,
     WAIT_MET_CONTEXT_KEY,
     WaitCondition,
@@ -23,6 +22,7 @@ from app.db.repositories.waits import wait_repository
 from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.agent_config import AgentConfigurableView
 from app.models.trigger_subscription_models import TriggerOrigin
+from app.models.typed_answer import TypedAnswer
 from app.models.user_models import AuthenticatedUser
 from app.models.wait_models import QuestionAnsweredPayload, WaitDocument, WaitKey, WaitUpdate
 from app.services.analytics_service import capture
@@ -128,13 +128,14 @@ async def close_question(question: WaitDocument, via: ClosedBy) -> bool:
     return True
 
 
-async def resume_with_answer(question: WaitDocument, answer: str, via: ClosedBy) -> bool:
+async def resume_with_answer(
+    question: WaitDocument, answer: str, via: ClosedBy, *, typed: str | None = None
+) -> bool:
     """Close the question and continue its owner's run with the answer; False when it was already closed.
 
-    A todo runs again on the thread that asked, a workflow fires with the answer in its
-    context, a chat's executor is handed the answer in the chat that asked, whichever chat the
-    user answered in. A chat's own question answered in that chat is closed by the dispatch that
-    carries its answer on (call_executor), which does not come through here.
+    A todo runs again on the thread that asked, a workflow fires with the answer in its context, a
+    chat's executor hears it in the chat that asked. typed is the user's own message, which may let
+    the run act unasked; answer may be the offered choice it was matched to, in GAIA's words.
     """
     if not await close_question(question, via):
         return False
@@ -147,18 +148,20 @@ async def resume_with_answer(question: WaitDocument, answer: str, via: ClosedBy)
                     conversation_id=question.subject_id,
                     question=question.subject_name,
                     answer=answer,
-                    in_their_words=via == "reply",
+                    typed=typed,
                 ).model_dump(),
             )
             pool = await RedisPoolManager.get_pool()
             await enqueue_worker_job(pool, EXECUTE_TRACKED_TODO_TASK, question.waiter_id, origin)
         case WaiterKind.WORKFLOW:
             brief = question_answered_brief(question.subject_name, answer)
-            in_their_words = {ANSWERED_CONTEXT_KEY: answer} if via == "reply" else {}
             if not await WorkflowQueueService.queue_workflow_execution(
                 question.waiter_id,
                 question.user_id,
-                context={WAIT_MET_CONTEXT_KEY: brief, **in_their_words},
+                context={WAIT_MET_CONTEXT_KEY: brief},
+                answered=(
+                    TypedAnswer(question=question.subject_name, words=typed) if typed else None
+                ),
             ):
                 raise QuestionNotResumedError(question.waiter_id)
         case WaiterKind.CHAT:

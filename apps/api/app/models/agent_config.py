@@ -21,6 +21,7 @@ from app.constants.notifications import ProactiveMessageClass
 from app.constants.workflows import WorkflowDelivery
 from app.models.legacy_delivery import LEGACY_RUN_NOTIFY_KEY, delivery_from_legacy_flag
 from app.models.presence_models import PresenceSnapshot
+from app.models.typed_answer import TypedAnswer
 from app.utils.timezone import Timezone, TimezoneSource, ValidTimezone
 from shared.py.analytics.catalog.attribution import Actor
 from shared.py.analytics.context import AnalyticsContext, current_analytics_context
@@ -171,7 +172,7 @@ class AgentConfigurable(TypedDict, total=False):
     apps_read_only: bool
     #: What the user typed when a question of this run's was answered: theirs for this run, over
     #: its pauses and approvals, and for no later one.
-    answered: str
+    answered: TypedAnswer
     subagent_id: str | None
     #: Shared VFS session, held constant across the executor and the
     #: subagents it spawns so all resolve paths against one workspace.
@@ -294,7 +295,7 @@ class AgentConfigurableView(BaseModel):
     plan_type: str | None = None
     workflow_id: str | None = None
     apps_read_only: bool = False
-    answered: str | None = None
+    answered: TypedAnswer | None = None
     workflow_title: str = ""
     workflow_delivery: WorkflowDelivery = WorkflowDelivery.NOW
     workflow_message_class: ProactiveMessageClass = ProactiveMessageClass.ROUTINE

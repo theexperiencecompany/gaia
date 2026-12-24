@@ -425,6 +425,8 @@ class TrackedTodoService:
         canvas_content = _with_ownership(canvas_content, done_when, evidence)
         if problems := canvas_problems(canvas_content):
             raise CanvasShapeError(problems)
+        # Read before the insert: a failure after it leaves a to-do without its files behind.
+        worded_through = await words_end_at(source_conversation_id, user_id)
         result = await TodoService.create_todo(
             todo, user_id, external_ref=external_ref, parent_todo_id=parent_todo_id
         )
@@ -456,7 +458,7 @@ class TrackedTodoService:
                 activity_content=activity_content,
                 log_content=log_content,
                 source_conversation_id=source_conversation_id,
-                worded_through_seq=await words_end_at(source_conversation_id, user_id),
+                worded_through_seq=worded_through,
                 waiting_on=schedule.waiting_on,
             ),
         )

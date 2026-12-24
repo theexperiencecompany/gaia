@@ -15,7 +15,7 @@ from app.constants.error_codes import BRIEFS_OFF
 from app.constants.notifications import NotificationChannel
 from app.constants.public_pages import PUBLIC_LIST_CACHE_PREFIXES, PublicPageDomain
 from app.constants.trigger_gates import GateAuthor
-from app.constants.waits import ANSWERED_CONTEXT_KEY, WaitCondition
+from app.constants.waits import WaitCondition
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.errors import AlreadyExistsError
@@ -1792,7 +1792,7 @@ class TestExecuteWorkflow:
         mock_get.return_value = wf
         mock_touch.return_value = _make_workflow_doc(wf)
 
-        request = WorkflowExecutionRequest(context={"key": "value", ANSWERED_CONTEXT_KEY: "yes"})
+        request = WorkflowExecutionRequest(context={"key": "value"})
         result = await WorkflowService.execute_workflow(WORKFLOW_ID, request, USER_ID)
 
         assert isinstance(result, WorkflowExecutionResponse)
@@ -1800,8 +1800,6 @@ class TestExecuteWorkflow:
         assert result.message == "Workflow execution started"
         context = last_await(mock_queue).args[2]
         assert context["key"] == "value"
-        # Only an answer to a question this workflow asked may say the user typed it.
-        assert ANSWERED_CONTEXT_KEY not in context
 
     @patch(
         "app.services.workflow.service.WorkflowService.get_workflow",

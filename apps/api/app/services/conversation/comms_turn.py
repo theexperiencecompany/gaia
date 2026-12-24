@@ -77,9 +77,11 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
         mode: Literal["interactive", "background"] = "interactive"
         if fired is not None:
             user, mode = user.with_timezone(fired.timezone), "background"
-        answered = fired.trigger.answered if fired else None
+        answered = fired.trigger.answered_in_their_words if fired else None
         their_words = (
-            await words_for_workflow(fired.workflow.id, claim.user_id) if fired else TheirWords()
+            (await words_for_workflow(fired.workflow.id, claim.user_id)).with_answer(answered)
+            if fired
+            else TheirWords()
         )
         source = await _reply_surface(claim, said)
         pinned = next((message for message in reversed(said) if message.selected_tool), None)
@@ -130,9 +132,7 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
                 execution_mode=mode,
                 source=source.value,
                 user_messages=(
-                    [*their_words.typed, *([answered] if answered else [])]
-                    if fired
-                    else recent_user_messages(before, texts)
+                    list(their_words.typed) if fired else recent_user_messages(before, texts)
                 ),
                 recent_conversation=(
                     list(their_words.chat) if fired else recent_conversation(before, texts)
