@@ -92,6 +92,7 @@ _LINE = inspect(TaskChecklistItemRow).columns
 _AFTER_ITS_OWN = 1000
 _NOTE = inspect(TaskDocumentRow).columns
 _USER = inspect(UserRow).columns
+_MAIL_THREAD = inspect(TaskMailThreadRow).columns
 _CURSOR = inspect(TaskMailCursorRow).columns
 _ASKED = inspect(TaskAskedOnceRow).columns
 
@@ -641,7 +642,7 @@ class TaskRepository(UserScopedPostgresRepository[TaskDocument, TaskUpdate]):
         return MailThread(
             **{name: row[name] for name in MailThread.model_fields if name != "draft"},
             # Its ids are there together or not at all.
-            draft=SavedDraft.model_validate(draft) if row["draft_id"] else None,
+            draft=SavedDraft.model_validate(draft) if row[_MAIL_THREAD.draft_id] else None,
         )
 
     async def keep_mail_thread(self, task_id: str, thread: MailThread) -> None:
