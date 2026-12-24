@@ -33,7 +33,7 @@
     "electron-updater": "^6.8.9",
     "electron-vite": "^5.0.0",
     "typescript": "^7.0.2",
-    "vite": "^7.3.7",
+    "vite": "^7.3.8",
     "vitest": "^5.0.5",
     "ws": "^8.23.1",
     "zod": "^4.6.7"

@@ -228,6 +228,18 @@ class TaskUpdateRequest(BaseModel):
     seen_run_id: str | None = None
 
 
+class TaskSnoozeRequest(BaseModel):
+    """Which ring of a reminder to put off."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    notification_id: Annotated[
+        str,
+        StringConstraints(min_length=1),
+        Field(description="The notification the reminder arrived as"),
+    ]
+
+
 class TaskAnswerRequest(BaseModel):
     """The user's reply to what GAIA asked about a task."""
 

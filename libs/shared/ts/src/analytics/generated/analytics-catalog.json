@@ -8934,6 +8934,26 @@
       }
     },
     {
+      "event": "task:reminder_snoozed",
+      "class": "TaskReminderSnoozed",
+      "owner": "server",
+      "domain": "task",
+      "description": "A user asked for a reminder that just rang again an hour later.",
+      "previous_names": [
+        "reminder:snoozed"
+      ],
+      "budget_per_user_day": 50,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A user asked for a reminder that just rang again an hour later.",
+        "properties": {},
+        "title": "TaskReminderSnoozed",
+        "type": "object"
+      }
+    },
+    {
       "event": "task:result_delivered",
       "class": "TaskResultDelivered",
       "owner": "server",

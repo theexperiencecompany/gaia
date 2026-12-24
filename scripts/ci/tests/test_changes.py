@@ -662,3 +662,25 @@ def test_a_dispatch_against_a_base_checks_only_what_the_branch_reaches(
 
 def test_a_dispatch_with_no_base_checks_everything(repo: Path, tmp_path: Path) -> None:
     assert _affected(repo, tmp_path, CI_EVENT="workflow_dispatch") == "--all"
+
+
+@pytest.mark.parametrize(
+    ("env", "starts"),
+    [
+        pytest.param({}, False, id="names-nothing"),
+        pytest.param({"QUEUE_BASE_REF": "master"}, False, id="names-only-a-base"),
+        pytest.param({"ONLY_CHECKS": '["scan"]'}, False, id="no-base-to-diff-against"),
+        pytest.param({"ONLY_CHECKS": '["scan"]', "QUEUE_BASE_REF": "master"}, True, id="named"),
+        pytest.param({"ALL_CHECKS": "true"}, True, id="asks-for-everything"),
+        pytest.param({"ALL_CHECKS": "false"}, False, id="the-input-left-at-its-default"),
+    ],
+)
+def test_a_manual_run_names_the_checks_it_needs(
+    repo: Path, env: dict[str, str], starts: bool
+) -> None:
+    """Full runs by hand took 62% of all machine time, and merges waited for machines."""
+    proc = _run(repo, "manual-scope", **env)
+
+    assert (proc.returncode == 0) is starts, proc.stdout
+    if not starts:
+        assert "-f base=master" in proc.stdout

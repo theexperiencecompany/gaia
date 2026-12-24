@@ -152,6 +152,7 @@ export type ServerEventName =
   | "task:published"
   | "task:ran"
   | "task:reminder_rang"
+  | "task:reminder_snoozed"
   | "task:result_delivered"
   | "task:template_copied"
   | "task:trigger_fired"
@@ -1625,6 +1626,11 @@ export interface EventProperties {
     "task_id": string;
     "destination"?: "chat_app" | "in_app";
     "destination_basis"?: "priority" | "no_chat_app";
+  };
+  "task:reminder_snoozed": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
   };
   "task:result_delivered": {
     "actor": "user" | "staff" | "agent";
