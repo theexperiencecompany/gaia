@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeIntegration, MakeUser
+from tests.contracts.postgres.task_world import Find, finds_only_these
 from tests.helpers import connect_postgres_app
 
 from app.constants.task_work import InboxDeskAsk
@@ -58,18 +57,6 @@ async def _make(**fields: object) -> str:
     given = {"title": "Task", "user_id": ME, "assignee": TaskAssignee.USER, "created_at": NOW}
     task = TaskDocument.model_validate({"id": new_object_id(), **given, **fields})
     return (await tasks.create(task)).id
-
-
-@dataclass(frozen=True)
-class Find:
-    """One read: the tasks it finds, in its order, and how a task just like the first can miss it."""
-
-    read: Callable[[int], Awaitable[list[TaskDocument]]]
-    finds: list[Mapping[str, object]]
-    misses: list[Mapping[str, object]]
-    #: The read takes only so many, the first of its order.
-    is_limited: bool = False
-    has_order: bool = True
 
 
 def _due(at: datetime) -> dict[str, object]:
@@ -205,17 +192,7 @@ READS = {
 
 @pytest.mark.parametrize("find", READS.values(), ids=READS)
 async def test_a_read_finds_what_its_name_says_and_nothing_like_it(find: Find) -> None:
-    for miss in find.misses:
-        await _make(title=f"not when {miss}"[:200], **{**find.finds[0], **miss})
-    # Made in the other order, so an order it did not ask for shows.
-    wanted = [await _make(title="found", **each) for each in reversed(find.finds)][::-1]
-
-    found = await find.read(100)
-    assert {task.title for task in found} == {"found"}
-    ids = [task.id for task in found]
-    assert ids == wanted if find.has_order else sorted(ids) == sorted(wanted)
-    if find.is_limited:
-        assert [task.id for task in await find.read(1)] == wanted[:1]
+    await finds_only_these(find, _make)
 
 
 async def test_the_count_of_what_they_made_leaves_out_what_gaia_set_up() -> None:

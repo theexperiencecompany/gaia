@@ -52,9 +52,11 @@ class TaskTemplateRepository(PostgresRepository[TaskTemplateDocument, TaskTempla
         """Return the templates with any of these lower-case words in their title or summary."""
         if not words:
             return []
-        said = func.lower(TaskTemplateRow.title + " " + TaskTemplateRow.summary)
+        said = (func.lower(TaskTemplateRow.title), func.lower(TaskTemplateRow.summary))
         return await self._find(
-            or_(*(func.strpos(said, word) > 0 for word in words)), sort=_ORDER, limit=limit
+            or_(*(func.strpos(part, word) > 0 for part in said for word in words)),
+            sort=_ORDER,
+            limit=limit,
         )
 
     async def by_reference(self, reference: str) -> TaskTemplateDocument | None:
@@ -83,11 +85,9 @@ class TaskTemplateRepository(PostgresRepository[TaskTemplateDocument, TaskTempla
             select(
                 TaskTemplateAppRow.template_id, IntegrationRow.integration_id, IntegrationRow.name
             )
-            .join(
-                IntegrationRow, IntegrationRow.integration_id == TaskTemplateAppRow.integration_id
-            )
+            .join(IntegrationRow)
             .where(TaskTemplateAppRow.template_id.in_(sorted(template_ids)))
-            .order_by(TaskTemplateAppRow.template_id, TaskTemplateAppRow.position)
+            .order_by(TaskTemplateAppRow.position)
         )
         found: dict[str, list[tuple[str, str]]] = {}
         for row in rows:

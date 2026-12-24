@@ -71,9 +71,10 @@ class TaskRunRepository(UserScopedPostgresRepository[TaskRunDocument, TaskRunUpd
         """Return each task's newest run and how many it has had, one index lookup a task."""
         if not task_ids:
             return {}
-        wanted = values(column("task_id", Text), name="wanted").data(
-            [(task_id,) for task_id in sorted(task_ids)]
-        )
+        # pragma: no mutate start — names inside one statement, read by nothing else
+        named = values(column("task_id", Text), name="wanted")
+        # pragma: no mutate end
+        wanted = named.data([(task_id,) for task_id in sorted(task_ids)])
         mine = (TaskRunRow.task_id == wanted.c.task_id, TaskRunRow.user_id == user_id)
         newest = lateral(
             select(
@@ -86,8 +87,8 @@ class TaskRunRepository(UserScopedPostgresRepository[TaskRunDocument, TaskRunUpd
             .where(*mine)
             .order_by(TaskRunRow.started_at.desc())
             .limit(1)
-        ).alias("newest")
-        counted = lateral(select(func.count().label("run_count")).where(*mine)).alias("counted")
+        )
+        counted = lateral(select(func.count().label("run_count")).where(*mine))
         rows = await self._rows(
             select(wanted.c.task_id, newest, counted.c.run_count).select_from(
                 wanted.join(newest, true()).join(counted, true())
@@ -109,8 +110,8 @@ class TaskRunRepository(UserScopedPostgresRepository[TaskRunDocument, TaskRunUpd
 
     async def count_by_day(self, user_id: str, day_starts: Sequence[datetime]) -> RunsPerDay:
         """Return how many runs of the user's tasks worked and failed on each day."""
-        day = day_of(TaskRunRow.started_at, day_starts).label("day")
-        count = func.count().label("count")
+        day = day_of(TaskRunRow.started_at, day_starts).label(None)
+        count = func.count()
         rows = await self._rows(
             select(day, TaskRunRow.status, count)
             .where(
@@ -191,12 +192,14 @@ class TaskRunRepository(UserScopedPostgresRepository[TaskRunDocument, TaskRunUpd
     async def lost(self, now: datetime, *, limit: int) -> list[TaskRunDocument]:
         """Return the live runs whose worker has gone quiet."""
         return await self._find(
-            TaskRunRow.lease_expires_at < now, sort=[("lease_expires_at", 1)], limit=limit
+            TaskRunRow.lease_expires_at < now, sort=[("lease_expires_at", ASCENDING)], limit=limit
         )
 
     async def due_retries(self, now: datetime, *, limit: int) -> list[TaskRunDocument]:
         """Return the failed runs whose next try has come."""
-        return await self._find(TaskRunRow.retry_at <= now, sort=[("retry_at", 1)], limit=limit)
+        return await self._find(
+            TaskRunRow.retry_at <= now, sort=[("retry_at", ASCENDING)], limit=limit
+        )
 
     async def drop_retry(self, task_id: str) -> None:
         """Forget a task's waiting retry: something newer runs, or nothing should."""

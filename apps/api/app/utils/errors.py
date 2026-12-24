@@ -188,7 +188,7 @@ class OwnerNotFoundError(AppError):
     def __init__(self, owner_id: str | None) -> None:
         super().__init__(
             message="The owner is not a GAIA user",
-            why="only a user may own a todo or workflow or have an agent act for them; "
+            why="only a user may own a task or have an agent act for them; "
             "the template owner owns templates and never acts",
             status_code=HTTPStatus.FORBIDDEN,
             code="owner_not_a_user",

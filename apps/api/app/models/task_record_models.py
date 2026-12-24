@@ -36,7 +36,9 @@ def moment_of(said: str, now: datetime, zone: tzinfo) -> datetime:
 
 def _is_a_moment(said: str) -> str:
     try:
+        # pragma: no mutate start — only whether it reads as a time counts, from whatever now
         moment_of(said, datetime.now(UTC), UTC)
+        # pragma: no mutate end
     except ValueError as unreadable:
         raise ValueError(f"'{said}' is not a time. {FUTURE_TIME_FORMAT_HINT}") from unreadable
     return said

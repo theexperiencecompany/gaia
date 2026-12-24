@@ -40,8 +40,10 @@ async def listen_for_new_mail(task: TaskDocument, draft: SavedDraft | None) -> N
 async def follow_new_mail(task: TaskDocument, kept: MailThread | None, zone_name: str) -> None:
     """Follow the thread of a mail the user has sent, as a task of its own."""
     draft = kept.draft if kept is not None else None
+    # pragma: no mutate start — unreachable: what stands as sent is a draft with a thread of its own
     if draft is None or draft.draft_thread_id is None:
         raise ValueError(f"task {task.id} had no new mail waiting to be sent")
+    # pragma: no mutate end
     await open_thread(
         task.user_id,
         ExternalRef(
