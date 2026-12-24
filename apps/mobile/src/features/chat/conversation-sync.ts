@@ -92,7 +92,7 @@ export function useConversationListSync() {
 
   return {
     isLoading: pages.isLoading,
-    hasFailed: pages.isError,
+    error: pages.error,
     isRefreshing,
     refresh,
     loadMore,

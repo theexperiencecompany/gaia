@@ -11,6 +11,8 @@ import { useFollowEnd } from "@/features/chat/hooks/useFollowEnd";
 import { useMessageMenu } from "@/features/chat/hooks/useMessageMenu";
 import { NewChatPage } from "@/features/chat/new-chat/NewChatPage";
 import type { NewChat } from "@/features/chat/new-chat/useNewChat";
+import { GaiaNote } from "@/features/mascot/notes/GaiaNote";
+import { failureNote } from "@/features/mascot/notes/notes";
 import {
   FloatingFooter,
   type FooterSpace,
@@ -23,11 +25,14 @@ import { colors, fonts } from "@/ui/theme";
 import { AiMessage } from "./AiMessage";
 import { Composer } from "./Composer";
 import type { ChatListRow } from "./chat-rows";
+import type { EmptyChat } from "./empty-chat";
 import { UserBubble } from "./UserBubble";
 
 export interface ChatThreadProps {
   rows: readonly ChatListRow[];
-  emptyMode: "new" | "loading";
+  emptyMode: EmptyChat;
+  /** Why it did not come, and the way to ask again. */
+  failure?: { error: unknown; onRetry: () => void };
   draft: string;
   onChangeDraft: (text: string) => void;
   onSend: () => void;
@@ -45,6 +50,7 @@ export interface ChatThreadProps {
 export function ChatThread({
   rows,
   emptyMode,
+  failure,
   draft,
   onChangeDraft,
   onSend,
@@ -179,6 +185,14 @@ export function ChatThread({
       {emptyMode === "loading" && !hasRows ? (
         <View style={styles.center}>
           <ActivityIndicator color={colors.textMuted} />
+        </View>
+      ) : emptyMode === "failed" && !hasRows ? (
+        <View style={styles.center}>
+          <GaiaNote
+            testID="chat-failed"
+            {...failureNote(failure?.error)}
+            action={failure && { label: "Try again", onPress: failure.onRetry }}
+          />
         </View>
       ) : hasRows ? (
         <FlashList

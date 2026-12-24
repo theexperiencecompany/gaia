@@ -94,7 +94,7 @@ export function OnboardingFlow({
   );
   // The last thing they see here is GAIA; the chat has it come from that very place.
   useEffect(() => {
-    if (step === "chat") leaveFrom(layout.gaia);
+    if (step === "chat") leaveFrom(layout.gaia, true);
   }, [step, layout]);
   const { travel } = useMotion();
   const { actor, react } = useGaia(step, flow.isReady, layout);

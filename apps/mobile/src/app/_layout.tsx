@@ -32,6 +32,9 @@ import { queryClient } from "@/lib/query-client";
 import { useSessionStore } from "@/lib/session";
 import { colors } from "@/ui/theme";
 
+/** What stands in for any screen that breaks. */
+export { CrashScreen as ErrorBoundary } from "@/components/CrashScreen";
+
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
 SystemUI.setBackgroundColorAsync(colors.bg).catch(() => undefined);
 

@@ -33,6 +33,7 @@ import { ChatDrawer } from "./chat/ChatDrawer";
 import { ChatSidebar } from "./chat/ChatSidebar";
 import { ChatStage } from "./chat/ChatStage";
 import { composeChatRows, withWorkingLine } from "./chat/chat-rows";
+import { emptyChat } from "./chat/empty-chat";
 
 function showConversation(id: string | null): void {
   conversationActions.open(id).catch((error: unknown) => {
@@ -130,6 +131,12 @@ export function ChatScreen() {
     setDraft("");
   };
 
+  const handleAskGaia = (question: string) => {
+    handleNewChat();
+    setDraft(question);
+    requestAnimationFrame(() => inputRef.current?.focus());
+  };
+
   const handleSelectChat = (id: string) => {
     Keyboard.dismiss();
     showConversation(id);
@@ -148,8 +155,7 @@ export function ChatScreen() {
   if (!session) return null;
 
   const isNewChat = activeId === null;
-  const loadingConversation =
-    !isNewChat && rows.length === 0 && opened.isLoading;
+  const emptyMode = emptyChat(isNewChat, opened);
 
   return (
     <ChatDrawer
@@ -162,12 +168,15 @@ export function ChatScreen() {
           onSelectChat={handleSelectChat}
           onNewChat={handleNewChat}
           onClose={() => setDrawerOpen(false)}
+          isOpen={drawerOpen}
+          onAskGaia={handleAskGaia}
         />
       }
     >
       <ChatStage
         rows={rows}
-        emptyMode={loadingConversation ? "loading" : "new"}
+        emptyMode={emptyMode}
+        failure={{ error: opened.error, onRetry: () => void opened.refetch() }}
         draft={draft}
         onChangeDraft={setDraft}
         onSend={handleSend}
