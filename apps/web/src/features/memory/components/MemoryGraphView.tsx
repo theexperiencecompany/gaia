@@ -82,7 +82,7 @@ export function MemoryGraphView() {
         if (!cancelled) setLoading(false);
       }
     };
-    fetchGraph();
+    void fetchGraph();
     return () => {
       cancelled = true;
     };

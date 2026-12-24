@@ -39,7 +39,7 @@ interface OptionItem {
 export function LinearSettings({
   triggerConfig,
   onConfigChange,
-}: TriggerSettingsProps) {
+}: Readonly<TriggerSettingsProps>) {
   const { integrations } = useIntegrations();
   const config = triggerConfig as LinearConfig;
   const triggerData = config.trigger_data;

@@ -20,10 +20,7 @@ interface DateStripProps {
   dates: Date[];
   selectedDate: Date;
   onDateSelect?: (date: Date) => void;
-  daysToShow?: number;
   columnVirtualizer: Virtualizer<HTMLDivElement, Element>;
-  isLoadingPast?: boolean;
-  isLoadingFuture?: boolean;
 }
 
 export const DateStrip: React.FC<DateStripProps> = ({

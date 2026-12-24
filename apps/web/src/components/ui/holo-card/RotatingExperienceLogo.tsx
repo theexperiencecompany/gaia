@@ -19,7 +19,7 @@ export function RotatingExperienceLogo({
   size = 88,
   text = DEFAULT_TEXT,
   durationSec = 22,
-}: RotatingExperienceLogoProps) {
+}: Readonly<RotatingExperienceLogoProps>) {
   const reactId = useId();
   const pathId = `holoRingPath${reactId}`.replace(/:/g, "");
 

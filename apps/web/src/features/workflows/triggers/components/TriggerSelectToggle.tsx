@@ -21,7 +21,7 @@ export function TriggerSelectToggle({
   tagInputProps,
   searchConfig,
   allowManualInput = true,
-}: TriggerSelectToggleProps) {
+}: Readonly<TriggerSelectToggleProps>) {
   const [useManualInput, setUseManualInput] = useState(false);
 
   const {

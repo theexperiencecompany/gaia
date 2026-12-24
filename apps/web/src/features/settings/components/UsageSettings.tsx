@@ -37,7 +37,7 @@ export default function UsageSettings() {
   );
 }
 
-function UsageError({ onRetry }: { onRetry: () => void }) {
+function UsageError({ onRetry }: Readonly<{ onRetry: () => void }>) {
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col items-center gap-3 rounded-2xl bg-zinc-900/60 p-10 text-center">
       <p className="text-sm font-medium text-zinc-200">

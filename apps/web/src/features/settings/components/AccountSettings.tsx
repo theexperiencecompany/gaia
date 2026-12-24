@@ -28,9 +28,9 @@ import type { ModalAction } from "./SettingsMenu";
 
 export default function AccountSection({
   setModalAction,
-}: {
+}: Readonly<{
   setModalAction: React.Dispatch<React.SetStateAction<ModalAction | null>>;
-}) {
+}>) {
   const user = useCurrentUser();
   const queryClient = useQueryClient();
   const [isEditing, setIsEditing] = useState(false);

@@ -61,7 +61,7 @@ interface KeyboardShortcutsProviderProps {
  */
 export default function KeyboardShortcutsProvider({
   children,
-}: KeyboardShortcutsProviderProps) {
+}: Readonly<KeyboardShortcutsProviderProps>) {
   const router = useRouter();
   const pathname = usePathname();
   const [isModalOpen, setIsModalOpen] = useState(false);

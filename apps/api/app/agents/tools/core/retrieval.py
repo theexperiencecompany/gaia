@@ -20,7 +20,6 @@ from typing import (
     NotRequired,
     TypeAlias,
     TypedDict,
-    Union,
     cast,
 )
 
@@ -446,7 +445,7 @@ class ScoredToolHit(TypedDict):
 
 
 # One search-fan-out entry: the store's SearchItems, or the public-integration hits.
-SearchTaskResult: TypeAlias = Union[list[SearchItem], list[PublicIntegrationSearchHit]]
+SearchTaskResult: TypeAlias = list[SearchItem] | list[PublicIntegrationSearchHit]
 
 
 class _SubagentPointerValue(TypedDict, total=False):

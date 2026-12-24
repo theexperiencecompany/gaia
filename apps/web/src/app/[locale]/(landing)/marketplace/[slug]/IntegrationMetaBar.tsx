@@ -22,7 +22,7 @@ const AUTH_TYPE_LABELS: Record<"oauth" | "bearer", string> = {
   bearer: "API Key",
 };
 
-function MetaCard({ children }: { children: ReactNode }) {
+function MetaCard({ children }: Readonly<{ children: ReactNode }>) {
   return (
     <div className="flex items-center gap-2 rounded-xl bg-zinc-900/50 backdrop-blur-md px-4 py-3">
       {children}
@@ -30,7 +30,7 @@ function MetaCard({ children }: { children: ReactNode }) {
   );
 }
 
-function CategoryCard({ category }: { category: string }) {
+function CategoryCard({ category }: Readonly<{ category: string }>) {
   return (
     <MetaCard>
       <Tag01Icon width={24} height={24} className="text-zinc-400" />
@@ -74,9 +74,9 @@ function NativeCreatorCard() {
 
 function CommunityCreatorCard({
   creator,
-}: {
+}: Readonly<{
   creator: PublicIntegrationResponse["creator"];
-}) {
+}>) {
   return (
     <MetaCard>
       {creator?.picture ? (
@@ -105,7 +105,7 @@ function CommunityCreatorCard({
 
 function UsersCard({
   cloneCount,
-}: Pick<PublicIntegrationResponse, "cloneCount">) {
+}: Readonly<Pick<PublicIntegrationResponse, "cloneCount">>) {
   return (
     <MetaCard>
       <GitForkIcon width={24} height={24} className="text-zinc-400" />
@@ -117,7 +117,9 @@ function UsersCard({
   );
 }
 
-function AuthCard({ authType }: Pick<PublicIntegrationResponse, "authType">) {
+function AuthCard({
+  authType,
+}: Readonly<Pick<PublicIntegrationResponse, "authType">>) {
   return (
     <MetaCard>
       <Key01Icon width={24} height={24} className="text-zinc-400" />
@@ -135,7 +137,7 @@ function AuthCard({ authType }: Pick<PublicIntegrationResponse, "authType">) {
 
 function PublishedCard({
   publishedAt,
-}: Pick<PublicIntegrationResponse, "publishedAt">) {
+}: Readonly<Pick<PublicIntegrationResponse, "publishedAt">>) {
   return (
     <MetaCard>
       <DateTimeIcon width={24} height={24} className="text-zinc-400" />
@@ -154,7 +156,7 @@ function PublishedCard({
 export function IntegrationMetaBar({
   integration,
   isNative,
-}: IntegrationMetaBarProps) {
+}: Readonly<IntegrationMetaBarProps>) {
   return (
     <div className="flex flex-wrap items-start gap-4">
       <CategoryCard category={integration.category} />

@@ -31,7 +31,7 @@ export default function TodoFieldsRow({
   onLabelsChange,
   className,
   userTimezone,
-}: TodoFieldsRowProps) {
+}: Readonly<TodoFieldsRowProps>) {
   const priority = todo.priority ?? Priority.NONE;
   return (
     <div className={`flex flex-wrap gap-2 ${className || ""}`}>

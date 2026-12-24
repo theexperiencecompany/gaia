@@ -7,9 +7,9 @@ import type { PublicTodoDeliverable } from "@/types/features/shortLinkTypes";
 
 export function PublicTodoDeliverableView({
   view,
-}: {
+}: Readonly<{
   view: PublicTodoDeliverable;
-}) {
+}>) {
   return (
     <article className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">

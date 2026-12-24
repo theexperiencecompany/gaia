@@ -64,13 +64,12 @@ async def post_decisions(
 ) -> JevDecisionsResponse:
     """One Decisions call on the saved or env OpenRouter key; raises on a missing key, transport failure, or a malformed body."""
     config: ProviderConfig | None = await resolve(CredentialProviderName.OPENROUTER)
-    key = config.api_key if config else None
-    if not key:
+    if config is None or not config.api_key:
         raise JevUnconfiguredError("No OpenRouter key saved or set; cannot reach the JEV judge")
     resp = await jev_http_client.post(
-        decisions_url(config.base_url if config else None),
+        decisions_url(config.base_url),
         json={"model": model, "state": state, "questions": questions},
-        headers={"Authorization": f"Bearer {key}"},
+        headers={"Authorization": f"Bearer {config.api_key}"},
     )
     resp.raise_for_status()
     return JevDecisionsResponse.model_validate(resp.json())

@@ -4,8 +4,8 @@
  * @module lib/dev-processes
  */
 
-import * as fs from "fs";
-import * as path from "path";
+import * as fs from "node:fs";
+import * as path from "node:path";
 import { runCommand } from "./child-process.js";
 import { DEFAULT_API_PORT, DEFAULT_WEB_PORT } from "./endpoints.js";
 
