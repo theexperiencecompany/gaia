@@ -60,6 +60,17 @@ async def test_a_run_s_first_step_activates_everything_it_was_handed_once() -> N
     assert reply.response_metadata == {OPENING_STEP_METADATA_KEY: True}
 
 
+async def test_what_the_user_adds_before_the_first_step_does_not_keep_the_app_shut() -> None:
+    """The run is the new request's, not the finished one's before it in the same chat."""
+    added = as_interjection(
+        InboxEntry(id="e1", text="only today's", tag=AgentTag.USER_INTERJECTION)
+    )
+
+    reply = await _first_reply(["gmail"], [TASK, AIMessage("done"), TASK, added, added])
+
+    assert _opened(reply) == ["gmail"]
+
+
 async def test_an_app_an_earlier_request_loaded_is_not_loaded_again() -> None:
     thread = [HumanMessage("earlier", id="old"), *_activation("gmail"), AIMessage("done"), TASK]
 

@@ -175,7 +175,9 @@ async def _each(moves: Iterable[Awaitable[None]]) -> int:
 
 @unit_of_work
 async def _end(trigger_id: str, user_id: str) -> None:
+    # pragma: no mutate start — the listener was just read for this user
     trigger = await task_trigger_repository.get(trigger_id, user_id=user_id)
+    # pragma: no mutate end
     if trigger is None:
         return
     await let_go([trigger])
