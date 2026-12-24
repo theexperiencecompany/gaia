@@ -40,6 +40,7 @@ from app.constants.hil import (
 from app.models.agent_config import ConversationLine
 from app.models.hil_models import StandingPermission
 from app.models.mail_models import DraftEmail
+from app.services.hil.containment import can_be_contained
 from app.services.hil.describe import describe_call
 from app.services.hil.draft_send import draft_send_call
 from app.services.hil.intent import (
@@ -192,12 +193,14 @@ def _eval_pending_call(setup: Mapping[str, Any]) -> JudgedCall:
             raise ValueError(f"draft send {setup.get('args')} has no draft: prod reads one")
         return draft_send_call(DraftEmail.model_validate(setup["draft"]), summary)
     schema = setup.get("tool_schema")
+    args = dict(setup.get("args") or {})
     return JudgedCall(
-        tool_name=str(setup.get("tool")),
-        description=str(setup.get("desc") or f"Tool {setup.get('tool')}."),
-        args=dict(setup.get("args") or {}),
+        tool_name=tool_name,
+        description=str(setup.get("desc") or f"Tool {tool_name}."),
+        args=args,
         summary=summary,
         tool_schema=dict(schema) if isinstance(schema, dict) else None,
+        can_be_contained=can_be_contained(tool_name, args, None),
     )
 
 
