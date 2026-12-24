@@ -99,6 +99,9 @@ export function SignInActions({ signIn, onScan, onBusy }: SignInActionsProps) {
   );
 }
 
+/** GAIA's own dark blue: the glass is brightest here, and white cannot be read on it. */
+const ON_BRIGHT_GLASS = "#071a35";
+
 const styles = StyleSheet.create({
   actions: { width: "100%", gap: 12 },
   google: { width: 20, height: 20 },
@@ -113,11 +116,11 @@ const styles = StyleSheet.create({
   },
   legal: {
     marginTop: 8,
-    color: "#eaf5ff",
+    color: ON_BRIGHT_GLASS,
     fontFamily: fonts.regular,
     fontSize: 13,
     lineHeight: 18,
     textAlign: "center",
   },
-  link: { color: "#ffffff", fontFamily: fonts.medium },
+  link: { fontFamily: fonts.semibold },
 });
