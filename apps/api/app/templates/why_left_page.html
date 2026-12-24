@@ -23,8 +23,16 @@
     <p>This link is not valid. Reply to my email instead, I read every one.</p>
     {% elif message %}
     <p>{{ message }}</p>
+    {% if note %}
+    <p>{{ note }}</p>
+    {% endif %}
     {% if contact_email %}
-    <p><a href="mailto:{{ contact_email }}">{{ contact_email }}</a></p>
+    <p>
+      <a
+        href="mailto:{{ contact_email }}{% if mail_subject %}?subject={{ mail_subject | urlencode }}{% endif %}"
+        >{{ contact_email }}</a
+      >
+    </p>
     {% endif %}
     {% if link_url %}
     <p>

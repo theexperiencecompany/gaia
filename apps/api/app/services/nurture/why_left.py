@@ -25,7 +25,9 @@ class Answer:
 
 
 ANSWERS: Mapping[WhyLeftReason, Answer] = {
-    WhyLeftReason.TOO_EXPENSIVE: Answer("It costs too much", "See the yearly price"),
+    WhyLeftReason.TOO_EXPENSIVE: Answer(
+        "It costs too much", "See the yearly price, or get 40% off as a student"
+    ),
     WhyLeftReason.UNSURE_WHAT_IT_DOES: Answer("I'm not sure what it does", "See it work"),
     WhyLeftReason.PAYMENT_FAILED: Answer(
         "The payment didn't go through", "Try again, or I'll fix it with you"

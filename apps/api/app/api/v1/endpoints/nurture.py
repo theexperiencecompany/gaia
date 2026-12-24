@@ -50,6 +50,9 @@ async def _what_it_leads_to(reason: WhyLeftReason) -> HTMLResponse:
                     f"Paid yearly it is {price_label(yearly.amount, yearly.currency)}. "
                     f"Paid monthly it is {price_label(monthly.amount, monthly.currency)} a month."
                 ),
+                note="Student? Email me from your school address and I'll send you 40% off.",
+                contact_email=CONTACT_EMAIL,
+                mail_subject="Student discount",
                 link_url=onboarding_url,
                 link_label="See the plans",
             )

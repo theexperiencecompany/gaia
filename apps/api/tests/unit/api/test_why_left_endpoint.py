@@ -149,6 +149,17 @@ async def test_every_answer_leads_somewhere_and_keeps_their_emails_on(
     account["prefs"].assert_not_awaited()
 
 
+async def test_who_finds_it_too_expensive_is_offered_the_student_discount_under_the_prices(
+    unauthed_client: AsyncClient, answers: dict[str, object], account: dict[str, AsyncMock]
+) -> None:
+    response = await unauthed_client.post(PATH.replace("payment_failed", "too_expensive"))
+
+    text = unescape(response.text)
+    offer = "Student? Email me from your school address and I'll send you 40% off."
+    assert text.index("a month.") < text.index(offer)
+    assert 'href="mailto:aryan@heygaia.io?subject=Student%20discount"' in text
+
+
 async def test_not_now_turns_the_emails_off_even_after_another_answer(
     unauthed_client: AsyncClient, answers: dict[str, object], account: dict[str, AsyncMock]
 ) -> None:

@@ -507,6 +507,10 @@ class TestWhatTheEmailSays:
         ]
         assert all("/opaque-token?" in link for link in links)
         assert not any(USER_ID in link or "priya" in link for link in links)
-        for said in ("It costs too much", "See the yearly price", "No more emails from me"):
+        for said in (
+            "It costs too much",
+            "See the yearly price, or get 40% off as a student",
+            "No more emails from me",
+        ):
             assert said in html
-        assert "student" not in html and "one minute" not in html
+        assert "one minute" not in html
