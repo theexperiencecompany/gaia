@@ -1134,6 +1134,11 @@
   animation: chat-bubble-pop 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
   transform-origin: bottom;
 }
+@media (prefers-reduced-motion: reduce) {
+  .chat-bubble-pop {
+    animation: none;
+  }
+}
 
 /* Landing chat-demo controls draw at 20-36px like the real apps; an invisible 44px square keeps each a full-size tap target. */
 .chat-demo-tap {
