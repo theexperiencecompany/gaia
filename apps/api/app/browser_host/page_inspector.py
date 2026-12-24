@@ -49,8 +49,9 @@ _GATE_READ_TIMEOUT_SECONDS = 5.0
 _NO_NODE_AT_LOCATION = "No node found at given location"
 #: Frames inside frames the gate follows before it gives up and refuses.
 _FRAME_DEPTH_LIMIT = 4
-#: The element a click lands on, climbed to the control that owns it (a span inside a button is the button);
-#: null for the blank space of a container holding form controls, which a press reaches none of.
+#: The element a click lands on, climbed to the control that owns it (a span inside a button is the button)
+#: and from a label to the control it names, which the click reaches; null for the blank space of a
+#: container holding form controls, which a press reaches none of.
 CLICKED_FACTS_FUNCTION = (
     "function() { const owner = this.closest && this.closest("
     "'button, a, input, select, textarea, summary, label, [role=button], [role=link], "
@@ -58,7 +59,8 @@ CLICKED_FACTS_FUNCTION = (
     "[onclick]'); "
     "if (!owner && this.querySelector && this.querySelector('button, input, select, textarea')) "
     "return null; "
-    f"return ({ELEMENT_FACTS_FUNCTION}).call(owner || this); }}"
+    "const named = owner && owner.tagName === 'LABEL' && owner.control; "
+    f"return ({ELEMENT_FACTS_FUNCTION}).call(named || owner || this); }}"
 )
 #: The element with focus, down through open shadow roots and same-origin frames, as an object.
 FOCUSED_ELEMENT_SCRIPT = """(() => {

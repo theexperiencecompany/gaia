@@ -132,6 +132,39 @@ async def test_a_light_sign_up_s_terms_box_waits_for_its_submit_which_accepts_th
     assert accepted_terms(username.form.default_button) == (JOIN_TERMS,)
 
 
+@pytest.mark.parametrize(
+    ("html", "kind"),
+    [
+        (
+            "<form><label for=c id=l>I agree to the Terms of Service</label>"
+            "<input type=checkbox id=c><button>Sign up</button></form>",
+            None,
+        ),
+        (
+            "<form><label id=l><input type=checkbox id=c> Send me offers</label>"
+            "<button>Save</button></form>",
+            None,
+        ),
+        (
+            "<label id=l><input type=checkbox id=c> I agree to the Terms of Service</label>",
+            IrreversibleKind.AGREE,
+        ),
+        ("<label id=l onclick='window.__hit = true'>Send it now</label>", IrreversibleKind.SEND),
+    ],
+    ids=["terms-in-a-form", "offers-in-a-form", "terms-alone", "names-no-control"],
+)
+async def test_a_click_on_a_label_is_a_click_on_the_box_it_names(
+    page: Page, html: str, kind: IrreversibleKind | None
+) -> None:
+    """A form's terms ticked by their words raised an approval of their own, before the submit's."""
+    await page.set_content(html)
+
+    assert final_kind(await _element(page, "#l"), Gesture.CLICK) is kind
+    await page.locator("#l").click()
+    if kind is not IrreversibleKind.SEND:
+        assert await page.locator("#c").is_checked()
+
+
 async def test_a_field_is_named_by_its_label_never_by_what_was_typed_in_it(page: Page) -> None:
     await page.set_content("<label>Card holder <input id=f></label>")
     await page.fill("#f", "Ada Lovelace")

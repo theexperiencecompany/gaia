@@ -7,9 +7,9 @@ a reply in chat when the run it starts reaches the browser (live.py); either
 way a normal executor run carries on on the same browser (live.settle_handoff).
 A Stop on the card is a Stop of the conversation, which releases it. A sign-in
 the user finishes is saved for that site as the handoff settles. On a chat app,
-GAIA writes the ask to the user from the card's facts (handoff_notify.py): in the
-DM it was asked in, or, for a background run's chat that no bot follows, the chat
-app its results go to.
+GAIA writes a step to take over from the card's facts (handoff_notify.py), with its
+live link: in the DM it was asked in, or, for a background run's chat that no bot
+follows, the chat app its results go to. A question in a DM has no message of its own.
 """
 
 from __future__ import annotations
@@ -55,7 +55,9 @@ async def hand_over(browser: LiveBrowser, reason: str, kind: HandoffKind, mode: 
     if category is SensitiveCategory.CREDENTIALS:
         # Asked to sign in here, so no login is held for this site yet.
         browser.host.forget_login(url)
-    asked = await _asked_in(owner, await unwatched_place(owner.user_id, owner.conversation_id))
+    asked = await _asked_in(
+        owner, await unwatched_place(owner.user_id, owner.conversation_id), mode
+    )
     browser.record.handoff = PendingHandoff(
         handoff_id=handoff_id, category=category, mode=mode, url=url, asked_by=owner.stream_id
     )
@@ -87,12 +89,13 @@ async def hand_over(browser: LiveBrowser, reason: str, kind: HandoffKind, mode: 
 
 
 async def _asked_in(
-    owner: BrowserOwner, reach: ChatChannel | Phone | None
+    owner: BrowserOwner, reach: ChatChannel | Phone | None, mode: HandoffMode
 ) -> tuple[AskedIn, tuple[ChannelConfig, ...]] | None:
-    """Return the chat app chat the ask is shown in and where it is sent; None for the web chat, whose card is the ask.
+    """Return the chat app chat the ask is shown in and where it is sent; None when the chat shows it already.
 
-    A background run's ask is queued for the ask batch (no channels of its own); a followed
-    chat's goes to that chat app.
+    The web chat's card is the ask, and a question in a followed DM is asked by the reply its run
+    ends on. A background run's ask is queued for the ask batch (no channels of its own); any
+    other followed chat's goes to that chat app.
     """
     if reach is not None:
         # Queued for the ask batch, which sends it with the run's other asks on its own channels.
@@ -101,7 +104,7 @@ async def _asked_in(
         return None
     session = await followed_session(owner.conversation_id)
     # No session follows it: unwatched_place reached the user instead, or nothing can.
-    if session is None:
+    if session is None or (mode is HandoffMode.REPLY and not session.in_group):
         return None
     channels = (ChannelConfig(channel_type=NotificationChannel(owner.source.value)),)
     return (AskedIn.GROUP if session.in_group else AskedIn.DM), channels

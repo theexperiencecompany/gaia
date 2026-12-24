@@ -322,8 +322,8 @@ async def test_a_handoff_in_a_followed_chat_is_told_in_that_chat_app_with_its_li
 @pytest.mark.parametrize(
     ("channel_id", "mode", "answered"),
     [
-        (None, HandoffMode.REPLY, AskedWhere.REPLY_HERE),
-        ("42", HandoffMode.REPLY, AskedWhere.REPLY_HERE),
+        (None, HandoffMode.TAKE_OVER, AskedWhere.REPLY_HERE),
+        ("42", HandoffMode.TAKE_OVER, AskedWhere.REPLY_HERE),
         ("-100777", HandoffMode.TAKE_OVER, AskedWhere.IN_THE_GROUP),
         ("-100777", HandoffMode.REPLY, AskedWhere.IN_THE_GROUP),
     ],
@@ -457,6 +457,21 @@ async def test_a_bot_chat_no_session_follows_reaches_the_user_where_their_result
     looked_up.assert_awaited_with("c1")
 
 
+@pytest.mark.regression
+async def test_a_question_in_a_direct_chat_is_asked_by_the_runs_reply_alone(
+    shown: _Shown, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The hand-off and the reply each asked it, so the user read the same question twice."""
+    _bot_chat(monkeypatch, None)
+    browser = await _browser(ConversationSource.TELEGRAM)
+    await hand_over(browser, "Which size?", HandoffKind.VERIFICATION, HandoffMode.REPLY)
+
+    assert shown.told == []
+    [card] = shown.cards
+    assert (card.reason, card.live_view_url) == ("Which size?", None)
+    assert present(browser.record.handoff).mode is HandoffMode.REPLY
+
+
 async def test_a_bot_chat_its_session_follows_is_told_once_in_that_chat_app(
     shown: _Shown, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -464,7 +479,6 @@ async def test_a_bot_chat_its_session_follows_is_told_once_in_that_chat_app(
         conversation_repository, "get_source", AsyncMock(return_value=ConversationSource.TELEGRAM)
     )
     browser = await _browser(ConversationSource.TELEGRAM)
-    await hand_over(browser, "Which size?", HandoffKind.VERIFICATION, HandoffMode.REPLY)
+    await hand_over(browser, "Enter the code", HandoffKind.VERIFICATION, HandoffMode.TAKE_OVER)
     [told] = shown.told
     assert [c.channel_type for c in told.channels] == ["telegram"]
-    assert told.links == ()
