@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys
@@ -16,24 +15,41 @@ CHECKED = "apps/web/src/lib/analytics.ts"
 LIMIT_MB = 200
 # getrusage reports the peak in bytes on macOS and in kilobytes on Linux.
 MAXRSS_PER_MB = 1024 * 1024 if sys.platform == "darwin" else 1024
+# Linux counts the starting process's own peak as its child's, so a small one starts biome:
+# from a 400 MB pytest, /bin/true read 411 MB.
+MEASURE = """
+import os, subprocess, sys
+process = subprocess.Popen(sys.argv[1:], stderr=subprocess.STDOUT)
+_, status, usage = os.wait4(process.pid, 0)
+process.returncode = os.waitstatus_to_exitcode(status)
+print(f"\\npeak {usage.ru_maxrss}")
+sys.exit(process.returncode)
+"""
+
+
+def peak_of(command: list[str]) -> tuple[subprocess.CompletedProcess[str], float]:
+    """Run a command and return it with its peak memory in MB."""
+    run = subprocess.run(
+        [sys.executable, "-I", "-c", MEASURE, *command],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return run, int(run.stdout.rsplit("peak ", 1)[1]) / MAXRSS_PER_MB
+
+
+def test_the_peak_is_the_commands_own_and_not_pytests() -> None:
+    ballast = b"x" * (LIMIT_MB * 1024 * 1024)
+    _, peak_mb = peak_of(["true"])
+    assert len(ballast) and peak_mb < LIMIT_MB / 2
 
 
 def test_checking_one_file_does_not_load_the_whole_repo() -> None:
-    process = subprocess.Popen(
-        [BIOME, "check", "--config-path=biome.json", CHECKED],
-        cwd=ROOT,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-    )
-    assert process.stdout is not None
-    output = process.stdout.read()
-    _, status, usage = os.wait4(process.pid, 0)
-    process.returncode = os.waitstatus_to_exitcode(status)
+    run, peak_mb = peak_of([str(BIOME), "check", "--config-path=biome.json", CHECKED])
 
-    assert process.returncode == 0, output
-    assert "Checked 1 file" in output, output
-    peak_mb = usage.ru_maxrss / MAXRSS_PER_MB
+    assert run.returncode == 0, run.stdout
+    assert "Checked 1 file" in run.stdout, run.stdout
     assert peak_mb < LIMIT_MB, (
         f"biome took {peak_mb:.0f} MB to check one file (limit {LIMIT_MB} MB). A rule that "
         "scans the whole repo belongs in `quality:circular` (package.json), not in biome.json."
