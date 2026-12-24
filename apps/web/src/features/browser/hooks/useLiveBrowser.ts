@@ -12,7 +12,7 @@ import {
   LIVE_VIEW_SESSION_GONE_CLOSE_CODE,
 } from "../constants";
 import type { LiveCursor, LivePress } from "../types";
-import { useLiveInput } from "./useLiveInput";
+import { type LivePoint, useLiveInput } from "./useLiveInput";
 import { useLiveKeyboard } from "./useLiveKeyboard";
 
 type LiveMessage =
@@ -76,6 +76,13 @@ export function useLiveBrowser(
     [],
   );
 
+  /** Ring at a press, wherever it came from, until the ring has played. */
+  const ring = useCallback((next: LivePress) => {
+    setPress(next);
+    clearTimeout(pressTimer.current);
+    pressTimer.current = setTimeout(() => setPress(null), LIVE_CLICK_RING_MS);
+  }, []);
+
   const send = useCallback((msg: BrowserLiveInputMessage) => {
     const ws = wsRef.current;
     if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
@@ -88,6 +95,18 @@ export function useLiveBrowser(
     send,
     enabled,
   });
+
+  const presses = useRef(0);
+  const onTap = useCallback(
+    (point: LivePoint) => {
+      tapPage(point);
+      // The page's own answer takes a round trip; the finger is answered here, at once.
+      const { w, h } = cssSizeRef.current;
+      presses.current += 1;
+      ring({ x: point.x / w, y: point.y / h, clicks: presses.current });
+    },
+    [tapPage, ring],
+  );
 
   // Kept so a redialled socket learns the screen size too.
   const viewportRef = useRef<BrowserViewportMessage | null>(null);
@@ -119,7 +138,14 @@ export function useLiveBrowser(
     // The canvas is looked up per frame: a surface may move it (inline to a
     // full-screen modal) while the socket stays up.
     const img = new window.Image();
+    let showing: number | undefined;
+    // A picture that would not decode counts too: the host holds the next one until it hears.
+    const tellDrawn = () => {
+      if (showing !== undefined) send({ type: "drawn", seq: showing });
+    };
+    img.onerror = tellDrawn;
     img.onload = () => {
+      tellDrawn();
       const canvas = canvasRef.current;
       const ctx = canvas?.getContext("2d");
       const w = img.naturalWidth;
@@ -140,6 +166,8 @@ export function useLiveBrowser(
     ws.onopen = () => {
       attemptsLeftRef.current = RECONNECT_ATTEMPTS;
       setStatus("live");
+      // Nothing drawn yet: from here the host sends only what this link keeps up with.
+      send({ type: "drawn", seq: 0 });
       if (viewportRef.current) send(viewportRef.current);
     };
     ws.onclose = (event: CloseEvent) => {
@@ -181,12 +209,7 @@ export function useLiveBrowser(
           LIVE_CURSOR_IDLE_MS,
         );
         if (msg.pressed) {
-          setPress({ x: msg.x / w, y: msg.y / h, clicks: msg.clicks });
-          clearTimeout(pressTimer.current);
-          pressTimer.current = setTimeout(
-            () => setPress(null),
-            LIVE_CLICK_RING_MS,
-          );
+          ring({ x: msg.x / w, y: msg.y / h, clicks: msg.clicks });
         }
         return;
       }
@@ -205,6 +228,7 @@ export function useLiveBrowser(
               favicon: msg.favicon ?? null,
             },
       );
+      showing = msg.seq;
       img.src = `data:image/jpeg;base64,${msg.data}`;
     };
 
@@ -213,6 +237,7 @@ export function useLiveBrowser(
       // A frame decode in flight would otherwise draw onto a detached canvas
       // after unmount; drop the handler and abort the load.
       img.onload = null;
+      img.onerror = null;
       img.src = "";
       ws.onopen = null;
       ws.onclose = null;
@@ -220,9 +245,9 @@ export function useLiveBrowser(
       ws.close();
       if (wsRef.current === ws) wsRef.current = null;
     };
-  }, [dial, send, setFields]);
+  }, [dial, send, setFields, ring]);
 
-  useLiveInput({ canvasRef, cssSizeRef, send, onTap: tapPage, enabled });
+  useLiveInput({ canvasRef, cssSizeRef, send, onTap, enabled });
 
   return {
     canvasRef,

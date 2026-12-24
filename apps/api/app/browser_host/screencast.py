@@ -3,7 +3,8 @@
 WS /live/{session_id} is the backend of the live view the user watches and, during a
 handoff, drives. It follows the page the agent last brought to the front and streams
 "frame" and "cursor" messages; "mouse", "key" and "text" (a phone keyboard's committed
-text) come back as CDP input. A phone or tablet also sends its "viewport", the size the
+text) come back as CDP input, and "drawn" names the last frame the viewer drew, so only
+_FRAMES_IN_FLIGHT are ever on their way and a slow link shows the present. A phone or tablet also sends its "viewport", the size the
 page takes while the user holds the browser (page_fit.py), and is sent "fields", where
 the page takes typing. The view ends when no page is left.
 
@@ -15,8 +16,7 @@ scheduled as tasks, since awaiting a round trip in the mux's read loop deadlocks
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Coroutine
-import contextlib
+from collections.abc import Coroutine
 from dataclasses import dataclass, field
 import json
 from typing import TYPE_CHECKING, Any
@@ -34,6 +34,7 @@ from app.browser_host.cdp_mux import (
 from app.browser_host.page_fit import Viewport
 from app.browser_host.pumps import pump_until_first_close
 from app.browser_host.typing_fields import TypingField, read_typing_fields
+from app.browser_host.viewer_input import PendingInput, ViewerMessage
 from app.constants.browser import (
     BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS,
     BROWSER_VIEWPORT_HEIGHT,
@@ -51,8 +52,8 @@ if TYPE_CHECKING:
 # larger (and slower to encode and decode), which is what makes the stream lag.
 _SCREENCAST_FORMAT = "jpeg"
 _SCREENCAST_QUALITY = 72
-# Bounded so a slow viewer drops stale frames instead of stalling the engine (every frame is acked).
-_FRAME_QUEUE_SIZE = 2
+# Frames sent and not yet drawn: more only wait in the network's buffers, making the picture older.
+_FRAMES_IN_FLIGHT = 2
 # The least time between two reads of where the page takes typing.
 _FIELDS_READ_INTERVAL_SECONDS = 0.2
 
@@ -78,7 +79,8 @@ _DOM_CONTENT_EVENT = "Page.domContentEventFired"
 _BFCACHE_RESTORE = "BackForwardCacheRestore"
 _DETACHED_EVENT = "Target.detachedFromTarget"
 
-_EventHandler = Callable[[dict[str, Any]], None]
+#: Ends a viewer's input: what it did before it left comes first.
+_LEFT: ViewerMessage = {"type": "left"}
 
 
 @dataclass(slots=True)
@@ -126,12 +128,24 @@ class _Viewer:
     pointer: AgentPointer | None
     #: The size a phone or tablet shows the page at; None on a desktop.
     viewport: Viewport | None = None
+    #: The number of the last frame sent, and of the last one it said it drew; None from a
+    #: web page older than pacing, which is sent every frame.
+    sent: int = 0
+    drawn: int | None = None
+    #: Set each time it says what it drew.
+    drew: asyncio.Event = field(default_factory=asyncio.Event)
+
+    async def ready(self) -> None:
+        """Wait until one more frame would not queue behind frames it has yet to draw."""
+        while self.drawn is not None and self.sent - self.drawn >= _FRAMES_IN_FLIGHT:
+            self.drew.clear()
+            await self.drew.wait()
 
 
 async def run_live_view(host: BrowserHost, session: HostSession, client_ws: WebSocket) -> None:
     """Stream the session's focused page to a live-view client and apply its input."""
     mux = session.mux
-    frames: asyncio.Queue[_Frame] = asyncio.Queue(maxsize=_FRAME_QUEUE_SIZE)
+    frames: asyncio.Queue[_Frame] = asyncio.Queue(maxsize=1)
     background: set[asyncio.Task[Any]] = set()
     # Taken before any stream opens, so a move while the view connects is sent, not mistaken for the past.
     viewer = _Viewer(session.pointer)
@@ -197,8 +211,8 @@ async def _serve_stream(
     if viewer.viewport is not None:
         await _fit_screen(session, stream, viewer.viewport)
     await pump_until_first_close(
-        _send_frames(client_ws, frames, stream.meta),
-        _apply_input(session, client_ws, stream, viewer),
+        _send_frames(client_ws, frames, stream.meta, viewer),
+        _take_input(session, client_ws, stream, viewer),
         mux.wait_closed(),
         _follow_focus(stream, focus_moved),
         _send_pointer(client_ws, session, viewer),
@@ -337,9 +351,10 @@ def _on_screencast_frame(
     frame_meta: dict[str, Any] = params.get("metadata") or {}
     stream.painted.set()
     frame = _Frame(params["data"], frame_meta.get("deviceWidth"), frame_meta.get("deviceHeight"))
-    # A viewer that is behind drops this frame and catches the next; the engine was acked.
-    with contextlib.suppress(asyncio.QueueFull):
-        frames.put_nowait(frame)
+    # Only the newest waits: a page that then goes still sends no other to correct an old one.
+    if frames.full():
+        frames.get_nowait()
+    frames.put_nowait(frame)
 
 
 def _spawn(background: set[asyncio.Task[Any]], coro: Coroutine[object, object, object]) -> None:
@@ -410,14 +425,18 @@ async def _start_screencast(
 
 
 async def _send_frames(
-    client_ws: WebSocket, frames: asyncio.Queue[_Frame], meta: _PageMeta
+    client_ws: WebSocket, frames: asyncio.Queue[_Frame], meta: _PageMeta, viewer: _Viewer
 ) -> None:
     while True:
+        # Before the frame is taken, so the one sent is the newest there is by then.
+        await viewer.ready()
         frame = await frames.get()
+        viewer.sent += 1
         await client_ws.send_text(
             json.dumps(
                 {
                     "type": "frame",
+                    "seq": viewer.sent,
                     "data": frame.data,
                     "format": _SCREENCAST_FORMAT,
                     "url": meta.url,
@@ -432,6 +451,8 @@ async def _send_frames(
 
 async def _fit_screen(session: HostSession, stream: _Stream, viewport: Viewport) -> None:
     """Size the page to the viewer's screen while the user holds the browser, streaming it whole."""
+    # Newer Chromes refuse to start a screencast that is running, to change its size included.
+    await cdp_call(session.mux, "Page.stopScreencast", session_id=stream.page_session)
     await _start_screencast(
         session.mux,
         stream.page_session,
@@ -448,12 +469,41 @@ async def _replace_field_text(mux: CdpMux, page_session: str) -> None:
         await cdp_call(mux, "Input.dispatchKeyEvent", event, session_id=page_session)
 
 
-async def _apply_input(
+async def _take_input(
     session: HostSession, client_ws: WebSocket, stream: _Stream, viewer: _Viewer
 ) -> None:
-    mux, page_session = session.mux, stream.page_session
+    """Read the viewer's messages as they come, applying its input to the page at the page's own pace."""
+    pending = PendingInput()
+    applying = asyncio.ensure_future(_apply_input(session, stream, viewer, pending))
+    reading = asyncio.ensure_future(_read_viewer(client_ws, viewer, pending))
+    try:
+        await asyncio.wait((applying, reading), return_when=asyncio.FIRST_COMPLETED)
+        if not applying.done():
+            # The viewer left: what it did before leaving still reaches the page.
+            pending.add(_LEFT)
+        await applying
+        await reading
+    finally:
+        applying.cancel()
+        reading.cancel()
+        await asyncio.gather(applying, reading, return_exceptions=True)
+
+
+async def _read_viewer(client_ws: WebSocket, viewer: _Viewer, pending: PendingInput) -> None:
     while True:
-        message: dict[str, Any] = json.loads(await client_ws.receive_text())
+        message: ViewerMessage = json.loads(await client_ws.receive_text())
+        if message.get("type") == "drawn":
+            viewer.drawn = message["seq"]
+            viewer.drew.set()
+        else:
+            pending.add(message)
+
+
+async def _apply_input(
+    session: HostSession, stream: _Stream, viewer: _Viewer, pending: PendingInput
+) -> None:
+    mux, page_session = session.mux, stream.page_session
+    while (message := await pending.take()) is not _LEFT:
         kind = message.get("type")
         if kind == "mouse":
             await cdp_call(

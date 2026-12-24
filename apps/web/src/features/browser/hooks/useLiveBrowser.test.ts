@@ -9,6 +9,7 @@ import {
 import { useLiveBrowser } from "./useLiveBrowser";
 
 class FakeSocket {
+  static readonly OPEN = 1;
   static opened: FakeSocket[] = [];
   readonly url: string;
   readyState = 0;
@@ -143,5 +144,87 @@ describe("useLiveBrowser", () => {
 
     expect(result.current.press).toBeNull();
     expect(result.current.cursor).not.toBeNull();
+  });
+
+  describe("telling the host what it drew", () => {
+    // jsdom decodes no pictures: the test says when each one loads or fails.
+    let picture: { onload: (() => void) | null; onerror: (() => void) | null };
+
+    beforeEach(() => {
+      vi.stubGlobal(
+        "Image",
+        class {
+          onload: (() => void) | null = null;
+          onerror: (() => void) | null = null;
+          src = "";
+          naturalWidth = 390;
+          naturalHeight = 700;
+          constructor() {
+            picture = this;
+          }
+        },
+      );
+    });
+
+    function connected() {
+      renderHook(() => useLiveBrowser("wss://api/live/s1?t=a", false));
+      const socket = FakeSocket.opened[0];
+      socket.readyState = 1;
+      act(() => socket.onopen?.());
+      const frame = (seq?: number) =>
+        act(() =>
+          socket.onmessage?.({
+            data: JSON.stringify({ type: "frame", data: "", seq }),
+          } as MessageEvent<string>),
+        );
+      const drawn = () =>
+        socket.send.mock.calls
+          .map(([raw]) => JSON.parse(raw as string))
+          .filter((message) => message.type === "drawn")
+          .map((message) => message.seq);
+      return { frame, drawn };
+    }
+
+    it("asks to be paced as soon as it connects", () => {
+      expect(connected().drawn()).toEqual([0]);
+    });
+
+    it("names a frame only once its picture is on screen", () => {
+      const { frame, drawn } = connected();
+
+      frame(1);
+      expect(drawn()).toEqual([0]);
+      act(() => picture.onload?.());
+
+      expect(drawn()).toEqual([0, 1]);
+    });
+
+    it("names the newest frame when one replaced another before it drew", () => {
+      const { frame, drawn } = connected();
+
+      frame(1);
+      frame(2);
+      act(() => picture.onload?.());
+
+      expect(drawn()).toEqual([0, 2]);
+    });
+
+    it("moves past a picture that cannot be decoded, or the stream would stall", () => {
+      const { frame, drawn } = connected();
+
+      frame(1);
+      act(() => picture.onerror?.());
+
+      expect(drawn()).toEqual([0, 1]);
+    });
+
+    it("answers nothing to a host that does not number its frames", () => {
+      const { frame, drawn } = connected();
+
+      frame();
+      act(() => picture.onload?.());
+
+      expect(drawn()).toEqual([0]);
+    });
   });
 });

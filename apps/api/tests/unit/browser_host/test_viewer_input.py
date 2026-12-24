@@ -1,0 +1,74 @@
+"""What a viewer did, held until the page can take it: order kept, a run of the same movement made one."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from app.browser_host.viewer_input import PendingInput
+
+pytestmark = pytest.mark.unit
+
+
+def _wheel(delta: int, **fields: Any) -> dict[str, Any]:
+    return {"type": "mouse", "event": "mouseWheel", "x": 1, "y": 2, "deltaY": delta, **fields}
+
+
+def _move(x: int, **fields: Any) -> dict[str, Any]:
+    return {"type": "mouse", "event": "mouseMoved", "x": x, "y": 2, **fields}
+
+
+async def _taken(*messages: dict[str, Any]) -> list[dict[str, Any]]:
+    pending = PendingInput()
+    for message in messages:
+        pending.add(message)
+    return [await pending.take() for _ in range(len(pending))]
+
+
+async def test_a_run_of_wheels_is_one_wheel_of_their_whole_length() -> None:
+    assert await _taken(_wheel(10), _wheel(-4), _wheel(6, deltaX=3)) == [_wheel(12, deltaX=3)]
+
+
+async def test_a_run_of_moves_is_the_last_one() -> None:
+    assert await _taken(_move(1), _move(2), _move(9)) == [_move(9)]
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        (_wheel(1), _wheel(1, x=50)),
+        (_wheel(1), _wheel(1, modifiers=2)),
+        (_move(1, buttons=1), _move(2, buttons=0)),
+        (_move(1), _wheel(1)),
+        ({"type": "text", "text": "a"}, {"type": "text", "text": "b"}),
+        (
+            {"type": "mouse", "event": "mousePressed", "x": 1, "y": 2},
+            {"type": "mouse", "event": "mousePressed", "x": 1, "y": 2},
+        ),
+    ],
+)
+async def test_steps_that_mean_different_things_stay_apart(
+    first: dict[str, Any], second: dict[str, Any]
+) -> None:
+    assert await _taken(first, second) == [first, second]
+
+
+async def test_a_press_keeps_the_moves_on_either_side_of_it_in_order() -> None:
+    press = {"type": "mouse", "event": "mousePressed", "x": 3, "y": 2}
+
+    assert await _taken(_move(1), _move(3), press, _move(4), _move(5)) == [
+        _move(3),
+        press,
+        _move(5),
+    ]
+
+
+async def test_a_wheel_already_given_to_the_page_is_not_changed_by_the_next() -> None:
+    pending = PendingInput()
+    pending.add(_wheel(10))
+    given = await pending.take()
+    pending.add(_wheel(5))
+
+    assert given == _wheel(10)
+    assert await pending.take() == _wheel(5)

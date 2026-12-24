@@ -2,6 +2,7 @@
 
 import { Spinner } from "@heroui/react";
 import { AgentCursor } from "@/features/browser/components/AgentCursor";
+import { PressRing } from "@/features/browser/components/PressRing";
 import type { LiveBrowser } from "@/features/browser/hooks/useLiveBrowser";
 
 interface LiveScreenProps {
@@ -47,9 +48,8 @@ export function LiveScreen({ live, interactive }: Readonly<LiveScreenProps>) {
             className="pointer-events-none absolute top-0 left-0 size-px text-[16px] opacity-0"
           />
         )}
-        {!interactive && (
-          <AgentCursor cursor={live.cursor} press={live.press} />
-        )}
+        <PressRing press={live.press} />
+        {!interactive && <AgentCursor cursor={live.cursor} />}
       </div>
       {live.status !== "live" && (
         <div className="flex items-center gap-2 px-3 py-2 text-xs text-zinc-400">

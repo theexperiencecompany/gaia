@@ -160,6 +160,7 @@ async def test_its_own_pages_frames_reach_the_viewer_with_the_tab_and_its_css_si
     assert run.viewer.sent == [
         {
             "type": "frame",
+            "seq": 1,
             "data": "<jpeg>",
             "format": "jpeg",
             "url": "https://example.com/",
@@ -842,8 +843,8 @@ async def test_a_phone_leaving_undoes_its_size_before_letting_go_of_the_page() -
     run.viewer.leave()
     await run.finish()
 
-    methods = run.mux.methods
-    assert methods.index(_UNFIT) < methods.index("Page.stopScreencast")
+    leaving = run.mux.methods[run.mux.methods.index(_FIT) :]
+    assert leaving.index(_UNFIT) < leaving.index("Page.stopScreencast")
 
 
 async def test_the_page_the_phone_follows_to_takes_its_size_too() -> None:
@@ -917,3 +918,164 @@ async def test_a_page_whose_script_breaks_the_field_read_offers_no_fields() -> N
     }
 
     assert await typing_fields.read_typing_fields(cast(Any, mux), "s1") == []
+
+
+def _frames(run: _Run) -> list[str]:
+    return [message["data"] for message in run.viewer.sent if message["type"] == "frame"]
+
+
+@pytest.mark.regression
+async def test_a_viewer_that_fell_behind_is_sent_the_newest_picture_next(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run = _Run()
+    caught_up = asyncio.Event()
+    send = run.viewer.send_text
+
+    async def _slow(raw: str) -> None:
+        await caught_up.wait()
+        await send(raw)
+
+    monkeypatch.setattr(run.viewer, "send_text", _slow)
+    await run.start()
+    for index in range(10):
+        run.frame(f"f{index}")
+        await _settle()
+
+    caught_up.set()
+    await _settle()
+
+    assert _frames(run) == ["f0", "f9"]
+    run.viewer.leave()
+    await run.finish()
+
+
+async def test_a_pacing_viewer_has_only_so_many_undrawn_pictures_on_their_way() -> None:
+    run = _Run()
+    await run.start()
+    run.viewer.say(type="drawn", seq=0)
+    await _settle()
+    for index in range(6):
+        run.frame(f"f{index}")
+        await _settle()
+    in_flight = screencast._FRAMES_IN_FLIGHT
+    assert _frames(run) == [f"f{index}" for index in range(in_flight)]
+
+    run.viewer.say(type="drawn", seq=run.viewer.sent[-1]["seq"])
+    await _settle()
+
+    assert _frames(run)[in_flight:] == ["f5"]
+    run.viewer.leave()
+    await run.finish()
+
+
+async def test_a_web_page_that_never_says_what_it_drew_is_still_streamed_every_picture() -> None:
+    run = _Run()
+    await run.start()
+
+    for index in range(6):
+        run.frame(f"f{index}")
+        await _settle()
+
+    assert _frames(run) == [f"f{index}" for index in range(6)]
+    run.viewer.leave()
+    await run.finish()
+
+
+async def test_what_a_viewer_drew_still_counts_after_the_view_moves_to_another_tab() -> None:
+    run = _Run(pages=["t1", "t2"])
+    await run.start()
+    run.viewer.say(type="drawn", seq=0)
+    await _settle()
+    for index in range(screencast._FRAMES_IN_FLIGHT):
+        run.frame(f"old{index}")
+        await _settle()
+
+    run.host.move_focus("t2")
+    await run.attached(2)
+    await _settle()
+    run.frame("new")
+    await _settle()
+    assert "new" not in _frames(run)
+    run.viewer.say(type="drawn", seq=run.viewer.sent[-1]["seq"])
+    await _settle()
+
+    assert _frames(run)[-1] == "new"
+    run.viewer.leave()
+    await run.finish()
+
+
+@pytest.mark.regression
+async def test_a_drag_over_a_busy_page_reaches_it_as_one_scroll_of_the_same_length(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run = _Run()
+    page_free = asyncio.Event()
+    answer = run.mux.send_raw
+
+    async def _busy(method: str, params: Any = None, session_id: Any = None) -> dict[str, Any]:
+        reply = await answer(method, params, session_id)
+        if method == "Input.dispatchMouseEvent":
+            await page_free.wait()
+        return reply
+
+    monkeypatch.setattr(run.mux, "send_raw", _busy)
+    await run.start()
+    for _ in range(20):
+        run.viewer.say(type="mouse", event="mouseWheel", x=5, y=6, deltaX=1, deltaY=10)
+        await _settle()
+    run.viewer.say(type="mouse", event="mousePressed", x=5, y=6, button="left")
+    await _settle()
+
+    page_free.set()
+    await _settle()
+
+    steps = run.mux.params_for("Input.dispatchMouseEvent")
+    assert [step["type"] for step in steps if step] == ["mouseWheel", "mouseWheel", "mousePressed"]
+    assert sum(step["deltaY"] for step in steps[:2] if step) == 200
+    run.viewer.leave()
+    await run.finish()
+
+
+async def test_a_picture_is_paced_even_while_the_page_is_slow_to_take_input(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run = _Run()
+    page_free = asyncio.Event()
+    answer = run.mux.send_raw
+
+    async def _busy(method: str, params: Any = None, session_id: Any = None) -> dict[str, Any]:
+        if method == "Input.dispatchMouseEvent":
+            await page_free.wait()
+        return await answer(method, params, session_id)
+
+    monkeypatch.setattr(run.mux, "send_raw", _busy)
+    await run.start()
+    run.viewer.say(type="drawn", seq=0)
+    run.viewer.say(type="mouse", event="mousePressed", x=5, y=6)
+    await _settle()
+    for index in range(4):
+        run.frame(f"f{index}")
+        await _settle()
+        run.viewer.say(type="drawn", seq=run.viewer.sent[-1]["seq"])
+        await _settle()
+
+    assert _frames(run) == ["f0", "f1", "f2", "f3"]
+    page_free.set()
+    run.viewer.leave()
+    await run.finish()
+
+
+@pytest.mark.regression
+async def test_a_new_screen_size_stops_the_running_screencast_before_starting_one() -> None:
+    """Chrome 159 refuses to start a screencast that is running, which ended every phone's view."""
+    run = _Run()
+    await run.start()
+
+    run.viewer.say(type="viewport", width=390, height=700)
+    await _settle()
+
+    casts = [m for m in run.mux.methods if m in ("Page.startScreencast", "Page.stopScreencast")]
+    assert casts == ["Page.startScreencast", "Page.stopScreencast", "Page.startScreencast"]
+    run.viewer.leave()
+    await run.finish()

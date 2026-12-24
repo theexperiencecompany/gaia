@@ -21,6 +21,8 @@ export interface BrowserFrameMessage {
   /** The icon the page itself declares — what the user's own browser tab shows. */
   favicon?: string | null;
   type: "frame";
+  /** Counts the frames sent to this viewer; absent from a host that does not pace them. */
+  seq?: number;
   data: string; // base64-encoded JPEG
   url?: string | null;
   title?: string | null;
@@ -106,7 +108,14 @@ export interface BrowserViewportMessage {
   height: number;
 }
 
+/** The last frame this viewer drew: the host sends the next ones only as fast as they are drawn. */
+export interface BrowserDrawnMessage {
+  type: "drawn";
+  seq: number;
+}
+
 export type BrowserLiveInputMessage =
+  | BrowserDrawnMessage
   | BrowserMouseMessage
   | BrowserKeyMessage
   | BrowserTextMessage
