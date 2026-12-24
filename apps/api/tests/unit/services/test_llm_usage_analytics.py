@@ -20,7 +20,7 @@ from app.constants.briefing import (
 )
 from app.constants.browser import BROWSER_PAGE_CHECK_LABEL
 from app.constants.llm import DEFAULT_MODEL_NAME
-from app.constants.llm_ledger import LlmJob, LlmStep
+from app.constants.llm_ledger import DIGEST_LABEL, FOLD_LABEL, LlmJob, LlmStep
 from app.constants.platform_links import DAY_ZERO_HELLO_TASK
 from app.constants.scouts import SCOUT_LEARN_LABEL
 from app.models.llm_call_models import LLMCallDocument
@@ -179,6 +179,8 @@ def test_every_label_the_codebase_passes_has_a_feature() -> None:
         if isinstance(node, ast.Call) and _called(node) in targets
     ]
     labels = {label for call in calls if (label := _label_of(call, constants)) is not None}
+    # A fold or a digest is booked as its agent's work, so its label needs no feature of its own.
+    labels -= {FOLD_LABEL, DIGEST_LABEL}
     unmapped = {label for label in labels if feature_for_label(label) is AIFeature.UNATTRIBUTED}
 
     assert not unmapped, f"labels no AIFeature member claims: {sorted(unmapped)}"
