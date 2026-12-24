@@ -1371,9 +1371,13 @@ async def ensure_postgres_user(engine: AsyncEngine, user_id: str) -> bool:
 
 
 async def connect_postgres_app(
-    engine: AsyncEngine, user_id: str, integration_id: str, status: str = "connected"
+    engine: AsyncEngine,
+    user_id: str,
+    integration_id: str,
+    status: str = "connected",
+    accounts: Sequence[str] = (),
 ) -> None:
-    """Put the user's connection to an app in the state named, whatever it was in."""
+    """Put the user's connection to an app in the state named, with these accounts, first one first."""
     async with engine.begin() as connection:
         await connection.execute(
             text(
@@ -1383,6 +1387,20 @@ async def connect_postgres_app(
             ),
             {"user_id": user_id, "integration_id": integration_id, "status": status},
         )
+        for position, account in enumerate(accounts):
+            await connection.execute(
+                text(
+                    "INSERT INTO user_integration_accounts (id, user_id, integration_id, position,"
+                    " connected_account_id, label, connected_at)"
+                    " VALUES (:id, :user_id, :integration_id, :position, :id, :id, now())"
+                ),
+                {
+                    "id": account,
+                    "user_id": user_id,
+                    "integration_id": integration_id,
+                    "position": position,
+                },
+            )
 
 
 async def ensure_postgres_conversation(

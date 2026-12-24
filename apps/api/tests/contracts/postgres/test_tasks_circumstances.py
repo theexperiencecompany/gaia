@@ -51,19 +51,9 @@ async def world(
     await make_user(ME)
     here = World(pg_engine, datetime.now(UTC))
     await here.move_to(here.zone)
-    for app in ("gmail", "slack"):
+    for app, accounts in (("gmail", (WORK, HOME)), ("slack", ())):
         await make_integration(app)
-        await connect_postgres_app(pg_engine, ME, app)
-    async with pg_engine.begin() as connection:
-        for position, account in enumerate((WORK, HOME)):
-            await connection.execute(
-                text(
-                    "INSERT INTO user_integration_accounts (id, user_id, integration_id, position,"
-                    " connected_account_id, label, connected_at)"
-                    " VALUES (:id, :me, 'gmail', :position, :id, :id, now())"
-                ),
-                {"id": account, "me": ME, "position": position},
-            )
+        await connect_postgres_app(pg_engine, ME, app, accounts=accounts)
     return here
 
 
