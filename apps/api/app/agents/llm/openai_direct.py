@@ -149,7 +149,8 @@ def _place_loaded_tools(request: _Opening) -> None:
 def _mark_shared_prefix(request: _Opening, guides: int) -> None:
     """Mark the end of what requests share: the leading system message, then each app guide after it."""
     breakpoints = [_STATIC_BREAKPOINT] + [_GUIDE_BREAKPOINT] * min(guides, _MAX_GUIDE_BREAKPOINTS)
-    for item, ends_here in zip(request["input"], breakpoints, strict=False):
+    for place, ends_here in enumerate(breakpoints[: len(request["input"])]):
+        item: _InputItem = request["input"][place]
         prompt = item.get("content")
         if item.get("role") == "system" and isinstance(prompt, str) and prompt:
             item["content"] = [
