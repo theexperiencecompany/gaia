@@ -1262,9 +1262,13 @@ async def test_a_page_given_back_to_gaia_is_no_longer_held_and_shows_its_scrollb
     await run.finish()
 
 
-@pytest.mark.parametrize("taken_back", [True, False])
+@pytest.mark.parametrize(
+    ("user_held", "taken_back", "lands"),
+    # Nothing to take back from a viewer who only watched GAIA's own browser.
+    [(True, True, False), (True, False, True), (False, False, True)],
+)
 async def test_input_a_viewer_left_queued_is_dropped_only_once_gaia_has_the_browser_back(
-    monkeypatch: pytest.MonkeyPatch, taken_back: bool
+    monkeypatch: pytest.MonkeyPatch, user_held: bool, taken_back: bool, lands: bool
 ) -> None:
     """A busy page's backlog could land on the page after the hand-off settled and GAIA resumed."""
     run = _Run()
@@ -1278,7 +1282,8 @@ async def test_input_a_viewer_left_queued_is_dropped_only_once_gaia_has_the_brow
         return reply
 
     monkeypatch.setattr(run.mux, "send_raw", _busy)
-    await run.session.fit.give_to_user()
+    if user_held:
+        await run.session.fit.give_to_user()
     await run.start()
     run.viewer.say(type="mouse", event="mousePressed", x=5, y=6)
     run.viewer.say(type="text", text="late")
@@ -1291,4 +1296,4 @@ async def test_input_a_viewer_left_queued_is_dropped_only_once_gaia_has_the_brow
     page_free.set()
     await run.finish()
 
-    assert ("Input.insertText" in run.mux.methods) is not taken_back
+    assert ("Input.insertText" in run.mux.methods) is lands
