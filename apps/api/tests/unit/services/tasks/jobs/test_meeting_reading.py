@@ -90,6 +90,7 @@ async def test_a_meeting_is_read_from_the_calendar_it_is_in(read: AsyncMock) -> 
         title="Kickoff",
         starts_at=STARTS,
         where="Room 4",
+        place="Room 4",
         description="Bring it",
         others=(
             Guest("Alice Rao", "alice@acme.com"),
@@ -108,7 +109,7 @@ async def test_an_event_without_a_name_has_the_one_it_was_told_with(
     timestamp = {"start_time": None, "start_timestamp": STARTS.timestamp()}
     (meeting,) = await meetings_of(_run(_told(**told, **timestamp)))
     read.assert_awaited_once_with(ID, "primary", "e1")
-    assert meeting == Meeting("e1", title, STARTS, "", "", ())
+    assert meeting == Meeting("e1", title, STARTS, "", "", "", ())
     assert meeting.starts_at.tzinfo is UTC
 
 
@@ -122,8 +123,25 @@ async def test_a_calendar_that_does_not_answer_leaves_what_the_event_said(read: 
     }
     (meeting,) = await meetings_of(_run(_told(**said)))
     assert meeting == Meeting(
-        "e1", "Standup", STARTS, "Room 4", "Daily", (Guest("alice", "alice@acme.com"),)
+        "e1", "Standup", STARTS, "Room 4", "Room 4", "Daily", (Guest("alice", "alice@acme.com"),)
     )
+
+
+@pytest.mark.parametrize(
+    ("location", "where", "place"),
+    [
+        ("12 Canal Row, Leeds", "https://meet.google.com/abc", "12 Canal Row, Leeds"),
+        # Zoom and others write their link where a place goes.
+        ("https://zoom.us/j/1", "https://zoom.us/j/1", ""),
+    ],
+)
+async def test_a_place_is_known_beside_a_link_and_a_link_is_no_place(
+    read: AsyncMock, location: str, where: str, place: str
+) -> None:
+    read.return_value = GoogleCalendarEventResource.model_validate({"location": location})
+    link = where if where != location else None
+    (meeting,) = await meetings_of(_run(_told(hangout_link=link)))
+    assert (meeting.where, meeting.place) == (where, place)
 
 
 async def test_the_same_meeting_told_of_twice_is_one(read: AsyncMock) -> None:
