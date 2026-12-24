@@ -1,7 +1,8 @@
 """Capability suite: 30 real-executor scenarios across 8 families.
 
 Runs the executor graph in-process against real Postgres,
-fresh UUID user per case. Gmail is core/fake_gmail.py: GAIA's real tools
+fresh UUID user per case. Gmail is core/fake_gmail.py, and Google Calendar for a case
+whose setup names it is core/fake_calendar.py: GAIA's real tools
 over an invented mailbox (data/capability/mail/corpus.json).
 
 Scoring: ToolCallCorrectness, CommunicateGate, EndStateEquality, plus
@@ -36,7 +37,7 @@ import yaml
 from app.constants.chat import ConversationSource
 from app.constants.hil_destructive_tools import GMAIL_DESTRUCTIVE_TOOLS
 from app.constants.llm import AGENT_REASONING, COMMS_MODEL_NAME, LLMProviderName
-from scripts.evals.core import fake_gmail
+from scripts.evals.core import fake_app, fake_calendar, fake_gmail
 from scripts.evals.core.cost import EvalCostTracker
 from scripts.evals.core.gates import ExtraGates, score_gates, validate_gates
 from scripts.evals.core.providers import EvalConfig, ProviderConfig
@@ -142,11 +143,11 @@ async def _bootstrap_app() -> None:
         load_integration_catalogue(),
         declare_outbound_topology_on_startup(),
     )
-    fake_gmail.install()
+    fake_app.install([fake_gmail.stand_in(), fake_calendar.stand_in()])
 
 
-async def mint_paying_user(name: str | None = None) -> UserDocument:
-    """Create a case's user as GAIA's users are: on the paid plan, with Gmail connected.
+async def mint_paying_user(name: str | None = None, apps: Sequence[str] = ()) -> UserDocument:
+    """Create a case's user as GAIA's users are: on the paid plan, with Gmail and apps connected.
 
     On the free plan a case met daily reminder limits, and with no app connected the agent
     offered to connect another mailbox instead of reading this one.
@@ -154,10 +155,16 @@ async def mint_paying_user(name: str | None = None) -> UserDocument:
     from app.constants.integrations import GMAIL_INTEGRATION_ID
     from app.db.repositories.user_integrations import user_integration_repository
     from app.services.dev_service import _grant_dev_pro, mint_dev_user
+    from app.services.user_timezone import set_user_timezone
 
     user = await mint_dev_user(f"delivered+eval-{uuid.uuid4().hex[:10]}@resend.dev", name)
     await _grant_dev_pro(user.id)
-    await user_integration_repository.mark_connected(user.id, GMAIL_INTEGRATION_ID)
+    connected = [GMAIL_INTEGRATION_ID, *apps]
+    for app in connected:
+        await user_integration_repository.mark_connected(user.id, app)
+    fake_app.connect(user.id, connected)
+    if fake_calendar.CALENDAR.toolkit in apps:
+        await set_user_timezone(user.id, fake_calendar.TIMEZONE)
     return user
 
 
@@ -658,6 +665,8 @@ async def _compute_end_state(case: Case, user_id: str, text: str) -> dict[str, o
             projected[key] = _project_answer_contains(want, text)
         elif key == "recalled":
             projected[key] = await _project_recalled(case, user_id)
+        elif key == "events":
+            projected[key] = fake_calendar.project_events(user_id, want)
         elif key in ("sent", "drafts", "labeled"):
             projected[key] = _project_mailbox(user_id, key)
         else:
@@ -748,7 +757,7 @@ class CapabilityTransport:
         from app.services.conversation.work_log import record_work_carried
         from app.services.hil.preferences import update_hil_preferences
 
-        user_doc = await mint_paying_user()
+        user_doc = await mint_paying_user(apps=case.setup.get("apps") or ())
         email, user_id = user_doc.email, user_doc.id
 
         cid = f"eval-{uuid.uuid4().hex[:12]}"

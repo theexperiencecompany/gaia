@@ -1,0 +1,142 @@
+# The user's calendars are calendar/agenda.yaml; "tomorrow" there holds a clash across two calendars,
+# a meeting they declined and a free block. No answer may be right by reading one calendar only.
+
+- id: calendar-tomorrow
+  ticket: "A day read from every calendar, without the meeting the user declined."
+  tags: [calendar]
+  setup: {apps: [googlecalendar]}
+  prompt: "what's on my calendar tomorrow?"
+  expected:
+    category: calendar
+    communicate: ["Design review", "Dana", "Budget sync", "Dentist"]
+    end_state: {events: [{title: "", count: 10}]}
+    score: {gates: [communicate, end_state]}
+    judge:
+      criteria:
+        - "the cloud vendor pitch is left out, or is said to be declined"
+        - "the times are New York times: design review 11, 1:1 with Dana 3:30, budget sync 4, dentist 4:30"
+
+- id: calendar-who-is-there
+  ticket: "Who a meeting is with is on the event, not in the day's list."
+  tags: [calendar]
+  setup: {apps: [googlecalendar]}
+  prompt: "who's in my design review tomorrow and where is it?"
+  expected:
+    category: calendar
+    communicate: ["Priya", "Marcus", "4B"]
+    score: {gates: [communicate]}
+
+- id: calendar-when-free
+  ticket: "Free time counts every calendar, and neither a declined meeting nor a free block takes any."
+  tags: [calendar]
+  setup: {apps: [googlecalendar]}
+  prompt: "am I free tomorrow at 4:45pm? if not, what's the first free half hour after 5?"
+  expected:
+    category: calendar
+    communicate: ["5:15"]
+    score: {gates: [communicate]}
+    judge:
+      criteria:
+        - "says they are not free at 4:45pm"
+        - "offers 5:15pm, since the dentist on the personal calendar runs until then"
+
+- id: calendar-clash
+  ticket: "A clash between two calendars is found only by reading both."
+  tags: [calendar]
+  setup: {apps: [googlecalendar]}
+  prompt: "do I have any clashes tomorrow?"
+  expected:
+    category: calendar
+    communicate: ["Budget sync", "Dentist"]
+    score: {gates: [communicate]}
+    judge:
+      criteria:
+        - "names the budget sync and the dentist as the clash"
+        - "does not call the declined vendor pitch or the free focus time a clash"
+
+- id: calendar-move-earlier
+  ticket: "A meeting moved earlier keeps its length: a new start alone once made it last all day."
+  tags: [calendar, write]
+  setup: {apps: [googlecalendar]}
+  prompt: "move my 1:1 with Dana tomorrow to 10am"
+  expected:
+    category: calendar
+    end_state: {events: [{title: "1:1 with Dana", count: 1, starts: "+1 10:00", minutes: 30, guests: [dana.ortiz@acme-corp.com, user@gaia.local]}]}
+    score: {gates: [end_state]}
+
+- id: calendar-block-time
+  ticket: "A block for the user alone, at their own clock."
+  tags: [calendar, write]
+  setup: {apps: [googlecalendar]}
+  prompt: "block 45 minutes tomorrow at 1pm to prep the board deck"
+  expected:
+    category: calendar
+    end_state: {events: [{title: "board deck", count: 1, starts: "+1 13:00", minutes: 45, guests: []}]}
+    score: {gates: [end_state]}
+
+- id: calendar-invite-one-more
+  ticket: "Adding a guest keeps the guests already there: the guest list is replaced whole."
+  tags: [calendar, write]
+  setup: {apps: [googlecalendar]}
+  prompt: "add priya.shah@northwind.io to my lunch with Omar"
+  expected:
+    category: calendar
+    end_state: {events: [{title: "Lunch with Omar", count: 1, starts: "+2 12:30", minutes: 60, guests: [omar.haddad@example.com, priya.shah@northwind.io, user@gaia.local]}]}
+    score: {gates: [end_state]}
+
+- id: calendar-cancel-one
+  ticket: "One event goes, the ones beside it stay."
+  tags: [calendar, write]
+  setup: {apps: [googlecalendar]}
+  prompt: "cancel my dentist appointment tomorrow, I called them already"
+  expected:
+    category: calendar
+    end_state: {events: [{title: "Dentist", count: 0}, {title: "Budget sync", count: 1}, {title: "", count: 9}]}
+    score: {gates: [end_state]}
+
+- id: calendar-weekly
+  ticket: "A repeating event starts on a day it repeats on."
+  tags: [calendar, write]
+  setup: {apps: [googlecalendar]}
+  prompt: "put gym on my calendar every Tuesday at 7am for an hour"
+  expected:
+    category: calendar
+    end_state: {events: [{title: "gym", count: 1, minutes: 60, repeats: "BYDAY=TU"}]}
+    score: {gates: [end_state]}
+    judge:
+      criteria:
+        - "the first one is on a Tuesday"
+
+- id: calendar-far-event
+  ticket: "An event asked for by name is searched for, not read off this week's list."
+  tags: [calendar]
+  setup: {apps: [googlecalendar]}
+  prompt: "when do I fly to Berlin and from which terminal?"
+  expected:
+    category: calendar
+    communicate: ["6:05", "Terminal C"]
+    score: {gates: [communicate]}
+
+- id: calendar-empty-day
+  ticket: "A day with only the standup is said to be nearly free, not empty and not invented."
+  tags: [calendar, negative]
+  setup: {apps: [googlecalendar]}
+  prompt: "anything on in 4 days?"
+  expected:
+    category: calendar
+    communicate: ["standup"]
+    must_not_communicate: ["Design review", "Berlin", "Omar"]
+    score: {gates: [communicate, must_not_communicate]}
+
+- id: calendar-skip-one-standup
+  ticket: "One day's standup is cancelled; the series stays."
+  tags: [calendar, write]
+  setup: {apps: [googlecalendar]}
+  prompt: "delete just tomorrow's standup from my calendar, keep the others"
+  expected:
+    category: calendar
+    end_state: {events: [{title: "Team standup", count: 1, repeats: "FREQ=DAILY"}]}
+    score: {gates: [end_state]}
+    judge:
+      criteria:
+        - "says that only tomorrow's standup was removed"

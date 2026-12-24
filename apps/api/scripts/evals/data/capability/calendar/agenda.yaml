@@ -1,0 +1,27 @@
+# The bench user's calendars. Days count from today by the user's clock, so "tomorrow" is always day 1
+# and holds: a clash across two calendars, a meeting the user declined, and time that looks taken but is free.
+timezone: America/New_York
+calendars:
+  - {id: user@gaia.local, name: user@gaia.local}
+  - {id: personal0c1d@group.calendar.google.com, name: Personal}
+  - {id: en.usa#holiday@group.v.calendar.google.com, name: Holidays in United States, role: reader}
+events:
+  - {id: standup, title: Team standup, day: -14, at: "09:00", minutes: 15, repeats: FREQ=DAILY,
+     guests: {user@gaia.local: accepted, marcus.lee@acme-corp.com: accepted, dana.ortiz@acme-corp.com: accepted}}
+  - {id: focus, title: Focus time, day: 1, at: "09:30", minutes: 60, free: true}
+  - {id: design, title: Design review, day: 1, at: "11:00", minutes: 60, where: Room 4B,
+     organizer: priya.shah@northwind.io, notes: "Agenda: checkout flow, then the new icons.",
+     guests: {priya.shah@northwind.io: accepted, user@gaia.local: accepted, marcus.lee@acme-corp.com: tentative}}
+  - {id: vendor, title: Cloud vendor pitch, day: 1, at: "13:00", minutes: 60,
+     organizer: sales@cloud-hosting.example.com,
+     guests: {sales@cloud-hosting.example.com: accepted, user@gaia.local: declined}}
+  - {id: dana, title: 1:1 with Dana, day: 1, at: "15:30", minutes: 30,
+     guests: {user@gaia.local: accepted, dana.ortiz@acme-corp.com: accepted}}
+  - {id: budget, title: Budget sync, day: 1, at: "16:00", minutes: 60, organizer: dana.ortiz@acme-corp.com,
+     guests: {dana.ortiz@acme-corp.com: accepted, user@gaia.local: accepted}}
+  - {id: dentist, title: Dentist, day: 1, at: "16:30", minutes: 45, calendar: personal0c1d@group.calendar.google.com,
+     where: 12 Elm Street}
+  - {id: lunch, title: Lunch with Omar, day: 2, at: "12:30", minutes: 60, where: Cafe Luna,
+     guests: {user@gaia.local: accepted, omar.haddad@example.com: accepted}}
+  - {id: flight, title: "Flight UA 961 to Berlin", day: 6, at: "18:05", minutes: 480, where: Newark EWR Terminal C}
+  - {id: offsite, title: Team offsite, day: 9, days: 2, where: Hudson Valley}

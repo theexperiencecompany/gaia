@@ -49,7 +49,7 @@ class ChatTransport(capability.CapabilityTransport):
         from app.services.hil.preferences import update_hil_preferences
         from app.utils.auth_utils import build_user_context
 
-        user_doc = await capability.mint_paying_user()
+        user_doc = await capability.mint_paying_user(apps=case.setup.get("apps") or ())
         await update_hil_preferences(user_doc.id, mode="always_allow")
         user = build_user_context(user_doc, auth_provider="workos")
         conversation_id = str(uuid.uuid4())
