@@ -13,6 +13,7 @@ import { GoogleCalendarIcon } from "@shared/cards/brand-icons";
 import { FIXED_LOCALE, formatDay, formatTimeRange } from "@shared/utils";
 import type React from "react";
 import { useMemo } from "react";
+import { Press } from "@/components/card-kit/press";
 import { getEventColor } from "@/features/calendar/utils/eventColors";
 import type { CardAction } from "@/features/chat/components/interface/BaseCardView";
 import BaseCardView from "@/features/chat/components/interface/BaseCardView";
@@ -198,12 +199,11 @@ const UpcomingEventsView: React.FC<UpcomingEventsViewProps> = ({
                   const isPassed = isEventPassed(event);
 
                   return (
-                    <button
-                      type="button"
+                    <Press
                       key={event.id}
                       className="relative flex w-full cursor-pointer items-start gap-2 rounded-lg p-2 pl-5 text-left transition-colors hover:bg-tint bg-picked-soft"
                       aria-label={`Event ${event.summary}`}
-                      onClick={() => onEventClick?.(event)}
+                      onPress={() => onEventClick?.(event)}
                       style={{ "--picked": getEventColor(event, calendars) }}
                     >
                       {/* Colored Pill */}
@@ -238,7 +238,7 @@ const UpcomingEventsView: React.FC<UpcomingEventsViewProps> = ({
                             : "All day"}
                         </div>
                       </div>
-                    </button>
+                    </Press>
                   );
                 })}
               </div>

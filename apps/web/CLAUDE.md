@@ -167,6 +167,7 @@ Always use HeroUI over raw HTML or custom implementations. HeroUI handles access
 | Need | HeroUI component (`@heroui/react`) | Never use |
 |---|---|---|
 | Button / icon button | `<GaiaButton variant=… onPress={…} isPending={…}>`, `<GaiaButton isIconOnly>` (`@/components/shared/GaiaButton`) | `<button>`, bare HeroUI `<Button>` |
+| Clickable row or card | `<Press onPress={…}>` (`@/components/card-kit/press`), styled by its caller | `<button>` |
 | Button that navigates | `<LinkButton href=… variant=…>` (`@/components/shared/LinkButton`) | `<a>` styled as a button |
 | Link | `<Link>` (or Next.js `Link`) | `<a>` |
 | Dropdown menu | `<Dropdown>` + `<Dropdown.Trigger>` + `<Dropdown.Popover>` + `<Menu>` / `<Menu.Item id textValue>` | Manual state + click-outside handler |

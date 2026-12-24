@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-
+import { Press } from "@/components/card-kit/press";
 import { cn } from "@/lib/utils";
 
 interface FieldChipOptionProps {
@@ -20,9 +20,8 @@ export default function FieldChipOption({
   children,
 }: Readonly<FieldChipOptionProps>) {
   return (
-    <button
-      type="button"
-      onClick={(e) => {
+    <Press
+      onPress={(e) => {
         e.stopPropagation();
         onSelect();
       }}
@@ -32,6 +31,6 @@ export default function FieldChipOption({
       )}
     >
       {children}
-    </button>
+    </Press>
   );
 }

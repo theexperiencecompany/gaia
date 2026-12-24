@@ -6,6 +6,7 @@ import {
   Copy01Icon,
 } from "@icons";
 
+import { Press } from "@/components/card-kit/press";
 import { RaisedButton } from "@/components/ui/raised-button";
 import { useAnnualSavings } from "@/features/pricing/hooks/useAnnualSavings";
 
@@ -48,9 +49,8 @@ export function LetterOffer({
       >
         {OFFER_LEAD} Take{" "}
         <strong className="font-bold">{DISCOUNT_PERCENT}% off</strong> with{" "}
-        <button
-          type="button"
-          onClick={onCopyCode}
+        <Press
+          onPress={onCopyCode}
           aria-label={`Copy the discount code ${discountCode}`}
           title={copied ? "Copied" : "Copy code"}
           className="mx-0.5 inline-flex translate-y-[-1px] cursor-pointer items-center gap-1 rounded px-1 align-middle font-bold outline-none transition-colors hover:bg-scrim/10 focus-visible:ring-2 focus-visible:ring-scrim/60 active:scale-95"
@@ -62,7 +62,7 @@ export function LetterOffer({
           ) : (
             <Copy01Icon className="h-3 w-3" />
           )}
-        </button>
+        </Press>
         at checkout.{yearlyNote && ` ${yearlyNote}`}
       </p>
       <RaisedButton

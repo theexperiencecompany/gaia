@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Press } from "@/components/card-kit/press";
 
 export interface MentionListHandle {
   onKeyDown: (props: { event: KeyboardEvent }) => boolean;
@@ -81,9 +82,8 @@ export const MentionList = forwardRef<MentionListHandle, MentionListProps>(
       >
         {items.map((name, idx) => (
           <li key={name}>
-            <button
+            <Press
               ref={idx === selected ? activeRef : undefined}
-              type="button"
               onMouseDown={(e) => {
                 e.preventDefault();
                 command(name);
@@ -99,7 +99,7 @@ export const MentionList = forwardRef<MentionListHandle, MentionListProps>(
                 </span>
               ) : null}
               <span className="truncate">{name}</span>
-            </button>
+            </Press>
           </li>
         ))}
       </ul>

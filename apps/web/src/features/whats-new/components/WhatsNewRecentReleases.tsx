@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { Press } from "@/components/card-kit/press";
 import { cn } from "@/lib/utils";
 import type { Release } from "../types";
 import { formatReleaseDate } from "../utils/formatReleaseDate";
@@ -39,10 +40,9 @@ export function WhatsNewRecentReleases({
         {recent.map((release, index) => {
           const isActive = index === currentIndex;
           return (
-            <button
+            <Press
               key={release.id}
-              type="button"
-              onClick={() => onSelect(index)}
+              onPress={() => onSelect(index)}
               aria-label={`View release: ${release.title}`}
               aria-current={isActive ? "true" : undefined}
               className={cn(
@@ -67,7 +67,7 @@ export function WhatsNewRecentReleases({
                   {formatReleaseDate(release.date)}
                 </span>
               </div>
-            </button>
+            </Press>
           );
         })}
       </div>
