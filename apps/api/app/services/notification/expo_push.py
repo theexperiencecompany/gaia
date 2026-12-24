@@ -5,7 +5,7 @@ receipt, ready about 15 minutes later, says whether it reached Apple or Google, 
 where an uninstalled app usually shows up.
 """
 
-from collections.abc import Iterable
+from collections.abc import Sequence
 
 import httpx
 
@@ -16,8 +16,16 @@ from app.constants.notifications import (
     EXPO_PUSH_SEND_URL,
     EXPO_PUSH_TIMEOUT_SECONDS,
 )
+from app.constants.push_policy import Loudness
 from app.db.repositories.device_tokens import device_token_repository
-from app.models.push_models import ExpoReceipt, ExpoReceipts, ExpoTicket, ExpoTickets, PushMessage
+from app.models.push_models import (
+    ExpoReceipt,
+    ExpoReceipts,
+    ExpoTicket,
+    ExpoTickets,
+    PushMessage,
+)
+from app.services.delivery.chat_channel import phones_in_reach
 from shared.py.wide_events import log
 
 
@@ -43,27 +51,33 @@ async def send_to_phones(message: PushMessage) -> dict[str, str]:
 
     A resent message replaces the first on the phone, since both carry the notification's id.
     """
-    tokens = await device_token_repository.list_active_tokens(message.user_id)
+    tokens = await phones_in_reach(message.data.user_id)
     if not tokens:
         return {}
-    content = await _post(
-        EXPO_PUSH_SEND_URL,
-        [
-            {
-                "to": token,
-                "title": message.title,
-                "body": message.body,
-                "categoryId": message.category_id,
-                "collapseId": message.notification_id,
-                "tag": message.notification_id,
-                "data": message.data,
-            }
-            for token in tokens
-        ],
-    )
+    body = _expo_message(message)
+    content = await _post(EXPO_PUSH_SEND_URL, [{"to": token, **body} for token in tokens])
     answers = list(zip(tokens, ExpoTickets.model_validate_json(content).data, strict=True))
     await _settle(answers)
     return {ticket.id: token for token, ticket in answers if ticket.id is not None}
+
+
+def _expo_message(message: PushMessage) -> dict[str, object]:
+    """Return the message as Expo takes it; one field serves iOS, its neighbour Android."""
+    same = message.data.notification_id
+    return {
+        **({"title": message.title} if message.title else {}),
+        "body": message.body,
+        "interruptionLevel": message.loudness.value,
+        **({"sound": "default"} if message.sound else {}),
+        "priority": "normal" if message.loudness is Loudness.QUIET else "high",
+        "channelId": message.channel.value,
+        "categoryId": message.category.value,
+        "collapseId": same,
+        "tag": same,
+        **({"threadId": message.data.conversation_id} if message.data.conversation_id else {}),
+        "ttl": message.ttl_seconds,
+        "data": message.data.model_dump(exclude_none=True),
+    }
 
 
 async def fetch_receipts(tickets: dict[str, str]) -> dict[str, ExpoReceipt]:
@@ -72,16 +86,15 @@ async def fetch_receipts(tickets: dict[str, str]) -> dict[str, ExpoReceipt]:
     return ExpoReceipts.model_validate_json(content).data
 
 
-async def settle_receipts(tickets: dict[str, str], receipts: dict[str, ExpoReceipt]) -> None:
-    """Retire the phones Apple or Google say are gone, and report every other refusal."""
-    await _settle((tickets[ticket_id], receipt) for ticket_id, receipt in receipts.items())
+async def settle_receipts(tickets: dict[str, str], receipts: dict[str, ExpoReceipt]) -> bool:
+    """Retire the phones Apple or Google say are gone, and report every other refusal; True when any phone took it."""
+    return await _settle([(tickets[ticket_id], receipt) for ticket_id, receipt in receipts.items()])
 
 
-async def _settle(answers: Iterable[tuple[str, ExpoTicket | ExpoReceipt]]) -> None:
+async def _settle(answers: Sequence[tuple[str, ExpoTicket | ExpoReceipt]]) -> bool:
     gone: list[str] = []
-    for token, answer in answers:
-        if answer.status != "error":
-            continue
+    refused = [(token, answer) for token, answer in answers if answer.status == "error"]
+    for token, answer in refused:
         code = answer.details.error if answer.details else None
         if code == EXPO_DEVICE_GONE_ERROR:
             gone.append(token)
@@ -91,3 +104,4 @@ async def _settle(answers: Iterable[tuple[str, ExpoTicket | ExpoReceipt]]) -> No
             )
     if gone:
         await device_token_repository.deactivate(gone)
+    return len(refused) < len(answers)

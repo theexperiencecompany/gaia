@@ -1,6 +1,6 @@
+import { toMajorUnits } from "@shared/utils/money";
 import { DAYS_PER_BILLING_MONTH, MONTHS_PER_YEAR } from "../constants";
 import { getAnnualSavingsPercent, monthsFreeFromPrices } from "./annualSavings";
-import { toMajorUnits } from "./money";
 
 /** Every price figure a pricing card renders, derived from minor units. */
 export interface PriceDisplay {

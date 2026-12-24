@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ArrowDown02Icon } from "@/components/icons";
+import { PlanNotice } from "@/features/billing/PlanNotice";
 import { useFollowEnd } from "@/features/chat/hooks/useFollowEnd";
 import { useMessageMenu } from "@/features/chat/hooks/useMessageMenu";
 import {
@@ -232,6 +233,7 @@ export function ChatThread({
             />
           </View>
         ) : null}
+        <PlanNotice />
         <Composer
           value={draft}
           onChangeText={onChangeDraft}

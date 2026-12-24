@@ -1,10 +1,10 @@
 """Wake a user who is not watching when an approval or a question is waiting.
 
 The approval's entry in the conversation log is its record: open clients render
-it off the events stream and a bot's conversation follower asks about it. The
-phone is woken by a push. An approval asked in GAIA's own work (a todo's or a
-workflow's chat) has no follower, so it also goes to the chat app that work's
-results go to, answered by a reply there (open_items.py). GAIA writes each message
+it off the events stream and a bot's conversation follower asks about it. One asked
+in a chat of GAIA's own apps wakes the phone. One asked in GAIA's own work (a todo's
+or a workflow's chat) has no follower, so it goes to the one place that work's results
+go to: the phone, or a chat app where a reply answers it (open_items.py). GAIA writes each message
 from the facts (tell.py); one tell keyed by what waits, so a replayed gate tells once.
 
 A question or a browser step from GAIA's own work is queued and the ask batch
@@ -24,6 +24,7 @@ from app.constants.notifications import (
     ASK_HANDOFFS_KEY_PREFIX,
     ASK_HANDOFFS_TTL_SECONDS,
     NotificationKind,
+    ProactiveMessageClass,
 )
 from app.db.redis import redis_cache
 from app.db.repositories.approval_ledger import approval_ledger_repository
@@ -34,8 +35,8 @@ from app.models.notification.notification_models import NotificationSourceEnum, 
 from app.models.tell_models import ApprovalAsk, AskedWhere, BrowserAsk, Tell, TellLink
 from app.models.wait_models import WaitDocument
 from app.services.conversation.tell_queue import tell_user
-from app.services.delivery.chat_channel import bot_chat_address
-from app.services.delivery.unwatched import is_unwatched, unwatched_chat, waiting_channels
+from app.services.delivery.chat_channel import ChatChannel, bot_chat_address
+from app.services.delivery.unwatched import is_unwatched, unwatched_place, waiting_channels
 from app.services.hil.utils import GatedApproval
 from app.utils.redis_utils import RedisPoolManager
 from app.workers.queue import enqueue_worker_job
@@ -50,8 +51,12 @@ class PendingHandoffAsk(BaseModel):
 
 
 async def notify_approval_pending(approval: GatedApproval) -> None:
-    """Tell the user's phones about the pending approval, and their chat app when no bot follows its chat."""
-    chat = await unwatched_chat(approval.user_id, approval.conversation_id)
+    """Tell the user about the pending approval on their phone or chat app; nothing when a bot already asks it."""
+    place = await unwatched_place(approval.user_id, approval.conversation_id)
+    channels = await waiting_channels(approval.user_id, approval.conversation_id, place)
+    if not channels:
+        return
+    chat = place if isinstance(place, ChatChannel) else None
     if chat is not None:
         # A reply in that chat decides it: it is one of that chat's open items (open_items.py).
         await approval_ledger_repository.address(
@@ -73,7 +78,13 @@ async def notify_approval_pending(approval: GatedApproval) -> None:
                 ),
             ),
             source=NotificationSourceEnum.APPROVAL,
-            channels=tuple(waiting_channels(chat)),
+            channels=tuple(channels),
+            # Asked by what the user is doing now, so their quiet hours do not hush it.
+            message_class=(
+                ProactiveMessageClass.USER_TRIGGERED
+                if place is None
+                else ProactiveMessageClass.ROUTINE
+            ),
             details=ApprovalNotification(
                 kind=NotificationKind.APPROVAL,
                 conversation_id=approval.conversation_id,

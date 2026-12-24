@@ -11,6 +11,7 @@ import {
   applyFrame,
   applyPage,
   EMPTY_CONVERSATION_VIEW,
+  removePendingSend,
 } from "./view";
 
 /** A message this device sent: the request it POSTs (resent unchanged on retry, so the server's dedup holds). */
@@ -60,6 +61,8 @@ export interface LiveConversationState<Send extends QueuedSend> {
     messageId: string,
     failed: boolean,
   ) => void;
+  /** Forget a send the server refused, as if it was never made. */
+  withdrawSend: (conversationId: string, messageId: string) => void;
   /** Forget a conversation and the sends it held. */
   discard: (conversationId: string) => void;
   /** Take another window's copy of a conversation as-is. */
@@ -222,6 +225,22 @@ export function createLiveConversationStore<Send extends QueuedSend>() {
             [conversationId]: {
               ...live,
               sends: { ...live.sends, [messageId]: { ...send, failed } },
+            },
+          },
+        }));
+      },
+
+      withdrawSend: (conversationId, messageId) => {
+        const live = get().conversations[conversationId];
+        if (!live?.sends[messageId]) return;
+        const { [messageId]: _withdrawn, ...sends } = live.sends;
+        set((state) => ({
+          conversations: {
+            ...state.conversations,
+            [conversationId]: {
+              ...live,
+              view: removePendingSend(live.view, messageId),
+              sends,
             },
           },
         }));
