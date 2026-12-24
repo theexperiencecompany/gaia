@@ -480,6 +480,8 @@ class GmailFetchInlineResult(TypedDict):
 
     fetched_count: int
     truncated: bool
+    #: Only on a truncated result: what was left unread, and how to read it.
+    note: NotRequired[str]
     messages: list[dict[str, object]]
 
 

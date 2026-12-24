@@ -353,11 +353,11 @@ def _aggregate_pages(
                     if view is not None:
                         all_messages.append(view)
 
+                page_token = data.next_page_token
                 if len(all_messages) >= effective_max:
-                    truncated = True
+                    truncated = truncated or page_token is not None
                     break
 
-                page_token = data.next_page_token
                 if not page_token:
                     break
     except Exception as exc:
@@ -408,11 +408,19 @@ def _format_inline_result(
     messages: list[dict[str, object]], *, truncated: bool
 ) -> GmailFetchInlineResult:
     """Small-result shape: full payload, no offload."""
-    return {
+    result: GmailFetchInlineResult = {
         "fetched_count": len(messages),
         "truncated": truncated,
         "messages": messages,
     }
+    if truncated:
+        # A busy week stopped at its cap once read as the whole week: older mail went unmentioned.
+        result["note"] = (
+            f"Stopped at {len(messages)} messages, and more match. If the rest could matter, "
+            "call again with a higher max_messages or a range that starts where these end. "
+            "Otherwise tell the user what you did not read."
+        )
+    return result
 
 
 def _format_partial_result(

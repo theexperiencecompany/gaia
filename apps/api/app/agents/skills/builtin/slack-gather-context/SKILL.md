@@ -29,9 +29,11 @@ Gather everything that needs the user's attention:
 SLACK_SEARCH_MESSAGES(query="to:me", sort="timestamp", sort_dir="desc", count=20)
 ```
 
-**Urgent/important signals, search for keywords:**
+**Urgent/important signals, one search per word** (Slack has no OR: words in one query must all match),
+over the last week, because what needs them today was mostly written on earlier days:
 ```
-SLACK_SEARCH_MESSAGES(query="urgent OR ASAP OR blocked OR critical OR help after:today", sort="timestamp", sort_dir="desc", count=20)
+SLACK_SEARCH_MESSAGES(query="urgent after:<date 7 days ago, YYYY-MM-DD>", sort="timestamp", sort_dir="desc", count=20)
+SLACK_SEARCH_MESSAGES(query="blocked after:<same date>", sort="timestamp", sort_dir="desc", count=20)
 ```
 
 **Channels with activity, check key channels:**
