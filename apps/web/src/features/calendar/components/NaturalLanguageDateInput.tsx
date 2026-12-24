@@ -156,7 +156,7 @@ export const NaturalLanguageDateInput: React.FC<
               mode="single"
               selected={selectedDate}
               onSelect={handleDaySelect}
-              className="bg-chip"
+              className="bg-panel"
             />
           </div>
           {!isAllDay && (
@@ -341,7 +341,7 @@ export const NaturalLanguageDateRangeInput: React.FC<
             selected={range}
             onSelect={handleRangeSelect}
             numberOfMonths={2}
-            className="bg-chip"
+            className="bg-panel"
           />
         </PopoverContent>
       </Popover>

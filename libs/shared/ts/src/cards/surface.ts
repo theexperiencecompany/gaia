@@ -2,7 +2,7 @@ import { tv, type VariantProps } from "tailwind-variants";
 
 /**
  * The one shape of a card, for any element on web and mobile. card and panel sit on the page,
- * raised inside a panel, inset inside a card. sm is a row or a well inside a card, md a card,
+ * raised inside a panel, inset inside a card; input is the message box. sm is a row or a well inside a card, md a card,
  * lg a feature block. pad none keeps the corners and leaves the padding to the content.
  */
 export const surfaceVariants = tv({
@@ -12,6 +12,7 @@ export const surfaceVariants = tv({
       panel: "bg-panel",
       raised: "bg-raised",
       inset: "bg-inset",
+      input: "bg-input",
     },
     size: { sm: "rounded-xl", md: "rounded-2xl", lg: "rounded-3xl" },
     pad: { default: "", none: "" },
@@ -34,4 +35,5 @@ export const NESTED_TONE: Record<SurfaceTone, SurfaceTone> = {
   panel: "raised",
   raised: "inset",
   inset: "card",
+  input: "card",
 };

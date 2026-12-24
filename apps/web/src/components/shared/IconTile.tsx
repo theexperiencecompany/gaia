@@ -5,7 +5,7 @@ import { tv, type VariantProps } from "tailwind-variants";
 const iconTileVariants = tv({
   base: "flex shrink-0 items-center justify-center",
   variants: {
-    tone: { accent: "bg-accent-soft text-accent", quiet: "bg-chip" },
+    tone: { accent: "bg-accent-soft text-accent", quiet: "bg-tint" },
     size: {
       sm: "size-9 rounded-xl",
       md: "size-12 rounded-xl",

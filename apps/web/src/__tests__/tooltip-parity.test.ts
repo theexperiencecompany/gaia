@@ -65,8 +65,8 @@ function gaiaDeclarations(selector: string): Set<string> {
   return decls;
 }
 
-it("a tooltip casts no shadow and its arrow has no stroke", () => {
-  expect(gaiaDeclarations(".tooltip")).toContain("box-shadow: none");
+it("no overlay casts a shadow and a tooltip's arrow has no stroke", async () => {
+  expect(await unlayeredValue("--overlay-shadow")).toBe("0 0 transparent");
   expect(gaiaDeclarations('.tooltip [data-slot="overlay-arrow"]')).toContain(
     "stroke: transparent",
   );

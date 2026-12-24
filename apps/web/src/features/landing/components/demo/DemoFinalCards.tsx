@@ -146,7 +146,7 @@ function SocialContentCard() {
             <span className="text-2xs text-ink-ghost">
               {p.charCount} / {p.charLimit} chars
             </span>
-            <span className="rounded-full bg-chip px-2 py-0.5 text-3xs text-ink-muted">
+            <span className="rounded-full bg-tint px-2 py-0.5 text-3xs text-ink-muted">
               Draft · Ready to publish
             </span>
           </div>
@@ -217,7 +217,7 @@ function StudyTasksCard() {
                     <Flag02Icon className="h-3 w-3" />
                     {t.priority}
                   </span>
-                  <span className="flex items-center gap-1 rounded-full bg-chip px-2 py-0.5 text-xs text-ink-muted">
+                  <span className="flex items-center gap-1 rounded-full bg-tint px-2 py-0.5 text-xs text-ink-muted">
                     <CalendarIcon className="h-3 w-3" />
                     {t.due}
                   </span>

@@ -173,6 +173,7 @@ const Composer: React.FC<MainSearchbarProps> = ({
       <div
         ref={searchbarRef}
         className={surfaceVariants({
+          tone: "input",
           size: "lg",
           pad: "none",
           className:

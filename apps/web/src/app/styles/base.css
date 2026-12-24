@@ -542,13 +542,13 @@
   }
 
   .imessage-from-them {
-    background: var(--chat-bubble, var(--color-card));
+    background: var(--chat-bubble, var(--color-input));
     align-self: flex-start;
   }
 
   .imessage-from-them::before {
     left: -7px;
-    background-color: var(--chat-bubble, var(--color-card));
+    background-color: var(--chat-bubble, var(--color-input));
     clip-path: path(
       "M 20 0 L 20 2 A 16 16 0 0 1 4 18 L 0 18 L 0 17.54 A 10 10 0 0 0 7 8 L 7 0 Z"
     );

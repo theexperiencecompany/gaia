@@ -43,7 +43,7 @@ function StepCard({
   return (
     <Box className={surfaceVariants({ tone: "inset", size: "sm" })}>
       <Box className="flex items-center gap-2">
-        <Box className="flex size-5 shrink-0 items-center justify-center rounded-full bg-chip text-2xs font-medium text-ink-muted tabular-nums">
+        <Box className="flex size-5 shrink-0 items-center justify-center rounded-full bg-tint text-2xs font-medium text-ink-muted tabular-nums">
           {index}
         </Box>
         <Paragraph className="text-sm font-medium text-ink">{title}</Paragraph>

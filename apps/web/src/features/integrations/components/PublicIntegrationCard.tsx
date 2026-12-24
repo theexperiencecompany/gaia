@@ -70,7 +70,7 @@ export const PublicIntegrationCard: React.FC<PublicIntegrationCardProps> = ({
           {integration.source === "platform" ? (
             <Tooltip>
               <Tooltip.Trigger className="flex items-center gap-1.5">
-                <div className="flex h-7 w-7 items-center justify-center overflow-hidden rounded-full bg-chip p-0.5">
+                <div className="flex h-7 w-7 items-center justify-center overflow-hidden rounded-full bg-tint p-0.5">
                   <Image
                     src="/brand/gaia_logo.svg"
                     alt="GAIA"

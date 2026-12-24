@@ -92,7 +92,7 @@ export default function DemoNotificationsPopover({
                         </p>
                         <div className="mt-1 flex items-center gap-2 text-xs text-ink-ghost">
                           <span>{n.time}</span>
-                          <span className="rounded-full bg-chip px-2 py-0.5 text-xs capitalize text-ink-muted">
+                          <span className="rounded-full bg-tint px-2 py-0.5 text-xs capitalize text-ink-muted">
                             {n.tag}
                           </span>
                         </div>

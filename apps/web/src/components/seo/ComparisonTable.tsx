@@ -45,7 +45,7 @@ export default function ComparisonTable({ columns, rows, ariaLabel }: Props) {
               id={col.key}
               isRowHeader={index === 0}
               className={fillVariants({
-                fill: "chip",
+                fill: "tint",
                 className: hairlineVariants({
                   side: "bottom",
                   tone: "strong",

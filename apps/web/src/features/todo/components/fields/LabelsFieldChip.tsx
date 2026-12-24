@@ -106,7 +106,7 @@ export default function LabelsFieldChip({
                 {value.map((label) => (
                   <div
                     key={label}
-                    className="flex items-center gap-1 rounded-md bg-chip px-2 py-1 text-sm text-ink-muted hover:bg-tint"
+                    className="flex items-center gap-1 rounded-md bg-tint px-2 py-1 text-sm text-ink-muted hover:bg-tint"
                   >
                     <Tag01Icon size={12} />
                     {label}

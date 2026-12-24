@@ -18,7 +18,7 @@ const TextDocumentEditor = dynamic(
     loading: () => (
       <div className={surfaceVariants({ className: "text-ink" })}>
         <div className={surfaceVariants({ tone: "inset", size: "sm" })}>
-          <div className="h-32 animate-pulse rounded bg-chip" />
+          <div className="h-32 animate-pulse rounded bg-tint" />
         </div>
       </div>
     ),

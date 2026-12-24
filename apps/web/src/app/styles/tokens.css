@@ -30,14 +30,14 @@
 .light {
   --background: light-dark(#ffffff, #000000);
   --foreground: light-dark(#32302c, #ecedee);
-  --muted: light-dark(#66625b, #a1a1aa);
-  --surface: light-dark(#ffffff, hsl(240 5.88% 10%));
+  --muted: var(--color-ink-muted);
+  --surface: var(--color-panel);
   --surface-secondary: var(--color-panel);
   --surface-tertiary: var(--color-card);
   --border: light-dark(#e6e3de, hsl(216 34% 17%));
   /* translucent so it reads on any surface */
   --separator: light-dark(rgb(50 48 44 / 0.12), rgb(255 255 255 / 0.15));
-  --overlay: light-dark(#ffffff, hsl(240 5.88% 10%));
+  --overlay: var(--color-panel);
 
   /* HeroUI's status names: a filled button is the solid colour, a soft chip or button its tint
      with the word colour on top. */
@@ -68,7 +68,7 @@
 
   --field-background: var(--color-input);
   --field-hover: var(--color-control);
-  --field-placeholder: light-dark(#66625b, #a1a1aa);
+  --field-placeholder: var(--color-ink-muted);
 }
 
 html {
@@ -133,9 +133,12 @@ html {
   --tooltip-close-delay: 500ms;
 }
 
-/* Fields are flat, like everything else. */
+/* Nothing in the interface casts a shadow, so HeroUI's own three are off at their source. */
 :root,
-.dark {
+.dark,
+.light {
+  --surface-shadow: 0 0 transparent;
+  --overlay-shadow: 0 0 transparent;
   --field-shadow: 0 0 transparent;
 }
 
@@ -171,8 +174,8 @@ html {
   --gaia-field-translucent-hover: var(--color-card-hover);
   --gaia-field-subtle: var(--color-tint);
   --gaia-field-subtle-hover: var(--color-input);
-  --gaia-overlay-raised: light-dark(#e3e0da, #27272a);
-  --gaia-overlay-secondary: var(--color-sidebar);
+  --gaia-overlay-raised: var(--color-card);
+  --gaia-overlay-secondary: var(--color-panel);
   --gaia-overlay-input: light-dark(#ffffff, #27272a);
   /* v2 backdrop="opaque": bg-overlay/50 */
   --gaia-overlay-scrim: light-dark(rgb(50 48 44 / 0.3), rgb(0 0 0 / 0.5));
