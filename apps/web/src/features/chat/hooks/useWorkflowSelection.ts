@@ -58,7 +58,7 @@ export const useWorkflowSelection = () => {
       // Track first workflow use as feature discovery (best-effort).
       try {
         const hasTrackedFeatureDiscovered =
-          typeof globalThis.window !== "undefined" &&
+          globalThis.window !== undefined &&
           localStorage.getItem(FEATURE_DISCOVERED_WORKFLOWS_KEY);
 
         if (!hasTrackedFeatureDiscovered) {
@@ -67,7 +67,7 @@ export const useWorkflowSelection = () => {
             feature: "workflows",
           });
 
-          if (typeof globalThis.window !== "undefined") {
+          if (globalThis.window !== undefined) {
             localStorage.setItem(FEATURE_DISCOVERED_WORKFLOWS_KEY, "true");
           }
         }

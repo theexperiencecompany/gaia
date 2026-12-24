@@ -17,7 +17,7 @@ const SECTIONS = ["Features", "Bug Fixes"] as const;
 const BULLET_RE = /^\* (.+)$/;
 const SCOPE_RE = /^\*\*[^*]+:\*\*\s*/;
 /** The issue and commit links release-please appends: " ([#1208](…)) ([9e97335](…))". */
-const TRAILING_LINKS_RE = /(\s*\(\[[^\]]+\]\([^)]+\)\))+$/;
+const TRAILING_LINKS_RE = /(?:\s?\(\[[^\][]+\]\([^()]+\)\))+$/;
 
 function sentence(bullet: string): string {
   const text = bullet.replace(SCOPE_RE, "").replace(TRAILING_LINKS_RE, "");

@@ -16,7 +16,11 @@ const PLATFORM_PATTERN = new RegExp(
   "g",
 );
 
-const SEPARATOR_ONLY = /^[\s,]*(?:&|and)?[\s,]*$/;
+/** Whether the text between two platform names only joins them: ", ", " & " or ", and ". */
+function onlyJoins(gap: string): boolean {
+  const words = gap.split(/[\s,]+/).filter(Boolean);
+  return words.length === 0 || ["&", "and"].includes(words.join(" "));
+}
 
 const FAN_ROTATIONS: Record<number, string[]> = {
   1: ["rotate-0"],
@@ -47,7 +51,7 @@ function parseFeature(feature: string): {
 
     const gap = feature.slice(cursor, match.index);
     const previous = runs.at(-1);
-    if (previous !== undefined && SEPARATOR_ONLY.test(gap)) {
+    if (previous !== undefined && onlyJoins(gap)) {
       previous.platforms.push(platform);
     } else {
       segments.push(gap);

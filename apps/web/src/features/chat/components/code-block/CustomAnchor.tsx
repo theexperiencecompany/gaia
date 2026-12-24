@@ -33,7 +33,7 @@ const isEmailHref = (href: string) => {
   // it and no whitespace. Avoids the super-linear regex Sonar flags as ReDoS.
   if (/\s/.test(href)) return false;
   const at = href.indexOf("@");
-  if (at <= 0 || href.indexOf("@", at + 1) !== -1) return false;
+  if (at <= 0 || href.includes("@", at + 1)) return false;
   const dot = href.indexOf(".", at + 1);
   return dot > at + 1 && dot < href.length - 1;
 };

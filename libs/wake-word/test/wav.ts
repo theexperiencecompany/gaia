@@ -26,7 +26,7 @@ export function readWavMono16k(path: string): Float32Array {
       samples[i] = acc / channels.length;
     }
   } else {
-    throw new Error("wavefile returned unsupported sample shape");
+    throw new TypeError("wavefile returned unsupported sample shape");
   }
   return samples;
 }

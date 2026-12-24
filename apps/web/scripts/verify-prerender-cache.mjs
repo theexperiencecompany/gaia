@@ -109,7 +109,7 @@ function findCacheEntry(dir, urlPath, depth = 0) {
 for (const { urlPath, dataFile } of SPOT_CHECKS) {
   const routeKey = `/${urlPath}`;
   const entry = routes[routeKey];
-  if (!entry || entry.response !== "complete") {
+  if (entry?.response !== "complete") {
     failures.push(
       `${routeKey}: not a complete prerender (missing from manifest routes or response=${entry?.response})`,
     );
@@ -156,8 +156,9 @@ for (const routeKey of PRERENDERED_APP_PAGES) {
 }
 
 if (failures.length > 0) {
+  const list = failures.map((f) => `  - ${f}`).join("\n");
   console.error(
-    `[verify-prerender-cache] ${failures.length} prerender check(s) failed:\n${failures.map((f) => `  - ${f}`).join("\n")}`,
+    `[verify-prerender-cache] ${failures.length} prerender check(s) failed:\n${list}`,
   );
   process.exit(1);
 }
