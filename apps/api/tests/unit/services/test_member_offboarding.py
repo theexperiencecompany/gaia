@@ -2,10 +2,12 @@
 
 from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
+import time_machine
 
 from app.models.scheduler_models import DeactivationReason
 from app.services.member_offboarding import stop_acting_for_removed_member
@@ -54,11 +56,13 @@ class TestStopActingForRemovedMember:
     async def test_everything_that_acts_for_them_is_switched_off_as_member_removed(
         self, seams: Seams
     ) -> None:
-        await stop_acting_for_removed_member(USER)
+        removed_at = datetime(2026, 11, 3, 9, 30, tzinfo=UTC)
+        with time_machine.travel(removed_at, tick=False):
+            await stop_acting_for_removed_member(USER)
 
-        assert [(c.args[0].id, c.args[1]) for c in seams.pause.await_args_list] == [
-            ("report", DeactivationReason.MEMBER_REMOVED),
-            ("daily-brief", DeactivationReason.MEMBER_REMOVED),
+        assert [(c.args[0].id, *c.args[1:]) for c in seams.pause.await_args_list] == [
+            ("report", DeactivationReason.MEMBER_REMOVED, removed_at),
+            ("daily-brief", DeactivationReason.MEMBER_REMOVED, removed_at),
         ]
 
     async def test_every_link_they_shared_stops_opening(self, seams: Seams) -> None:

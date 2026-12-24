@@ -1056,3 +1056,23 @@ class TestCustomServerUrlDedup:
                 _integration(_iid("d2"), "Second", created_by=owner, mcp_config=keyed)
             )
         await repo.create(_integration(_iid("d3"), "Third", created_by=other, mcp_config=keyed))
+
+
+async def test_a_task_may_name_gaias_apps_public_ones_and_your_own_never_someone_elses(
+    make_user: MakeUser,
+) -> None:
+    me, other = await make_user(new_object_id()), await make_user(new_object_id())
+    made = {
+        "gaias": _integration(_iid("p"), "Gmail", source="platform"),
+        "public": _integration(_iid("c"), "Shared", is_public=True, created_by=other),
+        "mine": _integration(_iid("c"), "Mine", created_by=me),
+        "theirs": _integration(_iid("c"), "Theirs", created_by=other),
+        "not asked": _integration(_iid("p"), "Slack", source="platform"),
+    }
+    for integration in made.values():
+        await repo.create(integration)
+    asked = [made[name].integration_id for name in ("gaias", "public", "mine", "theirs")]
+
+    usable = await repo.usable_ids(me, [*asked, "never-existed"])
+
+    assert usable == {made[name].integration_id for name in ("gaias", "public", "mine")}

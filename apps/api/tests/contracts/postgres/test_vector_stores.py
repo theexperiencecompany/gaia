@@ -119,9 +119,56 @@ async def test_a_task_is_found_by_what_gaia_noted_about_it(user_id: str) -> None
     await _task(user_id, "Pay the invoice")
     await task_repository.write_note(trip.id, TaskDocumentKind.CANVAS, "The flight is at nine")
     await task_vectors.index_task(user_id, trip.id)
-    (best,) = await task_vectors.search_tasks(user_id, "flight", limit=1)
+    (best,) = await task_vectors.search_tasks(user_id, "flight", limit=1, include_done=True)
     assert (best["task_id"], best["title"]) == (trip.id, "Sort the trip")
-    assert "The flight is at nine" in best["snippet"]
+    assert best["snippet"] == "Sort the trip\n\nThe flight is at nine"
+
+
+async def test_a_found_task_says_how_near_it_is_and_whether_it_is_done(user_id: str) -> None:
+    both = await _task(user_id, "Pay the invoice", body="for the garden")
+    done = await _task(user_id, "Pay the invoice", completed_at=datetime.now(UTC))
+    for task in (both, done):
+        await task_vectors.index_task(user_id, task.id)
+
+    found = await task_vectors.search_tasks(user_id, "invoice", limit=5, include_done=True)
+
+    assert found == [
+        {
+            "task_id": done.id,
+            "title": "Pay the invoice",
+            "score": 1.0,
+            "snippet": "Pay the invoice",
+            "is_done": True,
+        },
+        {
+            "task_id": both.id,
+            "title": "Pay the invoice",
+            "score": 0.707,
+            "snippet": "Pay the invoice\n\nfor the garden",
+            "is_done": False,
+        },
+    ]
+
+
+async def test_a_task_is_indexed_only_for_the_user_whose_it_is(
+    user_id: str, pg_engine: AsyncEngine
+) -> None:
+    task = await _task(user_id, "Pay the invoice")
+
+    await task_vectors.index_task(new_object_id(), task.id)
+
+    assert await _count(pg_engine, TaskEmbedding, TaskEmbedding.task_id == task.id) == 0
+
+
+async def test_a_text_without_its_embedding_stores_nothing(
+    user_id: str, pg_engine: AsyncEngine
+) -> None:
+    text = task_vectors.search_text(await _task(user_id, "Pay the invoice"), [])
+
+    with pytest.raises(ValueError, match="shorter"):
+        await task_vectors.upsert_task_embeddings([text], [])
+
+    assert await _count(pg_engine, TaskEmbedding) == 0
 
 
 async def test_a_brief_is_never_found_as_a_task(user_id: str) -> None:
@@ -129,7 +176,7 @@ async def test_a_brief_is_never_found_as_a_task(user_id: str) -> None:
         user_id, "Morning invoice", assignee="gaia", system_key=DAILY_BRIEFING_TASK_KEY
     )
     await task_vectors.index_task(user_id, brief.id)
-    assert await task_vectors.search_tasks(user_id, "invoice", limit=5) == []
+    assert await task_vectors.search_tasks(user_id, "invoice", limit=5, include_done=True) == []
 
 
 async def test_searches_see_only_the_vectors_of_the_model_serving_them(
@@ -142,7 +189,7 @@ async def test_searches_see_only_the_vectors_of_the_model_serving_them(
     monkeypatch.setattr(task_vectors, "active_model", lambda: other)
     await task_vectors.index_task(user_id, task.id)
     monkeypatch.setattr(task_vectors, "active_model", lambda: serving)
-    assert await task_vectors.search_tasks(user_id, "invoice", limit=5) == []
+    assert await task_vectors.search_tasks(user_id, "invoice", limit=5, include_done=True) == []
 
 
 async def test_an_older_reading_of_a_task_never_replaces_a_newer_one(user_id: str) -> None:
@@ -151,9 +198,10 @@ async def test_an_older_reading_of_a_task_never_replaces_a_newer_one(user_id: st
     older = now.model_copy(
         update={"text": "Water the garden", "revision": now.revision - timedelta(seconds=1)}
     )
-    for text in (now, older):
+    same = now.model_copy(update={"text": "Water the garden"})
+    for text in (now, older, same):
         await task_vectors.upsert_task_embeddings([text], [_vector(text.text)])
-    (match,) = await task_vectors.search_tasks(user_id, "invoice", limit=5)
+    (match,) = await task_vectors.search_tasks(user_id, "invoice", limit=5, include_done=True)
     assert match["snippet"] == "Pay the invoice"
 
 

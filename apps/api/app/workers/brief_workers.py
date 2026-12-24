@@ -25,7 +25,8 @@ from app.workers.tasks.task_run_tasks import execute_task_run
 
 def build_brief_worker() -> Worker:
     """Build the arq Worker that runs briefs, BRIEF_QUEUE_MAX_JOBS at a time."""
-    run = arq_function(
+    # mutmut reads a keyword argument's pragma on its call's first line.
+    run = arq_function(  # pragma: no mutate — name=None registers the same name
         execute_task_run, name=EXECUTE_TASK_RUN, timeout_seconds=WORKER_JOB_TIMEOUT_SECONDS
     )
     return queue_worker(BRIEF_QUEUE, [run], max_jobs=BRIEF_QUEUE_MAX_JOBS)

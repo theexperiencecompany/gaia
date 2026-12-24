@@ -14,16 +14,16 @@ from app.models.outbox_models import Owed, TaskReminder
 from app.models.task_models import TaskDocument, TaskUpdate
 from app.services.scheduler_metrics import ScheduledTaskKind, observe_lateness
 from app.services.tasks.engine.one_by_one import one_by_one
+from app.services.tasks.engine.telling import reminder_notice_id
 
 
 async def ring_due(now: datetime) -> int:
     """Ring what came due and follow up on what was ignored; return how many."""
     due = await task_repository.due_to_ring(now, limit=TASK_START_BATCH)
     rung = await one_by_one(due, _ring_if_still_due, now)
-    ignored = await task_repository.ignored_since(
-        now - REMINDER_FOLLOW_UP_AFTER, limit=TASK_START_BATCH
-    )
-    return rung + await one_by_one(ignored, _follow_up_if_still_ignored, now)
+    rang_by = now - REMINDER_FOLLOW_UP_AFTER
+    ignored = await task_repository.ignored_since(rang_by, limit=TASK_START_BATCH)
+    return rung + await one_by_one(ignored, _follow_up_if_still_ignored, rang_by)
 
 
 @unit_of_work
@@ -48,21 +48,21 @@ async def ring(task: TaskDocument, due_at: datetime, now: datetime) -> None:
 
 
 @unit_of_work
-async def _follow_up_if_still_ignored(seen: TaskDocument, now: datetime) -> bool:
+async def _follow_up_if_still_ignored(seen: TaskDocument, rang_by: datetime) -> bool:
     task = await task_repository.lock(seen.id, user_id=seen.user_id)
     if task is None or not task.is_live or task.reminder_count != 1 or task.reminded_at is None:
         return False
-    if task.reminded_at != seen.reminded_at:
+    if task.reminded_at > rang_by:
         return False
     await task_repository.update(task.id, user_id=task.user_id, update=TaskUpdate(reminder_count=2))
-    if task.done_until is not None and task.done_until > now:
+    # Ticked for this ring: a repeating one is done until a time after it.
+    if task.done_until is not None and task.done_until > task.reminded_at:
         return False
     await _owe(task, task.reminded_at, is_follow_up=True)
     return True
 
 
 async def _owe(task: TaskDocument, rang_at: datetime, *, is_follow_up: bool) -> None:
-    kind = "follow_up" if is_follow_up else "ring"
     await outbox_repository.add(
         [
             Owed(
@@ -72,7 +72,7 @@ async def _owe(task: TaskDocument, rang_at: datetime, *, is_follow_up: bool) -> 
                     rang_at=rang_at,
                     is_follow_up=is_follow_up,
                 ),
-                key=f"{task.id}:{rang_at.isoformat()}:{kind}",
+                key=reminder_notice_id(task, rang_at, is_follow_up=is_follow_up),
             )
         ],
         user_id=task.user_id,

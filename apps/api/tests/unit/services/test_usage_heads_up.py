@@ -121,6 +121,12 @@ class TestTasksPaused:
     def test_it_names_the_reset_day_in_the_users_zone(self) -> None:
         notice = tasks_paused_notice(USER, self.RESET, self.MELBOURNE)
 
+        assert notice.id == str(
+            uuid5(
+                NAMESPACE_URL,
+                f"gaia-notification:{USER}:tasks_paused:{int(self.RESET.timestamp())}:",
+            )
+        )
         assert (notice.user_id, notice.source) == (USER, NotificationSourceEnum.USAGE_LIMIT)
         assert notice.facts == (
             AllowanceNotice(

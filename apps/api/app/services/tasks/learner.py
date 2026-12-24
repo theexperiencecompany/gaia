@@ -91,7 +91,9 @@ async def _open_learner(user_id: str) -> None:
         notes={TaskDocumentKind.CANVAS: starting_canvas(APP_LEARNER_TITLE)},
     )
     try:
+        # pragma: no mutate start — it starts at no clock time
         await make_task(user_id, request, Timezone.utc().value, extras)
+        # pragma: no mutate end
     except AlreadyExistsError:
         log.set_ns("app_learner", outcome="opened_by_another")
         return
