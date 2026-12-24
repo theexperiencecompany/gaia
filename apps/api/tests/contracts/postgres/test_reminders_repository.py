@@ -18,7 +18,11 @@ from tests.helpers import ensure_postgres_conversation, present
 from app.constants.notifications import NotificationKind
 from app.db.repositories.notifications import notification_repository
 from app.db.repositories.reminders import RemindersRepository
-from app.models.notification.details_models import ReminderNotification
+from app.models.notification.details_models import (
+    MemoryReadyNotification,
+    NotificationDetails,
+    ReminderNotification,
+)
 from app.models.notification.notification_models import (
     NotificationContent,
     NotificationRecord,
@@ -593,24 +597,29 @@ async def test_only_cutoffs_the_retired_default_set_are_cleared(
 FIRED = "6f1f6f0e-0b0d-4c59-9d52-4a3f1f7f0a11"
 
 
-async def _fired(reminder: ReminderDocument, notification: str = FIRED) -> None:
-    """Store the notification the reminder arrived as."""
+async def _fired(
+    reminder: ReminderDocument,
+    notification: str = FIRED,
+    *,
+    to: str = OWNER,
+    details: NotificationDetails | None = None,
+) -> None:
+    """Store the notification the reminder arrived as, or one of another kind."""
     now = datetime.now(UTC)
     await notification_repository.insert_if_absent(
         NotificationRecord(
             id=notification,
-            user_id=reminder.user_id,
+            user_id=to,
             status=NotificationStatus.DELIVERED,
             created_at=now,
             original_request=NotificationRequest(
                 id=notification,
-                user_id=reminder.user_id,
+                user_id=to,
                 created_at=now,
                 source=NotificationSourceEnum.AI_REMINDER,
                 content=NotificationContent(title="Drink water", body="stay hydrated"),
-                details=ReminderNotification(
-                    kind=NotificationKind.REMINDER, reminder_id=reminder.id
-                ),
+                details=details
+                or ReminderNotification(kind=NotificationKind.REMINDER, reminder_id=reminder.id),
             ),
         )
     )
@@ -624,10 +633,16 @@ def captured() -> Iterator[MagicMock]:
 
 class TestSnooze:
     async def test_it_comes_again_in_an_hour_and_the_series_keeps_its_schedule(
-        self, scheduler, repo, captured
+        self, scheduler, repo, pg_engine, captured
     ):
+        await ensure_postgres_conversation(pg_engine, "asked-in", OWNER)
         series = await repo.create(
-            _reminder(repeat="0 9 * * *", timezone="Asia/Kolkata", occurrence_count=3)
+            _reminder(
+                repeat="0 9 * * *",
+                timezone="Asia/Kolkata",
+                occurrence_count=3,
+                source_conversation_id="asked-in",
+            )
         )
         await _fired(series)
         before = datetime.now(UTC)
@@ -641,6 +656,7 @@ class TestSnooze:
             "Asia/Kolkata",
             ReminderStatus.SCHEDULED,
         )
+        assert stored.source_conversation_id == "asked-in"
         hour = timedelta(hours=1)
         assert before + hour <= present(stored.scheduled_at) <= datetime.now(UTC) + hour
         assert await repo.get_for_user(series.id, OWNER) == series
@@ -702,8 +718,27 @@ class TestSnooze:
         assert await scheduler.snooze(reminder.id, FIRED, OTHER) is None
         assert await scheduler.snooze(unfired.id, FIRED, OWNER) is None
         assert await scheduler.snooze(reminder.id, "no-such-notification", OWNER) is None
+        assert await scheduler.snooze(_MISSING_OBJECT_ID, FIRED, OWNER) is None
         assert await _count(pg_engine, OWNER) == 2
         captured.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "arrived",
+        [
+            pytest.param({"to": OTHER}, id="to-someone-else"),
+            pytest.param(
+                {"details": MemoryReadyNotification(kind=NotificationKind.MEMORY_READY)},
+                id="not-as-a-reminder",
+            ),
+        ],
+    )
+    async def test_another_notification_is_not_the_reminders_firing(
+        self, scheduler, repo, captured, arrived
+    ):
+        reminder = await repo.create(_reminder())
+        await _fired(reminder, **arrived)
+
+        assert await scheduler.snooze(reminder.id, FIRED, OWNER) is None
 
     async def test_a_snooze_the_queue_did_not_take_says_so(self, scheduler, repo, captured):
         reminder = await repo.create(_reminder())
