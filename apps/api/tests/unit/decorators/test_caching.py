@@ -306,8 +306,10 @@ class TestCacheableModelSerialization:
         self, fake_redis: fakeredis.aioredis.FakeRedis
     ) -> None:
         """A module with postponed annotations hands the decorator every type as a string."""
+        calls: list[str] = []
 
         async def base():
+            calls.append("ran")
             return _Base(answer="a")
 
         base.__annotations__["return"] = "_Base"
@@ -315,6 +317,8 @@ class TestCacheableModelSerialization:
 
         assert await cached() == _Base(answer="a")
         assert await cached() == _Base(answer="a")
+        # A type that cannot be read back is a miss every time, not an error.
+        assert calls == ["ran"]
 
     def test_a_function_without_a_return_type_cannot_be_cached(self) -> None:
         async def untyped():
