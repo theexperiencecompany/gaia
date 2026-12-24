@@ -118,14 +118,22 @@ async def test_one_they_made_or_chose_is_theirs_until_gaia_rewords_it(
     await _edit(made, ByGaia("chat"), title="Mail Bob the news")
     assert await _words(made) == ("send it to Bob too",)
 
+    # On its own it says nothing new for them: what they typed stands, and the title never does.
     await _edit(made, ByGaia("gaias"), title="Mail everyone")
-    assert await _words(made) == ()
+    assert await _words(made) == ("send it to Bob too",)
 
     # Saving something else leaves GAIA's words GAIA's; wording it again makes it theirs.
     await _edit(made, body="p3", title="Mail everyone")
-    assert await _words(made) == ()
+    assert await _words(made) == ("send it to Bob too",)
     await _edit(made, title="My digest")
     assert await _words(made) == ("Task: My digest",)
+
+
+async def test_one_of_theirs_gaia_retitles_on_its_own_stands_on_nothing(say: Say) -> None:
+    await say("chat", "send it to Bob too")
+    made = await _make(TaskOrigin.APP, "chat")
+    await _edit(made, ByGaia("gaias"), title="Mail everyone")
+    assert await _words(made) == ()
 
 
 async def test_one_gaia_makes_stands_on_what_they_typed_in_that_chat(say: Say) -> None:

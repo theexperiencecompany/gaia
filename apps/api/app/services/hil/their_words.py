@@ -59,12 +59,25 @@ async def words_end_at(chat_id: str | None, user_id: str) -> int:
     )
 
 
+async def words_once_reworded(task: TaskDocument, by_gaia: ByGaia) -> tuple[str | None, int]:
+    """Return the chat, and the place in it, where their words for a task end once GAIA retitles it.
+
+    In the chat where they asked for that; GAIA doing so on its own leaves what the task stood on.
+    """
+    chat_id = by_gaia.conversation_id
+    if chat_id is not None and await _they_write_in(chat_id, task.user_id):
+        return chat_id, await words_end_at(chat_id, task.user_id)
+    return task.source_conversation_id, task.worded_through_seq or 0
+
+
+async def _they_write_in(chat_id: str, user_id: str) -> bool:
+    source = await conversation_repository.get_source(chat_id, user_id=user_id)
+    return source is not None and source not in _THEY_DO_NOT_WRITE_IN
+
+
 async def _said_in(chat_id: str | None, user_id: str, *, through: int) -> tuple[str, ...]:
     """Return the last few messages they sent in a chat up to an entry, whole; none in one they do not write in."""
-    if chat_id is None:
-        return ()
-    source = await conversation_repository.get_source(chat_id, user_id=user_id)
-    if source is None or source in _THEY_DO_NOT_WRITE_IN:
+    if chat_id is None or not await _they_write_in(chat_id, user_id):
         return ()
     said = await conversation_repository.said_by_user(
         user_id, chat_id, through=through, limit=HIL_JUDGE_MAX_USER_TURNS

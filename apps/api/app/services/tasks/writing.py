@@ -56,7 +56,7 @@ from app.schemas.tasks import (
 )
 from app.services.briefing.errors import refuse_a_missing_brief
 from app.services.conversation_service import delete_task_conversations
-from app.services.hil.their_words import ByGaia, words_end_at
+from app.services.hil.their_words import ByGaia, words_end_at, words_once_reworded
 from app.services.runtime.secrets_store import seal
 from app.services.tasks.clocks import next_time
 from app.services.tasks.engine.arriving import tell_followers
@@ -234,14 +234,10 @@ async def _whose_wording(
     """Return who an edit leaves the title worded by; nothing when it leaves that be."""
     is_retitled = request.title is not None and request.title != task.title
     if by_gaia is not None:
-        return (
-            {
-                "source_conversation_id": by_gaia.conversation_id,
-                "worded_through_seq": await words_end_at(by_gaia.conversation_id, task.user_id),
-            }
-            if is_retitled
-            else {}
-        )
+        if not is_retitled:
+            return {}
+        chat_id, ends_at = await words_once_reworded(task, by_gaia)
+        return {"source_conversation_id": chat_id, "worded_through_seq": ends_at}
     # Handing GAIA a task is a choice made with its title in front of them.
     is_handed_over = (
         request.assignee is TaskAssignee.GAIA and task.assignee is not TaskAssignee.GAIA
