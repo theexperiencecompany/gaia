@@ -16,7 +16,12 @@ from app.constants.catalog import (
     KNOWLEDGE_NAMESPACE,
 )
 from app.db.vector.catalog_seed import seed_catalog
-from app.db.vector.catalog_store import CatalogStore, catalog_embedder, get_catalog_store
+from app.db.vector.catalog_store import (
+    CatalogStore,
+    WordMatch,
+    catalog_embedder,
+    get_catalog_store,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,4 +106,8 @@ async def search_knowledge(query: str, limit: int) -> list[str]:
     store = await get_catalog_store()
     hits = await store.asearch((KNOWLEDGE_NAMESPACE,), query=query, limit=limit)
     floor = KNOWLEDGE_MIN_SIMILARITY[(await catalog_embedder()).model]
-    return [KnowledgeChunk(**hit.value).content for hit in hits if (hit.score or 0.0) >= floor]
+    return [
+        KnowledgeChunk(**hit.value).content
+        for hit in hits
+        if isinstance(hit, WordMatch) or (hit.score or 0.0) >= floor
+    ]

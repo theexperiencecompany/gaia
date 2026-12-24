@@ -90,6 +90,10 @@ def _words(text: str) -> set[str]:
     return set(re.findall(r"[a-z0-9]{3,}", text.lower()))
 
 
+class WordMatch(SearchItem):
+    """A document found by its words while it waits to be embedded: its score is no similarity."""
+
+
 @dataclass(frozen=True)
 class _WaitingDoc:
     """A document not embedded yet: what a search returns for it, and the words that find it."""
@@ -258,7 +262,7 @@ class CatalogStore(BaseStore):
         embedded = {hit.key for hit in found}
         now = datetime.now(UTC)
         matches = [
-            SearchItem(
+            WordMatch(
                 namespace=op.namespace_prefix,
                 key=key,
                 value=doc.value,

@@ -34,10 +34,8 @@ from app.agents.context.text import (
 from app.agents.context.tiers import ALL_TIERS, AgentTier
 from app.agents.core.subagents.registry import all_subagents
 from app.agents.prompts.user_instructions_prompts import USER_INSTRUCTIONS_HEADER
-from app.constants.context import (
-    CONTEXT_SECTION_BUDGET_SECONDS,
-    NEEDED_SECTION_BUDGET_SECONDS,
-)
+from app.constants import context as context_budgets
+from app.constants.context import CONTEXT_SECTION_BUDGET_SECONDS
 from app.constants.log_tags import LogTag
 from app.constants.memory import FAST_RECALL_BUDGET_SECONDS
 
@@ -139,9 +137,14 @@ class TestTheTableIsWellFormed:
         assert fast_lane.budget_seconds == FAST_RECALL_BUDGET_SECONDS
         assert all(section.budget_seconds > 0 for section in SECTIONS)
 
+    @pytest.mark.regression
     def test_a_slow_read_never_costs_a_turn_the_users_apps_or_instructions(self) -> None:
         """Regression: apps dropped at one second had GAIA ask the user to paste their email."""
-        patient = {s.id for s in SECTIONS if s.budget_seconds == NEEDED_SECTION_BUDGET_SECONDS}
+        patient = {
+            s.id
+            for s in SECTIONS
+            if s.budget_seconds == context_budgets.NEEDED_SECTION_BUDGET_SECONDS
+        }
 
         assert patient == {
             "global_instructions",
@@ -149,7 +152,7 @@ class TestTheTableIsWellFormed:
             "connected_devices",
             "open_items",
         }
-        assert NEEDED_SECTION_BUDGET_SECONDS > CONTEXT_SECTION_BUDGET_SECONDS
+        assert context_budgets.NEEDED_SECTION_BUDGET_SECONDS > CONTEXT_SECTION_BUDGET_SECONDS
 
     def test_the_executor_receives_its_own_stable_set(self) -> None:
         # ``skills`` sits in the STABLE set: a pure function of (user, agent),

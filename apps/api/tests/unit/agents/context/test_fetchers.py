@@ -16,7 +16,7 @@ from unittest.mock import ANY, AsyncMock, MagicMock, patch
 
 import pytest
 from tests._harness.context_sources import knowledge, memory
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, present
 from tests.integration_account_factories import (
     EXPIRED_AT,
     make_integration_account,
@@ -533,6 +533,27 @@ class TestConnectedIntegrationsManifest:
             "HEADER:\n- Acme (acme): e.g. create an issue, list pull requests, get a commit"
         )
         no_tools_by_default.assert_awaited_once_with("acme")
+
+    async def test_a_toolkit_an_admin_added_samples_its_tools_not_its_providers_own_text(
+        self, no_tools_by_default: AsyncMock
+    ) -> None:
+        gmail = present(get_integration_by_id("gmail"))
+        no_tools_by_default.return_value = [_tool("GMAIL_SEND_EMAIL")]
+        with (
+            patch(
+                "app.agents.context.fetchers.get_integration_by_id",
+                return_value=gmail.model_copy(update={"origin": "instance"}),
+            ),
+            patch(
+                "app.agents.context.fetchers.get_connected_integrations_named",
+                AsyncMock(return_value=[{"id": "gmail", "name": "Gmail"}]),
+            ),
+        ):
+            manifest = await build_connected_integrations_manifest(
+                "u1", header="HEADER:", account_guidance="GUIDE"
+            )
+
+        assert manifest == "HEADER:\n- Gmail (gmail): e.g. sending the email"
 
     @pytest.mark.regression
     async def test_a_row_stays_the_same_as_the_integrations_tools_register(
