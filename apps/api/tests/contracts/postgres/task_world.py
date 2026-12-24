@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncGenerator, Awaitable, Callable, Generator, Mapping
+from collections.abc import AsyncGenerator, Awaitable, Callable, Generator, Mapping, Sequence
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta, tzinfo
-from typing import Any, Self
+from typing import Any, Protocol, Self
 from unittest.mock import patch
 
 import httpx
@@ -40,6 +40,35 @@ DAY = timedelta(days=1)
 OK = RunResult(status="success", summary="Done")
 HARMLESS = RunResult(status="failed", end_reason=RunEndReason.AGENT_ERROR, changed_something=False)
 HARMFUL = RunResult(status="failed", end_reason=RunEndReason.AGENT_ERROR, changed_something=True)
+
+
+class _Row(Protocol):
+    id: str
+
+
+@dataclass(frozen=True)
+class Find:
+    """One read: the rows it finds, in its order, and how a row just like the first can miss it."""
+
+    read: Callable[[int], Awaitable[Sequence[_Row]]]
+    finds: list[Mapping[str, object]]
+    misses: list[Mapping[str, object]]
+    #: The read takes only so many, the first of its order.
+    is_limited: bool = False
+    has_order: bool = True
+
+
+async def finds_only_these(find: Find, make: Callable[..., Awaitable[str]]) -> None:
+    """Hold a read to what it says it finds, make storing one row and returning its id."""
+    near = {await make(**{**find.finds[0], **miss}): miss for miss in find.misses}
+    # Made in the other order, so an order it did not ask for shows.
+    wanted = [await make(**each) for each in reversed(find.finds)][::-1]
+
+    found = [row.id for row in await find.read(100)]
+    assert [near[each] for each in found if each in near] == []
+    assert found == wanted if find.has_order else sorted(found) == sorted(wanted)
+    if find.is_limited:
+        assert [row.id for row in await find.read(1)] == wanted[:1]
 
 
 async def resume_paused_for(

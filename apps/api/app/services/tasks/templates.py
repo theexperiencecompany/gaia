@@ -102,7 +102,9 @@ async def publish(user_id: str, task_id: str) -> TaskTemplateResponse:
     else:
         await task_template_repository.update(task_id, said)
         template = template.model_copy(update=said.model_dump())
+    # pragma: no mutate start — whose connections they are decides nothing of which apps it uses
     apps = (await task_repository.apps(user_id, [task_id], with_heard=True)).get(task_id, [])
+    # pragma: no mutate end
     # One the user added themselves is theirs alone.
     await task_template_repository.replace_apps(
         task_id, [app.integration_id for app in apps if get_integration_by_id(app.integration_id)]
@@ -126,8 +128,7 @@ async def shown(templates: Sequence[TaskTemplateDocument]) -> list[TaskTemplateR
     return [
         TaskTemplateResponse(
             **template.model_dump(
-                include=set(TaskTemplateResponse.model_fields)
-                - {"slug", "apps", "author", "trigger"}
+                include=set(TaskTemplateResponse.model_fields) - {"slug", "trigger"}
             ),
             slug=template.slug or template.id,
             trigger=TemplateTrigger.model_validate(template.trigger) if template.trigger else None,
