@@ -1,11 +1,11 @@
 import { Download01Icon } from "@icons";
+import { formatWholeOrCents } from "@shared/utils/money";
 import { useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import {
   pricingApi,
   type Subscription,
 } from "@/features/pricing/api/pricingApi";
-import { formatWholeOrCents } from "@/features/pricing/utils/money";
 import { ManageBillingButton } from "@/features/settings/components/ManageBillingButton";
 import { SettingsRow } from "@/features/settings/components/ui/SettingsRow";
 import { SettingsSection } from "@/features/settings/components/ui/SettingsSection";

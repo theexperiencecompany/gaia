@@ -633,6 +633,13 @@ class DodoPaymentService:
         if subscription:
             other = Seller.DODO if subscription.seller is Seller.APPLE else Seller.APPLE
             second = await subscription_repository.get_active_for_user(user_id, seller=other)
+            also_paying = None
+            if second and not second.is_test_purchase and not second.cancel_at_next_billing_date:
+                if subscription.cancel_at_next_billing_date:
+                    # The one that goes on is their plan; the other only runs out.
+                    subscription = second
+                else:
+                    also_paying = other
             plan = await self._plan_for_subscription(subscription)
 
             return UserSubscriptionStatus(
@@ -646,7 +653,7 @@ class DodoPaymentService:
                 seller=subscription.seller,
                 price=_price_paid(subscription),
                 next_billing_cycle=APPLE_PLAN_OF_PRODUCT.get(subscription.next_product_id),
-                also_paying=other if second and not second.is_test_purchase else None,
+                also_paying=also_paying,
                 plan_type=PlanType.PRO,
                 status=_subscription_status(subscription.status),
             )
