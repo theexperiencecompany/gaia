@@ -18,7 +18,7 @@ export function Devicon({
   useEffect(ensureDeviconStylesheet, []);
   return (
     <i
-      className={`flex size-[21px] items-center justify-center text-[17px] leading-none ${icon} ${isMonochrome ? "text-zinc-100" : "colored"}`}
+      className={`flex size-5.25 items-center justify-center text-lg leading-none ${icon} ${isMonochrome ? "text-ink" : "colored"}`}
       role="img"
       aria-label={label}
     />

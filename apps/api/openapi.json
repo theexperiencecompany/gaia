@@ -323,6 +323,41 @@
         "title": "AddUserIntegrationResponse",
         "type": "object"
       },
+      "AgentMessageNotification": {
+        "additionalProperties": false,
+        "description": "What GAIA chose to tell the user, or was asked to.",
+        "properties": {
+          "kind": {
+            "const": "agent_message",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "AgentMessageNotification",
+        "type": "object"
+      },
+      "AllowanceNotification": {
+        "additionalProperties": false,
+        "description": "Where the user stands against the month's allowance.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "allowance_low",
+              "todos_paused"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "AllowanceNotification",
+        "type": "object"
+      },
       "ApiCallConfig": {
         "description": "Configuration for an action that issues an HTTP request when invoked.",
         "properties": {
@@ -1628,6 +1663,22 @@
         "title": "AsanaTaskTriggerConfig",
         "type": "object"
       },
+      "AsksNotification": {
+        "additionalProperties": false,
+        "description": "Several things GAIA's work waits on the user for, told as one message.",
+        "properties": {
+          "kind": {
+            "const": "asks",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "AsksNotification",
+        "type": "object"
+      },
       "AttachmentDisplay": {
         "description": "One attached file as a card shows it; never its storage key.",
         "properties": {
@@ -2496,19 +2547,6 @@
         "title": "Body_integrations_connect_link_endpoint",
         "type": "object"
       },
-      "Body_notification_unregister_device_token": {
-        "properties": {
-          "token": {
-            "title": "Token",
-            "type": "string"
-          }
-        },
-        "required": [
-          "token"
-        ],
-        "title": "Body_notification_unregister_device_token",
-        "type": "object"
-      },
       "Body_support_submit_support_request_with_attachments": {
         "properties": {
           "attachments": {
@@ -3337,6 +3375,22 @@
           "card"
         ],
         "title": "BriefEditionNotification",
+        "type": "object"
+      },
+      "BriefFailedNotification": {
+        "additionalProperties": false,
+        "description": "A brief that failed every try.",
+        "properties": {
+          "kind": {
+            "const": "brief_failed",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "BriefFailedNotification",
         "type": "object"
       },
       "BriefForm": {
@@ -4762,6 +4816,34 @@
         ],
         "title": "BrowserSessionStatus",
         "type": "string"
+      },
+      "BrowserStepNotification": {
+        "additionalProperties": false,
+        "description": "A step only the user can take, in the live browser its link opens, asked in the conversation it names.",
+        "properties": {
+          "conversation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversation Id"
+          },
+          "kind": {
+            "const": "browser_step",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "conversation_id"
+        ],
+        "title": "BrowserStepNotification",
+        "type": "object"
       },
       "BrowserStepSnapshot": {
         "description": "Immutable snapshot of one agent step for the task record.",
@@ -6206,11 +6288,12 @@
         "type": "object"
       },
       "ChannelPriorityList": {
-        "description": "An ordered list of chat platforms \u2014 GAIA texts the first usable one.",
+        "description": "An ordered list of places \u2014 GAIA reaches the user on the first usable one.",
         "properties": {
           "priority": {
             "items": {
               "enum": [
+                "mobile",
                 "whatsapp",
                 "telegram",
                 "discord",
@@ -6278,6 +6361,65 @@
           "stacked_bar"
         ],
         "title": "ChartKind",
+        "type": "string"
+      },
+      "ChatChannelOrder": {
+        "description": "The order as settings show it, with whether a phone can be reached now.",
+        "properties": {
+          "phone_reachable": {
+            "title": "Phone Reachable",
+            "type": "boolean"
+          },
+          "phone_replaces": {
+            "anyOf": [
+              {
+                "enum": [
+                  "mobile",
+                  "whatsapp",
+                  "telegram",
+                  "discord",
+                  "slack",
+                  "imessage"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone Replaces"
+          },
+          "priority": {
+            "items": {
+              "enum": [
+                "mobile",
+                "whatsapp",
+                "telegram",
+                "discord",
+                "slack",
+                "imessage"
+              ],
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Priority",
+            "type": "array"
+          }
+        },
+        "required": [
+          "priority",
+          "phone_reachable"
+        ],
+        "title": "ChatChannelOrder",
+        "type": "object"
+      },
+      "ChatNews": {
+        "description": "News of a chat in GAIA's own apps, which is no notification: the chat itself keeps it.",
+        "enum": [
+          "chat_reply",
+          "chat_reply_failed"
+        ],
+        "title": "ChatNews",
         "type": "string"
       },
       "CheckoutSource": {
@@ -13540,6 +13682,22 @@
         "title": "HeardFrom",
         "type": "string"
       },
+      "HeldResultsNotification": {
+        "additionalProperties": false,
+        "description": "Results held for a brief that will not run, sent now.",
+        "properties": {
+          "kind": {
+            "const": "held_results",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "HeldResultsNotification",
+        "type": "object"
+      },
       "HistoryFeatureUsage": {
         "description": "Snapshot usage for one feature across its rate-limited periods.",
         "properties": {
@@ -18888,7 +19046,8 @@
           "whatsapp",
           "slack",
           "imessage",
-          "email"
+          "email",
+          "mobile"
         ],
         "title": "NotificationChannel",
         "type": "string"
@@ -19093,6 +19252,37 @@
         "title": "NotificationDataCard",
         "type": "object"
       },
+      "NotificationKind": {
+        "description": "What a notification is about, stored as its details' kind; a channel may render each its own way.",
+        "enum": [
+          "briefing_daily",
+          "briefing_weekly",
+          "briefing_note",
+          "todo",
+          "todo_failed",
+          "todo_trigger_fired",
+          "dormant_todos",
+          "reminder",
+          "workflow_completed",
+          "workflow_failed",
+          "workflow_paused",
+          "integration_expired",
+          "system_workflows_provisioned",
+          "memory_ready",
+          "gmail_personalized",
+          "approval",
+          "question",
+          "asks",
+          "browser_step",
+          "brief_failed",
+          "held_results",
+          "allowance_low",
+          "todos_paused",
+          "agent_message"
+        ],
+        "title": "NotificationKind",
+        "type": "string"
+      },
       "NotificationListCard": {
         "description": "The notification_data card: the notifications a list or search matched.",
         "properties": {
@@ -19214,12 +19404,18 @@
               {
                 "discriminator": {
                   "mapping": {
+                    "agent_message": "#/components/schemas/AgentMessageNotification",
+                    "allowance_low": "#/components/schemas/AllowanceNotification",
                     "approval": "#/components/schemas/ApprovalNotification",
+                    "asks": "#/components/schemas/AsksNotification",
+                    "brief_failed": "#/components/schemas/BriefFailedNotification",
                     "briefing_daily": "#/components/schemas/BriefEditionNotification",
                     "briefing_note": "#/components/schemas/BriefNoteNotification",
                     "briefing_weekly": "#/components/schemas/BriefEditionNotification",
+                    "browser_step": "#/components/schemas/BrowserStepNotification",
                     "dormant_todos": "#/components/schemas/DormantTodosNotification",
                     "gmail_personalized": "#/components/schemas/GmailPersonalizedNotification",
+                    "held_results": "#/components/schemas/HeldResultsNotification",
                     "integration_expired": "#/components/schemas/IntegrationExpiredNotification",
                     "memory_ready": "#/components/schemas/MemoryReadyNotification",
                     "question": "#/components/schemas/QuestionNotification",
@@ -19228,6 +19424,7 @@
                     "todo": "#/components/schemas/TodoNotification",
                     "todo_failed": "#/components/schemas/TodoFailedNotification",
                     "todo_trigger_fired": "#/components/schemas/TodoTriggerFiredNotification",
+                    "todos_paused": "#/components/schemas/AllowanceNotification",
                     "workflow_completed": "#/components/schemas/WorkflowCompletedNotification",
                     "workflow_failed": "#/components/schemas/WorkflowFailedNotification",
                     "workflow_paused": "#/components/schemas/WorkflowPausedNotification"
@@ -19282,6 +19479,24 @@
                   },
                   {
                     "$ref": "#/components/schemas/QuestionNotification"
+                  },
+                  {
+                    "$ref": "#/components/schemas/AsksNotification"
+                  },
+                  {
+                    "$ref": "#/components/schemas/BrowserStepNotification"
+                  },
+                  {
+                    "$ref": "#/components/schemas/BriefFailedNotification"
+                  },
+                  {
+                    "$ref": "#/components/schemas/HeldResultsNotification"
+                  },
+                  {
+                    "$ref": "#/components/schemas/AllowanceNotification"
+                  },
+                  {
+                    "$ref": "#/components/schemas/AgentMessageNotification"
                   }
                 ]
               },
@@ -19528,12 +19743,18 @@
               {
                 "discriminator": {
                   "mapping": {
+                    "agent_message": "#/components/schemas/AgentMessageNotification",
+                    "allowance_low": "#/components/schemas/AllowanceNotification",
                     "approval": "#/components/schemas/ApprovalNotification",
+                    "asks": "#/components/schemas/AsksNotification",
+                    "brief_failed": "#/components/schemas/BriefFailedNotification",
                     "briefing_daily": "#/components/schemas/BriefEditionNotification",
                     "briefing_note": "#/components/schemas/BriefNoteNotification",
                     "briefing_weekly": "#/components/schemas/BriefEditionNotification",
+                    "browser_step": "#/components/schemas/BrowserStepNotification",
                     "dormant_todos": "#/components/schemas/DormantTodosNotification",
                     "gmail_personalized": "#/components/schemas/GmailPersonalizedNotification",
+                    "held_results": "#/components/schemas/HeldResultsNotification",
                     "integration_expired": "#/components/schemas/IntegrationExpiredNotification",
                     "memory_ready": "#/components/schemas/MemoryReadyNotification",
                     "question": "#/components/schemas/QuestionNotification",
@@ -19542,6 +19763,7 @@
                     "todo": "#/components/schemas/TodoNotification",
                     "todo_failed": "#/components/schemas/TodoFailedNotification",
                     "todo_trigger_fired": "#/components/schemas/TodoTriggerFiredNotification",
+                    "todos_paused": "#/components/schemas/AllowanceNotification",
                     "workflow_completed": "#/components/schemas/WorkflowCompletedNotification",
                     "workflow_failed": "#/components/schemas/WorkflowFailedNotification",
                     "workflow_paused": "#/components/schemas/WorkflowPausedNotification"
@@ -19596,6 +19818,24 @@
                   },
                   {
                     "$ref": "#/components/schemas/QuestionNotification"
+                  },
+                  {
+                    "$ref": "#/components/schemas/AsksNotification"
+                  },
+                  {
+                    "$ref": "#/components/schemas/BrowserStepNotification"
+                  },
+                  {
+                    "$ref": "#/components/schemas/BriefFailedNotification"
+                  },
+                  {
+                    "$ref": "#/components/schemas/HeldResultsNotification"
+                  },
+                  {
+                    "$ref": "#/components/schemas/AllowanceNotification"
+                  },
+                  {
+                    "$ref": "#/components/schemas/AgentMessageNotification"
                   }
                 ]
               },
@@ -20561,6 +20801,84 @@
           "speed"
         ],
         "title": "OpenWeatherWind",
+        "type": "object"
+      },
+      "OwnOnboardingStatus": {
+        "description": "GET /onboarding/status: the same, and whether the user has ever used GAIA.",
+        "properties": {
+          "completed": {
+            "title": "Completed",
+            "type": "boolean"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "first_message_conversation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Message Conversation Id"
+          },
+          "getting_started_conversation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Getting Started Conversation Id"
+          },
+          "has_used_gaia": {
+            "title": "Has Used Gaia",
+            "type": "boolean"
+          },
+          "phase": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phase"
+          },
+          "preferences": {
+            "$ref": "#/components/schemas/OnboardingPreferences"
+          },
+          "steps_reached": {
+            "items": {
+              "$ref": "#/components/schemas/OnboardingStep"
+            },
+            "title": "Steps Reached",
+            "type": "array"
+          }
+        },
+        "required": [
+          "completed",
+          "completed_at",
+          "phase",
+          "preferences",
+          "first_message_conversation_id",
+          "has_used_gaia"
+        ],
+        "title": "OwnOnboardingStatus",
         "type": "object"
       },
       "PaginatedNotificationsResponse": {
@@ -23090,6 +23408,101 @@
         "title": "PublishWorkflowResponse",
         "type": "object"
       },
+      "PushData": {
+        "description": "What the app reads off a tapped push: ids and where to go, never words or a secret.",
+        "properties": {
+          "approval_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Approval Id"
+          },
+          "conversation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Conversation Id"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NotificationKind"
+              },
+              {
+                "$ref": "#/components/schemas/ChatNews"
+              }
+            ],
+            "title": "Kind"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Link"
+          },
+          "notification_id": {
+            "title": "Notification Id",
+            "type": "string"
+          },
+          "opens": {
+            "$ref": "#/components/schemas/PushScreen"
+          },
+          "reminder_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Reminder Id"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "notification_id",
+          "user_id",
+          "kind",
+          "opens"
+        ],
+        "title": "PushData",
+        "type": "object"
+      },
+      "PushScreen": {
+        "description": "What a tap on the push opens in the app.",
+        "enum": [
+          "chat",
+          "connected_apps",
+          "usage",
+          "memories",
+          "browser"
+        ],
+        "title": "PushScreen",
+        "type": "string"
+      },
       "PushTokenRequest": {
         "description": "Request model for registering a device token",
         "properties": {
@@ -23105,7 +23518,8 @@
             "description": "Device platform (ios or android)"
           },
           "token": {
-            "description": "Expo push token",
+            "description": "The phone's Expo push token, as ExponentPushToken[...]",
+            "pattern": "^Expo(nent)?PushToken\\[[a-zA-Z0-9_-]+\\]$",
             "title": "Token",
             "type": "string"
           }
@@ -23118,25 +23532,21 @@
         "title": "PushTokenRequest",
         "type": "object"
       },
-      "PushTokenResponse": {
-        "description": "Response model for device token operations",
+      "PushUnregisterRequest": {
+        "description": "The phone that wants no more notifications.",
         "properties": {
-          "message": {
-            "description": "Response message",
-            "title": "Message",
+          "device_id": {
+            "description": "The phone's install id, the one it was linked with",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Device Id",
             "type": "string"
-          },
-          "success": {
-            "description": "Operation success status",
-            "title": "Success",
-            "type": "boolean"
           }
         },
         "required": [
-          "success",
-          "message"
+          "device_id"
         ],
-        "title": "PushTokenResponse",
+        "title": "PushUnregisterRequest",
         "type": "object"
       },
       "QrClaimRequest": {
@@ -29415,6 +29825,7 @@
           "briefing",
           "connected_apps",
           "holo_card",
+          "from_gaia",
           "other"
         ],
         "title": "SystemPurpose",
@@ -34398,7 +34809,7 @@
                 "type": "null"
               }
             ],
-            "description": "A second seller this person is paying at the same time"
+            "description": "A second seller that will also charge this person again"
           },
           "can_downgrade": {
             "default": true,
@@ -37375,6 +37786,16 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid email or password"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -38995,6 +39416,16 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Edition not found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -39231,6 +39662,16 @@
               "image/webp": {}
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Stamp not found"
           },
           "422": {
             "content": {
@@ -50421,7 +50862,7 @@
     },
     "/api/v1/notifications/register-device": {
       "post": {
-        "description": "Register a device token for push notifications.",
+        "description": "Turn notifications on for one phone, or renew them: the app calls this on every open.",
         "operationId": "notification_register_device_token",
         "requestBody": {
           "content": {
@@ -50434,17 +50875,10 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PushTokenResponse"
-                }
-              }
-            },
+          "204": {
             "description": "Successful Response"
           },
-          "400": {
+          "409": {
             "content": {
               "application/json": {
                 "schema": {
@@ -50452,17 +50886,7 @@
                 }
               }
             },
-            "description": "Bad Request"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "User not authenticated or user_id not found"
+            "description": "Notifications are already on for as many phones as allowed"
           },
           "422": {
             "content": {
@@ -50483,16 +50907,6 @@
               }
             },
             "description": "Client Error"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Failed to register device token"
           },
           "5XX": {
             "content": {
@@ -50513,38 +50927,21 @@
     },
     "/api/v1/notifications/unregister-device": {
       "post": {
-        "description": "Unregister a device token.",
+        "description": "Turn notifications off for one phone.",
         "operationId": "notification_unregister_device_token",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Body_notification_unregister_device_token"
+                "$ref": "#/components/schemas/PushUnregisterRequest"
               }
             }
           },
           "required": true
         },
         "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PushTokenResponse"
-                }
-              }
-            },
+          "204": {
             "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "User not authenticated or user_id not found"
           },
           "422": {
             "content": {
@@ -50565,16 +50962,6 @@
               }
             },
             "description": "Client Error"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Failed to unregister device token"
           },
           "5XX": {
             "content": {
@@ -51080,7 +51467,7 @@
     },
     "/api/v1/oauth/composio/callback": {
       "get": {
-        "description": "Handle Composio OAuth callback after successful/failed connection.\n\nArgs:\n    status: Connection status from Composio ('success' or 'failed')\n    state: Secure state token for CSRF protection and redirect path\n    background_tasks: FastAPI background tasks for async operations\n    browser: The browser the provider sent back\n    connectedAccountId: Unique identifier for the connected account (optional for failures)\n    error: Error code from OAuth provider (optional)\n\nReturns:\n    RedirectResponse: Redirects user to frontend with appropriate status",
+        "description": "Handle Composio OAuth callback after successful/failed connection.\n\nArgs:\n    status: Connection status from Composio ('success' or 'failed')\n    state: Secure state token for CSRF protection and redirect path\n    background_tasks: FastAPI background tasks for async operations\n    browser: The browser the provider sent back\n    connected_account_id: Unique identifier for the connected account (optional for failures)\n    error: Error code from OAuth provider (optional)\n\nReturns:\n    RedirectResponse: Redirects user to frontend with appropriate status",
         "operationId": "oauth_composio_callback",
         "parameters": [
           {
@@ -51359,6 +51746,16 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid redirect_uri"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -51436,6 +51833,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid redirect_uri"
           },
           "422": {
             "content": {
@@ -52204,7 +52611,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/OnboardingStatusResponse"
+                  "$ref": "#/components/schemas/OwnOnboardingStatus"
                 }
               }
             },
@@ -60133,14 +60540,14 @@
     },
     "/api/v1/user/chat-channel-priority": {
       "get": {
-        "description": "The order GAIA picks the one platform it texts on.",
+        "description": "The order GAIA picks the one place it reaches the user on.",
         "operationId": "user_read_chat_channel_priority",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ChannelPriorityList"
+                  "$ref": "#/components/schemas/ChatChannelOrder"
                 }
               }
             },
@@ -60183,7 +60590,7 @@
         ]
       },
       "patch": {
-        "description": "Reorder where GAIA texts first.\n\nThe stored list is the validated one (duplicates collapsed), and it is echoed\nback so the UI shows what was saved rather than what was sent.",
+        "description": "Reorder where GAIA reaches the user first.\n\nThe stored list is the validated one (duplicates collapsed), and it is read\nback so the UI shows what was saved rather than what was sent.",
         "operationId": "user_update_chat_channel_priority",
         "requestBody": {
           "content": {
@@ -60200,7 +60607,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ChannelPriorityList"
+                  "$ref": "#/components/schemas/ChatChannelOrder"
                 }
               }
             },
@@ -61233,7 +61640,7 @@
     },
     "/api/v1/webhook/composio": {
       "post": {
-        "description": "Handle incoming Composio webhooks \u2014 trigger messages and connection lifecycle.\n\nRoutes events to the appropriate handler based on event type.\nReturns 200 immediately; workflow matching and queueing, and the connection\nexpiry transition, happen in a fire-and-forget background task.",
+        "description": "Handle incoming Composio webhooks \u2014 trigger messages and connection lifecycle.\n\nRoutes events to the appropriate handler based on event type.\nReturns 200 once the work is queued; workflow matching and queueing, and the\nconnection expiry transition, happen in the queue's own worker.",
         "operationId": "composio_webhook_webhook_composio",
         "responses": {
           "200": {

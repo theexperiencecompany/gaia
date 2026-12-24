@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import { AnimatePresence, useInView } from "motion/react";
 import * as m from "motion/react-m";
 import type { ReactNode } from "react";
@@ -24,11 +25,10 @@ interface WorkflowsDemoBaseProps {
 }
 
 function defaultFallbackIcon(isDone: boolean, isRunning: boolean) {
-  return (
-    <div
-      className={`h-2 w-2 rounded-full ${isDone ? "bg-emerald-400" : isRunning ? "animate-pulse bg-accent" : "bg-zinc-600"}`}
-    />
-  );
+  let dotClass = "bg-ink-ghost";
+  if (isDone) dotClass = "bg-success";
+  else if (isRunning) dotClass = "animate-pulse bg-accent";
+  return <div className={`h-2 w-2 rounded-full ${dotClass}`} />;
 }
 
 export function WorkflowsDemoBase({
@@ -65,13 +65,17 @@ export function WorkflowsDemoBase({
   return (
     <div
       ref={ref}
-      className="flex flex-col overflow-hidden rounded-3xl bg-zinc-900 p-5 text-left"
+      className={surfaceVariants({
+        tone: "panel",
+        size: "lg",
+        className: "flex flex-col overflow-hidden text-left",
+      })}
       style={{ maxHeight: 420 }}
     >
       <div className="min-h-0 flex-1 overflow-y-auto no-scrollbar">
-        <div className="mb-5 rounded-2xl bg-zinc-800 p-4">
+        <div className={surfaceVariants({ tone: "raised", className: "mb-5" })}>
           <div className="mb-1.5 flex items-center justify-between">
-            <span className="text-sm font-medium text-zinc-100">{title}</span>
+            <span className="text-sm font-medium text-ink">{title}</span>
             <AnimatePresence mode="wait">
               {done ? (
                 <m.div
@@ -79,10 +83,10 @@ export function WorkflowsDemoBase({
                   initial={{ opacity: 0, scale: 0.9 }}
                   animate={{ opacity: 1, scale: 1 }}
                   exit={{ opacity: 0 }}
-                  className="flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-1"
+                  className="flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-1"
                 >
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                  <span className="text-[11px] font-medium text-emerald-400">
+                  <span className="h-1.5 w-1.5 rounded-full bg-success" />
+                  <span className="text-2xs font-medium text-success">
                     Completed
                   </span>
                 </m.div>
@@ -92,17 +96,17 @@ export function WorkflowsDemoBase({
                   initial={{ opacity: 0, scale: 0.9 }}
                   animate={{ opacity: 1, scale: 1 }}
                   exit={{ opacity: 0 }}
-                  className="flex items-center gap-1.5 rounded-full bg-accent/15 px-2.5 py-1"
+                  className="flex items-center gap-1.5 rounded-full bg-accent-soft px-2.5 py-1"
                 >
                   <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" />
-                  <span className="text-[11px] font-medium text-accent">
+                  <span className="text-2xs font-medium text-accent">
                     Running
                   </span>
                 </m.div>
               )}
             </AnimatePresence>
           </div>
-          <span className="text-xs text-zinc-500">{schedule}</span>
+          <span className="text-xs text-ink-faint">{schedule}</span>
         </div>
 
         <div className="space-y-2">
@@ -118,7 +122,12 @@ export function WorkflowsDemoBase({
                     initial={{ opacity: 0, x: -10 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ duration: 0.3, ease }}
-                    className="flex items-center gap-3 rounded-xl bg-zinc-800/60 px-3 py-2.5"
+                    className={surfaceVariants({
+                      tone: "raised",
+                      size: "sm",
+                      pad: "none",
+                      className: "flex items-center gap-3 px-3 py-2.5",
+                    })}
                   >
                     <div className="flex h-5.5 w-5.5 shrink-0 items-center justify-center">
                       {getToolCategoryIcon(step.category, {
@@ -130,24 +139,24 @@ export function WorkflowsDemoBase({
                       }) ?? fallbackIcon(isDone, isRunning)}
                     </div>
                     <span
-                      className={`flex-1 text-sm ${isDone ? "text-zinc-400" : "text-zinc-200"}`}
+                      className={`flex-1 text-sm ${isDone ? "text-ink-muted" : "text-ink"}`}
                     >
                       {step.label}
                     </span>
-                    <span className="text-[11px] text-zinc-600">
+                    <span className="text-2xs text-ink-ghost">
                       {step.detail}
                     </span>
                     {isDone && (
                       <m.span
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
-                        className="text-[11px] font-medium text-emerald-400"
+                        className="text-2xs font-medium text-success"
                       >
                         Done
                       </m.span>
                     )}
                     {isRunning && (
-                      <span className="animate-pulse text-[11px] font-medium text-accent">
+                      <span className="animate-pulse text-2xs font-medium text-accent">
                         Running
                       </span>
                     )}

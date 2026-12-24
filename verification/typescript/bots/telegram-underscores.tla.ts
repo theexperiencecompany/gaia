@@ -25,12 +25,11 @@ type Writing = "bare" | "link" | "prose";
 let broken = 0;
 
 export const send = (token: Token, writing: Writing) => {
-  const text =
-    writing === "bare"
-      ? token
-      : writing === "link"
-        ? `[Sign in](${token})`
-        : `see the ${token} field and _this_ is emphasis`;
+  const text = {
+    bare: token,
+    link: `[Sign in](${token})`,
+    prose: `see the ${token} field and _this_ is emphasis`,
+  }[writing];
   const html = convertToTelegramHtml(text);
   const italicAroundToken =
     html.includes(`<i>${token}`) || html.includes(`${token}</i>`);

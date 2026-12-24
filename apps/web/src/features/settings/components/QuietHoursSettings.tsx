@@ -2,6 +2,7 @@
 
 import { Slider, Switch } from "@heroui/react";
 import { Moon02Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { toneVariants } from "@shared/cards/tone";
 import { formatHour } from "@shared/utils";
 import { sliderVariants } from "@/components/shared/controlVariants";
@@ -44,16 +45,22 @@ export function QuietHoursSettings() {
         title="Quiet hours"
         description={QUIET_HOURS_DESCRIPTION}
       />
-      <div className="rounded-2xl bg-zinc-900/60 px-4 pt-3.5 pb-6">
+      <div
+        className={surfaceVariants({
+          tone: "panel",
+          pad: "none",
+          className: "px-4 pt-3.5 pb-6",
+        })}
+      >
         <div className="flex items-center gap-3">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-indigo-500/15">
-            <Moon02Icon className="size-4 text-indigo-300" />
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-tag-indigo-soft">
+            <Moon02Icon className="size-4 text-tag-indigo" />
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-sm tabular-nums text-white">
+            <p className="text-sm tabular-nums text-ink-strong">
               {hours.enabled ? span : "Off"}
             </p>
-            <p className="mt-0.5 truncate text-xs text-zinc-500">
+            <p className="mt-0.5 truncate text-xs text-ink-faint">
               {hours.enabled
                 ? `${length} hours, in ${getUserHomeTimezone()}`
                 : "GAIA reaches you at any hour"}
@@ -111,7 +118,7 @@ export function QuietHoursSettings() {
                 value={value}
                 className={toneVariants({
                   tone: "faint",
-                  className: "whitespace-nowrap text-[11px] tabular-nums",
+                  className: "whitespace-nowrap text-2xs tabular-nums",
                 })}
               >
                 {markLabel(value)}

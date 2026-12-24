@@ -46,7 +46,7 @@ function CollectedStamp({ postmark }: Readonly<{ postmark: Postmark }>) {
                   className="h-full w-full object-contain drop-shadow-[0_6px_12px_rgb(0_0_0/0.45)]"
                 />
               </span>
-              <span className="mt-1.5 block truncate text-center text-xs text-zinc-400 sm:hidden">
+              <span className="mt-1.5 block truncate text-center text-xs text-ink-muted sm:hidden">
                 {postmark.city}
               </span>
             </BriefTrigger>
@@ -70,10 +70,10 @@ function BlankStamp({ counts }: Readonly<{ counts: number | null }>) {
       <StampBlank />
       {counts !== null && (
         <span className="absolute inset-0 flex flex-col items-center justify-center px-2 text-center leading-tight">
-          <span className="text-sm font-medium text-zinc-300 tabular-nums">
+          <span className="text-sm font-medium text-ink-body tabular-nums">
             +{counts}
           </span>{" "}
-          <span className="text-xs text-balance text-zinc-500">
+          <span className="text-xs text-balance text-ink-faint">
             more to unlock
           </span>
         </span>

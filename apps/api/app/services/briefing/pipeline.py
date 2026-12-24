@@ -24,6 +24,7 @@ from app.constants.briefing import (
     BriefingRunOutcome,
 )
 from app.constants.integrations import GMAIL_INTEGRATION_ID
+from app.constants.notifications import NotificationKind
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.briefings import briefing_repository
 from app.db.repositories.users import user_repository
@@ -31,6 +32,7 @@ from app.models.brief_document_models import BriefingModel
 from app.models.brief_payload_models import BriefingTallies
 from app.models.brief_pool_models import DataSeries, SeriesShape
 from app.models.briefing_state_models import BriefingStateDocument
+from app.models.notification.details_models import BriefFailedNotification
 from app.models.notification.notification_models import (
     NotificationSourceEnum,
     NotificationType,
@@ -196,6 +198,7 @@ async def _tell_brief_failed(user_id: str, clock: UserClock, kind: BriefingKind)
             facts=(BriefFailed(),),
             source=NotificationSourceEnum.BACKGROUND_JOB,
             type=NotificationType.ERROR,
+            details=BriefFailedNotification(kind=NotificationKind.BRIEF_FAILED),
         )
     )
 
@@ -409,6 +412,12 @@ async def _publish_edition(run: Run, pool: FactPool, laid: Laid, composed: Compo
             week=count_week(clock, completed, reads.calendar.events) if spec.recaps_week else None,
         )
     )
+    shown = [
+        seen
+        for picked in laid.chosen.picked
+        for _, c in picked
+        if (seen := sighting(c)) is not None
+    ]
     await publish(
         user,
         clock,
@@ -421,12 +430,7 @@ async def _publish_edition(run: Run, pool: FactPool, laid: Laid, composed: Compo
             held_ids=_carried(reads.gathered),
             draws=edition.draws,
             # Shown whether its message named it or not.
-            shown=[
-                seen
-                for picked in laid.chosen.picked
-                for _, c in picked
-                if (seen := sighting(c)) is not None
-            ],
+            shown=shown,
             settlement=standing.settlement(),
         ),
     )

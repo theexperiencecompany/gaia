@@ -6,13 +6,16 @@ import {
 import { getRandomThinkingMessage } from "@gaia/shared/utils";
 import { useEffect, useRef, useState } from "react";
 import { Keyboard, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useConversationListStore } from "@/features/chat/chat-stores";
 import {
   conversationActions,
   useOpenedConversationSync,
 } from "@/features/chat/conversation-sync";
-import { useDraftStore } from "@/features/chat/draft-store";
+import {
+  useDraft,
+  useDraftStore,
+  useWritten,
+} from "@/features/chat/draft-store";
 import {
   retryMessage,
   sendMessage,
@@ -20,6 +23,7 @@ import {
   useLiveConversation,
   useOpenConversation,
 } from "@/features/chat/live-store";
+import { useOfferOnOpen } from "@/features/notifications/useOfferOnOpen";
 import { useFollowTimezone } from "@/features/settings/hooks/useFollowTimezone";
 import { useSessionStore } from "@/lib/session";
 import type { TextInputRef } from "@/ui/SearchField";
@@ -38,14 +42,14 @@ function showConversation(id: string | null): void {
 
 /** One thread at a time, with the chats list behind it. */
 export function ChatScreen() {
-  const insets = useSafeAreaInsets();
   const session = useSessionStore((state) => state.session);
   useFollowTimezone(session !== null);
   const activeId = useConversationListStore(
     (state) => state.activeConversationId,
   );
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const draft = useDraftStore((state) => state.draft);
+  const draft = useDraft();
+  const { attachments, tool } = useWritten();
   const setDraft = useDraftStore((state) => state.setDraft);
   const inputRef = useRef<TextInputRef>(null);
 
@@ -53,6 +57,7 @@ export function ChatScreen() {
 
   useOpenConversation(activeId);
   const { view, sends } = useLiveConversation(activeId);
+  useOfferOnOpen(session !== null && !drawerOpen && !opened.isLoading);
 
   const loading = sendingLoadingRow(view, sends);
   // One playful line per thinking phase, not a new one per frame.
@@ -81,16 +86,9 @@ export function ChatScreen() {
   );
 
   const handleSend = () => {
-    const text = draft.trim();
-    const { replyTo, setReplyTo, attachments, setAttachments, tool, setTool } =
-      useDraftStore.getState();
-    const files = attachments.flatMap(({ uploaded }) => uploaded ?? []);
-    if (!text && files.length === 0 && !tool) return;
-    setDraft("");
-    setReplyTo(null);
-    setAttachments(() => []);
-    setTool(null);
-    sendMessage(activeId, { text, replyTo, files, tool });
+    const hasFile = attachments.some(({ uploaded }) => uploaded !== null);
+    if (!draft.trim() && !hasFile && !tool) return;
+    sendMessage(activeId, useDraftStore.getState().take());
   };
 
   const handleStop = () => {
@@ -116,7 +114,6 @@ export function ChatScreen() {
     Keyboard.dismiss();
     showConversation(null);
     setDrawerOpen(false);
-    setDraft("");
     requestAnimationFrame(() => inputRef.current?.focus());
   };
 
@@ -124,14 +121,13 @@ export function ChatScreen() {
     Keyboard.dismiss();
     showConversation(id);
     setDrawerOpen(false);
-    setDraft("");
   };
 
   if (!session) return null;
 
-  const isNewChat = activeId === null;
-  const loadingConversation =
-    !isNewChat && rows.length === 0 && opened.isLoading;
+  // Only a new chat, or one known to be empty, starts with a greeting.
+  const isEmpty = activeId === null || opened.isSuccess;
+  const unloaded = opened.isError && !opened.isFetching ? "failed" : "loading";
 
   return (
     <ChatDrawer
@@ -150,9 +146,8 @@ export function ChatScreen() {
       <View style={styles.root} testID="chat-screen">
         <ChatThread
           rows={rows}
-          topInset={insets.top}
-          bottomInset={insets.bottom}
-          emptyMode={loadingConversation ? "loading" : "new"}
+          emptyMode={isEmpty ? "new" : unloaded}
+          onReload={() => void opened.refetch()}
           draft={draft}
           onChangeDraft={setDraft}
           onSend={handleSend}
@@ -165,7 +160,6 @@ export function ChatScreen() {
         />
         <ChatHeader
           title={title}
-          topInset={insets.top}
           onOpenSidebar={() => setDrawerOpen(true)}
           onNewChat={handleNewChat}
         />

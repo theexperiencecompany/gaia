@@ -1,8 +1,9 @@
 import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
 import { AppState } from "react-native";
+import { chatDb } from "@/features/chat/chat-db";
 import { clearChats } from "@/features/chat/chat-stores";
-import { useDraftStore } from "@/features/chat/draft-store";
+import { forgetDrafts } from "@/features/chat/draft-store";
 import { ApiError, apiRequest } from "@/lib/api";
 import { AUTH_REDIRECT_URI, CLOUD_API_ORIGIN } from "@/lib/constants";
 import { getDeviceInfo } from "@/lib/device-info";
@@ -12,6 +13,7 @@ import {
   currentSession,
   isPhoneToken,
   isSamePerson,
+  personOf,
   type Session,
   useSessionStore,
 } from "@/lib/session";
@@ -38,18 +40,31 @@ WebBrowser.maybeCompleteAuthSession();
 function forgetPerson(): void {
   queryClient.clear();
   clearChats();
-  useDraftStore.setState(useDraftStore.getInitialState(), true);
+  forgetDrafts();
+}
+
+/** Whether what this phone saved is someone else's. An older version did not say whose; it is the person's it kept signed in. */
+function isAnothers(session: Session): boolean {
+  const owner = chatDb.owner();
+  return owner !== null && owner !== personOf(session);
 }
 
 // In the same tick as the change, so nothing of the last person's is fetched or saved in between.
 useSessionStore.subscribe(({ session, status }, previous) => {
+  if (status === "loading") return;
   const wasLoading = previous.status === "loading" && !previous.session;
-  // What the phone saved is the restored person's own; without one, it is nobody's.
-  if (wasLoading && status !== "signedOut") return;
-  if (wasLoading || !isSamePerson(session, previous.session)) forgetPerson();
+  // The app may have been closed after a new person was stored and before the last one's was cleared.
+  const isKept =
+    session !== null &&
+    (wasLoading
+      ? !isAnothers(session)
+      : isSamePerson(session, previous.session));
+  if (!isKept) forgetPerson();
+  if (session && (wasLoading || !isKept)) chatDb.setOwner(personOf(session));
 });
 
-async function persist(session: Session): Promise<Session> {
+/** Sign this phone in, ending whoever was signed in before. */
+export async function persistSession(session: Session): Promise<Session> {
   const replaced = currentSession();
   if (replaced && !isSamePerson(replaced, session)) await oweSignOut(replaced);
   await writeStoredSession(session);
@@ -106,7 +121,11 @@ async function restore(): Promise<void> {
       }
       return;
     }
-    await persist({ ...stored, token, user: { ...stored.user, ...user } });
+    await persistSession({
+      ...stored,
+      token,
+      user: { ...stored.user, ...user },
+    });
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
       await endRefusedSession(stored.token);
@@ -118,7 +137,7 @@ async function restore(): Promise<void> {
 export async function signInWithToken(token: string): Promise<Session> {
   const origin = CLOUD_API_ORIGIN;
   const user = await fetchMe(origin, { token });
-  return persist({
+  return persistSession({
     origin,
     token: await linkPhone(origin, token, await getDeviceInfo()),
     user,
@@ -167,7 +186,7 @@ async function claimQrLogin(origins: string[], code: string): Promise<Session> {
       ? lastError
       : new Error("Could not reach GAIA. Check your connection and try again.");
   }
-  return persist({
+  return persistSession({
     origin,
     token: claim.token,
     user: toProfile(claim.user),

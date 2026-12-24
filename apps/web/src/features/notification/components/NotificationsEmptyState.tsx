@@ -11,12 +11,12 @@ export const NotificationsEmptyState = ({
 }: NotificationsEmptyStateProps) => {
   return (
     <div className="flex flex-col items-center gap-3 text-center">
-      <div className="flex size-12 items-center justify-center rounded-full bg-zinc-900">
-        <NotificationIcon className="size-5 text-zinc-500" />
+      <div className="flex size-12 items-center justify-center rounded-full bg-panel">
+        <NotificationIcon className="size-5 text-ink-faint" />
       </div>
       <div>
-        <p className="text-sm font-medium text-zinc-200">{title}</p>
-        <p className="mt-0.5 text-xs text-zinc-500">{description}</p>
+        <p className="text-sm font-medium text-ink">{title}</p>
+        <p className="mt-0.5 text-xs text-ink-faint">{description}</p>
       </div>
     </div>
   );

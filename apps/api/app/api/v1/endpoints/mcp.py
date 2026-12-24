@@ -75,8 +75,6 @@ async def test_mcp_connection(
     Can be used to retry failed connections.
     """
     user_id = user.user_id
-    if not user_id:
-        raise HTTPException(status_code=400, detail="User ID not found")
     log.set(
         user={"id": user_id},
         operation="test_mcp_connection",

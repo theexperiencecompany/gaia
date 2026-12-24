@@ -10,8 +10,8 @@ export interface ReloadMoment {
   /** The saved sign-in is still being read or renewed. */
   isRestoring: boolean;
   isSigningIn: boolean;
-  /** Words, files, a tool or a reply on the message being written; an upload is one of its files. */
-  hasDraft: boolean;
+  /** Something on the message being written that a reload would lose; an upload is one of its files. */
+  hasUnsavedDraft: boolean;
   /** A message is being delivered or its answer is coming in. */
   isReplying: boolean;
   /** An open sheet, a picker, a filled-in field, a change on its way to the server: whatever took a hold. */
@@ -27,7 +27,7 @@ export function mayReload(moment: ReloadMoment): boolean {
     !moment.isAtStart ||
     moment.isRestoring ||
     moment.isSigningIn ||
-    moment.hasDraft ||
+    moment.hasUnsavedDraft ||
     moment.isReplying ||
     moment.isHeld
   )

@@ -143,7 +143,7 @@ def close_clients() -> None:
     to "die silently" over and over: it had finished and was hanging, not
     crashing. Ending the clients is what actually lets the process exit.
     """
-    for name, opik_client in list(_CLIENTS.items()):
+    for name, opik_client in tuple(_CLIENTS.items()):
         try:
             opik_client.end()
         except Exception as e:

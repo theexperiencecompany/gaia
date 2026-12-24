@@ -9,7 +9,7 @@ const JUST_OPENED: ReloadMoment = {
   hasOpenChat: false,
   isRestoring: false,
   isSigningIn: false,
-  hasDraft: false,
+  hasUnsavedDraft: false,
   isReplying: false,
   isHeld: false,
 };
@@ -45,7 +45,7 @@ describe("when a downloaded version may take over", () => {
   it.each([
     "isRestoring",
     "isSigningIn",
-    "hasDraft",
+    "hasUnsavedDraft",
     "isReplying",
     "isHeld",
   ] as const)("never while %s, in front or behind", (reason) => {

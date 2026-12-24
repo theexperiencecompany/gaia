@@ -1,4 +1,5 @@
 import { Alert01Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import React from "react";
 
 /** The raw-code fallback every OpenUI surface shows when a program fails to render. */
@@ -10,15 +11,22 @@ export function OpenUIErrorCard({
   error?: string;
 }>) {
   return (
-    <div className="rounded-2xl bg-zinc-800 p-4 w-full max-w-lg">
+    <div className={surfaceVariants({ className: "w-full max-w-lg" })}>
       <div className="flex items-center gap-2 mb-2">
-        <Alert01Icon className="h-4 w-4 text-red-400 shrink-0" />
-        <p className="text-sm font-medium text-red-400">
+        <Alert01Icon className="h-4 w-4 text-danger shrink-0" />
+        <p className="text-sm font-medium text-danger">
           Component failed to render
         </p>
       </div>
-      {error && <p className="text-xs text-zinc-500 mb-2">{error}</p>}
-      <pre className="rounded-xl bg-zinc-900 p-3 text-xs text-zinc-400 overflow-x-auto whitespace-pre-wrap break-all">
+      {error && <p className="text-xs text-ink-faint mb-2">{error}</p>}
+      <pre
+        className={surfaceVariants({
+          tone: "inset",
+          size: "sm",
+          className:
+            "text-xs text-ink-muted overflow-x-auto whitespace-pre-wrap break-all",
+        })}
+      >
         {code}
       </pre>
     </div>

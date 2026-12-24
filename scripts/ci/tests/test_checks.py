@@ -1063,6 +1063,8 @@ def test_a_shared_component_that_keeps_its_classname_is_not_a_wrapper(tmp_path: 
     [
         '<Button className="w-full h-10 min-w-0 max-w-sm mt-2 flex grid gap-2 order-1 self-end justify-between items-center">x</Button>',
         '<Chip className="text-sm border border-2 border-dashed">x</Chip>',
+        '<Kbd className="text-3xs">C</Kbd>',
+        '<Chip className="text-2xs">x</Chip>',
         "<Button style={{ width: 20, marginTop: 4 }}>x</Button>",
         '<div className="bg-zinc-800 rounded-xl p-4">x</div>',
     ],
@@ -1088,24 +1090,6 @@ def test_a_component_not_from_heroui_is_not_checked(tmp_path: Path) -> None:
     process = _run(repo, "heroui-style-overrides")
 
     assert process.returncode == 0, process.stdout
-
-
-def test_a_baselined_heroui_override_passes_and_a_stale_line_is_only_reported(
-    tmp_path: Path,
-) -> None:
-    repo = _repo(tmp_path)
-    _add_text(repo, HERO_FILE, _hero_component('<Chip className="bg-[#00bbff]/15">x</Chip>'))
-    stale = "apps/web/src/features/gone/Old.tsx:Button:rounded-xl"
-    _add_text(
-        repo,
-        "scripts/ci/baselines/heroui-style-overrides.txt",
-        f"# header\n{HERO_FILE}:Chip:bg-[#00bbff]/15\n{stale}\n",
-    )
-
-    process = _run(repo, "heroui-style-overrides")
-
-    assert process.returncode == 0, process.stdout
-    assert stale in process.stdout
 
 
 # ---------------------------------------------------------------------------

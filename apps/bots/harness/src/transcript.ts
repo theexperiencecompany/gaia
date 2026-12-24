@@ -47,7 +47,7 @@ export class TranscriptRecorder {
     this.events.push(event);
     if (this.path)
       appendFileSync(this.path, `${JSON.stringify(event)}\n`, "utf8");
-    for (const waiter of [...this.waiters]) {
+    for (const waiter of this.waiters) {
       if (waiter.holds(this.events)) {
         this.waiters.delete(waiter);
         waiter.resolve();

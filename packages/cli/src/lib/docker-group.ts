@@ -102,7 +102,7 @@ export async function ensureDockerGroupMembership(): Promise<void> {
 export type DockerGroupSwitch = "sg" | "sudo";
 
 /** An environment variable name sudo's --preserve-env list can carry. */
-const ENV_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const ENV_NAME_RE = /^[A-Za-z_]\w*$/;
 
 /** True when `command` resolves on PATH; a non-zero `command -v` means absent. */
 async function isOnPath(command: string): Promise<boolean> {
@@ -150,7 +150,8 @@ export async function resolveDockerGroupSwitch(): Promise<DockerGroupSwitch> {
 
 /** POSIX single-quote one argument for `sh -c`. */
 function shellQuote(arg: string): string {
-  return `'${arg.replaceAll("'", `'\\''`)}'`;
+  const escaped = arg.replaceAll("'", String.raw`'\''`);
+  return `'${escaped}'`;
 }
 
 /** The program and arguments that run `argv` in the docker group via `via`. */

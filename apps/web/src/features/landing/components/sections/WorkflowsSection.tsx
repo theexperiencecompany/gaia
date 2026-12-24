@@ -8,6 +8,7 @@ import {
 import { AnimatePresence, useInView } from "motion/react";
 import * as m from "motion/react-m";
 import { useRef, useState } from "react";
+import { Press } from "@/components/card-kit/press";
 import { cn } from "@/lib/utils";
 import { ChatDemo, type ChatMessageItem } from "../iphone/ChatDemo";
 import { SplitShowcase } from "./SplitShowcase";
@@ -95,30 +96,29 @@ export default function WorkflowsSection() {
       subtitle="Tell GAIA what to automate in plain language. Set a schedule or a trigger and it runs the steps across your tools. No code."
       rows={ROWS}
     >
-      <div ref={tileRef} className="absolute inset-0 flex flex-col bg-white">
+      <div ref={tileRef} className="absolute inset-0 flex flex-col bg-sheet">
         {/* Segmented slide control — native-looking pill on the white screen */}
         <div className="flex h-10 shrink-0 items-center justify-center">
-          <div className="flex items-center gap-0.5 rounded-full bg-black/5 p-0.5">
+          <div className="flex items-center gap-0.5 rounded-full bg-scrim/5 p-0.5">
             {(
               [
                 { id: "scheduled", label: "Scheduled" },
                 { id: "triggered", label: "Triggered" },
               ] as const
             ).map((s) => (
-              <button
+              <Press
                 key={s.id}
-                type="button"
-                onClick={() => setSlide(s.id)}
+                onPress={() => setSlide(s.id)}
                 aria-pressed={slide === s.id}
                 className={cn(
                   "cursor-pointer rounded-full px-3 py-1 text-xs font-medium transition-colors",
                   slide === s.id
-                    ? "bg-white text-zinc-900 shadow-sm"
-                    : "text-zinc-500 hover:text-zinc-700",
+                    ? "bg-sheet text-on-bright"
+                    : "text-ink-faint hover:text-ink-ghost",
                 )}
               >
                 {s.label}
-              </button>
+              </Press>
             ))}
           </div>
         </div>

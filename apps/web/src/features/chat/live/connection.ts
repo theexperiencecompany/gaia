@@ -91,6 +91,9 @@ const follower = createConversationFollower({
 /** Follow a conversation's events while anything holds it open; the returned release closes it. */
 export const openConversation = follower.open;
 
+/** Whether a view shows the conversation now; the store keeps the last one chosen after its view is left. */
+export const isConversationOpen = follower.isOpen;
+
 /** Puts this device's messages on the server in the order they were sent, saved so a reload can resend them. */
 export const delivery = createConversationDelivery<LocalSend>({
   store: { useLiveConversationStore, liveConversation },

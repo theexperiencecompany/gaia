@@ -140,7 +140,7 @@ class RunCut(StrEnum):
 
     STOPPED = "stopped"
     INTERRUPTED = "interrupted"
-    #: GAIA's clock ended its time slot: its work stays open and a fresh job continues its thread.
+    #: GAIA's clock, or its process stopping, ended its time slot: its work stays open and a fresh job continues its thread.
     PAUSED = "paused"
 
 
@@ -229,9 +229,11 @@ async def queue_continuation(conversation_id: str, item: ExecutorRunItem, attemp
         attempt,
         _defer_until=datetime.now(UTC) + delay,
     )
-    log.set(executor={"paused": "ran past its time slot", "continuation_attempt": attempt})
+    log.set(
+        executor={"paused": "its time slot or its process ended", "continuation_attempt": attempt}
+    )
     log.info(
-        f"{LogTag.AGENT} Executor run paused: it ran past its time slot; continuation queued",
+        f"{LogTag.AGENT} Executor run paused between two steps; continuation queued",
         conversation_id=conversation_id,
         task_id=task_id,
     )
@@ -487,6 +489,8 @@ async def _execute_executor(
             ctx.configurable["bot_message_id"] = message_id
             run_configurable["bot_message_id"] = message_id
         ctx.slot_ends_at = time.monotonic() + EXECUTOR_TIME_SLOT_SECONDS
+        # An owner is stopped with the process and runs its job again itself.
+        ctx.slot_ends_with_process = not run.owner_continues
         if run.resumes:
             ctx = resume_subagent(ctx)
         progress = ProgressRecorder(
@@ -618,9 +622,9 @@ async def _settle_executor_run(
     finally:
         await _log_work_finished(run, outcome, cut=cut)
 
-    end_status = (
-        "error" if result_type == "error" else ("cancelled" if was_cancelled else "success")
-    )
+    end_status = "cancelled" if was_cancelled else "success"
+    if result_type == "error":
+        end_status = "error"
     queued = run.queued
     if run.t_dispatch_perf is not None:
         e2e_s = time.perf_counter() - run.t_dispatch_perf

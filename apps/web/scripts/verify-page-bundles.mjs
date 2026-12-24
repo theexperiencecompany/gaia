@@ -114,8 +114,9 @@ for (const { page, maxScriptKB, app } of PAGES) {
 }
 
 if (failures.size > 0) {
+  const list = [...failures.values()].map((f) => `  - ${f}`).join("\n");
   console.error(
-    `[verify-page-bundles] ${failures.size} page bundle check(s) failed:\n${[...failures.values()].map((f) => `  - ${f}`).join("\n")}`,
+    `[verify-page-bundles] ${failures.size} page bundle check(s) failed:\n${list}`,
   );
   process.exit(1);
 }

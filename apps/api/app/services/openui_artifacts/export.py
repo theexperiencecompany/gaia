@@ -37,7 +37,7 @@ async def render_program_to_pdf(program: str) -> tuple[bytes, int]:
     return await render_url_to_pdf(url, ARTIFACT_READY_SELECTOR, init_script)
 
 
-@Cacheable(key_pattern=ARTIFACT_PDF_CACHE_KEY, ttl=ARTIFACT_PDF_CACHE_TTL_SECONDS, model=PrintedPdf)
+@Cacheable(key_pattern=ARTIFACT_PDF_CACHE_KEY, ttl=ARTIFACT_PDF_CACHE_TTL_SECONDS)
 async def _print_program(program_sha256: str, program: str) -> PrintedPdf:  # noqa: ARG001 -- the hash keys the cache
     pdf, pages = await render_program_to_pdf(program)
     log.set_ns("artifact", pdf_rendered=True, pages=pages, pdf_bytes=len(pdf))

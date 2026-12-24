@@ -191,7 +191,6 @@ class Settings(BrowserHostSettings):
     # Sender of notification and brief email. Unset on a self-host, it is
     # brief@<FRONTEND_URL's host>: a domain its own Resend account must verify.
     EMAIL_FROM: str = BRIEF_SENDER
-    DUMMY_IP: str = "8.8.8.8"
     ENABLE_LAZY_LOADING: bool = True
     # Code mode — bash-injected `gaia.execute` client letting sandbox scripts
     # call GAIA tools back server-side. On by default; off mints no token
@@ -575,6 +574,9 @@ class Settings(BrowserHostSettings):
     # The certificate (base64 DER) Xcode's local test store signs with. Development only: set, a
     # purchase made in that store turns Pro on.
     APPLE_LOCAL_STORE_CERTIFICATE: str | None = None
+    # The key (base64 PKCS#8 DER) of that certificate, for a server that plays the store itself, so
+    # a phone can try buying with nobody paying (/dev/store). Development only.
+    APPLE_LOCAL_STORE_KEY: str | None = None
 
     # ----------------------------------------------
     # Monitoring & Analytics
@@ -827,6 +829,7 @@ class Settings(BrowserHostSettings):
             "OPENROUTER_BASE_URL": bool(self.OPENROUTER_BASE_URL),
             "GAIA_SIM_MODE": self.GAIA_SIM_MODE,
             "APPLE_LOCAL_STORE_CERTIFICATE": bool(self.APPLE_LOCAL_STORE_CERTIFICATE),
+            "APPLE_LOCAL_STORE_KEY": bool(self.APPLE_LOCAL_STORE_KEY),
         }
 
     model_config = SettingsConfigDict(

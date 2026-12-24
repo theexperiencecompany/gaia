@@ -41,32 +41,32 @@ export const BROWSER_STATUS_META: Record<
   running: {
     label: "Working",
     color: "primary",
-    dot: "bg-[#00bbff]",
-    text: "text-[#00bbff]",
+    dot: "bg-accent",
+    text: "text-accent",
   },
   awaiting_user: {
     label: "Action needed",
     color: "warning",
-    dot: "bg-amber-500",
-    text: "text-amber-400",
+    dot: "bg-warning",
+    text: "text-warning",
   },
   completed: {
     label: "Done",
     color: "success",
-    dot: "bg-emerald-500",
-    text: "text-emerald-400",
+    dot: "bg-success",
+    text: "text-success",
   },
   failed: {
     label: "Couldn't finish",
     color: "danger",
-    dot: "bg-red-500",
-    text: "text-red-400",
+    dot: "bg-danger-solid",
+    text: "text-danger",
   },
   cancelled: {
     label: "Stopped",
     color: "default",
-    dot: "bg-zinc-500",
-    text: "text-zinc-400",
+    dot: "bg-ink-faint",
+    text: "text-ink-muted",
   },
 };
 

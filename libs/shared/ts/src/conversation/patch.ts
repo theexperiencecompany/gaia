@@ -11,7 +11,7 @@ type Path = ItemChange["path"];
 
 /** The held value has no place for a change: it is not the copy the change was made against. */
 const NOT_APPLICABLE = Symbol("change not applicable");
-type Changed = unknown | typeof NOT_APPLICABLE;
+type Changed = unknown;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);

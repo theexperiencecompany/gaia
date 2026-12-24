@@ -87,10 +87,10 @@ interface TokenEntry {
 const TOKEN_TTL_MS = 12 * 60 * 1000;
 
 export class GaiaClient {
-  private client: AxiosInstance;
-  private frontendUrl: string;
-  private apiKey: string;
-  private sessionTokens: Map<string, TokenEntry> = new Map();
+  private readonly client: AxiosInstance;
+  private readonly frontendUrl: string;
+  private readonly apiKey: string;
+  private readonly sessionTokens: Map<string, TokenEntry> = new Map();
 
   constructor(baseUrl: string, apiKey: string, frontendUrl: string) {
     this.frontendUrl = frontendUrl;

@@ -5,6 +5,8 @@ import {
 } from "@gaia/shared/conversation/live";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { AppState } from "react-native";
+import { ApiError } from "@/lib/api";
 import { chatApi } from "./chat-api";
 import { chatDb } from "./chat-db";
 import {
@@ -13,6 +15,7 @@ import {
   useConversationListStore,
   useLiveConversationStore,
 } from "./chat-stores";
+import { dropDrafts } from "./draft-store";
 
 const FRESH_FOR_MS = 15_000;
 /** As many chats as one sync compares, so the first sync finds nothing it has not listed. */
@@ -34,6 +37,8 @@ const storage: ConversationStorage = {
       list().removeConversation(id);
       useLiveConversationStore.getState().discard(id);
     }
+    // Only here is a chat gone for good: the list drops one before the server agreed.
+    dropDrafts(ids);
   },
 };
 
@@ -43,6 +48,7 @@ export const conversationSync = createConversationSync({
   fetchConversations: chatApi.fetchConversations,
   fetchChanged: chatApi.fetchChanged,
   markRead: chatApi.markRead,
+  isVisible: () => AppState.currentState === "active",
   applyPages: chatPersistence.applyPages,
 });
 
@@ -55,6 +61,8 @@ export const conversationActions = createConversationActions({
   markUnread: chatApi.markUnread,
   remove: chatApi.remove,
 });
+
+const HTTP_PAYMENT_REQUIRED = 402;
 
 /** The chat list: its pages as they are scrolled to, and what changed since, while it is on screen. */
 export function useConversationListSync() {
@@ -91,6 +99,9 @@ export function useConversationListSync() {
   return {
     isLoading: pages.isLoading,
     hasFailed: pages.isError,
+    isRefused:
+      pages.error instanceof ApiError &&
+      pages.error.status === HTTP_PAYMENT_REQUIRED,
     isRefreshing,
     refresh,
     loadMore,

@@ -21,7 +21,6 @@ import { posix } from "node:path";
 import { parse } from "@babel/parser";
 import traverse from "@babel/traverse";
 
-export const HEROUI_STYLE_BASELINE = "heroui-style-overrides.txt";
 
 export const HEROUI_SCANNED_ROOTS = [
   "apps/web/src/",
@@ -90,7 +89,7 @@ const HEROUI_PACKAGES = /^@heroui\/([\w-]+)/;
 const V3_PACKAGES = new Set(["react", "styles"]);
 
 const TEXT_NON_COLOR =
-  /^text-(xs|sm|base|lg|[2-9]?xl|left|center|right|justify|start|end|wrap|nowrap|balance|pretty|ellipsis|clip|\[\d[^\]]*\]|\[length:[^\]]*\])$/;
+  /^text-([23]?xs|sm|base|lg|[2-9]?xl|left|center|right|justify|start|end|wrap|nowrap|balance|pretty|ellipsis|clip|\[\d[^\]]*\]|\[length:[^\]]*\])$/;
 const BORDER_NON_COLOR =
   /^border(-[xytrblse])?(-(\d+|\[\d[^\]]*\]|\[length:[^\]]*\]|solid|dashed|dotted|double|none|hidden|collapse|separate|spacing.*))?$/;
 const PADDING = /^p[xytrblse]?-/;
@@ -361,7 +360,7 @@ export function heroWrappersIn(file, src) {
   return wrappers;
 }
 
-/** Each override as `{ line, entry }`; entry is `<file>:<Component>:<token or style key>`, the baseline's key. */
+/** Each override as `{ line, entry }`; entry is `<file>:<Component>:<token or style key>`. */
 export function heroStyleOverridesIn(file, src, wrappers) {
   const module = Module.load(file, src);
   const found = [];

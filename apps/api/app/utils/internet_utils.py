@@ -16,6 +16,9 @@ from app.models.search_models import SearchUrlDocument, URLResponse
 from app.utils.url_safety import checked_transport
 from shared.py.wide_events import log
 
+HOST_NOT_ALLOWED = "URL host is not allowed."
+
+
 # Cap scraped HTML to 2 MiB so a single URL cannot exhaust memory
 _MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 _REQUEST_TIMEOUT = httpx.Timeout(10.0, connect=5.0)
@@ -90,7 +93,7 @@ async def _resolve_and_validate(hostname: str) -> None:
             )
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="URL host is not allowed.",
+                detail=HOST_NOT_ALLOWED,
             )
 
 
@@ -126,7 +129,7 @@ async def _validate_url_for_fetch(url: str) -> None:
     if hostname in _BLOCKED_HOSTNAMES:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="URL host is not allowed.",
+            detail=HOST_NOT_ALLOWED,
         )
 
     # Single-label hostnames (e.g. "rabbitmq", "grafana") are docker service
@@ -150,7 +153,7 @@ async def _validate_url_for_fetch(url: str) -> None:
     if _is_blocked_ip(ip):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="URL host is not allowed.",
+            detail=HOST_NOT_ALLOWED,
         )
 
 

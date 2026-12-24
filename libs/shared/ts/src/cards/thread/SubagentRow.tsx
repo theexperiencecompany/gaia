@@ -11,6 +11,7 @@ import {
 import { useState } from "react";
 import type { ToolCallEntry } from "../../chat";
 import { ChevronDown } from "../brand-icons";
+import { surfaceVariants } from "../surface";
 import { WaitingForApprovalPill } from "./approval-marks";
 import { OutputTruncatedNote } from "./OutputTruncatedNote";
 import { StepRow } from "./StepRow";
@@ -65,9 +66,13 @@ function SubagentTextBlock({
 }>) {
   return (
     <Box
-      className={`${className} text-[11px] bg-zinc-800/50 rounded-xl p-3 w-full sm:w-fit`}
+      className={surfaceVariants({
+        tone: "panel",
+        size: "sm",
+        className: `${className} text-2xs w-full sm:w-fit`,
+      })}
     >
-      <Text className="text-zinc-500 font-medium mb-0.5 block">{title}</Text>
+      <Text className="text-ink-faint font-medium mb-0.5 block">{title}</Text>
       <CompactMarkdown content={content} />
       {originalLength != null && (
         <OutputTruncatedNote originalLength={originalLength} />
@@ -125,7 +130,7 @@ function RunningSubagentBody({
         className="min-h-8 flex items-center gap-2 cursor-pointer w-full group/sa"
         onPress={onToggle}
       >
-        <Text className="text-xs font-medium text-zinc-400 group-hover/sa:text-zinc-300 transition-colors mr-auto">
+        <Text className="text-xs font-medium text-ink-muted group-hover/sa:text-ink-body transition-colors mr-auto">
           {group.subagent_name}
         </Text>
         {steps.awaitingApproval ? (
@@ -134,7 +139,7 @@ function RunningSubagentBody({
           <Spinner size="sm" color="current" />
         )}
         <ChevronDown
-          className={`text-zinc-600 transition-transform duration-200 ${expanded ? "rotate-180" : ""}`}
+          className={`text-ink-ghost transition-transform duration-200 ${expanded ? "rotate-180" : ""}`}
           width={14}
           height={14}
         />
@@ -178,23 +183,23 @@ function CompletedSubagentHeader({
       onPress={onToggle}
     >
       <Box className="flex items-center">
-        <Text className="text-xs font-medium text-zinc-200 group-hover/sa:text-white transition-colors mr-auto">
+        <Text className="text-xs font-medium text-ink group-hover/sa:text-ink-strong transition-colors mr-auto">
           {group.subagent_name}
         </Text>
         <Box className="flex items-center gap-1 ml-4 shrink-0">
           {group.duration_ms != null && (
-            <Text className="text-[10px] text-zinc-600 tabular-nums">
+            <Text className="text-3xs text-ink-ghost tabular-nums">
               {(group.duration_ms / 1000).toFixed(1)}s
             </Text>
           )}
           <ChevronDown
-            className={`text-zinc-600 transition-transform duration-200 ${expanded ? "rotate-180" : ""}`}
+            className={`text-ink-ghost transition-transform duration-200 ${expanded ? "rotate-180" : ""}`}
             width={14}
             height={14}
           />
         </Box>
       </Box>
-      <Paragraph className="text-[11px] text-zinc-600 leading-tight">
+      <Paragraph className="text-2xs text-ink-ghost leading-tight">
         Subagent
         {toolCount > 0 && ` · ${toolCount} tool${toolCount === 1 ? "" : "s"}`}
       </Paragraph>
@@ -296,7 +301,7 @@ export function SubagentRow({
         <Box className="min-h-8 min-w-8 flex items-center justify-center shrink-0">
           <SubagentIcon group={group} />
         </Box>
-        {!isLast && <Box className="w-px flex-1 bg-zinc-700 min-h-4" />}
+        {!isLast && <Box className="w-px flex-1 bg-control min-h-4" />}
       </Box>
       <Box className="flex-1 min-w-0">
         {isRunning ? (

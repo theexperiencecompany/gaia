@@ -6,6 +6,7 @@ import type {
 import type { OutboundNotifications } from "../types";
 import { retryTransientPlatformCall } from "../utils/delivery-errors";
 import { REACTION_OUTCOME } from "../utils/reaction-outcome";
+import { type LivePhotos, postLivePhoto } from "./live-photo";
 import {
   deliverOutboundFile,
   deliverPhoto,
@@ -16,6 +17,7 @@ import {
 export interface FollowSurfaceDeps {
   delivery: OutboundDeliveryDeps;
   outboundNotifications: OutboundNotifications | undefined;
+  livePhotos: LivePhotos | undefined;
   analyticsFor: (platformUserId: string) => Promise<AnalyticsContext>;
 }
 
@@ -31,9 +33,10 @@ export function buildFollowSurface(
   platformUserId: string,
   channelId: string | null,
 ): FollowSurface {
-  const { delivery, outboundNotifications: notifications } = deps;
+  const { delivery, livePhotos, outboundNotifications: notifications } = deps;
   const destination = channelId ?? platformUserId;
   const isChannel = channelId !== null;
+  const { gaia, platform } = delivery;
   const send: ConversationSurface["send"] = (text, replyTo) =>
     retryTransientPlatformCall(() => surface.send(text, replyTo));
   const surfaceSendCard = surface.sendCard;
@@ -64,10 +67,11 @@ export function buildFollowSurface(
           ),
         )
       : sendNotice,
-    sendPhoto: (url: string, caption: string) =>
-      deliverPhoto(delivery, platformUserId, url, caption, false),
+    ...(livePhotos && {
+      postLivePhoto: (url: string, caption: string) =>
+        postLivePhoto(delivery, livePhotos, platformUserId, url, caption),
+    }),
   };
-  const { gaia, platform } = delivery;
   return {
     ...surface,
     send,

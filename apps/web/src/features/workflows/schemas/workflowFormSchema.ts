@@ -201,9 +201,10 @@ export const workflowToFormData = (workflow: Workflow): WorkflowFormData => {
   // Priority: trigger_name > trigger_data.trigger_name > type (for old format)
   // Note: For category-based types (calendar, email, app), we need the slug, not the category
   const isCategory = ["calendar", "email", "app"].includes(triggerType);
+  const typeAsSlug = isCategory ? "" : triggerType;
   const selectedTrigger = isBuiltInTrigger
     ? ""
-    : triggerName || triggerDataName || (isCategory ? "" : triggerType);
+    : triggerName || triggerDataName || typeAsSlug;
 
   return {
     title: workflow.title,

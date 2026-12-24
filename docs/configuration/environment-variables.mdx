@@ -238,6 +238,7 @@ Self-hosted memory runs on PostgreSQL (pgvector) and a local embedding model tha
 | `APPLE_APP_ID`                 | The app's numeric Apple ID; unset, Pro is not sold through Apple |
 | `APPLE_IAP_KEY_ID`, `APPLE_IAP_ISSUER_ID`, `APPLE_IAP_PRIVATE_KEY` | In-App Purchase key from App Store Connect; needed once `APPLE_APP_ID` is set |
 | `APPLE_LOCAL_STORE_CERTIFICATE` | Development only: the certificate Xcode's local test store signs with, so a purchase made there counts |
+| `APPLE_LOCAL_STORE_KEY` | Development only: the key of that certificate, so a test server can play the App Store itself and a phone can try buying with nobody paying. The API refuses to start with it anywhere else. |
 
 <Note>
   Self-host never contacts Dodo or Apple, so no payment keys are needed.

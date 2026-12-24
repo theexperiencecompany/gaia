@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import { itemText } from "@shared/conversation";
 import { formatMessageTime } from "@shared/utils";
 import Link from "next/link";
@@ -10,7 +11,11 @@ export const PinCard: React.FC<PinCardProps> = ({ item, conversation_id }) => {
   return (
     <Link
       key={item.id}
-      className="relative flex h-full max-h-[195px] min-h-[150px] flex-col gap-2 overflow-hidden rounded-xl bg-zinc-800 p-3 transition-colors hover:bg-zinc-700"
+      className={surfaceVariants({
+        size: "sm",
+        className:
+          "relative flex h-full max-h-48.75 min-h-37.5 flex-col gap-2 overflow-hidden transition-colors hover:bg-tint",
+      })}
       href={{
         pathname: `/c/${conversation_id}`,
         query: { messageId: item.id },
@@ -22,12 +27,12 @@ export const PinCard: React.FC<PinCardProps> = ({ item, conversation_id }) => {
         });
       }}
     >
-      <div className="max-h-[135px] overflow-hidden text-sm">
+      <div className="max-h-33.75 overflow-hidden text-sm">
         {text.slice(0, 350)}
         {text.length > 350 ? "..." : ""}
       </div>
 
-      <div className="mt-auto text-xs text-zinc-400" suppressHydrationWarning>
+      <div className="mt-auto text-xs text-ink-muted" suppressHydrationWarning>
         {formatMessageTime(item.at)}
       </div>
     </Link>

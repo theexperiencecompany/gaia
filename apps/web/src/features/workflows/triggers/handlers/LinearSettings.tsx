@@ -7,7 +7,8 @@
 "use client";
 
 import { Input, ListBox, Select } from "@heroui/react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
+import { Press } from "@/components/card-kit/press";
 import { fieldVariants } from "@/components/shared/fieldVariants";
 import { GaiaListBoxItem } from "@/components/shared/GaiaListBoxItem";
 import { GaiaSelectValue } from "@/components/shared/GaiaSelectValue";
@@ -78,97 +79,104 @@ export function LinearSettings({
     return <TriggerConnectionPrompt integrationId={integrationId} />;
   }
 
+  let teamField: ReactNode;
+  if (isLoading) {
+    teamField = (
+      <Select
+        aria-label="Team"
+        className={fieldVariants({
+          labelPlacement: "inside",
+          className: "w-full",
+        })}
+        isDisabled
+        selectedKey={null}
+      >
+        <Select.Trigger>
+          <GaiaSelectValue>Loading teams...</GaiaSelectValue>
+          <Select.Indicator />
+        </Select.Trigger>
+        <Select.Popover>
+          <ListBox>
+            <GaiaListBoxItem
+              key="loading"
+              id="loading"
+              textValue="Loading..."
+            />
+          </ListBox>
+        </Select.Popover>
+      </Select>
+    );
+  } else if (teamOptions.length > 0 && !useManualInput) {
+    teamField = (
+      <div className="flex w-full flex-col gap-1.5">
+        <Select
+          aria-label="Team"
+          selectedKey={triggerData?.team_id ?? null}
+          onSelectionChange={(key) => {
+            if (key != null) {
+              updateTriggerData({ team_id: String(key) });
+            }
+          }}
+          className={fieldVariants({
+            labelPlacement: "inside",
+            className: "w-full",
+          })}
+        >
+          <Select.Trigger>
+            <GaiaSelectValue>
+              {triggerData?.team_id
+                ? (teamOptions.find((o) => o.value === triggerData.team_id)
+                    ?.label ?? triggerData.team_id)
+                : "Select a team"}
+            </GaiaSelectValue>
+            <Select.Indicator />
+          </Select.Trigger>
+          <Select.Popover>
+            <ListBox>
+              {teamOptions.map((option) => (
+                <GaiaListBoxItem
+                  key={option.value}
+                  id={option.value}
+                  textValue={option.label}
+                />
+              ))}
+            </ListBox>
+          </Select.Popover>
+        </Select>
+        <Press
+          onPress={() => setUseManualInput(true)}
+          className="text-xs text-accent hover:underline"
+        >
+          Or enter manually
+        </Press>
+      </div>
+    );
+  } else {
+    teamField = (
+      <div className="flex w-full flex-col gap-1.5">
+        <Input
+          aria-label="Team ID"
+          placeholder="Available in Linear URL"
+          value={triggerData?.team_id || ""}
+          onChange={(e) => updateTriggerData({ team_id: e.target.value })}
+          className="w-full"
+        />
+        {teamOptions.length > 0 ? (
+          <Press
+            onPress={() => setUseManualInput(false)}
+            className="text-xs text-accent hover:underline"
+          >
+            Or select from list
+          </Press>
+        ) : null}
+      </div>
+    );
+  }
+
   return (
     <TriggerSettingsCard>
       <TriggerSettingRow label="Team" wide>
-        {isLoading ? (
-          <Select
-            aria-label="Team"
-            className={fieldVariants({
-              labelPlacement: "inside",
-              className: "w-full",
-            })}
-            isDisabled
-            selectedKey={null}
-          >
-            <Select.Trigger>
-              <GaiaSelectValue>Loading teams...</GaiaSelectValue>
-              <Select.Indicator />
-            </Select.Trigger>
-            <Select.Popover>
-              <ListBox>
-                <GaiaListBoxItem
-                  key="loading"
-                  id="loading"
-                  textValue="Loading..."
-                />
-              </ListBox>
-            </Select.Popover>
-          </Select>
-        ) : teamOptions.length > 0 && !useManualInput ? (
-          <div className="flex w-full flex-col gap-1.5">
-            <Select
-              aria-label="Team"
-              selectedKey={triggerData?.team_id ?? null}
-              onSelectionChange={(key) => {
-                if (key != null) {
-                  updateTriggerData({ team_id: String(key) });
-                }
-              }}
-              className={fieldVariants({
-                labelPlacement: "inside",
-                className: "w-full",
-              })}
-            >
-              <Select.Trigger>
-                <GaiaSelectValue>
-                  {triggerData?.team_id
-                    ? (teamOptions.find((o) => o.value === triggerData.team_id)
-                        ?.label ?? triggerData.team_id)
-                    : "Select a team"}
-                </GaiaSelectValue>
-                <Select.Indicator />
-              </Select.Trigger>
-              <Select.Popover>
-                <ListBox>
-                  {teamOptions.map((option) => (
-                    <GaiaListBoxItem
-                      key={option.value}
-                      id={option.value}
-                      textValue={option.label}
-                    />
-                  ))}
-                </ListBox>
-              </Select.Popover>
-            </Select>
-            <button
-              type="button"
-              onClick={() => setUseManualInput(true)}
-              className="text-xs text-accent hover:underline"
-            >
-              Or enter manually
-            </button>
-          </div>
-        ) : (
-          <div className="flex w-full flex-col gap-1.5">
-            <Input
-              aria-label="Team ID"
-              placeholder="Available in Linear URL"
-              value={triggerData?.team_id || ""}
-              onChange={(e) => updateTriggerData({ team_id: e.target.value })}
-              className="w-full"
-            />
-            {teamOptions.length > 0 ? (
-              <button
-                type="button"
-                onClick={() => setUseManualInput(false)}
-                className="text-xs text-accent hover:underline"
-              >
-                Or select from list
-              </button>
-            ) : null}
-          </div>
-        )}
+        {teamField}
       </TriggerSettingRow>
     </TriggerSettingsCard>
   );

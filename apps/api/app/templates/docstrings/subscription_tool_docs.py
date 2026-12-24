@@ -4,8 +4,8 @@ GET_SUBSCRIPTION_DETAILS = """
 Read the user's real subscription state from the billing system.
 
 Returns their plan (Pro, or none), whether the subscription is active, what they
-pay, the billing cycle, when it renews, whether it is set to cancel at the end of
-the period, and their recent charges.
+pay and to whom, the billing cycle, when it renews, whether it is set to cancel at
+the end of the period, and their recent charges.
 
 USE THIS WHEN THE USER ASKS:
 • "Am I on Pro?" / "Am I a paid user?" / "What plan am I on?"
@@ -52,6 +52,8 @@ DO NOT:
 
 Args:
     billing_cycle: "monthly" or "yearly"
+
+In the phone app there is no link: the tool says what to tell them instead.
 
 Returns:
     The checkout link and what it costs, or a note that they are already on Pro

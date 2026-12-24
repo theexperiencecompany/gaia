@@ -2,6 +2,7 @@
 
 import { Chip, Modal, useOverlayState } from "@heroui/react";
 import { Fire02Icon, Share08Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import type { ActivityDay, UsageActivity } from "@shared/types";
 import { formatCompactNumber, formatDateUTC } from "@shared/utils";
 import confetti from "canvas-confetti";
@@ -14,23 +15,24 @@ import {
   useRef,
   useState,
 } from "react";
+import { chipVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { shapeVariants } from "@/components/shared/shape";
+import { MEDAL_CONFETTI } from "@/lib/confettiColors";
 import { cn } from "@/lib/utils";
 import { shareActivityCard } from "./shareActivityCard";
 import { buildTweetText, openTweetIntent } from "./shareTweet";
 
-const ACCENT = "#00bbff";
-const EMPTY = "#27272a";
+const EMPTY = "var(--color-card)";
 
 /** Five-step activity ramp (empty → full accent). Cell coloring and the
  *  Less/More legend both read this so they can never disagree. */
 const INTENSITY_RAMP = [
   EMPTY,
-  "rgba(0,187,255,0.3)",
-  "rgba(0,187,255,0.52)",
-  "rgba(0,187,255,0.78)",
-  ACCENT,
+  "color-mix(in srgb, var(--color-accent) 30%, transparent)",
+  "color-mix(in srgb, var(--color-accent) 52%, transparent)",
+  "color-mix(in srgb, var(--color-accent) 78%, transparent)",
+  "var(--color-accent)",
 ] as const;
 
 // Rendered medal art (transparent PNGs). Gold + diamond ship as assets; silver, bronze
@@ -40,32 +42,32 @@ const TIERS = {
     label: "Top 0.1%",
     src: "/badges/diamond.png",
     filter: "",
-    confetti: ["#bfeaf5", "#5bc7e0", "#2b9fc4"],
+    confetti: MEDAL_CONFETTI.diamond,
   },
   gold: {
     label: "Top 1%",
     src: "/badges/gold.png",
     filter: "",
-    confetti: ["#ffe9a8", "#f6c863", "#e0a020"],
+    confetti: MEDAL_CONFETTI.gold,
   },
   silver: {
     label: "Top 10%",
     src: "/badges/gold.png",
     filter: "grayscale(1) brightness(1.12) contrast(0.97)",
-    confetti: ["#f2f4f7", "#c8cdd6", "#9aa1ad"],
+    confetti: MEDAL_CONFETTI.silver,
   },
   bronze: {
     label: "Top 25%",
     src: "/badges/gold.png",
     filter:
       "sepia(1) saturate(2.2) hue-rotate(-26deg) brightness(0.8) contrast(1.05)",
-    confetti: ["#f0c89a", "#c9884e", "#9a5f2c"],
+    confetti: MEDAL_CONFETTI.bronze,
   },
   locked: {
     label: "Top 25%",
     src: "/badges/gold.png",
     filter: "grayscale(1) brightness(0.5) blur(1.5px)",
-    confetti: ["#52525b", "#3f3f46", "#71717a"],
+    confetti: MEDAL_CONFETTI.locked,
   },
 } as const;
 
@@ -192,10 +194,16 @@ export function ActivityBadge({
 
   if (!tier) {
     return (
-      <div className="flex w-44 shrink-0 flex-col items-center justify-start gap-1 rounded-2xl bg-zinc-900/60 p-4 text-center">
+      <div
+        className={surfaceVariants({
+          tone: "panel",
+          className:
+            "flex w-44 shrink-0 flex-col items-center justify-start gap-1 text-center",
+        })}
+      >
         <Medal tier="locked" className="size-28 opacity-80" />
-        <p className="mt-1 text-sm font-semibold text-zinc-400">Top 25%</p>
-        <p className="text-[11px] leading-tight text-zinc-600">
+        <p className="mt-1 text-sm font-semibold text-ink-muted">Top 25%</p>
+        <p className="text-2xs leading-tight text-ink-ghost">
           Keep using GAIA to earn your first badge
         </p>
       </div>
@@ -206,14 +214,14 @@ export function ActivityBadge({
   return (
     <>
       <GaiaButton
-        variant="default-solid"
+        variant="panel"
         shape="xl"
         onPress={onOpen}
-        className="flex h-auto w-44 shrink-0 flex-col items-center justify-start gap-1 bg-zinc-900/60 p-4 text-center transition-colors data-[hover=true]:bg-zinc-800/70"
+        className="flex h-auto min-h-52 w-44 shrink-0 flex-col items-center justify-center gap-1 text-center transition-colors"
       >
         <Medal tier={tier} className="size-28" />
-        <p className="mt-1 text-lg font-semibold text-white">{t.label}</p>
-        <p className="text-[11px] leading-tight text-zinc-500">
+        <p className="mt-1 text-lg font-semibold text-ink-strong">{t.label}</p>
+        <p className="text-2xs leading-tight text-ink-faint">
           of GAIA users by activity
         </p>
       </GaiaButton>
@@ -226,28 +234,25 @@ export function ActivityBadge({
               <Modal.Body>
                 {/* the body's own 24px/8px inset plus this makes the hero's 32px/40px */}
                 <div className="flex flex-col items-center px-2 py-8 text-center">
-                  <Medal
-                    tier={tier}
-                    className="size-44 drop-shadow-[0_10px_35px_rgba(0,0,0,0.55)]"
-                  />
-                  <p className="mt-6 text-2xl font-semibold text-white">
+                  <Medal tier={tier} className="size-44 drop-shadow-2xl" />
+                  <p className="mt-6 text-2xl font-semibold text-ink-strong">
                     {t.label}
                   </p>
-                  <p className="mt-1 text-sm text-zinc-400">
+                  <p className="mt-1 text-sm text-ink-muted">
                     of GAIA users by activity
                   </p>
-                  <div className="mt-5 flex items-center gap-5 text-sm text-zinc-500">
+                  <div className="mt-5 flex items-center gap-5 text-sm text-ink-faint">
                     <span>
-                      <span className="font-semibold text-zinc-200">
+                      <span className="font-semibold text-ink">
                         {formatCompactNumber(activity.total)}
                       </span>{" "}
                       actions
                     </span>
                     <span>
-                      <span className="font-semibold text-zinc-200">
+                      <span className="font-semibold text-ink">
                         {activity.streak}
                       </span>
-                      -day streak
+                      {"-day streak"}
                     </span>
                   </div>
                   <GaiaButton
@@ -284,7 +289,7 @@ export function UsageHeatmap({
     if (days.length < 14) return { columns: [] as Cell[][], max: 1 };
     const byDate = new Map(days.map((d) => [d.date, d]));
     const first = new Date(`${days[0].date}T00:00:00Z`);
-    const last = new Date(`${days[days.length - 1].date}T00:00:00Z`);
+    const last = new Date(`${days.at(-1)?.date}T00:00:00Z`);
     const cursor = new Date(first);
     cursor.setUTCDate(cursor.getUTCDate() - cursor.getUTCDay());
     const columns: Cell[][] = [];
@@ -322,14 +327,14 @@ export function UsageHeatmap({
   if (!columns.length) return null;
 
   return (
-    <section className="rounded-2xl bg-zinc-900/60 p-5">
+    <section className={surfaceVariants({ tone: "panel" })}>
       <div className="mb-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <p className="text-base font-semibold text-white">
+          <p className="text-base font-semibold text-ink-strong">
             GAIA&apos;s activity
           </p>
-          <p className="text-[13px] text-zinc-500">
-            <span className="font-medium tabular-nums text-zinc-300">
+          <p className="text-sm text-ink-faint">
+            <span className="font-medium tabular-nums text-ink-body">
               {formatCompactNumber(activity.total)}
             </span>{" "}
             actions
@@ -340,11 +345,11 @@ export function UsageHeatmap({
               variant="soft"
               className={shapeVariants({
                 shape: "pill",
-                className: "h-6 bg-orange-500/15",
+                className: chipVariants({ hue: "streak", className: "h-6" }),
               })}
             >
               <Fire02Icon size={13} />
-              <Chip.Label className="flex items-center gap-1 px-2 text-xs font-medium text-orange-400">
+              <Chip.Label className="flex items-center gap-1 text-xs font-medium">
                 {activity.streak}-day streak
               </Chip.Label>
             </Chip>
@@ -355,7 +360,7 @@ export function UsageHeatmap({
           size="sm"
           variant="ghost"
           tone="muted"
-          hoverTone="strong"
+          hoverTone="ink"
           className="shrink-0"
           aria-label="Share on X"
           onPress={() => void shareActivity(activity)}
@@ -364,7 +369,7 @@ export function UsageHeatmap({
         </GaiaButton>
       </div>
 
-      <div className="flex gap-[3px]">
+      <div className="flex gap-0.75">
         {columns.map((col, ci) => {
           const m = new Date(`${col[0].date}T00:00:00Z`).getUTCMonth();
           const prev =
@@ -374,7 +379,7 @@ export function UsageHeatmap({
           return (
             <div
               key={col[0].date}
-              className="flex-1 text-[9px] leading-none text-zinc-500"
+              className="flex-1 text-3xs leading-none text-ink-faint"
             >
               <span className="whitespace-nowrap">
                 {m !== prev ? formatDateUTC(col[0].date, "month") : ""}
@@ -383,20 +388,20 @@ export function UsageHeatmap({
           );
         })}
       </div>
-      <div ref={gridRef} className="relative mt-1 flex gap-[3px]">
+      <div ref={gridRef} className="relative mt-1 flex gap-0.75">
         {columns.map((col) => (
-          <div key={col[0].date} className="flex flex-1 flex-col gap-[3px]">
+          <div key={col[0].date} className="flex flex-1 flex-col gap-0.75">
             {col.map((cell) =>
               cell.count === null ? (
                 // Padding day outside the range — no data, no hover label.
-                <div key={cell.date} className="aspect-square rounded-[2px]" />
+                <div key={cell.date} className="aspect-square rounded-xs" />
               ) : (
                 <div
                   key={cell.date}
                   role="img"
                   aria-label={cell.label}
-                  className="aspect-square rounded-[2px]"
-                  style={{ backgroundColor: intensity(cell.count, max) }}
+                  className="aspect-square rounded-xs bg-picked"
+                  style={{ "--picked": intensity(cell.count, max) }}
                   onMouseEnter={(e) => showTip(e, cell)}
                   onMouseLeave={hideTip}
                 />
@@ -406,20 +411,20 @@ export function UsageHeatmap({
         ))}
         {tip && (
           <div
-            className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md bg-zinc-800 px-2 py-1 text-xs font-medium text-zinc-100 shadow-xl"
+            className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md bg-control px-2 py-1 text-xs font-medium text-ink"
             style={{ left: tip.x, top: tip.y }}
           >
             {tip.label}
           </div>
         )}
       </div>
-      <div className="mt-3 flex items-center justify-end gap-1.5 text-[11px] text-zinc-500">
+      <div className="mt-3 flex items-center justify-end gap-1.5 text-2xs text-ink-faint">
         <span>Less</span>
         {INTENSITY_RAMP.map((c) => (
           <div
             key={c}
-            className="size-2.5 rounded-[2px]"
-            style={{ backgroundColor: c }}
+            className="size-2.5 rounded-xs bg-picked"
+            style={{ "--picked": c }}
           />
         ))}
         <span>More</span>

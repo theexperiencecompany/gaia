@@ -28,11 +28,8 @@ export const SidebarHeaderButton = ({
     <Button
       aria-label={ariaLabel}
       size="icon"
-      variant="ghost"
-      className={cn(
-        "group/btn group rounded-xl p-1! hover:bg-accent/20 hover:text-accent",
-        className,
-      )}
+      variant="header"
+      className={cn("group/btn group", className)}
       onClick={onClick}
       {...rest}
     >

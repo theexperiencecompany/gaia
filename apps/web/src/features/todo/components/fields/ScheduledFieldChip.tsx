@@ -11,14 +11,12 @@ import BaseFieldChip from "./BaseFieldChip";
 interface ScheduledFieldChipProps {
   value?: string; // ISO datetime string
   onChange: (scheduledAt?: string) => void;
-  className?: string;
   timezone?: string; // User's preferred timezone
 }
 
 export default function ScheduledFieldChip({
   value,
   onChange,
-  className,
   timezone,
 }: Readonly<ScheduledFieldChipProps>) {
   // Use user's preferred timezone or fallback to browser timezone
@@ -116,11 +114,10 @@ export default function ScheduledFieldChip({
       placeholder="Schedule"
       icon={<Clock01Icon width={18} height={18} />}
       variant={value ? "primary" : "default"}
-      className={className}
     >
       {({ onClose }) => (
         <div className="p-1">
-          <div className="border-0 bg-zinc-900 p-3 flex flex-col gap-2">
+          <div className="p-3 flex flex-col gap-2">
             <Input
               type="date"
               value={dateInputValue}
@@ -144,7 +141,8 @@ export default function ScheduledFieldChip({
             variant="ghost"
             tone="faint"
             fullWidth
-            className="justify-start gap-2 px-3"
+            inset="snug"
+            className="justify-start gap-2"
             onPress={() => handleQuickSchedule(1, onClose)}
           >
             <Clock01Icon width={18} height={18} />
@@ -154,7 +152,8 @@ export default function ScheduledFieldChip({
             variant="ghost"
             tone="faint"
             fullWidth
-            className="justify-start gap-2 px-3"
+            inset="snug"
+            className="justify-start gap-2"
             onPress={() => handleQuickSchedule(4, onClose)}
           >
             <Clock01Icon width={18} height={18} />
@@ -164,7 +163,8 @@ export default function ScheduledFieldChip({
             variant="ghost"
             tone="faint"
             fullWidth
-            className="justify-start gap-2 px-3"
+            inset="snug"
+            className="justify-start gap-2"
             onPress={() => handleQuickSchedule(24, onClose)}
           >
             <Clock01Icon width={18} height={18} />
@@ -178,7 +178,9 @@ export default function ScheduledFieldChip({
               <GaiaButton
                 variant="ghost"
                 fullWidth
-                className="justify-start gap-2 px-3 text-red-400"
+                tone="danger"
+                inset="snug"
+                className="justify-start gap-2"
                 onPress={() => {
                   onChange(undefined);
                   onClose();

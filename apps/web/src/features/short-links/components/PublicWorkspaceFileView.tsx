@@ -2,8 +2,10 @@
 
 import { Spinner } from "@heroui/react";
 import { Download01Icon, File01Icon, LinkSquare02Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { formatFileSize } from "@shared/utils";
 import Image from "next/image";
+import type { ReactNode } from "react";
 
 import { AgentHtmlFrame } from "@/components/shared/AgentHtmlFrame";
 import { LinkButton } from "@/components/shared/LinkButton";
@@ -22,7 +24,7 @@ import type { LinkViewProps } from "../types";
 // origin: active HTML runs only from the isolated content origin.
 const HTML_CONTENT_TYPE = "text/html";
 
-const FRAME_CLASS = "block h-[75dvh] w-full bg-white";
+const FRAME_CLASS = "block h-[75dvh] w-full bg-sheet";
 
 function FramedContent({
   slug,
@@ -61,7 +63,7 @@ function FramedContent({
     case "image":
     case "image_svg":
       return (
-        <div className="flex items-center justify-center bg-zinc-950 p-4">
+        <div className="flex items-center justify-center bg-sunken p-4">
           <Image
             src={url}
             alt={filename}
@@ -92,7 +94,7 @@ function FramedContent({
         <video
           src={url}
           controls
-          className="max-h-[75dvh] w-full bg-black"
+          className="max-h-[75dvh] w-full bg-void"
           onLoadedData={onLoad}
           onError={onError}
         >
@@ -136,8 +138,8 @@ const CANNOT_OPEN = "This file can't be opened from this link.";
 function MetadataCard({ message }: Readonly<{ message: string }>) {
   return (
     <div className="flex flex-col items-center gap-2 p-10 text-center">
-      <File01Icon size={24} className="text-zinc-500" />
-      <p className="text-sm text-zinc-400">{message}</p>
+      <File01Icon size={24} className="text-ink-faint" />
+      <p className="text-sm text-ink-muted">{message}</p>
     </div>
   );
 }
@@ -176,14 +178,33 @@ export function PublicWorkspaceFileView({
   downloadable,
   reportAction,
 }: Readonly<LinkViewProps<"workspace_file">>) {
+  let filePreview: ReactNode;
+  if (content) {
+    filePreview = (
+      <FramedContent slug={slug} filename={view.filename} content={content} />
+    );
+  } else if (view.text !== null) {
+    filePreview = <TextContent view={view} text={view.text} />;
+  } else {
+    filePreview = (
+      <MetadataCard message={downloadable ? CANNOT_PREVIEW : CANNOT_OPEN} />
+    );
+  }
+
   return (
     <article className="flex flex-col gap-3">
-      <header className="sticky top-0 z-10 flex items-center justify-between gap-4 rounded-2xl bg-zinc-800 px-4 py-3">
+      <header
+        className={surfaceVariants({
+          pad: "none",
+          className:
+            "sticky top-0 z-10 flex items-center justify-between gap-4 px-4 py-3",
+        })}
+      >
         <div className="min-w-0">
-          <h1 className="truncate text-base font-medium text-white">
+          <h1 className="truncate text-base font-medium text-ink-strong">
             {view.filename}
           </h1>
-          <p className="flex gap-2 text-xs text-zinc-500">
+          <p className="flex gap-2 text-xs text-ink-faint">
             <span>{formatFileSize(view.size_bytes)}</span>
             <span>Made with GAIA</span>
           </p>
@@ -203,19 +224,7 @@ export function PublicWorkspaceFileView({
           )}
         </div>
       </header>
-      <div className="overflow-hidden rounded-2xl bg-zinc-800">
-        {content ? (
-          <FramedContent
-            slug={slug}
-            filename={view.filename}
-            content={content}
-          />
-        ) : view.text !== null ? (
-          <TextContent view={view} text={view.text} />
-        ) : (
-          <MetadataCard message={downloadable ? CANNOT_PREVIEW : CANNOT_OPEN} />
-        )}
-      </div>
+      <div className="overflow-hidden rounded-2xl bg-card">{filePreview}</div>
     </article>
   );
 }

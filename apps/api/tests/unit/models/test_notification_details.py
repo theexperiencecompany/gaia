@@ -75,6 +75,16 @@ PRODUCER_DETAILS: dict[str, dict[str, object]] = {
         "approval_id": "appr-1",
     },
     "question waiting (hil/notify)": {"kind": "question", "conversation_id": "conv-1"},
+    "several asks at once (ask_batch_tasks)": {"kind": "asks"},
+    "browser step waiting (ask_batch_tasks)": {
+        "kind": "browser_step",
+        "conversation_id": "conv-1",
+    },
+    "brief that failed (briefing/delivery)": {"kind": "brief_failed"},
+    "results held for a brief that will not run (briefing/held)": {"kind": "held_results"},
+    "most of the allowance used": {"kind": "allowance_low"},
+    "todos paused by the allowance": {"kind": "todos_paused"},
+    "what GAIA chose to say (notification tool)": {"kind": "agent_message"},
 }
 
 REFUSED_DETAILS: dict[str, dict[str, object]] = {

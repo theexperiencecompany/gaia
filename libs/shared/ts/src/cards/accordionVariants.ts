@@ -11,7 +11,7 @@ export const accordionVariants = tv({
   slots: {
     base: "",
     trigger: "gap-3 px-0 hover:bg-transparent",
-    indicator: "size-6 rotate-90 text-zinc-500 data-[expanded=true]:rotate-0",
+    indicator: "size-6 rotate-90 text-ink-faint data-[expanded=true]:rotate-0",
     content: "",
   },
   variants: {
